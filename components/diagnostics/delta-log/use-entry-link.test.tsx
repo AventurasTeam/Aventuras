@@ -196,12 +196,15 @@ describe('useEntryLink', () => {
     expectNothingDone()
   })
 
-  it('counts the dismiss on the stack as it is at the press', () => {
+  it('takes the reader and the distance from the stack as it is at the press', () => {
     routes = [HOME, reader('br_main'), WORLD, HUB]
     const press = renderLink().result.current('br_main', 'entry_47')
 
-    routes = [reader('br_main'), HUB]
+    routes = [{ ...reader('br_main'), key: 'reopened' }, HUB]
     press?.()
+    expect(dispatch.mock.calls.map(([action]) => action)).toMatchObject([
+      { type: 'SET_PARAMS', source: 'reopened' },
+    ])
     expect(router.dismiss.mock.calls).toEqual([[1]])
   })
 })

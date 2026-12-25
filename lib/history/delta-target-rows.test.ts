@@ -511,6 +511,19 @@ describe("the naming rows' cost", () => {
       expect(plan.join('\n'), sql).toContain('(branch_id=? AND id=?)')
   })
 
+  it('binds the ids of link rows that are not live once too', async () => {
+    const gone = Array.from(
+      { length: 2000 },
+      (_, i): DeltaTargetRef => ({
+        table: 'character_relationships',
+        id: `rel_gone_${i}`,
+      }),
+    )
+    const queries = await plannedQueries(sqlite, (planned) => readNamingRows(planned, 'b1', gone))
+    expect(queries.filter(({ sql }) => onDeltas(sql))).toHaveLength(2)
+    expect(Math.max(...queries.map(({ params }) => params.length))).toBeLessThan(20)
+  })
+
   it('scans the holders for a link row that is not live, and never another branch', async () => {
     const asked: DeltaTargetRef[] = [{ table: 'character_relationships', id: 'rel_gone' }]
     const some = await plannedQueries(sqlite, (planned) => readNamingRows(planned, 'b1', asked))

@@ -31,7 +31,7 @@ export type ProseTarget =
 export type ProseContext = ProseTarget & {
   /** The row's live name on the delta's branch, or null when that branch no longer holds it. */
   liveName: (id: string) => string | null
-  /** `entry #n` for an entry the branch's index holds, else null. */
+  /** `entry #n` for an entry the delta's branch holds, else null. */
   entryLabel: (entryId: string) => string | null
   /** `Chapter <seq>` or `Chapter <seq> · <title>` on the row's branch; null (or '') when unresolved. */
   chapterLabel: (chapterId: string) => string | null

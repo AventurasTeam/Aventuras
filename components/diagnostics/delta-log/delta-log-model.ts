@@ -32,7 +32,7 @@ function holdsBranch(scope: DeltaLogScope, branchId: string): boolean {
   return scope.kind === 'branch' ? scope.branchId === branchId : scope.branchIds.includes(branchId)
 }
 
-/** The slot's focus while the scope holds its row's branch: a story or branch switch drops it. */
+/** The slot's focus while the scope holds its row's branch: a switch that takes the branch out of it drops it. */
 export function focusInScope(
   focus: DeltaLogFocus | null,
   scope: DeltaLogScope | null,
@@ -41,7 +41,7 @@ export function focusInScope(
   return holdsBranch(scope, focus.row.branchId) ? focus : null
 }
 
-/** What the tab shows in place of its rows; null while there are rows. */
+/** What the tab shows in place of its rows; null while they show. A hidden focus outranks them. */
 export function deltaLogEmptyState({
   slot,
   focus,

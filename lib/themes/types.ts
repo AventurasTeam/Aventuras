@@ -68,7 +68,7 @@ export type LightTheme = ThemeBase & { mode: 'light' }
 
 export type DarkTheme = ThemeBase & {
   mode: 'dark'
-  /** Share of `--selection-bg` the landed entry card's tint lays over the card, a fraction in (0, 1]. */
+  /** Share of `--selection-bg` a landed tint lays over its card or row, a fraction in (0, 1]. */
   landedTintShare: number
 }
 
