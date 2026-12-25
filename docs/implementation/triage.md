@@ -801,7 +801,8 @@ slice-planning gate forces its resolution before that slice is planned.
   delta log's copy had both and holds them in tests
   (`components/diagnostics/delta-log/use-delta-log-pages.ts`: the applied
   rows go into a ref as they are set, and `loadMore` reads that ref).
-  **Settled by** the same there:
+  **Settled by** the same there, or by one paging core under both hooks,
+  which are the same design written twice:
   - `loadMore` reads the rendered cursor. With 50 of 200 rows loaded, a
     refresh lands with one new row and `Load older` is pressed before the
     render's effects have run: a row is skipped, or with one undone row a

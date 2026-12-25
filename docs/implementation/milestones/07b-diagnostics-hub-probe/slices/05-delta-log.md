@@ -1446,7 +1446,10 @@ a text set.
   the row; don't add another.
 - **7b.7:** `useEntryLink()` gives the press for a branch and an entry, or
   null, with D2's test in it; `readerBeneath` is its stack rule alone.
-- **7b.7:** `useDeltaLogRefresh(onRefresh)` needs no navigation context.
+- **7b.7:** the footer's link (`EntryRef` in `delta-log-hub-row.tsx`)
+  copies the review window's. A third copy is the time to share one.
+- **7b.7:** `useDeltaLogRefresh(onRefresh)` needs no navigation context,
+  and calls back for nothing while another screen covers the hub.
 - **7b.7:** `deltas` has no index on `action_id`, so
   `Not in the story now` takes the way through `target_entry_id`
   ([The probe's screen slices](../milestone.md#the-probes-screen-slices)).
