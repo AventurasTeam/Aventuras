@@ -188,6 +188,7 @@ async function expectPhoneCluster(branchName: string): Promise<void> {
   await expect(box(picker).width).toBe(144)
   const name = within(picker).getByText(branchName)
   await expect(box(name).width).toBeGreaterThan(0)
+  await expect(box(name).height).toBe(20)
   await expect(box(name).right).toBeLessThanOrEqual(box(picker.querySelector('svg')!).left)
   await expect(box(picker.querySelector('svg')!).right).toBeLessThanOrEqual(box(picker).right)
 }

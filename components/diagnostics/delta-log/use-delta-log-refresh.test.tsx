@@ -49,6 +49,30 @@ function advance(ms: number): void {
   })
 }
 
+/** The hook in a hub that another screen can cover. */
+function renderUnderRoute() {
+  let focused = true
+  const listeners = new Map<string, () => void>()
+  const navigation = {
+    isFocused: () => focused,
+    addListener: (event: string, listener: () => void) => {
+      listeners.set(event, listener)
+      return () => listeners.delete(event)
+    },
+  } as unknown as NavigationValue
+  const onRefresh = vi.fn<() => void>()
+  const { unmount } = renderHook(() => useDeltaLogRefresh(onRefresh), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>
+    ),
+  })
+  const cover = (covered: boolean) => {
+    focused = !covered
+    act(() => listeners.get(covered ? 'blur' : 'focus')?.())
+  }
+  return { onRefresh, cover, unmount }
+}
+
 describe('useDeltaLogRefresh', () => {
   it('calls back once per burst, 150 ms after its last write', () => {
     const onRefresh = vi.fn<() => void>()
@@ -106,25 +130,7 @@ describe('useDeltaLogRefresh', () => {
 
   // The hub stays mounted beneath a screen opened over it, where a run would keep it reading.
   it('rests while another screen covers the hub, and reads once as the hub shows again', () => {
-    let focused = true
-    const listeners = new Map<string, () => void>()
-    const navigation = {
-      isFocused: () => focused,
-      addListener: (event: string, listener: () => void) => {
-        listeners.set(event, listener)
-        return () => listeners.delete(event)
-      },
-    } as unknown as NavigationValue
-    const cover = (covered: boolean) => {
-      focused = !covered
-      act(() => listeners.get(covered ? 'blur' : 'focus')?.())
-    }
-    const onRefresh = vi.fn<() => void>()
-    renderHook(() => useDeltaLogRefresh(onRefresh), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>
-      ),
-    })
+    const { onRefresh, cover } = renderUnderRoute()
 
     emitDelta()
     cover(true)
@@ -142,6 +148,16 @@ describe('useDeltaLogRefresh', () => {
     emitDelta()
     advance(150)
     expect(onRefresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops a refresh that the focus of a hub above it asked for, once it unmounts covered', () => {
+    const { onRefresh, cover, unmount } = renderUnderRoute()
+    cover(true)
+    regainFocus()
+    unmount()
+    advance(1_000)
+
+    expect(onRefresh).not.toHaveBeenCalled()
   })
 
   it('calls the callback of the last render, through one subscription', () => {

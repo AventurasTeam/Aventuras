@@ -1050,6 +1050,19 @@ describe('useDeltaLogPages', () => {
     })
   })
 
+  it('drops a queued loadMore when the refresh finds nothing older', async () => {
+    const { calls, hook, request } = await openOn(page([delta(4), delta(3)], true))
+    hook.rerender({ request, version: 1 })
+    await waitFor(() => expect(calls).toHaveLength(2))
+    act(() => hook.result.current.loadMore())
+    await act(async () => calls[1].resolve(page([delta(4), delta(3)])))
+    await flush()
+
+    expect(calls).toHaveLength(2)
+    expect(positions(hook.result.current)).toEqual([4, 3])
+    expect(hook.result.current).toMatchObject({ status: 'ready', hasMore: false })
+  })
+
   it('reads one page for two presses in one render, and the next for a press after it lands', async () => {
     const { calls, hook } = await openOn(page([delta(4), delta(3)], true))
     act(() => {

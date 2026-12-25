@@ -24,6 +24,8 @@ export function useDeltaLogRefresh(onRefresh: () => void): void {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => latest.current(), DELTA_LOG_REFRESH_MS)
   }, [])
+  // Apart from the subscriptions' cleanup: a covered hub has none, and a tick still schedules there.
+  useEffect(() => () => clearTimeout(timer.current), [])
 
   const covered = !useIsRouteFocused()
   useEffect(() => {
