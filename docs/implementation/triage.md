@@ -277,8 +277,8 @@ slice-planning gate forces its resolution before that slice is planned.
   "Failed query"), or at the database boundary.
 
 - **Line references that Slice 7b.2 moved, in slices not built yet.** Its
-  code shifted lines that these docs cite: 7b.4, 7b.5, 7b.6 and
-  Milestone 7b's C4 (`system.table.ts:90-94` is now 93-97), 7c.1
+  code shifted lines that these docs cite: 7b.6
+  (`system.table.ts:90-94` is now 93-97), 7c.1
   (`lib/db/index.ts:180`), 7c.4 and 7c.8
   (`generation-context.test.ts:239`), and 7c.8 and Milestone 7c
   (`lib/retrieval/run.ts`, `source-rows.ts` and
@@ -753,3 +753,58 @@ slice-planning gate forces its resolution before that slice is planned.
   can't be busy until that switch ends, so it takes a chapter close
   started there afterwards. **Settled by** judging a pop by where it
   lands, or by whether a screen of the story stays on the stack.
+
+- **Two private `readableJson` variants stand beside the shared one.**
+  `lib/db/readable-json.ts` holds the `json_valid` guard, and
+  `lib/actions/stories/reset-settings.ts` and
+  `lib/stores/stories/stories.ts` each keep one of their own, the second
+  taking a `malformed` fallback the shared one lacks. Found in Slice 7b.5
+  (2026-12-25). **Settled by** pointing both at the shared one, which
+  grows that fallback, or saying why they stay.
+
+- **Every lint run prints two `import/no-duplicates` warnings.**
+  `lib/stores/__tests__/public-api.typecheck.ts` imports `@/lib/stores`
+  twice, as a type-only namespace and by name. Found in Slice 7b.5
+  (2026-12-25). **Settled by** one import, or a disable that says why
+  there are two.
+
+- **World's and Plot's History can page from state a refresh has already
+  replaced.** `components/history/use-history-chunks.ts` syncs its
+  `appliedRef` from an effect, and its `loadMore` reads the rendered
+  cursor. A first page that lands between a refresh's commit and its
+  effects isn't seen as loaded, and a `Load older` pressed between a
+  landed refresh and its render pages from the old cursor. The delta
+  log's copy of the pattern had both, with rows repeated or skipped,
+  reproduced and fixed in
+  `components/diagnostics/delta-log/use-delta-log-pages.ts`. Read, not
+  reproduced, in History. Found in Slice 7b.5 (2026-12-25). **Settled
+  by** the same fix there.
+
+- **A bare dropdown `Select` shows no value on native.** Its default
+  value text is `flex-1` (`Value`, `components/ui/select.tsx`), which by
+  Yoga's rules gets no width in a trigger sized by its content, so one
+  with neither a set width nor a `renderTrigger` reads empty. Computed,
+  not seen on a device. Found in Slice 7b.5 (2026-12-25), where the
+  delta log's phone branch picker takes a set width. **Settled by** a
+  look on a device, then a value that keeps its own width.
+
+- **Two `xs` controls stand under the phone's touch floor.**
+  `Toolbar.Sort`'s trigger (`components/compounds/toolbar.tsx`) and
+  `Select`'s `xs` segment (`components/ui/select.tsx`) are
+  `control-xs` high with no `hitSlop`, under the 44 px floor that the
+  chips and `MultiSelect` triggers beside them reach through theirs. The
+  delta log's filter row holds both. Found in Slice 7b.5 (2026-12-25), by
+  reading. **Settled by** a hit slop on both.
+
+- **On web a `MultiSelect` at phone width opens a popover.**
+  [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
+  says a Sheet on phone, and `components/ui/multi-select.tsx` draws one
+  on native alone (`usesSheet`). Found in Slice 7b.5 (2026-12-25).
+  **Settled by** the Sheet on web too, or canon saying web keeps the
+  popover.
+
+- **`Tag`'s Android slack has no test.** `components/ui/tag.tsx` appends
+  `ANDROID_LABEL_SLACK` to a string label on Android, and the whole unit
+  project stays green without it; only `DeltaLogRow`'s use of the
+  constant is pinned (`delta-log-row.native.test.tsx`). Found in Slice
+  7b.5 (2026-12-25). **Settled by** a native case for `Tag`.

@@ -590,9 +590,9 @@ arrival, the captures, the delta row and the boundaries:
   resident: expand its turn, select the run, add its outcome to the
   chips if missing (the nudge rule, additive), scroll its row into
   view through the tree's `HubRowList` focus, on phone push the
-  detail, then call
-  `consumeArrival()`. A capture that evicted since shows the aged-out
-  state.
+  detail, then call `consumeArrival(held)` with the arrival it applied:
+  one that replaced it during the reads stays held and is applied next.
+  A capture that evicted since shows the aged-out state.
 - **`resolution: 'ready'`, a user-edit arrival.** Read the row through
   7b.5's `readDeltaRow(db, focusBranchId, focusDeltaId)` and the
   branch's boundaries, find the turn by the rule above, then land as a
@@ -605,7 +605,7 @@ arrival, the captures, the delta row and the boundaries:
   button.
 - **A state that can't land stays held.** The aged-out and dead-end
   states show while the arrival is held, and the next press in the tab
-  calls `consumeArrival()`, so the state goes with the next
+  calls `consumeArrival(held)`, so the state goes with the next
   interaction. 7b.4's `openTab`, a manual pick, `reset()`, an applied
   route param and a newer arrival drop it too.
 - **Outbound** (`↗`) leaves the slot as it is, so returning to the tab
@@ -883,7 +883,7 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
 17. `turns-tab.stories.tsx`, run arrivals seeded through `arrive` onto
     a branch of a ready story (no read) and the user-edit plans rendered
     from `planArrival`'s results: a landed arrival calls
-    `consumeArrival()` once; the aged-out state shows canon's copy with
+    `consumeArrival(held)` once; the aged-out state shows canon's copy with
     the short id and three buttons, each calling `arrive(…, db)` into
     its tab with the action id; while a plan is `wait` the body shows
     what it showed, with no loading line and no "Pick a story"; the
@@ -1078,13 +1078,6 @@ mutate, run, restore with `cp`; never `git stash`):
   Default: a `HubRowList` prop that names every open key, each treated
   as `expandedId` is. Planning settles it. Found at Slice 7b.4's review
   (2026-12-24).
-- **A newer arrival lost to `consumeArrival()`.** It drops whatever
-  arrival is held, not the one the caller applied. This body consumes
-  after async reads, as 7b.5's does, so an arrival that replaced the
-  first meanwhile is dropped unseen. Probed at Slice 7b.4's review
-  (2026-12-24). Option: `consumeArrival(held)`, which does nothing once
-  `held` is no longer the current one; the signature is in 7b.4's,
-  7b.5's and this doc.
 - **The Logs caveat reads index 0 as the oldest entry.** Scope: in and
   canon
   ([Buffer-truth indication](../../../../ui/screens/diagnostics/diagnostics.md#buffer-truth-indication-on-cross-cut-sections-per-turn-inspector))

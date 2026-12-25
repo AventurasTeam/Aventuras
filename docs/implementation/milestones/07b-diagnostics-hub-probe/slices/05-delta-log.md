@@ -79,8 +79,8 @@ History read one row's lineage on one branch (`lib/history/query.ts`),
 name refs from the working-set stores, which hold one branch
 (`components/history/history-tab.tsx:54-71`), and humanize seven tables
 (`lib/history/humanize.ts:53-58,116-135`). The table's indexes serve
-the chain walk and the log position, nothing else
-(`lib/db/system/system.table.ts:90-94`), so the hub's reads have an
+the chain walk and the log position, nothing else (`deltas_chain_idx`
+and `deltas_log_position_uniq`), so the hub's reads have an
 unknown cost on a long story until measured. Slice 7b.3 words all
 twelve tables and leaves the host its lookups. The shell, the store,
 the registry, the arrival call, the branch picker, the format helpers,
@@ -220,7 +220,7 @@ New files under `lib/history/`, exported from its barrel. C4 pins
 reads them here. The reads live in one module, `delta-log-query.ts`,
 which 7b.6 later extends with `readTurnBoundaries` (C4): a read of each
 entry's create position, whose plan must use the chain index
-(`lib/db/system/system.table.ts:90-94`). So the module keeps its shared
+(`deltas_chain_idx`). So the module keeps its shared
 pieces (the scope type, the plan test's helper) where a new read can
 use them without changing the existing signatures, and the plan test
 file takes 7b.6's case beside these.
@@ -312,8 +312,9 @@ function matchDeltaLogText(text: string, maps: ReadonlyMap<string, DeltaNameMap>
 ```
 
 - **A name map per branch in scope**, loaded only while the free text
-  isn't empty: once when the text turns non-empty, and again on a scope
-  change or a refresh while it stays so, never per keystroke. With no
+  isn't empty: when the text turns non-empty, again on each refresh while
+  it stays so, and on a scope change for the branches not held yet, never
+  per keystroke. With no
   text, no map loads, so a live run's refresh bursts read none. A map
   holds, for each target row on the branch, the target display name the
   row shows (below), keyed by `(table, id)`. `All branches` loads one
@@ -336,9 +337,11 @@ function matchDeltaLogText(text: string, maps: ReadonlyMap<string, DeltaNameMap>
   contains the term, which also covers the raw paths a row's target
   line shows. A relationship's paths match its sideless labels
   (`Character A's view`), through 7b.3's sideless `fieldPathLabel`.
-- **How far the name match reaches** into deleted rows and entry labels
-  is planning's (C4); a recommended default and the question are under
-  Open questions.
+- **The name match reaches whatever name the row shows:** a live row's,
+  a deleted row's from its latest delete payload on the branch, that of a
+  link row or a translation a parent's delete took with it, and an
+  entry's label. One function builds the name for the row and for the
+  filter.
 - The read waits 250 ms after the last keystroke, as World's search
   does (`components/history/history-tab.tsx:31`).
 
@@ -418,10 +421,9 @@ function loadDeltaLookups(
   don't hold yet keeps the keys-only summary until they do, the rule
   World applies to a stale entry index and canon to an unloaded chapter
   ([Change prose](../../../../ui/screens/world/world.md#change-prose)).
-- **Entry labels.** `readEntryIndex` (`lib/entry-refs/read.ts:109`) may
-  serve (C4), but it reads every entry of the branch with excerpts; a
-  read of `(id, position)` for the page's entry ids is the cheaper
-  default. Planning picks.
+- **Entry labels** come from a read of `(id, position)` for the page's
+  entry ids. `readEntryIndex` (`lib/entry-refs/read.ts:109`) would read
+  every entry of the branch with its excerpt.
 - **A deleted target** names itself from its latest delete payload on
   the branch, a read the chain index serves, else the table's
   fallback. A delete row names itself from its own payload.
@@ -530,14 +532,13 @@ function DeltaLogHubRow(
   store). The delta log passes one open id to `HubRowList`, so opening
   a row closes the last, as the pattern asks.
 - **The row's press opens the Raw JSON viewer** (`JSONViewer`,
-  `components/compounds/json-viewer.tsx`) on the delta's
-  `undo_payload`, through the props 7b.4 adds to it: `title` is canon's
+  `components/compounds/json-viewer.tsx`) on the whole stored delta,
+  through the props 7b.4 adds to it: `title` is canon's
   header, `Delta · update · Entity · Kael · 2h ago`, and in
   `All branches` `Delta · fork-1 · update · Entity · Kael · 2h ago`;
   `headerAction` is `sheetAction`, which closes the viewer and then
-  calls its `onPress`. This slice adds no slot to the viewer. Planning
-  checks whether a closed viewer per virtualized row costs anything;
-  if it does, the row mounts it only while `expanded`.
+  calls its `onPress`. This slice adds no slot to the viewer. The row
+  mounts it on its first open, through 7b.4's `useRowSheet`.
 - **The footer (R2).** One line under the row, outside its button, per
   the pattern's [Footer](../../../../ui/patterns/delta-log-row.md#footer):
   the turn chip, the entry link or label, then `trailingAction`. The
@@ -558,15 +559,16 @@ function DeltaLogHubRow(
     out;
   - any other row whose action has a capture in `turnCaptures` sends
     `{ tab: 'turns', actionId }`;
-  - any other row shows canon's aged-out note instead: a muted tooltip
-    on desktop, an inline toast on phone, and no arrival.
+  - any other row shows canon's aged-out note instead: a toast on press
+    at every tier, on web also the chip's hover title, and no arrival.
 - **Times are relative.** A delta row's time is the pattern's
   `createdAtRelative`, so `formatClock` and `formatDuration` from the
   same file go unused here.
 - **The entry link (R2).** `entry.open` is set only when a reader of
-  the row's branch is in the stack beneath the hub:
-  - the stack is read when the views mount and again on every
-    `focusTick` change. It can change while the hub is covered: a story
+  the row's branch is in the stack beneath the hub and that branch is
+  the open story's (`currentStoryStore`):
+  - both are read when the views mount and again on every
+    `focusTick` change. The stack can change while the hub is covered: a story
     opened from an App Settings above the hub drops every other story's
     screens and leaves the hub where it was
     (`hooks/use-open-route-story.ts:57-67`), so a reader that was beneath
@@ -580,7 +582,7 @@ function DeltaLogHubRow(
     (`hooks/use-surface-navigate.ts:10-20,39-45`) against
     `readerHref(branchId)`. A pure function over the routes and the
     hub's key carries the rule, so it tests without a navigator;
-  - a press resolves the match again, on the stack as it is then, sets
+  - a press tests both again, on the stack as it is then, sets
     `entry` on that reader's route and dismisses to it, as
     `useSurfaceNavigate` does for a matched route (`:62-72`): the
     params through `linkParams` and `CommonActions.setParams` with the
@@ -595,9 +597,9 @@ function DeltaLogHubRow(
     (`app/reader-composer/[branchId].tsx:1892-1905`); no reader edit;
   - every other row shows its `entry #n` as plain text: a branch with
     no reader beneath, another branch of the story beneath, another
-    story, the hub opened from the library or from Story Settings
-    opened from the library. No current-branch test (C4, and
-    [Open questions](#open-questions));
+    story, a reader beneath whose story is no longer the open one, the
+    hub opened from the library or from Story Settings opened from the
+    library;
   - no story is opened, no stack is reset, nothing is replaced, and the
     hub mounts no leave guard (C4). The stack holds one story's screens
     at a time, so a dismiss to its reader stays in the story and owes no
@@ -624,19 +626,21 @@ function DeltaLogHubRow(
   `none`. It mounts this body with a `ready` selection, or for a held
   `deltas` arrival at `none` or `ready`, never while `resolving`. The
   body has no such state of its own. Mounted for a held arrival at
-  `none`, it applies the Turn tag alone and calls `consumeArrival()`,
+  `none`, it applies the Turn tag alone and calls `consumeArrival(held)`,
   and the shell's "Pick a story" takes over.
 - **The store slot.** A `deltas` key in `HubSlots` with its initial
   value in the store's initial state, nothing else (7b.4's hub store),
   written through `setSlot('deltas', …)`: scope (`branch` or `all`),
-  free text, sources, tables, time preset and the Turn tag. Defaults:
+  free text, sources, tables, time preset, the Turn tag and an arrival's
+  focus row. Defaults:
   `This branch`, empty text, every source and table, `All time`, no
-  tag. Loaded pages, scroll and the open viewer stay out of it and
+  tag, no focus. Loaded pages, scroll and the open viewer stay out of it and
   reset with the body. `reset()` covers the slot.
 - **A story or branch switch** applies at once (7b.4), and each slot
-  decides what of it survives: here, the whole slot. A Turn tag from
-  another story then shows the arrived-empty state, whose
-  `Clear actionId` drops it.
+  decides what of it survives: here, the whole slot but an arrival's
+  focus, dropped once its row's branch is out of scope. A Turn tag from
+  another story then shows the filters-hide-all state for that tag,
+  whose `Clear actionId` drops it.
 - **The scope.** `This branch` reads the selection's branch;
   `All branches` the ready selection's `branches`, whose names are the
   branch labels (C2).
@@ -675,10 +679,11 @@ function DeltaLogHubRow(
   `focusId` with `onFocusDone`, and `Load older` is its `footer`. The
   list keeps rows in view when a refresh adds rows above them, and
   scrolls a focus row into view on both platforms.
-- **Empty states**, canon's three: scope empty, filters hide all, and
+- **Empty states**, canon's four: scope empty, filters hide all,
   filters hide all after an arrival with `Clear other filters` and
-  `Clear actionId`. `Clear filters` resets the free text, Source,
-  Target and Time and keeps the scope.
+  `Clear actionId`, and the free text hiding the arrival's focus row,
+  which names the text and offers `Clear filter`. `Clear filters` resets
+  the free text, Source, Target and Time and keeps the scope.
 - **A failed load**, which canon doesn't draw for Tab 5, follows
   World's History tab: a failed first page shows a failed state with
   Retry; a failed `Load older` keeps the rows, toasts, and leaves the
@@ -690,8 +695,10 @@ function DeltaLogHubRow(
   the store's `arrival`, with the tab switched and the selection
   untouched (7b.4). The body reads it through 7b.4's
   `useHeldArrival('deltas')`, never from the store, so a hub covered by
-  another applies nothing. Mounted at `ready`, it applies it as below and
-  calls `consumeArrival()`; at `none`, it keeps only the Turn tag (The
+  another applies nothing. Mounted at `ready`, it reads the focus row,
+  writes the slot and calls `consumeArrival(held)` with it, before the
+  list loads, so an arrival that landed during the read stays held and
+  is applied next; at `none`, it keeps only the Turn tag (The
   tab, above). A broad arrival (`actionId` only) sets the Turn tag and
   keeps the other filters.
 - **The focus row is read first** by `(focusBranchId, focusDeltaId)`:
@@ -703,13 +710,13 @@ function DeltaLogHubRow(
   - the Time range goes to `All time` when the row's `created_at` is
     outside the window;
   - the free text is kept. When it hides the row, the tab shows the
-    arrived-empty state, with no paging.
+    empty state that names it, with no paging.
 - **Otherwise the list loads from the top of the filtered read** until
   the row is in or the read ends, then hands the row to the list as its
   one-shot focus, which scrolls it into view, and tints it for about
   1.5 s. It never starts mid-log (C4). The arrival
-  may load page by page or in one read sized by a count of the rows
-  above the row; the measurement prices both and planning picks.
+  loads in one read, sized by a count of the rows down to the row plus a
+  page.
 - **A focus row that no longer exists** (a reversal took it), or whose
   branch isn't one of the selected story's, arrives as the broad form:
   the Turn tag, no nudge, no tint.
@@ -747,22 +754,22 @@ of R2's and makes the rest:
 - [diagnostics.md → Row tap behavior](../../../../ui/screens/diagnostics/diagnostics.md#row-tap-behavior):
   App Settings joins World, Plot and Story Settings among the screens
   that ask first when they hold unsaved edits between the hub and the
-  reader. If planning adds the current-branch test (Open questions), its
+  reader. The link also needs the open story's branch, so its
   "no separate current-branch test is made" goes too.
 - [diagnostics.md → Implementation notes (Delta log)](../../../../ui/screens/diagnostics/diagnostics.md#implementation-notes-delta-log):
   "Filter predicates apply on the rendered rows" becomes: every filter
   narrows the paged query (C4).
 - [diagnostics.md → Filters (Delta log)](../../../../ui/screens/diagnostics/diagnostics.md#filters-delta-log):
   what the free text's name match covers (each row branch's names, the
-  table prefix, and as far into deleted rows and entry labels as
-  planning settles), and the 250 ms wait.
+  table prefix, deleted rows and entry labels), and the 250 ms wait.
 - [diagnostics.md → Cross-tab nav (Delta log)](../../../../ui/screens/diagnostics/diagnostics.md#cross-tab-nav-delta-log):
   the focus row is read first; a row the free text hides shows the
-  arrived-empty state with no paging; otherwise the list loads from
+  empty state that names it, with no paging; otherwise the list loads from
   the top until the row is in; a focus row that no longer exists
   arrives as the broad form.
 - [diagnostics.md → Empty states (Delta log)](../../../../ui/screens/diagnostics/diagnostics.md#empty-states-delta-log):
-  the failed load, and that `Clear filters` keeps the scope.
+  the fourth state, a focus row the free text hides; the failed load;
+  and that `Clear filters` keeps the scope.
 - [diagnostics.md → Count badge (Delta log)](../../../../ui/screens/diagnostics/diagnostics.md#count-badge-delta-log):
   hidden with no story selected.
 - [lists.md → Composing virtualization with load-older](../../../../ui/patterns/lists.md#composing-virtualization-with-load-older):
@@ -878,9 +885,9 @@ of R2's and makes the rest:
 9. `components/diagnostics/delta-log/use-delta-name-maps.test.tsx`:
    with an empty free text no map loads, across a scope change and a
    refresh burst; the text turning non-empty loads one per branch in
-   scope, and four more keystrokes load none; a scope change and a
-   refresh while it is set each load one per branch; clearing it stops
-   the loads.
+   scope, and four more keystrokes load none; while it is set, a refresh
+   loads one per branch and a scope change the branches not held yet;
+   clearing it stops the loads.
 10. `components/diagnostics/delta-log/use-delta-log-refresh.test.tsx`,
     rendered with no navigation context: three bus delta events and an
     `onLogRewritten` within 150 ms call the callback once; a
@@ -912,7 +919,8 @@ of R2's and makes the rest:
     prose names a chapter or an entity its lookups don't hold yet keeps
     the keys-only summary until they load; a retrieval bump reads
     `Retrieval count: 3 → 4`; with no navigation context every view's
-    `entry.open` is null; with a reader beneath it is set, and once that
+    `entry.open` is null; with a reader beneath and its story open it is
+    set, with another story open it is null, and once that
     reader has left the stack a `focusTick` bump makes it null.
 14. `components/history/use-diff-outcomes.test.tsx`: two copies of one
     delta id on two branches hold two outcomes under `branchId:id`;
@@ -959,7 +967,8 @@ of R2's and makes the rest:
     `entry` on the matched route's key and dismisses by the distance; a
     press after the reader has left the stack, with no `focusTick` bump
     since, dispatches nothing and pushes nothing, as with no match at
-    all; with either context missing the hook returns no link.
+    all; with either context missing, or another story open, the hook
+    returns no link, and a press after the open story changed does nothing.
 20. `delta-log-hub-row.stories.tsx`, each case's stack given as a fake
     navigation and hub route in the two contexts: rows with no reader
     beneath (the hub over the library) and with another story's reader
@@ -980,9 +989,10 @@ of R2's and makes the rest:
     selection; more than 100 rows rendering a window.
 23. `components/diagnostics/delta-log/delta-log-arrival.test.tsx`, with
     a fake loader over 10,000 rows: an arrival whose focus row sits 250
-    rows deep inside its action loads until the row is in, hands it to
-    the list as its focus and tints it, then calls `consumeArrival()`;
-    with the free text hiding it, the arrived-empty state shows, and
+    rows deep inside its action is consumed (`consumeArrival(held)`) once
+    the slot holds it, loads until the row is in, hands it to
+    the list as its focus and tints it;
+    with the free text hiding it, the empty state that names it shows, and
     only the focus read and its restricted filtered read ran; on another
     branch with `This branch` set the scope widens; Source, Target and
     Time nudge as canon says; a missing focus row arrives broad. Mounted
@@ -1069,88 +1079,8 @@ restore with `cp`; never `git stash`):
 
 ## Open questions
 
-- **How far the name match reaches (C4).** Recommended default: the
-  name map covers the live rows of each branch and the entry labels of
-  `story_entries` and `entry_assets` targets; a delete row also matches
-  through the name in its own payload, by a `json_extract` arm on
-  `op = 'delete'` rows; an update to a since-deleted row doesn't match
-  by name. Planning settles it with the developer, and the Filters
-  canon edit records the answer.
-- **The index.** The first task decides it. If `All branches` still
-  sorts a whole story per page with an index, planning weighs a
-  per-branch merge in memory against the sort; canon's ordering holds
-  either way.
-- **The list's footer and a deep focus (closed).** `HubRowList` takes
-  `Load older` as its `footer` and scrolls a one-shot focus into view
-  (7b.4's row list). The delta log's focus can sit hundreds of rows
-  down, where `FlatList`'s own scroll to a row of unmeasured height can
-  miss; the list as built lands it at any distance on native. How long
-  that takes, and what `onFocusDone` doesn't prove, are in
-  [7b.4's notes](./04-hub-shell-calls-logs.md#for-later-slices).
-- **A newer arrival lost to `consumeArrival()`.** This body consumes
-  after its focus read and the load, so an arrival that replaced the
-  held one meanwhile is dropped unseen. The gap and its option are in
-  [7b.6's open questions](./06-per-turn-inspector.md#open-questions);
-  this slice meets it first.
-- **A cancelled dismiss, on one path.** The hub has one way in, the
-  Actions menu's entry (`components/compounds/app-actions-menu.tsx:106`),
-  which runs the surface's own unsaved guard first, so the screen the hub
-  opens over is clean. A screen further down can still be dirty: the
-  embedder switch's `Resume` prompt pushes Story Settings over whatever
-  is on top without that guard
-  (`components/embedder/swap-resume-host.tsx:57`), and the hub can open
-  from there. If the user then presses an entry link and cancels the
-  dirty screen's dialog, the reader keeps the `entry` param and jumps
-  when next focused. Accepted unless planning finds it confusing.
-- **Does the entry link also require the open story's branch?** C4 makes
-  no current-branch test, since the stack holds one story's screens. One
-  path, read from code and not reproduced, breaks that: opening another
-  story drops the first one's screens in one reset, and the reset is
-  skipped while a screen it would drop holds unsaved edits
-  (`hooks/use-replace-story-stack.ts:63-77`). So:
-  1. World over story A's reader has unsaved edits when the `Resume`
-     prompt pushes A's Story Settings over it.
-  2. From there: App Settings, story B's row on its Embedding models tab,
-     B's Story Settings, `GO TO` B's reader. B opens, and A's reader and
-     World stay beneath.
-  3. The hub opens from B's reader, and the user picks story A in the
-     selector. A's rows find A's reader beneath and show a link.
-  4. A press, once World's own dialog is answered, pops B's screens.
-     Their story-leave guard holds a pop only from the focused screen, so
-     a run on B gets no prompt, and A's reader comes back while A isn't
-     the open story.
-
-  Default: the link also requires the open story's branch to be the
-  row's branch (`currentStoryStore`), read where the stack is read and
-  again at the press, with a case in criteria 13 and 19. It changes C4's
-  sentence and canon's.
-
-- **A chapter update's unchanged columns.** `updateChapter` records every
-  column it is handed, changed or not
-  ([parked](../../../../parked.md#a-chapter-updates-undo-payload-keeps-unchanged-columns)),
-  and this tab is the first to list chapter rows, whose target line and
-  keys-only summary read the payload's keys as the fields that changed.
-  No row misreads today: a Timeline save hands over only the columns that
-  differ (`lib/chapters/chapter-draft.ts:59-91`), and a close's report
-  phase hands over `closeReport` alone
-  (`lib/pipeline/definitions/chapter-close-report.ts:41-49`). Default:
-  no code change here, and this PR re-parks the entry with its signal
-  narrowed to an `updateChapter` caller that doesn't pre-diff. The
-  alternative drops unchanged columns in the handler, as threads,
-  happenings and lore do through `changedColumns`
-  (`lib/actions/delta/user-precedence.ts:273`), and retires the entry.
-- **What a cached `story_entries` entry weighs.** An entry's `new` holds
-  the whole live column, so a metadata update caches the reasoning, the
-  raw state report and the prompt sections with it, where canon
-  estimates about 500 bytes an entry and 1 MB at the 2,000-entry cap
-  ([Cache shape and lifecycle](../../../../architecture.md#cache-shape-and-lifecycle)).
-  The hub is the first host to walk these rows. Not measured: Slice
-  7b.3's review raised it (2026-12-23). Planning measures it on a real
-  story and decides whether the cap or the estimate changes.
-- **The milestone's unaudited C4 items** (the name map per branch, the
-  focus row's first read, the link without a current-branch test, the
-  inspector's read on the turn's branch) are read against shipped code
-  at planning.
+None open. Planning settled each question this doc carried; the answers
+are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
