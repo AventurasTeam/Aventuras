@@ -888,6 +888,8 @@ describe('useDeltaLogPages', () => {
       await flush()
 
       expect(log.limits()).toEqual([300, 360, 420])
+      expect(positions(hook.result.current)).toEqual(downFrom(1_180, 761))
+      expect(hook.result.current.hasMore).toBe(true)
       expect(positions(hook.result.current)).not.toContain(751)
     })
 

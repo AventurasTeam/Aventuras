@@ -102,7 +102,7 @@ async function readDownTo(
       const loaded = kept?.rows.length ?? 0
       return page.rows.length < loaded ? read(loaded) : page
     }
-    // The write that moved the row brings another refresh, which finds it from `kept`.
+    // A run's write, a reversal or a redo brings another refresh, which finds the row from `kept`.
     if (reads === MAX_READS_TO_ROW) return kept ?? page
     depth = moved
     page = await read(depth + past)
