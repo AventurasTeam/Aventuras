@@ -268,6 +268,41 @@ describe('useDeltaLogCount', () => {
     expect(result.current).toBe(14)
   })
 
+  // With no data yet, a refetch alone joins the read in flight, which predates the write.
+  it('reads again for a write that lands while the first count is in flight', async () => {
+    let landOlder: (count: number) => void = () => {}
+    const count = swapCount()
+      .mockReturnValueOnce(new Promise<number>((resolve) => (landOlder = resolve)))
+      .mockResolvedValue(8)
+    const { result } = renderCount(MAIN)
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(1))
+
+    act(() => logRewritten('br_main'))
+
+    await waitFor(() => expect(result.current).toBe(8))
+    await act(async () => landOlder(7))
+    await settle()
+    expect(result.current).toBe(8)
+    expect(count).toHaveBeenCalledTimes(2)
+  })
+
+  it('logs no failure for a first count that a write supersedes', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    let failOlder: (reason: Error) => void = () => {}
+    const count = swapCount()
+      .mockReturnValueOnce(new Promise<number>((_, reject) => (failOlder = reject)))
+      .mockResolvedValue(8)
+    const { result } = renderCount(MAIN)
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(1))
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(result.current).toBe(8))
+
+    await act(async () => failOlder(new Error('busy')))
+    await settle()
+
+    expect(error).not.toHaveBeenCalled()
+  })
+
   // Each reader hears the burst, so the later one's read supersedes the earlier one's.
   it('logs a refresh that fails once for its two readers', async () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})

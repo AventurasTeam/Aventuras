@@ -37,7 +37,9 @@ export function useDeltaLogCount(scope: DeltaLogScope | null): number | null {
   })
   useDeltaLogRefresh(() => {
     if (scope === null) return
-    void client.invalidateQueries({ queryKey: countKey(scope), exact: true })
+    const own = { queryKey: countKey(scope), exact: true }
+    // Cancel first: with no data yet, a refetch alone joins a read that may predate the write.
+    void client.cancelQueries(own).then(() => client.invalidateQueries(own))
   })
   return data ?? null
 }
