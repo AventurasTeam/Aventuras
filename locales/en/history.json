@@ -33,6 +33,8 @@
   },
   "rowLabel": "{{op}} {{name}}",
   "rowLabelWithEntry": "{{op}} {{name}}, {{entry}}",
+  "rowLabelWithBranch": "{{op}} {{name}}, {{branch}}",
+  "rowLabelWithEntryAndBranch": "{{op}} {{name}}, {{branch}}, {{entry}}",
   "unknownTarget": "Unknown row",
   "unknownEntry": "Unknown entry",
   "unknownChapter": "Unknown chapter",

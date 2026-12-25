@@ -32,6 +32,8 @@ type Delta = {
   fieldPath: string | null
   /** Pre-rendered diff prose, host-formatted. Empty drops the line and its description part. */
   summary: string
+  /** The row's branch, in a list that spans branches. */
+  branchLabel?: string | null
   /** Pre-formatted "entry #47"-style label; null for non-entry events. */
   entryId: string | null
   /** Pre-formatted "2h ago" / "12 Apr 14:33". */
@@ -80,6 +82,18 @@ function OpBadge({ op, label, spacer = false }: { op: DeltaOp; label: string; sp
   )
 }
 
+// Rows of one target read alike, so a pressable row's name carries its branch and its entry.
+function rowLabelOf(delta: Delta, op: string): string {
+  const name = delta.targetDisplayName
+  const branch = delta.branchLabel ?? null
+  const entry = delta.entryId
+  if (branch !== null && entry !== null)
+    return t('history:rowLabelWithEntryAndBranch', { op, name, branch, entry })
+  if (branch !== null) return t('history:rowLabelWithBranch', { op, name, branch })
+  if (entry !== null) return t('history:rowLabelWithEntry', { op, name, entry })
+  return t('history:rowLabel', { op, name })
+}
+
 export function DeltaLogRow({
   delta,
   onPress,
@@ -91,19 +105,11 @@ export function DeltaLogRow({
   const interactive = onPress != null
   const id = useId()
   const opLabel = t(`history:op.${delta.op}`)
-  // Rows of one target read alike, so a pressable row's name carries its entry.
-  const rowLabel =
-    interactive && delta.entryId != null
-      ? t('history:rowLabelWithEntry', {
-          op: opLabel,
-          name: delta.targetDisplayName,
-          entry: delta.entryId,
-        })
-      : t('history:rowLabel', { op: opLabel, name: delta.targetDisplayName })
 
   const metaParts = [
+    delta.branchLabel ?? null,
     t(`history:source.${delta.source}`),
-    delta.entryId != null ? delta.entryId : null,
+    delta.entryId,
     delta.createdAtRelative,
   ].filter((part): part is string => part != null)
   const meta = metaParts.join(' · ')
@@ -175,7 +181,7 @@ export function DeltaLogRow({
       onPress={onPress}
       accessibilityRole="button"
       testID="delta-log-row"
-      aria-label={rowLabel}
+      aria-label={rowLabelOf(delta, opLabel)}
       // A button's name stands for its content, so the change itself rides as its description.
       {...describedBy(
         description.map((part) => part.id),

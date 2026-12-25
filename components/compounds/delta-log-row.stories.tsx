@@ -204,6 +204,58 @@ export const PressableDescribesTheChange: Story = {
   },
 }
 
+// All branches lists a copied delta once per branch, so its rows read alike but for this.
+const branchDelta: Delta = {
+  ...baseDelta,
+  id: 'delta-branch',
+  targetDisplayName: 'Entity · Kael',
+  branchLabel: 'fork-1',
+  entryId: null,
+}
+
+export const BranchLabelLeadsTheMetaLine: Story = {
+  args: { delta: branchDelta, onPress: fn() },
+  play: async () => {
+    expect(screen.getByText('fork-1 · classifier · 2h ago')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'update Entity · Kael, fork-1' }),
+    ).toHaveAccessibleDescription(
+      'state.traits Added "former soldier"; was ["brave", "loyal"] fork-1 · classifier · 2h ago',
+    )
+  },
+}
+
+export const BranchLabelWithEntry: Story = {
+  args: { delta: { ...branchDelta, entryId: 'entry #47' }, onPress: fn() },
+  play: async () => {
+    expect(screen.getByText('fork-1 · classifier · entry #47 · 2h ago')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'update Entity · Kael, fork-1, entry #47' }),
+    ).toBeVisible()
+  },
+}
+
+export const BranchLabelNonInteractive: Story = {
+  args: { delta: branchDelta },
+  play: async () => {
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('fork-1 · classifier · 2h ago')).toBeVisible()
+  },
+}
+
+/** What a hub row passes in This branch: the row reads as one that passes nothing. */
+export const NullBranchLabel: Story = {
+  args: { delta: { ...baseDelta, branchLabel: null }, onPress: fn() },
+  play: async () => {
+    expect(screen.getByText('classifier · entry #47 · 2h ago')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'update Kael, entry #47' }),
+    ).toHaveAccessibleDescription(
+      'state.traits Added "former soldier"; was ["brave", "loyal"] classifier · entry #47 · 2h ago',
+    )
+  },
+}
+
 export const NonInteractiveIsNotAControl: Story = {
   args: { delta: baseDelta },
   play: async ({ canvasElement }) => {
