@@ -2212,8 +2212,7 @@ writes the row's unique key back: a relationship's two characters, or an
 awareness row's character and happening. A row created after that delete
 can hold the same key. Rewording an entry below the head turn dates its
 prose past the delete, so a pass that reads it may add the pair again
-([`cadence.md → User edits and classifier
-writes`](./memory/cadence.md#user-edits-and-classifier-writes)),
+([`cadence.md → User edits and classifier writes`](./memory/cadence.md#user-edits-and-classifier-writes)),
 anchored on an entry the reversal spares. The table's unique index lets
 only one of them stand, so the newer row and its later writes join the
 set, whatever its anchor, whether it is live or a later delete holds it.
