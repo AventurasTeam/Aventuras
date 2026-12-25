@@ -249,6 +249,19 @@ export const OneTargetNarrowsTheRows: Story = {
   },
 }
 
+/** One source picked narrows the read to the rows it wrote. */
+export const OneSourceNarrowsTheRows: Story = {
+  play: async () => {
+    await expectRows(ON_MAIN)
+    await openMenu('Source: all', 'classifier')
+    await userEvent.click(button('Clear all'))
+    await waitFor(() => expect(option('lore agent')).toHaveAttribute('aria-checked', 'false'), WAIT)
+    await userEvent.click(option('lore agent'))
+    await closeMenu()
+    await expectRows(['create Lore · The Keep'])
+  },
+}
+
 /** No delta in the scope: canon's sentence whatever the filters, and a write brings the rows. */
 export const ScopeEmpty: Story = {
   // The filter leaves the count alone to tell this from a filtered-out scope.
