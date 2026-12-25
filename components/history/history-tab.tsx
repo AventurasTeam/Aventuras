@@ -2,8 +2,6 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useEntryIndex } from '@/hooks/use-entry-index'
-import type { Delta } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
 import { formatEntryRef } from '@/lib/entry-refs'
 import {
   deltaRowKey,
@@ -11,7 +9,6 @@ import {
   entryIdsOf,
   humanizeDelta,
   refIdsOf,
-  type DiffCacheEntry,
   type DiffOutcome,
   type HistoryOp,
   type HistoryRow,
@@ -28,6 +25,7 @@ import { useDiffOutcomes } from './use-diff-outcomes'
 import { useHistoryChunks } from './use-history-chunks'
 import { historyTargetName, useHistoryTarget } from './use-history-target'
 import { useLinkVersion } from './use-link-version'
+import { useMistypedWarnings, type MistypedRow } from './use-mistyped-warnings'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -122,9 +120,6 @@ function refIdsOfRows(
   return [...ids]
 }
 
-/** An update row whose walked entry holds a value of the wrong type at `path`. */
-type MistypedRow = { entry: DiffCacheEntry; delta: Delta; path: string }
-
 type ProseLookups = Pick<ProseContext, 'liveName' | 'entryLabel'> & {
   /** The entry index hasn't read, re-reads, or failed its last read. */
   entryIndexStale: boolean
@@ -153,23 +148,6 @@ function changeProse(
     formatWorldTime: () => null,
     onMistyped: (path) => onMistyped({ entry, delta: row.delta, path }),
   })
-}
-
-// Keyed on the cache's own entry: one warn per walk result, through re-renders and remounts.
-const warnedMistyped = new WeakSet<DiffCacheEntry>()
-
-function useMistypedWarnings(found: readonly MistypedRow[]): void {
-  useEffect(() => {
-    for (const { entry, delta, path } of found) {
-      if (warnedMistyped.has(entry)) continue
-      warnedMistyped.add(entry)
-      logger.warn('history.diff_prose_mistyped', {
-        branchId: delta.branchId,
-        deltaId: delta.id,
-        path,
-      })
-    }
-  }, [found])
 }
 
 function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: HistoryTabProps) {
