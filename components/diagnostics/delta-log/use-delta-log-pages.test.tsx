@@ -10,6 +10,7 @@ import {
   type DeltaLogCursor,
   type DeltaLogPage,
   type DeltaLogQuery,
+  type DeltaLogScope,
   type DeltaNameMap,
 } from '@/lib/history'
 import { toast } from '@/lib/toast'
@@ -405,7 +406,7 @@ describe('useDeltaLogPages', () => {
       expect(countThrough).toHaveBeenCalledTimes(1)
     })
 
-    it.each([
+    const SCOPES = [
       {
         name: 'one branch',
         scope: { kind: 'branch', branchId: 'br_main' } as const,
@@ -424,7 +425,9 @@ describe('useDeltaLogPages', () => {
         afterRefresh: 90,
         lastLoaded: 'br_fork:d_75',
       },
-    ])(
+    ]
+
+    it.each(SCOPES)(
       'runs a loadMore pressed meanwhile with no gap and no repeat, on $name',
       async ({ scope, order, afterRefresh, lastLoaded }) => {
         const forked = deltasFrom(99, 99).map((row) => ({ ...row, branchId: 'br_fork' }))
@@ -460,6 +463,90 @@ describe('useDeltaLogPages', () => {
         expect(keys()).toEqual(order(140).slice(0, afterRefresh + 50))
       },
     )
+
+    /** 50 rows loaded in `scope`, over a log a row lands in between each of three counts and its read. */
+    async function openUnderWrites(scope: DeltaLogScope) {
+      const forked = deltasFrom(99, 99).map((row) => ({ ...row, branchId: 'br_fork' }))
+      const log = createDeltaLogStoryReads([...deltasFrom(100, 100), ...forked])
+      let newest = 100
+      __setDeltaLogReads({
+        ...log.reads,
+        countThrough: async (query) => {
+          const counted = await log.reads.countThrough(query)
+          if (newest < 103) {
+            newest += 1
+            log.setRows([...deltasFrom(newest, newest), ...forked])
+          }
+          return counted
+        },
+      })
+      const request = requestOf({ scope })
+      const hook = setup({ request })
+      await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+      return {
+        hook,
+        keys: () => hook.result.current.rows.map((row) => `${row.branchId}:${row.id}`),
+        limits: () => log.pageQueries.map((query) => query.limit),
+        refresh: (version: number) => hook.rerender({ request, version }),
+      }
+    }
+
+    it.each(SCOPES)(
+      'keeps its rows when writes push the last one out of every read, on $name',
+      async ({ scope, order, lastLoaded }) => {
+        const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const { hook, keys, limits, refresh } = await openUnderWrites(scope)
+        const before = hook.result.current.rows
+        refresh(1)
+        await flush()
+
+        expect(limits()).toEqual([50, 50, 51, 52])
+        expect(keys()).toEqual(order(100).slice(0, 50))
+        expect(keys().at(-1)).toBe(lastLoaded)
+        expect(hook.result.current.rows).toBe(before)
+        expect(hook.result.current).toMatchObject({ status: 'ready', hasMore: true })
+        expect(error).not.toHaveBeenCalled()
+
+        refresh(2)
+        await flush()
+        expect(keys()).toEqual(order(103).slice(0, 53))
+        expect(keys().at(-1)).toBe(lastLoaded)
+      },
+    )
+
+    it.each(SCOPES)(
+      'runs a loadMore pressed meanwhile from the rows it kept, on $name',
+      async ({ scope, order }) => {
+        const { hook, keys, limits, refresh } = await openUnderWrites(scope)
+        refresh(1)
+        act(() => hook.result.current.loadMore())
+        expect(hook.result.current.status).toBe('loading-more')
+        await flush()
+
+        expect(limits()).toEqual([50, 50, 51, 52, 50])
+        expect(keys()).toEqual(order(100).slice(0, 100))
+        expect(hook.result.current.status).toBe('ready')
+
+        refresh(2)
+        await flush()
+        expect(keys()).toEqual(order(103).slice(0, 103))
+      },
+    )
+
+    it('takes the last row for gone once the count holds after its last read', async () => {
+      const { log, hook, refresh } = await openHundred()
+      log.drop(101)
+      for (const counted of [99, 100]) {
+        log.countThrough.mockImplementationOnce(async () => {
+          log.write(1)
+          return counted
+        })
+      }
+      await refresh(1)
+
+      expect(log.limits()).toEqual([50, 50, 99, 100, 101])
+      expect(positions(hook.result.current)).toEqual(downFrom(202, 102))
+    })
 
     it('reads a whole page when fewer rows are loaded', async () => {
       const { calls, hook, request } = await openOn(page([delta(4)]))

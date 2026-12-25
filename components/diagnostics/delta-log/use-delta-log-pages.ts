@@ -42,7 +42,9 @@ export type DeltaLogPages = {
 /** One reading of a request: a retry, or the request coming back after null, is another. */
 type Run = { readonly request: DeltaLogRequest; readonly attempt: number }
 
-type PagesState = Pick<DeltaLogPages, 'rows' | 'status'> & { readonly next: DeltaLogCursor | null }
+type LoadedRows = Pick<DeltaLogPages, 'rows'> & { readonly next: DeltaLogCursor | null }
+
+type PagesState = LoadedRows & Pick<DeltaLogPages, 'status'>
 
 type Applied = PagesState & { readonly for: Run }
 
@@ -73,15 +75,15 @@ async function readPage(
 }
 
 /**
- * From the top down to `through` and `past` rows more, a page at least. Once `through` is gone,
- * `loaded` rows at least.
+ * From the top down to `through` and `past` rows more, a page at least. Once `through` is gone, as
+ * many rows as `kept` at least; while writes push it past every read, `kept` itself, if any.
  */
 async function readDownTo(
   request: DeltaLogRequest,
   mapsFor: DeltaNameMaps,
   through: DeltaLogCursor,
-  { past = 0, loaded = 0 }: { past?: number; loaded?: number },
-): Promise<DeltaLogPage> {
+  { past = 0, kept = null }: { past?: number; kept?: LoadedRows | null },
+): Promise<LoadedRows> {
   const { scope } = request
   const filters = await filtersFor(request, mapsFor)
   const count = () => deltaLogReads.countThrough({ scope, filters, through })
@@ -93,26 +95,31 @@ async function readDownTo(
 
   let depth = await count()
   let page = await read(depth + past)
-  for (let reads = 1; reads < MAX_READS_TO_ROW && missesRow(page); reads++) {
+  for (let reads = 1; missesRow(page); reads++) {
     // Writes since the count push the row down. A count that holds means the row itself is gone.
     const moved = await count()
-    if (moved === depth) break
+    if (moved === depth) {
+      const loaded = kept?.rows.length ?? 0
+      return page.rows.length < loaded ? read(loaded) : page
+    }
+    // The write that moved the row brings another refresh, which finds it from `kept`.
+    if (reads === MAX_READS_TO_ROW) return kept ?? page
     depth = moved
     page = await read(depth + past)
   }
-  return missesRow(page) && page.rows.length < loaded ? read(loaded) : page
+  return page
 }
 
-/** Down to the last of `rows`: read by their number, each write would push one out. */
+/** Down to the last row of `kept`: read by their number, each write would push one out. */
 function readAgain(
   request: DeltaLogRequest,
   mapsFor: DeltaNameMaps,
-  rows: readonly Delta[],
-): Promise<DeltaLogPage> {
-  const last = rows.at(-1)
+  kept: LoadedRows,
+): Promise<LoadedRows> {
+  const last = kept.rows.at(-1)
   return last === undefined
     ? readPage(request, mapsFor, null)
-    : readDownTo(request, mapsFor, cursorOf(last), { loaded: rows.length })
+    : readDownTo(request, mapsFor, cursorOf(last), { kept })
 }
 
 function logFailure(
@@ -215,7 +222,7 @@ export function useDeltaLogPages({
     }
     const target = throughRef.current
     const first = refresh
-      ? readAgain(run.request, mapsFor, kept.rows)
+      ? readAgain(run.request, mapsFor, kept)
       : target === null
         ? readPage(run.request, mapsFor, null)
         : readDownTo(run.request, mapsFor, target, { past: DELTA_LOG_PAGE_SIZE })

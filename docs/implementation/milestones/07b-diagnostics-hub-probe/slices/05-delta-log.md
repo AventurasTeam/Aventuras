@@ -1171,9 +1171,10 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
   The brief had it read as many rows as were loaded, so each write pushed
   the oldest one out: one write closed the viewer open on that row, and
   40 writes moved a list scrolled to rows 13 to 11 to rows 53 to 51. The
-  arrival's `readDownTo` does it, with no page past the row. World's and
-  Plot's History keep the old rule ([triage](../../../triage.md)). What
-  follows from it:
+  arrival's `readDownTo` does it, with no page past the row; when writes
+  push the row out of all three reads, the loaded rows stay as they are
+  until the refresh those writes bring. World's and Plot's History keep
+  the old rule ([triage](../../../triage.md)). What follows from it:
   - **Known limit:** the loaded rows grow with the writes while the tab
     stays open, from 50 to 350 over a 300-delta close. The cost is under
     [Monitor outcomes](#monitor-outcomes), M1. A growing list also makes
