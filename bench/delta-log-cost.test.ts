@@ -24,10 +24,9 @@ import {
 
 import { median, seededRandom } from './fixture'
 
-// Cost harness, not a test — it asserts nothing. Run with `pnpm bench:delta-log` when a change moves
-// a read of the Diagnostics Hub's Delta log (lib/history/delta-log-query.ts, delta-target-rows.ts).
-// Times drizzle on the node:sqlite connection the desktop main process runs, without the renderer's
-// IPC hop, and prints each query's plan. The app never runs ANALYZE, so neither does this.
+// Cost harness, asserts nothing. Run `pnpm bench:delta-log` when a Delta log read moves
+// (lib/history/delta-log-query.ts, delta-target-rows.ts). Times drizzle on desktop main's
+// node:sqlite without the IPC hop and prints each plan. No ANALYZE: the app never runs it.
 
 type Db = DbCtx['db']
 

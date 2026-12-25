@@ -134,10 +134,8 @@ const FORKED: readonly NewDelta[] = [
 
 const key = (row: Delta): string => `${row.branchId}:${row.id}`
 
-/** `from` down to 1. */
 const down = (from: number): number[] => Array.from({ length: from }, (_, i) => from - i)
 
-/** Every page, first to last. */
 async function pages(query: Omit<DeltaLogQuery, 'cursor'>): Promise<Delta[][]> {
   const read: Delta[][] = []
   let cursor: DeltaLogCursor | null = null
