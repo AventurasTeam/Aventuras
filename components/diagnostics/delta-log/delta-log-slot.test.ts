@@ -159,6 +159,17 @@ describe('nudgeDeltaLog', () => {
     })
   })
 
+  it("reads the selected branch and the window for a focus row's nudges", () => {
+    const given = slot({ timeRange: '5m' })
+    const onFloor = focusOn({ createdAt: 99_700_000 })
+    const before = focusOn({ createdAt: 99_699_999 })
+    expect(nudgeDeltaLog(given, 'act_1', onFloor, 'br_main', NOW)).toMatchObject({
+      scope: 'branch',
+      timeRange: '5m',
+    })
+    expect(nudgeDeltaLog(given, 'act_1', before, 'br_main', NOW).timeRange).toBe('all')
+  })
+
   it('returns the slot it was given for a broad arrival under the tag it already has', () => {
     const given = slot({ actionId: 'act_1' })
     expect(nudgeDeltaLog(given, 'act_1', null, 'br_main', NOW)).toBe(given)
