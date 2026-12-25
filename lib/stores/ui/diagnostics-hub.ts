@@ -16,8 +16,10 @@ import {
 } from './diagnostics-hub-selection'
 import {
   CALL_LOG_SLOT_DEFAULTS,
+  DELTA_LOG_SLOT_DEFAULTS,
   LOGS_SLOT_DEFAULTS,
   type CallLogSlot,
+  type DeltaLogSlot,
   type LogsSlot,
 } from './diagnostics-hub-slots'
 import type { BranchRow } from '../branches/branches'
@@ -49,7 +51,7 @@ export type PendingArrival =
         | { targetBranchId: string | null; resolution: 'aged-out' }
       ))
 
-export type HubSlots = { calls: CallLogSlot; logs: LogsSlot }
+export type HubSlots = { calls: CallLogSlot; logs: LogsSlot; deltas: DeltaLogSlot }
 
 export type HubState = {
   /** Null until a tab is chosen: the registry's default applies. */
@@ -67,7 +69,11 @@ export const HUB_INITIAL_STATE: HubState = {
   activeTab: null,
   selection: { status: 'none' },
   arrival: null,
-  slots: { calls: CALL_LOG_SLOT_DEFAULTS, logs: LOGS_SLOT_DEFAULTS },
+  slots: {
+    calls: CALL_LOG_SLOT_DEFAULTS,
+    logs: LOGS_SLOT_DEFAULTS,
+    deltas: DELTA_LOG_SLOT_DEFAULTS,
+  },
   focusTick: 0,
   badgeLabels: {},
 }
@@ -142,8 +148,9 @@ export const diagnosticsHubStore = {
   },
   /** Never rejects; resolves once its read has landed or been dropped. Replaces a held arrival. */
   arrive: (arrival: HubArrival, db: DbCtx['db']): Promise<void> => applyArrival(store, arrival, db),
-  consumeArrival: (): void => {
-    store.setState((state) => (state.arrival === null ? state : { arrival: null }))
+  /** Clears the arrival its caller applied; one that landed since stays held. */
+  consumeArrival: (held: PendingArrival): void => {
+    store.setState((state) => (state.arrival === held ? { arrival: null } : state))
   },
   /** Never rejects; resolves once its read has landed or been dropped. Drops a held arrival. */
   selectFromParam: (param: HubParam, db: DbCtx['db']): Promise<void> =>

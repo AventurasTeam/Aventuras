@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { DbCtx } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
+import { diagnosticsHubStore, type HubTabId, type PendingArrival } from '@/lib/stores'
 
 import { stubNavigation } from './stories/stub-navigation'
 import { useHeldArrival } from './use-held-arrival'
@@ -65,6 +65,12 @@ function heldIn(testId: string): unknown {
   return text === 'none' ? null : JSON.parse(text)
 }
 
+function arrivalInStore(): PendingArrival {
+  const { arrival } = diagnosticsHubStore.getHub()
+  if (arrival === null) throw new Error('no arrival is held')
+  return arrival
+}
+
 describe('useHeldArrival', () => {
   it("gives the focused hub the tab's held arrival and the covered hub none", async () => {
     render(
@@ -118,7 +124,17 @@ describe('useHeldArrival', () => {
     render(<Hub navigation={stubNavigation(true)} tab="deltas" testId="hub" />)
     await holdDeltaArrival()
     expect(heldIn('hub')).toEqual(DELTA_ARRIVAL)
-    act(() => diagnosticsHubStore.consumeArrival())
+    act(() => diagnosticsHubStore.consumeArrival(arrivalInStore()))
     expect(heldIn('hub')).toBeNull()
+  })
+
+  it('keeps reading a newer arrival when the one before it is consumed', async () => {
+    render(<Hub navigation={stubNavigation(true)} tab="deltas" testId="hub" />)
+    await holdDeltaArrival()
+    const older = arrivalInStore()
+    const newer = { tab: 'deltas', actionId: 'act_delta_2' } as const
+    await act(() => diagnosticsHubStore.arrive(newer, db))
+    act(() => diagnosticsHubStore.consumeArrival(older))
+    expect(heldIn('hub')).toEqual(newer)
   })
 })
