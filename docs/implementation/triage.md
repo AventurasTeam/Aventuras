@@ -63,6 +63,12 @@ slice-planning gate forces its resolution before that slice is planned.
     `data-density` on `<body>` is the residual state the 2026-08-24
     observation named, so a serial run may behave differently now; it
     was not re-run serially.
+  - 2026-12-25, CI on Slice 7b.5's second pull request (#925, run
+    51813085628, `2b3522ede`): the job went red with no failed test.
+    `Browser connection was closed while running tests` ended the run at
+    `entry-jump-veil.stories.tsx`, after 195 of 210 files and 3,336
+    passing tests. The run before it was green, and the same commit
+    passed all 210 files in six chunks on a 24-core machine.
 
   **Revisit trigger.** A browser-project regression that a parallel run
   cannot localise. That is the moment the missing debugging move costs
