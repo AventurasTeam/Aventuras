@@ -19,6 +19,7 @@ import {
   visibleRuns,
   type Turn,
 } from './group-turns'
+import { T0 } from '../stories/at-time'
 import { recordRun, storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
 
 /** A background run on the head entry it found. */
@@ -244,7 +245,7 @@ describe('the turn fixtures', () => {
     __resetDiagnosticsGate()
   })
 
-  it.each<[string, TurnCapture]>([
+  it.each<[string, TurnCapture, TurnCapture]>([
     [
       'a completed per-turn run with its phases',
       storyRun({
@@ -257,6 +258,20 @@ describe('the turn fixtures', () => {
           { phase: 'narrative', kind: 'exit', at: 2_900, durationMs: 1_800 },
         ],
       }),
+      {
+        actionId: 'act_1',
+        kind: 'per-turn',
+        branchId: 'br_main',
+        anchorEntryId: 'entry_47',
+        targetEntryId: 'entry_47',
+        startedAt: 1_000,
+        phaseEvents: [
+          { phase: 'narrative', kind: 'enter', at: 1_100 },
+          { phase: 'narrative', kind: 'exit', at: 2_900, durationMs: 1_800 },
+        ],
+        endedAt: 3_000,
+        outcome: 'completed',
+      },
     ],
     [
       'a failed close with its summary',
@@ -268,15 +283,40 @@ describe('the turn fixtures', () => {
         outcomeReason: 'context-window',
         summary: { kind: 'chapter-close', chapterId: 'chap_3', sequenceNumber: 3 },
       }),
+      {
+        actionId: 'act_2',
+        kind: 'chapter-close',
+        branchId: 'br_main',
+        anchorEntryId: 'entry_47',
+        summary: { kind: 'chapter-close', chapterId: 'chap_3', sequenceNumber: 3 },
+        startedAt: T0,
+        phaseEvents: [],
+        endedAt: T0 + 8_420,
+        outcome: 'failed',
+        outcomeReason: 'context-window',
+      },
     ],
-    ['a run in flight', storyRun({ actionId: 'act_3', endedAt: undefined })],
-  ])('record %s as the sink holds it', (_, run) => {
+    [
+      'a run in flight',
+      storyRun({ actionId: 'act_3', endedAt: undefined }),
+      {
+        actionId: 'act_3',
+        kind: 'per-turn',
+        branchId: 'br_main',
+        startedAt: T0,
+        phaseEvents: [],
+      },
+    ],
+  ])('record %s as the sink holds it', (_, run, held) => {
+    expect(run).toStrictEqual(held)
+
     recordRun(run)
 
-    expect(getDiagnosticsSnapshot().turnCaptures).toStrictEqual([run])
+    expect(getDiagnosticsSnapshot().turnCaptures).toStrictEqual([held])
   })
 
   it('sit on the branch the builders name', () => {
-    expect(storyRun({ actionId: 'act_1' }).branchId).toBe(TURN_BRANCH)
+    expect(TURN_BRANCH).toBe('br_main')
+    expect(storyRun({ actionId: 'act_1' }).branchId).toBe('br_main')
   })
 })
