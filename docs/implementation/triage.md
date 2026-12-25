@@ -903,6 +903,26 @@ slice-planning gate forces its resolution before that slice is planned.
   - `loadDeltaLogPage` and `readTurnDeltas` (`delta-log-query.ts`) return
     arrays a caller could sort in place.
 
+- **A search misses a name by a part that ends in a capital sigma.**
+  `searchText` (`lib/history/field-labels.ts`) lower-cases with
+  `toLocaleLowerCase`, which turns a word's last `Σ` into `ς` and any
+  other into `σ`: typing `ΟΔΥΣ` doesn't find `ΟΔΥΣΣΕΥΣ`, though the whole
+  name does. No other character of the basic plane does this. World's and
+  Plot's History and the Delta log share it. Found at Slice 7b.5's review
+  (2026-12-25); older than the slice. **Settled by** folding `ς` to `σ`
+  in `searchText`.
+
+- **A redo or an undo can throw on a pair that was deleted and added
+  again.** Both reproduced through the delta actions in a test database,
+  neither traced to a screen: an action that deletes an awareness row and
+  adds the same pair undoes, but its redo throws `UNIQUE constraint
+failed` on `happening_awareness`; and undoing a user's delete of a
+  relationship throws the same on `character_relationships` once a
+  classifier has added the pair again with no prose entry. Found at Slice
+  7b.5's review (2026-12-25); older than the slice. **Settled by**
+  showing whether a flow reaches either, then replaying deletes before
+  creates, or refusing the reversal in words.
+
 - **Relative times don't tick.** "2m ago" is worked out when the rows are
   built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
   `components/history/history-tab.tsx`), so on a screen left open it

@@ -345,6 +345,21 @@ describe('the delta log in All branches, where main wrote a position after the f
       'br_main:delta_1',
     ])
   })
+
+  // Counted, not paged: a cursor that ranks them by id alone would page round them for ever.
+  it('ranks two rows of one position and time by their branch before their id', async () => {
+    const main = delta(2, { id: 'delta_a' })
+    await seed([main, delta(2, { id: 'delta_z', branchId: FORK })])
+    const { rows } = await loadDeltaLogPage(db, { scope: STORY, filters: NO_FILTERS, cursor: null })
+    expect(rows.map(key)).toEqual(['br_fork:delta_z', 'br_main:delta_a'])
+    expect(
+      await countDeltaLogThrough(db, {
+        scope: STORY,
+        filters: NO_FILTERS,
+        through: cursorOf(rows[1]),
+      }),
+    ).toBe(2)
+  })
 })
 
 describe('a target the text matches', () => {
