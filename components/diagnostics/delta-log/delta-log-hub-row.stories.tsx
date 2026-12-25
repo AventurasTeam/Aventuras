@@ -155,6 +155,14 @@ function footerLine(control: HTMLElement): DOMRect {
   throw new Error('the control is in no footer line')
 }
 
+/** The box that lays `control` out, past any `display: contents` wrapper web puts between them. */
+function layoutParent(control: HTMLElement): DOMRect {
+  for (let node = control.parentElement; node !== null; node = node.parentElement) {
+    if (getComputedStyle(node).display !== 'contents') return node.getBoundingClientRect()
+  }
+  throw new Error('the control has no parent box')
+}
+
 /** The chip, the entry link and the host's action on one line, none of them inside the row's button. */
 export const FooterControls: Story = {
   args: { view: LINKED_VIEW, rowAction: ROW_ACTION },
@@ -358,6 +366,28 @@ export const PhoneChipHasTheTouchFloor: Story = {
       await expect(line.bottom - midline(chip)).toBeGreaterThanOrEqual(22)
       // The floor is the space above the chip too: no more is added on phone.
       await expect(spaceAbove(row, chip)).toBeCloseTo(6, 0)
+    }
+  },
+}
+
+/** The action sits in a box of its own, which clips its hit slop as the line clips the chip's. */
+export const PhoneActionHasTheTouchFloor: Story = {
+  globals: PHONE,
+  render: () => (
+    <View>
+      <RowHarness rowAction={ROW_ACTION} />
+      <RowHarness view={storyDeltaView({ entry: null })} rowAction={ROW_ACTION} tierMark={false} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const rows = await screen.findAllByTestId(DELTA_ROW, {}, WAIT)
+    await expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      const action = within(row).getByRole('button', { name: ACTION_LABEL })
+      const around = layoutParent(action)
+      await expect(midline(action) - around.top).toBeGreaterThanOrEqual(22)
+      await expect(around.bottom - midline(action)).toBeGreaterThanOrEqual(22)
     }
   },
 }

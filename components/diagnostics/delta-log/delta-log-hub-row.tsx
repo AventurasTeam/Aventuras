@@ -116,7 +116,10 @@ export function DeltaLogHubRow({
               {showActionChip ? <TurnChip delta={delta} /> : null}
               {entry !== null ? <EntryRef {...entry} /> : null}
               {trailingAction !== undefined ? (
-                <View className="ml-auto">{trailingAction}</View>
+                // Android clips the action's hit slop to this box, so on phone it takes the floor too.
+                <View className={cn('ml-auto', phone && 'min-h-touch justify-center')}>
+                  {trailingAction}
+                </View>
               ) : null}
             </View>
           ) : undefined
