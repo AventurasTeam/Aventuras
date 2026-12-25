@@ -32,7 +32,7 @@ export const NAMING_COLUMNS: Readonly<Record<DiffTable, readonly string[]>> = {
 }
 
 /** Each translation `target_kind`'s table. */
-export const TRANSLATION_TABLES: Readonly<Record<Translation['targetKind'], DiffTable>> = {
+const TRANSLATION_TABLES: Readonly<Record<Translation['targetKind'], DiffTable>> = {
   entity: 'entities',
   lore: 'lore',
   thread: 'threads',
@@ -113,7 +113,7 @@ function tableWording(): Readonly<Record<DiffTable, Template<'name'>>> {
   ) as Record<DiffTable, Template<'name'>>
 }
 
-function translatedTable(kind: unknown): DiffTable | undefined {
+export function translatedTable(kind: unknown): DiffTable | undefined {
   const tables: Readonly<Record<string, DiffTable | undefined>> = TRANSLATION_TABLES
   return typeof kind === 'string' ? tables[kind] : undefined
 }
