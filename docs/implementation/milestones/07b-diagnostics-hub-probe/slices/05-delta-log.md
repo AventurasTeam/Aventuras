@@ -360,14 +360,17 @@ function useDeltaLogRefresh(onRefresh: () => void): void
   `onLogRewritten` (`lib/actions/delta/post-commit-hook.ts:9`), for any
   branch; and the hub route regaining focus. A delta event names no
   branch (`lib/pipeline/types.ts:89-91`), so any fires it.
-- **Focus comes from the hub store, not a navigation hook.** 7b.4's
-  route bumps `focusTick` in the hub store each time it regains focus,
-  and the hook subscribes to that value. The hook runs where no
-  navigation context exists: in the badge inside the phone Select's
-  portal, which mounts outside the navigator (`app/_layout.tsx:155-164`),
-  and in Storybook, where a focus hook throws
-  (`hooks/use-master-detail-back.ts:17-19`). So it calls no
-  `useIsFocused` or `useFocusEffect`.
+- **The regained focus comes from the hub store, not a navigation
+  hook.** 7b.4's route bumps `focusTick` in the hub store each time it
+  regains focus, and the hook subscribes to that value. The hook runs
+  where no navigation context exists: in the badge inside the phone
+  Select's portal, which mounts outside the navigator
+  (`app/_layout.tsx:155-164`), and in Storybook, where `useFocusEffect`
+  throws (`hooks/use-master-detail-back.ts:17-19`). So it calls no
+  `useIsFocused` or `useFocusEffect`. It rests while another screen
+  covers the hub, which it reads through `useIsRouteFocused`: with no
+  navigation context that always reads focused, so the badge in the
+  portal refreshes on every burst.
 - **A burst** is coalesced with World's 150 ms (`REFRESH_COALESCE_MS`,
   `history-tab.tsx:34`), trailing. The callback is read through a ref,
   so a new callback each render neither resubscribes nor loses a burst.

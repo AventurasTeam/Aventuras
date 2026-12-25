@@ -350,10 +350,14 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   same badge component through the Select's row renderer
   (`components/ui/select.tsx:540`, `:773-787`); it doesn't reuse
   `DetailTabs`, which takes counts as numbers. A badge reads stores or runs a query of its
-  own (the delta log's counts a table) and uses no React context but
+  own (the delta log's counts a table) and needs no React context but
   the query client's, whose provider sits above both portal hosts. The
   phone Sheet's rows render in a portal that drops every other context,
-  the navigation context included, so a badge may call no focus hook.
+  the navigation context included, so a badge calls no hook that needs
+  one (`useIsFocused`, `useFocusEffect`). It may read the focus through
+  `useIsRouteFocused`, which always reads focused in that portal: the
+  delta log's count does, to rest while another screen covers the hub.
+  Catching up on return comes from the hub store's `focusTick` (below).
   All five render the pill the shell exports, `HubTabBadge`. Canon gives two answers for the
   tablet form (the hub doc says a strip, the tabs pattern says a Select
   above three tabs); 7b.4 settles it and corrects the one that loses. A
@@ -415,9 +419,9 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   else.
 - **The hub's focus is a store value.** The route's own focus effect
   bumps a counter in the hub store, and anything that must refetch when
-  the hub regains focus subscribes to that counter. A focus hook needs
-  a navigation context, which a badge in the phone Select or in
-  Storybook doesn't have
+  the hub regains focus subscribes to that counter. `useIsFocused` and
+  `useFocusEffect` need a navigation context, which a badge in the phone
+  Select or in Storybook doesn't have
   (`hooks/use-master-detail-back.ts:17-19`).
 - **The hub's branch reads never touch the reader's.** The branches
   store holds one story at a time and a refresh replaces it

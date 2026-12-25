@@ -216,7 +216,7 @@ No product code. Each result goes in Implementation notes.
     deviation from C2's wording.
   - The native phone Sheet's half runs at the device check: the Sheet is
     a portal that drops custom contexts, which is why a badge reads
-    stores or runs a query of its own and uses no React context but the
+    stores or runs a query of its own and needs no React context but the
     query client's (C2).
 - **A row accordion inside the virtualized list.** A throwaway story puts
   one-item controlled `Accordion` rows inside a `@tanstack/react-virtual`
