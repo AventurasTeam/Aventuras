@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { StyleSheet } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FocusTint } from './focus-tint.native'
@@ -94,13 +95,17 @@ describe('FocusTint on native', () => {
   })
 
   // NativeWind drops a className on Animated.View: the colour has to sit on the inner View.
-  it('styles the animated layer by style alone, taking no touches, with the class inside', () => {
+  it('styles the animated layer by style alone, taking no touches, over the whole row', () => {
     render(tint(true))
     expect(captured.animated).not.toHaveProperty('className')
+    expect(captured.animated?.style).toContainEqual(StyleSheet.absoluteFill)
     expect(captured.animated?.style).toContainEqual({ pointerEvents: 'none' })
     expect(captured.animated?.style).toContainEqual({ opacity: 0.5 })
     const layer = screen.getByTestId('animated')
-    expect(layer.firstElementChild?.className.split(' ')).toContain('bg-selection-bg')
+    // Without flex-1 the colour has no height to show in.
+    expect(layer.firstElementChild?.className.split(' ')).toEqual(
+      expect.arrayContaining(['flex-1', 'bg-selection-bg']),
+    )
     expect(layer.nextElementSibling?.textContent).toBe('row')
   })
 
