@@ -9,6 +9,7 @@ import {
   entryIdsOf,
   humanizeDelta,
   refIdsOf,
+  type DeltaRowKey,
   type DiffOutcome,
   type HistoryOp,
   type HistoryRow,
@@ -107,7 +108,7 @@ function proseTarget(row: HistoryRow, targetTable: HistoryTable): ProseTarget | 
 
 function refIdsOfRows(
   rows: readonly HistoryRow[],
-  outcomes: ReadonlyMap<string, DiffOutcome>,
+  outcomes: ReadonlyMap<DeltaRowKey, DiffOutcome>,
   targetTable: HistoryTable,
 ): string[] {
   const ids = new Set<string>()

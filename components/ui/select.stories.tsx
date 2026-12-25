@@ -142,6 +142,9 @@ export const SegmentSizes: Story = {
     )
     expect(short).toBe(20)
     expect(long).toBe(20)
+    // On native a cell that grows takes the toolbar's whole line. Web draws both alike.
+    for (const cell of within(group('Scope')).getAllByRole('radio'))
+      expect(getComputedStyle(cell).flexGrow).toBe('0')
   },
 }
 

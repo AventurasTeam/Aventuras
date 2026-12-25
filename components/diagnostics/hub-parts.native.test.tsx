@@ -206,4 +206,10 @@ describe('ActionIdChip on native', () => {
 
     expect(captured.pressable?.hitSlop).toEqual({ top: 6, bottom: 6, left: 4, right: 4 })
   })
+
+  it('hands a pressable chip its hint', () => {
+    render(<ActionIdChip actionId={ACTION_ID} onPress={() => {}} hint="The run has aged out" />)
+
+    expect(captured.pressable?.accessibilityHint).toBe('The run has aged out')
+  })
 })

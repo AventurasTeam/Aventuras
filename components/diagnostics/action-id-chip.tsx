@@ -14,7 +14,7 @@ type ActionIdChipProps =
   | {
       actionId: string
       onPress?: () => void
-      /** What a press does when that isn't to open the run. */
+      /** What a press does when that isn't to open the run; RN Web drops it. */
       hint?: string
     }
   | { actionId?: undefined; onPress?: never; hint?: never }
