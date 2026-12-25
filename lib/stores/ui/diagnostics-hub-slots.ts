@@ -6,6 +6,7 @@ import {
   type LogEntry,
   type LogLevel,
   type LogSubsystem,
+  type TurnCapture,
 } from '@/lib/diagnostics'
 import type { DiffTable } from '@/lib/history'
 
@@ -34,6 +35,32 @@ export const LOG_LEVELS = Object.keys({
   error: true,
   debug: true,
 } satisfies Record<LogLevel, true>) as readonly LogLevel[]
+
+export type RunOutcome = NonNullable<TurnCapture['outcome']>
+
+export const RUN_OUTCOMES = Object.keys({
+  completed: true,
+  aborted: true,
+  failed: true,
+} satisfies Record<RunOutcome, true>) as readonly RunOutcome[]
+
+/** A turn by its key (it can be `run:<actionId>`), or one run. */
+export type TurnsSelection = { kind: 'turn'; key: string } | { kind: 'run'; actionId: string }
+
+export type TurnsSlot = {
+  outcomes: readonly RunOutcome[]
+  expandedTurns: readonly string[]
+  selection: TurnsSelection | null
+  /** The phone's pushed detail; only the phone form sets it. */
+  detailPushed: boolean
+  /** The selection was just evicted; the next press clears it. */
+  agedOutNote: boolean
+  /** The inline open row of each section; a Sheet is the body's own state. */
+  openCallId: string | null
+  openLogId: string | null
+  /** One-shot: the tree item (`turn:<key>` or `run:<actionId>`) an arrival scrolls to. */
+  focusKey: string | null
+}
 
 export type CallLogSlot = {
   search: string
@@ -95,6 +122,17 @@ export type DeltaLogSlot = {
   /** The Turn tag. */
   actionId: string | null
   focus: DeltaLogFocus | null
+}
+
+export const TURNS_SLOT_DEFAULTS: TurnsSlot = {
+  outcomes: RUN_OUTCOMES,
+  expandedTurns: [],
+  selection: null,
+  detailPushed: false,
+  agedOutNote: false,
+  openCallId: null,
+  openLogId: null,
+  focusKey: null,
 }
 
 export const CALL_LOG_SLOT_DEFAULTS: CallLogSlot = {

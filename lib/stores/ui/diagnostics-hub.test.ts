@@ -34,6 +34,7 @@ import {
   rehydrateStories,
   resetAllStores,
   statusBucket,
+  TURNS_SLOT_DEFAULTS,
   type CallLogSlot,
   type DeltaLogSlot,
   type HubArrival,
@@ -43,6 +44,7 @@ import {
   type HubState,
   type LogsSlot,
   type PendingArrival,
+  type TurnsSlot,
 } from '@/lib/stores'
 
 import { activeHubReads, currentSelectionSeq, REAL_HUB_READS } from './diagnostics-hub-selection'
@@ -90,6 +92,18 @@ const FILTERED_DELTAS: DeltaLogSlot = {
   focus: { row: DELTA, hiddenBy: 'Kael' },
 }
 
+/** Every field off its default. */
+const USED_TURNS: TurnsSlot = {
+  outcomes: ['failed'],
+  expandedTurns: ['br_main:entry_47'],
+  selection: { kind: 'run', actionId: 'act_1' },
+  detailPushed: true,
+  agedOutNote: true,
+  openCallId: 'call_1',
+  openLogId: 'log_1',
+  focusKey: 'run:act_1',
+}
+
 function heldArrival(): PendingArrival {
   const { arrival } = hub()
   if (arrival === null) throw new Error('no arrival is held')
@@ -107,6 +121,7 @@ describe('diagnosticsHubStore', () => {
       badgeLabels: {},
     })
     // By key, so another tab's slot can join them.
+    expect(slots.turns).toStrictEqual(TURNS_SLOT_DEFAULTS)
     expect(slots.calls).toStrictEqual(CALL_LOG_SLOT_DEFAULTS)
     expect(slots.logs).toStrictEqual(LOGS_SLOT_DEFAULTS)
     expect(slots.deltas).toStrictEqual(DELTA_LOG_SLOT_DEFAULTS)
@@ -138,6 +153,16 @@ describe('diagnosticsHubStore', () => {
       timeRange: 'all',
       actionId: null,
       focus: null,
+    })
+    expect(TURNS_SLOT_DEFAULTS).toStrictEqual({
+      outcomes: ['completed', 'aborted', 'failed'],
+      expandedTurns: [],
+      selection: null,
+      detailPushed: false,
+      agedOutNote: false,
+      openCallId: null,
+      openLogId: null,
+      focusKey: null,
     })
   })
 
@@ -182,6 +207,7 @@ describe('diagnosticsHubStore', () => {
     diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, search: 'chat', actionId: 'act_1' }))
     diagnosticsHubStore.setSlot('logs', (slot) => ({ ...slot, kind: 'retry', levels: ['error'] }))
     diagnosticsHubStore.setSlot('deltas', () => FILTERED_DELTAS)
+    diagnosticsHubStore.setSlot('turns', () => USED_TURNS)
     diagnosticsHubStore.bumpFocusTick()
     report('calls', '3')
 
@@ -189,6 +215,7 @@ describe('diagnosticsHubStore', () => {
 
     expect(hub()).toStrictEqual(HUB_INITIAL_STATE)
     expect(hub().slots.deltas).toStrictEqual(DELTA_LOG_SLOT_DEFAULTS)
+    expect(hub().slots.turns).toStrictEqual(TURNS_SLOT_DEFAULTS)
   })
 
   it('resets on resetAllStores', () => {

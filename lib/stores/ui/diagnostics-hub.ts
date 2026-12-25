@@ -18,9 +18,11 @@ import {
   CALL_LOG_SLOT_DEFAULTS,
   DELTA_LOG_SLOT_DEFAULTS,
   LOGS_SLOT_DEFAULTS,
+  TURNS_SLOT_DEFAULTS,
   type CallLogSlot,
   type DeltaLogSlot,
   type LogsSlot,
+  type TurnsSlot,
 } from './diagnostics-hub-slots'
 import type { BranchRow } from '../branches/branches'
 
@@ -51,7 +53,12 @@ export type PendingArrival =
         | { targetBranchId: string | null; resolution: 'aged-out' }
       ))
 
-export type HubSlots = { calls: CallLogSlot; logs: LogsSlot; deltas: DeltaLogSlot }
+export type HubSlots = {
+  turns: TurnsSlot
+  calls: CallLogSlot
+  logs: LogsSlot
+  deltas: DeltaLogSlot
+}
 
 export type HubState = {
   /** Null until a tab is chosen: the registry's default applies. */
@@ -70,6 +77,7 @@ export const HUB_INITIAL_STATE: HubState = {
   selection: { status: 'none' },
   arrival: null,
   slots: {
+    turns: TURNS_SLOT_DEFAULTS,
     calls: CALL_LOG_SLOT_DEFAULTS,
     logs: LOGS_SLOT_DEFAULTS,
     deltas: DELTA_LOG_SLOT_DEFAULTS,
