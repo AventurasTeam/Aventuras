@@ -98,6 +98,7 @@ describe('deltaLogEmptyState', () => {
     expect(state({ slot: slotOf({ search: 'Aria' }), focus: HIDDEN })).toEqual(hidden)
     expect(state({ focus: HIDDEN, count: null })).toEqual(hidden)
     expect(state({ focus: HIDDEN, count: 0 })).toEqual(hidden)
+    expect(state({ focus: HIDDEN, rows: 3 })).toEqual(hidden)
   })
 
   it('reads the scope as empty when nothing filters it, though the count still trails', () => {
