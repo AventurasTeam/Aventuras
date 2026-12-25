@@ -636,7 +636,9 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   focus, which it reads from the hub store's counter (C2), not from a
   focus hook. A bus delta event names no branch
   (`lib/pipeline/types.ts:89-91`), so any delta event refetches the open
-  scope. Those three cover every writer that can run while the hub is
+  scope. While another screen covers the hub, neither a delta event nor
+  a rewritten log refetches it, and the regained focus catches it up.
+  Those three triggers cover every writer that can run while the hub is
   open: a run's writes reach the bus, a redo from a toast and a
   reversal fire `onLogRewritten`, a second window can't exist under the
   single-instance lock, and boot recovery ends before any screen.
