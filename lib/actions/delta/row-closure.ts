@@ -288,11 +288,12 @@ async function newerKeyHolders(
   for (const [name, deletes] of keyed) {
     const { naturalKey, descriptor } = resolveByTable(name) ?? {}
     if (naturalKey === undefined || descriptor === undefined) continue
-    // From each key's oldest delete: the row that one restores is the row left at the end.
-    const deletedAt = new Map<string, number>()
-    for (const { undoPayload, logPosition } of deletes) {
-      const key = keyText(naturalKey, undoPayload ?? {})
-      deletedAt.set(key, Math.min(deletedAt.get(key) ?? Infinity, logPosition))
+    // Each key's oldest delete: the row it restores is the one left at the end.
+    const oldest = new Map<string, Delta>()
+    for (const d of deletes) {
+      const key = keyText(naturalKey, d.undoPayload ?? {})
+      const seen = oldest.get(key)
+      if (!seen || d.logPosition < seen.logPosition) oldest.set(key, d)
     }
     const { table, branchCol } = descriptor
     const lead = getTableColumns(table)[naturalKey[0]]
@@ -306,14 +307,14 @@ async function newerKeyHolders(
           .from(table)
           .where(and(branchCol ? eq(branchCol, branchId) : undefined, inArray(lead, chunk)))),
       )
-    const holders = new Map<string, number>()
+    const deleteOf = new Map<string, Delta>()
     for (const row of rows) {
-      const since = deletedAt.get(keyText(naturalKey, row))
-      if (since !== undefined) holders.set(row.id as string, since)
+      const restoring = oldest.get(keyText(naturalKey, row))
+      if (restoring && row.id !== restoring.targetId) deleteOf.set(row.id as string, restoring)
     }
-    const refs = [...holders.keys()].map((id) => ({ table: name, id }))
+    const refs = [...deleteOf.keys()].map((id) => ({ table: name, id }))
     for (const d of await writesTo(ctx, branchId, refs))
-      if (d.op === 'create' && d.logPosition > (holders.get(d.targetId) ?? Infinity))
+      if (d.op === 'create' && d.logPosition > (deleteOf.get(d.targetId)?.logPosition ?? Infinity))
         found.push({ table: name, id: d.targetId })
   }
   return found
