@@ -131,5 +131,49 @@
     },
     "emptyFields": "No fields recorded for this entry.",
     "sheetTitle": "Log fields · {{kind}} · {{time}}"
+  },
+  "deltas": {
+    "search": {
+      "placeholder": "Filter by name or field path…",
+      "scopeNames": "names",
+      "scopeFieldPaths": "field paths"
+    },
+    "filter": {
+      "source": "Source",
+      "target": "Target",
+      "scope": "Branches",
+      "scopes": {
+        "branch": "This branch",
+        "all": "All branches"
+      },
+      "time": "Time",
+      "times": {
+        "all": "All time",
+        "5m": "Last 5m",
+        "15m": "Last 15m",
+        "1h": "Last 1h",
+        "6h": "Last 6h",
+        "24h": "Last 24h"
+      }
+    },
+    "empty": {
+      "scope": "No deltas in this scope yet — turns produce deltas after the classifier runs.",
+      "filters": "No deltas match your filters",
+      "filtersWithTag": "No deltas match your filters for Turn {{id}}",
+      "focusHidden": "The filter “{{search}}” hides the delta you came to see.",
+      "clearFilters": "Clear filters",
+      "clearOtherFilters": "Clear other filters",
+      "clearActionId": "Clear actionId",
+      "clearFilter": "Clear filter"
+    },
+    "loading": "Loading the delta log…",
+    "failed": "The delta log couldn't be read",
+    "retry": "Retry",
+    "loadOlder": "Load older",
+    "loadOlderFailed": "Older deltas couldn't be read",
+    "viewerTitle": "Delta · {{op}} · {{target}} · {{time}}",
+    "viewerTitleWithBranch": "Delta · {{branch}} · {{op}} · {{target}} · {{time}}",
+    "agedOut": "This turn's diagnostic data has aged out — only its deltas remain",
+    "entryLink": "{{entry}} →"
   }
 }

@@ -10,6 +10,7 @@ import {
   stories,
   storyDefinitionSchema,
   type DbCtx,
+  type Delta,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import {
@@ -26,6 +27,7 @@ import { allowSubscriberFaults } from '@/lib/diagnostics/__tests__/subscriber-fa
 import {
   CALL_LOG_SLOT_DEFAULTS,
   currentStoryStore,
+  DELTA_LOG_SLOT_DEFAULTS,
   diagnosticsHubStore,
   HUB_INITIAL_STATE,
   LOGS_SLOT_DEFAULTS,
@@ -33,12 +35,14 @@ import {
   resetAllStores,
   statusBucket,
   type CallLogSlot,
+  type DeltaLogSlot,
   type HubArrival,
   type HubParam,
   type HubReads,
   type HubSelection,
   type HubState,
   type LogsSlot,
+  type PendingArrival,
 } from '@/lib/stores'
 
 import { activeHubReads, currentSelectionSeq, REAL_HUB_READS } from './diagnostics-hub-selection'
@@ -60,6 +64,38 @@ function report(tab: 'calls' | 'logs', text: string): () => void {
   return diagnosticsHubStore.reportBadgeLabel(tab, text)
 }
 
+const DELTA: Delta = {
+  id: 'd_1',
+  branchId: 'br_main',
+  entryId: null,
+  actionId: 'act_1',
+  logPosition: 1,
+  source: 'user_edit',
+  targetTable: 'entities',
+  targetId: 'char_kael',
+  op: 'update',
+  undoPayload: { name: 'Kael' },
+  encodingVersion: 1,
+  createdAt: 1,
+}
+
+/** Every field off its default. */
+const FILTERED_DELTAS: DeltaLogSlot = {
+  scope: 'all',
+  search: 'Kael',
+  sources: ['user_edit'],
+  tables: ['entities'],
+  timeRange: '1h',
+  actionId: 'act_1',
+  focus: { row: DELTA, hiddenBy: 'Kael' },
+}
+
+function heldArrival(): PendingArrival {
+  const { arrival } = hub()
+  if (arrival === null) throw new Error('no arrival is held')
+  return arrival
+}
+
 describe('diagnosticsHubStore', () => {
   it('starts with no tab, no selection, no arrival, default slots and focusTick 0', () => {
     const { slots, ...rest } = hub()
@@ -73,6 +109,7 @@ describe('diagnosticsHubStore', () => {
     // By key, so another tab's slot can join them.
     expect(slots.calls).toStrictEqual(CALL_LOG_SLOT_DEFAULTS)
     expect(slots.logs).toStrictEqual(LOGS_SLOT_DEFAULTS)
+    expect(slots.deltas).toStrictEqual(DELTA_LOG_SLOT_DEFAULTS)
   })
 
   it('defaults every filter to all-on, with no text, tag, expansion or focus', () => {
@@ -92,6 +129,15 @@ describe('diagnosticsHubStore', () => {
       actionId: null,
       expandedId: null,
       focusId: null,
+    })
+    expect(DELTA_LOG_SLOT_DEFAULTS).toStrictEqual({
+      scope: 'branch',
+      search: '',
+      sources: null,
+      tables: null,
+      timeRange: 'all',
+      actionId: null,
+      focus: null,
     })
   })
 
@@ -135,12 +181,14 @@ describe('diagnosticsHubStore', () => {
     diagnosticsHubStore.openTab('calls')
     diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, search: 'chat', actionId: 'act_1' }))
     diagnosticsHubStore.setSlot('logs', (slot) => ({ ...slot, kind: 'retry', levels: ['error'] }))
+    diagnosticsHubStore.setSlot('deltas', () => FILTERED_DELTAS)
     diagnosticsHubStore.bumpFocusTick()
     report('calls', '3')
 
     diagnosticsHubStore.reset()
 
     expect(hub()).toStrictEqual(HUB_INITIAL_STATE)
+    expect(hub().slots.deltas).toStrictEqual(DELTA_LOG_SLOT_DEFAULTS)
   })
 
   it('resets on resetAllStores', () => {
@@ -910,7 +958,10 @@ describe('the selection order', () => {
 
   it.each<[string, () => void]>([
     ['openTab', () => diagnosticsHubStore.openTab('calls')],
-    ['consumeArrival', () => diagnosticsHubStore.consumeArrival()],
+    [
+      'consumeArrival',
+      () => diagnosticsHubStore.consumeArrival({ tab: 'deltas', actionId: 'act_1' }),
+    ],
     ['an ignored pickBranch', () => diagnosticsHubStore.pickBranch('br_main')],
   ])('lets a read land past %s, which advances nothing', async (_, change) => {
     const held = holdRead('readBranchStoryId', 'br_fork')
@@ -1264,12 +1315,36 @@ describe('arrive', () => {
       expect(held).toStrictEqual({ tab: 'deltas', actionId: 'act_1' })
     })
 
-    it('is cleared by consumeArrival, which leaves the tab and the selection', () => {
+    it('is cleared by consumeArrival given it, which leaves the tab and the selection', () => {
       const before = hub()
 
-      diagnosticsHubStore.consumeArrival()
+      diagnosticsHubStore.consumeArrival(heldArrival())
 
       expect(hub()).toStrictEqual({ ...before, arrival: null })
+    })
+
+    it('is kept by consumeArrival given an older one, though the two read alike', async () => {
+      const older = heldArrival()
+      await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, db)
+      const newer = heldArrival()
+      expect(newer).toStrictEqual(older)
+      expect(newer).not.toBe(older)
+      const before = hub()
+
+      diagnosticsHubStore.consumeArrival(older)
+
+      expect(hub()).toBe(before)
+      expect(hub().arrival).toBe(newer)
+    })
+
+    it('changes nothing when consumed a second time, with none held', () => {
+      const consumed = heldArrival()
+      diagnosticsHubStore.consumeArrival(consumed)
+      const before = hub()
+
+      diagnosticsHubStore.consumeArrival(consumed)
+
+      expect(hub()).toBe(before)
     })
 
     it('is kept by openTab to its own tab and dropped by another, advancing nothing', () => {

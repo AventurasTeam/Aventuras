@@ -82,7 +82,7 @@ function termPaths(scope: Scope, term: string): string[] {
 }
 
 // json_type, not json_extract — json_extract can't tell an absent path from a stored JSON null.
-function pathPresent(path: string): SQL {
+export function pathPresent(path: string): SQL {
   return sql`json_type(${deltas.undoPayload}, ${`$.${path}`}) IS NOT NULL`
 }
 

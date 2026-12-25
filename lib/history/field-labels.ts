@@ -281,6 +281,19 @@ export function pathsMatchingLabel(table: DiffTable, term: string, side?: LinkSi
     .map(([path]) => path)
 }
 
+/** A table's known field paths whose raw path or label holds `text`; a relationship's, sideless. */
+export function fieldPathsMatching(table: DiffTable, text: string): string[] {
+  const needle = searchText(text)
+  if (needle === '') return []
+  const labels: Labels =
+    table === 'character_relationships' ? sidelessRelationshipLabels(null) : LABELS[table]
+  return Object.entries(labels)
+    .filter(([path, label]) =>
+      [path, label()].some((spelling) => searchText(spelling).includes(needle)),
+    )
+    .map(([path]) => path)
+}
+
 const LINK_LABELS: Record<HistoryLinkTable, () => string> = {
   character_relationships: () => t('history:linkLabel.character_relationships'),
   happening_involvements: () => t('history:linkLabel.happening_involvements'),

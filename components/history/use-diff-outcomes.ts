@@ -2,12 +2,7 @@ import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/reac
 import { useEffect, useMemo } from 'react'
 
 import type { Delta } from '@/lib/db'
-import {
-  DiffEvictedError,
-  type DiffOutcome,
-  type HistoryRow,
-  type UpdateDelta,
-} from '@/lib/history'
+import { deltaRowKey, DiffEvictedError, type DiffOutcome, type UpdateDelta } from '@/lib/history'
 
 import { useDiffLoader, type DiffLoader } from './diff-loader'
 
@@ -39,14 +34,13 @@ function peeked(loader: DiffLoader, delta: Delta): DiffOutcome | undefined {
 const outdated = (loader: DiffLoader, delta: Delta, outcome: DiffOutcome | undefined): boolean =>
   outcome?.kind === 'entry' && !loader.isCurrent(delta.branchId, outcome.entry)
 
-/** Each update row's diff outcome, by delta id; absent while pending, re-reading or failed. */
-export function useDiffOutcomes(rows: readonly HistoryRow[]): ReadonlyMap<string, DiffOutcome> {
+/** Each update delta's diff outcome, by `deltaRowKey`; absent while pending, re-reading or failed. */
+export function useDiffOutcomes(deltas: readonly Delta[]): ReadonlyMap<string, DiffOutcome> {
   const loader = useDiffLoader()
   const client = useQueryClient()
   const updates = useMemo(
-    () =>
-      rows.map((row) => row.delta).filter((delta): delta is UpdateDelta => delta.op === 'update'),
-    [rows],
+    () => deltas.filter((delta): delta is UpdateDelta => delta.op === 'update'),
+    [deltas],
   )
   const queries = updates.map(
     (delta): DiffQuery => ({
@@ -73,7 +67,7 @@ export function useDiffOutcomes(rows: readonly HistoryRow[]): ReadonlyMap<string
         const delta = updates[i]
         // A first read an eviction overtook after the cache resolved it lands unstale to TanStack.
         if (outdated(loader, delta, result.data)) stale.add(delta.branchId)
-        else shown[delta.id] = result.data
+        else shown[deltaRowKey(delta)] = result.data
       })
       return { outcomes: shown, staleBranches: [...stale].sort() }
     },

@@ -11,6 +11,11 @@ export const DIFF_TABLES: readonly DiffTable[] = [
   ...DIAGNOSTICS_TABLES,
 ]
 
+/** Whether a `deltas.target_table`, free text in the schema, is one of the twelve. */
+export function isDiffTable(table: string): table is DiffTable {
+  return (DIFF_TABLES as readonly string[]).includes(table)
+}
+
 /** A field's wording in world.md → Change prose. */
 export type ProseFieldKind =
   | 'text'

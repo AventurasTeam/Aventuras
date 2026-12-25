@@ -132,6 +132,9 @@ export { readerHoldStore, type ReaderHoldToken } from './ui/reader-hold'
 export {
   CALL_LOG_SLOT_DEFAULTS,
   CALL_STATES,
+  DELTA_LOG_SLOT_DEFAULTS,
+  DELTA_TIME_RANGES,
+  deltaTimeFloor,
   LOG_LEVELS,
   LOGS_SLOT_DEFAULTS,
   STATUS_BUCKETS,
@@ -140,7 +143,15 @@ export {
   withEntryShown,
   withoutPendingFocus,
 } from './ui/diagnostics-hub-slots'
-export type { CallLogSlot, CallState, LogsSlot, StatusBucket } from './ui/diagnostics-hub-slots'
+export type {
+  CallLogSlot,
+  CallState,
+  DeltaLogFocus,
+  DeltaLogSlot,
+  DeltaTimeRange,
+  LogsSlot,
+  StatusBucket,
+} from './ui/diagnostics-hub-slots'
 export type {
   HubArrival,
   HubParam,

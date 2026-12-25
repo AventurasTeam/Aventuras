@@ -1,3 +1,4 @@
+import type { Delta } from '@/lib/db'
 import {
   LOG_SUBSYSTEMS,
   subsystemOf,
@@ -6,6 +7,7 @@ import {
   type LogLevel,
   type LogSubsystem,
 } from '@/lib/diagnostics'
+import type { DiffTable } from '@/lib/history'
 
 export const STATUS_BUCKETS = ['1xx', '2xx', '3xx', '4xx', '5xx'] as const
 
@@ -57,6 +59,44 @@ export type LogsSlot = {
   focusId: string | null
 }
 
+export const DELTA_TIME_RANGES = ['all', '5m', '15m', '1h', '6h', '24h'] as const
+
+export type DeltaTimeRange = (typeof DELTA_TIME_RANGES)[number]
+
+const MINUTE_MS = 60_000
+
+const DELTA_TIME_SPANS_MS: Readonly<Record<Exclude<DeltaTimeRange, 'all'>, number>> = {
+  '5m': 5 * MINUTE_MS,
+  '15m': 15 * MINUTE_MS,
+  '1h': 60 * MINUTE_MS,
+  '6h': 360 * MINUTE_MS,
+  '24h': 1440 * MINUTE_MS,
+}
+
+/** The range's lower bound, null for `all`. */
+export function deltaTimeFloor(range: DeltaTimeRange, nowMs: number): number | null {
+  return range === 'all' ? null : nowMs - DELTA_TIME_SPANS_MS[range]
+}
+
+/** An arrival's row, until the list has scrolled to it. */
+export type DeltaLogFocus = {
+  readonly row: Delta
+  /** The typed text that hides the row; null when none does. */
+  readonly hiddenBy: string | null
+}
+
+export type DeltaLogSlot = {
+  scope: 'branch' | 'all'
+  search: string
+  /** Null for every one. */
+  sources: readonly Delta['source'][] | null
+  tables: readonly DiffTable[] | null
+  timeRange: DeltaTimeRange
+  /** The Turn tag. */
+  actionId: string | null
+  focus: DeltaLogFocus | null
+}
+
 export const CALL_LOG_SLOT_DEFAULTS: CallLogSlot = {
   search: '',
   states: CALL_STATES,
@@ -74,6 +114,16 @@ export const LOGS_SLOT_DEFAULTS: LogsSlot = {
   actionId: null,
   expandedId: null,
   focusId: null,
+}
+
+export const DELTA_LOG_SLOT_DEFAULTS: DeltaLogSlot = {
+  scope: 'branch',
+  search: '',
+  sources: null,
+  tables: null,
+  timeRange: 'all',
+  actionId: null,
+  focus: null,
 }
 
 function withValue<T>(values: readonly T[], value: T): readonly T[] {

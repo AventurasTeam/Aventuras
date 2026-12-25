@@ -396,8 +396,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `fields.ts`. One helper needs a home.
   - `commitTyped` in `components/compounds/tag-input.tsx` trims and tests
     for a blank, which `commitOne` already does.
-  - `HELD_BY` in `lib/history/diff-walk.ts` restates `HELD_KEY` from
-    `link-ends.ts` to add translations.
   - Test helpers: `lookup` is in both `diff-prose.test.ts` and
     `diff-prose-walk.test.ts`, `reporting` twice in `diff-prose.test.ts`,
     and an awareness write is built in both `diff-cache.test.ts` and

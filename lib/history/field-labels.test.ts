@@ -16,6 +16,7 @@ import { i18n } from '@/lib/i18n'
 
 import {
   fieldPathLabel,
+  fieldPathsMatching,
   HISTORY_TABLES,
   linkLabelsMatching,
   opsMatchingLabel,
@@ -217,6 +218,44 @@ describe('Diagnostics table labels', () => {
       'metadata.worldTime',
     ])
     expect(pathsMatchingLabel('branch_era_flips', 'era')).toEqual(['eraName'])
+  })
+})
+
+describe('fieldPathsMatching', () => {
+  it('finds a path by any part of its raw path or of its label', () => {
+    expect(fieldPathsMatching('entities', 'visual.ha')).toEqual(['state.visual.hair'])
+    expect(fieldPathsMatching('entities', 'appear')).toEqual(['state.visual'])
+    expect(fieldPathsMatching('entities', 'rent_loc')).toEqual([
+      'state.current_location_id',
+      'state.parent_location_id',
+    ])
+    expect(fieldPathsMatching('entities', 'RENT  LOC')).toEqual([
+      'state.current_location_id',
+      'state.parent_location_id',
+      'state.unplaced',
+    ])
+    expect(fieldPathsMatching('story_entries', 'time')).toEqual([
+      'metadata.generationTimingMs',
+      'metadata.worldTime',
+    ])
+  })
+
+  it('matches a raw path as the schema writes its case', () => {
+    expect(fieldPathsMatching('story_entries', 'generationTiming')).toEqual([
+      'metadata.generationTimingMs',
+    ])
+    expect(fieldPathsMatching('translations', 'translatedText')).toEqual(['translatedText'])
+  })
+
+  it("reads a relationship's sideless labels, not a tab's", () => {
+    expect(fieldPathsMatching('character_relationships', "a's view")).toEqual(['kind'])
+    expect(fieldPathsMatching('character_relationships', 'Character B')).toEqual(['inverseKind'])
+    expect(fieldPathsMatching('character_relationships', 'your')).toEqual([])
+  })
+
+  it('finds nothing for a blank text or one no field holds', () => {
+    expect(fieldPathsMatching('entities', ' ')).toEqual([])
+    expect(fieldPathsMatching('lore', '%')).toEqual([])
   })
 })
 
