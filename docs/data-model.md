@@ -1537,8 +1537,9 @@ Story creation writes the flag unlogged: the wizard flags its lead's
 cast row in the root branch, the floor like the rest of the cast. No
 machine writer touches the flag, and none deletes or merges a
 character. No unique index backs the rule: redo replays a group
-newest-first, so it would set the new flag while the old one is still
-on. Because a set clears every flagged row, it repairs a double. Every
+newest-first, only its deletes ahead of the rest, so it would set the
+new flag while the old one is still on. Because a set clears every
+flagged row, it repairs a double. Every
 reader finding two reads the branch as having no lead, and only the
 readers outside the render path, the actions and the pipelines, log an
 error: a redo reapplies a set one store patch at a time, so a render
@@ -3128,7 +3129,9 @@ entry. A reversal can also change a delta it does not replay: reversing
 a write to a row that a delete still in the log holds applies the undo
 to that delete's `undo_payload` copy, and prunes the delete when the
 row was its target; a relationship the reversal leaves absent takes
-its other logged writes with it; and a surviving later delta on a
+its other logged writes with it; undoing the delete of a relationship or
+an awareness row takes a pair added again since, with its writes; and a
+surviving later delta on a
 reversed row gets its prior value rewritten as if the reversed delta
 had never been written, since an undo reverts only its own write
 ([`generation-pipeline.md → Reverse-replay`](./generation-pipeline.md#reverse-replay)).
@@ -3545,8 +3548,9 @@ Algorithm:
    - **Otherwise** (no `story_entries` create — a field edit, a
      chapter-close batch) — reverse just that `action_id` group.
      Periodic-classifier deltas above it describe unrelated turns and
-     stay put, except any that name a row the group created, which the
-     reversal's closure takes with it; where one wrote a field, list
+     stay put, except any that name a row the group created or that added
+     again a pair the group deleted, which the reversal's closure takes
+     with it; where one wrote a field, list
      term or count the group wrote, the group's undo yields to it. A
      close's re-run is one such
      group: after it reverses, its journal is written back and its
@@ -3611,10 +3615,11 @@ its run's `action_id`, which every delta of the turn shares. Only a
 lagging background
 delta whose anchor is below `B` is spared. A background delta therefore
 survives only if its anchor entry survives — no orphans or dangling
-anchors by construction. The one exception runs the other way: a
+anchors by construction. Two exceptions run the other way. A
 background delta naming a row the reversal removes goes with it
 whatever its anchor, so a fact about a surviving turn cannot name a
-row that exists nowhere
+row that exists nowhere. And one that added again a pair whose delete
+the reversal undoes goes too, since the pair can stand only once
 ([`generation-pipeline.md → Reverse-replay`](./generation-pipeline.md#reverse-replay)).
 A `state` reference the reversal registers is cleared instead: a place
 whose parent the reversal removes stays and becomes unplaced, and a
