@@ -29,6 +29,7 @@ import {
   targetNamer,
   textOf,
   type NamingRows,
+  type TargetKey,
 } from './delta-target-names'
 import { readNamingRows, type DeltaTargetRef } from './delta-target-rows'
 import type { RelationshipViewers } from './field-labels'
@@ -49,7 +50,7 @@ export type WorldClock = CalendarFrame & { flips: EraFlip[] }
 /** An absent key wasn't asked for; a null value was, and the branch lacks it. */
 export type DeltaLookups = {
   /** By `targetKey`: the whole display name, the fallback included. */
-  readonly targetNames: ReadonlyMap<string, string>
+  readonly targetNames: ReadonlyMap<TargetKey, string>
   /** By relationship id. */
   readonly viewers: ReadonlyMap<string, RelationshipViewers | null>
   readonly rowNames: ReadonlyMap<string, string | null>
@@ -79,7 +80,7 @@ async function targetAnswers(
   branchId: string,
   targets: readonly DeltaTargetRef[],
 ): Promise<Pick<DeltaLookups, 'targetNames' | 'viewers'>> {
-  const targetNames = new Map<string, string>()
+  const targetNames = new Map<TargetKey, string>()
   const viewers = new Map<string, RelationshipViewers | null>()
   if (targets.length === 0) return { targetNames, viewers }
   const rows = await readNamingRows(db, branchId, targets)
@@ -192,10 +193,10 @@ export function missingRefs(refs: DeltaRefIds, held: DeltaLookups | undefined): 
   return Object.values(missing).every((ids) => ids.length === 0) ? null : missing
 }
 
-function union<V>(
-  held: ReadonlyMap<string, V>,
-  loaded: ReadonlyMap<string, V>,
-): ReadonlyMap<string, V> {
+function union<K extends string, V>(
+  held: ReadonlyMap<K, V>,
+  loaded: ReadonlyMap<K, V>,
+): ReadonlyMap<K, V> {
   return new Map([...held, ...loaded])
 }
 

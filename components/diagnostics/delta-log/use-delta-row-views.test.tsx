@@ -96,7 +96,7 @@ function answer(branchId: string, refs: DeltaRefIds): DeltaLookups {
   return {
     targetNames: new Map(
       refs.targets.map(({ table, id }) => {
-        const key = `${table}:${id}`
+        const key = `${table}:${id}` as const
         return [key, targets[key] ?? 'Unknown row']
       }),
     ),
@@ -422,6 +422,8 @@ describe('useDeltaRowViews', () => {
   it('labels its rows once a selection lands after them', async () => {
     const deltas = [RENAME]
     const { result } = renderViews(deltas, { branchLabels: true })
+    // Settled first, or the names' landing would word the row again and hide a missed label.
+    await waitFor(() => expect(result.current[0].row.targetDisplayName).toBe('Entity · Kael'))
     expect(result.current[0].row.branchLabel).toBeNull()
 
     await selectStory()

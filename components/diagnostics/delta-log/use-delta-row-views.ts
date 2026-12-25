@@ -7,6 +7,7 @@ import {
   deltaRowKey,
   hubRefIds,
   humanizeHubDelta,
+  type DeltaRowKey,
   type HubDeltaContext,
   type HubDeltaRow,
 } from '@/lib/history'
@@ -17,8 +18,7 @@ import { useDeltaLookups } from './use-delta-lookups'
 import { useEntryLink } from './use-entry-link'
 
 export type DeltaRowView = {
-  /** `deltaRowKey`. */
-  key: string
+  key: DeltaRowKey
   delta: Delta
   row: HubDeltaRow
   /** The Raw JSON viewer's title. */

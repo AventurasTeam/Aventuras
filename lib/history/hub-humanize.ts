@@ -1,7 +1,7 @@
 import type { Delta } from '@/lib/db'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 
-import { deltaRowKey } from './delta-key'
+import { deltaRowKey, type DeltaRowKey } from './delta-key'
 import {
   missingRefs,
   worldTimeLabel,
@@ -129,7 +129,7 @@ function addRefs(refs: Collected, delta: Delta, outcome: DiffOutcome | undefined
 /** By branch id, the ids its rows need answered. `outcomes` is keyed by `deltaRowKey`. */
 export function hubRefIds(
   deltas: readonly Delta[],
-  outcomes: ReadonlyMap<string, DiffOutcome>,
+  outcomes: ReadonlyMap<DeltaRowKey, DiffOutcome>,
 ): ReadonlyMap<string, DeltaRefIds> {
   const byBranch = new Map<string, Collected>()
   for (const delta of deltas) {

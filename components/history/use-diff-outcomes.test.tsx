@@ -247,6 +247,19 @@ describe('useDiffOutcomes', () => {
     )
   })
 
+  it('asks for no diff of a table that has none', async () => {
+    const walk = vi.fn<DiffWalk>(async () => walked({ delta_1: GRAVELLY }))
+    const unknown = { ...voiceUpdate(B1, 'delta_2'), targetTable: 'plot_beats' }
+    const { seen } = renderOutcomes(createDiffCache({ walk }), [
+      voiceUpdate(B1, 'delta_1'),
+      unknown,
+    ])
+    await waitFor(() => expect(seen.current?.size).toBe(1))
+    await settle()
+
+    expect(walk).toHaveBeenCalledTimes(1)
+  })
+
   it('drops a row the moment its branch is evicted, and shows it again once its re-read lands', async () => {
     let land!: (result: Awaited<ReturnType<DiffWalk>>) => void
     const reread = new Promise<Awaited<ReturnType<DiffWalk>>>((resolve) => {

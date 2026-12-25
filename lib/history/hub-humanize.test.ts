@@ -21,6 +21,7 @@ import {
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 
+import type { DeltaRowKey } from './delta-key'
 import { loadDeltaLookups, type DeltaLookups } from './delta-log-lookups'
 import type { DiffOutcome } from './diff-cache'
 import type { DiffCacheEntry } from './diff-walk'
@@ -507,7 +508,7 @@ describe('hubRefIds', () => {
         delta({ id: 'd_stamp', targetTable: 'story_entries', targetId: 'e_reply' }),
         delta({ id: 'd_gone', targetTable: 'lore', targetId: 'lore_pact' }),
       ],
-      new Map<string, DiffOutcome>([
+      new Map<DeltaRowKey, DiffOutcome>([
         [
           'b1:d_rel',
           outcomeOf({ kind: 'rival' }, { kind: 'ally' }, { pairIds: ['char_aria', 'char_kael'] }),
@@ -545,7 +546,7 @@ describe('hubRefIds', () => {
         delta({ id: 'd_4', targetTable: 'story_entries', targetId: 'e_reply' }),
         delta({ id: 'd_5', targetTable: 'threads', targetId: 'thr_crown', entryId: 'e_2' }),
       ],
-      new Map<string, DiffOutcome>([
+      new Map<DeltaRowKey, DiffOutcome>([
         ['b1:d_1', faction],
         ['b1:d_2', faction],
         ['b1:d_3', stamp],

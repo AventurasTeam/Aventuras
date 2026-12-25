@@ -17,7 +17,7 @@ export type {
   CloseReviewStopped,
   CloseReviewTarget,
 } from './close-review-types'
-export { deltaRowKey } from './delta-key'
+export { deltaRowKey, type DeltaRowKey } from './delta-key'
 export { loadDeltaLookups, mergeLookups, missingRefs } from './delta-log-lookups'
 export type { DeltaLookups, DeltaRefIds } from './delta-log-lookups'
 export {
