@@ -33,10 +33,14 @@ only for the frame width it was computed at.
 
 ## Fix
 
-`components/ui/tag.tsx` appends a hair space (U+200A) to a string
-label on Android. Android lets trailing whitespace hang past the line
-end, so it can't cause a wrap; it only widens the measured frame by
-about 1 dp, which absorbs the mismatch. Web is untouched.
+`ANDROID_LABEL_SLACK` (`components/ui/android-label-slack.ts`) is a
+hair space (U+200A), appended on Android by `Tag`
+(`components/ui/tag.tsx`) to a string label, and by `DeltaLogRow`
+(`components/compounds/delta-log-row.tsx`) to the source and the time of
+a meta line with a branch label, which are each sized to their text.
+Android lets trailing whitespace hang past the line end, so it can't
+cause a wrap; it only widens the measured frame by about 1 dp, which
+absorbs the mismatch. Web is untouched.
 
 ## How to apply
 
