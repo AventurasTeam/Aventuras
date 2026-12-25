@@ -1559,11 +1559,11 @@ window's footer link does.
 Filter row follows the [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule):
 Filter on own row at `md`, and below it a secondary cluster that wraps
 at `xs`: Source MS, Target MS, Branch segment, the Turn Tag chip after
-an arrival, the branch picker on phone, and the Time Select. Measured on
-web, the cluster takes 3 lines from 360 to 414 px wide and 4 at 320 px,
-with or without the Turn Tag. On native the segment fills its line, so
-it can take 4 at the wider widths too. The tightest filter chrome in the
-hub, but acceptable for Tab 5's inspection focus.
+an arrival, the branch picker on phone, and the Time Select. The
+cluster takes 3 lines from 360 to 414 px wide and 4 at 320 px, with or
+without the Turn Tag (measured on web, and at 411 dp on Android). The
+tightest filter chrome in the hub, but acceptable for Tab 5's
+inspection focus.
 
 #### Cost notes
 

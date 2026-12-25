@@ -593,10 +593,11 @@ function groupOptions(options: SelectOption[]): {
 const NO_RADIO_VALUE = '\u0000'
 
 // At `xs` a segment sits in a toolbar's wrapping cluster, at its content's width: equal cells would
-// wrap its longer label, and the form row's padding would lift it past the chips beside it.
+// wrap its longer label, and the form row's padding would lift it past the chips beside it. A cell
+// that grows takes the whole bar on native, and pushes the toolbar's other controls off it.
 const SEGMENT_CLASS = {
   form: { root: 'min-h-control-md', cell: 'flex-1 px-3 py-1.5' },
-  xs: { root: 'min-h-control-xs', cell: 'flex-auto px-3 py-1' },
+  xs: { root: 'min-h-control-xs', cell: 'flex-initial px-3 py-1' },
 } as const
 
 function SegmentBranch({
