@@ -118,6 +118,11 @@
       "logs": "Open in Logs",
       "callsShort": "Call log",
       "logsShort": "Logs"
+    },
+    "subtitle": {
+      "run": "{{kind}} {{id}}",
+      "agedOutRun": "turn {{id}} aged out",
+      "none": "nothing selected"
     }
   },
   "calls": {
