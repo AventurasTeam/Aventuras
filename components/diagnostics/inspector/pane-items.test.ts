@@ -90,6 +90,10 @@ describe('the items of a pane', () => {
     ])
   })
 
+  it("labels a one-run turn's timeline with its run, which its header doesn't name", () => {
+    expect(createPaneItems()(inputOf(turnScope(REPLY)))[0]).toMatchObject({ grouped: true })
+  })
+
   it('puts an empty line under the heading of a section with no rows', () => {
     const items = createPaneItems()(inputOf(runScope(REPLY)))
     expect(items).toEqual([
