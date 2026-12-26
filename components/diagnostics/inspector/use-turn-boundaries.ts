@@ -62,9 +62,8 @@ export function useBoundariesFailed(branchId: string): boolean {
 }
 
 /**
- * Keeps the branch's boundaries current; for the tab body alone. `named` lists each entry a turn or
- * run names, with the time it is known to have existed: one the held read lacks, and may predate,
- * is read for again.
+ * Keeps the branch's boundaries current; for the tab body alone. Re-reads for any `named` entry
+ * (`knownAt`: when it surely existed) that the held read lacks and may predate.
  */
 export function useBoundariesRefresh(
   branchId: string | null,

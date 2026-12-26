@@ -175,7 +175,7 @@ export const LeavesOutTheOtherBranches: Story = {
   },
 }
 
-/** A failure on any run of any turn sets the badge's tone, wherever it sits among the runs and turns. */
+/** A failure on any run of any turn sets the badge's tone, wherever it sits among them. */
 export const FailureOnAnyRunSetsTheTone: Story = {
   play: async () => {
     await openStory()

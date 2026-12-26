@@ -130,7 +130,7 @@ describe('useTurnBoundaries', () => {
     expect(read).toHaveBeenCalledExactlyOnceWith('br_main')
   })
 
-  // What an entry's removal is decided from: a read says nothing of what was written after it began.
+  // Entry removal is decided from this: a read says nothing of what was written after it began.
   it('stamps a read with the time it was issued, not the time it landed', async () => {
     let land: (rows: TurnBoundary[]) => void = () => {}
     const read = swapBoundaries().mockReturnValue(

@@ -7,9 +7,8 @@ export function mayHaveLostRows(earliestStart: number, lastEvictedAt: number | n
 }
 
 /**
- * A turn's per-turn run is its oldest, so it is the first the buffer drops, and with it the id its
- * deltas are found by. The opening's turn never had one. `read` is null until the boundaries have
- * been read.
+ * A turn's per-turn run is its oldest, so the buffer drops it first, taking the id its deltas are
+ * found by. The opening never had one. `read` is null until the boundaries have been read.
  */
 export function deltasMayBeMissing(turn: Turn, read: BoundariesRead | null): boolean {
   if (read === null || turn.anchorEntryId === null) return false
