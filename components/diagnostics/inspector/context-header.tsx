@@ -78,7 +78,11 @@ function TargetField({ target }: { target: RunText }): ReactElement | null {
     case 'entry':
       return (
         <Field>
-          <Text size="sm" className={LABEL_CLASS[target.label.state]}>
+          <Text
+            size="sm"
+            accessibilityLabel={target.label.text}
+            className={LABEL_CLASS[target.label.state]}
+          >
             {`→ ${target.label.text}${LABEL_SLACK}`}
           </Text>
         </Field>
@@ -124,7 +128,13 @@ function RunFields({ run, read }: { run: TurnCapture; read: BoundariesRead | nul
         </Text>
       </Field>
       <Field last>
-        <Text size="sm" variant="secondary" className="font-mono">
+        <Text
+          size="sm"
+          variant="secondary"
+          // The placeholder of a run in flight, whose tag already says so.
+          aria-hidden={run.endedAt === undefined ? true : undefined}
+          className="font-mono"
+        >
           {`${runDuration(run)}${LABEL_SLACK}`}
         </Text>
       </Field>

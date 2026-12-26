@@ -183,6 +183,22 @@ export const RunScopeWithNoTarget: Story = {
   },
 }
 
+/** Read aloud, a target is its entry without the arrow, and a run in flight has no duration. */
+export const TheHeaderReadsWell: Story = {
+  render: () => (
+    <Frame>
+      <ContextHeader scope={runScope(REPLY)} read={READ} />
+      <ContextHeader scope={runScope(LIVE)} read={READ} />
+    </Frame>
+  ),
+  play: async () => {
+    const [reply, live] = await headers()
+    await expect(within(reply!).getByLabelText('entry #47')).toHaveTextContent('→ entry #47')
+    await expect(within(reply!).getByText('2.10s')).not.toHaveAttribute('aria-hidden')
+    await expect(within(live!).getByText('——')).toHaveAttribute('aria-hidden', 'true')
+  },
+}
+
 /** Too narrow for one line, the header takes more of them and cuts nothing. */
 export const HeaderWraps: Story = {
   render: () => (

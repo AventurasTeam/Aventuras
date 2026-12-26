@@ -299,6 +299,10 @@ export const EmptySections: Story = {
     await expect(isBefore(noCalls, screen.getByText('Logs (0)'))).toBe(true)
     await expectInsideItsItem(noCalls)
     await expectInsideItsItem(noLogs)
+    for (const line of [noCalls, noLogs]) {
+      await expect(getComputedStyle(line).fontSize).toBe('12px')
+      await expect(line).toHaveClass('italic', 'text-fg-muted')
+    }
   },
 }
 

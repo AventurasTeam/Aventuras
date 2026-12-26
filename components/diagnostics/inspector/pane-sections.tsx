@@ -101,7 +101,7 @@ export function PaneRow({
     case 'empty':
       return (
         <View className="border-b border-border px-row-x-sm pb-3 pt-row-y-sm">
-          <Text size="sm" variant="muted">
+          <Text size="xs" variant="muted" className="italic">
             {t(`diagnostics:turns.sections.${EMPTY_LINE[item.section]}`)}
           </Text>
         </View>
