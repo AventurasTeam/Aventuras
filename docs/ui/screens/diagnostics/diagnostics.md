@@ -424,7 +424,10 @@ table-prefixed unscoped variant, same as Tab 5).
   `user_edit` deltas inside the turn's span** in the log ([the
   rule](#cross-tab-nav-per-turn-inspector)). A turn's own user action, a
   user edit written under its run's id until a regenerate replaces the
-  run, shows once. A turn with no span, whose anchor was removed or
+  run, shows once. After a regenerate the kept user action shows under
+  both takes for as long as the old one's capture is resident: by its
+  run's id under the old, by its place in the log under the new. A turn
+  with no span, whose anchor was removed or
   which has none, shows its runs' deltas alone.
 
 Each row shows its `source` (`user` / `periodic classifier` /
@@ -585,7 +588,9 @@ outcomes are added to them.
   opening's from position 0 to the first create.
 - **An edit made between a pending user action and its reply** belongs to
   no turn yet. While a regenerate is in flight the old reply is gone, so
-  that holds from the kept user action's create on.
+  that holds from the kept user action's create on, as it does once the
+  last reply alone has been deleted, until the next one lands. Such an
+  edit has no turn to show (below).
 - **A reversal** leaves gaps and keeps the order. An entry it removed
   has no span, and what its span held falls to the turn before it,
   unless a user action stands there without its reply.
