@@ -490,7 +490,7 @@ export const AnEntryWrittenLaterGetsItsNumber: Story = {
   },
 }
 
-/** A first read of the entries that fails costs the labels alone, until a run's write reads again. */
+/** A failed first read of the entries costs the labels and a turn's Deltas, until a run's write. */
 export const AFailedEntriesReadKeepsTheInspector: Story = {
   beforeEach: () => {
     log.setFailing(true)

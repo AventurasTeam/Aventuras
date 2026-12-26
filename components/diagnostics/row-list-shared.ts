@@ -21,7 +21,8 @@ export type FocusProps =
       /**
        * One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key,
        * though not before the list's route is focused. The user's own scroll ends it too, before
-       * the row is reached. On native, opening another row does as well, and after a drag
+       * the row is reached. On native, opening another row does as well where the list holds the open
+       * one, and after a drag
        * `onExpandedChange(null)` takes back an expansion that `onFocusDone` made.
        */
       focusId: string | null

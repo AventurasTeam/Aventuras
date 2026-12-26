@@ -10,13 +10,15 @@ import { useBoundariesFailed, type BoundariesRead } from './use-turn-boundaries'
 import { deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import { useDeltaLogRefresh } from '../delta-log/use-delta-log-refresh'
 
-/** `rows` newest first, each once; empty unless `ready`. */
-export type TurnDeltasRead = { status: 'loading' | 'failed' | 'ready'; rows: readonly Delta[] }
+/** `rows` newest first, each once. */
+export type TurnDeltasRead =
+  | { status: 'ready'; rows: readonly Delta[] }
+  | { status: 'loading' | 'failed'; rows: readonly [] }
 
 type TurnDeltasQuery = Parameters<DeltaLogReads['turnDeltas']>[0]
 type TurnDeltasKey = readonly ['turn-deltas', TurnsScope['kind'], TurnDeltasQuery | null]
 
-const NO_ROWS: readonly Delta[] = []
+const NO_ROWS: readonly [] = []
 
 /** Null while the turn's edits can't be told: its span comes from the boundaries. */
 function queryOf(scope: TurnsScope, read: BoundariesRead | null): TurnDeltasQuery | null {

@@ -50,7 +50,7 @@ function StubSubtitle() {
   return <Text>Stub detail</Text>
 }
 
-// A stub entry has no slot of its own, so its pushed detail borrows the calls slot's expandedId.
+// Borrows the calls slot's `expandedId`, so the shell's plays lean on no tab's own push.
 const STUB_BACK: NonNullable<HubTabEntry['back']> = {
   isPushed: (state) => state.slots.calls.expandedId === STUB_PUSHED,
   stepBack: () => {

@@ -20,7 +20,7 @@ import type { placeholderEntry } from './placeholder-tab'
 import { activeTabOf, DEFAULT_HUB_TAB, HUB_TABS, pushedBackOf, type HubTabEntry } from './tabs'
 
 // The unit project can't load RN-Web chrome (lessons-learned/unit-project-no-rn-web-chrome.md):
-// stub each module an entry renders through; one replacing a placeholder mocks its body and badge.
+// stub each module an entry renders through; one replacing a placeholder mocks its body, badge and `back`.
 vi.mock('@/components/ui/empty-state', async () => {
   const { createElement } = await import('react')
   return {
