@@ -398,7 +398,8 @@ filter chrome — turn-scoped volume is small; the `↗` routes to the
 source tab for filtering. Empty sections render muted lines
 (`No HTTP calls captured for this turn.` /
 `No log entries captured for this turn.`). Live append during
-in-flight runs inserts at the top, scroll-anchored not yanked, per the
+in-flight runs inserts at the top, scroll-anchored not yanked (with a
+[limit on Android](#in-flight-ux-per-turn-inspector)), per the
 project virtualization stack (`@tanstack/react-virtual` on web,
 `FlatList` on native) per
 [`patterns/lists.md`](../../patterns/lists.md).
@@ -504,7 +505,11 @@ The selected run (or, at turn-scope, any child) may be in-flight
 - **Timeline** — open-ended bar with pulsing leading edge; axis spans
   `[startedAt, now]` re-fitted on render.
 - **Calls / Logs / Deltas** — rows append live at their section's top,
-  and the rows in view keep their place.
+  and the rows in view keep their place. **A limit on Android,** not
+  intended: when many rows land above the reader in one update, the place
+  is lost, from about 15 rows in the middle of the pane and from one or
+  two at its very end. Rows that land while a Sheet is open come in as
+  one update when it closes.
 - **Child row** — neutral pulsing dot; ~200ms crossfade to the outcome
   dot on resolve (uuid identity preserved). A turn whose per-turn run
   completed but whose classifier is still running shows a completed
@@ -706,7 +711,9 @@ handled by progressive push:
   shared row list's `expandedId` can say. On web the pane names its open
   rows in the list's `openKeys`: each stays mounted while scrolled away,
   and one that closes out of view is measured again. On native the pane
-  holds its items still while a Sheet is open.
+  holds its items still while a Sheet is open, and what landed joins in
+  one update as it closes, which can lose the reader's place
+  ([In-flight UX](#in-flight-ux-per-turn-inspector)).
 - **Deltas query**: sources the persisted delta log (Tab 5's query
   layer), filtered by the turn's run `actionId`s plus the `user_edit`
   rows inside its [span](#cross-tab-nav-per-turn-inspector); cheap, runs
@@ -1055,7 +1062,10 @@ The tab strip falls back to a Select
   the list at the top too: following would push the row out of the
   window and unmount its Sheet. It follows again once no row is open
   and the list is back at the top. Web follows at the top with a row
-  open, since that row stays mounted.
+  open, since that row stays mounted. Native's hold rests on rows
+  arriving as the list's first item, as this tab's new calls do. The
+  per-turn inspector's pane, whose first item stays put, has a limit
+  there ([In-flight UX](#in-flight-ux-per-turn-inspector)).
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
