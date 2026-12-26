@@ -106,14 +106,34 @@ describe('useClearNote', () => {
     await picked
   })
 
-  it('keeps it while the branch stays, whatever else renders or leaves', () => {
-    const { rerender, blur, focus, unmount } = renderClearNote()
+  it('keeps it while the tab and its branch stay, whatever covers the hub meanwhile', () => {
+    const { rerender, blur, focus } = renderClearNote()
     rerender()
     pickBranch('br_main')
     blur()
     focus()
+    expect(slot().agedOutNote).toBe(true)
+  })
+
+  it('clears it as the tab is left on the same branch, and nothing beside it', () => {
+    const { unmount } = renderClearNote()
+    const before = slot()
+    unmount()
+    expect(slot()).toEqual({ ...before, agedOutNote: false })
+  })
+
+  it('leaves it to the hub on top as a covered one unmounts', () => {
+    const { blur, unmount } = renderClearNote()
+    blur()
     unmount()
     expect(slot().agedOutNote).toBe(true)
+  })
+
+  it('clears it as a hub that was covered, and is on top again, is left', () => {
+    const { focus, unmount } = renderClearNote(false)
+    focus()
+    unmount()
+    expect(slot().agedOutNote).toBe(false)
   })
 
   it('keeps one raised on the branch picked since', () => {

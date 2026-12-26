@@ -705,6 +705,24 @@ export const AnotherBranchOrStoryEndsTheAgedOutNote: Story = {
   },
 }
 
+/** Leaving the tab ends the note, so a branch picked on another tab never comes back to it. */
+export const LeavingTheTabEndsTheAgedOutNote: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(ON_FORK)
+    await ageOutASelection(REPLY, { detailPushed: false })
+
+    diagnosticsHubStore.openTab('deltas')
+    await waitFor(() => expect(screen.queryByTestId('diagnostics-turn-row')).toBeNull(), WAIT)
+    diagnosticsHubStore.pickBranch('br_fork')
+    diagnosticsHubStore.openTab('turns')
+    await expectShown(() => turnRow('entry #48'))
+    await expectText('Select a turn or run from the list to inspect.')
+    await expect(screen.queryByText(AGED_OUT_NOTE)).toBeNull()
+    await expect(slotNow().agedOutNote).toBe(false)
+  },
+}
+
 /** Evicted while the hub was closed, or on another tab: the note goes up as the tab mounts. */
 export const ANoteRaisedAsTheTabMountsStands: Story = {
   beforeEach: () => {
@@ -743,6 +761,33 @@ export const PhoneABranchSwitchTakesTheNotesPushAlong: Story = {
 
 // The capture buffer's cap (observability.md → Eviction).
 const CAPTURES_CAP = 100
+
+/** Evicted behind another tab, a selection is said to have aged out once its own tab is back. */
+export const ASelectionEvictedBehindAnotherTabIsNoted: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    // The first recorded is the first to go.
+    recordRun(PASS)
+    recordRun(REPLY)
+    await expectShown(() => turnRow('entry #47'))
+    await userEvent.click(pressOf(turnRow('entry #47')))
+    await expectShown(() => runRow('classifier'))
+    await userEvent.click(pressOf(runRow('classifier')))
+    await expectSelection(selectionOf(PASS))
+
+    diagnosticsHubStore.openTab('calls')
+    await waitFor(() => expect(screen.queryByTestId('diagnostics-turn-row')).toBeNull(), WAIT)
+    for (let run = 3; run <= CAPTURES_CAP + 1; run += 1) {
+      recordRun(storyRun({ actionId: `act_later_${run}`, branchId: 'br_fork' }))
+    }
+    await expect(slotNow()).toMatchObject({ selection: selectionOf(PASS), agedOutNote: false })
+
+    diagnosticsHubStore.openTab('turns')
+    await expectText(AGED_OUT_NOTE)
+    await expectShown(() => turnRow('entry #47'))
+    await expect(slotNow()).toMatchObject({ selection: null, agedOutNote: true })
+  },
+}
 
 /** Evicted under its open Sheet: the Sheet goes, the detail stays pushed and says why. */
 export const PhoneARunEvictedUnderItsSheet: Story = {

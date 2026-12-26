@@ -101,6 +101,21 @@ describe('TurnsTab on phone', () => {
     expect(drawn()).toEqual(['tree shown'])
   })
 
+  it('comes back to the tree once the note its pushed detail stood for went with the hub', async () => {
+    recordRun(storyRun({ actionId: 'act_pass' }))
+    await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    diagnosticsHubStore.setSlot('turns', (slot) => pushRun(slot, 'act_gone'))
+    renderTab()
+    const slot = () => diagnosticsHubStore.getHub().slots.turns
+    expect(slot()).toMatchObject({ selection: null, agedOutNote: true, detailPushed: true })
+    expect(drawn()).toEqual(['tree hidden', 'no selection'])
+
+    cleanup()
+    renderTab()
+    expect(drawn()).toEqual(['tree shown'])
+    expect(slot()).toMatchObject({ agedOutNote: false, detailPushed: false })
+  })
+
   it('draws nothing for an arrival that waits with no story ready', async () => {
     const release = reads.hold()
     const arrived = diagnosticsHubStore.arrive(
