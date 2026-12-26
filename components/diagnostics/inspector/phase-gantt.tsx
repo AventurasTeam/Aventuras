@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
-import { ScrollView, View, type ViewStyle } from 'react-native'
+import { Platform, ScrollView, View, type ViewStyle } from 'react-native'
 
+import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text, TextClassContext } from '@/components/ui/text'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import type { TurnCapture } from '@/lib/diagnostics'
@@ -21,6 +22,8 @@ const DURATION_PX = 56
 const GAPS_PX = 16
 // Narrower, short phases run together: the gantt scrolls instead.
 const MIN_TRACK_PX = 240
+// The axis and duration labels are as wide as their text, which Android can wrap out of view.
+const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
 const LABEL_COLUMN: ViewStyle = { width: LABEL_PX }
 const DURATION_COLUMN: ViewStyle = { width: DURATION_PX }
@@ -111,7 +114,7 @@ function PhaseRow({ row }: { row: GanttRow }): ReactElement {
       }
       duration={row.bars.map((bar) => (
         <Text key={bar.key} size="xs" variant="muted" className="font-mono">
-          {formatDuration(bar.durationMs)}
+          {`${formatDuration(bar.durationMs)}${LABEL_SLACK}`}
         </Text>
       ))}
     >
@@ -149,7 +152,7 @@ function RunGroup({ group, grouped }: { group: GanttGroup; grouped: boolean }): 
 function AxisLabel({ ms }: { ms: number }): ReactElement {
   return (
     <Text size="xs" variant="muted" className="font-mono">
-      {formatDuration(ms)}
+      {`${formatDuration(ms)}${LABEL_SLACK}`}
     </Text>
   )
 }
