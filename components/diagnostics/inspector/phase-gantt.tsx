@@ -116,7 +116,7 @@ function PhaseRow({ row }: { row: GanttRow }): ReactElement {
         </Text>
       ))}
     >
-      {/* Keeps a bar of the least width, or the dot, inside the track at its end: in px, as they are. */}
+      {/* Holds a least-width bar, or the dot, inside the track at its end: in px, like both. */}
       <View className="h-3.5 rounded-sm bg-bg-sunken pr-[4px]">
         <View className="flex-1">
           {row.bars.map((bar) => (
