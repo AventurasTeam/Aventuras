@@ -386,6 +386,10 @@
   body[data-active-tab="per-turn"][data-mode="hub-aged-out"] .pt-aged-out-pane { display: flex; }
   body[data-active-tab="per-turn"][data-mode="hub-aged-out"] .pt-detail-default,
   body[data-active-tab="per-turn"][data-mode="hub-aged-out"] .pt-context-header { display: none; }
+  body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-edit-unplaced-pane { display: flex; }
+  body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-detail-default,
+  body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-context-header { display: none; }
+  body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-turn-row.selected { background: transparent; border-left: none; padding-left: 12px; }
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-no-selection-pane { display: flex; }
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-detail-default,
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-context-header { display: none; }
@@ -528,6 +532,9 @@
   .pt-aged-out-pane p { margin: 0; font-style: italic; }
   .pt-aged-out-pane .pt-aged-actions { display: flex; gap: 8px; justify-content: center; }
   .pt-aged-out-pane .pt-aged-action { padding: 5px 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--bg-region); color: var(--ink); cursor: pointer; font-size: 12px; }
+  .pt-edit-unplaced-pane { display: none; flex-direction: column; align-items: center; justify-content: center; padding: 50px 20px; gap: 12px; text-align: center; color: var(--ink-muted); }
+  .pt-edit-unplaced-pane p { margin: 0; font-style: italic; }
+  .pt-edit-unplaced-pane .pt-aged-action { padding: 5px 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--bg-region); color: var(--ink); cursor: pointer; font-size: 12px; }
   .pt-no-selection-pane { display: none; flex-direction: column; align-items: center; justify-content: center; padding: 50px 20px; gap: 8px; text-align: center; color: var(--ink-muted); }
   .pt-no-selection-pane p { margin: 0; font-style: italic; }
   .pt-no-selection-pane .pt-no-sel-sub { font-size: 11px; color: var(--ink-faint); font-style: normal; }
@@ -557,6 +564,7 @@
     <button class="rb-btn" data-mode-btn="hub-turn-landed">Tab 2 · reply just landed</button>
     <button class="rb-btn" data-mode-btn="hub-no-selection">Tab 2 · no turn picked</button>
     <button class="rb-btn" data-mode-btn="hub-aged-out">Tab 2 · aged-out arrival</button>
+    <button class="rb-btn" data-mode-btn="hub-edit-unplaced">Tab 2 · user edit, no turn</button>
     <button class="rb-btn" data-mode-btn="hub-buffer-truth">Tab 2 · buffer-truth note</button>
     <button class="rb-btn" data-mode-btn="hub-bodies-evicted">Tab 3 · bodies evicted</button>
     <button class="rb-btn" data-mode-btn="hub-not-captured">Tab 3 · not captured (phone)</button>
@@ -568,7 +576,7 @@
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-turn-running / hub-turn-landed / hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-no-match / hub-empty / hub-bodies-evicted / hub-not-captured / hub-phone. Tab 3, Tab 4 and Tab 5 add hub-focus-hidden. Tab 5 adds hub-no-match / hub-empty / hub-all-branches / hub-delta-viewer / hub-load-failed. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-turn-running / hub-turn-landed / hub-no-selection / hub-aged-out / hub-edit-unplaced / hub-buffer-truth. Tab 3 adds hub-no-match / hub-empty / hub-bodies-evicted / hub-not-captured / hub-phone. Tab 3, Tab 4 and Tab 5 add hub-focus-hidden. Tab 5 adds hub-no-match / hub-empty / hub-all-branches / hub-delta-viewer / hub-load-failed. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
@@ -967,7 +975,7 @@
                 <span class="pt-ch-meta">14:01:34 · 2 runs</span>
               </div>
 
-              <!-- Default detail content (4 flat sections). Hidden in hub-no-selection / hub-aged-out modes. -->
+              <!-- Default detail content (4 flat sections). Hidden in hub-no-selection / hub-aged-out / hub-edit-unplaced modes. -->
               <div class="pt-detail-scroll pt-detail-default">
 
                 <!-- Section 1: Timeline — turn-scope, bars grouped by run -->
@@ -1139,6 +1147,12 @@
                   <button class="pt-aged-action">Open Logs</button>
                   <button class="pt-aged-action">Open Delta log</button>
                 </div>
+              </div>
+
+              <!-- A user edit's arrival whose turn has no capture (hub-edit-unplaced mode); no button when the delta itself couldn't be read -->
+              <div class="pt-edit-unplaced-pane">
+                <p>This edit's turn has no capture in the buffer</p>
+                <button class="pt-aged-action">Open Delta log</button>
               </div>
 
               <!-- No-selection pane (hub-no-selection mode) -->

@@ -329,8 +329,8 @@ run summary when present (e.g., `ch. 3`, `ch. 3 · re-run`, `#44–47` —
 so failed/aborted runs still name what they targeted), and
 `startedAt · duration`. The strip is **load-bearing when the selected
 child is hidden by the outcome chip filter** — without it the detail
-pane would lack a list anchor. Hidden on `hub-no-selection` and
-`hub-aged-out` (the empty-state copy carries the identity there).
+pane would lack a list anchor. Hidden on `hub-no-selection`,
+`hub-aged-out` and `hub-edit-unplaced`, where no turn or run is on screen.
 
 #### Phase timeline gantt (Per-turn inspector)
 
@@ -409,10 +409,12 @@ The persisted writes emitted during the turn. Reuses
 table-prefixed unscoped variant, same as Tab 5).
 
 - **Run-scope** → the selected run's deltas (by `action_id`).
-- **Turn-scope** → the union of the turn's runs' deltas **plus
-  user-edit deltas** — which belong to no run and are attributed
-  **positionally** to the turn (a user-source delta whose
-  `log_position` falls in the turn's span; "tied to the latest turn").
+- **Turn-scope** → the union of the turn's runs' deltas **plus the
+  `user_edit` deltas inside the turn's span** in the log ([the
+  rule](#cross-tab-nav-per-turn-inspector)). A turn's own user action, a
+  user edit written under its run's id until a regenerate replaces the
+  run, shows once. A turn with no span, whose anchor was removed or
+  which has none, shows its runs' deltas alone.
 
 Each row shows its `source` (`user` / `periodic classifier` /
 `chapter close` / …) in its meta line and its `entry #N` provenance in
@@ -426,7 +428,13 @@ the actionId chip (at turn-scope only, as in Calls / Logs), the entry
 ([Row tap behavior](#row-tap-behavior)), and the `↗` → Tab 5 (Delta
 log) focused on that delta, which the viewer's header carries too.
 Section header carries a count (`Deltas (12)`). Empty:
-`No deltas emitted during this turn.`
+`No deltas emitted during this turn.` The other sections don't wait for
+it. Until a first read lands the section says `Loading…`; once one has
+failed it says `The deltas couldn't be read.`, through the later reads
+too, until one lands. The heading has no count in either case
+(`Deltas`). A refresh that fails keeps the rows already read. A turn
+whose entries couldn't be read says the same, since its edits' span
+comes from them.
 
 Unlike Calls / Logs, the Deltas section sources the **persisted** delta
 log, so its data never ages out of a ring buffer — see the buffer-truth
@@ -473,7 +481,15 @@ Independent per section. **Deltas partiality is narrower**: the delta
 data is persisted, so it never ages out; only the **grouping link** is
 buffer-bound — if a grouped run's _capture_ evicted, its `actionId` is
 unknown and its deltas can't be surfaced. Same muted caveat, different
-cause (`some writes may not be shown — a run's capture aged out`).
+cause (`some writes may not be shown — a run's capture aged out`). It
+shows at turn-scope alone, when no resident run of the turn is its
+`per-turn` run. That run starts first in its turn and ends before any
+other of the turn's starts, so eviction, which takes the oldest
+finished capture, takes it first. Two turns never show the line: the
+opening's, which had no per-turn run, and one keyed on its own run. Like
+the calls' mark it is conservative: a per-turn run made in an earlier
+session or with diagnostics off raises it too, and those deltas are
+missing indeed.
 
 #### In-flight UX (Per-turn inspector)
 
@@ -529,10 +545,46 @@ The state takes the detail pane, with the tree beside it still in use;
 on phone it is pushed as a detail is, and with no story picked it fills
 the tab. It stands until the next press in the tab, Back included.
 
-A **user-edit delta** in Tab 5 has no run to land on; its `↗` to Tab 2
-targets the **turn** it is positionally attributed to (latest anchor
-entry ≤ the edit's `log_position`), selected at turn-scope, where the
-edit appears in the Deltas section.
+A **user-edit delta** in Tab 5 with no run capture has no run to land
+on. Its `actionId` chip targets the **turn whose span in the log holds
+it**, selected at turn-scope, where the edit appears in the Deltas
+section. Where the chips would hide every run of that turn, its runs'
+outcomes are added to them.
+
+- **An entry's place in the log** is the `log_position` of the delta that
+  created it, on the delta's own branch. The opening is written with no
+  delta and comes before every other; `system` entries don't count.
+- **A turn's span** starts at the create of its first entry, the first
+  one created after the previous `ai_reply`, and ends one position before
+  the next entry created after its own `ai_reply`, whether or not that
+  next turn's reply has landed. In practice a turn is its user action and
+  its reply. The last turn's span runs to the head of the log, and the
+  opening's from position 0 to the first create.
+- **An edit made between a pending user action and its reply** belongs to
+  no turn yet. While a regenerate is in flight the old reply is gone, so
+  that holds from the kept user action's create on.
+- **A reversal** leaves gaps and keeps the order. An entry it removed
+  has no span, and what its span held falls to the turn before it,
+  unless a user action stands there without its reply.
+- **Shared action ids say nothing here.** A regenerate keeps the user
+  action's create under the old take's id, and it still sits in the new
+  reply's span.
+
+The arrival reads the delta and the branch's entries first; the tab keeps
+showing what it showed until both have landed. An edit with **no turn to
+show** (no span holds it, no capture of that turn is resident, its row is
+gone, a read failed, or the picked branch has moved off the edit's) gets a
+state of its own, which goes with the next press in the tab:
+
+```
+This edit's turn has no capture in the buffer
+
+[Open Delta log]
+```
+
+The button lands on that delta, and is left out when the delta's row
+couldn't be read. The state stands where the aged-out one does: in the
+detail pane, pushed on phone, and filling the tab with no story picked.
 
 **Outbound** from a cross-cut row's `↗` → Calls row → Tab 3 (`actionId=X, focusEntryId=Y`),
 Logs row → Tab 4 (`actionId=X, focusEntryId=Y`), Deltas row → Tab 5
@@ -561,10 +613,12 @@ Tab 3 / Tab 4 ambient-signal rule).
 - **Filters hide all** (outcome chips): "No runs match your filter ·
   `[Clear filter]`."
 - **No selection (detail pane)**: "Select a turn or run from the list
-  to inspect." With the transient `Selected turn aged out.` note when a
-  selection was just evicted.
+  to inspect." With the transient `Selected turn aged out.` note below it
+  when a selection was just evicted.
 - **Aged-out arrival** (an arrival whose capture was evicted): per
   [Cross-tab nav](#cross-tab-nav-per-turn-inspector) above.
+- **A user edit with no turn to show**: "This edit's turn has no capture
+  in the buffer · `[Open Delta log]`", per the same section.
 
 Inside detail-pane sections, empty cases are muted inline lines, not
 full empty-states: `No phase events recorded.` /
@@ -605,7 +659,9 @@ handled by progressive push:
   turn-scope detail.
 - Pushed top-bar: `[←] Diagnostics · entry #47` (turn-scope) or
   `· classifier tr_92mp` (run-scope) — the sub-title carries the
-  selection's identity.
+  selection's identity. While a user edit's arrival is held, its reads
+  still out included, the sub-title reads `· user edit`; one with no turn
+  to show is pushed under it.
 - Back steps detail → tree, then leaves the hub. The outcome chip row
   stays at the top of the tree view, the branch picker beside it, or
   below it where the row is too narrow.
@@ -646,8 +702,11 @@ handled by progressive push:
   and one that closes out of view is measured again. On native the pane
   holds its items still while a Sheet is open.
 - **Deltas query**: sources the persisted delta log (Tab 5's query
-  layer), filtered by the turn's run `actionId`s plus the positional
-  user-edit span; cheap, runs on selection.
+  layer), filtered by the turn's run `actionId`s plus the `user_edit`
+  rows inside its [span](#cross-tab-nav-per-turn-inspector); cheap, runs
+  on selection and again on Tab 5's refresh. The spans come from the read
+  behind the tree's entry labels: the branch's entries, each with its
+  position and its create's `log_position`.
 - **Cross-cut row identity**: uuid-keyed for Calls / Logs and composite
   `(branchId, delta.id)` for Deltas (same contract as Tab 3 / 4 / 5 row
   identity), so in-flight rows updating in place don't churn React keys.
@@ -1532,8 +1591,8 @@ Outbound: the footer's actionId chip → per-turn inspector. A **run-emitted**
 delta (its `actionId` matches a buffer-resident capture) resolves to
 that capture's turn and selects the run child (`actionId=X`). A
 **user-edit** delta (`source = user_edit`, no run capture) routes to
-the **turn it is positionally attributed to** within **`delta.branchId`**
-(latest anchor entry on `delta.branchId` ≤ its `log_position`),
+the turn whose span in the log of **`delta.branchId`** holds it
+([the rule](#cross-tab-nav-per-turn-inspector)),
 selected at turn-scope, where it appears in that turn's
 [Deltas section](#deltas-per-turn-inspector). Aged-out fallback
 (a run-emitted delta whose capture has evicted): the note
