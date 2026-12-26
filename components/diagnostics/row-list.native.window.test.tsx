@@ -589,6 +589,26 @@ describe("the native hub row list's render window", () => {
     expect(document.querySelectorAll('[data-row]')).toHaveLength(31)
   })
 
+  it.each([
+    ['a filling', 200, 0],
+    ['a filling', 200, 600],
+    ['a full', CAP, 0],
+    ['a full', CAP, 600],
+  ])(
+    'stays on the rows in view while another screen covers %s buffer (%i), %i down',
+    (_, count, y) => {
+      const list = mountList(count)
+      scrollTo(y)
+
+      list.cover(true)
+      arriveOneByOne(list)
+      list.cover(false)
+      settle()
+
+      expect(blankHeight()).toBe(0)
+    },
+  )
+
   // Nothing scrolls the list then, so a window that shifted would wait for an event that never comes.
   it.each([
     ['a filling', 200, 0],
@@ -612,26 +632,6 @@ describe("the native hub row list's render window", () => {
       list.arrive(40)
       settle()
       if (y > 0) expect(rowAtTop()).toEqual(before)
-      expect(blankHeight()).toBe(0)
-    },
-  )
-
-  it.each([
-    ['a filling', 200, 0],
-    ['a filling', 200, 600],
-    ['a full', CAP, 0],
-    ['a full', CAP, 600],
-  ])(
-    'stays on the rows in view while another screen covers %s buffer (%i), %i down',
-    (_, count, y) => {
-      const list = mountList(count)
-      scrollTo(y)
-
-      list.cover(true)
-      arriveOneByOne(list)
-      list.cover(false)
-      settle()
-
       expect(blankHeight()).toBe(0)
     },
   )
