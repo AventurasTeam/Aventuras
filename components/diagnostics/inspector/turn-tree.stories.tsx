@@ -989,6 +989,46 @@ export const AnotherBranchsTreeOpensAtItsNewestTurn: Story = {
   },
 }
 
+/** A turn that lands on the branch in view joins above it: the rows being read don't move. */
+export const ANewerTurnLeavesAScrolledTreeInPlace: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    const recordTurn = (position: number) =>
+      recordRun(
+        storyRun({
+          actionId: `act_${position}`,
+          anchorEntryId: `entry_${position}`,
+          startedAt: T0 + position * 1000,
+          endedAt: T0 + position * 1000 + 500,
+        }),
+      )
+    const found: Record<string, number> = {}
+    for (let position = 101; position <= 149; position += 1) found[`entry_${position}`] = position
+    storyRead.set(readOf(found, T0 + 600_000))
+    for (let position = 101; position <= 148; position += 1) recordTurn(position)
+    await findTurn('entry #148')
+
+    listScroller().scrollTop = 900
+    await waitFor(() => rowShowing(turnRows(), 'entry #120'), WAIT)
+    await pause(REST_MS)
+    const top = box(rowShowing(turnRows(), 'entry #120')).top
+    const view = box(listScroller())
+    await expect(top).toBeGreaterThan(view.top)
+    await expect(top).toBeLessThan(view.bottom)
+
+    recordTurn(149)
+    await waitFor(
+      () => expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('aria-setsize', '49'),
+      WAIT,
+    )
+    await pause(REST_MS)
+    await expect(Math.abs(box(rowShowing(turnRows(), 'entry #120')).top - top)).toBeLessThanOrEqual(
+      1,
+    )
+  },
+}
+
 /** Hidden under a phone's detail the tree leaves the focus in the slot, and takes it once back. */
 export const AHiddenTreeKeepsItsFocus: Story = {
   beforeEach: openStory,

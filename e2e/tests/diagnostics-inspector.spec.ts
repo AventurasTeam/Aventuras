@@ -228,13 +228,18 @@ test.describe("the Diagnostics Hub's Per-turn inspector", () => {
     await openTab(page, 'turns')
     await expectAtRunScope(turn)
 
-    const replyCreate = diagnostics.namedDeltaRow(page, 'create', entryTarget(turn.replyNumber))
-    await revealInPane(page, replyCreate)
-    await diagnostics.openInTab(replyCreate, 'deltas').click()
+    // The turn's first write, so its last row: only the focus brings it into view.
+    const actionCreate = diagnostics.namedDeltaRow(
+      page,
+      'create',
+      entryTarget(turn.replyNumber - 1),
+    )
+    await revealInPane(page, actionCreate)
+    await diagnostics.openInTab(actionCreate, 'deltas').click()
     await expectTab(page, 'deltas')
     await expect(diagnostics.turnTag(page, turn.actionId)).toBeVisible()
-    await expect(replyCreate).toHaveCount(1)
-    await expect(replyCreate).toBeInViewport()
+    await expect(actionCreate).toHaveCount(1)
+    await expect(actionCreate).toBeInViewport()
     // The slot outlives this hub: left on, the tag would hide the next test's rows.
     await diagnostics.clearTurnTag(page).click()
     await expect(diagnostics.turnTag(page, turn.actionId)).toHaveCount(0)

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { NavigationContext } from '@react-navigation/native'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
@@ -14,7 +13,6 @@ import { TurnsTab } from './turns-tab'
 import { __setDeltaLogReads } from '../delta-log/reads'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
-import { stubNavigation } from '../stories/stub-navigation'
 import { recordRun, storyRun } from '../stories/turn-fixtures'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.
@@ -47,8 +45,6 @@ vi.mock('./detail-states', () => ({
   RunAgedOut: () => <p>aged out</p>,
   EditUnplaced: () => <p>edit unplaced</p>,
 }))
-
-type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
 
 const FIXTURE: HubStoryFixture = {
   stories: [{ id: 'story_tower', currentBranchId: 'br_main' }],
@@ -135,17 +131,23 @@ describe('TurnsTab on phone', () => {
     expect(drawn()).toEqual(['edit unplaced'])
   })
 
-  it('draws nothing with no story ready while another screen covers the hub', async () => {
-    await arriveAtAnUnreadableEdit()
-    const covered = stubNavigation(false).value as unknown as NavigationValue
-    render(
-      <NavigationContext.Provider value={covered}>
-        <QueryClientProvider client={createQueryClient()}>
-          <TurnsTab />
-        </QueryClientProvider>
-      </NavigationContext.Provider>,
-    )
-    expect(diagnosticsHubStore.getHub().arrival).not.toBeNull()
+  it("draws nothing once its story is gone, while a held edit's reads are out", async () => {
+    const { reads } = createDeltaLogStoryReads([])
+    __setDeltaLogReads({ ...reads, row: () => new Promise(() => {}) })
+    await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    renderTab()
+    await act(async () => {
+      await diagnosticsHubStore.arrive(
+        { tab: 'turns', focusBranchId: 'br_main', focusDeltaId: 'delta_1' },
+        HUB_STORY_DB,
+      )
+      diagnosticsHubStore.__setReads(createHubStoryReads({ stories: [], branches: [] }))
+      await diagnosticsHubStore.refreshSelection(HUB_STORY_DB)
+    })
+    expect(diagnosticsHubStore.getHub()).toMatchObject({
+      selection: { status: 'none' },
+      arrival: { resolution: 'ready' },
+    })
     expect(drawn()).toEqual([])
   })
 })
