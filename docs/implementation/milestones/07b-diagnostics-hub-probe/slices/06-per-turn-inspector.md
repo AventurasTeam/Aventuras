@@ -1130,8 +1130,10 @@ The coordinator's; the developer may overrule each.
   gives a full buffer an empty last row so that the count changes too.
   Native anchoring gets index 0 as before, and starts one commit after
   the hub shows: two commits of one task reach Android together, so rows
-  it brings at once would shift a list that Android doesn't scroll. Its cost is that second
-  commit, and only when rows land above a scrolled view. The alternatives
+  that came in at once would shift a list that Android doesn't scroll.
+  Those rows cost a scrolled list its place, as before
+  ([triage](../../../triage.md)). Aiming takes a second commit, only when
+  rows land above a scrolled view. The alternatives
   were handing the list at most 10 rows a commit, which doesn't hold at
   the pane's very end, and the same shift in React Native's patch.
 - **After a regenerate, an undo or a rollback of the last turn, an edit

@@ -1776,10 +1776,10 @@ The total leaves out what the Call log derives from resident bodies
 and keeps per row: a lowercased copy of the URL and request body of
 each row a search has read, and the parsed JSON bodies of each row
 that has been opened. Neither counts toward the byte ceiling, and
-each is released with its row object. A hub under another screen keeps
-the rows it last drew until it shows again or closes, evicted ones and
-their bodies included, so `httpCalls` can stand at twice its ceiling
-meanwhile.
+each is released with its row object. Each hub under another screen
+keeps the rows it last drew until it shows again or closes, evicted ones
+and their bodies included, so `httpCalls` can stand at twice its ceiling
+meanwhile, or more with two such hubs.
 
 Under long-context workloads (e.g. 200K context windows or multi-part
 chapter closes at `CLOSE_TASK_STEP_BUDGET = 64`), individual request

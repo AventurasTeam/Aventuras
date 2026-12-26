@@ -255,6 +255,8 @@ function mountList(
   let made = 0
   const make = (rows: number) => Array.from({ length: rows }, () => `row ${++made}`).reverse()
   let items = make(count)
+  let focusId: string | null = null
+  const onFocusDone = vi.fn()
   let covered = false
   const listeners = new Map<string, () => void>()
   const navigation = {
@@ -274,6 +276,8 @@ function mountList(
         )}
         expandedId={expandedId}
         onExpandedChange={() => {}}
+        focusId={focusId}
+        onFocusDone={onFocusDone}
       />
     </NavigationContext.Provider>
   )
@@ -287,6 +291,14 @@ function mountList(
     arrive(rows = 1) {
       items = [...make(rows), ...items].slice(0, CAP)
       rerender(list())
+    },
+    onFocusDone,
+    /** An arrival whose filters let more rows in: they and the focus come in one commit. */
+    widenWithFocus(rows: number, index: number) {
+      items = items.flatMap((row) => [row, ...make(rows)])
+      focusId = items[index]!
+      rerender(list())
+      return focusId
     },
     /** Rows land above the one at `index`, under others that stay first. */
     arriveAt(index: number, rows: number) {
@@ -482,6 +494,17 @@ describe("the native hub row list's render window", () => {
     settle()
 
     expect(rowElement(open)).toBe(mounted)
+  })
+
+  it('looks for a row that came in with its focus, past the rows drawn so far', () => {
+    const list = mountList(30)
+    scrollTo(300)
+
+    const row = list.widenWithFocus(3, 101)
+    for (let attempt = 0; attempt < 60; attempt += 1) settle(50)
+
+    expect(list.onFocusDone).toHaveBeenCalled()
+    expect(rowAtTop()).toEqual({ row, y: 0 })
   })
 
   // Scrolled to 1500, row 25 from the top starts where the view does.

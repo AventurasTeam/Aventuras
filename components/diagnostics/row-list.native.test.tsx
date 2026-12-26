@@ -885,6 +885,7 @@ describe('the native hub row list', () => {
     layOutCell('d', 150)
     rerender(list(['a', 'b', 'c'], null))
     rerender(list(ITEMS, 'd'))
+    act(() => vi.advanceTimersByTime(50))
 
     // Its old top is no place to scroll to.
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)

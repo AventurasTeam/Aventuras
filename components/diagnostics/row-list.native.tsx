@@ -92,6 +92,14 @@ function createCells(): Cells {
 
 const CellsContext = createContext<Cells | null>(null)
 
+type ScrollOffset = { get: () => number; set: (offset: number) => void }
+
+// Behind a function, as the cells are: written straight into state, the compiler skips the list.
+function createScrollOffset(): ScrollOffset {
+  let offset = 0
+  return { get: () => offset, set: (next) => void (offset = next) }
+}
+
 /** FlatList's own cell, which also says where it sits while it's mounted. */
 function MeasuredCell<T>({
   cellKey,
@@ -225,11 +233,30 @@ export function HubRowList<T>({
   const [leftTop, setLeftTop] = useState(false)
   const firstRows = hasFit ? INITIAL_ROWS_SHORT : INITIAL_ROWS
   const scrollEnd = laidOut ? Math.max(0, contentHeight - viewHeight) : 0
-  const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone, scrollEnd })
-  useLayoutEffect(() => {
-    latest.current = { items, keyOf, onExpandedChange, onFocusDone, scrollEnd }
-  })
   const [cells] = useState(createCells)
+  // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that can't
+  // scroll sends none, nor does one detached under another screen, nor one shown again by the very
+  // commit that brings the rows it missed: so it anchors from the commit after.
+  const anchors = scrolls && routeFocused
+  const [anchorsSince, setAnchorsSince] = useState(anchors)
+  useLayoutEffect(() => setAnchorsSince(anchors), [anchors])
+  const anchored = anchors && anchorsSince
+
+  const [scrollOffset] = useState(createScrollOffset)
+  const topIndexOf = (shown: readonly T[]) => {
+    // In whole pixels, as Android picks its own anchor.
+    const offset = PixelRatio.getPixelSizeForLayoutSize(scrollOffset.get())
+    const index = shown.findIndex(
+      (row) => PixelRatio.getPixelSizeForLayoutSize(cells.bottom(keyOf(row)) ?? 0) > offset,
+    )
+    return Math.max(0, index)
+  }
+  const { rows, topIndex, padded } = useDrawnRows(items, keyOf, topIndexOf, anchored)
+  const drawn = rows === items
+  const latest = useRef({ items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd })
+  useLayoutEffect(() => {
+    latest.current = { items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd }
+  })
   // Every other aim stops 1 px short. VirtualizedList freezes its window from an insert until a
   // scroll event, and an aim that moves nothing sends none, so the row would never measure.
   const aimShort = useRef(0)
@@ -243,24 +270,6 @@ export function HubRowList<T>({
     return key === expandedId || key === focusId
   })
 
-  // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that can't
-  // scroll sends none, nor does one detached under another screen, nor one shown again by the very
-  // commit that brings the rows it missed: so it anchors from the commit after.
-  const anchors = scrolls && routeFocused
-  const [anchorsSince, setAnchorsSince] = useState(anchors)
-  useLayoutEffect(() => setAnchorsSince(anchors), [anchors])
-  const anchored = anchors && anchorsSince
-
-  const [scroll] = useState(() => ({ offset: 0 }))
-  const topIndexOf = (shown: readonly T[]) => {
-    // In whole pixels, as Android picks its own anchor.
-    const offset = PixelRatio.getPixelSizeForLayoutSize(scroll.offset)
-    const index = shown.findIndex(
-      (row) => PixelRatio.getPixelSizeForLayoutSize(cells.bottom(keyOf(row)) ?? 0) > offset,
-    )
-    return Math.max(0, index)
-  }
-  const { rows, topIndex, padded } = useDrawnRows(items, keyOf, topIndexOf, anchored)
   const data: readonly (T | typeof PAD)[] = padded ? [...rows, PAD] : rows
 
   // Ahead of the focus effect, whose first aim has to win.
@@ -290,6 +299,11 @@ export function HubRowList<T>({
       const index = indexOfFocus()
       if (index < 0) {
         end()
+        return
+      }
+      // FlatList throws for an index past the rows it has, and gets the newest a commit late.
+      if (!latest.current.drawn) {
+        timer = setTimeout(attempt, FOCUS_RETRY_MS)
         return
       }
       const { items: rows, keyOf: keyOfRow, scrollEnd: lowest } = latest.current
@@ -373,7 +387,7 @@ export function HubRowList<T>({
         onLayout={(event) => setViewHeight(event.nativeEvent.layout.height)}
         onContentSizeChange={(_, height) => setContentHeight(height)}
         onScroll={(event) => {
-          scroll.offset = event.nativeEvent.contentOffset.y
+          scrollOffset.set(event.nativeEvent.contentOffset.y)
           standOffTop.onScroll(event)
           setLeftTop(laidOut && event.nativeEvent.contentOffset.y > OVERSCAN_VIEWS * viewHeight)
         }}

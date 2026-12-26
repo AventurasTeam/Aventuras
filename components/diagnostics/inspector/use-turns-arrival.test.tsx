@@ -334,6 +334,15 @@ describe('a run arrival that has nowhere to land', () => {
     expect(held()).toBeNull()
   })
 
+  it('ends with the hub after a cover too', async () => {
+    const { cover, focus, leave } = renderArrival()
+    await arrive('act_gone')
+    cover()
+    focus()
+    leave()
+    expect(held()).toBeNull()
+  })
+
   it('stays held as a covered hub closes under the one it stands in', async () => {
     const { cover, leave } = renderArrival()
     await arrive('act_gone')
