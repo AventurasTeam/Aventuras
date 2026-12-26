@@ -23,10 +23,7 @@ const reply = (entryId: string, position: number, createPosition: number | null)
   createPosition,
 })
 
-/**
- * As the app logs two turns: the run writes between its user action's create and its reply's (2 and
- * 7), and after the reply (4); 5 and 9 are user edits.
- */
+/** As the app logs two turns: run writes at 2, 4 (post-reply) and 7; user edits at 5 and 9. */
 const PRODUCED: readonly TurnBoundary[] = [
   OPENING,
   ask('ask_1', 2, 1),
