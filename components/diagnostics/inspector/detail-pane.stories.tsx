@@ -318,6 +318,45 @@ async function expectInsideItsItem(text: HTMLElement): Promise<void> {
   await expect(box(text).bottom).toBeLessThanOrEqual(box(item).bottom)
 }
 
+/** The lines drawn across the whole of a list item: how far each is from its end, and its colour. */
+function rulesAcross(item: HTMLElement): string[] {
+  return Array.from(item.querySelectorAll('*')).flatMap((el) => {
+    if (box(el).width !== box(item).width) return []
+    const { borderTopWidth, borderBottomWidth, borderTopColor, borderBottomColor } =
+      getComputedStyle(el)
+    const fromEnd = (y: number) => Math.round(box(item).bottom - y)
+    return [
+      ...(borderTopWidth === '0px' ? [] : [`${fromEnd(box(el).top)} ${borderTopColor}`]),
+      ...(borderBottomWidth === '0px' ? [] : [`${fromEnd(box(el).bottom)} ${borderBottomColor}`]),
+    ]
+  })
+}
+
+/** Each section ends in one line: its last row's own, or one under the timeline or empty line. */
+export const EverySectionEndsInOneRule: Story = {
+  beforeEach: () => {
+    recordRun(storyRun({ actionId: PER_TURN, anchorEntryId: ENTRY }))
+    beginCall('messages', PER_TURN)
+    showRun(PER_TURN)
+  },
+  play: async () => {
+    await findCall('messages')
+    const items = screen.getAllByRole('listitem')
+    const texts = [/^Timeline/, 'Calls (1)', /messages/, 'Logs (0)', /^No log entries/]
+    await expect(items).toHaveLength(5)
+    for (const [index, text] of texts.entries()) await expect(items[index]).toHaveTextContent(text)
+    const line = '0 rgb(228, 228, 231)'
+    await expect(items.map(rulesAcross)).toEqual([[line], [], [line], [], [line]])
+
+    // 12 px, and the line itself.
+    for (const text of ['No phase events recorded.', 'No log entries captured for this turn.']) {
+      const last = screen.getByText(text)
+      const item = last.closest<HTMLElement>('[role="listitem"]')!
+      await expect(Math.round(box(item).bottom - box(last).bottom)).toBe(13)
+    }
+  },
+}
+
 const caveatItem = async () =>
   (await screen.findByText(MAY_BE_MISSING, {}, WAIT)).closest('[role="listitem"]')
 

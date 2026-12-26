@@ -83,7 +83,7 @@ export function PaneRow({
       )
     case 'timeline':
       return (
-        <View className="gap-2 px-row-x-sm pt-3">
+        <View className="gap-2 border-b border-border px-row-x-sm py-3">
           <SectionHeading>{t('diagnostics:turns.sections.timeline')}</SectionHeading>
           <PhaseGantt runs={item.runs} grouped={item.grouped} />
         </View>
@@ -103,7 +103,7 @@ export function PaneRow({
       )
     case 'empty':
       return (
-        <View className="px-row-x-sm py-row-y-sm">
+        <View className="border-b border-border px-row-x-sm pb-3 pt-row-y-sm">
           <Text size="sm" variant="muted">
             {t(`diagnostics:turns.sections.${EMPTY_LINE[item.section]}`)}
           </Text>
