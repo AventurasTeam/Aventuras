@@ -175,8 +175,8 @@ export const LeavesOutTheOtherBranches: Story = {
   },
 }
 
-/** A failure on a later run of a turn sets its tone, as one that began first would. */
-export const FailureOnALaterRunSetsTheTone: Story = {
+/** A failure on any run of any turn sets the badge's tone, wherever it sits among the runs and turns. */
+export const FailureOnAnyRunSetsTheTone: Story = {
   play: async () => {
     await openStory()
     recordReply(46)
@@ -194,6 +194,19 @@ export const FailureOnALaterRunSetsTheTone: Story = {
       }),
     )
     await expect(await badge('1, errors present')).toHaveTextContent(/^1$/)
+    // A completed run after the failure, on the same turn: the failure still sets the tone.
+    recordRun(
+      storyRun({
+        actionId: 'act_pass',
+        kind: 'periodic-classifier',
+        anchorEntryId: 'entry_46',
+        startedAt: T0 + 46_800,
+        endedAt: T0 + 46_900,
+      }),
+    )
+    recordReply(47)
+    // A newer turn on top of the failed one: the failure still sets the tone.
+    await expect(await badge('2, errors present')).toHaveTextContent(/^2$/)
   },
 }
 
