@@ -5,7 +5,7 @@ import { logger } from '@/lib/diagnostics'
 import { attempt, messageOf } from '@/lib/thrown'
 
 import { runsOf, type TurnsScope } from './group-turns'
-import { turnSpans } from './turn-spans'
+import { rowsOfTurn, turnSpans } from './turn-spans'
 import { useBoundariesFailed, type BoundariesRead } from './use-turn-boundaries'
 import { deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import { useDeltaLogRefresh } from '../delta-log/use-delta-log-refresh'
@@ -26,6 +26,15 @@ function queryOf(scope: TurnsScope, read: BoundariesRead | null): TurnDeltasQuer
     return { branchId, actionIds, userEdits: null }
   if (read === null) return null
   return { branchId, actionIds, userEdits: turnSpans(read.rows).get(anchorEntryId) ?? null }
+}
+
+function shownRows(
+  rows: readonly Delta[],
+  query: TurnDeltasQuery | null,
+  read: BoundariesRead | null,
+): readonly Delta[] {
+  if (query === null || query.userEdits === null || read === null) return rows
+  return rowsOfTurn(rows, { span: query.userEdits, actionIds: query.actionIds }, read)
 }
 
 // By a shared run, not the turn's key: a run in flight changes that key as its reply lands.
@@ -63,6 +72,8 @@ export function useTurnDeltas(scope: TurnsScope, read: BoundariesRead | null): T
     // A run that joins the turn, or a span that ends, moves the key under the same rows.
     placeholderData: (rows, previous) =>
       previous !== undefined && ofSameTurn(previous.queryKey, queryKey) ? rows : undefined,
+    // Here, not on `data`: the result keeps its identity, and the rows held above go through it too.
+    select: (rows) => shownRows(rows, query, read),
   })
   useDeltaLogRefresh(() => {
     if (query === null) return

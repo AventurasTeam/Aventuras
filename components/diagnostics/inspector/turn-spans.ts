@@ -1,4 +1,7 @@
+import type { Delta } from '@/lib/db'
 import type { TurnBoundary } from '@/lib/history'
+
+import type { BoundariesRead } from './use-turn-boundaries'
 
 /** Log positions, both ends inclusive; `to` null runs to the branch's head. */
 export type TurnSpan = { from: number; to: number | null }
@@ -41,4 +44,35 @@ export function turnOfPosition(rows: readonly TurnBoundary[], position: number):
     if (position >= from && (to === null || position <= to)) return entryId
   }
   return null
+}
+
+// By time too: an older create the read lacks is a removed entry's, or one a redo put back.
+function endAmong(
+  rows: readonly Delta[],
+  { issuedAt, byId }: Pick<BoundariesRead, 'issuedAt' | 'byId'>,
+): number | null {
+  const newer = rows.filter(
+    ({ op, targetTable, targetId, createdAt }) =>
+      op === 'create' &&
+      targetTable === 'story_entries' &&
+      !byId.has(targetId) &&
+      createdAt >= issuedAt,
+  )
+  return newer.length === 0 ? null : Math.min(...newer.map((row) => row.logPosition)) - 1
+}
+
+/**
+ * `rows` without what others wrote past the turn's end. An open span ends where `rows` show an
+ * entry created since `read`, which may be behind them.
+ */
+export function rowsOfTurn(
+  rows: readonly Delta[],
+  { span, actionIds }: { span: TurnSpan; actionIds: readonly string[] },
+  read: Pick<BoundariesRead, 'issuedAt' | 'byId'>,
+): readonly Delta[] {
+  const end = span.to ?? endAmong(rows, read)
+  if (end === null) return rows
+  return rows.filter(
+    ({ logPosition, actionId }) => logPosition <= end || actionIds.includes(actionId),
+  )
 }

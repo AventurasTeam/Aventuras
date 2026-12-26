@@ -109,13 +109,19 @@ function renderDeltas(initial: Props, client = createQueryClient()) {
   return { ...hook, seen }
 }
 
-/** Over the branch's own boundaries read, kept current as the tab body keeps it. */
+/**
+ * Over the branch's own boundaries read, kept current as the tab body keeps it. `seen` holds the
+ * status and the ids of every render.
+ */
 function renderOverBoundaries(scope: TurnsScope) {
   const client = createQueryClient()
-  return renderHook(
+  const seen: string[] = []
+  const hook = renderHook(
     () => {
       useBoundariesRefresh('br_main', [])
-      return useTurnDeltas(scope, useTurnBoundaries('br_main'))
+      const value = useTurnDeltas(scope, useTurnBoundaries('br_main'))
+      seen.push([value.status, ...idsOf(value)].join(' '))
+      return value
     },
     {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -123,6 +129,7 @@ function renderOverBoundaries(scope: TurnsScope) {
       ),
     },
   )
+  return { ...hook, seen }
 }
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
@@ -403,5 +410,101 @@ describe('useTurnDeltas', () => {
     expect(idsOf(result.current)).toEqual(['d_2'])
     await waitFor(() => expect(idsOf(result.current)).toEqual(['d_3', 'd_2']))
     expect(turnDeltas).toHaveBeenCalledTimes(2)
+  })
+
+  describe('while a newer turn is in the log and not yet in the boundaries', () => {
+    const edit = (id: string, logPosition: number, over: Partial<Delta> = {}): Delta =>
+      storyDelta({ id, logPosition, source: 'user_edit', actionId: `act_${id}`, ...over })
+    const EDIT_11 = edit('d_11', 11)
+    /** Fresh objects, as each read gives; written now, after the boundaries were read. */
+    const withNextTurn = (): Delta[] => [
+      edit('d_15', 15),
+      storyDelta({ id: 'd_14', logPosition: 14, actionId: 'act_next' }),
+      edit('d_12', 12, {
+        op: 'create',
+        targetTable: 'story_entries',
+        targetId: 'ask_3',
+        createdAt: Date.now(),
+      }),
+      { ...EDIT_11 },
+    ]
+    const NEXT_ROWS = [...ROWS, boundary('ask_3', 6, 'user_action', 12)]
+
+    it("keeps its edits off the last turn when the boundaries' refresh fails", async () => {
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+      const turnDeltas = vi
+        .fn<DeltaLogReads['turnDeltas']>()
+        .mockResolvedValueOnce([EDIT_11])
+        .mockImplementation(async () => withNextTurn())
+      const turnBoundaries = vi
+        .fn<DeltaLogReads['turnBoundaries']>()
+        .mockResolvedValueOnce([...ROWS])
+        .mockRejectedValue(new Error('busy'))
+      __setDeltaLogReads({ turnDeltas, turnBoundaries })
+      const { result } = renderOverBoundaries(turnScope(NEXT))
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_11']))
+
+      act(() => logRewritten('br_main'))
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_14', 'd_11']))
+      expect(error).toHaveBeenCalledExactlyOnceWith('app.turn_boundaries_failed', {
+        branchId: 'br_main',
+        error: 'busy',
+      })
+      const { rows } = result.current
+
+      act(() => logRewritten('br_main'))
+      await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
+      await settle()
+      expect(result.current.rows).toBe(rows)
+    })
+
+    it('shows them at no point when the deltas land first, the span’s end included', async () => {
+      let landBoundaries: (rows: TurnBoundary[]) => void = () => {}
+      let landDeltas: (rows: Delta[]) => void = () => {}
+      const turnDeltas = vi
+        .fn<DeltaLogReads['turnDeltas']>()
+        .mockResolvedValueOnce([EDIT_11])
+        .mockImplementationOnce(async () => withNextTurn())
+        .mockReturnValueOnce(new Promise<Delta[]>((resolve) => (landDeltas = resolve)))
+      __setDeltaLogReads({
+        turnDeltas,
+        turnBoundaries: vi
+          .fn<DeltaLogReads['turnBoundaries']>()
+          .mockResolvedValueOnce([...ROWS])
+          .mockReturnValueOnce(
+            new Promise<TurnBoundary[]>((resolve) => (landBoundaries = resolve)),
+          ),
+      })
+      const { result, seen } = renderOverBoundaries(turnScope(NEXT))
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_11']))
+
+      act(() => logRewritten('br_main'))
+      await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
+      await settle()
+      expect(idsOf(result.current)).toEqual(['d_14', 'd_11'])
+      const { rows } = result.current
+
+      await act(async () => landBoundaries(NEXT_ROWS))
+      await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
+      expect(turnDeltas).toHaveBeenLastCalledWith({
+        branchId: 'br_main',
+        actionIds: ['act_next'],
+        userEdits: { from: 9, to: 11 },
+      })
+      await settle()
+      expect(result.current.rows).toBe(rows)
+
+      await act(async () => landDeltas(withNextTurn().filter(({ id }) => /^d_1[14]$/.test(id))))
+      await settle()
+      expect(result.current.rows).toBe(rows)
+      const shown = seen.filter((state, index) => state !== seen[index - 1])
+      expect(shown).toEqual(['loading', 'ready d_11', 'ready d_14 d_11'])
+    })
+
+    it("leaves a run's own rows as they are", async () => {
+      swapRead().mockResolvedValue([row('d_14', 14), ...withNextTurn().slice(2, 3)])
+      const { result } = renderDeltas({ scope: runScope(NEXT), read: READ })
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_14', 'd_12']))
+    })
   })
 })

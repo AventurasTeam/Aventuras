@@ -568,7 +568,9 @@ labels, the removed test and the opening test.
   id is in the set, plus the `user_edit` rows inside `userEdits`,
   newest first and unpaged:
   - run-scope: the run's action id, `userEdits: null`;
-  - turn-scope: the resident runs' action ids and the turn's span.
+  - turn-scope: the resident runs' action ids and the turn's span, an
+    open one stopped at the create of an entry newer than the
+    boundaries read.
 
   A user action's create matches both arms; the section keys rows on
   `<branchId>:<id>`, so it shows once.

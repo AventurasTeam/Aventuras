@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import type { Delta } from '@/lib/db'
 import type { TurnBoundary } from '@/lib/history'
 
-import { turnOfPosition, turnSpans, type TurnSpan } from './turn-spans'
+import { rowsOfTurn, turnOfPosition, turnSpans, type TurnSpan } from './turn-spans'
+import { storyDelta } from '../stories/delta-fixtures'
 
 const OPENING: TurnBoundary = {
   entryId: 'opening',
@@ -182,5 +184,74 @@ describe('turnOfPosition', () => {
   it('gives no turn where there is no opening to hold the position', () => {
     expect(turnOfPosition([ask('ask_1', 2, 3), reply('reply_1', 3, 4)], 2)).toBeNull()
     expect(turnOfPosition([], 1)).toBeNull()
+  })
+})
+
+describe('rowsOfTurn', () => {
+  /** Sent at 1000, when the second turn of `PRODUCED` was the last. */
+  const READ = { issuedAt: 1_000, byId: new Map(PRODUCED.map((row) => [row.entryId, row])) }
+  const LAST = { span: { from: 6, to: null }, actionIds: ['act_2', 'act_pass'] }
+
+  const edit = (logPosition: number, over: Partial<Delta> = {}): Delta =>
+    storyDelta({
+      id: `d_${logPosition}`,
+      logPosition,
+      source: 'user_edit',
+      actionId: `act_edit_${logPosition}`,
+      createdAt: 1_500,
+      ...over,
+    })
+  const create = (entryId: string, logPosition: number, over: Partial<Delta> = {}): Delta =>
+    edit(logPosition, { op: 'create', targetTable: 'story_entries', targetId: entryId, ...over })
+  const positions = (rows: readonly Delta[]) => rows.map(({ logPosition }) => logPosition)
+
+  it("ends an open span at the create of an entry the boundaries' read came before", () => {
+    const rows = [edit(14), create('ask_3', 12), edit(11), create('ask_2', 6)]
+    expect(positions(rowsOfTurn(rows, LAST, READ))).toEqual([11, 6])
+  })
+
+  it('ends it at the first of several such creates', () => {
+    const rows = [create('ask_4', 17), edit(15), create('reply_3', 14), create('ask_3', 12)]
+    expect(positions(rowsOfTurn([...rows, edit(11)], LAST, READ))).toEqual([11])
+  })
+
+  it("keeps what the turn's own runs wrote past that end", () => {
+    const own = { source: 'ai_classifier', actionId: 'act_pass' } as const
+    const rows = [edit(14), edit(13, own), create('ask_3', 12), edit(11)]
+    expect(positions(rowsOfTurn(rows, LAST, READ))).toEqual([13, 11])
+  })
+
+  it("ends the opening's open span the same way", () => {
+    const read = { issuedAt: 1_000, byId: new Map([[OPENING.entryId, OPENING]]) }
+    const opening = { span: { from: 0, to: null }, actionIds: [] }
+    const rows = [edit(4), create('ask_1', 3), edit(2), edit(1)]
+    expect(positions(rowsOfTurn(rows, opening, read))).toEqual([2, 1])
+  })
+
+  it.each<[string, Delta]>([
+    ['of an entry removed since', create('ask_gone', 12, { createdAt: 999 })],
+    ['of an entry the read holds', create('reply_2', 12)],
+    ['of another table', create('lore_3', 12, { targetTable: 'lore' })],
+  ])('is not ended by a create %s', (_name, row) => {
+    expect(positions(rowsOfTurn([edit(14), row, edit(11)], LAST, READ))).toEqual([14, 12, 11])
+  })
+
+  it('is not ended by a later write that creates nothing', () => {
+    const update = create('ask_3', 12, { op: 'update' })
+    expect(positions(rowsOfTurn([edit(14), update], LAST, READ))).toEqual([14, 12])
+  })
+
+  // A create in the millisecond the read was sent may have missed it.
+  it("is ended by a create in the read's own millisecond", () => {
+    const rows = [edit(14), create('ask_3', 12, { createdAt: 1_000 }), edit(11)]
+    expect(positions(rowsOfTurn(rows, LAST, READ))).toEqual([11])
+  })
+
+  it('leaves the rows of a span that has its end, and drops held ones past it', () => {
+    const closed = { span: { from: 6, to: 11 }, actionIds: ['act_2'] }
+    const rows = [edit(20, { actionId: 'act_2' }), edit(11), create('ask_2', 6)]
+    expect(positions(rowsOfTurn(rows, closed, READ))).toEqual([20, 11, 6])
+    const held = [create('ask_4', 17), edit(14), edit(12), ...rows]
+    expect(positions(rowsOfTurn(held, closed, READ))).toEqual([20, 11, 6])
   })
 })
