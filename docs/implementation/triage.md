@@ -230,7 +230,8 @@ slice-planning gate forces its resolution before that slice is planned.
   - `memory.probe_capture_write_failed` (`lib/probe/writer.ts`) logs an
     encode fault as "could not be encoded" without its cause, which
     alone tells an unserializable payload from one too large to
-    compress, and carries no `actionId`. The dev route prints a corrupt
+    compress (its missing `actionId` has an entry of its own below). The
+    dev route prints a corrupt
     row's message without its cause too.
   - `runRetrieval`'s `onRowsSynced` catch (`lib/retrieval/run.ts`) reads
     a thrown value with `String(error)`, which can itself throw and then
@@ -579,7 +580,10 @@ slice-planning gate forces its resolution before that slice is planned.
   "App Settings" lose the bottom of the descender. The shared bar sets
   `!leading-none` on its title (`components/shells/screen-shell.tsx`),
   the likely cause, not tested. Found at Slice 7b.4's Android check
-  (2026-12-24). **Settled by** a line height with room for the descender.
+  (2026-12-24). Slice 7b.6 met the same cut in the pushed subtitle on web
+  and gave that a line height of its own; the prefix before it and the
+  plain titles still have it. **Settled by** a line height with room for
+  the descender.
 
 - **The model picker's provider list may not scroll by touch on phone.**
   `ProviderInlinePicker`
@@ -625,13 +629,13 @@ slice-planning gate forces its resolution before that slice is planned.
     closing body's height: 4,729 px on the emulator before an open row
     held the list, and with that hold still from 460 to −1000 dp in a
     model. The fix: one scroll owner, as web's `row-list-anchor.ts` is.
-  - Many rows landing in one commit outrun a full buffer's list: on the
-    emulator an open phone Sheet was lost from 25 rows on, and a reader
-    scrolled down slipped by about 220 dp at 20. Rows 50 ms apart held.
-    The fix: hand the list a burst in parts. The per-turn inspector's
-    pane loses its place in bursts for a second reason (its own entry
-    below); pacing in the list, or shifting in it or in the patch, would
-    cover both, by the code, not tried.
+  - At the very top the list stops following when rows land faster than
+    its glide back: on the emulator 20 log lines 50 ms apart left the
+    view 19 rows down, where it then stays. Each landing moves the view
+    down by its height and Android glides it back, so a few in a row pass
+    the 96 dp the follow reaches (`FOLLOW_TOP_DP`). Lines in one update
+    keep the top. Found at Slice 7b.6's review (2026-12-26). The fix:
+    follow for as long as the reader hasn't scrolled, not by distance.
   - On iOS, the step that keeps a held list off its top
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
@@ -878,7 +882,13 @@ slice-planning gate forces its resolution before that slice is planned.
   listed and can be opened until the next read. The entries' read behind
   the inspector's tree labels
   (`components/diagnostics/inspector/use-turn-boundaries.ts`) keeps its
-  last one too, so a removed entry keeps its label. It takes a failed
+  last one too, so a removed entry keeps its label. Its Deltas section
+  takes a turn's span from that same read, so while it is stale a new
+  turn's list leaves out the user's edits, with a count and no word, and
+  after an undo, a rollback or a regenerate an edit can show under the
+  turn that is gone. For the last two, reading the entries again with the
+  deltas covers every case; ending an open span at the next entry's
+  create covers a regenerate alone. It takes a failed
   read of the local database; the failure is logged, and the next write
   reads again, in the Delta log and the inspector a focus too. The Delta
   log's Retry, after a first read that failed, brings back the rows but
@@ -888,10 +898,12 @@ slice-planning gate forces its resolution before that slice is planned.
   says they may be out of date, with Retry, in all five at once, so that
   they stay alike.
 
-- **A Delta log read slower than the gap between two bursts of writes
-  never lands.** A refresh replaces the one in flight
+- **A Delta log or inspector read slower than the gap between two bursts
+  of writes never lands.** A refresh replaces the one in flight
   (`components/diagnostics/delta-log/use-delta-log-pages.ts`, and the
-  names and the count beside it), so while bursts come 150 ms or more
+  names and the count beside it; the inspector's `use-turn-deltas.ts` and
+  `use-turn-boundaries.ts`, whose section then says `Loading…` for the
+  whole run, and whose failures aren't logged until the writes pause), so while bursts come 150 ms or more
   apart and each read takes longer than their gap, the rows stay as they
   were until the writes pause, and each replaced refresh still runs its
   reads to the end (`readDownTo` never asks if it is wanted). Shown with stand-in reads of 300 ms;
@@ -957,7 +969,8 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/history/history-tab.tsx`), so on a screen left open it
   stays as it was until a write or a filter change rebuilds them, or, in
   the Delta log, the hub regaining focus. Found in Slice 7b.5
-  (2026-12-25), by reading. **Settled by** a shared minute tick, or
+  (2026-12-25), by reading. The per-turn inspector's Deltas rows are
+  worded by the same hook. **Settled by** a shared minute tick, or
   ruling it fine.
 
 - **A failed anchor read's log line can be older than its run.**
@@ -973,14 +986,18 @@ slice-planning gate forces its resolution before that slice is planned.
 
 - **The per-turn inspector's aged-out state can be untrue for a run that
   is still resident.** When a run's chip names a branch of another story
-  than the one picked, and the database read of that branch's story
-  fails, the store marks the arrival `aged-out`
+  than the one picked, and that branch's story can't be read or the story
+  or the branch has been deleted since, the store marks the arrival
+  `aged-out`
   (`lib/stores/ui/diagnostics-hub-arrival.ts`;
   [Milestone 7b → C2](./milestones/07b-diagnostics-hub-probe/milestone.md#c2--the-hubs-shell)
   has it so on purpose), and the pane says the capture "is no longer in
-  the buffer". The failure is logged
+  the buffer". A failed read is logged
   (`app.hub_selection_read_failed`), and pressing the chip again
-  retries. Found by CodeRabbit on #930 (2026-12-26). **Settled by** one
+  retries. A deletion, which leaves the captures in the buffers, logs
+  `app.hub_selection_not_found`, and there it happens every time. Found
+  by CodeRabbit on #930, the deletions at Slice 7b.6's review
+  (2026-12-26). **Settled by** one
   of two ways out: the pane sees that the run is still in `turnCaptures`
   and says another sentence, which needs a string and a line of canon
   and no store change; or the store ends the arrival a third way, with a
@@ -1015,46 +1032,23 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.6 (2026-12-26), by reading. **Settled by** logging the cut
   where the description embed returns, or ruling it fine.
 
-- **The per-turn inspector's pane loses the reader's place on Android
-  when many rows land above at once.** Scroll to Logs, open a line's
-  Sheet, let a run write 40 calls, close it: the view is now in Calls.
-  The pane holds its rows while a Sheet is open (`useHeldItems`), so
-  closing adds them in one update. With the rows of one update: in the
-  middle of Logs 12 held and 15 didn't; in the middle of Deltas 10 held,
-  the most tried; at the pane's very end 2 were enough, and a single row
-  could move it once. React Native shifts a list's mounted rows only
-  when the item count changes and the first item's key does
-  (`getDerivedStateFromProps` in `VirtualizedList.js`), and the pane's
-  first item is always the timeline or a failed run's reason, so the
-  rows in view fall out of them. The Call log and Logs meet the other
-  condition once their buffers hold 500: each landing drops a row, the
-  count stays, and nothing shifts. That is the burst row in the
-  `HubRowList` scroll faults entry above, measured in Slice 7b.4. The
-  Delta log has no cap and its loaded rows grow with the writes above
-  them, so by the code, not tried, it has neither. Pacing inside
-  `row-list.native.tsx`, or shifting there or in the patch, would cover
-  both, by the code, not tried. It ships this way for now, the
-  coordinator's call in Slice 7b.6, which the developer may overrule.
-  Measured on the slot emulator (2026-12-26) with rows fed through the
-  sinks and the delta action, no real close. **Settled by** one of
-  these, or ruling it fine; Slice 7b.6's review measures B:
-  - **B:** pacing on native, at most 10 new rows per commit. In the pane
-    (`use-held-items.ts`, `detail-pane.tsx`) it fixes the inspector
-    alone; inside `row-list.native.tsx` it is the older entry's burst in
-    parts and, by the code, not tried, covers the full buffers too. It
-    fixes the middle of the pane, not its end, and whether the list
-    catches up between two tens isn't measured;
-  - **C:** the list's mounted rows shifted by the first visible row's key
-    (`components/diagnostics/row-list.native.tsx`, or the patch on
-    `@react-native/virtualized-lists`);
-  - **D:** every insert held while the reader is scrolled away from the
-    top, the fallback Slice 7b.6's brief named;
-  - **`minIndexForVisible` past the pane's fixed rows,** so that the
-    list sees an insert at the top of Calls. It does nothing for a full
-    buffer. It is one constant for every hub list
-    (`row-list.native.tsx`), and React Native had an open crash on
-    2026-12-24 (react-native #61166) for rows removed before the anchor
-    when it is 2 or more.
+- **A jump between hub tabs drops the keyboard focus.** The pressed chip,
+  `↗` or button unmounts with its tab, and the arrival opens or selects
+  its row without focusing it, so on desktop the focus is on the page,
+  though the next Tab goes on from there. Noted in Slice 7b.4, still so
+  in Slice 7b.6 (2026-12-26). **Settled by** focusing the arrived row, or
+  ruling it fine.
+
+- **Catppuccin-latte's state fills are faint as marks.** The outcome dots
+  and the gantt's bars in the per-turn inspector take the fills, as
+  `color.md` has `bg-` do, and in this theme an aborted run's dot stands
+  at 2.31:1 on the canvas and 1.70:1 on the selected row, a completed
+  one's at 2.96 and 2.17, and a finished bar at 1.81 on its track. Every
+  other theme clears 3:1. Computed at Slice 7b.6's review (2026-12-26).
+  The Call log's status marks use the same map. **Settled by** the
+  `-text` colours for marks this small, a line in
+  [`color.md`](../ui/foundations/color.md) with it, or stronger fills in
+  that theme.
 
 - **An entity chip in the reader can keep announcing a raw id on
   Android.** `EntityChip` (`components/compounds/entry-card.tsx`) takes

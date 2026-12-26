@@ -357,7 +357,9 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   the navigation context included, so a badge calls no hook that needs
   one (`useIsFocused`, `useFocusEffect`). It may read the focus through
   `useIsRouteFocused`, which always reads focused in that portal: the
-  delta log's count does, to rest while another screen covers the hub.
+  delta log's count does, to rest while another screen covers the hub,
+  and so does every hub part that reads the capture buffers, through
+  `useHubDiagnostics`.
   Catching up on return comes from the hub store's `focusTick` (below).
   All five render the pill the shell exports, `HubTabBadge`. Canon gives two answers for the
   tablet form (the hub doc says a strip, the tabs pattern says a Select
@@ -1021,8 +1023,9 @@ carries its side of those pairs.
   embedder, `lib/embedder-swap/app-deps.ts` and
   `lib/embedder/service.ts` (the truncation warning's id), with their
   tests and `lib/boot/bootstrap.test.ts`. `embedTexts` already takes an
-  `actionId`; of the embeds a run makes, only
-  `embedClassifierDescriptions` and its three callers pass none.
+  `actionId`; since 7b.6 every embed a run makes passes one, the three
+  callers of `embedClassifierDescriptions` through
+  `classifierEmbedder(ctx.actionId)`.
   Milestone 7c's circuit breaker and moved summary sit beside the same
   lines of `periodic-classifier.ts`; the second to land rebases.
 - **`lib/history/`:** 7b.3 edits the walk, the prose and the labels;

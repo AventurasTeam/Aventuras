@@ -389,7 +389,6 @@
   body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-edit-unplaced-pane { display: flex; }
   body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-detail-default,
   body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-context-header { display: none; }
-  body[data-active-tab="per-turn"][data-mode="hub-edit-unplaced"] .pt-turn-row.selected { background: transparent; border-left: none; padding-left: 12px; }
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-no-selection-pane { display: flex; }
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-detail-default,
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-context-header { display: none; }
@@ -1018,12 +1017,12 @@
                   <div class="pt-section-body">
                     <div class="pt-cross-row">
                       <span class="cr-chevron">▾</span>
-                      <span class="cr-time">14:01:34</span>
+                      <span class="cr-time">14:01:36</span>
                       <span class="cr-method">POST</span>
                       <span class="cr-url">api.anthropic.com/v1/messages</span>
-                      <span class="cr-status s-2xx">200</span>
-                      <span class="cr-duration">1.40s</span>
-                      <span class="pt-chip">tr_a3kf</span>
+                      <span class="cr-status s-5xx">504</span>
+                      <span class="cr-duration">2.10s</span>
+                      <span class="pt-chip">tr_92mp</span>
                       <span class="pt-open-in-tab" title="Open in Call log">↗</span>
                     </div>
                     <div class="pt-cross-row">
@@ -1038,12 +1037,12 @@
                     </div>
                     <div class="pt-cross-row last">
                       <span class="cr-chevron">▾</span>
-                      <span class="cr-time">14:01:36</span>
+                      <span class="cr-time">14:01:34</span>
                       <span class="cr-method">POST</span>
                       <span class="cr-url">api.anthropic.com/v1/messages</span>
-                      <span class="cr-status s-5xx">504</span>
-                      <span class="cr-duration">2.10s</span>
-                      <span class="pt-chip">tr_92mp</span>
+                      <span class="cr-status s-2xx">200</span>
+                      <span class="cr-duration">1.40s</span>
+                      <span class="pt-chip">tr_a3kf</span>
                       <span class="pt-open-in-tab" title="Open in Call log">↗</span>
                     </div>
                   </div>
@@ -1055,10 +1054,10 @@
                   <div class="pt-section-body">
                     <div class="pt-cross-log-row">
                       <span class="lr-chevron">▾</span>
-                      <span class="lr-time">14:01:34</span>
-                      <span class="lr-level warn">warn</span>
-                      <span class="lr-kind"><span class="kind-sub">retrieval.</span>row_skipped_stale</span>
-                      <span class="pt-chip">tr_a3kf</span>
+                      <span class="lr-time">14:01:36</span>
+                      <span class="lr-level error">error</span>
+                      <span class="lr-kind"><span class="kind-sub">classifier.</span>timeout</span>
+                      <span class="pt-chip">tr_92mp</span>
                       <span class="pt-open-in-tab" title="Open in Logs">↗</span>
                     </div>
                     <div class="pt-cross-log-row">
@@ -1071,10 +1070,10 @@
                     </div>
                     <div class="pt-cross-log-row last">
                       <span class="lr-chevron">▾</span>
-                      <span class="lr-time">14:01:36</span>
-                      <span class="lr-level error">error</span>
-                      <span class="lr-kind"><span class="kind-sub">classifier.</span>timeout</span>
-                      <span class="pt-chip">tr_92mp</span>
+                      <span class="lr-time">14:01:34</span>
+                      <span class="lr-level warn">warn</span>
+                      <span class="lr-kind"><span class="kind-sub">retrieval.</span>row_skipped_stale</span>
+                      <span class="pt-chip">tr_a3kf</span>
                       <span class="pt-open-in-tab" title="Open in Logs">↗</span>
                     </div>
                   </div>
@@ -1086,17 +1085,19 @@
                   <div class="pt-section-body">
                     <!-- Same row as Tab 5: press opens the Raw JSON viewer; footer = actionId chip (turn-scope), entry, ↗.
                          The failed classifier's writes were reversed, so only the per-turn run's and a user edit show. -->
+                    <!-- A user edit attributed to this turn by its place in the log -->
                     <div class="delta-row in-section">
                       <div class="dr-body">
                         <div class="dr-target-line">
-                          <span class="dr-op create">create</span>
+                          <span class="dr-op update">update</span>
                           <span class="dr-target">Entry · entry #46</span>
+                          <span class="dr-field">· content</span>
                         </div>
-                        <div class="dr-summary">Created</div>
-                        <div class="dr-meta">classifier <span class="dr-meta-sep">·</span> 2h ago</div>
+                        <div class="dr-summary">Content: "…the ford." → "…the ford at dusk."</div>
+                        <div class="dr-meta">user <span class="dr-meta-sep">·</span> 2h ago</div>
                       </div>
                       <div class="dr-footer">
-                        <span class="dr-action">tr_a3kf</span>
+                        <span class="dr-action">tr_u7m1</span>
                         <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #46 →</span>
                         <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
                       </div>
@@ -1116,19 +1117,17 @@
                         <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
                       </div>
                     </div>
-                    <!-- A user edit attributed to this turn by its place in the log -->
                     <div class="delta-row in-section last">
                       <div class="dr-body">
                         <div class="dr-target-line">
-                          <span class="dr-op update">update</span>
+                          <span class="dr-op create">create</span>
                           <span class="dr-target">Entry · entry #46</span>
-                          <span class="dr-field">· content</span>
                         </div>
-                        <div class="dr-summary">Content: "…the ford." → "…the ford at dusk."</div>
-                        <div class="dr-meta">user <span class="dr-meta-sep">·</span> 2h ago</div>
+                        <div class="dr-summary">Created</div>
+                        <div class="dr-meta">classifier <span class="dr-meta-sep">·</span> 2h ago</div>
                       </div>
                       <div class="dr-footer">
-                        <span class="dr-action">tr_u7m1</span>
+                        <span class="dr-action">tr_a3kf</span>
                         <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #46 →</span>
                         <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
                       </div>

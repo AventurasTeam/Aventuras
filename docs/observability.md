@@ -381,7 +381,7 @@ convention, and the expectation that subsystems route through
 - `embedder.*` — `drain_failed`, `download_failed`,
   `local_runtime_failed`, `input_truncated` (warn,
   `lib/embedder/service.ts`: the model cut rows longer than its input,
-  with `modelId`, `count` and `rows`; an embed a run makes puts the
+  with `modelId`, `count` and `rows`; a row embed a run makes puts the
   run's `actionId` on the entry, so it shows among that run's Logs, and
   a drain's or a swap's carries none), `swap_start_failed`,
   `hf_request_failed` (warn, `lib/embedder/download/hf-request.ts`,
@@ -2025,6 +2025,5 @@ tests, not in a centralized observability test suite.
   [`ui/screens/diagnostics/diagnostics.md`](./ui/screens/diagnostics/diagnostics.md).
 - Memory probe's persistent capture model + simulator —
   [`memory/probe.md`](./memory/probe.md).
-- Per-tab body specs (Per-turn inspector, Call log, Logs, Delta
-  log) — designed in their own per-surface detail passes when
-  each tab is built.
+- Per-tab body specs — in
+  [`diagnostics.md`](./ui/screens/diagnostics/diagnostics.md), per tab.

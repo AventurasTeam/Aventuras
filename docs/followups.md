@@ -184,7 +184,9 @@ for the placement rule.
   `patches/@react-native__virtualized-lists.patch` holds three changes.
   Its cap on `pendingScrollUpdateCount` is upstream's 5cb65244d, in RN
   0.88.2. Its refresh of `firstVisibleItemKey` at an equal item count
-  isn't upstream, so keep it. Upstream's own fix there, a0a458582 (on
+  isn't upstream, so keep it: the hub's list also aims its window
+  through it (`useDrawnRows` in
+  `components/diagnostics/row-list.native.tsx`). Upstream's own fix there, a0a458582 (on
   main as of 0.89.1), left a full buffer blank in our list: drop it if
   the upgrade brings it, or replace it after a check. Its fallback in
   `elementsThatOverlapOffsets` gives a window edge that falls between

@@ -385,9 +385,9 @@ store-connected wrappers, so stories render every state from fixtures.
   its key.
 - **Live rows insert at a section's top without moving what's read.** At
   the top new rows show; scrolled down, the rows in view stay. On native
-  that is `maintainVisibleContentPosition` with `minIndexForVisible: 0`,
-  checked on the slot emulator (criterion 21), where a burst can still
-  lose the place ([Open questions](#open-questions)). On web nothing
+  that is `maintainVisibleContentPosition`, checked on the slot emulator
+  (criterion 21), with the list's mounted rows following the view's top
+  row ([Provisional decisions](#provisional-decisions)). On web nothing
   anchors for us (lesson): one owner restores the anchor row's offset,
   as 7b.4's list does.
 
@@ -1075,22 +1075,9 @@ mutate, run, restore with `cp`; never `git stash`):
 
 ## Open questions
 
-Planning settled the others on 2026-12-25; the
+None. Planning settled most on 2026-12-25 and the slice's review the
+last one, scroll anchoring on native; the
 [Implementation notes](#implementation-notes) hold the answers.
-
-- **Scroll anchoring on native.** `maintainVisibleContentPosition` keeps
-  the rows in view only while they stay inside the list's mounted rows,
-  and the detail pane, whose first item is always the timeline or a
-  run's reason, loses them when many rows land above at once. On the
-  slot emulator (2026-12-26), with the rows of one update: in the middle
-  of Logs 12 held and 15 didn't; in the middle of Deltas 10 held, the
-  most tried; at the pane's very end 2 were enough to lose the place,
-  and a single row could move it once. In the middle of the pane, 40
-  calls landing 50 ms apart moved nothing. No real close has been
-  watched. The pane ships this way
-  [provisionally](#provisional-decisions); the ways out, this doc's
-  earlier fallback of holding inserts while scrolled away among them,
-  are in [triage](../../../triage.md).
 
 ## Implementation notes
 
@@ -1132,23 +1119,28 @@ close to CodeRabbit's 100, and was split again.
 
 The coordinator's; the developer may overrule each.
 
-- **On Android the reader loses their place when many rows land above at
-  once, and it ships as it is.** The alternative is a pane that hands
-  its list at most 10 new rows per commit on native. A user meets it by
-  opening a log line's Sheet while a chapter close writes: closing it
-  adds every held row in one update, and the view can end up in Calls.
-  The cause is React Native's: a list shifts its mounted rows only when
-  its item count and its first item's key both change, and the pane's
-  first item is always a fixed one, a failed run's reason or the
-  timeline. The thresholds are under [Open questions](#open-questions).
-- **After a regenerate of the last turn, an edit can show under the old
-  take while the boundaries read is stale, and it ships as it is.** That
-  is after a boundaries refresh that fails, until one succeeds, or for
-  the one read when a refresh's deltas land first. The new reply's create
-  isn't among the rows
-  `readTurnDeltas` returns, so nothing ends the old take's open span. The
-  alternative is that read also returning the next `story_entries`
-  create past an open span.
+- **On native the list's mounted rows follow the row at the top of the
+  view (the review's fix),** so any number of rows can land at once
+  without moving the reader. React Native shifts them only when the item
+  count and the key of the item at `minIndexForVisible` both change. The
+  pane's first item is always a failed run's reason or the timeline, and
+  a full Call log or Logs keeps its count, so from about 15 rows in one
+  update the rows in view were unmounted. `HubRowList` now aims that
+  index at the view's top row, one commit before the new rows go in, and
+  gives a full buffer an empty last row so that the count changes too.
+  Native anchoring gets index 0 as before. Its cost is that second
+  commit, and only when rows land above a scrolled view. The alternatives
+  were handing the list at most 10 rows a commit, which doesn't hold at
+  the pane's very end, and the same shift in React Native's patch.
+- **After a regenerate, an undo or a rollback of the last turn, an edit
+  can show under the turn that is gone while the boundaries read is
+  stale, and it ships as it is.** That is after a boundaries refresh that
+  fails, until one succeeds, or for a read or two when a refresh's deltas
+  land first. The next turn's create isn't among the rows
+  `readTurnDeltas` returns, so nothing ends the old turn's open span, and
+  after an undo there is no create at all. The alternative that covers
+  every case reads the boundaries again with the deltas and takes the
+  span from them.
 
 ### What differs from the brief
 
@@ -1201,9 +1193,10 @@ The coordinator's; the developer may overrule each.
 - **A description the local model cuts short is still reported nowhere:**
   the id on `embedder.input_truncated` covers row embeds alone
   ([triage](../../../triage.md)).
-- **Known limit:** a turn selected while its reply was in flight, and not
-  touched since, can lose its selection as aged out about 100 runs later,
-  once its per-turn capture evicts, though the turn is still listed.
+- **Known limit:** a turn selected or opened while its reply was in
+  flight, and not touched since, can lose its selection as aged out, and
+  its expansion, about 100 runs later, once its per-turn capture evicts,
+  though the turn is still listed.
   Storing the turn's new key instead would reset the pane's scroll as each
   watched reply lands.
 
@@ -1236,14 +1229,15 @@ the timeline's width.
   lines in view by 0 dp.
 - A call's, a log line's and a delta's Sheet stayed open through 40 calls
   50 ms apart, and a call's through 40 at once, with not one pixel under
-  it changed. Closing one from further down loses the place
-  ([Open questions](#open-questions)).
+  it changed. Closing one from further down lost the place then; the
+  review's fix holds it.
 - At 720 dp the tab shows two panes and two-line rows, which open a
   drawer with its button.
 - A user edit's arrival and its dead end pass.
 - No label lost a character to Android's wrap at font scales 1.0 and
   1.3, the Sheet buttons seen at 1.0 alone. At 320 dp and 1.3 a turn
-  with several runs is cut to `entry #…`.
+  with several runs has no room for its label: cut at its start since the
+  review, it keeps its number (`…try #69`).
 - With 300 deltas, 100 calls and 500 log lines, an arrival in a fresh
   process stalled JS about 0.4 s on the emulator and 70 ms on desktop,
   and the median landing of one row, with the pane at its top, stayed
@@ -1290,10 +1284,28 @@ timeline alone scrolls.
 - **7b.7:** a host that holds its own open rows names them in
   `HubRowList`'s `openKeys` for web, and on native holds its items with
   `useHeldItems` while a row's Sheet is open.
-- **7b.7:** on Android a burst loses the reader's place in a list that
-  gains rows below its first item ([Open questions](#open-questions)),
-  and in one whose buffer is full and drops a row for each it adds
-  ([triage](../../../triage.md)).
+- **7b.7:** the hub's parts read captures through `useHubDiagnostics`,
+  never `useDiagnosticsStore`: it hears nothing while another screen
+  covers the hub, and catches up as the hub shows. A read of the database
+  that follows a run's writes goes through `useDeltaLogRefresh`, which
+  rests the same way.
+- **7b.7:** `readTurnBoundaries` gives a branch's entries with their kind,
+  position and create position, but not the create's `action_id`, which
+  `Not in the story now` and the reader's probe action match on. Add that
+  column there, not a second join.
+- **7b.7:** an arrival's reads belong to it alone. Check
+  `getHub().arrival === held` before landing, logging or consuming, as
+  `use-turns-arrival.ts` does: a newer one is in the store before React
+  renders it. A state that stands for an arrival consumes it as the tab
+  unmounts too, or it is back when the hub next opens.
+- **7b.7:** a pushed `Subtitle` needs a line height of its own
+  (`!leading-[20px]`, as `TurnsSubtitle` has) and `LABEL_SLACK`: the
+  shell's `leading-none` cuts the tails of `y` and `g`.
+- **7b.7:** a story deleted under a pushed detail leaves the push in the
+  slot ([triage](../../../triage.md)). The probe pushes at every tier, so
+  there the bar would name a capture over "Pick a story": its `isPushed`
+  reads the selection too, or the shell ignores a push with no story
+  picked.
 - **7b.7:** a state that stands for an arrival which can't land, pushed on
   phone, has to clear the push before its buttons leave the tab, as
   `leaveDeadEnd` does.
