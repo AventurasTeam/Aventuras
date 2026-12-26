@@ -108,7 +108,7 @@ type DisclosureProps = {
   content: ReactNode
 }
 
-/** The tablet and desktop row: its trigger, the controls beside it and the body it opens. */
+/** The wide row: its trigger, the controls beside it and the body it opens. */
 export function RowDisclosure({
   testID,
   expanded,
@@ -143,7 +143,7 @@ export function RowDisclosure({
 }
 
 /**
- * The phone's two-line row, all of it the press. The chip lies over the first line's end as the
+ * The two-line row, all of it the press. The chip lies over the first line's end as the
  * press's sibling, so that line's cells have to end short of it.
  */
 export function PhoneRow({
