@@ -26,6 +26,7 @@ import {
   box,
   chevronTurn,
   expectCentredInChip,
+  expectHoverTint,
   expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
@@ -686,6 +687,16 @@ export const PhoneRowShape: Story = {
     await userEvent.tab()
     await expect(press).toHaveFocus()
     await waitFor(() => expect(getComputedStyle(press).boxShadow).toContain('inset'), WAIT)
+  },
+}
+
+export const PhoneRowTintsOnHover: Story = {
+  globals: { ...PHONE, theme: 'default-light' },
+  beforeEach: seedLevels,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const row = await firstRow()
+    await expectHoverTint(row, triggerOf(row), '#e2e2e2')
   },
 }
 

@@ -30,6 +30,7 @@ import {
   centre,
   chevronTurn,
   expectCentredInChip,
+  expectHoverTint,
   expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
@@ -876,6 +877,18 @@ export const StackedOnTabletOpensADrawer: Story = {
     )
     await expect(sheetPress).toHaveBeenCalledTimes(1)
     await expect(phoneExpanded).toHaveBeenLastCalledWith(false)
+  },
+}
+
+export const StackedRowTintsOnHover: Story = {
+  globals: { viewport: { value: 'tablet' }, theme: 'default-light' },
+  args: { stacked: true, paneWidth: 494 },
+  beforeEach: () => {
+    completeCall(beginCall())
+  },
+  play: async () => {
+    const row = await callRow()
+    await expectHoverTint(row, rowTrigger(row), '#e2e2e2')
   },
 }
 

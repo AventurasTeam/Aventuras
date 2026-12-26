@@ -25,7 +25,7 @@ const TRIGGER_CLASS = cn(
 const PHONE_PRESS_CLASS = cn(
   'gap-1 px-row-x-sm py-row-y-sm active:bg-tint-press',
   Platform.select({
-    web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
+    web: 'cursor-pointer outline-none transition-colors hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
   }),
 )
 // Fixed, and wider than any chip at any density: the chip or the placeholder stretches to fill it,
