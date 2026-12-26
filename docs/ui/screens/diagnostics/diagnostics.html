@@ -405,6 +405,22 @@
   body[data-active-tab="per-turn"][data-mode="hub-phone"] .pt-turn-row { grid-template-columns: 14px 1fr auto auto 20px; }
   body[data-active-tab="per-turn"][data-mode="hub-phone"] .pt-turn-open { display: inline; text-align: right; }
 
+  /* Tab 2 on tablet and phone: the pane is narrow, so Calls and Logs rows take two lines; the way to a row's own tab is then in its Sheet's header */
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row { grid-template-columns: auto auto auto auto 1fr auto; gap: 4px 8px; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-log-row { grid-template-columns: auto auto 1fr auto; gap: 4px 8px; align-items: center; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) :is(.pt-cross-row, .pt-cross-log-row) :is(.cr-chevron, .lr-chevron, .pt-open-in-tab) { display: none; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row .cr-time { grid-area: 1 / 1; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row .cr-method { grid-area: 1 / 2; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row .cr-status { grid-area: 1 / 3; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row .cr-duration { grid-area: 1 / 4; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row .pt-chip { grid-area: 1 / 6; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row .cr-url { grid-area: 2 / 1 / 3 / -1; white-space: normal; overflow-wrap: anywhere; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-row .cr-url::before { content: "https://"; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-log-row .lr-time { grid-area: 1 / 1; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-log-row .lr-level { grid-area: 1 / 2; align-self: center; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-log-row .pt-chip { grid-area: 1 / 4; }
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .pt-cross-log-row .lr-kind { grid-area: 2 / 1 / 3 / -1; white-space: normal; overflow-wrap: anywhere; }
+
   /* Delta log story-anchored: story strip visible (only when delta-log tab active and not in master-off) */
   body[data-active-tab="delta-log"]:not([data-mode="master-off"]) .story-strip { display: flex; }
   body[data-active-tab="delta-log"]:not([data-mode="master-off"]) .ss-picker.placeholder { color: var(--ink); }
