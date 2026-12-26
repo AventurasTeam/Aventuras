@@ -293,10 +293,10 @@ data scope differs:
 
 Sections render as plain heading rows in section-uppercase tone; the
 only rows in the pane that expand are those of Calls / Logs (one open
-at a time, as on Tabs 3 / 4). A Deltas row opens the Raw JSON viewer,
-as Tab 5's does.
-Section-level collapse is omitted — the gantt is bounded, and the pane
-is one virtualized list per
+at a time, as on Tabs 3 / 4). A Deltas row opens the
+[Raw JSON viewer](../../patterns/data.md#raw-json-viewer--shared-modal-pattern),
+as Tab 5's does. Section-level collapse is omitted — the gantt is
+bounded, and the pane is one virtualized list per
 [`patterns/lists.md`](../../patterns/lists.md): the reason, the gantt,
 each section's heading and each row are its items. A list per section
 would nest a list in a scrolling pane, which doesn't scroll on native. A
@@ -424,10 +424,12 @@ visible-but-labeled, not hidden — the attribution is by _when_ the
 write happened (this turn), the target line shows _what_ it wrote.
 Rows resolve their names on their own branch, as Tab 5's do
 ([Row identity and branch attribution](#row-identity-and-branch-attribution-all-branches-scope)).
-A row's press opens the Raw JSON viewer, as in Tab 5. Its footer holds
-the actionId chip (at turn-scope only, as in Calls / Logs), the entry
-([Row tap behavior](#row-tap-behavior)), and the `↗` → Tab 5 (Delta
-log) focused on that delta, which the viewer's header carries too.
+A row's press opens the
+[Raw JSON viewer](../../patterns/data.md#raw-json-viewer--shared-modal-pattern),
+as in Tab 5. Its footer holds the actionId chip (at turn-scope only, as
+in Calls / Logs), the entry ([Row tap behavior](#row-tap-behavior)), and
+the `↗` → Tab 5 (Delta log) focused on that delta, which the viewer's
+header carries too.
 Section header carries a count (`Deltas (12)`). Empty:
 `No deltas emitted during this turn.` The other sections don't wait for
 it. Until a first read lands the section says `Loading…`; once one has
@@ -435,8 +437,9 @@ failed it says `The deltas couldn't be read.`, through the later reads
 too, until one lands. A turn whose entries couldn't be read says that
 line too, since its edits' span comes from them. The heading has no
 count while either line stands (`Deltas`). A refresh that fails keeps the
-rows already read, unless a run has joined the turn or its span has ended
-since: then those rows go and the failed line shows.
+rows already read, unless what the turn covers has changed since (a run
+joined or left it, or its span moved): then those rows go and the failed
+line shows.
 
 Unlike Calls / Logs, the Deltas section sources the **persisted** delta
 log, so its data never ages out of a ring buffer — see the buffer-truth
@@ -584,9 +587,10 @@ This edit's turn has no capture in the buffer
 [Open Delta log]
 ```
 
-The button lands on that delta, and is left out when the delta's row
-couldn't be read. The state stands where the aged-out one does: in the
-detail pane, pushed on phone, and filling the tab with no story picked.
+The button lands on that delta, and is left out when there is no row to
+open: it is gone, its read failed, or the branch's story can't be read.
+The state stands where the aged-out one does: in the detail pane, pushed
+on phone, and filling the tab with no story picked.
 
 **Outbound** from a cross-cut row's `↗` → Calls row → Tab 3 (`actionId=X, focusEntryId=Y`),
 Logs row → Tab 4 (`actionId=X, focusEntryId=Y`), Deltas row → Tab 5

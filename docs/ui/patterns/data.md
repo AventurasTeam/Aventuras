@@ -34,7 +34,7 @@ Used by:
 - [Diagnostics Hub · Per-turn inspector — detail pane](../screens/diagnostics/diagnostics.md#detail-pane-composition-per-turn-inspector)
   (Raw JSON viewer Sheet from a Deltas row at every tier, and from a
   Calls or Logs row in its two-line form, on phone and in a narrow
-  pane)
+  pane; `JSONBlock` inline in a wide pane)
 
 ---
 

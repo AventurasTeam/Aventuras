@@ -30,7 +30,7 @@ function useSubtitle(): string {
   const selection = diagnosticsHubStore.useHub((state) => state.slots.turns.selection)
   const held = useHeldArrival('turns')
   const read = useTurnBoundaries(branchId)
-  // It names no run, and the selection beneath isn't what is on screen.
+  // It names no run, and the top bar can't tell when the body's reads end.
   if (held !== null && held.actionId === undefined) return t('diagnostics:turns.unplaced.subtitle')
   // Only a user edit's plan reads the last two.
   const plan =
