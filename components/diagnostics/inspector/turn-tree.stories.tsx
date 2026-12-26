@@ -329,6 +329,85 @@ export const AHiddenRunKeepsItsHeaderDot: Story = {
   },
 }
 
+/** A header of three runs in a row `width` px wide: its label, a dot and its clock, all whole. */
+async function expectHeaderLine(header: HTMLElement, width: number): Promise<void> {
+  await expect(box(header).width).toBe(width)
+  await expect(header).toHaveTextContent(/^entry #47·14:02:173 runs$/)
+  const [label, dot, clock, count] = ['entry #47', '·', '14:02:17', '3 runs'].map((text) =>
+    within(header).getByText(text),
+  ) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement]
+  await expect(dot).toHaveAttribute('aria-hidden', 'true')
+  await expect(headerPress(header)).toHaveAccessibleName(
+    'entry #47 14:02:17 completed completed completed 3 runs',
+  )
+  for (const text of [label, clock, count]) await expectWhole(text)
+  await expect(box(dot).left).toBeGreaterThan(box(label).right)
+  await expect(box(clock).left).toBeGreaterThan(box(dot).right)
+  const marksInRow = within(header).getAllByRole('img')
+  await expect(new Set(marksInRow.map((shown) => box(shown).top)).size).toBe(1)
+  await expect(box(marksInRow[0]!).left).toBeGreaterThanOrEqual(box(clock).right)
+  await expect(box(count).left).toBeGreaterThanOrEqual(box(marksInRow[2]!).right)
+  await expect(box(count).right).toBeLessThanOrEqual(box(header).right)
+}
+
+/** `entry #47 · 14:02:17`: the mark between the two is drawn and never spoken, and nothing is cut. */
+export const AHeaderNamesItsEntryAndClock: Story = {
+  play: async () => {
+    recordTurn47()
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    const header = await findTurn('entry #47')
+    await expectHeaderLine(header, 340)
+    await expect(within(header).getByText('·')).toHaveClass('text-fg-muted')
+  },
+}
+
+/** The same line on a 320 px phone, a caret and an open action beside it. */
+export const PhoneAHeaderNamesItsEntryAndClock: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordTurn47()
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    await expectHeaderLine(await findTurn('entry #47'), 320)
+  },
+}
+
+/** A label too long for its row is cut before the dots are stacked one to a line. */
+export const PhoneHeaderDotsKeepSomeWidth: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    for (let index = 10; index < 22; index++) {
+      recordRun(
+        storyRun({
+          actionId: `act_${index}`,
+          kind: 'suggestion-refresh',
+          anchorEntryId: ENTRY_47,
+          targetEntryId: undefined,
+          startedAt: T0 + index * 1000,
+        }),
+      )
+    }
+    storyRead.set(readOf({ [ENTRY_46]: 46 }, T0 + 600_000))
+    const header = await findTurn('entry (removed)')
+    const label = within(header).getByText('entry (removed)')
+    await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth)
+    await expect(box(label).width).toBeGreaterThan(40)
+    await expect(box(headerPress(header).querySelector('svg')!).width).toBe(16)
+
+    const dots = within(header).getAllByRole('img')
+    await expect(dots).toHaveLength(12)
+    await expect(new Set(dots.map((dot) => box(dot).top)).size).toBe(3)
+    await expect(header.offsetHeight).toBeLessThan(60)
+    const count = within(header).getByText('12 runs')
+    await expectWhole(count)
+    await expect(box(within(header).getByText('14:02:27')).right).toBeLessThanOrEqual(
+      Math.min(...dots.map((dot) => box(dot).left)),
+    )
+    await expect(box(count).right).toBeLessThanOrEqual(box(control(header, 'Open turn')).left)
+  },
+}
+
 /** Tablet and desktop: the press selects and opens the turn, the chevron only opens and shuts it. */
 export const TheChevronIsAControlOfItsOwn: Story = {
   play: async () => {

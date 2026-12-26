@@ -40,6 +40,8 @@ const RUN_INDENT_CLASS = 'pl-[24px]'
 const KIND_CLASS = 'w-[88px] shrink-0'
 const DURATION_CLASS = 'min-w-[44px] shrink-0 text-right font-mono font-normal'
 const SUMMARY_CLASS = 'min-w-0 flex-1'
+// Four dots to a line at least: a long label is cut before they stack.
+const DOTS_CLASS = 'min-w-[44px] flex-1 flex-row flex-wrap justify-end gap-1'
 // The header's label and count are as wide as their text, which Android can wrap out of view.
 const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
@@ -128,7 +130,9 @@ export function TurnRow({
         onPress={phone ? toggle : select}
         className={cn('gap-2 pr-row-x-sm', phone ? 'pl-row-x-sm' : PAST_CHEVRON_CLASS)}
       >
-        {phone ? <Icon as={caret} size="sm" className={cn(!selected && 'text-fg-muted')} /> : null}
+        {phone ? (
+          <Icon as={caret} size="sm" className={cn('shrink-0', !selected && 'text-fg-muted')} />
+        ) : null}
         <Text
           size="sm"
           variant={label.state === 'entry' ? 'default' : 'muted'}
@@ -137,10 +141,13 @@ export function TurnRow({
         >
           {`${label.text}${LABEL_SLACK}`}
         </Text>
+        <RowText aria-hidden variant="muted">
+          ·
+        </RowText>
         <RowText variant="muted" className={TIME_CLASS}>
           {formatClock(turn.runs[0].startedAt)}
         </RowText>
-        <View className="min-w-0 flex-1 flex-row flex-wrap justify-end gap-1">
+        <View className={DOTS_CLASS}>
           {turn.runs.map((run) => (
             <OutcomeDot key={run.actionId} run={run} />
           ))}
