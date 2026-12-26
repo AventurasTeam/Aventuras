@@ -1128,7 +1128,9 @@ The coordinator's; the developer may overrule each.
   update the rows in view were unmounted. `HubRowList` now aims that
   index at the view's top row, one commit before the new rows go in, and
   gives a full buffer an empty last row so that the count changes too.
-  Native anchoring gets index 0 as before. Its cost is that second
+  Native anchoring gets index 0 as before, and starts one commit after
+  the hub shows: two commits of one task reach Android together, so rows
+  it brings at once would shift a list that Android doesn't scroll. Its cost is that second
   commit, and only when rows land above a scrolled view. The alternatives
   were handing the list at most 10 rows a commit, which doesn't hold at
   the pane's very end, and the same shift in React Native's patch.
@@ -1297,7 +1299,9 @@ timeline alone scrolls.
   `getHub().arrival === held` before landing, logging or consuming, as
   `use-turns-arrival.ts` does: a newer one is in the store before React
   renders it. A state that stands for an arrival consumes it as the tab
-  unmounts too, or it is back when the hub next opens.
+  unmounts too, or it is back when the hub next opens, but not when a
+  screen covering the hub takes the tab away, as it does with no story
+  picked (`use-turns-arrival.ts` hears the blur).
 - **7b.7:** a pushed `Subtitle` needs a line height of its own
   (`!leading-[20px]`, as `TurnsSubtitle` has) and `LABEL_SLACK`: the
   shell's `leading-none` cuts the tails of `y` and `g`.

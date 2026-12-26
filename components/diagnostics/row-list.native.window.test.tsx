@@ -87,7 +87,8 @@ type ScrollViewProps = {
 
 /**
  * Android's, as MaintainVisibleScrollPositionHelper has it: the offset follows the view that was
- * first in sight before a commit. Events come a frame later, however many scrolls as one.
+ * first in sight before a commit. Events come a frame later, however many scrolls as one, and it
+ * anchors from the frame after it is told to: commits of one task reach it together.
  */
 function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
   const content = useRef<HTMLDivElement>(null)
@@ -107,6 +108,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
   }
   const sendEvents = () => {
     frame.current = undefined
+    anchored.current = latest.current.maintainVisibleContentPosition !== undefined
     for (const { element, top, height } of native.boxes) {
       const place = `${top}:${height}`
       if (sent.current.places.get(element) === place) continue
@@ -154,7 +156,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
     const shift = held && heldNow ? heldNow.top - held.top : 0
     moveTo(from + shift)
     if (shift !== 0 && from <= (anchor?.autoscrollToTopThreshold ?? -1)) rising.current = true
-    anchored.current = anchor !== undefined
+    if (anchor === undefined) anchored.current = false
     anchorIndex.current = anchor?.minIndexForVisible ?? 0
   })
   useLayoutEffect(() => () => clearTimeout(frame.current), [])
@@ -300,6 +302,16 @@ function mountList(
       covered = next
       native.attached = !next
       act(() => listeners.get(next ? 'blur' : 'focus')?.())
+    },
+    /** Shown again with what a covered hub didn't hear, all of it in that one commit. */
+    uncoverWith(rows: number) {
+      covered = false
+      native.attached = true
+      items = [...make(rows), ...items].slice(0, CAP)
+      act(() => {
+        listeners.get('focus')?.()
+        rerender(list())
+      })
     },
   }
 }
@@ -553,6 +565,33 @@ describe("the native hub row list's render window", () => {
 
     expect(document.querySelectorAll('[data-row]')).toHaveLength(31)
   })
+
+  // Nothing scrolls the list then, so a window that shifted would wait for an event that never comes.
+  it.each([
+    ['a filling', 200, 0],
+    ['a filling', 200, 1500],
+    ['a full', CAP, 0],
+    ['a full', CAP, 1500],
+  ])(
+    'stays on the rows in view as %s buffer (%i), %i down, catches up on being shown',
+    (_, count, y) => {
+      const list = mountList(count)
+      for (let to = 0; to < y; to += 600) scrollTo(to)
+      scrollTo(y)
+
+      list.cover(true)
+      settle()
+      list.uncoverWith(200)
+      settle()
+      expect(blankHeight()).toBe(0)
+
+      const before = rowAtTop()
+      list.arrive(40)
+      settle()
+      if (y > 0) expect(rowAtTop()).toEqual(before)
+      expect(blankHeight()).toBe(0)
+    },
+  )
 
   it.each([
     ['a filling', 200, 0],

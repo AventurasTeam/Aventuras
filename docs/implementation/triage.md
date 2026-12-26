@@ -636,6 +636,14 @@ slice-planning gate forces its resolution before that slice is planned.
     the 96 dp the follow reaches (`FOLLOW_TOP_DP`). Lines in one update
     keep the top. Found at Slice 7b.6's review (2026-12-26). The fix:
     follow for as long as the reader hasn't scrolled, not by distance.
+  - Rows that land while another screen covers the hub cost a scrolled
+    list its place by as many once it shows: on the emulator, 40 log
+    lines landed under App Settings, and the view came back on lines 40
+    newer. So it was before that review too. Android anchors no list it
+    has detached, and React Native's window would freeze over one it
+    shifted. Seen at Slice 7b.6's review (2026-12-26). The fix: hold the
+    missed rows for a few frames after the hub shows, until Android
+    anchors again, or scroll to the row that was at the top.
   - On iOS, the step that keeps a held list off its top
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:

@@ -56,7 +56,10 @@ function scrollAnchor(topIndex: number, holding: boolean) {
   return { minIndexForVisible: topIndex, autoscrollToTopThreshold }
 }
 
-/** Native anchors to the first view on screen. A higher index would count the views mounted. */
+/**
+ * Native anchors to the first view on screen. A higher index would count the views mounted, and one
+ * of 2 or more can crash as rows before the anchor go (react-native #61166, open on 2026-12-24).
+ */
 function renderScroll({
   maintainVisibleContentPosition: anchor,
   ...props
@@ -163,6 +166,8 @@ function useDrawnRows<T>(
   items: readonly T[],
   keyOf: (item: T) => string,
   topIndexOf: (rows: readonly T[]) => number,
+  /** False while nothing shifts the window: the new rows then go in at once. */
+  anchored: boolean,
 ): DrawnRows<T> {
   // Compiled, `topIndexOf` would keep its first answer: what it reads changes with no render.
   'use no memo'
@@ -179,7 +184,7 @@ function useDrawnRows<T>(
       return was === undefined || is === undefined ? was !== is : keyOf(was) !== keyOf(is)
     }
     const topIndex = topIndexOf(rows)
-    if (topIndex !== aimed && (moved(topIndex) || moved(aimed))) {
+    if (anchored && topIndex !== aimed && (moved(topIndex) || moved(aimed))) {
       setDrawn({ rows, topIndex, aiming: true, padded })
     } else {
       const count = rows.length + (padded ? 1 : 0)
@@ -238,15 +243,24 @@ export function HubRowList<T>({
     return key === expandedId || key === focusId
   })
 
+  // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that can't
+  // scroll sends none, nor does one detached under another screen, nor one shown again by the very
+  // commit that brings the rows it missed: so it anchors from the commit after.
+  const anchors = scrolls && routeFocused
+  const [anchorsSince, setAnchorsSince] = useState(anchors)
+  useLayoutEffect(() => setAnchorsSince(anchors), [anchors])
+  const anchored = anchors && anchorsSince
+
   const [scroll] = useState(() => ({ offset: 0 }))
-  const { rows, topIndex, padded } = useDrawnRows(items, keyOf, (shown) => {
+  const topIndexOf = (shown: readonly T[]) => {
     // In whole pixels, as Android picks its own anchor.
     const offset = PixelRatio.getPixelSizeForLayoutSize(scroll.offset)
     const index = shown.findIndex(
       (row) => PixelRatio.getPixelSizeForLayoutSize(cells.bottom(keyOf(row)) ?? 0) > offset,
     )
     return Math.max(0, index)
-  })
+  }
+  const { rows, topIndex, padded } = useDrawnRows(items, keyOf, topIndexOf, anchored)
   const data: readonly (T | typeof PAD)[] = padded ? [...rows, PAD] : rows
 
   // Ahead of the focus effect, whose first aim has to win.
@@ -352,11 +366,7 @@ export function HubRowList<T>({
         }}
         ListFooterComponent={footer === undefined ? null : <>{footer}</>}
         keyboardShouldPersistTaps="handled"
-        // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that
-        // can't scroll sends none, nor does one detached under another screen.
-        maintainVisibleContentPosition={
-          scrolls && routeFocused ? scrollAnchor(topIndex, holding) : undefined
-        }
+        maintainVisibleContentPosition={anchored ? scrollAnchor(topIndex, holding) : undefined}
         renderScrollComponent={renderScroll}
         windowSize={WINDOW_SIZE}
         initialNumToRender={leftTop ? 0 : firstRows}
