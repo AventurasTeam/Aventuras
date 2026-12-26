@@ -1948,19 +1948,24 @@ export const AnOpenKeyClosedOutOfViewLeavesNoHeight: Story = {
   },
 }
 
-/** Rows taller than the list's estimate: one closed out of view gives up its details alone. */
+/** Rows taller than the list's estimate: two closed out of view give up their details alone. */
 export const AnOpenKeyClosedOutOfViewMeasuresAtItsClosedHeight: Story = {
   args: { count: 0 },
   render: () => <OpenKeysHarness rowHeight={60} />,
   play: async () => {
     await screen.findByTestId('demo-row-call-0', {}, WAIT)
     pressNow('Call 0')
+    await scrollListTo(3100)
+    pressNow('Log 4')
+    await settle()
     await scrollListTo(1400)
+    await expect(screen.getByText('Log 4 details')).toBeInTheDocument()
     await expect(rowEl('call-1')).toBeNull()
+    await expect(rowEl('log-3')).toBeNull()
     const height = scroller().scrollHeight
     pressNow(CLOSE_BOTH)
     await settle()
-    await expect(scroller().scrollHeight).toBe(height - 160)
+    await expect(scroller().scrollHeight).toBe(height - 320)
   },
 }
 
