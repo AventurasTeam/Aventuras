@@ -138,6 +138,8 @@ export function TurnRow({
           size="sm"
           variant={label.state === 'entry' ? 'default' : 'muted'}
           numberOfLines={1}
+          // Cut at its start where it can't fit: the number is what names the turn.
+          ellipsizeMode="head"
           className="shrink font-medium"
         >
           {`${label.text}${LABEL_SLACK}`}

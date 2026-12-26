@@ -550,7 +550,8 @@ const fades = (dot: HTMLElement) => dot.closest('.animate-fade-in') !== null
 export const TheDotResolvesInPlace: Story = {
   play: async () => {
     beginReply('act_a1a1a1', T0)
-    await userEvent.click(control(await findTurn('no entry yet'), 'Expand turn'))
+    const live = await findTurn('no entry yet')
+    await userEvent.click(control(live, 'Expand turn'))
     const row = await findRun('per-turn')
     const pulse = mark(row, 'in flight')
     await expect(pulse).toHaveClass('animate-hub-pulse')
@@ -566,6 +567,8 @@ export const TheDotResolvesInPlace: Story = {
     // The reply lands: the singleton becomes entry 47's turn, still open.
     turnCaptureSink.recordTargetEntry('act_a1a1a1', ENTRY_47)
     const header = await findTurn('entry …')
+    await expect(header).toBe(live)
+    await expect(control(header, 'Collapse turn')).toHaveFocus()
     await expect(rowShowing(runRows(), 'per-turn')).toBe(row)
     await expect(fadesSeen).toEqual([])
 

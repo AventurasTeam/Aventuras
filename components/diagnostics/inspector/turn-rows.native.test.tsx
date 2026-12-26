@@ -55,7 +55,9 @@ vi.mock('@/components/ui/chip', () => ({ Chip: () => null }))
 vi.mock('@/components/ui/text', async () => {
   const { createContext } = await import('react')
   return {
-    Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+    Text: ({ children, ellipsizeMode }: { children: ReactNode; ellipsizeMode?: string }) => (
+      <span data-cut={ellipsizeMode}>{children}</span>
+    ),
     TextClassContext: createContext<string | undefined>(undefined),
   }
 })
@@ -103,7 +105,10 @@ describe('the turn tree rows on native', () => {
       />,
     )
 
-    expect(screen.getByText(/^no entry/).textContent).toBe('no entry\u200A')
+    const label = screen.getByText(/^no entry/)
+    expect(label.textContent).toBe('no entry\u200A')
+    // At a large font on a narrow phone it is cut, and an entry's number comes last.
+    expect(label.dataset.cut).toBe('head')
     expect(screen.getByText(/^1 run/).textContent).toBe('1 run\u200A')
   })
 

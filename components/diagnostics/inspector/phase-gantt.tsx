@@ -107,12 +107,13 @@ function PhaseRow({ row }: { row: GanttRow }): ReactElement {
   return (
     <GanttColumns
       label={
-        <Text size="xs" variant="secondary" numberOfLines={2} className="font-mono">
+        // The bar says both, so a screen reader hears each once.
+        <Text aria-hidden size="xs" variant="secondary" numberOfLines={3} className="font-mono">
           {row.phase}
         </Text>
       }
       duration={row.bars.map((bar) => (
-        <Text key={bar.key} size="xs" variant="muted" className="font-mono">
+        <Text aria-hidden key={bar.key} size="xs" variant="muted" className="font-mono">
           {`${formatDuration(bar.durationMs)}${LABEL_SLACK}`}
         </Text>
       ))}

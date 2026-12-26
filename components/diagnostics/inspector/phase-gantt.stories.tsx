@@ -123,6 +123,10 @@ export const OneRun: Story = {
     for (const label of ['0.00s', '5.00s', '10.0s', '<0.01s', '0.46s', '9.54s']) {
       await expect(screen.getByText(label)).toBeVisible()
     }
+    // The bar's name has the phase and its duration: read once each.
+    for (const label of ['narrative', '9.54s']) {
+      await expect(screen.getByText(label)).toHaveAttribute('aria-hidden', 'true')
+    }
     await expect(screen.queryByText('per-turn · 3f9a2c')).toBeNull()
     await expect(scrollerOf(narrative).scrollWidth).toBe(scrollerOf(narrative).clientWidth)
 
@@ -139,6 +143,31 @@ export const OneRun: Story = {
     const pane = screen.getByTestId('pane')
     await expect(box(screen.getByText('9.54s')).right).toBeCloseTo(box(pane).right, 0)
     await expect(pane.querySelector('.animate-hub-pulse')).toBeNull()
+  },
+}
+
+/** The longest names a pipeline has: the fallback's shows under every finished reply. */
+export const LongPhaseNamesAreWhole: Story = {
+  args: {
+    runs: [
+      storyRun({
+        actionId: 'act_1',
+        startedAt: T0,
+        endedAt: T0 + 9000,
+        phaseEvents: [
+          enter('user-action-translation', 0),
+          exit('user-action-translation', 900, 900),
+          enter('piggyback-fallback-classifier', 8990),
+          exit('piggyback-fallback-classifier', 9000, 10),
+        ],
+      }),
+    ],
+  },
+  play: async () => {
+    for (const name of ['user-action-translation', 'piggyback-fallback-classifier']) {
+      const label = await screen.findByText(name)
+      await expect(label.scrollHeight).toBeLessThanOrEqual(label.clientHeight)
+    }
   },
 }
 
@@ -373,7 +402,8 @@ const WHOLE_CLOSE = storyRun({
     exit('report', 75_500, 200),
   ],
 })
-const LEAST_PHONE_ROOM: ViewStyle = { width: 340 }
+// The pane's own padding aside, at the widest density.
+const LEAST_PHONE_ROOM: ViewStyle = { width: 336 }
 
 /** In the room of a 360 px phone nothing scrolls, and each axis label and duration is whole. */
 export const FitsAPhoneOf360: Story = {
@@ -387,8 +417,8 @@ export const FitsAPhoneOf360: Story = {
   ),
   play: async () => {
     const scroller = scrollerOf(await findBar('narrative, 9.54s'))
-    await expect(scroller.clientWidth).toBe(340)
-    await expect(scroller.scrollWidth).toBe(340)
+    await expect(scroller.clientWidth).toBe(336)
+    await expect(scroller.scrollWidth).toBe(336)
 
     const times = screen.getAllByText(/^<?[\d.]+s$/)
     await expect(times.map((time) => time.textContent)).toEqual([
