@@ -87,6 +87,12 @@
       "branch": "No turns captured on this branch yet — trigger a turn to start.",
       "filters": "No runs match your filter",
       "clearFilter": "Clear filter"
+    },
+    "gantt": {
+      "none": "No phase events recorded.",
+      "bar": "{{phase}}, {{duration}}",
+      "barRunning": "{{phase}}, {{duration}}, running",
+      "barFailed": "{{phase}}, {{duration}}, failed"
     }
   },
   "calls": {
