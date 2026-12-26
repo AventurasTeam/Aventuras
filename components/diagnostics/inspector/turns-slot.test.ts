@@ -152,6 +152,16 @@ describe('selecting', () => {
     const onRun = slot({ selection: { kind: 'run', actionId: 'act_turn' } })
     expect(selectRun(onRun, 'act_pass').selection).toEqual({ kind: 'run', actionId: 'act_pass' })
   })
+
+  it('moves a turn selection to a run', () => {
+    const onTurn = slot({ selection: { kind: 'turn', key: TURN_KEY } })
+    expect(selectRun(onTurn, 'act_pass').selection).toEqual({ kind: 'run', actionId: 'act_pass' })
+  })
+
+  it('moves a run selection to a turn', () => {
+    const onRun = slot({ selection: { kind: 'run', actionId: 'act_pass' } })
+    expect(selectTurn(onRun, TURN_KEY).selection).toEqual({ kind: 'turn', key: TURN_KEY })
+  })
 })
 
 describe('setTurnExpanded', () => {

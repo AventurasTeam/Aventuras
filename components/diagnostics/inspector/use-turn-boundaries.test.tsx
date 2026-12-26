@@ -164,6 +164,25 @@ describe('useTurnBoundaries', () => {
     expect(client.getQueryState(['turn-boundaries', 'br_fork'])?.status).toBe('success')
   })
 
+  // The other branch's rows lack this one's entries, which would read as removed.
+  it('holds nothing from the branch before while the next one is read', async () => {
+    let land: (rows: TurnBoundary[]) => void = () => {}
+    const fork = new Promise<TurnBoundary[]>((resolve) => (land = resolve))
+    swapBoundaries().mockImplementation((branchId) =>
+      branchId === 'br_fork' ? fork : Promise.resolve([OPENING]),
+    )
+    const { result, rerender } = renderBody()
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+
+    rerender({ branchId: 'br_fork', named: NONE_NAMED })
+    expect(result.current).toBeNull()
+    await settle()
+    expect(result.current).toBeNull()
+
+    await act(async () => land([REPLY]))
+    await waitFor(() => expect(result.current?.rows).toEqual([REPLY]))
+  })
+
   it('reads again on a remount, since a closed tab heard no write', async () => {
     const client = createQueryClient()
     const read = swapBoundaries().mockResolvedValueOnce([OPENING])
