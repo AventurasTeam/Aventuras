@@ -628,7 +628,9 @@ slice-planning gate forces its resolution before that slice is planned.
   - Many rows landing in one commit outrun a full buffer's list: on the
     emulator an open phone Sheet was lost from 25 rows on, and a reader
     scrolled down slipped by about 220 dp at 20. Rows 50 ms apart held.
-    The fix: hand the list a burst in parts.
+    The fix: hand the list a burst in parts. The per-turn inspector's
+    pane loses its place in bursts for a second reason (its own entry
+    below); pacing or shifting in the list would cover both.
   - On iOS, the step that keeps a held list off its top
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
@@ -1005,35 +1007,43 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.6 (2026-12-26), by reading. **Settled by** logging the cut
   where the description embed returns, or ruling it fine.
 
-- **The per-turn inspector's pane loses the reader's place on Android when
-  many rows land above at once.** Scroll to Logs, open a line's Sheet, let
-  a run write 40 calls, close it: the view is now in Calls. The pane holds
-  its rows while a Sheet is open (`useHeldItems`), so closing adds them in
-  one update. With the rows of one update: in the middle of Logs 12 held
-  and 15 didn't; in the middle of Deltas 10 held, the most tried; at the
-  pane's very end 2 were enough, and a single row could move it once.
-  React Native shifts a list's mounted rows only when the first item's key
-  changes (`getDerivedStateFromProps` in `VirtualizedList.js`), and the
-  pane's first item is always the timeline or a failed run's reason, so
-  the rows in view fall out of them. By the code, not tried, the Call log,
-  Logs and Delta log don't have it: their new rows arrive as the first
-  item. It ships this way for now, the coordinator's call in Slice 7b.6,
-  which the developer may overrule. Measured on the slot emulator
-  (2026-12-26) with rows fed through the sinks and the delta action, no
-  real close. **Settled by** one of these, or ruling it fine; Slice 7b.6's
-  review measures B:
-  - **B:** pacing on native, the pane handing its list at most 10 new rows
-    per commit (`use-held-items.ts`, `detail-pane.tsx`). It fixes the
-    middle of the pane, not its end, and whether the list catches up
-    between two tens isn't measured;
+- **The per-turn inspector's pane loses the reader's place on Android
+  when many rows land above at once.** Scroll to Logs, open a line's
+  Sheet, let a run write 40 calls, close it: the view is now in Calls.
+  The pane holds its rows while a Sheet is open (`useHeldItems`), so
+  closing adds them in one update. With the rows of one update: in the
+  middle of Logs 12 held and 15 didn't; in the middle of Deltas 10 held,
+  the most tried; at the pane's very end 2 were enough, and a single row
+  could move it once. React Native shifts a list's mounted rows only
+  when the item count changes and the first item's key does
+  (`getDerivedStateFromProps` in `VirtualizedList.js`), and the pane's
+  first item is always the timeline or a failed run's reason, so the
+  rows in view fall out of them. The Call log and Logs meet the other
+  condition once their buffers hold 500: each landing drops a row, the
+  count stays, and nothing shifts. That is the burst row in the
+  `HubRowList` scroll faults entry above, measured in Slice 7b.4. The
+  Delta log has no cap and its loaded rows grow with the writes above
+  them, so by the code, not tried, it has neither. Pacing or shifting
+  inside `row-list.native.tsx` would cover both. It ships this way for
+  now, the coordinator's call in Slice 7b.6, which the developer may
+  overrule. Measured on the slot emulator (2026-12-26) with rows fed
+  through the sinks and the delta action, no real close. **Settled by**
+  one of these, or ruling it fine; Slice 7b.6's review measures B:
+  - **B:** pacing on native, at most 10 new rows per commit. In the pane
+    (`use-held-items.ts`, `detail-pane.tsx`) it fixes the inspector
+    alone; inside `row-list.native.tsx` it is the older entry's burst in
+    parts and covers the full buffers too. It fixes the middle of the
+    pane, not its end, and whether the list catches up between two tens
+    isn't measured;
   - **C:** the list's mounted rows shifted by the first visible row's key
     (`components/diagnostics/row-list.native.tsx`, or the patch on
     `@react-native/virtualized-lists`);
   - **D:** every insert held while the reader is scrolled away from the
     top, the fallback Slice 7b.6's brief named;
-  - **`minIndexForVisible` past the pane's fixed rows,** so that the list
-    sees an insert at the top of Calls. It is one constant for every hub
-    list (`row-list.native.tsx`), and React Native had an open crash on
+  - **`minIndexForVisible` past the pane's fixed rows,** so that the
+    list sees an insert at the top of Calls. It does nothing for a full
+    buffer. It is one constant for every hub list
+    (`row-list.native.tsx`), and React Native had an open crash on
     2026-12-24 (react-native #61166) for rows removed before the anchor
     when it is 2 or more.
 
@@ -1046,3 +1056,14 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.6 (2026-12-26), by reading, not reproduced. **Settled by**
   keying the chip's view by whether the entity resolves, or showing no
   flow brings an id back to a name.
+
+- **A failed probe capture write is logged without its run's id.**
+  `writeProbeCapture` (`lib/probe/writer.ts`) logs
+  `memory.probe_capture_write_failed` through the module logger with no
+  `actionId`, though `input.actionId` holds it, so the line is missing
+  from the run's Logs in the per-turn inspector. Canon wants the id on
+  every line a run logs
+  ([`actionId` threading](../observability.md#actionid-threading)). Found
+  in Slice 7b.6 (2026-12-26), by reading. **Settled by** passing
+  `{ actionId: input.actionId }` as the line's third argument; the four
+  assertions on the kind in `writer.test.ts` check two, so they gain it.

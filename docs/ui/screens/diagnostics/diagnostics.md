@@ -1053,19 +1053,22 @@ The tab strip falls back to a Select
   (`expandedId`), so a row scrolled out and back, or the hub closed
   and reopened, keeps it.
 - **Rows added above don't move the rows in view.** At the top of the
-  list (on native, within 96 px of it) a new row shows. Scrolled
-  down, the row in view keeps its place: on web one owner restores
-  the anchor row's offset after an insert or a size change above it,
-  never mid-gesture and never through the engine's scroll anchoring;
-  on native `FlatList`'s `maintainVisibleContentPosition` holds it.
-  On native an open row, or one an arrival is still scrolling to, holds
-  the list at the top too: following would push the row out of the
-  window and unmount its Sheet. It follows again once no row is open
-  and the list is back at the top. Web follows at the top with a row
-  open, since that row stays mounted. Native's hold rests on rows
-  arriving as the list's first item, as this tab's new calls do. The
-  per-turn inspector's pane, whose first item stays put, has a limit
-  there ([In-flight UX](#in-flight-ux-per-turn-inspector)).
+  list (on native, within 96 px of it) a new row shows. Scrolled down,
+  the row in view keeps its place: on web one owner restores the anchor
+  row's offset after an insert or a size change above it, never
+  mid-gesture and never through the engine's scroll anchoring; on native
+  `FlatList`'s `maintainVisibleContentPosition` holds it. On native an
+  open row, or one an arrival is still scrolling to, holds the list at
+  the top too: following would push the row out of the window and
+  unmount its Sheet. It follows again once no row is open and the list
+  is back at the top. Web follows at the top with a row open, since that
+  row stays mounted. **Native's hold has two limits on Android,**
+  neither intended, when many rows land in one update. A list whose
+  buffer is full, as this one is at 500 calls, drops a row for each it
+  adds: the reader slips, and an open Sheet can be lost, from about 20
+  rows. A list whose first item stays put loses the place too, as the
+  per-turn inspector's pane does
+  ([In-flight UX](#in-flight-ux-per-turn-inspector)).
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
@@ -1350,7 +1353,8 @@ phone substitution to Select at narrow tiers.
   parameter; `focusEntryId` is optional and drives the auto-focus +
   auto-expand arrival shape.
 - **Rows added above don't move the rows in view**, as in
-  [Tab 3](#implementation-notes-call-log).
+  [Tab 3](#implementation-notes-call-log), its limits on Android
+  included.
 
 ### Tab 5 — Delta log
 

@@ -383,12 +383,13 @@ store-connected wrappers, so stories render every state from fixtures.
   source tab does. Keys are the call's or log's id, and
   `<branchId>:<deltaId>` for a delta, so a row updating in flight keeps
   its key.
-- **Live rows insert at a section's top without moving what's read.**
-  At the top new rows show; scrolled down, the rows in view stay. On
-  native that is `maintainVisibleContentPosition` with
-  `minIndexForVisible: 0`, checked on the slot emulator (criterion 21).
-  On web nothing anchors for us (lesson): one owner restores the anchor
-  row's offset, as 7b.4's list does.
+- **Live rows insert at a section's top without moving what's read.** At
+  the top new rows show; scrolled down, the rows in view stay. On native
+  that is `maintainVisibleContentPosition` with `minIndexForVisible: 0`,
+  checked on the slot emulator (criterion 21), where a burst can still
+  lose the place ([Open questions](#open-questions)). On web nothing
+  anchors for us (lesson): one owner restores the anchor row's offset,
+  as 7b.4's list does.
 
 ### The phase gantt (no primitive exists)
 
@@ -1127,16 +1128,16 @@ close to CodeRabbit's 100, and was split again.
 
 ### A provisional decision
 
-- **Many rows landing above the reader at once lose their place on
-  Android, and it ships as it is.** The coordinator chose this, and the
+- **On Android the reader loses their place when many rows land above at
+  once, and it ships as it is.** The coordinator chose this, and the
   developer may overrule it. The alternative is a pane that hands its
   list at most 10 new rows per commit on native. A user meets it by
   opening a log line's Sheet while a chapter close writes: closing it
   adds every held row in one update, and the view can end up in Calls.
   The cause is React Native's: a list shifts its mounted rows only when
-  its first item's key changes, and the pane's first item is always a
-  fixed one, a failed run's reason or the timeline. The thresholds are
-  under [Open questions](#open-questions).
+  its item count and its first item's key both change, and the pane's
+  first item is always a fixed one, a failed run's reason or the
+  timeline. The thresholds are under [Open questions](#open-questions).
 
 ### What differs from the brief
 
@@ -1160,8 +1161,8 @@ close to CodeRabbit's 100, and was split again.
   later can give an edit's turn a capture again, and landing then would
   move the pane under the reader.
 - **A press while a user edit's reads run drops that arrival,** as any
-  press ends the one held for the tab. A pushed detail's title reads
-  `user edit` while they run.
+  press ends the one held for the tab once it has resolved. A pushed
+  detail's title reads `user edit` while they run.
 - **The tree is remounted for another branch,** so it opens at its newest
   turn; one list would carry its scroll offset across.
 - **A first read that failed stays failed through its retries,** of the
@@ -1179,12 +1180,13 @@ close to CodeRabbit's 100, and was split again.
   `18.3s` reading `1`.
 - **Log lines with no action id (I10).** Of those planning listed, only
   `embedder.input_truncated` got one. `embedder.local_runtime_failed`,
-  `retrieval.duplicate_entry_positions` and `retrieval.status_sink_failed`
-  stay without, none being a one-line change; the run reports the first
-  failure under its own id anyway. They aren't the only ones: a run can
-  also reach other lines written through the module logger,
-  `memory.probe_capture_write_failed` among them. Seen by reading at
-  finish, not audited.
+  `retrieval.duplicate_entry_positions` and
+  `retrieval.status_sink_failed` stay without, none being a one-line
+  change; the run reports the first failure under its own id anyway.
+  They aren't the only ones: a run can also reach other lines written
+  through the module logger, `memory.probe_capture_write_failed` among
+  them, a one-line fix filed in [triage](../../../triage.md). The rest
+  were seen by reading at finish, not audited.
 - **A description the local model cuts short is still reported nowhere:**
   the id on `embedder.input_truncated` covers row embeds alone
   ([triage](../../../triage.md)).
@@ -1200,8 +1202,8 @@ close to CodeRabbit's 100, and was split again.
   gantt's, and a play pins both. A tick cost 24 ms of JS on the emulator
   and 3.4 ms on desktop.
 - **Rows landing mid-list on web (M2)** moved no row in view, in the
-  pane's plays run over and over, nor in a production build with 300
-  deltas, rows landing at rest and mid-scroll.
+  pane's plays run over and over, nor in a production Storybook build in
+  Chromium with 300 deltas, rows landing at rest and mid-scroll.
 - **The tree's place after Back on Android (M3)** holds: the same offset
   to the pixel. After an arrival that moved the branch, Back shows the
   run's row on screen and marked.
@@ -1213,8 +1215,8 @@ close to CodeRabbit's 100, and was split again.
 ### The device check
 
 On the slot's Android emulator (API 36), a debug client on a non-dev
-bundle, 2026-12-26, before the last review's fixes, the gantt's track and
-a run's spoken label among them.
+bundle, 2026-12-26. The list below is from before the last review's
+fixes; a second session then checked those.
 
 - Hardware Back goes from a run's detail to the tree, then out of the
   hub.
@@ -1224,17 +1226,28 @@ a run's spoken label among them.
   50 ms apart, and a call's through 40 at once, with not one pixel under
   it changed. Closing one from further down loses the place
   ([Open questions](#open-questions)).
-- At 720 dp the pane shows two panes and two-line rows, which open a
+- At 720 dp the tab shows two panes and two-line rows, which open a
   drawer with its button.
 - A user edit's arrival and its dead end pass.
-- No label lost a character to Android's wrap at font scales 1.0 and 1.3.
-  At 320 dp and 1.3 a turn with several runs is cut to `entry #…`.
+- No label lost a character to Android's wrap at font scales 1.0 and
+  1.3, the Sheet buttons seen at 1.0 alone. At 320 dp and 1.3 a turn
+  with several runs is cut to `entry #…`.
 - With 300 deltas, 100 calls and 500 log lines, an arrival in a fresh
   process stalled JS about 0.4 s on the emulator and 70 ms on desktop,
-  and the median landing of one row stayed under 70 and 25 ms.
+  and the median landing of one row, with the pane at its top, stayed
+  under 70 and 25 ms. With the pane at its last delta, a landing delta's
+  was 94 ms on the emulator.
 
 Not covered: a physical phone, TalkBack, a release build, the packaged
-desktop app beyond the E2E suite, and a real turn or close.
+desktop app beyond the E2E suite, a real turn or close, and the Sheet
+buttons at font scale 1.3.
+
+The second session, on the fixed code: a run that fails on screen is
+announced with its reason and no entry, a tablet's header says what it
+shows, and no turn header is announced as expanded on the two-pane form.
+The label faults came back with the fix's keys taken out. At 411 and 360
+dp every duration is whole and nothing scrolls sideways; at 320 dp the
+timeline alone scrolls.
 
 ### Questions other slices asked
 
@@ -1265,9 +1278,10 @@ desktop app beyond the E2E suite, and a real turn or close.
 - **7b.7:** a host that holds its own open rows names them in
   `HubRowList`'s `openKeys` for web, and on native holds its items with
   `useHeldItems` while a row's Sheet is open.
-- **7b.7:** a list that gains rows below its first item loses the
-  reader's place in a burst on Android
-  ([Open questions](#open-questions)).
+- **7b.7:** on Android a burst loses the reader's place in a list that
+  gains rows below its first item ([Open questions](#open-questions)),
+  and in one whose buffer is full and drops a row for each it adds
+  ([triage](../../../triage.md)).
 - **7b.7:** a state that stands for an arrival which can't land, pushed on
   phone, has to clear the push before its buttons leave the tab, as
   `leaveDeadEnd` does.
