@@ -48,8 +48,11 @@ async function readEdit(
 /** What a held user edit needs to find its turn, read for that arrival alone. */
 function useEditRead(held: HeldTurnsArrival | null): EditRead {
   const [read, setRead] = useState<{ held: HeldTurnsArrival; edit: EditRead } | null>(null)
+  // A cover cuts off reads still out, which run again. Finished ones don't, nor log twice.
+  const finished = read !== null && read.held === held
   useEffect(() => {
-    if (held === null || held.actionId !== undefined || held.resolution !== 'ready') return
+    if (held === null || finished) return
+    if (held.actionId !== undefined || held.resolution !== 'ready') return
     let mounted = true
     // A newer arrival is in the store before React cleans this effect up, so both are asked.
     const isLive = () => mounted && diagnosticsHubStore.getHub().arrival === held
@@ -59,8 +62,8 @@ function useEditRead(held: HeldTurnsArrival | null): EditRead {
     return () => {
       mounted = false
     }
-  }, [held])
-  return read !== null && read.held === held ? read.edit : LOADING
+  }, [held, finished])
+  return finished ? read.edit : LOADING
 }
 
 function deadEndOf(plan: ArrivalPlan | null): ArrivalDeadEnd | null {
