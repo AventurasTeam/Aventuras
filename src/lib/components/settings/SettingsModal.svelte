@@ -70,49 +70,32 @@
   let labsBusy = $state(false)
 
   // Swipe handling
-  let touchStartX = $state(0)
-  let touchStartY = $state(0)
-  let touchEndX = $state(0)
-  let touchEndY = $state(0)
-  let ignoreTouch = $state(false)
+  let touchStartX = 0
+  let touchStartY = 0
+  let ignoreTouch = false
   let slideDirection = $state<'left' | 'right' | 'none'>('none')
   const SWIPE_THRESHOLD = 50
   const DIAGONAL_TOLERANCE = 0.5
 
   function handleTouchStart(e: TouchEvent) {
-    // A second finger ends the gesture as a swipe, until every finger is lifted.
-    if (e.touches.length > 1) {
-      ignoreTouch = true
-      return
-    }
-
     const touch = e.changedTouches[0]
     const target = e.target as HTMLElement
     // Plain buttons are absent: a swipe never clicks one. A popup trigger opens on any touch release.
     const interactiveSelector =
       'input, textarea, select, a, [data-slider-root], [role="switch"], [aria-haspopup], [data-owns-swipes]'
 
-    ignoreTouch = !!target.closest(interactiveSelector)
-    if (ignoreTouch) return
-
+    // A second finger ends the gesture as a swipe, until every finger is lifted.
+    ignoreTouch = e.touches.length > 1 || !!target.closest(interactiveSelector)
     touchStartX = touch.screenX
     touchStartY = touch.screenY
   }
 
   function handleTouchEnd(e: TouchEvent) {
-    if (ignoreTouch) return
+    if (ignoreTouch || labsBusy) return
 
     const touch = e.changedTouches[0]
-    touchEndX = touch.screenX
-    touchEndY = touch.screenY
-    handleSwipe()
-  }
-
-  function handleSwipe() {
-    if (labsBusy) return
-
-    const deltaX = touchEndX - touchStartX
-    const deltaY = touchEndY - touchStartY
+    const deltaX = touch.screenX - touchStartX
+    const deltaY = touch.screenY - touchStartY
     const absDeltaX = Math.abs(deltaX)
     const absDeltaY = Math.abs(deltaY)
 
