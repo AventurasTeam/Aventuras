@@ -473,9 +473,11 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   previous story's tree, and only then consumes it. A branch whose
   story can't be read, and a run whose capture has aged out (calls and
   log lines outlive captures and carry no branch), show canon's
-  aged-out state whatever is selected. Dropping a held arrival, as a
-  tab switch does, drops only the arrival: the selection move it
-  started still completes, so the selection never stays `resolving`.
+  aged-out state whatever is selected; for a user edit that is the state
+  of an edit with no turn to show, without its button. Dropping a held
+  arrival, as a tab switch does, drops only the arrival: the selection
+  move it started still completes, so the selection never stays
+  `resolving`.
 
   Two hubs can be mounted over the one store. Only the focused one
   applies an arrival: a body reads it through 7b.4's

@@ -638,9 +638,7 @@ slice-planning gate forces its resolution before that slice is planned.
     emulator, 2026-12-25, in Slice 7b.5). The per-turn inspector's `↗` on
     a Deltas row sends such arrivals, and Slice 7b.6 shipped it as it is
     (ruled 2026-12-25): only a long run's writes, mainly a chapter
-    close's, reach that depth. The `Open Delta log` of an edit with no
-    turn sends one too, at whatever depth the edit sits. The fix: not
-    chosen.
+    close's, reach that depth. The fix: not chosen.
   - With a hardware keyboard, a row focused far above the view could keep
     the list from coming to rest: FlatList keeps the rows around it
     mounted, as it kept its first rows before Slice 7b.5's review, and

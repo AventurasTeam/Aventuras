@@ -330,7 +330,8 @@ so failed/aborted runs still name what they targeted), and
 `startedAt · duration`. The strip is **load-bearing when the selected
 child is hidden by the outcome chip filter** — without it the detail
 pane would lack a list anchor. Hidden on `hub-no-selection`,
-`hub-aged-out` and `hub-edit-unplaced`, where no turn or run is on screen.
+`hub-aged-out` and `hub-edit-unplaced`, where the pane shows no turn or
+run.
 
 #### Phase timeline gantt (Per-turn inspector)
 
@@ -431,10 +432,11 @@ Section header carries a count (`Deltas (12)`). Empty:
 `No deltas emitted during this turn.` The other sections don't wait for
 it. Until a first read lands the section says `Loading…`; once one has
 failed it says `The deltas couldn't be read.`, through the later reads
-too, until one lands. The heading has no count in either case
-(`Deltas`). A refresh that fails keeps the rows already read. A turn
-whose entries couldn't be read says the same, since its edits' span
-comes from them.
+too, until one lands. A turn whose entries couldn't be read says that
+line too, since its edits' span comes from them. The heading has no
+count while either line stands (`Deltas`). A refresh that fails keeps the
+rows already read, unless a run has joined the turn or its span has ended
+since: then those rows go and the failed line shows.
 
 Unlike Calls / Logs, the Deltas section sources the **persisted** delta
 log, so its data never ages out of a ring buffer — see the buffer-truth

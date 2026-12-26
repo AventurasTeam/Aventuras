@@ -31,6 +31,10 @@ Used by:
   (Raw JSON viewer Sheet on row body tap, both desktop and
   phone, on the whole stored delta; header
   `Delta · <op> · <target> · <time>`)
+- [Diagnostics Hub · Per-turn inspector — detail pane](../screens/diagnostics/diagnostics.md#detail-pane-composition-per-turn-inspector)
+  (Raw JSON viewer Sheet from a Deltas row at every tier, and from a
+  Calls or Logs row in its two-line form, on phone and in a narrow
+  pane)
 
 ---
 

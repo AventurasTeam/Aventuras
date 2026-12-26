@@ -739,8 +739,9 @@ task's files and its unordered pair with Milestone 7c on
     Call log's and Logs' chips and for the
     [open capture's action chip](../../../../ui/screens/memory-probe/memory-probe.md#header-strip).
   - Implementation notes: the gantt is percentage-positioned `View`s
-    re-rendered by one 200 ms interval, with Reanimated for the pulse
-    only; the Deltas query's span is the rule's.
+    re-rendered by one 200 ms interval, the pulse the only animation,
+    CSS on web and Reanimated on native; the Deltas query's span is the
+    rule's.
 - `diagnostics.md` → Cross-tab nav (Delta log): its "latest anchor
   entry on `delta.branchId`" gives way to a pointer at the rule.
 - `diagnostics.html`: the Tab 2 states this slice adds (the `no entry`
