@@ -1036,3 +1036,13 @@ slice-planning gate forces its resolution before that slice is planned.
     list (`row-list.native.tsx`), and React Native had an open crash on
     2026-12-24 (react-native #61166) for rows removed before the anchor
     when it is 2 or more.
+
+- **An entity chip in the reader can keep announcing a raw id on
+  Android.** `EntityChip` (`components/compounds/entry-card.tsx`) takes
+  the id as its `accessibilityLabel` while the entity doesn't resolve, and
+  none once it does. The chip is keyed by that id, so its view stays, and
+  Android never clears a label that is dropped
+  ([lesson](lessons-learned/android-keeps-a-dropped-label.md)). Found in
+  Slice 7b.6 (2026-12-26), by reading, not reproduced. **Settled by**
+  keying the chip's view by whether the entity resolves, or showing no
+  flow brings an id back to a name.
