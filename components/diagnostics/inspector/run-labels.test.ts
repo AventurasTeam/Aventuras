@@ -182,6 +182,11 @@ describe('runTarget', () => {
       { kind: 'entry', label: ENTRY_47 },
     ],
     ['a dash while it has written none', perTurn({ endedAt: undefined }), text('—')],
+    [
+      'the entry a run in flight has already written',
+      perTurn({ anchorEntryId: 'entry_47', endedAt: undefined }),
+      { kind: 'entry', label: ENTRY_47 },
+    ],
     ['nothing once it ended with none', perTurn({ outcome: 'aborted' }), NOTHING],
     [
       "a suggestion refresh's entry",
@@ -209,6 +214,16 @@ describe('runTarget', () => {
         summary: close,
       }),
       text('closing…'),
+    ],
+    [
+      'the chapter of a close in flight once it has a number',
+      storyRun({
+        actionId: 'act_close',
+        kind: 'chapter-close',
+        endedAt: undefined,
+        summary: { ...close, sequenceNumber: 3 },
+      }),
+      text('ch. 3'),
     ],
     ['nothing for a close that ended with none', background(close), NOTHING],
     [
