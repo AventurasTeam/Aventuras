@@ -113,6 +113,11 @@ export function pushDetail(slot: TurnsSlot, pushed: boolean): TurnsSlot {
   return patched(slot, { detailPushed: pushed })
 }
 
+/** Not a press: the note alone goes. */
+export function clearNote(slot: TurnsSlot): TurnsSlot {
+  return patched(slot, { agedOutNote: false })
+}
+
 function isResident(selection: TurnsSelection, { turnKeys, runIds }: ResidentTurns): boolean {
   return selection.kind === 'turn' ? turnKeys.has(selection.key) : runIds.has(selection.actionId)
 }

@@ -7,6 +7,9 @@ import { CallLogBadge } from './call-log/call-log-badge'
 import { CallLogTab } from './call-log/call-log-tab'
 import { DeltaLogBadge } from './delta-log/delta-log-badge'
 import { DeltaLogTab } from './delta-log/delta-log-tab'
+import { turnsBack } from './inspector/turns-back'
+import { TurnsBadge } from './inspector/turns-badge'
+import { TurnsTab } from './inspector/turns-tab'
 import { LogsBadge } from './logs/logs-badge'
 import { LogsTab } from './logs/logs-tab'
 import { placeholderEntry } from './placeholder-tab'
@@ -43,7 +46,14 @@ export const DEFAULT_HUB_TAB: HubTabId = 'turns'
 // and edits no shell file; its label is its `diagnostics:tabs.<id>` copy.
 export const HUB_TABS: readonly HubTabEntry[] = [
   placeholderEntry('probe', true),
-  placeholderEntry('turns', true),
+  {
+    id: 'turns',
+    label: () => t('diagnostics:tabs.turns'),
+    storyAnchored: true,
+    Body: TurnsTab,
+    Badge: TurnsBadge,
+    back: turnsBack,
+  },
   {
     id: 'calls',
     label: () => t('diagnostics:tabs.calls'),

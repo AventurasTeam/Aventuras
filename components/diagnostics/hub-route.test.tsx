@@ -108,6 +108,11 @@ vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
 vi.mock('./delta-log/delta-log-tab', () => ({ DeltaLogTab: () => null }))
 vi.mock('./delta-log/delta-log-badge', () => ({ DeltaLogBadge: () => null }))
+vi.mock('./inspector/turns-tab', () => ({ TurnsTab: () => null }))
+vi.mock('./inspector/turns-badge', () => ({ TurnsBadge: () => null }))
+vi.mock('./inspector/turns-back', () => ({
+  turnsBack: { isPushed: () => false, stepBack: () => {}, Subtitle: () => null },
+}))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
 

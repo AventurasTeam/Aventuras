@@ -844,9 +844,11 @@ slice-planning gate forces its resolution before that slice is planned.
 
 - **`Tag`'s Android slack has no test.** `components/ui/tag.tsx` appends
   `ANDROID_LABEL_SLACK` to a string label on Android, and the whole unit
-  project stays green without it; only `DeltaLogRow`'s use of the
-  constant is pinned (`delta-log-row.native.test.tsx`). Found in Slice
-  7b.5 (2026-12-25). **Settled by** a native case for `Tag`.
+  project stays green without it, so it could be lost unseen. What is
+  pinned is `DeltaLogRow`'s use of the constant
+  (`delta-log-row.native.test.tsx`) and the per-turn inspector's of its
+  sibling `LABEL_SLACK`. Found in Slice 7b.5 (2026-12-25), still so in
+  Slice 7b.6 (2026-12-26). **Settled by** a native case for `Tag`.
 
 - **World's and Plot's History drop their oldest loaded row on a new
   delta.** Under `Newest first` a refresh reads as many rows as are
@@ -957,3 +959,19 @@ slice-planning gate forces its resolution before that slice is planned.
   stays off though a line is gone. It takes a failed anchor read, with
   debug logging on. Found in Slice 7b.6 (2026-12-26), by reading.
   **Settled by** logging the line after `beginTurn`, or ruling it fine.
+
+- **The per-turn inspector's aged-out state can be untrue for a run that
+  is still resident.** When a run's chip names a branch of another story
+  than the one picked, and the database read of that branch's story
+  fails, the store marks the arrival `aged-out`
+  (`lib/stores/ui/diagnostics-hub-arrival.ts`;
+  [Milestone 7b → C2](./milestones/07b-diagnostics-hub-probe/milestone.md#c2--the-hubs-shell)
+  has it so on purpose), and the pane says the capture "is no longer in
+  the buffer". The failure is logged
+  (`app.hub_selection_read_failed`), and pressing the chip again
+  retries. Found by CodeRabbit on #930 (2026-12-26). **Settled by** one
+  of two ways out: the pane sees that the run is still in `turnCaptures`
+  and says another sentence, which needs a string and a line of canon
+  and no store change; or the store ends the arrival a third way, with a
+  `resolution` of its own beside `ready` and `aged-out`, which changes
+  C2 and `PendingArrival`, and Slice 7b.7 builds on that.

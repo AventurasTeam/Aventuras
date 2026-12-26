@@ -60,6 +60,7 @@ export default defineConfig({
             '@tanstack/react-query',
             '@react-navigation/native',
             'react/compiler-runtime',
+            'zustand/react/shallow',
           ],
         },
         test: {

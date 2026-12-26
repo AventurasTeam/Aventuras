@@ -7,7 +7,7 @@ import { groupTurns, type Turn } from './group-turns'
 
 const NO_TURNS: readonly Turn[] = []
 
-function pickedBranchId({ selection }: HubState): string | null {
+export function pickedBranchId({ selection }: HubState): string | null {
   return selection.status === 'ready' ? selection.branchId : null
 }
 

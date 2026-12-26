@@ -11,6 +11,9 @@ import { CallLogBadge } from './call-log/call-log-badge'
 import { CallLogTab } from './call-log/call-log-tab'
 import { DeltaLogBadge } from './delta-log/delta-log-badge'
 import { DeltaLogTab } from './delta-log/delta-log-tab'
+import { turnsBack } from './inspector/turns-back'
+import { TurnsBadge } from './inspector/turns-badge'
+import { TurnsTab } from './inspector/turns-tab'
 import { LogsBadge } from './logs/logs-badge'
 import { LogsTab } from './logs/logs-tab'
 import type { placeholderEntry } from './placeholder-tab'
@@ -29,6 +32,11 @@ vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
 vi.mock('./delta-log/delta-log-tab', () => ({ DeltaLogTab: () => null }))
 vi.mock('./delta-log/delta-log-badge', () => ({ DeltaLogBadge: () => null }))
+vi.mock('./inspector/turns-tab', () => ({ TurnsTab: () => null }))
+vi.mock('./inspector/turns-badge', () => ({ TurnsBadge: () => null }))
+vi.mock('./inspector/turns-back', () => ({
+  turnsBack: { isPushed: () => false, stepBack: () => {}, Subtitle: () => null },
+}))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
 
@@ -95,7 +103,7 @@ describe('HUB_TABS', () => {
     expect(activeTabOf(HUB_INITIAL_STATE)).toBe('turns')
   })
 
-  it.each(['probe', 'turns'] as const)(
+  it.each(['probe'] as const)(
     'renders the %s placeholder as its own empty state, with no badge',
     (id) => {
       const entry = entryOf(id)
@@ -115,10 +123,12 @@ describe('HUB_TABS', () => {
 describe('placeholderEntry', () => {
   it('takes only a tab with placeholder copy, so a built one can give its copy up', () => {
     type PlaceholderId = Parameters<typeof placeholderEntry>[0]
+    assertType<PlaceholderId>('probe')
+    // @ts-expect-error — the inspector is built.
     assertType<PlaceholderId>('turns')
-    // @ts-expect-error — the Call log is built.
+    // @ts-expect-error — so is the Call log.
     assertType<PlaceholderId>('calls')
-    // @ts-expect-error — so is Logs.
+    // @ts-expect-error — and Logs.
     assertType<PlaceholderId>('logs')
     // @ts-expect-error — and the Delta log.
     assertType<PlaceholderId>('deltas')
@@ -178,6 +188,16 @@ describe('pushedBackOf', () => {
   it('is null when the active tab has no entry in the list', () => {
     const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'probe' }
     expect(pushedBackOf(state, [stubEntry('calls', stubBack(true))])).toBeNull()
+  })
+})
+
+describe('the Per-turn inspector entry', () => {
+  it('mounts the inspector and its badge, anchored to the story, with its own step back', () => {
+    const turns = entryOf('turns')
+    expect(turns.Body).toBe(TurnsTab)
+    expect(turns.Badge).toBe(TurnsBadge)
+    expect(turns.storyAnchored).toBe(true)
+    expect(turns.back).toBe(turnsBack)
   })
 })
 

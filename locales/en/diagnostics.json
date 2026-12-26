@@ -7,8 +7,7 @@
     "deltas": "Delta log"
   },
   "placeholder": {
-    "probe": "The memory probe isn't available yet.",
-    "turns": "The per-turn inspector isn't available yet."
+    "probe": "The memory probe isn't available yet."
   },
   "format": {
     "seconds": "{{value}}s"
@@ -73,6 +72,56 @@
       "chapterRerun": "ch. {{n}} · re-run",
       "range": "#{{from}}–{{to}}",
       "single": "#{{n}}"
+    },
+    "tree": {
+      "expand": "Expand turn",
+      "collapse": "Collapse turn",
+      "openTurn": "Open turn",
+      "selected": "Selected"
+    },
+    "filter": {
+      "outcome": "Outcome"
+    },
+    "empty": {
+      "branch": "No turns captured on this branch yet — trigger a turn to start.",
+      "filters": "No runs match your filter",
+      "clearFilter": "Clear filter"
+    },
+    "gantt": {
+      "none": "No phase events recorded.",
+      "bar": "{{phase}}, {{duration}}",
+      "barRunning": "{{phase}}, {{duration}}, running",
+      "barFailed": "{{phase}}, {{duration}}, failed"
+    },
+    "detail": {
+      "noSelection": "Select a turn or run from the list to inspect.",
+      "agedOutNote": "Selected turn aged out."
+    },
+    "agedOut": {
+      "title": "Turn {{id}} aged out — its in-memory diagnostic capture is no longer in the buffer.",
+      "body": "Cross-cut HTTP calls, log entries, and deltas for this actionId may still exist. Open the source tab to inspect them.",
+      "openCalls": "Open Call log",
+      "openLogs": "Open Logs",
+      "openDeltas": "Open Delta log"
+    },
+    "sections": {
+      "timeline": "Timeline",
+      "calls": "Calls ({{count}})",
+      "logs": "Logs ({{count}})",
+      "mayBeMissing": "(some may have aged out)",
+      "noCalls": "No HTTP calls captured for this turn.",
+      "noLogs": "No log entries captured for this turn."
+    },
+    "open": {
+      "calls": "Open in Call log",
+      "logs": "Open in Logs",
+      "callsShort": "Call log",
+      "logsShort": "Logs"
+    },
+    "subtitle": {
+      "run": "{{kind}} {{id}}",
+      "agedOutRun": "turn {{id}} aged out",
+      "none": "nothing selected"
     }
   },
   "calls": {

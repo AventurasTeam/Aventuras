@@ -5,7 +5,8 @@ import { cn } from '@/lib/utils'
 
 export type PulseDotProps = { size: 'sm' | 'md'; accessibilityLabel: string }
 
-const SIZE_CLASS: Record<PulseDotProps['size'], string> = { sm: 'size-2', md: 'size-[15px]' }
+// In px: a rem is 14 on native.
+const SIZE_CLASS: Record<PulseDotProps['size'], string> = { sm: 'size-[8px]', md: 'size-[15px]' }
 
 /** Primary on an open row's header, as `RowText` is: muted falls under 3:1 on the header's tint. */
 export function usePulseDotClass(size: PulseDotProps['size']): string {

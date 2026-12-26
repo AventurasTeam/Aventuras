@@ -42,6 +42,11 @@ Android lets trailing whitespace hang past the line end, so it can't
 cause a wrap; it only widens the measured frame by about 1 dp, which
 absorbs the mismatch. Web is untouched.
 
+`LABEL_SLACK`, in the same file, is that slack resolved for the
+platform, empty off Android. The Diagnostics Hub's per-turn inspector
+(`components/diagnostics/inspector/`) appends it to its content-sized
+labels.
+
 ## How to apply
 
 A single-line label whose width is its content (chips, pills,

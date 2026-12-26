@@ -4,6 +4,7 @@ import { TURNS_SLOT_DEFAULTS, type TurnsSlot } from '@/lib/stores'
 
 import { groupTurns, residentTurns } from './group-turns'
 import {
+  clearNote,
   clearOutcomes,
   endFocus,
   landOn,
@@ -256,6 +257,14 @@ describe('what no press calls', () => {
     const noted = slot({ agedOutNote: true })
     expect(pushDetail(noted, true)).toStrictEqual({ ...noted, detailPushed: true })
     expect(pushDetail({ ...noted, detailPushed: true }, false)).toStrictEqual(noted)
+  })
+})
+
+describe('clearNote', () => {
+  it('takes the note down and nothing else, and is the slot it was given with none up', () => {
+    const given = slot({ detailPushed: true, selection: { kind: 'run', actionId: 'act_pass' } })
+    expect(clearNote({ ...given, agedOutNote: true })).toStrictEqual(given)
+    expect(clearNote(given)).toBe(given)
   })
 })
 
