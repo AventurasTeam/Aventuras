@@ -556,6 +556,44 @@ export const PhoneAHeaderOpensItsTurn: Story = {
   },
 }
 
+/** How tall `text`'s font draws, from its highest ascent to its lowest descent. */
+function fontHeight(text: HTMLElement): number {
+  const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(text)
+  const paint = document.createElement('canvas').getContext('2d')
+  if (paint === null) throw new Error('No canvas')
+  paint.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`
+  const { fontBoundingBoxAscent, fontBoundingBoxDescent } = paint.measureText('y')
+  return fontBoundingBoxAscent + fontBoundingBoxDescent
+}
+
+function baselineOf(text: HTMLElement): number {
+  const mark = document.createElement('span')
+  mark.style.display = 'inline-block'
+  text.append(mark)
+  const { bottom } = mark.getBoundingClientRect()
+  mark.remove()
+  return bottom
+}
+
+/** The subtitle clips to its box, so the box holds the tail of its `y`, level with the prefix. */
+export const PhoneTheSubtitleKeepsItsDescenders: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(REPLY)
+    await expectShown(() => turnRow('entry #47'))
+    await userEvent.click(openActionOf(turnRow('entry #47')))
+    await expectTitle('Diagnostics · entry #47')
+
+    const subtitle = within(title()).getByText('entry #47')
+    await expect(getComputedStyle(subtitle).overflowY).toBe('hidden')
+    await expect(subtitle.clientHeight).toBeGreaterThanOrEqual(fontHeight(subtitle))
+    const prefix = title().firstElementChild as HTMLElement
+    await expect(prefix).toHaveTextContent('Diagnostics ·')
+    await expect(Math.abs(baselineOf(subtitle) - baselineOf(prefix))).toBeLessThan(0.5)
+  },
+}
+
 /** Left through one of its buttons, an aged-out state takes its push along: the pickers are back. */
 export const PhoneAnAgedOutArrivalLeftAndComeBackTo: Story = {
   globals: PHONE,
