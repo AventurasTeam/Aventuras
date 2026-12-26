@@ -30,7 +30,7 @@ import { logLevelTone } from './logs-model'
 
 export type LogRowProps = {
   entry: LogEntry
-  /** Inline below the row on tablet and desktop; the row's Sheet on phone. */
+  /** Inline below the wide row; the Sheet of the two-line one. */
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean

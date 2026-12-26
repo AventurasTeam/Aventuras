@@ -28,7 +28,7 @@ import { statusBucketTone } from './call-log-model'
 
 export type CallLogRowProps = {
   call: HttpCall
-  /** Inline on tablet and desktop; the Raw JSON viewer Sheet on phone. */
+  /** Inline below the wide row; the Raw JSON viewer Sheet of the two-line one. */
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
