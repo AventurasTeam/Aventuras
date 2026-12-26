@@ -636,6 +636,13 @@ slice-planning gate forces its resolution before that slice is planned.
     the 96 dp the follow reaches (`FOLLOW_TOP_DP`). Lines in one update
     keep the top. Found at Slice 7b.6's review (2026-12-26). The fix:
     follow for as long as the reader hasn't scrolled, not by distance.
+  - At a list's very end a landing can leave the row in view about one
+    row lower, 82 and 92 dp on the emulator, in 2 of 15 landings of ten
+    or fewer in the inspector's pane; the next scroll mends it. Likely
+    Android's: as measured rows shrink the content, its scroll view
+    clamps the offset and the anchoring then moves it again. Not traced.
+    Found at Slice 7b.6's review (2026-12-26). The fix: trace it first,
+    or rule it fine.
   - Rows that land while another screen covers the hub cost a scrolled
     list its place by as many once it shows: on the emulator, 40 log
     lines landed under App Settings, and the view came back on lines 40
