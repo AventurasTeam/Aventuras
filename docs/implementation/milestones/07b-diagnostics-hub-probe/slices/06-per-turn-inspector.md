@@ -1075,15 +1075,220 @@ mutate, run, restore with `cp`; never `git stash`):
 Planning settled the others on 2026-12-25; the
 [Implementation notes](#implementation-notes) hold the answers.
 
-- **Scroll anchoring on native.** `maintainVisibleContentPosition` on
-  React Native 0.83 is the assumption `HubRowList` rests on. The later
-  fix for holding position through rapid updates is backported
-  (`patches/@react-native__virtualized-lists.patch`), so whether a
-  close's burst of rows still jitters on Android is for the device check
-  (criterion 21); the fallback is to hold inserts while scrolled away
-  from the top and show them on return to it. An open Sheet doesn't rest
-  on it: the pane adds no row until it closes.
+- **Scroll anchoring on native.** `maintainVisibleContentPosition` keeps
+  the rows in view only while they stay inside the list's mounted rows,
+  and the detail pane, whose first item is always the timeline or a
+  run's reason, loses them when many rows land above at once. On the
+  slot emulator (2026-12-26), with the rows of one update: in the middle
+  of Logs 12 held and 15 didn't; in the middle of Deltas 10 held, the
+  most tried; at the pane's very end 2 were enough to lose the place,
+  and a single row could move it once. In the middle of the pane, 40
+  calls landing 50 ms apart moved nothing. No real close has been
+  watched. The pane ships this way
+  [provisionally](#a-provisional-decision); the ways out, this doc's
+  earlier fallback of holding inserts while scrolled away among them,
+  are in [triage](../../../triage.md).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Of the three pull requests under Size, the first two are #929 and #930.
+Two had been planned (I14): the lower one reached 90 non-docs files,
+close to CodeRabbit's 100, and was split again.
+
+### Developer decisions
+
+- **The tree and the badge cover the picked branch alone (D1),** not
+  every branch of the story. After a fork two branches can each hold an
+  `entry #47` that reads alike, and the Branch picker changed nothing in
+  this tab. An arrival moves the pick to its run's branch, so nothing
+  became unreachable.
+- **In a narrow pane Calls and Logs rows take their two-line form
+  (D2).** Beside the 340 px tree a tablet leaves the pane 300 to 683 px,
+  and at 360 px a log row's kind column is 0 px wide. The two panes
+  stay. The switch, `STACKED_BELOW`, is 580 px: in a pane that wide, at
+  the widest density with a run chip and a trailing action, a call row's
+  URL keeps 120 px and a log row's kind column 212. The real pane's
+  border and a classic scrollbar take 11 px of that, so at a 920 px
+  window the URL has 109.
+- **A deep arrival into the Delta log ships as it is on Android (D3).**
+  Only a long run's writes reach that depth, and no fix is known
+  ([triage](../../../triage.md)).
+- **React Native's list is patched for a window edge between two rows
+  (Q138).** On Android an edge that fell in the float32 gap between two
+  rows made a list mount every row and keep them.
+  `patches/@react-native__virtualized-lists.patch` gives such an edge the
+  next row, for every native `FlatList` and `SectionList`;
+  [followups.md](../../../../followups.md) says what an upgrade must keep.
+  On a layout that hit it (emulator, non-dev bundle, medians) rows
+  mounted went from about 800 to 31, a tick from 186 to 22 ms, a
+  landing delta's stall from 748 to 78 ms and memory from 970 to 548 MB.
+  The Logs tab hit it too. A simulation puts it at 0.1 to 0.6 % of
+  resting scroll positions.
+
+### A provisional decision
+
+- **Many rows landing above the reader at once lose their place on
+  Android, and it ships as it is.** The coordinator chose this, and the
+  developer may overrule it. The alternative is a pane that hands its
+  list at most 10 new rows per commit on native. A user meets it by
+  opening a log line's Sheet while a chapter close writes: closing it
+  adds every held row in one update, and the view can end up in Calls.
+  The cause is React Native's: a list shifts its mounted rows only when
+  its first item's key changes, and the pane's first item is always a
+  fixed one, a failed run's reason or the timeline. The thresholds are
+  under [Open questions](#open-questions).
+
+### What differs from the brief
+
+- **An open Sheet holds the pane on native (I1), and web names its open
+  rows (I2).** Android anchors to the first view still on screen, which
+  at the pane's top is the gantt, so rows landing in Calls would push
+  the open row out of the list's window and unmount its Sheet.
+  `useHeldItems` keeps the keys and their order as they were, and a row
+  already there still updates. On web `HubRowList`'s `openKeys` keeps
+  the open rows mounted and measures again one that closes out of view:
+  without that, opening a second Calls row far down closes the first off
+  screen, and it comes back at its open height.
+- **The tree's focus waits on phone (I3).** An arrival pushes the detail
+  and hides the tree, where the native list measures nothing and would
+  retry on.
+- **The aged-out and dead-end states sit in the detail pane (I4),**
+  pushed on phone, and fill the tab when no story is picked. Their
+  buttons clear the push first (`leaveDeadEnd`): left behind it would
+  hide the phone's tab picker and story row.
+- **A dead end stands though its turn comes back.** A pass that starts
+  later can give an edit's turn a capture again, and landing then would
+  move the pane under the reader.
+- **A press while a user edit's reads run drops that arrival,** as any
+  press ends the one held for the tab. A pushed detail's title reads
+  `user edit` while they run.
+- **The tree is remounted for another branch,** so it opens at its newest
+  turn; one list would carry its scroll offset across.
+- **A first read that failed stays failed through its retries,** of the
+  boundaries or of the deltas. TanStack puts `status` back to `pending`
+  on a refetch with no data, so both read `errorUpdateCount`.
+- **A turn whose boundaries couldn't be read says its deltas couldn't be
+  either.** With no span there is no query to make, and `Loading…` would
+  stand until the next refresh.
+- **The pane filters and sorts its calls and logs once a render**
+  (`useScopeRows`), not in a store selector, which runs on every write.
+  40 calls at once stalled the emulator 431 ms at turn scope that way,
+  and 233 now.
+- **The gantt's track is at least 150 px,** so the whole gantt fits a
+  phone from 360 dp up. A wider one left durations cut at first sight,
+  `18.3s` reading `1`.
+- **Log lines with no action id (I10).** Of those planning listed, only
+  `embedder.input_truncated` got one. `embedder.local_runtime_failed`,
+  `retrieval.duplicate_entry_positions` and `retrieval.status_sink_failed`
+  stay without, none being a one-line change; the run reports the first
+  failure under its own id anyway. They aren't the only ones: a run can
+  also reach other lines written through the module logger,
+  `memory.probe_capture_write_failed` among them. Seen by reading at
+  finish, not audited.
+- **A description the local model cuts short is still reported nowhere:**
+  the id on `embedder.input_truncated` covers row embeds alone
+  ([triage](../../../triage.md)).
+- **Known limit:** a turn selected while its reply was in flight, and not
+  touched since, can lose its selection as aged out about 100 runs later,
+  once its per-turn capture evicts, though the turn is still listed.
+  Storing the turn's new key instead would reset the pane's scroll as each
+  watched reply lands.
+
+### Monitor outcomes
+
+- **The tick redraws no row (M1).** The pane holds one timer, the
+  gantt's, and a play pins both. A tick cost 24 ms of JS on the emulator
+  and 3.4 ms on desktop.
+- **Rows landing mid-list on web (M2)** moved no row in view, in the
+  pane's plays run over and over, nor in a production build with 300
+  deltas, rows landing at rest and mid-scroll.
+- **The tree's place after Back on Android (M3)** holds: the same offset
+  to the pixel. After an arrival that moved the branch, Back shows the
+  run's row on screen and marked.
+- **Effects that write the slot (M4):** each updater returns the slot it
+  was given when nothing changes.
+- **The phone's filter row (M5):** at 320 dp the chips keep one line and
+  the branch picker takes the next, none cut. It wraps at 390 px too.
+
+### The device check
+
+On the slot's Android emulator (API 36), a debug client on a non-dev
+bundle, 2026-12-26, before the last review's fixes, the gantt's track and
+a run's spoken label among them.
+
+- Hardware Back goes from a run's detail to the tree, then out of the
+  hub.
+- 40 calls landing 50 ms apart above a pane scrolled to Logs moved the
+  lines in view by 0 dp.
+- A call's, a log line's and a delta's Sheet stayed open through 40 calls
+  50 ms apart, and a call's through 40 at once, with not one pixel under
+  it changed. Closing one from further down loses the place
+  ([Open questions](#open-questions)).
+- At 720 dp the pane shows two panes and two-line rows, which open a
+  drawer with its button.
+- A user edit's arrival and its dead end pass.
+- No label lost a character to Android's wrap at font scales 1.0 and 1.3.
+  At 320 dp and 1.3 a turn with several runs is cut to `entry #…`.
+- With 300 deltas, 100 calls and 500 log lines, an arrival in a fresh
+  process stalled JS about 0.4 s on the emulator and 70 ms on desktop,
+  and the median landing of one row stayed under 70 and 25 ms.
+
+Not covered: a physical phone, TalkBack, a release build, the packaged
+desktop app beyond the E2E suite, and a real turn or close.
+
+### Questions other slices asked
+
+- **7b.1's two caveat questions:** the Logs line reads a mark of its own
+  (I5, [Buffer-truth lines](#buffer-truth-lines)), and both lines read
+  `(some may have aged out)` (I6), since "predates the buffer's oldest
+  entry" can be false when the caveat is right.
+- **7b.1's notes on its captures:** a failed or aborted run's reason is
+  its first line on the run's row and whole above the timeline (I8), as
+  stored, since `user-cancel` also names a preempted run. An anchor a
+  user write has just removed reads `entry (removed)`.
+- **7b.4's and 7b.5's open rows** are I1 and I2
+  [above](#what-differs-from-the-brief).
+- **7b.4's and 7b.5's viewer title:** the Sheet buttons read `Call log`,
+  `Logs` and `Delta log` (I9). `JSONViewer` gained no suffix that never
+  shrinks, so a long target name can still push the time out.
+- **7b.5's held arrival:** the body consumes the object
+  `useHeldArrival('turns')` gives at that moment (I11). A user edit's
+  reads are kept with the arrival they were made for, and are worth
+  nothing to a newer one.
+- **7b.5's arrival that ends before its row is reached** is D3.
+
+### For later slices
+
+- **7b.7:** a tab with a `back` needs that module mocked too, beside its
+  body's and its badge's, in the four registry test files: its subtitle
+  reaches chrome the unit project can't load.
+- **7b.7:** a host that holds its own open rows names them in
+  `HubRowList`'s `openKeys` for web, and on native holds its items with
+  `useHeldItems` while a row's Sheet is open.
+- **7b.7:** a list that gains rows below its first item loses the
+  reader's place in a burst on Android
+  ([Open questions](#open-questions)).
+- **7b.7:** a state that stands for an arrival which can't land, pushed on
+  phone, has to clear the push before its buttons leave the tab, as
+  `leaveDeadEnd` does.
+- **7b.7:** an effect that clears a push writes only while its hub's route
+  is focused. A covered hub reads no held arrival, so it would clear the
+  push the one on top has just made.
+- **7b.7:** the boundaries and the deltas go through 7b.5's module port
+  (I12), `turnBoundaries` and `turnDeltas` in `deltaLogReads`, as TanStack
+  queries (I17), so the tab and the top bar share one boundaries read.
+  `__setDeltaLogReads` given a partial port rejects each read it lacks,
+  and `createDeltaLogStoryReads` takes the boundaries by branch as its
+  third argument.
+- **Shared parts:** `FadeOnChange` fades its children when a value changes,
+  not when they mount; `LABEL_SLACK` goes after a label as wide as its
+  text; `PulseDot`'s `sm` is 8 px on native too; `useStackedRows()` answers
+  for a pane beside a 340 px list.
+- **A dropped `accessibilityLabel` stays on an Android view**
+  ([lesson](../../../lessons-learned/android-keeps-a-dropped-label.md)).
+- **7c.6 and 7c.7:** `periodic-classifier.ts` binds
+  `classifierEmbedder(ctx.actionId)` in the pass's `deps`;
+  `EmbedDescriptions` and everything in `lib/classifier` are as they were.
+  `chapter-summary-regen` already has its kind label and its `ch. N`.
+- **Milestone 8:** `translation-retry` has its kind label and no summary
+  text; `runTarget`'s switch is where it goes.

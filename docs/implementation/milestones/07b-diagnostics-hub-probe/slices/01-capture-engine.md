@@ -1161,7 +1161,7 @@ on a missing `libcrypt.so.1`; the unpacked build doesn't need it.
   `'user-cancel'` also names preemption, a head-reversal interrupt and a
   cancel at a chain's swap. The head read runs before the run settles
   user writes, so an anchor can name an entry a user write just removed.
-  Two caveat questions are in
-  [its Open questions](./06-per-turn-inspector.md#open-questions).
+  Two caveat questions are answered in
+  [its notes](./06-per-turn-inspector.md#questions-other-slices-asked).
 - **7c.6** moves the pass's `recordSummary` after its prompt fit;
   `periodic-classifier.test.ts` pins that a failed pass keeps its summary.

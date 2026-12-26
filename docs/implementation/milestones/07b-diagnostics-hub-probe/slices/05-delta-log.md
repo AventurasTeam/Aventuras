@@ -1407,7 +1407,7 @@ a text set.
 - **7b.6:** call `consumeArrival(held)` right after the slot write, with
   no `await` between. It compares by identity, so pass the arrival
   `useHeldArrival('turns')` gives now, never an earlier one
-  ([its open question](./06-per-turn-inspector.md#open-questions)).
+  ([its answer](./06-per-turn-inspector.md#questions-other-slices-asked)).
 - **7b.6 and 7b.7:** a new body and badge need mocks in four test files:
   the three
   [7b.4's notes](./04-hub-shell-calls-logs.md#for-later-slices) name, and
@@ -1435,7 +1435,7 @@ a text set.
   as `deltaLogReads` does, or no story can fake it in the phone Select.
 - **7b.6:** the viewer's title loses its time beside a header button, or
   behind a long target name
-  ([its open question](./06-per-turn-inspector.md#open-questions)).
+  ([its answer](./06-per-turn-inspector.md#questions-other-slices-asked)).
 - **7b.6:** a long arrival on native steps down to its row, for about 6 s
   to a row 250 deep, with blank frames, and on desktop shows its first
   rows, some unnamed, for about 250 ms ([triage](../../../triage.md)).
