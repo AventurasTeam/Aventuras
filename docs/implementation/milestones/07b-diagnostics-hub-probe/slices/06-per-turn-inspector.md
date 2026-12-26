@@ -1088,7 +1088,7 @@ Planning settled the others on 2026-12-25; the
   and a single row could move it once. In the middle of the pane, 40
   calls landing 50 ms apart moved nothing. No real close has been
   watched. The pane ships this way
-  [provisionally](#a-provisional-decision); the ways out, this doc's
+  [provisionally](#provisional-decisions); the ways out, this doc's
   earlier fallback of holding inserts while scrolled away among them,
   are in [triage](../../../triage.md).
 
@@ -1128,18 +1128,27 @@ close to CodeRabbit's 100, and was split again.
   The Logs tab hit it too. A simulation puts it at 0.1 to 0.6 % of
   resting scroll positions.
 
-### A provisional decision
+### Provisional decisions
+
+The coordinator's; the developer may overrule each.
 
 - **On Android the reader loses their place when many rows land above at
-  once, and it ships as it is.** The coordinator chose this, and the
-  developer may overrule it. The alternative is a pane that hands its
-  list at most 10 new rows per commit on native. A user meets it by
+  once, and it ships as it is.** The alternative is a pane that hands
+  its list at most 10 new rows per commit on native. A user meets it by
   opening a log line's Sheet while a chapter close writes: closing it
   adds every held row in one update, and the view can end up in Calls.
   The cause is React Native's: a list shifts its mounted rows only when
   its item count and its first item's key both change, and the pane's
   first item is always a fixed one, a failed run's reason or the
   timeline. The thresholds are under [Open questions](#open-questions).
+- **After a regenerate of the last turn, an edit can show under the old
+  take while the boundaries read is stale, and it ships as it is.** That
+  is after a boundaries refresh that fails, until one succeeds, or for
+  the one read when a refresh's deltas land first. The new reply's create
+  isn't among the rows
+  `readTurnDeltas` returns, so nothing ends the old take's open span. The
+  alternative is that read also returning the next `story_entries`
+  create past an open span.
 
 ### What differs from the brief
 
