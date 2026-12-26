@@ -630,7 +630,8 @@ slice-planning gate forces its resolution before that slice is planned.
     scrolled down slipped by about 220 dp at 20. Rows 50 ms apart held.
     The fix: hand the list a burst in parts. The per-turn inspector's
     pane loses its place in bursts for a second reason (its own entry
-    below); pacing or shifting in the list would cover both.
+    below); pacing in the list, or shifting in it or in the patch, would
+    cover both, by the code, not tried.
   - On iOS, the step that keeps a held list off its top
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
@@ -1023,18 +1024,19 @@ slice-planning gate forces its resolution before that slice is planned.
   count stays, and nothing shifts. That is the burst row in the
   `HubRowList` scroll faults entry above, measured in Slice 7b.4. The
   Delta log has no cap and its loaded rows grow with the writes above
-  them, so by the code, not tried, it has neither. Pacing or shifting
-  inside `row-list.native.tsx` would cover both. It ships this way for
-  now, the coordinator's call in Slice 7b.6, which the developer may
-  overrule. Measured on the slot emulator (2026-12-26) with rows fed
-  through the sinks and the delta action, no real close. **Settled by**
-  one of these, or ruling it fine; Slice 7b.6's review measures B:
+  them, so by the code, not tried, it has neither. Pacing inside
+  `row-list.native.tsx`, or shifting there or in the patch, would cover
+  both, by the code, not tried. It ships this way for now, the
+  coordinator's call in Slice 7b.6, which the developer may overrule.
+  Measured on the slot emulator (2026-12-26) with rows fed through the
+  sinks and the delta action, no real close. **Settled by** one of
+  these, or ruling it fine; Slice 7b.6's review measures B:
   - **B:** pacing on native, at most 10 new rows per commit. In the pane
     (`use-held-items.ts`, `detail-pane.tsx`) it fixes the inspector
     alone; inside `row-list.native.tsx` it is the older entry's burst in
-    parts and covers the full buffers too. It fixes the middle of the
-    pane, not its end, and whether the list catches up between two tens
-    isn't measured;
+    parts and, by the code, not tried, covers the full buffers too. It
+    fixes the middle of the pane, not its end, and whether the list
+    catches up between two tens isn't measured;
   - **C:** the list's mounted rows shifted by the first visible row's key
     (`components/diagnostics/row-list.native.tsx`, or the patch on
     `@react-native/virtualized-lists`);

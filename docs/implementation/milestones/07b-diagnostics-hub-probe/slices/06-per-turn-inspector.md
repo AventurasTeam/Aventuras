@@ -1216,7 +1216,8 @@ close to CodeRabbit's 100, and was split again.
 
 On the slot's Android emulator (API 36), a debug client on a non-dev
 bundle, 2026-12-26. The list below is from before the last review's
-fixes; a second session then checked those.
+fixes; a second session then checked two of them, the spoken label and
+the timeline's width.
 
 - Hardware Back goes from a run's detail to the tree, then out of the
   hub.
