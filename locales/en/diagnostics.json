@@ -7,8 +7,7 @@
     "deltas": "Delta log"
   },
   "placeholder": {
-    "probe": "The memory probe isn't available yet.",
-    "turns": "The per-turn inspector isn't available yet."
+    "probe": "The memory probe isn't available yet."
   },
   "format": {
     "seconds": "{{value}}s"

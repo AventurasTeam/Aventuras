@@ -1,0 +1,648 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import {
+  configureDiagnosticsGate,
+  httpCallSink,
+  turnCaptureSink,
+  type PhaseEvent,
+} from '@/lib/diagnostics'
+import type { TurnBoundary } from '@/lib/history'
+import { diagnosticsHubStore } from '@/lib/stores'
+
+import { __setDeltaLogReads } from '../delta-log/reads'
+import { HubView } from '../hub-view'
+import { T0 } from '../stories/at-time'
+import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
+import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
+import { sheetAtRest } from '../stories/sheet-at-rest'
+import {
+  button,
+  expectNoDialog,
+  expectPressed,
+  expectShown,
+  expectText,
+  findButton,
+  listScroller,
+  queryButton,
+  resetHub,
+  WAIT,
+} from '../stories/tab-plays'
+import { recordRun, storyRun } from '../stories/turn-fixtures'
+import { HUB_TABS } from '../tabs'
+
+const TABLET = { viewport: { value: 'tablet' } }
+const PHONE = { viewport: { value: 'phone390' } }
+const FRAME_STYLE = { height: 720 } as const
+
+const FIXTURE: HubStoryFixture = {
+  stories: [{ id: 'story_tower', currentBranchId: 'br_main' }],
+  branches: [
+    {
+      id: 'br_main',
+      storyId: 'story_tower',
+      name: 'main',
+      parentBranchId: null,
+      forkEntryId: null,
+      createdAt: 1,
+    },
+    {
+      id: 'br_fork',
+      storyId: 'story_tower',
+      name: 'fork-1',
+      parentBranchId: 'br_main',
+      forkEntryId: 'entry_47',
+      createdAt: 2,
+    },
+  ],
+}
+
+const reply = (position: number, createPosition: number): TurnBoundary => ({
+  entryId: `entry_${position}`,
+  position,
+  kind: 'ai_reply',
+  createPosition,
+})
+const BOUNDARIES: Readonly<Record<string, readonly TurnBoundary[]>> = {
+  br_main: [reply(47, 91)],
+  br_fork: [reply(47, 91), reply(48, 97)],
+}
+
+/** One phase, so each run draws one bar. */
+const phase = (name: string, at: number, durationMs: number): readonly PhaseEvent[] => [
+  { phase: name, kind: 'enter', at },
+  { phase: name, kind: 'exit', at: at + durationMs, durationMs },
+]
+
+const REPLY = storyRun({
+  actionId: 'act_5b7e4c2d',
+  kind: 'per-turn',
+  branchId: 'br_main',
+  anchorEntryId: 'entry_47',
+  targetEntryId: 'entry_47',
+  startedAt: T0,
+  endedAt: T0 + 8400,
+  outcome: 'completed',
+  phaseEvents: phase('narrative', T0, 8400),
+})
+const PASS = storyRun({
+  actionId: 'act_3f9a2c11',
+  kind: 'periodic-classifier',
+  branchId: 'br_main',
+  anchorEntryId: 'entry_47',
+  targetEntryId: undefined,
+  summary: { kind: 'periodic-classifier', fromPosition: 44, toPosition: 47 },
+  startedAt: T0 + 9000,
+  endedAt: T0 + 10_200,
+  outcome: 'completed',
+  phaseEvents: phase('classify', T0 + 9000, 1200),
+})
+const ON_FORK = storyRun({
+  actionId: 'act_9c41d7a0',
+  kind: 'per-turn',
+  branchId: 'br_fork',
+  anchorEntryId: 'entry_48',
+  targetEntryId: 'entry_48',
+  startedAt: T0 + 60_000,
+  endedAt: T0 + 68_000,
+  outcome: 'completed',
+  phaseEvents: phase('narrative', T0 + 60_000, 8000),
+})
+/** A run with no capture: calls and log lines outlive theirs. */
+const GONE = 'act_0dd5ee01'
+
+const AGED_OUT = /^Turn 0dd5ee aged out/
+const AGED_OUT_NOTE = 'Selected turn aged out.'
+const PICK_A_STORY = 'Pick a story'
+
+const selectionOf = (run: { actionId: string }) => ({ kind: 'run', actionId: run.actionId })
+
+let log = createDeltaLogStoryReads([], {}, BOUNDARIES)
+
+const meta: Meta<typeof HubView> = {
+  title: 'Compounds/Diagnostics/TurnsTab',
+  component: HubView,
+  parameters: { layout: 'fullscreen' },
+  args: { entries: HUB_TABS, enabled: true, onLeave: fn(), onOpenSettings: fn() },
+  decorators: [
+    (Story) => (
+      <View>
+        <TierMark />
+        <View style={FRAME_STYLE}>
+          <Story />
+        </View>
+      </View>
+    ),
+  ],
+  beforeEach: async () => {
+    resetHub()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+    log = createDeltaLogStoryReads([], {}, BOUNDARIES)
+    __setDeltaLogReads(log.reads)
+    diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
+    await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    return resetHub
+  },
+}
+
+export default meta
+type Story = StoryObj<typeof HubView>
+
+const hub = () => diagnosticsHubStore.getHub()
+const slotNow = () => hub().slots.turns
+const arrive = (actionId: string) =>
+  diagnosticsHubStore.arrive({ tab: 'turns', actionId }, HUB_STORY_DB)
+
+const title = () => screen.getByTestId('diagnostics-hub-title')
+const body = () => screen.getByTestId('diagnostics-hub-body')
+const tabSelect = () => queryButton('Diagnostics tab')
+const storyRow = () => queryButton('Story')
+const bars = () => screen.queryAllByTestId('gantt-bar')
+const expectTitle = (text: string | RegExp) =>
+  waitFor(() => expect(title()).toHaveTextContent(text), WAIT)
+const expectSelection = (selection: object) =>
+  waitFor(() => expect(slotNow().selection).toEqual(selection), WAIT)
+
+function rowWith(testId: string, text: string): HTMLElement {
+  const row = screen.queryAllByTestId(testId).find((el) => el.textContent?.includes(text))
+  if (row === undefined) throw new Error(`no ${testId} showing ${text}`)
+  return row
+}
+const turnRow = (label: string) => rowWith('diagnostics-turn-row', label)
+const runRow = (text: string) => rowWith('diagnostics-run-row', text)
+const callRow = (path: string) => rowWith('diagnostics-call-row', path)
+const callRows = () => screen.queryAllByTestId('diagnostics-call-row')
+
+const CONTROL = 'button, [role="button"]'
+
+function controlOf(row: HTMLElement, which: 'press' | 'icon'): HTMLElement {
+  const control = [row, ...Array.from(row.querySelectorAll<HTMLElement>(CONTROL))].find(
+    (el) => el.matches(CONTROL) && (el.textContent !== '') === (which === 'press'),
+  )
+  if (control === undefined) throw new Error(`the row has no ${which}`)
+  return control
+}
+/** The control that draws the row's text. */
+const pressOf = (row: HTMLElement) => controlOf(row, 'press')
+/** A phone header's one icon. */
+const openActionOf = (row: HTMLElement) => controlOf(row, 'icon')
+
+function seedCall(path: string, run: { actionId: string }): string {
+  return httpCallSink.beginCall({
+    method: 'POST',
+    url: `https://api.example.com/v1/${path}`,
+    requestHeaders: {},
+    source: 'provider:p1',
+    actionId: run.actionId,
+  })
+}
+
+/** Phone: the turn opened in the tree, then its classifier pass pushed. */
+async function pushThePass(): Promise<void> {
+  await expectShown(() => turnRow('entry #47'))
+  await userEvent.click(pressOf(turnRow('entry #47')))
+  await expectShown(() => runRow('classifier'))
+  // On phone the header's press opens its runs and selects nothing.
+  await expect(slotNow().selection).toBeNull()
+  await userEvent.click(pressOf(runRow('classifier')))
+  await expectTitle('Diagnostics · classifier 3f9a2c')
+}
+
+/** Criterion 17: an arrival opens its turn, selects its run and puts its outcome back on. */
+export const AnArrivalLandsOnItsRun: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    recordRun(PASS)
+    await expectShown(() => turnRow('entry #47'))
+    await userEvent.click(button('completed'))
+    await expectText('No runs match your filter')
+
+    await arrive(PASS.actionId)
+    await expectShown(() => runRow('classifier'))
+    await expectSelection(selectionOf(PASS))
+    await expectPressed('completed', true)
+    // Run-scope: the pass's bar alone.
+    await waitFor(() => expect(bars()).toHaveLength(1), WAIT)
+    await expect(hub().arrival).toBeNull()
+    await expect(slotNow().detailPushed).toBe(false)
+    await expect(title()).toHaveTextContent(/^Diagnostics$/)
+  },
+}
+
+/** Criterion 17: an aged-out run's state stands beside the tree until a press, whatever lands. */
+export const AnAgedOutArrivalStandsUntilTheNextPress: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    await expectShown(() => turnRow('entry #47'))
+    await arrive(GONE)
+    await expectShown(() => screen.getByText(AGED_OUT))
+    await expect(turnRow('entry #47')).toBeVisible()
+
+    recordRun(PASS)
+    await waitFor(() => expect(turnRow('entry #47')).toHaveTextContent('2 runs'), WAIT)
+    await expect(screen.getByText(AGED_OUT)).toBeVisible()
+    await expect(hub().arrival).toMatchObject({ actionId: GONE, resolution: 'aged-out' })
+
+    await userEvent.click(pressOf(turnRow('entry #47')))
+    await waitFor(() => expect(screen.queryByText(AGED_OUT)).toBeNull(), WAIT)
+    await expect(hub().arrival).toBeNull()
+    await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
+  },
+}
+
+/** An aged-out run's state stands over what was selected, which a press brings back. */
+export const AnAgedOutArrivalStandsOverASelection: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    recordRun(PASS)
+    await expectShown(() => turnRow('entry #47'))
+    await userEvent.click(pressOf(turnRow('entry #47')))
+    await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
+
+    await arrive(GONE)
+    await expectShown(() => screen.getByText(AGED_OUT))
+    await expect(bars()).toHaveLength(0)
+
+    await userEvent.click(button('aborted'))
+    await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
+    await expect(screen.queryByText(AGED_OUT)).toBeNull()
+  },
+}
+
+/** Criterion 17: each button opens its tab on the run, by the Turn tag. */
+export const TheAgedOutButtonsOpenTheirTabs: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const opens = [
+      ['Open Call log', 'calls'],
+      ['Open Logs', 'logs'],
+      ['Open Delta log', 'deltas'],
+    ] as const
+    for (const [name, tab] of opens) {
+      await arrive(GONE)
+      await userEvent.click(await findButton(name))
+      await waitFor(() => expect(hub().activeTab).toBe(tab), WAIT)
+      await waitFor(() => expect(hub().slots[tab].actionId).toBe(GONE), WAIT)
+      await waitFor(() => expect(hub().arrival).toBeNull(), WAIT)
+    }
+  },
+}
+
+/** With no story picked the state fills the tab: no tree, no chips, no prompt. */
+export const AnAgedOutArrivalWithNoStoryFillsTheTab: Story = {
+  beforeEach: () => {
+    diagnosticsHubStore.reset()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    await expectShown(() => within(body()).getByText(PICK_A_STORY))
+    await arrive(GONE)
+    await expectShown(() => within(body()).getByText(AGED_OUT))
+    await expect(hub().selection).toEqual({ status: 'none' })
+    await expect(within(body()).queryByText(PICK_A_STORY)).toBeNull()
+    await expect(queryButton('completed')).toBeNull()
+    await expect(screen.queryByTestId('diagnostics-turn-row')).toBeNull()
+  },
+}
+
+/** Criterion 17: while an arrival waits, the tab shows what it showed, with no line of its own. */
+export const AWaitingArrivalKeepsWhatShowed: Story = {
+  beforeEach: () => {
+    // The edit's own row never arrives, so its plan stays `wait`.
+    __setDeltaLogReads({ ...log.reads, row: () => new Promise(() => {}) })
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    await expectShown(() => turnRow('entry #47'))
+    await userEvent.click(pressOf(turnRow('entry #47')))
+    await waitFor(() => expect(bars()).toHaveLength(1), WAIT)
+
+    await diagnosticsHubStore.arrive(
+      { tab: 'turns', focusBranchId: 'br_main', focusDeltaId: 'delta_1' },
+      HUB_STORY_DB,
+    )
+    await expect(hub().arrival).toMatchObject({ focusDeltaId: 'delta_1', resolution: 'ready' })
+    await expect(turnRow('entry #47')).toBeVisible()
+    await expect(bars()).toHaveLength(1)
+    await expect(within(body()).queryByText('Loading the story…')).toBeNull()
+    await expect(within(body()).queryByText(PICK_A_STORY)).toBeNull()
+  },
+}
+
+/** Criterion 17: at turn-scope a row names its run, and the chip selects it in place. */
+export const ARowsChipSelectsItsRun: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    recordRun(PASS)
+    seedCall('reply', REPLY)
+    seedCall('classify', PASS)
+    await expectShown(() => turnRow('entry #47'))
+    await userEvent.click(pressOf(turnRow('entry #47')))
+    await waitFor(() => expect(callRows()).toHaveLength(2), WAIT)
+
+    const chip = within(callRow('/v1/classify')).getByRole('button', { name: 'Turn act_3f9a2c11' })
+    await userEvent.click(chip)
+    await expectSelection(selectionOf(PASS))
+    await waitFor(() => expect(callRows()).toHaveLength(1), WAIT)
+    // At run-scope every row is the run's, so none says so.
+    await expect(
+      within(callRow('/v1/classify')).queryByRole('button', { name: /^Turn act_/ }),
+    ).toBeNull()
+    await expect(hub().arrival).toBeNull()
+  },
+}
+
+/** A run picked while it writes is a turn of its own; its reply lands, and the pick goes with it. */
+export const ARunPickedInFlightJoinsItsTurn: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const startedAt = Date.now() - 2000
+    const live = storyRun({
+      actionId: 'act_7d20b9e4',
+      kind: 'per-turn',
+      branchId: 'br_main',
+      anchorEntryId: undefined,
+      targetEntryId: undefined,
+      startedAt,
+      endedAt: undefined,
+      outcome: undefined,
+      phaseEvents: [{ phase: 'narrative', kind: 'enter', at: startedAt }],
+    })
+    recordRun(live)
+    await expectShown(() => turnRow('no entry yet'))
+    await userEvent.click(pressOf(turnRow('no entry yet')))
+    await expectShown(() => runRow('per-turn'))
+    await userEvent.click(pressOf(runRow('per-turn')))
+    await expectSelection(selectionOf(live))
+
+    turnCaptureSink.recordTargetEntry(live.actionId, 'entry_47')
+    await expectShown(() => turnRow('entry #47'))
+    recordRun(PASS)
+    // Its turn is still open, with the pass beside it.
+    await expectShown(() => runRow('classifier'))
+    await expect(runRow('per-turn')).toBeVisible()
+    turnCaptureSink.endTurn(live.actionId, 'completed')
+    await waitFor(() => expect(runRow('per-turn')).not.toHaveTextContent('——'), WAIT)
+    await expect(slotNow().selection).toEqual(selectionOf(live))
+    await expect(bars()).toHaveLength(1)
+    await expect(screen.queryByText(AGED_OUT_NOTE)).toBeNull()
+  },
+}
+
+const written: Record<string, readonly TurnBoundary[]> = {}
+
+/** An entry written since the entries were read is read for: nothing else asks for its number. */
+export const AnEntryWrittenLaterGetsItsNumber: Story = {
+  beforeEach: () => {
+    written.br_main = [reply(47, 91)]
+    __setDeltaLogReads(createDeltaLogStoryReads([], {}, written).reads)
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    await expectShown(() => turnRow('entry #47'))
+
+    const live = { actionId: 'act_7d20b9e4', kind: 'per-turn', branchId: 'br_main' }
+    turnCaptureSink.beginTurn(live)
+    await expectShown(() => turnRow('no entry yet'))
+    written.br_main = [reply(47, 91), reply(48, 97)]
+    turnCaptureSink.recordTargetEntry(live.actionId, 'entry_48')
+    turnCaptureSink.endTurn(live.actionId, 'completed')
+    await expectShown(() => turnRow('entry #48'))
+  },
+}
+
+/** Tablet: tree and detail side by side, and neither a press nor an arrival pushes anything. */
+export const TabletShowsBothPanesAndPushesNothing: Story = {
+  globals: TABLET,
+  play: async () => {
+    await waitForTier('tablet', WAIT)
+    recordRun(REPLY)
+    recordRun(PASS)
+    await expectShown(() => turnRow('entry #47'))
+    // What the detail pane takes off the window's width to choose its rows' form.
+    await expect(turnRow('entry #47').getBoundingClientRect().width).toBe(340)
+    await expectText('Select a turn or run from the list to inspect.')
+    await expect(screen.queryByText(AGED_OUT_NOTE)).toBeNull()
+    await userEvent.click(pressOf(turnRow('entry #47')))
+    await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
+    await expect(screen.getByTestId('diagnostics-context-header')).toHaveTextContent('entry #47')
+    await arrive(PASS.actionId)
+    await waitFor(() => expect(bars()).toHaveLength(1), WAIT)
+    await expect(turnRow('entry #47')).toBeVisible()
+    await expect(slotNow().detailPushed).toBe(false)
+    await expect(title()).toHaveTextContent(/^Diagnostics$/)
+    await expect(tabSelect()).toBeVisible()
+  },
+}
+
+/** Criterion 19: a run's press pushes its detail; Back returns to the tree with the run picked. */
+export const PhoneARunPushesAndBackReturns: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(REPLY)
+    recordRun(PASS)
+    await expectShown(() => turnRow('entry #47'))
+    for (const outcome of ['completed', 'aborted', 'failed']) {
+      await expect(button(outcome)).toBeVisible()
+    }
+    await expect(button('Branch')).toHaveClass('h-control-xs')
+
+    await pushThePass()
+    await expect(tabSelect()).toBeNull()
+    await expect(storyRow()).toBeNull()
+    await expect(runRow('classifier')).not.toBeVisible()
+    await waitFor(() => expect(bars()).toHaveLength(1), WAIT)
+
+    await userEvent.click(button('Back'))
+    await expectTitle(/^Diagnostics$/)
+    await expectShown(() => runRow('classifier'))
+    await expect(tabSelect()).toBeVisible()
+    await expect(storyRow()).toBeVisible()
+    await expect(slotNow().selection).toEqual(selectionOf(PASS))
+    // Unmounted, not hidden: an unseen pane reads and ticks nothing.
+    await expect(bars()).toHaveLength(0)
+  },
+}
+
+const TURNS_PAST_A_SCREEN = 60
+
+/** Landed on behind its pushed detail, a run far down the tree is scrolled to once Back shows it. */
+export const PhoneBackShowsTheRunAnArrivalLandedOn: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(PASS)
+    for (let turn = 1; turn <= TURNS_PAST_A_SCREEN; turn += 1) {
+      const startedAt = T0 + turn * 60_000
+      recordRun(storyRun({ actionId: `act_later_${turn}`, startedAt }))
+    }
+    await expectShown(() => screen.getAllByTestId('diagnostics-turn-row')[0]!)
+    await expect(() => turnRow('entry #47')).toThrow()
+
+    await arrive(PASS.actionId)
+    await expectTitle('Diagnostics · classifier 3f9a2c')
+    await waitFor(() => expect(bars()).toHaveLength(1), WAIT)
+    await expect(slotNow().focusKey).toBe('run:act_3f9a2c11')
+
+    await userEvent.click(button('Back'))
+    await waitFor(() => {
+      const row = runRow('classifier').getBoundingClientRect()
+      const view = listScroller().getBoundingClientRect()
+      expect(row.top).toBeGreaterThanOrEqual(view.top)
+      expect(row.bottom).toBeLessThanOrEqual(view.bottom)
+      expect(listScroller().scrollTop).toBeGreaterThan(0)
+    }, WAIT)
+    await waitFor(() => expect(slotNow().focusKey).toBeNull(), WAIT)
+  },
+}
+
+/** Criterion 19: a header's open action pushes the turn; its rows' Sheets stay out of the slot. */
+export const PhoneAHeaderOpensItsTurn: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(REPLY)
+    recordRun(PASS)
+    seedCall('reply', REPLY)
+    await expectShown(() => turnRow('entry #47'))
+    await userEvent.click(openActionOf(turnRow('entry #47')))
+    await expectTitle('Diagnostics · entry #47')
+    await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
+
+    await expectShown(() => callRow('/v1/reply'))
+    await userEvent.click(pressOf(callRow('/v1/reply')))
+    await expectShown(() => screen.getByRole('dialog'))
+    await sheetAtRest()
+    const sheet = screen.getByRole('dialog')
+    await expect(within(sheet).getByRole('button', { name: 'Call log' })).toBeVisible()
+    await expect(slotNow().openCallId).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await expectNoDialog()
+    await expect(title()).toHaveTextContent('Diagnostics · entry #47')
+  },
+}
+
+/** Left through one of its buttons, an aged-out state takes its push along: the pickers are back. */
+export const PhoneAnAgedOutArrivalLeftAndComeBackTo: Story = {
+  globals: PHONE,
+  beforeEach: () => {
+    diagnosticsHubStore.reset()
+  },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await arrive(GONE)
+    await expectShown(() => within(body()).getByText(AGED_OUT))
+    await expectTitle('Diagnostics · turn 0dd5ee aged out')
+    await expect(tabSelect()).toBeNull()
+
+    await userEvent.click(button('Open Call log'))
+    await waitFor(() => expect(hub().activeTab).toBe('calls'), WAIT)
+    await expect(hub().slots.calls.actionId).toBe(GONE)
+
+    diagnosticsHubStore.openTab('turns')
+    await expectShown(() => within(body()).getByText(PICK_A_STORY))
+    await expect(title()).toHaveTextContent(/^Diagnostics$/)
+    await expect(tabSelect()).toBeVisible()
+    await expect(storyRow()).toBeVisible()
+  },
+}
+
+/** Coming to the hub from a story drops an aged-out arrival, and the push it made goes with it. */
+export const PhoneARouteParamTakesADeadEndAway: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(REPLY)
+    await arrive(GONE)
+    await expectTitle('Diagnostics · turn 0dd5ee aged out')
+
+    await diagnosticsHubStore.selectFromParam(
+      { kind: 'story', storyId: 'story_tower' },
+      HUB_STORY_DB,
+    )
+    await expectTitle(/^Diagnostics$/)
+    await expectShown(() => turnRow('entry #47'))
+    await expect(tabSelect()).toBeVisible()
+    await expect(storyRow()).toBeVisible()
+    await expect(slotNow()).toMatchObject({ selection: null, detailPushed: false })
+  },
+}
+
+/** Another branch picked under a pushed detail steps it back; nothing claims to have aged out. */
+export const PhoneABranchSwitchStepsTheDetailBack: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(REPLY)
+    recordRun(PASS)
+    recordRun(ON_FORK)
+    await pushThePass()
+
+    diagnosticsHubStore.pickBranch('br_fork')
+    await expectTitle(/^Diagnostics$/)
+    await expectShown(() => turnRow('entry #48'))
+    await expect(tabSelect()).toBeVisible()
+    await expect(bars()).toHaveLength(0)
+    await expect(slotNow()).toMatchObject({ detailPushed: false, agedOutNote: false })
+    await expect(screen.queryByText(AGED_OUT_NOTE)).toBeNull()
+
+    // Picked again, the branch still has its open turn and its run selected.
+    diagnosticsHubStore.pickBranch('br_main')
+    await expectShown(() => runRow('classifier'))
+    await expect(slotNow().selection).toEqual(selectionOf(PASS))
+    await expect(title()).toHaveTextContent(/^Diagnostics$/)
+  },
+}
+
+// The capture buffer's cap (observability.md → Eviction).
+const CAPTURES_CAP = 100
+
+/** Evicted under its open Sheet: the Sheet goes, the detail stays pushed and says why. */
+export const PhoneARunEvictedUnderItsSheet: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    // The first recorded is the first to go.
+    recordRun(PASS)
+    recordRun(REPLY)
+    seedCall('classify', PASS)
+    await pushThePass()
+    await expectShown(() => callRow('/v1/classify'))
+    await userEvent.click(pressOf(callRow('/v1/classify')))
+    await expectShown(() => screen.getByRole('dialog'))
+    await sheetAtRest()
+
+    for (let run = 3; run <= CAPTURES_CAP + 1; run += 1) {
+      recordRun(
+        storyRun({
+          actionId: `act_later_${run}`,
+          branchId: 'br_fork',
+          anchorEntryId: 'entry_48',
+          startedAt: T0 + run * 60_000,
+          endedAt: T0 + run * 60_000 + 1000,
+        }),
+      )
+    }
+    await expectNoDialog()
+    await expectText(AGED_OUT_NOTE)
+    await expectTitle('Diagnostics · nothing selected')
+    await expect(slotNow()).toMatchObject({ selection: null, detailPushed: true })
+
+    await userEvent.click(button('Back'))
+    await expectTitle(/^Diagnostics$/)
+    // Its turn is still there, with the run that is left.
+    await expectShown(() => turnRow('entry #47'))
+    await expect(turnRow('entry #47')).toHaveTextContent('1 run')
+    await expect(slotNow().agedOutNote).toBe(false)
+  },
+}
