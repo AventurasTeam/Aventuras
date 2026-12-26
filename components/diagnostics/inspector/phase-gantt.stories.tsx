@@ -269,6 +269,32 @@ export const OpenBar: Story = {
   },
 }
 
+/** A phase just entered: its least-width bar runs past the axis's end, and the dot still fits. */
+export const JustEnteredPhaseKeepsItsDotInside: Story = {
+  args: {
+    runs: [
+      storyRun({
+        actionId: PER_TURN,
+        kind: 'per-turn',
+        startedAt: T0,
+        endedAt: undefined,
+        outcome: undefined,
+        phaseEvents: [enter('pre', 0), exit('pre', 100, 100), enter('narrative', 9990)],
+      }),
+    ],
+    now: T0 + 10_000,
+  },
+  play: async () => {
+    const open = await findBar('narrative, 0.01s, running')
+    await expect(box(open).width).toBeCloseTo(4, 1)
+    const dot = open.querySelector('.animate-hub-pulse')
+    if (dot === null) throw new Error('The open bar has no pulsing dot')
+    const track = open.parentElement!.parentElement!
+    // The pulse may scale the dot by half a px.
+    await expect(box(dot).right).toBeLessThanOrEqual(box(track).right + 0.5)
+  },
+}
+
 /** The phase a failed run died in takes the danger colour and says it failed. */
 export const FailedBar: Story = {
   args: {
@@ -334,9 +360,9 @@ export const PhoneScrollsItself: Story = {
     await waitForTier('phone', WAIT)
     const scroller = scrollerOf(await findBar('narrative, 9.54s'))
     await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth)
-    // The least track is 240 px, of which the bars' box takes all but 4.
+    // The least track is 240 px, of which the bars' box takes all but 8.
     const plot = screen.getAllByTestId('gantt-bar')[0]!.parentElement!
-    await expect(box(plot).width).toBeCloseTo(236, 0)
+    await expect(box(plot).width).toBeCloseTo(232, 0)
     const pane = screen.getByTestId('pane')
     const left = box(pane).left
 

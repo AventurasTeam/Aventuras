@@ -71,7 +71,7 @@ describe('the gantt on native', () => {
     render(<PhaseGanttView runs={[live]} grouped={false} now={1000} />)
 
     const bar = screen.getByRole('img', { name: 'narrative, 1.00s, running' })
-    expect(bar.parentElement?.parentElement?.classList).toContain('pr-[4px]')
+    expect(bar.parentElement?.parentElement?.classList).toContain('pr-[8px]')
     expect(bar.firstElementChild?.classList).toContain('-right-[4px]')
   })
 
