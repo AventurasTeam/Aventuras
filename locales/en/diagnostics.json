@@ -73,6 +73,12 @@
       "chapterRerun": "ch. {{n}} · re-run",
       "range": "#{{from}}–{{to}}",
       "single": "#{{n}}"
+    },
+    "tree": {
+      "expand": "Expand turn",
+      "collapse": "Collapse turn",
+      "openTurn": "Open turn",
+      "selected": "Selected"
     }
   },
   "calls": {
