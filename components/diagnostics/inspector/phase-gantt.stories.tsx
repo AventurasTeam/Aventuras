@@ -181,6 +181,45 @@ export const RetriedPhase: Story = {
   },
 }
 
+/** The box of a text itself: its element may be wider. */
+function textBox(text: HTMLElement): DOMRect {
+  const range = document.createRange()
+  range.selectNodeContents(text)
+  return range.getBoundingClientRect()
+}
+
+/** Two bars on a row: their durations stack in the bars' order, at the column's right edge. */
+export const StackedDurationsFollowTheirBars: Story = {
+  args: RetriedPhase.args,
+  play: async () => {
+    const first = await findBar('narrative, 0.90s')
+    const second = await findBar('narrative, 0.50s')
+    await expect(box(first).left).toBeLessThan(box(second).left)
+    const [above, below] = ['0.90s', '0.50s'].map((text) => screen.getByText(text))
+    await expect(textBox(above!).top).toBeLessThan(textBox(below!).top)
+    const pane = screen.getByTestId('pane')
+    await expect(textBox(above!).right).toBeCloseTo(box(pane).right, 0)
+    await expect(textBox(below!).right).toBeCloseTo(box(pane).right, 0)
+  },
+}
+
+/** The two outer columns keep their widths, and a short duration still ends at the right edge. */
+export const TheOuterColumnsAreFixed: Story = {
+  play: async () => {
+    await findBar('narrative, 9.54s')
+    const pane = screen.getByTestId('pane')
+    for (const [name, duration] of [
+      ['pre', '<0.01s'],
+      ['retrieval', '0.46s'],
+      ['narrative', '9.54s'],
+    ] as const) {
+      await expect(box(screen.getByText(name).parentElement!).width).toBe(112)
+      await expect(box(screen.getByText(duration).parentElement!).width).toBe(56)
+      await expect(textBox(screen.getByText(duration)).right).toBeCloseTo(box(pane).right, 0)
+    }
+  },
+}
+
 /** A turn: one axis for its runs, each group under its run's kind and short id. */
 export const TurnGroups: Story = {
   args: { runs: [COMPLETE, PASS, REFUSED], grouped: true, now: T0 + 13_000 },

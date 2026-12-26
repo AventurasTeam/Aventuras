@@ -183,6 +183,33 @@ export const RunScopeWithNoTarget: Story = {
   },
 }
 
+/** A run's target not read yet, and one gone since: muted both, and italic once it is gone. */
+export const RunScopeWithATargetNotFound: Story = {
+  render: () => (
+    <Frame>
+      <ContextHeader scope={runScope(REPLY)} read={null} />
+      <ContextHeader scope={runScope(REPLY)} read={readOf([], T0 + 60_000)} />
+      <ContextHeader scope={runScope(REPLY)} read={READ} />
+    </Frame>
+  ),
+  play: async () => {
+    const [unread, removed, known] = await headers()
+    await expect(unread).toHaveTextContent(/^per-turn·3f9a2c·completed·→ entry …·14:02:17·2\.10s$/)
+    const pending = within(unread!).getByText('→ entry …')
+    await expect(pending).toHaveClass('text-fg-muted')
+    await expect(pending).not.toHaveClass('italic')
+    await expect(removed).toHaveTextContent(
+      /^per-turn·3f9a2c·completed·→ entry \(removed\)·14:02:17·2\.10s$/,
+    )
+    await expect(within(removed!).getByText('→ entry (removed)')).toHaveClass(
+      'text-fg-muted',
+      'italic',
+    )
+    await expect(within(known!).getByText('→ entry #47')).toHaveClass('text-fg-primary')
+    await expect(within(known!).getByText('2.10s')).toHaveClass('font-mono')
+  },
+}
+
 /** Read aloud, a target is its entry without the arrow, and a run in flight has no duration. */
 export const TheHeaderReadsWell: Story = {
   render: () => (
@@ -218,6 +245,32 @@ export const HeaderWraps: Story = {
       await expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth)
       await expect(box(field).right).toBeLessThanOrEqual(box(narrow!).right)
     }
+  },
+}
+
+/** Narrower than its widest field, the header breaks that field's text and no other. */
+export const HeaderBreaksItsWidestField: Story = {
+  render: () => (
+    <Frame>
+      <View style={{ width: 110 }}>
+        <ContextHeader scope={runScope(FAILED_CLOSE)} read={READ} />
+      </View>
+    </Frame>
+  ),
+  play: async () => {
+    const [header] = await headers()
+    await expect(header!.scrollWidth).toBeLessThanOrEqual(header!.clientWidth)
+    const kind = within(header!).getByText('chapter close')
+    await expect(box(kind).height).toBe(40)
+    const inner = box(header!).right - parseFloat(getComputedStyle(header!).paddingRight)
+    for (const text of ['chapter close', 'c4d50e', 'failed', 'ch. 3', '14:02:23', '2.10s']) {
+      const field = within(header!).getByText(text)
+      await expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth)
+      await expect(box(field).right).toBeLessThanOrEqual(inner)
+      if (field !== kind) await expect(box(field).height).toBeLessThanOrEqual(20)
+    }
+    // The dot after the broken text stays on its field's line, inside the header.
+    await expect(box(kind.nextElementSibling!).right).toBeLessThanOrEqual(inner)
   },
 }
 

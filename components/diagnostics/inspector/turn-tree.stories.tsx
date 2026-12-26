@@ -887,6 +887,64 @@ export const PhoneFilterRowHoldsTheBranchPicker: Story = {
   },
 }
 
+/** The pane hands the slot's selection to its tree: the picked row has the tint, and no other. */
+export const ThePaneTintsTheSelectedRow: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    recordTurn47()
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    const header = await findTurn('entry #47')
+    const tinted = () =>
+      [...turnRows(), ...runRows()].filter(
+        (row) => getComputedStyle(row).backgroundColor === 'rgb(244, 244, 245)',
+      )
+    await expect(tinted()).toEqual([])
+
+    await userEvent.click(headerPress(header))
+    await expectRuns(3)
+    await waitFor(() => expect(tinted()).toEqual([header]), WAIT)
+    const pass = await findRun('classifier')
+    await userEvent.click(runPress(pass))
+    await waitFor(() => expect(tinted()).toEqual([pass]), WAIT)
+    await expect(mark(pass, 'Selected')).toBeVisible()
+  },
+}
+
+/** A focus far down the pane's tree is scrolled to, under the filter row. */
+export const ThePaneScrollsToItsFocus: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    const found: Record<string, number> = {}
+    for (let position = 101; position <= 160; position += 1) {
+      const entryId = `entry_${position}`
+      found[entryId] = position
+      recordRun(
+        storyRun({
+          actionId: `act_${position}`,
+          anchorEntryId: entryId,
+          startedAt: T0 + position * 1000,
+          endedAt: T0 + position * 1000 + 500,
+        }),
+      )
+    }
+    storyRead.set(readOf(found, T0 + 600_000))
+    await findTurn('entry #160')
+    await expect(turnRows().some((row) => row.textContent?.includes('entry #120'))).toBe(false)
+
+    diagnosticsHubStore.setSlot('turns', (slot) => ({
+      ...slot,
+      focusKey: 'turn:br_main:entry_120',
+    }))
+    await expectAtTheTop(() => rowShowing(turnRows(), 'entry #120'))
+    await waitFor(() => expect(slotNow().focusKey).toBeNull(), WAIT)
+    await expect(box(chipGroup()).bottom).toBeLessThanOrEqual(
+      box(rowShowing(turnRows(), 'entry #120')).top,
+    )
+  },
+}
+
 /** Hidden under a phone's detail the tree leaves the focus in the slot, and takes it once back. */
 export const AHiddenTreeKeepsItsFocus: Story = {
   beforeEach: openStory,
