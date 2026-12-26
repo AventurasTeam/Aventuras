@@ -85,6 +85,23 @@ describe('turnSpans', () => {
     })
   })
 
+  it('starts a turn at the first of two user actions', () => {
+    const rows = [
+      OPENING,
+      ask('ask_1', 2, 1),
+      reply('reply_1', 3, 3),
+      ask('ask_2', 4, 6),
+      ask('ask_3', 5, 9),
+      reply('reply_3', 6, 11),
+    ]
+    expect(spansOf(rows)).toEqual({
+      opening: { from: 0, to: 0 },
+      reply_1: { from: 1, to: 5 },
+      reply_3: { from: 6, to: null },
+    })
+    expect(turnOfPosition(rows, 7)).toBe('reply_3')
+  })
+
   it('takes the entries in the order of their creates, whatever their order in the story', () => {
     const shuffled = [
       reply('reply_2', 2, 8),
