@@ -2626,6 +2626,24 @@ describe('embedClassifierDescriptions', () => {
     )
   })
 
+  it.each<[string, string | undefined]>([
+    ["with the run's action id", 'act_1'],
+    ['with none outside a run', undefined],
+  ])('reaches the provider call %s', async (_name, actionId) => {
+    const settings = storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1')
+    await seedStores(settings, [cachedProvider('prov1', [{ id: PROVIDER_MODEL }])])
+    currentStoryStore.set({ storyId: 's1', branchId: 'b1', definition, settings })
+    vi.mocked(embedViaProvider).mockResolvedValue({
+      vectors: [new Float32Array([0.6, 0.8])],
+      dim: 2,
+    })
+
+    await embedClassifierDescriptions(['a knight'], signal, actionId)
+
+    expect(embedViaProvider).toHaveBeenCalledOnce()
+    expect(vi.mocked(embedViaProvider).mock.lastCall?.[3]?.actionId).toBe(actionId)
+  })
+
   it('yields no vectors when no story is open, rather than throwing', async () => {
     await expect(embedClassifierDescriptions(['a knight'], signal)).resolves.toEqual({
       vectors: [],

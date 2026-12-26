@@ -22,7 +22,7 @@ export type EmbedCallOptions = {
   /** Required for a provider config: the facade reads no store. */
   provider?: ProviderInstanceWithStub
   abortSignal?: AbortSignal
-  /** The run's, stamped on the provider's captured calls; absent outside a run. */
+  /** The run's, on the provider's captured calls and a cut row's warning; absent outside a run. */
   actionId?: string
 }
 
@@ -160,11 +160,15 @@ export async function embedRowsToVecOps(
   // -> What gets embedded per type). `!= null` is deliberate: an older main sends
   // undefined across IPC, and a diagnostic must not fail the embed.
   if (truncated != null && truncated.length > 0) {
-    logger.warn('embedder.input_truncated', {
-      modelId: config.modelId,
-      count: truncated.length,
-      rows: truncated.map((i) => `${rows[i].kind}:${rows[i].id}`),
-    })
+    logger.warn(
+      'embedder.input_truncated',
+      {
+        modelId: config.modelId,
+        count: truncated.length,
+        rows: truncated.map((i) => `${rows[i].kind}:${rows[i].id}`),
+      },
+      { actionId: opts.actionId },
+    )
   }
 
   try {

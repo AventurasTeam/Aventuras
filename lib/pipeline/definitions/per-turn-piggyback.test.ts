@@ -3757,6 +3757,20 @@ describe('per-turn-piggyback', () => {
       expect(events).toEqual([])
     })
 
+    it("hands the run's action id to the item match embed, so its call joins the run", async () => {
+      seedFallbackTurn([
+        ...fallbackWorld(),
+        worldRow({ id: OLD_KEY, kind: 'item', name: 'rusted key', description: 'an iron key' }),
+      ])
+      const embedRuns: string[] = []
+      configureClassifierEmbedder(async (texts, _signal, actionId) => {
+        embedRuns.push(actionId)
+        return { vectors: texts.map(() => new Float32Array([1, 0])), dim: 2 }
+      })
+      await runFallback(docksAndKey())
+      expect(embedRuns).toEqual(['act_1'])
+    })
+
     // piggyback.md → Fallback classifier context: conditions and drops under the tags' rules.
     describe('conditions and drops', () => {
       const keyHeld = () =>

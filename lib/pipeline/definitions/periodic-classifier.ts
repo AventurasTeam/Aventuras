@@ -287,7 +287,7 @@ export async function* periodicClassifierPhase(
   const deps = {
     entities,
     renames: substituted.renames,
-    embedDescriptions: classifierEmbedder(),
+    embedDescriptions: classifierEmbedder(ctx.actionId),
     log: ctx.log,
     signal: ctx.abortSignal,
   }

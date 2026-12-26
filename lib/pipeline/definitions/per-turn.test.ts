@@ -2907,6 +2907,20 @@ describe('narrative fold — creates', () => {
     expect(embedSignals[0]).toBe(controller.signal)
   })
 
+  it("hands the run's action id to the item match embed, so its call joins the run", async () => {
+    await seedTurn([
+      ...baseWorld(),
+      worldRow({ id: OLD_KEY, kind: 'item', name: 'rusted key', description: 'an iron key' }),
+    ])
+    const embedRuns: string[] = []
+    configureClassifierEmbedder(async (texts, _signal, actionId) => {
+      embedRuns.push(actionId)
+      return { vectors: texts.map(() => new Float32Array([1, 0])), dim: 2 }
+    })
+    await foldTurn(CREATE_REPLY)
+    expect(embedRuns).toEqual([TURN_ACTION])
+  })
+
   // data-model.md → Authorship contract, seen before written: the market is listed by name only.
   it('writes a condition only for a row its prompt showed with its state', async () => {
     const SWORD = 'item_00000000-0000-4000-8000-0000000000b2'

@@ -512,6 +512,7 @@ export function composeRetrievalEmbedDeps(
 export async function embedClassifierDescriptions(
   texts: string[],
   signal: AbortSignal,
+  actionId?: string,
 ): Promise<{ vectors: Float32Array[]; dim: number }> {
   const open = currentStoryStore.getCurrentStory()
   if (open == null) return { vectors: [], dim: 0 }
@@ -526,6 +527,7 @@ export async function embedClassifierDescriptions(
   return embedTexts(resolution.config, texts, 'document', {
     provider: embeddingProviderFor(resolution.config),
     abortSignal: signal,
+    actionId,
   })
 }
 
