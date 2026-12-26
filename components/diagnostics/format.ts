@@ -5,6 +5,9 @@ export { statusBucket } from '@/lib/stores'
 /** Stands where a run or a branch would, when there is none. */
 export const EMPTY_MARK = '—'
 
+/** Stands where a duration would, for a call or a run still going. */
+export const IN_FLIGHT_DURATION = '——'
+
 const ACTION_ID_PREFIX = 'act_'
 // Six hex characters: with 500 run ids resident, four would likely collide.
 const SHORT_ACTION_ID_LENGTH = 6

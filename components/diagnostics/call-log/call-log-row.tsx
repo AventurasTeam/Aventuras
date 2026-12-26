@@ -12,7 +12,7 @@ import type { HttpCall } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { formatClock, formatDuration, statusBucket } from '../format'
+import { formatClock, formatDuration, IN_FLIGHT_DURATION, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
 import {
   PhoneRow,
@@ -35,7 +35,6 @@ export type CallLogRowProps = {
 } & RowActionProps
 
 const CALL_ROW_TEST_ID = 'diagnostics-call-row'
-const IN_FLIGHT_DURATION = '——'
 const STATUS_FADE_MS = 200
 
 const METHOD_CLASS = 'shrink-0 font-mono font-normal'

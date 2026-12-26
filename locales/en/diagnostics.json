@@ -44,6 +44,37 @@
       "label": "Turn: {{id}}"
     }
   },
+  "turns": {
+    "kinds": {
+      "perTurn": "per-turn",
+      "periodicClassifier": "classifier",
+      "chapterClose": "chapter close",
+      "chapterSummaryRegen": "summary regen",
+      "suggestionRefresh": "suggestions",
+      "translationRetry": "translation retry"
+    },
+    "outcomes": {
+      "completed": "completed",
+      "aborted": "aborted",
+      "failed": "failed",
+      "inFlight": "in flight"
+    },
+    "labels": {
+      "noEntry": "no entry",
+      "noEntryYet": "no entry yet",
+      "removed": "entry (removed)",
+      "pending": "entry …",
+      "runCount_one": "{{count}} run",
+      "runCount_other": "{{count}} runs"
+    },
+    "summary": {
+      "closing": "closing…",
+      "chapter": "ch. {{n}}",
+      "chapterRerun": "ch. {{n}} · re-run",
+      "range": "#{{from}}–{{to}}",
+      "single": "#{{n}}"
+    }
+  },
   "calls": {
     "status": {
       "inFlight": "In flight",
