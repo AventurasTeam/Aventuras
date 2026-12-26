@@ -104,6 +104,20 @@
       "openCalls": "Open Call log",
       "openLogs": "Open Logs",
       "openDeltas": "Open Delta log"
+    },
+    "sections": {
+      "timeline": "Timeline",
+      "calls": "Calls ({{count}})",
+      "logs": "Logs ({{count}})",
+      "mayBeMissing": "(some may have aged out)",
+      "noCalls": "No HTTP calls captured for this turn.",
+      "noLogs": "No log entries captured for this turn."
+    },
+    "open": {
+      "calls": "Open in Call log",
+      "logs": "Open in Logs",
+      "callsShort": "Call log",
+      "logsShort": "Logs"
     }
   },
   "calls": {
