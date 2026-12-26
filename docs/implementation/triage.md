@@ -844,9 +844,11 @@ slice-planning gate forces its resolution before that slice is planned.
 
 - **`Tag`'s Android slack has no test.** `components/ui/tag.tsx` appends
   `ANDROID_LABEL_SLACK` to a string label on Android, and the whole unit
-  project stays green without it; only `DeltaLogRow`'s use of the
-  constant is pinned (`delta-log-row.native.test.tsx`). Found in Slice
-  7b.5 (2026-12-25). **Settled by** a native case for `Tag`.
+  project stays green without it, so it could be lost unseen. What is
+  pinned is `DeltaLogRow`'s use of the constant
+  (`delta-log-row.native.test.tsx`) and the per-turn inspector's of its
+  sibling `LABEL_SLACK`. Found in Slice 7b.5 (2026-12-25), still so in
+  Slice 7b.6 (2026-12-26). **Settled by** a native case for `Tag`.
 
 - **World's and Plot's History drop their oldest loaded row on a new
   delta.** Under `Newest first` a refresh reads as many rows as are
