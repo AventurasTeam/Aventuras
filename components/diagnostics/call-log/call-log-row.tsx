@@ -12,7 +12,7 @@ import type { HttpCall } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { formatClock, formatDuration, statusBucket } from '../format'
+import { formatClock, formatDuration, IN_FLIGHT_DURATION, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
 import {
   PhoneRow,
@@ -28,14 +28,15 @@ import { statusBucketTone } from './call-log-model'
 
 export type CallLogRowProps = {
   call: HttpCall
-  /** Inline on tablet and desktop; the Raw JSON viewer Sheet on phone. */
+  /** Inline below the wide row; the Raw JSON viewer Sheet of the two-line one. */
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
+  /** The phone's two lines and Sheet at any tier, for a pane too narrow for the columns. */
+  stacked?: boolean
 } & RowActionProps
 
 const CALL_ROW_TEST_ID = 'diagnostics-call-row'
-const IN_FLIGHT_DURATION = '——'
 const STATUS_FADE_MS = 200
 
 const METHOD_CLASS = 'shrink-0 font-mono font-normal'
@@ -243,8 +244,8 @@ function PhoneCallRow({
   )
 }
 
-/** One HTTP call: an expandable row on tablet and desktop, a press that opens a Sheet on phone. */
+/** One HTTP call: an expandable row, or on phone and when `stacked` two lines that open a Sheet. */
 export function CallLogRow(props: CallLogRowProps): ReactElement {
-  const tier = useTier()
-  return tier === 'phone' ? <PhoneCallRow {...props} /> : <WideCallRow {...props} />
+  const phone = useTier() === 'phone'
+  return phone || props.stacked ? <PhoneCallRow {...props} /> : <WideCallRow {...props} />
 }

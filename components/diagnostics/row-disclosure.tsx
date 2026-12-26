@@ -25,7 +25,7 @@ const TRIGGER_CLASS = cn(
 const PHONE_PRESS_CLASS = cn(
   'gap-1 px-row-x-sm py-row-y-sm active:bg-tint-press',
   Platform.select({
-    web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
+    web: 'cursor-pointer outline-none transition-colors hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
   }),
 )
 // Fixed, and wider than any chip at any density: the chip or the placeholder stretches to fill it,
@@ -34,8 +34,8 @@ const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
 const EXPANSION_CLASS = 'border-t border-border pb-row-y-md pl-12 pr-row-x-sm'
 
 /**
- * A host's own action on a row, in two forms: a row that offers it takes both. A call or log row
- * draws one per tier; a delta row shows both at every tier.
+ * A host's own action on a row, in two forms: a row that offers it takes both. A wide call or log
+ * row draws the first, a two-line one the second; a delta row shows both at every tier.
  */
 export type RowActionProps =
   | {
@@ -108,7 +108,7 @@ type DisclosureProps = {
   content: ReactNode
 }
 
-/** The tablet and desktop row: its trigger, the controls beside it and the body it opens. */
+/** The wide row: its trigger, the controls beside it and the body it opens. */
 export function RowDisclosure({
   testID,
   expanded,
@@ -143,7 +143,7 @@ export function RowDisclosure({
 }
 
 /**
- * The phone's two-line row, all of it the press. The chip lies over the first line's end as the
+ * The two-line row, all of it the press. The chip lies over the first line's end as the
  * press's sibling, so that line's cells have to end short of it.
  */
 export function PhoneRow({
@@ -189,8 +189,8 @@ export function PhoneRow({
 }
 
 /**
- * A row's Sheet: a call or log row's on phone, a delta row's viewer at every tier. `mounted` holds
- * from the first open on, so a close still animates out; a row never opened has none.
+ * A row's Sheet: a two-line call or log row's, and a delta row's viewer at every tier. `mounted`
+ * holds from the first open on, so a close still animates out; a row never opened has none.
  */
 export function useRowSheet(
   expanded: boolean,

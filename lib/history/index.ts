@@ -63,3 +63,4 @@ export type { HistoryLinkTable, HistoryRow, HistoryVia, LinkSide } from './link-
 export { chapterIdsOf, DIFF_TABLES, entryIdsOf, isDiffTable, refIdsOf } from './prose-fields'
 export { HISTORY_CHUNK_SIZE, loadHistoryChunk } from './query'
 export type { HistoryChunk, HistoryOp, HistoryQuery, HistorySort } from './query'
+export { readTurnBoundaries, type TurnBoundary } from './turn-boundaries'

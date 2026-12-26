@@ -6,6 +6,7 @@ import {
   loadDeltaLookups,
   loadDeltaNameMap,
   readDeltaRow,
+  readTurnBoundaries,
   type DeltaLogCursor,
   type DeltaLogFilters,
   type DeltaLogPage,
@@ -15,6 +16,7 @@ import {
   type DeltaLookups,
   type DeltaNameMap,
   type DeltaRefIds,
+  type TurnBoundary,
 } from '@/lib/history'
 
 export type DeltaLogReads = {
@@ -28,6 +30,7 @@ export type DeltaLogReads = {
   row: (branchId: string, id: string, text?: DeltaLogTextMatch | null) => Promise<Delta | null>
   nameMap: (branchId: string) => Promise<DeltaNameMap>
   lookups: (branchId: string, refs: DeltaRefIds) => Promise<DeltaLookups>
+  turnBoundaries: (branchId: string) => Promise<TurnBoundary[]>
 }
 
 const DATABASE_READS: DeltaLogReads = {
@@ -37,6 +40,7 @@ const DATABASE_READS: DeltaLogReads = {
   row: (branchId, id, text) => readDeltaRow(db, branchId, id, text),
   nameMap: (branchId) => loadDeltaNameMap(db, branchId),
   lookups: (branchId, refs) => loadDeltaLookups(db, branchId, refs),
+  turnBoundaries: (branchId) => readTurnBoundaries(db, branchId),
 }
 
 function noStandIn(read: keyof DeltaLogReads): () => Promise<never> {
@@ -53,6 +57,7 @@ export const deltaLogReads: Readonly<DeltaLogReads> = {
   row: (branchId, id, text) => current.row(branchId, id, text),
   nameMap: (branchId) => current.nameMap(branchId),
   lookups: (branchId, refs) => current.lookups(branchId, refs),
+  turnBoundaries: (branchId) => current.turnBoundaries(branchId),
 }
 
 /** Stories and tests only; no argument restores the database reads. */
@@ -67,6 +72,7 @@ export function __setDeltaLogReads(reads?: Partial<DeltaLogReads>): void {
           row: noStandIn('row'),
           nameMap: noStandIn('nameMap'),
           lookups: noStandIn('lookups'),
+          turnBoundaries: noStandIn('turnBoundaries'),
           ...reads,
         }
 }

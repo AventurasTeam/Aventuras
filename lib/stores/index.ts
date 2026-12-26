@@ -137,8 +137,10 @@ export {
   deltaTimeFloor,
   LOG_LEVELS,
   LOGS_SLOT_DEFAULTS,
+  RUN_OUTCOMES,
   STATUS_BUCKETS,
   statusBucket,
+  TURNS_SLOT_DEFAULTS,
   withCallShown,
   withEntryShown,
   withoutPendingFocus,
@@ -150,7 +152,10 @@ export type {
   DeltaLogSlot,
   DeltaTimeRange,
   LogsSlot,
+  RunOutcome,
   StatusBucket,
+  TurnsSelection,
+  TurnsSlot,
 } from './ui/diagnostics-hub-slots'
 export type {
   HubArrival,

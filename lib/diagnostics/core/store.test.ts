@@ -96,6 +96,64 @@ describe('lastEvictedTurnCallAt', () => {
   })
 })
 
+describe('lastEvictedTurnLogAt', () => {
+  const mark = () => getDiagnosticsSnapshot().lastEvictedTurnLogAt
+
+  function push(emittedAt: number, actionId?: string): void {
+    diagnosticsStore
+      .getState()
+      .pushLog({ ...entry(emittedAt), ...(actionId === undefined ? {} : { actionId }) })
+  }
+
+  /** Lines with no run, up to the cap, so that the next push drops the oldest arrival. */
+  function fill(): void {
+    while (getDiagnosticsSnapshot().logEntries.length < 500) push(9_000)
+  }
+
+  it('starts null', () => {
+    expect(diagnosticsStore.getInitialState().lastEvictedTurnLogAt).toBeNull()
+    expect(mark()).toBeNull()
+  })
+
+  it("rises to a dropped line's time, and never falls for one that arrived late", () => {
+    push(1_000, 'act_1')
+    push(3_000, 'act_1')
+    push(2_000, 'act_2')
+    fill()
+    expect(mark(), 'nothing dropped yet').toBeNull()
+
+    push(9_000)
+    expect(mark()).toBe(1_000)
+    push(9_000)
+    expect(mark()).toBe(3_000)
+    push(9_000)
+    expect(mark()).toBe(3_000)
+  })
+
+  it('moves for no line without a run', () => {
+    push(5_000)
+    push(2_000, 'act_1')
+    fill()
+
+    push(9_000)
+    expect(mark()).toBeNull()
+    push(9_000)
+    expect(mark()).toBe(2_000)
+    push(9_000)
+    expect(mark(), 'a dropped 9,000 with no run').toBe(2_000)
+  })
+
+  it.each([
+    ['clearBuffers', () => clearBuffers()],
+    ['__reset', () => diagnosticsStore.getState().__reset()],
+  ])('is reset to null by %s', (_, reset) => {
+    diagnosticsStore.setState({ lastEvictedTurnLogAt: 1_234 })
+    expect(mark()).toBe(1_234)
+    reset()
+    expect(mark()).toBeNull()
+  })
+})
+
 describe('a subscriber', () => {
   it('hears the state before the write as well as the one after', () => {
     const seen: [now: number, before: number][] = []
@@ -206,6 +264,7 @@ describe('a subscriber that throws', () => {
       logEntries: [],
       turnCaptures: [],
       lastEvictedTurnCallAt: null,
+      lastEvictedTurnLogAt: null,
     })
   })
 

@@ -16,10 +16,11 @@ describe('lib/diagnostics public-API surface', () => {
     expect(typeof diagnostics.logger).toBe('object')
   })
 
-  it('exposes the log cap and the call-eviction mark', async () => {
+  it('exposes the log cap and both eviction marks', async () => {
     const diagnostics = await import('@/lib/diagnostics')
     expect(diagnostics.LOG_ENTRIES_CAP).toBe(500)
     expect(diagnostics.getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+    expect(diagnostics.getDiagnosticsSnapshot().lastEvictedTurnLogAt).toBeNull()
   })
 
   it('exposes the retained-body byte ceilings and their setter', async () => {

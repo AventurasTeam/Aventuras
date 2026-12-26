@@ -11,6 +11,7 @@ type DiagnosticsReadState = {
   httpCalls: readonly HttpCall[]
   turnCaptures: readonly TurnCapture[]
   lastEvictedTurnCallAt: number | null
+  lastEvictedTurnLogAt: number | null
 }
 
 type DiagnosticsState = DiagnosticsReadState & {
@@ -23,17 +24,34 @@ const emptySlices: DiagnosticsReadState = {
   httpCalls: [],
   turnCaptures: [],
   lastEvictedTurnCallAt: null,
+  lastEvictedTurnLogAt: null,
+}
+
+/**
+ * A run started by the mark may have lost lines. The buffer is in arrival order, so the largest
+ * time dropped counts, not the last one; a line with no run is no run's loss.
+ */
+function raisedLogMark(mark: number | null, dropped: readonly LogEntry[]): number | null {
+  return dropped.reduce<number | null>(
+    (at, { actionId, emittedAt }) =>
+      actionId === undefined ? at : Math.max(at ?? emittedAt, emittedAt),
+    mark,
+  )
 }
 
 export const diagnosticsStore = createStore<DiagnosticsState>()((set) => ({
   ...emptySlices,
   pushLog: (entry) =>
-    set((state) => ({
-      logEntries:
-        state.logEntries.length >= LOG_ENTRIES_CAP
-          ? [...state.logEntries.slice(state.logEntries.length - LOG_ENTRIES_CAP + 1), entry]
-          : [...state.logEntries, entry],
-    })),
+    set((state) => {
+      const excess = Math.max(0, state.logEntries.length - LOG_ENTRIES_CAP + 1)
+      return {
+        logEntries: [...state.logEntries.slice(excess), entry],
+        lastEvictedTurnLogAt: raisedLogMark(
+          state.lastEvictedTurnLogAt,
+          state.logEntries.slice(0, excess),
+        ),
+      }
+    }),
   __reset: () => set(emptySlices),
 }))
 
@@ -56,6 +74,7 @@ export function getDiagnosticsSnapshot(): DiagnosticsReadState {
     httpCalls: s.httpCalls,
     turnCaptures: s.turnCaptures,
     lastEvictedTurnCallAt: s.lastEvictedTurnCallAt,
+    lastEvictedTurnLogAt: s.lastEvictedTurnLogAt,
   }
 }
 

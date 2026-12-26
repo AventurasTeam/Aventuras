@@ -29,6 +29,8 @@ const DROP_FOCUS = 'Drop the focus'
 const RENAME_ROW_1 = 'Rename row 1'
 const COVER = 'Cover or uncover the list'
 const NO_EXPANSION = 'No expansion from the list'
+const RENDER_AGAIN = 'Render the host again'
+const CLOSE_BOTH = 'Close both open rows'
 const FOOTER = 'Load older'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, REST_MS))
@@ -262,6 +264,82 @@ function SectionsHarness() {
           )
         }}
       />
+    </View>
+  )
+}
+
+const SECTION_ROWS: readonly DemoRow[] = ['Call', 'Log'].flatMap((label) =>
+  Array.from({ length: 60 }, (_, index) => ({
+    id: `${label.toLowerCase()}-${index}`,
+    label: `${label} ${index}`,
+  })),
+)
+// 44 px with a row's border: the estimate, so the list's height is exact.
+const SECTION_ROW_PX = 44
+const SECTION_DETAILS_PX = 160
+const ALL_CLOSED_PX = SECTION_ROWS.length * SECTION_ROW_PX
+
+/** 60 calls over 60 logs, each kind with its own open row, which the host names to the list. */
+function OpenKeysHarness({
+  onRowRender,
+  rowHeight = SECTION_ROW_PX - 1,
+}: Pick<HarnessProps, 'onRowRender' | 'rowHeight'>) {
+  const [openCall, setOpenCall] = useState<string | null>(null)
+  const [openLog, setOpenLog] = useState<string | null>(null)
+  const [hideThirds, setHideThirds] = useState(false)
+  const [renders, setRenders] = useState(0)
+  const renderRow = useCallback(
+    (row: DemoRow) => {
+      onRowRender?.(row.id)
+      const isCall = row.id.startsWith('call-')
+      const setOpen = isCall ? setOpenCall : setOpenLog
+      return (
+        <DemoRowView
+          row={row}
+          rowHeight={rowHeight}
+          detailsHeight={SECTION_DETAILS_PX}
+          expansion={{
+            expanded: row.id === (isCall ? openCall : openLog),
+            onExpandedChange: (expanded) => setOpen(expanded ? row.id : null),
+          }}
+        />
+      )
+    },
+    [openCall, openLog, onRowRender, rowHeight],
+  )
+  const openRows = renders % 2 === 0 ? [openCall, openLog] : [openLog, openCall]
+  return (
+    <View className="gap-2 p-4">
+      <View className="flex-row flex-wrap gap-2">
+        <Button variant="secondary" size="sm" onPress={() => setHideThirds(true)}>
+          <Text>{HIDE_THIRDS}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => setHideThirds(false)}>
+          <Text>{SHOW_ALL}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => setRenders(renders + 1)}>
+          <Text>{RENDER_AGAIN}</Text>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => {
+            setOpenCall(null)
+            setOpenLog(null)
+          }}
+        >
+          <Text>{CLOSE_BOTH}</Text>
+        </Button>
+      </View>
+      <View className="h-96">
+        <HubRowList
+          items={hideThirds ? SECTION_ROWS.filter((_, index) => index % 3 !== 0) : SECTION_ROWS}
+          keyOf={(row) => row.id}
+          renderRow={renderRow}
+          // A new array with every render, as a host that builds it inline passes.
+          openKeys={openRows.filter((key) => key !== null)}
+        />
+      </View>
     </View>
   )
 }
@@ -1808,5 +1886,160 @@ export const FooterFollowsTheLastRow: Story = {
     await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       rowEl('row-39')!.getBoundingClientRect().bottom - 1,
     )
+  },
+}
+
+/** Rows the host names as open stay mounted, both of them, when the list scrolls far from them. */
+export const OpenKeysKeepTheirRowsMounted: Story = {
+  args: { count: 0 },
+  render: () => <OpenKeysHarness />,
+  play: async () => {
+    await screen.findByTestId('demo-row-call-0', {}, WAIT)
+    pressNow('Call 0')
+    await scrollListTo(3100)
+    pressNow('Log 10')
+    await settle()
+    await scrollListTo(1400)
+    await expect(rowEl('call-1')).toBeNull()
+    await expect(rowEl('log-9')).toBeNull()
+    await expect(screen.getByText('Call 0 details')).toBeInTheDocument()
+    await expect(screen.getByText('Log 10 details')).toBeInTheDocument()
+  },
+}
+
+/**
+ * Opening a third row closes the first of two, out of view: the pressed header holds, and the
+ * closed row leaves none of its open height behind.
+ */
+export const AnOpenKeyClosedOutOfViewLeavesNoHeight: Story = {
+  args: { count: 0 },
+  render: () => <OpenKeysHarness />,
+  play: async () => {
+    await screen.findByTestId('demo-row-call-0', {}, WAIT)
+    pressNow('Call 0')
+    await scrollListTo(3100)
+    pressNow('Log 10')
+    await settle()
+    await scrollListTo(1400)
+    const twoOpen = ALL_CLOSED_PX + 2 * SECTION_DETAILS_PX
+    await expect(scroller().scrollHeight).toBe(twoOpen)
+
+    const { furthest } = await furthestWhilePressing('Call 30', 'demo-row-call-30')
+    await expect(furthest).toBeLessThanOrEqual(1)
+    await expect(screen.getByText('Call 30 details')).toBeVisible()
+    await expect(screen.getByText('Log 10 details')).toBeInTheDocument()
+    await expect(scroller().scrollHeight).toBe(twoOpen)
+
+    // The next change lets go of the first row, which comes back at its closed height.
+    pressNow('Call 30')
+    await settle()
+    await expect(rowEl('call-0')).toBeNull()
+    await expect(scroller().scrollHeight).toBe(ALL_CLOSED_PX + SECTION_DETAILS_PX)
+    scroller().scrollTop = 200
+    await frames(3)
+    const read = topRow()
+    await settle()
+    await expectInPlace(read)
+    expectViewFilled()
+    await scrollListTo(0)
+    await expectAtTheTop('call-0')
+    await expect(rowEl('call-0')!.getBoundingClientRect().height).toBe(SECTION_ROW_PX)
+    expectViewFilled()
+  },
+}
+
+/** Rows taller than the list's estimate: two closed out of view give up their details alone. */
+export const AnOpenKeyClosedOutOfViewMeasuresAtItsClosedHeight: Story = {
+  args: { count: 0 },
+  render: () => <OpenKeysHarness rowHeight={60} />,
+  play: async () => {
+    await screen.findByTestId('demo-row-call-0', {}, WAIT)
+    pressNow('Call 0')
+    await scrollListTo(3100)
+    pressNow('Log 4')
+    await settle()
+    await scrollListTo(1400)
+    await expect(screen.getByText('Log 4 details')).toBeInTheDocument()
+    await expect(rowEl('call-1')).toBeNull()
+    await expect(rowEl('log-3')).toBeNull()
+    const height = scroller().scrollHeight
+    pressNow(CLOSE_BOTH)
+    await settle()
+    await expect(scroller().scrollHeight).toBe(height - 320)
+  },
+}
+
+/** One that closes while a filter hides it comes back at its closed height too. */
+export const AnOpenKeyClosedWhileHiddenComesBackAtItsHeight: Story = {
+  args: { count: 0 },
+  render: () => <OpenKeysHarness />,
+  play: async () => {
+    await screen.findByTestId('demo-row-call-0', {}, WAIT)
+    pressNow('Call 0')
+    await settle()
+    pressNow(HIDE_THIRDS)
+    // Twice: the last row to close stays mounted, so it would measure.
+    pressNow('Call 1')
+    pressNow('Call 1')
+    await scrollListTo(1500)
+    pressNow(SHOW_ALL)
+    await settle()
+    await expect(rowEl('call-0')).toBeNull()
+    await expect(scroller().scrollHeight).toBe(ALL_CLOSED_PX)
+  },
+}
+
+/** Both closed at once, first out of view and then under a filter, leave no height either. */
+export const TwoOpenKeysClosedAtOnceLeaveNoHeight: Story = {
+  args: { count: 0 },
+  render: () => <OpenKeysHarness />,
+  play: async () => {
+    await screen.findByTestId('demo-row-call-0', {}, WAIT)
+    for (const hidden of [false, true]) {
+      await scrollListTo(0)
+      pressNow('Call 0')
+      await scrollListTo(2700)
+      pressNow('Log 0')
+      await settle()
+      await scrollListTo(1400)
+      await expect(scroller().scrollHeight).toBe(5600)
+      if (hidden) pressNow(HIDE_THIRDS)
+      await settle()
+      pressNow(CLOSE_BOTH)
+      if (hidden) {
+        // Once more: the last rows to close stay mounted, so they would measure.
+        pressNow('Call 31')
+        pressNow('Call 31')
+        pressNow(SHOW_ALL)
+      }
+      await settle()
+      await expect(screen.queryByText(/details$/)).toBeNull()
+      await expect(scroller().scrollHeight).toBe(5280)
+    }
+  },
+}
+
+/** The same keys in a new array, in either order, render no row and let none go. */
+export const TheSameOpenKeysInANewArrayChangeNothing: Story = {
+  args: { count: 0, onRowRender: fn() },
+  render: ({ onRowRender }) => <OpenKeysHarness onRowRender={onRowRender} />,
+  play: async ({ args }) => {
+    await screen.findByTestId('demo-row-call-0', {}, WAIT)
+    pressNow('Call 0')
+    await scrollListTo(3100)
+    pressNow('Log 10')
+    await scrollListTo(1400)
+    pressNow('Call 30')
+    await settle()
+    // Closed out of view, and mounted until the open rows change again.
+    await expect(rowEl('call-0')).not.toBeNull()
+
+    const rendered = args.onRowRender as ReturnType<typeof fn>
+    rendered.mockClear()
+    for (let press = 0; press < 3; press += 1) pressNow(RENDER_AGAIN)
+    await settle()
+    await expect(rendered).not.toHaveBeenCalled()
+    await expect(rowEl('call-0')).not.toBeNull()
+    await expect(screen.getByText('Call 30 details')).toBeVisible()
   },
 }

@@ -25,6 +25,7 @@ import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
 import { createScrollOwner } from './row-list-anchor'
 import { ListRow, type HubRowListProps } from './row-list-shared'
+import { sameMembers } from './tab-model'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
@@ -112,6 +113,12 @@ function rowTopInView(scroller: HTMLElement, virtualizer: RowVirtualizer, index:
   return start >= scroller.scrollTop - 1 && start < scroller.scrollTop + scroller.clientHeight
 }
 
+type OpenRows = {
+  keys: readonly string[]
+  /** Those that closed at the last change. */
+  closed: readonly string[]
+}
+
 /** Fills its parent, which gives it a bounded height. Rows keep their place for inserts above. */
 export function HubRowList<T>({
   items,
@@ -119,6 +126,7 @@ export function HubRowList<T>({
   renderRow,
   expandedId,
   onExpandedChange,
+  openKeys,
   focusId,
   onFocusDone,
   footer,
@@ -130,12 +138,18 @@ export function HubRowList<T>({
   const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone })
   const renderedRows = useRef<readonly VirtualItem[] | null>(null)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
-  // The last row to close stays mounted too: unmounted at once, it would keep its open height.
-  const [open, setOpen] = useState({ key: expandedId, closed: expandedId })
-  if (open.key !== expandedId) setOpen({ key: expandedId, closed: open.key })
+  const openNow: readonly string[] = openKeys ?? (expandedId == null ? [] : [expandedId])
+  // The last rows to close stay mounted too: unmounted at once, they would keep their open height.
+  const [open, setOpen] = useState<OpenRows>({ keys: openNow, closed: [] })
+  // By member: the array can be a new one with every render.
+  if (!sameMembers(open.keys, openNow)) {
+    setOpen({ keys: openNow, closed: open.keys.filter((key) => !openNow.includes(key)) })
+  }
 
   // Kept rows stay mounted when scrolled away.
-  const kept = new Set([focusId, expandedId, open.closed, focusedKey].filter((key) => key != null))
+  const kept = new Set(
+    [focusId, focusedKey, ...openNow, ...open.closed].filter((key) => key != null),
+  )
   const keptIndexes = items.flatMap((item, index) => (kept.has(keyOf(item)) ? [index] : []))
   // Measured heights keyed as the rows are, so a row landing above keeps the others' heights.
   const getItemKey = useCallback((index: number) => keyOf(items[index]!), [items, keyOf])
@@ -205,11 +219,10 @@ export function HubRowList<T>({
   // A row that closes while a filter hides it isn't there to measure, so it would come back with
   // its open height.
   const closedAway = useRef(new Set<string>())
+  const { closed } = open
   useLayoutEffect(() => {
-    if (expandedId == null) return
-    const keys = closedAway.current
-    return () => void keys.add(expandedId)
-  }, [expandedId])
+    for (const key of closed) closedAway.current.add(key)
+  }, [closed])
 
   const rows = virtualizer.getVirtualItems()
   const totalSize = virtualizer.getTotalSize()

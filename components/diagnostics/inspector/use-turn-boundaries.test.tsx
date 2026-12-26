@@ -1,0 +1,410 @@
+// @vitest-environment jsdom
+import { NavigationContext } from '@react-navigation/native'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { logRewritten } from '@/lib/actions/delta/post-commit-hook'
+import { createQueryClient } from '@/lib/cache'
+import { db } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
+import type { TurnBoundary } from '@/lib/history'
+
+import { useBoundariesFailed, useBoundariesRefresh, useTurnBoundaries } from './use-turn-boundaries'
+import { __setDeltaLogReads, deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
+import { stubNavigation } from '../stories/stub-navigation'
+
+// The real package reaches react-native's Flow source, which the unit bundler can't parse.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
+const database = vi.hoisted(() => ({ readTurnBoundaries: vi.fn() }))
+vi.mock('@/lib/history', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  ...database,
+}))
+
+type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
+type Named = Parameters<typeof useBoundariesRefresh>[1]
+type Props = { branchId: string | null; named: Named }
+
+const OPENING: TurnBoundary = {
+  entryId: 'entry_1',
+  position: 1,
+  kind: 'opening',
+  createPosition: null,
+}
+const REPLY: TurnBoundary = {
+  entryId: 'entry_3',
+  position: 3,
+  kind: 'ai_reply',
+  createPosition: 2,
+}
+const NONE_NAMED: Named = []
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  __setDeltaLogReads()
+})
+
+function swapBoundaries() {
+  const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
+  __setDeltaLogReads({ turnBoundaries })
+  return turnBoundaries
+}
+
+/** The tab body's two hooks together: the refresh and a reader of its own. */
+function renderBody({
+  branchId = 'br_main',
+  client = createQueryClient(),
+  navigation = stubNavigation(true),
+}: {
+  branchId?: string | null
+  client?: QueryClient
+  navigation?: ReturnType<typeof stubNavigation>
+} = {}) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </NavigationContext.Provider>
+  )
+  return renderHook(
+    (props: Props) => {
+      useBoundariesRefresh(props.branchId, props.named)
+      return useTurnBoundaries(props.branchId)
+    },
+    { wrapper, initialProps: { branchId, named: NONE_NAMED } as Props },
+  )
+}
+
+const settle = (ms = 50) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+
+describe('deltaLogReads.turnBoundaries', () => {
+  it('reads the app database, and rejects where a swapped-in set lacks it', async () => {
+    database.readTurnBoundaries.mockResolvedValue([OPENING])
+
+    await expect(deltaLogReads.turnBoundaries('br_main')).resolves.toEqual([OPENING])
+    expect(database.readTurnBoundaries).toHaveBeenCalledExactlyOnceWith(db, 'br_main')
+
+    __setDeltaLogReads({})
+    await expect(deltaLogReads.turnBoundaries('br_main')).rejects.toThrow(
+      'deltaLogReads.turnBoundaries has no stand-in',
+    )
+  })
+
+  it("answers a story's from the record it was given, as it stands at the read", async () => {
+    const boundaries: Record<string, readonly TurnBoundary[]> = { br_main: [OPENING] }
+    const { reads, setFailing } = createDeltaLogStoryReads([], {}, boundaries)
+
+    await expect(reads.turnBoundaries('br_main')).resolves.toEqual([OPENING])
+    await expect(reads.turnBoundaries('br_fork')).resolves.toEqual([])
+    boundaries.br_main = [OPENING, REPLY]
+    await expect(reads.turnBoundaries('br_main')).resolves.toEqual([OPENING, REPLY])
+
+    setFailing(true)
+    await expect(reads.turnBoundaries('br_main')).rejects.toThrow('the story database is closed')
+  })
+})
+
+describe('useTurnBoundaries', () => {
+  it('is null until the first read lands, then holds its rows and indexes them by entry', async () => {
+    let land: (rows: TurnBoundary[]) => void = () => {}
+    const read = swapBoundaries().mockReturnValue(
+      new Promise<TurnBoundary[]>((resolve) => (land = resolve)),
+    )
+    const { result } = renderBody()
+    await settle()
+    expect(result.current).toBeNull()
+
+    await act(async () => land([OPENING, REPLY]))
+
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
+    expect(result.current?.byId.get('entry_3')).toEqual(REPLY)
+    expect(result.current?.byId.has('entry_9')).toBe(false)
+    // Two readers in the body, one read.
+    expect(read).toHaveBeenCalledExactlyOnceWith('br_main')
+  })
+
+  // Entry removal is decided from this: a read says nothing of what was written after it began.
+  it('stamps a read with the time it was issued, not the time it landed', async () => {
+    let land: (rows: TurnBoundary[]) => void = () => {}
+    const read = swapBoundaries().mockReturnValue(
+      new Promise<TurnBoundary[]>((resolve) => (land = resolve)),
+    )
+    const before = Date.now()
+    const { result } = renderBody()
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    const issuedBy = Date.now()
+    await settle()
+
+    await act(async () => land([OPENING]))
+
+    await waitFor(() => expect(result.current).not.toBeNull())
+    expect(result.current?.issuedAt).toBeGreaterThanOrEqual(before)
+    expect(result.current?.issuedAt).toBeLessThanOrEqual(issuedBy)
+  })
+
+  it('keys its query by the branch, and reads nothing with none, a refresh included', async () => {
+    const read = swapBoundaries().mockResolvedValue([OPENING])
+    const client = createQueryClient()
+    const { result, rerender } = renderBody({ branchId: null, client })
+    act(() => logRewritten('br_main'))
+    await settle(250)
+    expect(result.current).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+
+    rerender({ branchId: 'br_fork', named: NONE_NAMED })
+
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+    expect(client.getQueryState(['turn-boundaries', 'br_fork'])?.status).toBe('success')
+  })
+
+  // The other branch's rows lack this one's entries, which would read as removed.
+  it('holds nothing from the branch before while the next one is read', async () => {
+    let land: (rows: TurnBoundary[]) => void = () => {}
+    const fork = new Promise<TurnBoundary[]>((resolve) => (land = resolve))
+    swapBoundaries().mockImplementation((branchId) =>
+      branchId === 'br_fork' ? fork : Promise.resolve([OPENING]),
+    )
+    const { result, rerender } = renderBody()
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+
+    rerender({ branchId: 'br_fork', named: NONE_NAMED })
+    expect(result.current).toBeNull()
+    await settle()
+    expect(result.current).toBeNull()
+
+    await act(async () => land([REPLY]))
+    await waitFor(() => expect(result.current?.rows).toEqual([REPLY]))
+  })
+
+  it('reads again on a remount, since a closed tab heard no write', async () => {
+    const client = createQueryClient()
+    const read = swapBoundaries().mockResolvedValueOnce([OPENING])
+    const first = renderBody({ client })
+    await waitFor(() => expect(first.result.current?.rows).toEqual([OPENING]))
+    first.unmount()
+    read.mockResolvedValue([OPENING, REPLY])
+
+    const second = renderBody({ client })
+
+    expect(second.result.current?.rows).toEqual([OPENING])
+    await waitFor(() => expect(second.result.current?.rows).toEqual([OPENING, REPLY]))
+  })
+
+  it('stays null after a first read that failed, logged once, and reads again on a refresh', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const read = swapBoundaries()
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue([OPENING])
+    const { result } = renderBody()
+    await waitFor(() => expect(error).toHaveBeenCalled())
+    await settle()
+    expect(result.current).toBeNull()
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledExactlyOnceWith('app.turn_boundaries_failed', {
+      branchId: 'br_main',
+      error: 'busy',
+    })
+
+    act(() => logRewritten('br_main'))
+
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+  })
+
+  it('says a first read failed until one lands, and never reads for itself', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const client = createQueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const read = swapBoundaries().mockRejectedValueOnce(new Error('busy'))
+    const failed = renderHook(() => useBoundariesFailed('br_main'), { wrapper })
+    await settle()
+    expect(read).not.toHaveBeenCalled()
+    expect(failed.result.current).toBe(false)
+
+    const body = renderBody({ client })
+    await waitFor(() => expect(failed.result.current).toBe(true))
+
+    read.mockResolvedValueOnce([OPENING])
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(body.result.current?.rows).toEqual([OPENING]))
+    expect(failed.result.current).toBe(false)
+
+    // A later failure keeps the good read, so there is nothing to say.
+    read.mockRejectedValueOnce(new Error('busy'))
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+    await settle()
+    expect(failed.result.current).toBe(false)
+  })
+
+  /** The failed flag and every value it rendered with, beside a body that does the reads. */
+  function renderFailed() {
+    const client = createQueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const seen: boolean[] = []
+    const failed = renderHook(
+      () => {
+        const value = useBoundariesFailed('br_main')
+        seen.push(value)
+        return value
+      },
+      { wrapper },
+    )
+    renderBody({ client })
+    return { failed, seen }
+  }
+
+  it('stays failed through a retry, one a later write cancels too, until a read lands', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    let land: (rows: TurnBoundary[]) => void = () => {}
+    const read = swapBoundaries()
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>(() => {}))
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>((resolve) => (land = resolve)))
+    const { failed, seen } = renderFailed()
+    await waitFor(() => expect(failed.result.current).toBe(true))
+    const since = seen.length
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await settle()
+    expect(failed.result.current).toBe(true)
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+    await settle()
+    expect(failed.result.current).toBe(true)
+    expect(seen.slice(since)).not.toContain(false)
+
+    await act(async () => land([OPENING]))
+    await waitFor(() => expect(failed.result.current).toBe(false))
+  })
+
+  it('does not count a first read that a write cancelled as a failure', async () => {
+    const read = swapBoundaries().mockReturnValue(new Promise<TurnBoundary[]>(() => {}))
+    const { seen } = renderFailed()
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await settle()
+
+    expect(seen).not.toContain(true)
+  })
+
+  it('keeps the last good read through a refresh that failed', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    swapBoundaries().mockResolvedValueOnce([OPENING]).mockRejectedValue(new Error('busy'))
+    const { result } = renderBody()
+    await waitFor(() => expect(result.current).not.toBeNull())
+    const held = result.current
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
+    await settle()
+
+    expect(result.current).toBe(held)
+  })
+})
+
+describe('useBoundariesRefresh', () => {
+  it('reads again after a burst of writes', async () => {
+    swapBoundaries().mockResolvedValueOnce([OPENING]).mockResolvedValue([OPENING, REPLY])
+    const { result } = renderBody()
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+
+    act(() => logRewritten('br_main'))
+
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
+  })
+
+  // With no data yet, a refetch alone joins the read in flight, which predates the write.
+  it('drops a first read that a write overtook, and logs nothing when it fails', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    let failOlder: (reason: Error) => void = () => {}
+    const read = swapBoundaries()
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>((_, reject) => (failOlder = reject)))
+      .mockResolvedValue([OPENING, REPLY])
+    const { result } = renderBody()
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
+    await act(async () => failOlder(new Error('busy')))
+    await settle()
+
+    expect(error).not.toHaveBeenCalled()
+    expect(result.current?.rows).toEqual([OPENING, REPLY])
+  })
+
+  /** The body with its first read held, and a rerender that names one entry. */
+  async function renderHeld(options: Parameters<typeof renderBody>[0] = {}) {
+    const read = swapBoundaries().mockResolvedValue([OPENING])
+    const { result, rerender } = renderBody(options)
+    await waitFor(() => expect(result.current).not.toBeNull())
+    const issuedAt = result.current?.issuedAt ?? 0
+    const name = (entryId: string, knownAt: number | null) =>
+      rerender({ branchId: 'br_main', named: [{ entryId, knownAt }] })
+    return { read, issuedAt, name }
+  }
+
+  it('reads again for an entry the held read lacks and may predate', async () => {
+    const { read, issuedAt, name } = await renderHeld()
+
+    name('entry_9', issuedAt)
+    await settle()
+
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  // A clock that stepped back leaves every read before the entry's time.
+  it('reads once for it, whatever that read says, and again for another entry', async () => {
+    const { read, issuedAt, name } = await renderHeld()
+
+    name('entry_9', issuedAt + 60_000)
+    await settle()
+    name('entry_9', issuedAt + 60_000)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(2)
+
+    name('entry_10', issuedAt + 60_000)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(3)
+  })
+
+  it.each<[string, string, (issuedAt: number) => number | null]>([
+    ['the held read has', 'entry_1', (issuedAt) => issuedAt + 60_000],
+    ['the held read was issued after', 'entry_9', (issuedAt) => issuedAt - 1],
+    ['a run in flight names, not known yet', 'entry_9', () => null],
+  ])('reads nothing for an entry %s', async (_, entryId, knownAt) => {
+    const { read, issuedAt, name } = await renderHeld()
+
+    name(entryId, knownAt(issuedAt))
+    await settle()
+
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits until the hub shows again while another screen covers it', async () => {
+    const navigation = stubNavigation(false)
+    const { read, issuedAt, name } = await renderHeld({ navigation })
+    name('entry_9', issuedAt)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(1)
+
+    act(() => navigation.emit('focus'))
+    await settle()
+
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+})

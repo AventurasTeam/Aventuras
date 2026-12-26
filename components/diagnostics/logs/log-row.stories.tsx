@@ -19,12 +19,14 @@ import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { LogRow } from './log-row'
+import { STACKED_BELOW } from '../inspector/use-stacked-rows'
 import type { RowActionProps } from '../row-disclosure'
 import { atTime, T0 } from '../stories/at-time'
 import {
   box,
   chevronTurn,
   expectCentredInChip,
+  expectHoverTint,
   expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
@@ -60,6 +62,7 @@ type HarnessProps = {
   onExpandedChange?: (expanded: boolean) => void
   /** A host that keeps every row open, whatever a row reports. */
   heldOpen?: boolean
+  stacked?: boolean
   /** A pane narrower than the window, as a host that embeds the rows gives them. */
   paneWidth?: number
 }
@@ -69,6 +72,7 @@ function RowsHarness({
   rowAction,
   onExpandedChange,
   heldOpen = false,
+  stacked,
   paneWidth,
 }: HarnessProps) {
   const entries = useDiagnosticsStore((state) => state.logEntries)
@@ -86,6 +90,7 @@ function RowsHarness({
             if (!heldOpen) setOpenId(expanded ? entry.id : null)
           }}
           showActionChip={showActionChip}
+          stacked={stacked}
           {...rowAction}
         />
       ))}
@@ -480,6 +485,23 @@ export const NarrowPaneShrinksTheKind: Story = {
   },
 }
 
+/** The narrowest pane that keeps the columns leaves every row's kind 120 px or more. */
+export const NarrowestWidePaneKeepsTheKind: Story = {
+  globals: { density: 'comfortable' },
+  args: { paneWidth: STACKED_BELOW, rowAction: ROW_ACTION },
+  beforeEach: seedColumns,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'comfortable'), WAIT)
+    const rows = await logRows(4)
+    const events = ['reply_cut_off', 'uncaught_error', 'phase_timing', LONG_EVENT]
+    for (const [index, row] of rows.entries()) {
+      await expect(box(row).width).toBe(STACKED_BELOW)
+      await expect(within(row).getByRole('button', { name: ACTION_LABEL })).toBeVisible()
+      await expect(box(kindOf(row, events[index]!)).width).toBeGreaterThanOrEqual(120)
+    }
+  },
+}
+
 /** At Android's larger font sizes the clock widens its column instead of breaking in two. */
 export const LargeTextKeepsTheClockWhole: Story = {
   beforeEach: seedLevels,
@@ -514,6 +536,56 @@ export const TabletExpandsInline: Story = {
     await userEvent.click(triggerOf(row))
     await expect(await within(row).findByText(/"cause": "unknown"/, {}, WAIT)).toBeVisible()
     await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** `stacked`, as in a narrow pane: the phone's two lines on tablet, their Sheet a drawer there. */
+export const StackedOnTabletOpensADrawer: Story = {
+  globals: { viewport: { value: 'tablet' } },
+  args: {
+    stacked: true,
+    paneWidth: 494,
+    rowAction: ROW_ACTION,
+    onExpandedChange: expandedSpy,
+  },
+  beforeEach: () => {
+    sheetPress.mockClear()
+    expandedSpy.mockClear()
+    seedLevels()
+  },
+  play: async () => {
+    await waitForTier('tablet', WAIT)
+    const row = await firstRow()
+    const press = triggerOf(row)
+    await expect(press).not.toHaveAttribute('aria-expanded')
+    // No preview: the phone's form drops it.
+    await expect(press).toHaveAccessibleName(`${CLOCK} WARN provider.reply_cut_off`)
+    // The host's action is in the drawer's header alone.
+    await expect(screen.queryByRole('button', { name: ACTION_LABEL })).toBeNull()
+    await expect(box(row).width).toBe(494)
+    await expectPhoneFrame({
+      row,
+      press,
+      cells: [within(row).getByText(CLOCK), within(row).getByText('WARN').parentElement!],
+      secondLine: kindOf(row, 'reply_cut_off'),
+      chip: within(row).getByRole('button', { name: CHIP_LABEL }),
+      chipPresses: true,
+    })
+
+    await userEvent.click(press)
+    const drawer = await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
+    await expect(await within(drawer).findByText(/"cause": "unknown"/, {}, WAIT)).toBeVisible()
+    // On the right edge and full height, where a phone's Sheet spans the bottom.
+    await waitFor(() => expect(box(drawer).right).toBeCloseTo(834, 0), WAIT)
+    await expect(box(drawer).left).toBeGreaterThan(0)
+    await expect(box(drawer).top).toBe(0)
+    // The row under it takes no inline body.
+    await expect(within(row).queryByText(/"cause": "unknown"/)).toBeNull()
+
+    await userEvent.click(within(drawer).getByRole('button', { name: ACTION_LABEL }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
+    await expect(sheetPress).toHaveBeenCalledTimes(1)
+    await expect(expandedSpy).toHaveBeenLastCalledWith(false)
   },
 }
 
@@ -615,6 +687,16 @@ export const PhoneRowShape: Story = {
     await userEvent.tab()
     await expect(press).toHaveFocus()
     await waitFor(() => expect(getComputedStyle(press).boxShadow).toContain('inset'), WAIT)
+  },
+}
+
+export const PhoneRowTintsOnHover: Story = {
+  globals: { ...PHONE, theme: 'default-light' },
+  beforeEach: seedLevels,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const row = await firstRow()
+    await expectHoverTint(row, triggerOf(row), '#e2e2e2')
   },
 }
 

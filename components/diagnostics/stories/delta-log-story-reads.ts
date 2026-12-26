@@ -8,6 +8,7 @@ import {
   type DeltaLogScope,
   type DeltaLogTextMatch,
   type DiffTable,
+  type TurnBoundary,
 } from '@/lib/history'
 
 import type { DeltaLogReads } from '../delta-log/reads'
@@ -55,11 +56,13 @@ function passes(row: Delta, { sources, tables, since, actionId, text }: DeltaLog
 
 /**
  * The delta log's reads answered from `initial`, for stories and tests, which have no database.
- * `names` holds a target's display name, or an anchor's label, by its row id.
+ * `names` holds a target's display name, or an anchor's label, by its row id. `boundaries` holds
+ * each branch's turn boundaries, looked up at every read: a caller may change the record it passed.
  */
 export function createDeltaLogStoryReads(
   initial: readonly Delta[],
   names: Readonly<Record<string, string>> = {},
+  boundaries: Readonly<Record<string, readonly TurnBoundary[]>> = {},
 ) {
   let rows = initial
   let failing = false
@@ -128,6 +131,7 @@ export function createDeltaLogStoryReads(
         chapterLabels: labelled(refs.chapters),
         clock: null,
       })),
+    turnBoundaries: (branchId) => answer(() => [...(boundaries[branchId] ?? [])]),
   }
 
   return {
