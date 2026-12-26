@@ -1,6 +1,7 @@
 import { turnCaptureSink, type TurnCapture } from '@/lib/diagnostics'
 
 import { atTime, T0 } from './at-time'
+import { groupTurns, type TurnsScope } from '../inspector/group-turns'
 
 export const TURN_BRANCH = 'br_main'
 
@@ -26,6 +27,16 @@ export function storyRun(over: Partial<TurnCapture> & { actionId: string }): Tur
     return { ...run, endedAt: end, outcome, outcomeReason: outcomeReason ?? 'user-cancel' }
   }
   return { ...run, endedAt: end, outcome: 'completed' }
+}
+
+/** The whole turn `runs` make on `TURN_BRANCH`. */
+export function turnScope(...runs: TurnCapture[]): TurnsScope {
+  return { kind: 'turn', turn: groupTurns(runs, TURN_BRANCH)[0] }
+}
+
+/** `run` alone, in the turn it makes with `others`. */
+export function runScope(run: TurnCapture, ...others: TurnCapture[]): TurnsScope {
+  return { kind: 'run', turn: turnScope(run, ...others).turn, run }
 }
 
 /** Writes `run` through `turnCaptureSink` at its own times; the caller has the gate on. */

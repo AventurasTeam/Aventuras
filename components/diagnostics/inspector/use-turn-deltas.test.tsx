@@ -7,16 +7,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logRewritten } from '@/lib/actions/delta/post-commit-hook'
 import { createQueryClient } from '@/lib/cache'
 import { db, type Delta } from '@/lib/db'
-import { logger, type TurnCapture } from '@/lib/diagnostics'
+import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { diagnosticsHubStore } from '@/lib/stores'
 
-import { groupTurns, type TurnsScope } from './group-turns'
+import type { TurnsScope } from './group-turns'
 import { useBoundariesRefresh, useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
 import { useTurnDeltas, type TurnDeltasRead } from './use-turn-deltas'
 import { __setDeltaLogReads, deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import { storyDelta } from '../stories/delta-fixtures'
-import { storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
+import { runScope, storyRun, turnScope } from '../stories/turn-fixtures'
 
 // The real package reaches react-native's Flow source.
 vi.mock('@react-navigation/native', async () => {
@@ -71,13 +71,6 @@ const NEXT = storyRun({
   startedAt: 5_000,
   endedAt: 6_000,
 })
-
-function turnScope(...runs: TurnCapture[]): TurnsScope {
-  return { kind: 'turn', turn: groupTurns(runs, TURN_BRANCH)[0] }
-}
-function runScope(run: TurnCapture, ...others: TurnCapture[]): TurnsScope {
-  return { kind: 'run', turn: turnScope(run, ...others).turn, run }
-}
 
 const row = (id: string, logPosition: number): Delta => storyDelta({ id, logPosition })
 const D2 = row('d_2', 2)

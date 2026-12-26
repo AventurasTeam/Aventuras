@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import type { HttpCall, LogEntry, TurnCapture } from '@/lib/diagnostics'
 
-import { groupTurns, type Turn, type TurnsScope } from './group-turns'
+import type { TurnsScope } from './group-turns'
 import { createPaneItems, type PaneInput, type PaneItem } from './pane-items'
 import { T0 } from '../stories/at-time'
 import { storyDelta, storyDeltaView } from '../stories/delta-fixtures'
-import { storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
+import { runScope, storyRun, turnScope } from '../stories/turn-fixtures'
 
 const REPLY = storyRun({
   actionId: 'act_aaaaaa01',
@@ -34,18 +34,6 @@ const failedWith = (outcomeReason: string): TurnCapture =>
     outcomeReason,
     anchorEntryId: 'entry_47',
   })
-
-const turnOf = (...runs: [TurnCapture, ...TurnCapture[]]): Turn => ({
-  key: 'br_main:entry_47',
-  branchId: 'br_main',
-  anchorEntryId: 'entry_47',
-  runs,
-})
-const turnScope = (...runs: [TurnCapture, ...TurnCapture[]]): TurnsScope => ({
-  kind: 'turn',
-  turn: turnOf(...runs),
-})
-const runScope = (run: TurnCapture): TurnsScope => ({ kind: 'run', turn: turnOf(run), run })
 
 const call = (id: string): Extract<HttpCall, { state: 'in_flight' }> => ({
   id,
@@ -225,13 +213,7 @@ describe("an item's identity", () => {
 })
 
 describe('the Deltas section', () => {
-  const SCOPE: TurnsScope = {
-    kind: 'turn',
-    turn: groupTurns(
-      [storyRun({ actionId: 'act_turn', anchorEntryId: 'entry_47' })],
-      TURN_BRANCH,
-    )[0],
-  }
+  const SCOPE = turnScope(storyRun({ actionId: 'act_turn', anchorEntryId: 'entry_47' }))
   const viewOf = (id: string) => storyDeltaView({ delta: storyDelta({ id }) })
   const inputOf = (deltas: PaneInput['deltas']): PaneInput => ({
     scope: SCOPE,
