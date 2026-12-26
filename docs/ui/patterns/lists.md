@@ -27,6 +27,9 @@ Used by:
   and [Logs tab](../screens/diagnostics/diagnostics.md#tab-4--logs)
   (virtual list over a capped buffer; no-results state, with clear
   buttons)
+- [Diagnostics Hub · Per-turn inspector](../screens/diagnostics/diagnostics.md#detail-pane-composition-per-turn-inspector)
+  (virtual list — the turn tree, and the detail pane as one list of
+  mixed items; no-results state, with a clear button)
 - [Diagnostics Hub · Delta log tab](../screens/diagnostics/diagnostics.md#tab-5--delta-log)
   (cursor-walking history pattern + virtualization on the
   `deltas` table query)

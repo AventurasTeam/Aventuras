@@ -280,6 +280,9 @@
   .pt-turn-id { font-family: ui-monospace, monospace; color: var(--ink); }
   .pt-turn-id .pt-turn-time { color: var(--ink-muted); font-size: 11px; }
   .pt-turn-count { font-family: ui-monospace, monospace; color: var(--ink-faint); font-size: 10px; }
+  .pt-turn-pending { color: var(--ink-faint); }
+  /* Phone only: the header's press toggles its runs there, so this opens the turn's own detail */
+  .pt-turn-open { display: none; color: var(--ink-muted); }
   .pt-dots-preview { display: inline-flex; gap: 3px; align-items: center; }
   .pt-dot { width: 8px; height: 8px; border-radius: 50%; }
   .pt-dot.ok { background: var(--ok); }
@@ -388,11 +391,19 @@
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-context-header { display: none; }
   body[data-active-tab="per-turn"][data-mode="hub-no-selection"] .pt-turn-row.selected { background: transparent; border-left: none; padding-left: 12px; }
   body[data-active-tab="per-turn"][data-mode="hub-buffer-truth"] .pt-section-aged-note { display: block; }
+  /* The newest turn at two earlier moments: its reply being written, and just landed */
+  .pt-turn-running, .pt-turn-landed { display: none; }
+  body[data-active-tab="per-turn"][data-mode="hub-turn-running"] .pt-turn-running,
+  body[data-active-tab="per-turn"][data-mode="hub-turn-landed"] .pt-turn-landed { display: block; }
+  body[data-active-tab="per-turn"][data-mode="hub-turn-running"] .pt-turn-newest,
+  body[data-active-tab="per-turn"][data-mode="hub-turn-landed"] .pt-turn-newest { display: none; }
 
   /* Per-turn phone-tier — list-first reshape (the spec is list→push→detail; the wireframe stacks them vertically as a low-fi approximation). */
   body[data-active-tab="per-turn"][data-mode="hub-phone"] .pt-pane { flex-direction: column; }
   body[data-active-tab="per-turn"][data-mode="hub-phone"] .pt-list { width: 100%; min-width: 0; border-right: none; border-bottom: 1px solid var(--line); max-height: 240px; }
   body[data-active-tab="per-turn"][data-mode="hub-phone"] .pt-detail { min-height: 280px; }
+  body[data-active-tab="per-turn"][data-mode="hub-phone"] .pt-turn-row { grid-template-columns: 14px 1fr auto auto 20px; }
+  body[data-active-tab="per-turn"][data-mode="hub-phone"] .pt-turn-open { display: inline; text-align: right; }
 
   /* Delta log story-anchored: story strip visible (only when delta-log tab active and not in master-off) */
   body[data-active-tab="delta-log"]:not([data-mode="master-off"]) .story-strip { display: flex; }
@@ -526,6 +537,8 @@
     <button class="rb-btn" data-mode-btn="hub-no-match">Filter hides all</button>
     <button class="rb-btn" data-mode-btn="hub-focus-hidden">Search hides the focus row</button>
     <button class="rb-btn" data-mode-btn="hub-empty">Buffer empty</button>
+    <button class="rb-btn" data-mode-btn="hub-turn-running">Tab 2 · reply being written</button>
+    <button class="rb-btn" data-mode-btn="hub-turn-landed">Tab 2 · reply just landed</button>
     <button class="rb-btn" data-mode-btn="hub-no-selection">Tab 2 · no turn picked</button>
     <button class="rb-btn" data-mode-btn="hub-aged-out">Tab 2 · aged-out arrival</button>
     <button class="rb-btn" data-mode-btn="hub-buffer-truth">Tab 2 · buffer-truth note</button>
@@ -539,7 +552,7 @@
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-no-match / hub-empty / hub-bodies-evicted / hub-not-captured / hub-phone. Tab 3, Tab 4 and Tab 5 add hub-focus-hidden. Tab 5 adds hub-no-match / hub-empty / hub-all-branches / hub-delta-viewer / hub-load-failed. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-turn-running / hub-turn-landed / hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-no-match / hub-empty / hub-bodies-evicted / hub-not-captured / hub-phone. Tab 3, Tab 4 and Tab 5 add hub-focus-hidden. Tab 5 adds hub-no-match / hub-empty / hub-all-branches / hub-delta-viewer / hub-load-failed. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
@@ -791,12 +804,48 @@
               </div>
               <div class="pt-list-scroll">
 
+                <!-- hub-turn-running: the newest turn while its reply is written; no anchor yet, so keyed on actionId -->
+                <div class="pt-turn-running">
+                  <div class="pt-turn-row">
+                    <span class="pt-turn-chevron">▾</span>
+                    <span class="pt-turn-id">no entry yet <span class="pt-turn-time">· 14:02:38</span></span>
+                    <span class="pt-dots-preview"><span class="pt-dot pulse"></span></span>
+                    <span class="pt-turn-count">1 run</span>
+                    <span class="pt-turn-open" title="Open this turn">→</span>
+                  </div>
+                  <div class="pt-run-row">
+                    <span class="pt-dot pulse"></span>
+                    <span class="pt-run-kind">per-turn</span>
+                    <span class="pt-run-dur">——</span>
+                    <span class="pt-run-summary">—</span>
+                    <span class="pt-run-aid">tr_w6t1</span>
+                  </div>
+                </div>
+                <!-- hub-turn-landed: its reply has landed, and the read that names the entry hasn't -->
+                <div class="pt-turn-landed">
+                  <div class="pt-turn-row">
+                    <span class="pt-turn-chevron">▾</span>
+                    <span class="pt-turn-id"><span class="pt-turn-pending">entry …</span> <span class="pt-turn-time">· 14:02:38</span></span>
+                    <span class="pt-dots-preview"><span class="pt-dot ok"></span></span>
+                    <span class="pt-turn-count">1 run</span>
+                    <span class="pt-turn-open" title="Open this turn">→</span>
+                  </div>
+                  <div class="pt-run-row">
+                    <span class="pt-dot ok"></span>
+                    <span class="pt-run-kind">per-turn</span>
+                    <span class="pt-run-dur">7.9s</span>
+                    <span class="pt-run-summary pt-turn-pending">→ entry …</span>
+                    <span class="pt-run-aid">tr_w6t1</span>
+                  </div>
+                </div>
                 <!-- Turn: entry #48 — the newest; its per-turn run chained a close that's in flight, before Phase 2 numbers it -->
+                <div class="pt-turn-newest">
                 <div class="pt-turn-row">
                   <span class="pt-turn-chevron">▾</span>
                   <span class="pt-turn-id">entry #48 <span class="pt-turn-time">· 14:02:38</span></span>
                   <span class="pt-dots-preview"><span class="pt-dot ok"></span><span class="pt-dot pulse"></span></span>
                   <span class="pt-turn-count">2 runs</span>
+                  <span class="pt-turn-open" title="Open this turn">→</span>
                 </div>
                 <div class="pt-run-row">
                   <span class="pt-dot ok"></span>
@@ -812,12 +861,14 @@
                   <span class="pt-run-summary">closing…</span>
                   <span class="pt-run-aid">tr_q2v9</span>
                 </div>
+                </div><!-- end .pt-turn-newest -->
                 <!-- Turn: entry #47 — expanded to show each run kind's summary (TurnCaptureSummary) -->
                 <div class="pt-turn-row">
                   <span class="pt-turn-chevron">▾</span>
                   <span class="pt-turn-id">entry #47 <span class="pt-turn-time">· 14:02:18</span></span>
                   <span class="pt-dots-preview"><span class="pt-dot ok"></span><span class="pt-dot ok"></span><span class="pt-dot ok"></span><span class="pt-dot ok"></span></span>
                   <span class="pt-turn-count">4 runs</span>
+                  <span class="pt-turn-open" title="Open this turn">→</span>
                 </div>
                 <div class="pt-run-row">
                   <span class="pt-dot ok"></span>
@@ -854,6 +905,7 @@
                   <span class="pt-turn-id">entry #46 <span class="pt-turn-time">· 14:01:34</span></span>
                   <span class="pt-dots-preview"><span class="pt-dot ok"></span><span class="pt-dot danger"></span></span>
                   <span class="pt-turn-count">2 runs</span>
+                  <span class="pt-turn-open" title="Open this turn">→</span>
                 </div>
                 <div class="pt-run-row">
                   <span class="pt-dot ok"></span>
@@ -876,13 +928,15 @@
                   <span class="pt-turn-id">entry #45 <span class="pt-turn-time">· 13:59:40</span></span>
                   <span class="pt-dots-preview"><span class="pt-dot ok"></span></span>
                   <span class="pt-turn-count">1 run</span>
+                  <span class="pt-turn-open" title="Open this turn">→</span>
                 </div>
-                <!-- Turn: aborted-before-entry singleton (no anchor entry → keyed on actionId) -->
+                <!-- Turn: a run that ended before its reply (no anchor entry → a singleton keyed on actionId) -->
                 <div class="pt-turn-row">
                   <span class="pt-turn-chevron">▸</span>
-                  <span class="pt-turn-id">tr_xkl0 <span class="pt-turn-time">· 13:58:02</span></span>
+                  <span class="pt-turn-id">no entry <span class="pt-turn-time">· 13:58:02</span></span>
                   <span class="pt-dots-preview"><span class="pt-dot warn"></span></span>
                   <span class="pt-turn-count">1 run</span>
+                  <span class="pt-turn-open" title="Open this turn">→</span>
                 </div>
 
               </div>
@@ -936,7 +990,7 @@
                 <div class="pt-section">
                   <div class="pt-section-header">Calls <span class="pt-section-count">(3)</span></div>
                   <!-- Aged-out note (visible only in hub-buffer-truth mode) -->
-                  <div class="pt-section-aged-note">(some may have aged out — predates the call buffer's oldest entry)</div>
+                  <div class="pt-section-aged-note">(some may have aged out)</div>
                   <div class="pt-section-body">
                     <div class="pt-cross-row">
                       <span class="cr-chevron">▾</span>
