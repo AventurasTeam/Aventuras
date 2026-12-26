@@ -117,7 +117,7 @@ describe('PulseDot on native', () => {
   })
 
   it.each([
-    ['sm', 'size-2'],
+    ['sm', 'size-[8px]'],
     ['md', 'size-[15px]'],
   ] as const)('styles the animated view by style alone at size %s', (size, sizeClass) => {
     render(<PulseDot size={size} accessibilityLabel="Call in flight" />)

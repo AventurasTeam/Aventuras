@@ -20,11 +20,13 @@ vi.mock('react-native', async (importOriginal) => {
       role?: string
       accessible?: boolean
       accessibilityLabel?: string
+      className?: string
     }) => (
       <div
         role={props.role}
         aria-label={props.accessibilityLabel}
         data-accessible={props.accessible}
+        className={props.className}
       >
         {props.children}
       </div>
@@ -61,6 +63,16 @@ describe('the gantt on native', () => {
 
     const bar = screen.getByRole('img', { name: 'narrative, 1.00s' })
     expect(bar.dataset.accessible).toBe('true')
+  })
+
+  // In px: a rem is 14 on native, and neither the bar's least width nor the dot is in rem.
+  it('keeps a bar of the least width, and the dot half past its end, inside the track', () => {
+    const live: TurnCapture = { ...RUN, endedAt: undefined, outcome: undefined }
+    render(<PhaseGanttView runs={[live]} grouped={false} now={1000} />)
+
+    const bar = screen.getByRole('img', { name: 'narrative, 1.00s, running' })
+    expect(bar.parentElement?.parentElement?.classList).toContain('pr-[4px]')
+    expect(bar.firstElementChild?.classList).toContain('-right-[4px]')
   })
 
   // Android can wrap the last letter of a text sized to its content out of view.

@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
-import { Platform } from 'react-native'
 
-import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -16,9 +15,6 @@ import { useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
 import { shortActionId } from '../format'
 import type { HubTabEntry } from '../tabs'
 import { useHeldArrival } from '../use-held-arrival'
-
-// The subtitle is as wide as its text while it fits, which Android can then cut short.
-const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
 function scopeName(scope: TurnsScope, read: BoundariesRead | null): string {
   if (scope.kind === 'turn') return turnLabel(scope.turn, read).text

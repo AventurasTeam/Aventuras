@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
-import { Platform, ScrollView, View, type ViewStyle } from 'react-native'
+import { ScrollView, View, type ViewStyle } from 'react-native'
 
-import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text, TextClassContext } from '@/components/ui/text'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import type { TurnCapture } from '@/lib/diagnostics'
@@ -22,8 +22,6 @@ const DURATION_PX = 56
 const GAPS_PX = 16
 // Narrower, short phases run together: the gantt scrolls instead.
 const MIN_TRACK_PX = 240
-// The axis and duration labels are as wide as their text, which Android can wrap out of view.
-const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
 const LABEL_COLUMN: ViewStyle = { width: LABEL_PX }
 const DURATION_COLUMN: ViewStyle = { width: DURATION_PX }
@@ -72,7 +70,7 @@ function Bar({ phase, bar }: { phase: string; bar: GanttBar }): ReactElement {
       className={cn('absolute inset-y-0 rounded-sm', BAR_CLASS[bar.state])}
     >
       {bar.state === 'open' ? (
-        <View aria-hidden className="absolute inset-y-0 -right-1 justify-center">
+        <View aria-hidden className="absolute inset-y-0 -right-[4px] justify-center">
           {/* The dot's primary form: its muted one doesn't show on a muted bar. */}
           <TextClassContext.Provider value="text-fg-primary">
             <PulseDot size="sm" accessibilityLabel={label} />
@@ -118,8 +116,8 @@ function PhaseRow({ row }: { row: GanttRow }): ReactElement {
         </Text>
       ))}
     >
-      {/* The padding keeps a bar of the least width, or the dot, inside the track at its end. */}
-      <View className="h-3.5 rounded-sm bg-bg-sunken pr-1">
+      {/* Keeps a bar of the least width, or the dot, inside the track at its end: in px, as they are. */}
+      <View className="h-3.5 rounded-sm bg-bg-sunken pr-[4px]">
         <View className="flex-1">
           {row.bars.map((bar) => (
             <Bar key={bar.key} phase={row.phase} bar={bar} />

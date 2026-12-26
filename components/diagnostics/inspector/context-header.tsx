@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 
-import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Tag, type TagTone } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import type { TurnCapture } from '@/lib/diagnostics'
@@ -33,9 +33,6 @@ const LABEL_CLASS: Readonly<Record<EntryLabel['state'], string>> = {
   pending: 'text-fg-muted',
   removed: 'italic text-fg-muted',
 }
-
-// The header's fields are as wide as their text, which Android can wrap out of view.
-const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
 /** One field and the dot after it, which wrap as one. */
 function Field({ last = false, children }: { last?: boolean; children: ReactNode }): ReactElement {

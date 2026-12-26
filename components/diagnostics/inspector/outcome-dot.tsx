@@ -19,7 +19,7 @@ const OUTCOME_CLASS: Readonly<Record<RunOutcome, string>> = {
 export function OutcomeDot({ run }: { run: TurnCapture }): ReactElement {
   const label = outcomeLabel(run)
   return (
-    <View className="size-2 shrink-0">
+    <View className="size-[8px] shrink-0">
       <FadeOnChange value={run.outcome ?? 'in-flight'}>
         {run.outcome === undefined ? (
           <PulseDot size="sm" accessibilityLabel={label} />
@@ -29,7 +29,7 @@ export function OutcomeDot({ run }: { run: TurnCapture }): ReactElement {
             collapsable={false}
             role="img"
             accessibilityLabel={label}
-            className={cn('size-2 rounded-full', OUTCOME_CLASS[run.outcome])}
+            className={cn('size-[8px] rounded-full', OUTCOME_CLASS[run.outcome])}
           />
         )}
       </FadeOnChange>

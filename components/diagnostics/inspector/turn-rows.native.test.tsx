@@ -24,10 +24,12 @@ vi.mock('react-native', async (importOriginal) => {
       accessible?: boolean
       collapsable?: boolean
       accessibilityLabel?: string
+      className?: string
     }) => (
       <div
         role={props.role}
         aria-label={props.accessibilityLabel}
+        className={props.className}
         data-accessible={props.accessible}
         data-collapsable={props.collapsable}
       >
@@ -96,5 +98,23 @@ describe('the turn tree rows on native', () => {
 
     expect(screen.getByText(/^no entry/).textContent).toBe('no entry\u200A')
     expect(screen.getByText(/^1 run/).textContent).toBe('1 run\u200A')
+  })
+
+  it("gives a run's short id a hair of slack", () => {
+    render(<RunRow run={{ ...RUN, actionId: 'act_a1b2c3d4' }} selected={false} read={null} />)
+
+    expect(screen.getByText('a1b2c3').textContent).toBe('a1b2c3\u200A')
+  })
+
+  // A rem is 14 on native, where `size-2` is 7 px and the dot in flight would differ from it.
+  it('draws the outcome dot 8 px across, in a box of its size', () => {
+    render(<RunRow run={RUN} selected={false} read={null} />)
+
+    const sizes: string[] = []
+    let node: HTMLElement | null = screen.getByRole('img', { name: 'completed' })
+    for (; node !== null; node = node.parentElement) {
+      sizes.push(...Array.from(node.classList).filter((name) => name.startsWith('size-')))
+    }
+    expect(sizes).toEqual(['size-[8px]', 'size-[8px]'])
   })
 })

@@ -1,8 +1,8 @@
 import { ArrowUpRight } from 'lucide-react-native'
 import type { ReactElement } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 
-import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Heading } from '@/components/ui/heading'
 import { IconAction } from '@/components/ui/icon-action'
 import { Text } from '@/components/ui/text'
@@ -21,9 +21,6 @@ const EMPTY_LINE = { calls: 'noCalls', logs: 'noLogs' } as const satisfies Recor
   PaneSection,
   string
 >
-
-// A Sheet's button is as wide as its label, which Android can wrap out of view.
-const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
 function SectionHeading({ children }: { children: string }): ReactElement {
   return (

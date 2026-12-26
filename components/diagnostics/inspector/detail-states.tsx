@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 
-import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Text } from '@/components/ui/text'
@@ -12,9 +12,6 @@ import { cn } from '@/lib/utils'
 
 import { shortActionId } from '../format'
 import { leaveDeadEnd } from './press-turns'
-
-// The copy and the buttons' labels are as wide as their text, which Android can wrap out of view.
-const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
 export function NoSelection({ agedOut }: { agedOut: boolean }): ReactElement {
   return (

@@ -2,7 +2,7 @@ import { ArrowRight, ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { ReactElement, ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
-import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { Text, TextClassContext } from '@/components/ui/text'
@@ -42,8 +42,6 @@ const DURATION_CLASS = 'min-w-[44px] shrink-0 text-right font-mono font-normal'
 const SUMMARY_CLASS = 'min-w-0 flex-1'
 // Four dots to a line at least: a long label is cut before they stack.
 const DOTS_CLASS = 'min-w-[44px] flex-1 flex-row flex-wrap justify-end gap-1'
-// The header's label and count are as wide as their text, which Android can wrap out of view.
-const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 
 function TreeRow({
   testID,
@@ -252,7 +250,7 @@ export function RunRow({
           accessibilityLabel={run.actionId}
           className="shrink-0 font-mono font-normal"
         >
-          {shortActionId(run.actionId)}
+          {`${shortActionId(run.actionId)}${LABEL_SLACK}`}
         </RowText>
       </RowPress>
     </TreeRow>
