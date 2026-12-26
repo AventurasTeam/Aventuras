@@ -868,18 +868,25 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** the same rule there: this cursor is a log position
   alone, so a lower bound on the query is enough.
 
-- **A failed refresh leaves old rows with no mark, in the Delta log and
-  both History tabs.** The rows stay up as if they were current
+- **A failed refresh leaves old rows with no mark, in the Delta log, both
+  History tabs and the per-turn inspector.** The rows stay up as if they
+  were current
   (`components/diagnostics/delta-log/use-delta-log-pages.ts`,
-  `components/history/use-history-chunks.ts`). After an undo or a
-  rollback whose re-read fails, a removed delta stays listed and can be
-  opened until the next read. It takes a failed read of the local
-  database; the failure is logged, and the next write reads again, in the
-  Delta log a focus too. Its Retry, after a first read that failed,
-  brings back the rows but not the tab's badge, which waits for the same.
-  Found in Slice 7b.5 (2026-12-25). **Settled by** keeping the rows under a muted line that says they may
-  be out of date, with Retry, in all three at once, so that they stay
-  alike.
+  `components/history/use-history-chunks.ts`, and in the inspector's
+  Deltas section `components/diagnostics/inspector/use-turn-deltas.ts`).
+  After an undo or a rollback whose re-read fails, a removed delta stays
+  listed and can be opened until the next read. The entries' read behind
+  the inspector's tree labels
+  (`components/diagnostics/inspector/use-turn-boundaries.ts`) keeps its
+  last one too, so a removed entry keeps its label. It takes a failed
+  read of the local database; the failure is logged, and the next write
+  reads again, in the Delta log and the inspector a focus too. The Delta
+  log's Retry, after a first read that failed, brings back the rows but
+  not the tab's badge, which waits for the same.
+  Found in Slice 7b.5 (2026-12-25); the inspector's by CodeRabbit on #932
+  (2026-12-26). **Settled by** keeping the rows under a muted line that
+  says they may be out of date, with Retry, in all five at once, so that
+  they stay alike.
 
 - **A Delta log read slower than the gap between two bursts of writes
   never lands.** A refresh replaces the one in flight
