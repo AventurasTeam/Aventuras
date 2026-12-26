@@ -79,6 +79,14 @@
       "collapse": "Collapse turn",
       "openTurn": "Open turn",
       "selected": "Selected"
+    },
+    "filter": {
+      "outcome": "Outcome"
+    },
+    "empty": {
+      "branch": "No turns captured on this branch yet — trigger a turn to start.",
+      "filters": "No runs match your filter",
+      "clearFilter": "Clear filter"
     }
   },
   "calls": {

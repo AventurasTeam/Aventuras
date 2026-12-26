@@ -11,12 +11,27 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { groupTurns } from './group-turns'
 import { treeItems } from './tree-items'
+import { TreePane } from './tree-pane'
 import { TurnTree } from './turn-tree'
+import { useBranchTurns } from './use-branch-turns'
 import type { BoundariesRead } from './use-turn-boundaries'
 import { atTime, T0 } from '../stories/at-time'
-import { HUB_STORY_DB } from '../stories/hub-story-reads'
+import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { box, centre, spread } from '../stories/row-frame'
-import { expectAtTheTop, PHONE, resetHub, TabFrame, WAIT } from '../stories/tab-plays'
+import {
+  button,
+  expectAtTheTop,
+  expectPressed,
+  expectText,
+  findButton,
+  pause,
+  PHONE,
+  queryButton,
+  resetHub,
+  REST_MS,
+  TabFrame,
+  WAIT,
+} from '../stories/tab-plays'
 import { recordRun, storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
 
 const TURN_ROW = 'diagnostics-turn-row'
@@ -26,6 +41,9 @@ const ENTRY_47 = 'entry_47'
 const TURN_47 = 'br_main:entry_47'
 
 const storyRead = externalCell<BoundariesRead | null>(null)
+
+/** Whether the pane is told it shows, as the tab tells it while a phone's detail covers it. */
+const paneVisible = externalCell(true)
 
 /** A read issued at `issuedAt` that found these entries, at these positions. */
 function readOf(positions: Readonly<Record<string, number>>, issuedAt: number): BoundariesRead {
@@ -123,6 +141,7 @@ const meta: Meta<typeof TreeHarness> = {
     resetHub()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
     storyRead.set(null)
+    paneVisible.set(true)
     return resetHub
   },
 }
@@ -572,5 +591,252 @@ export const AFocusScrollsToItsRow: Story = {
     await waitFor(() => expect(slotNow().focusKey).toBeNull(), WAIT)
     await expect(diagnosticsHubStore.getHub().arrival).not.toBeNull()
     await expectAtTheTop(() => rowShowing(turnRows(), 'entry #130'))
+  },
+}
+
+const FORK = 'br_fork'
+const NO_TURNS = 'No turns captured on this branch yet — trigger a turn to start.'
+const NO_MATCH = 'No runs match your filter'
+const CHIPS = ['completed', 'aborted', 'failed'] as const
+const TABLET = { viewport: { value: 'tablet' } }
+
+const FIXTURE: HubStoryFixture = {
+  stories: [{ id: 'story_tower', currentBranchId: TURN_BRANCH }],
+  branches: [
+    {
+      id: TURN_BRANCH,
+      storyId: 'story_tower',
+      name: 'main',
+      parentBranchId: null,
+      forkEntryId: null,
+      createdAt: 1,
+    },
+    {
+      id: FORK,
+      storyId: 'story_tower',
+      name: 'Kael lives',
+      parentBranchId: TURN_BRANCH,
+      forkEntryId: ENTRY_46,
+      createdAt: 2,
+    },
+  ],
+}
+
+async function openStory(): Promise<void> {
+  diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
+  await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+}
+
+function recordForkReply(): void {
+  recordRun(
+    storyRun({
+      actionId: 'act_f0f0f0',
+      kind: 'per-turn',
+      branchId: FORK,
+      anchorEntryId: 'entry_48',
+      targetEntryId: 'entry_48',
+      startedAt: T0,
+      endedAt: T0 + 1000,
+    }),
+  )
+}
+
+function PaneHarness() {
+  const { turns } = useBranchTurns()
+  const read = useSyncExternalStore(storyRead.subscribe, storyRead.get)
+  const visible = useSyncExternalStore(paneVisible.subscribe, paneVisible.get)
+  return (
+    <TabFrame>
+      <View className="min-h-0 w-full max-w-[340px] flex-1">
+        <TreePane turns={turns} read={read} visible={visible} />
+      </View>
+    </TabFrame>
+  )
+}
+
+const chipGroup = () => screen.getByRole('group', { name: 'Outcome' })
+
+async function pressChips(names: readonly string[]): Promise<void> {
+  for (const name of names) await userEvent.click(button(name))
+}
+
+/** Each chip, in its outcome's tone, hides its own runs; `Clear filter` puts all three back. */
+export const ChipsHideRunsByOutcome: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    recordTurn47()
+    recordStray('act_d4d4d4', 'failed', 'HTTP 500')
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    await findTurn('entry #47')
+    await expect(turnRows()).toHaveLength(2)
+
+    await expect(within(chipGroup()).getByText('Outcome')).toBeVisible()
+    await expect(
+      within(chipGroup())
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['completed', 'aborted', 'failed'])
+    await expect(button('completed')).toHaveClass('bg-success')
+    await expect(button('aborted')).toHaveClass('bg-warning')
+    await expect(button('failed')).toHaveClass('bg-danger')
+    // Off the phone tier the story row above the tab holds the picker.
+    await expect(queryButton('Branch')).toBeNull()
+
+    await pressChips(['failed'])
+    await expectPressed('failed', false)
+    await waitFor(() => expect(turnRows()).toHaveLength(1), WAIT)
+    await expect(turnRows()[0]).toHaveTextContent('entry #47')
+
+    // No outcome is held on.
+    await pressChips(['completed', 'aborted'])
+    await expectText(NO_MATCH)
+    await expect(slotNow().outcomes).toEqual([])
+    await expect(turnRows()).toHaveLength(0)
+    await expect(chipGroup()).toBeVisible()
+    await expect(box(chipGroup()).bottom).toBeLessThanOrEqual(box(screen.getByText(NO_MATCH)).top)
+
+    await userEvent.click(await findButton('Clear filter'))
+    await waitFor(() => expect(turnRows()).toHaveLength(2), WAIT)
+    for (const name of CHIPS) await expectPressed(name, true)
+    await expect(screen.queryByText(NO_MATCH)).toBeNull()
+  },
+}
+
+/** A run in flight has no outcome to match: it shows with every chip off, then joins its own. */
+export const AnInFlightRunIgnoresTheChips: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    recordTurn47()
+    beginReply('act_e6e6e6', T0 + 600_000)
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    await findTurn('entry #47')
+    await pressChips(CHIPS)
+    await expect(slotNow().outcomes).toEqual([])
+
+    await waitFor(() => expect(turnRows()).toHaveLength(1), WAIT)
+    const live = await findTurn('no entry yet')
+    await expect(screen.queryByText(NO_MATCH)).toBeNull()
+    await userEvent.click(control(live, 'Expand turn'))
+    await expect(mark(await findRun('per-turn'), 'in flight')).toBeVisible()
+
+    atTime(T0 + 601_000, () => turnCaptureSink.endTurn('act_e6e6e6', 'aborted', 'user-cancel'))
+    await expectText(NO_MATCH)
+    await expect(turnRows()).toHaveLength(0)
+  },
+}
+
+/** The branch's own sentence, over what another branch holds and whatever the chips say. */
+export const NoTurnOnTheBranch: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    recordForkReply()
+    await expectText(NO_TURNS)
+    await expect(turnRows()).toHaveLength(0)
+    await expect(chipGroup()).toBeVisible()
+    await expect(box(chipGroup()).bottom).toBeLessThanOrEqual(box(screen.getByText(NO_TURNS)).top)
+    await expect(queryButton('Clear filter')).toBeNull()
+
+    await pressChips(CHIPS)
+    await expect(slotNow().outcomes).toEqual([])
+    await expectText(NO_TURNS)
+    await expect(screen.queryByText(NO_MATCH)).toBeNull()
+
+    recordTurn47()
+    await expectText(NO_MATCH)
+    await expect(screen.queryByText(NO_TURNS)).toBeNull()
+  },
+}
+
+/** An arrival that can't land goes with the next press, a chip's or `Clear filter`'s included. */
+export const AFilterPressEndsADeadEnd: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    recordTurn47()
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    await findTurn('entry #47')
+    const arriveAgedOut = async () => {
+      await diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_gone' }, HUB_STORY_DB)
+      await expect(diagnosticsHubStore.getHub().arrival).toMatchObject({ resolution: 'aged-out' })
+    }
+    const expectNoArrival = () =>
+      waitFor(() => expect(diagnosticsHubStore.getHub().arrival).toBeNull(), WAIT)
+
+    await arriveAgedOut()
+    await pressChips(['completed'])
+    await expectNoArrival()
+    await expectPressed('completed', false)
+
+    await expectText(NO_MATCH)
+    await arriveAgedOut()
+    await userEvent.click(button('Clear filter'))
+    await expectNoArrival()
+    await findTurn('entry #47')
+  },
+}
+
+/** Phone: the picker joins the chips, nothing cut at 320 px, and the tree follows its branch. */
+export const PhoneFilterRowHoldsTheBranchPicker: Story = {
+  globals: PHONE,
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordTurn47()
+    recordForkReply()
+    storyRead.set(readOf({ [ENTRY_47]: 47, entry_48: 48 }, T0 + 600_000))
+    await findTurn('entry #47')
+
+    const picker = button('Branch')
+    await expect(picker).toHaveClass('h-control-xs')
+    await expect(picker).toHaveTextContent('main')
+    await expect(box(picker).width).toBe(144)
+    await expect(chipGroup().contains(picker)).toBe(false)
+    for (const shown of [...CHIPS.map(button), picker]) {
+      await expect(box(shown).left).toBeGreaterThanOrEqual(12)
+      await expect(box(shown).right).toBeLessThanOrEqual(window.innerWidth - 12)
+      await expect(box(shown).bottom).toBeLessThanOrEqual(box(turnRows()[0]!).top)
+    }
+
+    diagnosticsHubStore.pickBranch(FORK)
+    await findTurn('entry #48')
+    await expect(turnRows()).toHaveLength(1)
+    await expect(button('Branch')).toHaveTextContent('Kael lives')
+  },
+}
+
+/** Hidden under a phone's detail the tree leaves the focus in the slot, and takes it once back. */
+export const AHiddenTreeKeepsItsFocus: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    recordTurn47()
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    await findTurn('entry #47')
+    paneVisible.set(false)
+    diagnosticsHubStore.setSlot('turns', (slot) => ({ ...slot, focusKey: `turn:${TURN_47}` }))
+    await pause(REST_MS)
+    await expect(slotNow().focusKey).toBe('turn:br_main:entry_47')
+
+    paneVisible.set(true)
+    await waitFor(() => expect(slotNow().focusKey).toBeNull(), WAIT)
+  },
+}
+
+/** Tablet: the story row keeps the picker, so the filter row holds the chips alone. */
+export const TabletKeepsThePickerInTheStoryRow: Story = {
+  globals: TABLET,
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    await waitForTier('tablet', WAIT)
+    recordTurn47()
+    storyRead.set(readOf({ [ENTRY_47]: 47 }, T0 + 600_000))
+    await findTurn('entry #47')
+    await expect(queryButton('Branch')).toBeNull()
+    await expect(chipGroup().contains(button('completed'))).toBe(true)
   },
 }
