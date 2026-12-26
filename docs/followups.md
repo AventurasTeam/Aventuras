@@ -191,7 +191,11 @@ for the placement rule.
   the upgrade brings it, or replace it after a check. Its fallback in
   `elementsThatOverlapOffsets` gives a window edge that falls between
   two rows the lower one; without it the list mounts every row up to
-  that end and keeps them. Upstream lacks it: on 2026-12-26 the function
+  that end and keeps them. It answers in a wide gap too, the one a very
+  tall row leaves as it closes over rows that had unmounted below it, and
+  the view then fills one row a frame: on the emulator, a call's body of
+  six views closed on a tablet, in 0.28 s where upstream takes 0.19.
+  Upstream lacks it: on 2026-12-26 the function
   was unchanged on main, in 0.88.2 and in 0.89.1. Keep it until upstream
   fixes that. `components/diagnostics/row-list.native.window.test.tsx`
   covers all three.
