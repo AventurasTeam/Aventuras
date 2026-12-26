@@ -40,6 +40,7 @@ vi.mock('react-native', async (importOriginal) => {
     },
   }
 })
+vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => true }))
 vi.mock('./use-stacked-rows', () => ({ useStackedRows: () => layout.stacked }))
 // The list draws every item, and a row is a button that toggles itself.
 vi.mock('../row-list', () => ({

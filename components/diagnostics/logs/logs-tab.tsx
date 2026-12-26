@@ -5,7 +5,7 @@ import { Toolbar } from '@/components/compounds/toolbar'
 import { Chip } from '@/components/ui/chip'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { Text } from '@/components/ui/text'
-import { LOG_SUBSYSTEMS, useDiagnosticsStore, type LogEntry } from '@/lib/diagnostics'
+import { LOG_SUBSYSTEMS, type LogEntry } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import {
   appSettingsStore,
@@ -21,6 +21,7 @@ import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
 import { emptyStateOf, toggled, type TabEmptyState } from '../tab-model'
 import { TurnTag } from '../turn-tag'
+import { useHubDiagnostics } from '../use-hub-diagnostics'
 import { useListExpansion } from '../use-list-expansion'
 import { LogRow } from './log-row'
 import {
@@ -149,7 +150,7 @@ function LogsEmpty({ state }: { state: TabEmptyState<LogEntry> }): ReactElement 
 }
 
 export function LogsTab(): ReactElement {
-  const entries = useDiagnosticsStore((state) => state.logEntries)
+  const entries = useHubDiagnostics((state) => state.logEntries)
   const slot = diagnosticsHubStore.useHub((state) => state.slots.logs)
   const debugCapture = appSettingsStore.useAppSettings(
     (settings) => settings.diagnostics.debug_level_enabled,

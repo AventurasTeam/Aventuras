@@ -1,11 +1,11 @@
 import { useState, type ReactElement } from 'react'
 import { Platform, View } from 'react-native'
 
-import { useDiagnosticsStore } from '@/lib/diagnostics'
 import { diagnosticsHubStore, type TurnsSelection } from '@/lib/stores'
 
 import { useDeltaRowViews } from '../delta-log/use-delta-row-views'
 import { HubRowList } from '../row-list'
+import { useHubDiagnostics } from '../use-hub-diagnostics'
 import { deltasMayBeMissing, mayHaveLostRows } from './buffer-truth'
 import { ContextHeader } from './context-header'
 import { runsOf, type TurnsScope } from './group-turns'
@@ -37,10 +37,10 @@ function PaneList({
   const openCallId = diagnosticsHubStore.useHub((state) => state.slots.turns.openCallId)
   const openLogId = diagnosticsHubStore.useHub((state) => state.slots.turns.openLogId)
   const startedAt = runsOf(scope)[0].startedAt
-  const callsMayBeMissing = useDiagnosticsStore((state) =>
+  const callsMayBeMissing = useHubDiagnostics((state) =>
     mayHaveLostRows(startedAt, state.lastEvictedTurnCallAt),
   )
-  const logsMayBeMissing = useDiagnosticsStore((state) =>
+  const logsMayBeMissing = useHubDiagnostics((state) =>
     mayHaveLostRows(startedAt, state.lastEvictedTurnLogAt),
   )
   const { calls, logs } = useScopeRows(scope)

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 
-import { useDiagnosticsStore, type HttpCall, type LogEntry } from '@/lib/diagnostics'
+import type { HttpCall, LogEntry } from '@/lib/diagnostics'
 
 import { runsOf, type TurnsScope } from './group-turns'
 import { sortCalls } from '../call-log/call-log-model'
 import { sortLogs } from '../logs/logs-model'
+import { useHubDiagnostics } from '../use-hub-diagnostics'
 
 function sameElements(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index])
@@ -36,8 +37,8 @@ export function useScopeRows(scope: TurnsScope): {
   logs: readonly LogEntry[]
 } {
   // Raw from the store: a selector runs on every write, this body once for a burst of them.
-  const allCalls = useDiagnosticsStore((state) => state.httpCalls)
-  const allLogs = useDiagnosticsStore((state) => state.logEntries)
+  const allCalls = useHubDiagnostics((state) => state.httpCalls)
+  const allLogs = useHubDiagnostics((state) => state.logEntries)
   const [callsOf] = useState(() => createScopeRows(sortCalls))
   const [logsOf] = useState(() => createScopeRows(sortLogs))
   const actionIds = runsOf(scope).map((run) => run.actionId)

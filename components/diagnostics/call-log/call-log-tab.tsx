@@ -5,7 +5,7 @@ import { Toolbar } from '@/components/compounds/toolbar'
 import { Chip, type ChipTone } from '@/components/ui/chip'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { Text } from '@/components/ui/text'
-import { useDiagnosticsStore, type HttpCall } from '@/lib/diagnostics'
+import type { HttpCall } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import {
   appSettingsStore,
@@ -25,6 +25,7 @@ import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
 import { emptyStateOf, toggled, type TabEmptyState } from '../tab-model'
 import { TurnTag } from '../turn-tag'
+import { useHubDiagnostics } from '../use-hub-diagnostics'
 import { useListExpansion } from '../use-list-expansion'
 import {
   callFiltersAtDefault,
@@ -206,7 +207,7 @@ function CallLogEmpty({ state }: { state: TabEmptyState<HttpCall> }): ReactEleme
 }
 
 export function CallLogTab(): ReactElement {
-  const calls = useDiagnosticsStore((state) => state.httpCalls)
+  const calls = useHubDiagnostics((state) => state.httpCalls)
   const slot = diagnosticsHubStore.useHub((state) => state.slots.calls)
   const providers = appSettingsStore.useAppSettings((settings) => settings.providers)
 

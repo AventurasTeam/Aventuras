@@ -3,7 +3,6 @@ import { View } from 'react-native'
 
 import { MasterDetailLayout } from '@/components/shells/master-detail-layout'
 import { useTier } from '@/hooks/use-tier'
-import { useDiagnosticsStore } from '@/lib/diagnostics'
 import { diagnosticsHubStore, type TurnsSlot } from '@/lib/stores'
 
 import type { ArrivalDeadEnd } from './arrival'
@@ -20,11 +19,12 @@ import { TREE_WIDTH } from './use-stacked-rows'
 import { useBoundariesRefresh, useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
 import { useTurnsArrival } from './use-turns-arrival'
 import { useHeldArrival } from '../use-held-arrival'
+import { useHubDiagnostics } from '../use-hub-diagnostics'
 
 /** The slot without what the buffer no longer holds, on any branch. */
 function usePrunedSlot(): TurnsSlot {
   const slot = diagnosticsHubStore.useHub((state) => state.slots.turns)
-  const captures = useDiagnosticsStore((state) => state.turnCaptures)
+  const captures = useHubDiagnostics((state) => state.turnCaptures)
   const resident = useMemo(() => residentTurns(captures), [captures])
   useEffect(() => {
     diagnosticsHubStore.setSlot('turns', (current) => pruneTurns(current, resident))

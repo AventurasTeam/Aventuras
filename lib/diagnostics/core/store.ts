@@ -1,4 +1,4 @@
-import { useStore } from 'zustand'
+import { useSyncExternalStore } from 'react'
 import { createStore } from 'zustand/vanilla'
 
 import type { HttpCall, LogEntry, TurnCapture } from '../types'
@@ -63,8 +63,16 @@ export function clearBuffers(): void {
   diagnosticsStore.setState(emptySlices)
 }
 
-export function useDiagnosticsStore<T>(selector: (state: DiagnosticsReadState) => T): T {
-  return useStore(diagnosticsStore, selector as (state: DiagnosticsState) => T)
+const stayQuiet = () => () => {}
+
+/** `resting` hears no write: a value is then as new as the last render, and catches up on waking. */
+export function useDiagnosticsStore<T>(
+  selector: (state: DiagnosticsReadState) => T,
+  resting = false,
+): T {
+  return useSyncExternalStore(resting ? stayQuiet : diagnosticsStore.subscribe, () =>
+    selector(diagnosticsStore.getState()),
+  )
 }
 
 export function getDiagnosticsSnapshot(): DiagnosticsReadState {

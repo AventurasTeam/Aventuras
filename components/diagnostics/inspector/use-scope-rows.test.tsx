@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import {
   __resetDiagnosticsGate,
@@ -17,6 +17,8 @@ import type { Turn, TurnsScope } from './group-turns'
 import { useScopeRows } from './use-scope-rows'
 import { atTime, T0 } from '../stories/at-time'
 import { storyRun } from '../stories/turn-fixtures'
+
+vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => true }))
 
 const REPLY = storyRun({ actionId: 'act_aaaaaa01', startedAt: T0, anchorEntryId: 'entry_47' })
 const PASS = storyRun({ actionId: 'act_bbbbbb02', startedAt: T0, anchorEntryId: 'entry_47' })
