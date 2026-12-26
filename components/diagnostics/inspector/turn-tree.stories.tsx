@@ -424,7 +424,8 @@ export const TheChevronIsAControlOfItsOwn: Story = {
     const { top, height } = box(chevron)
     await expect(hitAt(centre(chevron), top + height / 2)).toBe(chevron)
     await expect(hitAt(centre(chevron), box(header).top + 2)).toBe(headerPress(header))
-    // Only phone's press opens the turn, and only there is a row held to the touch floor.
+    // Only phone's press also shuts the turn, so only there does it say which it is.
+    // Only there is a row held to the touch floor, too.
     await expect(headerPress(header)).not.toHaveAttribute('aria-expanded')
     await expect(header.offsetHeight).toBeLessThan(44)
 

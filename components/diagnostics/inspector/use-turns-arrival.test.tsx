@@ -145,7 +145,6 @@ function renderArrival({
   )
   return {
     deadEnd: () => result.current,
-    /** What every render so far got back. */
     returned: () => returned,
     focus: () => act(() => navigation.emit('focus')),
     setTier: (next: string) => {

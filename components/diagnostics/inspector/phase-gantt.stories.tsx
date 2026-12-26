@@ -78,7 +78,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 const meta: Meta<typeof PhaseGanttView> = {
-  title: 'Compounds/Diagnostics/PhaseGantt',
+  title: 'Compounds/Diagnostics/Inspector/PhaseGantt',
   component: PhaseGanttView,
   parameters: { layout: 'fullscreen' },
   args: { runs: [COMPLETE], grouped: false, now: T0 + 10_000 },

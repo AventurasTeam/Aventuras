@@ -32,7 +32,7 @@ vi.mock('@/components/ui/text', async () => {
     TextClassContext: createContext<string | undefined>(undefined),
   }
 })
-// Stands in for the Tag, so this file asserts the header's fields and not the Tag's label.
+// Stands in for the Tag, which adds the slack to its own label: the header passes a bare one.
 vi.mock('@/components/ui/tag', () => ({
   Tag: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))

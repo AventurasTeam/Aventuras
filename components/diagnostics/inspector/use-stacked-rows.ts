@@ -4,7 +4,8 @@ import { useWindowDimensions } from 'react-native'
 export const TREE_WIDTH = 340
 /**
  * The narrowest pane whose wide rows keep 120 px for a call's URL and a log's kind, beside a run
- * chip and a trailing action at the widest density. The rows' stories measure it.
+ * chip and a trailing action at the widest density. The rows' stories measure it. The pane's border
+ * and a classic scrollbar come out of that: 109 px is left for a URL in a 920 px window.
  */
 export const STACKED_BELOW = 580
 

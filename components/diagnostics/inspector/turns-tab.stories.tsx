@@ -619,7 +619,7 @@ export const PhoneAnAgedOutArrivalLeftAndComeBackTo: Story = {
   },
 }
 
-/** Coming to the hub from a story drops an aged-out arrival, and the push it made goes with it. */
+/** Coming to the hub from a story drops an aged-out arrival, and with nothing selected its push. */
 export const PhoneARouteParamTakesADeadEndAway: Story = {
   globals: PHONE,
   play: async () => {
