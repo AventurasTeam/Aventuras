@@ -19,13 +19,9 @@ const LABEL_SLACK = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
 export function NoSelection({ agedOut }: { agedOut: boolean }): ReactElement {
   return (
     <View className="flex-1 items-center justify-center py-6">
-      {agedOut ? (
-        <Text size="sm" variant="secondary" className="px-6 text-center">
-          {`${t('diagnostics:turns.detail.agedOutNote')}${LABEL_SLACK}`}
-        </Text>
-      ) : null}
       <EmptyState
         title={`${t('diagnostics:turns.detail.noSelection')}${LABEL_SLACK}`}
+        subtext={agedOut ? `${t('diagnostics:turns.detail.agedOutNote')}${LABEL_SLACK}` : undefined}
         className="py-2"
       />
     </View>

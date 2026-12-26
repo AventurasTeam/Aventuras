@@ -220,7 +220,7 @@ export const NothingSelected: Story = {
   },
 }
 
-/** The selection was just evicted: the note stands above the line. */
+/** The selection was just evicted: the note stands under the line. */
 export const SelectionAgedOut: Story = {
   render: () => (
     <Frame>
@@ -231,7 +231,7 @@ export const SelectionAgedOut: Story = {
     const note = await screen.findByText('Selected turn aged out.', {}, WAIT)
     const line = screen.getByText('Select a turn or run from the list to inspect.')
     await expect(note).toBeVisible()
-    await expect(box(note).bottom).toBeLessThanOrEqual(box(line).top)
+    await expect(box(note).top).toBeGreaterThanOrEqual(box(line).bottom)
   },
 }
 

@@ -49,6 +49,15 @@ describe('the pane states on native', () => {
     ).toBeTruthy()
   })
 
+  // The note is a subtext of the line's empty state, so it follows the line in the tree.
+  it('puts the aged-out note after the no-selection line', () => {
+    render(<NoSelection agedOut />)
+
+    const note = screen.getByText(rawText('Selected turn aged out.\u200A'))
+    const line = screen.getByText(rawText('Select a turn or run from the list to inspect.\u200A'))
+    expect(line.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it("gives the aged-out arrival's copy and buttons a hair of slack", () => {
     render(<RunAgedOut actionId="act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f" />)
 
