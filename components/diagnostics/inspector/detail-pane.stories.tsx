@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fireEvent, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
-import { waitForTier } from '@/hooks/tier-probe'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { Delta } from '@/lib/db'
 import {
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
@@ -12,22 +13,29 @@ import {
   turnCaptureSink,
   useDiagnosticsStore,
   type LogKind,
+  type TurnCapture,
 } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { DetailPane } from './detail-pane'
 import { NoSelection } from './detail-states'
-import { groupTurns, scopeOf } from './group-turns'
+import { groupTurns, scopeOf, type TurnsScope } from './group-turns'
 import { selectRun, selectTurn, toggleOutcome } from './turns-slot'
 import type { BoundariesRead } from './use-turn-boundaries'
+import { __setDeltaLogReads } from '../delta-log/reads'
 import { atTime, T0 } from '../stories/at-time'
+import { storyDelta } from '../stories/delta-fixtures'
+import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { HUB_STORY_DB } from '../stories/hub-story-reads'
 import { box, isBefore } from '../stories/row-frame'
+import { sheetAtRest } from '../stories/sheet-at-rest'
 import {
   expectNoDialog,
+  expectText,
   listScroller,
   pause,
+  PHONE,
   REOPEN_HUB,
   Reopenable,
   resetHub,
@@ -191,6 +199,7 @@ const meta: Meta<typeof Harness> = {
   beforeEach: () => {
     resetHub()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+    __setDeltaLogReads(createDeltaLogStoryReads([]).reads)
     return resetHub
   },
 }
@@ -204,7 +213,10 @@ export const TurnScope: Story = {
   play: async () => {
     await findCall('messages')
     await expect(header()).toHaveTextContent(/^entry #47·14:02:17·2 runs$/)
-    await expect(headings()).toEqual(['Timeline', 'Calls (3)', 'Logs (2)'])
+    await waitFor(
+      () => expect(headings()).toEqual(['Timeline', 'Calls (3)', 'Logs (2)', 'Deltas (0)']),
+      WAIT,
+    )
     await expect(screen.getByText('classifier · b71e04')).toBeVisible()
 
     await expect(callRows().map((row) => /\/v1\/([a-z]+)/.exec(row.textContent!)![1])).toEqual([
@@ -235,7 +247,10 @@ export const RunScope: Story = {
   play: async () => {
     await findCall('classify')
     await expect(header()).toHaveTextContent(/^classifier·b71e04·completed·#44–47·14:02:28·2\.00s$/)
-    await expect(headings()).toEqual(['Timeline', 'Calls (1)', 'Logs (1)'])
+    await waitFor(
+      () => expect(headings()).toEqual(['Timeline', 'Calls (1)', 'Logs (1)', 'Deltas (0)']),
+      WAIT,
+    )
     await expect(screen.queryByRole('button', { name: /^Turn act_/ })).toBeNull()
     await expect(screen.queryByText('classifier · b71e04')).toBeNull()
   },
@@ -289,20 +304,18 @@ export const EmptySections: Story = {
   },
   play: async () => {
     await expect(await screen.findByText('No phase events recorded.', {}, WAIT)).toBeVisible()
-    await expect(headings()).toEqual(['Timeline', 'Calls (0)', 'Logs (0)'])
-    const [noCalls, noLogs] = [
+    await waitFor(
+      () => expect(headings()).toEqual(['Timeline', 'Calls (0)', 'Logs (0)', 'Deltas (0)']),
+      WAIT,
+    )
+    const [noCalls, noLogs, noDeltas] = [
       screen.getByText('No HTTP calls captured for this turn.'),
       screen.getByText('No log entries captured for this turn.'),
+      screen.getByText('No deltas emitted during this turn.'),
     ]
-    await expect(noCalls).toBeVisible()
-    await expect(noLogs).toBeVisible()
     await expect(isBefore(noCalls, screen.getByText('Logs (0)'))).toBe(true)
-    await expectInsideItsItem(noCalls)
-    await expectInsideItsItem(noLogs)
-    for (const line of [noCalls, noLogs]) {
-      await expect(getComputedStyle(line).fontSize).toBe('12px')
-      await expect(line).toHaveClass('italic', 'text-fg-muted')
-    }
+    await expect(isBefore(noLogs, screen.getByText('Deltas (0)'))).toBe(true)
+    for (const line of [noCalls, noLogs, noDeltas]) await expectMutedLine(line)
   },
 }
 
@@ -320,6 +333,14 @@ async function expectInsideItsItem(text: HTMLElement): Promise<void> {
   const item = text.closest<HTMLElement>('[role="listitem"]')!
   await expect(box(text).top).toBeGreaterThanOrEqual(box(item).top)
   await expect(box(text).bottom).toBeLessThanOrEqual(box(item).bottom)
+}
+
+/** The one line under a section's heading that stands for its rows. */
+async function expectMutedLine(line: HTMLElement): Promise<void> {
+  await expect(line).toBeVisible()
+  await expectInsideItsItem(line)
+  await expect(getComputedStyle(line).fontSize).toBe('12px')
+  await expect(line).toHaveClass('italic', 'text-fg-muted')
 }
 
 /** The lines drawn across the whole of a list item: how far each is from its end, and its colour. */
@@ -345,15 +366,28 @@ export const EverySectionEndsInOneRule: Story = {
   },
   play: async () => {
     await findCall('messages')
+    await expectText('Deltas (0)')
     const items = screen.getAllByRole('listitem')
-    const texts = [/^Timeline/, 'Calls (1)', /messages/, 'Logs (0)', /^No log entries/]
-    await expect(items).toHaveLength(5)
+    const texts = [
+      /^Timeline/,
+      'Calls (1)',
+      /messages/,
+      'Logs (0)',
+      /^No log entries/,
+      'Deltas (0)',
+      /^No deltas emitted/,
+    ]
+    await expect(items).toHaveLength(7)
     for (const [index, text] of texts.entries()) await expect(items[index]).toHaveTextContent(text)
     const line = '0 rgb(228, 228, 231)'
-    await expect(items.map(rulesAcross)).toEqual([[line], [], [line], [], [line]])
+    await expect(items.map(rulesAcross)).toEqual([[line], [], [line], [], [line], [], [line]])
 
     // 12 px, and the line itself.
-    for (const text of ['No phase events recorded.', 'No log entries captured for this turn.']) {
+    for (const text of [
+      'No phase events recorded.',
+      'No log entries captured for this turn.',
+      'No deltas emitted during this turn.',
+    ]) {
       const last = screen.getByText(text)
       const item = last.closest<HTMLElement>('[role="listitem"]')!
       await expect(Math.round(box(item).bottom - box(last).bottom)).toBe(13)
@@ -560,12 +594,12 @@ export const InsertsAboveKeepTheView: Story = {
   },
   play: async () => {
     await findCall('early-0')
-    await expect(itemCount()).toBe('46')
+    await expect(itemCount()).toBe('48')
     await scrollToLogs()
     const { index, top } = topLine()
 
     for (let late = 0; late < 5; late += 1) beginCall(`late-${late}`, PER_TURN, T0 + 5000 + late)
-    await waitFor(() => expect(itemCount()).toBe('51'), WAIT)
+    await waitFor(() => expect(itemCount()).toBe('53'), WAIT)
     await expect(Math.abs(box(indexedLine(index)).top - top)).toBeLessThanOrEqual(1)
     await pause(REST_MS)
     await expect(Math.abs(box(indexedLine(index)).top - top)).toBeLessThanOrEqual(1)
@@ -722,5 +756,352 @@ export const TicksRenderNoRow: Story = {
     await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
     await pause(REST_MS)
     await expect(reads()).toBe(settled)
+  },
+}
+
+const TURN_ACT = 'act_a1b2c3d4'
+const PASS_ACT = 'act_b2c3d4e5'
+const OPEN_DELTA = 'Open in Delta log'
+const DELTAS_CAVEAT = "(some writes may not be shown — a run's capture aged out)"
+const KAEL_VIEWER = /^Delta · create · Entity · Kael · /
+// Tall enough that every row below is drawn.
+const DELTAS_FRAME = { height: 860 } as const
+
+const REPLY_RUN = storyRun({
+  actionId: TURN_ACT,
+  anchorEntryId: 'entry_47',
+  targetEntryId: 'entry_47',
+  startedAt: T0,
+  endedAt: T0 + 8_000,
+})
+const PASS = storyRun({
+  actionId: PASS_ACT,
+  kind: 'periodic-classifier',
+  anchorEntryId: 'entry_47',
+  startedAt: T0 + 9_000,
+  endedAt: T0 + 10_000,
+})
+const turnOf = (...runs: TurnCapture[]) => groupTurns(runs, TURN_BRANCH)[0]
+const WHOLE_TURN: TurnsScope = { kind: 'turn', turn: turnOf(REPLY_RUN, PASS) }
+// Its per-turn run is gone from the buffer.
+const PASS_ALONE = turnOf(PASS)
+
+const TURN_ENTRIES: readonly TurnBoundary[] = [
+  { entryId: 'entry_1', position: 1, kind: 'opening', createPosition: null },
+  { entryId: 'entry_46', position: 46, kind: 'user_action', createPosition: 5 },
+  { entryId: 'entry_47', position: 47, kind: 'ai_reply', createPosition: 6 },
+  { entryId: 'entry_48', position: 48, kind: 'user_action', createPosition: 11 },
+]
+const TURN_READ: BoundariesRead = {
+  issuedAt: T0,
+  rows: TURN_ENTRIES,
+  byId: new Map(TURN_ENTRIES.map((entry) => [entry.entryId, entry])),
+}
+
+/** Creates, whose wording is the lookups' alone: an update's diff needs a database. */
+const deltaAt = (logPosition: number, over: Partial<Delta>): Delta =>
+  storyDelta({
+    id: `d_${logPosition}`,
+    branchId: TURN_BRANCH,
+    logPosition,
+    actionId: TURN_ACT,
+    entryId: null,
+    op: 'create',
+    undoPayload: null,
+    ...over,
+  })
+
+const TURN_LOG: readonly Delta[] = [
+  // Before the turn's span, so the opening's.
+  deltaAt(3, { source: 'user_edit', actionId: 'act_e0000003', targetId: 'char_wren' }),
+  // Named twice over, by its run's id and by the span.
+  deltaAt(5, { source: 'user_edit', targetTable: 'story_entries', targetId: 'entry_46' }),
+  deltaAt(6, { targetTable: 'story_entries', targetId: 'entry_47' }),
+  deltaAt(7, { targetId: 'char_kael' }),
+  deltaAt(8, { source: 'user_edit', actionId: 'act_e0000008', targetId: 'char_aria' }),
+  deltaAt(9, {
+    source: 'periodic_classifier',
+    actionId: PASS_ACT,
+    targetTable: 'lore',
+    targetId: 'lore_keep',
+  }),
+  // The next turn's user action.
+  deltaAt(11, {
+    source: 'user_edit',
+    actionId: 'act_c3d4e5f6',
+    targetTable: 'story_entries',
+    targetId: 'entry_48',
+  }),
+]
+const DELTA_NAMES: Readonly<Record<string, string>> = {
+  char_wren: 'Entity · Wren',
+  char_kael: 'Entity · Kael',
+  char_aria: 'Entity · Aria',
+  lore_keep: 'Lore · The Keep',
+  entry_46: 'Entry · entry #46',
+  entry_47: 'Entry · entry #47',
+  entry_48: 'Entry · entry #48',
+}
+const IN_THE_TURN = [
+  'create Lore · The Keep',
+  'create Entity · Aria',
+  'create Entity · Kael',
+  'create Entry · entry #47',
+  'create Entry · entry #46',
+]
+
+let deltaLog = createDeltaLogStoryReads(TURN_LOG, DELTA_NAMES)
+
+function seedDeltas() {
+  configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+  recordRun(REPLY_RUN)
+  recordRun(PASS)
+  deltaLog = createDeltaLogStoryReads(TURN_LOG, DELTA_NAMES)
+  __setDeltaLogReads(deltaLog.reads)
+  return resetHub
+}
+
+function DeltasPane({ scope }: { scope: TurnsScope }) {
+  return (
+    <View className="bg-bg-base" style={DELTAS_FRAME}>
+      <TierMark />
+      <DetailPane scope={scope} read={TURN_READ} />
+    </View>
+  )
+}
+
+const deltaRows = () => screen.queryAllByTestId('diagnostics-delta-row')
+const deltaPress = (row: HTMLElement) => within(row).getByTestId('delta-log-row')
+const deltaName = (row: HTMLElement) => deltaPress(row).getAttribute('aria-label')
+/** Exactly these rows, top to bottom, each once its name has landed. */
+const expectDeltas = (names: readonly string[]) =>
+  waitFor(() => expect(deltaRows().map(deltaName)).toEqual(names), WAIT)
+
+function deltaNamed(name: string): HTMLElement {
+  const row = deltaRows().find((el) => deltaName(el) === name)
+  if (row === undefined) throw new Error(`no delta row named ${name}`)
+  return row
+}
+
+/** In an empty section's form: its line, and the rule under it. */
+async function expectNoteEndsTheSection(text: string): Promise<void> {
+  const note = screen.getByText(text)
+  await expectMutedLine(note)
+  const item = note.closest<HTMLElement>('[role="listitem"]')!
+  await expect(rulesAcross(item)).toEqual(['0 rgb(228, 228, 231)'])
+  await expect(Math.round(box(item).bottom - box(note).bottom)).toBe(13)
+}
+
+/** Turn-scope: every run's writes and the user edit in the span, each once and with its run's chip. */
+export const TurnDeltas: Story = {
+  beforeEach: seedDeltas,
+  render: () => <DeltasPane scope={WHOLE_TURN} />,
+  play: async () => {
+    await expectDeltas(IN_THE_TURN)
+    await expectText('Deltas (5)')
+    await expect(screen.queryByText(DELTAS_CAVEAT)).toBeNull()
+    const chips = deltaRows().map((row) =>
+      within(row)
+        .getByRole('button', { name: /^Turn / })
+        .getAttribute('aria-label'),
+    )
+    await expect(chips).toEqual([
+      'Turn act_b2c3d4e5',
+      'Turn act_e0000008',
+      'Turn act_a1b2c3d4',
+      'Turn act_a1b2c3d4',
+      'Turn act_a1b2c3d4',
+    ])
+    for (const row of deltaRows()) {
+      await expect(within(row).getByRole('button', { name: OPEN_DELTA })).toBeVisible()
+    }
+  },
+}
+
+/** Run-scope: the run's writes alone, no chip and no caveat; `↗` opens the Delta log on the row. */
+export const RunDeltas: Story = {
+  beforeEach: seedDeltas,
+  render: () => <DeltasPane scope={{ kind: 'run', turn: PASS_ALONE, run: PASS }} />,
+  play: async () => {
+    await expectDeltas(['create Lore · The Keep'])
+    await expectText('Deltas (1)')
+    await expect(screen.queryByText(DELTAS_CAVEAT)).toBeNull()
+    const row = deltaNamed('create Lore · The Keep')
+    await expect(within(row).queryByRole('button', { name: /^Turn / })).toBeNull()
+
+    const { turns } = diagnosticsHubStore.getHub().slots
+    await userEvent.click(within(row).getByRole('button', { name: OPEN_DELTA }))
+    const { activeTab, arrival, slots } = diagnosticsHubStore.getHub()
+    await expect(activeTab).toBe('deltas')
+    await expect(arrival).toEqual({
+      tab: 'deltas',
+      actionId: 'act_b2c3d4e5',
+      focusBranchId: 'br_main',
+      focusDeltaId: 'd_9',
+    })
+    await expect(slots.turns).toBe(turns)
+    await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** A turn whose per-turn run is gone: its writes can't be named, and the section says so. */
+export const DeltasCaveat: Story = {
+  beforeEach: seedDeltas,
+  render: () => <DeltasPane scope={{ kind: 'turn', turn: PASS_ALONE }} />,
+  play: async () => {
+    // The span still finds the turn's user edits, its user action's create among them.
+    await expectDeltas([
+      'create Lore · The Keep',
+      'create Entity · Aria',
+      'create Entry · entry #46',
+    ])
+    await expectText(DELTAS_CAVEAT)
+  },
+}
+
+/** No write: canon's line. */
+export const NoDeltas: Story = {
+  beforeEach: () => {
+    const clean = seedDeltas()
+    deltaLog.setRows([])
+    return clean
+  },
+  render: () => <DeltasPane scope={WHOLE_TURN} />,
+  play: async () => {
+    await expectText('Deltas (0)')
+    await expectText('No deltas emitted during this turn.')
+  },
+}
+
+/** While the read is out, Calls and Logs are already there. */
+export const DeltasLoading: Story = {
+  beforeEach: () => {
+    const clean = seedDeltas()
+    __setDeltaLogReads({ ...deltaLog.reads, turnDeltas: () => new Promise<never>(() => {}) })
+    return clean
+  },
+  render: () => <DeltasPane scope={WHOLE_TURN} />,
+  play: async () => {
+    await expectText('Loading…')
+    await expectNoteEndsTheSection('Loading…')
+    // No count is known, so none is claimed.
+    await expect(screen.getByRole('heading', { name: 'Deltas' })).toBeVisible()
+    await expectText('No HTTP calls captured for this turn.')
+    await expectText('No log entries captured for this turn.')
+    await expect(screen.queryByText('No deltas emitted during this turn.')).toBeNull()
+  },
+}
+
+/** A failed read says so under Calls and Logs, and the next refresh reads again. */
+export const DeltasFailed: Story = {
+  beforeEach: () => {
+    const clean = seedDeltas()
+    deltaLog.setFailing(true)
+    return clean
+  },
+  render: () => <DeltasPane scope={WHOLE_TURN} />,
+  play: async () => {
+    await expectText("The deltas couldn't be read.")
+    await expectNoteEndsTheSection("The deltas couldn't be read.")
+    await expect(screen.getByRole('heading', { name: 'Deltas' })).toBeVisible()
+    await expectText('No HTTP calls captured for this turn.')
+    await expect(screen.queryByText('No deltas emitted during this turn.')).toBeNull()
+
+    deltaLog.setFailing(false)
+    diagnosticsHubStore.bumpFocusTick()
+    await expectDeltas(IN_THE_TURN)
+  },
+}
+
+/** The viewer's header holds the same way out, under its short name. */
+export const DeltaViewerAction: Story = {
+  beforeEach: seedDeltas,
+  render: () => <DeltasPane scope={WHOLE_TURN} />,
+  play: async () => {
+    await expectDeltas(IN_THE_TURN)
+    const { turns } = diagnosticsHubStore.getHub().slots
+    await userEvent.click(deltaPress(deltaNamed('create Entity · Kael')))
+    const viewer = await screen.findByRole('dialog', { name: KAEL_VIEWER }, WAIT)
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Delta log' }))
+    await expectNoDialog()
+    const { arrival, slots } = diagnosticsHubStore.getHub()
+    await expect(arrival).toEqual({
+      tab: 'deltas',
+      actionId: 'act_a1b2c3d4',
+      focusBranchId: 'br_main',
+      focusDeltaId: 'd_7',
+    })
+    await expect(slots.turns).toBe(turns)
+  },
+}
+
+/** The reply run's own, each on an entity of its own. */
+const manyDeltas = (count: number): readonly Delta[] =>
+  Array.from({ length: count }, (_, index) =>
+    deltaAt(101 + index, { targetId: `char_new_${index}` }),
+  )
+
+/** Forty rows land above an open viewer's row, far past what the list draws: it stays open. */
+export const DeltaViewerOutlastsArrivals: Story = {
+  beforeEach: seedDeltas,
+  render: () => <DeltasPane scope={WHOLE_TURN} />,
+  play: async () => {
+    await expectDeltas(IN_THE_TURN)
+    await userEvent.click(deltaPress(deltaNamed('create Entity · Kael')))
+    await screen.findByRole('dialog', { name: KAEL_VIEWER }, WAIT)
+
+    deltaLog.setRows([...TURN_LOG, ...manyDeltas(40)])
+    diagnosticsHubStore.bumpFocusTick()
+    await waitFor(() => expect(screen.getByText('Deltas (45)')).toBeInTheDocument(), WAIT)
+    await pause(REST_MS)
+    await expect(screen.getByRole('dialog', { name: KAEL_VIEWER })).toBeVisible()
+
+    await userEvent.keyboard('{Escape}')
+    await expectNoDialog()
+  },
+}
+
+/** Writes landing at the top of the section leave the row being read where it was. */
+export const DeltasLandingKeepTheView: Story = {
+  beforeEach: () => {
+    const clean = seedDeltas()
+    deltaLog.setRows(manyDeltas(40))
+    return clean
+  },
+  render: () => <DeltasPane scope={{ kind: 'run', turn: WHOLE_TURN.turn, run: REPLY_RUN }} />,
+  play: async () => {
+    await expectText('Deltas (40)')
+    listScroller().scrollTop = 1500
+    await pause(REST_MS)
+    const edge = box(listScroller()).top
+    const read = deltaRows().find((row) => box(row).top > edge)!
+    const [name, top] = [deltaName(read)!, box(read).top]
+
+    deltaLog.setRows(manyDeltas(45))
+    diagnosticsHubStore.bumpFocusTick()
+    await waitFor(() => expect(itemCount()).toBe('51'), WAIT)
+    await expect(Math.abs(box(deltaNamed(name)).top - top)).toBeLessThanOrEqual(1)
+    await pause(REST_MS)
+    await expect(Math.abs(box(deltaNamed(name)).top - top)).toBeLessThanOrEqual(1)
+
+    listScroller().scrollTop = 0
+    await expectText('Deltas (45)')
+  },
+}
+
+/** Phone: the row keeps its footer, `↗` included, and its viewer's header has it too. */
+export const PhoneDeltas: Story = {
+  globals: PHONE,
+  beforeEach: seedDeltas,
+  render: () => <DeltasPane scope={{ kind: 'run', turn: PASS_ALONE, run: PASS }} />,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await expectDeltas(['create Lore · The Keep'])
+    const row = deltaNamed('create Lore · The Keep')
+    await expect(within(row).getByRole('button', { name: OPEN_DELTA })).toBeVisible()
+    await userEvent.click(deltaPress(row))
+    const viewer = await screen.findByRole('dialog', {}, WAIT)
+    await expect(within(viewer).getByRole('button', { name: 'Delta log' })).toBeVisible()
+    await sheetAtRest()
   },
 }

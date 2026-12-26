@@ -515,12 +515,15 @@ export const AFailedEntriesReadKeepsTheInspector: Story = {
     const header = () => screen.getByTestId('diagnostics-context-header')
     await expect(header()).toHaveTextContent('entry …')
     await expect(body()).not.toHaveTextContent('entry (removed)')
+    // Which edits are the turn's can't be told without the entries.
+    await expectText("The deltas couldn't be read.")
 
     log.setFailing(false)
     pipelineEventBus.emit({ type: 'delta_group_emitted', actions: [], entryId: 'entry_47' })
     await expectShown(() => turnRow('entry #47'))
     await waitFor(() => expect(header()).toHaveTextContent('entry #47'), WAIT)
     await expect(body()).not.toHaveTextContent('entry …')
+    await expectText('Deltas (0)')
   },
 }
 

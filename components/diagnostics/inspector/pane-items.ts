@@ -1,21 +1,39 @@
 import type { HttpCall, LogEntry, TurnCapture } from '@/lib/diagnostics'
+import type { DeltaRowKey } from '@/lib/history'
 
 import { runsOf, type TurnsScope } from './group-turns'
+import type { TurnDeltasRead } from './use-turn-deltas'
+import type { DeltaRowView } from '../delta-log/use-delta-row-views'
 
-export type PaneSection = 'calls' | 'logs'
+export type PaneSection = 'calls' | 'logs' | 'deltas'
 
 export type PaneItem =
   | { kind: 'reason'; key: string; text: string }
   | { kind: 'timeline'; key: string; runs: readonly TurnCapture[]; grouped: boolean }
-  | { kind: 'heading'; key: string; section: PaneSection; count: number; mayBeMissing: boolean }
+  | {
+      kind: 'heading'
+      key: string
+      section: PaneSection
+      /** Null until the section's rows are in, and when they couldn't be read. */
+      count: number | null
+      mayBeMissing: boolean
+    }
   | { kind: 'empty'; key: string; section: PaneSection }
   | { kind: 'call'; key: string; call: HttpCall }
   | { kind: 'log'; key: string; entry: LogEntry }
+  /** Stands for the Deltas rows while their read is out, or once it failed. */
+  | { kind: 'note'; key: string; note: 'loading' | 'failed' }
+  | { kind: 'delta'; key: DeltaRowKey; view: DeltaRowView }
 
 export type PaneInput = {
   scope: TurnsScope
   calls: { rows: readonly HttpCall[]; mayBeMissing: boolean }
   logs: { rows: readonly LogEntry[]; mayBeMissing: boolean }
+  deltas: {
+    status: TurnDeltasRead['status']
+    views: readonly DeltaRowView[]
+    mayBeMissing: boolean
+  }
 }
 
 function reasonOf(scope: TurnsScope): string | null {
@@ -23,7 +41,21 @@ function reasonOf(scope: TurnsScope): string | null {
   return reason === undefined || reason.trim() === '' ? null : reason
 }
 
-function itemsOf({ scope, calls, logs }: PaneInput): readonly PaneItem[] {
+function deltaItems({ status, views, mayBeMissing }: PaneInput['deltas']): readonly PaneItem[] {
+  const heading: PaneItem = {
+    kind: 'heading',
+    key: 'heading:deltas',
+    section: 'deltas',
+    count: status === 'ready' ? views.length : null,
+    mayBeMissing,
+  }
+  if (status !== 'ready') return [heading, { kind: 'note', key: 'note:deltas', note: status }]
+  if (views.length === 0)
+    return [heading, { kind: 'empty', key: 'empty:deltas', section: 'deltas' }]
+  return [heading, ...views.map((view): PaneItem => ({ kind: 'delta', key: view.key, view }))]
+}
+
+function itemsOf({ scope, calls, logs, deltas }: PaneInput): readonly PaneItem[] {
   const items: PaneItem[] = []
   const reason = reasonOf(scope)
   if (reason !== null) items.push({ kind: 'reason', key: 'reason', text: reason })
@@ -53,6 +85,7 @@ function itemsOf({ scope, calls, logs }: PaneInput): readonly PaneItem[] {
     logs.mayBeMissing,
     logs.rows.map((entry): PaneItem => ({ kind: 'log', key: `log:${entry.id}`, entry })),
   )
+  items.push(...deltaItems(deltas))
   return items
 }
 

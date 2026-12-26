@@ -8,6 +8,7 @@ import type { HttpCall, LogEntry } from '@/lib/diagnostics'
 import type { PaneItem } from './pane-items'
 import { PaneRow } from './pane-sections'
 import type { RowActionProps } from '../row-disclosure'
+import { storyDeltaView } from '../stories/delta-fixtures'
 
 // Platform reports Android, so each content-sized label's slack is the hair space.
 vi.mock('react-native', async (importOriginal) => {
@@ -22,6 +23,7 @@ const sheetButton = vi.hoisted(
 )
 vi.mock('../call-log/call-log-row', () => ({ CallLogRow: sheetButton }))
 vi.mock('../logs/log-row', () => ({ LogRow: sheetButton }))
+vi.mock('../delta-log/delta-log-hub-row', () => ({ DeltaLogHubRow: sheetButton }))
 vi.mock('./phase-gantt', () => ({ PhaseGantt: () => null }))
 // Stubbed: these ship JSX or Flow the unit bundler can't load.
 vi.mock('lucide-react-native', () => ({ ArrowUpRight: null }))
@@ -68,4 +70,10 @@ it("gives the label of a call's Sheet button a hair of slack", () => {
 
 it("gives the label of a log line's Sheet button a hair of slack", () => {
   expect(drawn({ kind: 'log', key: 'log:log_1', entry: LINE })).toBe('Logs\u200A')
+})
+
+it("gives the label of a delta's viewer button a hair of slack", () => {
+  expect(drawn({ kind: 'delta', key: 'br_main:delta_1', view: storyDeltaView() })).toBe(
+    'Delta log\u200A',
+  )
 })

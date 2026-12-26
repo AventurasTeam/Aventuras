@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { Delta } from '@/lib/db'
 import {
   __resetDiagnosticsGate,
   clearBuffers,
@@ -12,10 +13,13 @@ import {
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { DetailPane } from './detail-pane'
+import { groupTurns, type TurnsScope } from './group-turns'
 import type { PaneItem } from './pane-items'
 import type { CallLogRowProps } from '../call-log/call-log-row'
+import type { DeltaLogHubRowProps } from '../delta-log/delta-log-hub-row'
 import type { HubRowListProps } from '../row-list-shared'
 import { T0 } from '../stories/at-time'
+import { storyDelta } from '../stories/delta-fixtures'
 import { storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
 
 const platform = vi.hoisted(() => ({ OS: 'android' }))
@@ -57,6 +61,30 @@ vi.mock('../call-log/call-log-row', () => ({
       </button>
     )
   },
+}))
+const turnDeltas = vi.hoisted(() => ({ rows: [] as Delta[] }))
+vi.mock('./use-turn-deltas', () => ({
+  useTurnDeltas: () => ({ status: 'ready', rows: turnDeltas.rows }),
+}))
+// Stubbed: the real one reads the navigation stack and the router.
+vi.mock('../delta-log/use-delta-row-views', async () => {
+  const { useMemo } = await import('react')
+  const { storyDeltaView } = await import('../stories/delta-fixtures')
+  return {
+    useDeltaRowViews: (rows: readonly Delta[]) =>
+      useMemo(() => rows.map((delta) => storyDeltaView({ delta })), [rows]),
+  }
+})
+vi.mock('../delta-log/delta-log-hub-row', () => ({
+  DeltaLogHubRow: ({ view, expanded, onExpandedChange }: DeltaLogHubRowProps) => (
+    <button
+      data-testid="delta-row"
+      aria-expanded={expanded}
+      onClick={() => onExpandedChange(!expanded)}
+    >
+      {view.key}
+    </button>
+  ),
 }))
 vi.mock('../logs/log-row', () => ({ LogRow: () => null }))
 vi.mock('./context-header', () => ({ ContextHeader: () => null }))
@@ -103,6 +131,7 @@ const slot = () => diagnosticsHubStore.getHub().slots.turns
 beforeEach(() => {
   platform.OS = 'android'
   layout.stacked = true
+  turnDeltas.rows = []
   diagnosticsHubStore.reset()
   configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
   clearBuffers()
@@ -208,5 +237,75 @@ describe('a row open in place', () => {
     expect(itemKeys()).toHaveLength(before.length + 3)
     fireEvent.click(rowOf(id))
     expect(slot().openCallId).toBeNull()
+  })
+})
+
+describe("a delta row's viewer, a Sheet at every tier", () => {
+  const [D1, D2, D3] = [1, 2, 3].map((logPosition) =>
+    storyDelta({ id: `d_${logPosition}`, logPosition }),
+  )
+  const RUN = storyRun({ actionId: 'act_turn', anchorEntryId: 'entry_47' })
+  // A fresh object each time: compiled, the pane would skip a render whose props are the same.
+  const paneNow = () => {
+    const scope: TurnsScope = { kind: 'turn', turn: groupTurns([RUN], TURN_BRANCH)[0] }
+    return <DetailPane scope={scope} read={null} />
+  }
+  const shown = () => screen.getAllByTestId('delta-row').map((row) => row.textContent)
+  const openRows = () =>
+    screen.queryAllByRole('button', { expanded: true }).map((row) => row.textContent)
+  const press = (key: string) => fireEvent.click(screen.getByRole('button', { name: key }))
+
+  it.each([true, false])(
+    'holds the rows still while it is open, stacked %s, and shows what landed once it closes',
+    (stacked) => {
+      layout.stacked = stacked
+      turnDeltas.rows = [D2, D1]
+      const { rerender } = render(paneNow())
+      press('br_main:d_1')
+      expect(openRows()).toEqual(['br_main:d_1'])
+
+      turnDeltas.rows = [D3, D2, D1]
+      rerender(paneNow())
+      expect(shown()).toEqual(['br_main:d_2', 'br_main:d_1'])
+      expect(openRows()).toEqual(['br_main:d_1'])
+
+      press('br_main:d_1')
+      expect(openRows()).toEqual([])
+      expect(shown()).toEqual(['br_main:d_3', 'br_main:d_2', 'br_main:d_1'])
+    },
+  )
+
+  it('ends with its row, and stays closed when a redo brings the row back', () => {
+    turnDeltas.rows = [D2, D1]
+    const { rerender } = render(paneNow())
+    press('br_main:d_1')
+
+    turnDeltas.rows = [D2]
+    rerender(paneNow())
+    expect(shown()).toEqual(['br_main:d_2'])
+
+    turnDeltas.rows = [D2, D1]
+    rerender(paneNow())
+    expect(shown()).toEqual(['br_main:d_2', 'br_main:d_1'])
+    expect(openRows()).toEqual([])
+  })
+
+  it("takes the place of a call's Sheet, and leaves a call open in place beside it", () => {
+    turnDeltas.rows = [D1]
+    const id = beginCall()
+    const { rerender } = render(pane())
+    fireEvent.click(rowOf(id))
+    press('br_main:d_1')
+    expect(isOpen(id)).toBe(false)
+    expect(list.openKeys).toEqual(['br_main:d_1'])
+
+    // The viewer is a Sheet in both forms, so a change of form leaves it open.
+    layout.stacked = false
+    rerender(pane())
+    expect(list.openKeys).toEqual(['br_main:d_1'])
+    fireEvent.click(rowOf(id))
+    expect(list.openKeys).toEqual([`call:${id}`, 'br_main:d_1'])
+    press('br_main:d_1')
+    expect(list.openKeys).toEqual([`call:${id}`])
   })
 })
