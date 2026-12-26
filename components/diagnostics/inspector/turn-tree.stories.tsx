@@ -393,7 +393,7 @@ export const TheSelectedRowSaysSo: Story = {
 
     await userEvent.click(runPress(pass))
     await expectSelected(pass, runPress(pass))
-    // Muted and secondary fall under color.md's floors on the sunken surface.
+    // Secondary isn't a text colour on the sunken surface (color.md).
     await expect(within(pass).getByText('b2b2b2')).toHaveClass('text-fg-primary')
     await expect(within(pass).getByText('#44–47')).toHaveClass('text-fg-primary')
     await expectPlain(header, headerPress(header))
