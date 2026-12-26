@@ -1,7 +1,7 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 import { expect, screen, waitFor } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
@@ -353,21 +353,76 @@ export const NoPhaseEvents: Story = {
   },
 }
 
-/** Phone: the gantt scrolls sideways inside its own box, and nothing around it moves. */
+/** A close to its end: all five of its phases, the shortest 1 ms. */
+const WHOLE_CLOSE = storyRun({
+  actionId: CLOSE,
+  kind: 'chapter-close',
+  startedAt: T0 + 14_000,
+  endedAt: T0 + 75_500,
+  outcome: 'completed',
+  phaseEvents: [
+    enter('boundary', 14_000),
+    exit('boundary', 17_200, 3200),
+    enter('metadata', 17_200),
+    exit('metadata', 26_600, 9400),
+    enter('reversal', 26_600),
+    exit('reversal', 26_601, 1),
+    enter('agent', 26_601),
+    exit('agent', 75_300, 48_699),
+    enter('report', 75_300),
+    exit('report', 75_500, 200),
+  ],
+})
+const LEAST_PHONE_ROOM: ViewStyle = { width: 340 }
+
+/** In the room of a 360 px phone nothing scrolls, and each axis label and duration is whole. */
+export const FitsAPhoneOf360: Story = {
+  args: { runs: [COMPLETE, PASS, WHOLE_CLOSE], grouped: true, now: T0 + 75_500 },
+  render: (args) => (
+    <Frame>
+      <View testID="room" style={LEAST_PHONE_ROOM}>
+        <PhaseGanttView {...args} />
+      </View>
+    </Frame>
+  ),
+  play: async () => {
+    const scroller = scrollerOf(await findBar('narrative, 9.54s'))
+    await expect(scroller.clientWidth).toBe(340)
+    await expect(scroller.scrollWidth).toBe(340)
+
+    const times = screen.getAllByText(/^<?[\d.]+s$/)
+    await expect(times.map((time) => time.textContent)).toEqual([
+      ...['0.00s', '37.8s', '75.5s'],
+      ...['<0.01s', '0.46s', '9.54s'],
+      '1.90s',
+      ...['3.20s', '9.40s', '<0.01s', '48.7s', '0.20s'],
+    ])
+    const room = box(screen.getByTestId('room'))
+    for (const time of times) {
+      await expect(textBox(time).left).toBeGreaterThanOrEqual(room.left)
+      await expect(textBox(time).right).toBeLessThanOrEqual(room.right)
+    }
+    const [start, middle, end] = times.map(textBox)
+    await expect(start!.right).toBeLessThan(middle!.left)
+    await expect(middle!.right).toBeLessThan(end!.left)
+  },
+}
+
+/** On a 320 px phone the gantt scrolls sideways inside its own box, and nothing around it moves. */
 export const PhoneScrollsItself: Story = {
   globals: PHONE,
   play: async () => {
     await waitForTier('phone', WAIT)
     const scroller = scrollerOf(await findBar('narrative, 9.54s'))
     await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth)
-    // The least track is 240 px, of which the bars' box takes all but 8.
+    // The least track is 150 px, of which the bars' box takes all but 8.
     const plot = screen.getAllByTestId('gantt-bar')[0]!.parentElement!
-    await expect(box(plot).width).toBeCloseTo(232, 0)
+    await expect(box(plot).width).toBeCloseTo(142, 0)
     const pane = screen.getByTestId('pane')
     const left = box(pane).left
 
-    scroller.scrollLeft = 60
-    await waitFor(() => expect(scroller.scrollLeft).toBe(60), WAIT)
+    scroller.scrollLeft = 40
+    await waitFor(() => expect(scroller.scrollLeft).toBe(40), WAIT)
     await expect(box(pane).left).toBe(left)
     await expect(pane.scrollWidth).toBe(pane.clientWidth)
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)

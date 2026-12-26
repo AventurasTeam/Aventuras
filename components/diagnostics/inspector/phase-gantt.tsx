@@ -20,8 +20,9 @@ const MIN_BAR_PX = 4
 const LABEL_PX = 112
 const DURATION_PX = 56
 const GAPS_PX = 16
-// Narrower, short phases run together: the gantt scrolls instead.
-const MIN_TRACK_PX = 240
+// The gantt is then 334 px at least, and a 360 px phone gives it 336 at the widest density. In less
+// room it scrolls, and its durations start out cut.
+const MIN_TRACK_PX = 150
 
 const LABEL_COLUMN: ViewStyle = { width: LABEL_PX }
 const DURATION_COLUMN: ViewStyle = { width: DURATION_PX }
