@@ -52,7 +52,7 @@ export function useTurnBoundaries(branchId: string | null): BoundariesRead | nul
 }
 
 /**
- * True once a read of the branch's boundaries has failed, through any retry, until one lands.
+ * True while the first read has failed and none has landed, through any retry.
  * Watches the read `useTurnBoundaries` made and never makes one.
  */
 export function useBoundariesFailed(branchId: string): boolean {
@@ -62,9 +62,8 @@ export function useBoundariesFailed(branchId: string): boolean {
 }
 
 /**
- * Keeps the branch's boundaries current; for the tab body alone. `named` lists each entry a turn or
- * run names, with the time it is known to have existed: one the held read lacks, and may predate,
- * is read for again.
+ * Keeps the branch's boundaries current; for the tab body alone. Re-reads for any `named` entry
+ * (`knownAt`: when it surely existed) that the held read lacks and may predate.
  */
 export function useBoundariesRefresh(
   branchId: string | null,

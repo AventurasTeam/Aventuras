@@ -17,7 +17,7 @@ export function pressTurns(update: (slot: TurnsSlot) => TurnsSlot): void {
 
 /** A press on a dead end's own button: on to another tab, with what it has to show there. */
 export function leaveDeadEnd(arrival: HubArrival): void {
-  // `arrive` leaves the slot alone, and a push left behind hides the phone's tab picker and story row.
+  // `arrive` leaves the slot alone, and a leftover push hides the phone's tab picker and story row.
   pressTurns(stepBack)
   void diagnosticsHubStore.arrive(arrival, db)
 }

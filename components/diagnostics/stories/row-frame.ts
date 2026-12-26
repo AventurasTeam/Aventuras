@@ -221,6 +221,27 @@ export async function expectRowOpens({ row, trigger, colours, text, filled, mark
   trigger.style.transition = ''
 }
 
+/** A row that is all one press: bare at rest, on `tinted` under a pointer. */
+export async function expectHoverTint(
+  row: HTMLElement,
+  press: HTMLElement,
+  tinted: string,
+): Promise<void> {
+  await parkPointer()
+  for (const layer of [row, press]) {
+    await waitFor(() => expect(getComputedStyle(layer).backgroundColor).toBe('rgba(0, 0, 0, 0)'))
+  }
+  press.style.transition = 'none'
+  press.style.backgroundColor = backgroundUnder(press, ':hover')
+  const { left, right, top, bottom } = box(row)
+  await expectPainted(left + 3, top + 3, tinted)
+  await expectPainted(right - 3, bottom - 4, tinted)
+  press.style.backgroundColor = ''
+  // Read before the transition is back, or the press fades out of the colour just taken away.
+  await expect(getComputedStyle(press).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+  press.style.transition = ''
+}
+
 /** How many lines an element's text takes; a cell too narrow for its text breaks it mid-word. */
 function textLines(element: Element): number {
   const tops = new Set<number>()

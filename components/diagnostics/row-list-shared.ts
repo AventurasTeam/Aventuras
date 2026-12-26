@@ -9,8 +9,9 @@ export type ExpansionProps =
       expandedId?: never
       onExpandedChange?: never
       /**
-       * Rows the host holds open itself, compared by member. Web keeps them mounted and re-measures
-       * one that closes. Native ignores them: rows arriving above can unmount an open one there.
+       * Rows the host holds open itself, each key once, compared by member. Web keeps them
+       * mounted and re-measures one that closes. Native ignores them: rows arriving above can
+       * unmount an open one there.
        */
       openKeys?: readonly string[]
     }

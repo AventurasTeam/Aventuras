@@ -119,6 +119,13 @@ describe("the layout's axis", () => {
     expect(groups[0]!.rows[0]!.bars[0]).toMatchObject({ start: 0, end: 1 })
     expect(groups[1]!.rows[0]!.bars[0]).toMatchObject({ start: 1, end: 1, durationMs: 0 })
   })
+
+  it('keeps a phase entered after the last tick on the axis', () => {
+    const running = inFlight('act_1', 1000, [enter('classify', 1500)])
+    expect(barsOf([running], 1450).classify).toMatchObject([
+      { start: 1, end: 1, state: 'open', durationMs: 0 },
+    ])
+  })
 })
 
 describe("the layout's bars", () => {

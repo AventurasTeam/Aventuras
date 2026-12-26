@@ -51,15 +51,12 @@ export function outcomeLabel({ outcome }: TurnCapture): string {
     : t(`diagnostics:turns.outcomes.${outcome}`)
 }
 
-/**
- * When the entries a run names are known to have existed. A per-turn run writes its own entry and
- * notes no time for it, so its end is the first sure one; any other run found its entries at its start.
- */
+/** A run finds its entries by its start; a per-turn run writes its own, untimed: use its end. */
 function runKnownAt(run: TurnCapture): number | null {
   return run.targetEntryId === undefined ? run.startedAt : (run.endedAt ?? null)
 }
 
-/** When the turn's anchor is known to have existed: the earliest its runs give, null for none yet. */
+/** When the turn's anchor surely existed: the earliest its runs give, null if none yet. */
 export function entryKnownAt(turn: Turn): number | null {
   const known = turn.runs.map(runKnownAt).filter((at) => at !== null)
   return known.length === 0 ? null : Math.min(...known)

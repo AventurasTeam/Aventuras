@@ -315,8 +315,9 @@ open.
   subscribe twice.
 - **Everything new reaches the barrel** (`lib/diagnostics/index.ts`):
   the read state's new field, `TurnCaptureSummary`, `LOG_SUBSYSTEMS`,
-  `LOG_ENTRIES_CAP` (the inspector's Logs caveat needs the cap, private
-  today at `store.ts:6`), `setHttpBodyByteCeiling`, `ingestMainLog`.
+  `LOG_ENTRIES_CAP` (for the inspector's Logs caveat, which since Slice
+  7b.6 reads a mark of its own, `lastEvictedTurnLogAt`),
+  `setHttpBodyByteCeiling`, `ingestMainLog`.
   Deep imports fail lint.
 
 ### C2 — The hub's shell
@@ -432,8 +433,10 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   current branch comes from its stories row or
   `readStoryCurrentBranchId` (`:50`). A branch's story comes from the
   open-story store when it is the open branch, else from
-  `readBranchStoryId` (`:62`). The inspector's tree filter and badge reuse the branch ids the
-  store holds.
+  `readBranchStoryId` (`:62`). The inspector's tree and badge cover the
+  picked branch alone (`selection.branchId`), so they read no branches
+  at all. Amended at Slice 7b.6's planning (2026-12-25): with a story's
+  branches in one list, a fork's `entry #47` reads like its parent's.
 - **The shell owns "Pick a story".** The selection is `none`,
   `resolving` or `ready`, and a story-anchored tab's body mounts only
   with a ready selection or an arrival held for it. The shell shows the
@@ -489,13 +492,15 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   shared formatters in `components/diagnostics/format.ts`. Its row
   list, `HubRowList`, is generic over its items and leaves expansion to
   the host when no expanded id is passed: the inspector keeps a Calls
-  row and a Logs row open at once in one list. The list then doesn't
-  know those rows are open, so it neither keeps them mounted nor holds
-  their place
-  ([7b.6 → Open questions](./slices/06-per-turn-inspector.md#open-questions)).
+  row and a Logs row open at once in one list. On web such a host names
+  its open rows in `openKeys`: the list keeps them mounted, and measures
+  one that closes out of view again. Native ignores the prop, and there
+  the inspector adds and removes no row while a row's Sheet is open.
   7b.5 exports the delta
   log's row host the same way (C4). 7b.6 embeds all three and restyles
-  none.
+  none, with one exception: `CallLogRow` and `LogRow` take `stacked`,
+  which draws their phone form at any tier, for a pane too narrow for
+  the columns. Unset, they follow the tier.
 - **The hub's own Actions menu.** The hub mounts the Actions menu as
   App Settings does. The menu omits `Open Diagnostics Hub` on the hub
   itself by passing no handler, as it omits `Open App Settings` on App

@@ -31,9 +31,7 @@ export type CallLogRowProps = {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
-  /**
-   * The phone's two-line form with its Sheet, at any tier: for a pane too narrow for the columns.
-   */
+  /** The phone's two lines and Sheet at any tier, for a pane too narrow for the columns. */
   stacked?: boolean
 } & RowActionProps
 

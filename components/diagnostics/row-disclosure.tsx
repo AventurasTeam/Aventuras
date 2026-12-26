@@ -25,7 +25,7 @@ const TRIGGER_CLASS = cn(
 const PHONE_PRESS_CLASS = cn(
   'gap-1 px-row-x-sm py-row-y-sm active:bg-tint-press',
   Platform.select({
-    web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
+    web: 'cursor-pointer outline-none transition-colors hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
   }),
 )
 // Fixed, and wider than any chip at any density: the chip or the placeholder stretches to fill it,
@@ -108,7 +108,7 @@ type DisclosureProps = {
   content: ReactNode
 }
 
-/** The tablet and desktop row: its trigger, the controls beside it and the body it opens. */
+/** The wide row: its trigger, the controls beside it and the body it opens. */
 export function RowDisclosure({
   testID,
   expanded,
@@ -143,7 +143,7 @@ export function RowDisclosure({
 }
 
 /**
- * The phone's two-line row, all of it the press. The chip lies over the first line's end as the
+ * The two-line row, all of it the press. The chip lies over the first line's end as the
  * press's sibling, so that line's cells have to end short of it.
  */
 export function PhoneRow({

@@ -616,7 +616,13 @@ convention, and the expectation that subsystems route through
   `use-delta-log-arrival.ts`: the read of an arrival's focus row, or of
   the names its free text is tested against, rejected, with `actionId`,
   `branchId`, `deltaId` and `error`; the arrival keeps its Turn tag
-  alone, with no nudge, scroll or tint), `world_story_load_failed` /
+  alone, with no nudge, scroll or tint), `turn_boundaries_failed`
+  (error, `components/diagnostics/inspector/use-turn-boundaries.ts`: the
+  read of a branch's entries and their places in the log, which names the
+  per-turn inspector's turns, rejected, with `branchId` and `error`; the
+  last good read stays, or every entry label its placeholder before a
+  first one, the next refresh reads again, and a read that one superseded
+  logs nothing), `world_story_load_failed` /
   `plot_story_load_failed` /
   `chapter_timeline_story_load_failed` (a cold mount's story open
   rejecting, `hooks/use-cold-open-story.ts`), `world_story_not_found` /
@@ -1091,6 +1097,16 @@ Capturing it is
   was in flight (below), raises nothing. A body stripped on byte
   pressure (below) is no whole-row eviction and moves nothing.
 
+- **The log buffer keeps the same kind of mark.** `logEntries` is a FIFO
+  of 500 entries. When it drops one that carries an `actionId`,
+  `diagnosticsStore` records
+  `lastEvictedTurnLogAt = Math.max(prev ?? 0, dropped.emittedAt)`, reset
+  with the calls' mark and read for the same caveat over the inspector's
+  Logs. An entry with no `actionId` never shows there, so its loss moves
+  nothing. The buffer is in arrival order, not in `emittedAt` order (a
+  main-process entry can arrive late), so its first entry can't stand in
+  for the mark.
+
 - **Body-only eviction on byte pressure:** `httpCallSink` estimates each
   row's retained body footprint once on `beginCall` and `completeCall`
   (`string.length * 2` UTF-16 bytes; JSON-stringified fallback for
@@ -1543,8 +1559,9 @@ explicit "Clear all captures" action.
 Because the gate is a pull-getter (above), nothing in
 `lib/diagnostics` observes the flip — the **toggle action** clears
 the buffers as the off-write's side effect (`clearBuffers()`, which
-also resets `lastEvictedTurnCallAt` to `null`), idempotent so writing
-an already-off value is harmless. The same write resets the
+also resets `lastEvictedTurnCallAt` and `lastEvictedTurnLogAt` to
+`null`), idempotent so writing an already-off value is harmless. The
+same write resets the
 Diagnostics Hub's view state (`diagnosticsHubStore.reset()`, in
 `lib/stores`, which `lib/diagnostics` can't import), so the hub's
 tab, filters, expansion, story pick and any held arrival go with the

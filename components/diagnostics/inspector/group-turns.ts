@@ -49,7 +49,7 @@ export function groupTurns(captures: readonly TurnCapture[], branchId: string): 
   ).reverse()
 }
 
-// A run is a singleton until its entry lands, so a key stored as `run:<id>` follows it into its turn.
+// A run is a singleton until its entry lands, so a stored `run:<id>` key follows it into its turn.
 function answersTo(turn: Turn, key: string): boolean {
   return turn.key === key || turn.runs.some((run) => runKeyOf(run) === key)
 }

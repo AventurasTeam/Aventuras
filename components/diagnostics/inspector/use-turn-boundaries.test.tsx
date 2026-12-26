@@ -130,7 +130,7 @@ describe('useTurnBoundaries', () => {
     expect(read).toHaveBeenCalledExactlyOnceWith('br_main')
   })
 
-  // What an entry's removal is decided from: a read says nothing of what was written after it began.
+  // Entry removal is decided from this: a read says nothing of what was written after it began.
   it('stamps a read with the time it was issued, not the time it landed', async () => {
     let land: (rows: TurnBoundary[]) => void = () => {}
     const read = swapBoundaries().mockReturnValue(
@@ -162,6 +162,25 @@ describe('useTurnBoundaries', () => {
 
     await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
     expect(client.getQueryState(['turn-boundaries', 'br_fork'])?.status).toBe('success')
+  })
+
+  // The other branch's rows lack this one's entries, which would read as removed.
+  it('holds nothing from the branch before while the next one is read', async () => {
+    let land: (rows: TurnBoundary[]) => void = () => {}
+    const fork = new Promise<TurnBoundary[]>((resolve) => (land = resolve))
+    swapBoundaries().mockImplementation((branchId) =>
+      branchId === 'br_fork' ? fork : Promise.resolve([OPENING]),
+    )
+    const { result, rerender } = renderBody()
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+
+    rerender({ branchId: 'br_fork', named: NONE_NAMED })
+    expect(result.current).toBeNull()
+    await settle()
+    expect(result.current).toBeNull()
+
+    await act(async () => land([REPLY]))
+    await waitFor(() => expect(result.current?.rows).toEqual([REPLY]))
   })
 
   it('reads again on a remount, since a closed tab heard no write', async () => {

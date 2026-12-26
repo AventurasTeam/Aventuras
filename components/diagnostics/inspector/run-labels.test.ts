@@ -250,6 +250,18 @@ describe('runTarget', () => {
     expect(runTarget(run, readAt(5_000, {}))).toEqual({ kind: 'entry', label: PENDING })
     expect(runTarget(run, readAt(5_001, {}))).toEqual({ kind: 'entry', label: REMOVED })
   })
+
+  it("tells a suggestion refresh's removed entry by the run's start", () => {
+    const refresh = storyRun({
+      actionId: 'act_refresh',
+      kind: 'suggestion-refresh',
+      startedAt: 6_000,
+      endedAt: 7_000,
+      summary: { kind: 'suggestion-refresh', targetEntryId: 'entry_47' },
+    })
+    expect(runTarget(refresh, readAt(5_999, {}))).toEqual({ kind: 'entry', label: PENDING })
+    expect(runTarget(refresh, readAt(6_001, {}))).toEqual({ kind: 'entry', label: REMOVED })
+  })
 })
 
 describe('runSummary', () => {

@@ -2019,10 +2019,7 @@ export const TwoOpenKeysClosedAtOnceLeaveNoHeight: Story = {
   },
 }
 
-/**
- * The same keys in a new array, in either order, change nothing: no row renders, and none is let
- * go.
- */
+/** The same keys in a new array, in either order, render no row and let none go. */
 export const TheSameOpenKeysInANewArrayChangeNothing: Story = {
   args: { count: 0, onRowRender: fn() },
   render: ({ onRowRender }) => <OpenKeysHarness onRowRender={onRowRender} />,
