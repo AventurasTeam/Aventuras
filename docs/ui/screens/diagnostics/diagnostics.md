@@ -264,8 +264,9 @@ Two selectable levels, setting the detail-pane scope:
   run's `actionId`.
 
 A selection stays on its own branch. While another one is picked the
-detail pane shows the no-selection state, with no aged-out note, and
-picking the branch again brings the selection back.
+detail pane shows the no-selection state and, unless the selection ages
+out meanwhile, no aged-out note goes up and picking the branch again
+brings the selection back.
 
 Selection persists across hub close/reopen while master is on;
 **wipes on master toggle off** alongside the `turnCaptures` buffer.
