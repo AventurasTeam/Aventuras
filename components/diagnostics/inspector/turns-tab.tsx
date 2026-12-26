@@ -14,6 +14,7 @@ import { namedEntries } from './run-labels'
 import { TreePane } from './tree-pane'
 import { pruneTurns } from './turns-slot'
 import { useBranchTurns } from './use-branch-turns'
+import { useClearNote } from './use-clear-note'
 import { useClearPush } from './use-clear-push'
 import { TREE_WIDTH } from './use-stacked-rows'
 import { useBoundariesRefresh, useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
@@ -56,6 +57,7 @@ export function TurnsTab(): ReactElement {
   const named = useMemo(() => namedEntries(turns), [turns])
   useBoundariesRefresh(branchId, named)
 
+  useClearNote(branchId)
   const slot = usePrunedSlot()
   const { selection, agedOutNote, detailPushed } = slot
   const scope = useMemo(() => scopeOf(turns, selection), [turns, selection])

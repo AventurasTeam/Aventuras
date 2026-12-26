@@ -8,6 +8,7 @@ import {
   httpCallSink,
   turnCaptureSink,
   type PhaseEvent,
+  type TurnCapture,
 } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -38,7 +39,10 @@ const PHONE = { viewport: { value: 'phone390' } }
 const FRAME_STYLE = { height: 720 } as const
 
 const FIXTURE: HubStoryFixture = {
-  stories: [{ id: 'story_tower', currentBranchId: 'br_main' }],
+  stories: [
+    { id: 'story_tower', currentBranchId: 'br_main' },
+    { id: 'story_harbor', currentBranchId: 'br_harbor' },
+  ],
   branches: [
     {
       id: 'br_main',
@@ -56,6 +60,14 @@ const FIXTURE: HubStoryFixture = {
       forkEntryId: 'entry_47',
       createdAt: 2,
     },
+    {
+      id: 'br_harbor',
+      storyId: 'story_harbor',
+      name: 'main',
+      parentBranchId: null,
+      forkEntryId: null,
+      createdAt: 3,
+    },
   ],
 }
 
@@ -68,6 +80,7 @@ const reply = (position: number, createPosition: number): TurnBoundary => ({
 const BOUNDARIES: Readonly<Record<string, readonly TurnBoundary[]>> = {
   br_main: [reply(47, 91)],
   br_fork: [reply(47, 91), reply(48, 97)],
+  br_harbor: [reply(12, 20)],
 }
 
 /** One phase, so each run draws one bar. */
@@ -109,6 +122,17 @@ const ON_FORK = storyRun({
   endedAt: T0 + 68_000,
   outcome: 'completed',
   phaseEvents: phase('narrative', T0 + 60_000, 8000),
+})
+const IN_HARBOR = storyRun({
+  actionId: 'act_2e81c6d3',
+  kind: 'per-turn',
+  branchId: 'br_harbor',
+  anchorEntryId: 'entry_12',
+  targetEntryId: 'entry_12',
+  startedAt: T0 + 90_000,
+  endedAt: T0 + 95_000,
+  outcome: 'completed',
+  phaseEvents: phase('narrative', T0 + 90_000, 5000),
 })
 /** A run with no capture: calls and log lines outlive theirs. */
 const GONE = 'act_0dd5ee01'
@@ -601,6 +625,81 @@ export const PhoneABranchSwitchStepsTheDetailBack: Story = {
     await expectShown(() => runRow('classifier'))
     await expect(slotNow().selection).toEqual(selectionOf(PASS))
     await expect(title()).toHaveTextContent(/^Diagnostics$/)
+  },
+}
+
+/** `landed` turns the buffer over, with a selected run gone from it: the note goes up. */
+async function ageOutASelection(
+  landed: TurnCapture,
+  { detailPushed }: { detailPushed: boolean },
+): Promise<void> {
+  diagnosticsHubStore.setSlot('turns', (slot) => ({
+    ...slot,
+    detailPushed,
+    selection: { kind: 'run', actionId: GONE },
+  }))
+  recordRun(landed)
+  await expectText(AGED_OUT_NOTE)
+  await waitFor(() => expect(slotNow()).toMatchObject({ selection: null, agedOutNote: true }), WAIT)
+}
+
+/** The note is the evicted selection's: it stands while its branch does and goes with it. */
+export const AnotherBranchOrStoryEndsTheAgedOutNote: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(ON_FORK)
+    await ageOutASelection(REPLY, { detailPushed: false })
+    recordRun(PASS)
+    await waitFor(() => expect(turnRow('entry #47')).toHaveTextContent('2 runs'), WAIT)
+    await expect(screen.getByText(AGED_OUT_NOTE)).toBeVisible()
+
+    diagnosticsHubStore.pickBranch('br_fork')
+    await expectShown(() => turnRow('entry #48'))
+    await waitFor(() => expect(screen.queryByText(AGED_OUT_NOTE)).toBeNull(), WAIT)
+    await expect(slotNow().agedOutNote).toBe(false)
+    await expectText('Select a turn or run from the list to inspect.')
+
+    await ageOutASelection(IN_HARBOR, { detailPushed: false })
+    await diagnosticsHubStore.pickStory('story_harbor', HUB_STORY_DB)
+    await expectShown(() => turnRow('entry #12'))
+    await expect(screen.queryByText(AGED_OUT_NOTE)).toBeNull()
+    await expect(slotNow().agedOutNote).toBe(false)
+  },
+}
+
+/** Evicted while the hub was closed, or on another tab: the note goes up as the tab mounts. */
+export const ANoteRaisedAsTheTabMountsStands: Story = {
+  beforeEach: () => {
+    recordRun(REPLY)
+    diagnosticsHubStore.setSlot('turns', (slot) => ({
+      ...slot,
+      selection: { kind: 'run', actionId: GONE },
+    }))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectText(AGED_OUT_NOTE)
+    await expectShown(() => turnRow('entry #47'))
+    await expect(slotNow()).toMatchObject({ selection: null, agedOutNote: true })
+    await expect(screen.getByText(AGED_OUT_NOTE)).toBeVisible()
+  },
+}
+
+/** The note held a pushed detail up on phone: with it gone, the detail steps back to the tree. */
+export const PhoneABranchSwitchTakesTheNotesPushAlong: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(ON_FORK)
+    await ageOutASelection(REPLY, { detailPushed: true })
+    await expectTitle('Diagnostics · nothing selected')
+
+    diagnosticsHubStore.pickBranch('br_fork')
+    await expectTitle(/^Diagnostics$/)
+    await expectShown(() => turnRow('entry #48'))
+    await expect(tabSelect()).toBeVisible()
+    await expect(screen.queryByText(AGED_OUT_NOTE)).toBeNull()
+    await expect(slotNow()).toMatchObject({ detailPushed: false, agedOutNote: false })
   },
 }
 
