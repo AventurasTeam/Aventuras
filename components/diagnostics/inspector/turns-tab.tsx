@@ -8,7 +8,7 @@ import { diagnosticsHubStore, type TurnsSlot } from '@/lib/stores'
 
 import type { ArrivalDeadEnd } from './arrival'
 import { DetailPane } from './detail-pane'
-import { NoSelection, RunAgedOut } from './detail-states'
+import { EditUnplaced, NoSelection, RunAgedOut } from './detail-states'
 import { residentTurns, scopeOf, type TurnsScope } from './group-turns'
 import { namedEntries } from './run-labels'
 import { TreePane } from './tree-pane'
@@ -34,6 +34,15 @@ function usePrunedSlot(): TurnsSlot {
   return useMemo(() => pruneTurns(slot, resident), [slot, resident])
 }
 
+function DeadEndState({ deadEnd }: { deadEnd: ArrivalDeadEnd }): ReactElement {
+  switch (deadEnd.kind) {
+    case 'run-aged-out':
+      return <RunAgedOut actionId={deadEnd.actionId} />
+    case 'edit-unplaced':
+      return <EditUnplaced delta={deadEnd.delta} />
+  }
+}
+
 function TurnsDetail({
   deadEnd,
   scope,
@@ -45,7 +54,7 @@ function TurnsDetail({
   read: BoundariesRead | null
   agedOut: boolean
 }): ReactElement {
-  if (deadEnd !== null) return <RunAgedOut actionId={deadEnd.actionId} />
+  if (deadEnd !== null) return <DeadEndState deadEnd={deadEnd} />
   if (scope !== null) return <DetailPane scope={scope} read={read} />
   return <NoSelection agedOut={agedOut} />
 }

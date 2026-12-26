@@ -1,17 +1,29 @@
 // @vitest-environment jsdom
 import { NavigationContext } from '@react-navigation/native'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { useLayoutEffect, type ComponentProps, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { __resetDiagnosticsGate, clearBuffers, configureDiagnosticsGate } from '@/lib/diagnostics'
-import { diagnosticsHubStore, TURNS_SLOT_DEFAULTS } from '@/lib/stores'
+import type { Delta } from '@/lib/db'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  logger,
+} from '@/lib/diagnostics'
+import type { TurnBoundary } from '@/lib/history'
+import { diagnosticsHubStore, TURNS_SLOT_DEFAULTS, type HubArrival } from '@/lib/stores'
 
+import { groupTurns, type Turn } from './group-turns'
+import { pressTurns } from './press-turns'
+import { selectTurn } from './turns-slot'
 import { useBranchTurns } from './use-branch-turns'
 import { useTurnsArrival } from './use-turns-arrival'
+import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { storyDelta } from '../stories/delta-fixtures'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { stubNavigation } from '../stories/stub-navigation'
-import { recordRun, storyRun } from '../stories/turn-fixtures'
+import { recordRun, storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.
 vi.mock('@react-navigation/native', async () => {
@@ -367,5 +379,391 @@ describe('a covered hub', () => {
     await arrive('act_gone')
     expect(deadEnd()).toBeNull()
     expect(slot()).toBe(TURNS_SLOT_DEFAULTS)
+  })
+})
+
+describe("a user edit's arrival", () => {
+  const BOUNDARIES: TurnBoundary[] = [
+    { entryId: 'entry_u1', position: 2, kind: 'user_action', createPosition: 1 },
+    { entryId: 'entry_r1', position: 3, kind: 'ai_reply', createPosition: 2 },
+    { entryId: 'entry_u2', position: 4, kind: 'user_action', createPosition: 10 },
+    { entryId: 'entry_r2', position: 5, kind: 'ai_reply', createPosition: 11 },
+  ]
+  const FIRST = storyRun({
+    actionId: 'act_t1',
+    anchorEntryId: 'entry_r1',
+    targetEntryId: 'entry_r1',
+  })
+  const SECOND = storyRun({
+    actionId: 'act_t2',
+    anchorEntryId: 'entry_r2',
+    targetEntryId: 'entry_r2',
+  })
+  const BOTH = groupTurns([FIRST, SECOND], TURN_BRANCH)
+  const FIRST_ONLY = groupTurns([FIRST], TURN_BRANCH)
+  const ON_FIRST = { kind: 'turn', key: 'br_main:entry_r1' }
+  const ON_SECOND = { kind: 'turn', key: 'br_main:entry_r2' }
+
+  const edit = (id: string, logPosition: number): Delta =>
+    storyDelta({ id, branchId: TURN_BRANCH, source: 'user_edit', logPosition })
+  const EDIT_ROW = edit('d_edit', 12)
+  const LATER_ROW = edit('d_later', 5)
+  const TO_EDIT: HubArrival = {
+    tab: 'turns',
+    focusBranchId: TURN_BRANCH,
+    focusDeltaId: 'd_edit',
+  }
+  const TO_LATER: HubArrival = {
+    tab: 'turns',
+    focusBranchId: TURN_BRANCH,
+    focusDeltaId: 'd_later',
+  }
+
+  const row = vi.fn<DeltaLogReads['row']>()
+  const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
+
+  beforeEach(() => {
+    row
+      .mockReset()
+      .mockImplementation(
+        async (_branchId, id) => [EDIT_ROW, LATER_ROW].find((delta) => delta.id === id) ?? null,
+      )
+    turnBoundaries.mockReset().mockResolvedValue(BOUNDARIES)
+    __setDeltaLogReads({ row, turnBoundaries })
+  })
+
+  afterEach(() => {
+    cleanup()
+    __setDeltaLogReads()
+  })
+
+  function renderEdits(turns: readonly Turn[], { focused = true }: { focused?: boolean } = {}) {
+    const navigation = stubNavigation(focused)
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
+        {children}
+      </NavigationContext.Provider>
+    )
+    const { result, rerender, unmount } = renderHook(
+      ({ resident }: { resident: readonly Turn[] }) =>
+        useTurnsArrival({ branchId: TURN_BRANCH, turns: resident }),
+      { wrapper, initialProps: { resident: turns } },
+    )
+    return {
+      navigation,
+      deadEnd: () => result.current,
+      setTurns: (next: readonly Turn[]) => rerender({ resident: next }),
+      unmount,
+    }
+  }
+
+  const send = (arrival: HubArrival) =>
+    act(async () => {
+      await diagnosticsHubStore.arrive(arrival, HUB_STORY_DB)
+    })
+  const applied = () => waitFor(() => expect(held()).toBeNull())
+  /** Past every microtask of a read that has just landed. */
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+  it('selects its turn at turn-scope and is consumed once, on a read of its own', async () => {
+    const consumed = vi.spyOn(diagnosticsHubStore, 'consumeArrival')
+    const { deadEnd } = renderEdits(BOTH)
+    await send(TO_EDIT)
+    await applied()
+    expect(slot()).toMatchObject({
+      selection: ON_SECOND,
+      expandedTurns: ['br_main:entry_r2'],
+      focusKey: 'turn:br_main:entry_r2',
+      detailPushed: false,
+    })
+    expect(consumed).toHaveBeenCalledTimes(1)
+    expect(row.mock.calls.map((args) => args.slice(0, 2))).toEqual([[TURN_BRANCH, 'd_edit']])
+    expect(turnBoundaries.mock.calls).toEqual([[TURN_BRANCH]])
+    expect(deadEnd()).toBeNull()
+  })
+
+  it('pushes the detail on phone', async () => {
+    tier.current = 'phone'
+    renderEdits(BOTH)
+    await send(TO_EDIT)
+    await applied()
+    expect(slot()).toMatchObject({ selection: ON_SECOND, detailPushed: true })
+  })
+
+  it('turns on the outcomes of a turn the chips would hide', async () => {
+    diagnosticsHubStore.setSlot('turns', (current) => ({ ...current, outcomes: ['failed'] }))
+    renderEdits(BOTH)
+    await send(TO_EDIT)
+    await applied()
+    expect(slot().outcomes).toEqual(['failed', 'completed'])
+  })
+
+  it.each(['the row', 'the boundaries'])(
+    'writes nothing while %s is still being read',
+    async (late) => {
+      const pendingRow = Promise.withResolvers<Delta | null>()
+      const pendingBoundaries = Promise.withResolvers<TurnBoundary[]>()
+      if (late === 'the row') row.mockReturnValueOnce(pendingRow.promise)
+      else turnBoundaries.mockReturnValueOnce(pendingBoundaries.promise)
+      const { deadEnd } = renderEdits(BOTH)
+      await send(TO_EDIT)
+      await act(settle)
+      expect(slot().selection).toBeNull()
+      expect(held()).not.toBeNull()
+      expect(deadEnd()).toBeNull()
+
+      pendingRow.resolve(EDIT_ROW)
+      pendingBoundaries.resolve(BOUNDARIES)
+      await applied()
+      expect(slot().selection).toEqual(ON_SECOND)
+    },
+  )
+
+  it('stands at the dead end while no capture of its turn is resident, pushed on phone', async () => {
+    tier.current = 'phone'
+    const { deadEnd } = renderEdits(FIRST_ONLY)
+    await send(TO_EDIT)
+    await waitFor(() => expect(deadEnd()).toEqual({ kind: 'edit-unplaced', delta: EDIT_ROW }))
+    expect(slot()).toMatchObject({ selection: null, detailPushed: true })
+    expect(held()).not.toBeNull()
+  })
+
+  it('keeps standing there when a new run gives the turn a capture again', async () => {
+    const { deadEnd, setTurns } = renderEdits(FIRST_ONLY)
+    await send(TO_EDIT)
+    await waitFor(() => expect(deadEnd()).not.toBeNull())
+    setTurns(BOTH)
+    await act(settle)
+    expect(deadEnd()).toEqual({ kind: 'edit-unplaced', delta: EDIT_ROW })
+    expect(slot().selection).toBeNull()
+    expect(held()).not.toBeNull()
+  })
+
+  it('lands a newer arrival past a dead end that stood', async () => {
+    const { deadEnd } = renderEdits(FIRST_ONLY)
+    await send(TO_EDIT)
+    await waitFor(() => expect(deadEnd()).not.toBeNull())
+    await send(TO_LATER)
+    await applied()
+    expect(slot().selection).toEqual(ON_FIRST)
+    expect(deadEnd()).toBeNull()
+  })
+
+  it("reads nothing for an edit whose branch couldn't be resolved", async () => {
+    const { deadEnd } = renderEdits(BOTH)
+    await send({ tab: 'turns', focusBranchId: 'br_elsewhere', focusDeltaId: 'd_edit' })
+    await waitFor(() => expect(deadEnd()).toEqual({ kind: 'edit-unplaced', delta: null }))
+    expect(row).not.toHaveBeenCalled()
+    expect(turnBoundaries).not.toHaveBeenCalled()
+  })
+
+  it("reads nothing while the edit's branch is still being resolved", async () => {
+    const release = reads.hold()
+    renderEdits(BOTH)
+    let arriving: Promise<void> = Promise.resolve()
+    act(() => {
+      arriving = diagnosticsHubStore.arrive(
+        { tab: 'turns', focusBranchId: 'br_harbor', focusDeltaId: 'd_edit' },
+        HUB_STORY_DB,
+      )
+    })
+    expect(held()).toMatchObject({ resolution: 'resolving' })
+    expect(row).not.toHaveBeenCalled()
+    expect(turnBoundaries).not.toHaveBeenCalled()
+    await act(async () => {
+      release()
+      await arriving
+    })
+  })
+
+  it("reads nothing for a run's arrival", async () => {
+    renderEdits(BOTH)
+    await send({ tab: 'turns', actionId: 'act_pass' })
+    await act(settle)
+    expect(held()).toMatchObject({ actionId: 'act_pass', resolution: 'ready' })
+    expect(row).not.toHaveBeenCalled()
+    expect(turnBoundaries).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the row', () => row.mockRejectedValueOnce(new Error('the database is busy')), null],
+    [
+      'the boundaries',
+      () => turnBoundaries.mockRejectedValueOnce(new Error('the database is busy')),
+      EDIT_ROW,
+    ],
+  ])('logs a failed read of %s once and stands at the dead end', async (_read, fail, delta) => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    fail()
+    const { deadEnd } = renderEdits(BOTH)
+    await send(TO_EDIT)
+    await waitFor(() => expect(deadEnd()).toEqual({ kind: 'edit-unplaced', delta }))
+    expect(error.mock.calls).toEqual([
+      [
+        'app.turn_edit_arrival_failed',
+        { branchId: TURN_BRANCH, deltaId: 'd_edit', error: 'the database is busy' },
+      ],
+    ])
+  })
+
+  // The store holds the newer one before React drops the older one's effect, so each distance of
+  // the older read's landing from that moment is tried.
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+    'applies a newer arrival, the older read landing %i microtasks before it',
+    async (ticks) => {
+      const older = Promise.withResolvers<Delta | null>()
+      row.mockReturnValueOnce(older.promise)
+      renderEdits(BOTH)
+      await send(TO_EDIT)
+      const writes: [heldDelta: string | undefined, selection: unknown][] = []
+      const setSlot = diagnosticsHubStore.setSlot
+      vi.spyOn(diagnosticsHubStore, 'setSlot').mockImplementation((tab, update) => {
+        setSlot(tab, update)
+        writes.push([held()?.focusDeltaId, slot().selection])
+      })
+      await act(async () => {
+        older.resolve(EDIT_ROW)
+        for (let tick = 0; tick < ticks; tick++) await Promise.resolve()
+        void diagnosticsHubStore.arrive(TO_LATER, HUB_STORY_DB)
+        await settle()
+      })
+      await applied()
+      expect(writes.at(-1)).toEqual(['d_later', ON_FIRST])
+      // At most the older's own landing, made while it was still the one held.
+      expect(writes.slice(0, -1).filter(([heldDelta]) => heldDelta !== 'd_edit')).toEqual([])
+      expect(slot().selection).toEqual(ON_FIRST)
+    },
+  )
+
+  it("keeps the newer arrival's read though the older one lands right after it", async () => {
+    const older = Promise.withResolvers<Delta | null>()
+    const newer = Promise.withResolvers<Delta | null>()
+    row.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+    renderEdits(BOTH)
+    await send(TO_EDIT)
+    await send(TO_LATER)
+    // In one act, so React renders only once both have landed.
+    await act(async () => {
+      newer.resolve(LATER_ROW)
+      await settle()
+      older.resolve(EDIT_ROW)
+      await settle()
+    })
+    await applied()
+    expect(slot().selection).toEqual(ON_FIRST)
+  })
+
+  it('says nothing of a read that fails once a newer arrival is held', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const older = Promise.withResolvers<Delta | null>()
+    row.mockReturnValueOnce(older.promise)
+    renderEdits(BOTH)
+    await send(TO_EDIT)
+    await act(async () => {
+      void diagnosticsHubStore.arrive(TO_LATER, HUB_STORY_DB)
+      older.reject(new Error('the database is busy'))
+      await settle()
+    })
+    await applied()
+    expect(error).not.toHaveBeenCalled()
+    expect(slot().selection).toEqual(ON_FIRST)
+  })
+
+  // At one of these the store holds the newer one and React has yet to drop the older one's effect.
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+    'logs no failed read under a newer arrival, sent %i microtasks after the failure',
+    async (ticks) => {
+      const heldAtLog: (string | undefined)[] = []
+      vi.spyOn(logger, 'error').mockImplementation(() => {
+        heldAtLog.push(held()?.focusDeltaId)
+      })
+      const older = Promise.withResolvers<Delta | null>()
+      row.mockReturnValueOnce(older.promise)
+      renderEdits(BOTH)
+      await send(TO_EDIT)
+      await act(async () => {
+        older.reject(new Error('the database is busy'))
+        for (let tick = 0; tick < ticks; tick++) await Promise.resolve()
+        void diagnosticsHubStore.arrive(TO_LATER, HUB_STORY_DB)
+        await settle()
+      })
+      await applied()
+      expect(heldAtLog.filter((heldDelta) => heldDelta !== 'd_edit')).toEqual([])
+    },
+  )
+
+  it.each([
+    ['a turn that is resident', BOTH],
+    ['one with no capture', FIRST_ONLY],
+  ])(
+    'writes nothing once a press has consumed it, its reads then finding %s',
+    async (_found, turns) => {
+      tier.current = 'phone'
+      const pending = Promise.withResolvers<Delta | null>()
+      row.mockReturnValueOnce(pending.promise)
+      const { deadEnd } = renderEdits(turns)
+      await send(TO_EDIT)
+      let pressed = slot()
+      // Landing before React renders the press, so only the store can tell.
+      await act(async () => {
+        pressTurns((current) => selectTurn(current, 'br_main:entry_r1'))
+        pressed = slot()
+        pending.resolve(EDIT_ROW)
+        await settle()
+      })
+      expect(held()).toBeNull()
+      expect(slot()).toBe(pressed)
+      expect(slot()).toMatchObject({ selection: ON_FIRST, focusKey: null, detailPushed: false })
+      expect(deadEnd()).toBeNull()
+    },
+  )
+
+  it('says nothing of a read that fails once a press has consumed its arrival', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const pending = Promise.withResolvers<Delta | null>()
+    row.mockReturnValueOnce(pending.promise)
+    renderEdits(BOTH)
+    await send(TO_EDIT)
+    await act(async () => {
+      pressTurns((current) => selectTurn(current, 'br_main:entry_r1'))
+      pending.reject(new Error('the database is busy'))
+      await settle()
+    })
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing once the tab is gone', async () => {
+    const pending = Promise.withResolvers<Delta | null>()
+    row.mockReturnValueOnce(pending.promise)
+    const { unmount } = renderEdits(BOTH)
+    await send(TO_EDIT)
+    unmount()
+    pending.resolve(EDIT_ROW)
+    await act(settle)
+    expect(slot().selection).toBeNull()
+    expect(held()).not.toBeNull()
+  })
+
+  it('says nothing of a read that fails once the tab is gone', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const pending = Promise.withResolvers<Delta | null>()
+    row.mockReturnValueOnce(pending.promise)
+    const { unmount } = renderEdits(BOTH)
+    await send(TO_EDIT)
+    unmount()
+    pending.reject(new Error('the database is busy'))
+    await act(settle)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('reads nothing in a covered hub, and lands once that hub is focused', async () => {
+    const { navigation } = renderEdits(BOTH, { focused: false })
+    await send(TO_EDIT)
+    await act(settle)
+    expect(row).not.toHaveBeenCalled()
+    expect(held()).not.toBeNull()
+    act(() => navigation.emit('focus'))
+    await applied()
+    expect(slot().selection).toEqual(ON_SECOND)
   })
 })

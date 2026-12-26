@@ -9,11 +9,12 @@ import type { TurnBoundary } from '@/lib/history'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { ContextHeader } from './context-header'
-import { NoSelection, RunAgedOut } from './detail-states'
+import { EditUnplaced, NoSelection, RunAgedOut } from './detail-states'
 import type { Turn, TurnsScope } from './group-turns'
 import { pushDetail } from './turns-slot'
 import type { BoundariesRead } from './use-turn-boundaries'
 import { T0 } from '../stories/at-time'
+import { storyDelta } from '../stories/delta-fixtures'
 import { box } from '../stories/row-frame'
 import { button, findButton, PHONE, resetHub, WAIT } from '../stories/tab-plays'
 import { storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
@@ -353,5 +354,49 @@ export const RunAgedOutOnPhone: Story = {
       await expect(box(button(name)).height).toBeGreaterThanOrEqual(44)
       await expect(box(button(name)).right).toBeLessThanOrEqual(window.innerWidth)
     }
+  },
+}
+
+const EDIT = storyDelta({
+  id: 'delta_edit',
+  branchId: 'br_fork',
+  actionId: 'act_ed17c0de',
+  source: 'user_edit',
+})
+const unplacedEdit: Story['render'] = () => (
+  <Frame>
+    <EditUnplaced delta={EDIT} />
+  </Frame>
+)
+
+/** The button opens the Delta log on that very row and leaves no push behind. */
+export const EditUnplacedOpensItsDelta: Story = {
+  render: unplacedEdit,
+  play: async () => {
+    await expect(
+      await screen.findByText("This edit's turn has no capture in the buffer", {}, WAIT),
+    ).toBeVisible()
+    await expect(box(button('Open Delta log')).height).toBeLessThan(44)
+
+    diagnosticsHubStore.setSlot('turns', (slot) => pushDetail(slot, true))
+    await userEvent.click(button('Open Delta log'))
+    await waitFor(() => expect(hub().activeTab).toBe('deltas'), WAIT)
+    await expect(hub().arrival).toEqual({
+      tab: 'deltas',
+      actionId: 'act_ed17c0de',
+      focusBranchId: 'br_fork',
+      focusDeltaId: 'delta_edit',
+    })
+    await expect(hub().slots.turns.detailPushed).toBe(false)
+  },
+}
+
+/** Phone: the button reaches the touch floor. */
+export const EditUnplacedOnPhone: Story = {
+  globals: PHONE,
+  render: unplacedEdit,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await expect(box(await findButton('Open Delta log')).height).toBeGreaterThanOrEqual(44)
   },
 }

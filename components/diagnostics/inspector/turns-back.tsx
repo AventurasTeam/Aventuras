@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
-import { diagnosticsHubStore } from '@/lib/stores'
+import { diagnosticsHubStore, RUN_OUTCOMES } from '@/lib/stores'
 
 import { planArrival } from './arrival'
 import { scopeOf, type TurnsScope } from './group-turns'
@@ -30,7 +30,19 @@ function useSubtitle(): string {
   const selection = diagnosticsHubStore.useHub((state) => state.slots.turns.selection)
   const held = useHeldArrival('turns')
   const read = useTurnBoundaries(branchId)
-  const plan = held === null ? null : planArrival({ arrival: held, branchId, turns })
+  // It names no run, and the selection beneath isn't what is on screen.
+  if (held !== null && held.actionId === undefined) return t('diagnostics:turns.unplaced.subtitle')
+  // Only a user edit's plan reads the last two.
+  const plan =
+    held === null
+      ? null
+      : planArrival({
+          arrival: held,
+          branchId,
+          turns,
+          outcomes: RUN_OUTCOMES,
+          edit: { status: 'loading' },
+        })
   if (plan?.kind === 'run-aged-out') {
     return t('diagnostics:turns.subtitle.agedOutRun', { id: shortActionId(plan.actionId) })
   }

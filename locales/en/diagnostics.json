@@ -104,6 +104,11 @@
       "openLogs": "Open Logs",
       "openDeltas": "Open Delta log"
     },
+    "unplaced": {
+      "title": "This edit's turn has no capture in the buffer",
+      "openDeltas": "Open Delta log",
+      "subtitle": "user edit"
+    },
     "sections": {
       "timeline": "Timeline",
       "calls": "Calls ({{count}})",

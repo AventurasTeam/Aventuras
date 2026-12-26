@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
+import type { Delta } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { HubArrival } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -54,6 +55,37 @@ export function RunAgedOut({ actionId }: { actionId: string }): ReactElement {
           </Button>
         ))}
       </View>
+    </View>
+  )
+}
+
+/** A user edit no resident turn holds; its delta is offered when it could be read. */
+export function EditUnplaced({ delta }: { delta: Delta | null }): ReactElement {
+  const phone = useTier() === 'phone'
+  return (
+    <View className="flex-1 items-center justify-center gap-4 py-6">
+      <EmptyState
+        title={`${t('diagnostics:turns.unplaced.title')}${LABEL_SLACK}`}
+        className="py-0"
+      />
+      {delta !== null ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() =>
+            leaveDeadEnd({
+              tab: 'deltas',
+              actionId: delta.actionId,
+              focusBranchId: delta.branchId,
+              focusDeltaId: delta.id,
+            })
+          }
+          // touch.md → Touch-target floor.
+          className={cn(phone && 'min-h-touch')}
+        >
+          <Text>{`${t('diagnostics:turns.unplaced.openDeltas')}${LABEL_SLACK}`}</Text>
+        </Button>
+      ) : null}
     </View>
   )
 }

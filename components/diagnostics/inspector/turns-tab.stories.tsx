@@ -19,6 +19,7 @@ import { diagnosticsHubStore } from '@/lib/stores'
 import { __setDeltaLogReads } from '../delta-log/reads'
 import { HubView } from '../hub-view'
 import { T0 } from '../stories/at-time'
+import { storyDelta } from '../stories/delta-fixtures'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { sheetAtRest } from '../stories/sheet-at-rest'
@@ -909,5 +910,138 @@ export const PhoneARunEvictedUnderItsSheet: Story = {
     await expectShown(() => turnRow('entry #47'))
     await expect(turnRow('entry #47')).toHaveTextContent('1 run')
     await expect(slotNow().agedOutNote).toBe(false)
+  },
+}
+
+// Past entry #47's create, at 91 in BOUNDARIES. A create: an update's wording needs a database.
+const EDIT = storyDelta({
+  id: 'delta_edit',
+  branchId: 'br_main',
+  entryId: null,
+  actionId: 'act_ed17c0de',
+  logPosition: 95,
+  source: 'user_edit',
+  op: 'create',
+  undoPayload: null,
+  targetId: 'char_mira',
+})
+const UNPLACED = "This edit's turn has no capture in the buffer"
+const TURN_47 = { kind: 'turn', key: 'br_main:entry_47' }
+
+const arriveAtTheEdit = (focusBranchId = 'br_main') =>
+  diagnosticsHubStore.arrive({ tab: 'turns', focusBranchId, focusDeltaId: EDIT.id }, HUB_STORY_DB)
+
+/** As the app sends it: from the Delta log, so the inspector mounts with the arrival held. */
+async function leaveForTheDeltaLog(): Promise<void> {
+  diagnosticsHubStore.openTab('deltas')
+  await waitFor(() => expect(screen.queryByTestId('diagnostics-turn-row')).toBeNull(), WAIT)
+}
+
+/** Criterion 17: an edit selects the turn it was made after, whose Deltas list it. */
+export const AUserEditSelectsItsTurn: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    log.setRows([EDIT])
+    recordRun(REPLY)
+    recordRun(PASS)
+    await expectShown(() => turnRow('entry #47'))
+    await arriveAtTheEdit()
+    await expectSelection(TURN_47)
+    await expect(hub().arrival).toBeNull()
+    // Turn-scope: both runs' bars, and the edit's row names its own action.
+    await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
+    await expect(await findButton('Turn act_ed17c0de')).toBeVisible()
+    await expect(screen.queryByText(UNPLACED)).toBeNull()
+  },
+}
+
+/** Criterion 17: the dead end stands though the turn comes back, and goes with the next press. */
+export const AnUnplacedEditStandsUntilTheNextPress: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    log.setRows([EDIT])
+    await arriveAtTheEdit()
+    await expectText(UNPLACED)
+
+    recordRun(REPLY)
+    await expectShown(() => turnRow('entry #47'))
+    await expect(screen.getByText(UNPLACED)).toBeVisible()
+    await expect(slotNow().selection).toBeNull()
+    await expect(hub().arrival).toMatchObject({ focusDeltaId: EDIT.id })
+
+    await userEvent.click(pressOf(turnRow('entry #47')))
+    await waitFor(() => expect(screen.queryByText(UNPLACED)).toBeNull(), WAIT)
+    await expect(hub().arrival).toBeNull()
+    await expectSelection(TURN_47)
+  },
+}
+
+/** An edit whose row is gone has nothing to open. */
+export const AGoneEditOffersNoButton: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await arriveAtTheEdit()
+    await expectText(UNPLACED)
+    await expect(queryButton('Open Delta log')).toBeNull()
+  },
+}
+
+/** Phone: the dead end is pushed and named, and its button leaves no push behind. */
+export const PhoneAnUnplacedEditOpensItsDelta: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    log.setRows([EDIT])
+    await arriveAtTheEdit()
+    await expectText(UNPLACED)
+    await expectTitle('Diagnostics · user edit')
+    await expect(tabSelect()).toBeNull()
+
+    await userEvent.click(button('Open Delta log'))
+    await waitFor(() => expect(hub().activeTab).toBe('deltas'), WAIT)
+    await waitFor(() => expect(hub().slots.deltas.actionId).toBe(EDIT.actionId), WAIT)
+    await expectShown(() => screen.getByTestId('diagnostics-delta-row'))
+    await expect(slotNow().detailPushed).toBe(false)
+    await waitFor(() => expect(tabSelect()).toBeVisible(), WAIT)
+  },
+}
+
+/** Phone: an edit sent from the Delta log lands pushed, and stays so. */
+export const PhoneAUserEditPushesItsTurn: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    log.setRows([EDIT])
+    recordRun(REPLY)
+    recordRun(PASS)
+    await leaveForTheDeltaLog()
+
+    await arriveAtTheEdit()
+    await expectTitle('Diagnostics · entry #47')
+    await waitFor(() => expect(bars()).toHaveLength(2), WAIT)
+    await expect(hub().arrival).toBeNull()
+    await expect(slotNow()).toMatchObject({ selection: TURN_47, detailPushed: true })
+  },
+}
+
+/** Phone: an edit of a branch that can't be read is pushed over the tree, and Back leaves it. */
+export const PhoneAnUnreadableEditIsPushed: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    recordRun(REPLY)
+    await leaveForTheDeltaLog()
+
+    await arriveAtTheEdit('br_gone')
+    await expectText(UNPLACED)
+    await expectTitle('Diagnostics · user edit')
+    await expect(queryButton('Open Delta log')).toBeNull()
+    await expect(slotNow().detailPushed).toBe(true)
+
+    await userEvent.click(button('Back'))
+    await expectTitle(/^Diagnostics$/)
+    await expectShown(() => turnRow('entry #47'))
+    await expect(hub().arrival).toBeNull()
+    await expect(screen.queryByText(UNPLACED)).toBeNull()
   },
 }
