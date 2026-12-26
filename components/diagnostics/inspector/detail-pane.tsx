@@ -80,6 +80,8 @@ function PaneList({
     if (opensSheet(item)) {
       // A Sheet closing late clears its own key alone, never the one opened since.
       setSheetKey((current) => (open ? item.key : current === item.key ? null : current))
+      // A press like any other: an arrival landing later would take the Sheet away.
+      if (open) pressTurns((slot) => slot)
     } else if (item.kind === 'call') {
       pressTurns((slot) => openRow(slot, 'calls', open ? item.call.id : null))
     } else if (item.kind === 'log') {

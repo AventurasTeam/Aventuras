@@ -20,6 +20,7 @@ import type { DeltaLogHubRowProps } from '../delta-log/delta-log-hub-row'
 import type { HubRowListProps } from '../row-list-shared'
 import { T0 } from '../stories/at-time'
 import { storyDelta } from '../stories/delta-fixtures'
+import { createHubStoryReads, HUB_STORY_DB } from '../stories/hub-story-reads'
 import { storyRun, TURN_BRANCH } from '../stories/turn-fixtures'
 
 const platform = vi.hoisted(() => ({ OS: 'android' }))
@@ -143,6 +144,7 @@ afterEach(() => {
   clearBuffers()
   __resetDiagnosticsGate()
   diagnosticsHubStore.reset()
+  diagnosticsHubStore.__setReads()
 })
 
 describe('a row open in its Sheet', () => {
@@ -221,6 +223,40 @@ describe('a row open in its Sheet', () => {
     layout.stacked = true
     rerender(pane())
     expect(isOpen(id)).toBe(false)
+  })
+})
+
+// Its reads land later and move the selection, which would take a Sheet just opened with it.
+describe("a user edit's arrival, its reads still out", () => {
+  const EDIT = { tab: 'turns', focusBranchId: TURN_BRANCH, focusDeltaId: 'd_edit' } as const
+  const held = () => diagnosticsHubStore.getHub().arrival
+
+  it.each([true, false])('ends as a row opens, stacked %s', async (stacked) => {
+    layout.stacked = stacked
+    diagnosticsHubStore.__setReads(
+      createHubStoryReads({
+        stories: [{ id: 'story_1', currentBranchId: TURN_BRANCH }],
+        branches: [
+          {
+            id: TURN_BRANCH,
+            storyId: 'story_1',
+            name: 'main',
+            parentBranchId: null,
+            forkEntryId: null,
+            createdAt: 1,
+          },
+        ],
+      }),
+    )
+    await diagnosticsHubStore.arrive(EDIT, HUB_STORY_DB)
+    expect(held()).toMatchObject({ resolution: 'ready' })
+    const id = beginCall()
+    render(pane())
+
+    fireEvent.click(rowOf(id))
+
+    expect(isOpen(id)).toBe(true)
+    expect(held()).toBeNull()
   })
 })
 

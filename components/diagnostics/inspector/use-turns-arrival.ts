@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useTier } from '@/hooks/use-tier'
 import { logger } from '@/lib/diagnostics'
@@ -109,5 +109,18 @@ export function useTurnsArrival({
     diagnosticsHubStore.setSlot('turns', (slot) => landOn(slot, landing, phone))
     diagnosticsHubStore.consumeArrival(held)
   }, [held, plan, deadEnd, phone])
+
+  // Leaving the hub ends a dead end too: held on, it would be back when the hub next opens, or land
+  // over the selection kept there. A covered hub holds none.
+  const standsFor = useRef<HeldTurnsArrival | null>(null)
+  useEffect(() => {
+    standsFor.current = deadEnd === null ? null : held
+  }, [held, deadEnd])
+  useEffect(
+    () => () => {
+      if (standsFor.current !== null) diagnosticsHubStore.consumeArrival(standsFor.current)
+    },
+    [],
+  )
   return deadEnd
 }

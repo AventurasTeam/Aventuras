@@ -146,7 +146,7 @@ function renderArrival({
       {children}
     </NavigationContext.Provider>
   )
-  const { result, rerender } = renderHook(
+  const { result, rerender, unmount } = renderHook(
     () => {
       const deadEnd = useTurnsArrival(useBranchTurns())
       returned.push(deadEnd)
@@ -159,6 +159,8 @@ function renderArrival({
     deadEnd: () => result.current,
     returned: () => returned,
     focus: () => act(() => navigation.emit('focus')),
+    cover: () => act(() => navigation.emit('blur')),
+    leave: unmount,
     setTier: (next: string) => {
       tier.current = next
       rerender()
@@ -317,6 +319,36 @@ describe('a run arrival that has nowhere to land', () => {
     await act(async () => {
       release()
       await newer
+    })
+  })
+
+  it('ends with the hub, so reopening it shows no old state', async () => {
+    const { leave } = renderArrival()
+    await arrive('act_gone')
+    leave()
+    expect(held()).toBeNull()
+  })
+
+  it('stays held as a covered hub closes under the one it stands in', async () => {
+    const { cover, leave } = renderArrival()
+    await arrive('act_gone')
+    cover()
+    leave()
+    expect(held()).toMatchObject({ actionId: 'act_gone' })
+  })
+
+  it('leaves an arrival still resolving to the hub that opens next', async () => {
+    const release = reads.hold()
+    const { leave } = renderArrival()
+    let arriving: Promise<void> = Promise.resolve()
+    act(() => {
+      arriving = diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_harbor' }, HUB_STORY_DB)
+    })
+    leave()
+    expect(held()).toMatchObject({ resolution: 'resolving' })
+    await act(async () => {
+      release()
+      await arriving
     })
   })
 

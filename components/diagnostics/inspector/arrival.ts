@@ -8,7 +8,7 @@ import type { TurnsLanding } from './turns-slot'
 
 export type HeldTurnsArrival = Extract<PendingArrival, { tab: 'turns' }>
 
-/** A user edit's row and its branch's entries; a read that failed gives null, or no entries. */
+/** A user edit's row, null when gone or unread, and its branch's entries, none when unread. */
 export type EditRead =
   | { status: 'loading' }
   | { status: 'done'; row: Delta | null; boundaries: readonly TurnBoundary[] }
@@ -16,7 +16,7 @@ export type EditRead =
 /** What stands in the detail pane while an arrival can't land. */
 export type ArrivalDeadEnd =
   | { kind: 'run-aged-out'; actionId: string }
-  /** `delta` null: the row couldn't be read, so there is nothing to open. */
+  /** `delta` null: the row is gone or couldn't be read, so there is nothing to open. */
   | { kind: 'edit-unplaced'; delta: Delta | null }
 
 export type ArrivalPlan =
