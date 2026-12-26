@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Platform, View } from 'react-native'
-import { FadeIn } from 'react-native-reanimated'
+import type { ReactElement } from 'react'
+import { View } from 'react-native'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
 import type { ChipTone } from '@/components/ui/chip'
-import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -12,6 +10,7 @@ import type { HttpCall } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { FadeOnChange } from '../fade-on-change'
 import { formatClock, formatDuration, IN_FLIGHT_DURATION, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
 import {
@@ -39,7 +38,6 @@ export type CallLogRowProps = {
 } & RowActionProps
 
 const CALL_ROW_TEST_ID = 'diagnostics-call-row'
-const STATUS_FADE_MS = 200
 
 const METHOD_CLASS = 'shrink-0 font-mono font-normal'
 const URL_CLASS = 'min-w-0 flex-1 font-mono text-xs font-normal text-fg-primary'
@@ -92,42 +90,14 @@ function StatusMark({ call }: { call: HttpCall }): ReactElement {
   )
 }
 
-/** Web's fade, its class dropped once it has run: showing a covered hub again would restart it. */
-function WebFadeIn({ active, children }: { active: boolean; children: ReactNode }): ReactElement {
-  const ref = useRef<View>(null)
-  const [ended, setEnded] = useState(false)
-  const fading = Platform.OS === 'web' && active && !ended
-  useEffect(() => {
-    if (!fading) return undefined
-    // RN-Web's View passes no animation events on, but its ref is the DOM node.
-    const node = ref.current as unknown as HTMLElement
-    const end = () => setEnded(true)
-    node.addEventListener('animationend', end)
-    return () => node.removeEventListener('animationend', end)
-  }, [fading])
-  return (
-    <View ref={ref} className={cn(fading && 'animate-fade-in')}>
-      {children}
-    </View>
-  )
-}
-
 function StatusSlot({ call }: { call: HttpCall }): ReactElement {
-  // Fade only on a change seen while mounted: rows mounting as the list scrolls don't flash.
-  const [stateAtMount] = useState(call.state)
-  const fade = call.state !== stateAtMount
   return (
     // The chip's height in every state, so a call that completes doesn't grow its row. In px: `ERR`
     // at the widest density outgrows a rem width on native, where a rem is 14.
     <View className="h-control-xs w-[56px] shrink-0 items-center justify-center">
-      <NativeOnlyAnimatedView
-        key={call.state}
-        entering={fade ? FadeIn.duration(STATUS_FADE_MS) : undefined}
-      >
-        <WebFadeIn active={fade}>
-          <StatusMark call={call} />
-        </WebFadeIn>
-      </NativeOnlyAnimatedView>
+      <FadeOnChange value={call.state}>
+        <StatusMark call={call} />
+      </FadeOnChange>
     </View>
   )
 }
