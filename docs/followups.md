@@ -181,13 +181,18 @@ for the placement rule.
   `patches/react-native.patch`, since RN 0.88.2's `TextInput.js`
   carries its fix
   ([lessons-learned](./implementation/lessons-learned/rn-textinput-unmount-keeps-focus.md)).
-  `patches/@react-native__virtualized-lists.patch` holds two changes.
+  `patches/@react-native__virtualized-lists.patch` holds three changes.
   Its cap on `pendingScrollUpdateCount` is upstream's 5cb65244d, in RN
   0.88.2. Its refresh of `firstVisibleItemKey` at an equal item count
   isn't upstream, so keep it. Upstream's own fix there, a0a458582 (on
   main as of 0.89.1), left a full buffer blank in our list: drop it if
-  the upgrade brings it, or replace it after a check.
-  `components/diagnostics/row-list.native.window.test.tsx` covers both.
+  the upgrade brings it, or replace it after a check. Its fallback in
+  `elementsThatOverlapOffsets` gives a window edge that falls between
+  two rows the lower one; without it the list mounts every row up to
+  that end and keeps them. Upstream lacks it: on 2026-12-26 the function
+  was unchanged on main, in 0.88.2 and in 0.89.1. Keep it until upstream
+  fixes that. `components/diagnostics/row-list.native.window.test.tsx`
+  covers all three.
   The upgrade also redoes or drops the other local patches (`expo`,
   `@gorhom/bottom-sheet`, `@huggingface/transformers`, `js-tiktoken`,
   `onnxruntime-react-native`, `@openrouter/ai-sdk-provider`,

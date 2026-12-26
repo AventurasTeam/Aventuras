@@ -1,3 +1,21 @@
+diff --git a/Lists/VirtualizeUtils.js b/Lists/VirtualizeUtils.js
+index 2264507c3a24bd6bcb3b2ef73d85072048a62aaa..4daf9ed003223dae20f7426bf8fbf26fd8caaac3 100644
+--- a/Lists/VirtualizeUtils.js
++++ b/Lists/VirtualizeUtils.js
+@@ -53,6 +53,13 @@ export function elementsThatOverlapOffsets(
+         break;
+       }
+     }
++
++    // Not in upstream: float32 layouts can leave a hair between two rows, and an
++    // offset in it takes the next one. With no row for an edge, the window would
++    // run to that end of the list.
++    if (result[offsetIndex] == null && right >= 0 && left < itemCount) {
++      result[offsetIndex] = left;
++    }
+   }
+ 
+   return result;
 diff --git a/Lists/VirtualizedList.js b/Lists/VirtualizedList.js
 index 66e6fd5e1da8400bf97917e41768b30a894068e8..b01f796ae6b7dded73b315e2c9af3c5a7e251894 100644
 --- a/Lists/VirtualizedList.js

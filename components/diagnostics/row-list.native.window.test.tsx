@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { HubRowList } from './row-list.native'
 
@@ -28,6 +28,7 @@ type LayoutEvent = { nativeEvent: { layout: Record<'x' | 'y' | 'width' | 'height
 
 const native = vi.hoisted(() => ({
   offset: 0,
+  viewHeight: 0,
   /** False under another screen: the list is detached, so nothing anchors or reports a scroll. */
   attached: true,
   boxes: [] as { element: Element; top: number; height: number }[],
@@ -49,8 +50,9 @@ function measure(content: Element): Box[] {
 
 const contentHeight = () => native.boxes.reduce((sum, box) => sum + box.height, 0)
 
+/** In float32, as Android sends it: a row's top and height can then add up to less than the next top. */
 const layoutEvent = (y: number, height: number): LayoutEvent => ({
-  nativeEvent: { layout: { x: 0, y, width: 400, height } },
+  nativeEvent: { layout: { x: 0, y: Math.fround(y), width: 400, height: Math.fround(height) } },
 })
 
 function NativeView({
@@ -97,7 +99,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
   const frame = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const moveTo = (y: number) => {
-    const to = Math.min(Math.max(0, y), Math.max(0, contentHeight() - VIEW_HEIGHT))
+    const to = Math.min(Math.max(0, y), Math.max(0, contentHeight() - native.viewHeight))
     if (to !== native.offset) scrolled.current = true
     native.offset = to
     frame.current ??= setTimeout(sendEvents, FRAME_MS)
@@ -110,7 +112,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
       sent.current.places.set(element, place)
       native.layoutHandlers.get(element)?.(layoutEvent(top, height))
     }
-    if (sent.current.contentHeight < 0) latest.current.onLayout(layoutEvent(0, VIEW_HEIGHT))
+    if (sent.current.contentHeight < 0) latest.current.onLayout(layoutEvent(0, native.viewHeight))
     if (sent.current.contentHeight !== contentHeight()) {
       sent.current.contentHeight = contentHeight()
       latest.current.onContentSizeChange(400, contentHeight())
@@ -126,7 +128,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
       nativeEvent: {
         contentOffset: { x: 0, y: native.offset },
         contentSize: { width: 400, height: contentHeight() },
-        layoutMeasurement: { width: 400, height: VIEW_HEIGHT },
+        layoutMeasurement: { width: 400, height: native.viewHeight },
         zoomScale: 1,
       },
     })
@@ -158,7 +160,7 @@ type ListComponent = ComponentType<Record<string, unknown>>
 type ModuleExports = Record<string, unknown>
 
 /** Compiled by the preset Metro uses: the unit bundler can't parse React Native's Flow source. */
-async function loadVirtualizedList(reactNative: ModuleExports): Promise<ListComponent> {
+async function loadListModule(file: string, reactNative: ModuleExports): Promise<ModuleExports> {
   const { transformSync } = await import('@babel/core')
   const { readFileSync } = await import('node:fs')
   const { createRequire } = await import('node:module')
@@ -194,7 +196,7 @@ async function loadVirtualizedList(reactNative: ModuleExports): Promise<ListComp
     return module.exports
   }
   const root = path.dirname(requireHere.resolve('@react-native/virtualized-lists/package.json'))
-  return load(path.join(root, 'Lists/VirtualizedList.js')).default as ListComponent
+  return load(path.join(root, 'Lists', file))
 }
 
 vi.mock('react-native', async () => {
@@ -204,13 +206,14 @@ vi.mock('react-native', async () => {
     flatten: (style: unknown) => style,
     compose: (first: unknown, second: unknown) => second ?? first,
   }
-  const VirtualizedList = await loadVirtualizedList({
+  const listModule = await loadListModule('VirtualizedList.js', {
     I18nManager: { isRTL: false },
     Platform,
     ScrollView: NativeScrollView,
     StyleSheet,
     View: NativeView,
   })
+  const VirtualizedList = listModule.default as ListComponent
   return {
     Platform,
     PixelRatio: { getPixelSizeForLayoutSize: (dp: number) => dp },
@@ -299,16 +302,17 @@ const rowElement = (row: string) => document.querySelector(`[data-row="${row}"]`
 
 /** How much of the view no row covers. */
 function blankHeight(): number {
-  const bottom = native.offset + VIEW_HEIGHT
+  const bottom = native.offset + native.viewHeight
   const covered = native.boxes
     .filter(({ element }) => element.querySelector('[data-row]') !== null)
     .map(({ top, height }) => Math.min(bottom, top + height) - Math.max(native.offset, top))
-  return VIEW_HEIGHT - covered.reduce((sum, height) => sum + Math.max(0, height), 0)
+  return native.viewHeight - covered.reduce((sum, height) => sum + Math.max(0, height), 0)
 }
 
 beforeEach(() => {
   vi.useFakeTimers()
   native.offset = 0
+  native.viewHeight = VIEW_HEIGHT
   native.attached = true
   native.boxes = []
   native.commits = 0
@@ -414,6 +418,18 @@ describe("the native hub row list's render window", () => {
     expect(blankHeight()).toBe(0)
   })
 
+  it('mounts no more than its window when the window ends between two rows', () => {
+    // Pixels at a density of 2.625. The window ends 6060 px down, where row 171 ends and 170 starts.
+    const DENSITY = 2.625
+    native.viewHeight = Math.fround(2020 / DENSITY)
+    mountList(200, null, (row) => (row === 'row 171' ? 289 : 199) / DENSITY)
+
+    // Each settle commits one batch of ten rows.
+    for (let batch = 0; batch < 30; batch += 1) settle()
+
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(31)
+  })
+
   it.each([
     ['a filling', 200, 0],
     ['a filling', 200, 600],
@@ -433,4 +449,75 @@ describe("the native hub row list's render window", () => {
       expect(blankHeight()).toBe(0)
     },
   )
+})
+
+type Range = { first: number; last: number }
+type RowLayouts = { getCellMetricsApprox: (index: number) => { offset: number; length: number } }
+type VirtualizeUtils = {
+  elementsThatOverlapOffsets: (
+    offsets: number[],
+    props: object,
+    layouts: RowLayouts,
+  ) => (number | undefined)[]
+  computeWindowedRenderLimits: (
+    props: object,
+    maxToRenderPerBatch: number,
+    windowSize: number,
+    prev: Range,
+    layouts: RowLayouts,
+    scroll: { dt: number; offset: number; velocity: number; visibleLength: number },
+  ) => Range
+}
+
+describe("the installed VirtualizedList's search for the row at a window edge", () => {
+  // Row 29 ends at 2308.571289 and row 30 starts at 2308.571533, one float32 step on.
+  const BETWEEN_ROWS = 2308.571411
+  const rows = [
+    { offset: 20, length: 56 },
+    ...Array.from({ length: 28 }, (_, index) => ({ offset: 76 * (index + 1), length: 76 })),
+    { offset: 2204, length: 104.571289 },
+    ...Array.from({ length: 30 }, (_, index) => ({ offset: 2308.571533 + 76 * index, length: 76 })),
+  ]
+  const props = { data: rows, getItemCount: () => rows.length }
+  const layouts = { getCellMetricsApprox: (index: number) => rows[index]! }
+  let utils: VirtualizeUtils
+
+  beforeAll(async () => {
+    utils = (await loadListModule('VirtualizeUtils.js', {})) as VirtualizeUtils
+  })
+
+  const rowsAt = (...edges: number[]) => utils.elementsThatOverlapOffsets(edges, props, layouts)
+  /** Two views of 100 are kept rendered either side of the one at `offset`. */
+  const windowAt = (offset: number) =>
+    utils.computeWindowedRenderLimits(props, 100, 5, { first: 0, last: 0 }, layouts, {
+      dt: 0,
+      offset,
+      velocity: 0,
+      visibleLength: 100,
+    })
+
+  it('finds the row below an edge between two rows', () => {
+    expect(rowsAt(2250, BETWEEN_ROWS, 2400)).toEqual([29, 30, 31])
+  })
+
+  it('starts the window at the row below, when its start edge falls between two', () => {
+    expect(windowAt(BETWEEN_ROWS + 200)).toEqual({ first: 30, last: 36 })
+  })
+
+  it('ends the window at the row below, when its end edge falls between two', () => {
+    expect(windowAt(BETWEEN_ROWS - 300)).toEqual({ first: 23, last: 30 })
+  })
+
+  it('finds no row before the first or past the last', () => {
+    expect(rowsAt(10)[0]).toBeUndefined()
+    expect(rowsAt(5000)[0]).toBeUndefined()
+  })
+
+  it.each([
+    ['inside a row', 100, 1],
+    ["on two rows' shared boundary, the one above", 152, 1],
+    ["on the first row's start", 20, 0],
+  ])('finds the row of an edge %s', (_, edge, row) => {
+    expect(rowsAt(edge)).toEqual([row])
+  })
 })
