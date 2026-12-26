@@ -45,6 +45,13 @@ describe('useNow', () => {
     expect(shown).toEqual([T0, T0 + 200, T0 + 400, T0 + 600])
   })
 
+  it('reads the clock when a tick comes late', () => {
+    render(<Probe active />)
+    vi.setSystemTime(T0 + 5000)
+    advance(200)
+    expect(shown.at(-1)).toBe(T0 + 5200)
+  })
+
   it('runs one interval however often it renders', () => {
     const started = vi.spyOn(globalThis, 'setInterval')
     const { rerender } = render(<Probe active />)
