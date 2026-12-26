@@ -54,6 +54,17 @@ function passes(row: Delta, { sources, tables, since, actionId, text }: DeltaLog
   )
 }
 
+type EditSpan = Parameters<DeltaLogReads['turnDeltas']>[0]['userEdits']
+
+function editInSpan(row: Delta, span: EditSpan): boolean {
+  return (
+    span !== null &&
+    row.source === 'user_edit' &&
+    row.logPosition >= span.from &&
+    (span.to === null || row.logPosition <= span.to)
+  )
+}
+
 /**
  * The delta log's reads answered from `initial`, for stories and tests, which have no database.
  * `names` holds a target's display name, or an anchor's label, by its row id. `boundaries` holds
@@ -132,6 +143,16 @@ export function createDeltaLogStoryReads(
         clock: null,
       })),
     turnBoundaries: (branchId) => answer(() => [...(boundaries[branchId] ?? [])]),
+    turnDeltas: ({ branchId, actionIds, userEdits }) =>
+      answer(() =>
+        rows
+          .filter(
+            (row) =>
+              row.branchId === branchId &&
+              (actionIds.includes(row.actionId) || editInSpan(row, userEdits)),
+          )
+          .sort((a, b) => b.logPosition - a.logPosition),
+      ),
   }
 
   return {
