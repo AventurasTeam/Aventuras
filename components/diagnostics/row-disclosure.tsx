@@ -34,8 +34,8 @@ const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
 const EXPANSION_CLASS = 'border-t border-border pb-row-y-md pl-12 pr-row-x-sm'
 
 /**
- * A host's own action on a row, in two forms: a row that offers it takes both. A call or log row
- * draws one per tier; a delta row shows both at every tier.
+ * A host's own action on a row, in two forms: a row that offers it takes both. A wide call or log
+ * row draws the first, a two-line one the second; a delta row shows both at every tier.
  */
 export type RowActionProps =
   | {
@@ -189,8 +189,8 @@ export function PhoneRow({
 }
 
 /**
- * A row's Sheet: a call or log row's on phone, a delta row's viewer at every tier. `mounted` holds
- * from the first open on, so a close still animates out; a row never opened has none.
+ * A row's Sheet: a two-line call or log row's, and a delta row's viewer at every tier. `mounted`
+ * holds from the first open on, so a close still animates out; a row never opened has none.
  */
 export function useRowSheet(
   expanded: boolean,

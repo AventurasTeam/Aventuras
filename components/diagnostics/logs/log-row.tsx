@@ -34,6 +34,10 @@ export type LogRowProps = {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
+  /**
+   * The phone's two-line form with its Sheet, at any tier: for a pane too narrow for the columns.
+   */
+  stacked?: boolean
 } & RowActionProps
 
 const LOG_ROW_TEST_ID = 'diagnostics-log-row'
@@ -178,8 +182,8 @@ function PhoneLogRow({
   )
 }
 
-/** One log entry: an expandable row on tablet and desktop, a press that opens a Sheet on phone. */
+/** One log entry: an expandable row, or on phone and when `stacked` two lines that open a Sheet. */
 export function LogRow(props: LogRowProps): ReactElement {
-  const tier = useTier()
-  return tier === 'phone' ? <PhoneLogRow {...props} /> : <WideLogRow {...props} />
+  const phone = useTier() === 'phone'
+  return phone || props.stacked ? <PhoneLogRow {...props} /> : <WideLogRow {...props} />
 }

@@ -32,6 +32,10 @@ export type CallLogRowProps = {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
+  /**
+   * The phone's two-line form with its Sheet, at any tier: for a pane too narrow for the columns.
+   */
+  stacked?: boolean
 } & RowActionProps
 
 const CALL_ROW_TEST_ID = 'diagnostics-call-row'
@@ -242,8 +246,8 @@ function PhoneCallRow({
   )
 }
 
-/** One HTTP call: an expandable row on tablet and desktop, a press that opens a Sheet on phone. */
+/** One HTTP call: an expandable row, or on phone and when `stacked` two lines that open a Sheet. */
 export function CallLogRow(props: CallLogRowProps): ReactElement {
-  const tier = useTier()
-  return tier === 'phone' ? <PhoneCallRow {...props} /> : <WideCallRow {...props} />
+  const phone = useTier() === 'phone'
+  return phone || props.stacked ? <PhoneCallRow {...props} /> : <WideCallRow {...props} />
 }

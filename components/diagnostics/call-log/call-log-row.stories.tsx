@@ -22,6 +22,7 @@ import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
+import { STACKED_BELOW } from '../inspector/use-stacked-rows'
 import type { RowActionProps } from '../row-disclosure'
 import { atTime, T0 } from '../stories/at-time'
 import {
@@ -141,6 +142,9 @@ type HarnessProps = {
   onExpandedChange?: (expanded: boolean) => void
   /** A host that keeps every row open, whatever a row reports. */
   heldOpen?: boolean
+  stacked?: boolean
+  /** A pane narrower than the window, as a host that embeds the rows gives them. */
+  paneWidth?: number
 }
 
 /** Every call in the buffer, each row with its own open state, reading the live row. */
@@ -149,6 +153,8 @@ function RowsHarness({
   rowAction,
   onExpandedChange,
   heldOpen = false,
+  stacked,
+  paneWidth,
 }: HarnessProps) {
   const calls = useDiagnosticsStore((state) => state.httpCalls)
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
@@ -163,7 +169,7 @@ function RowsHarness({
     })
   }
   return (
-    <View className="py-4">
+    <View className="py-4" style={{ width: paneWidth }}>
       {calls.map((call) => (
         <CallLogRow
           key={call.id}
@@ -171,6 +177,7 @@ function RowsHarness({
           expanded={heldOpen || open.has(call.id)}
           onExpandedChange={(expanded) => toggle(call.id, expanded)}
           showActionChip={showActionChip}
+          stacked={stacked}
           {...rowAction}
         />
       ))}
@@ -812,6 +819,85 @@ export const TabletExpandsInline: Story = {
     await waitFor(() => expect(rowTrigger(row)).toHaveAttribute('aria-expanded', 'true'), WAIT)
     await expect(within(row).getByText('Response')).toBeVisible()
     await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** `stacked`, as in a narrow pane: the phone's two lines on tablet, their Sheet a drawer there. */
+export const StackedOnTabletOpensADrawer: Story = {
+  globals: { viewport: { value: 'tablet' } },
+  args: {
+    stacked: true,
+    paneWidth: 494,
+    rowAction: ROW_ACTION,
+    onExpandedChange: phoneExpanded,
+  },
+  beforeEach: () => {
+    sheetPress.mockClear()
+    phoneExpanded.mockClear()
+    completeCall(beginCall())
+  },
+  play: async () => {
+    await expect(window.innerWidth).toBe(834)
+    const row = await callRow()
+    const press = rowTrigger(row)
+    await expect(press).not.toHaveAttribute('aria-expanded')
+    await expect(press).toHaveAccessibleName(`${CLOCK} POST 200 1.84s ${MESSAGES_URL}`)
+    // The host's action is in the drawer's header alone.
+    await expect(within(row).queryByRole('button', { name: ACTION_LABEL })).toBeNull()
+    await expect(box(row).width).toBe(494)
+    await expectPhoneFrame({
+      row,
+      press,
+      cells: [
+        within(row).getByText(CLOCK),
+        within(row).getByText('POST'),
+        stateMark(row, '200'),
+        within(row).getByText('1.84s'),
+      ],
+      secondLine: within(row).getByText(MESSAGES_URL),
+      chip: within(row).getByRole('button', { name: CHIP_LABEL }),
+      chipPresses: true,
+    })
+
+    await userEvent.click(press)
+    const drawer = await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
+    await expect(await within(drawer).findByText('Response', {}, WAIT)).toBeVisible()
+    // On the right edge and full height, where a phone's Sheet spans the bottom.
+    await waitFor(() => expect(box(drawer).right).toBeCloseTo(834, 0), WAIT)
+    await expect(box(drawer).left).toBeGreaterThan(0)
+    await expect(box(drawer).top).toBe(0)
+    // The row under it takes no inline body.
+    await expect(within(row).queryByText('Response')).toBeNull()
+
+    await userEvent.click(within(drawer).getByRole('button', { name: ACTION_LABEL }))
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull(),
+      WAIT,
+    )
+    await expect(sheetPress).toHaveBeenCalledTimes(1)
+    await expect(phoneExpanded).toHaveBeenLastCalledWith(false)
+  },
+}
+
+/** The narrowest pane that keeps the columns leaves the URL 120 px; 20 px less doesn't. */
+export const NarrowestWidePaneKeepsTheUrl: Story = {
+  globals: { density: 'comfortable' },
+  args: { paneWidth: STACKED_BELOW, rowAction: ROW_ACTION },
+  beforeEach: () => {
+    completeCall(beginCall())
+  },
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'comfortable'), WAIT)
+    const row = await callRow()
+    const url = within(row).getByText('api.anthropic.com/v1/messages')
+    await expect(box(row).width).toBe(STACKED_BELOW)
+    await expect(within(row).getByRole('button', { name: ACTION_LABEL })).toBeVisible()
+    await expect(within(row).getByRole('button', { name: CHIP_LABEL })).toBeVisible()
+    await expect(box(url).width).toBeGreaterThanOrEqual(120)
+
+    row.parentElement!.style.width = `${STACKED_BELOW - 20}px`
+    await expect(box(row).width).toBe(STACKED_BELOW - 20)
+    await expect(box(url).width).toBeLessThan(120)
   },
 }
 
