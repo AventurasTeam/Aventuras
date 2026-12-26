@@ -1311,7 +1311,10 @@ timeline alone scrolls.
   `leaveDeadEnd` does.
 - **7b.7:** an effect that clears a push writes only while its hub's route
   is focused. A covered hub reads no held arrival, so it would clear the
-  push the one on top has just made.
+  push the one on top has just made. `useClearPush` runs again as its
+  condition or the focus changes, not as a push is made, which is enough
+  for a tab that pushes on phone alone; the probe pushes at every tier,
+  so there the push belongs among what the effect depends on.
 - **7b.7:** the boundaries and the deltas go through 7b.5's module port
   (I12), `turnBoundaries` and `turnDeltas` in `deltaLogReads`, as TanStack
   queries (I17), so the tab and the top bar share one boundaries read.

@@ -1020,7 +1020,10 @@ slice-planning gate forces its resolution before that slice is planned.
   (`HubView`, `components/diagnostics/hub-view.tsx`). Found planning Slice
   7b.6 (2026-12-25), by reading. **Settled by** the shell showing its rows
   whenever no story is picked, or a tab's `isPushed` reading the selection
-  too.
+  too. Only the second also covers a window widened to two panes
+  meanwhile, whose title reads `Diagnostics · nothing selected` and whose
+  first Back only steps the push back (played in a harness at the slice's
+  review).
 
 - **A description the local embedding model cuts short is reported
   nowhere.** `embedTexts` returns `truncated` and
