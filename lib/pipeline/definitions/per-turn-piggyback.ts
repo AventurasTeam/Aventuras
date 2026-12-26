@@ -624,7 +624,7 @@ export async function* piggybackFallbackClassifierPhase(
     story: await readStoryPlace(ctx.db, ctx.branchId, tail.position),
     branchId: ctx.branchId,
     source: 'per_turn_classifier',
-    embed: classifierEmbedder(),
+    embed: classifierEmbedder(ctx.actionId),
     now: () => Date.now(),
     newId: (prefix) => generateId(prefix),
     log: ctx.log,

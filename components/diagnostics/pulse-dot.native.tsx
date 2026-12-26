@@ -9,6 +9,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 
+import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
+
 import { usePulseDotClass, type PulseDotProps } from './pulse-dot-shared'
 
 // Half of the 1.5 s loop: down, then back up as the repeat reverses.
@@ -18,14 +20,19 @@ export function PulseDot({ size, accessibilityLabel }: PulseDotProps): ReactElem
   const dotClass = usePulseDotClass(size)
   // Starts at full: under reduce motion Reanimated holds an endless reversed repeat at its start.
   const progress = useSharedValue(1)
+  // Under another screen it would go on drawing every frame.
+  const routeFocused = useIsRouteFocused()
   useEffect(() => {
+    if (!routeFocused) return undefined
+    // The loop runs between where it starts and 0, and a cancelled one stops anywhere.
+    progress.value = 1
     progress.value = withRepeat(
       withTiming(0, { duration: HALF_CYCLE_MS, easing: Easing.inOut(Easing.ease) }),
       -1,
       true,
     )
     return () => cancelAnimation(progress)
-  }, [progress])
+  }, [progress, routeFocused])
   const pulse = useAnimatedStyle(() => ({
     opacity: 0.4 + 0.6 * progress.value,
     transform: [{ scale: 1 + 0.05 * progress.value }],

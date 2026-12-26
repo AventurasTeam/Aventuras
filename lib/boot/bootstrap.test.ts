@@ -35,7 +35,6 @@ import {
   getDiagnosticsSnapshot,
   isDiagnosticsEnabled,
 } from '@/lib/diagnostics'
-import { embedClassifierDescriptions } from '@/lib/embedder-swap'
 import {
   __addTestUiLanguage,
   __resetUiLanguages,
@@ -79,14 +78,22 @@ import {
   type TruncationSetWindowHandler,
 } from './bootstrap'
 
-const { probeEmbeddingDimAtRunTimeMock } = vi.hoisted(() => ({
+const { probeEmbeddingDimAtRunTimeMock, embedClassifierDescriptionsMock } = vi.hoisted(() => ({
   probeEmbeddingDimAtRunTimeMock: vi.fn(async () => ({ ok: true as const, dim: 384, ms: 1 })),
+  embedClassifierDescriptionsMock: vi.fn(async () => ({ vectors: [], dim: 0 })),
 }))
 
 // Only the run-time probe's wiring calls it, and nothing here probes a real endpoint.
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   probeEmbeddingDimAtRunTime: probeEmbeddingDimAtRunTimeMock,
+}))
+
+// Called through what boot wired: with no story open, the real one and the unwired default both
+// answer with empty vectors, so an answer would prove nothing.
+vi.mock('@/lib/embedder-swap', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  embedClassifierDescriptions: embedClassifierDescriptionsMock,
 }))
 
 let ctx: {
@@ -502,14 +509,20 @@ describe('runBootstrap', () => {
     ])
   })
 
-  it('wires the classifier embedder and registers the pass, which per-turn chains to', async () => {
+  it("wires the classifier embedder, handing it the run's action id, and registers the pass", async () => {
     __resetClassifierEmbedder()
     __resetPipelineRegistry()
     await seedRow()
 
     await runBootstrap(ctx, BOOT)
 
-    expect(classifierEmbedder()).toBe(embedClassifierDescriptions)
+    const { signal } = new AbortController()
+    await classifierEmbedder('act_run')(['a knight'], signal)
+    expect(embedClassifierDescriptionsMock).toHaveBeenCalledExactlyOnceWith(
+      ['a knight'],
+      signal,
+      'act_run',
+    )
     expect(getPipeline(PERIODIC_CLASSIFIER_KIND).kind).toBe(PERIODIC_CLASSIFIER_KIND)
   })
 

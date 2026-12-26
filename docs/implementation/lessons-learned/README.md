@@ -94,6 +94,11 @@ slice plans when relevant.
   — the label is never spoken; a mark inside a pressable takes
   `collapsable={false}`, since `accessible` drops it from the
   pressable's name, and a mark on its own takes `accessible`.
+- [An Android view keeps an `accessibilityLabel` it no longer has](./android-keeps-a-dropped-label.md)
+  — React Native writes a content description only from a non-empty
+  list, so a view React reuses speaks its last label over its new text,
+  and a dropped `aria-expanded` stays too; key the element by its state,
+  or always pass one.
 - [A focused `TextInput` that unmounts hands its focus to another field on Android](./rn-textinput-unmount-keeps-focus.md)
   — RN 0.83 unregisters it before its blur, which then does nothing;
   `patches/react-native.patch` backports the upstream reorder until

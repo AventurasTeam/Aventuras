@@ -14,19 +14,46 @@ import { diagnosticsHubStore } from '@/lib/stores'
 import type { PaneItem, PaneSection } from './pane-items'
 import { PhaseGantt } from './phase-gantt'
 import { CallLogRow } from '../call-log/call-log-row'
+import { DeltaLogHubRow } from '../delta-log/delta-log-hub-row'
+import type { DeltaRowView } from '../delta-log/use-delta-row-views'
 import { LogRow } from '../logs/log-row'
 import type { RowActionProps } from '../row-disclosure'
 
-const EMPTY_LINE = { calls: 'noCalls', logs: 'noLogs' } as const satisfies Record<
-  PaneSection,
-  string
->
+const EMPTY_LINE = {
+  calls: 'noCalls',
+  logs: 'noLogs',
+  deltas: 'noDeltas',
+} as const satisfies Record<PaneSection, string>
+// A run's writes are never evicted: only the capture that names them is.
+const CAVEAT = {
+  calls: 'mayBeMissing',
+  logs: 'mayBeMissing',
+  deltas: 'deltasMayBeMissing',
+} as const satisfies Record<PaneSection, string>
+
+function headingText({ section, count }: Extract<PaneItem, { kind: 'heading' }>): string {
+  // Only the Deltas rows are read, so only their count can be unknown.
+  return count === null
+    ? t('diagnostics:turns.sections.deltasUncounted')
+    : t(`diagnostics:turns.sections.${section}`, { count })
+}
 
 function SectionHeading({ children }: { children: string }): ReactElement {
   return (
     <Heading level={3} size="xs" variant="muted" className="uppercase tracking-wide">
       {children}
     </Heading>
+  )
+}
+
+/** Stands for a section's rows, and ends it in a rule as they do. */
+function SectionLine({ children }: { children: string }): ReactElement {
+  return (
+    <View className="border-b border-border px-row-x-sm pb-3 pt-row-y-sm">
+      <Text size="xs" variant="muted" className="italic">
+        {children}
+      </Text>
+    </View>
   )
 }
 
@@ -49,13 +76,49 @@ function sourceAction(
   }
 }
 
+/** One write, with its way to the Delta log on the row and in its viewer's header. */
+function PaneDeltaRow({
+  view,
+  expanded,
+  onExpandedChange,
+  showActionChip,
+}: {
+  view: DeltaRowView
+  /** Its Raw JSON viewer, a Sheet at every tier, is open. */
+  expanded: boolean
+  onExpandedChange: (expanded: boolean) => void
+  showActionChip: boolean
+}): ReactElement {
+  const { actionId, branchId, id } = view.delta
+  const open = () =>
+    void diagnosticsHubStore.arrive(
+      { tab: 'deltas', actionId, focusBranchId: branchId, focusDeltaId: id },
+      db,
+    )
+  return (
+    <DeltaLogHubRow
+      view={view}
+      expanded={expanded}
+      onExpandedChange={onExpandedChange}
+      showActionChip={showActionChip}
+      trailingAction={
+        <IconAction icon={ArrowUpRight} label={t('diagnostics:turns.open.deltas')} onPress={open} />
+      }
+      sheetAction={{
+        label: `${t('diagnostics:turns.open.deltasShort')}${LABEL_SLACK}`,
+        onPress: open,
+      }}
+    />
+  )
+}
+
 export type PaneRowProps = {
   item: PaneItem
   /** Calls and Logs rows take their two-line form. */
   stacked: boolean
   /** Where rows span runs, each names its own. */
   showActionChip: boolean
-  /** A call's or a log line's alone: no other item opens. */
+  /** A call's, a log line's or a delta's alone: no other item opens. */
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
 }
@@ -88,23 +151,17 @@ export function PaneRow({
     case 'heading':
       return (
         <View className="gap-1 px-row-x-sm pb-1 pt-4">
-          <SectionHeading>
-            {t(`diagnostics:turns.sections.${item.section}`, { count: item.count })}
-          </SectionHeading>
+          <SectionHeading>{headingText(item)}</SectionHeading>
           {item.mayBeMissing ? (
             <Text size="xs" variant="muted" className="italic">
-              {t('diagnostics:turns.sections.mayBeMissing')}
+              {t(`diagnostics:turns.sections.${CAVEAT[item.section]}`)}
             </Text>
           ) : null}
         </View>
       )
     case 'empty':
       return (
-        <View className="border-b border-border px-row-x-sm pb-3 pt-row-y-sm">
-          <Text size="xs" variant="muted" className="italic">
-            {t(`diagnostics:turns.sections.${EMPTY_LINE[item.section]}`)}
-          </Text>
-        </View>
+        <SectionLine>{t(`diagnostics:turns.sections.${EMPTY_LINE[item.section]}`)}</SectionLine>
       )
     case 'call':
       return (
@@ -126,6 +183,23 @@ export function PaneRow({
           showActionChip={showActionChip}
           stacked={stacked}
           {...sourceAction('logs', item.entry)}
+        />
+      )
+    case 'note':
+      return (
+        <SectionLine>
+          {item.note === 'loading'
+            ? t('diagnostics:turns.sections.deltasLoading')
+            : t('diagnostics:turns.sections.deltasFailed')}
+        </SectionLine>
+      )
+    case 'delta':
+      return (
+        <PaneDeltaRow
+          view={item.view}
+          expanded={expanded}
+          onExpandedChange={onExpandedChange}
+          showActionChip={showActionChip}
         />
       )
   }

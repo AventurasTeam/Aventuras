@@ -53,7 +53,7 @@ export type TurnsSlot = {
   selection: TurnsSelection | null
   /** The phone's pushed detail; only the phone form sets it. */
   detailPushed: boolean
-  /** The selection was just evicted; the next press clears it. */
+  /** A selection was evicted. A press, another branch or story, or leaving the tab clears it. */
   agedOutNote: boolean
   /** The inline open row of each section; a Sheet is the body's own state. */
   openCallId: string | null

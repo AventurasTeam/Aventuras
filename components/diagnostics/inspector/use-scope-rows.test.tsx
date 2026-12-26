@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import {
   __resetDiagnosticsGate,
@@ -17,6 +17,8 @@ import type { Turn, TurnsScope } from './group-turns'
 import { useScopeRows } from './use-scope-rows'
 import { atTime, T0 } from '../stories/at-time'
 import { storyRun } from '../stories/turn-fixtures'
+
+vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => true }))
 
 const REPLY = storyRun({ actionId: 'act_aaaaaa01', startedAt: T0, anchorEntryId: 'entry_47' })
 const PASS = storyRun({ actionId: 'act_bbbbbb02', startedAt: T0, anchorEntryId: 'entry_47' })
@@ -112,4 +114,61 @@ it('keeps each array while its own rows are the same', () => {
   act(() => httpCallSink.completeCall(id, { status: 200, responseHeaders: {} }))
   expect(result.current.calls).not.toBe(before.calls)
   expect(result.current.calls[0]).toMatchObject({ id, state: 'completed' })
+})
+
+it('gives up rows that leave from the old end of each array', () => {
+  beginCall(PASS.actionId, 10)
+  warn('classifier.delta_clamped', PASS.actionId, 10)
+  const call = beginCall(REPLY.actionId, 20)
+  const line = warn('provider.reply_cut_off', REPLY.actionId, 20)
+  const { result, rerender } = renderHook(({ scope }) => useScopeRows(scope), {
+    initialProps: { scope: TURN_SCOPE as TurnsScope },
+  })
+
+  rerender({ scope: runScope(REPLY) })
+  expect(idsOf(result.current.calls)).toEqual([call])
+  expect(idsOf(result.current.logs)).toEqual([line])
+})
+
+/** How often `field` of a resident row is read from here on: the filter and the sort each read one. */
+function countReads(row: object, field: 'actionId' | 'startedAt' | 'emittedAt'): () => number {
+  const value: unknown = Reflect.get(row, field)
+  let reads = 0
+  Object.defineProperty(row, field, {
+    enumerable: true,
+    get: () => {
+      reads += 1
+      return value
+    },
+  })
+  return () => reads
+}
+
+it('filters and sorts once for a burst of writes, however many they are', () => {
+  beginCall(REPLY.actionId, 10)
+  beginCall(REPLY.actionId, 20)
+  warn('provider.reply_cut_off', REPLY.actionId, 10)
+  warn('provider.retry_scheduled', REPLY.actionId, 20)
+  // A fresh scope each render, as grouping gives.
+  const { rerender } = renderHook(() => useScopeRows({ ...runScope(REPLY) }))
+  const [call] = getDiagnosticsSnapshot().httpCalls
+  const [line] = getDiagnosticsSnapshot().logEntries
+  const counts = [
+    countReads(call!, 'actionId'),
+    countReads(call!, 'startedAt'),
+    countReads(line!, 'actionId'),
+    countReads(line!, 'emittedAt'),
+  ]
+
+  act(() => {
+    for (let at = 0; at < 40; at += 1) {
+      beginCall(ELSEWHERE, 30 + at)
+      warn('app.unrelated_line', undefined, 30 + at)
+    }
+  })
+  expect(counts.map((reads) => reads())).toEqual([1, 1, 1, 1])
+
+  // New runs of the same ids are no work: the buffers are the ones already read.
+  rerender()
+  expect(counts.map((reads) => reads())).toEqual([1, 1, 1, 1])
 })

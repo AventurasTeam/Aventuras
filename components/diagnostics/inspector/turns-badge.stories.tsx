@@ -208,6 +208,26 @@ export const FailureOnAnyRunSetsTheTone: Story = {
   },
 }
 
+/** An abort on any run of any turn warns, wherever it sits among them. */
+export const AnAbortOnAnyRunSetsTheTone: Story = {
+  play: async () => {
+    await openStory()
+    recordReply(46)
+    recordRun(
+      storyRun({
+        actionId: 'act_close',
+        kind: 'chapter-close',
+        anchorEntryId: 'entry_46',
+        startedAt: T0 + 46_800,
+        endedAt: T0 + 46_900,
+        outcome: 'aborted',
+      }),
+    )
+    recordReply(47)
+    await expect(await badge('2, warnings present')).toHaveTextContent(/^2$/)
+  },
+}
+
 /** No story picked, or one still being read: no pill, and no spoken text for the Select. */
 export const NothingWithoutAReadySelection: Story = {
   play: async () => {

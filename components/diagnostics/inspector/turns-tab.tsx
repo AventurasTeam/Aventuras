@@ -3,12 +3,11 @@ import { View } from 'react-native'
 
 import { MasterDetailLayout } from '@/components/shells/master-detail-layout'
 import { useTier } from '@/hooks/use-tier'
-import { useDiagnosticsStore } from '@/lib/diagnostics'
 import { diagnosticsHubStore, type TurnsSlot } from '@/lib/stores'
 
 import type { ArrivalDeadEnd } from './arrival'
 import { DetailPane } from './detail-pane'
-import { NoSelection, RunAgedOut } from './detail-states'
+import { EditUnplaced, NoSelection, RunAgedOut } from './detail-states'
 import { residentTurns, scopeOf, type TurnsScope } from './group-turns'
 import { namedEntries } from './run-labels'
 import { TreePane } from './tree-pane'
@@ -20,11 +19,12 @@ import { TREE_WIDTH } from './use-stacked-rows'
 import { useBoundariesRefresh, useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
 import { useTurnsArrival } from './use-turns-arrival'
 import { useHeldArrival } from '../use-held-arrival'
+import { useHubDiagnostics } from '../use-hub-diagnostics'
 
 /** The slot without what the buffer no longer holds, on any branch. */
 function usePrunedSlot(): TurnsSlot {
   const slot = diagnosticsHubStore.useHub((state) => state.slots.turns)
-  const captures = useDiagnosticsStore((state) => state.turnCaptures)
+  const captures = useHubDiagnostics((state) => state.turnCaptures)
   const resident = useMemo(() => residentTurns(captures), [captures])
   useEffect(() => {
     diagnosticsHubStore.setSlot('turns', (current) => pruneTurns(current, resident))
@@ -32,6 +32,15 @@ function usePrunedSlot(): TurnsSlot {
   // In render too: until the effect raises the aged-out note, a push over the evicted selection
   // would read as dangling and be stepped back.
   return useMemo(() => pruneTurns(slot, resident), [slot, resident])
+}
+
+function DeadEndState({ deadEnd }: { deadEnd: ArrivalDeadEnd }): ReactElement {
+  switch (deadEnd.kind) {
+    case 'run-aged-out':
+      return <RunAgedOut actionId={deadEnd.actionId} />
+    case 'edit-unplaced':
+      return <EditUnplaced delta={deadEnd.delta} />
+  }
 }
 
 function TurnsDetail({
@@ -45,7 +54,7 @@ function TurnsDetail({
   read: BoundariesRead | null
   agedOut: boolean
 }): ReactElement {
-  if (deadEnd !== null) return <RunAgedOut actionId={deadEnd.actionId} />
+  if (deadEnd !== null) return <DeadEndState deadEnd={deadEnd} />
   if (scope !== null) return <DetailPane scope={scope} read={read} />
   return <NoSelection agedOut={agedOut} />
 }

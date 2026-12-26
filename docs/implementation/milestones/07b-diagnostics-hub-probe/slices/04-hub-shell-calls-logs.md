@@ -1919,7 +1919,7 @@ came back to its tab, open row and scroll place.
   and later reopens by itself. On web, a row that closed while unmounted
   comes back at its open height and the view jumps (row 10 to row 43 with
   a 2,000 px body)
-  ([7b.6 → Open questions](./06-per-turn-inspector.md#open-questions)).
+  ([7b.6 → Questions other slices asked](./06-per-turn-inspector.md#questions-other-slices-asked)).
 - **7b.6:** `HubRowList`'s rows are memoized, and skip a render
   only while `renderRow` and their item keep their identity. The pane
   ticks `now` every 200 ms, so a `renderRow` that captures it

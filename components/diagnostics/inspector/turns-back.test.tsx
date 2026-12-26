@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { NavigationContext } from '@react-navigation/native'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -161,7 +161,7 @@ describe('the subtitle', () => {
     await expectSubtitle('turn 0dd5ee aged out')
   })
 
-  it('keeps to the selection while an arrival has yet to land or to be read for', async () => {
+  it("keeps to the selection while a run's arrival is pending, not while an edit's is", async () => {
     diagnosticsHubStore.setSlot('turns', (current) => pushTurn(current, 'br_main:entry_47'))
     await diagnosticsHubStore.arrive({ tab: 'turns', actionId: PASS.actionId }, HUB_STORY_DB)
     await expectSubtitle('entry #47')
@@ -170,7 +170,30 @@ describe('the subtitle', () => {
       { tab: 'turns', focusBranchId: 'br_main', focusDeltaId: 'delta_1' },
       HUB_STORY_DB,
     )
-    await expectSubtitle('entry #47')
+    await expectSubtitle('user edit')
+  })
+
+  it('names a user edit with no turn to show, over the selection beneath it', async () => {
+    diagnosticsHubStore.setSlot('turns', (current) => pushRun(current, PASS.actionId))
+    await diagnosticsHubStore.arrive(
+      { tab: 'turns', focusBranchId: 'br_gone', focusDeltaId: 'd_edit' },
+      HUB_STORY_DB,
+    )
+    expect(diagnosticsHubStore.getHub().arrival).toMatchObject({ resolution: 'aged-out' })
+    await expectSubtitle('user edit')
+  })
+
+  it('goes back to the selection once that arrival is consumed', async () => {
+    diagnosticsHubStore.setSlot('turns', (current) => pushRun(current, PASS.actionId))
+    await diagnosticsHubStore.arrive(
+      { tab: 'turns', focusBranchId: 'br_gone', focusDeltaId: 'd_edit' },
+      HUB_STORY_DB,
+    )
+    const line = renderSubtitle()
+    const { arrival } = diagnosticsHubStore.getHub()
+    if (arrival === null) throw new Error('no arrival is held')
+    act(() => diagnosticsHubStore.consumeArrival(arrival))
+    await waitFor(() => expect(line.textContent).toBe('classifier 3f9a2c'))
   })
 
   it('leaves the aged-out arrival to the hub on top while this one is covered', async () => {

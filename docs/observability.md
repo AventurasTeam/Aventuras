@@ -379,7 +379,11 @@ convention, and the expectation that subsystems route through
   logged with `providerId`, `modelId` and `error`, and the call that
   reported is unaffected)
 - `embedder.*` — `drain_failed`, `download_failed`,
-  `local_runtime_failed`, `input_truncated`, `swap_start_failed`,
+  `local_runtime_failed`, `input_truncated` (warn,
+  `lib/embedder/service.ts`: the model cut rows longer than its input,
+  with `modelId`, `count` and `rows`; a row embed a run makes puts the
+  run's `actionId` on the entry, so it shows among that run's Logs, and
+  a drain's or a swap's carries none), `swap_start_failed`,
   `hf_request_failed` (warn, `lib/embedder/download/hf-request.ts`,
   and `hf-model.ts` for a listing it can't read: a Hugging Face
   metadata request failed, which is the fetch or the read failing or
@@ -622,7 +626,15 @@ convention, and the expectation that subsystems route through
   per-turn inspector's turns, rejected, with `branchId` and `error`; the
   last good read stays, or every entry label its placeholder before a
   first one, the next refresh reads again, and a read that one superseded
-  logs nothing), `world_story_load_failed` /
+  logs nothing), `turn_deltas_failed` (error, `use-turn-deltas.ts` beside
+  it: the read behind the inspector's Deltas section rejected, with
+  `branchId` and `error`; the section says so, or keeps the rows it had,
+  and the next refresh reads again), `turn_edit_arrival_failed` (error,
+  `use-turns-arrival.ts` there: the read of a user edit's row, or of its
+  branch's entries, rejected as the edit arrived in the inspector, with
+  `branchId`, `deltaId` and `error`; the arrival shows that the edit has
+  no turn to show, with `Open Delta log` only when the row was read),
+  `world_story_load_failed` /
   `plot_story_load_failed` /
   `chapter_timeline_story_load_failed` (a cold mount's story open
   rejecting, `hooks/use-cold-open-story.ts`), `world_story_not_found` /
@@ -1764,7 +1776,10 @@ The total leaves out what the Call log derives from resident bodies
 and keeps per row: a lowercased copy of the URL and request body of
 each row a search has read, and the parsed JSON bodies of each row
 that has been opened. Neither counts toward the byte ceiling, and
-each is released with its row object.
+each is released with its row object. Each hub under another screen
+keeps the rows it last drew until it shows again or closes, evicted ones
+and their bodies included, so `httpCalls` can stand at twice its ceiling
+meanwhile, or more with two such hubs.
 
 Under long-context workloads (e.g. 200K context windows or multi-part
 chapter closes at `CLOSE_TASK_STEP_BUDGET = 64`), individual request
@@ -2013,6 +2028,5 @@ tests, not in a centralized observability test suite.
   [`ui/screens/diagnostics/diagnostics.md`](./ui/screens/diagnostics/diagnostics.md).
 - Memory probe's persistent capture model + simulator —
   [`memory/probe.md`](./memory/probe.md).
-- Per-tab body specs (Per-turn inspector, Call log, Logs, Delta
-  log) — designed in their own per-surface detail passes when
-  each tab is built.
+- Per-tab body specs — in
+  [`diagnostics.md`](./ui/screens/diagnostics/diagnostics.md), per tab.

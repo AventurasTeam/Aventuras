@@ -26,6 +26,11 @@ function hubRows(page: Page, testId: string, text: string | RegExp): Locator {
   return page.getByTestId(testId).filter({ visible: true }).filter({ hasText: text })
 }
 
+// What the hub shows of a run's id: six characters after `act_` (components/diagnostics/format.ts).
+function shortRunId(actionId: string): string {
+  return actionId.replace(/^act_/, '').slice(0, 6)
+}
+
 export const diagnostics = {
   // The desktop strip: a tab is named by its label, then its badge's spoken text.
   tab: (page: Page, id: HubTab): Locator =>
@@ -58,4 +63,68 @@ export const diagnostics = {
       name: knownCopy(`diagnostics:deltas.filter.scopes.${scope}`),
       exact: true,
     }),
+
+  // The strip's form below desktop; on phone a pushed detail takes it off the screen.
+  tabTrigger: (page: Page): Locator => selectTrigger(page, 'diagnostics:tabSelect.label'),
+  // The top bar's title over a pushed run.
+  pushedRunTitle: (page: Page, actionId: string): Locator =>
+    page.getByTestId('diagnostics-hub-title').getByText(shortRunId(actionId)),
+
+  // A row's run chip, named by the whole id. `scope` is the page or one row.
+  runChip: (scope: Page | Locator, actionId: string): Locator =>
+    scope
+      .getByRole('button', {
+        name: knownCopy('diagnostics:parts.actionId.label', { id: actionId }),
+        exact: true,
+      })
+      .filter({ visible: true }),
+  turnTag: (page: Page, actionId: string): Locator =>
+    page.getByText(knownCopy('diagnostics:parts.turnTag.label', { id: shortRunId(actionId) }), {
+      exact: true,
+    }),
+  clearTurnTag: (page: Page): Locator =>
+    page.getByRole('button', { name: knownCopy('tag.remove'), exact: true }),
+  // A call or log row's own trigger, while its body is open below it.
+  openTrigger: (row: Locator): Locator => row.getByRole('button', { expanded: true }).first(),
+
+  // The inspector's tree. The hero's last entries have two digits, so no label starts another's.
+  turnRow: (page: Page, entryNumber: number): Locator =>
+    hubRows(page, 'diagnostics-turn-row', knownCopy('entryRef', { n: entryNumber })),
+  runRow: (page: Page, actionId: string): Locator =>
+    hubRows(page, 'diagnostics-run-row', shortRunId(actionId)),
+  selectedMark: (row: Locator): Locator =>
+    row.getByLabel(knownCopy('diagnostics:turns.tree.selected'), { exact: true }),
+  outcomeDot: (row: Locator, outcome: 'completed' | 'aborted' | 'failed' | 'inFlight'): Locator =>
+    row.getByLabel(knownCopy(`diagnostics:turns.outcomes.${outcome}`), { exact: true }),
+
+  // The last list on screen: the detail pane's, after the tree's, or a log tab's only one.
+  paneList: (page: Page): Locator => page.getByRole('list').filter({ visible: true }).last(),
+  openInTab: (row: Locator, tab: 'calls' | 'logs' | 'deltas'): Locator =>
+    row.getByRole('button', { name: knownCopy(`diagnostics:turns.open.${tab}`), exact: true }),
+  // One write, by the op and the target that name its row's button.
+  namedDeltaRow: (page: Page, op: 'create' | 'update', target: string): Locator =>
+    page
+      .getByTestId('diagnostics-delta-row')
+      .filter({ visible: true })
+      .filter({
+        has: page.getByRole('button', {
+          name: knownCopy('history:rowLabel', {
+            op: knownCopy(`history:op.${op}`),
+            name: target,
+          }),
+          exact: true,
+        }),
+      }),
+  noDeltas: (page: Page): Locator =>
+    page.getByText(knownCopy('diagnostics:turns.sections.noDeltas'), { exact: true }),
+  // An open bar's label says it is running.
+  runningBar: (page: Page): Locator =>
+    page
+      .getByTestId('gantt-bar')
+      .filter({ visible: true })
+      .and(
+        page.getByLabel(
+          copyPattern('diagnostics:turns.gantt.barRunning', { texts: ['phase', 'duration'] }),
+        ),
+      ),
 }

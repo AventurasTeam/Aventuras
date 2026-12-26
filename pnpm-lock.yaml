@@ -18,7 +18,7 @@ patchedDependencies:
     hash: d534d3efe3d80af4a3fda31317b30520d8e3a0d8f21aae115f7b6920dc9afc06
     path: patches/@openrouter__ai-sdk-provider.patch
   '@react-native/virtualized-lists':
-    hash: aa105d423c48ae5cecc2b460584e59ed155ffc93f687ef68f909f84aa319f17b
+    hash: ca4485841add60fd2469aa474a174be403ec3c1e316cb0e5660812e6359b20a1
     path: patches/@react-native__virtualized-lists.patch
   expo:
     hash: 3714e015e892016b3534083e1c7709ad228aa1dbaec5083ec90abc2e3756111f
@@ -12193,7 +12193,7 @@ snapshots:
 
   '@react-native/normalize-colors@0.83.6': {}
 
-  '@react-native/virtualized-lists@0.83.6(patch_hash=aa105d423c48ae5cecc2b460584e59ed155ffc93f687ef68f909f84aa319f17b)(@types/react@19.2.14)(react-native@0.83.6(patch_hash=5fbf1f442caf60cbcc3d2f551d25ca4d4323925d744ae86840b15fbf29b228ed)(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)':
+  '@react-native/virtualized-lists@0.83.6(patch_hash=ca4485841add60fd2469aa474a174be403ec3c1e316cb0e5660812e6359b20a1)(@types/react@19.2.14)(react-native@0.83.6(patch_hash=5fbf1f442caf60cbcc3d2f551d25ca4d4323925d744ae86840b15fbf29b228ed)(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)':
     dependencies:
       invariant: 2.2.4
       nullthrows: 1.1.1
@@ -18158,7 +18158,7 @@ snapshots:
       '@react-native/gradle-plugin': 0.83.6
       '@react-native/js-polyfills': 0.83.6
       '@react-native/normalize-colors': 0.83.6
-      '@react-native/virtualized-lists': 0.83.6(patch_hash=aa105d423c48ae5cecc2b460584e59ed155ffc93f687ef68f909f84aa319f17b)(@types/react@19.2.14)(react-native@0.83.6(patch_hash=5fbf1f442caf60cbcc3d2f551d25ca4d4323925d744ae86840b15fbf29b228ed)(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)
+      '@react-native/virtualized-lists': 0.83.6(patch_hash=ca4485841add60fd2469aa474a174be403ec3c1e316cb0e5660812e6359b20a1)(@types/react@19.2.14)(react-native@0.83.6(patch_hash=5fbf1f442caf60cbcc3d2f551d25ca4d4323925d744ae86840b15fbf29b228ed)(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)
       abort-controller: 3.0.0
       anser: 1.4.10
       ansi-regex: 5.0.1

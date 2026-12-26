@@ -206,6 +206,11 @@ describe('runTarget', () => {
       text('ch. 3 · re-run'),
     ],
     [
+      'a close still drawing its boundary, with no summary',
+      storyRun({ actionId: 'act_close', kind: 'chapter-close', endedAt: undefined }),
+      text('closing…'),
+    ],
+    [
       'a close with no number yet',
       storyRun({
         actionId: 'act_close',
@@ -239,6 +244,16 @@ describe('runTarget', () => {
     [
       'nothing with no summary',
       storyRun({ actionId: 'act_bg', kind: 'periodic-classifier', anchorEntryId: 'entry_47' }),
+      NOTHING,
+    ],
+    [
+      'nothing for a pass in flight with no summary',
+      storyRun({ actionId: 'act_bg', kind: 'periodic-classifier', endedAt: undefined }),
+      NOTHING,
+    ],
+    [
+      'nothing for a close that ended before its boundary',
+      storyRun({ actionId: 'act_close', kind: 'chapter-close', outcome: 'failed' }),
       NOTHING,
     ],
   ])('gives %s', (_, run, expected) => {

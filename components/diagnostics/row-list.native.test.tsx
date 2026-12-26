@@ -244,12 +244,16 @@ function openRows(): string[] {
 }
 
 // 96 dp at a density of 2.625: Android compares the threshold with physical pixels.
-const FOLLOWS_THE_TOP = { minIndexForVisible: 0, autoscrollToTopThreshold: 252 }
+const FOLLOWS_THE_TOP = { autoscrollToTopThreshold: 252 }
 // The key is absent, not undefined: Android reads a present one as a number.
-const HOLDS_ITS_PLACE = { minIndexForVisible: 0 }
+const HOLDS_ITS_PLACE = {}
 
+/** Without its index, which steers the render window (`row-list.native.window.test.tsx`). */
 function scrollAnchor() {
-  return captured().maintainVisibleContentPosition
+  const anchor = captured().maintainVisibleContentPosition
+  if (anchor === undefined) return undefined
+  const { minIndexForVisible: _index, ...rest } = anchor
+  return rest
 }
 
 describe('an arrival on phone', () => {
@@ -473,7 +477,7 @@ describe('the native hub row list', () => {
     renderList()
     layOut()
 
-    expect(scrollAnchor()).toStrictEqual({ minIndexForVisible: 0, autoscrollToTopThreshold: 96 })
+    expect(scrollAnchor()).toStrictEqual({ autoscrollToTopThreshold: 96 })
   })
 
   it('renders only the new row when one lands above, and only the two an opening changes', () => {
@@ -881,6 +885,7 @@ describe('the native hub row list', () => {
     layOutCell('d', 150)
     rerender(list(['a', 'b', 'c'], null))
     rerender(list(ITEMS, 'd'))
+    act(() => vi.advanceTimersByTime(50))
 
     // Its old top is no place to scroll to.
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)

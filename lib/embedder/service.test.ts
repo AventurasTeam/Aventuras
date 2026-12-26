@@ -695,7 +695,10 @@ describe('truncation reporting', () => {
     expect(result.truncated).toBeNull()
   })
 
-  it('names the truncated rows by kind and id', async () => {
+  it.each<[string, string | undefined]>([
+    ['under the run that cut them', 'act_1'],
+    ['under no run outside one', undefined],
+  ])('names the truncated rows by kind and id, %s', async (_name, actionId) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     vi.mocked(embedLocal).mockResolvedValue({
       vectors: [unit([1, 0]), unit([0, 1])],
@@ -703,11 +706,12 @@ describe('truncation reporting', () => {
       truncated: [1],
     })
 
-    await embedRowsToVecOps(localConfig, rows, exec)
+    await embedRowsToVecOps(localConfig, rows, exec, { actionId })
 
-    expect(warn).toHaveBeenCalledWith(
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
       'embedder.input_truncated',
       expect.objectContaining({ count: 1, rows: ['lore:l1'] }),
+      { actionId },
     )
   })
 
@@ -719,9 +723,14 @@ describe('truncation reporting', () => {
       truncated: [],
     })
 
-    await embedRowsToVecOps(localConfig, rows, exec)
+    await embedRowsToVecOps(localConfig, rows, exec, { actionId: 'act_1' })
 
-    expect(warn).not.toHaveBeenCalledWith('embedder.input_truncated', expect.anything())
+    // All three arguments: with two, the matcher could never meet the line it forbids.
+    expect(warn).not.toHaveBeenCalledWith(
+      'embedder.input_truncated',
+      expect.anything(),
+      expect.anything(),
+    )
   })
 
   // A main process predating the field sends nothing back; a diagnostic must not

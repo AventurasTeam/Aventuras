@@ -33,7 +33,8 @@ export type HubTabEntry = {
     stepBack: () => void
     /**
      * The pushed top bar's subtitle, after `Diagnostics · `. Its text needs `numberOfLines={1}` and
-     * its own `shrink`: without them a long one wraps, or overruns the bar's actions.
+     * its own `shrink`: without them a long one wraps, or overruns the bar's actions. And a line
+     * height of its own, or the bar's cuts the tails of `y` and `g`.
      */
     Subtitle: ComponentType
   }

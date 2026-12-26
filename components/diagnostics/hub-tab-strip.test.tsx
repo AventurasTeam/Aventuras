@@ -24,7 +24,7 @@ vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => createElement('span', null, children),
 }))
 vi.mock('@/components/ui/empty-state', () => ({}))
-// The strip imports the registry, which loads each tab's body and badge.
+// The strip imports the registry, which loads each tab's body, badge and `back`.
 vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
 vi.mock('./delta-log/delta-log-tab', () => ({ DeltaLogTab: () => null }))

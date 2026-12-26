@@ -426,7 +426,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
           story: await readStoryPlace(ctx.db, branchId),
           branchId,
           source: 'piggyback_tagged_block',
-          embed: classifierEmbedder(),
+          embed: classifierEmbedder(ctx.actionId),
           now: () => Date.now(),
           newId: (prefix) => generateId(prefix),
           log: ctx.log,

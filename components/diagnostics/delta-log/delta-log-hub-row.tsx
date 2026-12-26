@@ -7,7 +7,6 @@ import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { db, type Delta } from '@/lib/db'
-import { useDiagnosticsStore } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -16,6 +15,7 @@ import { cn } from '@/lib/utils'
 
 import { ActionIdChip } from '../action-id-chip'
 import { useRowSheet, type RowActionProps } from '../row-disclosure'
+import { useHubDiagnostics } from '../use-hub-diagnostics'
 import type { DeltaRowView } from './use-delta-row-views'
 
 export type DeltaLogHubRowProps = {
@@ -30,7 +30,7 @@ const DELTA_ROW_TEST_ID = 'diagnostics-delta-row'
 
 function TurnChip({ delta }: { delta: Delta }): ReactElement {
   const { actionId, branchId, id } = delta
-  const captured = useDiagnosticsStore((state) =>
+  const captured = useHubDiagnostics((state) =>
     state.turnCaptures.some((run) => run.actionId === actionId),
   )
   // Outside a run it has no capture to age out: the inspector finds its turn by its position.

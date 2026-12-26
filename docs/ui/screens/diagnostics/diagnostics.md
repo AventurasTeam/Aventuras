@@ -170,9 +170,11 @@ expandable to its **run children**. Default **collapsed**.
 
 - **Turn parent row** — identity only: `entry #<index> · HH:MM:SS`
   plus a run-count. **No outcome dot or in-flight state of its own**
-  — those belong to the runs. The collapsed header carries the
-  children's own severity dots in run order (a compact preview), so an
-  out-of-place failure is spotted on a scan; expand to see which run.
+  — those belong to the runs. The header, open or collapsed, carries
+  every run's severity dot in run order, those the chips hide included
+  (a compact preview), so an out-of-place failure is spotted on a scan;
+  expand to see which run. Where the label has no room it is cut at its
+  start on native (`…#47`), since the number is what names the turn.
   A run with no `anchorEntryId` renders as a singleton turn keyed on its
   `actionId`. A per-turn run has none until its reply lands, so every
   turn opens as one: it reads `no entry yet` while the run is in flight,
@@ -214,7 +216,8 @@ expandable to its **run children**. Default **collapsed**.
     reply lands) and `suggestion-refresh`; `#<from>–<to>` (or `#<from>`
     for a single-entry window) for `periodic-classifier`; `ch. <seq>`
     (or `ch. <seq> · re-run` when `rerun: true`, and `closing…` while
-    in-flight before Phase 2 assigns `sequenceNumber`) for
+    in-flight before Phase 2 assigns `sequenceNumber`, the model call
+    that draws its boundary included) for
     `chapter-close`; `ch. <seq>` for `chapter-summary-regen`; target
     label resolved from `targetTable` / `targetId` (e.g. `entry #47`,
     `ch. 3`, or row name; wired when M8 lands) for `translation-retry`.
@@ -229,8 +232,9 @@ On desktop and tablet, header tap → expand and select the turn
 toggles the expansion alone. Child tap → select that run (run-scope
 detail). On phone the header has an open action in place of the select
 ([Phone tier](#phone-tier-per-turn-inspector)). The selected row gets a
-tint background + left-edge emphasis bar (mirrors
-[entity row states](../../patterns/entity.md)).
+tint background and an accent bar on its left edge. World's and Plot's
+rows carry theirs on the right, since scene presence owns their left
+([entity.md](../../patterns/entity.md#entity-row-indicators--four-orthogonal-channels)).
 
 #### List-pane filter (Per-turn inspector)
 
@@ -293,10 +297,10 @@ data scope differs:
 
 Sections render as plain heading rows in section-uppercase tone; the
 only rows in the pane that expand are those of Calls / Logs (one open
-at a time, as on Tabs 3 / 4). A Deltas row opens the Raw JSON viewer,
-as Tab 5's does.
-Section-level collapse is omitted — the gantt is bounded, and the pane
-is one virtualized list per
+at a time in each section). A Deltas row opens the
+[Raw JSON viewer](../../patterns/data.md#raw-json-viewer--shared-modal-pattern),
+as Tab 5's does. Section-level collapse is omitted — the gantt is
+bounded, and the pane is one virtualized list per
 [`patterns/lists.md`](../../patterns/lists.md): the reason, the gantt,
 each section's heading and each row are its items. A list per section
 would nest a list in a scrolling pane, which doesn't scroll on native. A
@@ -329,8 +333,9 @@ run summary when present (e.g., `ch. 3`, `ch. 3 · re-run`, `#44–47` —
 so failed/aborted runs still name what they targeted), and
 `startedAt · duration`. The strip is **load-bearing when the selected
 child is hidden by the outcome chip filter** — without it the detail
-pane would lack a list anchor. Hidden on `hub-no-selection` and
-`hub-aged-out` (the empty-state copy carries the identity there).
+pane would lack a list anchor. Hidden on `hub-no-selection`,
+`hub-aged-out` and `hub-edit-unplaced`, where the pane shows no turn or
+run.
 
 #### Phase timeline gantt (Per-turn inspector)
 
@@ -348,9 +353,13 @@ narrative  ░░░░░▓▓▓▓▓▓▓░░░░░░░░░░░
 - **At run-scope**, the axis fits the run (`endedAt − startedAt`). **At
   turn-scope**, the axis spans the turn's runs end to end and bars are
   grouped by run (a thin run label per group), so the whole turn's
-  pipeline activity reads on one axis. Within a turn the concurrency
-  model sequentializes the runs (the turn, its pass and a close chain
-  one after another), so bars don't pile into unreadable overlap.
+  pipeline activity reads on one axis. Within a turn its per-turn run,
+  its pass and a close chain run one after another; a suggestion refresh
+  can run beside a pass or a close. Each run has rows of its own, so no
+  bar covers another's. A run started by hand long after the reply
+  stretches the axis over the wait between, and the turn's other bars
+  shrink to their least width: the durations and run-scope stay
+  readable.
 - **In-flight** = open-ended bar with a pulsing leading edge; axis
   spans `[startedAt, now]` recomputed ~200ms (coarse tick).
 - **Failed phase** styled danger: in a `failed` run, the last bar of the
@@ -359,7 +368,9 @@ narrative  ░░░░░▓▓▓▓▓▓▓░░░░░░░░░░░
   **Aborted-mid-phase** renders the unmatched enter truncated at the
   run's `endedAt`.
 - **Per-bar duration label** on the right; bars below 4px clamp to 4px
-  (the label is the source of truth).
+  (the label is the source of truth). A screen reader hears each bar's
+  phase, duration and state from the bar, and the texts beside it are
+  hidden from it.
 
 **Empty `phaseEvents`** (orchestrator threw before any phase enter, or a
 run in flight has entered none yet): `No phase events recorded.`
@@ -396,10 +407,10 @@ Section headers carry counts (`Calls (5)` / `Logs (6)`). No local
 filter chrome — turn-scoped volume is small; the `↗` routes to the
 source tab for filtering. Empty sections render muted lines
 (`No HTTP calls captured for this turn.` /
-`No log entries captured for this turn.`). Live append during
-in-flight runs inserts at the top, scroll-anchored not yanked, per the
-project virtualization stack (`@tanstack/react-virtual` on web,
-`FlatList` on native) per
+`No log entries captured for this turn.`). Rows list newest first, as in
+their source tabs; live append during in-flight runs inserts at the top,
+scroll-anchored not yanked, per the project virtualization stack
+(`@tanstack/react-virtual` on web, `FlatList` on native) per
 [`patterns/lists.md`](../../patterns/lists.md).
 
 #### Deltas (Per-turn inspector)
@@ -409,10 +420,15 @@ The persisted writes emitted during the turn. Reuses
 table-prefixed unscoped variant, same as Tab 5).
 
 - **Run-scope** → the selected run's deltas (by `action_id`).
-- **Turn-scope** → the union of the turn's runs' deltas **plus
-  user-edit deltas** — which belong to no run and are attributed
-  **positionally** to the turn (a user-source delta whose
-  `log_position` falls in the turn's span; "tied to the latest turn").
+- **Turn-scope** → the union of the turn's runs' deltas **plus the
+  `user_edit` deltas inside the turn's span** in the log ([the
+  rule](#cross-tab-nav-per-turn-inspector)). A turn's own user action, a
+  user edit written under its run's id until a regenerate replaces the
+  run, shows once. After a regenerate the kept user action shows under
+  both takes for as long as the old one's capture is resident: by its
+  run's id under the old, by its place in the log under the new. A turn
+  with no span, whose anchor was removed or
+  which has none, shows its runs' deltas alone.
 
 Each row shows its `source` (`user` / `periodic classifier` /
 `chapter close` / …) in its meta line and its `entry #N` provenance in
@@ -421,12 +437,24 @@ visible-but-labeled, not hidden — the attribution is by _when_ the
 write happened (this turn), the target line shows _what_ it wrote.
 Rows resolve their names on their own branch, as Tab 5's do
 ([Row identity and branch attribution](#row-identity-and-branch-attribution-all-branches-scope)).
-A row's press opens the Raw JSON viewer, as in Tab 5. Its footer holds
-the actionId chip (at turn-scope only, as in Calls / Logs), the entry
-([Row tap behavior](#row-tap-behavior)), and the `↗` → Tab 5 (Delta
-log) focused on that delta, which the viewer's header carries too.
+A row's press opens the
+[Raw JSON viewer](../../patterns/data.md#raw-json-viewer--shared-modal-pattern),
+as in Tab 5. Its footer holds the actionId chip (at turn-scope only, as
+in Calls / Logs), the entry ([Row tap behavior](#row-tap-behavior)), and
+the `↗` → Tab 5 (Delta log) focused on that delta, which the viewer's
+header carries too.
 Section header carries a count (`Deltas (12)`). Empty:
-`No deltas emitted during this turn.`
+`No deltas emitted during this turn.` The other sections don't wait for
+it. Until a first read lands the section says `Loading…`; once one has
+failed it says `The deltas couldn't be read.`, through the later reads
+too, until one lands. A turn whose entries were never read says that
+line too, since its edits' span comes from them; one that only a failed
+later read lacks shows its runs' deltas without its edits, unmarked, as
+any failed refresh is. The heading has no
+count while either line stands (`Deltas`). A refresh that fails keeps the
+rows already read, unless what the turn covers has changed since (a run
+joined or left it, or its span moved): then those rows go and the failed
+line shows.
 
 Unlike Calls / Logs, the Deltas section sources the **persisted** delta
 log, so its data never ages out of a ring buffer — see the buffer-truth
@@ -447,7 +475,7 @@ buffer," not "what the run emitted."
   500-row cap (reset on `clearBuffers()`) and `earliestRunStartedAt` is
   `run.startedAt` (run-scope) or `min(runs.startedAt)` (turn-scope).
   The watermark is conservative, not exact: a run that lost a call
-  always shows the caveat, but a whole-row eviction of a later run's
+  shows the caveat (unless the system clock was set back since), but a whole-row eviction of a later run's
   call raises the watermark past any older run, one that made no calls
   included, which shows it too. Calls whose bodies were
   stripped on byte pressure remain in the list and carry an inline
@@ -473,7 +501,15 @@ Independent per section. **Deltas partiality is narrower**: the delta
 data is persisted, so it never ages out; only the **grouping link** is
 buffer-bound — if a grouped run's _capture_ evicted, its `actionId` is
 unknown and its deltas can't be surfaced. Same muted caveat, different
-cause (`some writes may not be shown — a run's capture aged out`).
+cause (`some writes may not be shown — a run's capture aged out`). It
+shows at turn-scope alone, when no resident run of the turn is its
+`per-turn` run. That run starts first in its turn and ends before any
+other of the turn's starts, so eviction, which takes the oldest
+finished capture, takes it first. Two turns never show the line: the
+opening's, which had no per-turn run, and one keyed on its own run. Like
+the calls' mark it is conservative: a per-turn run made in an earlier
+session or with diagnostics off raises it too, and those deltas are
+missing indeed.
 
 #### In-flight UX (Per-turn inspector)
 
@@ -483,9 +519,13 @@ The selected run (or, at turn-scope, any child) may be in-flight
 - **Timeline** — open-ended bar with pulsing leading edge; axis spans
   `[startedAt, now]` re-fitted on render.
 - **Calls / Logs / Deltas** — rows append live at their section's top,
-  and the rows in view keep their place.
-- **Child row** — neutral pulsing dot; ~200ms crossfade to the outcome
-  dot on resolve (uuid identity preserved). A turn whose per-turn run
+  and the rows in view keep their place, however many land at once: on
+  native, those that landed under an open Sheet come in as one update
+  when it closes. Rows that landed while another screen covered the hub
+  are the exception on native
+  ([Implementation notes (Call log)](#implementation-notes-call-log)).
+- **Child row** — neutral pulsing dot; the outcome dot fades in over
+  ~200ms on resolve (uuid identity preserved). A turn whose per-turn run
   completed but whose classifier is still running shows a completed
   per-turn child and an in-flight classifier child — the turn parent
   has no aggregate state of its own to mislead.
@@ -506,10 +546,11 @@ never another taken off, as the [nudge rule](#nudge-rule) has it. On
 phone the arrival pushes the run's detail, and the tree scrolls to the
 run once Back shows it.
 
-If `X` is not in the `turnCaptures` buffer (aged out), or the picked
-branch has moved off the run's while the arrival was held: the
-**aged-out arrival** empty state — the anchor lives on the capture, so
-without it the turn is unresolvable. The chips of the Call log and Logs
+If `X` is not in the `turnCaptures` buffer (aged out), its branch's
+story can't be read or is gone, or the picked branch has moved off the
+run's while the arrival was held: the **aged-out arrival** empty state.
+In the first case the anchor went with the capture, so the turn is
+unresolvable. The chips of the Call log and Logs
 lead there, and an
 [open probe capture's](../memory-probe/memory-probe.md#header-strip). A
 Delta log chip whose run has aged out sends no arrival
@@ -525,20 +566,62 @@ still exist. Open the source tab to inspect them.
 [Open Call log]   [Open Logs]   [Open Delta log]
 ```
 
-The state takes the detail pane, with the tree beside it still in use;
-on phone it is pushed as a detail is, and with no story picked it fills
-the tab. It stands until the next press in the tab, Back included.
+The state takes the detail pane, with the tree beside it still in use
+and its selected row still marked; on phone it is pushed as a detail is,
+and with no story picked it fills the tab. It stands until the next
+press in the tab, a phone's Back included, or until the tab is left.
 
-A **user-edit delta** in Tab 5 has no run to land on; its `↗` to Tab 2
-targets the **turn** it is positionally attributed to (latest anchor
-entry ≤ the edit's `log_position`), selected at turn-scope, where the
-edit appears in the Deltas section.
+A **user-edit delta** in Tab 5 with no run capture has no run to land
+on. Its `actionId` chip targets the **turn whose span in the log holds
+it**, selected at turn-scope, where the edit appears in the Deltas
+section. Where the chips would hide every run of that turn, its runs'
+outcomes are added to them.
+
+- **An entry's place in the log** is the `log_position` of the delta that
+  created it, on the delta's own branch. The opening is written with no
+  delta and comes before every other; `system` entries don't count.
+- **A turn's span** starts at the create of its first entry, the first
+  one created after the previous `ai_reply`, and ends one position before
+  the next entry created after its own `ai_reply`, whether or not that
+  next turn's reply has landed. In practice a turn is its user action and
+  its reply. The last turn's span runs to the head of the log, and the
+  opening's from position 0 to the first create.
+- **An edit made between a pending user action and its reply** belongs to
+  no turn yet. While a regenerate is in flight the old reply is gone, so
+  that holds from the kept user action's create on, as it does once the
+  last reply alone has been deleted, until the next one lands. Such an
+  edit has no turn to show (below).
+- **A reversal** leaves gaps and keeps the order. An entry it removed
+  has no span, and what its span held falls to the turn before it,
+  unless a user action stands there without its reply.
+- **Shared action ids say nothing here.** A regenerate keeps the user
+  action's create under the old take's id, and it still sits in the new
+  reply's span.
+
+The arrival reads the delta and the branch's entries first; the tab keeps
+showing what it showed until both have landed. An edit with **no turn to
+show** (no span holds it, no capture of that turn is resident, its row is
+gone, a read failed, or the picked branch has moved off the edit's) gets a
+state of its own, which goes as the aged-out one does:
+
+```
+This edit's turn has no capture in the buffer
+
+[Open Delta log]
+```
+
+The button lands on that delta, and is left out when there is no row to
+open: it is gone, its read failed, or the branch's story can't be read.
+The state stands where the aged-out one does: in the detail pane, pushed
+on phone, and filling the tab with no story picked.
 
 **Outbound** from a cross-cut row's `↗` → Calls row → Tab 3 (`actionId=X, focusEntryId=Y`),
 Logs row → Tab 4 (`actionId=X, focusEntryId=Y`), Deltas row → Tab 5
 (`actionId=X, focusBranchId=B, focusDeltaId=Y`, where `B` is the delta's
 `branchId`), per the [Cross-tab nav substrate](#cross-tab-nav-substrate).
-The selected turn / run is preserved so the back-affordance returns intact.
+The slot stays as it is, so picking the tab again finds the selected turn
+or run, the expansion and the open rows. Back from the other tab leaves
+the hub.
 
 #### Count badge (Per-turn inspector)
 
@@ -561,10 +644,12 @@ Tab 3 / Tab 4 ambient-signal rule).
 - **Filters hide all** (outcome chips): "No runs match your filter ·
   `[Clear filter]`."
 - **No selection (detail pane)**: "Select a turn or run from the list
-  to inspect." With the transient `Selected turn aged out.` note when a
-  selection was just evicted.
+  to inspect." With the transient `Selected turn aged out.` note below it
+  when a selection was just evicted.
 - **Aged-out arrival** (an arrival whose capture was evicted): per
   [Cross-tab nav](#cross-tab-nav-per-turn-inspector) above.
+- **A user edit with no turn to show**: "This edit's turn has no capture
+  in the buffer · `[Open Delta log]`", per the same section.
 
 Inside detail-pane sections, empty cases are muted inline lines, not
 full empty-states: `No phase events recorded.` /
@@ -605,7 +690,9 @@ handled by progressive push:
   turn-scope detail.
 - Pushed top-bar: `[←] Diagnostics · entry #47` (turn-scope) or
   `· classifier tr_92mp` (run-scope) — the sub-title carries the
-  selection's identity.
+  selection's identity. While a user edit's arrival is held, its reads
+  still out included, the sub-title reads `· user edit`; one with no turn
+  to show is pushed under it.
 - Back steps detail → tree, then leaves the hub. The outcome chip row
   stays at the top of the tree view, the branch picker beside it, or
   below it where the row is too narrow.
@@ -644,10 +731,14 @@ handled by progressive push:
   shared row list's `expandedId` can say. On web the pane names its open
   rows in the list's `openKeys`: each stays mounted while scrolled away,
   and one that closes out of view is measured again. On native the pane
-  holds its items still while a Sheet is open.
+  holds its items still while a Sheet is open, and what landed joins in
+  one update as it closes.
 - **Deltas query**: sources the persisted delta log (Tab 5's query
-  layer), filtered by the turn's run `actionId`s plus the positional
-  user-edit span; cheap, runs on selection.
+  layer), filtered by the turn's run `actionId`s plus the `user_edit`
+  rows inside its [span](#cross-tab-nav-per-turn-inspector); cheap, runs
+  on selection and again on Tab 5's refresh. The spans come from the read
+  behind the tree's entry labels: the branch's entries, each with its
+  position and its create's `log_position`.
 - **Cross-cut row identity**: uuid-keyed for Calls / Logs and composite
   `(branchId, delta.id)` for Deltas (same contract as Tab 3 / 4 / 5 row
   identity), so in-flight rows updating in place don't churn React keys.
@@ -981,16 +1072,21 @@ The tab strip falls back to a Select
   (`expandedId`), so a row scrolled out and back, or the hub closed
   and reopened, keeps it.
 - **Rows added above don't move the rows in view.** At the top of the
-  list (on native, within 96 px of it) a new row shows. Scrolled
-  down, the row in view keeps its place: on web one owner restores
-  the anchor row's offset after an insert or a size change above it,
-  never mid-gesture and never through the engine's scroll anchoring;
-  on native `FlatList`'s `maintainVisibleContentPosition` holds it.
-  On native an open row, or one an arrival is still scrolling to, holds
-  the list at the top too: following would push the row out of the
-  window and unmount its Sheet. It follows again once no row is open
-  and the list is back at the top. Web follows at the top with a row
-  open, since that row stays mounted.
+  list (on native, within 96 px of it) a new row shows. Scrolled down,
+  the row in view keeps its place: on web one owner restores the anchor
+  row's offset after an insert or a size change above it, never
+  mid-gesture and never through the engine's scroll anchoring; on native
+  `FlatList`'s `maintainVisibleContentPosition` holds it, and the list's
+  mounted rows are made to follow the row at the top of the view, so any
+  number of rows can land at once, in a full buffer or below a first
+  item that stays put. On native an
+  open row, or one an arrival is still scrolling to, holds the list at
+  the top too: following would push the row out of the window and
+  unmount its Sheet. It follows again once no row is open and the list
+  is back at the top. Web follows at the top with a row open, since that
+  row stays mounted. Rows that landed while another screen covered the
+  hub come in as it shows, and there a scrolled native list loses its
+  place by as many: Android anchors no list it isn't drawing.
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
@@ -1142,10 +1238,10 @@ trigger wrap below at `xs`.
 Two arrival shapes, each a hub store call, not a route parameter
 ([Cross-tab nav substrate](#cross-tab-nav-substrate)):
 
-| Arrival                                                                                   | Behavior                                                                                                                                                              |
-| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| actionId X with `focusEntryId` Y (a log entry's `↗` in the per-turn inspector)            | Apply actionId filter. Nudge other filters to make Y visible (see [Nudge rule](#nudge-rule)). Auto-scroll to Y; auto-expand the row, or on phone open its Sheet once. |
-| actionId X alone (broad nav: the per-turn inspector, or its aged-out state's `Open Logs`) | Apply actionId filter. User's other filters preserved as-is. If intersection is empty: arrived-empty empty-state (see [Empty states](#empty-states-logs)).            |
+| Arrival                                                                             | Behavior                                                                                                                                                              |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| actionId X with `focusEntryId` Y (a log entry's `↗` in the per-turn inspector)      | Apply actionId filter. Nudge other filters to make Y visible (see [Nudge rule](#nudge-rule)). Auto-scroll to Y; auto-expand the row, or on phone open its Sheet once. |
+| actionId X alone (broad nav: the per-turn inspector's aged-out state's `Open Logs`) | Apply actionId filter. User's other filters preserved as-is. If intersection is empty: arrived-empty empty-state (see [Empty states](#empty-states-logs)).            |
 
 ##### Nudge rule
 
@@ -1275,7 +1371,8 @@ phone substitution to Select at narrow tiers.
   parameter; `focusEntryId` is optional and drives the auto-focus +
   auto-expand arrival shape.
 - **Rows added above don't move the rows in view**, as in
-  [Tab 3](#implementation-notes-call-log).
+  [Tab 3](#implementation-notes-call-log), its limits on Android
+  included.
 
 ### Tab 5 — Delta log
 
@@ -1532,8 +1629,8 @@ Outbound: the footer's actionId chip → per-turn inspector. A **run-emitted**
 delta (its `actionId` matches a buffer-resident capture) resolves to
 that capture's turn and selects the run child (`actionId=X`). A
 **user-edit** delta (`source = user_edit`, no run capture) routes to
-the **turn it is positionally attributed to** within **`delta.branchId`**
-(latest anchor entry on `delta.branchId` ≤ its `log_position`),
+the turn whose span in the log of **`delta.branchId`** holds it
+([the rule](#cross-tab-nav-per-turn-inspector)),
 selected at turn-scope, where it appears in that turn's
 [Deltas section](#deltas-per-turn-inspector). Aged-out fallback
 (a run-emitted delta whose capture has evicted): the note
@@ -1726,15 +1823,17 @@ run has none, and leaves the selection). A newer arrival replaces an
 unconsumed one, and switching tab or picking a story or branch drops
 it. Only a hub on the focused screen consumes an arrival or acts on a
 row's focus; a hub covered by another screen leaves both for when it
-is focused again.
+is focused again. A covered hub rests altogether: it hears no captured
+call, log line, run or write, its timeline and pulsing dots stand still,
+and it catches up as it shows again.
 
 Per-tab filter and view state (active filter chips, expand state,
 selected row) **persist as long as master is on** — they live in the
 hub store (`lib/stores/ui/diagnostics-hub.ts`), one slot per tab,
 which the master switch's off-write resets. Closing the hub via
-back-arrow preserves state, reopening finds it intact. An open phone
-Sheet is a component's own state, not the slot's, so it never reopens
-with the hub. State clears on master toggle-off, consistent with the
+back-arrow preserves state, reopening finds it intact. An open Sheet,
+at any tier, is a component's own state, not the slot's, so it never
+reopens with the hub. State clears on master toggle-off, consistent with the
 in-memory ring-buffer wipe semantics from
 [`observability.md → Wipe semantics`](../../../observability.md#wipe-semantics).
 

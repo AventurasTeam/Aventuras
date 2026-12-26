@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import type { HttpCall, LogEntry, TurnCapture } from '@/lib/diagnostics'
 
-import type { Turn, TurnsScope } from './group-turns'
+import type { TurnsScope } from './group-turns'
 import { createPaneItems, type PaneInput, type PaneItem } from './pane-items'
 import { T0 } from '../stories/at-time'
-import { storyRun } from '../stories/turn-fixtures'
+import { storyDelta, storyDeltaView } from '../stories/delta-fixtures'
+import { runScope, storyRun, turnScope } from '../stories/turn-fixtures'
 
 const REPLY = storyRun({
   actionId: 'act_aaaaaa01',
@@ -34,18 +35,6 @@ const failedWith = (outcomeReason: string): TurnCapture =>
     anchorEntryId: 'entry_47',
   })
 
-const turnOf = (...runs: [TurnCapture, ...TurnCapture[]]): Turn => ({
-  key: 'br_main:entry_47',
-  branchId: 'br_main',
-  anchorEntryId: 'entry_47',
-  runs,
-})
-const turnScope = (...runs: [TurnCapture, ...TurnCapture[]]): TurnsScope => ({
-  kind: 'turn',
-  turn: turnOf(...runs),
-})
-const runScope = (run: TurnCapture): TurnsScope => ({ kind: 'run', turn: turnOf(run), run })
-
 const call = (id: string): Extract<HttpCall, { state: 'in_flight' }> => ({
   id,
   startedAt: T0,
@@ -73,6 +62,7 @@ function inputOf(
     scope,
     calls: { rows: calls, mayBeMissing: false },
     logs: { rows: logs, mayBeMissing: false },
+    deltas: { status: 'ready', views: [], mayBeMissing: false },
   }
 }
 
@@ -95,7 +85,13 @@ describe('the items of a pane', () => {
       { kind: 'call', key: 'call:call_1', call: second },
       { kind: 'heading', key: 'heading:logs', section: 'logs', count: 1, mayBeMissing: false },
       { kind: 'log', key: 'log:log_1', entry: only },
+      { kind: 'heading', key: 'heading:deltas', section: 'deltas', count: 0, mayBeMissing: false },
+      { kind: 'empty', key: 'empty:deltas', section: 'deltas' },
     ])
+  })
+
+  it("labels a one-run turn's timeline with its run, which its header doesn't name", () => {
+    expect(createPaneItems()(inputOf(turnScope(REPLY)))[0]).toMatchObject({ grouped: true })
   })
 
   it('puts an empty line under the heading of a section with no rows', () => {
@@ -106,6 +102,8 @@ describe('the items of a pane', () => {
       { kind: 'empty', key: 'empty:calls', section: 'calls' },
       { kind: 'heading', key: 'heading:logs', section: 'logs', count: 0, mayBeMissing: false },
       { kind: 'empty', key: 'empty:logs', section: 'logs' },
+      { kind: 'heading', key: 'heading:deltas', section: 'deltas', count: 0, mayBeMissing: false },
+      { kind: 'empty', key: 'empty:deltas', section: 'deltas' },
     ])
   })
 
@@ -114,6 +112,7 @@ describe('the items of a pane', () => {
       scope: runScope(REPLY),
       calls: { rows: [], mayBeMissing: false },
       logs: { rows: [], mayBeMissing: true },
+      deltas: { status: 'ready', views: [], mayBeMissing: false },
     })
     expect(itemAt(items, 'heading:calls')).toMatchObject({ mayBeMissing: false })
     expect(itemAt(items, 'heading:logs')).toMatchObject({ mayBeMissing: true })
@@ -187,6 +186,8 @@ describe("an item's identity", () => {
       'call:call_1',
       'heading:logs',
       'empty:logs',
+      'heading:deltas',
+      'empty:deltas',
     ])
     expect(itemAt(after, 'heading:calls')).toMatchObject({ count: 2 })
     expect(itemAt(after, 'call:call_1')).toBe(itemAt(before, 'call:call_1'))
@@ -212,5 +213,88 @@ describe("an item's identity", () => {
     expect(itemAt(after, 'timeline')).toMatchObject({ runs: [REPLY, moved] })
     expect(itemAt(after, 'timeline')).not.toBe(itemAt(before, 'timeline'))
     expect(itemAt(after, 'call:call_1')).toBe(itemAt(before, 'call:call_1'))
+  })
+})
+
+describe('the Deltas section', () => {
+  const SCOPE = turnScope(storyRun({ actionId: 'act_turn', anchorEntryId: 'entry_47' }))
+  const viewOf = (id: string) => storyDeltaView({ delta: storyDelta({ id }) })
+  const inputOf = (deltas: PaneInput['deltas']): PaneInput => ({
+    scope: SCOPE,
+    calls: { rows: [], mayBeMissing: false },
+    logs: { rows: [], mayBeMissing: false },
+    deltas,
+  })
+  const sectionOf = (items: readonly PaneItem[]) =>
+    items.slice(items.findIndex((item) => item.kind === 'heading' && item.section === 'deltas'))
+
+  it('comes after Logs, its rows in the order given and keyed by branch and id', () => {
+    const views = [viewOf('d_2'), viewOf('d_1')]
+    const items = createPaneItems()(inputOf({ status: 'ready', views, mayBeMissing: true }))
+    const section = sectionOf(items)
+
+    expect(items.at(-section.length - 1)).toMatchObject({ kind: 'empty', section: 'logs' })
+    expect(section[0]).toMatchObject({ kind: 'heading', count: 2, mayBeMissing: true })
+    expect(section.slice(1).map(({ kind, key }) => [kind, key])).toEqual([
+      ['delta', 'br_main:d_2'],
+      ['delta', 'br_main:d_1'],
+    ])
+  })
+
+  it.each<[string, PaneInput['deltas'], number | null, Partial<PaneItem>]>([
+    [
+      'its read is out',
+      { status: 'loading', views: [], mayBeMissing: false },
+      null,
+      { kind: 'note', note: 'loading' },
+    ],
+    [
+      'its read failed',
+      { status: 'failed', views: [], mayBeMissing: false },
+      null,
+      { kind: 'note', note: 'failed' },
+    ],
+    [
+      'there are none',
+      { status: 'ready', views: [], mayBeMissing: false },
+      0,
+      { kind: 'empty', section: 'deltas' },
+    ],
+  ])(
+    'holds one line under its heading while %s, with Calls and Logs above',
+    (_name, deltas, count, line) => {
+      const items = createPaneItems()(inputOf(deltas))
+      const section = sectionOf(items)
+
+      expect(section).toHaveLength(2)
+      // No count but one that was read.
+      expect(section[0]).toMatchObject({ kind: 'heading', count })
+      expect(section[1]).toMatchObject(line)
+      expect(items.flatMap((item) => (item.kind === 'heading' ? [item.section] : []))).toEqual([
+        'calls',
+        'logs',
+        'deltas',
+      ])
+    },
+  )
+
+  // A long close has hundreds of rows, and wording one is slow: a mounted row words its own.
+  it('words no row, and renews only the item whose view changed', () => {
+    const unworded = (id: string) =>
+      Object.defineProperty({ ...viewOf(id) }, 'row', {
+        get: () => {
+          throw new Error(`${id} was worded`)
+        },
+      })
+    const [kept, changed] = [unworded('d_2'), unworded('d_1')]
+    const build = createPaneItems()
+    const before = sectionOf(
+      build(inputOf({ status: 'ready', views: [kept, changed], mayBeMissing: false })),
+    )
+    const after = sectionOf(
+      build(inputOf({ status: 'ready', views: [kept, unworded('d_1')], mayBeMissing: false })),
+    )
+
+    expect(after.map((item, index) => item === before[index])).toEqual([true, true, false])
   })
 })

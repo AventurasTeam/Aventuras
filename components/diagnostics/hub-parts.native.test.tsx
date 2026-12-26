@@ -75,6 +75,8 @@ vi.mock('react-native-reanimated', async () => {
     cancelAnimation: captured.cancelAnimation,
   }
 })
+const route = vi.hoisted(() => ({ focused: true }))
+vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => route.focused }))
 vi.mock('@/lib/density', () => ({ useDensity: () => ({ resolved: 'compact' }) }))
 // Stubbed: these ship JSX the unit bundler can't load.
 vi.mock('lucide-react-native', () => ({ AlertCircle: null, AlertTriangle: null }))
@@ -97,6 +99,7 @@ const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 
 afterEach(() => {
   cleanup()
+  route.focused = true
   captured.pressable = undefined
   captured.animated = undefined
   captured.progress = undefined
@@ -168,6 +171,23 @@ describe('PulseDot on native', () => {
     expect(animatedStyle?.()).toEqual({ opacity: 0.4, transform: [{ scale: 1 }] })
     progress!.value = 1
     expect(animatedStyle?.()).toEqual({ opacity: 1, transform: [{ scale: 1.05 }] })
+  })
+
+  it('rests while another screen covers it, then loops from full again', () => {
+    const dot = <PulseDot size="sm" accessibilityLabel="Call in flight" />
+    const { rerender } = render(dot)
+    const looping = captured.progress?.value
+    const written: unknown[] = []
+    Object.defineProperty(captured.progress, 'value', { set: (value) => written.push(value) })
+
+    route.focused = false
+    rerender(<PulseDot size="sm" accessibilityLabel="Call in flight " />)
+    expect(captured.cancelAnimation).toHaveBeenCalledTimes(1)
+    expect(written).toEqual([])
+
+    route.focused = true
+    rerender(dot)
+    expect(written).toEqual([1, looping])
   })
 
   it('cancels the loop on unmount', () => {

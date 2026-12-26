@@ -104,19 +104,32 @@
       "openLogs": "Open Logs",
       "openDeltas": "Open Delta log"
     },
+    "unplaced": {
+      "title": "This edit's turn has no capture in the buffer",
+      "openDeltas": "Open Delta log",
+      "subtitle": "user edit"
+    },
     "sections": {
       "timeline": "Timeline",
       "calls": "Calls ({{count}})",
       "logs": "Logs ({{count}})",
       "mayBeMissing": "(some may have aged out)",
       "noCalls": "No HTTP calls captured for this turn.",
-      "noLogs": "No log entries captured for this turn."
+      "noLogs": "No log entries captured for this turn.",
+      "deltas": "Deltas ({{count}})",
+      "deltasUncounted": "Deltas",
+      "deltasMayBeMissing": "(some writes may not be shown — a run's capture aged out)",
+      "noDeltas": "No deltas emitted during this turn.",
+      "deltasLoading": "Loading…",
+      "deltasFailed": "The deltas couldn't be read."
     },
     "open": {
       "calls": "Open in Call log",
       "logs": "Open in Logs",
       "callsShort": "Call log",
-      "logsShort": "Logs"
+      "logsShort": "Logs",
+      "deltas": "Open in Delta log",
+      "deltasShort": "Delta log"
     },
     "subtitle": {
       "run": "{{kind}} {{id}}",

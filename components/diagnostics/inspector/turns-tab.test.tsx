@@ -43,6 +43,7 @@ vi.mock('./detail-pane', () => ({ DetailPane: () => <p>detail</p> }))
 vi.mock('./detail-states', () => ({
   NoSelection: () => <p>no selection</p>,
   RunAgedOut: () => <p>aged out</p>,
+  EditUnplaced: () => <p>edit unplaced</p>,
 }))
 
 const FIXTURE: HubStoryFixture = {
@@ -59,12 +60,9 @@ const FIXTURE: HubStoryFixture = {
   ],
 }
 
-let reads = createHubStoryReads(FIXTURE)
-
 beforeEach(() => {
   configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
-  reads = createHubStoryReads(FIXTURE)
-  diagnosticsHubStore.__setReads(reads)
+  diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
   __setDeltaLogReads(createDeltaLogStoryReads([]).reads)
 })
 
@@ -84,6 +82,13 @@ const renderTab = () =>
     <QueryClientProvider client={createQueryClient()}>
       <TurnsTab />
     </QueryClientProvider>,
+  )
+
+/** Sent with no story picked, for a branch whose story can't be read. */
+const arriveAtAnUnreadableEdit = () =>
+  diagnosticsHubStore.arrive(
+    { tab: 'turns', focusBranchId: 'br_gone', focusDeltaId: 'delta_1' },
+    HUB_STORY_DB,
   )
 
 describe('TurnsTab on phone', () => {
@@ -116,17 +121,33 @@ describe('TurnsTab on phone', () => {
     expect(slot()).toMatchObject({ agedOutNote: false, detailPushed: false })
   })
 
-  it('draws nothing for an arrival that waits with no story ready', async () => {
-    const release = reads.hold()
-    const arrived = diagnosticsHubStore.arrive(
-      { tab: 'turns', focusBranchId: 'br_main', focusDeltaId: 'delta_1' },
-      HUB_STORY_DB,
-    )
+  it('fills the tab with the dead end of an edit it can place in no story', async () => {
+    await arriveAtAnUnreadableEdit()
     renderTab()
-    expect(diagnosticsHubStore.getHub().arrival).toMatchObject({ resolution: 'resolving' })
+    expect(diagnosticsHubStore.getHub()).toMatchObject({
+      selection: { status: 'none' },
+      arrival: { resolution: 'aged-out' },
+    })
+    expect(drawn()).toEqual(['edit unplaced'])
+  })
+
+  it("draws nothing once its story is gone, while a held edit's reads are out", async () => {
+    const { reads } = createDeltaLogStoryReads([])
+    __setDeltaLogReads({ ...reads, row: () => new Promise(() => {}) })
+    await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    renderTab()
+    await act(async () => {
+      await diagnosticsHubStore.arrive(
+        { tab: 'turns', focusBranchId: 'br_main', focusDeltaId: 'delta_1' },
+        HUB_STORY_DB,
+      )
+      diagnosticsHubStore.__setReads(createHubStoryReads({ stories: [], branches: [] }))
+      await diagnosticsHubStore.refreshSelection(HUB_STORY_DB)
+    })
+    expect(diagnosticsHubStore.getHub()).toMatchObject({
+      selection: { status: 'none' },
+      arrival: { resolution: 'ready' },
+    })
     expect(drawn()).toEqual([])
-    cleanup()
-    release()
-    await arrived
   })
 })

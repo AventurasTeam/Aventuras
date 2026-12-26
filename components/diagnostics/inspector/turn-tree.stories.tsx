@@ -550,7 +550,8 @@ const fades = (dot: HTMLElement) => dot.closest('.animate-fade-in') !== null
 export const TheDotResolvesInPlace: Story = {
   play: async () => {
     beginReply('act_a1a1a1', T0)
-    await userEvent.click(control(await findTurn('no entry yet'), 'Expand turn'))
+    const live = await findTurn('no entry yet')
+    await userEvent.click(control(live, 'Expand turn'))
     const row = await findRun('per-turn')
     const pulse = mark(row, 'in flight')
     await expect(pulse).toHaveClass('animate-hub-pulse')
@@ -566,6 +567,8 @@ export const TheDotResolvesInPlace: Story = {
     // The reply lands: the singleton becomes entry 47's turn, still open.
     turnCaptureSink.recordTargetEntry('act_a1a1a1', ENTRY_47)
     const header = await findTurn('entry …')
+    await expect(header).toBe(live)
+    await expect(control(header, 'Collapse turn')).toHaveFocus()
     await expect(rowShowing(runRows(), 'per-turn')).toBe(row)
     await expect(fadesSeen).toEqual([])
 
@@ -986,6 +989,46 @@ export const AnotherBranchsTreeOpensAtItsNewestTurn: Story = {
         1,
       )
     }, WAIT)
+  },
+}
+
+/** A turn that lands on the branch in view joins above it: the rows being read don't move. */
+export const ANewerTurnLeavesAScrolledTreeInPlace: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    const recordTurn = (position: number) =>
+      recordRun(
+        storyRun({
+          actionId: `act_${position}`,
+          anchorEntryId: `entry_${position}`,
+          startedAt: T0 + position * 1000,
+          endedAt: T0 + position * 1000 + 500,
+        }),
+      )
+    const found: Record<string, number> = {}
+    for (let position = 101; position <= 149; position += 1) found[`entry_${position}`] = position
+    storyRead.set(readOf(found, T0 + 600_000))
+    for (let position = 101; position <= 148; position += 1) recordTurn(position)
+    await findTurn('entry #148')
+
+    listScroller().scrollTop = 900
+    await waitFor(() => rowShowing(turnRows(), 'entry #120'), WAIT)
+    await pause(REST_MS)
+    const top = box(rowShowing(turnRows(), 'entry #120')).top
+    const view = box(listScroller())
+    await expect(top).toBeGreaterThan(view.top)
+    await expect(top).toBeLessThan(view.bottom)
+
+    recordTurn(149)
+    await waitFor(
+      () => expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('aria-setsize', '49'),
+      WAIT,
+    )
+    await pause(REST_MS)
+    await expect(Math.abs(box(rowShowing(turnRows(), 'entry #120')).top - top)).toBeLessThanOrEqual(
+      1,
+    )
   },
 }
 

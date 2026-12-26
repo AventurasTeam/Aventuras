@@ -3,7 +3,8 @@ import { cleanup, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { NoSelection, RunAgedOut } from './detail-states'
+import { EditUnplaced, NoSelection, RunAgedOut } from './detail-states'
+import { storyDelta } from '../stories/delta-fixtures'
 
 // Platform reports Android, so each piece of copy and each button label gets the hair space.
 // Text and Button render as span and button, so each label is one node and the View is a div.
@@ -58,6 +59,15 @@ describe('the pane states on native', () => {
       'Cross-cut HTTP calls, log entries, and deltas for this actionId may still exist. Open the source tab to inspect them.\u200A',
       'Open Call log\u200A',
       'Open Logs\u200A',
+      'Open Delta log\u200A',
+    ])
+  })
+
+  it("gives the unplaced edit's title and button a hair of slack", () => {
+    const { container } = render(<EditUnplaced delta={storyDelta()} />)
+
+    expect(spanTexts(container)).toEqual([
+      "This edit's turn has no capture in the buffer\u200A",
       'Open Delta log\u200A',
     ])
   })

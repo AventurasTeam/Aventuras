@@ -63,6 +63,9 @@ Where it applies in v1:
 - Diagnostics Hub · [Call log](../screens/diagnostics/diagnostics.md#implementation-notes-call-log)
   and [Logs](../screens/diagnostics/diagnostics.md#implementation-notes-logs)
   — in-memory buffers, up to 500 rows each
+- Diagnostics Hub ·
+  [Per-turn inspector](../screens/diagnostics/diagnostics.md#implementation-notes-per-turn-inspector)
+  — the turn tree, and the detail pane as one list
 - Future Vault catalogs
 
 ### Load-older — log-shaped, unbounded lists

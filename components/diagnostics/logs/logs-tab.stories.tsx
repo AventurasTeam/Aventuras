@@ -705,8 +705,8 @@ export const CoveredHubOpensNoSheet: Story = {
   ),
   play: async () => {
     await waitForTier('phone', WAIT)
+    // Captured under cover, where the list hears nothing until the arrival draws it again.
     const id = seed('warn', 'provider.reply_cut_off', { actionId: 'act_c0c0c001' })
-    await findRow('reply_cut_off')
     await arriveLogs('act_c0c0c001', id)
     await pause(800)
     await expect(screen.queryByRole('dialog')).toBeNull()

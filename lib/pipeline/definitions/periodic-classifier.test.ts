@@ -1838,6 +1838,7 @@ describe('periodicClassifierPhase', () => {
     expect(embedder).toHaveBeenCalledWith(
       ['The courier from the ford.', 'A courier.'],
       h.ctx.abortSignal,
+      h.ctx.actionId,
     )
     const actions = events.map((e) => (e as { action: { kind: string; payload: unknown } }).action)
     // Promote, not create: the namesake exists and the descriptions match.

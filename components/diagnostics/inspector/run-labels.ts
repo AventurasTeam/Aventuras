@@ -107,6 +107,10 @@ export function runTarget(run: TurnCapture, read: BoundariesRead | null): RunTex
   if (run.targetEntryId !== undefined) return entry(run.targetEntryId)
   if (run.kind === 'per-turn') return inFlight ? wording(EMPTY_MARK) : NOTHING
   const { summary } = run
+  // A close has none until it has drawn its boundary, which can take a model call.
+  if (summary === undefined && run.kind === 'chapter-close' && inFlight) {
+    return wording(t('diagnostics:turns.summary.closing'))
+  }
   if (summary === undefined) return NOTHING
   switch (summary.kind) {
     case 'suggestion-refresh':

@@ -466,7 +466,7 @@ async function revalidateAgainstStoredVectors(
 /**
  * The embed surface a retrieval pass needs, resolved off the open story. Both calls take a signal:
  * a turn blocks on them, so a stalled provider must be interruptible. `actionId` attributes
- * provider calls to the run.
+ * provider calls and a cut row's warning to the run.
  */
 export function composeRetrievalEmbedDeps(
   config: EmbedderConfig,
@@ -512,6 +512,7 @@ export function composeRetrievalEmbedDeps(
 export async function embedClassifierDescriptions(
   texts: string[],
   signal: AbortSignal,
+  actionId?: string,
 ): Promise<{ vectors: Float32Array[]; dim: number }> {
   const open = currentStoryStore.getCurrentStory()
   if (open == null) return { vectors: [], dim: 0 }
@@ -526,6 +527,7 @@ export async function embedClassifierDescriptions(
   return embedTexts(resolution.config, texts, 'document', {
     provider: embeddingProviderFor(resolution.config),
     abortSignal: signal,
+    actionId,
   })
 }
 

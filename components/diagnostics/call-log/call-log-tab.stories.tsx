@@ -745,7 +745,7 @@ export const PhoneSheetEndsWithTheTier: Story = {
 export const CoveredHubOpensNoSheet: Story = {
   globals: PHONE,
   beforeEach: () => {
-    coveredHub.reset(false)
+    coveredHub.reset(true)
   },
   render: () => (
     <NavigationContext.Provider value={coveredHub.value as never}>
@@ -756,6 +756,7 @@ export const CoveredHubOpensNoSheet: Story = {
     await waitForTier('phone', WAIT)
     const id = beginCall('call-covered', { actionId: 'act_c0c0c001' })
     await findRow('call-covered')
+    coveredHub.emit('blur')
     await arriveCalls('act_c0c0c001', id)
     await pause(800)
     await expect(screen.queryByRole('dialog')).toBeNull()

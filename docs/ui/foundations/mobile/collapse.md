@@ -1,9 +1,11 @@
 # Collapse rule
 
 How multi-pane surfaces collapse from desktop / tablet down to
-phone-tier 1-pane expressions. Universe is small: only Reader,
-World, and Plot are multi-pane in v1, all 2-pane. Tablet inherits
-desktop verbatim per
+phone-tier 1-pane expressions. Universe is small: Reader, World,
+Plot and the Diagnostics Hub's
+[per-turn inspector](../../screens/diagnostics/diagnostics.md#two-pane-shape-per-turn-inspector)
+are multi-pane in v1, all 2-pane; the inspector collapses list-first
+as World and Plot do. Tablet inherits desktop verbatim per
 [`./navigation.md → Top-bar shape across tiers`](./navigation.md#top-bar-shape-across-tiers);
 the meaningful collapse happens at the phone boundary (< 640 px).
 

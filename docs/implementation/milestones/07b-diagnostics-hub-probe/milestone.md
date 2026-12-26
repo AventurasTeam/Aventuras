@@ -357,7 +357,9 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   the navigation context included, so a badge calls no hook that needs
   one (`useIsFocused`, `useFocusEffect`). It may read the focus through
   `useIsRouteFocused`, which always reads focused in that portal: the
-  delta log's count does, to rest while another screen covers the hub.
+  delta log's count does, to rest while another screen covers the hub,
+  and so does every hub part that reads the capture buffers, through
+  `useHubDiagnostics`.
   Catching up on return comes from the hub store's `focusTick` (below).
   All five render the pill the shell exports, `HubTabBadge`. Canon gives two answers for the
   tablet form (the hub doc says a strip, the tabs pattern says a Select
@@ -473,9 +475,11 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   previous story's tree, and only then consumes it. A branch whose
   story can't be read, and a run whose capture has aged out (calls and
   log lines outlive captures and carry no branch), show canon's
-  aged-out state whatever is selected. Dropping a held arrival, as a
-  tab switch does, drops only the arrival: the selection move it
-  started still completes, so the selection never stays `resolving`.
+  aged-out state whatever is selected; for a user edit that is the state
+  of an edit with no turn to show, without its button. Dropping a held
+  arrival, as a tab switch does, drops only the arrival: the selection
+  move it started still completes, so the selection never stays
+  `resolving`.
 
   Two hubs can be mounted over the one store. Only the focused one
   applies an arrival: a body reads it through 7b.4's
@@ -705,12 +709,18 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
 - **The exported row host** takes the same three props as 7b.4's rows
   (C2). For a delta row the Sheet is the Raw JSON viewer at every
   size, with the header action 7b.4 adds to it.
-- **One read is 7b.6's to add.** Attributing a user edit to a turn
-  needs each entry's create position in the log, which no read gives.
-  7b.6 adds `readTurnBoundaries` to 7b.5's query module, the one read
-  of `deltas` 7b.5 doesn't write, and its plan must use the chain
-  index, `deltas_chain_idx`; `deltas` has one other,
-  `deltas_log_position_uniq`.
+- **One read is 7b.6's.** Attributing a user edit to a turn needs each
+  entry's create position in the log. `readTurnBoundaries(db, branchId)`
+  (`lib/history/turn-boundaries.ts`), beside 7b.5's reads and the one
+  read of `deltas` 7b.5 didn't write, returns the branch's entries but
+  its `system` ones, by position: id, position, kind, and the
+  `log_position` of the delta that created it, null for the opening,
+  which has none. It joins each entry to its create through the chain
+  index, `deltas_chain_idx`, so it costs by entries and not by deltas;
+  `deltas` has one other index, `deltas_log_position_uniq`. The
+  inspector's tree labels and its removed-entry test read it too. In the
+  module port (`deltaLogReads`) it is `turnBoundaries`, and
+  `readTurnDeltas` is `turnDeltas`.
 - **The refresh is a hook other reads join.** 7b.5 exports its three
   triggers as one hook that takes a callback, so the inspector's reads
   refetch on the same bursts instead of subscribing a second time.
@@ -1013,8 +1023,9 @@ carries its side of those pairs.
   embedder, `lib/embedder-swap/app-deps.ts` and
   `lib/embedder/service.ts` (the truncation warning's id), with their
   tests and `lib/boot/bootstrap.test.ts`. `embedTexts` already takes an
-  `actionId`; of the embeds a run makes, only
-  `embedClassifierDescriptions` and its three callers pass none.
+  `actionId`; since 7b.6 every embed a run makes passes one, the three
+  callers of `embedClassifierDescriptions` through
+  `classifierEmbedder(ctx.actionId)`.
   Milestone 7c's circuit breaker and moved summary sit beside the same
   lines of `periodic-classifier.ts`; the second to land rebases.
 - **`lib/history/`:** 7b.3 edits the walk, the prose and the labels;
