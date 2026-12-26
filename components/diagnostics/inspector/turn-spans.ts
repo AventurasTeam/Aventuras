@@ -46,31 +46,25 @@ export function turnOfPosition(rows: readonly TurnBoundary[], position: number):
   return null
 }
 
-// By time too: an older create the read lacks is a removed entry's, or one a redo put back.
-function endAmong(
-  rows: readonly Delta[],
-  { issuedAt, byId }: Pick<BoundariesRead, 'issuedAt' | 'byId'>,
-): number | null {
-  const newer = rows.filter(
-    ({ op, targetTable, targetId, createdAt }) =>
-      op === 'create' &&
-      targetTable === 'story_entries' &&
-      !byId.has(targetId) &&
-      createdAt >= issuedAt,
+// A deletion that left its entry's create in the log would cut the span for good; none does today.
+function endAmong(rows: readonly Delta[], byId: BoundariesRead['byId']): number | null {
+  const lacked = rows.filter(
+    ({ op, targetTable, targetId }) =>
+      op === 'create' && targetTable === 'story_entries' && !byId.has(targetId),
   )
-  return newer.length === 0 ? null : Math.min(...newer.map((row) => row.logPosition)) - 1
+  return lacked.length === 0 ? null : Math.min(...lacked.map((row) => row.logPosition)) - 1
 }
 
 /**
- * `rows` without what others wrote past the turn's end. An open span ends where `rows` show an
- * entry created since `read`, which may be behind them.
+ * `rows` without what others wrote past the turn's end. An open span ends at the create of an
+ * entry that `byId`, the boundaries' read, lacks: either read can be behind the other.
  */
 export function rowsOfTurn(
   rows: readonly Delta[],
   { span, actionIds }: { span: TurnSpan; actionIds: readonly string[] },
-  read: Pick<BoundariesRead, 'issuedAt' | 'byId'>,
+  byId: BoundariesRead['byId'],
 ): readonly Delta[] {
-  const end = span.to ?? endAmong(rows, read)
+  const end = span.to ?? endAmong(rows, byId)
   if (end === null) return rows
   return rows.filter(
     ({ logPosition, actionId }) => logPosition <= end || actionIds.includes(actionId),

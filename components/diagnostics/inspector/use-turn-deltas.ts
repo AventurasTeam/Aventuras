@@ -34,7 +34,7 @@ function shownRows(
   read: BoundariesRead | null,
 ): readonly Delta[] {
   if (query === null || query.userEdits === null || read === null) return rows
-  return rowsOfTurn(rows, { span: query.userEdits, actionIds: query.actionIds }, read)
+  return rowsOfTurn(rows, { span: query.userEdits, actionIds: query.actionIds }, read.byId)
 }
 
 // By a shared run, not the turn's key: a run in flight changes that key as its reply lands.

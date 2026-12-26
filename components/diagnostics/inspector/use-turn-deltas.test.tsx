@@ -501,6 +501,70 @@ describe('useTurnDeltas', () => {
       expect(shown).toEqual(['loading', 'ready d_11', 'ready d_14 d_11'])
     })
 
+    // The rows read while the span was still open are cached under the key the reversal goes back to.
+    it('shows them at no point once that turn is reversed either', async () => {
+      let log: Delta[] = [EDIT_11]
+      let landBoundaries: (rows: TurnBoundary[]) => void = () => {}
+      const turnDeltas = vi
+        .fn<DeltaLogReads['turnDeltas']>()
+        .mockImplementation(async ({ userEdits }) =>
+          log.filter(({ logPosition }) => logPosition <= (userEdits?.to ?? 99)),
+        )
+      __setDeltaLogReads({
+        turnDeltas,
+        turnBoundaries: vi
+          .fn<DeltaLogReads['turnBoundaries']>()
+          .mockResolvedValueOnce([...ROWS])
+          .mockReturnValueOnce(new Promise<TurnBoundary[]>((resolve) => (landBoundaries = resolve)))
+          .mockResolvedValue([...ROWS]),
+      })
+      const { result, seen } = renderOverBoundaries(turnScope(NEXT))
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_11']))
+
+      log = withNextTurn().filter(({ id }) => id !== 'd_14')
+      act(() => logRewritten('br_main'))
+      await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
+      await settle()
+      await act(async () => landBoundaries(NEXT_ROWS))
+      await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
+      await settle()
+
+      log = [EDIT_11]
+      act(() => logRewritten('br_main'))
+      await waitFor(() =>
+        expect(turnDeltas).toHaveBeenLastCalledWith({
+          branchId: 'br_main',
+          actionIds: ['act_next'],
+          userEdits: { from: 9, to: null },
+        }),
+      )
+      await settle()
+      const shown = seen.filter((state, index) => state !== seen[index - 1])
+      expect(shown).toEqual(['loading', 'ready d_11'])
+    })
+
+    it('keeps a redone turn off too, whose create has the time it was first written', async () => {
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+      const redone = withNextTurn().map((delta) => ({ ...delta, createdAt: 1 }))
+      __setDeltaLogReads({
+        turnDeltas: vi
+          .fn<DeltaLogReads['turnDeltas']>()
+          .mockResolvedValueOnce([EDIT_11])
+          .mockResolvedValue(redone),
+        turnBoundaries: vi
+          .fn<DeltaLogReads['turnBoundaries']>()
+          .mockResolvedValueOnce([...ROWS])
+          .mockRejectedValue(new Error('busy')),
+      })
+      const { result } = renderOverBoundaries(turnScope(NEXT))
+      await waitFor(() => expect(idsOf(result.current)).toEqual(['d_11']))
+
+      act(() => logRewritten('br_main'))
+      await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
+      await settle()
+      expect(idsOf(result.current)).toEqual(['d_14', 'd_11'])
+    })
+
     it("leaves a run's own rows as they are", async () => {
       swapRead().mockResolvedValue([row('d_14', 14), ...withNextTurn().slice(2, 3)])
       const { result } = renderDeltas({ scope: runScope(NEXT), read: READ })
