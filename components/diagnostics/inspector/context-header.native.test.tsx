@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -134,5 +134,16 @@ describe('the context header on native', () => {
       '·',
       '1 run\u200A',
     ])
+  })
+
+  // Android keeps a label its view once had, and React would keep the view.
+  it("draws a chapter on another view than the last run's entry, which had a label", () => {
+    const onReply: TurnsScope = { kind: 'run', turn: turnOf(REPLY), run: REPLY }
+    const { rerender } = render(<ContextHeader scope={onReply} read={READ} />)
+    const entry = screen.getByText(/^→ entry #47/)
+
+    const onClose: TurnsScope = { kind: 'run', turn: turnOf(CLOSE), run: CLOSE }
+    rerender(<ContextHeader scope={onClose} read={READ} />)
+    expect(screen.getByText(/^ch\. 3/)).not.toBe(entry)
   })
 })

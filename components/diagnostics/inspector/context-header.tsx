@@ -99,6 +99,7 @@ function TargetField({ target }: { target: RunText }): ReactElement | null {
 }
 
 function RunFields({ run, read }: { run: TurnCapture; read: BoundariesRead | null }): ReactElement {
+  const target = runTarget(run, read)
   return (
     <>
       <Field>
@@ -121,7 +122,9 @@ function RunFields({ run, read }: { run: TurnCapture; read: BoundariesRead | nul
           {outcomeLabel(run)}
         </Tag>
       </Field>
-      <TargetField target={runTarget(run, read)} />
+      {/* Keyed: Android would go on speaking the last run's label
+          (lessons-learned/android-keeps-a-dropped-label.md). */}
+      <TargetField key={target.kind} target={target} />
       <Field>
         <Text size="sm" variant="secondary" className="font-mono">
           {`${formatClock(run.startedAt)}${LABEL_SLACK}`}

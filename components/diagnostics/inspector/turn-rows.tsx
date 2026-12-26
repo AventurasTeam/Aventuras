@@ -123,6 +123,9 @@ export function TurnRow({
   return (
     <TreeRow testID={TURN_ROW_TEST_ID} selected={selected}>
       <RowPress
+        // Keyed by form: Android would announce the select one as expanded or collapsed still
+        // (lessons-learned/android-keeps-a-dropped-label.md).
+        key={phone ? 'toggle' : 'select'}
         selected={selected}
         expanded={phone ? expanded : undefined}
         onPress={phone ? toggle : select}
@@ -225,6 +228,7 @@ export function RunRow({
 }): ReactElement {
   const phone = useTier() === 'phone'
   const select = phone ? pushRun : selectRun
+  const summary = runSummary(run, read)
   return (
     <TreeRow testID={RUN_ROW_TEST_ID} selected={selected}>
       <RowPress
@@ -244,7 +248,9 @@ export function RunRow({
         >
           {runDuration(run)}
         </RowText>
-        <RunSummary summary={runSummary(run, read)} />
+        {/* Keyed: Android would go on speaking the last kind's label
+            (lessons-learned/android-keeps-a-dropped-label.md). */}
+        <RunSummary key={summary.kind} summary={summary} />
         <RowText
           variant="muted"
           accessibilityLabel={run.actionId}
