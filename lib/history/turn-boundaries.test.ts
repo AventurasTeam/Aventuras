@@ -63,12 +63,13 @@ beforeEach(async () => {
   const test = await createTestDb()
   db = test.db
   sqlite = test.sqlite
+  // SQLite reverses every unordered read, so an index's own order can't pass for a sort.
+  sqlite.exec('PRAGMA reverse_unordered_selects = ON')
   await db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
   await db.insert(branches).values([
     { id: MAIN, storyId: 's1', name: 'main', createdAt: 1 },
     { id: FORK, storyId: 's1', name: 'fork-1', createdAt: 2 },
   ])
-  // Newest first, so a read that left the order to the table would show it.
   await db
     .insert(storyEntries)
     .values([

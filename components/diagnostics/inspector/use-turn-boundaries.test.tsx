@@ -226,6 +226,63 @@ describe('useTurnBoundaries', () => {
     expect(failed.result.current).toBe(false)
   })
 
+  /** The failed flag and every value it rendered with, beside a body that does the reads. */
+  function renderFailed() {
+    const client = createQueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const seen: boolean[] = []
+    const failed = renderHook(
+      () => {
+        const value = useBoundariesFailed('br_main')
+        seen.push(value)
+        return value
+      },
+      { wrapper },
+    )
+    renderBody({ client })
+    return { failed, seen }
+  }
+
+  it('stays failed through a retry, one a later write cancels too, until a read lands', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    let land: (rows: TurnBoundary[]) => void = () => {}
+    const read = swapBoundaries()
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>(() => {}))
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>((resolve) => (land = resolve)))
+    const { failed, seen } = renderFailed()
+    await waitFor(() => expect(failed.result.current).toBe(true))
+    const since = seen.length
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await settle()
+    expect(failed.result.current).toBe(true)
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+    await settle()
+    expect(failed.result.current).toBe(true)
+    expect(seen.slice(since)).not.toContain(false)
+
+    await act(async () => land([OPENING]))
+    await waitFor(() => expect(failed.result.current).toBe(false))
+  })
+
+  it('does not count a first read that a write cancelled as a failure', async () => {
+    const read = swapBoundaries().mockReturnValue(new Promise<TurnBoundary[]>(() => {}))
+    const { seen } = renderFailed()
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await settle()
+
+    expect(seen).not.toContain(true)
+  })
+
   it('keeps the last good read through a refresh that failed', async () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     swapBoundaries().mockResolvedValueOnce([OPENING]).mockRejectedValue(new Error('busy'))

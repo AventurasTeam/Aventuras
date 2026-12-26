@@ -52,12 +52,13 @@ export function useTurnBoundaries(branchId: string | null): BoundariesRead | nul
 }
 
 /**
- * Whether the branch has no boundaries because their read failed, not because it is still out.
+ * True once a read of the branch's boundaries has failed, through any retry, until one lands.
  * Watches the read `useTurnBoundaries` made and never makes one.
  */
 export function useBoundariesFailed(branchId: string): boolean {
-  const { data, status } = useQuery({ ...boundariesQuery(branchId), enabled: false })
-  return data === undefined && status === 'error'
+  const { data, errorUpdateCount } = useQuery({ ...boundariesQuery(branchId), enabled: false })
+  // Not `status`: a refetch with no data yet puts it back to pending.
+  return data === undefined && errorUpdateCount > 0
 }
 
 /**
