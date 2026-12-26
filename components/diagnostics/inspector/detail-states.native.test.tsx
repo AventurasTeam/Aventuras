@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { NoSelection, RunAgedOut } from './detail-states'
 
-// What Android gets and a story can't see: RN Web drops these props before the DOM.
+// Platform reports Android, so each piece of copy and each button label gets the hair space.
+// Text and Button render as span and button, so each label is one node and the View is a div.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<{ Platform: object }>()
   return {
@@ -34,42 +35,30 @@ vi.mock('./press-turns', () => ({ leaveDeadEnd: () => {} }))
 
 afterEach(cleanup)
 
-// Testing Library trims whitespace before it matches, and the hair space is whitespace.
-const rawText = (text: string) => (_: string, element: Element | null) =>
-  element?.tagName === 'SPAN' && element.textContent === text
+/** The text of every span in document order, slack included. */
+const spanTexts = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll('span'), (span) => span.textContent)
 
 describe('the pane states on native', () => {
   // Android can wrap the last letter of a text sized to its content out of view.
-  it('gives the no-selection copy a hair of slack, the aged-out note too', () => {
-    render(<NoSelection agedOut />)
+  it('gives the no-selection line and its aged-out note a hair of slack', () => {
+    const { container } = render(<NoSelection agedOut />)
 
-    expect(screen.getByText(rawText('Selected turn aged out.\u200A'))).toBeTruthy()
-    expect(
-      screen.getByText(rawText('Select a turn or run from the list to inspect.\u200A')),
-    ).toBeTruthy()
+    expect(spanTexts(container)).toEqual([
+      'Select a turn or run from the list to inspect.\u200A',
+      'Selected turn aged out.\u200A',
+    ])
   })
 
-  // The note is a subtext of the line's empty state, so it follows the line in the tree.
-  it('puts the aged-out note after the no-selection line', () => {
-    render(<NoSelection agedOut />)
+  it("gives the aged-out arrival's title, body and buttons a hair of slack", () => {
+    const { container } = render(<RunAgedOut actionId="act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f" />)
 
-    const note = screen.getByText(rawText('Selected turn aged out.\u200A'))
-    const line = screen.getByText(rawText('Select a turn or run from the list to inspect.\u200A'))
-    expect(line.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it("gives the aged-out arrival's copy and buttons a hair of slack", () => {
-    render(<RunAgedOut actionId="act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f" />)
-
-    expect(
-      screen.getByText(
-        rawText(
-          'Turn 3f9a2c aged out — its in-memory diagnostic capture is no longer in the buffer.\u200A',
-        ),
-      ),
-    ).toBeTruthy()
-    expect(screen.getByText(rawText('Open Call log\u200A'))).toBeTruthy()
-    expect(screen.getByText(rawText('Open Logs\u200A'))).toBeTruthy()
-    expect(screen.getByText(rawText('Open Delta log\u200A'))).toBeTruthy()
+    expect(spanTexts(container)).toEqual([
+      'Turn 3f9a2c aged out — its in-memory diagnostic capture is no longer in the buffer.\u200A',
+      'Cross-cut HTTP calls, log entries, and deltas for this actionId may still exist. Open the source tab to inspect them.\u200A',
+      'Open Call log\u200A',
+      'Open Logs\u200A',
+      'Open Delta log\u200A',
+    ])
   })
 })
