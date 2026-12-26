@@ -5,12 +5,15 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import {
   configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
   httpCallSink,
+  logger,
   turnCaptureSink,
   type PhaseEvent,
   type TurnCapture,
 } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
+import { pipelineEventBus } from '@/lib/pipeline'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { __setDeltaLogReads } from '../delta-log/reads'
@@ -483,6 +486,41 @@ export const AnEntryWrittenLaterGetsItsNumber: Story = {
     turnCaptureSink.recordTargetEntry(live.actionId, 'entry_48')
     turnCaptureSink.endTurn(live.actionId, 'completed')
     await expectShown(() => turnRow('entry #48'))
+  },
+}
+
+/** A first read of the entries that fails costs the labels alone, until a run's write reads again. */
+export const AFailedEntriesReadKeepsTheInspector: Story = {
+  beforeEach: () => {
+    log.setFailing(true)
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    recordRun(REPLY)
+    seedCall('reply', REPLY)
+    logger.warn('provider.reply_cut_off', {}, { actionId: REPLY.actionId })
+    await waitFor(
+      () =>
+        expect(getDiagnosticsSnapshot().logEntries.map((entry) => entry.kind)).toContain(
+          'app.turn_boundaries_failed',
+        ),
+      WAIT,
+    )
+
+    await expectShown(() => turnRow('entry …'))
+    await userEvent.click(pressOf(turnRow('entry …')))
+    await expectShown(() => callRow('/v1/reply'))
+    await expectShown(() => rowWith('diagnostics-log-row', 'provider.reply_cut_off'))
+    await expect(bars()).toHaveLength(1)
+    const header = () => screen.getByTestId('diagnostics-context-header')
+    await expect(header()).toHaveTextContent('entry …')
+    await expect(body()).not.toHaveTextContent('entry (removed)')
+
+    log.setFailing(false)
+    pipelineEventBus.emit({ type: 'delta_group_emitted', actions: [], entryId: 'entry_47' })
+    await expectShown(() => turnRow('entry #47'))
+    await waitFor(() => expect(header()).toHaveTextContent('entry #47'), WAIT)
+    await expect(body()).not.toHaveTextContent('entry …')
   },
 }
 
