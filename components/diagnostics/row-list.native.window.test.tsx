@@ -79,7 +79,7 @@ function NativeView({
 type ScrollViewProps = {
   ref?: Ref<unknown>
   children?: ReactNode
-  maintainVisibleContentPosition?: { autoscrollToTopThreshold?: number }
+  maintainVisibleContentPosition?: { minIndexForVisible: number; autoscrollToTopThreshold?: number }
   onLayout: (event: LayoutEvent) => void
   onContentSizeChange: (width: number, height: number) => void
   onScroll: (event: object) => void
@@ -93,6 +93,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
   const content = useRef<HTMLDivElement>(null)
   const latest = useRef(props)
   const anchored = useRef(false)
+  const anchorIndex = useRef(0)
   const sent = useRef({ contentHeight: -1, places: new Map<Element, string>() })
   const scrolled = useRef(false)
   const rising = useRef(false)
@@ -140,7 +141,10 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
     latest.current = props
     native.scrollTo = moveTo
     const from = native.offset
-    const held = native.boxes.find(({ top, height }) => top + height > from)
+    // Counted over the views mounted, spacers too, where the list counts its rows.
+    const held = native.boxes
+      .slice(anchorIndex.current)
+      .find(({ top, height }) => top + height > from)
     native.boxes = measure(content.current!)
     const anchor = props.maintainVisibleContentPosition
     const heldNow =
@@ -151,6 +155,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
     moveTo(from + shift)
     if (shift !== 0 && from <= (anchor?.autoscrollToTopThreshold ?? -1)) rising.current = true
     anchored.current = anchor !== undefined
+    anchorIndex.current = anchor?.minIndexForVisible ?? 0
   })
   useLayoutEffect(() => () => clearTimeout(frame.current), [])
   return <div ref={content}>{children}</div>
@@ -217,6 +222,7 @@ vi.mock('react-native', async () => {
   return {
     Platform,
     PixelRatio: { getPixelSizeForLayoutSize: (dp: number) => dp },
+    ScrollView: NativeScrollView,
     StyleSheet,
     View: NativeView,
     FlatList: (props: object) => (
@@ -280,6 +286,11 @@ function mountList(
       items = [...make(rows), ...items].slice(0, CAP)
       rerender(list())
     },
+    /** Rows land above the one at `index`, under others that stay first. */
+    arriveAt(index: number, rows: number) {
+      items = [...items.slice(0, index), ...make(rows), ...items.slice(index)]
+      rerender(list())
+    },
     /** A row lands and the one at `index` goes, as the call buffer's eviction order can have it. */
     arriveEvicting(index: number) {
       items = [...make(1), ...items.filter((_, at) => at !== index)]
@@ -296,6 +307,17 @@ function mountList(
 function scrollTo(y: number) {
   act(() => native.scrollTo(y))
   settle()
+}
+
+/** The first row in view, and how far it starts from the view's top. */
+function rowAtTop(): { row: string | undefined; y: number } {
+  const { element, top } = native.boxes.find(
+    (box) => box.element.querySelector('[data-row]') && box.top + box.height > native.offset,
+  )!
+  return {
+    row: element.querySelector<HTMLElement>('[data-row]')?.dataset.row,
+    y: top - native.offset,
+  }
 }
 
 const rowElement = (row: string) => document.querySelector(`[data-row="${row}"]`)
@@ -381,6 +403,108 @@ describe("the native hub row list's render window", () => {
     }
 
     expect(blankHeight()).toBe(0)
+  })
+
+  describe.each([
+    ['in the middle', 1500],
+    ['at the very end', 100 * ROW_HEIGHT],
+  ])('scrolled %s', (_, y) => {
+    const scrolled = (list: ReturnType<typeof mountList>) => {
+      for (let to = 0; to < y; to += 600) scrollTo(to)
+      scrollTo(y)
+      return list
+    }
+
+    it.each([1, 15, 40, 200])(
+      'keeps the rows in view where they are as %i land at once under the first two',
+      (count) => {
+        const list = scrolled(mountList(80))
+        const before = rowAtTop()
+
+        list.arriveAt(2, count)
+        settle()
+
+        expect(rowAtTop()).toEqual(before)
+        expect(blankHeight()).toBe(0)
+      },
+    )
+
+    it('keeps them through one burst after another, and a scroll between', () => {
+      const list = scrolled(mountList(80))
+      list.arriveAt(2, 40)
+      settle()
+      scrollTo(native.offset - 300)
+      const before = rowAtTop()
+
+      list.arriveAt(2, 40)
+      list.arriveAt(2, 40)
+      settle()
+
+      expect(rowAtTop()).toEqual(before)
+      expect(blankHeight()).toBe(0)
+    })
+  })
+
+  it.each([1, 40, 200])('keeps the rows in view as %i land at once in a full buffer', (count) => {
+    const list = mountList(CAP)
+    for (let y = 0; y <= 3000; y += 600) scrollTo(y)
+
+    for (let burst = 0; burst < 2; burst += 1) {
+      const before = rowAtTop()
+      list.arrive(count)
+      settle()
+
+      expect(rowAtTop()).toEqual(before)
+      expect(blankHeight()).toBe(0)
+    }
+  })
+
+  it('keeps an open row mounted as many land at once in a full buffer', () => {
+    const open = `row ${CAP - 2}`
+    const list = mountList(CAP, open)
+    arriveOneByOne(list)
+    const mounted = rowElement(open)
+
+    list.arrive(40)
+    expect(rowElement(open)).toBe(mounted)
+    settle()
+
+    expect(rowElement(open)).toBe(mounted)
+  })
+
+  // Scrolled to 1500, row 25 from the top starts where the view does.
+  it.each([
+    ['above', 25, 1500 + 40 * ROW_HEIGHT],
+    ['under', 26, 1500],
+  ])('keeps the first row in view where it is as many land right %s it', (_, index, offset) => {
+    const list = mountList(80)
+    for (const y of [600, 1200, 1500]) scrollTo(y)
+    const before = rowAtTop()
+
+    list.arriveAt(index, 40)
+    settle()
+
+    expect(rowAtTop()).toEqual(before)
+    expect(native.offset).toBe(offset)
+    expect(blankHeight()).toBe(0)
+  })
+
+  it('takes a second commit only for rows in view to keep their place', () => {
+    const list = mountList(80)
+    for (const y of [600, 1200, 1500]) scrollTo(y)
+    const commitsOf = (change: () => void) => {
+      const from = native.commits
+      change()
+      return native.commits - from
+    }
+
+    expect(commitsOf(() => list.arriveAt(2, 40))).toBe(2)
+    settle()
+    expect(commitsOf(() => list.filter(() => true))).toBe(1)
+    list.cover(true)
+    list.arrive()
+    settle()
+    expect(commitsOf(() => list.arrive())).toBe(1)
   })
 
   // A misjudged gap above can send a row out of the window and back for ever, at some offsets only.
