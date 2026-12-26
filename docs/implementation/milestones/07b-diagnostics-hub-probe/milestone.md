@@ -705,12 +705,18 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
 - **The exported row host** takes the same three props as 7b.4's rows
   (C2). For a delta row the Sheet is the Raw JSON viewer at every
   size, with the header action 7b.4 adds to it.
-- **One read is 7b.6's to add.** Attributing a user edit to a turn
-  needs each entry's create position in the log, which no read gives.
-  7b.6 adds `readTurnBoundaries` to 7b.5's query module, the one read
-  of `deltas` 7b.5 doesn't write, and its plan must use the chain
-  index, `deltas_chain_idx`; `deltas` has one other,
-  `deltas_log_position_uniq`.
+- **One read is 7b.6's.** Attributing a user edit to a turn needs each
+  entry's create position in the log. `readTurnBoundaries(db, branchId)`
+  (`lib/history/turn-boundaries.ts`), beside 7b.5's reads and the one
+  read of `deltas` 7b.5 didn't write, returns the branch's entries but
+  its `system` ones, by position: id, position, kind, and the
+  `log_position` of the delta that created it, null for the opening,
+  which has none. It joins each entry to its create through the chain
+  index, `deltas_chain_idx`, so it costs by entries and not by deltas;
+  `deltas` has one other index, `deltas_log_position_uniq`. The
+  inspector's tree labels and its removed-entry test read it too. In the
+  module port (`deltaLogReads`) it is `turnBoundaries`, and
+  `readTurnDeltas` is `turnDeltas`.
 - **The refresh is a hook other reads join.** 7b.5 exports its three
   triggers as one hook that takes a callback, so the inspector's reads
   refetch on the same bursts instead of subscribing a second time.

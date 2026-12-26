@@ -285,8 +285,7 @@ slice-planning gate forces its resolution before that slice is planned.
   "Failed query"), or at the database boundary.
 
 - **Line references that Slice 7b.2 moved, in slices not built yet.** Its
-  code shifted lines that these docs cite: 7b.6
-  (`system.table.ts:90-94` is now 93-97), 7c.1
+  code shifted lines that these docs cite: 7c.1
   (`lib/db/index.ts:180`), 7c.4 and 7c.8
   (`generation-context.test.ts:239`), and 7c.8 and Milestone 7c
   (`lib/retrieval/run.ts`, `source-rows.ts` and
@@ -636,8 +635,12 @@ slice-planning gate forces its resolution before that slice is planned.
     step on Android alone, whose rounding it works around.
   - A long arrival visibly steps down to its row: to a row 250 deep, with
     300 rows loaded, it took about 6 s, with blank frames in between (the
-    emulator, 2026-12-25, in Slice 7b.5). Nothing sends an arrival into
-    the Delta log before Slice 7b.6. The fix: not chosen.
+    emulator, 2026-12-25, in Slice 7b.5). The per-turn inspector's `↗` on
+    a Deltas row sends such arrivals, and Slice 7b.6 shipped it as it is
+    (ruled 2026-12-25): only a long run's writes, mainly a chapter
+    close's, reach that depth. The `Open Delta log` of an edit with no
+    turn sends one too, at whatever depth the edit sits. The fix: not
+    chosen.
   - With a hardware keyboard, a row focused far above the view could keep
     the list from coming to rest: FlatList keeps the rows around it
     mounted, as it kept its first rows before Slice 7b.5's review, and
@@ -649,7 +652,7 @@ slice-planning gate forces its resolution before that slice is planned.
   For about 250 ms it shows its first rows, some unnamed. The rows are
   drawn before their branch's names are read (`useDeltaRowViews`), which
   would account for the unnamed ones; the rest of the settle wasn't
-  traced. Nothing sends an arrival into the Delta log before Slice 7b.6.
+  traced. The per-turn inspector's `↗` sends such arrivals (Slice 7b.6).
   Found in Slice 7b.5 (2026-12-25). **Settled by** holding the list back
   until the arrival lands, or ruling it too brief to matter.
 
@@ -975,3 +978,31 @@ slice-planning gate forces its resolution before that slice is planned.
   and no store change; or the store ends the arrival a third way, with a
   `resolution` of its own beside `ready` and `aged-out`, which changes
   C2 and `PendingArrival`, and Slice 7b.7 builds on that.
+
+- **A two-line call row's duration can slip under its run chip in the
+  narrowest tablet window.** At 640 px the per-turn inspector's pane is
+  300 px, 20 px under the 320 px phone the row was sized for
+  (`PhoneCallRow`, `components/diagnostics/call-log/call-log-row.tsx`). By
+  adding up its cells the overlap is about 5 px at regular density, up to
+  a window of about 645 px, and 13 px at comfortable, up to about 653 px.
+  Found planning Slice 7b.6 (2026-12-25). **Settled by** the same fix as
+  the row's overlap at very large text, above.
+
+- **A story deleted under the inspector's pushed detail hides the phone's
+  pickers.** The hub's refresh drops the selection, so the shell shows
+  "Pick a story" and unmounts the tab, whose pushed detail stays in its
+  slot: the tab picker and the story row stay hidden until Back
+  (`HubView`, `components/diagnostics/hub-view.tsx`). Found planning Slice
+  7b.6 (2026-12-25), by reading. **Settled by** the shell showing its rows
+  whenever no story is picked, or a tab's `isPushed` reading the selection
+  too.
+
+- **A description the local embedding model cuts short is reported
+  nowhere.** `embedTexts` returns `truncated` and
+  `embedClassifierDescriptions` (`lib/embedder-swap/app-deps.ts`) passes
+  it through, but `scoreDescriptions` (`lib/classifier/reconcile.ts`)
+  reads only `vectors`. Only a row embed logs `embedder.input_truncated`
+  (`embedRowsToVecOps`, `lib/embedder/service.ts`), so a namesake can be
+  scored on the start of its description and nothing says so. Found in
+  Slice 7b.6 (2026-12-26), by reading. **Settled by** logging the cut
+  where the description embed returns, or ruling it fine.

@@ -4,7 +4,7 @@
 
 - **Milestone:** [Milestone 7b: Diagnostics Hub and memory probe](../milestone.md)
 - **Depends on:** [Slice 7b.1](./01-capture-engine.md) (anchors,
-  summaries, the eviction mark, `LOG_ENTRIES_CAP`),
+  summaries, the calls' eviction mark),
   [Slice 7b.4](./04-hub-shell-calls-logs.md) (the shell, the registry,
   `diagnosticsHubStore` with its selection and `arrive`, `CallLogRow`
   and `LogRow`, `HubBranchPicker`, `HubRowList`, `PulseDot`,
@@ -56,18 +56,19 @@
     (`:459-468`); `per-turn-piggyback.ts` with 7c.3, at its fallback
     rebuild (`:664-675`). This slice binds the action id
     at `per-turn.ts:429` and `per-turn-piggyback.ts:627`.
-- **Size:** about 21 tasks. The slot updaters and registry entry 1;
-  grouping, keys and selection resolution 1; labels and summaries 1;
-  the turn tree 2; the badge 1; the detail pane on `HubRowList` 2; the
-  gantt's layout, view and tick 2; Calls and Logs with their caveats 1;
-  the turn boundaries read and spans 1; the Deltas section and its
-  caveat 1; the run arrival 1; the user-edit arrival 1; the phone tier
-  1; stories 2; the E2E spec 1; canon, wireframe, inventory and locale
-  1; the classifier embeds 1. If planning lands past 26, split into two
-  stacked PRs after 7b.5: the tree, badge, gantt, Calls, Logs, run
-  arrival, phone tier and classifier task as the lower; the Deltas
-  section, user-edit attribution, the user-edit arrival and the E2E
-  spec as the upper.
+- **Size:** estimated at about 21 tasks. The slot updaters and registry
+  entry 1; grouping, keys and selection resolution 1; labels and
+  summaries 1; the turn tree 2; the badge 1; the detail pane on
+  `HubRowList` 2; the gantt's layout, view and tick 2; Calls and Logs
+  with their caveats 1; the turn boundaries read and spans 1; the Deltas
+  section and its caveat 1; the run arrival 1; the user-edit arrival 1;
+  the phone tier 1; stories 2; the E2E spec 1; canon, wireframe,
+  inventory and locale 1; the classifier embeds 1. Planned as 24 tasks
+  and split into three stacked PRs after 7b.5: the slot, grouping,
+  labels, gantt layout, boundaries read, list support and badge; then
+  the tree, gantt, detail pane, tab, run arrival and phone tier; then
+  the classifier task, the Deltas section, user edits and their arrival,
+  and the E2E spec.
 
 ## Goal
 
@@ -192,10 +193,12 @@ store-connected wrappers, so stories render every state from fixtures.
   - the selection: a turn key, a run's action id, or none;
   - `detailPushed`, the phone push;
   - `agedOutNote`, the transient note;
-  - the open row of Calls and of Logs on tablet and desktop. On phone a
-    row's expansion is its Sheet, which is the body's own state, never
-    the slot's, so a Sheet never reopens with the hub (7b.4's rule for
-    its own tabs).
+  - the open row of Calls and of Logs in their wide form. In the two-line
+    form, on phone and in a narrow pane, a row's expansion is its Sheet,
+    which is the body's own state, never the slot's, so a Sheet never
+    reopens with the hub (7b.4's rule for its own tabs);
+  - the tree item an arrival scrolls to, kept until the tree has shown
+    it.
 
   `reset()` replaces the whole state with the initial state, so every
   wipe the master switch makes covers the slot by construction (C2).
@@ -204,28 +207,31 @@ store-connected wrappers, so stories render every state from fixtures.
   through 7b.4's generic `setSlot('turns', update)`, so the store gains
   no setter: select a turn (it also expands), select a run, toggle a
   turn's expansion, toggle an outcome, clear the outcome filter, open a
-  row in a section, step back, land an arrival, and prune. Every
-  updater a press calls clears `agedOutNote`, which is canon's "clears
+  row in a section, step back, land an arrival, and prune. Every updater
+  a press calls clears `agedOutNote`, and so does a pick of another
+  branch or story, or leaving the tab (`useClearNote`): canon's "clears
   on the next interaction".
 - **Prune.** One updater takes the resident turn keys and run ids. It
   drops expanded keys with no resident capture and clears a selection
   with none, raising `agedOutNote`. The body applies it whenever the
   resident set changes, so a key that a later capture re-creates on the
   same anchor starts collapsed and unselected (lesson in Required
-  reading). A selection whose captures are resident on another story's
-  branch is kept: a story switch isn't an eviction.
+  reading). A selection whose captures are resident on another branch, of
+  this story or another, is kept: a switch isn't an eviction.
 - **`detailPushed` is phone-only**, as 7b.4's registry asks of a body
   that pushes on phone alone. Only the phone form sets it, and the
   two-pane form clears it whenever the tier leaves phone (a Fold opened
   mid-view), so Back on a two-pane hub never steps a detail that isn't
-  pushed.
+  pushed. On phone it goes too when the selection has nothing on the
+  picked branch, no arrival is held and no aged-out note is up: the hub
+  can be opened again from another branch's reader.
 
 ### Grouping and the turn tree
 
 - **`groupTurns`** (`group-turns.ts`), a pure function of the
-  `turnCaptures` buffer and the ids of the `branches` a `ready`
+  `turnCaptures` buffer and the picked branch, the `branchId` a `ready`
   selection carries (C2):
-  - keeps captures whose `branchId` is one of those branches;
+  - keeps the captures of that branch;
   - keys a turn `<branchId>:<anchorEntryId>`, and a capture with no
     anchor a singleton `run:<actionId>`;
   - orders a turn's runs by `startedAt`, and turns by their earliest
@@ -254,8 +260,8 @@ store-connected wrappers, so stories render every state from fixtures.
   expanded turns, keyed `turn:<key>` and `run:<actionId>`, without the
   single-open props. Its one-shot focus scrolls an arrival's row into
   view.
-- **Empty states.** The buffer holding no turn for the story ("No turns
-  captured for this story yet", canon's copy), and the outcome filter
+- **Empty states.** The buffer holding no turn on the picked branch ("No
+  turns captured on this branch yet"), and the outcome filter
   hiding every run, as canon draws them. "Pick a story" and the loading
   line are the route's (C2); the body builds neither.
 
@@ -265,19 +271,23 @@ store-connected wrappers, so stories render every state from fixtures.
   never from the entries store: `entry #<n>` through `formatEntryRef`
   (`lib/entry-refs/format.ts:4`), from the turn boundaries read below,
   which lists every non-system entry of a branch with its position and
-  kind. One read per branch that holds a turn.
-  - **`entry (removed)` only on a read issued after the anchor was
-    set.** A reply's capture gets its anchor in `handleEvent`
+  kind. One read, of the picked branch.
+  - **`entry (removed)` only on a read issued after the entry is known to
+    have existed.** A reply's capture gets its anchor in `handleEvent`
     (`lib/pipeline/runtime/orchestrator.ts:241-242`), before the bus
     emit that triggers the refetch (`:264`), and the refetch runs on a
     trailing 150 ms burst while the run keeps writing. So a read can
-    predate a just-landed reply. Each read keeps the time it was
-    issued, the body notes when it first sees each anchor on a capture,
-    and an anchor reads `entry (removed)` only when a read issued after
-    that is missing it. Otherwise, a read in flight or none yet
-    included, the label shows a muted placeholder. One pure function,
-    `anchorLabel`, makes the call.
-  - A singleton labels `no entry`.
+    predate a just-landed reply. The captures' own times say when an
+    entry existed: a run that read the branch's head found its anchor
+    there at its `startedAt`, and a per-turn run's own entry existed by
+    its `endedAt`. Each read keeps the time it was issued, and an entry
+    reads `entry (removed)` only when a read issued strictly after that
+    lacks it. Otherwise, a read in flight or none yet included, the label
+    shows a muted placeholder. One pure function, `entryLabel`, makes the
+    call, so nothing has to be remembered and the top bar's subtitle can
+    apply it too.
+  - A singleton labels `no entry yet` while its run is in flight, and
+    `no entry` once it has ended.
 - **Kinds:** `per-turn`, `classifier`, `chapter close`, `summary regen`,
   `suggestions`, `translation retry`, from the capture's `kind`; an
   unknown kind shows as stored. The labels resolve inside a function:
@@ -324,23 +334,27 @@ store-connected wrappers, so stories render every state from fixtures.
   in-flight run ignores the filter and joins its bucket on resolve, as
   a live predicate. Zero chips on is allowed and shows the
   filters-hide-all state with `[Clear filter]`.
-- **`TurnsBadge`** reads stores only (C2): the hub store's selection
-  and `turnCaptures`. It counts turns grouped as the tree groups them
-  over a `ready` selection's branches, ignores the outcome chips,
-  renders nothing unless the selection is `ready`, and is danger with
-  any `failed` run, else warning with any `aborted`, else neutral. It
-  renders 7b.4's `HubTabBadge` with `tab`, `count` and `tone`, the pill
-  and accessible label every hub badge uses.
+- **`TurnsBadge`** reads stores only (C2): the hub store's selection and
+  `turnCaptures`. It counts the picked branch's turns, grouped as the
+  tree groups them, ignores the outcome chips, renders nothing unless
+  the selection is `ready`, and is danger with any `failed` run, else
+  warning with any `aborted`, else neutral. It renders 7b.4's
+  `HubTabBadge` with `tab`, `count` and `tone`, the pill and accessible
+  label every hub badge uses.
 
 ### Selection, the aged-out note and the context header
 
 - **Desktop and tablet.** A header press selects the turn
   (turn-scope) and expands it; a run press selects the run (run-scope).
 - **Resolution.** A selection resolves while a capture it names is
-  resident on a branch of the selected story. One with nothing resident
-  is cleared by the prune, and the detail pane shows the no-selection
-  state with the note "Selected turn aged out." until the next press.
-  When a turn's last capture evicts, the turn leaves the tree.
+  resident on the picked branch. One resident on another branch is kept:
+  the pane shows the no-selection state, with no note unless it ages out
+  meanwhile, and picking that branch again brings it back. One with
+  nothing resident is cleared by the prune, and the detail pane shows
+  the no-selection state, with the note "Selected turn aged out." below
+  its line until the next press, a pick of another branch or story, or
+  leaving the tab. When a turn's last capture evicts, the turn leaves
+  the tree.
 - **The context header**, pinned above the pane: turn-scope shows the
   anchor's label, the time and the run count; run-scope shows the kind,
   the short id (monospace), the outcome Tag, the summary when present,
@@ -350,17 +364,21 @@ store-connected wrappers, so stories render every state from fixtures.
 
 ### The detail pane
 
-- **One virtualized list per pane,** not one per section: a list
-  nested in a scrolling pane doesn't work on native. Its items are the
-  gantt, then each section's heading with its count, its caveat line,
-  its rows or its empty line.
+- **One virtualized list per pane,** not one per section: a list nested
+  in a scrolling pane doesn't work on native. Its items are a failed or
+  aborted run's whole reason at run-scope, the gantt, then each
+  section's heading with its count, its caveat line, its rows or its
+  empty line.
 - **The list is 7b.4's `HubRowList`**, generic over its item type:
   `@tanstack/react-virtual` with measured rows on web, `FlatList` on
   native, one-shot focus, and rows added above held in place. The pane
   passes its own item union and leaves `expandedId` and
   `onExpandedChange` unset, so its `renderRow` gives each Calls and
   Logs row its section's open id, and the two sections keep their own
-  open rows.
+  open rows. It names those rows to the list in `openKeys`: web keeps
+  them mounted, and measures one again that closes out of view. On
+  native, while a row's Sheet is open, no row joins or leaves the list,
+  and what landed shows once it closes.
 - **Row order and identity.** Each section lists newest first, as its
   source tab does. Keys are the call's or log's id, and
   `<branchId>:<deltaId>` for a delta, so a row updating in flight keeps
@@ -424,39 +442,43 @@ store-connected wrappers, so stories render every state from fixtures.
 - **Rows in scope.** `httpCalls` and `logEntries` whose `actionId` is
   the selected run's, or any resident run's of the selected turn,
   through `useDiagnosticsStore` with a memoized selector.
-- **Rows are 7b.4's `CallLogRow` and `LogRow`** (C2), restyled in
-  nothing:
+- **Rows are 7b.4's `CallLogRow` and `LogRow`** (C2), with one prop
+  added: `stacked` draws their two-line phone form at any tier, and the
+  pane sets it where it is too narrow for their columns (`STACKED_BELOW`,
+  `use-stacked-rows.ts`), as it is on most tablets:
   - `showActionChip`: false at run-scope, true at turn-scope. The chip
     calls `arrive({ tab: 'turns', actionId }, db)` (7b.4's row), which
     inside the inspector selects that run;
   - `trailingAction`: the `↗`, calling
     `arrive({ tab: 'calls', actionId, focusEntryId }, db)`, or `logs` with
     the log's id, which 7b.4 applies at once;
-  - `sheetAction`: the same `{ label, onPress }` in the phone Sheet's
-    header.
+  - `sheetAction`: the same action in the two-line form's Sheet header,
+    its label the tab's name alone, so the title keeps its time.
 - **Single-open rows per section** through `expanded` and
-  `onExpandedChange`: on tablet and desktop the section's open id lives
-  in the slot; on phone the expansion is the row's Sheet and lives in
-  the body's state, as 7b.4's hosts keep theirs.
+  `onExpandedChange`: in the wide form the section's open id lives in the
+  slot; in the two-line form the expansion is the row's Sheet, one at a
+  time across the pane, and lives in the body's state, as 7b.4's hosts
+  keep theirs.
 - **Headings** carry counts (`Calls (5)`, `Logs (6)`). Empty sections
   show canon's muted lines. No filter chrome.
 
 ### Buffer-truth lines
 
 Pure predicates in `buffer-truth.ts`, each a muted italic line under
-its heading with canon's copy:
+its heading, `(some may have aged out)` for Calls and Logs:
 
 - **Calls:** `lastEvictedTurnCallAt !== null` and the scope's earliest
   run start at or before it. The mark comes from `useDiagnosticsStore`
-  (C1). The line is conservative, as 7b.1's canon edit says; the copy
-  stays canon's (C1).
-- **Logs:** `logEntries` holds `LOG_ENTRIES_CAP` rows (from the barrel,
-  C1) and the scope's earliest run start is before
-  `logEntries[0].emittedAt`.
+  (C1). The line is conservative, as 7b.1's canon edit says.
+- **Logs:** the same test against `lastEvictedTurnLogAt`, a mark this
+  slice adds to the store: the largest `emittedAt` among the entries it
+  dropped that carry an action id, reset by `clearBuffers()`. The buffer
+  is in arrival order, so its first entry isn't its oldest, and an entry
+  with no run never shows here.
 - **Deltas, turn-scope only:** no resident capture of the turn is a
-  `per-turn` run, and its anchor isn't the opening. A per-turn run
-  starts first in its turn and ends before any run anchored to it
-  starts, and the sink evicts the oldest finished capture first
+  `per-turn` run, and it has an anchor that isn't the opening. A
+  per-turn run starts first in its turn and ends before any run anchored
+  to it starts, and the sink evicts the oldest finished capture first
   (`turn-capture-sink.ts:38-49`), so a turn that lost any run lost its
   per-turn run first. A turn on the opening never had one. A per-turn
   run made while diagnostics was off also raises the line, and its
@@ -512,16 +534,18 @@ before it. What the code does:
    action set; the section dedupes on `(branchId, id)`.
 6. An anchor that no longer exists (reversed, deleted) has no span. Its
    turn shows its runs' deltas only, and edits from its old span fall to
-   the turn before it. An entry other than the opening with no create
-   delta (none should exist) places nothing.
+   the turn before it, unless a user action stands there without its
+   reply, as while a regenerate is in flight: then they belong to no
+   turn (4). An entry other than the opening with no create delta (none
+   should exist) places nothing.
 
 **The read.** `readTurnBoundaries(db, branchId)`, shaped like the
 other reads in 7b.5's module, joins the branch's
 non-system entries to their create deltas: each entry's id, position,
 kind and create log position, null for the opening. It reads from
 `story_entries` and probes `deltas` through `deltas_chain_idx`
-(`branch_id, target_id, log_position`;
-`lib/db/system/system.table.ts:90-94`), so it scales with entries, not
+(`branch_id, target_id, log_position`, in
+`lib/db/system/system.table.ts`), so it scales with entries, not
 deltas. C4 pins it as this slice's one addition to 7b.5's query module
 in `lib/history/`, beside `readTurnDeltas` and exported from that
 barrel, and requires its plan to use the chain index. Its test runs
@@ -560,7 +584,8 @@ labels, the removed test and the opening test.
   pass their refetch to 7b.5's `useDeltaLogRefresh(onRefresh)` (C4),
   so a run's deltas append live on the same coalesced bursts the delta
   log refetches on.
-- **Heading** `Deltas (12)`; empty: canon's muted line.
+- **Heading** `Deltas (12)`, with no count until the rows are read;
+  empty: canon's muted line.
 
 ### Cross-tab arrivals
 
@@ -592,17 +617,18 @@ arrival, the captures, the delta row and the boundaries:
   view through the tree's `HubRowList` focus, on phone push the
   detail, then call `consumeArrival(held)` with the arrival it applied:
   one that replaced it during the reads stays held and is applied next.
-  A capture that evicted since shows the aged-out state.
+  A capture that evicted since, or a pick that has moved off its branch,
+  shows the aged-out state.
 - **`resolution: 'ready'`, a user-edit arrival.** Read the row through
   7b.5's `readDeltaRow(db, focusBranchId, focusDeltaId)` and the
   branch's boundaries, find the turn by the rule above, then land as a
   run arrival does but at turn-scope, adding its runs' outcomes to the
-  chips if the turn would hide. With no anchored turn, or none
-  resident: the dead-end state, "This edit's turn has no capture in the
-  buffer", with `[Open Delta log]` calling `arrive(…, db)` into
-  `deltas` with the row's action id, `focusBranchId` and
-  `focusDeltaId`. A row that can't be read shows the state without the
-  button.
+  chips if the turn would hide. With no anchored turn, or none resident:
+  the dead-end state, "This edit's turn has no capture in the buffer",
+  with `[Open Delta log]` calling `arrive(…, db)` into `deltas` with the
+  row's action id, `focusBranchId` and `focusDeltaId`. A pick that has
+  moved off the edit's branch gives the same state. A row that can't be
+  read shows it without the button.
 - **A state that can't land stays held.** The aged-out and dead-end
   states show while the arrival is held, and the next press in the tab
   calls `consumeArrival(held)`, so the state goes with the next
@@ -689,12 +715,13 @@ task's files and its unordered pair with Milestone 7c on
 ### Canon, wireframe and docs this PR edits
 
 - `diagnostics.md` → Tab 2:
-  - Turn tree: beside R1's sentence, which the canon pass landed
-    (entry labels from the database on the capture's branch), a
-    placeholder while the read is loading and `entry (removed)` only
-    from a read issued after the anchor was set; the singleton's
-    `no entry` label; turns ordered by their earliest resident run; a
-    selection made on a singleton follows its run into its turn.
+  - Turn tree: beside R1's sentence, which the canon pass landed (entry
+    labels from the database on the capture's branch), a placeholder
+    while the read is loading and `entry (removed)` only from a read
+    issued after the entry is known to have existed; the singleton's
+    `no entry yet` and `no entry` labels; turns ordered by their
+    earliest resident run; a selection made on a singleton follows its
+    run into its turn.
   - Selection mechanic and Phone tier: the header's open action on
     phone; an arrival pushes the detail on phone.
   - Detail-pane composition: one virtualized list per pane, not one per
@@ -755,7 +782,7 @@ task's files and its unordered pair with Milestone 7c on
   log only; nothing to build.
 - The action id on the log lines a run still writes through the module
   logger, `embedder.input_truncated` aside
-  ([Open questions](#open-questions)).
+  ([Implementation notes](#implementation-notes)).
 - The R1 to R5 canon text and the wireframe's catch-up to the
   2026-11-30 and 2026-12-01 designs: the canon pass (C8).
 
@@ -771,44 +798,45 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
    slot has all three outcomes on, nothing expanded, no selection, no
    push and no note; each press updater clears `agedOutNote`; prune
    drops an expanded key and a selection whose captures are gone,
-   raises the note, and keeps a selection resident on another story's
+   raises the note, and keeps a selection resident on another
    branch. 7b.4's `lib/stores/ui/diagnostics-hub.test.ts` passes with
    the slot added: its reset case compares against the exported
    initial state, so the wipe covers the slot.
-2. `components/diagnostics/inspector/group-turns.test.ts`: captures on
-   branches outside the story are dropped; three runs on one anchor
-   form one turn, runs in start order; turns order newest first by
-   their earliest run; a capture with no anchor is a `run:` singleton; a
-   turn whose per-turn capture is gone is a normal turn with the rest; a
-   fork's copy of an entry id on another branch is another turn; a
-   selection and an expansion stored under `run:<id>` resolve to the
-   turn the run joins once its anchor is set.
+2. `components/diagnostics/inspector/group-turns.test.ts`: captures off
+   the picked branch are dropped, those on the story's other branches
+   included; three runs on one anchor form one turn, runs in start
+   order; turns order newest first by their earliest run; a capture with
+   no anchor is a `run:` singleton; a turn whose per-turn capture is
+   gone is a normal turn with the rest; a fork's copy of an entry id is
+   the fork's turn alone; a selection and an expansion stored under
+   `run:<id>` resolve to the turn the run joins once its anchor is set.
 3. `components/diagnostics/inspector/run-labels.test.ts`: each summary
    form above, the in-flight `—` and `closing…`, `· re-run`, `#<from>`
    for one entry, an aborted run's reason, `translation-retry` and a
    missing summary empty; durations through `formatDuration`, `——` in
-   flight. `anchorLabel`: a read issued before the anchor was first
-   seen gives the placeholder even when it lacks the anchor; a read
-   issued after, missing it, gives `entry (removed)`; one holding it
+   flight. `entryLabel`: a read issued no later than the entry is known
+   to have existed gives the placeholder even when it lacks the entry; a
+   read issued after, missing it, gives `entry (removed)`; one holding it
    gives `entry #<n>`; no read yet gives the placeholder.
 4. `turns-badge.stories.tsx`: danger with one `failed` run among
    completed ones, warning with an `aborted` and no `failed`, neutral
-   with in-flight and completed only, the count unchanged by the
-   outcome chips, and nothing rendered while the selection is `none` or
-   `resolving`; the pill is `HubTabBadge`'s.
-5. `turn-tree.stories.tsx` (play functions, role and accessible name):
-   a turn with a per-turn run, a classifier pass and a chapter close
-   shows one turn with three runs and `→ entry #47`, `#44–47` and
-   `ch. 3`, and an aborted run shows its reason (Definition of done,
-   "Every run groups under a turn"); a singleton shows `no entry`; a
-   removed anchor shows `entry (removed)`; an anchor set after the
-   branch's read was issued shows the placeholder, then `entry #<n>`
-   once a later read holds it, never `entry (removed)` between; the
-   buffer holding no turn for the story shows canon's empty state; an
-   in-flight run ignores an outcome filter that excludes everything
-   else; turning all three chips off shows the filters-hide-all state,
-   and `[Clear filter]` restores them; the selected row has the tint
-   and the left-edge bar.
+   with in-flight and completed only, the count unchanged by the outcome
+   chips and by a turn on the story's other branch, and nothing rendered
+   while the selection is `none` or `resolving`; the pill is
+   `HubTabBadge`'s.
+5. `turn-tree.stories.tsx` (play functions, role and accessible name): a
+   turn with a per-turn run, a classifier pass and a chapter close shows
+   one turn with three runs and `→ entry #47`, `#44–47` and `ch. 3`, and
+   an aborted run shows its reason (Definition of done, "Every run
+   groups under a turn"); a singleton shows `no entry`, or
+   `no entry yet` while its run is in flight; a removed anchor shows
+   `entry (removed)`; an anchor set after the branch's read was issued
+   shows the placeholder, then `entry #<n>` once a later read holds it,
+   never `entry (removed)` between; the buffer holding no turn on the
+   picked branch shows canon's empty state; an in-flight run ignores an
+   outcome filter that excludes everything else; turning all three chips
+   off shows the filters-hide-all state, and `[Clear filter]` restores
+   them; the selected row has the tint and the left-edge bar.
 
 **Selection and the detail pane.**
 
@@ -834,16 +862,18 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
    horizontally and the pane doesn't.
 10. `components/diagnostics/inspector/buffer-truth.test.ts`: the Calls
     line on with the mark at or after the earliest start and off before
-    it or `null`; the Logs line on only with a full buffer whose oldest
-    entry is newer than the earliest start; the Deltas line on for a
-    turn with no resident per-turn run, off for a turn anchored to the
+    it or `null`; the Logs line the same on its own mark, which an
+    evicted entry with no action id doesn't move; the Deltas line on for
+    a turn with no resident per-turn run, off for a turn anchored to the
     opening, off at run-scope.
 11. `detail-pane.stories.tsx`, the sections: `showActionChip` false at
     run-scope and true at turn-scope; counts; each caveat line; each
     empty line; `↗` on each row kind as `trailingAction`, calling
-    `arrive(…, db)` with the row's tab, action id and focus; on tablet
-    the open Calls row and the open Logs row are independent, and each
-    survives a tab switch and back through the slot.
+    `arrive(…, db)` with the row's tab, action id and focus; at desktop
+    width the open Calls row and the open Logs row are independent, and
+    each survives a tab switch and back through the slot; at Storybook's
+    `tablet` width, whose pane is too narrow for the columns, a row opens
+    its drawer, with the `↗`'s action in its header.
 12. `detail-pane.stories.tsx`: rows inserted at the top of Calls while
     the pane is scrolled to Logs leave the first visible row where it
     was (web).
@@ -856,9 +886,9 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
     reply belongs to that reply's turn; the next turn's user action
     belongs to its own turn; an edit before the first turn belongs to
     the opening; an edit after a pending user action belongs to no turn;
-    a turn's span ends at a pending user action's create; a removed
-    anchor has no span and its edits fall to the turn before; gaps from
-    prunes change nothing.
+    a turn's span ends at a pending user action's create; a removed turn
+    has no span and its edits fall to the turn before; gaps from prunes
+    change nothing.
 14. `readTurnBoundaries`' test in `lib/history/`, against the migrated
     test database: on a branch with an opening, two turns and a fork,
     `readTurnBoundaries(db, branchId)` returns each non-system entry
@@ -875,11 +905,12 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
     an arrival still `resolving`, and a user edit whose reads are in
     flight, plan `wait`, never a loading state; a `ready` run arrival
     with its capture resident lands on that run, its outcome added to
-    the chips; one whose capture evicted since gives the aged-out
-    state; `aged-out` gives it for a run and the dead end without a
-    button for a user edit; a `ready` user edit lands on its turn at
-    turn-scope, or gives the dead end, with the button only when the
-    row was read; on phone a landing sets `detailPushed`.
+    the chips; one whose capture evicted since, or whose branch is no
+    longer the picked one, gives the aged-out state; `aged-out` gives it
+    for a run and the dead end without a button for a user edit; a
+    `ready` user edit lands on its turn at turn-scope, or gives the dead
+    end, with the button only when the row was read; on phone a landing
+    sets `detailPushed`.
 17. `turns-tab.stories.tsx`, run arrivals seeded through `arrive` onto
     a branch of a ready story (no read) and the user-edit plans rendered
     from `planArrival`'s results: a landed arrival calls
@@ -892,11 +923,12 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
 
 **The phone tier.**
 
-18. `turns-slot.test.ts`: `back.isPushed(state)` follows
-    `state.slots.turns.detailPushed` and ignores every other slot;
-    `stepBack` clears it and keeps the selection. A hook test,
-    `components/diagnostics/inspector/use-clear-push-off-phone.test.tsx`:
-    the two-pane form clears `detailPushed` when the tier leaves phone.
+18. `turns-back.test.tsx`: `back.isPushed(state)` follows
+    `state.slots.turns.detailPushed` and ignores every other slot.
+    `turns-slot.test.ts`: `stepBack` clears it and keeps the selection.
+    `use-clear-push.test.tsx`: the push goes when the tier leaves phone,
+    and on phone when the selection has nothing on the picked branch, no
+    arrival is held and no note is up; a covered hub clears nothing.
 19. `turns-tab.stories.tsx` at phone width: the tree with the outcome
     chips and `HubBranchPicker` at `xs`; a run press pushes the detail;
     a row's expansion opens its Sheet, with `↗` in its header, and isn't
@@ -965,13 +997,13 @@ mutate, run, restore with `cp`; never `git stash`):
 
 27. Each turns its named test red: the in-flight bypass of the outcome
     filter removed (5); the `run:` key resolution dropped (2); prune
-    keeping a gone key (1); `anchorLabel` trusting a read issued before
-    the anchor was seen (3); the pairing closing the earliest open
-    enter (7); `useNow` starting an interval per render (8); the Logs
-    line skipping its full-buffer test (10); the Deltas line ignoring
-    the opening (10); a span ending at the next reply instead of the
-    next entry (13); the opening's span starting at 1 (13);
-    `planArrival` landing without checking the capture is still
+    keeping a gone key (1); `entryLabel` trusting a read issued before
+    the entry is known to have existed (3); the pairing closing the
+    earliest open enter (7); `useNow` starting an interval per render
+    (8); the log's eviction mark counting an entry with no run (10); the
+    Deltas line ignoring the opening (10); a span ending at the next
+    reply instead of the next entry (13); the opening's span starting at
+    1 (13); `planArrival` landing without checking the capture is still
     resident (16); `formatDuration` giving a 1 ms bar `0.00s` (9); the
     id dropped in `classifierEmbedder` (22), in
     `embedClassifierDescriptions` (23), at each of the three sites (24)
@@ -1017,7 +1049,7 @@ mutate, run, restore with `cp`; never `git stash`):
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The pure parts carry the logic:
-  grouping, labels and `anchorLabel`, the gantt layout, the caveats, the
+  grouping, labels and `entryLabel`, the gantt layout, the caveats, the
   spans, the slot updaters, `planArrival`, the tick and the phone push
   hook. The unit project can't render RN-Web chrome (lesson), so view
   tests are stories. Every new assertion is mutation-checked; green
@@ -1039,27 +1071,8 @@ mutate, run, restore with `cp`; never `git stash`):
 
 ## Open questions
 
-- **Log lines a run writes with no action id.** Canon wants the run's
-  id on every line logged during a run
-  ([`actionId` threading](../../../../observability.md#actionid-threading)),
-  and a line without it is missing from the inspector's Logs. Three go
-  through the module logger today:
-  - `embedder.local_runtime_failed`
-    (`lib/embedder/local/runtime.ts:41`, `local/cancel.ts:15`):
-    `embedLocal` takes no id. The run reports the failure with its id
-    all the same, in `pipeline.phase_failed`, or in
-    `classifier.description_embed_failed` for a description embed;
-  - `retrieval.duplicate_entry_positions`
-    (`lib/retrieval/buffer.ts:41`): the id would pass through
-    `readPromptBuffer` and `readScanEntries`;
-  - `retrieval.status_sink_failed` (`lib/retrieval/run.ts:298`): the id
-    would join `RetrievalDeps`. Per-turn retrieval's callback catches
-    its own failure and logs it with the id
-    (`per-turn-retrieval.ts:117-128`), so the app doesn't reach this
-    line.
-
-  Default: the classifier task fixes any that is a one-line change, and
-  the rest are accepted. As read above, none is one line.
+Planning settled the others on 2026-12-25; the
+[Implementation notes](#implementation-notes) hold the answers.
 
 - **Scroll anchoring on native.** `maintainVisibleContentPosition` on
   React Native 0.83 is the assumption `HubRowList` rests on. The later
@@ -1067,81 +1080,8 @@ mutate, run, restore with `cp`; never `git stash`):
   (`patches/@react-native__virtualized-lists.patch`), so whether a
   close's burst of rows still jitters on Android is for the device check
   (criterion 21); the fallback is to hold inserts while scrolled away
-  from the top and show them on return to it.
-- **An arrival into the Delta log can end before its row is reached.**
-  The native list steps down to a deep row for seconds, about 6 s to one
-  250 deep on the emulator ([triage](../../../triage.md)).
-  `onFocusDone` doesn't prove that the row was reached: the user's own
-  scroll ends the focus before that, and on Android those seconds are the
-  ones in which a user is likely to scroll. The Delta log's tint then
-  plays off screen and the arrival is over. This slice's `↗` sends the
-  first such arrival. Found in Slice 7b.5 (2026-12-25).
-- **Open rows the list doesn't know of.** The pane leaves `expandedId`
-  unset so that a Calls row and a Logs row stay open at once
-  ([The detail pane](#the-detail-pane)). On native `HubRowList` holds its
-  place at the top only for the row `expandedId` or `focusId` names, so
-  arriving rows can push an open row out of the window and unmount it,
-  its phone Sheet with it; on web the row isn't kept mounted either
-  ([7b.4 → For later slices](./04-hub-shell-calls-logs.md#for-later-slices)).
-  Default: a `HubRowList` prop that names every open key, each treated
-  as `expandedId` is. Planning settles it. Found at Slice 7b.4's review
-  (2026-12-24). A Deltas row belongs here too: its viewer is a Sheet at
-  every tier.
-- **The Logs caveat reads index 0 as the oldest entry.** Scope: in and
-  canon
-  ([Buffer-truth indication](../../../../ui/screens/diagnostics/diagnostics.md#buffer-truth-indication-on-cross-cut-sections-per-turn-inspector))
-  compare the scope's earliest run start with
-  `logEntries[0].emittedAt`. `logEntries` is ordered by arrival: a main
-  record drained late, or an entry `holdGatedLogs` released, sits at its
-  arrival index with an earlier `emittedAt`. At index 0 it hides the
-  caveat from a run that did lose lines. Default: the store keeps the
-  largest `emittedAt` it has dropped, as `lastEvictedTurnCallAt` does
-  for calls, and the caveat reads that. Found at Slice 7b.1's canon pass
-  (2026-12-23).
-- **The Calls caveat's copy no longer fits its rule.** The muted line
-  says "predates the call buffer's oldest entry". Under tiered eviction
-  a run can lose a call and still have older ones in the buffer, so the
-  sentence can be false when the caveat is right. Default: keep "some may
-  have aged out" and drop the rest, in canon, in the wireframe
-  (`diagnostics.html:844`) and in the i18n key. Found with the entry
-  above.
-- **What Slice 7b.1's captures hold that this doc doesn't say.** Found
-  at its review (2026-12-23).
-  - An `outcomeReason` backed by an error's detail can span several
-    lines, and the run row shows it on one. Default: the row takes the
-    first line, and the detail pane the whole text.
-  - `'user-cancel'` also names a preempted run, a head-reversal
-    interrupt and a cancel at a chain's swap, so copy that says the user
-    cancelled can be false.
-  - The head read runs before the run settles user writes, so an anchor
-    can name an entry a user write just removed. `entry (removed)`
-    covers it.
-  - `handleEvent` records a produced entry only for a `produced-entry`
-    run (`per-turn` alone), and an `exit` always carries `durationMs`,
-    so the bar's "else end minus start" is for an open or unmatched
-    `enter` only.
-- **Which held arrival to consume.** `consumeArrival(held)` compares by
-  identity with the arrival the store holds now, and the store replaces
-  that object when a `resolving` turns arrival becomes `ready` or
-  `aged-out` (`lib/stores/ui/diagnostics-hub-arrival.ts`). An earlier one
-  consumes nothing, and the arrival stays held. Default: the body consumes
-  the object `useHeldArrival('turns')` gives at that moment, and drops a
-  plan made from an earlier one. Found in Slice 7b.5 (2026-12-25).
-- **The viewer's title loses its time beside a header button.** The title
-  takes two lines at most. At 320 px a button labelled `Open in Delta log`
-  leaves it 128 px, and `Delta · update · Entity · Kael · 2h ago` already
-  loses its time; with a dated time it is lost on desktop too, from a
-  target name of 8 or 9 characters. `Delta log` fits for `Kael` at
-  `2h ago`. With no button a long target name does it too. Measured
-  behind a branch label cut at 20 characters: at 320 px from about 31
-  characters at `2h ago`, 26 at a dated time and 20 with a year. This
-  slice's rows carry no branch label, and a 40-character name without one
-  still fit at 320 px. `JSONViewer` has no title suffix that never
-  shrinks. Default: a short label for this slice's button; whether the
-  viewer gains a suffix is this slice's call. Found in Slice 7b.5
-  (2026-12-25).
-- **The review cap.** About 53 non-doc files at this scope, 13 of them
-  the classifier task's, well under CodeRabbit's 100.
+  from the top and show them on return to it. An open Sheet doesn't rest
+  on it: the pane adds no row until it closes.
 
 ## Implementation notes
 
