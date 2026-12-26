@@ -110,8 +110,8 @@ export function useTurnsArrival({
     diagnosticsHubStore.consumeArrival(held)
   }, [held, plan, deadEnd, phone])
 
-  // Leaving the hub ends a dead end too: held on, it would be back when the hub next opens, or land
-  // over the selection kept there. A covered hub holds none.
+  // Leaving the hub ends a dead end too, or it would be back at the next opening, or land over the
+  // selection kept there. A covered hub holds none.
   const standsFor = useRef<HeldTurnsArrival | null>(null)
   useEffect(() => {
     standsFor.current = deadEnd === null ? null : held

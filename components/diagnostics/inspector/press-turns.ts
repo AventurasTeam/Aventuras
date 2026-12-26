@@ -4,9 +4,8 @@ import { diagnosticsHubStore, type HubArrival, type TurnsSlot } from '@/lib/stor
 import { stepBack } from './turns-slot'
 
 /**
- * Every press in the tab, one that opens a row's Sheet and leaves the slot as it is included. It also
- * ends the arrival held for the tab, so a state that couldn't land goes with the next press; one
- * still resolving has shown nothing yet and stays.
+ * Every press in the tab, one that opens a row's Sheet included. It ends the arrival held for the
+ * tab, a state that couldn't land with it; one still resolving has shown nothing yet and stays.
  */
 export function pressTurns(update: (slot: TurnsSlot) => TurnsSlot): void {
   diagnosticsHubStore.setSlot('turns', update)

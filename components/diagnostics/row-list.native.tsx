@@ -155,10 +155,9 @@ type DrawnRows<T> = {
 }
 
 /**
- * The rows FlatList draws. It keeps its window of mounted rows by index, so rows landing above the
- * view would push the ones in view out of it, and their place with them. The window does shift with
- * the row at `minIndexForVisible`, when a commit that changes the count moves that row: so that
- * index is aimed at the view's top row one commit ahead, and a full buffer's count is padded.
+ * The rows FlatList draws. Its mounted window goes by index and shifts only when a commit changes
+ * the count and moves the row at `minIndexForVisible`; else rows landing above unmount those in view.
+ * So that index is aimed at the view's top row one commit ahead, and a full buffer's count padded.
  */
 function useDrawnRows<T>(
   items: readonly T[],
