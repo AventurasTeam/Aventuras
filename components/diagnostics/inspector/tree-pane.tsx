@@ -91,7 +91,13 @@ export function TreePane({
   } else {
     body = (
       <View className="min-h-0 flex-1">
-        <TurnTree items={items} read={read} focusKey={visible ? focusKey : null} />
+        {/* A list per branch: one list would carry its scroll offset to the next branch. */}
+        <TurnTree
+          key={turns[0]?.branchId}
+          items={items}
+          read={read}
+          focusKey={visible ? focusKey : null}
+        />
       </View>
     )
   }

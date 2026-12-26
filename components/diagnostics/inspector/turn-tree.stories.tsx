@@ -24,6 +24,7 @@ import {
   expectPressed,
   expectText,
   findButton,
+  listScroller,
   pause,
   PHONE,
   queryButton,
@@ -943,6 +944,48 @@ export const ThePaneScrollsToItsFocus: Story = {
     await expect(box(chipGroup()).bottom).toBeLessThanOrEqual(
       box(rowShowing(turnRows(), 'entry #120')).top,
     )
+  },
+}
+
+/** One branch's scroll offset isn't another's: a picked branch's tree opens on its newest turn. */
+export const AnotherBranchsTreeOpensAtItsNewestTurn: Story = {
+  beforeEach: openStory,
+  render: () => <PaneHarness />,
+  play: async () => {
+    const found: Record<string, number> = {}
+    const recordTurn = (branchId: string, position: number) => {
+      const entryId = `entry_${position}`
+      found[entryId] = position
+      recordRun(
+        storyRun({
+          actionId: `act_${position}`,
+          branchId,
+          anchorEntryId: entryId,
+          startedAt: T0 + position * 1000,
+          endedAt: T0 + position * 1000 + 500,
+        }),
+      )
+    }
+    for (let position = 101; position <= 148; position += 1) recordTurn(TURN_BRANCH, position)
+    for (let position = 201; position <= 248; position += 1) recordTurn(FORK, position)
+    storyRead.set(readOf(found, T0 + 600_000))
+    await findTurn('entry #148')
+
+    listScroller().scrollTop = 900
+    await waitFor(
+      () => expect(turnRows().some((row) => row.textContent?.includes('entry #148'))).toBe(false),
+      WAIT,
+    )
+    await expect(listScroller().scrollTop).toBe(900)
+
+    diagnosticsHubStore.pickBranch(FORK)
+    await waitFor(() => {
+      const newest = rowShowing(turnRows(), 'entry #248').getBoundingClientRect()
+      expect(listScroller().scrollTop).toBe(0)
+      expect(Math.abs(newest.top - listScroller().getBoundingClientRect().top)).toBeLessThanOrEqual(
+        1,
+      )
+    }, WAIT)
   },
 }
 

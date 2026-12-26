@@ -256,6 +256,48 @@ export const AnArrivalLandsOnItsRun: Story = {
   },
 }
 
+/** An arrival on another branch scrolls that branch's tree, new on screen, to its run's row. */
+export const AnArrivalOnAnotherBranchScrollsToItsRun: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    // The oldest run of the fork, at the bottom of its tree.
+    const onFork = storyRun({
+      actionId: 'act_c1a55f1e',
+      kind: 'periodic-classifier',
+      branchId: 'br_fork',
+      anchorEntryId: 'entry_48',
+      targetEntryId: undefined,
+      startedAt: T0,
+    })
+    recordRun(onFork)
+    for (let turn = 1; turn <= 40; turn += 1) {
+      const startedAt = T0 + turn * 60_000
+      recordRun(storyRun({ actionId: `act_fork_${turn}`, branchId: 'br_fork', startedAt }))
+      recordRun(storyRun({ actionId: `act_main_${turn}`, startedAt }))
+    }
+    await expectShown(() => screen.getAllByTestId('diagnostics-turn-row')[0]!)
+    listScroller().scrollTop = 600
+    await waitFor(() => expect(listScroller().scrollTop).toBe(600), WAIT)
+
+    await arrive(onFork.actionId)
+    await waitFor(() => {
+      const row = runRow('classifier')
+      // The detail pane has lists of its own by now.
+      const view = row.closest('[role="list"]')!.parentElement!
+      expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        view.getBoundingClientRect().top,
+      )
+      expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        view.getBoundingClientRect().bottom,
+      )
+      expect(view.scrollTop).toBeGreaterThan(0)
+    }, WAIT)
+    await expect(hub().selection).toMatchObject({ branchId: 'br_fork' })
+    await expectSelection(selectionOf(onFork))
+    await waitFor(() => expect(slotNow().focusKey).toBeNull(), WAIT)
+  },
+}
+
 /** Criterion 17: an aged-out run's state stands beside the tree until a press, whatever lands. */
 export const AnAgedOutArrivalStandsUntilTheNextPress: Story = {
   play: async () => {
