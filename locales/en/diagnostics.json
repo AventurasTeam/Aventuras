@@ -93,6 +93,17 @@
       "bar": "{{phase}}, {{duration}}",
       "barRunning": "{{phase}}, {{duration}}, running",
       "barFailed": "{{phase}}, {{duration}}, failed"
+    },
+    "detail": {
+      "noSelection": "Select a turn or run from the list to inspect.",
+      "agedOutNote": "Selected turn aged out."
+    },
+    "agedOut": {
+      "title": "Turn {{id}} aged out — its in-memory diagnostic capture is no longer in the buffer.",
+      "body": "Cross-cut HTTP calls, log entries, and deltas for this actionId may still exist. Open the source tab to inspect them.",
+      "openCalls": "Open Call log",
+      "openLogs": "Open Logs",
+      "openDeltas": "Open Delta log"
     }
   },
   "calls": {
