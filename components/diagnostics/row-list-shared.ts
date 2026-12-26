@@ -2,10 +2,18 @@ import { memo, type ReactNode } from 'react'
 
 export type RowExpansion = { expanded: boolean; onExpandedChange: (expanded: boolean) => void }
 
-/** With both, the list holds one open row (null: none) and gives rows state. */
+/** With both, the list holds one open row (null: none) and gives rows state. Else the host does. */
 export type ExpansionProps =
-  | { expandedId: string | null; onExpandedChange: (id: string | null) => void }
-  | { expandedId?: never; onExpandedChange?: never }
+  | { expandedId: string | null; onExpandedChange: (id: string | null) => void; openKeys?: never }
+  | {
+      expandedId?: never
+      onExpandedChange?: never
+      /**
+       * Rows the host holds open itself, compared by member. Web keeps them mounted and re-measures
+       * one that closes. Native ignores them: rows arriving above can unmount an open one there.
+       */
+      openKeys?: readonly string[]
+    }
 
 export type FocusProps =
   | {
