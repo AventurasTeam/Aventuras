@@ -161,6 +161,11 @@ function renderArrival({
     focus: () => act(() => navigation.emit('focus')),
     cover: () => act(() => navigation.emit('blur')),
     leave: unmount,
+    coverAndLeave: () =>
+      act(() => {
+        navigation.emit('blur')
+        unmount()
+      }),
     setTier: (next: string) => {
       tier.current = next
       rerender()
@@ -334,6 +339,14 @@ describe('a run arrival that has nowhere to land', () => {
     await arrive('act_gone')
     cover()
     leave()
+    expect(held()).toMatchObject({ actionId: 'act_gone' })
+  })
+
+  // With no story picked, the shell swaps a covered hub's body for its prompt.
+  it('stays held as the cover itself takes the body away', async () => {
+    const { coverAndLeave } = renderArrival()
+    await arrive('act_gone')
+    coverAndLeave()
     expect(held()).toMatchObject({ actionId: 'act_gone' })
   })
 

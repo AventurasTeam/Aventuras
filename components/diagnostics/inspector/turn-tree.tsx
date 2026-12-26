@@ -8,8 +8,8 @@ import { RunRow, TurnRow } from './turn-rows'
 import { endFocus } from './turns-slot'
 import type { BoundariesRead } from './use-turn-boundaries'
 
-// A turn by its first run: its own key changes as a live one's reply lands, and the row would
-// remount, dropping the keyboard focus it had.
+// A turn by its first run: its own key changes as a live one's reply lands, and a remounted row
+// drops its keyboard focus. The oldest turn's still remounts once that run evicts.
 const keyOfItem = (item: TreeItem): string =>
   item.kind === 'turn' ? `turn:${item.turn.runs[0].actionId}` : item.key
 

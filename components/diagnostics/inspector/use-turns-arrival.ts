@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { NavigationContext } from '@react-navigation/native'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useTier } from '@/hooks/use-tier'
 import { logger } from '@/lib/diagnostics'
@@ -111,11 +112,20 @@ export function useTurnsArrival({
   }, [held, plan, deadEnd, phone])
 
   // Leaving the hub ends a dead end too, or it would be back at the next opening, or land over the
-  // selection kept there. A covered hub holds none.
+  // selection kept there. A screen over the hub doesn't, though with no story picked it takes this
+  // body away: the blur comes first.
   const standsFor = useRef<HeldTurnsArrival | null>(null)
   useEffect(() => {
     standsFor.current = deadEnd === null ? null : held
   }, [held, deadEnd])
+  const navigation = useContext(NavigationContext)
+  useEffect(
+    () =>
+      navigation?.addListener('blur', () => {
+        standsFor.current = null
+      }),
+    [navigation],
+  )
   useEffect(
     () => () => {
       if (standsFor.current !== null) diagnosticsHubStore.consumeArrival(standsFor.current)
