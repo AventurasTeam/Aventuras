@@ -200,14 +200,10 @@ Story Settings · Memory instead.
   (`↶` and `Use current budgets` go as they are pressed)
 - Lessons, React Compiler:
   [One `exhaustive-deps` suppression opts the component out](../../../lessons-learned/exhaustive-deps-suppression-disables-the-compiler.md#how-to-apply)
-  (the delay and the rest while covered) and
-  [A capture-free handler is shared across instances](../../../lessons-learned/compiler-hoists-capture-free-handlers.md#how-to-apply)
-  (eighteen inputs from one component)
+  (the delay and the rest while covered)
 - Lessons, tests:
   [The `unit` project can't render RN-Web chrome](../../../lessons-learned/unit-project-no-rn-web-chrome.md#how-to-apply)
   (panel, line and notices are stories),
-  [Storybook viewport and `useTier`](../../../lessons-learned/storybook-viewport-usetier-async.md#how-to-apply)
-  (column or Sheet by tier),
   [Failed Storybook files with zero failed tests](../../../lessons-learned/storybook-load-flake-zero-failed-tests.md#how-to-apply)
   (criterion 33's chunks) and
   [`.toThrow(ErrorClass)` needs a typecheck](../../../lessons-learned/tothrow-errorclass-needs-typecheck.md#how-to-apply)

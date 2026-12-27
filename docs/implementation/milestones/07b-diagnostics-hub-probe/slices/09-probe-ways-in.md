@@ -190,12 +190,8 @@ wins.
     each owner holds, never by the function;
   - [no "harmless" id leaks](../../../lessons-learned/no-harmless-id-leaks.md#how-to-apply):
     a deep request outliving its branch;
-  - [a portaled overlay outlives its screen's focus](../../../lessons-learned/portaled-overlay-outlives-screen-focus.md#how-to-apply):
-    the export confirm, in a hub that another screen covers;
   - [the unit project can't render RN-Web chrome](../../../lessons-learned/unit-project-no-rn-web-chrome.md#how-to-apply):
     which of the criteria below are stories;
-  - [Storybook viewport and `useTier`](../../../lessons-learned/storybook-viewport-usetier-async.md#how-to-apply):
-    the plays at phone width;
   - [the seeded branch tip moves at the first Send](../../../lessons-learned/seed-tip-position-shifts-at-first-send.md#how-to-apply):
     the E2E seeds its capture by a settled reply, never by the last
     position;

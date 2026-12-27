@@ -212,9 +212,6 @@ and canon differ, canon wins.
   - [rn-primitives' native Portal drops custom contexts](../../../lessons-learned/rn-primitives-portal-context.md#how-to-apply):
     below desktop the badge renders in the tab Select's portal, so its
     read comes from a module port and never a provider;
-  - [A portaled overlay keeps rendering over the screen you pushed](../../../lessons-learned/portaled-overlay-outlives-screen-focus.md#how-to-apply):
-    a delete or clear confirm still open when a screen covers the hub or
-    Story Settings;
   - [Android flattens a `View` that has only a role and a label](../../../lessons-learned/android-flattens-labelled-views.md#how-to-apply):
     the marks in the header and on a card, silent without it;
   - [An Android view keeps an `accessibilityLabel` it no longer has](../../../lessons-learned/android-keeps-a-dropped-label.md#how-to-apply):
@@ -225,8 +222,6 @@ and canon differ, canon wins.
     the effects that close a capture;
   - [The `unit` Vitest project cannot render RN-Web component chrome](../../../lessons-learned/unit-project-no-rn-web-chrome.md#how-to-apply):
     which of this doc's checks are plays;
-  - [Storybook viewport → `useTier` is asynchronous](../../../lessons-learned/storybook-viewport-usetier-async.md#how-to-apply):
-    a phone play that changes the window's size itself;
   - [Keep `vitest.setup.ts`'s import graph thin](../../../lessons-learned/test-setup-import-graph-breaks-mocks.md#how-to-apply):
     the actions start importing `lib/probe`, which must not reach what
     setup loads;

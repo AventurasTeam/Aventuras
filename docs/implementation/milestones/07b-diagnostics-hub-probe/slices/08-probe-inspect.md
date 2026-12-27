@@ -204,13 +204,9 @@ Where this summary and canon differ, canon wins.
   (the row Sheet, if a screen is pushed over the hub)
 - Lessons, the compiler and the tests:
   [one `exhaustive-deps` suppression opts a component out of the compiler](../../../lessons-learned/exhaustive-deps-suppression-disables-the-compiler.md#how-to-apply)
-  and
-  [the compiler shares a capture-free handler](../../../lessons-learned/compiler-hoists-capture-free-handlers.md#how-to-apply)
   (the virtualized rows),
   [the unit project can't render RN-Web chrome](../../../lessons-learned/unit-project-no-rn-web-chrome.md#how-to-apply)
-  (why the views are stories'),
-  [Storybook viewport and `useTier`](../../../lessons-learned/storybook-viewport-usetier-async.md#how-to-apply)
-  (every story at three tiers) and
+  (why the views are stories') and
   [failed Storybook files with zero failed tests](../../../lessons-learned/storybook-load-flake-zero-failed-tests.md#how-to-apply)
   (criterion 28)
 
@@ -807,7 +803,13 @@ Each wireframe change is in the commit of its doc edit. The passages:
   diff line and the values panel are 7b.10's; the header is 7b.7's.
 - **`probe.md`:**
   - What gets captured: a query's "source pointer (which entry or
-    structural fields produced it)" is its slot (R10).
+    structural fields produced it)" is its slot (R10). Under Keyword
+    injections, "these rows never reach the ranker" is true of a seated
+    match alone: one the budget cap cut stays in its type's pool and is
+    ranked when a query found it (`rankPerType`,
+    `lib/retrieval/ranker.ts:270-276`), so it can hold a candidate record
+    as well as its injection entry. The developer approved this edit on
+    2026-12-27; it is the same error as the code comment below.
   - Capture cost: opening, measured, beside writing; and the check's
     result, whichever it was.
   - Two traps, "one capture format": the guard proves what a screen
