@@ -291,8 +291,9 @@ Per capture:
     `structural_floor` is an array of plain objects with a `target_kind`
     of `entity`, `lore` or `thread`, a string `target_id` and
     `display_name`, a `source` member of
-    `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`,
-    isolating malformed rows into `decodeCaptures`'s `corrupt` lane.
+    `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`. A
+    capture with a malformed row is refused, and shows as damaged when it
+    is opened.
   - `source` and `display_name` joined the payload in capture version 8,
     the one bump that also carried the [failure taxonomy](#failed-captures),
     under the [one capture format](#two-traps-in-re-walking-the-threshold)
@@ -661,9 +662,8 @@ stays listed and deletable: the capture list reads the summary, which
 names the version, and a payload that turns out damaged says so when it
 is opened. The unpack compares the gzip checksum, which the library
 ignores, so a stored blob that changed by one bit is refused rather than
-read as another capture. `decodeCaptures` routes the same throws into its
-`corrupt` lane. Downstream code may therefore assume every decoded
-payload is current, and no consumer carries a version branch.
+read as another capture. Downstream code may therefore assume every
+decoded payload is current, and no consumer carries a version branch.
 
 The shape guard (`assertCaptureShape`) proves a field where a wrong
 value would crash a screen or a simulation, or pass there for a sound

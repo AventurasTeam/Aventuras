@@ -4204,7 +4204,9 @@ part of this convention.
 default-filter to it. `.json` is also accepted as input (same
 envelope content, different extension) for users who hand-author or
 import files from non-Aventuras sources. Output writes always
-produce `.avts`.
+produce `.avts`. A probe capture's export is outside this convention: a
+plain `.json` with no envelope, since nothing imports it
+([`memory-probe.md → Export format`](./ui/screens/memory-probe/memory-probe.md#export-format)).
 
 ### Assets (images & future media)
 

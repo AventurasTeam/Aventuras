@@ -452,7 +452,10 @@ convention, and the expectation that subsystems route through
   and, when the thrown error has one, its `cause`'s message, under the
   run's `actionId`), `probe_capture_listener_failed` (error,
   `lib/probe/changes.ts`: a listener of the capture signal threw, with
-  `error`; the other listeners still run) and
+  `error`; the other listeners still run),
+  `probe_deep_listener_failed` (error, `lib/probe/mode.ts`: a listener of
+  the deep request threw, with `error`; the other listeners still run,
+  and so does the turn that spent the request) and
   `probe_capture_tokenizer_drift` (debug, `lib/probe/read.ts`: a capture
   being unpacked was priced by another tokenizer, so its token counts
   aren't this app's, with `id`, `captured` and `current`)
@@ -671,9 +674,13 @@ convention, and the expectation that subsystems route through
   it stays open),
   `probe_capture_delete_failed` (error, `capture-confirms.tsx`: a
   confirmed delete of one capture rejected, with `branchId`, `captureId`
-  and `error`) and `probe_captures_clear_failed` (error, the same file: a
-  confirmed `Clear all captures` rejected, with `storyId` and `error`);
-  the user sees a toast after either,
+  and `error`), `probe_captures_clear_failed` (error, the same file: a
+  confirmed `Clear all captures` rejected, with `storyId` and `error`)
+  and `probe_capture_export_failed` (error,
+  `export-capture-confirm.tsx`: a confirmed export couldn't be built, or
+  its save or share rejected, with `branchId`, `captureId` and `error`; a
+  desktop download that fails after the hand-off never rejects, as with
+  `row_export_failed`); the user sees a toast after each of the three,
   `world_story_load_failed` /
   `plot_story_load_failed` /
   `chapter_timeline_story_load_failed` (a cold mount's story open
@@ -1757,11 +1764,19 @@ The in-memory-only stance changes the privacy profile materially.
   [`probe.md → Failed captures`](./memory/probe.md#failed-captures)
   says: a key under six characters survives in it outside a URL.
 
-**Outstanding concern** — the future "manual export to JSON file"
-affordance (parked) WILL persist whatever the user chooses to
-export, with the sensitivity that implies. The export feature's
-own design pass owns the redaction policy (API keys auto-stripped
-from headers; prompt bodies opt-in or auto-truncated).
+**A probe capture's export** saves its payload whole, story text
+included, to a file of the user's
+([`memory-probe.md → Export format`](./ui/screens/memory-probe/memory-probe.md#export-format)).
+A confirm says first what the file holds. Nothing more is redacted on the
+way out: a payload holds no request header, and a failed capture's
+`failure_detail` was redacted as it was captured, with the limit above.
+
+**Outstanding concern** — the ring buffers' export to a JSON file, still
+[parked](./parked.md#observability--manual-export-to-json-file), WILL
+persist whatever the user chooses to export, with the sensitivity that
+implies. That feature's own design pass owns the redaction policy (API
+keys auto-stripped from headers; prompt bodies opt-in or
+auto-truncated).
 
 ## Telemetry boundary
 
