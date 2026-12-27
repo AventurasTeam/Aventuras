@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createQueryClient } from '@/lib/cache'
 import { db, type ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
@@ -17,9 +19,12 @@ import { toast } from '@/lib/toast'
 import { CaptureHeader, CaptureHeaderView, headerFields } from './capture-header'
 import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
 import type { OpenedCaptureRead } from './use-opened-capture'
+import { useStandingFacts } from './use-standing-replies'
+import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { createHubStoryReads, HUB_STORY_DB } from '../stories/hub-story-reads'
 
-// Stubbed: the real package reaches react-native's Flow source, and the rest is chrome the unit
-// bundler can't load or a read these cases don't need.
+// Stubbed: the real package reaches react-native's Flow source, and the rest is chrome or a router
+// the unit bundler can't load.
 vi.mock('@react-navigation/native', async () => {
   const { createContext } = await import('react')
   return { NavigationContext: createContext<unknown>(undefined) }
@@ -48,9 +53,6 @@ vi.mock('../entry-ref', () => ({
   EntryRef: ({ label }: { label: string }) => <span>{label}</span>,
 }))
 vi.mock('../delta-log/use-entry-link', () => ({ useEntryLink: () => () => null }))
-vi.mock('./use-standing-replies', () => ({
-  useStandingFacts: () => ({ reads: new Map(), liveActionIds: new Set(), endedAt: new Map() }),
-}))
 // Closes itself after its confirm, as the real dialog does.
 vi.mock('@/components/compounds/delete-confirm-dialog', () => ({
   DeleteConfirmDialog: ({
@@ -77,7 +79,10 @@ const actions = vi.hoisted(() => ({
   deleteProbeCapture: vi.fn<(input: object, ctx: object) => Promise<void>>(),
   clearProbeCaptures: vi.fn<(input: object, ctx: object) => Promise<void>>(),
 }))
-vi.mock('@/lib/actions', () => actions)
+vi.mock('@/lib/actions', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  ...actions,
+}))
 
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const WORDS = 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.'
@@ -126,10 +131,44 @@ const openInSlot = (captureId: string) =>
   )
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
+function renderInHub(ui: ReactNode) {
+  const client = createQueryClient()
+  return render(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  })
+}
+
 function renderHeader(): void {
   openInSlot('pc_1')
-  render(<CaptureHeader open={OPEN} read={readyRead(rawRow())} />)
+  renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow())} />)
 }
+
+const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
+
+/** Selects a story of one branch, `main`, whose boundaries `turnBoundaries` answers. */
+async function pickStory(): Promise<void> {
+  __setDeltaLogReads({ turnBoundaries })
+  diagnosticsHubStore.__setReads(
+    createHubStoryReads({
+      stories: [{ id: 'story_tower', currentBranchId: 'br_main' }],
+      branches: [
+        {
+          id: 'br_main',
+          storyId: 'story_tower',
+          name: 'main',
+          parentBranchId: null,
+          forkEntryId: null,
+          createdAt: 1,
+        },
+      ],
+    }),
+  )
+  await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+}
+
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 
 /** The header's `Delete`, confirmed, its action held until `commit`. */
 function deleteHeld(): { commit: () => Promise<void> } {
@@ -143,12 +182,16 @@ function deleteHeld(): { commit: () => Promise<void> } {
 beforeEach(() => {
   actions.deleteProbeCapture.mockReset()
   actions.deleteProbeCapture.mockResolvedValue(undefined)
+  turnBoundaries.mockReset()
+  turnBoundaries.mockResolvedValue([])
 })
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   diagnosticsHubStore.reset()
+  diagnosticsHubStore.__setReads()
+  __setDeltaLogReads()
 })
 
 describe('headerFields', () => {
@@ -218,12 +261,12 @@ describe('CaptureHeader', () => {
     const stored = `Aria waits.\n${'a'.repeat(108)}`
     const read = readyRead(rawRow(undefined, stored))
     expect(headerFields(OPEN, read).excerpt).toBe(stored)
-    render(<CaptureHeader open={OPEN} read={read} />)
+    renderInHub(<CaptureHeader open={OPEN} read={read} />)
     expect(screen.getByText(`“Aria waits. ${'a'.repeat(108)}…”`)).toBeTruthy()
   })
 
   it('draws no excerpt line for words that are only space', () => {
-    render(<CaptureHeader open={OPEN} read={readyRead(rawRow(undefined, ' \n '))} />)
+    renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow(undefined, ' \n '))} />)
     expect(screen.queryByText(/“/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
   })
@@ -261,6 +304,28 @@ describe('CaptureHeader', () => {
     const link = screen.getByText('entry #46')
     rerender(view(null))
     expect(screen.getByText('entry #46')).not.toBe(link)
+  })
+
+  it('reads no branch again as it opens beside a list at rest', async () => {
+    await pickStory()
+    const List = () => {
+      useStandingFacts()
+      return null
+    }
+    const tab = (opened: boolean) => (
+      <>
+        <List />
+        {opened ? <CaptureHeader open={OPEN} read={readyRead(rawRow())} /> : null}
+      </>
+    )
+    const { rerender } = renderInHub(tab(false))
+    await settle()
+    expect(turnBoundaries.mock.calls).toEqual([['br_main']])
+
+    rerender(tab(true))
+    await settle()
+    expect(screen.getByText('main')).toBeTruthy()
+    expect(turnBoundaries).toHaveBeenCalledTimes(1)
   })
 
   it("opens the capture's run in the inspector", () => {
