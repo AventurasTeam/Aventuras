@@ -656,10 +656,11 @@ convention, and the expectation that subsystems route through
   counts, or show none; a read of either that the next refresh superseded
   logs nothing), `probe_capture_damaged` (error, `use-opened-capture.ts`:
   an opened capture's payload couldn't be unpacked, or is refused by the
-  shape guard, or is of another format version under a damaged summary, or
-  is missing from its row, with `branchId`, `captureId`, `error` and,
-  when the thrown error has one, its `cause`'s message, once each time it
-  is opened; the capture shows as damaged, with its `Delete`),
+  shape guard, or holds ranker values out of range, or is of another format
+  version under a damaged summary, or is missing from its row, with
+  `branchId`, `captureId`, `error` and, when the thrown error has one, its
+  `cause`'s message, once each time it is opened; the capture shows as
+  damaged, with its `Delete`),
   `probe_capture_read_failed` (error, the same file: the read of the
   opened capture itself rejected, with `branchId`, `captureId` and
   `error`; a line with Retry shows, and nothing closes),

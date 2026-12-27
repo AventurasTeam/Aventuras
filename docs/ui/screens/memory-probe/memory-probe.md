@@ -20,7 +20,8 @@ Cross-cutting patterns this screen consumes:
 - [`patterns/toolbar.md`](../../patterns/toolbar.md) — `Toolbar.Sort`, in
   a filter row the capture list lays out itself.
 - [`patterns/chips.md`](../../patterns/chips.md) — the list's and the
-  score tables' filters.
+  score tables' filters, a deep capture's static chip and the
+  `Not in the story now` tag, on the card and in the header.
 - [`patterns/forms.md → Select primitive`](../../patterns/forms.md#select-primitive)
   — the sort dropdown.
 - [`patterns/lists.md`](../../patterns/lists.md) — the score tables'
@@ -110,7 +111,9 @@ it has no Refresh.
 
 Until the captures have been counted, or when they can't be, the line is
 its first part alone: `Probe on`, or `Probe off for this story` with the
-link.
+link. While the switch isn't known yet the line is the counts alone, or
+nothing until they land too. Settings that are missing or can't be read
+count as off.
 
 There is no state for the app's switch being off: the hub shows its own
 master-off state then
@@ -141,9 +144,10 @@ went weird":
   capture of today, `14:22:07`, and the date with it for an older one,
   `22 Dec 14:22:07`, or `22 Dec 2025 14:22:07` when the year isn't this
   one. The seconds tell a failed take from a retry within the minute.
-- **The action's first words.** Entry numbers are reused after a rollback,
-  so the number alone can't say which turn this was. Two takes of one
-  action share its words; the time and the tag below tell those apart.
+- **The action's first words,** ending in `…` when they were cut. Entry
+  numbers are reused after a rollback, so the number alone can't say which
+  turn this was. Two takes of one action share its words; the time and the
+  tag below tell those apart.
 - **Counts:** rows seated per type, in fixed order (entities, lore,
   happenings, threads, chapter summaries).
 - **Budget line:** tokens used of the five budgets' total, and the rows
@@ -175,11 +179,11 @@ Card states:
 - **Unreadable** — "Unreadable: written by an older version of the app",
   or "Unreadable: this capture is damaged", beside what its row still
   says: the time, the mode and the size. `Delete` is its only action, and
-  the card doesn't open. Its accessible name carries the card's time,
-  `Delete, 14:22:07`, since several cards can offer one. The first shows
-  from the summary, and so does a summary that is itself damaged. A damaged
-  capture under a sound summary shows once it is opened, or at Simulate for
-  a row the unpack doesn't prove.
+  the card doesn't open. The first shows from the summary, and so does a
+  summary that is itself damaged. A damaged capture under a sound summary
+  shows once it is opened, or at Simulate for a row the unpack doesn't
+  prove. The button's accessible name carries the card's time,
+  `Delete, 14:22:07`, since several cards can offer one.
 
   An unreadable card is always listed under `All`, under `Failed` only
   when its retrieval failed, and under `Deep` only when it is a deep
@@ -766,9 +770,8 @@ capture that saves clears it, and so does a restart.
 At the cap, a turn running beneath the hub can replace the capture being
 read. It stays open and readable for as long as it stays on screen; Back
 returns to a list without it. When the tab comes back to it after that,
-from another of the hub's tabs, from a screen above the hub where the
-captures were cleared, or in a hub opened again, its row is gone and the
-list shows instead.
+from another of the hub's tabs, from a screen above the hub, or in a hub
+opened again, its row is gone and the list shows instead.
 
 Its own `Delete` returns to the list too, once the capture is deleted. A
 delete that fails leaves it open.
