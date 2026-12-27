@@ -1865,11 +1865,12 @@ for a mechanism users will debug by adjusting it.
 `pin_signal`**, which stays `0` for entities per the
 [scoring function](#scoring-function). `lore.priority` does feed it,
 so on lore the column carries a second effect — raising it to win
-keyword overflow also raises `pin_boost`. The two never apply to the
-same row on the same turn, since a keyword-matched row is seated
-without reaching the ranker and a non-matched row never consults
-overflow ordering; and both readings run the same direction, meaning
-"this row matters more than its raw similarity earns."
+keyword overflow also raises `pin_boost`. The two can meet on one
+row: a match the cap cut stays in its pool, so a lore row that lost the
+overflow order is still ranked, with its `pin_boost` and its keyword
+boost. Only a seated match skips the ranker. Both readings run the same
+direction, meaning "this row matters more than its raw similarity
+earns."
 
 **This does not contradict the argument for a graded pin.** The
 [scoring function](#scoring-function) makes `priority` multiplicative
