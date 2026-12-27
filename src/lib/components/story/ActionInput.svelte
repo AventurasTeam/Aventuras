@@ -1153,8 +1153,9 @@
       ui.endStreaming()
       ui.setGenerating(false)
       ui.setGenerationStatus('')
-      // By entry, not `narrationSaved`: the save can fail after the narration was stored.
-      if (!story.entries.some((e) => e.id === narrationEntryId)) {
+      // Both: a save can fail after the narration was stored, and a story still loading can
+      // replace the entries with a list read before the save.
+      if (!ending.narrationSaved && !story.entries.some((e) => e.id === narrationEntryId)) {
         ui.dropContextRecord(narrationEntryId)
       }
       // Closes the turn even when a step was left running, so the record is bounded.
