@@ -2,7 +2,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
@@ -558,11 +557,14 @@ describe('the cards after the first ten', () => {
     await waitFor(() => expect(cardsNow()).toHaveLength(100))
     await settle()
     forget()
-    const pick = (filter: ProbeSlot['filter']) =>
-      flushSync(() => diagnosticsHubStore.setSlot('probe', (slot) => ({ ...slot, filter })))
+    const pick = async (filter: ProbeSlot['filter']) => {
+      diagnosticsHubStore.setSlot('probe', (slot) => ({ ...slot, filter }))
+      // React draws a press in a microtask, and a step of the list only after them all.
+      await Promise.resolve()
+    }
     await outsideAct(async () => {
-      pick('failed')
-      pick('all')
+      await pick('failed')
+      await pick('all')
       await pause(50)
     })
     expect(commits.find(({ filter }) => filter === 'failed')?.cards).toHaveLength(50)
