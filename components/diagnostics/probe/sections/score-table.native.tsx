@@ -214,21 +214,25 @@ function SizedTable<R>({
     const before = drawn.current
     drawn.current = { resetKey, rowHeight }
     // The next list to mount starts at its top.
-    if (isEmpty || before.resetKey !== resetKey) top.current = 0
-    else if (before.rowHeight === rowHeight) return
-    else top.current = (top.current / before.rowHeight) * rowHeight
-    const place = top.current
+    const restarts = isEmpty || before.resetKey !== resetKey
+    if (!restarts && before.rowHeight === rowHeight) return
+    const place = restarts ? 0 : (top.current / before.rowHeight) * rowHeight
+    top.current = place
     const scroll = () => list.current?.scrollToOffset({ offset: place, animated: false })
     scroll()
+    if (restarts || rowHeight < before.rowHeight) return
     // Android runs a frame's view commands before its mount, so a scroll for rows that just grew
     // clamps to their old height; the next frame's repeat lands after the mount.
     settling.current = true
-    const repeat = requestAnimationFrame(() => {
-      settling.current = false
+    let frame = requestAnimationFrame(() => {
       scroll()
+      // The clamped place is usually heard after this callback, in the same frame.
+      frame = requestAnimationFrame(() => {
+        settling.current = false
+      })
     })
     return () => {
-      cancelAnimationFrame(repeat)
+      cancelAnimationFrame(frame)
       settling.current = false
     }
   }, [isEmpty, resetKey, rowHeight])

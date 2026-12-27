@@ -397,7 +397,8 @@ describe('the native score table', () => {
     expect(native.scrollToOffset).toHaveBeenCalledWith({ offset: 20 * 28, animated: false })
   })
 
-  // Android clamps the first scroll to the rows' old height, and tells of it before the next frame.
+  // Android clamps the first scroll to the rows' old height, and can tell of it before the repeat's
+  // callback or, more often, after it.
   describe('as the rows get taller, 28 to 44', () => {
     const ROW_900 = { offset: 39600, animated: false }
     const CLAMPED = 34388
@@ -409,14 +410,19 @@ describe('the native score table', () => {
       vi.useRealTimers()
     })
 
-    function narrowAtRow900() {
-      mount({}, 800)
+    function narrowUnheard() {
+      const view = mount({}, 800)
       scrollRowsTo(25200)
       native.scrollToOffset.mockClear()
       layOut(360)
       expect(native.scrollToOffset.mock.calls).toEqual([[ROW_900]])
+      return view
+    }
+    function narrowAtRow900() {
+      const view = narrowUnheard()
       scrollRowsTo(CLAMPED)
       native.scrollToOffset.mockClear()
+      return view
     }
 
     it('scrolls to the row at the top again a frame later', () => {
@@ -433,11 +439,43 @@ describe('the native score table', () => {
       layOut(800)
       vi.advanceTimersToNextFrame()
       const row900 = { offset: 25200, animated: false }
-      expect(native.scrollToOffset.mock.calls).toEqual([[row900], [row900]])
+      expect(native.scrollToOffset.mock.calls).toEqual([[row900]])
+    })
+
+    it('keeps that row when the clamped scroll is heard after the repeat', () => {
+      narrowUnheard()
+      vi.advanceTimersToNextFrame()
+      scrollRowsTo(CLAMPED)
+      native.scrollToOffset.mockClear()
+      layOut(800)
+      expect(native.scrollToOffset.mock.calls).toEqual([[{ offset: 25200, animated: false }]])
+    })
+
+    it('keeps that row when the rows get lower and taller again right after the repeat', () => {
+      narrowUnheard()
+      vi.advanceTimersToNextFrame()
+      layOut(800)
+      layOut(360)
+      vi.advanceTimersToNextFrame()
+      scrollRowsTo(CLAMPED)
+      native.scrollToOffset.mockClear()
+      layOut(800)
+      expect(native.scrollToOffset.mock.calls).toEqual([[{ offset: 25200, animated: false }]])
+    })
+
+    it('follows the rows again when they go and come back before the repeat', () => {
+      const { rerender } = narrowAtRow900()
+      rerender(table({ rows: [] }))
+      rerender(table())
+      scrollRowsTo(4400)
+      native.scrollToOffset.mockClear()
+      layOut(800)
+      expect(native.scrollToOffset).toHaveBeenCalledWith({ offset: 2800, animated: false })
     })
 
     it('follows the rows again after the repeat', () => {
       narrowAtRow900()
+      vi.advanceTimersToNextFrame()
       vi.advanceTimersToNextFrame()
       scrollRowsTo(4400)
       native.scrollToOffset.mockClear()
@@ -458,7 +496,7 @@ describe('the native score table', () => {
 
       expect(native.list!.getItemLayout(null, 1).length).toBe(44)
       const top = { offset: 0, animated: false }
-      expect(native.scrollToOffset.mock.calls).toEqual([[top], [top]])
+      expect(native.scrollToOffset.mock.calls).toEqual([[top]])
     })
   })
 
