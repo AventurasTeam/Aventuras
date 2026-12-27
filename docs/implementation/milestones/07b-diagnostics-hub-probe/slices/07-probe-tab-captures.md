@@ -556,7 +556,7 @@ plain scroller, `keyboardShouldPersistTaps` set.
   a set width there, as in the delta log
   (`delta-log-toolbar.tsx:97-102`): unbounded it collapses on native.
 - **Sorting** is stable and falls back to newest first. A row with no
-  summary has no tokens and no skipped count (Open questions has where it
+  summary has no tokens and no skipped count (criterion 13 has where it
   goes).
 - **The failed-write line** is the warning notice, above the list and
   above every empty state: "The last 3 captures couldn't be saved. The
@@ -973,19 +973,20 @@ under `components/diagnostics/probe/`.
     once a later read lacks its reply. `use-standing-replies.test.tsx`:
     `run_complete` with no delta after it starts a read.
 13. `capture-list-model.test.ts`: the filters and the four sorts, ties
-    falling to newest first. An unreadable row shows under `All` and
-    `Failed`, and under `Deep` when its `capture_mode` is `deep`; newest and
-    size sort it by its columns, tokens used and skipped put it last. This
-    is the recommended answer of Open questions: if planning settles
-    another, this criterion changes with it.
+    falling to newest first. An unreadable row shows under `All` always,
+    under `Failed` only when its `failure_reason` is set, and under `Deep`
+    only when its `capture_mode` is `deep`; newest and size sort it by its
+    columns, tokens used and skipped put it last.
 14. `capture-card.stories.tsx`: every state above, with the plural forms
-    at one and two; a `call` capture of the bound's timeout at `resolve`
-    reads `Failed (embedder call · embedder config): …`; an unreadable
-    card, of an older version or with a damaged summary, has one control,
-    `Delete`, and a press elsewhere on it opens nothing. A unit test over
-    every theme (`themes` and `contrastRatio`, `lib/themes`) holds the
-    failed line's danger text on the card's surface, and primary text on
-    the notice's two tints if this slice builds it, at 4.5:1 or more.
+    at one and two; a capture of today reads `14:22:07` and one of an
+    older day `22 Dec 14:22:07`; a `call` capture of the bound's timeout at
+    `resolve` reads `Failed (embedder call · embedder config): …`; an
+    unreadable card, of an older version or with a damaged summary, has one
+    control, `Delete`, and a press elsewhere on it opens nothing. A unit
+    test over every theme (`themes` and `contrastRatio`, `lib/themes`)
+    holds the failed line's danger text on the card's surface, and primary
+    text on the notice's two tints if this slice builds it, at 4.5:1 or
+    more.
 15. `probe-tab.stories.tsx` at desktop, tablet and phone width: each form
     of the status line; the four empty states with and without the filter
     row, as Scope: in has them; the failed-write line over the list and
@@ -1010,7 +1011,8 @@ under `components/diagnostics/probe/`.
 
 **An opened capture.**
 
-19. `opened-capture.stories.tsx`: the header's fields and formats; the
+19. `opened-capture.stories.tsx`: the header's fields and formats, its
+    time `22 Dec 14:22:07`, with the year when it isn't this one's; the
     entry as a link with a reader of the capture's branch beneath and its
     story open, and as text without one, on another open branch, and when
     the branch no longer holds the entry; a tagged capture whose user
@@ -1065,8 +1067,9 @@ under `components/diagnostics/probe/`.
 **End to end.**
 
 28. New `e2e/tests/diagnostics-probe.spec.ts`, diagnostics on, the switch
-    never set in the database, `pnpm test:e2e -- diagnostics-probe` passing
-    after `pnpm build:web`. The file's name keeps outside
+    never set in the database,
+    `pnpm build:web && pnpm electron:compile && pnpm test:e2e -- diagnostics-probe.spec`
+    passing with one test run. The file's name keeps outside
     `story-settings-*`, which 7c.1's criterion 23 counts:
     - Story Settings · Memory: the switch turned on and saved, and the
       story's stored `probe_mode_active` true;
@@ -1217,52 +1220,287 @@ run, restore with `cp`; never `git stash`):
 
 ## Open questions
 
-Each for the slice's own planning. What C9 and the rulings settled isn't
-among them: an open capture's fate on a pick, after an eviction, a delete
-or in a reopened hub, the subtitle's source, that a card with a damaged
-summary doesn't open, what a failed read of the tab shows, where
-`Open probe →` lands, and the links to Story Settings, which ship as they
-are.
-
-- **Where an unreadable card falls.** The wireframe lists it under
-  `Failed`; canon is silent. Recommended, and written into criterion 13:
-  under `All` and `Failed`, and under `Deep` by its `capture_mode` column;
-  newest and size sort it by its columns, and the other two put it last.
-- **Story Settings when the totals never landed.** The list's side is in
-  Scope: in. Recommended: one muted line in the stats' place with no
-  `Retry`, since the next change reads again, and `Clear all captures`,
-  there and in the tab, disabled until a count lands, because its confirm
-  names one.
-- **The list's place after Back.** A tab that swaps the list for the
-  capture loses its scroll. The inspector keeps its tree mounted behind the
-  phone's detail and Android returned to the same pixel. Recommended: keep
-  the list mounted and hidden.
-- **A card's time across days.** The hub's other clocks show a session's
-  buffers, and captures persist: `14:22:07` doesn't say which day.
-  Recommended: the clock for a capture of today, the header's date form
-  for an older one, with canon's `<time>` reworded.
-- **The tokenizer warning.** Each decode of a capture priced by another
-  tokenizer logs a warning (`lib/probe/read.ts:52-62`), so each open adds a
-  Logs row and tones that tab's badge, and 7b.10's settings line will name
-  the tokenizer anyway. Recommended: `debug`.
-- **What a decoded deep capture weighs.** An unused query is kept for 30 s,
-  so paging through deep captures can hold several at once, about 18 MB of
-  JSON each. Recommended: drop the opened capture's read as its body
-  unmounts (`gcTime: 0`), since R16 reads the row again on return.
-- **`Duplicate story` copies the switch on,** against canon's "the only
-  control that sets it", while
-  [Story duplicate](../../../../data-model.md#story-duplicate) decided that
-  `settings` copy whole. Recommended: keep the copy and reword
-  `story-settings.md`; it costs a duplicate up to 100 captures of its own.
-- **Known primitive faults this tab meets,** all in
-  [triage](../../../triage.md): an `xs` `Select` is under the phone's touch
-  floor, as the sort and the branch picker both are; a bare dropdown
-  `Select` shows no value on native, hence the picker's set width; a hub
-  jump drops the keyboard focus. Fix one here only if the emulator pass
-  shows it blocks the row.
-- **Room at the tablet's 640 px** under the hub's rows, the header and,
-  once mounted, the sections' Select. Look at it when the mount lands.
+None open. Planning settled each question this doc carried
+(2026-12-27); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Three stacked pull requests, the first two #938 and #939: the data layer
+and the slot; the tab; Story Settings, the E2E spec and the last of the
+canon.
+
+### First task: the measurement
+
+`pnpm bench:standing`, in memory and through Drizzle, with no IPC hop, on
+an Intel i9-12900K with Node 24.22: one `readTurnBoundaries` call for each
+of six branches of a story at the cap, each branch of 601 entries and
+10,000 deltas. A branch took 0.75 to 0.87 ms at the median and at most
+0.97 ms at p90, and the six medians add up to 4.77 ms. Each plan searches
+`deltas` through `deltas_chain_idx` (`branch_id`, `target_id`), once per
+entry, with no scan and no sort.
+
+- **No index and no migration.** Slice 7b.5's rule asks for an index only
+  when a plan scans `deltas` or sorts a whole story and the story's calls
+  together pass 20 ms at the median. The join already fetched the delta's
+  row, so `action_id` added no lookup. Criterion 41 doesn't apply.
+- **The tab reads every branch again after each settled burst of a run's
+  writes,** as C9 has it. That holds the JS thread for 138 ms on the
+  emulator, nearly all of it the six reads, and for less than 20 ms on
+  desktop.
+
+### What it costs at the cap
+
+100 captures on a story of that size, on the slot's Android emulator (a
+non-dev bundle) and on the production desktop bundle, 2026-12-27. Each cell
+is the longest block of the JS thread in ms, the median and the maximum of
+five runs; 0 means that none reached 50 ms on the emulator or 20 on
+desktop. "Before" is the list as it was first built, every card in one
+render.
+
+| Action                             | Emulator, before | Emulator, after | Desktop, before | Desktop, after |
+| ---------------------------------- | ---------------- | --------------- | --------------- | -------------- |
+| The first landing in a new process | 1,118 / 1,148    | 282 / 295       | 134 / 144       | 42 / 45        |
+| `Failed` back to `All`             | 518 / 569        | 58 / 60         | 59 / 104        | 20 / 24        |
+| A settled burst of a run           | 145 / 150        | 138 / 143       | 0 / 31          | 0 / 0          |
+| A capture written                  | 166 / 196        | 0 / 0           | 25 / 26         | 22 / 24        |
+| Opening a light capture            | 600 / 622        | 452 / 454       | 21 / 33         | 0 / 0          |
+| Opening a deep one of 4.4 MB       | 5,973 / 6,165    | 6,136 / 6,306   | 106 / 106       | 123 / 157      |
+
+- **The unpack is most of both openings, and 7b.8 has the fix** (the
+  coordinator): it owns the decoder and the vectors' encoding, so nothing
+  in `lib/probe/compress.ts` changed here. Measured on format 8 with Expo's
+  decoder: Hermes has no `TextDecoder` of its own, and Expo's builds the
+  text one character at a time, 3.9 s of the deep opening. The gunzip takes
+  1.0 s of it and the checksum 0.6.
+- **Nothing is kept after three deep openings,** on either platform.
+- **The "after" columns are from before the rest of the cards came in
+  steps** ([below](#provisional-decisions)). A trial of the steps read
+  alike on the emulator.
+
+### Developer decisions
+
+- **An unreadable card is filtered by its columns (D1).** Always under
+  `All`; under `Failed` only when its `failure_reason` is set, and under
+  `Deep` only when its `capture_mode` is `deep`. The list's read returns
+  both columns whatever the summary holds, so each chip is one test and
+  `Failed` means a retrieval that failed. The brief had it under `Failed`
+  always; criterion 13 changed with it.
+- **Every time carries its seconds (D2).** A card reads `14:22:07` for a
+  capture of today and `22 Dec 14:22:07` for an older one; the header
+  always has the date, with the year when it isn't the current one. A
+  failed take and its retry can fall in one minute, and the time is what
+  tells two takes of one action apart. The app's own date form has no
+  seconds, so `components/diagnostics/format.ts` gained two formatters,
+  where the brief wanted none. Criteria 14 and 19 changed with it.
+- **A duplicate keeps the switch on (D3).** No code changed: canon now
+  says the switch is the only control a user turns the probe on or off
+  with. A duplicate of a probed story writes up to 100 captures of its own
+  until it is switched off.
+
+### Provisional decisions
+
+The coordinator's; the developer may overrule each.
+
+- **A long list draws its first ten cards at once and the rest in steps of
+  20,** in renders React can interrupt (`useDrawnRows`,
+  `probe-list-pane.tsx`). The alternative is every card in one render,
+  which froze the emulator for about 1.1 s at 100 cards. It comes in steps
+  because an update starts an unfinished render over: in one go, a run that
+  wrote every 400 ms kept the list at ten cards until it ended, 9.3 s
+  against 1.9 in a trial of the steps. Four conditions hold, each pinned by
+  a test: a change of the data never drops a card after the tenth; the
+  cards never belong to another filter, sort or branch than the controls
+  show; Back finds the list where it was; and nothing is tagged before
+  every branch has landed.
+- **A failed card keeps the usual hover and press tint,** so its red line
+  reads 3.86:1 hovered and 3.19:1 pressed in Default Light, against 5.02 at
+  rest. The alternative is to answer a hover with the border, as the
+  wireframe's `.card:hover` does.
+- **An unreadable card's button is named `Delete, <time>` for a screen
+  reader,** since a list can hold several; the visible word stays `Delete`,
+  and so does the name in the opened capture's header. The alternative is
+  to name every one `Delete`.
+
+### The coordinator's, from canon
+
+- **A cut excerpt ends in `…`,** on the card and in the header, as canon
+  draws it. One helper, `excerptLabel` (`excerpt-label.ts`), decides it on
+  the stored value's code points: a cut excerpt can come out shorter than
+  the cap once its whitespace collapses. An action of exactly 120 gets one
+  too, since the stored value can't tell.
+- **A story delete raises no capture signal,** as C9 lists what does.
+
+### The brief's open questions
+
+- **Story Settings with totals that never landed:** one muted line in the
+  stats' place and no `Retry`, since the next change reads again.
+  `Clear all captures`, there and in the tab, is disabled until a count
+  lands, because its confirm names one.
+- **The list's place after Back:** the list stays mounted behind an opened
+  capture, hidden from sight and from the accessibility tree.
+- **The tokenizer warning is `debug`.** Each open of such a capture added
+  a Logs row and toned that tab's badge; 7b.10's settings line is the
+  warning a user sees.
+- **An opened capture's read is dropped as its body unmounts**
+  (`gcTime: 0`), with no structural sharing: a deep capture is about 18 MB
+  of JSON.
+- **The primitive faults this tab meets** stay in
+  [triage](../../../triage.md).
+- **Room at the tablet's 640 px** waits for the mount, so for the second
+  of this slice and 7b.8 to land.
+
+### What differs from the brief
+
+- **The filter row is built by hand at every tier (I19),** from `Chip`,
+  `Toolbar.Sort` and a button. The row has no search, its phone order
+  isn't `Toolbar`'s narrow one, and `Toolbar`'s wide form is desktop
+  alone, so a tablet would put the button on a line of its own. So
+  `Toolbar` is untouched, where the brief changed its wide form,
+  `toolbar.md` changes in its Used by alone, and
+  [C7](../milestone.md#c7--shared-files) no longer gives the file to this
+  slice.
+- **`run_complete` joined the refresh hook, not a second listener (I14):**
+  `useDeltaLogRefresh(onRefresh, { onRunEnd: true })` puts it on the same
+  settle and the same resting rule. Without the option the hook hears what
+  it did.
+- **The boundaries query is shared with the inspector (I15).** It moved to
+  `components/diagnostics/turn-boundaries-query.ts` under the same key, so
+  both tabs share one read and one log kind.
+- **The tag's reads start with the list's,** in `ProbeListPane`: when they
+  started with the cards, a phone's cards grew by the tag's line 0.7 s
+  after they showed, under a finger about to press.
+- **A run the buffer no longer holds counts as ended when its capture was
+  taken (I16).** After a wipe, an eviction or a restart there is no
+  `endedAt`, so the tag compares the read with the capture's own time. Its
+  known reach: with diagnostics switched on between a turn's start and its
+  capture, and the hub opened before that turn ends, a good turn's card can
+  show the tag from the run's end until the refresh that end sets off has
+  landed. CodeRabbit raised it on #939 and it was reproduced; the
+  coordinator kept it.
+- **`deleteStory` needed a function C9 doesn't name:**
+  `forgetFailedCaptureWrites(storyId)`.
+- **The capture times count from the list's last landing**
+  (`CaptureListRead.landedAt`), not from `Date.now()` in render, which
+  React Compiler memoizes. A refetch that brings the same rows keeps their
+  reference, so a clock that follows the rows would miss it, and a hub left
+  open past midnight would go on calling yesterday's captures today's.
+- **The list shares its rows by id, not by place** (`use-capture-list.ts`).
+  TanStack's own sharing compares by place, so one capture written on top
+  gave every row a new object and drew every card again.
+- **One signal reads each query once,** whatever the number of readers:
+  the invalidate after the cancel takes `cancelRefetch: false`. The hub's
+  older reads don't have it ([triage](../../../triage.md)).
+- **On native the cards in view stay put as a capture lands on top**
+  (`maintainVisibleContentPosition`), but for a list within about a card of
+  its top, which follows it. Not in the commit of another filter or sort,
+  nor before the cards have been laid out: anchored then, the list would
+  follow a card to its new place, or Back would jump to the end.
+- **While the story's switch isn't known,** a story with no captures shows
+  the loading line, not that the probe is off. If the stories never load,
+  that line stays, with no `Retry`.
+- **`No captures on this branch` shows only while the story's other
+  branches hold some.** One case is left: `Clear all captures` over several
+  branches can show it until the new count lands.
+- **An empty list whose refresh failed is the failed state,** with
+  `Retry`: with no card to keep, "no captures" would claim what the failed
+  read couldn't tell.
+- **The switch is the first control that can turn the probe on, not the
+  first writer of `probe_mode_active`:** the story list's settings reset
+  already writes it `false`.
+- **With both gates closed the diagnostics reason shows (I28),** since it
+  outlasts a run.
+- **A link inside a sentence is a nested text link (I22),** since canon
+  makes the place's name the link, and its sentence is one string with a
+  slot for the name, so a translator places it. A card's failed line keeps
+  to one line, whole in the card's spoken name (I23).
+- **`app.probe_capture_damaged` logs the fault's `cause`,** since an unpack
+  fault's own message is one text for all of them.
+- **Two details of the opened header.** On phone the run's chip has a
+  44 px box of its own, since a floor on the pointer line doesn't reach a
+  chip that wrapped below it. And `EntryRef` takes a tone for its plain
+  form: muted, as the delta log has it, the entry would be fainter than
+  the line it stands in.
+- **The E2E command also compiles Electron,** since this slice edits
+  `package.json`, and filters on `diagnostics-probe.spec`: the filter is a
+  pattern over absolute paths, and Slice 7b.10 adds a
+  `diagnostics-probe-simulate.spec.ts`.
+- **The E2E spec always holds the narrative as well as the pass,** so the
+  card is seen before the reply exists: the capture's own write brings it,
+  not the run's end.
+
+### Accepted on purpose
+
+- A capture evicted at the cap also closes on any round trip of the
+  selection through `resolving`, not only on a tab switch: the shell
+  unmounts the body, and the check at its next mount finds no row.
+- On a dirty tab, `Save` over a store that can't be re-read, then a pop to
+  a hub beneath, asks twice, after the press has already moved the hub's
+  tab. The breadcrumb does the same.
+- Until Slice 7c.1, a dirty tab other than Memory also raises the prompt
+  from the Probe section's links.
+- The failed-write count outlives the hub's wipe, so its line can point at
+  an emptied Logs tab.
+- A capture whose `target_entry_id` is a `system` entry shows its entry as
+  text.
+- The development route deletes without raising the signal, until 7b.9
+  removes it.
+- `Open probe →` lands on the selected branch, which can read "No captures
+  on this branch" under stats that count the story.
+- A capture from a newer version of the app reads as written by an older
+  one.
+- A link inside a sentence (I22) can sit under the phone's 44 px floor:
+  a nested `Text` takes neither `hitSlop` nor a minimum height, and
+  `touch.md` has no rule for one. This slice ships four, as the embedder
+  download dialog ships its own ([triage](../../../triage.md)).
+
+### For later slices
+
+- **7b.8, the shared parts (C9):** `stageLabel` in `stage-label.ts` over
+  `probe.stages.<stage>`; the type names at `probe.types.<type>`;
+  `ProbeNotice` in `probe-notice.tsx`, with a `warning` and a `danger`
+  tone, a glyph of its own for each, so colour never stands alone, and
+  children, not a string; the light payload in
+  `fixtures/light-capture.ts`, whose `lightCaptureRow()` gives the raw row
+  the read port serves.
+- **`ProbeNotice` wraps a single string in `Text` and nothing else.** Text
+  with a value in it, `Failed ({reason})`, is several children, which would
+  stand bare in a `View` and crash on native: pass one string or a `Text`.
+- **7b.8, the mount:** `OpenedCapture` (`opened-capture.tsx`) already has
+  the box, bounded, not scrolling, keyed on the capture's branch and id,
+  and empty for a readable capture. No test pins that key, since nothing in
+  the box shows it yet: the mount pins it.
+- **7b.9 and 7b.10:** the header's buttons sit in `CaptureActionRow`,
+  whose children go before `Delete`. A capture's row without its payload
+  is `CaptureColumns`, and `readCaptureSummary` is the only reader of a
+  `summary`: readable, older version or damaged, and it never throws. The
+  slot's filter and sort are `ProbeFilter` and `ProbeSort`, with ordered
+  constants beside them.
+- **7b.9: a deep request still reads as armed when the capture signal
+  fires.** It fires inside `writeProbeCapture`, before `captureProbe` calls
+  `commitCaptureMode`, so a listener must not read `peekCaptureMode()` on
+  it.
+- **A listener on the capture signal must be synchronous.** The catch
+  around each doesn't hear a rejected promise.
+- **The tag's reads refresh once:** `ProbeTab` mounts `useStandingRefresh()`,
+  and `useStandingFacts()` only reads. Each mount of it reads every branch,
+  though: one that mounts beside the list, as the header does, passes
+  `{ refetchOnMount: false }`.
+- **`useCaptureTotals` with `enabled: false` can still return totals,**
+  those another reader of the story has cached. Null doesn't mean disabled.
+- **A small part to reuse:** `ReadFailed` (`read-failed.tsx`), a failed
+  read with a `Retry` that reaches the phone's floor and scrolls where the
+  window is too short for it.
+- **To scope a query to the list, an opened capture or its header:** the
+  `testID`s `diagnostics-capture-list`, `diagnostics-opened-capture` and
+  `diagnostics-capture-header`.
+- **A closer of an opened capture goes through `withCaptureClosed`,** with
+  the id it was asked about, or a late answer closes a newer capture.
+- **Tests of anything that hears captures** reset with
+  `__resetCaptureChanges()`, which `resetHub` calls: listeners and counts
+  are module state. `__setFailedCaptureWrites` sets a count for a screen
+  that shows one. `createProbeStoryReads` never raises the signal, so a
+  play calls `capturesChanged()` as the writer would.
+- **A test that the signal comes after the commit** needs a deferred
+  `runInTransaction` and a synchronous read: the test database commits
+  inside the call, so a signal raised too early finds the row anyway.
