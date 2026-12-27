@@ -1058,7 +1058,8 @@ slice-planning gate forces its resolution before that slice is planned.
   though the next Tab goes on from there. Noted in Slice 7b.4, still so
   in Slice 7b.6 (2026-12-26). In Slice 7b.7 (2026-12-27) the probe tab
   gained the case: opening a capture hides the card that was pressed, and
-  Back takes the capture's own controls away. Story Settings has one with no
+  Back takes the capture's own controls away. A `Delete` on an unreadable
+  card takes its own button away with the card. Story Settings has one with no
   jump: `Clear all captures` disables as the count reaches 0, and the focus
   falls to the page
   ([lesson](lessons-learned/rnweb-disabled-under-focus-blurs.md)), seen in a
@@ -1139,7 +1140,10 @@ slice-planning gate forces its resolution before that slice is planned.
   On the emulator at 360 dp their lines are 14, 21, 18 and 18 dp high in
   that order, and each took its first tap. The last wraps there: a screen
   reader gets the whole link, but its rectangle covers the first line
-  alone, `App`, though a tap on the second lands too. The fifth is older:
+  alone, `App`, though a tap on the second lands too. With the keyboard the
+  four show the browser's own focus outline, 1 px, where
+  [`color.md`](../ui/foundations/color.md) gives every focus the 2 px ring
+  (measured on three of them in stories). The fifth is older:
   `View license terms` in the embedder download dialog
   (`components/compounds/embedder-download-dialog.tsx`). Found planning
   Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
@@ -1156,7 +1160,10 @@ slice-planning gate forces its resolution before that slice is planned.
   `use-turn-deltas.ts`), and so is the probe tab's refresh of the
   inspector's boundaries
   (`components/diagnostics/probe/use-standing-replies.ts`); each has one
-  refreshing reader at a time today. Measured on the probe tab's other
+  refreshing reader at a time today, but for two hubs in the stack: the
+  covered one answers the focus of the one on top too, so an opening there
+  sends the probe's branch reads three times over, not twice (counted in a
+  test, 2026-12-27). Measured on the probe tab's other
   reads in Slice 7b.7 (2026-12-27), before they took the fix.
   **Settled by** `{ cancelRefetch: false }` on the invalidate, as
   `components/diagnostics/probe/use-capture-totals.ts` has.
@@ -1263,3 +1270,103 @@ slice-planning gate forces its resolution before that slice is planned.
   from the open story. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
   checked by reading. **Settled by** handing `settings`, parsed from the
   committed row, to the open story before the throw.
+
+- **Opening the hub again reads the probe tab's data twice.** The route bumps
+  the focus tick in an effect of its own (`app/diagnostics/index.tsx`), which
+  runs after its tab's hooks have mounted and sent their reads. They take the
+  tick for a return to the hub, cancel and read again
+  (`components/diagnostics/probe/use-capture-changes.ts`,
+  `components/diagnostics/delta-log/use-delta-log-refresh.ts`). It takes a hub
+  that opens on a story it still holds, so every opening after the first. On a
+  story of six branches that is 2 list reads, 2 totals reads and 12 branch
+  reads in place of 1, 1 and 6, and the loading line stays a little longer.
+  The six branch reads block the emulator's JS thread for 138 ms, so there is
+  presumably a second such block, not measured. The Delta log and the per-turn
+  inspector share the second hook, so they should do the same. Counted in a
+  test at Slice 7b.7's review (2026-12-27). **Settled by** hooks that ignore
+  the tick of the opening they mounted in, or by the route: Slice 7b.4's doc
+  has the first focus bump the tick, so that contract would change with it.
+
+- **The probe tab does a little work a turn doesn't need.** Counted in a test
+  over a real turn, 100 captures and six branches, at Slice 7b.7's review
+  (2026-12-27); nothing shows on screen. **Settled by** each one's own fix,
+  or ruling them fine:
+  - The tag's six branch reads run after every settled burst of writes: three
+    times in a plain turn, eight in one that closes a chapter. Only entries
+    and their creates can change the answer, so 12 of 18 reads, and 42 of 48,
+    find nothing new
+    (`components/diagnostics/probe/use-standing-replies.ts`). The fix: refresh
+    on writes to entries alone, which the delta events would have to say.
+  - A hub covered by the reader still renders its list pane three or four
+    times a turn, reading nothing: the live runs are read from the generation
+    store whether the hub shows or not (the same file).
+  - The story's whole settings are parsed at every render of the list pane,
+    21 times in a plain turn
+    (`components/diagnostics/probe/use-story-probe-switch.ts`).
+
+- **`Not in the story now` can be wrong for a moment after a fork.** The tag
+  asks every branch the hub knows of, and the hub reads the list of branches
+  again only as it shows. Open the probe tab, leave the hub, fork at a turn in
+  the reader, undo that turn on the branch it came from and return: until the
+  list lands, the turn's capture reads as gone although the fork holds its
+  reply. That was 5 to 30 ms in a test, and it lasts until the next refresh if
+  reading the branches fails (`app.hub_selection_read_failed`). The rule is
+  `components/diagnostics/probe/standing.ts`, its branches
+  `use-standing-replies.ts`. The same rule takes a reply for gone when its
+  create delta is missing: nothing shipped removes one, but a compaction of
+  the delta log, or an import without it, would. Found at Slice 7b.7's review
+  (2026-12-27). **Settled by** holding the tag back while the branches are
+  being read again or couldn't be.
+
+- **A capture whose summary is damaged leaves nothing in Logs.**
+  `readCaptureSummary` (`lib/probe/read.ts`) turns bad JSON, a missing version
+  and a refused shape into one value and drops the reason. The card says
+  "Unreadable: this capture is damaged" and doesn't open, so
+  `app.probe_capture_damaged` never fires for it. The writer doesn't check
+  what it stores against that shape either: if a later change to the summary
+  and its schema disagreed, every new card would read as damaged with no line
+  saying why. Found at Slice 7b.7's review (2026-12-27), reproduced in a test;
+  no writer produces one today. **Settled by** one line per capture with a
+  fixed reason or the refused fields' paths, never the parse error's text,
+  which quotes the summary and so the user's words.
+
+- **The probe's list says little to a screen reader.** Found at Slice 7b.7's
+  review (2026-12-27), in stories; TalkBack wasn't tried. **Settled by** each
+  one's own fix:
+  - The hub's other lists have a list role, items and "n of m" on web
+    (`components/diagnostics/row-list.tsx`), and the Logs' and Call log's
+    chips stand in a named group. The probe's cards are loose buttons, and its
+    three filter chips have no group
+    (`components/diagnostics/probe/probe-list-pane.tsx`,
+    `capture-filter-row.tsx`). On native the scroller holds its place by its
+    direct children, so a wrapper around the cards is for web alone.
+  - A card's name is its entry, time and mode, and its tag or failure. It
+    leaves out the action's first words, which
+    [the card](../ui/screens/memory-probe/memory-probe.md#capture-cards) shows
+    because an entry's number alone can't say which turn it was
+    (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
+
+- **On iOS a new sort or filter could move the probe's list.** The list lets
+  go of React Native's `maintainVisibleContentPosition` in the commit of
+  another sort or filter (`useScrollAnchor`,
+  `components/diagnostics/probe/probe-list-pane.tsx`). Android forgets the
+  card it was holding; iOS keeps it, and moves the list by what that card
+  moved when the prop comes back (`RCTScrollViewComponentView.mm`). Read, and
+  run as a model, at Slice 7b.7's review (2026-12-27); iOS isn't built yet.
+  **Settled by** a look on the first iOS build.
+
+- **A second Story Settings screen can undo what the first one saved.** The
+  Memory tab's knobs seed their draft once and compare it with the stored
+  value (`components/story-settings/memory-knobs-panel.tsx`), so when another
+  screen saves one, this one counts as edited, with the old value, and its
+  `Save` writes that back. Reached by `Edit info` in the story list, then the
+  breadcrumb's story title to the reader, then its `Memory incomplete` pill,
+  which pushes a second Story Settings on top
+  (`app/reader-composer/[branchId].tsx`) where the other links return to the
+  one on the stack (`hooks/use-surface-navigate.ts`). The Probe switch beside
+  the knobs had the same fault and follows the stored value now. While it
+  counts as edited, the screen underneath also holds the leave guards. Found
+  at Slice 7b.7's review (2026-12-27): the switch reproduced in a test, the
+  knobs and the route by reading. **Settled by** drafts that exist only while
+  they differ from what is stored, which Slice 7c.1's one save session per tab
+  expects of a clean tab, and by the pill's link through `useSurfaceNavigate`.
