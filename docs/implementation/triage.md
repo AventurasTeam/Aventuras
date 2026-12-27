@@ -410,18 +410,19 @@ slice-planning gate forces its resolution before that slice is planned.
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
 
-- **The mouse's Back leaves a pushed detail.** On web the mouse's Back
-  takes the router's own back (`hooks/use-mouse-history-buttons.ts:27`),
-  past the focused screen's master-detail step, so on the Diagnostics
-  Hub it leaves the hub with a tab's detail pushed, where ← and
-  Android's Back step the detail back first (`useMasterDetailBack`).
-  App Settings' phone-width detail does the same, and the probe tab's
-  opened capture is such a detail at every tier. Recorded by Slice 7b.4,
-  as
-  [Milestone 7b → C2](./milestones/07b-diagnostics-hub-probe/milestone.md#c2--the-hubs-shell)
-  asks. **Settled by** sending the mouse's Back through the focused
-  screen's master-detail step, as `useMasterDetailBack` does for
-  Android's.
+- **Web popovers let the mouse's Back through.**
+  `components/ui/popover.tsx` never calls `useRegisteredOverlay`, as the
+  dialogs, the sheet, the dropdown `Select` and the searchable list do,
+  so `useMouseHistoryButtons` finds no overlay up and Back runs on the
+  screen behind an open popover: the reader's chapter popover, the
+  branch navigator, App Settings' row editors.
+  [principles.md → Stack-aware Return](../ui/principles.md#stack-aware-return)
+  has Back do nothing while a dialog, sheet or popover is up. By
+  reading, the press closes the popover and its release then goes back.
+  Found planning Slice 7b.9 (2026-12-27); not reproduced in the app.
+  **Settled by** pressing the button over an open popover, then
+  registering the popover as the others are, which also keeps the
+  Actions menu shut while one is open, or changing the sentence.
 
 - **The `Accordion` root animates layout on web too.**
   `components/ui/accordion.tsx:30` runs its `LinearTransition` on every
@@ -794,22 +795,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `components/diagnostics/tab-model.ts` and again in
     `lib/actions/story-entries/scene-fields.ts` and
     `components/compounds/scene-edit-form.tsx`.
-
-- **`Cancel & leave` can come up when nothing is left.**
-  `useStoryLeaveGuard` (`hooks/use-story-leave-guard.ts`, `popLeaves`)
-  judges a pop by the one screen below it, past App Settings and the hub.
-  With another story's Story Settings there, a busy story's screen asks on
-  every pop, though its own reader is lower in the stack and still there
-  after it, and confirming cancels the turn for nothing. Seen in the
-  desktop app on 2026-12-24, after Slice 7b.4's review: the reader with a
-  turn running, the hub, App Settings, another story's Story Settings,
-  then the running story's Story Settings opened by the call the embedder
-  switch's `Resume` makes, and `Open Diagnostics Hub`. The Actions menu
-  alone no longer builds that stack. By reading, `Resume` still does, on
-  a switch that fails while the other story's settings are up; the story
-  can't be busy until that switch ends, so it takes a chapter close
-  started there afterwards. **Settled by** judging a pop by where it
-  lands, or by whether a screen of the story stays on the stack.
 
 - **Two private `readableJson` variants stand beside the shared one.**
   `lib/db/readable-json.ts` holds the `json_valid` guard, and
