@@ -3,9 +3,8 @@
 A swipe sent with `adb shell input swipe` while the app is frozen, or far
 behind, can reach it as a press down and a release, with no move between
 them. Nothing takes the touch from the row under it, which fires
-`onPress`. It looks like
-a product bug, a swipe that opens a row, and a guard against it would
-guard the app from the test tool.
+`onPress`. It looks like a product bug, a swipe that opens a row, and a
+guard against it would guard the app from the test tool.
 
 Found in Slice 7b.8 on an Android 16 emulator, on the memory probe's
 score table with a filter change right after each swipe:
