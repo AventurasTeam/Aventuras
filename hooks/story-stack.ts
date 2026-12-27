@@ -24,7 +24,7 @@ export const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
 ])
 
 // App Settings and the hub are part of the story only while on its stack (principles.md → What's
-// not gated), so a pop steps past them to the route below.
+// not gated): the route below them tells whose stack that is.
 const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set([
   ...APP_SETTINGS_ROUTE_NAMES,
   ...DIAGNOSTICS_HUB_ROUTE_NAMES,

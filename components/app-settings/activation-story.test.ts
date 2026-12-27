@@ -12,7 +12,7 @@ const story = (id: string, lastOpenedAt: number | null, status = 'active') => ({
 const TOWER = story('tower', 100)
 const HARBOR = story('harbor', 200)
 
-// `toBe` throughout: a copy would be a fresh object on every read, which loops a store selector.
+// `toBe` throughout: it gives back the row it was handed, never a copy.
 describe('activationStory', () => {
   it('takes the open story over one opened later', () => {
     expect(activationStory([TOWER, HARBOR], 'tower')).toBe(TOWER)
