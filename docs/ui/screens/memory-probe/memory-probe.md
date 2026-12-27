@@ -94,7 +94,8 @@ captures, so nothing here waits for a running turn.
 The list reads each capture's
 [summary](../../../memory/probe.md#capture-format) and never unpacks a
 capture. It follows new captures, deletions and reversals by itself, so
-it has no Refresh.
+it has no Refresh. A new card on top shows at once while the list is at
+its top; further down, the cards in view keep their place.
 
 ### Status line
 
@@ -219,9 +220,10 @@ nothing on screen to keep, the list says so, with `[Retry]`, as the
 and never shows one of the states above: each of them says the captures
 aren't there. A branch with no cards says it too when the story's captures
 couldn't be counted, since only the counts tell those states apart. A
-refresh that fails keeps the cards. An opened capture keeps its header
-while it is read; when its read fails, a line under the header says so,
-with `[Retry]`.
+refresh that fails keeps the cards; with no card to keep, the list says
+that it couldn't be read. An opened capture keeps its header while it is
+read; when its read fails, a line under the header says so, with
+`[Retry]`.
 
 ## Capture detail (inspect mode)
 
