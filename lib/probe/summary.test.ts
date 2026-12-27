@@ -8,7 +8,7 @@ import {
   type DropReason,
   type ProbeCapturePayload,
 } from '@/lib/db'
-import { buildCaptureSummary, captureSummarySchema } from '@/lib/probe'
+import { buildCaptureSummary, captureSummarySchema, skippedForBudgetOf } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
 
 import { captureInput } from './__tests__/fixtures'
@@ -214,6 +214,28 @@ describe('buildCaptureSummary', () => {
       failure_stage: 'knn',
       failure_detail: 'vec0 table entities_vec_384 is missing',
     })
+  })
+})
+
+describe('skippedForBudgetOf', () => {
+  // One of the five entity rows was dropped for budget: entities_2, too large.
+  it.each<[string, number, { target_id: string; seated: boolean }[]]>([
+    ['no keyword match', 1, []],
+    ['a seated match no row holds', 1, [{ target_id: 'en_mira', seated: true }]],
+    ['a cut match no row holds', 2, [{ target_id: 'en_mira', seated: false }]],
+    ['a cut match whose row went for budget', 1, [{ target_id: 'entities_2', seated: false }]],
+    ['a cut match whose row was seated', 1, [{ target_id: 'entities_0', seated: false }]],
+    ['a cut match whose row fell short', 1, [{ target_id: 'entities_3', seated: false }]],
+  ])('with %s, counts %i', (_label, skipped, matches) => {
+    expect(skippedForBudgetOf(PAYLOAD.pools.entities, matches)).toBe(skipped)
+  })
+
+  it('counts by the results it is handed', () => {
+    const rows = PAYLOAD.pools.entities.map(({ target_id }) => ({
+      target_id,
+      drop_reason: 'over_budget' as const,
+    }))
+    expect(skippedForBudgetOf(rows, [])).toBe(5)
   })
 })
 

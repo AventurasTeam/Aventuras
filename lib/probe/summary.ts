@@ -42,16 +42,25 @@ const BUDGET_DROPS: ReadonlySet<DropReason> = new Set<DropReason>([
   'candidate_too_large',
 ])
 
+/** One type's rows skipped for budget (probe.md → Capture format), by the results it is handed. */
+export function skippedForBudgetOf(
+  rows: readonly { target_id: string; drop_reason: DropReason }[],
+  /** The keyword matches of this type's kind. */
+  matches: readonly { target_id: string; seated: boolean }[],
+): number {
+  const held = new Set(rows.map((row) => row.target_id))
+  // A cut match a pool holds was ranked too: its pool outcome alone says whether it counts.
+  const unrankedCuts = matches.filter(({ seated, target_id }) => !seated && !held.has(target_id))
+  return rows.filter((row) => BUDGET_DROPS.has(row.drop_reason)).length + unrankedCuts.length
+}
+
 function skippedForBudget({ pools, keyword_injections }: ProbeCapturePayload): number {
-  const drops = RETRIEVAL_TYPES.flatMap((type) => pools[type]).filter((row) =>
-    BUDGET_DROPS.has(row.drop_reason),
-  )
-  // A cut row a pool holds was ranked too: its pool outcome alone says whether it counts.
-  const unrankedCuts = keyword_injections.filter(
-    ({ seated, target_kind, target_id }) =>
-      !seated && !pools[TYPE_OF_KIND[target_kind]].some((row) => row.target_id === target_id),
-  )
-  return drops.length + unrankedCuts.length
+  return RETRIEVAL_TYPES.reduce((total, type) => {
+    const matches = keyword_injections.filter(
+      ({ target_kind }) => TYPE_OF_KIND[target_kind] === type,
+    )
+    return total + skippedForBudgetOf(pools[type], matches)
+  }, 0)
 }
 
 export function buildCaptureSummary(payload: ProbeCapturePayload): CaptureSummary {
