@@ -9,7 +9,7 @@ import { diagnosticsHubStore, withCaptureOpen, type ProbeSlot } from '@/lib/stor
 
 import { CaptureCard } from './capture-card'
 import { ClearCapturesConfirm, DeleteCaptureConfirm } from './capture-confirms'
-import { CaptureEmpty, captureEmptyKind, showsFilterRow } from './capture-empty'
+import { CaptureEmpty, captureEmptyKind, capturesElsewhere, showsFilterRow } from './capture-empty'
 import { CaptureFilterRow } from './capture-filter-row'
 import { visibleCaptures } from './capture-list-model'
 import { FailedWritesLine } from './failed-writes-line'
@@ -24,18 +24,19 @@ import { useStoryProbeSwitch, type ProbeSwitch } from './use-story-probe-switch'
 import { useStorySettingsLink } from './use-story-settings-link'
 
 /**
- * The rows; for a branch with none the totals too, which say whether the story has any; and for a
- * story with none its switch, which says why.
+ * The rows; for a branch with none the totals too, which say whether another has any; and
+ * for a story with none its switch, which says why.
  */
 function readStateOf(
   { rows, failed }: CaptureListRead,
   { totals, failed: totalsFailed }: CaptureTotalsRead,
+  branchId: string,
   probe: ProbeSwitch | null,
 ): 'loading' | 'failed' | 'landed' {
   if (rows === null) return failed ? 'failed' : 'loading'
   if (rows.length > 0) return 'landed'
   if (totals === null) return totalsFailed ? 'failed' : 'loading'
-  return totals.count === 0 && probe === null ? 'loading' : 'landed'
+  return probe === null && !capturesElsewhere(totals, branchId) ? 'loading' : 'landed'
 }
 
 function setProbe(patch: Partial<Pick<ProbeSlot, 'filter' | 'sort'>>): void {
@@ -134,12 +135,13 @@ export function ProbeListPane({
       ? null
       : captureEmptyKind({
           totals,
+          branchId,
           // Either way the filter row goes; `readStateOf` holds the words back until it is known.
           probe: probe ?? 'off',
           branchRows: rows.length,
           shown: shown.length,
         })
-  const state = readStateOf(list, totalsRead, probe)
+  const state = readStateOf(list, totalsRead, branchId, probe)
 
   return (
     <View className="min-h-0 flex-1 gap-3 pt-3">

@@ -13,7 +13,7 @@ import { diagnosticsHubStore, rehydrateStories, storiesStore } from '@/lib/store
 import type { DeleteCaptureTarget } from './capture-confirms'
 import { captureRow } from './fixtures/capture-rows'
 import { ProbeListPane } from './probe-list-pane'
-import { __setProbeReads } from './reads'
+import { __setProbeReads, type ProbeReads } from './reads'
 import { formatCaptureTime } from '../format'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { storiesDb } from '../stories/stories-db'
@@ -112,7 +112,17 @@ function renderPane(rows: readonly CaptureColumns[]) {
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
     })
-  return { story, show }
+  /** Leaves one read out, whatever it was asked, until the returned call. */
+  const hold = (read: 'list' | 'totals') => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const held: Partial<ProbeReads> =
+      read === 'list'
+        ? { list: (id) => promise.then(() => story.reads.list(id)) }
+        : { totals: (id) => promise.then(() => story.reads.totals(id)) }
+    __setProbeReads({ ...story.reads, ...held })
+    return () => act(async () => resolve())
+  }
+  return { story, show, hold }
 }
 
 beforeEach(() => {
@@ -132,19 +142,14 @@ afterEach(() => {
 describe('what stands in for the cards', () => {
   it('is the loading line until the totals say which empty state is true', async () => {
     await loadStory(true)
-    const { story, show } = renderPane([ON_FORK])
-    let land: () => void = () => {}
-    const held = new Promise<void>((resolve) => (land = resolve))
-    __setProbeReads({
-      ...story.reads,
-      totals: (storyId) => held.then(() => story.reads.totals(storyId)),
-    })
+    const { story, show, hold } = renderPane([ON_FORK])
+    const land = hold('totals')
     show()
     await waitFor(() => expect(story.calls.list).toBe(1))
     await settle()
     expect(screen.getByText(LOADING)).not.toBeNull()
 
-    act(() => land())
+    await land()
     expect(await screen.findByText(ON_BRANCH)).not.toBeNull()
     expect(screen.queryByText(LOADING)).toBeNull()
   })
@@ -167,6 +172,13 @@ describe('what stands in for the cards', () => {
       expect(screen.queryByText(LOADING)).toBeNull()
     },
   )
+
+  it("is the branch's own sentence, though the switch is unknown, with captures elsewhere", async () => {
+    const { show } = renderPane([ON_FORK])
+    show()
+    expect(await screen.findByText(ON_BRANCH)).not.toBeNull()
+    expect(screen.queryByText(LOADING)).toBeNull()
+  })
 
   it("is the failed state while the list's first read has failed, and Retry reads it again", async () => {
     await loadStory(true)
@@ -205,6 +217,76 @@ describe('what stands in for the cards', () => {
   })
 })
 
+// The list and the totals land apart, and only captures elsewhere make the branch's sentence true.
+describe("the story's only capture, on this branch", () => {
+  const showOnlyCapture = async () => {
+    const pane = renderPane([ON_MAIN])
+    pane.show()
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    await waitFor(() => expect(pane.story.calls.totals).toBe(1))
+    await settle()
+    return pane
+  }
+
+  it('leaves the story with none as the list says so, before the totals do', async () => {
+    await loadStory(true)
+    const { story, hold } = await showOnlyCapture()
+    const land = hold('totals')
+
+    story.deleteRow('pc_1')
+    act(() => capturesChanged())
+    await waitFor(() => expect(screen.queryByText('open pc_1')).toBeNull())
+    expect(screen.queryByText(ON_BRANCH)).toBeNull()
+    expect(screen.getByText(PROBE_ON)).not.toBeNull()
+
+    await land()
+    await settle()
+    expect(screen.getByText(PROBE_ON)).not.toBeNull()
+  })
+
+  it('leaves the story with none when the refresh of the totals fails', async () => {
+    await loadStory(true)
+    const { story } = await showOnlyCapture()
+
+    story.deleteRow('pc_1')
+    story.setFailing('totals', true)
+    act(() => capturesChanged())
+    await waitFor(() => expect(logger.error).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByText('open pc_1')).toBeNull())
+    expect(screen.queryByText(ON_BRANCH)).toBeNull()
+    expect(screen.getByText(PROBE_ON)).not.toBeNull()
+  })
+
+  it('shows as the list lands it, with no word of the branch while only the totals count it', async () => {
+    await loadStory(true)
+    const { story, show, hold } = renderPane([])
+    show()
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    const land = hold('list')
+
+    story.addRow(ON_MAIN)
+    act(() => capturesChanged())
+    await waitFor(() => expect(story.calls.totals).toBe(2))
+    await settle()
+    expect(screen.queryByText(ON_BRANCH)).toBeNull()
+    expect(screen.getByText(PROBE_ON)).not.toBeNull()
+
+    await land()
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+  })
+
+  it('goes to the loading line while the switch is unknown', async () => {
+    const { story, hold } = await showOnlyCapture()
+    hold('totals')
+
+    story.deleteRow('pc_1')
+    act(() => capturesChanged())
+    await waitFor(() => expect(screen.queryByText('open pc_1')).toBeNull())
+    expect(screen.getByText(LOADING)).not.toBeNull()
+    expect(screen.queryByText(PROBE_OFF)).toBeNull()
+  })
+})
+
 describe("a card's time", () => {
   it('gains its date once a list left open past midnight lands the same rows again', async () => {
     // Only the clock: the reads settle on real timers. The row is of the 22nd, 14:22:07.
@@ -240,6 +322,22 @@ describe('an open question', () => {
     const { rerender } = show()
     fireEvent.click(await screen.findByText('delete pc_1'))
     expect(screen.getByText('delete pc_1?')).not.toBeNull()
+
+    rerender(pane('br_fork'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByText('open pc_2')).not.toBeNull()
+    rerender(pane('br_main'))
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('about them all ends with its branch, and is not asked again on the way back', async () => {
+    const { show } = renderPane([ON_MAIN, ON_FORK])
+    const { rerender } = show()
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    await settle()
+    press('Clear all captures')
+    expect(screen.getByText('clear all?')).not.toBeNull()
 
     rerender(pane('br_fork'))
     expect(screen.queryByRole('dialog')).toBeNull()

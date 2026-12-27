@@ -15,6 +15,7 @@ export type CaptureEmptyKind = 'none-probe-on' | 'none-probe-off' | 'none-on-bra
 type CaptureEmptyInput = {
   /** Null until the totals land; read only for a branch with no rows. */
   totals: StoryCaptureTotals | null
+  branchId: string
   probe: ProbeSwitch
   /** The branch's rows before the filter. */
   branchRows: number
@@ -22,16 +23,28 @@ type CaptureEmptyInput = {
   shown: number
 }
 
+/**
+ * Whether the story's other branches hold any. Totals land apart from the list, so for a branch
+ * whose list is empty their count of that branch, and so of the story, can be out of date.
+ */
+export function capturesElsewhere(
+  { count, byBranch }: StoryCaptureTotals,
+  branchId: string,
+): boolean {
+  return count > (byBranch.get(branchId)?.count ?? 0)
+}
+
 /** Null while there are cards to show, or no totals yet to tell the first three apart. */
 export function captureEmptyKind({
   totals,
+  branchId,
   probe,
   branchRows,
   shown,
 }: CaptureEmptyInput): CaptureEmptyKind | null {
   if (branchRows > 0) return shown === 0 ? 'no-match' : null
   if (totals === null) return null
-  if (totals.count > 0) return 'none-on-branch'
+  if (capturesElsewhere(totals, branchId)) return 'none-on-branch'
   return probe === 'on' ? 'none-probe-on' : 'none-probe-off'
 }
 
