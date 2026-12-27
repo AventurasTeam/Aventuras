@@ -306,6 +306,64 @@ describe('what stands in for the cards', () => {
     expect(screen.queryByText(FAILED)).toBeNull()
   })
 
+  // Totals held from before a change that couldn't be counted tell the empty states apart wrongly.
+  it("is the failed state, not the branch's sentence, once a clear's totals fail", async () => {
+    await loadStory(true)
+    const { story, show } = renderPane([ON_MAIN, ON_FORK])
+    show()
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    await waitFor(() => expect(story.calls.totals).toBe(1))
+    await settle()
+
+    story.setRows([])
+    story.setFailing('totals', true)
+    act(() => capturesChanged())
+    expect(await screen.findByText(FAILED)).not.toBeNull()
+    await settle()
+    expect(screen.queryByText(ON_BRANCH)).toBeNull()
+
+    story.setFailing('totals', false)
+    press(FAILED)
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
+  it("is the failed state, with the filter row, once another branch's first capture isn't counted", async () => {
+    await loadStory(true)
+    const { story, show } = renderPane([])
+    show()
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText('Clear all captures')).toBeNull()
+
+    story.addRow(ON_FORK)
+    story.setFailing('totals', true)
+    act(() => capturesChanged())
+    expect(await screen.findByText(FAILED)).not.toBeNull()
+    await settle()
+    expect(screen.queryByText(PROBE_ON)).toBeNull()
+    expect(screen.getByText('Clear all captures')).not.toBeNull()
+
+    story.setFailing('totals', false)
+    press(FAILED)
+    expect(await screen.findByText(ON_BRANCH)).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
+  it('is nothing over cards when a refresh of the totals fails', async () => {
+    const { story, show } = renderPane([ON_MAIN])
+    show()
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    await waitFor(() => expect(story.calls.totals).toBe(1))
+    await settle()
+
+    story.setFailing('totals', true)
+    act(() => capturesChanged())
+    await waitFor(() => expect(logger.error).toHaveBeenCalled())
+    await settle()
+    expect(screen.getByText('open pc_1')).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
   it('is nothing over cards, though the totals failed and the switch is unknown', async () => {
     const { story, show } = renderPane([ON_MAIN])
     story.setFailing('totals', true)
@@ -344,17 +402,23 @@ describe("the story's only capture, on this branch", () => {
     expect(screen.getByText(PROBE_ON)).not.toBeNull()
   })
 
-  it('leaves the story with none when the refresh of the totals fails', async () => {
+  it('leaves the failed state when the refresh of the totals fails, and Retry reads them', async () => {
     await loadStory(true)
     const { story } = await showOnlyCapture()
 
     story.deleteRow('pc_1')
     story.setFailing('totals', true)
     act(() => capturesChanged())
-    await waitFor(() => expect(logger.error).toHaveBeenCalled())
-    await waitFor(() => expect(screen.queryByText('open pc_1')).toBeNull())
+    expect(await screen.findByText(FAILED)).not.toBeNull()
+    await settle()
+    expect(screen.queryByText('open pc_1')).toBeNull()
     expect(screen.queryByText(ON_BRANCH)).toBeNull()
-    expect(screen.getByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText(PROBE_ON)).toBeNull()
+
+    story.setFailing('totals', false)
+    press(FAILED)
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
   })
 
   it('shows as the list lands it, with no word of the branch while only the totals count it', async () => {
