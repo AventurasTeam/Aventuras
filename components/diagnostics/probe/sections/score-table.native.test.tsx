@@ -63,9 +63,10 @@ vi.mock('react-native', async (importOriginal) => {
       return super.addListener()
     }
   }
-  const widthOf = (style: unknown) => (style as { width?: number } | undefined)?.width
+  const sizeOf = (style: unknown) => (style ?? {}) as { width?: number; height?: number }
   type BoxProps = {
     testID?: string
+    className?: string
     style?: unknown
     role?: string
     accessibilityRole?: string
@@ -81,7 +82,9 @@ vi.mock('react-native', async (importOriginal) => {
       <div
         role={props.role ?? props.accessibilityRole}
         aria-label={props.accessibilityLabel}
-        data-width={widthOf(props.style)}
+        className={props.className}
+        data-width={sizeOf(props.style).width}
+        data-height={sizeOf(props.style).height}
         data-spoken={props.importantForAccessibility}
         onClick={props.onPress}
       >
@@ -194,6 +197,8 @@ const swipeTo = (x: number) =>
 const moveOf = (text: string) =>
   native.moved.get(screen.getByText(text).closest('[data-moved]') ?? document.body)
 
+const rowOver = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-height]')
+
 /** Both change if the sideways scroller mounts again, which would lose its offset. */
 const sidewaysParts = () => [document.querySelector('[data-sideways]'), moveOf('Name')]
 
@@ -259,6 +264,22 @@ describe('the native score table', () => {
     expect(header?.getAttribute('data-spoken')).toBe('no-hide-descendants')
     expect(header?.contains(screen.getByText('Name'))).toBe(true)
     expect(header?.contains(screen.getByText('Kael'))).toBe(false)
+  })
+
+  // The cells scroll beneath it.
+  it('draws each name cell on an opaque surface of its own', () => {
+    mount()
+    for (const name of ['Name', 'Kael', 'Vael', 'Linde']) {
+      const surface = screen.getByText(name).closest('[data-moved]')?.firstElementChild
+      expect(surface?.classList.contains('bg-bg-base')).toBe(true)
+    }
+  })
+
+  it('makes every row as wide as its container when a few columns need less', () => {
+    mount({ columns: COLUMNS.slice(0, 1) }, 800)
+    for (const text of ['Name', 'Kael', 'Vael', 'Linde']) {
+      expect(rowOver(text)?.dataset.width).toBe('800')
+    }
   })
 
   it('attaches the sideways scroll natively, once, to the value the names move by', () => {
@@ -336,7 +357,7 @@ describe('the native score table', () => {
     expect(screen.getAllByRole('button')).toHaveLength(3)
   })
 
-  it('multiplies the widths and the row height by the font scale', () => {
+  it('multiplies the widths and the row heights by the font scale', () => {
     native.fontScale = 1.3
     mount()
     expect(widthOver('Result')).toBeCloseTo(197.6, 5)
@@ -346,6 +367,8 @@ describe('the native score table', () => {
     expect(tenth.length).toBeCloseTo(57.2, 5)
     expect(tenth.offset).toBeCloseTo(572, 5)
     expect(tenth.index).toBe(10)
+    expect(Number(rowOver('Kael')?.dataset.height)).toBeCloseTo(57.2, 5)
+    expect(Number(rowOver('Name')?.dataset.height)).toBeCloseTo(36.4, 5)
   })
 
   it('ends a string cell in the slack that keeps Android from cutting it', () => {
