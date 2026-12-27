@@ -15,6 +15,7 @@ vi.mock('react-native', () => ({
   View: ({ children, testID }: { children?: ReactNode; testID?: string }) => (
     <div data-testid={testID}>{children}</div>
   ),
+  ScrollView: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Platform: { OS: 'web' },
 }))
 vi.mock('@/components/ui/empty-state', () => ({

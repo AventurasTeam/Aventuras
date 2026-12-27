@@ -26,12 +26,14 @@ import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
   expectPressed,
+  expectScrollsIntoView,
   expectShown,
   pause,
   PHONE,
   queryButton,
   resetHub,
   REST_MS,
+  ShortWindow,
   WAIT,
 } from '../stories/tab-plays'
 import { HUB_TABS } from '../tabs'
@@ -450,6 +452,27 @@ export const TheListsFirstReadFails: Story = {
     await userEvent.click(button('Retry'))
     await expectCards(ENTRIES)
     await expect(queryButton('Retry')).toBeNull()
+  },
+}
+
+/** A window too short for the failed state scrolls to its `Retry`. */
+export const TheFailedListScrollsInAShortWindow: Story = {
+  decorators: [
+    (Story) => (
+      <ShortWindow height={300}>
+        <Story />
+      </ShortWindow>
+    ),
+  ],
+  beforeEach: () => probe.setFailing('list', true),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const retry = await screen.findByRole('button', { name: 'Retry' }, WAIT)
+    await expectScrollsIntoView(retry)
+
+    probe.setFailing('list', false)
+    await userEvent.click(retry)
+    await expectShown(() => cardOf(46))
   },
 }
 

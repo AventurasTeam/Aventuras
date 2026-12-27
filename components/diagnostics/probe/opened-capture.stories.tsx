@@ -27,6 +27,7 @@ import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stor
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import {
   button,
+  expectScrollsIntoView,
   expectShown,
   findButton,
   pause,
@@ -34,6 +35,7 @@ import {
   queryButton,
   resetHub,
   REST_MS,
+  ShortWindow,
   WAIT,
 } from '../stories/tab-plays'
 import { HUB_TABS } from '../tabs'
@@ -421,6 +423,53 @@ export const AFailedReadOffersRetry: Story = {
     await userEvent.click(within(opened()).getByRole('button', { name: 'Retry' }))
     await expectPointer('ch. 4·entry #46·main·22 Dec 14:22:07·light·97 KB')
     await expect(within(opened()).queryByText(FAILED)).toBeNull()
+  },
+}
+
+const SHORT_WINDOW = [
+  (Story) => (
+    <ShortWindow height={300}>
+      <Story />
+    </ShortWindow>
+  ),
+] satisfies Decorator[]
+
+/** The box under the header doesn't scroll, so what a short window cuts off has to. */
+export const AFailedReadScrollsInAShortWindow: Story = {
+  decorators: SHORT_WINDOW,
+  beforeEach: () => {
+    reads.setFailing('capture', true)
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const retry = await within(opened()).findByRole('button', { name: 'Retry' }, WAIT)
+    await expectScrollsIntoView(retry)
+
+    reads.setFailing('capture', false)
+    await userEvent.click(retry)
+    await waitFor(() => expect(within(opened()).queryByText(FAILED)).toBeNull(), WAIT)
+  },
+}
+
+export const ADamagedPayloadScrollsInAShortWindow: Story = {
+  decorators: SHORT_WINDOW,
+  beforeEach: () => {
+    install(rawRow({ payload: new Uint8Array([1, 2, 3]) }))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectScrollsIntoView(await within(opened()).findByText(DAMAGED, {}, WAIT))
+  },
+}
+
+export const AnOlderVersionScrollsInAShortWindow: Story = {
+  decorators: SHORT_WINDOW,
+  beforeEach: () => {
+    install(rawRow({ summary: JSON.stringify({ capture_version: CAPTURE_VERSION - 1 }) }))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectScrollsIntoView(await within(opened()).findByText(OLDER, {}, WAIT))
   },
 }
 

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -11,7 +11,11 @@ import { ReadFailed } from './read-failed'
 import { useOpenedCapture, type OpenedCaptureRead } from './use-opened-capture'
 
 function Unreadable({ sentence }: { sentence: string }): ReactElement {
-  return <EmptyState title={`${sentence}${LABEL_SLACK}`} />
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
+      <EmptyState title={`${sentence}${LABEL_SLACK}`} />
+    </ScrollView>
+  )
 }
 
 /** No sections yet (M7b); only a failed or unreadable read says anything in their place. */
@@ -44,7 +48,7 @@ export function OpenedCapture({ open }: { open: ProbeOpen }): ReactElement {
     <View testID="diagnostics-opened-capture" className="min-h-0 flex-1">
       {/* Keyed: another capture can open under this body, and must not find its confirm open. */}
       <CaptureHeader key={`header ${captureKey}`} open={open} read={read} />
-      {/* No sections yet (M7b): their virtualized table will scroll in this bounded box. */}
+      {/* No sections yet (M7b): their virtualized table will scroll in this box, so it doesn't. */}
       <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">
         <StateLine read={read} />
       </View>

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { View } from 'react-native'
+import { ScrollView } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { cn } from '@/lib/utils'
 
-/** Stands for a read that failed with nothing on screen to keep. */
+/** Stands for a read that failed with nothing on screen to keep. Scrolls where it doesn't fit. */
 export function ReadFailed({
   title,
   retryLabel,
@@ -20,7 +20,11 @@ export function ReadFailed({
 }): ReactElement {
   const phone = useTier() === 'phone'
   return (
-    <View className="items-center gap-4 py-6">
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      className="min-h-0 flex-1"
+      contentContainerClassName="items-center gap-4 py-6"
+    >
       <EmptyState title={`${title}${LABEL_SLACK}`} className="py-0" />
       <Button
         variant="secondary"
@@ -31,6 +35,6 @@ export function ReadFailed({
       >
         <Text>{`${retryLabel}${LABEL_SLACK}`}</Text>
       </Button>
-    </View>
+    </ScrollView>
   )
 }
