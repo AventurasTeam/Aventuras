@@ -244,6 +244,12 @@ slice-planning gate forces its resolution before that slice is planned.
     costs", prices admission against "a ~108ms pass". It says that figure
     is from the pre-fix bench fixture and to read the share, but the share
     was never taken again: the budget table's total is ~136ms since.
+  - The score table's `result` column (152 px,
+    `components/diagnostics/probe/sections/score-columns.ts`) cuts
+    `too large for the budget` in DejaVu Sans, the default sans on some
+    Linux systems: the label measures 143.8 px and the cell holds 136.
+    Liberation Sans and Noto Sans fit. A `result` of 160 holds it, and
+    takes 8 px from the name on a phone.
 
 - **Repeated helpers in the probe's and the ranker's tests.** Left by the
   simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
@@ -1089,3 +1095,34 @@ slice-planning gate forces its resolution before that slice is planned.
   in Slice 7b.6 (2026-12-26), by reading. **Settled by** passing
   `{ actionId: input.actionId }` as the line's third argument; the four
   assertions on the kind in `writer.test.ts` check two, so they gain it.
+
+- **A `Disclosure`'s summary isn't spoken.** Its toggle row
+  (`components/compounds/disclosure.tsx`) is named by `label` alone, so
+  a screen reader doesn't hear `summary`: the endpoint and the batch
+  limit in `provider-card.tsx`, the summary in `model-settings-form.tsx`,
+  and the probe's `never embedded` and `1 seated · 1 cut`. Found in Slice
+  7b.8 (2026-12-27), by reading. **Settled by** putting the summary in
+  the row's accessible name.
+
+- **The hub's own pickers are under the touch floor on phone.** The tab
+  picker (`components/diagnostics/hub-tab-strip.tsx`) and the story
+  picker (`selector-strip.tsx`) are a `size="sm"` Select, 40 px high at
+  the phone's default density, with no
+  [44 px floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone).
+  Found in Slice 7b.8 (2026-12-27), by reading, not measured. **Settled
+  by** `min-h-touch` on both, as the probe's section Select has.
+
+- **A one-line `JSONBlock`'s `Copy` hangs under what follows it on tablet
+  and desktop.** `components/ui/json-block.tsx` makes room for the button
+  on phone alone. Elsewhere the button starts 12 px down a 40 px block,
+  so what follows paints over its lower part: in the call log and the
+  logs 31 of its 40 px take a tap (31 of 36 on desktop). Measured in
+  Chromium in Slice 7b.8 (2026-12-27). **Settled by** a block at every
+  tier that holds the button.
+
+- **The JSON viewer's phone stories never paint its body.** The harness
+  roots in `components/compounds/json-viewer.stories.tsx` have no full
+  height, which the phone Sheet sizes against, so it draws about 139 px
+  tall. The stories check the header alone, and a check of the body there
+  would prove nothing. Measured in Slice 7b.8 (2026-12-27). **Settled
+  by** `min-h-screen` on the roots, as `row-sheet.stories.tsx` has.
