@@ -153,14 +153,7 @@ export function CaptureHeaderView({
   const words = excerpt === null ? '' : excerptLabel(excerpt)
   return (
     <View testID="diagnostics-capture-header" className="gap-2 border-b border-border px-3 py-3">
-      <View
-        className={cn(
-          'flex-row flex-wrap items-center gap-x-2 gap-y-1',
-          // Android clips the chip's hit slop to this line. `content-center`, since a wrapping line
-          // otherwise sits at the floor's top.
-          phone && 'min-h-touch content-center',
-        )}
-      >
+      <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
         {pointer.map(({ name, field }, index) => (
           <Field key={name} last={index === pointer.length - 1}>
             {field}
@@ -168,7 +161,11 @@ export function CaptureHeaderView({
         ))}
         {tagged ? <Tag>{t('diagnostics:probe.capture.header.notInStory')}</Tag> : null}
         {actionId === null ? null : (
-          <ActionIdChip actionId={actionId} onPress={() => onRunPress(actionId)} />
+          // Android clips the chip's hit slop to this box, so on phone it takes the floor: the box,
+          // since the line's own floor is spent once the line wraps.
+          <View className={cn(phone && 'min-h-touch justify-center')}>
+            <ActionIdChip actionId={actionId} onPress={() => onRunPress(actionId)} />
+          </View>
         )}
       </View>
       {words === '' ? null : (

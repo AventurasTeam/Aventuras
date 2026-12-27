@@ -444,6 +444,34 @@ export const AnotherCaptureFindsNoConfirm: Story = {
   },
 }
 
+function midline(element: HTMLElement): number {
+  const { top, height } = element.getBoundingClientRect()
+  return top + height / 2
+}
+
+/**
+ * Android clips the run chip's hit slop to the box around it, so on phone that box holds the touch
+ * floor, on a wrapped pointer line too.
+ */
+export const PhoneHeaderHasTheTouchFloor: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await expectPointer('ch. 4·entry #46')
+    const chip = within(header()).getByRole('button', { name: `Turn ${ACTION_ID}` })
+    // The case under test: the chip has wrapped below the line's first field.
+    const first = within(header()).getByText('ch. 4')
+    await expect(chip.getBoundingClientRect().top).toBeGreaterThan(
+      first.getBoundingClientRect().bottom,
+    )
+    const around = chip.parentElement!.getBoundingClientRect()
+    await expect(midline(chip) - around.top).toBeGreaterThanOrEqual(22)
+    await expect(around.bottom - midline(chip)).toBeGreaterThanOrEqual(22)
+    const remove = within(header()).getByRole('button', { name: 'Delete' })
+    await expect(remove.offsetHeight).toBeGreaterThanOrEqual(44)
+  },
+}
+
 /** Phone: an opened capture takes the hub's tab picker and story row; Back brings back the list. */
 export const PhoneHidesTheHubsRows: Story = {
   globals: PHONE,
