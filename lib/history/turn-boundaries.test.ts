@@ -13,8 +13,9 @@ import {
 } from '@/lib/db'
 import { plannedQueries } from '@/lib/db/__tests__/query-plans'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { cloneBranch } from '@/lib/db/__tests__/two-branch'
 
-import { readTurnBoundaries } from './turn-boundaries'
+import { readTurnBoundaries, type TurnBoundary } from './turn-boundaries'
 
 const MAIN = 'br_main'
 const FORK = 'br_fork'
@@ -90,23 +91,46 @@ beforeEach(async () => {
     ])
 })
 
+const boundary = (
+  entryId: string,
+  position: number,
+  kind: TurnBoundary['kind'],
+  createPosition: number | null,
+  createActionId: string | null,
+): TurnBoundary => ({ entryId, position, kind, createPosition, createActionId })
+
 describe('readTurnBoundaries', () => {
-  it("gives the branch's entries by position, system aside, each with its create's position", async () => {
+  it("gives the branch's entries by position, system aside, each with its create's position and action id", async () => {
+    // entry_3 holds two later deltas, act_3 and act_4, and neither lends it its id.
     expect(await readTurnBoundaries(db, MAIN)).toEqual([
-      { entryId: 'entry_1', position: 1, kind: 'opening', createPosition: null },
-      { entryId: 'entry_2', position: 2, kind: 'user_action', createPosition: 1 },
-      { entryId: 'entry_3', position: 3, kind: 'ai_reply', createPosition: 2 },
-      { entryId: 'entry_5', position: 5, kind: 'user_action', createPosition: 6 },
-      { entryId: 'entry_6', position: 6, kind: 'ai_reply', createPosition: 7 },
+      boundary('entry_1', 1, 'opening', null, null),
+      boundary('entry_2', 2, 'user_action', 1, 'act_1'),
+      boundary('entry_3', 3, 'ai_reply', 2, 'act_2'),
+      boundary('entry_5', 5, 'user_action', 6, 'act_6'),
+      boundary('entry_6', 6, 'ai_reply', 7, 'act_7'),
     ])
   })
 
   it("gives a fork its own rows, the parent's later ones left out", async () => {
     expect(await readTurnBoundaries(db, FORK)).toEqual([
-      { entryId: 'entry_1', position: 1, kind: 'opening', createPosition: null },
-      { entryId: 'entry_2', position: 2, kind: 'user_action', createPosition: 1 },
-      { entryId: 'entry_3', position: 3, kind: 'ai_reply', createPosition: 2 },
-      { entryId: 'entry_f4', position: 4, kind: 'user_action', createPosition: 5 },
+      boundary('entry_1', 1, 'opening', null, null),
+      boundary('entry_2', 2, 'user_action', 1, 'act_1'),
+      boundary('entry_3', 3, 'ai_reply', 2, 'act_2'),
+      boundary('entry_f4', 4, 'user_action', 5, 'act_5'),
+    ])
+  })
+
+  it("gives an entry a branch copy carried over its parent's create action id", async () => {
+    cloneBranch(sqlite, MAIN, 'br_copy')
+
+    const rows = await readTurnBoundaries(db, 'br_copy')
+
+    expect(rows.map(({ entryId, createActionId }) => [entryId, createActionId])).toEqual([
+      ['entry_1', null],
+      ['entry_2', 'act_1'],
+      ['entry_3', 'act_2'],
+      ['entry_5', 'act_6'],
+      ['entry_6', 'act_7'],
     ])
   })
 

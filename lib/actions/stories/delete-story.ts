@@ -26,6 +26,7 @@ import {
   type SqlOp,
 } from '@/lib/db'
 import { forgetEmbeddingStatus, storyAdmissionOwner } from '@/lib/embedder-swap'
+import { forgetFailedCaptureWrites } from '@/lib/probe'
 import { embedderSwapStore, generationStore, rehydrateStories, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx } from '../types'
@@ -108,10 +109,11 @@ export async function deleteStory(
   if (storyAdmissionOwner(storyId) === 'embedder')
     return { status: 'rejected', code: 'swap-pending' }
   await ctx.runInTransaction(ops)
-  // An importer that keeps source ids would inherit this story's stale Later, swap error, count.
+  // An importer that keeps source ids would inherit this story's stale Later, swap error, counts.
   embedderSwapStore.clearDeferredUpgradeFor(storyId)
   embedderSwapStore.clearLastError(storyId)
   forgetEmbeddingStatus(storyId)
+  forgetFailedCaptureWrites(storyId)
   // In memory and keyed by branch: a deleted branch's records would otherwise outlive it.
   for (const branchId of branchIds) {
     generationStore.dropBranchRecords(branchId)

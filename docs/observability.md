@@ -446,7 +446,16 @@ convention, and the expectation that subsystems route through
   report's `actionId`) and `close_review_unknown_table` (warn, once per
   review build: landed writes on a table no review area holds, which
   Changes leaves out, with the distinct `tables`, under the close's
-  `actionId`)
+  `actionId`), and the probe's `probe_capture_write_failed` (warn,
+  `lib/probe/writer.ts`: a capture couldn't be built, encoded or stored,
+  and its turn went on; with `branchId`, the capture's `id`, `error`
+  and, when the thrown error has one, its `cause`'s message, under the
+  run's `actionId`), `probe_capture_listener_failed` (error,
+  `lib/probe/changes.ts`: a listener of the capture signal threw, with
+  `error`; the other listeners still run) and
+  `probe_capture_tokenizer_drift` (debug, `lib/probe/read.ts`: a capture
+  being unpacked was priced by another tokenizer, so its token counts
+  aren't this app's, with `id`, `captured` and `current`)
 - `bootstrap.*` — boot-time hydration failures (e.g.
   `app_settings_hydrate_failed`), and `story_tags_unreadable` (warn: a
   story's tags blob isn't JSON and reads as none, with `storyId`), and

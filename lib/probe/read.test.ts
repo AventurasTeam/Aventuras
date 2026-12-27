@@ -1,6 +1,8 @@
+import type { DatabaseSync } from 'node:sqlite'
+
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CAPTURE_VERSION, type ProbeCapturePayload } from '@/lib/db'
+import { CAPTURE_VERSION, type DbCtx, type ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
 import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
@@ -10,16 +12,51 @@ import { captureInput, failureCapture, seededDb, successCapture } from './__test
 import { CaptureDecodeError, compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import {
+  branchCapturesQuery,
+  captureExistsQuery,
+  captureQuery,
   capturesForStoryQuery,
   clearCapturesForStoryOp,
   decodeCapture,
+  decodeCaptureColumns,
+  decodeCaptureListRow,
   decodeCaptures,
+  decodeStoryCaptureTotals,
   deleteCaptureOp,
+  readCaptureSummary,
+  storyCaptureTotalsQuery,
+  type CaptureColumns,
+  type StoryCaptureTotals,
 } from './read'
 import { assertRankerParams } from './validate'
-import { writeProbeCapture } from './writer'
+import { writeProbeCapture, type CaptureWriteInput } from './writer'
 
 const jsonSize = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
+
+async function writeCaptures(
+  runInTransaction: DbCtx['runInTransaction'],
+  ...inputs: Partial<CaptureWriteInput>[]
+): Promise<void> {
+  for (const input of inputs)
+    expect(await writeProbeCapture({ runInTransaction }, captureInput(input))).toBe('written')
+}
+
+async function listOf(sqlite: DatabaseSync, branchId: string): Promise<CaptureColumns[]> {
+  const q = branchCapturesQuery(branchId)
+  return (await queryAllOf(sqlite)(q.sql, q.params)).map((row) => decodeCaptureListRow(row))
+}
+
+async function totalsOf(sqlite: DatabaseSync, storyId: string): Promise<StoryCaptureTotals> {
+  const q = storyCaptureTotalsQuery(storyId)
+  return decodeStoryCaptureTotals(await queryAllOf(sqlite)(q.sql, q.params))
+}
+
+function blobSize(sqlite: DatabaseSync, branchId: string, id: string): number {
+  const { payload } = sqlite
+    .prepare('SELECT payload FROM probe_captures WHERE branch_id = ? AND id = ?')
+    .get(branchId, id) as { payload: Uint8Array }
+  return payload.byteLength
+}
 
 describe('capturesForStoryQuery', () => {
   it('reads captures for a story newest-first, across its branches', async () => {
@@ -301,7 +338,8 @@ describe('decodeCapture', () => {
 
   // Tokenizer identity is not the capture format: it changes what
   // tokens_estimated counted, which only a re-price would notice.
-  it('warns on tokenizer drift and still returns the capture', () => {
+  it('notes tokenizer drift at debug and still returns the capture', () => {
+    const debug = vi.spyOn(logger, 'debug').mockImplementation(() => {})
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     const bytes = compressPayload({
       ...buildCapturePayload(captureInput()),
@@ -311,11 +349,11 @@ describe('decodeCapture', () => {
     const decoded = decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])
 
     expect(decoded.id).toBe('pc_1')
-    expect(warn).toHaveBeenCalledWith(
+    expect(debug).toHaveBeenCalledWith(
       'memory.probe_capture_tokenizer_drift',
-      expect.objectContaining({ id: 'pc_1' }),
+      expect.objectContaining({ id: 'pc_1', captured: 'cl100k_base@1' }),
     )
-    warn.mockRestore()
+    expect(warn).not.toHaveBeenCalled()
   })
 })
 
@@ -417,5 +455,353 @@ describe('deleteCaptureOp / clearCapturesForStoryOp', () => {
       branch_id: string
     }[]
     expect(left.map((r) => r.branch_id)).toEqual(['br_b'])
+  })
+})
+
+describe('branchCapturesQuery', () => {
+  it('gives each column its own field, beside the size and the summary', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      {
+        id: 'pc_deep',
+        capturedAt: 4242,
+        actionId: 'act_deep',
+        targetEntryId: 'ent_deep',
+        entryNumber: 14,
+        chapterNumber: 3,
+        userAction: 'Mira reads the tide marks.',
+        outcome: successCapture(undefined, 'deep'),
+      },
+      {
+        id: 'pc_failed',
+        capturedAt: 4243,
+        actionId: 'act_failed',
+        targetEntryId: 'ent_failed',
+        outcome: failureCapture(
+          { reason: 'call', detail: 'provider unreachable' },
+          retrievalPartial({ stage: 'query_embed' }),
+        ),
+      },
+    )
+
+    expect(await listOf(sqlite, 'br_a')).toEqual([
+      {
+        id: 'pc_failed',
+        branchId: 'br_a',
+        capturedAt: 4243,
+        captureMode: 'light',
+        failureReason: 'call',
+        actionId: 'act_failed',
+        targetEntryId: 'ent_failed',
+        storedSize: blobSize(sqlite, 'br_a', 'pc_failed'),
+        summary: {
+          state: 'readable',
+          summary: expect.objectContaining({
+            failure_stage: 'query_embed',
+            failure_detail: 'provider unreachable',
+          }),
+        },
+      },
+      {
+        id: 'pc_deep',
+        branchId: 'br_a',
+        capturedAt: 4242,
+        captureMode: 'deep',
+        failureReason: null,
+        actionId: 'act_deep',
+        targetEntryId: 'ent_deep',
+        storedSize: blobSize(sqlite, 'br_a', 'pc_deep'),
+        summary: {
+          state: 'readable',
+          summary: expect.objectContaining({
+            entry_number: 14,
+            chapter_number: 3,
+            action_excerpt: 'Mira reads the tide marks.',
+            failure_stage: null,
+            failure_detail: null,
+          }),
+        },
+      },
+    ])
+  })
+
+  it("holds the branch's rows alone, newest first, a tie by id", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_b', capturedAt: 2000 },
+      { id: 'pc_new', capturedAt: 3000 },
+      { id: 'pc_old', capturedAt: 1000 },
+      { id: 'pc_a', capturedAt: 2000 },
+      { id: 'pc_fork', branchId: 'br_b', capturedAt: 2500 },
+      { id: 'pc_other', branchId: 'br_c', capturedAt: 2500 },
+    )
+
+    expect((await listOf(sqlite, 'br_a')).map(({ id }) => id)).toEqual([
+      'pc_new',
+      'pc_b',
+      'pc_a',
+      'pc_old',
+    ])
+  })
+
+  it('names the payload only to measure it', () => {
+    const { sql } = branchCapturesQuery('br_a')
+
+    expect(sql).toContain('length(payload)')
+    expect(sql.replaceAll('length(payload)', '')).not.toContain('payload')
+    expect(sql).not.toContain('*')
+  })
+
+  it('lists a row with no payload at size 0', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1' })
+    sqlite.exec('UPDATE probe_captures SET payload = NULL')
+
+    expect(await listOf(sqlite, 'br_a')).toMatchObject([
+      { id: 'pc_1', storedSize: 0, summary: { state: 'readable' } },
+    ])
+  })
+
+  it('reads a damaged and an older summary as such, every other value as it was', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_1', capturedAt: 1000 },
+      { id: 'pc_text', capturedAt: 2000 },
+      { id: 'pc_missing', capturedAt: 3000 },
+      { id: 'pc_older', capturedAt: 4000 },
+      { id: 'pc_5', capturedAt: 5000 },
+    )
+    const before = await listOf(sqlite, 'br_a')
+    sqlite.exec(`
+      UPDATE probe_captures SET summary = '{"capture_version":' WHERE id = 'pc_text';
+      UPDATE probe_captures SET summary = json_remove(summary, '$.tokens_used')
+        WHERE id = 'pc_missing';
+      UPDATE probe_captures
+        SET summary = json_set(json_remove(summary, '$.seated'),
+                               '$.capture_version', ${CAPTURE_VERSION - 1})
+        WHERE id = 'pc_older';
+    `)
+
+    const after = await listOf(sqlite, 'br_a')
+
+    expect(after.map(({ id, summary }) => [id, summary.state])).toEqual([
+      ['pc_5', 'readable'],
+      // It lacks a field today's schema requires too, and still reads as older.
+      ['pc_older', 'older-version'],
+      ['pc_missing', 'damaged'],
+      ['pc_text', 'damaged'],
+      ['pc_1', 'readable'],
+    ])
+    expect([after[0], after[4]]).toEqual([before[0], before[4]])
+    const columns = (rows: CaptureColumns[]) => rows.map(({ summary, ...rest }) => rest)
+    expect(columns(after)).toEqual(columns(before))
+  })
+
+  it.each([
+    ['null', 'null'],
+    ['an array', '[]'],
+    ['a number', '42'],
+    ['a string', '"x"'],
+    ['an object with no version', '{"entry_number":4}'],
+    ['an object whose version is a string', '{"capture_version":"8"}'],
+  ])(
+    'reads a summary that is %s as damaged, beside good rows left as they were',
+    async (_label, text) => {
+      const { sqlite, runInTransaction } = await seededDb()
+      await writeCaptures(
+        runInTransaction,
+        { id: 'pc_1', capturedAt: 1000 },
+        { id: 'pc_bad', capturedAt: 2000 },
+        { id: 'pc_3', capturedAt: 3000 },
+      )
+      const before = await listOf(sqlite, 'br_a')
+      sqlite.prepare("UPDATE probe_captures SET summary = ? WHERE id = 'pc_bad'").run(text)
+
+      expect(await listOf(sqlite, 'br_a')).toEqual([
+        before[0],
+        { ...before[1], summary: { state: 'damaged' } },
+        before[2],
+      ])
+    },
+  )
+})
+
+describe('readCaptureSummary', () => {
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['bytes', new Uint8Array([123, 125])],
+  ])('reads %s, which is no text, as damaged', (_label, value) => {
+    expect(readCaptureSummary(value)).toEqual({ state: 'damaged' })
+  })
+})
+
+describe('storyCaptureTotalsQuery', () => {
+  it("counts the story's rows and bytes by branch, with its oldest and newest pointers", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_1', branchId: 'br_b', capturedAt: 1000, entryNumber: 14, chapterNumber: 3 },
+      {
+        id: 'pc_2',
+        branchId: 'br_a',
+        capturedAt: 2000,
+        entryNumber: 20,
+        chapterNumber: 4,
+        outcome: successCapture(undefined, 'deep'),
+      },
+      { id: 'pc_3', branchId: 'br_a', capturedAt: 3000, entryNumber: 46, chapterNumber: 5 },
+      // Another story's: one older and one newer than all of these.
+      { id: 'pc_4', branchId: 'br_c', capturedAt: 1, entryNumber: 1, chapterNumber: 1 },
+      { id: 'pc_5', branchId: 'br_c', capturedAt: 9000, entryNumber: 99, chapterNumber: 9 },
+    )
+    const onA = blobSize(sqlite, 'br_a', 'pc_2') + blobSize(sqlite, 'br_a', 'pc_3')
+    const onB = blobSize(sqlite, 'br_b', 'pc_1')
+
+    expect(await totalsOf(sqlite, 'st_1')).toEqual({
+      count: 3,
+      storedBytes: onA + onB,
+      byBranch: new Map([
+        ['br_a', { count: 2, storedBytes: onA }],
+        ['br_b', { count: 1, storedBytes: onB }],
+      ]),
+      oldest: { chapterNumber: 3, entryNumber: 14 },
+      newest: { chapterNumber: 5, entryNumber: 46 },
+    })
+  })
+
+  it('reads a story with no captures as nothing', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1', branchId: 'br_a' })
+
+    expect(await totalsOf(sqlite, 'st_2')).toEqual({
+      count: 0,
+      storedBytes: 0,
+      byBranch: new Map(),
+      oldest: null,
+      newest: null,
+    })
+  })
+
+  it('counts a row with no payload, at no bytes', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_1', branchId: 'br_a' },
+      { id: 'pc_2', branchId: 'br_b' },
+    )
+    sqlite.exec("UPDATE probe_captures SET payload = NULL WHERE id = 'pc_2'")
+    const onA = blobSize(sqlite, 'br_a', 'pc_1')
+
+    expect(await totalsOf(sqlite, 'st_1')).toMatchObject({
+      count: 2,
+      storedBytes: onA,
+      byBranch: new Map([
+        ['br_a', { count: 1, storedBytes: onA }],
+        ['br_b', { count: 1, storedBytes: 0 }],
+      ]),
+    })
+  })
+
+  it.each([
+    ["isn't JSON", `'not json'`],
+    ['is of another version', `json_set(summary, '$.capture_version', ${CAPTURE_VERSION - 1})`],
+  ])('leaves out the oldest pointer when its summary %s', async (_label, damage) => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_1', capturedAt: 1000, entryNumber: 14, chapterNumber: 3 },
+      { id: 'pc_2', capturedAt: 2000, entryNumber: 20, chapterNumber: 4 },
+      { id: 'pc_3', capturedAt: 3000, entryNumber: 46, chapterNumber: 5 },
+    )
+    sqlite.exec(`UPDATE probe_captures SET summary = ${damage} WHERE id = 'pc_1'`)
+
+    expect(await totalsOf(sqlite, 'st_1')).toMatchObject({
+      count: 3,
+      oldest: null,
+      newest: { chapterNumber: 5, entryNumber: 46 },
+    })
+  })
+})
+
+describe('captureQuery', () => {
+  it('gives one row that both decoders read, its branch told apart from the same id elsewhere', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    const input = captureInput({
+      id: 'pc_dup',
+      branchId: 'br_a',
+      capturedAt: 4242,
+      actionId: 'act_a',
+      targetEntryId: 'ent_a',
+      entryNumber: 46,
+      outcome: successCapture(undefined, 'deep'),
+    })
+    await writeCaptures(runInTransaction, input, {
+      id: 'pc_dup',
+      branchId: 'br_b',
+      actionId: 'act_b',
+      targetEntryId: 'ent_b',
+    })
+
+    const q = captureQuery('br_a', 'pc_dup')
+    const rows = await queryAllOf(sqlite)(q.sql, q.params)
+
+    expect(rows).toHaveLength(1)
+    expect(decodeCapture(rows[0])).toEqual({
+      id: 'pc_dup',
+      branchId: 'br_a',
+      capturedAt: 4242,
+      captureMode: 'deep',
+      failureReason: null,
+      storedSize: blobSize(sqlite, 'br_a', 'pc_dup'),
+      payload: buildCapturePayload(input),
+    })
+    const columns = decodeCaptureColumns(rows[0])
+    expect(columns).toMatchObject({
+      actionId: 'act_a',
+      targetEntryId: 'ent_a',
+      summary: { state: 'readable', summary: { entry_number: 46 } },
+    })
+    // The list's row for the same capture, field for field.
+    expect([columns]).toEqual(await listOf(sqlite, 'br_a'))
+  })
+
+  it('gives no row for a capture that is gone', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1', branchId: 'br_a' })
+
+    const q = captureQuery('br_a', 'pc_gone')
+
+    expect(await queryAllOf(sqlite)(q.sql, q.params)).toEqual([])
+  })
+
+  it('keeps the columns of a row with no payload, which decodeCapture refuses', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1', actionId: 'act_a' })
+    sqlite.exec('UPDATE probe_captures SET payload = NULL')
+
+    const q = captureQuery('br_a', 'pc_1')
+    const [row] = await queryAllOf(sqlite)(q.sql, q.params)
+
+    expect(decodeCaptureColumns(row)).toMatchObject({ actionId: 'act_a', storedSize: 0 })
+    expect(() => decodeCapture(row)).toThrow(CaptureDecodeError)
+  })
+})
+
+describe('captureExistsQuery', () => {
+  it('finds a row by its branch and id, and not by its id on another branch', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1', branchId: 'br_a' })
+    const exists = async (branchId: string, id: string): Promise<boolean> => {
+      const q = captureExistsQuery(branchId, id)
+      return (await queryAllOf(sqlite)(q.sql, q.params)).length > 0
+    }
+
+    expect(await exists('br_a', 'pc_1')).toBe(true)
+    expect(await exists('br_b', 'pc_1')).toBe(false)
+    expect(await exists('br_a', 'pc_2')).toBe(false)
   })
 })

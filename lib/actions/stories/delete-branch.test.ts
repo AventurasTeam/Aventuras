@@ -9,6 +9,7 @@ import {
   isVecFamilyTable,
   packFloat32,
   pipelineRuns,
+  probeCaptures,
   queryRows,
   SOURCE_TABLES,
   sourceHash,
@@ -34,6 +35,7 @@ import {
   refreshEmbeddingStatus,
 } from '@/lib/embedder-swap'
 import { PER_TURN_KIND, recoverInFlightRuns } from '@/lib/pipeline'
+import { __resetCaptureChanges, onCapturesChanged } from '@/lib/probe'
 import {
   branchesStore,
   currentStoryStore,
@@ -119,6 +121,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  __resetCaptureChanges()
 })
 
 // Two entries of B's own after the history it shares with A, then a system line of its own:
@@ -689,6 +692,36 @@ describe('deleteBranch after its commit', () => {
     expect(recordsOf(B)).toEqual(ALL_RECORDS)
     expect(undoRedoStore.hasRedo(B)).toBe(true)
     expect(branchRow(B)).toBeDefined()
+  })
+
+  it('raises the capture signal once, its captures gone, before the branch list re-reads', async () => {
+    openStory(STORY, C)
+    expect(rowCountOn(probeCaptures, B)).toBe(2)
+    const events: string[] = []
+    onCapturesChanged(() => {
+      events.push(`signal, ${rowCountOn(probeCaptures, B)} left`)
+    })
+    vi.mocked(refreshBranches).mockImplementationOnce(async () => {
+      events.push('refresh')
+    })
+
+    expect(await deleteBranch(B, ctx)).toEqual({ status: 'deleted' })
+
+    expect(events).toEqual(['signal, 0 left', 'refresh'])
+  })
+
+  it('raises no capture signal for a refused delete or a batch that fails', async () => {
+    const heard = vi.fn()
+    onCapturesChanged(heard)
+    const failing: DbCtx = {
+      db: ctx.db,
+      runInTransaction: () => Promise.reject(new Error('write failed')),
+    }
+
+    expect(await deleteBranch(C, ctx)).toEqual({ status: 'rejected', code: 'current' })
+    await expect(deleteBranch(B, failing)).rejects.toThrow('write failed')
+
+    expect(heard).not.toHaveBeenCalled()
   })
 
   it('fails the batch, writing nothing, when a switch points the story at the branch before it', async () => {

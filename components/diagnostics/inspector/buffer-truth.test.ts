@@ -22,9 +22,27 @@ describe('mayHaveLostRows', () => {
 
 describe('deltasMayBeMissing', () => {
   const ROWS: readonly TurnBoundary[] = [
-    { entryId: 'e_opening', position: 1, kind: 'opening', createPosition: null },
-    { entryId: 'e_action', position: 2, kind: 'user_action', createPosition: 4 },
-    { entryId: 'e_reply', position: 3, kind: 'ai_reply', createPosition: 5 },
+    {
+      entryId: 'e_opening',
+      position: 1,
+      kind: 'opening',
+      createPosition: null,
+      createActionId: null,
+    },
+    {
+      entryId: 'e_action',
+      position: 2,
+      kind: 'user_action',
+      createPosition: 4,
+      createActionId: 'act_turn',
+    },
+    {
+      entryId: 'e_reply',
+      position: 3,
+      kind: 'ai_reply',
+      createPosition: 5,
+      createActionId: 'act_turn',
+    },
   ]
   const READ: BoundariesRead = {
     issuedAt: 0,

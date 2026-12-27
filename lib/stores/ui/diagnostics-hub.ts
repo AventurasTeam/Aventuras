@@ -18,10 +18,13 @@ import {
   CALL_LOG_SLOT_DEFAULTS,
   DELTA_LOG_SLOT_DEFAULTS,
   LOGS_SLOT_DEFAULTS,
+  PROBE_SLOT_DEFAULTS,
   TURNS_SLOT_DEFAULTS,
+  withListShown,
   type CallLogSlot,
   type DeltaLogSlot,
   type LogsSlot,
+  type ProbeSlot,
   type TurnsSlot,
 } from './diagnostics-hub-slots'
 import type { BranchRow } from '../branches/branches'
@@ -54,6 +57,7 @@ export type PendingArrival =
       ))
 
 export type HubSlots = {
+  probe: ProbeSlot
   turns: TurnsSlot
   calls: CallLogSlot
   logs: LogsSlot
@@ -77,6 +81,7 @@ export const HUB_INITIAL_STATE: HubState = {
   selection: { status: 'none' },
   arrival: null,
   slots: {
+    probe: PROBE_SLOT_DEFAULTS,
     turns: TURNS_SLOT_DEFAULTS,
     calls: CALL_LOG_SLOT_DEFAULTS,
     logs: LOGS_SLOT_DEFAULTS,
@@ -101,9 +106,21 @@ const store = createStore<HubState>()(() => HUB_INITIAL_STATE)
 // an effect it unmounts the app.
 guardSubscribers(store)
 
-// A failed change restores the last settled selection, so the selection module hears every write.
+// Not in the selection's own writes: one of them is an inspector arrival's. `resolving` closes
+// nothing, since a param that finds nothing puts the capture's branch back.
+function closeCaptureLeftBehind(selection: HubSelection): void {
+  const { open } = store.getState().slots.probe
+  if (open === null || selection.status === 'resolving') return
+  if (selection.status === 'ready' && selection.branchId === open.branchId) return
+  store.setState(({ slots }) => ({ slots: { ...slots, probe: withListShown(slots.probe) } }))
+}
+
+// A failed change restores the last settled selection, so the selection module hears every write,
+// and first: the guard above hides a throw, which must not cost it one.
 store.subscribe((state, prev) => {
-  if (state.selection !== prev.selection) noteSelection(state.selection)
+  if (state.selection === prev.selection) return
+  noteSelection(state.selection)
+  closeCaptureLeftBehind(state.selection)
 })
 
 type BadgeReport = { readonly text: string }
