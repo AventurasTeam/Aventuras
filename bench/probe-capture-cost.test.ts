@@ -1,24 +1,42 @@
 import { rmSync } from 'node:fs'
 import { type DatabaseSync } from 'node:sqlite'
 
-import { gzipSync } from 'fflate'
-import { describe, it } from 'vitest'
+import { gunzipSync, gzipSync } from 'fflate'
+import { describe, expect, it } from 'vitest'
 
-import { STORY_SETTINGS_DEFAULTS } from '@/lib/db'
-import { buildCapturePayload, type CapturePayloadInput } from '@/lib/probe'
-import { RANKER_DEFAULTS, runRetrieval, type RetrievalSuccess } from '@/lib/retrieval'
+import {
+  buildFixtureCapture,
+  captureRowOf,
+  TIMING_MIX,
+} from '@/components/diagnostics/probe/fixtures/build-capture'
+import { STORY_SETTINGS_DEFAULTS, type ProbeCapturePayload } from '@/lib/db'
+import {
+  buildCapturePayload,
+  decodeCapture,
+  simulateCapture,
+  type CapturePayloadInput,
+} from '@/lib/probe'
+import { crc32 } from '@/lib/probe/compress'
+import { decodeUtf8 } from '@/lib/probe/utf8'
+import { assertCaptureShape, assertRankerParams } from '@/lib/probe/validate'
+import {
+  RANKER_DEFAULTS,
+  RETRIEVAL_TYPES,
+  runRetrieval,
+  type RetrievalSuccess,
+} from '@/lib/retrieval'
 
 import { build, median, passInputs, TOP_SCALE } from './fixture'
 
 /**
  * Prices one probe capture against the same fixture retrieval-cost.test.ts uses,
- * so probe.md → Capture cost can be re-derived rather than re-estimated. Asserts
- * nothing: it reports.
+ * so probe.md → Capture cost can be re-derived rather than re-estimated. It
+ * reports, and asserts only that the deep replay it times answered for all five types.
  *
- * The turn awaits the capture's own transaction, so every millisecond here is
- * additive to per-turn latency. The three stages are split because they answer
- * different questions: assembly is what the payload shape costs, encode and gzip
- * are what its SIZE costs, and deep mode moves only the second pair.
+ * The turn awaits the capture's own transaction, so every millisecond of the
+ * writing is additive to per-turn latency. Its three stages are split because they
+ * answer different questions: assembly is what the payload shape costs, encode and
+ * gzip are what its SIZE costs, and deep mode moves only the second pair.
  *
  * The row insert is excluded from every figure here, the combined one included —
  * it is one statement against a table with no index beyond its PK, and it is the
@@ -70,6 +88,33 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
   }
 }
 
+/** The opening in the parts `decodeCapture` runs, each on its own, then as the one call. */
+function openingOf(payload: ProbeCapturePayload, gzipped: Uint8Array): string {
+  const row = captureRowOf(payload, { payload: gzipped })
+  const json = gunzipSync(gzipped)
+  const text = decodeUtf8(json)
+  const parsed: unknown = JSON.parse(text)
+  const { ranker } = decodeCapture(row).payload.params
+  const parts = {
+    gunzip: medianOf(() => gunzipSync(gzipped)),
+    checksum: medianOf(() => crc32(json)),
+    text: medianOf(() => decodeUtf8(json)),
+    parse: medianOf(() => JSON.parse(text)),
+    shape: medianOf(() => assertCaptureShape(parsed)),
+    params: medianOf(() => assertRankerParams(ranker)),
+    decodeCapture: medianOf(() => decodeCapture(row)),
+  }
+  return Object.entries(parts)
+    .map(([name, ms]) => `${name}=${ms.toFixed(1)}ms`)
+    .join('  ')
+}
+
+// What a replay does to each row's stored vector before it ranks.
+const rebuildVectors = (payload: ProbeCapturePayload): Float32Array[] =>
+  RETRIEVAL_TYPES.flatMap((type) =>
+    payload.pools[type].map((row) => Float32Array.from(row.vector ?? [])),
+  )
+
 describe('probe capture cost', () => {
   for (const dim of [384, 768]) {
     it(`dim ${dim} — ${TOP_SCALE.label}`, async () => {
@@ -108,7 +153,8 @@ describe('probe capture cost', () => {
             `  dim=${dim} ${mode.padEnd(5)} pool=${poolSize}  ` +
               `assemble=${assembleMs.toFixed(1)}ms  encode=${encodeMs.toFixed(1)}ms  ` +
               `gzip=${gzipMs.toFixed(1)}ms  assemble+encode+gzip=${combinedMs.toFixed(1)}ms  ` +
-              `raw=${kb(json.length)}  gzipped=${kb(gzipped.length)}\n`,
+              `raw=${kb(json.length)}  gzipped=${kb(gzipped.length)}\n` +
+              `  dim=${dim} ${mode.padEnd(5)} open: ${openingOf(payload, gzipped)}\n`,
           )
         }
       } finally {
@@ -120,4 +166,32 @@ describe('probe capture cost', () => {
       }
     }, 300_000)
   }
+})
+
+// Apart from the fixture above, whose pools leave MMR about half as many pairs to compare.
+describe('deep replay over the timing mix', () => {
+  it.each([384, 768])(
+    'dim %i',
+    (dimension) => {
+      const fixture = buildFixtureCapture({ pools: TIMING_MIX, mode: 'deep', dimension })
+      // Never the frozen fixture: V8 rebuilds a typed array from frozen numbers ten times slower.
+      const { payload, storedSize } = decodeCapture(captureRowOf(fixture))
+      const { types } = simulateCapture(payload, {})
+      expect(RETRIEVAL_TYPES.map((type) => types[type].status)).toEqual([
+        'simulated',
+        'simulated',
+        'simulated',
+        'simulated',
+        'simulated',
+      ])
+
+      const rebuildMs = medianOf(() => rebuildVectors(payload))
+      const replayMs = medianOf(() => simulateCapture(payload, {}))
+      process.stdout.write(
+        `  dim=${dimension} mix: stored=${kb(storedSize)}  rebuild=${rebuildMs.toFixed(1)}ms  ` +
+          `replay=${replayMs.toFixed(1)}ms  rebuild/replay=${(rebuildMs / replayMs).toFixed(3)}\n`,
+      )
+    },
+    300_000,
+  )
 })

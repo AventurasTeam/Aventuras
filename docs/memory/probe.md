@@ -465,6 +465,27 @@ simulator's design rather than any shipped path: the levers, if it
 ever needs to be cheaper, are storing vectors only for rows that
 survive the pre-filter, or a binary encoding instead of JSON floats.
 
+**Opening a capture** is priced by the same bench: it decodes each
+capture it wrote, in the parts `decodeCapture` runs and as the one call.
+No turn waits on it:
+
+| Stage                           | light | deep, dim 384 | deep, dim 768 |
+| ------------------------------- | ----- | ------------- | ------------- |
+| Gunzip                          | ~3ms  | ~45ms         | ~92ms         |
+| Checksum                        | ~1ms  | ~16ms         | ~33ms         |
+| UTF-8 decode                    | ~4ms  | ~49ms         | ~96ms         |
+| `JSON.parse`                    | ~1ms  | ~14ms         | ~26ms         |
+| Shape guard                     | <1ms  | <1ms          | <1ms          |
+| Ranker-params guard             | <1ms  | <1ms          | <1ms          |
+| **`decodeCapture`, end to end** | ~8ms  | ~128ms        | ~241ms        |
+
+The UTF-8 decode is the repo's own (`lib/probe/utf8.ts`), one for every
+platform, so what the tests cover on Node is what Android runs. On a
+desktop that costs more than the native `TextDecoder`: about 77 ms
+against 2 ms on the 17.5 MB of a deep capture at dim 768. Hermes has no
+`TextDecoder`, and the polyfill Expo installs in its place takes about
+1.2 s over the same text on the same desktop.
+
 The capture is best-effort: if the write fails (disk full,
 constraint error), the turn proceeds without a capture and the
 failure is logged. Probe mode is diagnostic; it must not block
