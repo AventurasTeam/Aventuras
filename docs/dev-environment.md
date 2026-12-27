@@ -327,14 +327,17 @@ APK, which carries bytecode where the debug client compiles source.
 
 A fault that needs the app's JavaScript to fall behind may seldom show
 at full speed, so film a slowed emulator too: one busy loop per core,
-run inside it and stopped afterwards.
+run inside it and stopped afterwards. Send its swipes through the
+emulator's console: `adb shell input swipe` over a held-up app
+[can land as a tap](./implementation/lessons-learned/adb-input-swipe-becomes-a-tap.md).
 
 Afterwards move the old preferences back: a client left on the non-dev
 setting makes the next person's dev links do nothing. Then delete the
-route, `expo-env.d.ts` and `.expo/types/`.
+route, `expo-env.d.ts` and `.expo/types/`. `P` is set again, since this
+is seldom the shell that set it:
 
 ```sh
+P=shared_prefs/com.aventuras.app_preferences.xml
 adb shell am force-stop com.aventuras.app
-adb shell "run-as com.aventuras.app mv $P.kept $P"
-adb shell sync
+adb shell "run-as com.aventuras.app mv $P.kept $P" && adb shell sync
 ```
