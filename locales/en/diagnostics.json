@@ -42,7 +42,43 @@
         "dropped": "Dropped",
         "revived": "Revived",
         "noResults": "No rows match this filter."
-      }
+      },
+      "columns": {
+        "name": "Name",
+        "result": "result",
+        "score": "score",
+        "rank": "rank",
+        "what": "kind · status",
+        "priority": "priority",
+        "status": "status",
+        "chapter": "chapter",
+        "blend": "blend",
+        "age": "age (ch.)",
+        "decay": "decay",
+        "pin": "pin",
+        "keyword": "keyword",
+        "chapterBoost": "chapter",
+        "query": {
+          "user_action": "Q1",
+          "structural_digest": "Q2",
+          "piggyback_summary": "Q3",
+          "classifier_emitted": "Q4·{{n}}"
+        }
+      },
+      "results": {
+        "not_dropped": "✓ seated",
+        "below_threshold": "below threshold",
+        "over_budget": "over budget",
+        "candidate_too_large": "too large for the budget",
+        "pre_filtered": "cut before ranking"
+      },
+      "rowLabel": {
+        "ranked": "{{name}}, {{result}}, score {{score}}, rank {{rank}}",
+        "revived": "{{name}}, revived, {{result}}, score {{score}}, rank {{rank}}",
+        "cut": "{{name}}, {{result}}, score {{score}}",
+        "seated": "seated"
+      },
+      "revivedMark": "rev."
     }
   },
   "format": {

@@ -1,0 +1,237 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { View } from 'react-native'
+import { expect, screen, waitFor, within } from 'storybook/test'
+
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { CaptureCandidateIdentity, DropReason, ProbeCapturePayload } from '@/lib/db'
+import {
+  RANKER_DEFAULTS,
+  RETRIEVAL_TYPES,
+  type QuerySource,
+  type RetrievalType,
+} from '@/lib/retrieval'
+
+import { nameColumn, scoreColumns } from './score-cells'
+import { mutedRow, rowLabelOf, type ColumnContext } from './score-columns'
+import type { ScoreRow } from './score-rows'
+import { ScoreTable } from './score-table'
+import { box } from '../../stories/row-frame'
+import { WAIT } from '../../stories/tab-plays'
+
+const RESULTS: readonly DropReason[] = [
+  'not_dropped',
+  'below_threshold',
+  'over_budget',
+  'candidate_too_large',
+  'pre_filtered',
+]
+
+const query = (source: QuerySource): ProbeCapturePayload['queries'][number] => ({
+  text: source,
+  token_count: 1,
+  source,
+  redundancy: null,
+  redundancy_k: null,
+})
+
+const CONTEXT: ColumnContext = {
+  queries: [
+    query('user_action'),
+    query('structural_digest'),
+    query('piggyback_summary'),
+    query('classifier_emitted'),
+    query('classifier_emitted'),
+    query('classifier_emitted'),
+  ],
+  ranker: RANKER_DEFAULTS,
+  revived: new Set(),
+}
+
+/** The longest words each type's own column can say. */
+const LONGEST: Record<RetrievalType, CaptureCandidateIdentity> = {
+  entities: { target_kind: 'entity', entity_kind: 'character', status: 'retired' },
+  lore: { target_kind: 'lore' },
+  happenings: { target_kind: 'happening', common_knowledge: false },
+  threads: { target_kind: 'thread', status: 'resolved' },
+  chapters: { target_kind: 'chapter', chapter_number: 120 },
+}
+
+function rowOf(
+  type: RetrievalType,
+  drop_reason: DropReason,
+  name = "Linde's vow",
+  id = `${type}_${drop_reason}`,
+): ScoreRow {
+  const cut = drop_reason === 'pre_filtered'
+  return {
+    captured: {
+      ...LONGEST[type],
+      target_id: id,
+      display_name: name,
+      display_text: cut ? null : name,
+      sims: [-0.12, -0.23, -0.34, -0.45, -0.56, -0.67],
+      sim_blend: -0.38,
+      recency_factor: 0.45,
+      pin_signal: 1,
+      chapters_old: 120,
+      kw_boost_value: 0.1,
+      chapter_boost_applied: true,
+      bypass_triggered: false,
+      final_score: -0.28,
+      mmr_score: cut ? null : -0.21,
+      mmr_rank: cut ? null : 199,
+      selected: drop_reason === 'not_dropped',
+      drop_reason,
+      tokens_estimated: cut ? null : 24,
+      embedding_stale: false,
+    },
+  }
+}
+
+const rowId = (row: ScoreRow) => row.captured.target_id
+
+type TypeTableProps = {
+  type: RetrievalType
+  rows?: readonly ScoreRow[]
+  context?: ColumnContext
+  width?: number
+}
+
+/** One type's columns in the table itself, so each text is the size and weight the table draws. */
+function TypeTable({
+  type,
+  rows = RESULTS.map((reason) => rowOf(type, reason)),
+  context = CONTEXT,
+  width,
+}: TypeTableProps) {
+  return (
+    <View className="bg-bg-base" style={{ height: 260, width }}>
+      <ScoreTable
+        label={type}
+        rows={rows}
+        rowKey={rowId}
+        name={nameColumn(context)}
+        columns={scoreColumns(type, context)}
+        rowLabel={rowLabelOf(type, context)}
+        onRowPress={() => {}}
+        muted={mutedRow}
+      />
+    </View>
+  )
+}
+
+const meta: Meta<typeof TypeTable> = {
+  title: 'Compounds/Diagnostics/Probe/ScoreCells',
+  component: TypeTable,
+  parameters: { layout: 'fullscreen' },
+  globals: { viewport: { value: 'desktop' } },
+  args: { type: 'lore' },
+}
+
+export default meta
+type Story = StoryObj<typeof TypeTable>
+
+const findTable = (type: RetrievalType) => screen.findByRole('table', { name: type }, WAIT)
+
+/** The scrolled header cells and body cells: the name column is left out. */
+const scrolledCells = (table: HTMLElement) => [
+  ...within(table).queryAllByRole('columnheader').slice(1),
+  ...within(table).queryAllByRole('cell'),
+]
+
+/** Ellipsized, or wider than what its cell's 8 px a side leave. */
+function isCut(cell: Element): boolean {
+  const text = cell.firstElementChild!
+  return text.scrollWidth > text.clientWidth || box(text).width > box(cell).width - 16 + 0.5
+}
+
+/** Six live queries, every type: no header and no cell is cut by its column's width. */
+export const EveryCellFitsItsColumn: Story = {
+  render: () => (
+    <View className="gap-6 bg-bg-base p-4">
+      <TierMark />
+      {RETRIEVAL_TYPES.map((type) => (
+        <TypeTable key={type} type={type} />
+      ))}
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const tables = await Promise.all(RETRIEVAL_TYPES.map(findTable))
+    const cellsOf = () => tables.flatMap(scrolledCells)
+    // 14, 13, 15, 13 and 12 columns, each a header and five rows.
+    await waitFor(() => expect(cellsOf()).toHaveLength(402), WAIT)
+    await document.fonts.ready
+    const cut = tables.flatMap((table) =>
+      scrolledCells(table)
+        .filter(isCut)
+        .map((cell) => `${table.getAttribute('aria-label')}: ${cell.textContent}`),
+    )
+    await expect([...new Set(cut)]).toEqual([])
+  },
+}
+
+/** Name, result and score show before any scroll in a phone's width. */
+export const ResultAndScoreFitBesideTheName: Story = {
+  args: { width: 345 },
+  play: async () => {
+    const table = await findTable('lore')
+    const row = await within(table).findByRole(
+      'row',
+      { name: (_, element) => element.getAttribute('aria-rowindex') === '2' },
+      WAIT,
+    )
+    const [, score] = within(row).getAllByRole('cell')
+    await expect(box(within(row).getByRole('rowheader')).width).toBeGreaterThanOrEqual(96)
+    await expect(box(score!).right).toBeLessThanOrEqual(box(table).left + table.clientWidth + 0.5)
+  },
+}
+
+/** A result says its words and its colour both. */
+export const ResultsTakeTheirTone: Story = {
+  play: async () => {
+    await expect(await screen.findByText('✓ seated', {}, WAIT)).toHaveClass('text-success')
+    await expect(screen.getByText('below threshold')).toHaveClass('text-warning')
+    await expect(screen.getByText('over budget')).toHaveClass('text-danger')
+    await expect(screen.getByText('too large for the budget')).toHaveClass('text-danger')
+    await expect(screen.getByText('cut before ranking')).toHaveClass('text-fg-muted')
+  },
+}
+
+const LONG_NAME = 'The disputed account of how the drowned archive was lost to the tide'
+const PLAIN = rowOf('lore', 'not_dropped', "Linde's vow", 'plain')
+const SHORT = rowOf('lore', 'not_dropped', 'Old vow', 'short')
+const LONG = rowOf('lore', 'over_budget', LONG_NAME, 'long')
+
+/** The mark is on revived rows alone, beside the name, and a long name gives way to it. */
+export const ALongNameGivesWayToTheMark: Story = {
+  args: {
+    width: 345,
+    rows: [PLAIN, SHORT, LONG],
+    context: { ...CONTEXT, revived: new Set([SHORT, LONG]) },
+  },
+  play: async () => {
+    const table = await findTable('lore')
+    await waitFor(() => expect(within(table).queryAllByRole('rowheader')).toHaveLength(3), WAIT)
+    await document.fonts.ready
+    const [plain, short, long] = within(table).getAllByRole('rowheader')
+    await expect(within(table).getAllByRole('columnheader')[0]!).toHaveTextContent('Name')
+    await expect(within(plain!).getByText("Linde's vow")).toBeVisible()
+    await expect(within(plain!).queryByText('rev.')).toBeNull()
+
+    const shortMark = box(within(short!).getByText('rev.'))
+    await expect(shortMark.left - box(within(short!).getByText('Old vow')).right).toBeLessThan(8)
+
+    const name = within(long!).getByText(LONG_NAME)
+    const longMark = box(within(long!).getByText('rev.'))
+    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
+    await expect(box(name).right).toBeLessThanOrEqual(longMark.left)
+    await expect(longMark.width).toBeCloseTo(shortMark.width, 1)
+    // Inside the cell's 8 px: past it, the button's clip would take the mark.
+    await expect(longMark.right).toBeLessThanOrEqual(box(long!).right - 8)
+    await expect(box(name).height).toBeCloseTo(
+      box(within(plain!).getByText("Linde's vow")).height,
+      1,
+    )
+  },
+}
