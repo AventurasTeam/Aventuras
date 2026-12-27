@@ -198,8 +198,8 @@ export function ProbeSection({
     reset: () => setEdit(null),
   })
 
-  // The hub's writes wait with the navigation, so a Cancel leaves the hub as it was. The param
-  // alone moves only the hub's selection, not its tab or what its probe tab has open.
+  // The hub's writes wait with the navigation, so a Cancel leaves the hub as it was. On the story
+  // the hub already shows, the param changes neither its tab nor what its probe tab has open.
   const openProbe = () =>
     session.requestLeave(() => {
       diagnosticsHubStore.openTab('probe')

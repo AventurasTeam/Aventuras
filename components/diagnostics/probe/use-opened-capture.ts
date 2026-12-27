@@ -66,7 +66,10 @@ async function readCapture(
   }
 }
 
-/** Asked as the body mounts and as the hub regains the focus, never on a capture change (R16). */
+/**
+ * Asked as the body mounts, as another capture opens under it and as the hub regains the focus,
+ * never on a capture change (R16).
+ */
 function useRowGone(branchId: string, captureId: string): boolean {
   const focusTick = diagnosticsHubStore.useHub((state) => state.focusTick)
   const [goneId, setGoneId] = useState<string | null>(null)

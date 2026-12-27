@@ -324,7 +324,7 @@ export const ARewriteTagsTheOpenCapture: Story = {
     await waitForTier('desktop', WAIT)
     await waitFor(() => expect(entryLink()).toBeVisible(), WAIT)
     await waitFor(() => expect(list()).toBeInTheDocument(), WAIT)
-    // At rest: the cards behind mount after the header, and read as they do.
+    // At rest: a tag waits for both branches' reads, and the link above for `main`'s alone.
     await pause(REST_MS)
     await expect(header()).not.toHaveTextContent(TAG)
 

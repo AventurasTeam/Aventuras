@@ -297,7 +297,6 @@ export const DamagedSummary: Story = {
   play: playUnreadable('Unreadable: this capture is damaged'),
 }
 
-/** A list can hold several unreadable cards, so each `Delete` is named by its capture's time. */
 export const UnreadableOlderDayNamesItsDate: Story = {
   args: { row: { ...CAPTURE_ROWS.damagedSummary, capturedAt: at(21, 9, 5, 3) } },
   play: async () => {

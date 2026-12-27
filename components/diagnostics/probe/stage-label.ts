@@ -15,7 +15,7 @@ const STAGE_KEYS = {
   rank_all: 'diagnostics:probe.stages.rank_all',
 } as const satisfies Record<CaptureFailureStage, string>
 
-/** Where a captured pass failed, as a card and the failed notice word it. */
+/** Where a captured pass failed, as a card words it. */
 export function stageLabel(stage: CaptureFailureStage): string {
   return t(STAGE_KEYS[stage])
 }

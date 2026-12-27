@@ -1,7 +1,7 @@
 import { ACTION_EXCERPT_LENGTH } from '@/lib/probe'
 import { oneLine } from '@/lib/text'
 
-/** A capture's stored action excerpt as one line, ending in `…` when the writer's cap cut it. */
+/** A capture's stored action excerpt as one line, ending in `…` once it fills the writer's cap. */
 export function excerptLabel(stored: string): string {
   const line = oneLine(stored)
   if (line === '') return ''

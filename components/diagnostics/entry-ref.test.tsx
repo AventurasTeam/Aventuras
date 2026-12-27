@@ -17,7 +17,7 @@ vi.mock('@/lib/keyboard', () => ({ webEnterProps: () => undefined }))
 afterEach(cleanup)
 
 describe("an entry label's Android slack", () => {
-  // Without it Android can wrap the last word out of view, which here is the number.
+  // Without it Android can wrap the last word out of view: a link's arrow, a plain text's number.
   it('ends the link', () => {
     render(<EntryRef label="entry #47" open={() => {}} />)
 

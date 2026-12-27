@@ -265,7 +265,7 @@ describe('useStandingFacts', () => {
     expect(result.current).toBe(held)
   })
 
-  // The list reads and refreshes them for as long as an opened capture stands beside it.
+  // An opened capture stands beside the list, which has read them as it mounted.
   describe('for a reader beside another', () => {
     const beside = async (opensLater: boolean) => {
       const read = swapBoundaries().mockResolvedValue([REPLY])
