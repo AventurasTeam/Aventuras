@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { CancelledError, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
@@ -47,20 +47,21 @@ async function readCapture(
   if (row === null) return { status: 'missing' }
   const columns = decodeCaptureColumns(row)
   if (columns.summary.state === 'older-version') return { status: 'older-version', columns }
+  // On Android the header shows only once the task that drew it ends, and the unpack can be long.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  if (signal.aborted) throw new CancelledError()
   // A damaged summary settles nothing: the payload decides.
   try {
     return { status: 'ready', columns, capture: decodeCapture(row) }
   } catch (error) {
-    if (!signal.aborted) {
-      // An unpack fault's own message is fixed: what went wrong is in its cause.
-      const cause = error instanceof Error ? error.cause : undefined
-      logger.error('app.probe_capture_damaged', {
-        branchId,
-        captureId,
-        error: messageOf(error),
-        ...(cause === undefined ? {} : { cause: messageOf(cause) }),
-      })
-    }
+    // An unpack fault's own message is fixed: what went wrong is in its cause.
+    const cause = error instanceof Error ? error.cause : undefined
+    logger.error('app.probe_capture_damaged', {
+      branchId,
+      captureId,
+      error: messageOf(error),
+      ...(cause === undefined ? {} : { cause: messageOf(cause) }),
+    })
     return { status: 'damaged', columns }
   }
 }

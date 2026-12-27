@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { createQueryClient } from '@/lib/cache'
 import { CAPTURE_VERSION } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { __resetCaptureChanges, capturesChanged, compressPayload } from '@/lib/probe'
+import {
+  __resetCaptureChanges,
+  capturesChanged,
+  compressPayload,
+  type StoredCapture,
+} from '@/lib/probe'
 import { diagnosticsHubStore, withCaptureOpen } from '@/lib/stores'
 
 import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
@@ -20,6 +25,19 @@ import { stubNavigation } from '../stories/stub-navigation'
 vi.mock('@react-navigation/native', async () => {
   const { createContext } = await import('react')
   return { NavigationContext: createContext<unknown>(undefined) }
+})
+const onDecode = vi.hoisted(() => vi.fn<() => void>())
+vi.mock('@/lib/probe', async (importOriginal) => {
+  const probe = await importOriginal<{
+    decodeCapture: (raw: readonly unknown[]) => StoredCapture
+  }>()
+  return {
+    ...probe,
+    decodeCapture: (raw: readonly unknown[]) => {
+      onDecode()
+      return probe.decodeCapture(raw)
+    },
+  }
 })
 
 type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
@@ -45,6 +63,14 @@ const openInSlot = (opened: Opened) =>
 /** What the slot has open; null shows the list. */
 const openId = () => diagnosticsHubStore.getHub().slots.probe.open?.captureId ?? null
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+
+/** Serves the row with no task between, as native's read does; `then` runs in the next task. */
+function serveAtOnce(then: () => void): void {
+  capture.mockImplementation(() => {
+    setTimeout(then, 0)
+    return Promise.resolve(row())
+  })
+}
 
 function renderOpened({ focused = true, client = createQueryClient() } = {}) {
   const navigation = stubNavigation(focused)
@@ -76,6 +102,7 @@ function renderOpened({ focused = true, client = createQueryClient() } = {}) {
 }
 
 beforeEach(() => {
+  onDecode.mockReset()
   capture.mockReset()
   capture.mockResolvedValue(row())
   exists.mockReset()
@@ -104,6 +131,25 @@ describe('the capture it reads', () => {
     expect(read.capture.payload.queries).toEqual(lightCapturePayload().queries)
     expect(read.columns).toMatchObject({ id: 'pc_1', summary: { state: 'readable' } })
     expect(capture).toHaveBeenCalledExactlyOnceWith('br_main', 'pc_1')
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  // Android draws a commit only once its task has ended, and an unpack can hold one for long.
+  it('ends the task that committed the loading state before it unpacks', async () => {
+    const order: string[] = []
+    onDecode.mockImplementation(() => order.push('unpack'))
+    serveAtOnce(() => order.push(`next task, ${view.result.current.status}`))
+    const view = renderOpened()
+    await view.expectStatus('ready')
+    expect(order).toEqual(['next task, loading', 'unpack'])
+  })
+
+  it('unpacks nothing for a body that goes before its unpack', async () => {
+    serveAtOnce(() => view.unmount())
+    const view = renderOpened()
+    await settle()
+    expect(capture).toHaveBeenCalledTimes(1)
+    expect(onDecode).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
   })
 
