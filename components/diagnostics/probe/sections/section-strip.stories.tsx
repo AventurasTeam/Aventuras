@@ -164,11 +164,12 @@ export const ArrowKeysMoveAndSelect: Story = {
   },
 }
 
-const selectPlay = (tier: Tier) => async () => {
+const selectPlay = (tier: Tier, height: number) => async () => {
   await waitForTier(tier, WAIT)
   const trigger = await screen.findByRole('button', { name: LABEL }, WAIT)
   expect(screen.queryByRole('tablist')).toBeNull()
   expect(trigger).toHaveTextContent(/^Selected$/)
+  await waitFor(() => expect(trigger.getBoundingClientRect().height).toBe(height), WAIT)
 
   await userEvent.click(trigger)
   const list = await screen.findByRole('listbox', undefined, WAIT)
@@ -193,12 +194,19 @@ const selectPlay = (tier: Tier) => async () => {
 export const TabletSelect: Story = {
   globals: { viewport: { value: 'tablet' } },
   args: { marks: MARKS },
-  play: selectPlay('tablet'),
+  play: selectPlay('tablet', 40),
 }
 
-/** Phone: the same Select. */
+/** Phone: the same Select, at the 44 px touch floor. */
 export const PhoneSelect: Story = {
   globals: { viewport: { value: 'mobile1' } },
   args: { marks: MARKS },
-  play: selectPlay('phone'),
+  play: selectPlay('phone', 44),
+}
+
+/** Compact density shrinks the control's own height; the floor holds. */
+export const PhoneSelectCompact: Story = {
+  globals: { viewport: { value: 'mobile1' }, density: 'compact' },
+  args: { marks: MARKS },
+  play: selectPlay('phone', 44),
 }
