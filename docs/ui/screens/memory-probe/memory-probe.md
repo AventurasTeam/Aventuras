@@ -188,7 +188,8 @@ Card states:
 ├───────────────────────────────────────────────────────────────┤
 │ Selected │ Queries │ Entities │ Lore │ Happenings │ Threads │ … │
 ├───────────────────────────────────────────────────────────────┤
-│  (the section's content, scrolls)                             │
+│  (the section: `Selected` and `Queries` scroll whole; on a    │
+│   type tab the rows scroll and what is above them stays)      │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -241,7 +242,6 @@ Q2 — Scene digest                                  28 tokens
 │  letter, who sent it."                              │
 └─────────────────────────────────────────────────────┘
 Best match 0.86 · Linde's vow                      [copy]
-built from 2 scene entities, the location and 2 active threads
 
 Q3 — Last summary                                  21 tokens
 ┌─────────────────────────────────────────────────────┐
@@ -261,20 +261,43 @@ Q4 — Asked for by the last reply          2 of 3 · 19 tokens
 │    ⚠ redundancy 0.80 · 8 of 10 top-K already seated — spent weight on   │
 │      rows the turn already had                                          │
 └─────────────────────────────────────────────────────────────────────────┘
+
+▸ Keyword scan text                           never embedded
 ```
 
 One block per live query — between one and six, since
 [the stack is variable-length](../../../memory/retrieval.md#query-construction--the-query-stack).
 An absent slot renders as a muted "not present this turn" row rather
 than being omitted, so a reader can tell "the model emitted no
-summary" from "the panel forgot to draw it." Each present block shows
-full text, token count, a copy button and its **best match**: the highest
+summary" from "the panel forgot to draw it." A fixed slot with no text
+that still holds a redundancy value draws its `Unexpected metric` line
+under that row. With no Q4 kept, the whole Q4 block is one such row;
+otherwise its head says how many of the three a turn can have were kept,
+and no row stands for a missing one. Each present block shows full text,
+token count, a copy button and its **best match**: the highest
 similarity it reached in any pool, with the row's name. It answers "did
 this query find anything at all", and reads from the captured
-similarities, so light and deep captures both have it.
+similarities, so light and deep captures both have it. In Q4 the token
+count is the head's total, and each query has its own best match and
+copy button. With every pool empty a best match says there was nothing
+to rank. Q3 says it comes from the previous reply. Q2 names no source:
+no field records which parts fed the digest, and the digest's own text
+names them.
 
-The Q2 line lists which structural fields fed the template (scene
-entities, location, active threads).
+**On a failed capture** a slot, and the Q4 block, reads "not built:
+retrieval failed first" when the failure came before the queries were
+built, at `resolve`, `pre_read`, `sync`, `source_load` or
+`floor_queries`: "not present this turn" would say the slot was empty.
+The best match reads "Matches weren't captured" whenever any of the five
+types was never ranked. The other pools were searched and not stored, so
+the best of what is left could name the wrong row.
+
+**Keyword scan text**, at the end: a collapsed block marked as never
+embedded, with its own copy button. It is the narrative text a
+[keyword boost](../../../memory/retrieval.md#keyword-scan-surface) was
+matched against, and no query. An empty one reads "not present this
+turn", or at `resolve` and `pre_read`, where the failure can come before
+it was read, "not built: retrieval failed first".
 
 **Q4 carries a redundancy ratio per query**, the share of that query's
 own top-K the structural floor had already seated — see
@@ -316,8 +339,8 @@ with NaN-safe positive range checks (see
   corpora do not cry wolf, rendering muted
   `redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated · small corpus (k < 5)`.
 - **`warn`** — valid Q4 with `redundancy_k ≥ 5` and
-  `redundancy ≥ 0.60`: renders in amber warning tone (`--diff-mod`)
-  with a leading `⚠`,
+  `redundancy ≥ 0.60`: renders in primary text on the warning fill at
+  12 %, with a leading `⚠` in the warning colour,
   `⚠ redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated — spent weight on rows the turn already had`.
   (`redundancy` excludes rows seated by `keywordRetrieval.mode === 'inject'`,
   so `0.60` stays a conservative warn floor under both modes.)
@@ -325,16 +348,20 @@ with NaN-safe positive range checks (see
   `redundancy` outside `[0, 1]`, `redundancy_k` non-integer / `< 1` /
   `> REDUNDANCY_K`, non-integer implied numerator (e.g. `0.5` over
   `k = 3`), or any non-null redundancy field on a fixed slot (Q1–Q3).
-  Renders in danger tone (`--danger` on `--danger-bg`), distinct from
-  amber `⚠`, never computing `"n of k"`, never clamping or rounding
-  raw values (printed via `String(val)` with literal `null`), and
-  never lighting the high-redundancy `⚠`:
+  Renders in primary text on the danger fill at 12 %, with a mark in the
+  danger colour that isn't the `⚠`, never computing `"n of k"`, never
+  clamping or rounding raw values (printed via `String(val)` with
+  literal `null`), and never lighting the high-redundancy `⚠`:
   - Q4: `Out of range · redundancy <raw> · k <raw> (<reason>)` where
     `<reason>` is `incomplete pair`,
     `expected 0–1 over integer k in 1–10`, `expected ratio in 0–1`,
     `expected integer k in 1–10`, or
     `ratio does not match integer count for k`.
   - Q1–Q3: `Unexpected metric on <slot> · redundancy <raw> · k <raw>`.
+
+Both tinted lines sit on the base or the raised surface, never the
+sunken one, and hold no muted text
+([`color.md`](../../foundations/color.md#text-on-background)).
 
 #### Per-type tabs (Entities / Lore / Happenings / Threads / Chapter summaries)
 
@@ -345,16 +372,20 @@ pool 1,248 → kept 200 → above threshold 4 → seated 4   705 of 1,500 tokens
 
 [All] [Seated] [Dropped] [Revived]
 
-┌───────────────────────────────────────────────────────────────────────┐
-│ Name               result      score rank  Q1  Q2  Q3 Q4·1 Q4·2 blend │
-├───────────────────────────────────────────────────────────────────────┤
-│ Kael's confession  ✓ seated      .93    1 .76 .71 .62  .52  .69   .68 │
-│ Linde's vow (rev.) ✓ seated      .40    3 .92 .86 .81  .84  .85   .86 │
-│ Old Hael's warning ↓ below thr.  .25    5 .36 .33 .31  .29  .30   .33 │
-│ 195 more below threshold                                              │
-│ 1,048 more, cut before ranking                                        │
-└───────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ Name                    result             score rank   Q1   Q2   Q3 Q4·1 Q4·2 blend │
+├──────────────────────────────────────────────────────────────────────────────────────┤
+│ Kael's confession       ✓ seated            0.93    1 0.76 0.71 0.62 0.52 0.69  0.68 │
+│ The first letter opened ✓ seated            0.64    2 0.71 0.68 0.59 0.50 0.61  0.64 │
+│ The river ambush        ✓ seated            0.41    3 0.41 0.38 0.35 0.27 0.30  0.36 │
+│ Linde's vow        rev. ✓ seated            0.17    6 0.92 0.86 0.81 0.84 0.85  0.86 │
+│ Old Hael's warning      below threshold     0.25    4 0.36 0.33 0.31 0.29 0.30  0.33 │
+│ The boundary dispute    below threshold     0.21    5 0.29 0.27 0.24 0.22 0.23  0.26 │
+│ The market fire         cut before ranking  0.04      0.12 0.11 0.10 0.09 0.12  0.11 │
+│ …                                                                                    │
+└──────────────────────────────────────────────────────────────────────────────────────┘
   scrolls right → age (ch.) · decay · pin · keyword · chapter
+  scrolls down → the rest of the 1,248, a row each
 ```
 
 **Funnel line** — the pool, what the
@@ -365,14 +396,33 @@ having no fresh embedding, each only when it isn't zero. A type's seated
 count and tokens include its keyword matches, which skip the ranking but
 spend its budget; the line then says how many: `seated 5 (1 by keyword)`.
 
-**Filters:** `All` (default), `Seated`, `Dropped`, `Revived` (rows the
+**Keyword matches** — on Entities and Lore, a collapsed block under the
+funnel line whenever the type has any, with `2 seated · 1 cut` beside its
+label. It opens to each match in the order the pass took them: seated, or
+cut by the keyword budget, with its tokens, its priority and the terms
+that matched. Opened, it takes at most a third of the section and scrolls
+inside itself. No table row stands for a seated match, so this is where
+`seated 5 (1 by keyword)` over four seated rows explains itself, and
+where a cut match that no pool holds can be read.
+
+**Filters:** `All` (default), `Seated`, `Dropped` (every row that isn't
+seated) and `Revived`: the rows the
 [high-similarity bypass](../../../memory/retrieval.md#high-similarity-bypass--revival-of-decayed-memories)
-exempted).
+exempted from the minimum. Those are the bypassed rows ranked at or
+behind the first row that fell under the minimum, whatever the budget
+then made of them, and they carry `rev.` beside their name. A fresh row
+over the bypass similarity, ranked ahead of that first one, isn't
+revived, and neither is a row cut before ranking.
+
+**Every pool row is listed,** none summed into a line: the ranked rows by
+rank, then the ones below the threshold by rank, then the ones cut before
+ranking by score. The columns don't sort.
 
 **Columns put the outcome first:** name, result, score, rank, then the
 inputs that explain them, one similarity column per live query. By type:
 
-- **Entities:** kind and status, similarities, blend, age, decay, keyword.
+- **Entities:** kind and status in one column, similarities, blend, age,
+  decay, keyword.
 - **Lore:** priority, similarities, blend, pin, keyword.
 - **Happenings:** similarities, blend, age, decay, pin
   (`decay_resistance`), keyword, chapter boost.
@@ -381,7 +431,8 @@ inputs that explain them, one similarity column per live query. By type:
 
 Kind, status and chapter number are the ones at capture. Age is counted
 in chapters and is what the decay read. Lore's priority is its captured
-pin times 100.
+pin times 100, rounded. A common-knowledge happening shows `–` for age,
+decay and pin, which the ranker forces for it.
 
 **Results:**
 
@@ -396,18 +447,36 @@ pin times 100.
 - `cut before ranking` — outside the pre-filter's cut. These rows are the
   most of a large pool, so `All` and `Dropped` list them last.
 
-**Wide-table containment.** Score tables run 10 to 16 columns. The table
+**Nothing to list.** An empty pool keeps its funnel line, its filters and
+the table's header row, and says in the rows' place that there was
+nothing to rank
+([`lists.md`](../../patterns/lists.md#empty-list--table-state)). A filter
+with no match shows its no-results line there. A type a failed pass never
+ranked shows one line, that nothing was ranked, in place of the funnel
+line, the filters and the table.
+
+**Wide-table containment.** Score tables run 8 to 16 columns. The table
 lives inside its own wrapper with `overflow-x: auto`, so only the table
 scrolls sideways while the notices, funnel, filters and tabs stay put.
 Its name column stays put too, so a scrolled row still says which row it
-is.
+is. Down, only its rows scroll: the header row, the funnel line and the
+filters stay.
 
 **A row press opens its detail** in a Sheet:
 
-- its score worked step by step (blend → decay → pin → keyword → revival
-  → chapter boost → diversity → result);
-- the full text the ranker priced. A row cut before ranking has none, and
-  the Sheet says so: only the rows the pre-filter keeps are priced.
+- its score worked step by step: the blend, then decay, pin, keyword,
+  revival and chapter boost, each only when it changed the running score.
+  Revival is the rare one: it lifts a bypassed row to its similarity less
+  the bypass value, and most are above that already. A common-knowledge
+  happening says it has no decay and no pin;
+- the diversity step: the scaling every ranked row takes, then the
+  penalty, the score after them beside the minimum, and the rank. The
+  capture doesn't say which row caused a penalty;
+- its result. A revived row's says it was exempted from the threshold,
+  because its similarity is at least the bypass value;
+- the full text the ranker priced, with its token cost. A row cut before
+  ranking has neither, nor a rank or a diversity step, and the Sheet says
+  so: only the rows the pre-filter keeps are priced.
 
 Rows carry no link into World or Plot.
 
@@ -420,7 +489,7 @@ Always sent
     Recent buffer ································ 1,820
   ▸ Active and in-scene entities (2) ·············· 320
   ▸ Their factions (1) ····························· 90
-  ▸ Current location ······························ 110
+    Current location ······························ 110
   ▸ Held and loose items (2 held · 1 loose) ········ 60
   ▸ Active threads (2) ···························· 150
   ▸ Always injected (2) ··························· 140
@@ -469,7 +538,11 @@ subsection renders between Always sent and Retrieved (omitted when
 empty), each row with the terms that matched. Their tokens are already in
 their type's figure, whose header names the share
 (`Entities · 990 of 1,200, 130 of it keyword matches`), so the top total
-line counts them once.
+line counts them once. On a failed capture a type that was never ranked
+has no figure: its matches are listed, and no total holds their tokens.
+
+A ranked type with no ranked row seated says `Nothing seated`, or
+`Keyword matches alone` when keyword matches are all it seated.
 
 The entry's own
 [token panel](../../patterns/entry-card.md#token-panel) is the
@@ -507,7 +580,7 @@ saved.
 ### Why single-table-with-diffs and not side-by-side
 
 Two parallel tables (captured | simulated) don't fit: a score table runs
-10 to 16 columns, and two of them beside the panel exceed a desktop
+8 to 16 columns, and two of them beside the panel exceed a desktop
 container before any column gets readable padding. One table with inline
 marks carries the same comparison:
 
@@ -687,16 +760,32 @@ before it:
 ```
 Retrieval failed at capture time.
 Unexpected fault at KNN & pools: SQLITE_BUSY: database is locked
-Captured before it failed: what is always sent, and the queries.
+Captured before it failed: what is always sent, the queries, and the keyword scan text.
 ```
 
-Tabs render whatever partial data exists: nothing for a failure at
-`resolve`, `pre_read`, `sync` or `source_load`; what is always sent, if it
-was built, at `floor_queries`; that and the query texts from
-`query_embed` on; ranked chapters when `happenings_pool` or
-`rank_all` failed. `Simulate` is disabled for every failed capture, with
-the reason. No embedder remediation shows for `unexpected`, and the
-settings line stays hidden.
+The last line names what the tabs have to show and nothing else; with
+nothing it reads "Nothing was captured before it failed." In `Selected`
+and `Queries` the notice scrolls with the tab. Above a score table it
+takes at most a third of the tab's height and scrolls inside itself, so a
+long detail leaves the table its rows.
+
+Tabs render whatever partial data exists
+([`memory/probe.md → Failed captures`](../../../memory/probe.md#failed-captures)):
+
+- nothing for a failure at `resolve`;
+- the recent buffer and the keyword scan text from `sync` on, and at
+  `pre_read` each whose read had finished;
+- what is always sent, if it was built, at `floor_queries`, and with the
+  query texts from `query_embed` on;
+- keyword matches from `happenings_pool` on, and at `rank_chapters` if the
+  matching had finished;
+- ranked chapters when `happenings_pool` or `rank_all` failed, and all
+  five types when the fault came after the ranking.
+
+`Selected` then totals the always-sent part alone and says nothing was
+retrieved, unless a type was ranked. `Simulate` is disabled for every
+failed capture, with the reason. The notice offers no embedder fix in v1,
+whatever the reason, and the settings line stays hidden.
 
 ### Capture write failure
 
