@@ -70,7 +70,7 @@ describe('decodeUtf8', () => {
     ['the largest four-byte form', [0xf7, 0xbf, 0xbf, 0xbf]],
     ['a five-byte form', [0xf8, 0x88, 0x80, 0x80, 0x80]],
     ['the byte 0xFF', [0xff]],
-    ['a lead byte past 0xF7 with a full tail', [0xf9, 0x80, 0x80, 0x80]],
+    ['a lead byte past 0xF7 with a full tail', [0xf8, 0x90, 0x80, 0x80]],
   ])('refuses %s', (_, values) => {
     const bytes = Uint8Array.from(values)
     expect(() => oracle(bytes)).toThrow()
