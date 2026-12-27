@@ -44,7 +44,8 @@ vi.mock('@/lib/keyboard', () => ({ webEnterProps: () => undefined }))
 vi.mock('../filter-empty-state', () => ({
   FilterEmptyState: ({ title }: { title: string }) => <p>{title}</p>,
 }))
-vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: () => () => {} }))
+const storySettingsLink = vi.hoisted(() => vi.fn((_storyId: string) => () => {}))
+vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: storySettingsLink }))
 vi.mock('./status-line', () => ({ StatusLine: () => null }))
 vi.mock('./failed-writes-line', () => ({ FailedWritesLine: () => null }))
 vi.mock('./read-failed', () => ({
@@ -85,15 +86,35 @@ vi.mock('./capture-card', () => ({
   },
 }))
 vi.mock('./capture-confirms', () => ({
-  DeleteCaptureConfirm: ({ target }: { target: DeleteCaptureTarget | null }) =>
+  DeleteCaptureConfirm: ({
+    target,
+    onClose,
+  }: {
+    target: DeleteCaptureTarget | null
+    onClose: () => void
+  }) =>
     target === null ? null : (
       <dialog open>
-        {`delete ${target.captureId}?`}
+        {`delete ${target.branchId}/${target.captureId}?`}
         {'time' in target ? <time>{target.time}</time> : null}
+        <button onClick={onClose}>Cancel</button>
       </dialog>
     ),
-  ClearCapturesConfirm: ({ open }: { open: boolean }) =>
-    open ? <dialog open>clear all?</dialog> : null,
+  ClearCapturesConfirm: ({
+    open,
+    onOpenChange,
+    storyId,
+  }: {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    storyId: string
+  }) =>
+    open ? (
+      <dialog open>
+        {`clear all of ${storyId}?`}
+        <button onClick={() => onOpenChange(false)}>Cancel</button>
+      </dialog>
+    ) : null,
 }))
 
 type ControlsShown = Pick<ProbeSlot, 'filter' | 'sort'>
@@ -205,6 +226,7 @@ beforeEach(() => {
   controls = { filter: 'all', sort: 'newest' }
   onCardRender = () => {}
   forget()
+  storySettingsLink.mockClear()
   vi.spyOn(logger, 'error').mockImplementation(() => {})
 })
 
@@ -219,6 +241,18 @@ afterEach(() => {
   __setDeltaLogReads()
   __resetBus()
   storiesStore.__reset()
+})
+
+describe("the story's id", () => {
+  it('is what the totals and the settings link are asked with, not the branch', async () => {
+    const { story, show } = renderPane([ON_MAIN])
+    const totals = vi.fn(story.reads.totals)
+    __setProbeReads({ ...story.reads, totals })
+    show()
+    await waitFor(() => expect(totals.mock.calls).toEqual([['s1']]))
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    expect(new Set(storySettingsLink.mock.calls.flat())).toEqual(new Set(['s1']))
+  })
 })
 
 describe('what stands in for the cards', () => {
@@ -760,7 +794,7 @@ describe('a card renders again', () => {
     await showTab()
     setControls({ sort: 'size' })
     fireEvent.click(screen.getByText('delete pc_03'))
-    expect(screen.getByText('delete pc_03?')).not.toBeNull()
+    expect(screen.getByText('delete br_main/pc_03?')).not.toBeNull()
     expect(cardRenders).toEqual([])
   })
 
@@ -847,11 +881,25 @@ describe('an open question', () => {
     expect(timesShown()).toEqual(['22 Dec 14:22:07', '22 Dec 14:22:07'])
   })
 
+  it('is about the branch and the story shown, and a Cancel ends it', async () => {
+    renderPane([ON_MAIN]).show()
+    fireEvent.click(await screen.findByText('delete pc_1'))
+    expect(screen.getByText('delete br_main/pc_1?')).not.toBeNull()
+    press('Cancel')
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await settle()
+    press('Clear all captures')
+    expect(screen.getByText('clear all of s1?')).not.toBeNull()
+    press('Cancel')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('ends with its branch, and is not asked again on the way back', async () => {
     const { show } = renderPane([ON_MAIN, ON_FORK])
     const { rerender } = show()
     fireEvent.click(await screen.findByText('delete pc_1'))
-    expect(screen.getByText('delete pc_1?')).not.toBeNull()
+    expect(screen.getByText('delete br_main/pc_1?')).not.toBeNull()
 
     rerender(pane('br_fork'))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -867,7 +915,7 @@ describe('an open question', () => {
     expect(await screen.findByText('open pc_1')).not.toBeNull()
     await settle()
     press('Clear all captures')
-    expect(screen.getByText('clear all?')).not.toBeNull()
+    expect(screen.getByText('clear all of s1?')).not.toBeNull()
 
     rerender(pane('br_fork'))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -881,7 +929,7 @@ describe('an open question', () => {
     const { story, show } = renderPane([ON_MAIN])
     show()
     fireEvent.click(await screen.findByText('delete pc_1'))
-    expect(screen.getByText('delete pc_1?')).not.toBeNull()
+    expect(screen.getByText('delete br_main/pc_1?')).not.toBeNull()
 
     story.deleteRow('pc_1')
     act(() => capturesChanged())
@@ -895,7 +943,7 @@ describe('an open question', () => {
     await screen.findByText('open pc_1')
     await settle()
     press('Clear all captures')
-    expect(screen.getByText('clear all?')).not.toBeNull()
+    expect(screen.getByText('clear all of s1?')).not.toBeNull()
 
     story.setRows([])
     act(() => capturesChanged())

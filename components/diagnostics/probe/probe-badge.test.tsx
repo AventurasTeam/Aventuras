@@ -83,15 +83,18 @@ afterEach(() => {
 
 describe('ProbeBadge', () => {
   it('reads and shows nothing until a story is ready, then its branch count, neutral', async () => {
-    const story = createProbeStoryReads(ROWS)
-    __setProbeReads(story.reads)
+    const { reads } = createProbeStoryReads(ROWS)
+    const totals = vi.fn(reads.totals)
+    __setProbeReads({ ...reads, totals })
     const container = renderBadge()
     await settle()
     expect(container.innerHTML).toBe('')
-    expect(story.calls.totals).toBe(0)
+    expect(totals).not.toHaveBeenCalled()
 
     await pickStory()
     expect(await screen.findByText('probe 2 neutral')).not.toBeNull()
+    // The stand-in answers for any id: the database would count none for the branch's.
+    expect(totals.mock.calls).toEqual([['s1']])
   })
 
   it('counts what the filter hides', async () => {
