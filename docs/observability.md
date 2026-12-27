@@ -630,19 +630,47 @@ convention, and the expectation that subsystems route through
   the names its free text is tested against, rejected, with `actionId`,
   `branchId`, `deltaId` and `error`; the arrival keeps its Turn tag
   alone, with no nudge, scroll or tint), `turn_boundaries_failed`
-  (error, `components/diagnostics/inspector/use-turn-boundaries.ts`: the
-  read of a branch's entries and their places in the log, which names the
-  per-turn inspector's turns, rejected, with `branchId` and `error`; the
-  last good read stays, or every entry label its placeholder before a
-  first one, the next refresh reads again, and a read that one superseded
-  logs nothing), `turn_deltas_failed` (error, `use-turn-deltas.ts` beside
-  it: the read behind the inspector's Deltas section rejected, with
+  (error, `components/diagnostics/turn-boundaries-query.ts`: the read of a
+  branch's entries and their places in the log, which names the per-turn
+  inspector's turns and tells the probe which captures' replies still
+  stand, rejected, with `branchId` and `error`; the last good read stays.
+  Before a first one every entry label is its placeholder, and no capture
+  of the story is tagged `Not in the story now`. The next refresh reads
+  again, and a read that one superseded logs nothing),
+  `turn_deltas_failed` (error,
+  `components/diagnostics/inspector/use-turn-deltas.ts`: the read behind
+  the inspector's Deltas section rejected, with
   `branchId` and `error`; the section says so, or keeps the rows it had,
   and the next refresh reads again), `turn_edit_arrival_failed` (error,
   `use-turns-arrival.ts` there: the read of a user edit's row, or of its
   branch's entries, rejected as the edit arrived in the inspector, with
   `branchId`, `deltaId` and `error`; the arrival shows that the edit has
-  no turn to show, with `Open Delta log` only when the row was read),
+  no turn to show, with `Open Delta log` only when the row was read), the
+  probe tab's (`components/diagnostics/probe/`):
+  `probe_list_failed` (error, `use-capture-list.ts`: the read of a
+  branch's captures rejected, with `branchId` and `error`; the cards on
+  screen stay, or the list shows its failed state with Retry),
+  `probe_totals_failed` (error, `use-capture-totals.ts`: the read of a
+  story's capture counts and size rejected, with `storyId` and `error`;
+  the badge, the status line and Story Settings · Memory keep the last
+  counts, or show none; a read of either that the next refresh superseded
+  logs nothing), `probe_capture_damaged` (error, `use-opened-capture.ts`:
+  an opened capture's payload couldn't be unpacked, or is refused by the
+  shape guard, or is of another format version under a damaged summary, or
+  is missing from its row, with `branchId`, `captureId`, `error` and,
+  when the thrown error has one, its `cause`'s message, once each time it
+  is opened; the capture shows as damaged, with its `Delete`),
+  `probe_capture_read_failed` (error, the same file: the read of the
+  opened capture itself rejected, with `branchId`, `captureId` and
+  `error`; a line with Retry shows, and nothing closes),
+  `probe_capture_check_failed` (error, the same file: whether the opened
+  capture's row still exists couldn't be read, with the same three fields;
+  it stays open),
+  `probe_capture_delete_failed` (error, `capture-confirms.tsx`: a
+  confirmed delete of one capture rejected, with `branchId`, `captureId`
+  and `error`) and `probe_captures_clear_failed` (error, the same file: a
+  confirmed `Clear all captures` rejected, with `storyId` and `error`);
+  the user sees a toast after either,
   `world_story_load_failed` /
   `plot_story_load_failed` /
   `chapter_timeline_story_load_failed` (a cold mount's story open
