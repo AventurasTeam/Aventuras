@@ -7,7 +7,10 @@ const registrations = new Set<{ readonly listener: () => void }>()
 // By story id; a story whose last write saved has no entry.
 const failedInARow = new Map<string, number>()
 
-/** Hears each capture written, failed to write, deleted or cleared. Names no capture. */
+/**
+ * Hears each capture written, failed to write, deleted or cleared. Names no capture. A story delete
+ * raises nothing.
+ */
 export function onCapturesChanged(listener: () => void): () => void {
   const registration = { listener }
   registrations.add(registration)

@@ -22,6 +22,17 @@ describe('messageOf', () => {
     expect(messageOf(shifting)).toBe('first')
   })
 
+  it("labels an Error whose message can't be read rather than throwing", () => {
+    const unreadable = new Error('replaced')
+    Object.defineProperty(unreadable, 'message', {
+      get: () => {
+        throw new Error('no message')
+      },
+    })
+
+    expect(messageOf(unreadable)).toBe('[uncoercible value]')
+  })
+
   it('stringifies anything else thrown', () => {
     expect(messageOf('plain')).toBe('plain')
     expect(messageOf(42)).toBe('42')
