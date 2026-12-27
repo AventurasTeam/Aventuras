@@ -1,10 +1,10 @@
-import type { AvtsFile } from './envelope'
+import type { JsonFile } from './envelope'
 
 /**
  * Resolves at the download hand-off: a cancelled or failed write never rejects, so a failed desktop
  * save goes unreported (the main-process fix is docs/implementation/roadmap.md → M9.4).
  */
-export async function saveAvtsFile(file: AvtsFile): Promise<void> {
+export async function saveJsonFile(file: JsonFile): Promise<void> {
   const url = URL.createObjectURL(new Blob([file.contents], { type: 'application/json' }))
   try {
     const anchor = document.createElement('a')

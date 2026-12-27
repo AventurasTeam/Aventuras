@@ -18,6 +18,9 @@ export function avtsImportSlot<K extends AvtsKind>(kind: K) {
   return { format, payloadKey, supportedMajor: AVTS_SUPPORTED_MAJOR }
 }
 
+/** A serialized file, ready for `saveJsonFile`. */
+export type JsonFile = { readonly fileName: string; readonly contents: string }
+
 /** A serialized export, ready for `saveAvtsFile`. */
 export type AvtsFile = { readonly fileName: AvtsFileName; readonly contents: string }
 

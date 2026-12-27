@@ -2,10 +2,10 @@
 // jsdom supplies `document` and `HTMLAnchorElement`.
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
-import type { AvtsFile } from './envelope'
-import { saveAvtsFile } from './save-file'
+import type { JsonFile } from './envelope'
+import { saveJsonFile } from './save-file'
 
-const FILE: AvtsFile = {
+const FILE: JsonFile = {
   fileName: 'character-kael.avts',
   contents: '{"format":"aventuras-entity"}',
 }
@@ -42,7 +42,7 @@ afterEach(() => {
   }
 })
 
-describe('saveAvtsFile (web)', () => {
+describe('saveJsonFile (web)', () => {
   it('downloads the contents as JSON through a detached anchor named after the file', async () => {
     const clicks: { href: string; download: string }[] = []
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
@@ -50,7 +50,7 @@ describe('saveAvtsFile (web)', () => {
     ) {
       clicks.push({ href: this.href, download: this.download })
     })
-    await saveAvtsFile(FILE)
+    await saveJsonFile(FILE)
     expect(clicks).toEqual([{ href: 'blob:avts-1', download: 'character-kael.avts' }])
     const blob = createObjectURL.mock.calls[0]?.[0]
     expect(blob?.type).toBe('application/json')
@@ -60,7 +60,7 @@ describe('saveAvtsFile (web)', () => {
 
   it('revokes the blob URL on a later turn, never before the click returns', async () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    await saveAvtsFile(FILE)
+    await saveJsonFile(FILE)
     expect(revokeObjectURL).not.toHaveBeenCalled()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:avts-1')
@@ -71,7 +71,7 @@ describe('saveAvtsFile (web)', () => {
       throw new Error('blob refused')
     })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    await expect(saveAvtsFile(FILE)).rejects.toThrow('blob refused')
+    await expect(saveJsonFile(FILE)).rejects.toThrow('blob refused')
     expect(click).not.toHaveBeenCalled()
   })
 })

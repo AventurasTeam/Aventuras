@@ -5,7 +5,7 @@ export {
   avtsEnvelope,
   avtsImportSlot,
 } from './envelope'
-export type { AvtsFile, AvtsKind } from './envelope'
+export type { AvtsFile, AvtsKind, JsonFile } from './envelope'
 export { avtsFileName } from './file-name'
 export type { AvtsFileName } from './file-name'
 export { EntityImportSchema, entityExport, entityImportSchemaFor } from './entity'
@@ -23,4 +23,5 @@ export { ThreadImportSchema, threadExport } from './thread'
 export type { ThreadImport } from './thread'
 export { HappeningImportSchema, happeningExport } from './happening'
 export type { HappeningImport } from './happening'
-export { saveAvtsFile } from './save-file'
+export { saveAvtsFile } from './save-avts-file'
+export { saveJsonFile } from './save-file'
