@@ -41,10 +41,10 @@ import type {
 import {
   __resetCaptureChanges,
   __resetCaptureMode,
-  armDeepCapture,
   decompressPayload,
   failedCaptureWrites,
-  peekCaptureMode,
+  isDeepRequested,
+  setDeepRequested,
 } from '@/lib/probe'
 import {
   buildStructuralFloor,
@@ -2406,23 +2406,33 @@ describe('retrieval phase — probe capture', () => {
     })
   })
 
-  it('spends an armed deep capture on one pass and reverts to light', async () => {
+  it("spends a request on the run's branch on one pass, then captures light", async () => {
     const { sqlite, runInTransaction } = await openProbedStory()
-    armDeepCapture()
+    setDeepRequested('b1', true)
 
     await runRetrievalPhase(undefined, runInTransaction)
+    expect(isDeepRequested('b1')).toBe(false)
     await runRetrievalPhase(undefined, runInTransaction)
 
     expect(captureRows(sqlite).map((r) => r.capture_mode)).toEqual(['deep', 'light'])
   })
 
-  // Arming is one screen away from the toggles, so a gated turn burning the arm
-  // reads as "I armed it and got a light capture".
-  it('keeps an armed deep capture over a turn the gates swallowed', async () => {
+  it('captures light while the request is on another branch, and leaves it standing', async () => {
+    const { sqlite, runInTransaction } = await openProbedStory()
+    setDeepRequested('b2', true)
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(captureRows(sqlite).map((r) => r.capture_mode)).toEqual(['light'])
+    expect(isDeepRequested('b2')).toBe(true)
+  })
+
+  // A gated turn that spent the request would read as "I ticked Deep and got a light capture".
+  it('keeps a deep request over a turn the gates swallowed', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
     const settings = seedProbeStory({ probe_mode_active: false })
-    armDeepCapture()
+    setDeepRequested('b1', true)
 
     await runRetrievalPhase(undefined, runInTransaction)
     currentStoryStore.set({
@@ -2436,12 +2446,10 @@ describe('retrieval phase — probe capture', () => {
     expect(captureRows(sqlite).map((r) => r.capture_mode)).toEqual(['deep'])
   })
 
-  // Same symptom as the gated turn above, from the other direction: the write is
-  // attempted and fails, so the arm must survive rather than downgrade the next
-  // turn to light.
-  it('keeps an armed deep capture over a write that failed', async () => {
+  // Same symptom from the other direction: the write is attempted and fails.
+  it('keeps a deep request over a write that failed', async () => {
     const { sqlite, runInTransaction } = await openProbedStory()
-    armDeepCapture()
+    setDeepRequested('b1', true)
 
     const failing = failingWrite()
     await runRetrievalPhase(undefined, failing)
@@ -2911,10 +2919,10 @@ describe('retrieval phase — failure captures before the pass', () => {
         ),
       )
       .mockResolvedValueOnce(retrievalSuccess({ queries: queryStack(), bundles }))
-    armDeepCapture()
+    setDeepRequested('b1', true)
 
     await runRetrievalPhase(undefined, runInTransaction)
-    expect(peekCaptureMode()).toBe('deep')
+    expect(isDeepRequested('b1')).toBe(true)
     await runRetrievalPhase(undefined, runInTransaction)
 
     const rows = captureRows(sqlite)
@@ -2927,7 +2935,7 @@ describe('retrieval phase — failure captures before the pass', () => {
     expect(failed.pools.lore[0]).not.toHaveProperty('vector')
     // Base64 of its two Float32 values.
     expect(deep.pools.lore[0]?.vector).toHaveLength(12)
-    expect(peekCaptureMode()).toBe('light')
+    expect(isDeepRequested('b1')).toBe(false)
   })
 
   // The step's own throw outranks the expiry it landed after.
@@ -3037,7 +3045,7 @@ describe('retrieval phase — failure captures before the pass', () => {
     },
   )
 
-  // Ends before the pass; each keeps the deep request armed, even if its capture write fails.
+  // Ends before the pass; each keeps the deep request standing, even if its capture write fails.
   const EARLY_ENDS: { end: string; stage: string; arrange: () => void }[] = [
     {
       end: 'a returned resolve failure',
@@ -3066,36 +3074,36 @@ describe('retrieval phase — failure captures before the pass', () => {
   ]
 
   it.each(EARLY_ENDS)(
-    'captures $end light and keeps the deep request armed',
+    'captures $end light and keeps the deep request standing',
     async ({ stage, arrange }) => {
       const { sqlite, runInTransaction } = await openProbedStory()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       arrange()
-      armDeepCapture()
+      setDeepRequested('b1', true)
 
       await runRetrievalPhase(undefined, runInTransaction).catch(() => undefined)
 
       const { row, payload } = onlyCapture(sqlite)
       expect(row.capture_mode).toBe('light')
       expect(payload).toMatchObject({ capture_mode: 'light', failure_stage: stage })
-      expect(peekCaptureMode()).toBe('deep')
+      expect(isDeepRequested('b1')).toBe(true)
     },
   )
 
   it.each(EARLY_ENDS)(
-    'keeps the deep request armed over $end whose capture write fails',
+    'keeps the deep request standing over $end whose capture write fails',
     async ({ arrange }) => {
       setAppGate(true)
       seedProbeStory({ probe_mode_active: true })
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       arrange()
-      armDeepCapture()
+      setDeepRequested('b1', true)
       const failing = failingWrite()
 
       await runRetrievalPhase(undefined, failing).catch(() => undefined)
 
       expect(failing).toHaveBeenCalledTimes(1)
-      expect(peekCaptureMode()).toBe('deep')
+      expect(isDeepRequested('b1')).toBe(true)
     },
   )
 
@@ -3105,18 +3113,18 @@ describe('retrieval phase — failure captures before the pass', () => {
       'no entry to key it to',
       () => seedOpenStory({ settings: { probe_mode_active: true }, entries: [] }),
     ],
-  ])('keeps the deep request armed over a failure skipped for %s', async (_why, seed) => {
+  ])('keeps the deep request standing over a failure skipped for %s', async (_why, seed) => {
     setAppGate(true)
     seed()
     vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
-    armDeepCapture()
+    setDeepRequested('b1', true)
     const write = vi.fn<DbCtx['runInTransaction']>().mockResolvedValue(undefined)
 
     const { result } = await runRetrievalPhase(undefined, write)
 
     expect(result).toEqual(embedderFailure('init', 'embedder not configured: model-not-installed'))
     expect(write).not.toHaveBeenCalled()
-    expect(peekCaptureMode()).toBe('deep')
+    expect(isDeepRequested('b1')).toBe(true)
   })
 
   // A probe that is off has skipped nothing, so it says nothing.
@@ -3192,14 +3200,14 @@ describe('retrieval phase — failure captures before the pass', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       arrange()
       tokenizer.failsOn = BUFFER
-      armDeepCapture()
+      setDeepRequested('b1', true)
 
       const { result } = await runRetrievalPhase(undefined, runInTransaction)
 
       expect(result).toEqual(expected)
       expect(countTokensMock).toHaveBeenCalledWith(BUFFER)
       expect(captureRows(sqlite)).toEqual([])
-      expect(peekCaptureMode()).toBe('deep')
+      expect(isDeepRequested('b1')).toBe(true)
     },
   )
 })

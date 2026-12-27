@@ -120,11 +120,8 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
 }
 
 /**
- * List-path sibling to decodeCapture: isolates a corrupt row instead of
- * failing the whole list, so one bad capture out of a hundred doesn't blank
- * the browse screen or block deleting the very row that needs removing.
- * decodeCapture stays throwing for the replay/parity path, which wants a hard
- * failure rather than a silently skipped row.
+ * `decodeCapture` over many rows, a bad row set apart from the good ones. `decodeCapture` itself
+ * stays throwing: replay and parity want a hard failure, not a silently skipped row.
  */
 export function decodeCaptures(rows: readonly (readonly unknown[])[]): {
   ok: StoredCapture[]

@@ -14,10 +14,11 @@ export {
 } from './compress'
 export {
   __resetCaptureMode,
-  armDeepCapture,
   commitCaptureMode,
-  peekCaptureMode,
+  isDeepRequested,
+  onDeepRequestsChanged,
   reserveCaptureMode,
+  setDeepRequested,
 } from './mode'
 export type { CaptureReservation } from './mode'
 export { ACTION_EXCERPT_LENGTH, buildCapturePayload, captureFailureDetail } from './payload'
@@ -26,12 +27,10 @@ export {
   branchCapturesQuery,
   captureExistsQuery,
   captureQuery,
-  capturesForStoryQuery,
   clearCapturesForStoryOp,
   decodeCapture,
   decodeCaptureColumns,
   decodeCaptureListRow,
-  decodeCaptures,
   decodeStoryCaptureTotals,
   deleteCaptureOp,
   readCaptureSummary,
@@ -41,7 +40,6 @@ export type {
   CaptureColumns,
   CapturePointer,
   CaptureSummaryRead,
-  CorruptCapture,
   StoredCapture,
   StoryCaptureTotals,
 } from './read'

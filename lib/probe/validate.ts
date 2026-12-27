@@ -262,7 +262,7 @@ function assertRowIdentity(field: string, kind: CandidateKind, row: Record<strin
 }
 
 /**
- * Fails a misshapen payload so decodeCaptures lists it as corrupt. No schema on purpose: a refused
+ * Refuses a misshapen payload, so `decodeCapture` throws on it. No schema on purpose: a refused
  * capture can't be opened, so check only what would crash a consumer or pass as sound (past the
  * checksum, only a writer bug). Row fields are proven alone; agreement is the simulator's to test.
  */

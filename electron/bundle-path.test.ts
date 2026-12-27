@@ -44,7 +44,7 @@ describe('resolveBundlePath', () => {
     '/diagnostics',
     '/story-settings/story_abc',
     '/reader-composer/story_abc',
-    '/dev/probe-captures',
+    '/dev/db-check',
   ])('falls back to the shell for deep route %s', (route) => {
     expect(resolveBundlePath(route, distRoot)).toBe(indexHtml)
   })
