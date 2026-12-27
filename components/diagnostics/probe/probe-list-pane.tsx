@@ -1,5 +1,5 @@
 import { memo, startTransition, useEffect, useState, type ReactElement } from 'react'
-import { ScrollView, View } from 'react-native'
+import { PixelRatio, Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
@@ -119,18 +119,50 @@ function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[
   return rowsWithin(rows, reached)
 }
 
+// About a card: while the newest is still in view, a new one shows, as in the hub's row list.
+const FOLLOW_TOP_DP = 96
+
+function anchorToFirstInView() {
+  // Android compares it with physical pixels, iOS with points.
+  const autoscrollToTopThreshold =
+    Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
+  return { minIndexForVisible: 0, autoscrollToTopThreshold }
+}
+
+/** Native keeps the cards in view in place as rows change above them; a browser does by itself. */
+function useScrollAnchor(
+  arrangement: string,
+): Pick<ScrollViewProps, 'maintainVisibleContentPosition' | 'onContentSizeChange'> {
+  // Behind a capture opened first every card sits at 0: anchored to one, Back would jump to it.
+  const [laidOut, setLaidOut] = useState(false)
+  // Not in the commit of another filter or sort: the list would follow a card to its new place.
+  const [anchoredIn, setAnchoredIn] = useState(arrangement)
+  useEffect(() => setAnchoredIn(arrangement), [arrangement])
+  return {
+    maintainVisibleContentPosition:
+      laidOut && anchoredIn === arrangement ? anchorToFirstInView() : undefined,
+    onContentSizeChange: (_, height) => {
+      if (height > 0) setLaidOut(true)
+    },
+  }
+}
+
 function CaptureCards({
   rows,
+  arrangement,
   facts,
   landedAt,
   onDelete,
 }: {
   rows: readonly CaptureColumns[]
+  /** The filter and the sort the rows stand in. */
+  arrangement: string
   facts: StandingFacts
   landedAt: number
   onDelete: (captureId: string) => void
 }): ReactElement {
   const drawn = useDrawnRows(rows)
+  const anchor = useScrollAnchor(arrangement)
   // A card's time asks only which day and year it is.
   const dayMs = new Date(landedAt).setHours(0, 0, 0, 0)
   return (
@@ -139,6 +171,7 @@ function CaptureCards({
       keyboardShouldPersistTaps="handled"
       className="min-h-0 flex-1"
       contentContainerClassName="gap-2 px-3 pb-3"
+      {...anchor}
     >
       {drawn.map((row) => (
         <ListedCard
@@ -250,6 +283,7 @@ export function ProbeListPane({
           <CaptureCards
             key={branchId}
             rows={shown}
+            arrangement={`${filter} ${sort}`}
             facts={facts}
             landedAt={landedAt}
             onDelete={setDeletingId}
