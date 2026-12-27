@@ -30,6 +30,9 @@
       "chapters": "Chapter summaries"
     },
     "list": {
+      "loading": "Loading the captures…",
+      "failed": "The captures couldn't be read",
+      "retry": "Retry",
       "filter": {
         "all": "All",
         "failed": "Failed",
