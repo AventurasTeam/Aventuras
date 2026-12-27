@@ -67,7 +67,12 @@ describe('the fixed slots', () => {
       note: null,
       redundancy: null,
     })
-    expect(digest).toEqual({ slot: 'digest', heading: 'Scene digest', state: 'absent' })
+    expect(digest).toEqual({
+      slot: 'digest',
+      heading: 'Scene digest',
+      state: 'absent',
+      redundancy: null,
+    })
     expect(live(summary)).toMatchObject({
       slot: 'summary',
       heading: 'Last summary',
@@ -78,7 +83,7 @@ describe('the fixed slots', () => {
     })
   })
 
-  // No "built from" note: a capture holds nothing of what fed the digest.
+  // No "built from" note: no field records which parts fed the digest.
   it('words a live digest with its own column and no note', () => {
     const digestRows = { lore: [row('lo_a', 'The bell rite', [0.1, 0.77, 0.2])] }
     const payload = asked({
@@ -260,7 +265,12 @@ describe('a failed capture', () => {
     const patch = failedAs(stage)
     const queries = { digest: false, summary: true, emitted: [{ text: READERS }] }
     const model = queriesModel(asked({ queries, patch }))
-    expect(model.fixed[1]).toEqual({ slot: 'digest', heading: 'Scene digest', state })
+    expect(model.fixed[1]).toEqual({
+      slot: 'digest',
+      heading: 'Scene digest',
+      state,
+      redundancy: null,
+    })
     expect(model.emitted.queries[0].redundancy).toEqual({ tone: 'muted', text: unmeasured })
 
     const none = queriesModel(asked({ queries: { ...queries, emitted: [] }, patch }))
@@ -360,6 +370,51 @@ describe('the redundancy line', () => {
     expect(live(summary).redundancy).toEqual({
       tone: 'danger',
       text: 'Unexpected metric on Last summary · redundancy null · k 4',
+    })
+  })
+
+  const withStray = (payload: ProbeCapturePayload, [redundancy, k]: Pair) => ({
+    ...payload,
+    queries: payload.queries.map((query, at) =>
+      at === 1 ? { ...query, redundancy, redundancy_k: k } : query,
+    ),
+  })
+
+  it.each<[Pair, string]>([
+    [[0.5, 10], 'Unexpected metric on Scene digest · redundancy 0.5 · k 10'],
+    [[null, 4], 'Unexpected metric on Scene digest · redundancy null · k 4'],
+    [[0.5, null], 'Unexpected metric on Scene digest · redundancy 0.5 · k null'],
+  ])('names a slot with no text that holds %j', (pair, text) => {
+    const [, digest] = queriesModel(withStray(asked(), pair)).fixed
+    expect(digest).toEqual({
+      slot: 'digest',
+      heading: 'Scene digest',
+      state: 'absent',
+      redundancy: { tone: 'danger', text },
+    })
+  })
+
+  it('names a slot that was never built and holds a metric', () => {
+    const payload = withStray(CAPTURES.failedAt('floor_queries'), [0.5, 10])
+    expect(queriesModel(payload).fixed[1]).toEqual({
+      slot: 'digest',
+      heading: 'Scene digest',
+      state: 'notBuilt',
+      redundancy: {
+        tone: 'danger',
+        text: 'Unexpected metric on Scene digest · redundancy 0.5 · k 10',
+      },
+    })
+  })
+
+  it('has no line for a slot the capture does not hold at all', () => {
+    const payload = asked()
+    const queries = payload.queries.filter((query) => query.source !== 'structural_digest')
+    expect(queriesModel({ ...payload, queries }).fixed[1]).toEqual({
+      slot: 'digest',
+      heading: 'Scene digest',
+      state: 'absent',
+      redundancy: null,
     })
   })
 

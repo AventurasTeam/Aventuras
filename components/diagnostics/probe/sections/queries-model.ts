@@ -33,7 +33,8 @@ export type FixedBlock = {
       note: string | null
       redundancy: RedundancyLine | null
     }
-  | { state: 'absent' | 'notBuilt' }
+  // A slot with no text can still hold a stray metric, which has to show.
+  | { state: 'absent' | 'notBuilt'; redundancy: RedundancyLine | null }
 )
 
 export type EmittedBlock = {
@@ -175,8 +176,9 @@ function fixedBlock(payload: ProbeCapturePayload, slot: FixedBlock['slot']): Fix
   const reached = reachedBy(payload)
   const index = payload.queries.findIndex((query) => QUERY_SLOT_OF_SOURCE[query.source] === slot)
   const query = index === -1 ? undefined : payload.queries[index]
+  const redundancy = query === undefined ? null : redundancyLine(query, heading, reached)
   if (query === undefined || query.text === '') {
-    return { slot, heading, state: reached === 'unbuilt' ? 'notBuilt' : 'absent' }
+    return { slot, heading, state: reached === 'unbuilt' ? 'notBuilt' : 'absent', redundancy }
   }
   return {
     slot,
@@ -185,9 +187,9 @@ function fixedBlock(payload: ProbeCapturePayload, slot: FixedBlock['slot']): Fix
     text: query.text,
     tokens: query.token_count,
     best: bestMatchOf(payload, index),
-    // The digest's own text names what fed it, and the capture holds no more than that.
+    // No field records which parts fed the digest, so it gets no such note.
     note: slot === 'summary' ? t('diagnostics:probe.sections.queries.fromPreviousReply') : null,
-    redundancy: redundancyLine(query, heading, reached),
+    redundancy,
   }
 }
 
