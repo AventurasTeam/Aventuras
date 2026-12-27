@@ -31,10 +31,17 @@ import {
   diagnosticsHubStore,
   HUB_INITIAL_STATE,
   LOGS_SLOT_DEFAULTS,
+  PROBE_FILTERS,
+  PROBE_SLOT_DEFAULTS,
+  PROBE_SORTS,
+  PROBE_VIEW_DEFAULTS,
   rehydrateStories,
   resetAllStores,
   statusBucket,
   TURNS_SLOT_DEFAULTS,
+  withCaptureClosed,
+  withCaptureOpen,
+  withListShown,
   type CallLogSlot,
   type DeltaLogSlot,
   type HubArrival,
@@ -44,6 +51,7 @@ import {
   type HubState,
   type LogsSlot,
   type PendingArrival,
+  type ProbeSlot,
   type TurnsSlot,
 } from '@/lib/stores'
 
@@ -104,6 +112,14 @@ const USED_TURNS: TurnsSlot = {
   focusKey: 'run:act_1',
 }
 
+/** Every field off its default. */
+const USED_PROBE: ProbeSlot = {
+  filter: 'deep',
+  sort: 'tokens',
+  open: { kind: 'capture', branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 },
+  view: { section: 'lore', rowFilter: 'dropped', expanded: ['entities'] },
+}
+
 function heldArrival(): PendingArrival {
   const { arrival } = hub()
   if (arrival === null) throw new Error('no arrival is held')
@@ -125,6 +141,7 @@ describe('diagnosticsHubStore', () => {
     expect(slots.calls).toStrictEqual(CALL_LOG_SLOT_DEFAULTS)
     expect(slots.logs).toStrictEqual(LOGS_SLOT_DEFAULTS)
     expect(slots.deltas).toStrictEqual(DELTA_LOG_SLOT_DEFAULTS)
+    expect(slots.probe).toStrictEqual(PROBE_SLOT_DEFAULTS)
   })
 
   it('defaults every filter to all-on, with no text, tag, expansion or focus', () => {
@@ -208,6 +225,7 @@ describe('diagnosticsHubStore', () => {
     diagnosticsHubStore.setSlot('logs', (slot) => ({ ...slot, kind: 'retry', levels: ['error'] }))
     diagnosticsHubStore.setSlot('deltas', () => FILTERED_DELTAS)
     diagnosticsHubStore.setSlot('turns', () => USED_TURNS)
+    diagnosticsHubStore.setSlot('probe', () => USED_PROBE)
     diagnosticsHubStore.bumpFocusTick()
     report('calls', '3')
 
@@ -216,6 +234,7 @@ describe('diagnosticsHubStore', () => {
     expect(hub()).toStrictEqual(HUB_INITIAL_STATE)
     expect(hub().slots.deltas).toStrictEqual(DELTA_LOG_SLOT_DEFAULTS)
     expect(hub().slots.turns).toStrictEqual(TURNS_SLOT_DEFAULTS)
+    expect(hub().slots.probe).toStrictEqual(PROBE_SLOT_DEFAULTS)
   })
 
   it('resets on resetAllStores', () => {
@@ -234,6 +253,61 @@ describe('diagnosticsHubStore', () => {
     act(() => diagnosticsHubStore.bumpFocusTick())
 
     expect(result.current).toBe(1)
+  })
+})
+
+describe("the probe's slot", () => {
+  it('defaults to the newest-first list of every capture, with the default view', () => {
+    expect(PROBE_SLOT_DEFAULTS).toStrictEqual({
+      filter: 'all',
+      sort: 'newest',
+      open: null,
+      view: { section: 'selected', rowFilter: 'all', expanded: [] },
+    })
+    expect(PROBE_VIEW_DEFAULTS).toStrictEqual({
+      section: 'selected',
+      rowFilter: 'all',
+      expanded: [],
+    })
+  })
+
+  // The chips and the sort Select draw these in order.
+  it('holds the filters and the sorts in the order they are shown', () => {
+    expect(PROBE_FILTERS).toStrictEqual(['all', 'failed', 'deep'])
+    expect(PROBE_SORTS).toStrictEqual(['newest', 'tokens', 'skipped', 'size'])
+  })
+
+  it('opens a capture on the default view, over one already open, keeping the filter and sort', () => {
+    const next = { branchId: 'br_fork', captureId: 'pc_2', entryNumber: 48 }
+
+    expect(withCaptureOpen(USED_PROBE, next)).toStrictEqual({
+      filter: 'deep',
+      sort: 'tokens',
+      open: { kind: 'capture', branchId: 'br_fork', captureId: 'pc_2', entryNumber: 48 },
+      view: { section: 'selected', rowFilter: 'all', expanded: [] },
+    })
+  })
+
+  it('closes the capture it names, changing nothing else', () => {
+    expect(withCaptureClosed(USED_PROBE, 'pc_1')).toStrictEqual({ ...USED_PROBE, open: null })
+  })
+
+  // A late answer about one capture must not close the one opened since.
+  it('returns the very slot it was given when another capture is open, or none is', () => {
+    const closed: ProbeSlot = { ...USED_PROBE, open: null }
+
+    expect(withCaptureClosed(USED_PROBE, 'pc_2')).toBe(USED_PROBE)
+    expect(withCaptureClosed(closed, 'pc_1')).toBe(closed)
+  })
+
+  it('shows the list whatever is open, changing nothing else', () => {
+    expect(withListShown(USED_PROBE)).toStrictEqual({ ...USED_PROBE, open: null })
+  })
+
+  it('returns the very slot it was given when the list already shows', () => {
+    const closed: ProbeSlot = { ...USED_PROBE, open: null }
+
+    expect(withListShown(closed)).toBe(closed)
   })
 })
 

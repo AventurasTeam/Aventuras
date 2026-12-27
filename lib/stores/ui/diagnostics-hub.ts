@@ -18,10 +18,12 @@ import {
   CALL_LOG_SLOT_DEFAULTS,
   DELTA_LOG_SLOT_DEFAULTS,
   LOGS_SLOT_DEFAULTS,
+  PROBE_SLOT_DEFAULTS,
   TURNS_SLOT_DEFAULTS,
   type CallLogSlot,
   type DeltaLogSlot,
   type LogsSlot,
+  type ProbeSlot,
   type TurnsSlot,
 } from './diagnostics-hub-slots'
 import type { BranchRow } from '../branches/branches'
@@ -54,6 +56,7 @@ export type PendingArrival =
       ))
 
 export type HubSlots = {
+  probe: ProbeSlot
   turns: TurnsSlot
   calls: CallLogSlot
   logs: LogsSlot
@@ -77,6 +80,7 @@ export const HUB_INITIAL_STATE: HubState = {
   selection: { status: 'none' },
   arrival: null,
   slots: {
+    probe: PROBE_SLOT_DEFAULTS,
     turns: TURNS_SLOT_DEFAULTS,
     calls: CALL_LOG_SLOT_DEFAULTS,
     logs: LOGS_SLOT_DEFAULTS,
