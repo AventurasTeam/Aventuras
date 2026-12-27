@@ -697,11 +697,11 @@ belongs to the branch it was ticked on. It clears once a deep capture of
 a successful retrieval is saved: a turn whose retrieval fails leaves it
 ticked for the next try. A regenerate counts as the next turn.
 
-It is disabled whenever Send is held, and gives Send's reason: a turn
-that is starting or running, a story still loading, an embedder swap that
-isn't finished. An empty draft or a missing lead doesn't disable it, since
-the request outlives both. While `Cancel` stands in Send's place the box
-stays drawn.
+It is disabled whenever Send is held, and gives Send's reason: whatever
+holds the generation gate (a turn, a memory update, a chapter close), a
+story still loading, an embedder swap that isn't finished. An empty
+draft or a missing lead doesn't disable it, since the request outlives
+both. While `Cancel` stands in Send's place the box stays drawn.
 
 A deep capture holds up the turn while it is written, about 0.1 s on
 desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
