@@ -1956,8 +1956,12 @@
       restoreBanner();
       setCancelPopover(false); // popover always closes when generation ends
     }
-    const turnRunning = composer.classList.contains('generating');
-    setDeepHeld(memoryRun ? memoryRun.sendWaits : turnRunning ? 'Unavailable while generating.' : null);
+    // Before a turn, the run Send waits on is the owed pass or close.
+    const waitsOn = {
+      'before-turn': memoryRuns['updating-memory'],
+      'before-turn-close': memoryRuns['chapter-close'],
+    }[state] ?? memoryRun;
+    setDeepHeld(waitsOn ? waitsOn.sendWaits : turnStates.has(state) ? 'Generation is in flight. Cancel to edit.' : null);
     document.querySelectorAll('[data-gen]').forEach(b => {
       b.classList.toggle('active', b.dataset.gen === state);
     });
