@@ -74,8 +74,7 @@ describe('formatClock', () => {
 })
 
 describe("a capture's time", () => {
-  // Off UTC in both hours and minutes, as above. i18next keeps its date formatter for the process,
-  // so every case that prints a date stays in this one zone.
+  // Off UTC in both hours and minutes, as above.
   beforeEach(() => {
     vi.stubEnv('TZ', 'Asia/Kathmandu')
   })

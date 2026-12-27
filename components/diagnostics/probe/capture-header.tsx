@@ -94,7 +94,7 @@ function ModeField({ mode }: { mode: CaptureColumns['captureMode'] }): ReactElem
   return <Chip tone="info">{`${label}${LABEL_SLACK}`}</Chip>
 }
 
-/** The header's buttons; later slices add theirs as children before `Delete`. */
+/** The header's buttons; a new one goes before `Delete`. */
 export function CaptureActionRow({ children }: { children: ReactNode }): ReactElement {
   return <View className="flex-row flex-wrap items-center gap-2">{children}</View>
 }
@@ -162,8 +162,8 @@ export function CaptureHeaderView({
         ))}
         {tagged ? <Tag>{t('diagnostics:probe.capture.header.notInStory')}</Tag> : null}
         {actionId === null ? null : (
-          // Android clips the chip's hit slop to this box, so on phone it takes the floor: the box,
-          // since the line's own floor is spent once the line wraps.
+          // Android clips the chip's hit slop to this box, so on phone the box itself takes the
+          // touch floor: one on the pointer line wouldn't reach a chip that wrapped below.
           <View className={cn(phone && 'min-h-touch justify-center')}>
             <ActionIdChip actionId={actionId} onPress={() => onRunPress(actionId)} />
           </View>

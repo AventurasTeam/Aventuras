@@ -22,7 +22,7 @@ function sortOptions() {
   }))
 }
 
-/** The capture list's filters, its sort and `Clear all captures`; on phone, the branch picker too. */
+/** The capture list's filters, sort and `Clear all captures`; on phone, the branch picker too. */
 export function CaptureFilterRow({
   filter,
   sort,

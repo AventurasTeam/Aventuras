@@ -5,9 +5,8 @@ import { onCapturesChanged } from '@/lib/probe'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 /**
- * Calls `onChange` at once on each capture written, failed to write, deleted or cleared. With
- * `resting` it hears none while another screen covers the hub, and calls once as the hub shows
- * again, on the hub store's focus tick. Without, it listens while covered and ignores that tick.
+ * Calls `onChange` on each capture written, failed to write, deleted or cleared. With `resting`,
+ * none while the hub is covered, then once as it shows (focus tick); without, the tick is ignored.
  */
 export function useCaptureChanges(onChange: () => void, { resting }: { resting: boolean }): void {
   const latest = useRef(onChange)

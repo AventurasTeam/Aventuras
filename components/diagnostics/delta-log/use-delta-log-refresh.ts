@@ -10,9 +10,8 @@ export const DELTA_LOG_REFRESH_MS = 150
 
 /**
  * Calls `onRefresh` once per burst of a run's writes, a reversal or a redo, and after the hub
- * regains the focus; with `onRunEnd`, at a run's end too. A user's own save sends no event. That
- * focus comes from the hub store, which a badge in the phone Select's portal can read without a
- * navigation context.
+ * regains focus (`onRunEnd`: at a run's end too). A user's own save sends no event. Focus comes
+ * from the hub store: a badge in the phone Select's portal has no navigation context.
  */
 export function useDeltaLogRefresh(onRefresh: () => void, options?: { onRunEnd?: boolean }): void {
   const latest = useRef(onRefresh)
@@ -39,7 +38,7 @@ export function useDeltaLogRefresh(onRefresh: () => void, options?: { onRunEnd?:
       pipelineEventBus.subscribe('delta_group_emitted', schedule),
       onLogRewritten(schedule),
     ]
-    // A failed run is live until after its reversal, and one that wrote nothing sends no other event.
+    // A failed run is live until after its reversal; one that wrote nothing sends no other event.
     if (onRunEnd) stops.push(pipelineEventBus.subscribe('run_complete', schedule))
     return () => {
       for (const stop of stops) stop()

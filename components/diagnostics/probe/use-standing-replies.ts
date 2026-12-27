@@ -30,8 +30,8 @@ const endsIn = (joined: string): ReadonlyMap<string, number> =>
   )
 
 /**
- * A `combine` that returns its last map while no branch's read has changed. A list of the reads
- * would keep its identity too, but by TanStack walking every entry of every branch.
+ * Returns the last map while no branch's read changed. A list of the reads would keep its identity
+ * too, but by TanStack walking every entry of every branch.
  */
 function combineReads(branchIds: readonly string[]) {
   let last: Reads | null = null
@@ -53,9 +53,8 @@ function useBranchIds(): readonly string[] {
 }
 
 /**
- * What decides `Not in the story now`, over every branch of the selected story. A caller gets no
- * refresh of its own: the tab mounts `useStandingRefresh` once. Without `refetchOnMount` it takes
- * what has landed as it stands, for a caller that mounts beside a reader already keeping it.
+ * What decides `Not in the story now`, across the story's branches. Refreshes nothing: the tab
+ * mounts `useStandingRefresh` once. `refetchOnMount: false` is for a caller beside a reader.
  */
 export function useStandingFacts({
   refetchOnMount = true,
@@ -84,7 +83,7 @@ export function useStandingFacts({
   return useMemo(() => ({ reads, liveActionIds, endedAt }), [reads, liveActionIds, endedAt])
 }
 
-/** Keeps the reads behind `useStandingFacts` current; for the tab body alone, as each mount reads. */
+/** Keeps the reads behind `useStandingFacts` current; tab body only, as each mount reads. */
 export function useStandingRefresh(): void {
   const client = useQueryClient()
   const branchIds = useBranchIds()

@@ -20,8 +20,8 @@ export type DeleteCaptureTarget = {
 }
 
 /**
- * Drops a press whose target is still being written: the dialog hands on every press, and two can
- * land before a render. By target, so that a confirm for another one isn't dropped with it.
+ * Drops a repeat press while its target's write is out: two can land before a render. By target, so
+ * a confirm for another one isn't dropped with it.
  */
 function useOneWritePerTarget(): (targetId: string, write: () => Promise<void>) => void {
   const inFlight = useRef(new Set<string>())

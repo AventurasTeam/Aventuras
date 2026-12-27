@@ -490,7 +490,7 @@ export const AFailedRefreshKeepsTheCards: Story = {
   },
 }
 
-/** Criterion 18: over cards, totals that never landed cost the counts and what confirms them. */
+/** Criterion 18: over cards, totals that never landed cost the counts and `Clear all captures`. */
 export const TotalsThatNeverLandedCostTheCounts: Story = {
   beforeEach: () => probe.setFailing('totals', true),
   play: async () => {

@@ -91,9 +91,8 @@ function useRowGone(branchId: string, captureId: string): boolean {
 }
 
 /**
- * The capture the slot names, read once and kept while its body is mounted, an eviction included.
- * It closes to the list once its row is found gone; a covered hub leaves that until it shows, since
- * the one on top shares the slot.
+ * The slot's capture, read once and kept while its body is mounted, even if evicted. Closes to the
+ * list once its row is found gone, but only while focused: a hub on top shares the slot.
  */
 export function useOpenedCapture({
   branchId,

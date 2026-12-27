@@ -36,9 +36,8 @@ function totalsOf(rows: readonly CaptureColumns[]): StoryCaptureTotals {
 }
 
 /**
- * The probe's reads answered from one story's captures, for stories and tests, which have no
- * database. It never raises the capture signal: a play that changes the rows calls
- * `capturesChanged()`, as the writer would.
+ * The probe's reads over one story's captures, for stories and tests, which have no database.
+ * Never raises the capture signal: a play that changes rows calls `capturesChanged()` itself.
  */
 export function createProbeStoryReads(initial: readonly CaptureColumns[]): {
   reads: ProbeReads

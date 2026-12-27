@@ -24,7 +24,7 @@ const toastError = vi.hoisted(() => vi.fn<(message: string) => void>())
 vi.mock('@/lib/toast', () => ({ toast: { error: toastError } }))
 const route = vi.hoisted(() => ({ focused: true }))
 vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => route.focused }))
-// The unit project can't load the dialog's chrome; this exposes its props and stays open on a press.
+// The unit project can't load the dialog's chrome; this shows its props and stays open on a press.
 vi.mock('@/components/compounds/delete-confirm-dialog', () => ({
   DeleteConfirmDialog: (props: ComponentProps<typeof DeleteConfirmDialog>) =>
     props.open ? (

@@ -14,7 +14,7 @@ function Unreadable({ sentence }: { sentence: string }): ReactElement {
   return <EmptyState title={`${sentence}${LABEL_SLACK}`} />
 }
 
-/** What stands in the place of a capture's sections. */
+/** No sections yet (M7b); only a failed or unreadable read says anything in their place. */
 function StateLine({ read }: { read: OpenedCaptureRead }): ReactElement | null {
   switch (read.status) {
     case 'loading':
@@ -44,7 +44,7 @@ export function OpenedCapture({ open }: { open: ProbeOpen }): ReactElement {
     <View testID="diagnostics-opened-capture" className="min-h-0 flex-1">
       {/* Keyed: another capture can open under this body, and must not find its confirm open. */}
       <CaptureHeader key={`header ${captureKey}`} open={open} read={read} />
-      {/* Bounded and no scroller: the sections' virtualized table scrolls inside it. */}
+      {/* No sections yet (M7b): their virtualized table will scroll in this bounded box. */}
       <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">
         <StateLine read={read} />
       </View>

@@ -93,7 +93,7 @@ const FIRST_CARDS = 10
 
 /**
  * The rows to draw now: the first ones, and those of the last list drawn whole. The rest come in a
- * render React can interrupt. Once a list has drawn whole, no change of it takes a card away.
+ * render React can interrupt. Once a list has drawn whole, no change takes away a card it keeps.
  */
 function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
   const settled = useDeferredValue<readonly CaptureColumns[]>(rows, [])

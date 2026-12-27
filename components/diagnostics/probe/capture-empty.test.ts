@@ -40,7 +40,7 @@ describe('captureEmptyKind', () => {
       { totals: totals(3), branchId: 'br_main', probe: 'off', branchRows: 0, shown: 0 },
       'none-on-branch',
     ],
-    // The list has dropped the story's last capture, or not landed its first, and the totals count it.
+    // The list dropped the story's last capture, or hasn't landed its first; the totals count it.
     [
       'the totals count captures on this branch alone, with the switch on',
       { totals: totals(1, 'br_main'), branchId: 'br_main', probe: 'on', branchRows: 0, shown: 0 },

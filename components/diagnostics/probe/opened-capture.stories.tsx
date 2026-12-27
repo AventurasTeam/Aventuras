@@ -461,10 +461,7 @@ function midline(element: HTMLElement): number {
   return top + height / 2
 }
 
-/**
- * Android clips the run chip's hit slop to the box around it, so on phone that box holds the touch
- * floor, on a wrapped pointer line too.
- */
+/** Android clips the run chip's hit slop to its box: on phone the box holds the touch floor. */
 export const PhoneHeaderHasTheTouchFloor: Story = {
   globals: PHONE,
   play: async () => {

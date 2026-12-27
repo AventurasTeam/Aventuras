@@ -13,7 +13,7 @@ import {
 export type ProbeReads = {
   list: (branchId: string) => Promise<CaptureColumns[]>
   totals: (storyId: string) => Promise<StoryCaptureTotals>
-  /** The `captureQuery` row as read, for `decodeCaptureColumns` and `decodeCapture`; null with no row. */
+  /** The raw `captureQuery` row, for `decodeCaptureColumns` and `decodeCapture`; null if none. */
   capture: (branchId: string, id: string) => Promise<readonly unknown[] | null>
   exists: (branchId: string, id: string) => Promise<boolean>
 }
