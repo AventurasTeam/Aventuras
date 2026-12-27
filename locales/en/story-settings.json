@@ -387,7 +387,18 @@
         "reason": "Diagnostics capture is off in App Settings.",
         "hint": "Probe mode is disabled at the app level. Enable in {{place}} → Enable diagnostics capture to start capturing per-turn retrieval state.",
         "link": "App Settings · Diagnostics"
-      }
+      },
+      "stats": {
+        "none": "No captures",
+        "count_one": "{{count}} capture",
+        "count_other": "{{count}} captures",
+        "oldest": "oldest ch. {{chapter}} · {{entry}}",
+        "newest": "newest ch. {{chapter}} · {{entry}}",
+        "loading": "Counting the captures…",
+        "failed": "The captures couldn't be counted."
+      },
+      "openProbe": "Open probe →",
+      "clearAll": "Clear all captures"
     }
   }
 }

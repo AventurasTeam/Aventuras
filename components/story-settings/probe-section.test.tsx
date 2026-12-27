@@ -1,13 +1,28 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { NavigationContext } from '@react-navigation/native'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { SwitchRowProps } from '@/components/compounds/switch-row'
+import type { ClearCapturesConfirm } from '@/components/diagnostics/probe/capture-confirms'
+import type { FailedWritesLine } from '@/components/diagnostics/probe/failed-writes-line'
+import { captureRow, readableSummary } from '@/components/diagnostics/probe/fixtures/capture-rows'
+import { __setProbeReads } from '@/components/diagnostics/probe/reads'
+import { createProbeStoryReads } from '@/components/diagnostics/stories/probe-story-reads'
+import { stubNavigation } from '@/components/diagnostics/stories/stub-navigation'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
+import { createQueryClient } from '@/lib/cache'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
 import { i18n } from '@/lib/i18n'
-import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
+import { __resetCaptureChanges, __setFailedCaptureWrites, capturesChanged } from '@/lib/probe'
+import {
+  appSettingsStore,
+  diagnosticsHubStore,
+  hydrateAppSettings,
+  withCaptureOpen,
+} from '@/lib/stores'
 
 import { externalCell, type ExternalCell } from './external-cell'
 import { toMemoryKnobsDraft, toMemoryKnobsPatch } from './memory-knobs'
@@ -21,6 +36,12 @@ import {
 
 const navigate = vi.hoisted(() => vi.fn<(href: string) => void>())
 vi.mock('@/hooks/use-above-story-navigate', () => ({ useAboveStoryNavigate: () => navigate }))
+// Stubbed: the real package reaches react-native's Flow source, which the unit bundler can't parse.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'desktop' }))
 
 type FakeTextProps = { children?: ReactNode; accessibilityRole?: string; onPress?: () => void }
 
@@ -56,6 +77,38 @@ vi.mock('@/components/compounds/switch-row', () => ({
     >
       {props.hint}
     </button>
+  ),
+}))
+
+type FakeButtonProps = { children?: ReactNode; disabled?: boolean; onPress?: () => void }
+vi.mock('@/components/ui/button', () => ({
+  Button: ({ children, disabled, onPress }: FakeButtonProps) => (
+    <button type="button" disabled={disabled} onClick={onPress}>
+      {children}
+    </button>
+  ),
+}))
+// Each stands for what it is handed: their own tests cover what they do with it.
+vi.mock('@/components/diagnostics/probe/capture-confirms', () => ({
+  ClearCapturesConfirm: (props: Parameters<typeof ClearCapturesConfirm>[0]) =>
+    props.open ? (
+      <div
+        data-testid="clear-confirm"
+        data-story={props.storyId}
+        data-count={props.totals.count}
+        data-probe-on={String(props.probeOn)}
+      >
+        <button type="button" onClick={() => props.onOpenChange(false)}>
+          close confirm
+        </button>
+      </div>
+    ) : null,
+}))
+vi.mock('@/components/diagnostics/probe/failed-writes-line', () => ({
+  FailedWritesLine: (props: Parameters<typeof FailedWritesLine>[0]) => (
+    <output data-testid="failed-writes" data-link={String(props.onOpenLogs !== undefined)}>
+      {props.count}
+    </output>
   ),
 }))
 
@@ -127,6 +180,31 @@ type MountOptions = SectionProps & {
   beside?: ReactNode
 }
 
+type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
+
+const MINUTE_MS = 60_000
+const NOON = new Date(2026, 11, 22, 12, 0, 0).getTime()
+
+/** A capture of 15 KB; the higher its entry, the newer. */
+const taken = (entryNumber: number, chapterNumber: number) =>
+  captureRow({
+    id: `cap_${entryNumber}`,
+    branchId: 'br_main',
+    capturedAt: NOON + entryNumber * MINUTE_MS,
+    storedSize: 15_000,
+    summary: readableSummary({ entry_number: entryNumber, chapter_number: chapterNumber }),
+  })
+const THREE = [taken(46, 4), taken(30, 3), taken(12, 2)]
+const THREE_STATS = '3 captures · 45 KB · oldest ch. 2 · entry #12 · newest ch. 4 · entry #46'
+const FOUR_STATS = '4 captures · 60 KB · oldest ch. 2 · entry #12 · newest ch. 4 · entry #48'
+
+let probe = createProbeStoryReads(THREE)
+
+function installProbe(rows: Parameters<typeof createProbeStoryReads>[0]): void {
+  probe = createProbeStoryReads(rows)
+  __setProbeReads(probe.reads)
+}
+
 function mountSection({ stored = false, beside, ...initial }: MountOptions = {}) {
   const cell = externalCell<StorySettings>({
     ...STORY_SETTINGS_DEFAULTS,
@@ -136,12 +214,18 @@ function mountSection({ stored = false, beside, ...initial }: MountOptions = {})
     cell.set({ ...cell.get(), ...patch.settings })
   })
   const held: { current: SaveSessionApi | null } = { current: null }
+  const client = createQueryClient()
+  const { value, emit } = stubNavigation(true)
   const tree = (props: SectionProps) => (
-    <StorySettingsSaveSessionProvider onCommit={onCommit} confirmFlagged={false}>
-      {beside}
-      <Section cell={cell} {...props} />
-      <Capture held={held} />
-    </StorySettingsSaveSessionProvider>
+    <NavigationContext.Provider value={value as unknown as NavigationValue}>
+      <QueryClientProvider client={client}>
+        <StorySettingsSaveSessionProvider onCommit={onCommit} confirmFlagged={false}>
+          {beside}
+          <Section cell={cell} {...props} />
+          <Capture held={held} />
+        </StorySettingsSaveSessionProvider>
+      </QueryClientProvider>
+    </NavigationContext.Provider>
   )
   const view = render(tree(initial))
   return {
@@ -149,20 +233,29 @@ function mountSection({ stored = false, beside, ...initial }: MountOptions = {})
     api: () => held.current!,
     dirtyFields: () => held.current!.snapshot.dirtyFields,
     setProps: (props: SectionProps) => view.rerender(tree(props)),
+    /** Another screen comes over Story Settings. */
+    cover: () => act(() => emit('blur')),
   }
 }
 
+/** Long enough for a read a change asked for to have started and landed. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+const buttonOf = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 const probeSwitch = () => screen.getByRole<HTMLButtonElement>('switch', { name: 'Probe' })
 const isOn = () => probeSwitch().getAttribute('aria-checked') === 'true'
 const shownText = () => document.body.textContent
 
 beforeEach(async () => {
   navigate.mockReset()
+  installProbe(THREE)
   await setGate(true)
 })
 
 afterEach(() => {
   cleanup()
+  __setProbeReads()
+  __resetCaptureChanges()
+  diagnosticsHubStore.reset()
   appSettingsStore.__reset()
 })
 
@@ -274,5 +367,235 @@ describe("the Probe switch's two gates", () => {
 
     expect(shownText()).toContain('Capture is off.App Settings · Diagnostics')
     expect(shownText()).not.toContain('undefined')
+  })
+})
+
+describe("the Probe section's stats", () => {
+  it('are read only while the Memory tab shows', async () => {
+    const session = mountSection({ active: false })
+    act(() => capturesChanged())
+    await settle()
+    expect(probe.calls.totals).toBe(0)
+
+    session.setProps({ active: true })
+    await screen.findByText(THREE_STATS)
+    expect(probe.calls.totals).toBe(1)
+  })
+
+  it('are read again as the tab shows again', async () => {
+    const session = mountSection()
+    await screen.findByText(THREE_STATS)
+    session.setProps({ active: false })
+    probe.addRow(taken(48, 4))
+    act(() => capturesChanged())
+    await settle()
+    expect(probe.calls.totals).toBe(1)
+
+    session.setProps({ active: true })
+    await screen.findByText(FOUR_STATS)
+  })
+
+  it('follow a change that lands while another screen covers this one', async () => {
+    const session = mountSection()
+    await screen.findByText(THREE_STATS)
+    session.cover()
+    probe.addRow(taken(48, 4))
+    act(() => capturesChanged())
+
+    await screen.findByText(FOUR_STATS)
+  })
+
+  it('are being counted until they land, with nothing to clear yet', async () => {
+    mountSection()
+    expect(screen.getByText('Counting the captures…')).toBeTruthy()
+    expect(buttonOf('Clear all captures').disabled).toBe(true)
+
+    await screen.findByText(THREE_STATS)
+    expect(screen.queryByText('Counting the captures…')).toBeNull()
+  })
+
+  it('say there are none, with nothing to clear', async () => {
+    installProbe([])
+    mountSection()
+
+    await screen.findByText('No captures')
+    expect(buttonOf('Clear all captures').disabled).toBe(true)
+  })
+
+  it('name one capture as both ends', async () => {
+    installProbe([taken(46, 4)])
+    mountSection()
+
+    await screen.findByText(
+      '1 capture · 15 KB · oldest ch. 4 · entry #46 · newest ch. 4 · entry #46',
+    )
+  })
+
+  it('leave out an end whose capture has no readable summary', async () => {
+    const damaged = captureRow({
+      id: 'cap_damaged',
+      capturedAt: NOON,
+      storedSize: 15_000,
+      summary: { state: 'damaged' },
+    })
+    installProbe([taken(46, 4), damaged])
+    mountSection()
+
+    await screen.findByText('2 captures · 30 KB · newest ch. 4 · entry #46')
+  })
+
+  it('leave one line, no Retry and no clear when they never landed, until a change reads again', async () => {
+    probe.setFailing('totals', true)
+    mountSection()
+    await screen.findByText("The captures couldn't be counted.")
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(buttonOf('Clear all captures').disabled).toBe(true)
+
+    probe.setFailing('totals', false)
+    act(() => capturesChanged())
+    await screen.findByText(THREE_STATS)
+    expect(buttonOf('Clear all captures').disabled).toBe(false)
+  })
+})
+
+describe('Clear all captures', () => {
+  it('asks with diagnostics off and a run in flight, and leaves the session clean', async () => {
+    await setGate(false)
+    const session = mountSection({ stored: true, disabled: true, disabledReason: IN_FLIGHT })
+    await screen.findByText(THREE_STATS)
+    fireEvent.click(buttonOf('Clear all captures'))
+
+    const { story, count, probeOn } = screen.getByTestId('clear-confirm').dataset
+    expect({ story, count, probeOn }).toEqual({
+      story: 'story_tower',
+      count: '3',
+      probeOn: 'true',
+    })
+    expect(session.dirtyFields()).toEqual([])
+    expect(session.api().pendingLeave).toBe(false)
+
+    fireEvent.click(buttonOf('close confirm'))
+    expect(screen.queryByTestId('clear-confirm')).toBeNull()
+  })
+
+  it('drops its question once nothing is left, for good', async () => {
+    mountSection()
+    await screen.findByText(THREE_STATS)
+    fireEvent.click(buttonOf('Clear all captures'))
+    expect(screen.getByTestId('clear-confirm')).toBeTruthy()
+
+    probe.setRows([])
+    act(() => capturesChanged())
+    await screen.findByText('No captures')
+    expect(screen.queryByTestId('clear-confirm')).toBeNull()
+
+    probe.setRows(THREE)
+    act(() => capturesChanged())
+    await screen.findByText(THREE_STATS)
+    expect(screen.queryByTestId('clear-confirm')).toBeNull()
+  })
+
+  // An unsaved switch hasn't turned the probe on, so nothing "stays on".
+  it('tells its confirm the stored switch, not the draft', async () => {
+    mountSection()
+    await screen.findByText(THREE_STATS)
+    fireEvent.click(probeSwitch())
+    fireEvent.click(buttonOf('Clear all captures'))
+
+    expect(isOn()).toBe(true)
+    expect(screen.getByTestId('clear-confirm').dataset.probeOn).toBe('false')
+  })
+})
+
+describe("the section's failed writes", () => {
+  it("shows the story's count, with Logs as plain text", async () => {
+    mountSection()
+    expect(screen.getByTestId('failed-writes').textContent).toBe('0')
+
+    act(() => __setFailedCaptureWrites('story_tower', 3))
+    expect(screen.getByTestId('failed-writes').textContent).toBe('3')
+    expect(screen.getByTestId('failed-writes').dataset.link).toBe('false')
+    await settle()
+  })
+})
+
+const hub = () => diagnosticsHubStore.getHub()
+
+/** The hub left on Logs, with a capture of this story open in its probe tab. */
+function leaveACaptureOpen() {
+  diagnosticsHubStore.openTab('logs')
+  diagnosticsHubStore.setSlot('probe', (slot) => ({
+    ...withCaptureOpen(slot, { branchId: 'br_main', captureId: 'cap_46', entryNumber: 46 }),
+    filter: 'deep',
+  }))
+  const { activeTab, slots } = hub()
+  return () => {
+    expect(hub().activeTab).toBe(activeTab)
+    expect(hub().slots.probe).toBe(slots.probe)
+  }
+}
+
+describe('a link out of the section', () => {
+  it('opens the hub on the probe tab, on its list, on this story', () => {
+    leaveACaptureOpen()
+    const session = mountSection()
+    fireEvent.click(buttonOf('Open probe →'))
+
+    expect(session.api().pendingLeave).toBe(false)
+    expect(hub().activeTab).toBe('probe')
+    expect(hub().slots.probe).toMatchObject({ open: null, filter: 'deep' })
+    expect(navigate.mock.calls).toEqual([['/diagnostics?story=story_tower']])
+  })
+
+  it('asks first on a dirty tab, and Cancel leaves the hub as it was', () => {
+    const expectTheHubAsItWas = leaveACaptureOpen()
+    const session = mountSection()
+    fireEvent.click(probeSwitch())
+    fireEvent.click(buttonOf('Open probe →'))
+
+    expect(session.api().pendingLeave).toBe(true)
+    expectTheHubAsItWas()
+
+    act(() => session.api().resolveLeave('cancel'))
+    expect(session.api().pendingLeave).toBe(false)
+    expectTheHubAsItWas()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(session.dirtyFields()).toEqual(['probe'])
+  })
+
+  it('opens the hub on its list once a dirty tab is discarded', async () => {
+    leaveACaptureOpen()
+    const session = mountSection()
+    fireEvent.click(probeSwitch())
+    fireEvent.click(buttonOf('Open probe →'))
+    act(() => session.api().resolveLeave('discard'))
+
+    expect(hub().activeTab).toBe('probe')
+    expect(hub().slots.probe.open).toBeNull()
+    expect(navigate.mock.calls).toEqual([['/diagnostics?story=story_tower']])
+    await waitFor(() => expect(isOn()).toBe(false))
+    expect(session.dirtyFields()).toEqual([])
+  })
+
+  it('has no way into a closed hub', async () => {
+    await setGate(false)
+    mountSection()
+    expect(screen.queryByRole('button', { name: 'Open probe →' })).toBeNull()
+  })
+
+  it("asks first from the hint's link too, and touches no hub state", async () => {
+    const expectTheHubAsItWas = leaveACaptureOpen()
+    await setGate(false)
+    const session = mountSection({ beside: <DirtyKnobs /> })
+    const link = screen.getByRole('link', { name: 'App Settings · Diagnostics' })
+    fireEvent.click(link)
+    expect(session.api().pendingLeave).toBe(true)
+    act(() => session.api().resolveLeave('cancel'))
+    expect(navigate).not.toHaveBeenCalled()
+
+    fireEvent.click(link)
+    act(() => session.api().resolveLeave('discard'))
+    expect(navigate.mock.calls).toEqual([['/settings?tab=diagnostics']])
+    expectTheHubAsItWas()
   })
 })

@@ -3,13 +3,23 @@ import { View } from 'react-native'
 
 import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { SwitchRow } from '@/components/compounds/switch-row'
+import { ClearCapturesConfirm } from '@/components/diagnostics/probe/capture-confirms'
+import { FailedWritesLine } from '@/components/diagnostics/probe/failed-writes-line'
+import { useCaptureTotals } from '@/components/diagnostics/probe/use-capture-totals'
+import { useFailedCaptureWrites } from '@/components/diagnostics/probe/use-failed-capture-writes'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
+import { useTier } from '@/hooks/use-tier'
 import type { StorySettings } from '@/lib/db'
-import { t } from '@/lib/i18n'
+import { formatEntryRef } from '@/lib/entry-refs'
+import { byteSizeLabel, t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
+import type { CapturePointer, StoryCaptureTotals } from '@/lib/probe'
+import { diagnosticsHubStore, withListShown } from '@/lib/stores'
 
 import { useStorySettingsSaveSession, useStorySettingsSection } from './save-session'
 
@@ -18,10 +28,18 @@ type ProbeSectionViewProps = {
   gateOn: boolean
   probeOn: boolean
   onProbeChange: (next: boolean) => void
-  /** A run holds the edit gate. */
+  /** A run holds the edit gate: it holds the switch alone. */
   disabled: boolean
   disabledReason?: string
   onOpenDiagnosticsSettings: () => void
+  /** The story's captures, on every branch; null until a count lands. */
+  totals: StoryCaptureTotals | null
+  /** A count failed and none has landed. */
+  totalsFailed: boolean
+  /** Captures in a row that couldn't be saved. */
+  failedWrites: number
+  onOpenProbe: () => void
+  onClear: () => void
 }
 
 // Stands where the link goes, so a translator gets the sentence whole and places it freely.
@@ -51,6 +69,33 @@ function GateOffHint({ onOpenSettings }: { onOpenSettings: () => void }): ReactE
   )
 }
 
+function pointerCopy({ chapterNumber, entryNumber }: CapturePointer) {
+  return { chapter: chapterNumber, entry: formatEntryRef(entryNumber) }
+}
+
+function nothingToClear(totals: StoryCaptureTotals | null): boolean {
+  return totals === null || totals.count === 0
+}
+
+function statsCopy(totals: StoryCaptureTotals | null, failed: boolean): string {
+  if (totals === null) {
+    return failed
+      ? t('storySettings:memory.probe.stats.failed')
+      : t('storySettings:memory.probe.stats.loading')
+  }
+  const { count, storedBytes, oldest, newest } = totals
+  if (count === 0) return t('storySettings:memory.probe.stats.none')
+  const parts = [t('storySettings:memory.probe.stats.count', { count }), byteSizeLabel(storedBytes)]
+  // Null when that capture's summary can't be read.
+  if (oldest !== null) {
+    parts.push(t('storySettings:memory.probe.stats.oldest', pointerCopy(oldest)))
+  }
+  if (newest !== null) {
+    parts.push(t('storySettings:memory.probe.stats.newest', pointerCopy(newest)))
+  }
+  return parts.join(' · ')
+}
+
 export function ProbeSectionView({
   gateOn,
   probeOn,
@@ -58,7 +103,14 @@ export function ProbeSectionView({
   disabled,
   disabledReason,
   onOpenDiagnosticsSettings,
+  totals,
+  totalsFailed,
+  failedWrites,
+  onOpenProbe,
+  onClear,
 }: ProbeSectionViewProps): ReactElement {
+  // touch.md → Touch-target floor.
+  const buttonClass = useTier() === 'phone' ? 'min-h-touch' : undefined
   return (
     <View className="gap-3">
       <Heading level={3}>{t('storySettings:memory.probe.heading')}</Heading>
@@ -72,6 +124,29 @@ export function ProbeSectionView({
         disabledReason={gateOn ? disabledReason : t('storySettings:memory.probe.gateOff.reason')}
       />
       {gateOn ? null : <GateOffHint onOpenSettings={onOpenDiagnosticsSettings} />}
+      <Text size="sm" variant="muted">
+        {statsCopy(totals, totalsFailed)}
+      </Text>
+      <FailedWritesLine count={failedWrites} />
+      <View className="flex-row flex-wrap items-center gap-2">
+        {gateOn ? (
+          <Button variant="secondary" size="sm" className={buttonClass} onPress={onOpenProbe}>
+            <Text>{`${t('storySettings:memory.probe.openProbe')}${LABEL_SLACK}`}</Text>
+          </Button>
+        ) : null}
+        <Button
+          variant="secondary"
+          size="sm"
+          className={buttonClass}
+          // Never `disabled`'s: captures aren't story state, so a run doesn't hold them.
+          disabled={nothingToClear(totals)}
+          onPress={onClear}
+        >
+          <Text className="text-danger">
+            {`${t('storySettings:memory.probe.clearAll')}${LABEL_SLACK}`}
+          </Text>
+        </Button>
+      </View>
     </View>
   )
 }
@@ -85,17 +160,25 @@ type ProbeSectionProps = {
   disabledReason?: string
 }
 
-/** story-settings.md → Probe: the switch saves with the tab, in a section of its own. */
+/** story-settings.md → Probe: the switch saves with the tab; everything below it acts at once. */
 export function ProbeSection({
+  storyId,
   settings,
+  active,
   disabled,
   disabledReason,
 }: ProbeSectionProps): ReactElement {
   const stored = settings.probe_mode_active
   const [draft, setDraft] = useState(stored)
+  const [clearing, setClearing] = useState(false)
   const { effectiveEnabled } = useDiagnosticsGate()
   const session = useStorySettingsSaveSession()
   const navigate = useAboveStoryNavigate()
+  // Not resting: nothing tells this screen that it shows again.
+  const { totals, failed } = useCaptureTotals(storyId, { resting: false, enabled: active })
+  const failedWrites = useFailedCaptureWrites(storyId)
+  // The question ends with what it asks about, or a later capture would open it again.
+  if (clearing && nothingToClear(totals)) setClearing(false)
 
   useStorySettingsSection({
     // Sorts after `memory-knobs`: the save bar lists a tab's sections by id.
@@ -106,17 +189,43 @@ export function ProbeSection({
     reset: () => setDraft(stored),
   })
 
+  // The hub's writes wait with the navigation, so a Cancel leaves the hub as it was. The param
+  // alone moves only the hub's selection, not its tab or what its probe tab has open.
+  const openProbe = () =>
+    session.requestLeave(() => {
+      diagnosticsHubStore.openTab('probe')
+      diagnosticsHubStore.setSlot('probe', withListShown)
+      navigate(`/diagnostics?story=${encodeURIComponent(storyId)}`)
+    })
+
   return (
-    <ProbeSectionView
-      gateOn={effectiveEnabled}
-      probeOn={draft}
-      onProbeChange={setDraft}
-      disabled={disabled}
-      disabledReason={disabledReason}
-      onOpenDiagnosticsSettings={() =>
-        session.requestLeave(() => navigate(settingsTabHref('diagnostics')))
-      }
-    />
+    // One element: a closed dialog's root still draws a View, which the host's gap would space out.
+    <View>
+      <ProbeSectionView
+        gateOn={effectiveEnabled}
+        probeOn={draft}
+        onProbeChange={setDraft}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onOpenDiagnosticsSettings={() =>
+          session.requestLeave(() => navigate(settingsTabHref('diagnostics')))
+        }
+        totals={totals}
+        totalsFailed={failed}
+        failedWrites={failedWrites}
+        onOpenProbe={openProbe}
+        onClear={() => setClearing(true)}
+      />
+      {totals === null ? null : (
+        <ClearCapturesConfirm
+          open={clearing}
+          onOpenChange={setClearing}
+          storyId={storyId}
+          totals={totals}
+          probeOn={stored}
+        />
+      )}
+    </View>
   )
 }
 
