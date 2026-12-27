@@ -13,6 +13,7 @@ export {
   decompressPayload,
 } from './compress'
 export { DEEP_CAPTURE_OFFERED } from './deep-offered'
+export { CAPTURE_EXPORT_VERSION, captureExportFile } from './export'
 export {
   __resetCaptureMode,
   commitCaptureMode,
