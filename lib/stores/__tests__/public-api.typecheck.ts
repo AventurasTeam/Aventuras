@@ -24,6 +24,7 @@ import {
   type HubArrival,
   type HubSelection,
   type PendingArrival,
+  type ProbeOpen,
 } from '@/lib/stores'
 
 type PublicApi = typeof StoresIndex
@@ -230,4 +231,12 @@ export function hubUnionPins(): void {
   // @ts-expect-error and always one
   accepts<HubSelection>({ status: 'resolving', storyId: null, branchId: null })
   accepts<HubSelection>({ status: 'resolving', storyId: 's', branchId: null })
+
+  const pressed = { branchId: 'br', entryId: 'entry', entryNumber: 47 }
+  // @ts-expect-error an open capture names its row
+  accepts<ProbeOpen>({ kind: 'capture', ...pressed })
+  accepts<ProbeOpen>({ kind: 'capture', branchId: 'br', captureId: 'pc', entryNumber: 46 })
+  // @ts-expect-error a turn with no capture says whether its action is still unanswered
+  accepts<ProbeOpen>({ kind: 'missing', ...pressed })
+  accepts<ProbeOpen>({ kind: 'missing', ...pressed, unanswered: true })
 }

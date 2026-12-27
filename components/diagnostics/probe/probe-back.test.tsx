@@ -8,12 +8,14 @@ import {
   HUB_INITIAL_STATE,
   PROBE_SLOT_DEFAULTS,
   withCaptureOpen,
+  withNoCapture,
   type BranchRow,
   type HubSelection,
   type HubState,
 } from '@/lib/stores'
 
 import { probeBack } from './probe-back'
+import { createHubStoryReads, HUB_STORY_DB } from '../stories/hub-story-reads'
 
 vi.mock('@/components/ui/text', () => ({
   Text: ({
@@ -58,11 +60,26 @@ const openUnder = (selection: HubSelection): HubState => ({
   },
 })
 
+const PRESSED = {
+  branchId: 'br_main',
+  entryId: 'entry_47',
+  entryNumber: 47,
+  unanswered: false,
+} as const
+
+/** The hub with `No capture for this turn` standing on `br_main`, whatever is selected. */
+const missingUnder = (selection: HubSelection): HubState => ({
+  ...HUB_INITIAL_STATE,
+  selection,
+  slots: { ...HUB_INITIAL_STATE.slots, probe: withNoCapture(PROBE_SLOT_DEFAULTS, PRESSED) },
+})
+
 const slot = () => diagnosticsHubStore.getHub().slots.probe
 
 afterEach(() => {
   cleanup()
   diagnosticsHubStore.reset()
+  diagnosticsHubStore.__setReads()
 })
 
 describe('probeBack', () => {
@@ -93,6 +110,47 @@ describe('probeBack', () => {
   })
 })
 
+describe('probeBack over a turn with no capture', () => {
+  it.each<[string, HubSelection, boolean]>([
+    ['is pushed while its branch is selected', readyOn('br_main'), true],
+    ['is not pushed while another branch is selected', readyOn('br_fork'), false],
+    [
+      'is not pushed while its branch is being read',
+      { status: 'resolving', storyId: null, branchId: 'br_main' },
+      false,
+    ],
+  ])('%s', (_what, selection, pushed) => {
+    expect(probeBack.isPushed(missingUnder(selection))).toBe(pushed)
+  })
+
+  it('steps back to the list, and keeps the filter and the sort', () => {
+    diagnosticsHubStore.setSlot('probe', (current) =>
+      withNoCapture({ ...current, filter: 'failed', sort: 'size' }, PRESSED),
+    )
+    probeBack.stepBack()
+    expect(slot()).toEqual({ ...PROBE_SLOT_DEFAULTS, filter: 'failed', sort: 'size' })
+  })
+
+  it('is cleared by a pick of another branch', async () => {
+    diagnosticsHubStore.__setReads(
+      createHubStoryReads({
+        stories: [{ id: 's1', currentBranchId: 'br_main' }],
+        branches: [
+          { ...branch('br_main'), storyId: 's1' },
+          { ...branch('br_fork'), storyId: 's1' },
+        ],
+      }),
+    )
+    await diagnosticsHubStore.pickStory('s1', HUB_STORY_DB)
+    diagnosticsHubStore.setSlot('probe', (current) => withNoCapture(current, PRESSED))
+    expect(probeBack.isPushed(diagnosticsHubStore.getHub())).toBe(true)
+
+    diagnosticsHubStore.pickBranch('br_fork')
+
+    expect(slot().open).toBeNull()
+  })
+})
+
 describe('the subtitle', () => {
   it("reads the slot's entry number, with no read of the capture mounted", () => {
     const { Subtitle } = probeBack
@@ -108,5 +166,13 @@ describe('the subtitle', () => {
 
     act(() => probeBack.stepBack())
     expect(container.innerHTML).toBe('')
+  })
+
+  it("reads the pressed entry's own number for a turn with no capture", () => {
+    const { Subtitle } = probeBack
+    diagnosticsHubStore.setSlot('probe', (current) => withNoCapture(current, PRESSED))
+    render(<Subtitle />)
+
+    expect(screen.getByRole('status').textContent).toBe('entry #47')
   })
 })

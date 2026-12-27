@@ -61,7 +61,10 @@ const openInSlot = (opened: Opened) =>
     withCaptureOpen(slot, { ...opened, entryNumber: 46 }),
   )
 /** What the slot has open; null shows the list. */
-const openId = () => diagnosticsHubStore.getHub().slots.probe.open?.captureId ?? null
+const openId = () => {
+  const { open } = diagnosticsHubStore.getHub().slots.probe
+  return open?.kind === 'capture' ? open.captureId : null
+}
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 
 /** Serves the row with no task between, as native's read does; `then` runs in the next task. */

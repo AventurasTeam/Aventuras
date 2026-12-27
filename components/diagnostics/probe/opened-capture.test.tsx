@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { decodeCapture, decodeCaptureColumns } from '@/lib/probe'
-import type { ProbeOpen } from '@/lib/stores'
+import type { ProbeOpenCapture } from '@/lib/stores'
 
 import { lightCaptureRow } from './fixtures/light-capture'
 import { OpenedCapture } from './opened-capture'
@@ -43,7 +43,7 @@ vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
 const useOpenedCapture = vi.hoisted(() => vi.fn())
 vi.mock('./use-opened-capture', () => ({ useOpenedCapture }))
 
-const OPEN: ProbeOpen = {
+const OPEN: ProbeOpenCapture = {
   kind: 'capture',
   branchId: 'br_main',
   captureId: 'pc_1',
@@ -95,7 +95,7 @@ describe('OpenedCapture', () => {
   })
 
   // A box kept for another capture would hand its sections the last one's scroll.
-  it.each<[string, Pick<ProbeOpen, 'branchId' | 'captureId'>, boolean]>([
+  it.each<[string, Pick<ProbeOpenCapture, 'branchId' | 'captureId'>, boolean]>([
     ['keeps its box as the same capture lands', { branchId: 'br_main', captureId: 'pc_1' }, true],
     ['draws a new box for another id', { branchId: 'br_main', captureId: 'pc_2' }, false],
     [

@@ -13,7 +13,7 @@ import {
   decodeCapture,
   decodeCaptureColumns,
 } from '@/lib/probe'
-import { diagnosticsHubStore, withCaptureOpen, type ProbeOpen } from '@/lib/stores'
+import { diagnosticsHubStore, withCaptureOpen, type ProbeOpenCapture } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import { CaptureHeader, CaptureHeaderView, headerFields } from './capture-header'
@@ -129,14 +129,17 @@ const readyRead = (row: readonly unknown[]): OpenedCaptureRead => ({
   capture: decodeCapture(row),
 })
 
-const OPEN: ProbeOpen = {
+const OPEN: ProbeOpenCapture = {
   kind: 'capture',
   branchId: 'br_main',
   captureId: 'pc_1',
   entryNumber: 46,
 }
 
-const openId = () => diagnosticsHubStore.getHub().slots.probe.open?.captureId ?? null
+const openId = () => {
+  const { open } = diagnosticsHubStore.getHub().slots.probe
+  return open?.kind === 'capture' ? open.captureId : null
+}
 const openInSlot = (captureId: string) =>
   diagnosticsHubStore.setSlot('probe', (slot) =>
     withCaptureOpen(slot, { branchId: 'br_main', captureId, entryNumber: 46 }),

@@ -10,7 +10,7 @@ import { db } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
 import { byteSizeLabel, t } from '@/lib/i18n'
 import type { CaptureColumns } from '@/lib/probe'
-import { diagnosticsHubStore, withCaptureClosed, type ProbeOpen } from '@/lib/stores'
+import { diagnosticsHubStore, withCaptureClosed, type ProbeOpenCapture } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import { DeleteCaptureConfirm } from './capture-confirms'
@@ -48,7 +48,7 @@ function storedWords(
 }
 
 export function headerFields(
-  { entryNumber }: ProbeOpen,
+  { entryNumber }: ProbeOpenCapture,
   read: OpenedCaptureRead,
 ): CaptureHeaderFields {
   const columns = 'columns' in read ? read.columns : null
@@ -207,7 +207,7 @@ export function CaptureHeader({
   open,
   read,
 }: {
-  open: ProbeOpen
+  open: ProbeOpenCapture
   read: OpenedCaptureRead
 }): ReactElement {
   const { branchId, captureId, entryNumber } = open

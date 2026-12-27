@@ -8,7 +8,7 @@ import {
   withCaptureOpen,
   withListShown,
   type BranchRow,
-  type ProbeOpen,
+  type ProbeOpenCapture,
 } from '@/lib/stores'
 
 import { ProbeTab } from './probe-tab'
@@ -60,7 +60,9 @@ vi.mock('./probe-list-pane', () => ({
   },
 }))
 vi.mock('./opened-capture', () => ({
-  OpenedCapture: ({ open }: { open: ProbeOpen }) => <p data-testid="opened">{open.captureId}</p>,
+  OpenedCapture: ({ open }: { open: ProbeOpenCapture }) => (
+    <p data-testid="opened">{open.captureId}</p>
+  ),
 }))
 
 const branch = (id: string): BranchRow & { storyId: string } => ({

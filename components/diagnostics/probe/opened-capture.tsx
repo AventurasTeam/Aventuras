@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/lib/i18n'
-import type { ProbeOpen } from '@/lib/stores'
+import type { ProbeOpenCapture } from '@/lib/stores'
 
 import { CaptureHeader } from './capture-header'
 import { ReadFailed } from './read-failed'
@@ -40,7 +40,7 @@ function StateLine({ read }: { read: OpenedCaptureRead }): ReactElement | null {
 }
 
 /** The capture the slot names, in the list's place. */
-export function OpenedCapture({ open }: { open: ProbeOpen }): ReactElement {
+export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElement {
   const { branchId, captureId } = open
   const read = useOpenedCapture({ branchId, captureId })
   const captureKey = `${branchId}:${captureId}`

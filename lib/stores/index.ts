@@ -145,11 +145,13 @@ export {
   STATUS_BUCKETS,
   statusBucket,
   TURNS_SLOT_DEFAULTS,
+  withAllCapturesShown,
   withCallShown,
   withCaptureClosed,
   withCaptureOpen,
   withEntryShown,
   withListShown,
+  withNoCapture,
   withoutPendingFocus,
 } from './ui/diagnostics-hub-slots'
 export type {
@@ -161,6 +163,8 @@ export type {
   LogsSlot,
   ProbeFilter,
   ProbeOpen,
+  ProbeOpenCapture,
+  ProbeOpenMissing,
   ProbeRowFilter,
   ProbeSectionId,
   ProbeSlot,
