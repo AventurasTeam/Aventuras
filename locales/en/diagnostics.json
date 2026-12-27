@@ -42,7 +42,43 @@
         "skipped": "Skipped for budget",
         "size": "Size"
       },
-      "clearAll": "Clear all captures"
+      "clearAll": "Clear all captures",
+      "card": {
+        "pointer": "ch. {{chapter}} · {{entry}}",
+        "mode": {
+          "light": "light",
+          "deep": "deep"
+        },
+        "tag": "Not in the story now",
+        "excerpt": "“{{text}}”",
+        "seated": {
+          "entities_one": "{{count}} entity",
+          "entities_other": "{{count}} entities",
+          "lore_one": "{{count}} lore",
+          "lore_other": "{{count}} lore",
+          "happenings_one": "{{count}} happening",
+          "happenings_other": "{{count}} happenings",
+          "threads_one": "{{count}} thread",
+          "threads_other": "{{count}} threads",
+          "chapters_one": "{{count}} chapter summary",
+          "chapters_other": "{{count}} chapter summaries"
+        },
+        "budget": "{{used, number}} / {{total, number}} tokens",
+        "skipped_one": "{{count}} skipped for budget",
+        "skipped_other": "{{count}} skipped for budget",
+        "failed": {
+          "init": "Failed (embedder init · {{stage}}): {{detail}}",
+          "call": "Failed (embedder call · {{stage}}): {{detail}}",
+          "unexpected": "Failed (unexpected · {{stage}}): {{detail}}"
+        },
+        "unreadable": {
+          "olderVersion": "Unreadable: written by an older version of the app",
+          "damaged": "Unreadable: this capture is damaged"
+        },
+        "name": "{{entry}}, {{time}}, {{mode}}",
+        "nameWith": "{{name}}, {{detail}}",
+        "delete": "Delete"
+      }
     }
   },
   "format": {
