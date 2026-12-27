@@ -394,10 +394,12 @@ would crash on it or take the capture for a sound one.
 - **`redundancy` and `redundancy_k` stay finite-or-null and no more.**
   Canon wants a capture with a bad pair to open and say so.
 
-It proves each field alone. Whether a row's fields agree with each other
-stays the simulator's to test (`rankOrder`, `simulate.ts:304-367`). The
-accepting cases of `validate.test.ts` put a lore row's fields under every
-kind (`poolRow`), so that builder gains each kind's own.
+It proves each field alone, but for a type's `tokens_used` and
+`type_budget`, which its budget proves. Whether a row's fields agree with
+each other stays the simulator's to test (`rankOrder`,
+`simulate.ts:304-367`). The accepting cases of `validate.test.ts` put a
+lore row's fields under every kind (`poolRow`), so that builder gains
+each kind's own.
 
 This settles most of a bullet in [triage](../../../triage.md), "The
 simulator still trusts some of what a pool row holds". This PR cuts the
@@ -1232,7 +1234,7 @@ For the slice's planning, each with what is known.
 
 ## Implementation notes
 
-### The vectors' encoding on the emulator
+### Two checks on the emulator
 
 - **The vectors' encoding (C5, R11).** Measured on `Aventuras_Slot_2`
   (Android 16), in the app, from a non-dev bundle, over 1,070 rows at 768
@@ -1256,3 +1258,28 @@ For the slice's planning, each with what is known.
   768 dimensions the rebuild is 0.063 of a deep replay on the desktop and
   0.057 on Hermes (0.070 and 0.057 at 384), against a limit of a tenth.
   7b.10's first task starts from this.
+
+- **The fixed name column on Android.** One shape was tried and it
+  failed: a vertical `FlatList` inside a horizontal
+  `Animated.ScrollView`, the header row in the same scroller, each name
+  cell moved back by React Native's own native-driven `Animated`. A
+  script scored every recorded frame, after it had failed a shape known
+  to be broken.
+  - The plan's eight films: 0 of 1,348 frames off; 34, 67 and 50 of 1,250
+    rows mounted at the top, the middle and the end; no cell seen through
+    a name, and no name beside another row's cells.
+  - What failed it, rows being replaced or mounted while JavaScript was
+    busy: a name off after the table had stopped, in 1 of 139 rests at
+    normal emulator speed and 6 of 55 slowed, and in 11 of 2,848 frames
+    while it moved. The cause, shown for the header and for rows at rest:
+    React Native renders the animated views again after a scroll, with
+    the offset JavaScript last heard.
+  - One repair, which the developer allowed: the scroll event attached
+    with `Animated.attachNativeEvent`, so that no view is rendered again
+    with a late offset. The header's name was never off again, and
+    slowed, on the same two gestures, 0 of 31 rests were off against the
+    first shape's 14 of 35 filmed the same hour. It still missed the mark
+    of none: 1 of 61 rests on a loaded host, and one row change that drew
+    new rows 22 px off.
+  - The developer has it as a question. The table is web only until it is
+    answered.
