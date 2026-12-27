@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { attempt, messageOf, stringifyThrown } from './thrown'
+import { attempt, causeMessageOf, messageOf, stringifyThrown } from './thrown'
 
 describe('messageOf', () => {
   it("reads an Error's own message, without its class name", () => {
@@ -51,6 +51,34 @@ describe('messageOf', () => {
     const once = messageOf({ toJSON: () => undefined })
     expect(once).toBe('[object Object]')
     expect(messageOf(once)).toBe(once)
+  })
+})
+
+describe('causeMessageOf', () => {
+  it("reads an Error cause's own message, and stringifies any other", () => {
+    expect(causeMessageOf(new Error('refused', { cause: new TypeError('bad input') }))).toBe(
+      'bad input',
+    )
+    expect(causeMessageOf(new Error('refused', { cause: { code: 'E_GONE' } }))).toBe(
+      '{"code":"E_GONE"}',
+    )
+  })
+
+  it('is undefined with no cause, or for a value that is no Error', () => {
+    expect(causeMessageOf(new Error('refused'))).toBeUndefined()
+    expect(causeMessageOf({ cause: 'busy' })).toBeUndefined()
+    expect(causeMessageOf(undefined)).toBeUndefined()
+  })
+
+  it("is undefined for a cause that can't be read, rather than throwing", () => {
+    const unreadable = new Error('refused')
+    Object.defineProperty(unreadable, 'cause', {
+      get: () => {
+        throw new Error('no cause')
+      },
+    })
+
+    expect(causeMessageOf(unreadable)).toBeUndefined()
   })
 })
 

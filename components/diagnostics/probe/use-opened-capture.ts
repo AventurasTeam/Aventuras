@@ -10,7 +10,7 @@ import {
   type StoredCapture,
 } from '@/lib/probe'
 import { diagnosticsHubStore, withCaptureClosed } from '@/lib/stores'
-import { attempt, messageOf } from '@/lib/thrown'
+import { attempt, causeMessageOf, messageOf } from '@/lib/thrown'
 
 import { probeReads } from './reads'
 
@@ -55,12 +55,12 @@ async function readCapture(
     return { status: 'ready', columns, capture: decodeCapture(row) }
   } catch (error) {
     // An unpack fault's own message is fixed: what went wrong is in its cause.
-    const cause = error instanceof Error ? error.cause : undefined
+    const cause = causeMessageOf(error)
     logger.error('app.probe_capture_damaged', {
       branchId,
       captureId,
       error: messageOf(error),
-      ...(cause === undefined ? {} : { cause: messageOf(cause) }),
+      ...(cause === undefined ? {} : { cause }),
     })
     return { status: 'damaged', columns }
   }
