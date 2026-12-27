@@ -23,7 +23,9 @@ export function ProbeTab(): ReactElement | null {
   // A browser holds the cards in view as rows change above them only in a list with a layout.
   const web = Platform.OS === 'web'
   const measure = ({ nativeEvent }: LayoutChangeEvent) => {
-    if (!covered) setListHeight(nativeEvent.layout.height)
+    const { height } = nativeEvent.layout
+    // 0 is a hub under another screen, taken out of the layout with its list.
+    if (!covered && height > 0) setListHeight(height)
   }
   return (
     <View className="flex-1">

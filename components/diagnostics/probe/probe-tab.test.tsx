@@ -17,6 +17,8 @@ import { createHubStoryReads, HUB_STORY_DB } from '../stories/hub-story-reads'
 // Stubbed: the chrome ships JSX or Flow the unit bundler can't load, and what is under test is
 // which of the two panes the tab shows.
 const platform = vi.hoisted(() => ({ OS: 'web' }))
+/** The list's box, laid out again at a height. */
+let layOut: (height: number) => void = () => {}
 vi.mock('react-native', () => ({
   Platform: platform,
   View: ({
@@ -24,20 +26,30 @@ vi.mock('react-native', () => ({
     className,
     accessibilityElementsHidden,
     importantForAccessibility,
+    onLayout,
+    style,
   }: {
     children?: ReactNode
     className?: string
     accessibilityElementsHidden?: boolean
     importantForAccessibility?: string
-  }) => (
-    <div
-      className={className}
-      data-ios-hidden={accessibilityElementsHidden}
-      data-android-a11y={importantForAccessibility}
-    >
-      {children}
-    </div>
-  ),
+    onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void
+    style?: { height?: number }
+  }) => {
+    if (onLayout !== undefined) {
+      layOut = (height) => onLayout({ nativeEvent: { layout: { height } } })
+    }
+    return (
+      <div
+        className={className}
+        style={style}
+        data-ios-hidden={accessibilityElementsHidden}
+        data-android-a11y={importantForAccessibility}
+      >
+        {children}
+      </div>
+    )
+  },
 }))
 vi.mock('./use-standing-replies', () => ({ useStandingRefresh: () => {} }))
 let mounts = 0
@@ -139,6 +151,19 @@ describe('ProbeTab', () => {
       ios: true,
       android: true,
     })
+  })
+
+  // Another screen over the hub takes it out of the layout, and the capture can open there.
+  it('keeps the covered list the height it last had on screen', () => {
+    render(<ProbeTab />)
+    const height = () => screen.getByTestId('list').parentElement!.style.height
+    act(() => layOut(400))
+    act(() => layOut(0))
+    openOn('br_main')
+    expect(height()).toBe('400px')
+
+    act(() => layOut(700))
+    expect(height()).toBe('400px')
   })
 
   it('keeps the list for a capture of a branch that is not the selected one', () => {
