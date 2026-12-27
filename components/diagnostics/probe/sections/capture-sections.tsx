@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 
 import { FailedNotice } from './failed-notice'
 import { QueriesSection } from './queries-section'
+import { rankedTypes } from './ranked'
 import { sectionTabElementId, SectionStrip } from './section-strip'
 import { SelectedSection } from './selected-section'
 import { TypeSection } from './type-section'
@@ -43,13 +44,14 @@ function OpenSection({ capture, view, onViewChange }: CaptureSectionsProps) {
       />
     )
   }
+  const overTable = rankedTypes(payload).has(section)
   return (
     <TypeSection
       capture={capture}
       type={section}
       view={view}
       onViewChange={onViewChange}
-      notice={failed ? <FailedNotice payload={payload} capped /> : undefined}
+      notice={failed ? <FailedNotice payload={payload} capped={overTable} /> : undefined}
     />
   )
 }

@@ -9,6 +9,7 @@ import type { ProbeCapturePayload, StructuralFloorRow, StructuralFloorSeat } fro
 import type { RetrievalType } from '@/lib/retrieval'
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
+import { FailedNotice } from './failed-notice'
 import type { TypeSeats } from './selected-model'
 import { SelectedSection } from './selected-section'
 import { box, isBefore } from '../../stories/row-frame'
@@ -742,6 +743,16 @@ export const NoticeScrollsWithIt: Story = {
     const groups = screen.getAllByRole('button')
     await expect(groups).toHaveLength(5)
     for (const group of groups) await expect(box(group).height).toBeGreaterThanOrEqual(44)
+  },
+}
+
+/** A good capture's notice draws nothing, and leaves no gap where it would have been. */
+export const ANoticeThatDrawsNothingTakesNoRoom: Story = {
+  render: () => <Harness capture={drawn} notice={<FailedNotice payload={CAPTURES.light()} />} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const total = screen.getByText('6,655 tokens of memory')
+    await expect(box(total).top - box(scrollerOf(total)).top).toBeCloseTo(16, 0)
   },
 }
 

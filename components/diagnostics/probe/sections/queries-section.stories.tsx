@@ -9,6 +9,7 @@ import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 import { themes } from '@/lib/themes'
 import { toastStore } from '@/lib/toast'
 
+import { FailedNotice } from './failed-notice'
 import { QueriesSection } from './queries-section'
 import { box, isBefore } from '../../stories/row-frame'
 import { PHONE, TabFrame, WAIT } from '../../stories/tab-plays'
@@ -427,6 +428,18 @@ function scrollerOf(element: Element): HTMLElement {
     if (getComputedStyle(at).overflowY === 'auto') return at
   }
   throw new Error('Nothing scrolls it')
+}
+
+/** A good capture's notice draws nothing, and leaves no gap where it would have been. */
+export const ANoticeThatDrawsNothingTakesNoRoom: Story = {
+  render: () => (
+    <Harness capture={() => asked()} notice={<FailedNotice payload={CAPTURES.light()} />} />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const first = screen.getByText('Q1 — User action')
+    await expect(box(first).top - box(scrollerOf(first)).top).toBeCloseTo(24, 0)
+  },
 }
 
 /** Compact, so only the phone floor makes 44 px. Nothing moves sideways; the notice scrolls. */

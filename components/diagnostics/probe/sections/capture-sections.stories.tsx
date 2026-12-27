@@ -395,6 +395,53 @@ export const FailedNoticeScrollsWithQueries: Story = {
   play: scrollsWithContentPlay('Queries'),
 }
 
+/** With no table to leave room for, a type tab's notice is whole too, over its one line. */
+export const FailedNoticeScrollsWithATypeNeverRanked: Story = {
+  globals: PHONE,
+  args: {
+    payload: () => CAPTURES.failedAt('happenings_pool', LONG_DETAIL),
+    initial: { section: 'entities' },
+  },
+  play: async () => {
+    await scrollsWithContentPlay('Entities')()
+    expect(getComputedStyle(notice()).overflowY).toBe('visible')
+    const line = screen.getByText(NEVER_RANKED)
+    const scroller = scrollerOf(line)
+    scroller.scrollTop = scroller.scrollHeight
+    await waitFor(() => {
+      const { left, bottom } = line.getBoundingClientRect()
+      expect(line.contains(document.elementFromPoint(left + 4, bottom - 4))).toBe(true)
+    }, WAIT)
+  },
+}
+
+const underTheNotice = (next: HTMLElement) =>
+  next.getBoundingClientRect().top - notice().getBoundingClientRect().bottom
+
+const oneGapPlay = (tier: Tier) => async () => {
+  await waitForTier(tier, WAIT)
+  await expectDrawn('Selected')
+  expect(underTheNotice(screen.getByText(/tokens of memory$/))).toBeCloseTo(12, 0)
+  await openSection('Queries')
+  await expectDrawn('Queries')
+  expect(underTheNotice(screen.getByText('Q1 — User action'))).toBeCloseTo(12, 0)
+  await openSection('Chapter summaries')
+  await expectDrawn('Chapter summaries')
+  expect(underTheNotice(screen.getByText(/^pool \d+ →/))).toBeCloseTo(12, 0)
+}
+
+/** What follows the notice stands as far under it in every section. */
+export const OneGapUnderTheNotice: Story = {
+  args: { payload: () => CAPTURES.failedAt('happenings_pool') },
+  play: oneGapPlay('desktop'),
+}
+
+export const OneGapUnderTheNoticePhone: Story = {
+  globals: PHONE_390,
+  args: { payload: () => CAPTURES.failedAt('happenings_pool'), height: 700 },
+  play: oneGapPlay('phone'),
+}
+
 const ACTION = 'Aria opens the locked drawer and asks Kael what he promised Linde.'
 
 // Where each part the notice can name is found.

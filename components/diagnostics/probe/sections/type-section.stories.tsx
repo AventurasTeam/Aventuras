@@ -430,6 +430,21 @@ export const ClosedMatchesStayWholeInAShortBox: Story = {
   },
 }
 
+/** A good capture's notice draws nothing, and leaves no gap where it would have been. */
+export const ANoticeThatDrawsNothingTakesNoRoom: Story = {
+  render: () => (
+    <Harness
+      build={() => CAPTURES.light()}
+      type="lore"
+      notice={<FailedNotice payload={CAPTURES.light()} capped />}
+    />
+  ),
+  play: async () => {
+    await tableOf('lore')
+    await expect(box(screen.getByText(/^pool 2 →/)).top - box(section()).top).toBeCloseTo(12, 0)
+  },
+}
+
 /** The mark and the filter are one rule: the rows the bypass exempted, not every bypassed one. */
 export const RevivedMarksWhatItsFilterKeeps: Story = {
   render: () => <Harness build={() => CAPTURES.revived()} type="happenings" />,

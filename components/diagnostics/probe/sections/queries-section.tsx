@@ -149,7 +149,7 @@ function EmptySlot({
   redundancy: RedundancyLine | null
 }): ReactElement {
   return (
-    <View className="gap-1 pt-4">
+    <View className="gap-1">
       <View className="flex-row flex-wrap items-baseline gap-x-2">
         <Heading level={3} size="sm" variant="muted">
           {`${heading}${LABEL_SLACK}`}
@@ -173,7 +173,7 @@ function FixedSlot({ block }: { block: FixedBlock }): ReactElement {
     return <EmptySlot heading={heading} state={block.state} redundancy={block.redundancy} />
   }
   return (
-    <View className="gap-1 pt-4">
+    <View className="gap-1">
       <SlotHead
         heading={heading}
         figures={t('diagnostics:probe.sections.queries.view.tokens', { tokens: block.tokens })}
@@ -203,7 +203,7 @@ function EmittedSlot({ block }: { block: EmittedBlock }): ReactElement {
     return <EmptySlot heading={heading} state={block.state} redundancy={null} />
   }
   return (
-    <View className="gap-1 pt-4">
+    <View className="gap-1">
       <SlotHead
         heading={heading}
         figures={t('diagnostics:probe.sections.queries.view.emittedFigures', {
@@ -252,7 +252,7 @@ function ScanText({
     return <EmptySlot heading={label} state={scan.state} redundancy={null} />
   }
   return (
-    <View className="pt-4">
+    <View>
       <Disclosure
         label={label}
         summary={t('diagnostics:probe.sections.queries.view.scan.summary')}
@@ -282,13 +282,15 @@ export function QueriesSection({
   const model = queriesModel(payload)
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
-      <View className="px-3 pb-4 pt-2">
+      <View className="px-3 pb-4 pt-3">
         {notice}
-        {model.fixed.map((block) => (
-          <FixedSlot key={block.slot} block={block} />
-        ))}
-        <EmittedSlot block={model.emitted} />
-        <ScanText scan={model.scan} view={view} onViewChange={onViewChange} />
+        <View className="gap-4 pt-3">
+          {model.fixed.map((block) => (
+            <FixedSlot key={block.slot} block={block} />
+          ))}
+          <EmittedSlot block={model.emitted} />
+          <ScanText scan={model.scan} view={view} onViewChange={onViewChange} />
+        </View>
       </View>
     </ScrollView>
   )

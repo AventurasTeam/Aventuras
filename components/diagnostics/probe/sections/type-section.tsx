@@ -49,7 +49,7 @@ type TypeSectionProps = {
   filterOptions?: readonly RowFilterOption[]
   /** Default: the capture's own rows, funnel and ranker values. `rows` is the type's whole pool. */
   data?: TypeSectionData
-  /** Drawn above the funnel line, capped by the caller. */
+  /** Drawn above the funnel line, capped by the caller; whole where the type was never ranked. */
   notice?: ReactNode
 }
 
@@ -199,18 +199,27 @@ function RankedType({
   )
 }
 
+/** No table to leave room for, so what a long notice holds scrolls with the one line. */
+function NeverRanked({ notice }: Pick<TypeSectionProps, 'notice'>): ReactElement {
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
+      <View className="gap-3 px-3 pt-3">
+        {notice}
+        <EmptyState title={t('diagnostics:probe.sections.states.neverRanked')} className="py-6" />
+      </View>
+    </ScrollView>
+  )
+}
+
 /** One retrieval type: its funnel line, filters and score table, in a parent of bounded height. */
 export function TypeSection({ capture, type, notice, ...ranked }: TypeSectionProps): ReactElement {
   const { payload } = capture
+  if (!rankedTypes(payload).has(type)) return <NeverRanked notice={notice} />
   return (
     <View className="min-h-0 flex-1 gap-3 px-3 pt-3">
       {/* A direct child, as the keyword block is: its cap is a share of this box's height. */}
       {notice}
-      {rankedTypes(payload).has(type) ? (
-        <RankedType payload={payload} type={type} {...ranked} />
-      ) : (
-        <EmptyState title={t('diagnostics:probe.sections.states.neverRanked')} className="py-6" />
-      )}
+      <RankedType payload={payload} type={type} {...ranked} />
     </View>
   )
 }

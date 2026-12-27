@@ -201,33 +201,34 @@ export function SelectedSection({
   const model = selectedModel(payload, seats)
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
-      {/* No gap between the parts: a notice may draw nothing, and would leave its gap behind. */}
-      <View className="pb-4 pt-2">
-        {notice === undefined ? null : <View className="px-3">{notice}</View>}
-        <View className="pt-2">
+      {/* The gap is this box's: a notice that draws nothing leaves none. */}
+      <View className="gap-2 px-3 pb-4 pt-3">
+        {notice}
+        {/* Edge to edge, past the inset: a row's rule and its tint reach both sides. */}
+        <View className="-mx-3 pt-1">
           <TotalLine model={model} />
+          {model.floor.length === 0 ? null : (
+            <View>
+              <SectionHeading>
+                {t('diagnostics:probe.sections.selected.headings.alwaysSent')}
+              </SectionHeading>
+              {model.floor.map((group) => (
+                <FloorLine key={group.id} group={group} view={view} onViewChange={onViewChange} />
+              ))}
+            </View>
+          )}
+          <KeywordMatches matches={model.keyword} />
+          {model.types.length === 0 ? null : (
+            <View>
+              <SectionHeading>
+                {t('diagnostics:probe.sections.selected.headings.retrieved')}
+              </SectionHeading>
+              {model.types.map((group) => (
+                <RetrievedGroup key={group.type} group={group} />
+              ))}
+            </View>
+          )}
         </View>
-        {model.floor.length === 0 ? null : (
-          <View>
-            <SectionHeading>
-              {t('diagnostics:probe.sections.selected.headings.alwaysSent')}
-            </SectionHeading>
-            {model.floor.map((group) => (
-              <FloorLine key={group.id} group={group} view={view} onViewChange={onViewChange} />
-            ))}
-          </View>
-        )}
-        <KeywordMatches matches={model.keyword} />
-        {model.types.length === 0 ? null : (
-          <View>
-            <SectionHeading>
-              {t('diagnostics:probe.sections.selected.headings.retrieved')}
-            </SectionHeading>
-            {model.types.map((group) => (
-              <RetrievedGroup key={group.type} group={group} />
-            ))}
-          </View>
-        )}
       </View>
     </ScrollView>
   )
