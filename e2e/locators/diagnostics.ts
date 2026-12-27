@@ -152,6 +152,11 @@ export const diagnostics = {
   // The action's first words under the pointer line: the user's own words, so literal.
   captureWords: (page: Page, words: string): Locator =>
     page.getByText(words, { exact: false }).filter({ visible: true }),
+  // What the opened capture says of a payload the app can't unpack.
+  captureDamaged: (page: Page): Locator =>
+    page
+      .getByTestId('diagnostics-opened-capture')
+      .getByText(knownCopy('diagnostics:probe.capture.unreadable.damaged'), { exact: true }),
   deleteCapture: (page: Page): Locator =>
     page.getByRole('button', {
       name: knownCopy('diagnostics:probe.capture.header.delete'),

@@ -189,6 +189,8 @@ test.describe('the memory probe, from its switch to a deleted capture', () => {
       await diagnostics.captureCard(page, entryNumber).click()
       await expect(diagnostics.captureEntryLink(page, entryNumber)).toBeVisible()
       await expect(diagnostics.captureWords(page, ACTION)).toBeVisible()
+      // The link and the words are the row's columns; this is the payload, unpacked off the bridge.
+      await expect(diagnostics.captureDamaged(page)).toHaveCount(0)
       // The list stays mounted behind the capture, out of the accessibility tree.
       await expect(diagnostics.captureCard(page, entryNumber)).toHaveCount(0)
 
