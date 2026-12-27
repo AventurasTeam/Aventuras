@@ -34,14 +34,17 @@
 </script>
 
 {#if ui.toastVisible}
+  <!-- An open window turns pointer events off for the page and closes on a press outside it. The
+       toast takes its own presses and keeps them from the window. -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
-    class="fixed top-16 left-1/2 z-[9999] flex -translate-x-1/2 items-start gap-3 rounded-lg px-4 py-3 shadow-2xl {getBackgroundColor()} animate-fade-in animate-slide-in w-[calc(100vw-2rem)] max-w-2xl cursor-pointer sm:top-4 sm:right-4 sm:left-auto sm:max-w-lg sm:translate-x-0 sm:cursor-default sm:rounded-xl sm:px-5 sm:py-4"
+    class="pointer-events-auto fixed top-16 left-1/2 z-[9999] flex -translate-x-1/2 items-start gap-3 rounded-lg px-4 py-3 shadow-2xl {getBackgroundColor()} animate-fade-in animate-slide-in w-[calc(100vw-2rem)] max-w-2xl cursor-pointer sm:top-4 sm:right-4 sm:left-auto sm:max-w-lg sm:translate-x-0 sm:cursor-default sm:rounded-xl sm:px-5 sm:py-4"
     role="alert"
     onmouseenter={() => ui.setToastHovering(true)}
     onmouseleave={() => ui.setToastHovering(false)}
     onclick={handleClick}
+    onpointerdown={(e) => e.stopPropagation()}
   >
     <Icon class="mt-0.5 h-5 w-5 shrink-0 text-white sm:h-6 sm:w-6" />
     <span class="flex-1 text-sm leading-snug font-medium text-white sm:text-base">
