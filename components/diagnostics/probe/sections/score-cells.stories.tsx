@@ -213,35 +213,47 @@ const PLAIN = rowOf('lore', 'not_dropped', "Linde's vow", 'plain')
 const SHORT = rowOf('lore', 'not_dropped', 'Old vow', 'short')
 const LONG = rowOf('lore', 'over_budget', LONG_NAME, 'long')
 
-/** The mark is on revived rows alone, beside the name, and a long name gives way to it. */
+async function expectMarksAtTheEdge(): Promise<void> {
+  const table = await findTable('lore')
+  await waitFor(() => expect(within(table).queryAllByRole('rowheader')).toHaveLength(3), WAIT)
+  await document.fonts.ready
+  const [plain, short, long] = within(table).getAllByRole('rowheader')
+  await expect(within(table).getAllByRole('columnheader')[0]!).toHaveTextContent('Name')
+  await expect(within(plain!).getByText("Linde's vow")).toBeVisible()
+  await expect(within(plain!).queryByText('rev.')).toBeNull()
+
+  const marks = [short!, long!].map((cell) => within(cell).getByText('rev.'))
+  const [shortMark, longMark] = marks.map(box)
+  // Inside the cell's 8 px and its border: past them, the button's clip would take the mark.
+  await expect(box(short!).right - shortMark!.right).toBeCloseTo(9, 0)
+  await expect(box(long!).right - longMark!.right).toBeCloseTo(9, 0)
+  await expect(longMark!.width).toBeCloseTo(shortMark!.width, 1)
+
+  const name = within(long!).getByText(LONG_NAME)
+  await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
+  await expect(longMark!.left - box(name).right).toBeGreaterThanOrEqual(7.5)
+  await expect(box(name).height).toBeCloseTo(box(within(plain!).getByText("Linde's vow")).height, 1)
+
+  // Seated, and over budget: a mark is as muted as its row.
+  await waitFor(
+    () => expect(marks.map(inkOf)).toEqual(['rgb(10, 10, 10)', 'rgb(113, 113, 122)']),
+    WAIT,
+  )
+}
+
+/** The mark is on revived rows alone, at the name cell's right edge; a long name gives way to it. */
 export const ALongNameGivesWayToTheMark: Story = {
+  globals: { theme: 'default-light' },
   args: {
     width: 345,
     rows: [PLAIN, SHORT, LONG],
     context: { ...CONTEXT, revived: new Set([SHORT, LONG]) },
   },
-  play: async () => {
-    const table = await findTable('lore')
-    await waitFor(() => expect(within(table).queryAllByRole('rowheader')).toHaveLength(3), WAIT)
-    await document.fonts.ready
-    const [plain, short, long] = within(table).getAllByRole('rowheader')
-    await expect(within(table).getAllByRole('columnheader')[0]!).toHaveTextContent('Name')
-    await expect(within(plain!).getByText("Linde's vow")).toBeVisible()
-    await expect(within(plain!).queryByText('rev.')).toBeNull()
+  play: expectMarksAtTheEdge,
+}
 
-    const shortMark = box(within(short!).getByText('rev.'))
-    await expect(shortMark.left - box(within(short!).getByText('Old vow')).right).toBeLessThan(8)
-
-    const name = within(long!).getByText(LONG_NAME)
-    const longMark = box(within(long!).getByText('rev.'))
-    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
-    await expect(box(name).right).toBeLessThanOrEqual(longMark.left)
-    await expect(longMark.width).toBeCloseTo(shortMark.width, 1)
-    // Inside the cell's 8 px: past it, the button's clip would take the mark.
-    await expect(longMark.right).toBeLessThanOrEqual(box(long!).right - 8)
-    await expect(box(name).height).toBeCloseTo(
-      box(within(plain!).getByText("Linde's vow")).height,
-      1,
-    )
-  },
+/** The narrowest phone leaves the name cell 118 px. */
+export const TheMarkFitsTheNarrowestPhone: Story = {
+  ...ALongNameGivesWayToTheMark,
+  args: { ...ALongNameGivesWayToTheMark.args, width: 320 },
 }

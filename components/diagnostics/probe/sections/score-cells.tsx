@@ -36,14 +36,15 @@ export function scoreColumns(type: RetrievalType, ctx: ColumnContext): ScoreColu
 }
 
 function NameCell({ name, revived }: { name: string; revived: boolean }): ReactElement {
-  // The table's name cell is a row: an RN View there keeps its content's width unless told.
+  // The table's name cell is a row: an RN View there keeps its content's width unless told, and the
+  // mark goes to the cell's far edge.
   return (
-    <View className="min-w-0 shrink flex-row items-center gap-1">
+    <View className="min-w-0 flex-1 flex-row items-center gap-2">
       <Text size="xs" numberOfLines={1} className="shrink">
         {`${name}${LABEL_SLACK}`}
       </Text>
       {revived ? (
-        <View collapsable={false} className="shrink-0">
+        <View collapsable={false} className="ml-auto shrink-0">
           <Text size="xs" numberOfLines={1} className="font-medium">
             {`${t('diagnostics:probe.sections.revivedMark')}${LABEL_SLACK}`}
           </Text>
