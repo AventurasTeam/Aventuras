@@ -3,6 +3,8 @@ import { useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload } from '@/lib/db'
 import type { RetrievalType } from '@/lib/retrieval'
@@ -21,29 +23,42 @@ const CLOSE = 'Close raw JSON viewer'
 const closed = fn()
 const returnFocus = fn((event: Event) => event.preventDefault())
 
-type HarnessProps = { build: () => ProbeCapturePayload; type: RetrievalType; id: string }
+const OPEN_NEXT = 'Open the next row'
+
+type HarnessProps = {
+  build: () => ProbeCapturePayload
+  type: RetrievalType
+  id: string
+  /** A second row, opened by a button once the first has closed. */
+  nextId?: string
+}
 
 /** Opens on the named row, and hosts the Sheet as a section does: `row` null is closed. */
-function Harness({ build, type, id }: HarnessProps): ReactElement {
+function Harness({ build, type, id, nextId }: HarnessProps): ReactElement {
   const [payload] = useState(build)
   const [rows] = useState(() => rowsOf(payload.pools[type]))
-  const [open, setOpen] = useState(true)
+  const [openId, setOpenId] = useState<string | null>(id)
   const { ranker } = payload.params
-  const row = rows.find(({ captured }) => captured.target_id === id)
-  if (row === undefined) throw new Error(`the fixture holds no ${type} row ${id}`)
+  const row = openId === null ? null : rows.find(({ captured }) => captured.target_id === openId)
+  if (row === undefined) throw new Error(`the fixture holds no ${type} row ${openId}`)
   return (
     // min-h-screen: the phone Sheet sizes against the story root.
     <View className="min-h-screen bg-bg-base p-4">
       <TierMark />
+      {nextId !== undefined ? (
+        <Button onPress={() => setOpenId(nextId)}>
+          <Text>{OPEN_NEXT}</Text>
+        </Button>
+      ) : null}
       <RowSheet
-        row={open ? row : null}
+        row={row}
         type={type}
         ranker={ranker}
         // The section works this out from its open row, so it falls as the row goes.
-        revived={open && revivedSet(rows, ranker.minScoreThreshold).has(row)}
+        revived={row !== null && revivedSet(rows, ranker.minScoreThreshold).has(row)}
         onClose={() => {
           closed()
-          setOpen(false)
+          setOpenId(null)
         }}
         onCloseAutoFocus={returnFocus}
       />
@@ -167,8 +182,8 @@ export const JustUnderTheMinimum: Story = {
   },
 }
 
-const revivedRow = (id: string) => (
-  <Harness build={() => CAPTURES.revived()} type="happenings" id={id} />
+const revivedRow = (id: string, nextId?: string) => (
+  <Harness build={() => CAPTURES.revived()} type="happenings" id={id} nextId={nextId} />
 )
 
 export const RevivalFloorRaisedTheScore: Story = {
@@ -335,10 +350,36 @@ export const DrawerHandsFocusToItsHost: Story = {
   },
 }
 
-/** The bottom Sheet. Its row is null from the first frame of the exit, which still shows it whole. */
+/** Escapes the phone Sheet and reads its text on every frame until it is gone. */
+async function textsThroughExit(sheet: HTMLElement): Promise<(string | null)[]> {
+  await sheetAtRest()
+  const resting = box(sheet).top
+  await userEvent.keyboard('{Escape}')
+  const texts: (string | null)[] = []
+  const tops: number[] = []
+  const deadline = Date.now() + WAIT.timeout
+  while (sheet.isConnected && Date.now() < deadline) {
+    texts.push(sheet.textContent)
+    tops.push(box(sheet).top)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+  await expect(sheet.isConnected).toBe(false)
+  // None would mean the exit was over before it was looked at, and proves nothing.
+  await expect(texts.length).toBeGreaterThan(0)
+  // An unmounted Sheet keeps its old text for a frame or two, then jumps: it must be seen partway.
+  // The spring steps at most 64 ms a frame, so slow frames can't skip the slide.
+  const partway = tops.filter((top) => top > resting && top < window.innerHeight)
+  await expect(partway.length).toBeGreaterThan(0)
+  return texts
+}
+
+/**
+ * The bottom Sheet. Its row is null from the first frame of the exit, which still slides it out
+ * whole; the next row then takes its place, through that row's exit too.
+ */
 export const PhoneSheetKeepsItsRowThroughTheExit: Story = {
   globals: PHONE,
-  render: () => revivedRow('hp_floor'),
+  render: () => revivedRow('hp_floor', 'hp_fresh'),
   play: async () => {
     await waitForTier('phone', WAIT)
     const sheet = await findSheet()
@@ -351,18 +392,20 @@ export const PhoneSheetKeepsItsRowThroughTheExit: Story = {
     await expect(floor.contains(document.elementFromPoint(left + 2, top + height / 2))).toBe(true)
     const whole = sheet.textContent
     await expect(whole).toContain(EXEMPTED)
-
-    await userEvent.keyboard('{Escape}')
-    const frames: (string | null)[] = []
-    const deadline = Date.now() + WAIT.timeout
-    while (sheet.isConnected && Date.now() < deadline) {
-      frames.push(sheet.textContent)
-      await new Promise((resolve) => requestAnimationFrame(resolve))
-    }
-    await expect(sheet.isConnected).toBe(false)
-    // None would mean the exit was over before it was looked at, and proves nothing.
-    await expect(frames.length).toBeGreaterThan(0)
-    await expect(frames.filter((text) => text !== whole)).toEqual([])
+    const texts = await textsThroughExit(sheet)
+    await expect(texts.filter((text) => text !== whole)).toEqual([])
     await expect(closed).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(button(OPEN_NEXT))
+    const next = await screen.findByRole('dialog', { name: 'The drawer opened' }, WAIT)
+    await expect(linesOf(next, STEPS)).toEqual([
+      ['Similarity blend', '0.95'],
+      ['Score', '0.95'],
+    ])
+    await expect(within(next).queryByText(EXEMPTED)).toBeNull()
+    const nextWhole = next.textContent
+    const nextTexts = await textsThroughExit(next)
+    await expect(nextTexts.filter((text) => text !== nextWhole)).toEqual([])
+    await expect(closed).toHaveBeenCalledTimes(2)
   },
 }
