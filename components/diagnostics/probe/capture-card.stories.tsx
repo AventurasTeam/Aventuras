@@ -212,6 +212,30 @@ export const NoExcerpt: Story = {
   },
 }
 
+// The writer's cap: 120 code points, cut in mid-word.
+const CUT_EXCERPT =
+  'Aria reaches for the locked drawer, hesitates over the brass key, and looks up at Kael, who has not moved from the windo'
+
+/** One line on the card, and it says the stored words stop short of the action's. */
+export const LongExcerptIsCut: Story = {
+  args: {
+    row: { ...READABLE, summary: readableSummary({ action_excerpt: CUT_EXCERPT }) },
+  },
+  render: (args) => (
+    <View style={{ width: 320 }}>
+      <CaptureCard {...args} />
+    </View>
+  ),
+  play: async () => {
+    const line = screen.getByText(/^“Aria reaches/)
+    await expect(line.textContent).toBe(
+      '“Aria reaches for the locked drawer, hesitates over the brass key, and looks up at Kael, who has not moved from the windo…”',
+    )
+    await expect(line.scrollWidth).toBeGreaterThan(line.clientWidth)
+    await expect(box(line).height).toBeLessThan(2 * parseFloat(getComputedStyle(line).lineHeight))
+  },
+}
+
 /** A clock alone doesn't say which day it was. */
 export const OlderDayShowsItsDate: Story = {
   args: { row: { ...READABLE, capturedAt: at(21, 9, 5, 3) } },

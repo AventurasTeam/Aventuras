@@ -12,6 +12,7 @@ import { byteSizeLabel, t } from '@/lib/i18n'
 import type { CaptureColumns, CaptureSummary } from '@/lib/probe'
 import { cn } from '@/lib/utils'
 
+import { excerptLabel } from './excerpt-label'
 import { stageLabel } from './stage-label'
 import { formatCaptureTime } from '../format'
 
@@ -144,6 +145,7 @@ function ReadableCard({
   const entry = formatEntryRef(summary.entry_number)
   const tag = tagged ? t('diagnostics:probe.list.card.tag') : null
   const failure = failureLine(row, summary)
+  const excerpt = excerptLabel(summary.action_excerpt)
   const name = t('diagnostics:probe.list.card.name', {
     entry,
     time: formatCaptureTime(row.capturedAt, nowMs),
@@ -174,9 +176,9 @@ function ReadableCard({
             </View>
           ) : null}
         </View>
-        {summary.action_excerpt !== '' ? (
+        {excerpt !== '' ? (
           <Text size="sm" numberOfLines={1}>
-            {t('diagnostics:probe.list.card.excerpt', { text: summary.action_excerpt })}
+            {t('diagnostics:probe.list.card.excerpt', { text: excerpt })}
           </Text>
         ) : null}
         {failure !== null ? (

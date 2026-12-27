@@ -105,7 +105,7 @@ export type CapturePayloadInput = {
   outcome: CaptureOutcome
 }
 
-const ACTION_EXCERPT_LENGTH = 120
+export const ACTION_EXCERPT_LENGTH = 120
 
 // Code points, not UTF-16 units: a cut through a surrogate pair stores half an emoji.
 const excerptOf = (action: string): string =>
