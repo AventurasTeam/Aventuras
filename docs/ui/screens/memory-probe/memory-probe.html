@@ -662,14 +662,15 @@
     if (key === 'keys' || key === 'pool') { S.mode = 'inspect'; S.type = 'all'; if (failed() || BROKEN[S.capture]) S.capture = 'light'; if (key === 'keys') { S.pool = 'full'; S.tab = 'entities' } else if (value === 'empty') S.keys = 'none' }
     if (key === 'mode') { S.type = value === 'simulate' ? 'changed' : 'all'; S.modal = 'none'; if (value === 'simulate') { S.keys = 'none'; S.pool = 'full'; if (failed() || BROKEN[S.capture]) S.capture = 'light' } }
     if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (value === 'refused') S.capture = 'deep'; else if (failed() || BROKEN[S.capture]) S.capture = 'light'; S.tab = { budget: 'entities', threshold: 'entities', seats: 'entities', boost: 'happenings', refused: 'happenings' }[value] || S.tab }
-    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value]) S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget' }
+    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value]) S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget'; if (value === 'failed') { S.keys = 'none'; S.pool = 'full' } }
     if (key === 'list') S.mode = 'list'
     if (key === 'tab' && S.mode === 'list') S.mode = 'inspect'
     if (key === 'q4') { S.mode = 'inspect'; S.tab = 'queries'; S.pool = 'full'; if (BROKEN[S.capture]) S.capture = 'light' }
     if (key === 'tab' && BROKEN[S.capture]) S.capture = 'light'
     if ((key === 'drift' || key === 'entry') && S.mode === 'list') S.mode = 'inspect'
     if (key === 'modal' && value.endsWith('row')) S.pool = 'full'
-    if (key === 'modal' && value === 'params') { S.mode = 'simulate'; S.vp = 'phone' }
+    if (key === 'modal' && value === 'params') { S.mode = 'simulate'; S.vp = 'phone'; S.keys = 'none'; S.pool = 'full'; if (failed() || BROKEN[S.capture]) S.capture = 'light' }
+    if (S.mode !== 'simulate' && S.type === 'changed') S.type = 'all'
     render()
   }
   function render() {
