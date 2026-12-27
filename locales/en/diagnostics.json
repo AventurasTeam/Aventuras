@@ -78,7 +78,39 @@
         "cut": "{{name}}, {{result}}, score {{score}}",
         "seated": "seated"
       },
-      "revivedMark": "rev."
+      "revivedMark": "rev.",
+      "sheet": {
+        "steps": {
+          "title": "Score, step by step",
+          "blend": "Similarity blend",
+          "decay_one": "Decay over {{count}} chapter",
+          "decay_other": "Decay over {{count}} chapters",
+          "decayPinned_one": "Decay over {{count}} chapter, slowed by a pin of {{pin}}",
+          "decayPinned_other": "Decay over {{count}} chapters, slowed by a pin of {{pin}}",
+          "pin": "Pin of {{pin}}",
+          "keyword": "Keyword match",
+          "revivalFloor": "Raised to the revival floor",
+          "chapterBoost": "Chapter boost",
+          "score": "Score"
+        },
+        "commonKnowledge": "Common knowledge: no decay, no pin.",
+        "diversity": {
+          "title": "Diversity and rank",
+          "scaling": "Diversity scaling",
+          "penalty": "Diversity penalty",
+          "after": "Score after diversity",
+          "minimum": "minimum {{value}}",
+          "rank": "Rank",
+          "cut": "Cut before ranking, so it has no rank and no diversity step."
+        },
+        "result": "Result",
+        "exempted": "Exempted from the threshold: its similarity is at least {{value}}.",
+        "priced": {
+          "title": "The text the ranker priced",
+          "tokens": "{{n, number}} tokens, its type's overhead included",
+          "never": "Never priced: only the rows the pre-filter keeps are."
+        }
+      }
     }
   },
   "format": {
