@@ -95,7 +95,7 @@ async function openSection(name: string): Promise<void> {
 async function expectDrawn(name: string): Promise<void> {
   if (name === 'Selected') await screen.findByText('Always sent', undefined, WAIT)
   else if (name === 'Queries') await screen.findAllByText(/User action/, undefined, WAIT)
-  else await screen.findByRole('table', undefined, WAIT)
+  else await screen.findByRole('table', { name: `${name}: scored rows` }, WAIT)
 }
 
 /** The host's box and the section's: neither has anything to scroll. */
@@ -330,6 +330,8 @@ const overATablePlay = (tier: Tier) => async () => {
   // A third of the section, not of the notice itself: a wrapper would give it the latter.
   expect(capped.getBoundingClientRect().height).toBeGreaterThan(area.height / 4)
   expect(capped.scrollHeight).toBeGreaterThan(capped.clientHeight)
+  // A script scrolls a hidden overflow too, which a reader can't.
+  expect(getComputedStyle(capped).overflowY).toBe('auto')
   expect(capped.getBoundingClientRect().bottom).toBeLessThanOrEqual(
     table.getBoundingClientRect().top,
   )
@@ -472,12 +474,12 @@ export const FailedAtKnn = failedAtStage('knn', ASKED, ASKED_PARTS)
 
 export const FailedAtRankChapters = failedAtStage(
   'rank_chapters',
-  'what is always sent, the queries, the keyword scan text, and keyword matches.',
+  'Captured before it failed: what is always sent, the queries, the keyword scan text, and keyword matches.',
   [...ASKED_PARTS, 'keyword'],
 )
 
 const RANKED_CHAPTERS =
-  'what is always sent, the queries, the keyword scan text, keyword matches, and ranked chapter summaries.'
+  'Captured before it failed: what is always sent, the queries, the keyword scan text, keyword matches, and ranked chapter summaries.'
 const RANKED_PARTS = [...ASKED_PARTS, 'keyword', 'chapters'] as const
 export const FailedAtHappeningsPool = failedAtStage(
   'happenings_pool',
@@ -485,6 +487,23 @@ export const FailedAtHappeningsPool = failedAtStage(
   RANKED_PARTS,
 )
 export const FailedAtRankAll = failedAtStage('rank_all', RANKED_CHAPTERS, RANKED_PARTS)
+
+const ALL_RANKED =
+  'Captured before it failed: what is always sent, the queries, the keyword scan text, keyword matches, ranked entities, ranked lore, ranked happenings, ranked threads, and ranked chapter summaries.'
+
+async function expectRankedSection(name: string): Promise<void> {
+  expect(notice()).toHaveTextContent(ALL_RANKED)
+  await expectDrawn(name)
+  if (!TYPE_NAMES.includes(name)) return
+  const table = screen.getByRole('table')
+  await within(table).findAllByRole('rowheader', undefined, WAIT)
+}
+
+/** A fault after the ranking: the notice names all five types, and each draws its rows. */
+export const SevenSectionsFailedAfterRanking: Story = {
+  args: { payload: () => CAPTURES.failedAfterRanking() },
+  play: walkPlay('desktop', expectRankedSection),
+}
 
 /** NaN as written, null as read back: the host's capture is packed and decoded. */
 export const ABudgetNeverRecorded: Story = {
