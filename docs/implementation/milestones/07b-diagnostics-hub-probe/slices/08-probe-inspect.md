@@ -1294,6 +1294,35 @@ For the slice's planning, each with what is known.
   0.057 on Hermes (0.070 and 0.057 at 384), against a limit of a tenth.
   7b.10's first task starts from this.
 
+- **A deep capture is stored uncompressed** (the developer, after the cost
+  pass). Opening one was the only figure over its mark: base64 hardly
+  packs, so the gzip cost most of the time and saved 30 %. It is still a
+  gzip, at level 0, so `CAPTURE_VERSION` stays 9 and one stored compressed
+  still opens. A light one is compressed as before. The encoding's figures
+  above are from before this, both encodings compressed.
+
+  | 1,190 rows, 768 dimensions    | Compressed   | Uncompressed |
+  | ----------------------------- | ------------ | ------------ |
+  | Stored                        | 3.96 MB      | 5.69 MB      |
+  | Emulator, longest block       | 1,425 ms     | 619 ms       |
+  | Emulator, sections shown      | 1,819 ms     | 1,023 ms     |
+  | Emulator, packing, three runs | 2.5 to 2.9 s | about 0.5 s  |
+  | Desktop app, longest block    | 130 ms       | 55 ms        |
+  | Desktop app, sections shown   | 174 ms       | 88 ms        |
+
+  Medians of five openings at `d1800cdfc`, the emulator on a non-dev
+  bundle. Packing is the stringify, encode and gzip alone, never a whole
+  turn's write.
+
+- **The unpack in steps waits for the day `Deep` is offered on Android.**
+  619 ms is still over the emulator's mark of 500, and a phone may be
+  slower. Tried and left out: fflate's streaming `Gunzip`, handing the
+  thread back after each 200 ms or so, about 60 lines.
+  - On the emulator its longest block was 296 ms with the sections shown
+    at 2,023 ms, and 311 and 1,079 over an uncompressed capture.
+  - It makes `decodeCapture` asynchronous, and C5, C9 and the opened
+    capture's read all rest on its being one call.
+
 - **The fixed name column on Android.** One shape was tried and it
   failed: a vertical `FlatList` inside a horizontal
   `Animated.ScrollView`, the header row in the same scroller, each name
