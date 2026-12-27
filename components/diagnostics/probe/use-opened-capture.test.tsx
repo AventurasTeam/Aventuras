@@ -315,6 +315,19 @@ describe('what closes it (R16)', () => {
     expect(openId()).toBeNull()
   })
 
+  it('keeps a "gone" held while covered to its own capture', async () => {
+    exists.mockResolvedValueOnce(false)
+    const { rerender, focus } = renderOpened({ focused: false })
+    await settle()
+    // The hub on top opened another in the slot they share.
+    openInSlot(PC_2)
+    rerender(PC_2)
+    await settle()
+    focus()
+    await settle()
+    expect(openId()).toBe('pc_2')
+  })
+
   it('leaves a capture opened since its check was sent', async () => {
     let answer: (found: boolean) => void = () => {}
     exists.mockReturnValueOnce(new Promise<boolean>((resolve) => (answer = resolve)))
