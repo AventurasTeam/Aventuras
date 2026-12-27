@@ -118,6 +118,12 @@
         "confirm": "Delete",
         "failed": "Couldn't delete the capture."
       },
+      "export": {
+        "title": "Export this capture?",
+        "description": "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, and the text of the rows that were ranked. Read it before you share it.",
+        "confirm": "Export",
+        "failed": "Couldn't export the capture."
+      },
       "unreadable": {
         "olderVersion": "Unreadable: written by an older version of the app",
         "damaged": "Unreadable: this capture is damaged"
@@ -132,6 +138,7 @@
           "deep": "deep"
         },
         "notInStory": "Not in the story now",
+        "export": "Export",
         "delete": "Delete"
       }
     },

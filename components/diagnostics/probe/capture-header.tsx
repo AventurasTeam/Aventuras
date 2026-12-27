@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 
 import { DeleteCaptureConfirm } from './capture-confirms'
 import { excerptLabel } from './excerpt-label'
+import { ExportCaptureConfirm } from './export-capture-confirm'
 import { entryStands, notInStoryNow } from './standing'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
@@ -105,6 +106,7 @@ export function CaptureHeaderView({
   entryOpen,
   nowMs,
   onRunPress,
+  onExport,
   onDelete,
 }: {
   fields: CaptureHeaderFields
@@ -114,9 +116,13 @@ export function CaptureHeaderView({
   entryOpen: (() => void) | null
   nowMs: number
   onRunPress: (actionId: string) => void
+  /** Null draws no `Export`: the capture hasn't decoded. */
+  onExport: (() => void) | null
   onDelete: () => void
 }): ReactElement {
   const phone = useTier() === 'phone'
+  // touch.md → Touch-target floor.
+  const actionClass = cn(phone && 'min-h-touch')
   const { chapterNumber, excerpt, capturedAt, captureMode, storedSize, actionId } = fields
   const pointer = [
     {
@@ -172,13 +178,12 @@ export function CaptureHeaderView({
         <Text size="sm">{t('diagnostics:probe.capture.header.excerpt', { text: words })}</Text>
       )}
       <CaptureActionRow>
-        <Button
-          variant="secondary"
-          size="sm"
-          onPress={onDelete}
-          // touch.md → Touch-target floor.
-          className={cn(phone && 'min-h-touch')}
-        >
+        {onExport === null ? null : (
+          <Button variant="secondary" size="sm" onPress={onExport} className={actionClass}>
+            <Text>{`${t('diagnostics:probe.capture.header.export')}${LABEL_SLACK}`}</Text>
+          </Button>
+        )}
+        <Button variant="secondary" size="sm" onPress={onDelete} className={actionClass}>
           <Text className="text-danger">
             {`${t('diagnostics:probe.capture.header.delete')}${LABEL_SLACK}`}
           </Text>
@@ -215,9 +220,10 @@ export function CaptureHeader({
   const facts = useStandingFacts({ refetchOnMount: false })
   const entryLink = useEntryLink()
   const [nowMs] = useState(() => Date.now())
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<'export' | 'delete' | null>(null)
 
   const columns = 'columns' in read ? read.columns : null
+  const decoded = read.status === 'ready' ? read.capture : null
   // The link's own rule tests the reader and the open branch, never the entry.
   const entryOpen =
     columns !== null && entryStands(facts, branchId, columns.targetEntryId)
@@ -232,11 +238,16 @@ export function CaptureHeader({
         entryOpen={entryOpen}
         nowMs={nowMs}
         onRunPress={openRun}
-        onDelete={() => setConfirming(true)}
+        onExport={decoded === null ? null : () => setConfirming('export')}
+        onDelete={() => setConfirming('delete')}
+      />
+      <ExportCaptureConfirm
+        capture={confirming === 'export' ? decoded : null}
+        onClose={() => setConfirming(null)}
       />
       <DeleteCaptureConfirm
-        target={confirming ? { branchId, captureId, entryNumber } : null}
-        onClose={() => setConfirming(false)}
+        target={confirming === 'delete' ? { branchId, captureId, entryNumber } : null}
+        onClose={() => setConfirming(null)}
         onDeleted={closeDeleted}
       />
     </>

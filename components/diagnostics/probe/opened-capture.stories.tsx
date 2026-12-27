@@ -2,8 +2,9 @@ import { NavigationContext, NavigationRouteContext } from '@react-navigation/nat
 import type { Decorator, Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { watchDownloads } from '@/components/compounds/download-probe'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import {
   CAPTURE_VERSION,
@@ -11,12 +12,15 @@ import {
   storyDefinitionSchema,
   type ProbeCapturePayload,
 } from '@/lib/db'
-import { configureDiagnosticsGate } from '@/lib/diagnostics'
+import { configureDiagnosticsGate, logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { pipelineEventBus } from '@/lib/pipeline'
 import { buildCaptureSummary, compressPayload, decodeCaptureColumns } from '@/lib/probe'
 import { currentStoryStore, diagnosticsHubStore, withCaptureOpen } from '@/lib/stores'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
+import { captureRowOf } from './fixtures/build-capture'
+import { CAPTURES } from './fixtures/captures'
 import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
 import { __setProbeReads } from './reads'
 import type { HubStackRoute } from '../delta-log/readers-beneath'
@@ -26,6 +30,7 @@ import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { box } from '../stories/row-frame'
+import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
   expectScrollsIntoView,
@@ -178,6 +183,7 @@ const header = () => screen.getByTestId('diagnostics-capture-header')
 const list = () => screen.getByTestId('diagnostics-capture-list')
 const openNow = () => diagnosticsHubStore.getHub().slots.probe.open
 const entryLink = () => within(header()).queryByRole('link', { name: ENTRY_LINK })
+const exportButton = () => within(header()).queryByRole('button', { name: 'Export' })
 const expectPointer = (text: string) =>
   waitFor(() => expect(header()).toHaveTextContent(text), WAIT)
 
@@ -384,6 +390,7 @@ export const WrittenByAnOlderVersion: Story = {
     await expectShown(() => within(opened()).getByText(OLDER))
     await expect(header()).toHaveTextContent(/^entry #46·main·22 Dec 14:22:07·light·97 KB/)
     await expect(within(header()).getByRole('button', { name: 'Delete' })).toBeVisible()
+    await expect(exportButton()).toBeNull()
   },
 }
 
@@ -398,6 +405,7 @@ export const ADamagedPayload: Story = {
     await expect(header()).toHaveTextContent('ch. 4·entry #46·main·22 Dec 14:22:07·light·97 KB')
     await expect(within(header()).getByText(`“${WORDS}”`)).toBeVisible()
     await expect(within(header()).getByRole('button', { name: 'Delete' })).toBeVisible()
+    await expect(exportButton()).toBeNull()
   },
 }
 
@@ -425,11 +433,13 @@ export const AFailedReadOffersRetry: Story = {
     await expect(within(opened()).queryByText(DAMAGED)).toBeNull()
     await expect(header()).toHaveTextContent(/^entry #46·main/)
     await expect(openNow()).toMatchObject({ captureId: 'pc_1' })
+    await expect(exportButton()).toBeNull()
 
     reads.setFailing('capture', false)
     await userEvent.click(within(opened()).getByRole('button', { name: 'Retry' }))
     await expectPointer('ch. 4·entry #46·main·22 Dec 14:22:07·light·97 KB')
     await expect(within(opened()).queryByText(FAILED)).toBeNull()
+    await expect(exportButton()).toBeVisible()
   },
 }
 
@@ -532,8 +542,10 @@ export const PhoneHeaderHasTheTouchFloor: Story = {
     const around = chip.parentElement!.getBoundingClientRect()
     await expect(midline(chip) - around.top).toBeGreaterThanOrEqual(22)
     await expect(around.bottom - midline(chip)).toBeGreaterThanOrEqual(22)
-    const remove = within(header()).getByRole('button', { name: 'Delete' })
-    await expect(remove.offsetHeight).toBeGreaterThanOrEqual(44)
+    for (const name of ['Export', 'Delete']) {
+      const action = within(header()).getByRole('button', { name })
+      await expect(action.offsetHeight).toBeGreaterThanOrEqual(44)
+    }
   },
 }
 
@@ -564,5 +576,207 @@ export const TabletKeepsTheHubsRows: Story = {
     await expectPointer('ch. 4·entry #46')
     await expect(button('Diagnostics tab')).toBeVisible()
     await expect(button('Story')).toBeVisible()
+  },
+}
+
+// `pc_1`, opened on entry #46.
+const EXPORT_NAME = 'probe-capture-46-1.json'
+const EXPORT_WARNING =
+  "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, and the text of the rows that were ranked. Read it before you share it."
+
+async function openExportConfirm(): Promise<HTMLElement> {
+  await userEvent.click(await findButton('Export'))
+  return screen.findByRole('alertdialog', {}, WAIT)
+}
+const confirmButton = (dialog: HTMLElement) =>
+  within(dialog).getByRole('button', { name: 'Export' })
+const expectNoConfirm = () =>
+  waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+
+/** Both presses in one task, so nothing renders between them. */
+function pressTwice(target: HTMLElement): void {
+  target.click()
+  target.click()
+}
+
+type ExportedFile = {
+  version: number
+  id: string
+  branch_id: string
+  captured_at: number
+  payload: Partial<ProbeCapturePayload>
+}
+const exportedBy = async (watch: ReturnType<typeof watchDownloads>): Promise<ExportedFile> =>
+  JSON.parse(await (watch.blob() as Blob).text()) as ExportedFile
+
+export const ExportStandsBeforeDelete: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await findButton('Export')
+    const names = within(header())
+      .getAllByRole('button')
+      .map((action) => action.textContent)
+    await expect(names.slice(-2)).toEqual(['Export', 'Delete'])
+  },
+}
+
+/** Until the capture has decoded there is nothing to put in a file. */
+export const NoExportWhileTheCaptureLoads: Story = {
+  beforeEach: () => {
+    __setProbeReads({ ...reads.reads, capture: () => new Promise(() => {}) })
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectShown(() => within(header()).getByRole('button', { name: 'Delete' }))
+    await expect(exportButton()).toBeNull()
+  },
+}
+
+/** `Export` says what the file holds before it saves; `Cancel` saves nothing. */
+export const ExportAsksFirst: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const watch = watchDownloads()
+    try {
+      const dialog = await openExportConfirm()
+      await expect(dialog).toHaveTextContent('Export this capture?')
+      await expect(dialog).toHaveTextContent(EXPORT_WARNING)
+      await expect(confirmButton(dialog)).toHaveClass('bg-accent')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await expectNoConfirm()
+      await expect(watch.downloads).toEqual([])
+      await expect(openNow()).toMatchObject({ captureId: 'pc_1' })
+    } finally {
+      watch.stop()
+    }
+  },
+}
+
+/** The file is the open capture, even once its row was replaced at the cap. */
+export const ExportSavesTheOpenCapture: Story = {
+  beforeEach: () => {
+    toastStore.__reset()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectPointer('ch. 4·entry #46')
+    reads.deleteRow('pc_1')
+    const watch = watchDownloads()
+    try {
+      await userEvent.click(confirmButton(await openExportConfirm()))
+      await expectNoConfirm()
+      await waitFor(() => expect(watch.downloads).toEqual([EXPORT_NAME]), WAIT)
+      await expect(await exportedBy(watch)).toMatchObject({
+        version: 1,
+        id: 'pc_1',
+        branch_id: 'br_main',
+        captured_at: THIS_YEAR,
+        payload: { action_id: ACTION_ID, entry_number: 46, capture_mode: 'light' },
+      })
+      // The desktop save resolves at the hand-off, so a success toast could be untrue.
+      await expect(watch.toasts()).toEqual([])
+    } finally {
+      watch.stop()
+    }
+  },
+}
+
+/** A failed retrieval's capture decodes, so it exports like any other. */
+export const AFailedRetrievalsCaptureExports: Story = {
+  beforeEach: () => {
+    install(captureRowOf(CAPTURES.failedAt('knn'), { id: 'pc_1', branchId: 'br_main' }))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const watch = watchDownloads()
+    try {
+      await userEvent.click(confirmButton(await openExportConfirm()))
+      await waitFor(() => expect(watch.downloads).toEqual([EXPORT_NAME]), WAIT)
+      const { payload } = await exportedBy(watch)
+      await expect(payload.failure_stage).toBe('knn')
+    } finally {
+      watch.stop()
+    }
+  },
+}
+
+/** Two presses can land before the first closes the dialog. A later export saves again. */
+export const TwoPressesSaveOneFile: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const watch = watchDownloads()
+    try {
+      pressTwice(confirmButton(await openExportConfirm()))
+      await expectNoConfirm()
+      await expect(watch.downloads).toEqual([EXPORT_NAME])
+
+      await userEvent.click(confirmButton(await openExportConfirm()))
+      await waitFor(() => expect(watch.downloads).toEqual([EXPORT_NAME, EXPORT_NAME]), WAIT)
+    } finally {
+      watch.stop()
+    }
+  },
+}
+
+/** A save that fails says so once, two presses or not, and the capture stays open. */
+export const AFailedExportToastsOnce: Story = {
+  beforeEach: () => {
+    toastStore.__reset()
+    const blob = spyOn(URL, 'createObjectURL').mockImplementation(() => {
+      throw new Error('blob refused')
+    })
+    const log = spyOn(logger, 'error').mockImplementation(() => {})
+    return () => {
+      blob.mockRestore()
+      log.mockRestore()
+    }
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    let toasts: ToastItem[] = []
+    const stop = toastStore.subscribe((next) => {
+      toasts = next
+    })
+    try {
+      pressTwice(confirmButton(await openExportConfirm()))
+      await waitFor(
+        () =>
+          expect(toasts.map((item) => [item.severity, item.message])).toEqual([
+            ['error', "Couldn't export the capture."],
+          ]),
+        WAIT,
+      )
+      await expect(logger.error).toHaveBeenCalledTimes(1)
+      await expect(logger.error).toHaveBeenCalledWith('app.probe_capture_export_failed', {
+        branchId: 'br_main',
+        captureId: 'pc_1',
+        error: 'blob refused',
+      })
+      await expect(openNow()).toMatchObject({ captureId: 'pc_1' })
+    } finally {
+      stop()
+    }
+  },
+}
+
+const exportRoute = stubNavigation(true)
+
+/** Portaled, the confirm would paint over a screen pushed on top of the hub. */
+export const ACoveredHubHidesItsExportConfirm: Story = {
+  beforeEach: () => {
+    exportRoute.reset(true)
+  },
+  decorators: [
+    (Story) => (
+      <NavigationContext.Provider value={exportRoute.value as never}>
+        <Story />
+      </NavigationContext.Provider>
+    ),
+  ],
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await openExportConfirm()
+    exportRoute.emit('blur')
+    await expectNoConfirm()
   },
 }
