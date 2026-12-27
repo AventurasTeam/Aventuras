@@ -770,7 +770,8 @@ describe('captureQuery', () => {
   })
 
   it('gives no row for a capture that is gone', async () => {
-    const { sqlite } = await seededDb()
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1', branchId: 'br_a' })
 
     const q = captureQuery('br_a', 'pc_gone')
 
