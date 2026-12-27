@@ -35,10 +35,11 @@ export function DeepCheck({
   const spaceToggles: object | undefined =
     Platform.OS === 'web'
       ? {
-          onKeyDown: (event: { key: string; preventDefault(): void }) => {
+          onKeyDown: (event: { key: string; repeat: boolean; preventDefault(): void }) => {
             if (event.key !== ' ' || disabled) return
+            // Cancelled before the repeat test, or a held Space scrolls.
             event.preventDefault()
-            toggle()
+            if (!event.repeat) toggle()
           },
         }
       : undefined

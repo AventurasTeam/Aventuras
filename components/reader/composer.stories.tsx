@@ -282,7 +282,7 @@ export const DeepAbsent: Story = {
   },
 }
 
-/** The box, its label and Space each toggle it once. An empty draft holds Send and not the box. */
+/** The box, its label and Space, held or not, each toggle it once. An empty draft holds only Send. */
 export const DeepToggles: Story = {
   args: {
     modesEnabled: true,
@@ -321,6 +321,18 @@ export const DeepToggles: Story = {
     await waitFor(() => expect(box).toBeChecked())
     expect(args.deep?.onChange).toHaveBeenCalledTimes(3)
     expect(args.deep?.onChange).toHaveBeenLastCalledWith(true)
+
+    // Dispatched by hand: user-event's held keys carry `repeat: false`.
+    const held = [false, true, true, true].map((repeat) =>
+      box.dispatchEvent(
+        new KeyboardEvent('keydown', { key: ' ', repeat, bubbles: true, cancelable: true }),
+      ),
+    )
+    // `false` is a cancelled keydown, so the held key scrolls nothing.
+    expect(held).toEqual([false, false, false, false])
+    expect(args.deep?.onChange).toHaveBeenCalledTimes(4)
+    expect(args.deep?.onChange).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(box).not.toBeChecked())
   },
 }
 
