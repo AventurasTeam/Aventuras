@@ -72,13 +72,17 @@ vi.mock('./capture-card', () => ({
     nowMs: number
     onOpen: () => void
     onDelete: () => void
-  }) => (
-    <article data-id={row.id} data-tagged={tagged} data-render={cardRenders.push(row.id)}>
-      <time>{formatCaptureTime(row.capturedAt, nowMs)}</time>
-      <button onClick={onOpen}>{`open ${row.id}`}</button>
-      <button onClick={onDelete}>{`delete ${row.id}`}</button>
-    </article>
-  ),
+  }) => {
+    const render = cardRenders.push(row.id)
+    onCardRender(render)
+    return (
+      <article data-id={row.id} data-tagged={tagged} data-render={render}>
+        <time>{formatCaptureTime(row.capturedAt, nowMs)}</time>
+        <button onClick={onOpen}>{`open ${row.id}`}</button>
+        <button onClick={onDelete}>{`delete ${row.id}`}</button>
+      </article>
+    )
+  },
 }))
 vi.mock('./capture-confirms', () => ({
   DeleteCaptureConfirm: ({ target }: { target: DeleteCaptureTarget | null }) =>
@@ -94,6 +98,8 @@ type Commit = ControlsShown & { cards: string[]; text: string }
 let controls: ControlsShown = { filter: 'all', sort: 'newest' }
 let commits: Commit[] = []
 let cardRenders: string[] = []
+/** Told how many cards have rendered since the last `forget`. */
+let onCardRender: (count: number) => void = () => {}
 
 const cardsNow = () =>
   Array.from(document.querySelectorAll('article'), (card) => card.dataset.id ?? '')
@@ -180,6 +186,7 @@ function renderPane(rows: readonly CaptureColumns[]) {
 
 beforeEach(() => {
   controls = { filter: 'all', sort: 'newest' }
+  onCardRender = () => {}
   forget()
   vi.spyOn(logger, 'error').mockImplementation(() => {})
 })
@@ -379,6 +386,58 @@ describe("a card's time", () => {
     act(() => capturesChanged())
     await waitFor(() => expect(story.calls.list).toBe(2))
     expect(await screen.findByText('22 Dec 14:22:07')).not.toBeNull()
+  })
+})
+
+/** A list at the cap, its oldest going as a new one comes. */
+const AT_THE_CAP = Array.from({ length: 100 }, (_, index) =>
+  captureRow({
+    id: `cap_${index}`,
+    branchId: 'br_main',
+    capturedAt: ON_MAIN.capturedAt - index * 1_000,
+  }),
+)
+
+describe('the cards after the first ten', () => {
+  it('come twenty at a time', async () => {
+    const { show } = renderPane(AT_THE_CAP)
+    show()
+    await waitFor(() => expect(cardsNow()).toHaveLength(100))
+    expect([...new Set(commits.map(({ cards }) => cards.length))]).toEqual([
+      0, 10, 30, 50, 70, 90, 100,
+    ])
+  })
+
+  it('come while captures are written faster than they all could', async () => {
+    const { story, show } = renderPane(AT_THE_CAP)
+    let rows = AT_THE_CAP
+    const write = () => {
+      const newest = rows[0]!
+      const row = captureRow({
+        id: `new_${newest.capturedAt}`,
+        branchId: 'br_main',
+        capturedAt: newest.capturedAt + 1_000,
+      })
+      rows = [row, ...rows.slice(0, -1)]
+      story.setRows(rows)
+      capturesChanged()
+    }
+    onCardRender = (count) => {
+      // Slow enough that React stops between cards, and lets a write in.
+      const until = performance.now() + 2
+      while (performance.now() < until);
+      // Room for one step, never for the other ninety.
+      if (count % 45 === 0) setTimeout(write)
+    }
+    show()
+    await waitFor(() => expect(cardsNow()).toHaveLength(100), { timeout: 3_000 })
+
+    expect(rows).not.toBe(AT_THE_CAP)
+    // On the way no write took cards away, and none was made up for in one long render.
+    const landed = commits.map(({ cards }) => cards.length).filter((length) => length > 0)
+    const gains = landed.slice(1).map((length, index) => length - landed[index]!)
+    expect(Math.min(...gains)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...gains)).toBeLessThanOrEqual(20)
   })
 })
 

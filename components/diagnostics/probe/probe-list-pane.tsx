@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useState, type ReactElement } from 'react'
+import { memo, startTransition, useEffect, useState, type ReactElement } from 'react'
 import { ScrollView, View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
@@ -91,15 +91,32 @@ const ListedCard = memo(function ListedCard({
 
 // About a phone's first screen: mounting all 100 at the cap blocks a phone for a second.
 const FIRST_CARDS = 10
+// An update starts an unfinished render over, so in one go the rest would wait for a run to end.
+const STEP_CARDS = 20
+
+/** The first rows, those a step has reached, and `room` more. */
+function rowsWithin(
+  rows: readonly CaptureColumns[],
+  reached: ReadonlySet<string>,
+  room = 0,
+): readonly CaptureColumns[] {
+  let left = room
+  return rows.filter((row, index) => index < FIRST_CARDS || reached.has(row.id) || left-- > 0)
+}
 
 /**
- * The rows to draw now: the first ones, and those of the last list drawn whole. The rest come in a
- * render React can interrupt. Once a list has drawn whole, no change takes away a card it keeps.
+ * The rows to draw now: the first ones, then a step more in each of the renders after, which React
+ * can interrupt. No change takes away a card that a step has reached and the list keeps.
  */
 function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
-  const settled = useDeferredValue<readonly CaptureColumns[]>(rows, [])
-  const settledIds = new Set(settled.map((row) => row.id))
-  return rows.filter((row, index) => index < FIRST_CARDS || settledIds.has(row.id))
+  const [reached, setReached] = useState<ReadonlySet<string>>(() => new Set())
+  useEffect(() => {
+    const next = rowsWithin(rows, reached, STEP_CARDS)
+    if (next.length === reached.size && next.every((row) => reached.has(row.id))) return
+    // The whole set, not what to add: the steps that updates cut short don't pile up into one.
+    startTransition(() => setReached(new Set(next.map((row) => row.id))))
+  }, [rows, reached])
+  return rowsWithin(rows, reached)
 }
 
 function CaptureCards({
