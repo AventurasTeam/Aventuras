@@ -107,7 +107,7 @@ export function GroupRow({
           </Pressable>
         )}
         {detail === undefined ? null : (
-          <View className={cn(INSET_CLASS, 'pb-1', nested && NESTED_CLASS)}>
+          <View className={cn(INSET_CLASS, 'pb-row-y-sm', nested && NESTED_CLASS)}>
             <NoChevron />
             <Text size="xs" variant="muted" className="min-w-0 flex-1">
               {detail}

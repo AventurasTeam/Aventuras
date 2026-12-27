@@ -106,8 +106,10 @@ export const TaggedGroupSaysItsTag: Story = {
 
 const RULE = 'rgb(228, 228, 231)'
 
-/** The hairline under a row: the lowest border drawn at or above `inside`, the full width of it. */
-function ruleUnder(inside: HTMLElement): { colour: string; from: number; to: number } | null {
+type Rule = { colour: string; from: number; to: number }
+
+/** The hairline under a row: the first border drawn at or above `inside`, end to end. */
+function ruleUnder(inside: HTMLElement): Rule | null {
   for (let at: HTMLElement | null = inside; at !== null; at = at.parentElement) {
     const { borderBottomWidth, borderBottomColor } = getComputedStyle(at)
     if (borderBottomWidth !== '1px') continue
@@ -145,6 +147,10 @@ export const ARuleUnderEachRow: Story = {
     await expect(box(screen.getByText('matched tide')).top).toBeGreaterThanOrEqual(
       box(rowOf('Ysolde')).bottom,
     )
+    // As clear of the line as a row's own text: compact's 6 px, then the 1 px line.
+    const terms = screen.getByText('matched tide')
+    const ruled = terms.parentElement!.parentElement!
+    await expect(box(ruled).bottom - box(terms).bottom).toBeCloseTo(7, 0)
   },
 }
 
