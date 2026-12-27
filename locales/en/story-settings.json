@@ -377,6 +377,17 @@
         "retrievalBudgets": "retrieval budgets",
         "keywordRetrieval": "keyword retrieval"
       }
+    },
+    "probe": {
+      "heading": "Probe",
+      "label": "Probe",
+      "hint": "Records what memory retrieval did on each turn, for debugging. Uses storage for the last 100 turns: about 100 KB each in a long story, or a few MB for a deep capture.",
+      "field": "probe",
+      "gateOff": {
+        "reason": "Diagnostics capture is off in App Settings.",
+        "hint": "Probe mode is disabled at the app level. Enable in {{place}} → Enable diagnostics capture to start capturing per-turn retrieval state.",
+        "link": "App Settings · Diagnostics"
+      }
     }
   }
 }

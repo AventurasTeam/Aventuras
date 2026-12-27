@@ -1,0 +1,166 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import type { StorySettingsSessionPatch } from '@/lib/actions'
+import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
+import { t } from '@/lib/i18n'
+import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
+
+import { externalCell } from './external-cell'
+import { ProbeSection, ProbeSectionView } from './probe-section'
+import { StorySettingsSaveSessionProvider } from './save-session'
+import { StorySettingsSaveBar } from './save-session-chrome'
+
+// CI runs plays several times slower than local.
+const WAIT = { timeout: 5000 }
+const FRAME_STYLE = { maxWidth: 720, width: '100%' } as const
+
+const HELP = /^Records what memory retrieval did on each turn, for debugging\./
+const GATE_OFF_HINT =
+  'Probe mode is disabled at the app level. Enable in App Settings · Diagnostics → Enable diagnostics capture to start capturing per-turn retrieval state.'
+
+function Frame({ children }: { children: ReactNode }) {
+  return (
+    <View testID="frame" className="gap-4 rounded-md bg-bg-base p-4" style={FRAME_STYLE}>
+      {children}
+    </View>
+  )
+}
+
+type HarnessProps = {
+  /** The story's stored switch. */
+  stored: boolean
+  disabled?: boolean
+  onCommit: (patch: StorySettingsSessionPatch) => Promise<unknown>
+}
+
+/** The connected section over a row its save refreshes at once, as the stories store is. */
+function Harness({ stored, disabled = false, onCommit }: HarnessProps) {
+  const [cell] = useState(() =>
+    externalCell<StorySettings>({ ...STORY_SETTINGS_DEFAULTS, probe_mode_active: stored }),
+  )
+  const settings = useSyncExternalStore(cell.subscribe, cell.get)
+  const commit = useCallback(
+    async (patch: StorySettingsSessionPatch) => {
+      await onCommit(patch)
+      cell.set({ ...cell.get(), ...patch.settings })
+    },
+    [cell, onCommit],
+  )
+  const disabledReason = disabled ? t('generationGate.inFlight') : undefined
+  return (
+    <Frame>
+      <StorySettingsSaveSessionProvider onCommit={commit} confirmFlagged={false}>
+        <ProbeSection
+          storyId="story_tower"
+          settings={settings}
+          active
+          disabled={disabled}
+          disabledReason={disabledReason}
+        />
+        <StorySettingsSaveBar enabled blocked={disabled} disabledReason={disabledReason} />
+      </StorySettingsSaveSessionProvider>
+    </Frame>
+  )
+}
+
+const meta: Meta<typeof Harness> = {
+  title: 'Compounds/StorySettings/ProbeSection',
+  component: Harness,
+  parameters: { layout: 'padded' },
+  args: { stored: false, onCommit: fn(async () => {}) },
+  beforeEach: async () => {
+    // The stored gate: a dev build forces it on whatever is stored, and Vitest's doesn't.
+    const hydrated = await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      diagnostics: { enabled: true, debug_level_enabled: false },
+    }))
+    if (hydrated.status !== 'ok') throw new Error(`App settings seed rejected: ${hydrated.error}`)
+    return () => appSettingsStore.__reset()
+  },
+}
+
+export default meta
+type Story = StoryObj<typeof Harness>
+
+const probeSwitch = () => screen.getByRole('switch', { name: 'Probe' })
+const expectSwitch = (on: boolean) =>
+  waitFor(() => expect(probeSwitch()).toHaveAttribute('aria-checked', String(on)), WAIT)
+
+export const Off: Story = {
+  play: async () => {
+    await expectSwitch(false)
+    await expect(probeSwitch()).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(screen.getByRole('heading', { name: 'Probe' })).toBeVisible()
+    await expect(screen.getByText(HELP)).toBeVisible()
+    await expect(screen.getByTestId('frame')).not.toHaveTextContent('disabled at the app level')
+    await expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
+
+export const On: Story = {
+  args: { stored: true },
+  play: async () => {
+    await expectSwitch(true)
+    await expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
+
+/** A toggle raises the save bar under the switch's name, and a good Save clears it. */
+export const ADirtySwitchSavesAndComesClean: Story = {
+  play: async ({ args }) => {
+    await userEvent.click(probeSwitch())
+    await expectSwitch(true)
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    await waitFor(() => expect(bar).toHaveTextContent('probe'), WAIT)
+
+    await userEvent.click(within(bar).getByRole('button', { name: /^Save/ }))
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+    await expect(args.onCommit).toHaveBeenCalledTimes(1)
+    await expect(args.onCommit).toHaveBeenCalledWith({ settings: { probe_mode_active: true } })
+    await expectSwitch(true)
+  },
+}
+
+const openSettings = fn()
+
+/** Diagnostics off: the story's own value stays on show, with the way to turn capture on. */
+export const GateOffKeepsTheStorysValue: Story = {
+  render: () => (
+    <Frame>
+      <ProbeSectionView
+        gateOn={false}
+        probeOn
+        onProbeChange={fn()}
+        disabled={false}
+        onOpenDiagnosticsSettings={openSettings}
+      />
+    </Frame>
+  ),
+  play: async () => {
+    await expectSwitch(true)
+    await expect(probeSwitch()).toHaveAttribute('aria-disabled', 'true')
+    await expect(probeSwitch().closest('[title]')).toHaveAttribute(
+      'title',
+      'Diagnostics capture is off in App Settings.',
+    )
+    await expect(screen.getByTestId('frame')).toHaveTextContent(GATE_OFF_HINT)
+    await userEvent.click(screen.getByRole('link', { name: 'App Settings · Diagnostics' }))
+    await expect(openSettings).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A run holds the edit gate: the switch waits for it, as the tab's other fields do. */
+export const TheEditGateHoldsTheSwitch: Story = {
+  args: { stored: true, disabled: true },
+  play: async () => {
+    await expectSwitch(true)
+    await expect(probeSwitch()).toHaveAttribute('aria-disabled', 'true')
+    await expect(probeSwitch().closest('[title]')).toHaveAttribute(
+      'title',
+      'Generation is in flight. Cancel to edit.',
+    )
+  },
+}
