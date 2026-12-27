@@ -975,8 +975,10 @@ Diagnostics.
   storage for the last 100 turns: about 100 KB each in a long story, or a
   few MB for a deep capture."_
 - **Capture stats** — count, size on disk, and the oldest and newest
-  capture's pointer (`ch. 4 · entry #46`). Updates live as turns capture
-  or evict.
+  capture's pointer (`ch. 4 · entry #46`), each left out when that
+  capture can't be read. Updates live as turns capture or evict. With no
+  captures it reads `No captures`; one line stands in its place while they
+  are being counted, and another when they couldn't be.
 - **`Open probe →`** — opens the
   [memory probe](../memory-probe/memory-probe.md), the Diagnostics Hub's
   first tab, on this story and on its
@@ -985,8 +987,9 @@ Diagnostics.
   hub is closed then.
 - **`Clear all captures`** destructive button with confirm dialog, the
   one the probe's
-  [capture list](../memory-probe/memory-probe.md#filter-row) opens. Stays
-  live while the master gate is off.
+  [capture list](../memory-probe/memory-probe.md#filter-row) opens.
+  Disabled with no captures, or until they have been counted; otherwise
+  live, with the master gate off and during a run too.
 - **Failed writes** — a warning line while the story's latest captures
   couldn't be saved
   ([`memory-probe.md → Capture write failure`](../memory-probe/memory-probe.md#capture-write-failure)).
@@ -994,8 +997,8 @@ Diagnostics.
 Disabled-state hint when the effective master gate is off:
 
 > Probe mode is disabled at the app level. Enable in
-> `App Settings · Diagnostics → Enable diagnostics capture` to start
-> capturing per-turn retrieval state.
+> `App Settings · Diagnostics → Enable diagnostics capture` to use this
+> switch.
 
 `Open probe →` and the hint's link to App Settings · Diagnostics leave
 the screen, so on a dirty tab each asks first, as any leave does
