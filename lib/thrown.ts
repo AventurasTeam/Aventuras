@@ -13,9 +13,17 @@ export function stringifyThrown(value: unknown): string {
   }
 }
 
-/** A thrown value's message: an `Error`'s own string `message`, anything else stringified. */
+/**
+ * A thrown value's message: an `Error`'s own string `message`, anything else stringified. Never
+ * throws, even on a `message` whose getter does.
+ */
 export function messageOf(error: unknown): string {
-  const message: unknown = error instanceof Error ? error.message : undefined
+  let message: unknown
+  try {
+    message = error instanceof Error ? error.message : undefined
+  } catch {
+    // stringifyThrown below reads it again, guarded.
+  }
   return typeof message === 'string' ? message : stringifyThrown(error)
 }
 
