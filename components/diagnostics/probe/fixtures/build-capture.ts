@@ -441,6 +441,13 @@ function explicitRowsOf(
     if (scored !== -1)
       throw new Error(`fixture row ${row.id} scores query ${scored}, which has no text`)
   }
+  // `inject` lists a match whatever its pool; under `boost` its pool row is all it can change.
+  if (options.keyword?.mode === 'boost')
+    for (const { id } of matches) {
+      if (!matched.has(id)) throw new Error(`fixture keyword match ${id} was never matched`)
+      if (!rows.some((row) => row.id === id))
+        throw new Error(`fixture keyword match ${id} is in no pool to be boosted`)
+    }
   return rows
 }
 
@@ -638,6 +645,14 @@ function passOf(
   }
 }
 
+// Only closed chapters are pooled, and an age counts back from the open one.
+function openChapterOf({ bundles }: RetrievalSuccess): number {
+  const past = RETRIEVAL_TYPES.flatMap((type) => bundles[type].pool).map((row) =>
+    Math.max(row.chaptersOld, row.kind === 'chapter' ? row.chapterNumber : 0),
+  )
+  return Math.max(3, ...past) + 1
+}
+
 /** What `runRetrieval`'s partial holds when the pass stops at `stage`. */
 function reachedOf(
   pass: RetrievalSuccess,
@@ -687,7 +702,7 @@ export function buildFixtureCapture(options: CaptureBuildOptions = {}): ProbeCap
     actionId: 'act_5b7e4c2d-9a8e-4f2b-8c4d-5e6f3f9a2c11',
     entryNumber: 46,
     userAction: action,
-    chapterNumber: 4,
+    chapterNumber: openChapterOf(pass),
     // Local, so its clock reads 14:22:07 in every zone.
     capturedAt: new Date(2026, 11, 22, 14, 22, 7).getTime(),
     params,

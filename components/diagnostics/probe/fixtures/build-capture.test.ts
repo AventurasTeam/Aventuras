@@ -161,10 +161,11 @@ describe('buildFixtureCapture', () => {
 
   it('lets the real keyword budget seat and cut the matches', () => {
     const payload = buildFixtureCapture({
-      budgets: { lore: 200 },
+      // The default share of 0.5 would seat both.
+      budgets: { lore: 300 },
       keyword: {
         mode: 'inject',
-        budgetShare: 0.5,
+        budgetShare: 0.4,
         matches: [
           {
             type: 'lore',
@@ -195,16 +196,17 @@ describe('buildFixtureCapture', () => {
     expect(payload.pools.lore.map((row) => [row.target_id, row.kw_boost_value])).toEqual([
       ['lo_a', 0.1],
     ])
-    expect(payload.params.keywordRetrieval).toMatchObject({ mode: 'inject', budgetShare: 0.5 })
+    expect(payload.params.keywordRetrieval).toMatchObject({ mode: 'inject', budgetShare: 0.4 })
   })
 
   it('boosts the pool row of a match only when the scan text names it', () => {
     const payload = buildFixtureCapture({
-      budgets: { entities: 60, lore: 60 },
-      scanText: 'Ask the ferrywoman about Tobb.',
+      budgets: { entities: 75, lore: 75 },
+      // A lore title is no term, so naming Harbour dues boosts nothing.
+      scanText: 'Ask the ferrywoman about Tobb and the Harbour dues.',
       keyword: {
         mode: 'inject',
-        budgetShare: 0.5,
+        budgetShare: 0.4,
         cascade: true,
         matches: [
           {
@@ -307,6 +309,23 @@ describe('buildFixtureCapture', () => {
     })
   })
 
+  it.each([
+    ['a story with nothing older', {}, 4],
+    ['the timing mix, its chapters running to 60', { pools: TIMING_MIX }, 61],
+    [
+      'an explicit row older than any chapter',
+      {
+        rows: {
+          happenings: [{ id: 'hp_1', name: 'Flood', sims: [0.6, 0.5, 0.4], chaptersOld: 10 }],
+          chapters: [{ id: 'ch_1', name: 'Low water', sims: [0.6, 0.5, 0.4], chapterNumber: 5 }],
+        },
+      },
+      11,
+    ],
+  ])('opens a chapter past every row of %s', (_, options, chapter) => {
+    expect(buildFixtureCapture(options).chapter_number).toBe(chapter)
+  })
+
   it('is frozen at every depth, and freezes no default of the app', () => {
     const payload = buildFixtureCapture({
       pools: { lore: 2 },
@@ -321,7 +340,10 @@ describe('buildFixtureCapture', () => {
     }).toThrow(TypeError)
     expect(Object.isFrozen(payload.params.ranker.weights)).toBe(true)
     expect(Object.isFrozen(RANKER_DEFAULTS)).toBe(false)
-    expect(Object.isFrozen(RANKER_DEFAULTS.weights)).toBe(false)
+    const frozen = Object.entries(RANKER_DEFAULTS).filter(
+      ([, value]) => typeof value === 'object' && Object.isFrozen(value),
+    )
+    expect(frozen).toEqual([])
     expect(Object.isFrozen(STORY_SETTINGS_DEFAULTS.retrievalBudgets)).toBe(false)
   })
 
@@ -420,6 +442,38 @@ describe('buildFixtureCapture', () => {
           },
         }),
       'fixture keyword match lo_1 was never matched',
+    ],
+    [
+      'a boost the scan text never names',
+      () =>
+        buildFixtureCapture({
+          scanText: 'Nothing of note.',
+          keyword: {
+            mode: 'boost',
+            matches: [
+              {
+                type: 'lore',
+                id: 'lo_1',
+                name: 'Tides',
+                terms: ['tide'],
+                priority: 1,
+                alsoInPool: true,
+              },
+            ],
+          },
+        }),
+      'fixture keyword match lo_1 was never matched',
+    ],
+    [
+      'a boost for a row in no pool',
+      () =>
+        buildFixtureCapture({
+          keyword: {
+            mode: 'boost',
+            matches: [{ type: 'lore', id: 'lo_1', name: 'Tides', terms: ['tide'], priority: 1 }],
+          },
+        }),
+      'fixture keyword match lo_1 is in no pool to be boosted',
     ],
   ])('refuses %s', (_, build, message) => {
     expect(build).toThrow(message)
