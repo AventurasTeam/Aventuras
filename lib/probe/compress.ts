@@ -30,7 +30,8 @@ export function compressPayload(payload: ProbeCapturePayload): Uint8Array {
   // deep payload large enough to fail fflate's allocation is a different fault
   // from an unserializable one, and only the cause distinguishes them.
   try {
-    return gzipSync(json)
+    // Base64 hardly packs: on a deep capture it takes most of the time, both ways, to save 30 %.
+    return gzipSync(json, payload.capture_mode === 'deep' ? { level: 0 } : {})
   } catch (error) {
     throw new CaptureEncodeError(error)
   }
