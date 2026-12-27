@@ -118,6 +118,10 @@ const drawnRows = () => document.querySelectorAll('[role="row"]').length
 const rowAt = (table: HTMLElement, place: number) =>
   table.querySelector<HTMLElement>(`[role="row"][aria-rowindex="${place + 2}"]`)
 const nameCellOf = (row: HTMLElement) => within(row).getByRole('rowheader')
+const drawnPlaces = (table: HTMLElement) =>
+  Array.from(table.querySelectorAll('[data-index]'), (row) =>
+    Number(row.getAttribute('data-index')),
+  )
 
 async function findRow(table: HTMLElement, place: number): Promise<HTMLElement> {
   await waitFor(() => expect(rowAt(table, place)).not.toBeNull(), WAIT)
@@ -128,6 +132,12 @@ async function frames(count: number): Promise<void> {
   for (let frame = 0; frame < count; frame += 1) {
     await new Promise((resolve) => requestAnimationFrame(resolve))
   }
+}
+
+/** One element a row, in the list's order, which is the order Tab takes. */
+async function expectEachRowOnceInOrder(table: HTMLElement): Promise<void> {
+  const places = drawnPlaces(table)
+  await expect(places).toEqual([...new Set(places)].sort((a, b) => a - b))
 }
 
 /** The topmost element at a point that paints an opaque background: what hides all under it. */
@@ -335,11 +345,19 @@ export const FocusedRowStaysMounted: Story = {
     const table = await findTable()
     const button = within(await findRow(table, 0)).getByRole('button')
     button.focus()
+    // Scrolled a little: rows drawn anew, the focused one still among them.
+    const further = drawnPlaces(table).at(-1)! + 5
+    await expect(rowAt(table, further)).toBeNull()
+    table.scrollTop = 5 * 28
+    await findRow(table, further)
+    await expectEachRowOnceInOrder(table)
+
     table.scrollTop = table.scrollHeight
     await findRow(table, 1249)
     await expect(document.activeElement).toBe(button)
     await expect(rowAt(table, 0)).not.toBeNull()
     await expect(rowAt(table, 60)).toBeNull()
+    await expectEachRowOnceInOrder(table)
   },
 }
 
@@ -621,23 +639,23 @@ export const ResizedWhileCoveredKeepsThePlace: Story = {
     await resize(360)
     await findRow(table, 0)
     table.scrollLeft = 120
-    // Its event still due when the cover comes.
-    table.scrollTop = 500 * 44
+    // So far down that the lower rows end above it. Its event still due when the cover comes.
+    table.scrollTop = 1100 * 44
     const uncover = cover(table)
     await frames(3)
     await resize(700)
     uncover()
     await expectWholeOnReturn(table, 28)
-    await expect([table.scrollTop, table.scrollLeft]).toEqual([14000, 120])
+    await expect([table.scrollTop, table.scrollLeft]).toEqual([30800, 120])
 
     const uncoverAgain = cover(table)
     await resize(360)
     await frames(3)
     // Drawn all the while, where they were.
-    await expect(rowAt(table, 500)).not.toBeNull()
+    await expect(rowAt(table, 1100)).not.toBeNull()
     uncoverAgain()
     await expectWholeOnReturn(table, 44)
-    await expect([table.scrollTop, table.scrollLeft]).toEqual([22000, 120])
+    await expect([table.scrollTop, table.scrollLeft]).toEqual([48400, 120])
   },
 }
 
