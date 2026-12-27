@@ -108,6 +108,7 @@ export async function seededDb() {
 // Callers override only what they're testing.
 export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): CaptureWriteInput => ({
   id: 'pc_1',
+  storyId: 'st_1',
   branchId: 'br_a',
   targetEntryId: 'ent_1',
   actionId: 'act_1',

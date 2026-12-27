@@ -38,7 +38,14 @@ import type {
   resolveStorySwapConfigLive,
   storyVectorDims,
 } from '@/lib/embedder-swap'
-import { __resetCaptureMode, armDeepCapture, decompressPayload, peekCaptureMode } from '@/lib/probe'
+import {
+  __resetCaptureChanges,
+  __resetCaptureMode,
+  armDeepCapture,
+  decompressPayload,
+  failedCaptureWrites,
+  peekCaptureMode,
+} from '@/lib/probe'
 import {
   buildStructuralFloor,
   countTokens,
@@ -676,6 +683,7 @@ afterEach(() => {
   __resetRunTimeEmbeddingProbe()
   __resetDiagnosticsGate()
   __resetHttpCallKnownSecrets()
+  __resetCaptureChanges()
   appGateOn = false
 })
 
@@ -2442,6 +2450,17 @@ describe('retrieval phase — probe capture', () => {
     await runRetrievalPhase(undefined, runInTransaction)
 
     expect(captureRows(sqlite).map((r) => r.capture_mode)).toEqual(['deep'])
+  })
+
+  it('counts a failed write for the open story, until its next capture saves', async () => {
+    const { runInTransaction } = await openProbedStory()
+
+    const { result } = await runRetrievalPhase(undefined, failingWrite())
+    expect(result).toEqual({ status: 'completed' })
+    expect(failedCaptureWrites('s1')).toBe(1)
+
+    await runRetrievalPhase(undefined, runInTransaction)
+    expect(failedCaptureWrites('s1')).toBe(0)
   })
 
   it('captures nothing for a turn a cancel reached before the outcome landed', async () => {

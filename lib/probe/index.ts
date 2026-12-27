@@ -1,4 +1,12 @@
 export {
+  __resetCaptureChanges,
+  __setFailedCaptureWrites,
+  capturesChanged,
+  failedCaptureWrites,
+  forgetFailedCaptureWrites,
+  onCapturesChanged,
+} from './changes'
+export {
   CaptureDecodeError,
   CaptureEncodeError,
   compressPayload,
