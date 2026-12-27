@@ -525,7 +525,8 @@ the filters, the table.
   inputs, with one similarity column per live query. A live query has
   text; an absent slot has no column. Blend, age, decay, pin, keyword
   and chapter boost come from the row; lore's priority is its captured
-  pin times 100. Happenings with six live queries reach 16 columns.
+  pin times 100, rounded. Happenings with six live queries reach 16
+  columns.
 - **Every pool row is listed (R9),** with cut and below-threshold rows
   last, and nothing is summed into a line. At scale that is about 1,250
   rows.
@@ -540,9 +541,10 @@ the filters, the table.
   minimum score handed to it, so that 7b.10 can apply it to simulated
   rows under an edited minimum. `bypass_triggered` alone isn't the rule:
   it is true for a fresh top row as well (`lib/retrieval/ranker.ts:113`).
-  The rule as recommended: a bypassed row at or behind the first one, in
-  rank order, whose `mmr_score` is under the minimum, whatever the budget
-  then made of it ([Open questions](#open-questions)). The latch it needs
+  The rule: a ranked row that was bypassed, at or behind the first ranked
+  row of any kind whose `mmr_score` is under the minimum, whatever the
+  budget then made of it. A row cut before ranking is never revived,
+  whatever its flag. The latch it needs
   is the ranker's own `walkBudget` (`ranker.ts:231-264`), run a second
   time with no row bypassed, never a copy of the loop.
 - **The funnel line:** `pool → kept → above threshold → seated`, and the
@@ -563,10 +565,17 @@ the filters, the table.
     when not zero.
   - It draws the figures it is handed and never clamps them: a simulated
     type can read `17 of 1 tokens`.
-- **States.** An empty pool says there was nothing to rank, under its
-  funnel line, with no filters. A filter with no match shows the
-  no-results state. A type the pass never ranked, in a failed capture,
-  says that nothing was ranked, in place of all three.
+- **The keyword matches,** on Entities and Lore: a collapsed block under
+  the funnel line when the type has any, with each match in its stored
+  order, seated or cut, its tokens, its priority and its terms. It
+  explains `seated 5 (1 by keyword)` over four seated rows and shows a
+  cut match no pool holds. Its open state is a key in `view.expanded`.
+- **States.** An empty pool says there was nothing to rank, in the rows'
+  place: its funnel line, its filters and the table's header row stay
+  ([`lists.md`](../../../../ui/patterns/lists.md#empty-list--table-state)).
+  A filter with no match shows the no-results state there. A type the
+  pass never ranked, in a failed capture, says that nothing was ranked,
+  in place of the funnel line, the filters and the table.
 
 ### The row Sheet
 
@@ -578,8 +587,11 @@ that frame with a free title and body (7b.4).
   `params.ranker` in the order `score` computes it
   (`ranker.ts:82-135`): blend, decay with its age, pin, keyword,
   revival, chapter boost, then the score, the score after diversity with
-  the minimum beside it, and the result. A step that can't act on the
-  type is left out; the pin of a happening acts through its decay. The
+  the minimum beside it, and the result. Blend always shows, and any
+  other step only when it changed the running score, so the revival floor
+  is often absent. The pin of a happening acts through its decay. A
+  revived row's result line says it was exempted from the threshold,
+  since its similarity is at least the bypass value. The
   worked score equals the captured `final_score` on every row, which a
   test holds. The capture doesn't say which row caused the diversity
   penalty, and the Sheet claims nothing about it. The steps are a function
@@ -621,16 +633,20 @@ The default section: what went into the prompt, in injection order.
 
 ### `Queries`
 
-- **A block per slot,** Q1 to Q3 in place whether live or not, then the
-  emitted ones: text, token count, best match, and a copy button
-  (`copyText`, `lib/clipboard/copy-text.ts:27`). An absent slot is a
-  muted `not present this turn` row. Q4's head counts the emitted
-  queries out of `MAX_EMITTED_QUERIES`.
+- **A block per slot,** Q1 to Q3 in place whether live or not, each with
+  its text, token count, best match and a copy button (`copyText`,
+  `lib/clipboard/copy-text.ts:27`). The emitted ones share one Q4 block:
+  its head counts them out of `MAX_EMITTED_QUERIES` and totals their
+  tokens, and each has its text, best match and copy button. An absent
+  slot is a muted `not present this turn` row. On a capture that failed
+  at `resolve`, `pre_read`, `sync`, `source_load` or `floor_queries` it
+  reads `not built: retrieval failed first`, and so does the Q4 block.
 - **Best match** is the highest similarity the query reached in any pool
-  row, with that row's name. Both modes have it.
-- **Q2 has no "built from" line (R10):** the capture holds a query's
-  slot and nothing of what fed it, and the digest's own text names its
-  parts. Q3 keeps `from the previous reply`, which its slot alone says.
+  row, with that row's name. Both modes have it. On a failed capture that
+  lacks any ranked type it says its matches weren't captured.
+- **Q2 has no "built from" line (R10):** no field records which parts
+  fed the digest, and the digest's own text names them. Q3 keeps
+  `from the previous reply`, which its slot alone says.
 - **The redundancy line** renders `classifyQueryRedundancy`'s answer
   (`lib/probe/redundancy.ts:34`) in canon's words, one form per class:
   none for a fixed slot; the two `not measured` texts, chosen by the
@@ -642,14 +658,19 @@ The default section: what went into the prompt, in injection order.
 - **The keyword scan text (R15),** at the end: a collapsed block, marked
   as never embedded, with the copy button. It is what a keyword boost was
   matched against. Its open state is a key in `view.expanded`. An empty
-  one is drawn as an absent slot is.
+  one is drawn as an absent slot is. Only `resolve` and `pre_read`, which
+  can fail before it is read, make it read
+  `not built: retrieval failed first`.
 
 ### The failed capture's notice
 
 Above every section's content for a capture with a `failure_reason`, in
 the shared notice's danger tone: the headline, the reason's label with
 the stage's label and `failure_detail` whole, wrapping, and what was
-captured before it failed.
+captured before it failed. It is the first thing inside the scroll of
+`Selected` and `Queries`. Over a table it takes at most a third of the
+box and scrolls inside itself, so a long detail leaves the table its
+rows.
 
 - **The sections show what the payload holds,** as
   [`probe.md → Failed captures`](../../../../memory/probe.md#failed-captures)
@@ -657,15 +678,15 @@ captured before it failed.
   `buildCapturePayload` (`lib/probe/payload.ts`) and the pass
   (`lib/retrieval/run.ts:328-522`):
 
-  | Stage                         | In the capture                                                                                                                                                         |
-  | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `resolve`                     | Nothing: three absent slots, and every count zero                                                                                                                      |
-  | `pre_read`                    | The recent buffer's tokens and the scan text, each if its read had finished                                                                                            |
-  | `sync`, `source_load`         | The recent buffer's tokens and the scan text                                                                                                                           |
-  | `floor_queries`               | Those, and what is always sent if it was built                                                                                                                         |
-  | `query_embed`, `knn`          | Those, and the queries' texts                                                                                                                                          |
-  | `rank_chapters`               | Those, the Q4s' redundancy, and keyword matches if the matching had finished                                                                                           |
-  | `happenings_pool`, `rank_all` | Those, keyword matches and the ranked chapters. The other four types only when the fault came after `rank_all` had ranked them, which the funnels' zeros tell from not |
+  | Stage                         | In the capture                                                                                                                                                                                  |
+  | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `resolve`                     | Nothing: three absent slots, and every count zero                                                                                                                                               |
+  | `pre_read`                    | The recent buffer's tokens and the scan text, each if its read had finished                                                                                                                     |
+  | `sync`, `source_load`         | The recent buffer's tokens and the scan text                                                                                                                                                    |
+  | `floor_queries`               | Those, and what is always sent if it was built                                                                                                                                                  |
+  | `query_embed`, `knn`          | Those, and the queries' texts                                                                                                                                                                   |
+  | `rank_chapters`               | Those, the Q4s' redundancy, and keyword matches if the matching had finished                                                                                                                    |
+  | `happenings_pool`, `rank_all` | Those, keyword matches and the ranked chapters. The other four types only when the fault came after `rank_all` had ranked them: a type was ranked when its `pool_size` or `type_budget` isn't 0 |
 
 - **The "captured before it failed" sentence is built from the same
   test,** what the payload holds, so it can't promise a section that is
@@ -964,11 +985,11 @@ under `components/diagnostics/probe/sections/`.
 10. `score-rows.test.ts`: all rows of a pool are listed once, with every
     cut and below-threshold row after the rest; each filter's rows;
     `Dropped` holds every row that isn't seated. The revived set is every
-    bypassed row at or behind the first one, in rank order, whose
+    bypassed row at or behind the first ranked row of any kind whose
     `mmr_score` is under the minimum: it holds one that seated and one that
     then went over budget, and not a fresh top row above the bypass
-    similarity, nor any bypassed row ahead of that first one (the
-    recommended rule, for planning to change). It follows the minimum
+    similarity, nor any bypassed row ahead of that first one, nor a cut
+    row whatever its flag. It follows the minimum
     score it is handed; the rows of an empty `simulateCapture` edit give
     the same order, filters, revived set and cells as the captured rows
     alone, and those of a lowered budget give the simulated result, not
@@ -977,7 +998,7 @@ under `components/diagnostics/probe/sections/`.
     one, three and six live queries; an absent slot leaves no column and
     doesn't shift the next one's value; happenings with six give 16; the
     rank shown is the captured one plus one; lore's priority is its pin
-    times 100.
+    times 100, rounded.
 12. `lib/probe/summary.test.ts` and `funnel.test.ts`: over every
     fixture, the per-type skipped counts add up to
     `skipped_for_budget`; a cut keyword match no pool holds counts once,
@@ -998,8 +1019,11 @@ under `components/diagnostics/probe/sections/`.
     of this slice's, the worked steps end on the captured `final_score`
     exactly, under the capture's parameters; a chapter-boosted row, a
     revived one, a pinned lore row, a pinned happening and a
-    common-knowledge one each show the steps that acted on them and no
-    other; a cut row has neither a diversity step nor a rank.
+    common-knowledge one each show the steps that changed the running
+    score and no other, so of two revived rows only the one the revival
+    floor raised shows it, and both say on the result line that they were
+    exempted from the threshold; a cut row has neither a diversity step
+    nor a rank.
 15. `row-sheet.stories.tsx`: a seated row shows its steps, its whole
     text and its cost; a cut row says it was never priced; on phone the
     Sheet is the bottom one; with a Sheet open, scrolling its row out of
@@ -1010,8 +1034,8 @@ under `components/diagnostics/probe/sections/`.
 16. `selected-model.test.ts`: the seven groups in order, an empty floor
     group left out, held items before loose ones with both counts; the
     three totals, keyword matches counted once; retrieved rows in rank
-    order from an unsorted pool; per type, keyword matches and ranked
-    rows add up to `tokens_used`.
+    order from an unsorted pool; per ranked type, keyword matches and
+    ranked rows add up to `tokens_used`.
 17. `selected-section.stories.tsx`: a group opens and closes through
     `onViewChange`, and one named in `view.expanded` starts open; the
     buffer and the location don't open; a keyword match shows its terms,
@@ -1036,7 +1060,8 @@ under `components/diagnostics/probe/sections/`.
     words in the Select's option.
 21. `failed-notice.stories.tsx`: a capture failed at each of the ten
     stages shows the reason, that stage's label, the detail whole at its
-    1,000 characters, and a sentence that names what its sections hold;
+    1,000 characters, by scrolling over a table, and a sentence that names
+    what its sections hold;
     no button and no link is in it. If this slice builds the shared
     notice, a story of its own draws both tones with a link among the
     children, found by role and pressed. At `sync` `Selected` shows the
