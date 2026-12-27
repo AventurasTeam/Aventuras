@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { TierMark } from '@/hooks/tier-probe'
 import { __resetDiagnosticsGate, clearBuffers } from '@/lib/diagnostics'
+import { __resetCaptureChanges } from '@/lib/probe'
 import { appSettingsStore, diagnosticsHubStore } from '@/lib/stores'
 
 import { __setDeltaLogReads } from '../delta-log/reads'
+import { __setProbeReads } from '../probe/reads'
 
 // CI runs plays several times slower than local; every wait uses this.
 export const WAIT = { timeout: 5000 }
@@ -22,6 +24,15 @@ export function TabFrame({ children }: { children: ReactNode }) {
   return (
     <View className="bg-bg-base" style={FRAME_STYLE}>
       <TierMark />
+      {children}
+    </View>
+  )
+}
+
+/** A window too low for a tab's body, cutting what is under it. */
+export function ShortWindow({ height, children }: { height: number; children: ReactNode }) {
+  return (
+    <View className="overflow-hidden" style={{ height }}>
       {children}
     </View>
   )
@@ -45,6 +56,8 @@ export function resetHub(): void {
   diagnosticsHubStore.reset()
   diagnosticsHubStore.__setReads()
   __setDeltaLogReads()
+  __setProbeReads()
+  __resetCaptureChanges()
   __resetDiagnosticsGate()
   appSettingsStore.__reset()
 }
@@ -88,3 +101,23 @@ export const expectAtTheTop = (findRow: () => HTMLElement) =>
     expect(Math.abs(row.top - listScroller().getBoundingClientRect().top)).toBeLessThanOrEqual(1)
     expect(listScroller().scrollTop).toBeGreaterThan(0)
   }, WAIT)
+
+const showsWhole = (target: HTMLElement): boolean => {
+  const { left, right, top, bottom } = target.getBoundingClientRect()
+  // At its edges, by what a press there would hit: a box above it can cut either off.
+  return [top + 2, bottom - 2].every((y) =>
+    target.contains(document.elementFromPoint((left + right) / 2, y)),
+  )
+}
+
+/** By a scroll of the user's: a box with `overflow: hidden` moves for a script alone. */
+export async function expectScrollsIntoView(target: HTMLElement): Promise<void> {
+  // Else the window isn't short, and there is nothing to scroll for.
+  await expect(showsWhole(target)).toBe(false)
+  for (let el = target.parentElement; el !== null; el = el.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(el).overflowY)) continue
+    const [view, box] = [el.getBoundingClientRect(), target.getBoundingClientRect()]
+    el.scrollTop += (box.top + box.bottom - view.top - view.bottom) / 2
+  }
+  await expect(showsWhole(target)).toBe(true)
+}

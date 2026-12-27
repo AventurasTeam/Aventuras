@@ -1,0 +1,312 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { db, type ProbeCapturePayload } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
+import {
+  buildCaptureSummary,
+  compressPayload,
+  decodeCapture,
+  decodeCaptureColumns,
+} from '@/lib/probe'
+import { diagnosticsHubStore, withCaptureOpen, type ProbeOpen } from '@/lib/stores'
+import { toast } from '@/lib/toast'
+
+import { CaptureHeader, CaptureHeaderView, headerFields } from './capture-header'
+import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
+import type { OpenedCaptureRead } from './use-opened-capture'
+
+// Stubbed: the real package reaches react-native's Flow source, and the rest is chrome the unit
+// bundler can't load or a read these cases don't need.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'desktop' }))
+vi.mock('@/components/ui/text', () => ({
+  Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}))
+vi.mock('@/components/ui/chip', () => ({
+  Chip: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}))
+vi.mock('@/components/ui/tag', () => ({
+  Tag: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}))
+vi.mock('@/components/ui/button', () => ({
+  Button: ({ children, onPress }: { children: ReactNode; onPress: () => void }) => (
+    <button onClick={onPress}>{children}</button>
+  ),
+}))
+vi.mock('../action-id-chip', () => ({
+  ActionIdChip: ({ actionId, onPress }: { actionId: string; onPress: () => void }) => (
+    <button onClick={onPress}>{`Turn ${actionId}`}</button>
+  ),
+}))
+vi.mock('../entry-ref', () => ({
+  EntryRef: ({ label }: { label: string }) => <span>{label}</span>,
+}))
+vi.mock('../delta-log/use-entry-link', () => ({ useEntryLink: () => () => null }))
+vi.mock('./use-standing-replies', () => ({
+  useStandingFacts: () => ({ reads: new Map(), liveActionIds: new Set(), endedAt: new Map() }),
+}))
+// Closes itself after its confirm, as the real dialog does.
+vi.mock('@/components/compounds/delete-confirm-dialog', () => ({
+  DeleteConfirmDialog: ({
+    open,
+    onConfirm,
+    onOpenChange,
+  }: {
+    open: boolean
+    onConfirm: () => void
+    onOpenChange: (open: boolean) => void
+  }) =>
+    open ? (
+      <button
+        onClick={() => {
+          onConfirm()
+          onOpenChange(false)
+        }}
+      >
+        Confirm
+      </button>
+    ) : null,
+}))
+const actions = vi.hoisted(() => ({
+  deleteProbeCapture: vi.fn<(input: object, ctx: object) => Promise<void>>(),
+  clearProbeCaptures: vi.fn<(input: object, ctx: object) => Promise<void>>(),
+}))
+vi.mock('@/lib/actions', () => actions)
+
+const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+const WORDS = 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.'
+const CAPTURED_AT = new Date(2026, 11, 22, 14, 22, 7).getTime()
+const STORED_SIZE_AT = 5
+
+/** `pc_1` as `captureQuery` gives it: entry #46 of chapter 4, 97 KB. */
+function rawRow(damagedSummary?: string, words: string = WORDS): readonly unknown[] {
+  const payload: ProbeCapturePayload = {
+    ...lightCapturePayload(),
+    action_id: ACTION_ID,
+    target_entry_id: 'entry_46',
+    entry_number: 46,
+    chapter_number: 4,
+    action_excerpt: words,
+  }
+  const row = lightCaptureRow({
+    id: 'pc_1',
+    branchId: 'br_main',
+    capturedAt: CAPTURED_AT,
+    actionId: ACTION_ID,
+    targetEntryId: 'entry_46',
+    summary: damagedSummary ?? JSON.stringify(buildCaptureSummary(payload)),
+    payload: compressPayload(payload),
+  })
+  return row.map((value, index) => (index === STORED_SIZE_AT ? 97_000 : value))
+}
+
+const readyRead = (row: readonly unknown[]): OpenedCaptureRead => ({
+  status: 'ready',
+  columns: decodeCaptureColumns(row),
+  capture: decodeCapture(row),
+})
+
+const OPEN: ProbeOpen = {
+  kind: 'capture',
+  branchId: 'br_main',
+  captureId: 'pc_1',
+  entryNumber: 46,
+}
+
+const openId = () => diagnosticsHubStore.getHub().slots.probe.open?.captureId ?? null
+const openInSlot = (captureId: string) =>
+  diagnosticsHubStore.setSlot('probe', (slot) =>
+    withCaptureOpen(slot, { branchId: 'br_main', captureId, entryNumber: 46 }),
+  )
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+function renderHeader(): void {
+  openInSlot('pc_1')
+  render(<CaptureHeader open={OPEN} read={readyRead(rawRow())} />)
+}
+
+/** The header's `Delete`, confirmed, its action held until `commit`. */
+function deleteHeld(): { commit: () => Promise<void> } {
+  let commit: () => void = () => {}
+  actions.deleteProbeCapture.mockReturnValue(new Promise<void>((resolve) => (commit = resolve)))
+  press('Delete')
+  press('Confirm')
+  return { commit: () => act(async () => commit()) }
+}
+
+beforeEach(() => {
+  actions.deleteProbeCapture.mockReset()
+  actions.deleteProbeCapture.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  diagnosticsHubStore.reset()
+})
+
+describe('headerFields', () => {
+  const COLUMNS = {
+    capturedAt: CAPTURED_AT,
+    captureMode: 'light',
+    storedSize: 97_000,
+    actionId: ACTION_ID,
+    targetEntryId: 'entry_46',
+  }
+
+  it('takes the chapter and the words from a readable summary', () => {
+    expect(headerFields(OPEN, readyRead(rawRow()))).toStrictEqual({
+      entryNumber: 46,
+      chapterNumber: 4,
+      excerpt: WORDS,
+      ...COLUMNS,
+    })
+  })
+
+  it("takes them from the payload when the summary is damaged and the payload isn't", () => {
+    const read = readyRead(rawRow('x'))
+    expect(read).toMatchObject({ columns: { summary: { state: 'damaged' } } })
+    expect(headerFields(OPEN, read)).toStrictEqual({
+      entryNumber: 46,
+      chapterNumber: 4,
+      excerpt: WORDS,
+      ...COLUMNS,
+    })
+  })
+
+  it('leaves out what neither can give, and keeps the columns', () => {
+    const columns = decodeCaptureColumns(rawRow('x'))
+    for (const status of ['older-version', 'damaged'] as const) {
+      expect(headerFields(OPEN, { status, columns })).toStrictEqual({
+        entryNumber: 46,
+        chapterNumber: null,
+        excerpt: null,
+        ...COLUMNS,
+      })
+    }
+  })
+
+  it('has the entry number alone while the read is out or has failed', () => {
+    const alone = {
+      entryNumber: 46,
+      chapterNumber: null,
+      excerpt: null,
+      capturedAt: null,
+      captureMode: null,
+      storedSize: null,
+      actionId: null,
+      targetEntryId: null,
+    }
+    expect(headerFields(OPEN, { status: 'loading' })).toStrictEqual(alone)
+    expect(headerFields(OPEN, { status: 'failed', retry: () => {} })).toStrictEqual(alone)
+  })
+
+  it("keeps the slot's number whatever the capture says", () => {
+    const { entryNumber } = headerFields({ ...OPEN, entryNumber: 12 }, readyRead(rawRow()))
+    expect(entryNumber).toBe(12)
+  })
+})
+
+describe('CaptureHeader', () => {
+  it('ends a cut excerpt with an ellipsis, and leaves the stored text as it is', () => {
+    const stored = `Aria waits.\n${'a'.repeat(108)}`
+    const read = readyRead(rawRow(undefined, stored))
+    expect(headerFields(OPEN, read).excerpt).toBe(stored)
+    render(<CaptureHeader open={OPEN} read={read} />)
+    expect(screen.getByText(`“Aria waits. ${'a'.repeat(108)}…”`)).toBeTruthy()
+  })
+
+  it('draws no excerpt line for words that are only space', () => {
+    render(<CaptureHeader open={OPEN} read={readyRead(rawRow(undefined, ' \n '))} />)
+    expect(screen.queryByText(/“/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
+  })
+
+  // A card shows a capture of today by its clock alone.
+  it('dates a capture of today, which a card would not', () => {
+    render(
+      <CaptureHeaderView
+        fields={headerFields(OPEN, readyRead(rawRow()))}
+        branchName="main"
+        tagged={false}
+        entryOpen={null}
+        nowMs={CAPTURED_AT}
+        onRunPress={() => {}}
+        onDelete={() => {}}
+      />,
+    )
+    expect(screen.getByText('22 Dec 14:22:07')).toBeTruthy()
+  })
+
+  // Android keeps a dropped label, so a link that turns to text has to be a new view.
+  it('draws the entry anew when its link turns to text', () => {
+    const view = (entryOpen: (() => void) | null) => (
+      <CaptureHeaderView
+        fields={headerFields(OPEN, readyRead(rawRow()))}
+        branchName="main"
+        tagged={false}
+        entryOpen={entryOpen}
+        nowMs={CAPTURED_AT}
+        onRunPress={() => {}}
+        onDelete={() => {}}
+      />
+    )
+    const { rerender } = render(view(() => {}))
+    const link = screen.getByText('entry #46')
+    rerender(view(null))
+    expect(screen.getByText('entry #46')).not.toBe(link)
+  })
+
+  it("opens the capture's run in the inspector", () => {
+    const arrive = vi.spyOn(diagnosticsHubStore, 'arrive').mockResolvedValue(undefined)
+    renderHeader()
+    press(`Turn ${ACTION_ID}`)
+    expect(arrive).toHaveBeenCalledExactlyOnceWith({ tab: 'turns', actionId: ACTION_ID }, db)
+  })
+
+  it('closes the capture once its delete commits, and not before', async () => {
+    renderHeader()
+    const { focusTick } = diagnosticsHubStore.getHub()
+    const { commit } = deleteHeld()
+    expect(actions.deleteProbeCapture).toHaveBeenCalledExactlyOnceWith(
+      { branchId: 'br_main', captureId: 'pc_1' },
+      expect.anything(),
+    )
+    expect(openId()).toBe('pc_1')
+
+    await commit()
+    expect(openId()).toBeNull()
+    // By the delete alone: the stubbed action raises no signal, and no focus moved.
+    expect(diagnosticsHubStore.getHub().focusTick).toBe(focusTick)
+  })
+
+  it('leaves a capture opened while the delete was running', async () => {
+    renderHeader()
+    const { commit } = deleteHeld()
+    act(() => openInSlot('pc_2'))
+    await commit()
+    expect(openId()).toBe('pc_2')
+  })
+
+  it('stays open when its delete fails, which is said and logged', async () => {
+    const shown = vi.spyOn(toast, 'error').mockReturnValue('toast-1')
+    const lines = (['error', 'warn'] as const).map((level) =>
+      vi.spyOn(logger, level).mockImplementation(() => {}),
+    )
+    actions.deleteProbeCapture.mockRejectedValue(new Error('busy'))
+    renderHeader()
+    press('Delete')
+    press('Confirm')
+    await waitFor(() => expect(shown).toHaveBeenCalledTimes(1))
+    expect(lines.flatMap((line) => line.mock.calls.map(([kind]) => kind))).toEqual([
+      'app.probe_capture_delete_failed',
+    ])
+    expect(openId()).toBe('pc_1')
+  })
+})

@@ -20,7 +20,7 @@ export {
   reserveCaptureMode,
 } from './mode'
 export type { CaptureReservation } from './mode'
-export { buildCapturePayload, captureFailureDetail } from './payload'
+export { ACTION_EXCERPT_LENGTH, buildCapturePayload, captureFailureDetail } from './payload'
 export type { CaptureFailure, CaptureOutcome, CapturePayloadInput } from './payload'
 export {
   branchCapturesQuery,

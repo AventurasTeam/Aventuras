@@ -23,7 +23,6 @@ vi.mock('@/components/ui/tabs', () => {
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => createElement('span', null, children),
 }))
-vi.mock('@/components/ui/empty-state', () => ({}))
 // The strip imports the registry, which loads each tab's body, badge and `back`.
 vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
@@ -36,6 +35,11 @@ vi.mock('./inspector/turns-back', () => ({
 }))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
+vi.mock('./probe/probe-tab', () => ({ ProbeTab: () => null }))
+vi.mock('./probe/probe-badge', () => ({ ProbeBadge: () => null }))
+vi.mock('./probe/probe-back', () => ({
+  probeBack: { isPushed: () => false, stepBack: () => {}, Subtitle: () => null },
+}))
 const tier = vi.hoisted(() => ({ current: 'tablet' }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => tier.current }))
 

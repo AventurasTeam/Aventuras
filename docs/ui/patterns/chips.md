@@ -71,7 +71,10 @@ Used by:
   uses an outcome-coded [Tag](#tag--pill-labeled-content) (same
   three tones) as the per-turn outcome badge.
 - [Memory probe](../screens/memory-probe/memory-probe.md) — filter
-  chips in the capture list's filter row and above each score table.
+  chips in the capture list's filter row and above each score table, and a
+  static info-toned Chip for a deep capture and the `Not in the story now`
+  [Tag](#tag--pill-labeled-content), each on the card and in the opened
+  header.
 
 ## Chip — square, toggleable
 

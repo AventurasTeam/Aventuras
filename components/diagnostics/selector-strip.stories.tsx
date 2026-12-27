@@ -9,6 +9,7 @@ import { diagnosticsHubStore, rehydrateStories, storiesStore } from '@/lib/store
 import { HubBranchPicker } from './branch-picker'
 import { HubSelectorStrip, HubSelectorStripView, type HubStoryOption } from './selector-strip'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from './stories/hub-story-reads'
+import { storiesDb } from './stories/stories-db'
 
 const PHONE = { viewport: { value: 'phone390' } }
 
@@ -56,16 +57,6 @@ let reads = createHubStoryReads(FIXTURE)
 
 function pickThroughTheStore(storyId: string): void {
   void diagnosticsHubStore.pickStory(storyId, HUB_STORY_DB)
-}
-
-type StoriesDb = Parameters<typeof rehydrateStories>[0]
-
-// The stories store's own hydrate over a stub read: a story has no database to read rows from.
-function storiesRead(
-  rows: readonly { id: string; title: string; currentBranchId: string | null }[],
-): StoriesDb {
-  const read = rows.map((row) => ({ ...row, tags: [], tagsUnreadable: false }))
-  return { select: () => ({ from: () => Promise.resolve(read) }) } as unknown as StoriesDb
 }
 
 const meta: Meta<typeof HubSelectorStripView> = {
@@ -268,7 +259,7 @@ export const ConnectedListsStoriesWithACurrentBranch: Story = {
     // Hydrated after the mount, as on a deep link; id order differs from title order, and decides
     // between two stories of one title.
     await rehydrateStories(
-      storiesRead([
+      storiesDb([
         { id: 'story_tower', title: 'The Tower of Aria', currentBranchId: 'br_tower_main' },
         { id: 'story_draft', title: 'An Unfinished Draft', currentBranchId: null },
         { id: 'story_harbor_2', title: 'Harbor Lights', currentBranchId: 'br_harbor_2' },
@@ -315,5 +306,32 @@ export const PortAnswersTheThreeReads: Story = {
     expect(await port.readStoryCurrentBranchId(HUB_STORY_DB, 'story_gone')).toBeNull()
     expect(await port.readBranchStoryId(HUB_STORY_DB, 'br_other')).toBe('story_other')
     expect(await port.readBranchStoryId(HUB_STORY_DB, 'br_gone')).toBeNull()
+  },
+}
+
+/** The stub's rows land in the stories store whole, null standing for what a row leaves out. */
+export const StoriesStubFillsWhatARowLeavesOut: Story = {
+  render: () => <View />,
+  beforeEach: () => () => {
+    storiesStore.__reset()
+  },
+  play: async () => {
+    const settings = { probe_mode_active: true }
+    await rehydrateStories(
+      storiesDb([
+        { id: 'story_tower', title: 'The Tower of Aria' },
+        {
+          id: 'story_harbor',
+          title: 'Harbor Lights',
+          currentBranchId: 'br_harbor_main',
+          settings,
+        },
+      ]),
+    )
+
+    expect(storiesStore.getStories().rows).toMatchObject([
+      { id: 'story_tower', currentBranchId: null, settings: null, tags: [] },
+      { id: 'story_harbor', currentBranchId: 'br_harbor_main', settings, tags: [] },
+    ])
   },
 }

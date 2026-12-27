@@ -46,7 +46,8 @@ Used by:
   (2-option Select), Time range Select as Toolbar.Sort.
   Six-dimension filter row — densest in the hub.
 - [Diagnostics Hub · Memory probe tab](../screens/memory-probe/memory-probe.md#filter-row) —
-  filter chips (`All` / `Failed` / `Deep`) and sort; no search.
+  `Toolbar.Sort` alone, in a filter row the tab lays out itself; it
+  doesn't use `Toolbar`'s layout.
 
 ## What's in scope
 

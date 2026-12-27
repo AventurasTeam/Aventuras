@@ -53,6 +53,11 @@ vi.mock('./inspector/turns-back', () => ({
 }))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
+vi.mock('./probe/probe-tab', () => ({ ProbeTab: () => null }))
+vi.mock('./probe/probe-badge', () => ({ ProbeBadge: () => null }))
+vi.mock('./probe/probe-back', () => ({
+  probeBack: { isPushed: () => false, stepBack: () => {}, Subtitle: () => null },
+}))
 
 const CALLS: HubTabEntry = {
   id: 'calls',

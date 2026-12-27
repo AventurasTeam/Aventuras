@@ -1,19 +1,18 @@
 import type { ReactElement } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { DeltaLogRow } from '@/components/compounds/delta-log-row'
 import { JSONViewer } from '@/components/compounds/json-viewer'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
-import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { db, type Delta } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import { diagnosticsHubStore } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 import { ActionIdChip } from '../action-id-chip'
+import { EntryRef } from '../entry-ref'
 import { useRowSheet, type RowActionProps } from '../row-disclosure'
 import { useHubDiagnostics } from '../use-hub-diagnostics'
 import type { DeltaRowView } from './use-delta-row-views'
@@ -50,36 +49,6 @@ function TurnChip({ delta }: { delta: Delta }): ReactElement {
     <ReasonTooltip reason={agedOut}>
       <ActionIdChip actionId={actionId} onPress={press} hint={agedOut} />
     </ReasonTooltip>
-  )
-}
-
-function EntryRef({ label, open }: NonNullable<DeltaRowView['entry']>): ReactElement {
-  const phone = useTier() === 'phone'
-  if (open === null) {
-    return (
-      <Text size="sm" variant="muted">
-        {label}
-      </Text>
-    )
-  }
-  return (
-    <Pressable
-      accessibilityRole="link"
-      onPress={open}
-      {...webEnterProps(open)}
-      className={cn(
-        'rounded-sm',
-        // touch.md → Touch-target floor.
-        phone && 'min-h-touch justify-center',
-        Platform.select({
-          web: 'cursor-pointer outline-none hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-focus-ring',
-        }),
-      )}
-    >
-      <Text size="sm" className="underline">
-        {t('diagnostics:deltas.entryLink', { entry: label })}
-      </Text>
-    </Pressable>
   )
 }
 
