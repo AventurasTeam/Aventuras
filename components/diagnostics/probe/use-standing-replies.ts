@@ -20,6 +20,15 @@ type BoundariesOptions = UseQueryOptions<
 // and every refresh of the selection, and no id holds a space.
 const idsIn = (joined: string): readonly string[] => (joined === '' ? [] : joined.split(' '))
 
+/** Each run's end by its action id, from `actionId:endedAt` pairs; an id may hold a colon. */
+const endsIn = (joined: string): ReadonlyMap<string, number> =>
+  new Map(
+    idsIn(joined).map((pair) => {
+      const colon = pair.lastIndexOf(':')
+      return [pair.slice(0, colon), Number(pair.slice(colon + 1))]
+    }),
+  )
+
 /**
  * A `combine` that returns its last map while no branch's read has changed. A list of the reads
  * would keep its identity too, but by TanStack walking every entry of every branch.
@@ -45,13 +54,18 @@ function useBranchIds(): readonly string[] {
 
 /**
  * What decides `Not in the story now`, over every branch of the selected story. A caller gets no
- * refresh of its own: the tab mounts `useStandingRefresh` once.
+ * refresh of its own: the tab mounts `useStandingRefresh` once. Without `refetchOnMount` it takes
+ * what has landed as it stands, for a caller that mounts beside a reader already keeping it.
  */
-export function useStandingFacts(): StandingFacts {
+export function useStandingFacts({
+  refetchOnMount = true,
+}: { refetchOnMount?: boolean } = {}): StandingFacts {
   const branchIds = useBranchIds()
   const combine = useMemo(() => combineReads(branchIds), [branchIds])
   const reads = useQueries({
-    queries: branchIds.map((branchId): BoundariesOptions => boundariesQuery(branchId)),
+    queries: branchIds.map(
+      (branchId): BoundariesOptions => ({ ...boundariesQuery(branchId), refetchOnMount }),
+    ),
     combine,
   })
 
@@ -60,16 +74,12 @@ export function useStandingFacts(): StandingFacts {
   )
   const liveActionIds = useMemo(() => new Set(idsIn(liveKey)), [liveKey])
 
-  const captures = useHubDiagnostics((state) => state.turnCaptures)
-  const endedAt = useMemo(
-    () =>
-      new Map(
-        captures.flatMap((run) =>
-          run.endedAt === undefined ? [] : [[run.actionId, run.endedAt] as const],
-        ),
-      ),
-    [captures],
+  const endedKey = useHubDiagnostics((state) =>
+    state.turnCaptures
+      .flatMap(({ actionId, endedAt: at }) => (at === undefined ? [] : [`${actionId}:${at}`]))
+      .join(' '),
   )
+  const endedAt = useMemo(() => endsIn(endedKey), [endedKey])
 
   return useMemo(() => ({ reads, liveActionIds, endedAt }), [reads, liveActionIds, endedAt])
 }

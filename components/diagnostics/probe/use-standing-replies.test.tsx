@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { NavigationContext } from '@react-navigation/native'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,7 +17,7 @@ import type { TurnBoundary } from '@/lib/history'
 import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
 import { diagnosticsHubStore, generationStore, type RunState } from '@/lib/stores'
 
-import { notInStoryNow } from './standing'
+import { notInStoryNow, type StandingFacts } from './standing'
 import { useStandingFacts, useStandingRefresh } from './use-standing-replies'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import { atTime, T0 } from '../stories/at-time'
@@ -236,6 +236,77 @@ describe('useStandingFacts', () => {
     rerender()
 
     expect(result.current).toBe(held)
+  })
+
+  // Two events a phase, as the orchestrator sends them.
+  it("keeps its identity through the phases of a live run's record", async () => {
+    swapBoundaries().mockResolvedValue([])
+    const { result } = await landed(renderFacts)
+    act(() => {
+      turnCaptureSink.beginTurn({ actionId: 'act_good', kind: 'per-turn', branchId: 'br_main' })
+      atTime(T0, () => turnCaptureSink.endTurn('act_good', 'completed'))
+      startTake()
+    })
+    const held = result.current
+    expect([...held.endedAt]).toEqual([['act_good', T0]])
+
+    act(() =>
+      turnCaptureSink.appendPhaseEvent('act_take', { phase: 'retrieval', kind: 'enter', at: 1 }),
+    )
+    act(() =>
+      turnCaptureSink.appendPhaseEvent('act_take', {
+        phase: 'retrieval',
+        kind: 'exit',
+        at: 2,
+        durationMs: 1,
+      }),
+    )
+
+    expect(result.current).toBe(held)
+  })
+
+  // The list reads and refreshes them for as long as an opened capture stands beside it.
+  describe('for a reader beside another', () => {
+    const beside = async (opensLater: boolean) => {
+      const read = swapBoundaries().mockResolvedValue([REPLY])
+      await pickStory(storyOf('br_main', 'br_fork'))
+      const wrapper = hubOver()
+      const seen: { list?: StandingFacts; opened?: StandingFacts } = {}
+      const List = () => {
+        seen.list = useStandingFacts()
+        return null
+      }
+      const Opened = () => {
+        seen.opened = useStandingFacts({ refetchOnMount: false })
+        return null
+      }
+      const tab = (opened: boolean) => (
+        <>
+          <List />
+          {opened ? <Opened /> : null}
+        </>
+      )
+      const { rerender } = render(tab(!opensLater), { wrapper })
+      await waitFor(() => expect(seen.list?.reads.get('br_fork')?.rows).toEqual([REPLY]))
+      await settle()
+      return { read, seen, open: () => rerender(tab(true)) }
+    }
+
+    it('reads nothing as it opens over landed reads, and leaves the facts beside it alone', async () => {
+      const { read, seen, open } = await beside(true)
+      const held = seen.list
+      open()
+      expect(seen.opened?.reads.get('br_main')?.rows).toEqual([REPLY])
+      await settle()
+      expect(read.mock.calls).toEqual([['br_main'], ['br_fork']])
+      expect(seen.list).toBe(held)
+    })
+
+    it('shares one read of each branch when both mount together', async () => {
+      const { read, seen } = await beside(false)
+      expect(seen.opened?.reads.get('br_fork')?.rows).toEqual([REPLY])
+      expect(read.mock.calls).toEqual([['br_main'], ['br_fork']])
+    })
   })
 
   // The list and an opened capture read at once: with a refresh each, every read would run twice.

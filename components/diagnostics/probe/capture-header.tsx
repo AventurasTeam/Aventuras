@@ -211,7 +211,8 @@ export function CaptureHeader({
       ? (selection.branches.find((branch) => branch.id === branchId)?.name ?? null)
       : null,
   )
-  const facts = useStandingFacts()
+  // The list stays mounted behind an opened capture and keeps these reads current.
+  const facts = useStandingFacts({ refetchOnMount: false })
   const entryLink = useEntryLink()
   const [nowMs] = useState(() => Date.now())
   const [confirming, setConfirming] = useState(false)
