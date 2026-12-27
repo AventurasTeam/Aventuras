@@ -78,6 +78,20 @@
         "name": "{{entry}}, {{time}}, {{mode}}",
         "nameWith": "{{name}}, {{detail}}",
         "delete": "Delete"
+      },
+      "status": {
+        "on": "Probe on",
+        "off": "Probe off for this story",
+        "ofCap": "{{n}} of {{cap}} captures",
+        "kept_one": "{{count}} capture kept",
+        "kept_other": "{{count}} captures kept",
+        "onBranch": "{{n}} on this branch",
+        "atCap": "each new capture replaces the oldest",
+        "storySettings": "Story Settings · Memory"
+      },
+      "failedWrites": {
+        "line_one": "The last capture couldn't be saved. The {{logs}} tab has the errors.",
+        "line_other": "The last {{count}} captures couldn't be saved. The {{logs}} tab has the errors."
       }
     }
   },
