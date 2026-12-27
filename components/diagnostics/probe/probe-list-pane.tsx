@@ -19,7 +19,6 @@ import { StatusLine } from './status-line'
 import { useCaptureList, type CaptureListRead } from './use-capture-list'
 import { useCaptureTotals, type CaptureTotalsRead } from './use-capture-totals'
 import { useFailedCaptureWrites } from './use-failed-capture-writes'
-import { useLandedClock } from './use-landed-clock'
 import { useStandingFacts } from './use-standing-replies'
 import { useStoryProbeSwitch, type ProbeSwitch } from './use-story-probe-switch'
 import { useStorySettingsLink } from './use-story-settings-link'
@@ -111,9 +110,8 @@ export function ProbeListPane({
   const openStorySettings = useStorySettingsLink(storyId)
   const filter = diagnosticsHubStore.useHub((state) => state.slots.probe.filter)
   const sort = diagnosticsHubStore.useHub((state) => state.slots.probe.sort)
-  const { rows } = list
+  const { rows, landedAt } = list
   const { totals } = totalsRead
-  const nowMs = useLandedClock(rows)
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
@@ -185,9 +183,9 @@ export function ProbeListPane({
       {state === 'landed' && empty !== null ? (
         <CaptureEmpty kind={empty} onOpenStorySettings={openStorySettings} />
       ) : null}
-      {state === 'landed' && empty === null ? (
+      {state === 'landed' && empty === null && landedAt !== null ? (
         // Keyed: another branch's list starts at its top.
-        <CaptureCards key={branchId} rows={shown} nowMs={nowMs} onDelete={setDeletingId} />
+        <CaptureCards key={branchId} rows={shown} nowMs={landedAt} onDelete={setDeletingId} />
       ) : null}
       <DeleteCaptureConfirm
         target={deletingId === null ? null : { branchId, captureId: deletingId, entryNumber: null }}

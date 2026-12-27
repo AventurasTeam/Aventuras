@@ -14,6 +14,7 @@ import type { DeleteCaptureTarget } from './capture-confirms'
 import { captureRow } from './fixtures/capture-rows'
 import { ProbeListPane } from './probe-list-pane'
 import { __setProbeReads } from './reads'
+import { formatCaptureTime } from '../format'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { storiesDb } from '../stories/stories-db'
 
@@ -50,14 +51,17 @@ vi.mock('./capture-filter-row', () => ({
 vi.mock('./capture-card', () => ({
   CaptureCard: ({
     row,
+    nowMs,
     onOpen,
     onDelete,
   }: {
     row: CaptureColumns
+    nowMs: number
     onOpen: () => void
     onDelete: () => void
   }) => (
     <article>
+      <time>{formatCaptureTime(row.capturedAt, nowMs)}</time>
       <button onClick={onOpen}>{`open ${row.id}`}</button>
       <button onClick={onDelete}>{`delete ${row.id}`}</button>
     </article>
@@ -117,6 +121,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   __setProbeReads()
   __resetCaptureChanges()
@@ -197,6 +202,21 @@ describe('what stands in for the cards', () => {
     await settle()
     expect(screen.queryByText(FAILED)).toBeNull()
     expect(screen.queryByText(LOADING)).toBeNull()
+  })
+})
+
+describe("a card's time", () => {
+  it('gains its date once a list left open past midnight lands the same rows again', async () => {
+    // Only the clock: the reads settle on real timers. The row is of the 22nd, 14:22:07.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 23, 50) })
+    const { story, show } = renderPane([ON_MAIN])
+    show()
+    expect(await screen.findByText('14:22:07')).not.toBeNull()
+
+    vi.setSystemTime(new Date(2026, 11, 23, 0, 10))
+    act(() => capturesChanged())
+    await waitFor(() => expect(story.calls.list).toBe(2))
+    expect(await screen.findByText('22 Dec 14:22:07')).not.toBeNull()
   })
 })
 

@@ -28,6 +28,7 @@ const ON_FORK = captureRow({ id: 'pc_fork', branchId: 'br_fork' })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   __setProbeReads()
   __resetCaptureChanges()
@@ -104,6 +105,32 @@ describe('useCaptureList', () => {
     deleteRow('pc_deep')
     signal()
     await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_default']))
+  })
+
+  it('says when its rows last landed, the same rows again included', async () => {
+    // Only the clock: the reads settle on real timers.
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 })
+    const error = quietErrors()
+    const { calls, setFailing } = swapReads(CAPTURE_ROWS.default)
+    const { result } = renderList('br_main')
+    expect(result.current.landedAt).toBeNull()
+    await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_default']))
+    expect(result.current.landedAt).toBe(1_000_000)
+    const { rows } = result.current
+
+    vi.setSystemTime(1_005_000)
+    signal()
+    await waitFor(() => expect(calls.list).toBe(2))
+    await settle()
+    expect(result.current.landedAt).toBe(1_005_000)
+    expect(result.current.rows).toBe(rows)
+
+    vi.setSystemTime(1_010_000)
+    setFailing('list', true)
+    signal()
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
+    await settle()
+    expect(result.current.landedAt).toBe(1_005_000)
   })
 
   it('reads a branch it holds cached again on coming back to it', async () => {

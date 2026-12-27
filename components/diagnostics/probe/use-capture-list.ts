@@ -11,6 +11,8 @@ import { useCaptureChanges } from './use-capture-changes'
 export type CaptureListRead = {
   /** The branch's captures, newest first; null until a read lands. */
   rows: readonly CaptureColumns[] | null
+  /** When a read last landed, one that brought the same rows included; null until one does. */
+  landedAt: number | null
   /** A read failed and none has landed. */
   failed: boolean
   retry: () => void
@@ -33,7 +35,7 @@ async function readList(branchId: string, signal: AbortSignal): Promise<CaptureC
 /** The branch's captures, kept current while the hub shows; a failed refresh keeps the last ones. */
 export function useCaptureList(branchId: string | null): CaptureListRead {
   const client = useQueryClient()
-  const { data, errorUpdateCount } = useQuery({
+  const { data, dataUpdatedAt, errorUpdateCount } = useQuery({
     queryKey: listKey(branchId),
     queryFn: branchId === null ? skipToken : ({ signal }) => readList(branchId, signal),
     // A cached list heard no change while another branch showed, or while the hub was closed.
@@ -48,6 +50,7 @@ export function useCaptureList(branchId: string | null): CaptureListRead {
   useCaptureChanges(refresh, { resting: true })
   return {
     rows: data ?? null,
+    landedAt: data === undefined ? null : dataUpdatedAt,
     // Not `status`: a retry with no data yet puts it back to pending.
     failed: data === undefined && errorUpdateCount > 0,
     retry: refresh,
