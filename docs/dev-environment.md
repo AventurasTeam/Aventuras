@@ -260,17 +260,19 @@ build and no change to its database.
 
 The client asks Metro for a dev bundle by its own preference. Boot the
 AVD, reverse the slot's Metro port, then stop the app and write its
-preferences. The old ones are kept outside the checkout to put back, and
-only the first time, so a second run can't save the new file over them:
+preferences. The old ones are kept beside them on the device, to put
+back. The copy gets its name only once it is whole, a second run leaves
+it alone, and nothing is written over the preferences without one:
 
 ```sh
 P=shared_prefs/com.aventuras.app_preferences.xml
-KEPT=~/.cache/aventuras-measure/prefs-original-$ANDROID_SERIAL.xml
-mkdir -p ~/.cache/aventuras-measure
 adb shell am force-stop com.aventuras.app
-[ -s "$KEPT" ] || adb shell run-as com.aventuras.app cat $P > "$KEPT"
-[ -s "$KEPT" ] || echo '<map />' > "$KEPT"
-adb shell "run-as com.aventuras.app sh -c 'cat > $P'" <<EOF
+adb shell "run-as com.aventuras.app sh -c '
+  [ -f $P.kept ] && exit
+  mkdir -p shared_prefs
+  if [ -f $P ]; then cp $P $P.tmp; else echo \"<map />\" > $P.tmp; fi &&
+    mv $P.tmp $P.kept
+'" && adb shell "run-as com.aventuras.app sh -c 'cat > $P'" <<EOF
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
     <string name="debug_http_host">localhost:<metro port></string>
@@ -327,7 +329,12 @@ A fault that needs the app's JavaScript to fall behind may seldom show
 at full speed, so film a slowed emulator too: one busy loop per core,
 run inside it and stopped afterwards.
 
-Afterwards write the old preferences back and run `adb shell sync`: a
-client left on the non-dev setting makes the next person's dev links do
-nothing. Delete the route, the kept preferences file, `expo-env.d.ts`
-and `.expo/types/`.
+Afterwards move the old preferences back: a client left on the non-dev
+setting makes the next person's dev links do nothing. Then delete the
+route, `expo-env.d.ts` and `.expo/types/`.
+
+```sh
+adb shell am force-stop com.aventuras.app
+adb shell "run-as com.aventuras.app mv $P.kept $P"
+adb shell sync
+```
