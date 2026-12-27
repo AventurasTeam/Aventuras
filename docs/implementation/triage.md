@@ -227,12 +227,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `display_text` move together in the ranker and not in
     `CaptureCandidate` (`lib/db/probe-capture-types.ts`), and
     `pools[type]` isn't tied to its row kind.
-  - `memory.probe_capture_write_failed` (`lib/probe/writer.ts`) logs an
-    encode fault as "could not be encoded" without its cause, which
-    alone tells an unserializable payload from one too large to
-    compress (its missing `actionId` has an entry of its own below). The
-    dev route prints a corrupt
-    row's message without its cause too.
   - `runRetrieval`'s `onRowsSynced` catch (`lib/retrieval/run.ts`) reads
     a thrown value with `String(error)`, which can itself throw and then
     replaces the embed failure it guards. The app's own sink catches
@@ -1078,13 +1072,11 @@ slice-planning gate forces its resolution before that slice is planned.
   keying the chip's view by whether the entity resolves, or showing no
   flow brings an id back to a name.
 
-- **A failed probe capture write is logged without its run's id.**
-  `writeProbeCapture` (`lib/probe/writer.ts`) logs
-  `memory.probe_capture_write_failed` through the module logger with no
-  `actionId`, though `input.actionId` holds it, so the line is missing
-  from the run's Logs in the per-turn inspector. Canon wants the id on
-  every line a run logs
-  ([`actionId` threading](../observability.md#actionid-threading)). Found
-  in Slice 7b.6 (2026-12-26), by reading. **Settled by** passing
-  `{ actionId: input.actionId }` as the line's third argument; the four
-  assertions on the kind in `writer.test.ts` check two, so they gain it.
+- **A post-commit listener that throws an unprintable value stops the
+  rest.** `logRewritten` (`lib/actions/delta/post-commit-hook.ts`) logs a
+  listener's throw with `String(e)`, which itself throws on a
+  null-prototype value, so the throw escapes `logRewritten` and the
+  remaining listeners never run, where
+  [the emission inventory](../observability.md#subsystem-emission-inventory)
+  has them go on. Found in Slice 7b.7 (2026-12-27), by reading. **Settled
+  by** `messageOf` from `@/lib/thrown`, as `lib/probe/changes.ts` has.
