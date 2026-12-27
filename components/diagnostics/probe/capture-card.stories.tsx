@@ -260,7 +260,8 @@ const playUnreadable =
 
     const buttons = screen.getAllByRole('button')
     await expect(buttons).toHaveLength(1)
-    await expect(buttons[0]).toHaveAccessibleName('Delete')
+    await expect(buttons[0]).toHaveAccessibleName('Delete, 14:22:07')
+    await expect(buttons[0]).toHaveTextContent(/^Delete$/)
     await userEvent.click(buttons[0]!)
     await expect(args.onDelete).toHaveBeenCalledTimes(1)
     await expect(args.onOpen).not.toHaveBeenCalled()
@@ -276,6 +277,14 @@ export const DamagedSummary: Story = {
   play: playUnreadable('Unreadable: this capture is damaged'),
 }
 
+/** A list can hold several unreadable cards, so each `Delete` is named by its capture's time. */
+export const UnreadableOlderDayNamesItsDate: Story = {
+  args: { row: { ...CAPTURE_ROWS.damagedSummary, capturedAt: at(21, 9, 5, 3) } },
+  play: async () => {
+    await expect(button('Delete, 21 Dec 09:05:03')).toHaveTextContent(/^Delete$/)
+  },
+}
+
 /** touch.md → Touch-target floor on phone. */
 export const PhoneDeleteReachesTheFloor: Story = {
   globals: PHONE,
@@ -283,7 +292,7 @@ export const PhoneDeleteReachesTheFloor: Story = {
   render: onPhone,
   play: async () => {
     await waitForTier('phone')
-    await expect(box(button('Delete')).height).toBeGreaterThanOrEqual(44)
+    await expect(box(button('Delete, 14:22:07')).height).toBeGreaterThanOrEqual(44)
   },
 }
 
@@ -336,6 +345,7 @@ export const EveryState: Story = {
   play: async () => {
     // Seven readable cards, and the `Delete` of each of the two that aren't.
     await expect(screen.getAllByRole('button')).toHaveLength(9)
-    await expect(screen.getAllByRole('button', { name: 'Delete' })).toHaveLength(2)
+    await expect(button('Delete, 12:31:26')).toBeVisible()
+    await expect(button('Delete, 12:14:50')).toBeVisible()
   },
 }

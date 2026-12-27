@@ -229,6 +229,10 @@ function UnreadableCard({
         variant="secondary"
         size="sm"
         onPress={onDelete}
+        // Several cards can offer `Delete`: the time says which capture this one takes.
+        accessibilityLabel={t('diagnostics:probe.list.card.deleteName', {
+          time: formatCaptureTime(row.capturedAt, nowMs),
+        })}
         // touch.md → Touch-target floor.
         className={cn(phone && 'min-h-touch')}
       >

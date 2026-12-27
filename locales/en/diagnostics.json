@@ -77,7 +77,8 @@
         },
         "name": "{{entry}}, {{time}}, {{mode}}",
         "nameWith": "{{name}}, {{detail}}",
-        "delete": "Delete"
+        "delete": "Delete",
+        "deleteName": "Delete, {{time}}"
       },
       "status": {
         "on": "Probe on",
