@@ -29,6 +29,7 @@ type Opened = { branchId: string; captureId: string }
 const PC_1: Opened = { branchId: 'br_main', captureId: 'pc_1' }
 const PC_2: Opened = { branchId: 'br_main', captureId: 'pc_2' }
 const GARBAGE = new Uint8Array([1, 2, 3])
+const UNDECODED = 'probe capture payload could not be decoded'
 const OLDER_SUMMARY = JSON.stringify({ capture_version: CAPTURE_VERSION - 1 })
 
 const row = (over: RowOver = {}) => lightCaptureRow({ id: 'pc_1', branchId: 'br_main', ...over })
@@ -116,14 +117,28 @@ describe('the capture it reads', () => {
   })
 
   // Functions: the light payload is ranked and priced when first asked for.
-  it.each<[string, () => RowOver]>([
-    ['a corrupt blob', () => ({ payload: GARBAGE })],
+  it.each<[string, () => RowOver, { error: unknown; cause?: unknown }]>([
+    [
+      'a corrupt blob',
+      () => ({ payload: GARBAGE }),
+      { error: UNDECODED, cause: 'invalid gzip data' },
+    ],
     [
       'a payload the shape guard refuses',
       () => ({ payload: compressPayload({ ...lightCapturePayload(), pools: null } as never) }),
+      { error: 'capture payload pools must be an object, got null' },
     ],
-    ['a row with no payload', () => ({ payload: null })],
-    ["a summary that isn't JSON over a corrupt blob", () => ({ summary: 'x', payload: GARBAGE })],
+    [
+      'a row with no payload',
+      () => ({ payload: null }),
+      // The engine words the rest of it.
+      { error: UNDECODED, cause: expect.stringMatching(/\bnull\b/) },
+    ],
+    [
+      "a summary that isn't JSON over a corrupt blob",
+      () => ({ summary: 'x', payload: GARBAGE }),
+      { error: UNDECODED, cause: 'invalid gzip data' },
+    ],
     [
       'a damaged summary over an older payload',
       () => ({
@@ -133,8 +148,9 @@ describe('the capture it reads', () => {
           capture_version: CAPTURE_VERSION - 1,
         }),
       }),
+      { error: expect.stringMatching(/^capture pc_1 is format version \d+, expected \d+$/) },
     ],
-  ])('reads %s as damaged, its cause logged once per open', async (_what, over) => {
+  ])('reads %s as damaged, its cause logged once per open', async (_what, over, logged) => {
     capture.mockResolvedValue(row(over()))
     const { result, rerender, expectStatus } = renderOpened()
     await expectStatus('damaged')
@@ -142,11 +158,8 @@ describe('the capture it reads', () => {
     rerender(PC_1)
     rerender(PC_1)
     await settle()
-    expect(error.mock.calls).toEqual([
-      [
-        'app.probe_capture_damaged',
-        { branchId: 'br_main', captureId: 'pc_1', error: expect.any(String) },
-      ],
+    expect(error.mock.calls).toStrictEqual([
+      ['app.probe_capture_damaged', { branchId: 'br_main', captureId: 'pc_1', ...logged }],
     ])
     expect(openId()).toBe('pc_1')
   })

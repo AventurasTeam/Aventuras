@@ -52,7 +52,14 @@ async function readCapture(
     return { status: 'ready', columns, capture: decodeCapture(row) }
   } catch (error) {
     if (!signal.aborted) {
-      logger.error('app.probe_capture_damaged', { branchId, captureId, error: messageOf(error) })
+      // An unpack fault's own message is fixed: what went wrong is in its cause.
+      const cause = error instanceof Error ? error.cause : undefined
+      logger.error('app.probe_capture_damaged', {
+        branchId,
+        captureId,
+        error: messageOf(error),
+        ...(cause === undefined ? {} : { cause: messageOf(cause) }),
+      })
     }
     return { status: 'damaged', columns }
   }
