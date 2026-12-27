@@ -174,7 +174,9 @@ export function ProbeSection({
   disabledReason,
 }: ProbeSectionProps): ReactElement {
   const stored = settings.probe_mode_active
-  const [draft, setDraft] = useState(stored)
+  // The unsaved switch; null follows `stored`, which another screen of the story can change.
+  const [edit, setEdit] = useState<boolean | null>(null)
+  const draft = edit ?? stored
   const [clearing, setClearing] = useState(false)
   const { effectiveEnabled } = useDiagnosticsGate()
   const session = useStorySettingsSaveSession()
@@ -184,6 +186,8 @@ export function ProbeSection({
   const failedWrites = useFailedCaptureWrites(storyId)
   // The question ends with what it asks about, or a later capture would open it again.
   if (clearing && nothingToClear(totals)) setClearing(false)
+  // Held through a save: a flip back while the write is out is an edit once it lands.
+  if (edit === stored && !session.saving) setEdit(null)
 
   useStorySettingsSection({
     // Sorts after `memory-knobs`: the save bar lists a tab's sections by id.
@@ -191,7 +195,7 @@ export function ProbeSection({
     tab: 'memory',
     dirtyFields: draft === stored ? [] : [t('storySettings:memory.probe.field')],
     getPatch: () => ({ probe_mode_active: draft }),
-    reset: () => setDraft(stored),
+    reset: () => setEdit(null),
   })
 
   // The hub's writes wait with the navigation, so a Cancel leaves the hub as it was. The param
@@ -209,7 +213,7 @@ export function ProbeSection({
       <ProbeSectionView
         gateOn={effectiveEnabled}
         probeOn={draft}
-        onProbeChange={setDraft}
+        onProbeChange={setEdit}
         disabled={disabled}
         disabledReason={disabledReason}
         onOpenDiagnosticsSettings={() =>

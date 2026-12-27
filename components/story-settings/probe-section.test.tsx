@@ -232,6 +232,9 @@ function mountSection({ stored = false, beside, ...initial }: MountOptions = {})
     onCommit,
     api: () => held.current!,
     dirtyFields: () => held.current!.snapshot.dirtyFields,
+    /** Another screen's save of the same story lands. */
+    storeElsewhere: (over: Partial<StorySettings>) =>
+      act(() => cell.set({ ...cell.get(), ...over })),
     setProps: (props: SectionProps) => view.rerender(tree(props)),
     /** Another screen comes over Story Settings. */
     cover: () => act(() => emit('blur')),
@@ -301,6 +304,39 @@ describe('the Probe switch in the save session', () => {
     expect(session.dirtyFields()).toEqual([])
   })
 
+  it('keeps an unsaved switch when its save fails', async () => {
+    const session = mountSection()
+    session.onCommit.mockRejectedValueOnce(new Error('busy'))
+    fireEvent.click(probeSwitch())
+    await act(async () => {
+      expect(await session.api().save()).toMatchObject({ status: 'rejected' })
+    })
+
+    expect(isOn()).toBe(true)
+    expect(session.dirtyFields()).toEqual(['probe'])
+  })
+
+  it('keeps a flip back pressed while its save is out', async () => {
+    const session = mountSection()
+    let land: () => void = () => {}
+    const written = new Promise<void>((resolve) => (land = resolve))
+    const store = session.onCommit.getMockImplementation()!
+    session.onCommit.mockImplementationOnce((patch) => written.then(() => store(patch)))
+    fireEvent.click(probeSwitch())
+    let saved: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saved = session.api().save()
+    })
+    fireEvent.click(probeSwitch())
+    await act(async () => {
+      land()
+      await saved
+    })
+
+    expect(isOn()).toBe(false)
+    expect(session.dirtyFields()).toEqual(['probe'])
+  })
+
   it('goes back to the stored value on Discard', () => {
     const session = mountSection({ stored: true })
     fireEvent.click(probeSwitch())
@@ -310,6 +346,68 @@ describe('the Probe switch in the save session', () => {
     expect(isOn()).toBe(true)
     expect(session.dirtyFields()).toEqual([])
     expect(session.onCommit).not.toHaveBeenCalled()
+  })
+})
+
+// A second Story Settings screen of the story can be open under this one.
+describe('a stored value that changes under the section', () => {
+  /** Clean, on `stored`, and with nothing of its own in a save another section asked for. */
+  async function expectFollows(session: ReturnType<typeof mountSection>, stored: boolean) {
+    expect(isOn()).toBe(stored)
+    expect(session.dirtyFields()).toEqual(['classifier cadence'])
+    session.onCommit.mockClear()
+    await act(async () => {
+      await session.api().save()
+    })
+    expect(session.onCommit.mock.calls).toEqual([[{ settings: KNOBS_PATCH }]])
+  }
+
+  it('is followed by an untouched switch', async () => {
+    const session = mountSection({ beside: <DirtyKnobs /> })
+    session.storeElsewhere({ probe_mode_active: true })
+    await expectFollows(session, true)
+  })
+
+  it('is followed by a switch flipped back', async () => {
+    const session = mountSection({ beside: <DirtyKnobs /> })
+    fireEvent.click(probeSwitch())
+    fireEvent.click(probeSwitch())
+    session.storeElsewhere({ probe_mode_active: true })
+    await expectFollows(session, true)
+  })
+
+  it('is followed after the section saved its own', async () => {
+    const session = mountSection()
+    fireEvent.click(probeSwitch())
+    await act(async () => {
+      await session.api().save()
+    })
+    expect(isOn()).toBe(true)
+
+    session.storeElsewhere({ probe_mode_active: false })
+    expect(isOn()).toBe(false)
+    expect(session.dirtyFields()).toEqual([])
+    expect(await session.api().save()).toEqual({ status: 'noop' })
+  })
+
+  it('ends an edit it has caught up with', () => {
+    const session = mountSection()
+    fireEvent.click(probeSwitch())
+    session.storeElsewhere({ probe_mode_active: true })
+    expect(session.dirtyFields()).toEqual([])
+
+    session.storeElsewhere({ probe_mode_active: false })
+    expect(isOn()).toBe(false)
+    expect(session.dirtyFields()).toEqual([])
+  })
+
+  it('leaves an unsaved switch when it is another setting', () => {
+    const session = mountSection()
+    fireEvent.click(probeSwitch())
+    session.storeElsewhere({ classifierCadence: STORY_SETTINGS_DEFAULTS.classifierCadence + 1 })
+
+    expect(isOn()).toBe(true)
+    expect(session.dirtyFields()).toEqual(['probe'])
   })
 })
 
