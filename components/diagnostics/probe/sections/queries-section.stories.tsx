@@ -304,7 +304,6 @@ async function expectDangerMark(note: HTMLElement, colour: string): Promise<void
   await expect(getComputedStyle(glyph!.querySelector('circle')!).stroke).toBe(rgbOf(colour))
 }
 
-/** The warning and the invalid lines: their surface, their tint, their text and their marks. */
 async function expectMarks(themeId: string): Promise<void> {
   await waitForTier('desktop', WAIT)
   const colors = themeColours(themeId)

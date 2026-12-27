@@ -122,7 +122,8 @@ function lineOf(dialog: HTMLElement, list: string, words: string): (string | nul
   return line
 }
 
-/** 0.8, times e^-0.7 (20 chapters at 0.07, halved by the pin), plus 0.1 is 0.497; times 0.75, 0.373. */
+/** 0.8, times e^-0.7 (20 chapters at 0.07, halved by the pin), plus 0.1 is 0.497; times 0.75,
+ *  0.373. */
 export const SeatedRowWorkedStepByStep: Story = {
   render: () => (
     <Harness
@@ -477,10 +478,7 @@ async function textsThroughExit(sheet: HTMLElement): Promise<(string | null)[]> 
   return texts
 }
 
-/**
- * The bottom Sheet. Its row is null from the first frame of the exit, which still slides it out
- * whole; the next row then takes its place, through that row's exit too.
- */
+/** The bottom Sheet slides its row out whole though `row` is already null; the next one too. */
 export const PhoneSheetKeepsItsRowThroughTheExit: Story = {
   globals: PHONE,
   render: () => revivedRow('hp_floor', 'hp_fresh'),

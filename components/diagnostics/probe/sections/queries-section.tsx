@@ -59,7 +59,6 @@ function bestLabel(best: BestMatch): string {
   }
 }
 
-/** Muted text, or primary text over the tone's 12% tint behind the tone's own mark. */
 function RedundancyText({ line }: { line: RedundancyLine }): ReactElement {
   const { tone, text } = line
   if (tone === 'muted') {
@@ -107,7 +106,6 @@ function QueryText({ text }: { text: string }): ReactElement {
   )
 }
 
-/** A query's best match, and the button that copies the query. */
 function BestAndCopy({
   best,
   name,

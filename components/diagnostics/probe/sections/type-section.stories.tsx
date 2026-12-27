@@ -719,7 +719,7 @@ async function expectOnlyTheTableMoves(): Promise<void> {
 
   table.scrollLeft = table.scrollWidth
   await expect(table.scrollLeft).toBe(table.scrollWidth - table.clientWidth)
-  // Past the name column's own width: a name that moved at all would be out of view.
+  // Far enough that a name scrolling with the columns would show in its left edge below.
   await expect(table.scrollLeft).toBeGreaterThan(100)
   for (const [top, past] of [
     [table.scrollHeight / 2, 600],
@@ -899,7 +899,7 @@ export const TheSheetExplainsARevivedRow: Story = {
   },
 }
 
-/** Lore alone is scored by its pin, so the Sheet has to be told the type. */
+/** Only lore takes a pin boost, so the Sheet has to be told the type. */
 export const TheSheetScoresByTheType: Story = {
   render: () => scored('lore'),
   play: async () => {

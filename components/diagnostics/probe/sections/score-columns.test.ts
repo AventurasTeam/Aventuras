@@ -70,7 +70,7 @@ function cell(
   return column.text(row)
 }
 
-/** Seated when captured, over budget under the edit: every value the two can differ in does. */
+/** Seated when captured, over budget under the edit; each simulated value a cell shows differs. */
 const resimulated = (): ScoreRow => ({
   captured: {
     ...captured('happenings', 'hp_seated'),

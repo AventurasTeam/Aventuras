@@ -113,7 +113,7 @@ const figuresOf = ({ ratio, matched, k }: { ratio: number; matched: number; k: n
   k,
 })
 
-/** memory-probe.md → Classification and rendering, one wording per class; null for a fixed slot. */
+/** memory-probe.md → Classification and rendering; null for a fixed slot with no stray metric. */
 function redundancyLine(
   query: CaptureQuery,
   heading: string,

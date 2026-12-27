@@ -69,7 +69,8 @@ export function CaptureSections({
   const tier = useTier()
   // Per mount: two hubs can be on the stack.
   const panelId = useId()
-  // Not `TabsContent`, whose `Tabs` root would have to come and go with the tier, remounting the body.
+  // Not `TabsContent`, whose `Tabs` root would have to come and go with the tier, remounting the
+  // body.
   const panel =
     Platform.OS === 'web' && tier === 'desktop'
       ? ({

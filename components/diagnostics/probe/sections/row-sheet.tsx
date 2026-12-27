@@ -263,7 +263,7 @@ function useHeldThroughExit(opened: Opened | null): Opened | null {
   return opened ?? held
 }
 
-/** A row's score worked step by step, and the text the ranker priced. The section hosts it. */
+/** A row's score worked step by step, and the text the ranker priced. */
 export function RowSheet({
   row,
   type,

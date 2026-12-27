@@ -236,7 +236,7 @@ describe('baseRowFilters', () => {
   })
 })
 
-/** Each row under the values of its mirror in the pool, so no two reads of a row agree by luck. */
+/** Each row under the values of its mirror in the pool, so a read of the wrong side shows. */
 const mirrored = (pool: ProbeCapturePayload['pools']['happenings']): SimulatedRow[] =>
   pool.map((captured, i) => ({
     captured,
