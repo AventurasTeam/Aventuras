@@ -106,10 +106,13 @@ function rowsWithin(
 
 /**
  * The rows to draw now: the first ones, then a step more in each of the renders after, which React
- * can interrupt. No change takes away a card that a step has reached and the list keeps.
+ * can interrupt. No change takes away a card that the first of them or a step has drawn and the
+ * list keeps.
  */
 function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
-  const [reached, setReached] = useState<ReadonlySet<string>>(() => new Set())
+  const [reached, setReached] = useState<ReadonlySet<string>>(
+    () => new Set(rows.slice(0, FIRST_CARDS).map((row) => row.id)),
+  )
   useEffect(() => {
     const next = rowsWithin(rows, reached, STEP_CARDS)
     const same = next.length === reached.size && next.every((row) => reached.has(row.id))

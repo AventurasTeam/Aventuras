@@ -453,6 +453,32 @@ describe('the cards after the first ten', () => {
     expect(Math.max(...gains)).toBeLessThanOrEqual(20)
   })
 
+  it('take none of the ten away when a capture lands before the first of them', async () => {
+    const { story, show } = renderPane(AT_THE_CAP)
+    const written = captureRow({
+      id: 'new',
+      branchId: 'br_main',
+      capturedAt: ON_MAIN.capturedAt + 1_000,
+    })
+    const write = () => {
+      story.setRows([written, ...AT_THE_CAP.slice(0, -1)])
+      capturesChanged()
+    }
+    onCardRender = (count) => {
+      if (cardsNow().includes('new')) return
+      // Slow enough that React stops within the first step, and lets the write in.
+      const until = performance.now() + 5
+      while (performance.now() < until);
+      if (count === 11) setTimeout(write)
+    }
+    show()
+    await waitFor(() => expect(cardsNow()).toHaveLength(100))
+    expect(commits.find(({ cards }) => cards.includes('new'))?.cards).toEqual([
+      'new',
+      ...idsOf(AT_THE_CAP.slice(0, 10)),
+    ])
+  })
+
   it('stay when a filter is let go before the step it asked for', async () => {
     const { show } = renderPane(
       AT_THE_CAP.map((row, index) =>
