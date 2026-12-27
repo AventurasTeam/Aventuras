@@ -1054,15 +1054,18 @@
         </div>
 
         <div class="tab-section">
-          <div class="tab-section-title">Probe <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; per-turn retrieval-state capture</span></div>
+          <div class="tab-section-title">Probe <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; per-turn retrieval-state capture &middot; the switch saves with the tab, the rest acts at once &middot; preview: <a href="#" id="probe-state-cycle" style="color: var(--ink-faint);">diagnostics on</a></span></div>
         </div>
 
-        <div class="switch-row" role="switch" aria-checked="false">
+        <div class="switch-row" id="probe-switch-row" role="switch" aria-checked="false" aria-disabled="false">
           <div class="switch-row-text">
-            <div class="switch-row-label">probe mode (this story)</div>
-            <div class="switch-row-hint">Records what memory retrieval did on each turn, for debugging. Uses storage for the last 100 turns: about 100 KB each in a long story, or a few MB for a deep capture. Saves with the tab. Disabled while the master flag in App Settings &middot; Diagnostics is off.</div>
+            <div class="switch-row-label">Probe</div>
+            <div class="switch-row-hint">Records what memory retrieval did on each turn, for debugging. Uses storage for the last 100 turns: about 100 KB each in a long story, or a few MB for a deep capture.</div>
           </div>
           <span class="toggle"></span>
+        </div>
+        <div id="probe-gate-off-hint" style="display: none; font-size: 12px; color: var(--ink-muted); line-height: 1.5; margin: 0 0 14px;">
+          Probe mode is disabled at the app level. Enable in <a href="#" onclick="return false;" title="On a dirty tab this asks first">App Settings &middot; Diagnostics</a> &rarr; Enable diagnostics capture to start capturing per-turn retrieval state.
         </div>
 
         <div class="field-row">
@@ -1072,11 +1075,13 @@
           </div>
         </div>
 
+        <div id="probe-failed-writes" class="warn-box" style="display: none;">The last 3 captures couldn't be saved. The Logs tab has the errors.</div>
+
         <div class="field-row">
           <div class="field-label">captures</div>
           <div>
-            <span class="prov-actions" style="display: inline-flex;"><span class="a" title="Opens the Diagnostics Hub's Memory probe tab on this story. Absent while the master flag is off.">Open probe &rarr;</span></span>
-            <span class="prov-actions" style="display: inline-flex; margin-left: 8px;"><span class="a" style="color: var(--warn);">Clear all captures&hellip;</span></span>
+            <span class="prov-actions" id="probe-open" style="display: inline-flex;"><span class="a" title="Opens the Diagnostics Hub's Memory probe tab on this story's capture list. On a dirty tab it asks first. Absent while the master flag is off.">Open probe &rarr;</span></span>
+            <span class="prov-actions" style="display: inline-flex; margin-left: 8px;"><span class="a" style="color: var(--warn);" title="Live while the master flag is off and during a run">Clear all captures&hellip;</span></span>
           </div>
         </div>
 
@@ -1601,6 +1606,33 @@
       }
     });
   }
+})();
+
+// Memory tab — Probe section preview
+(function() {
+  const cycle = document.getElementById('probe-state-cycle');
+  const row = document.getElementById('probe-switch-row');
+  const hint = document.getElementById('probe-gate-off-hint');
+  const openProbe = document.getElementById('probe-open');
+  const failedWrites = document.getElementById('probe-failed-writes');
+  if (!cycle || !row || !hint || !openProbe || !failedWrites) return;
+  const states = [
+    { label: 'diagnostics on', gateOff: false, failing: false },
+    { label: 'diagnostics off', gateOff: true, failing: false },
+    { label: 'writes failing', gateOff: false, failing: true }
+  ];
+  let idx = 0;
+  cycle.addEventListener('click', function (e) {
+    e.preventDefault();
+    idx = (idx + 1) % states.length;
+    const s = states[idx];
+    cycle.textContent = s.label;
+    row.style.opacity = s.gateOff ? '0.45' : '1';
+    row.setAttribute('aria-disabled', String(s.gateOff));
+    hint.style.display = s.gateOff ? 'block' : 'none';
+    openProbe.style.display = s.gateOff ? 'none' : 'inline-flex';
+    failedWrites.style.display = s.failing ? 'block' : 'none';
+  });
 })();
 </script>
 
