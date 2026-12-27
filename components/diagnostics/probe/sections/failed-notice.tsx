@@ -37,7 +37,7 @@ export function FailedNotice({
           {t('diagnostics:probe.sections.failed.headline')}
         </Heading>
         {/* The detail stays out of `t()`: it is whatever a provider or SQLite wrote. */}
-        <Text size="sm" selectable className="[overflow-wrap:anywhere]">
+        <Text size="sm" selectable>
           {t('diagnostics:probe.sections.failed.fault', {
             reason: t(`diagnostics:probe.sections.failed.reasons.${payload.failure_reason}`),
             stage: stageLabel(payload.failure_stage),

@@ -56,7 +56,10 @@ type TypeSectionProps = {
   filterOptions?: readonly RowFilterOption[]
   /** Default: the capture's own rows, funnel and ranker values. `rows` is the type's whole pool. */
   data?: TypeSectionData
-  /** Drawn above the funnel line, capped by the caller; whole where the type was never ranked. */
+  /**
+   * Drawn above the funnel line, whole where the type was never ranked. Over a table the caller
+   * caps it, and it must be able to shrink and scroll: on a short screen it gives way to the rows.
+   */
   notice?: ReactNode
 }
 

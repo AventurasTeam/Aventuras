@@ -705,9 +705,9 @@ first, then the notice, then the table.
   test,** what the payload holds, so it can't promise a section that is
   empty.
 - **The total line counts the always-sent part alone** and says that
-  nothing was retrieved, unless a type was ranked. A keyword match whose
-  own type was never ranked is listed, and no funnel holds its tokens,
-  also when the chapters alone were ranked.
+  nothing was retrieved, unless a type was ranked. A seated keyword match
+  whose own type was never ranked is listed, and no funnel holds its
+  tokens, also when the chapters alone were ranked.
 - **It offers no embedder fix (R17),** for any reason.
 
 ### The strip, and `CaptureSections`
