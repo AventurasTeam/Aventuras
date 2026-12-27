@@ -137,7 +137,11 @@ sort, then `Clear all captures` at the far end. Phone stacks it
 ### Capture cards
 
 One card per capture, so users can scan for "the turn where retrieval
-went weird":
+went weird". A long list shows its first ten cards at once and the rest
+just after, in steps. A capture that arrives or goes leaves the cards in
+view where they are, except at the list's top, which shows the new one.
+
+Each card has:
 
 - **Pointer line:** `ch. <n> · entry #<n> · <time> · <mode> · <size>`.
   Chapter and entry are the ones at capture: the chapter that was open,
@@ -163,8 +167,8 @@ Card states:
   back, or never landed. A running turn's capture carries no tag, and no
   capture does until every branch of the story has been read.
 - **Deep** — the mode reads `deep`, toned.
-- **Failed** — a red left edge, and one line showing reason, stage and
-  detail in place of the counts and the budget:
+- **Failed** — a red left edge, and one line, cut where it doesn't fit,
+  showing reason, stage and detail in place of the counts and the budget:
   - `init` → `Failed (embedder init · <stage>): <detail>`
   - `call` → `Failed (embedder call · <stage>): <detail>`
   - `unexpected` → `Failed (unexpected · <stage>): <detail>`

@@ -88,6 +88,12 @@ pure, and a failed turn does not roll a capture back:
    in that same transaction, so write-and-evict is atomic.
 5. Turn proceeds to generation.
 
+Every write, saved or failed, raises one signal, and so do a delete, a
+clear and a branch delete, each once its transaction has committed
+(`onCapturesChanged`, `lib/probe`). The screens that show captures read
+again on it. A story delete raises none: no screen shows that story's
+captures by then.
+
 A retrieval pass that fails — whether in the embedder family (config/dim
 resolution, init, sync/query embed call, bounded timeout, or
 `VectorInvariantError`) or on a non-embedder fault (SQLite/vec0 error,
@@ -151,8 +157,10 @@ Per capture:
   than silently misreading it (see [one capture format](#simulatable-parameters)).
 
 - **Tokenizer identity.** `tokenizer: { encoding, version }` — which
-  vocabulary priced `tokens_estimated`. A replay under a different
-  tokenizer can then warn instead of diverging quietly.
+  vocabulary priced `tokens_estimated`. A capture priced by another one
+  can then be told apart: its unpack logs it at `debug`, and the settings
+  line of an opened capture names it ([Param drift](#param-drift)). It
+  changes no replay, which spends the captured counts.
 - **Params snapshot.** `params.ranker` embeds the ranker's own
   `RankerParams` **verbatim**, in its declared camelCase: `weights`,
   per-type `lambda`, per-type `pinBoost`, `lambdaDiv`, `kwBoost`,
