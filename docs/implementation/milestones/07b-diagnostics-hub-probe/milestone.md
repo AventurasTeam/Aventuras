@@ -2036,7 +2036,9 @@ from "The probe turns on from the interface", are the probe's four.
   about 20 ms for one branch and 35 ms for two, mostly mapping and naming
   in JS, so `deltas` keeps its two indexes.
   The probe's four: 7b.7, the standing-reply read at the cap and its
-  query plan (C9); 7b.8, base64 on Hermes (C5), and whether a fixed
+  query plan (C9), settled: a desktop bench on an in-memory database, with
+  no IPC hop, puts the six branches' medians at 4.77 ms summed, and no plan
+  scans or sorts, so no index; 7b.8, base64 on Hermes (C5), and whether a fixed
   name column stays in step with a virtualized list on Android, which
   the repo has never drawn; 7b.10, the cost of one edit on a deep
   capture, which decides whether the panel answers as the user types or

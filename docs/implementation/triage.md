@@ -1058,8 +1058,12 @@ slice-planning gate forces its resolution before that slice is planned.
   though the next Tab goes on from there. Noted in Slice 7b.4, still so
   in Slice 7b.6 (2026-12-26). In Slice 7b.7 (2026-12-27) the probe tab
   gained the case: opening a capture hides the card that was pressed, and
-  Back takes the capture's own controls away. **Settled by** focusing the
-  arrived row, or ruling it fine.
+  Back takes the capture's own controls away. Story Settings has one with no
+  jump: `Clear all captures` disables as the count reaches 0, and the focus
+  falls to the page
+  ([lesson](lessons-learned/rnweb-disabled-under-focus-blurs.md)), seen in a
+  story (2026-12-27). **Settled by** focusing the arrived row, and a stable
+  container for the button, or ruling them fine.
 
 - **Catppuccin-latte's state fills are faint as marks.** The outcome dots
   and the gantt's bars in the per-turn inspector take the fills, as
@@ -1237,3 +1241,13 @@ slice-planning gate forces its resolution before that slice is planned.
   taking it for a short sentence. Seen at Slice 7b.7's emulator pass
   (2026-12-27), not that slice's. **Settled by** a shorter text on phone, or
   ruling the title's loss fine.
+
+- **The probe tab doesn't fit a very short window.** Neither its empty
+  states nor its loading line scrolls, and at desktop width a hub 250 px high
+  cuts the loading line off, one 200 px high the empty state too. At phone
+  width the list has no height at all in a hub 300 to 380 px high, under the
+  status line and the filter row. The app is locked to portrait on phone, so
+  this mainly means very short desktop windows: Electron sets a minimum width
+  and no height (`electron/main.ts`). Found in Slice 7b.7 (2026-12-27), in
+  stories. **Settled by** one scroller around the whole list pane at that
+  height, a minimum window height, or ruling it fine.

@@ -32,8 +32,9 @@
   the component inventory (criteria 34 to 36).
 - **Ordered, so no pair (C7):** 7b.9 adds to `lib/probe/read.ts`, the read
   port, `delete-branch.ts` and `delete-story.ts` after this slice, and
-  7b.10 to the slot, the header and `back`. `components/compounds/toolbar.tsx`
-  and the new actions file are this slice's alone.
+  7b.10 to the slot, the header and `back`. The new actions file is this
+  slice's alone. `components/compounds/toolbar.tsx` isn't touched
+  ([What differs from the brief](#what-differs-from-the-brief)).
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
   None of its slices has merged. Each pair has a second-to-land criterion
@@ -1445,6 +1446,11 @@ The coordinator's; the developer may overrule each.
 
 ### Accepted on purpose
 
+- On desktop, a capture written while the list is hidden behind an opened
+  one leaves a scrolled list a card lower after Back: a browser anchors only
+  a list on screen. Seen in a story: the first whole card came back 106 px
+  down, and stayed put when the same write landed on a shown list. Not
+  checked on native.
 - A capture evicted at the cap also closes on any round trip of the
   selection through `resolving`, not only on a tab switch: the shell
   unmounts the body, and the check at its next mount finds no row.
