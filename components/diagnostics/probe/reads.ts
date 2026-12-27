@@ -1,0 +1,57 @@
+import { queryRows, type RowQuery } from '@/lib/db'
+import {
+  branchCapturesQuery,
+  captureExistsQuery,
+  captureQuery,
+  decodeCaptureListRow,
+  decodeStoryCaptureTotals,
+  storyCaptureTotalsQuery,
+  type CaptureColumns,
+  type StoryCaptureTotals,
+} from '@/lib/probe'
+
+export type ProbeReads = {
+  list: (branchId: string) => Promise<CaptureColumns[]>
+  totals: (storyId: string) => Promise<StoryCaptureTotals>
+  /** The `captureQuery` row as read, for `decodeCaptureColumns` and `decodeCapture`; null with no row. */
+  capture: (branchId: string, id: string) => Promise<readonly unknown[] | null>
+  exists: (branchId: string, id: string) => Promise<boolean>
+}
+
+const run = ({ sql, params }: RowQuery): Promise<unknown[][]> => queryRows(sql, params)
+
+const DATABASE_READS: ProbeReads = {
+  list: async (branchId) =>
+    (await run(branchCapturesQuery(branchId))).map((row) => decodeCaptureListRow(row)),
+  totals: async (storyId) => decodeStoryCaptureTotals(await run(storyCaptureTotalsQuery(storyId))),
+  capture: async (branchId, id) => (await run(captureQuery(branchId, id))).at(0) ?? null,
+  exists: async (branchId, id) => (await run(captureExistsQuery(branchId, id))).length > 0,
+}
+
+function noStandIn(read: keyof ProbeReads): () => Promise<never> {
+  return () => Promise.reject(new Error(`probeReads.${read} has no stand-in`))
+}
+
+let current: ProbeReads = DATABASE_READS
+
+/** A module's port, not a context's: the badge also renders in a portal, which drops contexts. */
+export const probeReads: Readonly<ProbeReads> = {
+  list: (branchId) => current.list(branchId),
+  totals: (storyId) => current.totals(storyId),
+  capture: (branchId, id) => current.capture(branchId, id),
+  exists: (branchId, id) => current.exists(branchId, id),
+}
+
+/** Stories and tests only; no argument restores the database reads. */
+export function __setProbeReads(reads?: Partial<ProbeReads>): void {
+  current =
+    reads === undefined
+      ? DATABASE_READS
+      : {
+          list: noStandIn('list'),
+          totals: noStandIn('totals'),
+          capture: noStandIn('capture'),
+          exists: noStandIn('exists'),
+          ...reads,
+        }
+}
