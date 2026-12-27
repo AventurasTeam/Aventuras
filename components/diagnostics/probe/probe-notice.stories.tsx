@@ -110,10 +110,10 @@ export const BothTonesWithALink: Story = {
     // Neither press reached the other's link.
     await expect(openLogs).toHaveBeenCalledTimes(1)
 
-    // The contrast cases hold at 12% of the tone's own fill, over the whole notice.
-    for (const [tone, variable] of [
-      ['warning', '--warning'],
-      ['danger', '--danger'],
+    // The contrast cases hold for the tone's own mark, on 12% of its own fill over the whole notice.
+    for (const [tone, variable, ink] of [
+      ['warning', '--warning', '--warning-text'],
+      ['danger', '--danger', '--danger-text'],
     ]) {
       const host = screen.getByTestId(tone)
       const found = host.querySelector<HTMLElement>('div[aria-hidden="true"]')
@@ -127,6 +127,7 @@ export const BothTonesWithALink: Story = {
       ])
       await expect(getComputedStyle(tint).opacity).toBe('0.12')
       await expect(getComputedStyle(tint).backgroundColor).toBe(themeColour(variable, host))
+      await expect(colourOf(host.querySelector('svg')!)).toBe(themeColour(ink, host))
     }
   },
 }

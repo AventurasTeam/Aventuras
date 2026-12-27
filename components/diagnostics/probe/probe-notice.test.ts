@@ -95,8 +95,10 @@ describe('ProbeNotice', () => {
   })
 
   it('is no live region and has no control of its own', () => {
-    draw('danger', 'Retrieval failed at capture time.')
+    const { container } = draw('danger', 'Retrieval failed at capture time.')
     for (const role of ['alert', 'status', 'button', 'link'])
       expect(screen.queryByRole(role)).toBeNull()
+    // `aria-live` makes one without a role.
+    expect(container.querySelector('[aria-live]')).toBeNull()
   })
 })

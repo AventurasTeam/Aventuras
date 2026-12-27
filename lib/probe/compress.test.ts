@@ -181,10 +181,8 @@ describe('compressPayload', () => {
     const payload = capturePayload()
     const jsonBytes = new TextEncoder().encode(JSON.stringify(payload)).length
 
-    // Measured at ~0.08 on this fixture; 0.2 leaves room for fflate to differ
-    // from zlib without letting a no-op "compressor" through. capture_mode
-    // stays 'light' here on purpose: a deep capture is mostly base64 of random
-    // bytes, which gzip can only shrink by its unused quarter.
+    // ~0.08 measured; 0.2 allows fflate/zlib drift yet fails a no-op. Light on purpose: deep is
+    // mostly base64 of random bytes, which gzip can only shrink by its unused quarter.
     expect(compressPayload(payload).byteLength / jsonBytes).toBeLessThan(0.2)
   })
 

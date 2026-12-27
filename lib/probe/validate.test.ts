@@ -786,7 +786,6 @@ describe('assertCaptureShape', () => {
         redundancy_k: 10,
       }
 
-      /** The three fixed queries, then `emitted`, with every row's `sims` as long as the list. */
       const asking = (emitted: readonly object[]): Record<string, unknown> => {
         const payload = whole()
         const queries = [...(payload.queries as object[]), ...emitted]
