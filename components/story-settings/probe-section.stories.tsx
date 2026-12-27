@@ -15,6 +15,7 @@ import {
   WAIT,
 } from '@/components/diagnostics/stories/tab-plays'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { Tier } from '@/hooks/use-tier'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
@@ -209,6 +210,86 @@ export const GateOffKeepsTheStorysValue: Story = {
     await userEvent.click(button('Clear all captures'))
     await expect(clear).toHaveBeenCalledTimes(1)
   },
+}
+
+const viewWithGate = (gateOn: boolean) => (
+  <Frame>
+    <ProbeSectionView
+      gateOn={gateOn}
+      probeOn
+      onProbeChange={fn()}
+      disabled={false}
+      onOpenDiagnosticsSettings={openSettings}
+      totals={SOME_TOTALS}
+      totalsFailed={false}
+      failedWrites={0}
+      onOpenProbe={fn()}
+      onClear={clear}
+    />
+  </Frame>
+)
+
+const BOTH_GATES: Story['render'] = () => (
+  <View>
+    <TierMark />
+    {viewWithGate(false)}
+    {viewWithGate(true)}
+  </View>
+)
+
+const box = (element: Element) => element.getBoundingClientRect()
+
+/**
+ * The gate-off hint reads with its switch, under its label's edge and far nearer to it than to the
+ * stats. With the gate on, the switch's row keeps its own room above the stats.
+ */
+const hintStaysWithItsSwitch =
+  (tier: Tier, rowHintToStats: number): NonNullable<Story['play']> =>
+  async () => {
+    await waitForTier(tier, WAIT)
+    const [off, on] = screen.getAllByTestId('frame').map((element) => {
+      const section = within(element)
+      const row = section.getByRole('switch', { name: 'Probe' })
+      return {
+        heading: box(section.getByRole('heading', { name: 'Probe' })),
+        row: box(row),
+        label: box(within(row).getByText('Probe')),
+        rowHint: box(within(row).getByText(HELP)),
+        stats: box(section.getByText(MANY_STATS)),
+        link: section.queryByRole('link', { name: 'App Settings · Diagnostics' }),
+      }
+    })
+    const hint = box(off!.link!.parentElement!)
+
+    await expect(hint.top - off!.rowHint.bottom).toBeCloseTo(4, 0)
+    await expect(off!.stats.top - hint.bottom).toBeCloseTo(12, 0)
+    await expect(hint.left).toBeCloseTo(off!.label.left, 0)
+    await expect(off!.stats.left).toBeCloseTo(off!.heading.left, 0)
+
+    await expect(on!.stats.top - on!.rowHint.bottom).toBeCloseTo(rowHintToStats, 0)
+    for (const section of [off!, on!]) {
+      await expect(section.row.top - section.heading.bottom).toBeCloseTo(12, 0)
+    }
+  }
+
+export const DesktopGateOffHintStaysWithItsSwitch: Story = {
+  render: BOTH_GATES,
+  play: hintStaysWithItsSwitch('desktop', 18),
+}
+export const TabletGateOffHintStaysWithItsSwitch: Story = {
+  globals: { viewport: { value: 'tablet' } },
+  render: BOTH_GATES,
+  play: hintStaysWithItsSwitch('tablet', 24),
+}
+export const PhoneGateOffHintStaysWithItsSwitch: Story = {
+  globals: PHONE,
+  render: BOTH_GATES,
+  play: hintStaysWithItsSwitch('phone', 24),
+}
+export const ComfortableGateOffHintStaysWithItsSwitch: Story = {
+  globals: { ...PHONE, density: 'comfortable' },
+  render: BOTH_GATES,
+  play: hintStaysWithItsSwitch('phone', 28),
 }
 
 /** A run holds the edit gate: it holds the switch, and neither the stats nor the clear. */

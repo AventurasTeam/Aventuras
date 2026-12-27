@@ -269,7 +269,7 @@ describe('the Probe switch in the save session', () => {
     expect(session.dirtyFields()).toEqual([])
   })
 
-  it('marks the Memory tab dirty under its own name, after the knobs', () => {
+  it('is listed in the save bar under its own name, after the knobs', () => {
     const session = mountSection({ beside: <DirtyKnobs /> })
     fireEvent.click(probeSwitch())
 
@@ -431,18 +431,25 @@ describe("the Probe section's stats", () => {
     )
   })
 
-  it('leave out an end whose capture has no readable summary', async () => {
-    const damaged = captureRow({
-      id: 'cap_damaged',
-      capturedAt: NOON,
-      storedSize: 15_000,
-      summary: { state: 'damaged' },
-    })
-    installProbe([taken(46, 4), damaged])
-    mountSection()
+  // The damaged capture stands before the readable one, then after it.
+  it.each([
+    ['oldest', NOON, '2 captures · 30 KB · newest ch. 4 · entry #46'],
+    ['newest', NOON + 60 * MINUTE_MS, '2 captures · 30 KB · oldest ch. 4 · entry #46'],
+  ])(
+    'leave out the %s end when its capture has no readable summary',
+    async (_end, capturedAt, stats) => {
+      const damaged = captureRow({
+        id: 'cap_damaged',
+        capturedAt,
+        storedSize: 15_000,
+        summary: { state: 'damaged' },
+      })
+      installProbe([taken(46, 4), damaged])
+      mountSection()
 
-    await screen.findByText('2 captures · 30 KB · newest ch. 4 · entry #46')
-  })
+      await screen.findByText(stats)
+    },
+  )
 
   it('leave one line, no Retry and no clear when they never landed, until a change reads again', async () => {
     probe.setFailing('totals', true)

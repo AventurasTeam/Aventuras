@@ -114,16 +114,21 @@ export function ProbeSectionView({
   return (
     <View className="gap-3">
       <Heading level={3}>{t('storySettings:memory.probe.heading')}</Heading>
-      <SwitchRow
-        label={t('storySettings:memory.probe.label')}
-        hint={t('storySettings:memory.probe.hint')}
-        checked={probeOn}
-        onCheckedChange={onProbeChange}
-        disabled={disabled || !gateOn}
-        // The gate's reason first: it outlasts the run's.
-        disabledReason={gateOn ? disabledReason : t('storySettings:memory.probe.gateOff.reason')}
-      />
-      {gateOn ? null : <GateOffHint onOpenSettings={onOpenDiagnosticsSettings} />}
+      {/* No gap inside: the gate-off hint is about this switch, not the stats below. */}
+      <View>
+        <SwitchRow
+          label={t('storySettings:memory.probe.label')}
+          hint={t('storySettings:memory.probe.hint')}
+          checked={probeOn}
+          onCheckedChange={onProbeChange}
+          disabled={disabled || !gateOn}
+          // The gate's reason first: it outlasts the run's.
+          disabledReason={gateOn ? disabledReason : t('storySettings:memory.probe.gateOff.reason')}
+          // The row's own foot would still set the hint as far off as the stats.
+          className={gateOn ? undefined : 'pb-1'}
+        />
+        {gateOn ? null : <GateOffHint onOpenSettings={onOpenDiagnosticsSettings} />}
+      </View>
       <Text size="sm" variant="muted">
         {statsCopy(totals, totalsFailed)}
       </Text>
