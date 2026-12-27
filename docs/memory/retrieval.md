@@ -1866,11 +1866,11 @@ for a mechanism users will debug by adjusting it.
 [scoring function](#scoring-function). `lore.priority` does feed it,
 so on lore the column carries a second effect — raising it to win
 keyword overflow also raises `pin_boost`. The two can meet on one
-row: a match the cap cut stays in its pool, so a lore row that lost the
-overflow order is still ranked, with its `pin_boost` and its keyword
-boost. Only a seated match skips the ranker. Both readings run the same
-direction, meaning "this row matters more than its raw similarity
-earns."
+row: a match the cap cut stays in its pool when a query found it, so a
+lore row that lost the overflow order can still be ranked, with its
+`pin_boost` and its keyword boost. A seated match is never ranked. Both
+readings run the same direction, meaning "this row matters more than its
+raw similarity earns."
 
 **This does not contradict the argument for a graded pin.** The
 [scoring function](#scoring-function) makes `priority` multiplicative

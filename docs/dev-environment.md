@@ -260,12 +260,15 @@ build and no change to its database.
 
 The client asks Metro for a dev bundle by its own preference. Boot the
 AVD, reverse the slot's Metro port, then stop the app and write its
-preferences, keeping the old ones to put back:
+preferences. The old ones are kept outside the checkout to put back, and
+only the first time, so a second run can't save the new file over them:
 
 ```sh
 P=shared_prefs/com.aventuras.app_preferences.xml
+KEPT=~/.cache/aventuras-measure/prefs-original-$ANDROID_SERIAL.xml
+mkdir -p ~/.cache/aventuras-measure
 adb shell am force-stop com.aventuras.app
-adb shell run-as com.aventuras.app cat $P > prefs-original.xml
+[ -e "$KEPT" ] || adb shell run-as com.aventuras.app cat $P > "$KEPT"
 adb shell "run-as com.aventuras.app sh -c 'cat > $P'" <<EOF
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
@@ -325,4 +328,5 @@ run inside it and stopped afterwards.
 
 Afterwards write the old preferences back and run `adb shell sync`: a
 client left on the non-dev setting makes the next person's dev links do
-nothing. Delete the route, `expo-env.d.ts` and `.expo/types/`.
+nothing. Delete the route, the kept preferences file, `expo-env.d.ts`
+and `.expo/types/`.

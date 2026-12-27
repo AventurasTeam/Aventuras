@@ -947,7 +947,7 @@ under `components/diagnostics/probe/sections/`.
    at the tablet viewport, name, result and score are in view.
 8. The same story: a `table` whose row count is the filtered list's
    length plus one, `columnheader`s by name, and `row`s whose index is
-   their place in the list plus two, the header being row 1, and not
+   their place in the list plus one, the header being row 1, and not
    their place in the document; Tab reaches a row's button and Enter opens
    its Sheet; a row that holds focus is still in the document after it
    scrolls out. **Its surface,** on a light and a dark theme: the first
