@@ -1227,9 +1227,9 @@ None open. Planning settled each question this doc carried
 
 ## Implementation notes
 
-Three stacked pull requests, the first two #938 and #939: the data layer
-and the slot; the tab; Story Settings, the E2E spec and the last of the
-canon.
+Three stacked pull requests, #938, #939 and #941: the data layer and the
+slot; the tab; Story Settings, the E2E spec and the last of the canon, with
+the fixes of the slice's review.
 
 ### First task: the measurement
 
@@ -1248,7 +1248,10 @@ entry, with no scan and no sort.
 - **The tab reads every branch again after each settled burst of a run's
   writes,** as C9 has it. That holds the JS thread for 138 ms on the
   emulator, nearly all of it the six reads, and for less than 20 ms on
-  desktop.
+  desktop. A plain turn settles three times, one that closes a chapter
+  eight, and most of those reads find nothing new
+  ([triage](../../../triage.md)). Under the reader the tab reads nothing,
+  and with the hub closed nothing of it listens.
 
 ### What it costs at the cap
 
@@ -1311,11 +1314,15 @@ The coordinator's; the developer may overrule each.
   wrote every 400 ms kept the list at ten cards until it ended. The last
   card came after 9,270 ms, and in steps after 1,885, on the emulator. With
   no run it comes up to 0.2 s later in steps. Four conditions hold, each
-  pinned by a test: a change of the data never drops a card after the
-  tenth; the cards never belong to another filter, sort or branch than the
-  controls show; Back finds the list where it was, but for a capture
-  written meanwhile on desktop (below); and nothing is tagged before every
-  branch has landed.
+  pinned by a test: a change of the data never takes away a card the list
+  keeps; the cards never belong to another filter, sort or branch than the
+  controls show; Back finds the list where it was; and nothing is tagged
+  before every branch has landed. One gap in the first: a capture that lands
+  in the moment between a new filter or sort and its first step can hide the
+  tenth card for that step.
+- **A new filter or sort starts the list at its top** (the review). It used
+  to keep its offset, so `Tokens used` showed from its middle. The
+  alternative is that, as the app's other lists do.
 - **A failed card keeps the usual hover and press tint,** so its red line
   reads 3.86:1 hovered and 3.19:1 pressed in Default Light, against 5.02 at
   rest. The alternative is to answer a hover with the border, as the
@@ -1324,6 +1331,12 @@ The coordinator's; the developer may overrule each.
   reader,** since a list can hold several; the visible word stays `Delete`,
   and so does the name in the opened capture's header. The alternative is
   to name every one `Delete`.
+- **The confirm for an unreadable card names its time** (the review):
+  "Removes the capture from 21 Dec 12:31:09." It said "Removes this
+  capture.", which a list with several can't tell apart.
+- **The gate-off hint ends "to use this switch."** (the review). It ended
+  "to start capturing per-turn retrieval state.", which isn't so while the
+  story's own switch is off too.
 
 ### The coordinator's, from canon
 
@@ -1405,8 +1418,9 @@ The coordinator's; the developer may overrule each.
 - **On native the cards in view stay put as a capture lands on top**
   (`maintainVisibleContentPosition`), but for a list within about a card of
   its top, which follows it. Not in the commit of another filter or sort,
-  nor before the cards have been laid out: anchored then, the list would
-  follow a card to its new place, or Back would jump to the end. On the
+  which goes to the top, nor before the cards have been laid out: anchored
+  then, the list would follow a card to its new place, or Back would jump
+  to the end. On the
   emulator the first card in view stays to the pixel. Two things it doesn't
   hold: in a story at its cap the list can show a card lower for one frame
   ([triage](../../../triage.md)), and two writes 30 to 60 ms apart near the
@@ -1419,7 +1433,20 @@ The coordinator's; the developer may overrule each.
   branches can show it until the new count lands.
 - **An empty list whose refresh failed is the failed state,** with
   `Retry`: with no card to keep, "no captures" would claim what the failed
-  read couldn't tell.
+  read couldn't tell. So is an empty branch while the last count of the
+  story's captures failed, since the empty states go by that count.
+- **An opened capture's header shows before its unpack on Android too:** the
+  read waits one task between the two (`use-opened-capture.ts`), since the
+  row read is synchronous there and a commit is drawn only once its task
+  ends. On the emulator the header comes with the next frame, where the list
+  stood frozen until the unpack had ended.
+- **The list behind an opened capture stays laid out on web,** invisible
+  instead of taken out (`probe-tab.tsx`), so the browser holds the cards in
+  view as a capture lands there too.
+- **The Probe switch has a draft only while it differs from what is
+  stored** (`probe-section.tsx`), so a second Story Settings screen of the
+  story follows the first one's save. The knobs beside it don't yet
+  ([triage](../../../triage.md)).
 - **The switch is the first control that can turn the probe on, not the
   first writer of `probe_mode_active`:** the story list's settings reset
   already writes it `false`.
@@ -1447,11 +1474,6 @@ The coordinator's; the developer may overrule each.
 
 ### Accepted on purpose
 
-- On desktop, a capture written while the list is hidden behind an opened
-  one leaves a scrolled list a card lower after Back: a browser anchors only
-  a list on screen. Seen in a story: the first whole card came back 106 px
-  down, and stayed put when the same write landed on a shown list. Not
-  checked on native.
 - A capture evicted at the cap also closes on any round trip of the
   selection through `resolving`, not only on a tab switch: the shell
   unmounts the body, and the check at its next mount finds no row.
@@ -1523,17 +1545,20 @@ Milestone 7c closes.
   gives the raw row the read port serves. Give `ProbeNotice` one string,
   which it wraps in `Text`, or elements. JSX text with a value in it,
   `Failed ({reason})`, is several children, which would stand bare in a
-  `View` and crash on native: put it in a `Text`.
+  `View`, unstyled on web and, by React Native's source, missing on native:
+  put it in a `Text`.
 - **7b.8, the mount:** `OpenedCapture` (`opened-capture.tsx`) already has
   the box, bounded, not scrolling, keyed on the capture's branch and id,
-  and empty for a readable capture. No test pins that key, since nothing in
-  the box shows it yet: the mount pins it.
-- **7b.9 and 7b.10:** the header's buttons sit in `CaptureActionRow`,
-  whose children go before `Delete`. A capture's row without its payload
+  and empty for a readable capture. `opened-capture.test.tsx` pins that key.
+- **7b.9 and 7b.10:** the header's buttons are `CaptureActionRow`'s
+  children, `Delete` among them and last: a new one goes before it. A capture's row without its payload
   is `CaptureColumns`, and `readCaptureSummary` is the only reader of a
   `summary`: readable, older version or damaged, and it never throws. The
   slot's filter and sort are `ProbeFilter` and `ProbeSort`, with ordered
   constants beside them.
+- **7b.9:** Story Settings' stats, buttons and failed-write line shipped
+  here, so the overrun split wasn't used. No E2E helper writes a capture row
+  before launch.
 - **7b.9: a deep request still reads as armed when the capture signal
   fires.** It fires inside `writeProbeCapture`, before `captureProbe` calls
   `commitCaptureMode`, so a listener must not read `peekCaptureMode()` on
@@ -1546,6 +1571,8 @@ Milestone 7c closes.
   `{ refetchOnMount: false }`.
 - **`useCaptureTotals` with `enabled: false` can still return totals,**
   those another reader of the story has cached. Null doesn't mean disabled.
+  Its `failed` speaks of the last read to settle, with or without totals
+  held.
 - **A small part to reuse:** `ReadFailed` (`read-failed.tsx`), a failed
   read with a `Retry` that reaches the phone's floor and scrolls where the
   window is too short for it.

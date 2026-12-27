@@ -126,6 +126,7 @@ master-off state then
   way to a failed capture: its turn was undone with it, so no entry in
   the reader leads there.
 - **Sort:** newest (default), tokens used, rows skipped for budget, size.
+  Another filter or sort starts the list at its top.
 - **Clear all captures** — destructive. Its confirm names the count and
   the size, and covers every branch of the story. It is disabled until
   the captures have been counted.
@@ -188,7 +189,8 @@ Card states:
   summary that is itself damaged. A damaged capture under a sound summary
   shows once it is opened, or at Simulate for a row the unpack doesn't
   prove. The button's accessible name carries the card's time,
-  `Delete, 14:22:07`, since several cards can offer one.
+  `Delete, 14:22:07`, since several cards can offer one, and its confirm
+  names the time too.
 
   An unreadable card is always listed under `All`, under `Failed` only
   when its retrieval failed, and under `Deep` only when it is a deep

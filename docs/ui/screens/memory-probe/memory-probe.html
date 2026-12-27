@@ -312,6 +312,9 @@
 
   function chrome() {
     const pushed = S.mode !== 'list'
+    // The selected branch's captures; no badge until they have been counted.
+    const own = pushed ? 12 : { empty: 0, writesnone: 0, never: 0, branch: 0, loading: null, unread: null }[S.list]
+    const count = own === undefined ? 12 : own
     return `
       <div class="topbar">
         <button class="icon-btn" title="Back" data-set="mode:${S.mode === 'simulate' ? 'inspect' : 'list'}">←</button>
@@ -319,13 +322,13 @@
         <button class="icon-btn" title="Actions">⚲</button>
       </div>
       <div class="hub-tabs">
-        <span class="hub-tab on">Memory probe <span class="count">12</span></span>
+        <span class="hub-tab on">Memory probe${count === null ? '' : ` <span class="count">${count}</span>`}</span>
         <span class="hub-tab">Per-turn inspector <span class="count bad">12</span></span>
         <span class="hub-tab">Call log <span class="count">87</span></span>
         <span class="hub-tab">Logs <span class="count">42</span></span>
         <span class="hub-tab">Delta log <span class="count">318</span></span>
       </div>
-      <div class="hub-select"><select aria-label="Diagnostics tab"><option>Memory probe (12)</option><option>Per-turn inspector (12)</option><option>Call log (87)</option><option>Logs (42)</option><option>Delta log (318)</option></select></div>
+      <div class="hub-select"><select aria-label="Diagnostics tab"><option>Memory probe${count === null ? '' : ` (${count})`}</option><option>Per-turn inspector (12)</option><option>Call log (87)</option><option>Logs (42)</option><option>Delta log (318)</option></select></div>
       <div class="story-strip"><span class="lbl">Story</span><select aria-label="Story"><option>Aria's Descent</option></select>
         <span class="lbl phone-hide">Branch</span><select class="phone-hide" aria-label="Branch"><option>main</option><option>crypt-first</option></select></div>`
   }
@@ -529,8 +532,8 @@
     const box = (title, body, ok, cls) => `<div class="dim"><div class="modal" role="alertdialog"><h3>${title}</h3>${body}<div class="foot">${button('Cancel', 'data-set="modal:none"')}${button(ok, 'data-set="modal:none"', cls)}</div></div></div>`
     const r = rank('entities', BASE).rows[0]
     switch (S.modal) {
-      case 'delete': return box('Delete this capture?', `<p>${S.mode === 'list' ? 'Removes this capture' : `Removes the capture for entry #${opened().e}`}. The turn itself isn't touched. This can't be undone.</p>`, 'Delete', 'danger')
-      case 'clear': return box('Delete all captures for this story?', "<p>Removes all 47 captures, on every branch, and frees 4.6 MB. The probe stays on. This can't be undone.</p>", 'Delete all', 'danger')
+      case 'delete': return box('Delete this capture?', `<p>${S.mode === 'list' ? 'Removes the capture from 21 Dec 12:31:09' : `Removes the capture for entry #${opened().e}`}. The turn itself isn't touched. This can't be undone.</p>`, 'Delete', 'danger')
+      case 'clear': return box('Delete all captures for this story?', `<p>Removes all ${S.list === 'cap' ? '100 captures and frees 9.6 MB' : '47 captures and frees 4.6 MB'}. This can't be undone.</p><ul><li>Covers every branch of the story</li>${S.list === 'off' ? '' : '<li>The probe stays on</li>'}</ul>`, 'Delete all', 'danger')
       case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the queries, and the text of the rows that were ranked. Read it before you share it.</p>', 'Export', 'primary')
       case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><div class="panel">${panel(edited())}</div></div></div>`
       case 'row': return `<div class="dim sheet"><div class="body"><div class="row"><h3>${r.name}</h3><span class="fine">${r.extra}</span><button class="btn push" data-set="modal:none">Close</button></div>

@@ -34,7 +34,7 @@ type ProbeSectionViewProps = {
   onOpenDiagnosticsSettings: () => void
   /** The story's captures, on every branch; null until a count lands. */
   totals: StoryCaptureTotals | null
-  /** A count failed and none has landed. */
+  /** The last count failed; it shows only before one has landed. */
   totalsFailed: boolean
   /** Captures in a row that couldn't be saved. */
   failedWrites: number
