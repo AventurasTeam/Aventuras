@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { IconAction } from '@/components/ui/icon-action'
 import { JSONBlock } from '@/components/ui/json-block'
 import { ContextScrollView } from '@/components/ui/scroll-component'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Sheet, SheetContent, type AutoFocusHandler } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
 import { useOncePerOpening } from '@/hooks/use-once-per-opening'
 import { useTier } from '@/hooks/use-tier'
@@ -21,6 +21,8 @@ type JSONViewerProps = {
   headerAction?: { label: string; onPress: () => void }
   /** The footer's "edit raw" hint; default true. Off for a record that will never be edited. */
   editHint?: boolean
+  /** Where focus goes on close, as `Sheet` takes it: web, and the right drawer alone. */
+  onCloseAutoFocus?: AutoFocusHandler
 } & (
   | {
       /** Row name shown after `Raw JSON ·` in the header, ellipsized if it overflows. */
@@ -71,6 +73,7 @@ export function JSONViewer({
   children,
   headerAction,
   editHint = true,
+  onCloseAutoFocus,
   className,
 }: JSONViewerProps) {
   const tier = useTier()
@@ -94,7 +97,12 @@ export function JSONViewer({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} {...accessibleName}>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
+      {...accessibleName}
+    >
       <SheetContent
         {...(anchor === 'right' ? { anchor } : { anchor, size: 'tall' as const })}
         className={className}

@@ -297,6 +297,30 @@ export const WithoutEditHint: Story = {
   },
 }
 
+const closeAutoFocus = fn((event: Event) => event.preventDefault())
+
+/** A viewer opened from no trigger drops focus on the body, unless its host sends it back. */
+export const CloseAutoFocusReachesTheHost: Story = {
+  render: () => (
+    <JSONViewerHarness
+      name="snippet"
+      data={{ alpha: 1 }}
+      onCloseAutoFocus={closeAutoFocus}
+      initialOpen
+    />
+  ),
+  beforeEach: () => {
+    closeAutoFocus.mockClear()
+  },
+  play: async () => {
+    const close = await screen.findByRole('button', { name: 'Close raw JSON viewer' })
+    expect(closeAutoFocus).not.toHaveBeenCalled()
+    await userEvent.click(close)
+    await waitFor(() => expect(closeAutoFocus).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
 const recordOpenChange = fn()
 const headerActionPress = fn()
 
