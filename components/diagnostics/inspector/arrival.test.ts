@@ -148,12 +148,48 @@ describe('planArrival, a run', () => {
 describe('a user edit', () => {
   // Spans: entry_r1 holds 1 to 9, entry_r2 10 to 19; from 20 on, a user action waits for its reply.
   const BOUNDARIES: readonly TurnBoundary[] = [
-    { entryId: 'entry_open', position: 1, kind: 'opening', createPosition: null },
-    { entryId: 'entry_u1', position: 2, kind: 'user_action', createPosition: 1 },
-    { entryId: 'entry_r1', position: 3, kind: 'ai_reply', createPosition: 2 },
-    { entryId: 'entry_u2', position: 4, kind: 'user_action', createPosition: 10 },
-    { entryId: 'entry_r2', position: 5, kind: 'ai_reply', createPosition: 11 },
-    { entryId: 'entry_u3', position: 6, kind: 'user_action', createPosition: 20 },
+    {
+      entryId: 'entry_open',
+      position: 1,
+      kind: 'opening',
+      createPosition: null,
+      createActionId: null,
+    },
+    {
+      entryId: 'entry_u1',
+      position: 2,
+      kind: 'user_action',
+      createPosition: 1,
+      createActionId: 'act_t1',
+    },
+    {
+      entryId: 'entry_r1',
+      position: 3,
+      kind: 'ai_reply',
+      createPosition: 2,
+      createActionId: 'act_t1',
+    },
+    {
+      entryId: 'entry_u2',
+      position: 4,
+      kind: 'user_action',
+      createPosition: 10,
+      createActionId: 'act_t2',
+    },
+    {
+      entryId: 'entry_r2',
+      position: 5,
+      kind: 'ai_reply',
+      createPosition: 11,
+      createActionId: 'act_t2',
+    },
+    {
+      entryId: 'entry_u3',
+      position: 6,
+      kind: 'user_action',
+      createPosition: 20,
+      createActionId: 'act_t3',
+    },
   ]
   const FIRST = storyRun({
     actionId: 'act_t1',

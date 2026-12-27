@@ -37,12 +37,14 @@ const OPENING: TurnBoundary = {
   position: 1,
   kind: 'opening',
   createPosition: null,
+  createActionId: null,
 }
 const REPLY: TurnBoundary = {
   entryId: 'entry_3',
   position: 3,
   kind: 'ai_reply',
   createPosition: 2,
+  createActionId: 'act_reply_3',
 }
 const NONE_NAMED: Named = []
 

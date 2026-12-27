@@ -27,7 +27,15 @@ function readOf(rows: readonly TurnBoundary[], issuedAt: number): BoundariesRead
 }
 
 const READ = readOf(
-  [{ entryId: ENTRY, position: 47, kind: 'ai_reply', createPosition: 12 }],
+  [
+    {
+      entryId: ENTRY,
+      position: 47,
+      kind: 'ai_reply',
+      createPosition: 12,
+      createActionId: PER_TURN,
+    },
+  ],
   T0 + 60_000,
 )
 

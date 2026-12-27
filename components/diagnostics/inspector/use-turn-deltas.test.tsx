@@ -37,7 +37,13 @@ const boundary = (
   position: number,
   kind: TurnBoundary['kind'],
   createPosition: number | null,
-): TurnBoundary => ({ entryId, position, kind, createPosition })
+): TurnBoundary => ({
+  entryId,
+  position,
+  kind,
+  createPosition,
+  createActionId: createPosition === null ? null : `act_${entryId}`,
+})
 
 const ROWS: readonly TurnBoundary[] = [
   boundary('opening', 1, 'opening', null),

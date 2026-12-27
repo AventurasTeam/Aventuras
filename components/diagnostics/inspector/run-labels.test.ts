@@ -29,6 +29,7 @@ function readAt(issuedAt: number, entries: Record<string, number> = { entry_47: 
       position,
       kind: 'ai_reply',
       createPosition: position,
+      createActionId: `act_${entryId}`,
     }),
   )
   const read: BoundariesRead = {

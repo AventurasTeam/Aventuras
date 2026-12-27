@@ -71,7 +71,17 @@ beforeEach(async () => {
   const { reads } = createDeltaLogStoryReads(
     [],
     {},
-    { br_main: [{ entryId: 'entry_47', position: 47, kind: 'ai_reply', createPosition: 91 }] },
+    {
+      br_main: [
+        {
+          entryId: 'entry_47',
+          position: 47,
+          kind: 'ai_reply',
+          createPosition: 91,
+          createActionId: 'act_reply_47',
+        },
+      ],
+    },
   )
   __setDeltaLogReads(reads)
   diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))

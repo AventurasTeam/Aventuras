@@ -80,6 +80,7 @@ const reply = (position: number, createPosition: number): TurnBoundary => ({
   position,
   kind: 'ai_reply',
   createPosition,
+  createActionId: `act_reply_${position}`,
 })
 const BOUNDARIES: Readonly<Record<string, readonly TurnBoundary[]>> = {
   br_main: [reply(47, 91)],
