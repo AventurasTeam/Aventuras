@@ -158,6 +158,7 @@ export const Slots: Story = {
       'Q4 — Asked for by the last reply',
     ])
     await expect(slotOf('Q2 — Scene digest').textContent).toBe(`Q2 — Scene digest${ABSENT}`)
+    // The slot's own words, so in no marks.
     await expect(screen.getAllByText(ABSENT)).toHaveLength(1)
     await expect(slotOf('Q1 — User action').textContent).toBe('Q1 — User action18 tokens')
     await expect(slotOf('Q3 — Last summary').textContent).toBe('Q3 — Last summary21 tokens')
@@ -165,8 +166,8 @@ export const Slots: Story = {
       'Q4 — Asked for by the last reply2 of 3 · 19 tokens',
     )
 
-    await expect(screen.getByText(ACTION)).toBeVisible()
-    await expect(screen.getByText(HISTORY)).toBeVisible()
+    await expect(screen.getByText(`“${ACTION}”`)).toBeVisible()
+    await expect(screen.getByText(`“${HISTORY}”`)).toBeVisible()
     await expect(textsMatching(/^Best match/)).toEqual([
       "Best match 0.92 · Linde's vow",
       "Best match 0.81 · Linde's vow",
@@ -191,6 +192,25 @@ export const CopiesWholeTexts: Story = {
     }
     await waitFor(() => expect(copied()).toEqual([ACTION, SUMMARY, HISTORY, READERS, SCAN]), WAIT)
     await expect(screen.queryByRole('button', { name: 'Copy Q2' })).toBeNull()
+  },
+}
+
+const ODD = 'say {{name}} or $t(common:clipboard.copy), at $& 5'
+
+/** The marks go round whatever a model wrote: nothing in it is read as a template. */
+export const OddTextsAreDrawnAsTheyAre: Story = {
+  args: {
+    capture: () =>
+      buildFixtureCapture({
+        pools: NO_POOLS,
+        queries: { digest: false, summary: false, emitted: [{ text: ODD }] },
+      }),
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(screen.getByText(`“${ODD}”`)).toBeVisible()
+    await userEvent.click(button('Copy Q4·1'))
+    await waitFor(() => expect(copied()).toEqual([ODD]), WAIT)
   },
 }
 

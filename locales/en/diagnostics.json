@@ -275,6 +275,7 @@
           },
           "heading": "{{name}} — {{heading}}",
           "tokens": "{{tokens, number}} tokens",
+          "text": "“{{text}}”",
           "emittedFigures": "{{n, number}} of {{most, number}} · {{tokens, number}} tokens",
           "absent": "not present this turn",
           "notBuilt": "not built: retrieval failed first",

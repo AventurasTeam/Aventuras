@@ -95,6 +95,15 @@ function RedundancyText({ line }: { line: RedundancyLine }): ReactElement {
   )
 }
 
+/** In quotation marks on screen alone: what `Copy` hands over is the bare text. */
+function QueryText({ text }: { text: string }): ReactElement {
+  return (
+    <Text size="sm" selectable>
+      {t('diagnostics:probe.sections.queries.view.text', { text })}
+    </Text>
+  )
+}
+
 /** A query's best match, and the button that copies the query. */
 function BestAndCopy({
   best,
@@ -179,9 +188,7 @@ function FixedSlot({ block }: { block: FixedBlock }): ReactElement {
         figures={t('diagnostics:probe.sections.queries.view.tokens', { tokens: block.tokens })}
       />
       <View className={BOX_CLASS}>
-        <Text size="sm" selectable>
-          {block.text}
-        </Text>
+        <QueryText text={block.text} />
       </View>
       <BestAndCopy best={block.best} name={name} text={block.text} />
       {block.note === null ? null : (
@@ -219,9 +226,7 @@ function EmittedSlot({ block }: { block: EmittedBlock }): ReactElement {
               {`${query.ordinal}${LABEL_SLACK}`}
             </Text>
             <View className="min-w-0 flex-1 gap-1">
-              <Text size="sm" selectable>
-                {query.text}
-              </Text>
+              <QueryText text={query.text} />
               <BestAndCopy
                 best={query.best}
                 name={t('diagnostics:probe.sections.queries.view.names.query', {

@@ -457,7 +457,7 @@ const SHOWN = {
   },
   queries: async () => {
     await openSection('Queries')
-    expect(screen.getByText(ACTION)).toBeInTheDocument()
+    expect(screen.getByText(`“${ACTION}”`)).toBeInTheDocument()
   },
   scan: async () => {
     await openSection('Queries')
@@ -497,7 +497,7 @@ export const FailedAtResolve: Story = {
     expect(screen.queryByText('Recent buffer')).toBeNull()
     expect(screen.queryByText('Always sent')).toBeNull()
     await openSection('Queries')
-    expect(screen.queryByText(ACTION)).toBeNull()
+    expect(screen.queryByText(ACTION, { exact: false })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Keyword scan text/ })).toBeNull()
   },
 }
