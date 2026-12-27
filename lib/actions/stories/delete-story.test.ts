@@ -36,7 +36,14 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
 import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { runExclusive } from '@/lib/embedder-swap/app-deps'
-import { __resetCaptureChanges, __setFailedCaptureWrites, failedCaptureWrites } from '@/lib/probe'
+import {
+  __resetCaptureChanges,
+  __resetCaptureMode,
+  __setFailedCaptureWrites,
+  failedCaptureWrites,
+  isDeepRequested,
+  setDeepRequested,
+} from '@/lib/probe'
 import {
   embedderSwapStore,
   embeddingStatusStore,
@@ -117,6 +124,7 @@ async function setup() {
   generationStore.__reset()
   undoRedoStore.__reset()
   __resetCaptureChanges()
+  __resetCaptureMode()
   const listTables = async (): Promise<string[]> =>
     (
       sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
@@ -490,6 +498,30 @@ describe('deleteStory', () => {
     await expect(deleteStory('victim', failingCtx, listTables)).rejects.toThrow('write failed')
 
     expect(undoRedoStore.__branches()).toEqual(['br_victim', 'br_victim_alt', 'br_survivor'])
+  })
+
+  it("drops the deep request of every deleted branch and keeps another story's", async () => {
+    const { db, listTables, ctx } = await setup()
+    await db
+      .insert(branches)
+      .values({ id: 'br_victim_alt', storyId: 'victim', name: 'alt', createdAt: 1 })
+    const all = ['br_victim', 'br_victim_alt', 'br_survivor']
+    for (const branchId of all) setDeepRequested(branchId, true)
+
+    await deleteStory('victim', ctx, listTables)
+
+    expect(all.filter((branchId) => isDeepRequested(branchId))).toEqual(['br_survivor'])
+  })
+
+  it('keeps every deep request when the delete does not commit', async () => {
+    const { listTables, ctx } = await setup()
+    const all = ['br_victim', 'br_survivor']
+    for (const branchId of all) setDeepRequested(branchId, true)
+    const failingCtx = { ...ctx, runInTransaction: () => Promise.reject(new Error('write failed')) }
+
+    await expect(deleteStory('victim', failingCtx, listTables)).rejects.toThrow('write failed')
+
+    expect(all.filter((branchId) => isDeepRequested(branchId))).toEqual(all)
   })
 
   it('is a no-op-safe full sweep across every owned table (empty tables included)', async () => {

@@ -8,7 +8,7 @@ import {
   readStorySwapPending,
   refreshEmbeddingStatus,
 } from '@/lib/embedder-swap'
-import { capturesChanged } from '@/lib/probe'
+import { capturesChanged, setDeepRequested } from '@/lib/probe'
 import {
   currentStoryStore,
   generationStore,
@@ -106,6 +106,7 @@ export async function deleteBranch(branchId: string, ctx: DbCtx): Promise<Delete
   ])
   generationStore.dropBranchRecords(branchId)
   undoRedoStore.drop(branchId)
+  setDeepRequested(branchId, false)
   // The table list removed its captures and raises nothing.
   // Ahead of the re-reads, so no listener waits on them.
   capturesChanged()
