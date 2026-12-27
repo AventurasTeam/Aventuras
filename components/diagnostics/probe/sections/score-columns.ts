@@ -41,7 +41,7 @@ const WIDTHS = {
   priority: 64,
   status: 72,
   chapter: 64,
-  similarity: 44,
+  similarity: 48,
   blend: 52,
   age: 72,
   decay: 54,

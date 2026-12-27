@@ -70,6 +70,40 @@ function cell(
   return column.text(row)
 }
 
+/** Seated when captured, over budget under the edit: every value the two can differ in does. */
+const resimulated = (): ScoreRow => ({
+  captured: {
+    ...captured('happenings', 'hp_seated'),
+    sims: [0.71, null, 0.62, 0.52, 0.69],
+    sim_blend: 0.68,
+    recency_factor: 0.92,
+    pin_signal: 0.25,
+    chapters_old: 4,
+    kw_boost_value: 0,
+    chapter_boost_applied: false,
+    final_score: 0.63,
+    mmr_score: 0.47,
+    mmr_rank: 0,
+    selected: true,
+    drop_reason: 'not_dropped',
+  },
+  simulated: {
+    sim_blend: 0.55,
+    recency_factor: 0.81,
+    kw_boost_value: 0.2,
+    bypass_triggered: false,
+    final_score: 0.47,
+    mmr_score: 0.31,
+    mmr_rank: 2,
+    selected: false,
+    drop_reason: 'over_budget',
+  },
+  selectionFlip: 'dropped',
+  scoreMoved: true,
+  dropReasonChanged: true,
+  bypassChanged: false,
+})
+
 describe('liveQueries', () => {
   it('leaves an absent slot out and keeps each live one at its stored index', () => {
     expect(liveQueries(DIGEST_ABSENT)).toEqual([
@@ -228,38 +262,7 @@ describe('the other cells', () => {
   })
 
   it("reads a simulated row's outcome, blend, decay and keyword, and the rest as captured", () => {
-    const row: ScoreRow = {
-      captured: {
-        ...captured('happenings', 'hp_seated'),
-        sims: [0.71, null, 0.62, 0.52, 0.69],
-        sim_blend: 0.68,
-        recency_factor: 0.92,
-        pin_signal: 0.25,
-        chapters_old: 4,
-        kw_boost_value: 0,
-        chapter_boost_applied: false,
-        final_score: 0.63,
-        mmr_score: 0.47,
-        mmr_rank: 0,
-        selected: true,
-        drop_reason: 'not_dropped',
-      },
-      simulated: {
-        sim_blend: 0.55,
-        recency_factor: 0.81,
-        kw_boost_value: 0.2,
-        bypass_triggered: false,
-        final_score: 0.47,
-        mmr_score: 0.31,
-        mmr_rank: 2,
-        selected: false,
-        drop_reason: 'over_budget',
-      },
-      selectionFlip: 'dropped',
-      scoreMoved: true,
-      dropReasonChanged: true,
-      bypassChanged: false,
-    }
+    const row = resimulated()
     const columns = columnSpecs('happenings', contextOf(DIGEST_ABSENT))
     expect(Object.fromEntries(columns.map(({ header, text }) => [header, text(row)]))).toEqual({
       result: 'over budget',
@@ -276,6 +279,17 @@ describe('the other cells', () => {
       keyword: '0.20',
       chapter: '–',
     })
+  })
+
+  it('tones, mutes and speaks a simulated row by its new outcome', () => {
+    const row = resimulated()
+    const ctx = contextOf(DIGEST_ABSENT)
+    const [result] = columnSpecs('happenings', ctx)
+    expect(result.tone?.(row)).toBe('danger')
+    expect(mutedRow(row)).toBe(true)
+    expect(rowLabelOf('happenings', ctx)(row)).toBe(
+      'The ledger traded, over budget, score 0.47, rank 3',
+    )
   })
 
   it('leaves the keyword cell unsaid with no boost', () => {

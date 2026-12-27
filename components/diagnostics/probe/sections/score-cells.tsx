@@ -29,7 +29,7 @@ export function scoreColumns(type: RetrievalType, ctx: ColumnContext): ScoreColu
       if (rowTone === null) return text(row)
       return (
         <Text size="xs" numberOfLines={1} className={TONE_CLASS[rowTone]}>
-          {text(row)}
+          {`${text(row)}${LABEL_SLACK}`}
         </Text>
       )
     },

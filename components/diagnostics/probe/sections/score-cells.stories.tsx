@@ -139,10 +139,14 @@ const scrolledCells = (table: HTMLElement) => [
   ...within(table).queryAllByRole('cell'),
 ]
 
-/** Ellipsized, or wider than what its cell's 8 px a side leave. */
+/**
+ * Wider than what its cell's 8 px a side leave. The text's own range: `scrollWidth` is whole pixels,
+ * and the ellipsis is drawn for a fraction of one.
+ */
 function isCut(cell: Element): boolean {
-  const text = cell.firstElementChild!
-  return text.scrollWidth > text.clientWidth || box(text).width > box(cell).width - 16 + 0.5
+  const range = document.createRange()
+  range.selectNodeContents(cell.firstElementChild!)
+  return range.getBoundingClientRect().width > box(cell).width - 16
 }
 
 /** Six live queries, every type: no header and no cell is cut by its column's width. */
