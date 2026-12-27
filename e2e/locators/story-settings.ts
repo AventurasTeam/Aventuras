@@ -4,7 +4,7 @@ import type { StoryOverrideTarget } from '@/lib/ai'
 import { embeddingTargetKey, type EmbeddingTarget } from '@/lib/db'
 
 import { saveSession } from './save-session'
-import { knownCopy, t } from '../harness/i18n'
+import { escapeRegExp, knownCopy, t } from '../harness/i18n'
 
 // Story Settings + the embedder swap surfaces (components/story-settings/memory-panel.tsx,
 // components/embedder/swap-dialog.tsx). Controls resolve through the app's own i18n keys
@@ -49,15 +49,17 @@ export const storySettings = {
     page.getByRole('switch', { name: knownCopy('storySettings:memory.probe.label'), exact: true }),
 
   // The count opens the stats line; zero has a line of its own. A covered screen's is filtered out.
-  captureStats: (page: Page, count: number): Locator =>
-    page
-      .getByText(
-        count === 0
-          ? knownCopy('storySettings:memory.probe.stats.none')
-          : knownCopy('storySettings:memory.probe.stats.count', { count }),
-        { exact: count === 0 },
-      )
-      .filter({ visible: true }),
+  captureStats: (page: Page, count: number): Locator => {
+    const line =
+      count === 0
+        ? page.getByText(knownCopy('storySettings:memory.probe.stats.none'), { exact: true })
+        : page.getByText(
+            new RegExp(
+              `(?<!\\d)${escapeRegExp(knownCopy('storySettings:memory.probe.stats.count', { count }))}`,
+            ),
+          )
+    return line.filter({ visible: true })
+  },
 
   openProbe: (page: Page): Locator =>
     page.getByRole('button', {

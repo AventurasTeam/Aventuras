@@ -105,6 +105,8 @@ test.describe('the memory probe, from its switch to a deleted capture', () => {
       expect(await probeModeActive()).toBe(false)
       await openMemoryTab()
       await expect(storySettings.probeSwitch(page)).not.toBeChecked()
+      // Before any hub: it reads the same cached totals, which would answer for a section that didn't.
+      await expect(storySettings.captureStats(page, 0)).toBeVisible()
       await storySettings.probeSwitch(page).click()
       await expect(storySettings.probeSwitch(page)).toBeChecked()
       await storySettings.save(page).click()
@@ -164,7 +166,7 @@ test.describe('the memory probe, from its switch to a deleted capture', () => {
         expect(await captureCount()).toBe(1)
         await expect.poll(() => runOutcome(capture.actionId), { timeout: 30_000 }).toBe('completed')
         await expect(diagnostics.captureCard(page, position)).toHaveCount(1)
-        // The pass owed at Send alone: one chained after the turn would hold the edit gate below.
+        // The seed's cadence, checked: the turn's own rows owe no second pass.
         expect(await passOutcomes()).toEqual(['completed'])
         return position
       })
