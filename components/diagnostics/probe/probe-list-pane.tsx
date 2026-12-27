@@ -1,5 +1,5 @@
-import { memo, useDeferredValue, useState, type ReactElement } from 'react'
-import { ScrollView, View } from 'react-native'
+import { memo, startTransition, useEffect, useState, type ReactElement } from 'react'
+import { PixelRatio, Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
@@ -33,7 +33,8 @@ function readStateOf(
   branchId: string,
   probe: ProbeSwitch | null,
 ): 'loading' | 'failed' | 'landed' {
-  if (rows === null) return failed ? 'failed' : 'loading'
+  if (failed) return 'failed'
+  if (rows === null) return 'loading'
   if (rows.length > 0) return 'landed'
   if (totals === null) return totalsFailed ? 'failed' : 'loading'
   return probe === null && !capturesElsewhere(totals, branchId) ? 'loading' : 'landed'
@@ -90,29 +91,78 @@ const ListedCard = memo(function ListedCard({
 
 // About a phone's first screen: mounting all 100 at the cap blocks a phone for a second.
 const FIRST_CARDS = 10
+// An update starts an unfinished render over, so in one go the rest would wait for a run to end.
+const STEP_CARDS = 20
+
+/** The first rows, those a step has reached, and `room` more. */
+function rowsWithin(
+  rows: readonly CaptureColumns[],
+  reached: ReadonlySet<string>,
+  room = 0,
+): readonly CaptureColumns[] {
+  let left = room
+  return rows.filter((row, index) => index < FIRST_CARDS || reached.has(row.id) || left-- > 0)
+}
 
 /**
- * The rows to draw now: the first ones, and those of the last list drawn whole. The rest come in a
- * render React can interrupt. Once a list has drawn whole, no change takes away a card it keeps.
+ * The rows to draw now: the first ones, then a step more in each of the renders after, which React
+ * can interrupt. No change takes away a card that a step has reached and the list keeps.
  */
 function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
-  const settled = useDeferredValue<readonly CaptureColumns[]>(rows, [])
-  const settledIds = new Set(settled.map((row) => row.id))
-  return rows.filter((row, index) => index < FIRST_CARDS || settledIds.has(row.id))
+  const [reached, setReached] = useState<ReadonlySet<string>>(() => new Set())
+  useEffect(() => {
+    const next = rowsWithin(rows, reached, STEP_CARDS)
+    if (next.length === reached.size && next.every((row) => reached.has(row.id))) return
+    // The whole set, not what to add: the steps that updates cut short don't pile up into one.
+    startTransition(() => setReached(new Set(next.map((row) => row.id))))
+  }, [rows, reached])
+  return rowsWithin(rows, reached)
+}
+
+// About a card: while the newest is still in view, a new one shows, as in the hub's row list.
+const FOLLOW_TOP_DP = 96
+
+function anchorToFirstInView() {
+  // Android compares it with physical pixels, iOS with points.
+  const autoscrollToTopThreshold =
+    Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
+  return { minIndexForVisible: 0, autoscrollToTopThreshold }
+}
+
+/** Native keeps the cards in view in place as rows change above them; a browser does by itself. */
+function useScrollAnchor(
+  arrangement: string,
+): Pick<ScrollViewProps, 'maintainVisibleContentPosition' | 'onContentSizeChange'> {
+  // Behind a capture opened first every card sits at 0: anchored to one, Back would jump to it.
+  const [laidOut, setLaidOut] = useState(false)
+  // Not in the commit of another filter or sort: the list would follow a card to its new place.
+  const [anchoredIn, setAnchoredIn] = useState(arrangement)
+  useEffect(() => setAnchoredIn(arrangement), [arrangement])
+  return {
+    maintainVisibleContentPosition:
+      laidOut && anchoredIn === arrangement ? anchorToFirstInView() : undefined,
+    onContentSizeChange: (_, height) => {
+      if (height > 0) setLaidOut(true)
+    },
+  }
 }
 
 function CaptureCards({
   rows,
+  arrangement,
   facts,
   landedAt,
   onDelete,
 }: {
   rows: readonly CaptureColumns[]
+  /** The filter and the sort the rows stand in. */
+  arrangement: string
   facts: StandingFacts
   landedAt: number
   onDelete: (captureId: string) => void
 }): ReactElement {
   const drawn = useDrawnRows(rows)
+  const anchor = useScrollAnchor(arrangement)
   // A card's time asks only which day and year it is.
   const dayMs = new Date(landedAt).setHours(0, 0, 0, 0)
   return (
@@ -121,6 +171,7 @@ function CaptureCards({
       keyboardShouldPersistTaps="handled"
       className="min-h-0 flex-1"
       contentContainerClassName="gap-2 px-3 pb-3"
+      {...anchor}
     >
       {drawn.map((row) => (
         <ListedCard
@@ -152,7 +203,7 @@ export function ProbeListPane({
   const openStorySettings = useStorySettingsLink(storyId)
   const filter = diagnosticsHubStore.useHub((state) => state.slots.probe.filter)
   const sort = diagnosticsHubStore.useHub((state) => state.slots.probe.sort)
-  const { rows, landedAt } = list
+  const { rows, landedAt, failed } = list
   const { totals } = totalsRead
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -172,7 +223,7 @@ export function ProbeListPane({
 
   const shown = rows === null ? [] : visibleCaptures(rows, filter, sort)
   const empty =
-    rows === null
+    rows === null || failed
       ? null
       : captureEmptyKind({
           totals,
@@ -232,6 +283,7 @@ export function ProbeListPane({
           <CaptureCards
             key={branchId}
             rows={shown}
+            arrangement={`${filter} ${sort}`}
             facts={facts}
             landedAt={landedAt}
             onDelete={setDeletingId}
