@@ -1,11 +1,11 @@
 # Dev environment
 
 How the development servers and the desktop dev app find their ports
-and data, how several checkouts share one machine, and how to measure
-on a release build on a physical Android device. The E2E suite
-is not covered here: it binds dynamic ports and seeds its own temp
-`userData` (see [testing.md](./testing.md#launch-modes)), so it needs
-none of this.
+and data, how several checkouts share one machine, how to measure on a
+release build on a physical Android device, and how to compare two ways
+of doing a thing on a slot's emulator. The E2E suite is not covered
+here: it binds dynamic ports and seeds its own temp `userData` (see
+[testing.md](./testing.md#launch-modes)), so it needs none of this.
 
 ## Dev slots
 
@@ -248,3 +248,81 @@ in pieces of 3,000 characters to logcat as `ReactNativeJS`, because
 Android cuts a long line. Clear the log with `adb logcat -c` before each
 run, and read it with `adb logcat -d -s ReactNativeJS:V -v raw`. Don't
 take a `uiautomator` dump during a timed run: it walks the whole window.
+
+## Comparing on a slot's emulator
+
+A slot's emulator renders in software, so its times say nothing about a
+phone. The ratio of two ways of doing the same work on it does count,
+as does anything read off a recorded frame, as long as the bundle isn't
+a dev one: a dev bundle's checks slow our own loops and not the
+engine's. The installed debug client can run such a bundle, with no
+build and no change to its database.
+
+The client asks Metro for a dev bundle by its own preference. Boot the
+AVD, reverse the slot's Metro port, then stop the app and write its
+preferences, keeping the old ones to put back:
+
+```sh
+P=shared_prefs/com.aventuras.app_preferences.xml
+adb shell am force-stop com.aventuras.app
+adb shell run-as com.aventuras.app cat $P > prefs-original.xml
+adb shell "run-as com.aventuras.app sh -c 'cat > $P'" <<EOF
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="debug_http_host">localhost:<metro port></string>
+    <boolean name="js_dev_mode_debug" value="false" />
+    <boolean name="js_minify_debug" value="true" />
+</map>
+EOF
+```
+
+A bundle that isn't a dev one closes every way to a dev route: the
+layout under `app/dev/` redirects, and `app/+native-intent.ts` drops
+the link. Open both from a Metro config of your own rather than in the
+source. Keep it outside every checkout: a `node_modules` above it would
+give the shims a second React.
+
+```js
+const path = require('node:path')
+const ROOT = process.env.APP_ROOT
+const config = require(path.join(ROOT, 'metro.config.js'))
+const swaps = new Map([
+  // Each shim is a few lines: a layout that returns <Stack />, and a
+  // redirectSystemPath that returns the path it was given.
+  [path.join(ROOT, 'app/dev/_layout.tsx'), path.join(__dirname, 'shims/dev-layout.js')],
+  [path.join(ROOT, 'app/+native-intent.ts'), path.join(__dirname, 'shims/native-intent.js')],
+])
+config.watchFolders = [...(config.watchFolders ?? []), path.join(__dirname, 'shims')]
+config.resolver.nodeModulesPaths = [path.join(ROOT, 'node_modules')]
+const previous = config.resolver.resolveRequest
+config.resolver.resolveRequest = (context, name, platform) => {
+  const found = previous(context, name, platform)
+  const shim = found.type === 'sourceFile' ? swaps.get(found.filePath) : undefined
+  return shim === undefined ? found : { type: 'sourceFile', filePath: shim }
+}
+module.exports = config
+```
+
+```sh
+APP_ROOT=$PWD EXPO_OVERRIDE_METRO_CONFIG=<that file> \
+  node_modules/.bin/expo start --dev-client --port <metro port> --no-dev --minify
+adb shell "am start -a android.intent.action.VIEW -d 'aventuras://dev/<route>' com.aventuras.app"
+```
+
+A fresh app database stops at the onboarding gate, which swallows the
+dev link until `Skip for now` is pressed once.
+
+Have the route show `__DEV__`, and check that it reads false. Print
+results on the screen as well as to the console, since a console line
+may not reach logcat, and read them with `uiautomator dump`. Take the
+median of several runs in two fresh processes, with nothing else
+running on the machine. A result near its limit is settled on a release
+APK, which carries bytecode where the debug client compiles source.
+
+A fault that needs the app's JavaScript to fall behind may seldom show
+at full speed, so film a slowed emulator too: one busy loop per core,
+run inside it and stopped afterwards.
+
+Afterwards write the old preferences back and run `adb shell sync`: a
+client left on the non-dev setting makes the next person's dev links do
+nothing. Delete the route, `expo-env.d.ts` and `.expo/types/`.
