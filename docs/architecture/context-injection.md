@@ -48,6 +48,9 @@ little of it", which says nothing about relevance — and since the branch holds
 record, recording it would make the entire pool sticky on every turn of any story under the budget,
 so Tier 1 would absorb it and stickiness would never expire. Both services exclude it.
 
+**A Disabled lorebook entry is in no tier**, a carry-over included: it leaves the prompt on the next
+retrieval, not when its countdown ends.
+
 **World-state characters are the one Tier 1 type that records an activation**, and the exception is
 the point: a non-sticky Tier 1 character _is_ a character in the scene, so Tier 1 membership is the
 presence signal. Without it a character has no activation to fade from, and the turn the classifier

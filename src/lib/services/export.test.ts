@@ -415,7 +415,7 @@ describe('importFromContent — style reviews', () => {
     })
     const entries: any[] = data.entries
     entries[1].metadata = {
-      retrievalSnapshot: { lorebook: [row('lore-1'), row('deleted')], worldState: [] },
+      retrievalSnapshot: { lorebook: [row('lore-1'), null, row('deleted')], worldState: null },
       styleReviewUsed: { status: 'applied', reviewId: 'review-e1' },
     }
 
@@ -427,6 +427,7 @@ describe('importFromContent — style reviews', () => {
       { ...row('lore-1'), id: calls.lorebook[0].id },
       row('deleted'),
     ])
+    expect(retrievalSnapshot.worldState).toEqual([])
     expect(styleReviewUsed.reviewId).toBe(calls.reviews[0].id)
   })
 

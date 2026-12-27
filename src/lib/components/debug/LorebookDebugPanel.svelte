@@ -210,7 +210,7 @@
 
   function showCarryOverEnded(name: string) {
     ui.showToast(
-      `"${name}" is no longer carried over. From the next turn, it is included only if the scene brings it back.`,
+      `"${name}" is no longer carried over. From the next turn, it is included like any other entry.`,
     )
   }
 

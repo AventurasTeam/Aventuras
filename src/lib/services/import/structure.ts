@@ -23,7 +23,7 @@ import type {
 } from '#lib/types/index.ts'
 import type { AventuraExport, ExportedStoryEntry, IdMaps, PackRuntimeVariableExport } from './types'
 import { remapRuntimeVars } from '#lib/services/packs/index.ts'
-import type { RetrievalSnapshotEntry } from '#lib/services/ai/retrieval/retrievalSnapshot.ts'
+import type { RetrievalSnapshotEntry } from '#lib/services/ai/retrieval/index.ts'
 import { toStyleReview, validPhrases } from '#lib/services/ai/sdk/schemas/index.ts'
 import type { RuntimeVariable, RuntimeEntityType } from '#lib/services/packs/index.ts'
 import type { PackBindingResolution } from './packBinding'
@@ -630,11 +630,13 @@ function withImportedContextIds(
 ): EntryMetadata | null {
   const snapshot = metadata?.retrievalSnapshot
   if (!snapshot) return metadata
-  // A file's metadata is not validated, so a malformed list is left as it is.
+  // A file's metadata is not validated: a malformed row is dropped, not left to fail the import.
   const remap = (rows: RetrievalSnapshotEntry[]) =>
     Array.isArray(rows)
-      ? rows.map((row) => ({ ...row, id: oldToNewId.get(row.id) ?? row.id }))
-      : rows
+      ? rows
+          .filter((row) => typeof row === 'object' && row !== null)
+          .map((row) => ({ ...row, id: oldToNewId.get(row.id) ?? row.id }))
+      : []
   return {
     ...metadata,
     retrievalSnapshot: {

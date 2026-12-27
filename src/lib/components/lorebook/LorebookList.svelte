@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import type { Entry, EntryType } from '#lib/types/index.ts'
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { story } from '#lib/stores/story.svelte.ts'
@@ -42,6 +43,7 @@
   let { onNewEntry, onImportFromVault, onSaveToVault }: Props = $props()
 
   let searchDebounceTimer: ReturnType<typeof setTimeout>
+  onDestroy(() => clearTimeout(searchDebounceTimer))
   let confirmingBulkDelete = $state(false)
   let deleteAllDialogOpen = $state(false)
   let isDeleting = $state(false)

@@ -135,7 +135,7 @@ export function inclusionChange(name: string, mode: EntryInjectionMode): string 
     case 'always':
       return null
     case 'keyword':
-      return `"${name}" is now set to Automatic. From the next response, it is included only when keywords or the AI pick it.`
+      return `"${name}" is now set to Automatic. From the next response, it is no longer always included, only when keywords or the AI pick it or there is room.`
     case 'never':
       return `"${name}" is now Disabled. From the next response, it is not included.`
   }

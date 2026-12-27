@@ -59,6 +59,21 @@ describe('EntryRetrievalService', () => {
     expect(result.tier1.map((r) => r.entry.name)).not.toContain('Shadow Cult')
   })
 
+  it('drops a carried-over entry as soon as it is disabled', async () => {
+    const carried = (mode: string) => {
+      const tracker = new SimpleActivationTracker(5)
+      tracker.recordActivation('e3', 4)
+      const entry = { ...mockEntries[2], injection: { ...mockEntries[2].injection, mode } } as Entry
+      return service.getRelevantEntries([entry], '', [], {
+        storyId: undefined,
+        activationTracker: tracker,
+      })
+    }
+
+    expect((await carried('keyword')).tier1).toHaveLength(1)
+    expect((await carried('never')).all).toEqual([])
+  })
+
   it('retrieves Tier 2 entries matched by name, alias, or keyword', async () => {
     const recentStory: StoryEntry[] = [
       { type: 'narration', content: 'We discovered a temple dedicated to the void.' } as StoryEntry,
