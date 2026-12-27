@@ -40,6 +40,8 @@ import {
 import { messageOf } from '@/lib/thrown'
 import type { EntityViews } from '@/lib/world'
 
+import { vectorToBase64 } from './vector-codec'
+
 export type CaptureFailure = {
   reason: CaptureFailureReason
   /** What was thrown, or a returned failure's own text: raw, for captureFailureDetail to read. */
@@ -150,7 +152,7 @@ const candidateOf = (
   drop_reason: t.dropReason,
   tokens_estimated: t.tokensEstimated,
   embedding_stale: t.embeddingStale,
-  ...(mode === 'deep' ? { vector: [...candidate.vector] } : {}),
+  ...(mode === 'deep' ? { vector: vectorToBase64(candidate.vector) } : {}),
 })
 
 const injectionOf = (i: KeywordInjection): CaptureKeywordInjection => ({

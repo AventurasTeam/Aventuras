@@ -632,7 +632,7 @@ belongs to the branch it was ticked on. It clears once a deep capture of
 a successful retrieval is saved: a turn whose retrieval fails leaves it
 ticked for the next try. A regenerate counts as the next turn.
 
-A deep capture holds up the turn while it is written, 0.3 to 0.7 s on
+A deep capture holds up the turn while it is written, about 0.1 s on
 desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
 On a phone that cost isn't measured yet, and the checkbox stays off
 phones until it is

@@ -19,6 +19,7 @@ import {
 import { crc32 } from '@/lib/probe/compress'
 import { decodeUtf8 } from '@/lib/probe/utf8'
 import { assertCaptureShape, assertRankerParams } from '@/lib/probe/validate'
+import { vectorFromBase64 } from '@/lib/probe/vector-codec'
 import {
   RANKER_DEFAULTS,
   RETRIEVAL_TYPES,
@@ -35,8 +36,8 @@ import { build, median, passInputs, TOP_SCALE } from './fixture'
  *
  * The turn awaits the capture's own transaction, so every millisecond of the
  * writing is additive to per-turn latency. Its three stages are split because they
- * answer different questions: assembly is what the payload shape costs, encode and
- * gzip are what its SIZE costs, and deep mode moves only the second pair.
+ * answer different questions: assembly is what the payload shape costs, a deep row's
+ * base64 included, and encode and gzip are what its SIZE costs.
  *
  * The row insert is excluded from every figure here, the combined one included —
  * it is one statement against a table with no index beyond its PK, and it is the
@@ -112,7 +113,7 @@ function openingOf(payload: ProbeCapturePayload, gzipped: Uint8Array): string {
 // What a replay does to each row's stored vector before it ranks.
 const rebuildVectors = (payload: ProbeCapturePayload): Float32Array[] =>
   RETRIEVAL_TYPES.flatMap((type) =>
-    payload.pools[type].map((row) => Float32Array.from(row.vector ?? [])),
+    payload.pools[type].map((row) => vectorFromBase64(row.vector ?? '')),
   )
 
 describe('probe capture cost', () => {
@@ -174,7 +175,7 @@ describe('deep replay over the timing mix', () => {
     'dim %i',
     (dimension) => {
       const fixture = buildFixtureCapture({ pools: TIMING_MIX, mode: 'deep', dimension })
-      // Never the frozen fixture: V8 rebuilds a typed array from frozen numbers ten times slower.
+      // The decoded capture, as a replay in the app gets it, never the frozen fixture.
       const { payload, storedSize } = decodeCapture(captureRowOf(fixture))
       const { types } = simulateCapture(payload, {})
       expect(RETRIEVAL_TYPES.map((type) => types[type].status)).toEqual([

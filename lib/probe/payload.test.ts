@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   CAPTURE_FAILURE_REASONS,
   CAPTURE_FAILURE_STAGES,
+  CAPTURE_VERSION,
   STRUCTURAL_FLOOR_SOURCES,
   type Entity,
   type ProbeCapturePayload,
@@ -404,7 +405,7 @@ describe('buildCapturePayload', () => {
       captured_at: 1_700_000_000_123,
       embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
       capture_mode: 'light',
-      capture_version: 8,
+      capture_version: CAPTURE_VERSION,
     })
     // probe.md → What gets captured: the driving entry is always in the open region.
     expect('chapter_id' in payload).toBe(false)
@@ -575,11 +576,45 @@ describe('buildCapturePayload', () => {
     })
   })
 
-  it('stores candidate vectors in deep mode, and no query vector in either', () => {
-    const payload = payloadOf({ outcome: successCapture(undefined, 'deep') })
+  it("stores each row's own vector as base64 in deep mode, and no query vector in either", () => {
+    const bundle = rankPerType(
+      [loreCandidate, { ...loreCandidate, id: 'lo_2', vector: Float32Array.from([0, 1]) }],
+      'lore',
+      10_000,
+      { params: RANKER_DEFAULTS, querySlots, chapterRanges: new Map(), countTokens },
+    )
+    const payload = payloadOf({
+      outcome: successCapture(
+        retrievalSuccess({ bundles: { lore: bundle }, queries: queryStack() }),
+        'deep',
+      ),
+    })
 
-    expect(payload.pools.lore[0].vector).toEqual([1, 0])
+    expect(payload.pools.lore.map((row) => [row.target_id, row.vector])).toEqual([
+      ['lo_1', 'AACAPwAAAAA='],
+      ['lo_2', 'AAAAAAAAgD8='],
+    ])
     expect(payload.queries.every((q) => !('vector' in q))).toBe(true)
+  })
+
+  // No production path makes one today: decodeVector copies. The type allows it, and the whole
+  // buffer would be stored in the row's place.
+  it('stores only the bytes a vector covers when it is a view into a larger buffer', () => {
+    const wide = Float32Array.from([9, 1, 0, 9])
+    const bundle = rankPerType(
+      [{ ...loreCandidate, vector: wide.subarray(1, 3) }],
+      'lore',
+      10_000,
+      { params: RANKER_DEFAULTS, querySlots, chapterRanges: new Map(), countTokens },
+    )
+    const payload = payloadOf({
+      outcome: successCapture(
+        retrievalSuccess({ bundles: { lore: bundle }, queries: queryStack() }),
+        'deep',
+      ),
+    })
+
+    expect(payload.pools.lore[0].vector).toBe('AACAPwAAAAA=')
   })
 
   it('sources a deep-mode candidate vector from the pool, not the selected set', () => {
@@ -605,7 +640,7 @@ describe('buildCapturePayload', () => {
 
     expect(payload.pools.lore[0].selected).toBe(false)
     expect(payload.pools.lore[0].drop_reason).toBe('candidate_too_large')
-    expect(payload.pools.lore[0].vector).toEqual([1, 0])
+    expect(payload.pools.lore[0].vector).toBe('AACAPwAAAAA=')
   })
 
   it('carries the reached partial state on a query-embed failure', () => {

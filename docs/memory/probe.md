@@ -326,13 +326,17 @@ Per capture:
 ### Deep mode (per-capture opt-in)
 
 Adds one thing to a light capture: the per-row vector for every
-candidate in the pool.
+candidate in the pool, as base64 of its `Float32` bytes
+(`lib/probe/vector-codec.ts`, one codec for every platform). The payload
+keeps the string. Opening a capture decodes no vector; a replay does,
+and refuses by the row's id one that is absent, unreadable or of another
+length than the first row's.
 
 Candidate vectors alone are sufficient. A replay re-blends the per-row
 `sims` the capture already stores, and MMR needs only
 candidate-vs-candidate cosines, so a query vector would never be read.
 
-Storage cost is 40-80x light mode gzipped — measured at dim 384 and
+Storage cost is 17-32x light mode gzipped — measured at dim 384 and
 dim 768 respectively on the fixture under
 [Capture cost](#capture-cost), whose write cost is the sharper
 constraint. Lets the simulator re-tune `λ_div` (MMR diversity) — see
@@ -375,7 +379,7 @@ the pool rows dropped `over_budget` or `candidate_too_large`, plus each
 keyword match its cap cut that no pool holds. The writer builds the
 summary from the payload it is about to store, so the two can't
 disagree. A list that unpacked its payloads instead would read about
-18 MB of JSON per deep capture to draw one card.
+5.7 MB of JSON per deep capture to draw one card.
 
 **A capture's size** is its stored size, `length(payload)`, which SQLite
 answers from the row's header without reading the blob.
@@ -407,10 +411,10 @@ let captures balloon.
 
 Cap is fixed at 100 in v1, not user-tunable. If real signal shows
 tuning sessions need more headroom, a setting follows. Storage
-overhead at 100 light captures is ~10 MB at scale-assumption
-volumes, at the ~97 KB gzipped each measured under
-[Capture cost](#capture-cost). A hundred deep ones would be ~400 MB
-at dim 384 and ~780 MB at dim 768, which is why they are expected to
+overhead at 100 light captures is ~12 MB at scale-assumption
+volumes, at the ~121 KB gzipped each measured under
+[Capture cost](#capture-cost). A hundred deep ones would be ~200 MB
+at dim 384 and ~390 MB at dim 768, which is why they are expected to
 be used sparingly.
 
 ### Capture cost
@@ -421,24 +425,24 @@ so it adds to per-turn latency. Measured, not estimated:
 `bench/probe-capture-cost.test.ts` (`pnpm bench:probe`) builds and
 compresses a capture over the same
 [cost-budget](./retrieval.md#per-turn-cost-budget) fixture the
-retrieval bench uses — a ~1070-row pool at 6000 happenings / 60
+retrieval bench uses — a ~1190-row pool at 6000 happenings / 60
 chapters, desktop Node 24, median of seven warm builds after two
 discarded:
 
 | Stage                              | light  | deep, dim 384 | deep, dim 768 |
 | ---------------------------------- | ------ | ------------- | ------------- |
-| Payload assembly                   | ~1ms   | ~8ms          | ~16ms         |
-| `JSON.stringify` + UTF-8 encode    | ~1ms   | ~32ms         | ~67ms         |
-| Gzip                               | ~9ms   | ~303ms        | ~604ms        |
-| **Build and compress, end to end** | ~11ms  | ~341ms        | ~673ms        |
-| Payload, uncompressed              | ~675KB | ~9.2MB        | ~18MB         |
-| Payload, gzipped                   | ~97KB  | ~3.9MB        | ~7.8MB        |
+| Payload assembly                   | <1ms   | ~5ms          | ~10ms         |
+| `JSON.stringify` + UTF-8 encode    | ~1ms   | ~3ms          | ~5ms          |
+| Gzip                               | ~12ms  | ~65ms         | ~119ms        |
+| **Build and compress, end to end** | ~14ms  | ~73ms         | ~127ms        |
+| Payload, uncompressed              | ~776KB | ~3.2MB        | ~5.7MB        |
+| Payload, gzipped                   | ~121KB | ~2.0MB        | ~3.9MB        |
 
 Plus one row insert, and one row delete when FIFO eviction fires.
 Neither is in the table: one statement against a PK-only table, the
 same statement in both modes.
 
-**Light mode is cheap; deep mode is not.** ~11 ms against a ~108 ms
+**Light mode is cheap; deep mode is not.** ~14 ms against a ~136 ms
 retrieval pass is the price of the default path, and assembly stays
 there because the tokenization a capture pays for is the three query
 texts and the structural-floor rows — pool rows reuse `tokens_estimated`
@@ -454,16 +458,20 @@ at
 a floor in the dozens still leaves assembly under 5 ms, not counting the
 prompt buffer.
 
-Deep mode costs **~340 ms at dim 384 and ~670 ms at dim 768** on the
-same fixture, three to four times the entire retrieval pass, because
-it serializes a vector for every pool row — not just the seated ones —
-as JSON number arrays. It is synchronous, on the JS thread, and
-runs before the capture's transaction opens, so the turn waits on
-it. Deep mode is per-capture opt-in and reachable
+Deep mode costs **~73 ms at dim 384 and ~127 ms at dim 768** on
+the same fixture, 5 to 9 times a light capture, because it stores a
+vector for every pool row — not just the seated ones. As JSON number
+arrays the same captures took ~471 ms and ~947 ms to write and ~4.4 MB
+and ~8.7 MB to store. On the Android emulator's Hermes, in a non-dev
+bundle at dim 768, base64 took 16 % of the number arrays' time to write
+a capture and 38 % to open one with its vectors rebuilt. Rebuilding them
+is about 6 % of a deep replay on a desktop. The write is synchronous, on
+the JS thread, and runs before the capture's transaction opens, so the
+turn waits on it. Deep mode is per-capture opt-in and reachable
 only from a developer affordance today, so this bounds the
-simulator's design rather than any shipped path: the levers, if it
-ever needs to be cheaper, are storing vectors only for rows that
-survive the pre-filter, or a binary encoding instead of JSON floats.
+simulator's design rather than any shipped path: the lever left, if it
+ever needs to be cheaper, is storing vectors only for rows that
+survive the pre-filter.
 
 **Opening a capture** is priced by the same bench: it decodes each
 capture it wrote, in the parts `decodeCapture` runs and as the one call.
@@ -471,20 +479,20 @@ No turn waits on it:
 
 | Stage                           | light | deep, dim 384 | deep, dim 768 |
 | ------------------------------- | ----- | ------------- | ------------- |
-| Gunzip                          | ~3ms  | ~45ms         | ~92ms         |
-| Checksum                        | ~1ms  | ~16ms         | ~33ms         |
-| UTF-8 decode                    | ~4ms  | ~49ms         | ~96ms         |
-| `JSON.parse`                    | ~1ms  | ~14ms         | ~26ms         |
+| Gunzip                          | ~2ms  | ~22ms         | ~42ms         |
+| Checksum                        | ~1ms  | ~5ms          | ~9ms          |
+| UTF-8 decode                    | ~4ms  | ~14ms         | ~26ms         |
+| `JSON.parse`                    | ~1ms  | ~1ms          | ~2ms          |
 | Shape guard                     | <1ms  | <1ms          | <1ms          |
 | Ranker-params guard             | <1ms  | <1ms          | <1ms          |
-| **`decodeCapture`, end to end** | ~8ms  | ~128ms        | ~241ms        |
+| **`decodeCapture`, end to end** | ~8ms  | ~44ms         | ~79ms         |
 
 The UTF-8 decode is the repo's own (`lib/probe/utf8.ts`), one for every
 platform, so what the tests cover on Node is what Android runs. On a
-desktop that costs more than the native `TextDecoder`: about 77 ms
-against 2 ms on the 17.5 MB of a deep capture at dim 768. Hermes has no
+desktop that costs more than the native `TextDecoder`: about 26 ms
+against 1 ms on the 5.7 MB of a deep capture at dim 768. Hermes has no
 `TextDecoder`, and the polyfill Expo installs in its place takes about
-1.2 s over the same text on the same desktop.
+0.3 s over the same text on the same desktop.
 
 The capture is best-effort: if the write fails (disk full,
 constraint error), the turn proceeds without a capture and the

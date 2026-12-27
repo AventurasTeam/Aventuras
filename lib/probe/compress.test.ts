@@ -183,13 +183,13 @@ describe('compressPayload', () => {
 
     // Measured at ~0.08 on this fixture; 0.2 leaves room for fflate to differ
     // from zlib without letting a no-op "compressor" through. capture_mode
-    // stays 'light' here on purpose: a deep capture's per-row vectors push
-    // the ratio to ~0.38, which this bound does not describe.
+    // stays 'light' here on purpose: a deep capture is mostly base64 of random
+    // bytes, which gzip can only shrink by its unused quarter.
     expect(compressPayload(payload).byteLength / jsonBytes).toBeLessThan(0.2)
   })
 
-  it('round-trips a vector array element-wise', () => {
-    const vector = [0.12345, -0.6789, 1, 0, -1]
+  it("round-trips a row's vector as the string it is", () => {
+    const vector = 'AACAPwAAAAA='
     const payload: ProbeCapturePayload = {
       ...capturePayload(),
       capture_mode: 'deep',
@@ -201,7 +201,7 @@ describe('compressPayload', () => {
 
     const decoded = decompressPayload(compressPayload(payload)) as ProbeCapturePayload
 
-    expect(decoded.pools.happenings[0].vector).toEqual(vector)
+    expect(decoded.pools.happenings[0].vector).toBe(vector)
   })
 
   it('preserves a null distinctly from an absent key', () => {

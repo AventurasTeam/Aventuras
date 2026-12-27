@@ -23,7 +23,7 @@ export function reserveCaptureMode(): CaptureReservation {
 }
 
 /**
- * One-shot: a deep capture costs ~30x a light one to write and 40-80x to store
+ * One-shot: a deep capture costs many times a light one to write and to store
  * (probe.md → Capture cost), so a flag that stayed armed would quietly fill the
  * per-story cap with them. Spends only the arm the reservation read — a capture
  * awaits its write, and an arm raised inside that window belongs to the next

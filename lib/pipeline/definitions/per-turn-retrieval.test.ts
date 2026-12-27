@@ -2906,7 +2906,8 @@ describe('retrieval phase — failure captures before the pass', () => {
     const [failed, deep] = rows.map(payloadOf)
     expect(failed.pools.lore).toHaveLength(1)
     expect(failed.pools.lore[0]).not.toHaveProperty('vector')
-    expect(deep.pools.lore[0]?.vector).toHaveLength(2)
+    // Base64 of its two Float32 values.
+    expect(deep.pools.lore[0]?.vector).toHaveLength(12)
     expect(peekCaptureMode()).toBe('light')
   })
 
