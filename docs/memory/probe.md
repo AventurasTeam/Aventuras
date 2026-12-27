@@ -276,8 +276,9 @@ Per capture:
     `floorRowsOf`'s pricing; a legacy dual held+loose item tags
     `held_item`).
   - `assertCaptureShape` (`lib/probe/validate.ts`) verifies that
-    `structural_floor` is an array of plain objects with string
-    `target_kind`, `target_id`, and `display_name`, a `source` member of
+    `structural_floor` is an array of plain objects with a `target_kind`
+    of `entity`, `lore` or `thread`, a string `target_id` and
+    `display_name`, a `source` member of
     `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`,
     isolating malformed rows into `decodeCaptures`'s `corrupt` lane.
   - `source` and `display_name` joined the payload in capture version 8,
@@ -647,10 +648,26 @@ names the version, and a payload that turns out damaged says so when it
 is opened. The unpack compares the gzip checksum, which the library
 ignores, so a stored blob that changed by one bit is refused rather than
 read as another capture. `decodeCaptures` routes the same throws into its
-`corrupt` lane. The shape guard proves only what a wrong value would turn
-into a plausible answer, not every field, so a row a writer bug left
-incomplete can still open and then make a simulation throw. Downstream code may therefore assume every decoded payload is
-current, and no consumer carries a version branch.
+`corrupt` lane. Downstream code may therefore assume every decoded
+payload is current, and no consumer carries a version branch.
+
+The shape guard (`assertCaptureShape`) proves a field where a wrong
+value would crash a screen or a simulation, or pass there for a sound
+one. That is every value the sections read: the queries with their order
+and count, each pool row's scores, flags, result and identity, the
+funnels, the floor, the keyword matches with their terms and
+`priority`, the scan text and the counts. It is also what an opened
+capture's header and settings line read: the tokenizer, the buffer and
+keyword settings, the embedding model, the entry and chapter numbers and
+the action's first words. The five keys of `retrievalBudgets` must be
+there and their values stay unproven, because an edit can repair a bad
+budget and can't supply a missing one. A query's `redundancy` pair has
+to be numbers or null and no more, so that a capture with a bad pair
+opens and says so. Each field is proven alone: whether a row's fields
+agree with each other is the simulator's to test, so a row a writer bug
+left at odds with itself can still open and then make a simulation
+throw. A deep row's vector is proven to be a string and decoded by none
+of this; a replay refuses one it can't read by the row's id.
 
 ### Non-simulatable parameters
 

@@ -215,13 +215,12 @@ slice-planning gate forces its resolution before that slice is planned.
     `bump_dispatch` and `duplicate_entry_positions`. Its Settings fields bullet for `enabled` says
     every sink is a no-op when it is off, which a development build
     contradicts; a later paragraph has it right.
-  - The simulator still trusts some of what a pool row holds. A deep
-    replay without `pin_signal`, `chapters_old`, `chapter_boost_applied`
-    or `kw_boost_value`, or with one row's `sims` value nulled, selects
-    differently and says so nowhere, and a null `common_knowledge` passes
-    where a missing one is refused. A lost `drop_reason` or score reads as
-    a change. Only a writer bug can store such a row, since a read checks
-    the blob's checksum. Closing it takes a schema for the pool rows.
+  - The simulator still trusts one row's nulled `sims` value. A null is
+    also what a query with no vector leaves, on every row of the pool, so
+    a deep replay blends that row over its other queries, selects
+    differently and says so nowhere. Only a writer bug can store such a
+    row, since a read checks the blob's checksum. Closing it takes
+    comparing a row's nulls with its pool's.
   - The type of a pool row lets its outcome fields disagree: `selected`,
     `drop_reason`, `mmr_rank`, `mmr_score`, `tokens_estimated` and
     `display_text` move together in the ranker and not in

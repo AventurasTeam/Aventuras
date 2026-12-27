@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { CAPTURES } from '@/components/diagnostics/probe/fixtures/captures'
 import {
+  CAPTURE_FAILURE_STAGES,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
   type StructuralFloorRow,
@@ -14,7 +16,7 @@ import {
 } from '@/lib/retrieval'
 import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 
-import { captureInput, failureCapture, without } from './__tests__/fixtures'
+import { captureInput, failureCapture, successCapture, without } from './__tests__/fixtures'
 import { compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import { decodeCaptures } from './read'
@@ -196,9 +198,19 @@ describe('assertCaptureShape', () => {
 
   const KINDS = Object.keys(TYPE_OF_KIND) as CandidateKind[]
 
+  // What each kind carries beside its scores, so a pool's row is one the writer could have built.
+  const IDENTITY: Readonly<Record<CandidateKind, object>> = {
+    entity: { entity_kind: 'character', status: 'active' },
+    lore: {},
+    happening: { common_knowledge: false },
+    thread: { status: 'active' },
+    chapter: { chapter_number: 3 },
+  }
+
   const poolRow = (kind: CandidateKind, edit: object = {}): object => ({
     ...buildCapturePayload(captureInput()).pools.lore[0],
     target_kind: kind,
+    ...IDENTITY[kind],
     ...edit,
   })
 
@@ -324,7 +336,7 @@ describe('assertCaptureShape', () => {
     [
       'a floor row with no target_kind',
       () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'target_kind')] }),
-      /structural_floor\[0\]\.target_kind must be a string/,
+      /structural_floor\[0\]\.target_kind must be one of entity, lore, thread, got undefined/,
     ],
     [
       'a floor row with no target_id',
@@ -556,6 +568,247 @@ describe('assertCaptureShape', () => {
     })
 
     expect(() => assertCaptureShape(payload)).toThrow(message)
+  })
+
+  describe('what a screen reads', () => {
+    /** A row of every kind, a floor row and a keyword match, so each field below has a place. */
+    const whole = (): Record<string, unknown> => ({
+      ...injecting([INJECTION]),
+      pools: Object.fromEntries(KINDS.map((kind) => [TYPE_OF_KIND[kind], [poolRow(kind)]])),
+    })
+
+    /** `payload` with the value at `field` replaced; `undefined` drops its key, as JSON does. */
+    function withField(
+      payload: Record<string, unknown>,
+      field: string,
+      value: unknown,
+    ): Record<string, unknown> {
+      const copy = structuredClone(payload)
+      const path = field.replaceAll(/\[(\d+)\]/g, '.$1').split('.')
+      const key = path[path.length - 1]
+      let at = copy
+      for (const step of path.slice(0, -1)) at = at[step] as Record<string, unknown>
+      if (value === undefined) delete at[key]
+      else at[key] = value
+      return copy
+    }
+
+    function shapeError(payload: unknown): CaptureShapeError {
+      try {
+        assertCaptureShape(payload)
+      } catch (error) {
+        if (error instanceof CaptureShapeError) return error
+        throw error
+      }
+      throw new Error('expected a CaptureShapeError')
+    }
+
+    // Each field as the refusal has to name it, with a value of the wrong type or outside its set.
+    const DAMAGED: readonly (readonly [field: string, wrong: unknown])[] = [
+      ['capture_mode', 'medium'],
+      ['scan_text', 7],
+      ['prompt_buffer_tokens', -1],
+      ['entry_number', '12'],
+      ['chapter_number', null],
+      ['action_excerpt', null],
+      ['embedding_model_id', 7],
+      ['tokenizer', 'o200k_base'],
+      ['tokenizer.encoding', 7],
+      ['tokenizer.version', null],
+      ['params.fullChapterInBuffer', 'yes'],
+      ['params.partialChapterBuffer', null],
+      ['params.protectedBuffer', '200'],
+      ['params.keywordRetrieval.mode', 'embed'],
+      ['params.keywordRetrieval.budgetShare', null],
+      ['params.keywordRetrieval.scanEntries', '1'],
+      ['stale_counts', []],
+      ['stale_counts.entities', -1],
+      ['stale_counts.lore', null],
+      ['stale_counts.happenings', '3'],
+      ['stale_counts.threads', -1],
+      ['stale_counts.chapters', null],
+      ['queries[0].text', null],
+      ['queries[2].text', 7],
+      ['queries[0].token_count', -1],
+      ['queries[0].source', 'prose_extract'],
+      ['pools.lore[0].drop_reason', 'lost'],
+      ['pools.lore[0].sim_blend', null],
+      ['pools.lore[0].recency_factor', '1'],
+      ['pools.lore[0].pin_signal', null],
+      ['pools.lore[0].chapters_old', null],
+      ['pools.lore[0].kw_boost_value', '0.1'],
+      ['pools.lore[0].final_score', null],
+      ['pools.lore[0].mmr_score', '0.3'],
+      ['pools.lore[0].mmr_rank', 3.5],
+      ['pools.lore[0].mmr_rank', -1],
+      ['pools.lore[0].mmr_rank', '0'],
+      ['pools.lore[0].selected', 1],
+      ['pools.lore[0].bypass_triggered', null],
+      ['pools.lore[0].chapter_boost_applied', 'no'],
+      ['pools.lore[0].display_text', 7],
+      ['pools.lore[0].tokens_estimated', -14],
+      ['pools.entities[0].final_score', null],
+      ['pools.happenings[0].final_score', null],
+      ['pools.threads[0].final_score', null],
+      ['pools.chapters[0].final_score', null],
+      ['pools.entities[0].entity_kind', 'npc'],
+      ['pools.entities[0].status', 'resolved'],
+      ['pools.threads[0].status', 'staged'],
+      ['pools.chapters[0].chapter_number', '3'],
+      ['pools.happenings[0].common_knowledge', null],
+      ['keyword_injections[0].terms', 'ledger'],
+      ['keyword_injections[0].terms[0]', 7],
+      ['keyword_injections[0].priority', null],
+      ['structural_floor[0].target_kind', 'happening'],
+      ...RETRIEVAL_TYPES.flatMap((type): (readonly [string, unknown])[] => [
+        [`funnels.${type}.pool_size`, -1],
+        [`funnels.${type}.pre_filtered_size`, null],
+        [`funnels.${type}.selected_count`, '4'],
+        [`funnels.${type}.tokens_used`, null],
+        [`funnels.${type}.type_budget`, -5],
+      ]),
+    ]
+    // An array's element has no key to be absent by.
+    const KEYED = [...new Set(DAMAGED.map(([field]) => field))].filter((f) => !f.endsWith(']'))
+
+    it('accepts a payload with one row of every kind, which the cases below damage', () => {
+      expect(() => assertCaptureShape(whole())).not.toThrow()
+    })
+
+    it.each(KEYED)('refuses a payload with no %s, by that name', (field) => {
+      expect(shapeError(withField(whole(), field, undefined)).field).toBe(field)
+    })
+
+    it.each(DAMAGED)('refuses %s holding %j, by its name', (field, wrong) => {
+      expect(shapeError(withField(whole(), field, wrong)).field).toBe(field)
+    })
+
+    it.each([
+      ['embedding_model_id'],
+      ['pools.lore[0].mmr_score'],
+      ['pools.lore[0].mmr_rank'],
+      ['pools.lore[0].display_text'],
+      ['pools.lore[0].tokens_estimated'],
+    ])('accepts a null %s, which says something', (field) => {
+      expect(() => assertCaptureShape(withField(whole(), field, null))).not.toThrow()
+    })
+
+    it.each(RETRIEVAL_TYPES)(
+      'refuses a capture with no %s budget, and opens a null one',
+      (type) => {
+        const field = `params.retrievalBudgets.${type}`
+
+        expect(shapeError(withField(whole(), field, undefined)).field).toBe(field)
+        // An edit can repair a bad budget; it can't supply a key the simulator's merge never walks.
+        expect(listed(withField(whole(), field, null)).ok).toHaveLength(1)
+      },
+    )
+
+    describe('the query list', () => {
+      const EMITTED = {
+        text: 'Who keeps the tide ledger?',
+        token_count: 6,
+        source: 'classifier_emitted',
+        redundancy: 0.2,
+        redundancy_k: 10,
+      }
+
+      /** The three fixed queries, then `emitted`, with every row's `sims` as long as the list. */
+      const asking = (emitted: readonly object[]): Record<string, unknown> => {
+        const payload = whole()
+        const queries = [...(payload.queries as object[]), ...emitted]
+        const pools = Object.entries(payload.pools as Record<string, object[]>)
+        return {
+          ...payload,
+          queries,
+          pools: Object.fromEntries(
+            pools.map(([type, rows]) => [
+              type,
+              rows.map((row) => ({ ...row, sims: queries.map(() => null) })),
+            ]),
+          ),
+        }
+      }
+
+      it('accepts three emitted queries and refuses a fourth', () => {
+        expect(() => assertCaptureShape(asking([EMITTED, EMITTED, EMITTED]))).not.toThrow()
+
+        const error = shapeError(asking([EMITTED, EMITTED, EMITTED, EMITTED]))
+        expect(error.field).toBe('queries')
+        expect(error.message).toContain('must carry at most 3 emitted queries, got 4')
+      })
+
+      it('refuses the fixed three out of their order', () => {
+        const [action, digest, summary] = whole().queries as object[]
+        const error = shapeError({ ...whole(), queries: [action, summary, digest] })
+
+        expect(error.field).toBe('queries[1].source')
+        expect(error.message).toContain('must be structural_digest, got "piggyback_summary"')
+      })
+
+      it('refuses a fixed query after the third', () => {
+        const error = shapeError(asking([EMITTED, { ...EMITTED, source: 'user_action' }]))
+
+        expect(error.field).toBe('queries[4].source')
+        expect(error.message).toContain('must be classifier_emitted, got "user_action"')
+      })
+
+      // Canon wants such a capture to open and its line to say what is wrong with it.
+      it.each([
+        ['a ratio over 1', { redundancy: 1.2 }],
+        ['half a pair', { redundancy: null }],
+        ['a k of 40', { redundancy_k: 40 }],
+      ])('opens a capture whose redundancy holds %s', (_label, over) => {
+        expect(listed(asking([{ ...EMITTED, ...over }])).ok).toHaveLength(1)
+      })
+    })
+
+    // The writer's own payloads: a check too strict for a real pass shows here.
+    it.each<[string, () => ProbeCapturePayload]>([
+      ['a light pass', () => CAPTURES.light()],
+      ['a deep pass', () => CAPTURES.deep()],
+      ['one with every kind of row', () => CAPTURES.scored()],
+      ['a cascade with cut matches', () => CAPTURES.keyword()],
+      ['a first turn with empty pools', () => CAPTURES.firstTurn()],
+      ['a pool past the pre-filter', () => CAPTURES.preFilterTail()],
+      ['a budget of 0', () => CAPTURES.zeroBudget()],
+      // Bad pairs on Q1 and on every Q4: `redundancy` stays a number or null and no more.
+      ['redundancy pairs that are no pair', () => CAPTURES.invalidRedundancy()],
+      ['redundancy pairs whose count is wrong', () => CAPTURES.invalidCounts()],
+      ['a failure after every type was ranked', () => CAPTURES.failedAfterRanking()],
+      ...CAPTURE_FAILURE_STAGES.map((stage): [string, () => ProbeCapturePayload] => [
+        `a pass failed at ${stage}`,
+        () => CAPTURES.failedAt(stage),
+      ]),
+    ])('accepts what the writer builds for %s', (_label, build) => {
+      expect(() => assertCaptureShape(build())).not.toThrow()
+    })
+
+    describe("a deep capture's vectors", () => {
+      const VECTOR = 'pools.lore[0].vector'
+      const deep = (): Record<string, unknown> => ({
+        ...buildCapturePayload(captureInput({ outcome: successCapture(undefined, 'deep') })),
+      })
+
+      it.each<[string, unknown]>([
+        ['no', undefined],
+        ['a null', null],
+        ['an empty', ''],
+        ['a number-array', [1, 0]],
+      ])('refuses a row with %s vector', (_label, vector) => {
+        expect(shapeError(withField(deep(), VECTOR, vector)).field).toBe(VECTOR)
+      })
+
+      // A replay refuses it by the row's id; inspect reads no vector, so the capture stays readable.
+      it("opens a capture whose vector isn't base64, decoding none", () => {
+        expect(listed(withField(deep(), VECTOR, '!!!!')).ok).toHaveLength(1)
+      })
+
+      it('asks a light capture for none', () => {
+        expect(whole()).toMatchObject({ capture_mode: 'light' })
+        expect(() => assertCaptureShape(whole())).not.toThrow()
+      })
+    })
   })
 })
 
