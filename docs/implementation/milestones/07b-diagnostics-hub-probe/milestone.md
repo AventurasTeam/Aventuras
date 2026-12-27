@@ -146,7 +146,7 @@ them in [C9](#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount).
   count of failed writes in a row; the capture list with its status line,
   filters, sorts, cards, states and badge; an opened capture, with its
   header and `Delete`; Story Settings · Memory's Probe section,
-  the only writer of `probe_mode_active`, with its stats, `Open probe`,
+  the only control that turns a story's probe on, with its stats, `Open probe`,
   `Clear all captures` and the failed-write line. It follows 7b.2, 7b.4
   and 7b.5, which have merged.
 - **7b.8, inspect.** The seven sections of an opened capture, read-only:

@@ -1681,8 +1681,8 @@ the screen its goal requires; later milestones extend.
   ([diagnostics.md](../ui/screens/diagnostics/diagnostics.md)).
   - **M1.7b** — The route as a stub, behind the Actions menu's entry.
   - **M7b** — The shell with Call log and Logs (7b.4), the delta log
-    (7b.5) and the per-turn inspector (7b.6). The Memory probe tab is
-    an empty slot until Slice 7b.7.
+    (7b.5) and the per-turn inspector (7b.6); the Memory probe tab with
+    its capture list (7b.7), its sections and simulator after it.
 
 When a milestone is promoted to a full `milestone.md`, that doc
 owns the precise slice-of-screen contract; this table is
