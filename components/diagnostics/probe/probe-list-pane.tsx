@@ -1,4 +1,13 @@
-import { memo, startTransition, useEffect, useState, type ReactElement } from 'react'
+import {
+  memo,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type RefObject,
+} from 'react'
 import { PixelRatio, Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
@@ -153,6 +162,19 @@ function useScrollAnchor(
   }
 }
 
+/** Another filter or sort starts the list at its top; rows that change leave it where it is. */
+function useTopOfArrangement(arrangement: string): RefObject<ScrollView | null> {
+  const list = useRef<ScrollView>(null)
+  const shownIn = useRef(arrangement)
+  // In the commit that lets the scroll anchor go, so no card holds the list down.
+  useLayoutEffect(() => {
+    if (shownIn.current === arrangement) return
+    shownIn.current = arrangement
+    list.current?.scrollTo({ y: 0, animated: false })
+  }, [arrangement])
+  return list
+}
+
 function CaptureCards({
   rows,
   arrangement,
@@ -169,10 +191,12 @@ function CaptureCards({
 }): ReactElement {
   const drawn = useDrawnRows(rows)
   const anchor = useScrollAnchor(arrangement)
+  const list = useTopOfArrangement(arrangement)
   // A card's time asks only which day and year it is.
   const dayMs = new Date(landedAt).setHours(0, 0, 0, 0)
   return (
     <ScrollView
+      ref={list}
       testID="diagnostics-capture-list"
       keyboardShouldPersistTaps="handled"
       className="min-h-0 flex-1"

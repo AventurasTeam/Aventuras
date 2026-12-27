@@ -773,6 +773,52 @@ export const PhoneDataChangesKeepTheScrolledList: Story = {
   play: at('phone', changeUnderAScrolledList),
 }
 
+const HALF_FAILED = MANY.map((row, index) =>
+  index % 2 === 0 ? row : { ...row, failureReason: 'unexpected' as const },
+)
+
+async function pressControlsOfAScrolledList(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  const scrollDown = async () => {
+    scroller().scrollTop = 600
+    await waitFor(() => expect(scroller().scrollTop).toBe(600), WAIT)
+  }
+  const startsAnew = async (press: () => Promise<void>, count: number) => {
+    await scrollDown()
+    await press()
+    await waitFor(() => expect(cards()).toHaveLength(count), WAIT)
+    await pause(REST_MS)
+    await expect(scroller().scrollTop).toBe(0)
+  }
+  await startsAnew(() => userEvent.click(button('Failed')), 20)
+  await startsAnew(() => userEvent.click(button('All')), 40)
+  await startsAnew(async () => {
+    await userEvent.click(sortTrigger())
+    await userEvent.click(await screen.findByRole('option', { name: 'Tokens used' }, WAIT))
+    await waitFor(() => expect(slotNow().sort).toBe('tokens'), WAIT)
+  }, 40)
+
+  await scrollDown()
+  const card = cardInView()
+  const { top } = card.getBoundingClientRect()
+  // As many tokens as the others, so it goes on top as the newest.
+  change([...HALF_FAILED, capture(82)])
+  await waitFor(() => expect(cards()).toHaveLength(41), WAIT)
+  await pause(REST_MS)
+  await expect(Math.abs(card.getBoundingClientRect().top - top)).toBeLessThanOrEqual(1)
+}
+
+/** Another filter or sort shows from its first card; a capture written moves nothing in view. */
+export const DesktopAnotherFilterOrSortStartsAtTheTop: Story = {
+  beforeEach: () => installProbe(HALF_FAILED),
+  play: at('desktop', pressControlsOfAScrolledList),
+}
+export const PhoneAnotherFilterOrSortStartsAtTheTop: Story = {
+  globals: PHONE,
+  beforeEach: () => installProbe(HALF_FAILED),
+  play: at('phone', pressControlsOfAScrolledList),
+}
+
 async function reachTheBottom(): Promise<void> {
   await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
   const gap = body().getBoundingClientRect().bottom - scroller().getBoundingClientRect().bottom

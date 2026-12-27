@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
-import { useLayoutEffect, type ReactNode } from 'react'
+import { useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
@@ -14,7 +14,9 @@ import { __setProbeReads } from './reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 
 type Anchor = { minIndexForVisible: number; autoscrollToTopThreshold?: number }
+type ScrollTo = { y: number; animated: boolean }
 type ScrollProps = {
+  ref?: Ref<{ scrollTo: (to: ScrollTo) => void }>
   children?: ReactNode
   maintainVisibleContentPosition?: Anchor
   onContentSizeChange?: (width: number, height: number) => void
@@ -24,6 +26,8 @@ const platform = vi.hoisted(() => ({ OS: 'android' }))
 let scroll: ScrollProps = {}
 /** What each commit gave the native list: its cards, and what it keeps in place under them. */
 let commits: { cards: string[]; anchor: Anchor | undefined }[] = []
+/** Each scroll the list asked for, and what the commit it asked in kept in place. */
+let scrolls: (ScrollTo & { anchor: Anchor | undefined })[] = []
 
 const cardsNow = () =>
   Array.from(document.querySelectorAll('article'), (card) => card.dataset.id ?? '')
@@ -35,6 +39,11 @@ vi.mock('@react-navigation/native', async () => {
 vi.mock('react-native', () => ({
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   ScrollView: (props: ScrollProps) => {
+    useImperativeHandle(props.ref, () => ({
+      scrollTo: (to) => {
+        scrolls.push({ ...to, anchor: scroll.maintainVisibleContentPosition })
+      },
+    }))
     useLayoutEffect(() => {
       scroll = props
       commits.push({ cards: cardsNow(), anchor: props.maintainVisibleContentPosition })
@@ -92,6 +101,7 @@ async function showList() {
 beforeEach(() => {
   scroll = {}
   commits = []
+  scrolls = []
 })
 
 afterEach(() => {
@@ -161,4 +171,34 @@ describe('what keeps the cards in view in place', () => {
       expect(anchorNow()).toBeDefined()
     },
   )
+})
+
+describe('the scroll to the top', () => {
+  it('is asked for once by each other filter or sort, with no card held in place', async () => {
+    await showList()
+    layOut(300)
+    const controls: Partial<Pick<ProbeSlot, 'filter' | 'sort'>>[] = [
+      { sort: 'size' },
+      { filter: 'failed' },
+      { filter: 'all', sort: 'newest' },
+    ]
+    for (const next of controls) {
+      scrolls = []
+      setControls(next)
+      expect(scrolls).toEqual([{ y: 0, animated: false, anchor: undefined }])
+      expect(anchorNow()).toBeDefined()
+    }
+  })
+
+  it('is asked for neither as the list mounts nor as its captures change', async () => {
+    const story = await showList()
+    layOut(300)
+    story.setRows([card('pc_4', 4), ...ROWS])
+    act(() => capturesChanged())
+    await waitFor(() => expect(cardsNow()).toEqual(['pc_4', 'pc_3', 'pc_2', 'pc_1']))
+    story.setRows(ROWS.slice(1))
+    act(() => capturesChanged())
+    await waitFor(() => expect(cardsNow()).toEqual(['pc_2', 'pc_1']))
+    expect(scrolls).toEqual([])
+  })
 })
