@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { TierMark } from '@/hooks/tier-probe'
 import { __resetDiagnosticsGate, clearBuffers } from '@/lib/diagnostics'
+import { __resetCaptureChanges } from '@/lib/probe'
 import { appSettingsStore, diagnosticsHubStore } from '@/lib/stores'
 
 import { __setDeltaLogReads } from '../delta-log/reads'
+import { __setProbeReads } from '../probe/reads'
 
 // CI runs plays several times slower than local; every wait uses this.
 export const WAIT = { timeout: 5000 }
@@ -45,6 +47,8 @@ export function resetHub(): void {
   diagnosticsHubStore.reset()
   diagnosticsHubStore.__setReads()
   __setDeltaLogReads()
+  __setProbeReads()
+  __resetCaptureChanges()
   __resetDiagnosticsGate()
   appSettingsStore.__reset()
 }
