@@ -163,6 +163,16 @@ export const ToneAccent: Story = {
   render: () => <Tag tone="accent">reasoning…</Tag>,
 }
 
+/** Unfilled, unlike the other semantic tones (chips.md → Tag — tone vocabulary). */
+export const ToneInfo: Story = {
+  render: () => <Tag tone="info">deep</Tag>,
+  play: async () => {
+    const label = screen.getByText('deep')
+    await expect(label).toHaveClass('text-info')
+    await expect(label.parentElement).toHaveClass('border-info', 'bg-bg-base')
+  },
+}
+
 export const RecentlyClassified: Story = {
   render: () => <Tag tone="recently-classified">Recently classified</Tag>,
   play: async () => {
@@ -192,6 +202,7 @@ export const TonesInThemeMatrix: Story = {
         >
           <Tag tone="default">default</Tag>
           <Tag tone="soft">soft</Tag>
+          <Tag tone="info">info</Tag>
           <Tag tone="success">success</Tag>
           <Tag tone="warning">warning</Tag>
           <Tag tone="danger">danger</Tag>
@@ -205,7 +216,7 @@ export const TonesInThemeMatrix: Story = {
   ),
 }
 
-const UNFILLED_TONES = ['default', 'soft'] as const
+const UNFILLED_TONES = ['default', 'soft', 'info'] as const
 const FILLED_TONES = ['success', 'warning', 'danger', 'accent', 'recently-classified'] as const
 
 /** The × of the removable tag labelled `label`, and the colour it's drawn in. */
