@@ -112,7 +112,10 @@ slice-planning gate forces its resolution before that slice is planned.
   after ten days: 84,738, 16,794 and 814 folders in that order, about
   1.1 GB, in a `/tmp` that lives in RAM. Found at Slice 7b.1's review
   (2026-12-23) for `bundle-path.test.ts`, the other two during Slice
-  7b.9 (2026-12-27). **Settled by** the same clean-up in all three.
+  7b.9 (2026-12-27). **Settled by** recording each folder and removing
+  it in an `afterEach`, as `electron/embedder/last-test.test.ts:27-37`
+  does; `bundle-path.test.ts`, whose one folder comes from its
+  `beforeAll`, needs an `afterAll`.
 
 - **Four model-card test titles read "answered NaN".** The status table
   in `lib/embedder/download/model-card.test.ts` titles its cases with
@@ -417,19 +420,30 @@ slice-planning gate forces its resolution before that slice is planned.
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
 
-- **Web popovers let the mouse's Back through.**
+- **The mouse's Back gets past an open popover, and past a dialog its
+  press closes.** `useMouseHistoryButtons` asks whether an overlay is
+  up at the button's release (`mouseup`).
   `components/ui/popover.tsx` never calls `useRegisteredOverlay`, as the
   dialogs, the sheet, the dropdown `Select` and the searchable list do,
-  so `useMouseHistoryButtons` finds no overlay up and Back runs on the
-  screen behind an open popover: the reader's chapter popover, the
-  branch navigator, App Settings' row editors.
+  so Back runs on the screen behind an open popover: the reader's
+  chapter popover, the branch navigator, App Settings' row editors. And
+  Radix closes a popover, or a dismissable `Dialog`
+  (`components/ui/dialog.tsx`), on the `pointerdown` of a press outside
+  it, this button's included, so by the release nothing is registered:
+  the one press closes the surface and goes back.
   [principles.md → Stack-aware Return](../ui/principles.md#stack-aware-return)
-  has Back do nothing while a dialog, sheet or popover is up. By
-  reading, the press closes the popover and its release then goes back.
-  Found planning Slice 7b.9 (2026-12-27); not reproduced in the app.
-  **Settled by** pressing the button over an open popover, then
-  registering the popover as the others are, which also keeps the
-  Actions menu shut while one is open, or changing the sentence.
+  has Back do nothing while a dialog, sheet or popover is up. An
+  `AlertDialog` stays open on an outside press, and
+  `e2e/tests/mouse-back.spec.ts` covers only that kind. Found planning
+  Slice 7b.9 and widened at its review (2026-12-27), which ran the real
+  hook with Radix in jsdom: Back ran for a press outside a popover,
+  registered or not, and on a registered dialog's overlay, and did not
+  for a press inside a registered popover. Not run in the app; the
+  sheet, `Select` and the searchable list weren't tried. **Settled by** registering the popover,
+  which covers a press inside it and keeps the Actions menu shut while
+  one is open, and, for a press outside, reading whether an overlay was
+  up at the button's press (`pointerdown`, before Radix closes it) and
+  applying that at its release. Or by changing the sentence.
 
 - **Two Back presses very close together pop two screens.** On World,
   Plot and Story Settings with an unsaved change, one dialog opens, and
