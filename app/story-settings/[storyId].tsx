@@ -234,6 +234,8 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   }, [isPhone, selectedTab, selectTab, leaveSurface])
 
   // Constant true on every tier: Back (Android's, the mouse's) always runs handleBack, as ← does.
+  // A false would leave from an open phone tab and, with nothing beneath, let Android exit past the
+  // dirty guard.
   useMasterDetailBack(true, handleBack)
 
   const groups = STORY_SETTINGS_TAB_GROUPS.map((group) => ({
