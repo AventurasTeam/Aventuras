@@ -236,6 +236,17 @@ describe('baseRowFilters', () => {
   })
 })
 
+/** Each row under the values of its mirror in the pool, so no two reads of a row agree by luck. */
+const mirrored = (pool: ProbeCapturePayload['pools']['happenings']): SimulatedRow[] =>
+  pool.map((captured, i) => ({
+    captured,
+    simulated: pool[pool.length - 1 - i],
+    selectionFlip: null,
+    scoreMoved: true,
+    dropReasonChanged: true,
+    bypassChanged: true,
+  }))
+
 describe('a simulated row', () => {
   it.each<[string, () => ProbeCapturePayload]>([
     ['a capture with revived rows', () => CAPTURES.revived()],
@@ -274,5 +285,53 @@ describe('a simulated row', () => {
     expect(filterRows(rows, optionOf('dropped'), new Set())).toHaveLength(7)
     const fresh = rows.find((row) => row.captured.target_id === 'hp_fresh')
     expect(fresh?.captured.drop_reason).toBe('not_dropped')
+  })
+
+  it('is ordered and revived by its simulated values, not the captured ones', () => {
+    const rows = mirrored(CAPTURES.revived().pools.happenings)
+    expect(idsOf(orderRows(rows))).toEqual([
+      'hp_exempt',
+      'hp_oldvow',
+      'hp_after',
+      'hp_fresh',
+      'hp_mild',
+      'hp_low',
+      'hp_floor',
+    ])
+    expect(idsOf(revivedSet(rows, 0.15))).toEqual(['hp_after', 'hp_fresh', 'hp_mild'])
+  })
+
+  it('is ordered by its simulated score when the edit cuts it', () => {
+    const cut = CAPTURES.preFilterTail().pools.happenings.find(
+      (row) => row.drop_reason === 'pre_filtered',
+    )
+    if (cut === undefined) throw new Error('preFilterTail() cut no row')
+    const rows = mirrored([
+      { ...cut, target_id: 'hp_a', final_score: 0.2 },
+      { ...cut, target_id: 'hp_b', final_score: 0.1 },
+    ])
+    expect(idsOf(orderRows(rows))).toEqual(['hp_b', 'hp_a'])
+  })
+
+  it('moves up among the ranked ones when an edit lifts it over the threshold', () => {
+    const rows = simulatedHappenings(CAPTURES.revived(), { ranker: { minScoreThreshold: 0 } })
+    expect(idsOf(orderRows(rows))).toEqual([
+      'hp_fresh',
+      'hp_mild',
+      'hp_low',
+      'hp_floor',
+      'hp_exempt',
+      'hp_oldvow',
+      'hp_after',
+    ])
+  })
+
+  it('is revived by a bypass only the edit gave it', () => {
+    const payload = CAPTURES.deep()
+    const rows = simulatedHappenings(payload, {
+      ranker: { tauRevive: 0.6, minScoreThreshold: 0.6 },
+    })
+    expect(idsOf(revivedSet(rows, 0.6))).toEqual(['hp_near'])
+    expect(idsOf(revivedSet(happeningsOf(payload), 0.6))).toEqual([])
   })
 })
