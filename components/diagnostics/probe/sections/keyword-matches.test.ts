@@ -27,7 +27,7 @@ const UNSORTED: ProbeCapturePayload['keyword_injections'] = [
   {
     target_kind: 'entity',
     target_id: 'en_hall',
-    display_name: 'The flooded hall',
+    display_name: 'The west hall',
     terms: ['hall'],
     tokens_estimated: 210,
     seated: false,
@@ -38,8 +38,8 @@ const UNSORTED: ProbeCapturePayload['keyword_injections'] = [
     target_id: 'en_crypt',
     display_name: 'The crypt',
     terms: ['crypt'],
-    tokens_estimated: 340,
-    seated: false,
+    tokens_estimated: 90,
+    seated: true,
     priority: 90,
   },
 ]
@@ -58,7 +58,7 @@ describe('keywordMatchLines', () => {
       },
       {
         key: '1:en_hall',
-        name: 'The flooded hall',
+        name: 'The west hall',
         seated: false,
         tokens: 210,
         priority: 10,
@@ -67,8 +67,8 @@ describe('keywordMatchLines', () => {
       {
         key: '2:en_crypt',
         name: 'The crypt',
-        seated: false,
-        tokens: 340,
+        seated: true,
+        tokens: 90,
         priority: 90,
         terms: ['crypt'],
       },

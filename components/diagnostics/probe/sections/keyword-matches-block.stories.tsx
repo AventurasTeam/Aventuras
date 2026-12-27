@@ -146,6 +146,15 @@ export const OneMatchCut: Story = {
   },
 }
 
+export const OneMatchSeated: Story = {
+  args: { lines: [LINES[0]!] },
+  play: async () => {
+    await findToggle()
+    await expect(screen.getByText('1 seated')).toBeVisible()
+    await expect(screen.queryByText(/cut/)).toBeNull()
+  },
+}
+
 export const NothingWithNoMatch: Story = {
   args: { lines: [] },
   play: async () => {
