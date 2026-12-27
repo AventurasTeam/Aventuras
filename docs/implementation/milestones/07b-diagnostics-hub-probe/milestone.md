@@ -102,7 +102,7 @@ checkbox can follow, and no table. It cut them into four.
   table: the values panel, the marks and tints, and the notices for a
   result the capture can't answer exactly.
 
-Until 7b.7 the hub's first tab is an empty slot.
+7b.7 fills the hub's first tab, an empty slot until then.
 
 Sequencing carries most of this milestone. The contracts below pin
 only what two slices build side by side or what a later slice must not
@@ -534,7 +534,8 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   story or branch changes (R8,
   [C9](#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)).
 - **The first tab.** The hub opens on the tab it was last on. With no
-  stored tab it opens on `turns`, and on `probe` once 7b.7 lands.
+  stored tab it opens on `probe`: 7b.7 moved the default there from
+  `turns`.
 - **View state lives in `lib/stores/ui/`**, in one hub store 7b.4
   creates: the active tab, the selected story and branch, and a slot
   per tab for its filters, expand state and selection. Each later slice
@@ -1278,8 +1279,8 @@ carries its side of those pairs.
     with a new actions file for delete and clear: 7b.7 (the signal after
     a branch delete; the failed-write count dropped with its story).
     7b.9 drops a branch's deep request in the same two.
-  - **`components/compounds/toolbar.tsx`:** 7b.7, whose filter row has
-    no search slot.
+  - **`components/compounds/toolbar.tsx`:** none of the four; 7b.7's
+    filter row is its own and takes `Toolbar.Sort` as it is.
   - **`lib/history/turn-boundaries.ts`,** with `deltaLogReads.turnBoundaries`
     and its stand-in, which the inspector reads: 7b.7 adds the create's
     action id (C9); 7b.9 reads it. About a dozen inspector tests and
