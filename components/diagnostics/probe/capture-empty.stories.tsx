@@ -21,7 +21,7 @@ const meta: Meta<typeof CaptureEmpty> = {
 export default meta
 type Story = StoryObj<typeof CaptureEmpty>
 
-/** The sentence, and no button: what changes each of these is elsewhere on the screen. */
+/** The sentence, and no button: each of these ends elsewhere on the screen, or with a turn. */
 const reads =
   (text: string): NonNullable<Story['play']> =>
   async () => {
@@ -40,7 +40,7 @@ export const NoneWithTheProbeOff: Story = {
   args: { kind: 'none-probe-off' },
   play: async ({ args }) => {
     await expect(screen.getByTestId('frame').textContent).toBe(
-      'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory',
+      'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory.',
     )
     await expect(screen.queryByRole('button')).toBeNull()
     const link = screen.getByRole('link', { name: 'Story Settings · Memory' })

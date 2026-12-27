@@ -174,7 +174,7 @@ type Story = StoryObj<typeof HubView>
 
 const NONE_YET = 'No captures yet. The next turn in this story writes one.'
 const NONE_PROBE_OFF =
-  'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory'
+  'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory.'
 const NONE_ON_BRANCH =
   'No captures on this branch. A fork starts with none; the branch it came from keeps its own.'
 const NO_MATCH = 'No captures match this filter.'

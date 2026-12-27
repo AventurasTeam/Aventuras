@@ -96,7 +96,7 @@
       },
       "empty": {
         "probeOn": "No captures yet. The next turn in this story writes one.",
-        "probeOff": "The probe is off for this story, so its turns write no captures. Turn it on in {{place}}",
+        "probeOff": "The probe is off for this story, so its turns write no captures. Turn it on in {{place}}.",
         "onBranch": "No captures on this branch. A fork starts with none; the branch it came from keeps its own.",
         "noMatch": "No captures match this filter."
       },
