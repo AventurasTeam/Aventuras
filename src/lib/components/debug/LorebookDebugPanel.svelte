@@ -317,7 +317,7 @@
             'Phrases the reviewer found repeated too often',
             styleReview.patterns.length,
           )}
-          <div class="grid gap-1">
+          <div class="grid grid-cols-1 gap-1">
             {#each styleReview.patterns as pattern, i (i)}
               <div
                 class="space-y-1 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-sm"
@@ -395,13 +395,15 @@
 {#snippet groupHeader(dotClass: string, label: string, description: string, count?: number)}
   <div class="flex items-baseline gap-2">
     <div class={cn('h-2 w-2 shrink-0 translate-y-[-1px] rounded-full', dotClass)}></div>
-    <h4 class="text-sm font-semibold">
-      {label}
-      {#if count !== undefined}
-        <span class="text-muted-foreground ml-1 font-normal">({count})</span>
-      {/if}
-    </h4>
-    <span class="text-muted-foreground/60 truncate text-[11px]">{description}</span>
+    <div class="min-w-0 sm:flex sm:items-baseline sm:gap-2">
+      <h4 class="text-sm font-semibold sm:shrink-0">
+        {label}
+        {#if count !== undefined}
+          <span class="text-muted-foreground ml-1 font-normal">({count})</span>
+        {/if}
+      </h4>
+      <p class="text-muted-foreground/60 text-[11px] sm:truncate">{description}</p>
+    </div>
   </div>
 {/snippet}
 
@@ -419,7 +421,7 @@
       entries.length,
     )}
 
-    <div class="grid gap-1">
+    <div class="grid grid-cols-1 gap-1">
       {#each entries as entry, index (`${entry.type}-${entry.name}-${index}`)}
         {@const Icon = getIcon(entry.type)}
         <!-- None once the entry is deleted, or in an imported story, whose entries have new ids. -->
@@ -444,7 +446,11 @@
           </span>
 
           {#if entry.reason && entry.stickyPositionsLeft === undefined}
-            <span class="text-muted-foreground min-w-0 truncate text-xs" title={entry.reason}>
+            <!-- Only the leftover width, so the name is cut last. -->
+            <span
+              class="text-muted-foreground min-w-0 flex-1 truncate text-xs"
+              title={entry.reason}
+            >
               {entry.reason.replace(/^matched:\s*/i, '')}
             </span>
           {/if}
@@ -541,7 +547,7 @@
 -->
 {#snippet loreManagementSection()}
   <div class="space-y-3">
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <p class="text-muted-foreground/80 text-xs leading-snug">
         {#if ui.loreManagementActive}
           {ui.loreManagementProgress || 'Working...'}
@@ -549,31 +555,31 @@
           Consolidates duplicates, updates entries from the story so far, and adds what is missing.
         {/if}
       </p>
-      <Button
-        variant="ghost"
-        size="sm"
-        class="shrink-0"
-        disabled={actionsDisabled || !story.currentStory}
-        onclick={() => (duplicatesOpen = true)}
-      >
-        <Merge class="h-3.5 w-3.5" />
-        Duplicates
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        class="shrink-0"
-        disabled={actionsDisabled || ui.loreManagementActive || !story.currentStory}
-        onclick={() => void runManualLoreManagement()}
-      >
-        {#if ui.loreManagementActive}
-          <Loader2 class="h-3.5 w-3.5 animate-spin" />
-          Running
-        {:else}
-          <BookOpen class="h-3.5 w-3.5 text-purple-500" />
-          Run lore management
-        {/if}
-      </Button>
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={actionsDisabled || !story.currentStory}
+          onclick={() => (duplicatesOpen = true)}
+        >
+          <Merge class="h-3.5 w-3.5" />
+          Duplicates
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={actionsDisabled || ui.loreManagementActive || !story.currentStory}
+          onclick={() => void runManualLoreManagement()}
+        >
+          {#if ui.loreManagementActive}
+            <Loader2 class="h-3.5 w-3.5 animate-spin" />
+            Running
+          {:else}
+            <BookOpen class="h-3.5 w-3.5 text-purple-500" />
+            Run lore management
+          {/if}
+        </Button>
+      </div>
     </div>
 
     <!-- The agent's own account of what it changed; see ui.lastLoreManagementSummary. -->
