@@ -28,6 +28,21 @@
       "happenings": "Happenings",
       "threads": "Threads",
       "chapters": "Chapter summaries"
+    },
+    "list": {
+      "filter": {
+        "all": "All",
+        "failed": "Failed",
+        "deep": "Deep"
+      },
+      "sort": {
+        "label": "Sort",
+        "newest": "Newest",
+        "tokens": "Tokens used",
+        "skipped": "Skipped for budget",
+        "size": "Size"
+      },
+      "clearAll": "Clear all captures"
     }
   },
   "format": {
