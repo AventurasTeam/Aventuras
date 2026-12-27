@@ -81,7 +81,7 @@ same question as far as a cache can see, which is reachable across consecutive t
 branch switch. It is also cleared on story load and branch switch.
 
 What each tier actually contributed is recorded on the narration entry as
-`metadata.retrievalSnapshot` (`retrieval/retrievalSnapshot.ts`) and shown in the **Response
+`metadata.retrievalSnapshot` (`retrieval/retrievalSnapshot.ts`) and shown in the **Narrative
 Context** window, which opens for one narration: from its card, or from the header for the current
 turn. Diagnostic only: nothing reads it back into a prompt. See
 [response-context-per-narration](../decisions/2026-12-23-response-context-per-narration.md).
