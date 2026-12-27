@@ -20,7 +20,7 @@ type BoundariesOptions = UseQueryOptions<
 // and every refresh of the selection, and no id holds a space.
 const idsIn = (joined: string): readonly string[] => (joined === '' ? [] : joined.split(' '))
 
-/** Each run's end by its action id, from `actionId:endedAt` pairs; an id may hold a colon. */
+/** Each run's end by its action id, from `actionId:endedAt` pairs. */
 const endsIn = (joined: string): ReadonlyMap<string, number> =>
   new Map(
     idsIn(joined).map((pair) => {

@@ -286,10 +286,14 @@ describe('useStandingFacts', () => {
           {opened ? <Opened /> : null}
         </>
       )
-      const { rerender } = render(tab(!opensLater), { wrapper })
+      const { rerender, unmount } = render(tab(!opensLater), { wrapper })
       await waitFor(() => expect(seen.list?.reads.get('br_fork')?.rows).toEqual([REPLY]))
       await settle()
-      return { read, seen, open: () => rerender(tab(true)) }
+      const reenter = () => {
+        unmount()
+        render(tab(true), { wrapper })
+      }
+      return { read, seen, open: () => rerender(tab(true)), reenter }
     }
 
     it('reads nothing as it opens over landed reads, and leaves the facts beside it alone', async () => {
@@ -305,6 +309,18 @@ describe('useStandingFacts', () => {
     it('shares one read of each branch when both mount together', async () => {
       const { read, seen } = await beside(false)
       expect(seen.opened?.reads.get('br_fork')?.rows).toEqual([REPLY])
+      expect(read.mock.calls).toEqual([['br_main'], ['br_fork']])
+    })
+
+    // The held reads heard no refresh while the tab was away, and only the list reads over them.
+    it('reads each branch once more when both mount again over held reads', async () => {
+      const { read, seen, reenter } = await beside(false)
+      read.mockClear()
+      read.mockResolvedValue([])
+      reenter()
+      expect(seen.opened?.reads.get('br_main')?.rows).toEqual([REPLY])
+      await waitFor(() => expect(seen.opened?.reads.get('br_main')?.rows).toEqual([]))
+      await settle()
       expect(read.mock.calls).toEqual([['br_main'], ['br_fork']])
     })
   })
