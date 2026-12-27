@@ -51,6 +51,7 @@ import {
   type HubState,
   type LogsSlot,
   type PendingArrival,
+  type ProbeOpen,
   type ProbeSlot,
   type TurnsSlot,
 } from '@/lib/stores'
@@ -111,6 +112,9 @@ const USED_TURNS: TurnsSlot = {
   openLogId: 'log_1',
   focusKey: 'run:act_1',
 }
+
+/** As a card passes it. */
+const CAPTURE = { branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 }
 
 /** Every field off its default. */
 const USED_PROBE: ProbeSlot = {
@@ -1153,6 +1157,10 @@ function recordUpdates(): HubState[] {
   return updates
 }
 
+function captureRun(actionId: string, branchId: string): void {
+  turnCaptureSink.beginTurn({ actionId, kind: 'per-turn', branchId })
+}
+
 describe('arrive', () => {
   let db: TestDb
 
@@ -1166,10 +1174,6 @@ describe('arrive', () => {
     __resetDiagnosticsGate()
     clearBuffers()
   })
-
-  function captureRun(actionId: string, branchId: string): void {
-    turnCaptureSink.beginTurn({ actionId, kind: 'per-turn', branchId })
-  }
 
   describe('into Call log', () => {
     function beginCall(source: string): string {
@@ -1863,5 +1867,138 @@ describe('arrive', () => {
         resolution: 'ready',
       })
     })
+  })
+})
+
+describe("the probe's open capture, as the selection moves", () => {
+  const OPEN: ProbeOpen = {
+    kind: 'capture',
+    branchId: 'br_main',
+    captureId: 'pc_1',
+    entryNumber: 46,
+  }
+  const S1_BRANCHES = ['br_main', 'br_fork']
+
+  let db: TestDb
+
+  beforeEach(async () => {
+    db = await seedStories()
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    // `br_main` is also s1's current branch, which a pick of s2 and back lands on.
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+    diagnosticsHubStore.setSlot('probe', (slot) =>
+      withCaptureOpen({ ...slot, filter: 'failed', sort: 'size' }, CAPTURE),
+    )
+  })
+
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    clearBuffers()
+  })
+
+  /** The filter and the sort outlive every change. */
+  function expectProbe(open: ProbeOpen | null): void {
+    expect(hub().slots.probe).toStrictEqual({
+      filter: 'failed',
+      sort: 'size',
+      open,
+      view: { section: 'selected', rowFilter: 'all', expanded: [] },
+    })
+  }
+
+  it.each<[string, (db: TestDb) => Promise<void> | void, object]>([
+    [
+      'a pick of another branch',
+      () => diagnosticsHubStore.pickBranch('br_fork'),
+      ready('s1', 'br_fork', S1_BRANCHES),
+    ],
+    [
+      'a pick of another story',
+      (db) => diagnosticsHubStore.pickStory('s2', db),
+      ready('s2', 'br_b2', ['br_b2']),
+    ],
+    [
+      'a branch param',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db),
+      ready('s1', 'br_fork', S1_BRANCHES),
+    ],
+    [
+      'a refresh once its story is deleted',
+      async (db) => {
+        await db.delete(branches).where(eq(branches.storyId, 's1'))
+        await db.delete(stories).where(eq(stories.id, 's1'))
+        await diagnosticsHubStore.refreshSelection(db)
+      },
+      { status: 'none' },
+    ],
+    [
+      "an inspector arrival at another branch's run",
+      (db) => {
+        captureRun('act_run', 'br_fork')
+        return diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+      },
+      ready('s1', 'br_fork', S1_BRANCHES),
+    ],
+    // Ready on the lost branch first, then back: the one case that ends where it began.
+    [
+      'a param naming a branch deleted since',
+      async (db) => {
+        await db.delete(branches).where(eq(branches.id, 'br_fork'))
+        await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
+      },
+      ready('s1', 'br_main', ['br_main']),
+    ],
+  ])('is closed by %s', async (_, change, settled) => {
+    await change(db)
+
+    expect(shape(selection())).toStrictEqual(settled)
+    expectProbe(null)
+  })
+
+  it('stays closed once its branch is picked again', () => {
+    diagnosticsHubStore.pickBranch('br_fork')
+    diagnosticsHubStore.pickBranch('br_main')
+    expect(selection()).toMatchObject({ status: 'ready', branchId: 'br_main' })
+    expectProbe(null)
+  })
+
+  it.each<[string, (db: TestDb) => Promise<void>]>([
+    [
+      'a param naming a branch in no story',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_gone' }, db),
+    ],
+    [
+      'a param naming a story that is not there',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's_gone' }, db),
+    ],
+    [
+      'a param naming its own story',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's1' }, db),
+    ],
+    ['a refresh that keeps its branch', (db) => diagnosticsHubStore.refreshSelection(db)],
+    [
+      "an inspector arrival at its own branch's run",
+      (db) => {
+        captureRun('act_run', 'br_main')
+        return diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+      },
+    ],
+    [
+      'a pick of another story and back before its first read lands',
+      async (db) => {
+        const held = holdRead('readStoryCurrentBranchId', 's2')
+        const away = diagnosticsHubStore.pickStory('s2', db)
+        await held.reached
+        await diagnosticsHubStore.pickStory('s1', db)
+        held.resolve()
+        await away
+      },
+    ],
+  ])('is kept by %s', async (_, change) => {
+    await change(db)
+
+    expect(selection()).toMatchObject({ status: 'ready', storyId: 's1', branchId: 'br_main' })
+    expectProbe(OPEN)
   })
 })
