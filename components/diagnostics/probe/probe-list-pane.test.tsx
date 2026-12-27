@@ -2,6 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
@@ -142,7 +143,19 @@ function forget(): void {
   cardRenders = []
 }
 
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+/** As the app runs: `act` would draw what React puts off before it returns. */
+async function outsideAct(run: () => Promise<void>): Promise<void> {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  environment.IS_REACT_ACT_ENVIRONMENT = false
+  try {
+    await run()
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true
+  }
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+const settle = () => act(() => pause(20))
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const loadStory = (probe: boolean) =>
   act(async () => {
@@ -438,6 +451,28 @@ describe('the cards after the first ten', () => {
     const gains = landed.slice(1).map((length, index) => length - landed[index]!)
     expect(Math.min(...gains)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...gains)).toBeLessThanOrEqual(20)
+  })
+
+  it('stay when a filter is let go before the step it asked for', async () => {
+    const { show } = renderPane(
+      AT_THE_CAP.map((row, index) =>
+        index % 2 === 0 ? row : { ...row, failureReason: 'unexpected' },
+      ),
+    )
+    show()
+    await waitFor(() => expect(cardsNow()).toHaveLength(100))
+    await settle()
+    forget()
+    const pick = (filter: ProbeSlot['filter']) =>
+      flushSync(() => diagnosticsHubStore.setSlot('probe', (slot) => ({ ...slot, filter })))
+    await outsideAct(async () => {
+      pick('failed')
+      pick('all')
+      await pause(50)
+    })
+    expect(commits.find(({ filter }) => filter === 'failed')?.cards).toHaveLength(50)
+    const all = commits.filter(({ filter, cards }) => filter === 'all' && cards.length > 0)
+    expect(new Set(all.map(({ cards }) => cards.length))).toEqual(new Set([100]))
   })
 })
 

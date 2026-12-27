@@ -112,9 +112,10 @@ function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[
   const [reached, setReached] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
     const next = rowsWithin(rows, reached, STEP_CARDS)
-    if (next.length === reached.size && next.every((row) => reached.has(row.id))) return
+    const same = next.length === reached.size && next.every((row) => reached.has(row.id))
     // The whole set, not what to add: the steps that updates cut short don't pile up into one.
-    startTransition(() => setReached(new Set(next.map((row) => row.id))))
+    // The same one too: a step still waiting, asked for by other rows, would land after it.
+    startTransition(() => setReached(same ? reached : new Set(next.map((row) => row.id))))
   }, [rows, reached])
   return rowsWithin(rows, reached)
 }
