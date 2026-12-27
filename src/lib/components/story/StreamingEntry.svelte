@@ -74,8 +74,7 @@
   <!-- Header row -->
   <div class="mb-2 flex items-center gap-2">
     <BookOpen
-      class="text-muted-foreground h-4 w-4 shrink-0 translate-y-px {isContentPhase ||
-      !isReasoningEnabled
+      class="text-muted-foreground h-4 w-4 shrink-0 {isContentPhase || !isReasoningEnabled
         ? 'animate-pulse'
         : ''}"
     />
