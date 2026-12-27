@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import {
+  buildFixtureCapture,
+  captureRowOf,
+} from '@/components/diagnostics/probe/fixtures/build-capture'
 import { CAPTURES } from '@/components/diagnostics/probe/fixtures/captures'
 import {
   CAPTURE_FAILURE_STAGES,
@@ -19,7 +23,7 @@ import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 import { captureInput, failureCapture, successCapture, without } from './__tests__/fixtures'
 import { compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
-import { decodeCaptures } from './read'
+import { decodeCapture, decodeCaptures } from './read'
 import {
   assertCaptureShape,
   assertRankerParams,
@@ -703,6 +707,75 @@ describe('assertCaptureShape', () => {
         expect(listed(withField(whole(), field, null)).ok).toHaveLength(1)
       },
     )
+
+    describe('a budget the pass ran under', () => {
+      /** A healthy entities pool beside a lore one under `budget`, as the ranker writes both. */
+      const written = (budget: number | null): ProbeCapturePayload =>
+        buildFixtureCapture({
+          budgets: { lore: budget as number },
+          rows: {
+            entities: [{ id: 'en_near', name: 'Vael', sims: [0.72, 0.68, 0.7] }],
+            lore: [{ id: 'lo_near', name: 'The tide ledgers', sims: [0.72, 0.68, 0.7] }],
+          },
+        })
+      // Packed and decoded: what storage leaves of a figure is what the guard reads.
+      const opened = (budget: number | null): ProbeCapturePayload =>
+        decodeCapture(captureRowOf(written(budget))).payload
+
+      describe.each<[string, number | null, number | null, number | null, number | null]>([
+        ['NaN', Number.NaN, null, null, null],
+        ['null', null, null, 0, null],
+        ['negative', -5, -5, 0, -5],
+      ])('a %s lore budget', (_label, budget, param, used, typeBudget) => {
+        const stored = (): Record<string, unknown> => ({ ...opened(budget) })
+
+        it('opens with what the ranker wrote under it', () => {
+          const payload = opened(budget)
+
+          expect(payload.params.retrievalBudgets.lore).toBe(param)
+          expect(payload.funnels.lore.tokens_used).toBe(used)
+          expect(payload.funnels.lore.type_budget).toBe(typeBudget)
+        })
+
+        // Entities stand before lore in the walk and threads after it.
+        it.each<[string, unknown]>([
+          ['funnels.entities.type_budget', null],
+          ['funnels.entities.type_budget', -5],
+          ['funnels.entities.tokens_used', null],
+          ['funnels.entities.tokens_used', -5],
+          ['funnels.threads.type_budget', null],
+          ['funnels.threads.tokens_used', -5],
+        ])('still refuses %s holding %j', (field, wrong) => {
+          expect(shapeError(withField(stored(), field, wrong)).field).toBe(field)
+        })
+
+        it.each<[string, unknown]>([
+          ['funnels.lore.type_budget', '5'],
+          ['funnels.lore.type_budget', {}],
+          ['funnels.lore.type_budget', undefined],
+          ['funnels.lore.tokens_used', '5'],
+          ['funnels.lore.tokens_used', {}],
+          ['funnels.lore.tokens_used', undefined],
+          ['funnels.lore.pool_size', null],
+          ['funnels.lore.pre_filtered_size', -1],
+          ['funnels.lore.selected_count', null],
+          ['params.retrievalBudgets.lore', undefined],
+        ])('refuses %s holding %j all the same', (field, wrong) => {
+          expect(shapeError(withField(stored(), field, wrong)).field).toBe(field)
+        })
+      })
+
+      // 0 is a budget like any other: nothing under it excuses a figure.
+      it.each(['funnels.lore.type_budget', 'funnels.lore.tokens_used'])(
+        'holds %s to a figure under a budget of 0',
+        (field) => {
+          const payload = { ...opened(0) }
+
+          expect(shapeError(withField(payload, field, null)).field).toBe(field)
+          expect(shapeError(withField(payload, field, -5)).field).toBe(field)
+        },
+      )
+    })
 
     describe('the query list', () => {
       const EMITTED = {

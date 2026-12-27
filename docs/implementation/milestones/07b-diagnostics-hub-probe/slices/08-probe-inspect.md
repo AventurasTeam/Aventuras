@@ -384,7 +384,8 @@ would crash on it or take the capture for a sound one.
 - **Keyword matches:** `terms` an array of strings.
 - **The rest:** `scan_text` a string; `prompt_buffer_tokens` and the
   five `stale_counts` finite and non-negative; the five numbers of every
-  funnel finite and non-negative.
+  funnel finite and non-negative, except that under a bad budget that
+  type's `tokens_used` and `type_budget` need only be a number or null.
 - **The five keys of `params.retrievalBudgets` must be there, their
   values unproven as today.** An edit can repair a bad budget and can't
   supply a missing one: the simulator's merge walks the captured keys

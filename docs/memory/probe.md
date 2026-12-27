@@ -668,13 +668,15 @@ capture's header and settings line read: the tokenizer, the buffer and
 keyword settings, the embedding model, the entry and chapter numbers and
 the action's first words. The five keys of `retrievalBudgets` must be
 there and their values stay unproven, because an edit can repair a bad
-budget and can't supply a missing one. A query's `redundancy` pair has
-to be numbers or null and no more, so that a capture with a bad pair
-opens and says so. Each field is proven alone: whether a row's fields
-agree with each other is the simulator's to test, so a row a writer bug
-left at odds with itself can still open and then make a simulation
-throw. A deep row's vector is proven to be a string and decoded by none
-of this; a replay refuses one it can't read by the row's id.
+budget and can't supply a missing one; under a bad budget, that type's
+`tokens_used` and `type_budget` need only be a number or null, whatever
+the sign. A query's `redundancy` pair has to be numbers or null and no
+more, so that a capture with a bad pair opens and says so. Each field is
+proven alone: whether a row's fields agree with each other is the
+simulator's to test, so a row a writer bug left at odds with itself can
+still open and then make a simulation throw. A deep row's vector is
+proven to be a string and decoded by none of this; a replay refuses one
+it can't read by the row's id.
 
 ### Non-simulatable parameters
 
