@@ -5,7 +5,13 @@ import type { StorySettings } from '@/lib/db'
 import { passProbe } from '../flows/classifier-pass'
 import { openStory } from '../flows/navigation'
 import { waitForTurnTerminal } from '../flows/turn'
-import { createDeltaActionId, latestCaptureRow, queryApp, queryScalar } from '../harness/db'
+import {
+  createDeltaActionId,
+  latestCapture,
+  latestCaptureRow,
+  queryApp,
+  queryScalar,
+} from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
@@ -86,6 +92,19 @@ test.describe('the memory probe, from its switch to a deleted capture', () => {
       HERO_STORY,
     ])
     return Boolean((JSON.parse(json as string) as StorySettings).probe_mode_active)
+  }
+
+  const NAME_SQL = {
+    entity: `SELECT name FROM entities WHERE branch_id = ? AND id = ?`,
+    lore: `SELECT title FROM lore WHERE branch_id = ? AND id = ?`,
+    happening: `SELECT title FROM happenings WHERE branch_id = ? AND id = ?`,
+    thread: `SELECT title FROM threads WHERE branch_id = ? AND id = ?`,
+    chapter: `SELECT title FROM chapters WHERE branch_id = ? AND id = ?`,
+  } as const
+
+  async function storedName(kind: keyof typeof NAME_SQL, id: string): Promise<string> {
+    const [[name]] = await queryApp(app.window, NAME_SQL[kind], [HERO_BRANCH, id])
+    return name as string
   }
 
   async function openMemoryTab(): Promise<void> {
@@ -188,8 +207,25 @@ test.describe('the memory probe, from its switch to a deleted capture', () => {
       await expect(diagnostics.captureCard(page, entryNumber)).toHaveCount(1)
     })
 
-    await test.step('the card opens to its header, and Delete empties the list and the stats', async () => {
+    await test.step('the card opens on what the turn sent, a seated row among it', async () => {
+      const capture = await latestCapture(page, HERO_BRANCH)
+      expect(capture?.failure_reason).toBeNull()
+      const seated = Object.values(capture!.pools)
+        .flat()
+        .find((row) => row.selected)
+      expect(seated, 'a row the pass seated').toBeDefined()
+      const name = await storedName(seated!.target_kind, seated!.target_id)
+
       await diagnostics.captureCard(page, entryNumber).click()
+      await expect(diagnostics.captureEntryLink(page, entryNumber)).toBeVisible()
+      await expect(diagnostics.captureSection(page, 'selected')).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+      await expect(diagnostics.captureRetrievedRow(page, name)).toHaveCount(1)
+    })
+
+    await test.step('its header names the turn, and Delete empties the list and the stats', async () => {
       await expect(diagnostics.captureEntryLink(page, entryNumber)).toBeVisible()
       await expect(diagnostics.captureWords(page, ACTION)).toBeVisible()
       // The link and the words are the row's columns; this is the payload, unpacked off the bridge.

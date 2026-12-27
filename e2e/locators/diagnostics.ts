@@ -157,6 +157,24 @@ export const diagnostics = {
     page
       .getByTestId('diagnostics-opened-capture')
       .getByText(knownCopy('diagnostics:probe.capture.unreadable.damaged'), { exact: true }),
+  // The strip of an opened capture's sections, on desktop: a tab strip beside the hub's own.
+  captureSection: (page: Page, id: 'selected' | 'queries'): Locator =>
+    page
+      .getByRole('tablist', {
+        name: knownCopy('diagnostics:probe.sections.strip.label'),
+        exact: true,
+      })
+      .getByRole('tab', { name: knownCopy(`diagnostics:probe.sections.strip.${id}`), exact: true }),
+  // A row the ranker seated: its name, then what it is. Its group is the heading's parent.
+  captureRetrievedRow: (page: Page, name: string): Locator =>
+    page
+      .getByRole('heading', {
+        name: knownCopy('diagnostics:probe.sections.selected.headings.retrieved'),
+        exact: true,
+      })
+      .locator('..')
+      .getByText(new RegExp(`^${escapeRegExp(name)}(?: — .+)?$`))
+      .filter({ visible: true }),
   deleteCapture: (page: Page): Locator =>
     page.getByRole('button', {
       name: knownCopy('diagnostics:probe.capture.header.delete'),
