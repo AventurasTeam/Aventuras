@@ -14,6 +14,7 @@ import { useTier } from '@/hooks/use-tier'
 import { copyText } from '@/lib/clipboard'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
+import type { ProbeView } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import { isExpanded, SCAN_KEY, toggleExpanded } from './expanded'
@@ -25,7 +26,6 @@ import {
   type QueriesModel,
   type RedundancyLine,
 } from './queries-model'
-import type { ProbeView } from './view-types'
 import { formatScore } from '../../format'
 
 type QueriesSectionProps = {

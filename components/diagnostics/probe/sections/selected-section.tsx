@@ -6,6 +6,7 @@ import { Text } from '@/components/ui/text'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { RetrievalType } from '@/lib/retrieval'
+import type { ProbeView } from '@/lib/stores'
 
 import { isExpanded, toggleExpanded } from './expanded'
 import { figureLine, type Line } from './figure'
@@ -20,7 +21,6 @@ import {
   type TypeSeats,
 } from './selected-model'
 import { entityKindLabel, typeLabel } from './type-label'
-import type { ProbeView } from './view-types'
 
 type SelectedSectionProps = {
   payload: ProbeCapturePayload

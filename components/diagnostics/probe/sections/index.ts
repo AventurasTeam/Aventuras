@@ -1,6 +1,4 @@
 export { CaptureSections } from './capture-sections'
-export { INITIAL_PROBE_VIEW } from './view-types'
-export type { ProbeRowFilter, ProbeSectionId, ProbeView } from './view-types'
 
 export { funnelOf } from './funnel'
 export { baseRowFilters, revivedSet, shown } from './score-rows'

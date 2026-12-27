@@ -5,11 +5,11 @@ import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 's
 import { Text } from '@/components/ui/text'
 import { waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload } from '@/lib/db'
+import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 import { themes } from '@/lib/themes'
 import { toastStore } from '@/lib/toast'
 
 import { QueriesSection } from './queries-section'
-import { INITIAL_PROBE_VIEW, type ProbeView } from './view-types'
 import { box, isBefore } from '../../stories/row-frame'
 import { PHONE, TabFrame, WAIT } from '../../stories/tab-plays'
 import { buildFixtureCapture } from '../fixtures/build-capture'
@@ -99,7 +99,7 @@ function Harness({
   notice?: ReactNode
 }) {
   const [payload] = useState(capture)
-  const [view, setView] = useState<ProbeView>({ ...INITIAL_PROBE_VIEW, expanded })
+  const [view, setView] = useState<ProbeView>({ ...PROBE_VIEW_DEFAULTS, expanded })
   const change = (next: ProbeView) => {
     views(next)
     if (passBack) setView(next)

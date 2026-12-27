@@ -7,10 +7,10 @@ import { Text } from '@/components/ui/text'
 import { waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload, StructuralFloorRow, StructuralFloorSeat } from '@/lib/db'
 import type { RetrievalType } from '@/lib/retrieval'
+import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
 import type { TypeSeats } from './selected-model'
 import { SelectedSection } from './selected-section'
-import { INITIAL_PROBE_VIEW, type ProbeView } from './view-types'
 import { box, isBefore } from '../../stories/row-frame'
 import { PHONE, TabFrame, WAIT } from '../../stories/tab-plays'
 import { buildFixtureCapture, storedCaptureOf } from '../fixtures/build-capture'
@@ -178,7 +178,7 @@ function Harness({
   notice?: ReactNode
 }) {
   const [payload] = useState(capture)
-  const [view, setView] = useState<ProbeView>({ ...INITIAL_PROBE_VIEW, expanded })
+  const [view, setView] = useState<ProbeView>({ ...PROBE_VIEW_DEFAULTS, expanded })
   const change = (next: ProbeView) => {
     views(next)
     if (passBack) setView(next)

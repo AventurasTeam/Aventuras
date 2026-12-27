@@ -6,8 +6,9 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
 import type { CaptureFailureStage, ProbeCapturePayload } from '@/lib/db'
+import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
-import { CaptureSections, INITIAL_PROBE_VIEW, type ProbeView } from './index'
+import { CaptureSections } from './index'
 import { pause, PHONE, WAIT } from '../../stories/tab-plays'
 import { buildFixtureCapture, storedCaptureOf } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
@@ -33,7 +34,7 @@ type HostProps = {
 
 function Host({ payload, initial, passBack = true, height = 400 }: HostProps) {
   const [capture] = useState(() => storedCaptureOf(payload()))
-  const [view, setView] = useState<ProbeView>({ ...INITIAL_PROBE_VIEW, ...initial })
+  const [view, setView] = useState<ProbeView>({ ...PROBE_VIEW_DEFAULTS, ...initial })
   return (
     // min-h-screen: a phone's overlays size against the story root.
     <View className="min-h-screen bg-bg-base">

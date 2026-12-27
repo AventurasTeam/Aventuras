@@ -9,11 +9,11 @@ import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { simulateCapture } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
+import { PROBE_VIEW_DEFAULTS, type ProbeRowFilter, type ProbeView } from '@/lib/stores'
 
 import { FailedNotice } from './failed-notice'
 import { rowsOf, shown, type RowFilterOption } from './score-rows'
 import { TypeSection, type TypeSectionData } from './type-section'
-import { INITIAL_PROBE_VIEW, type ProbeRowFilter, type ProbeView } from './view-types'
 import { box } from '../../stories/row-frame'
 import { sheetAtRest } from '../../stories/sheet-at-rest'
 import { stubNavigation } from '../../stories/stub-navigation'
@@ -71,7 +71,7 @@ function Harness({
 }: HarnessProps): ReactElement {
   const [capture] = useState(() => storedCaptureOf(build()))
   const [handed] = useState(() => data?.(capture.payload))
-  const [view, setView] = useState<ProbeView>({ ...INITIAL_PROBE_VIEW, section: type, ...over })
+  const [view, setView] = useState<ProbeView>({ ...PROBE_VIEW_DEFAULTS, section: type, ...over })
   return (
     // min-h-screen: the phone Sheet sizes against the story root.
     <View className="min-h-screen bg-bg-base">

@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native'
 
 import { useTier } from '@/hooks/use-tier'
 import type { StoredCapture } from '@/lib/probe'
+import type { ProbeView } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import { FailedNotice } from './failed-notice'
@@ -10,7 +11,6 @@ import { QueriesSection } from './queries-section'
 import { sectionTabElementId, SectionStrip } from './section-strip'
 import { SelectedSection } from './selected-section'
 import { TypeSection } from './type-section'
-import type { ProbeView } from './view-types'
 
 type CaptureSectionsProps = {
   capture: StoredCapture

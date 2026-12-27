@@ -2,8 +2,7 @@ import type { CaptureCandidate } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { SimulatedRow, SimulatedValues } from '@/lib/probe'
 import { walkBudget } from '@/lib/retrieval'
-
-import type { ProbeRowFilter } from './view-types'
+import type { ProbeRowFilter } from '@/lib/stores'
 
 /** A capture's own row, or the one the simulator returned for it. */
 export type ScoreRow = { readonly captured: Readonly<CaptureCandidate> } | SimulatedRow

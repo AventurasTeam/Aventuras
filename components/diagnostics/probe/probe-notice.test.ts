@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
-import { createElement, type ReactNode } from 'react'
+import { createElement, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { contrastRatio, themes } from '@/lib/themes'
@@ -67,7 +67,7 @@ describe("the notice's text on its tint", () => {
 describe('ProbeNotice', () => {
   afterEach(cleanup)
 
-  const draw = (tone: 'warning' | 'danger', children: ReactNode) => {
+  const draw = (tone: 'warning' | 'danger', children: string | ReactElement) => {
     // Named, since lint refuses `children` written into createElement's own props.
     const props = { tone, children }
     return render(createElement(ProbeNotice, props))
@@ -91,6 +91,13 @@ describe('ProbeNotice', () => {
     draw('danger', createElement('p', null, 'Its own content'))
     expect(screen.queryByTestId('text')).toBeNull()
     expect(screen.getByText('Its own content')).toBeDefined()
+  })
+
+  it('takes no loose text beside a value, which native would not draw', () => {
+    // JSX's `Failed ({reason})`.
+    // @ts-expect-error: the check is the typecheck's.
+    const loose: ComponentProps<typeof ProbeNotice>['children'] = ['Failed (', 'init', ')']
+    expect(loose).toHaveLength(3)
   })
 
   it('is no live region and has no control of its own', () => {

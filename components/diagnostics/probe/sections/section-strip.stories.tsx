@@ -5,9 +5,9 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
+import type { ProbeSectionId } from '@/lib/stores'
 
 import { SectionStrip, type SectionMarks } from './section-strip'
-import type { ProbeSectionId } from './view-types'
 import { parkPointer } from '../../stories/row-frame'
 
 // CI runs plays several times slower than local.

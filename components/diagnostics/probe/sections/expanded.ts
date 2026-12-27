@@ -1,6 +1,5 @@
 import type { StructuralFloorSource } from '@/lib/db'
-
-import type { ProbeView } from './view-types'
+import type { ProbeView } from '@/lib/stores'
 
 // `expanded` is shared with views outside the sections, whose keys these must not meet.
 export const SCAN_KEY = 'scan'

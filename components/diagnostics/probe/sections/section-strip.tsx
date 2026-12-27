@@ -7,10 +7,10 @@ import { Text, TextClassContext } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { RETRIEVAL_TYPES } from '@/lib/retrieval'
+import type { ProbeSectionId } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import { typeLabel } from './type-label'
-import type { ProbeSectionId } from './view-types'
 
 export type SectionMark = {
   kind: 'approximate' | 'refused'

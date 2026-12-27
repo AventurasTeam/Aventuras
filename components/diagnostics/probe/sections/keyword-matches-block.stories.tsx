@@ -4,11 +4,11 @@ import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { PROBE_VIEW_DEFAULTS } from '@/lib/stores'
 
 import { isExpanded, keywordKey, toggleExpanded } from './expanded'
 import type { KeywordMatchLine } from './keyword-matches'
 import { KeywordMatchesBlock } from './keyword-matches-block'
-import { INITIAL_PROBE_VIEW } from './view-types'
 import { box } from '../../stories/row-frame'
 import { PHONE, WAIT } from '../../stories/tab-plays'
 
@@ -57,7 +57,7 @@ const LONG_LINE: KeywordMatchLine = {
 }
 
 function Harness({ lines }: { lines: readonly KeywordMatchLine[] }) {
-  const [view, setView] = useState(INITIAL_PROBE_VIEW)
+  const [view, setView] = useState(PROBE_VIEW_DEFAULTS)
   const key = keywordKey('entities')
   return (
     <View className="min-h-screen bg-bg-base p-4">

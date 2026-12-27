@@ -8,6 +8,7 @@ import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { StoredCapture } from '@/lib/probe'
 import type { RankerParams, RetrievalType } from '@/lib/retrieval'
+import type { ProbeView } from '@/lib/stores'
 
 import { isExpanded, keywordKey, toggleExpanded } from './expanded'
 import { funnelOf, matchesOfType } from './funnel'
@@ -31,7 +32,6 @@ import {
 import { ScoreTable } from './score-table'
 import { rowHeightOf, type ScoreTableHandle } from './score-table-shared'
 import { typeLabel } from './type-label'
-import type { ProbeView } from './view-types'
 import { useRowSheet } from '../../row-disclosure'
 
 export type TypeSectionData = {
