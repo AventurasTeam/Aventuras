@@ -1,0 +1,214 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { TurnBoundary } from '@/lib/history'
+
+import {
+  captureNumberOf,
+  captureQuestFor,
+  lookUpEntryCapture,
+  type CaptureQuest,
+  type PressedEntry,
+} from './entry-capture'
+import { __setProbeReads, type ProbeReads } from './reads'
+import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+
+function row(
+  kind: TurnBoundary['kind'],
+  position: number,
+  createActionId: string | null,
+): TurnBoundary {
+  return {
+    entryId: `entry_${position}`,
+    position,
+    kind,
+    createPosition: createActionId === null ? null : position * 2,
+    createActionId,
+  }
+}
+
+// Reply #47 is a second take: #46 stands from the first, whose id its own create still carries.
+const TOWER: readonly TurnBoundary[] = [
+  row('opening', 1, null),
+  row('user_action', 44, 'act_a'),
+  row('ai_reply', 45, 'act_a'),
+  row('user_action', 46, 'act_discarded'),
+  row('ai_reply', 47, 'act_standing'),
+]
+
+const NONE: CaptureQuest = { by: 'none' }
+const STANDING: CaptureQuest = { by: 'action', actionId: 'act_standing' }
+
+describe('captureQuestFor', () => {
+  it.each<[string, string, CaptureQuest]>([
+    ["a reply to its own run's capture", 'entry_47', STANDING],
+    ["a user action to the standing reply's, never to its own create's", 'entry_46', STANDING],
+    ['the opening, which answers no turn, to none', 'entry_1', NONE],
+    ['an entry the branch no longer holds to none', 'entry_90', NONE],
+  ])('leads %s', (_what, entryId, quest) => {
+    expect(captureQuestFor(TOWER, entryId)).toEqual(quest)
+  })
+
+  // The rows leave `system` entries out, so only their positions show one stood between.
+  it('takes the next row for the answer across the gap a system entry leaves', () => {
+    const rows = [row('user_action', 46, 'act_discarded'), row('ai_reply', 48, 'act_standing')]
+
+    expect(captureQuestFor(rows, 'entry_46')).toEqual(STANDING)
+  })
+
+  it('leads both halves to none when the reply has no create to name its run', () => {
+    const rows = [row('user_action', 46, 'act_own'), row('ai_reply', 47, null)]
+
+    expect(captureQuestFor(rows, 'entry_47')).toEqual(NONE)
+    expect(captureQuestFor(rows, 'entry_46')).toEqual(NONE)
+  })
+
+  it('leads the last user action to the newest capture taken for it, unanswered', () => {
+    const rows = [...TOWER, row('user_action', 48, 'act_live')]
+
+    expect(captureQuestFor(rows, 'entry_48')).toEqual({
+      by: 'entry',
+      entryId: 'entry_48',
+      unanswered: true,
+    })
+  })
+
+  // Its reply was deleted, and a run writes for the tail alone: no capture of it is on the way.
+  it('leaves only the last of two user actions in a row unanswered', () => {
+    const rows = [...TOWER, row('user_action', 48, 'act_b'), row('user_action', 49, 'act_live')]
+
+    expect(captureQuestFor(rows, 'entry_48')).toEqual({
+      by: 'entry',
+      entryId: 'entry_48',
+      unanswered: false,
+    })
+    expect(captureQuestFor(rows, 'entry_49')).toMatchObject({ by: 'entry', unanswered: true })
+  })
+})
+
+describe('captureNumberOf', () => {
+  it("is the position of the capture's own target", () => {
+    expect(captureNumberOf(TOWER, 'entry_46', 47)).toBe(46)
+    expect(captureNumberOf(TOWER, 'entry_46', 46)).toBe(46)
+  })
+
+  it("is the pressed entry's when no row holds the target", () => {
+    expect(captureNumberOf(TOWER, 'entry_system', 47)).toBe(47)
+  })
+})
+
+describe('lookUpEntryCapture', () => {
+  const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
+  const byAction = vi.fn<ProbeReads['byAction']>()
+  const latestForEntry = vi.fn<ProbeReads['latestForEntry']>()
+
+  beforeEach(() => {
+    turnBoundaries.mockReset().mockResolvedValue([...TOWER])
+    byAction.mockReset().mockResolvedValue(null)
+    latestForEntry.mockReset().mockResolvedValue(null)
+    // Any other read of either port rejects, one that reads a payload or a summary included.
+    __setDeltaLogReads({ turnBoundaries })
+    __setProbeReads({ byAction, latestForEntry })
+  })
+
+  afterEach(() => {
+    __setDeltaLogReads()
+    __setProbeReads()
+  })
+
+  /** A press on the fork's entry of that number. */
+  const pressed = (entryNumber: number): PressedEntry => ({
+    storyId: 'story_tower',
+    branchId: 'br_fork',
+    entryId: `entry_${entryNumber}`,
+    entryNumber,
+  })
+
+  const missing = (entryNumber: number, unanswered: boolean) => ({
+    kind: 'missing',
+    branchId: 'br_fork',
+    entryId: `entry_${entryNumber}`,
+    entryNumber,
+    unanswered,
+  })
+
+  it.each([47, 46])(
+    "finds the parent's capture from entry #%i, by its story and under the capture's number",
+    async (entryNumber) => {
+      byAction.mockResolvedValue({ branchId: 'br_main', id: 'pc_1', targetEntryId: 'entry_46' })
+
+      await expect(lookUpEntryCapture(pressed(entryNumber))).resolves.toStrictEqual({
+        kind: 'capture',
+        branchId: 'br_main',
+        captureId: 'pc_1',
+        entryNumber: 46,
+      })
+
+      expect(turnBoundaries).toHaveBeenCalledExactlyOnceWith('br_fork')
+      expect(byAction).toHaveBeenCalledExactlyOnceWith('story_tower', 'act_standing')
+      expect(latestForEntry).not.toHaveBeenCalled()
+    },
+  )
+
+  it("finds an unanswered action's newest capture, by its branch", async () => {
+    turnBoundaries.mockResolvedValue([...TOWER, row('user_action', 48, 'act_live')])
+    latestForEntry.mockResolvedValue({
+      branchId: 'br_fork',
+      id: 'pc_live',
+      targetEntryId: 'entry_48',
+    })
+
+    await expect(lookUpEntryCapture(pressed(48))).resolves.toStrictEqual({
+      kind: 'capture',
+      branchId: 'br_fork',
+      captureId: 'pc_live',
+      entryNumber: 48,
+    })
+
+    expect(latestForEntry).toHaveBeenCalledExactlyOnceWith('br_fork', 'entry_48')
+    expect(byAction).not.toHaveBeenCalled()
+  })
+
+  it('numbers a capture by the entry pressed when no row holds its target', async () => {
+    byAction.mockResolvedValue({ branchId: 'br_main', id: 'pc_1', targetEntryId: 'entry_system' })
+
+    await expect(lookUpEntryCapture(pressed(47))).resolves.toMatchObject({
+      captureId: 'pc_1',
+      entryNumber: 47,
+    })
+  })
+
+  it.each([47, 46])('says entry #%i has none, by its own number', async (entryNumber) => {
+    await expect(lookUpEntryCapture(pressed(entryNumber))).resolves.toStrictEqual(
+      missing(entryNumber, false),
+    )
+  })
+
+  it('says of an action with none whether it is still unanswered', async () => {
+    turnBoundaries.mockResolvedValue([
+      ...TOWER,
+      row('user_action', 48, 'act_b'),
+      row('user_action', 49, 'act_live'),
+    ])
+
+    await expect(lookUpEntryCapture(pressed(48))).resolves.toStrictEqual(missing(48, false))
+    await expect(lookUpEntryCapture(pressed(49))).resolves.toStrictEqual(missing(49, true))
+  })
+
+  it.each([1, 90])('looks for no capture from entry #%i, which leads to none', async (number) => {
+    await expect(lookUpEntryCapture(pressed(number))).resolves.toStrictEqual(missing(number, false))
+
+    expect(byAction).not.toHaveBeenCalled()
+    expect(latestForEntry).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, () => void, number]>([
+    ['the rows', () => turnBoundaries.mockRejectedValue(new Error('disk gone')), 47],
+    ['the capture by action', () => byAction.mockRejectedValue(new Error('disk gone')), 47],
+    ['the capture by entry', () => latestForEntry.mockRejectedValue(new Error('disk gone')), 48],
+  ])("rejects with its read's own error when it can't read %s", async (_, fail, number) => {
+    turnBoundaries.mockResolvedValue([...TOWER, row('user_action', 48, 'act_live')])
+    fail()
+
+    await expect(lookUpEntryCapture(pressed(number))).rejects.toThrow('disk gone')
+  })
+})
