@@ -21,6 +21,7 @@ import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import type { EntryLink } from '../delta-log/use-entry-link'
 import { createHubStoryReads, HUB_STORY_DB } from '../stories/hub-story-reads'
 
 // Stubbed: the real package reaches react-native's Flow source, and the rest is chrome or a router
@@ -52,7 +53,8 @@ vi.mock('../action-id-chip', () => ({
 vi.mock('../entry-ref', () => ({
   EntryRef: ({ label }: { label: string }) => <span>{label}</span>,
 }))
-vi.mock('../delta-log/use-entry-link', () => ({ useEntryLink: () => () => null }))
+const entryLink = vi.hoisted(() => vi.fn<EntryLink>())
+vi.mock('../delta-log/use-entry-link', () => ({ useEntryLink: () => entryLink }))
 // Closes itself after its confirm, as the real dialog does.
 vi.mock('@/components/compounds/delete-confirm-dialog', () => ({
   DeleteConfirmDialog: ({
@@ -182,6 +184,8 @@ function deleteHeld(): { commit: () => Promise<void> } {
 beforeEach(() => {
   actions.deleteProbeCapture.mockReset()
   actions.deleteProbeCapture.mockResolvedValue(undefined)
+  entryLink.mockReset()
+  entryLink.mockReturnValue(null)
   turnBoundaries.mockReset()
   turnBoundaries.mockResolvedValue([])
 })
@@ -326,6 +330,23 @@ describe('CaptureHeader', () => {
     await settle()
     expect(screen.getByText('main')).toBeTruthy()
     expect(turnBoundaries).toHaveBeenCalledTimes(1)
+  })
+
+  it("links to the capture's own entry on its branch, once that branch's read holds it", async () => {
+    await pickStory()
+    turnBoundaries.mockResolvedValue([
+      {
+        entryId: 'entry_46',
+        position: 46,
+        kind: 'user_action',
+        createPosition: 91,
+        createActionId: ACTION_ID,
+      },
+    ])
+    renderHeader()
+    expect(entryLink).not.toHaveBeenCalled()
+    await settle()
+    expect(entryLink).toHaveBeenLastCalledWith('br_main', 'entry_46')
   })
 
   it("opens the capture's run in the inspector", () => {

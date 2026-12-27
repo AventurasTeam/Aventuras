@@ -289,6 +289,19 @@ describe('the Probe switch in the save session', () => {
     expect(session.dirtyFields()).toEqual([])
   })
 
+  it('saves the switch turned off', async () => {
+    const session = mountSection({ stored: true })
+    fireEvent.click(probeSwitch())
+    expect(session.dirtyFields()).toEqual(['probe'])
+    await act(async () => {
+      await session.api().save()
+    })
+
+    expect(session.onCommit.mock.calls).toEqual([[{ settings: { probe_mode_active: false } }]])
+    expect(isOn()).toBe(false)
+    expect(session.dirtyFields()).toEqual([])
+  })
+
   // A key both sections patched would throw here, and the commit would never run.
   it('saves with a dirty knob in one patch', async () => {
     const session = mountSection({ beside: <DirtyKnobs /> })
