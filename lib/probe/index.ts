@@ -27,20 +27,25 @@ export { ACTION_EXCERPT_LENGTH, buildCapturePayload, captureFailureDetail } from
 export type { CaptureFailure, CaptureOutcome, CapturePayloadInput } from './payload'
 export {
   branchCapturesQuery,
+  captureByActionQuery,
   captureExistsQuery,
   captureQuery,
   clearCapturesForStoryOp,
   decodeCapture,
   decodeCaptureColumns,
   decodeCaptureListRow,
+  decodeCaptureRef,
   decodeStoryCaptureTotals,
   deleteCaptureOp,
+  latestCaptureForEntryQuery,
   readCaptureSummary,
   storyCaptureTotalsQuery,
 } from './read'
 export type {
   CaptureColumns,
   CapturePointer,
+  CaptureRef,
+  CaptureRefRow,
   CaptureSummaryRead,
   StoredCapture,
   StoryCaptureTotals,

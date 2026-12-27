@@ -41,6 +41,11 @@ export type CaptureColumns = {
 
 export type CapturePointer = { chapterNumber: number; entryNumber: number }
 
+/** Where a capture is, without its payload or summary. */
+export type CaptureRef = { branchId: string; id: string; targetEntryId: string }
+
+export type CaptureRefRow = readonly [branchId: unknown, id: unknown, targetEntryId: unknown]
+
 export type StoryCaptureTotals = {
   count: number
   storedBytes: number
@@ -93,8 +98,8 @@ function logTokenizerDrift(id: string, payload: ProbeCapturePayload): void {
 }
 
 /**
- * `row` must be a positional value-array matching capturesForStoryQuery's
- * column order: id, branch_id, captured_at, capture_mode, failure_reason,
+ * `row` must be a positional value-array matching captureQuery's first seven
+ * columns: id, branch_id, captured_at, capture_mode, failure_reason,
  * stored_size, payload. An object-row caller must normalize to that shape
  * first (see lib/db/runtime/exec.ts). The one place a stored capture
  * re-enters the ranker's world, so the shape and params guards run here.
@@ -315,6 +320,40 @@ export function decodeCaptureColumns(row: readonly unknown[]): CaptureColumns {
 export function captureExistsQuery(branchId: string, id: string): RowQuery {
   // Not `SELECT 1`: native rebuilds a row by its column names, which can't be numeric.
   return rowQuery('SELECT id FROM probe_captures WHERE branch_id = ? AND id = ?', [branchId, id])
+}
+
+/** The newest capture of the story's branches taken under `actionId`, for `decodeCaptureRef`. */
+export function captureByActionQuery(storyId: string, actionId: string): RowQuery {
+  // By story: a duplicate repeats its source's action ids and holds none of its captures.
+  return rowQuery(
+    `SELECT branch_id, id, target_entry_id
+       FROM probe_captures
+      WHERE branch_id IN (SELECT id FROM branches WHERE story_id = ?) AND action_id = ?
+      ORDER BY captured_at DESC, id DESC
+      LIMIT 1`,
+    [storyId, actionId],
+  )
+}
+
+/** The newest capture on `branchId` whose target is `targetEntryId`, for `decodeCaptureRef`. */
+export function latestCaptureForEntryQuery(branchId: string, targetEntryId: string): RowQuery {
+  return rowQuery(
+    `SELECT branch_id, id, target_entry_id
+       FROM probe_captures
+      WHERE branch_id = ? AND target_entry_id = ?
+      ORDER BY captured_at DESC, id DESC
+      LIMIT 1`,
+    [branchId, targetEntryId],
+  )
+}
+
+/** Throws on a row that isn't three strings, as another query's is. */
+export function decodeCaptureRef(row: CaptureRefRow): CaptureRef {
+  const [branchId, id, targetEntryId] = row
+  if (typeof branchId !== 'string' || typeof id !== 'string' || typeof targetEntryId !== 'string') {
+    throw new Error('not a capture ref row: its branch, id and target entry must be strings')
+  }
+  return { branchId, id, targetEntryId }
 }
 
 /**
