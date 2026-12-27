@@ -199,7 +199,7 @@ slice-planning gate forces its resolution before that slice is planned.
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
 - **Small gaps beside the probe and the retrieval pass.** Found at Slice
-  7b.2's reviews (2026-12-23), the last two at Slice 7b.8's
+  7b.2's reviews (2026-12-23), the last four at Slice 7b.8's
   (2026-12-27); none is a defect a user meets today.
   **Settled by** folding each in when its file is next edited, or dropping
   it:
@@ -872,7 +872,8 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/diagnostics/probe/capture-filter-row.tsx`), 35 to 36 dp high
   on the emulator at 360 dp (Slice 7b.7, 2026-12-27). Found in Slice 7b.5
   (2026-12-25), by reading. **Settled by** a hit slop in
-  `select.tsx`, on the dropdown trigger and the segment.
+  `select.tsx`, on the dropdown trigger and the segment. It would settle
+  "The hub's own pickers are under the touch floor on phone", below, too.
 
 - **On web a `MultiSelect` at phone width opens a popover.**
   [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
@@ -1285,7 +1286,13 @@ slice-planning gate forces its resolution before that slice is planned.
   too: the screen shows it off and clean, and on again once the store has
   caught up. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
   checked by reading. **Settled by** handing `settings`, parsed from the
-  committed row, to the open story before the throw.
+  committed row, to the open story before the throw. That leaves a second
+  fault in the same case, older than the slice and read, not reproduced
+  (Slice 7b.7, #941): the `stale-store` branch of `commit`
+  (`components/settings/save-session-core.tsx`) releases a waiting leave
+  without looking for an edit made while the write was out, so that edit
+  is lost. **Settled by** comparing the drafts with what was committed
+  before it releases one, as the clean path below it does.
 
 - **Opening the hub again reads the probe tab's data twice.** The route bumps
   the focus tick in an effect of its own (`app/diagnostics/index.tsx`), which
@@ -1403,7 +1410,9 @@ slice-planning gate forces its resolution before that slice is planned.
   the phone's default density, with no
   [44 px floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone).
   Found in Slice 7b.8 (2026-12-27), by reading, not measured. **Settled
-  by** `min-h-touch` on both, as the probe's section Select has.
+  by** the hit slop that "An `xs` `Select` stands under the phone's touch
+  floor", above, asks of `select.tsx`, or by `min-h-touch` on both, as the
+  probe's section Select has.
 
 - **A one-line `JSONBlock`'s `Copy` hangs under what follows it on tablet
   and desktop.** `components/ui/json-block.tsx` makes room for the button
@@ -1419,3 +1428,28 @@ slice-planning gate forces its resolution before that slice is planned.
   tall. The stories check the header alone, and a check of the body there
   would prove nothing. Measured in Slice 7b.8 (2026-12-27). **Settled
   by** `min-h-screen` on the roots, as `row-sheet.stories.tsx` has.
+
+- **On web an open `Select` shows four options and a bit, whatever room
+  there is.** `components/ui/select.tsx` caps the web list at `max-h-52`.
+  The probe's section Select has seven options: at tablet and phone width
+  it shows four, with hundreds of px free under it, and the scroll arrow
+  cuts the lower part of the fourth's text. Once Slice 7b.10 marks a
+  section, the mark's words can be on an option out of sight. Native works
+  its height out from the window. Seen in Slice 7b.8's pictures
+  (2026-12-27). **Settled by** a cap from the room there is, as Radix's
+  `--radix-select-content-available-height` gives it, and an arrow that
+  covers no text.
+
+- **The shared `Disclosure` has no focus ring of its own.**
+  `components/compounds/disclosure.tsx` leaves keyboard focus to the
+  browser's outline, where [`color.md`](../ui/foundations/color.md#focus)
+  gives every focus a 2 px ring in `--focus-ring`. Seen on the probe's
+  `Keyword matches` in Slice 7b.8's pictures (2026-12-27): in Default Light
+  a black outline, in Default Dark none that can be seen. Chromium draws it
+  `rgb(16, 16, 16)` on a surface of `rgb(14, 15, 16)`, over the block's
+  border, so the border goes as the focus comes. The rest is by reading:
+  the probe's `Keyword scan text`, a provider card's three blocks and the
+  model settings form's custom JSON are the same component, and nothing in
+  the app sets a `color-scheme`, which would give the outline a light
+  colour. **Settled by** the ring's classes on the toggle row, inset, since
+  the probe's block sits in a scroller that would clip an outer one.
