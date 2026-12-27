@@ -1,5 +1,6 @@
 import {
   defaultRangeExtractor,
+  observeElementOffset,
   observeElementRect,
   useVirtualizer,
   type Range,
@@ -36,6 +37,11 @@ const TINT_CLASS =
   'pointer-events-none absolute inset-0 group-hover/row:bg-tint-hover group-has-[:focus-visible]/row:bg-tint-hover group-active/row:bg-tint-press'
 
 type RowVirtualizer = Virtualizer<HTMLDivElement, Element>
+
+/** False under a cover: the web stack hides a covered screen with `display: none`. */
+function hasBox(element: Element | null): element is Element {
+  return element !== null && element.clientHeight > 0
+}
 
 /** The scroller's width less any scrollbar. Null until it has had one. */
 function useContainerWidth(scrollRef: RefObject<HTMLDivElement | null>): number | null {
@@ -203,6 +209,8 @@ export function ScoreTable<R>({
     const index = key === null ? -1 : indexOf(key)
     return index < 0 ? [] : [index]
   })
+  // A hidden scroller takes no offset, and the browser gives it its old one back.
+  const topOwed = useRef(false)
   const getItemKey = useCallback((index: number) => rowKey(rows[index]!), [rows, rowKey])
   const virtualizer = useVirtualizer<HTMLDivElement, Element>({
     count: measured === null ? 0 : rows.length,
@@ -212,10 +220,31 @@ export function ScoreTable<R>({
     overscan: OVERSCAN,
     // The rows start under the header, in the same scroller.
     scrollMargin: HEADER_HEIGHT,
-    // A covered screen has no box: the rows it had stay drawn.
-    observeElementRect: (instance, onRect) =>
-      observeElementRect(instance, (rect) => {
-        if (rect.height > 0) onRect(rect)
+    // A covered table reads 0 for both: it keeps the size and the offset it had, so its rows are
+    // there in the first frame it's back.
+    observeElementRect: (instance, onRect) => {
+      let covered = false
+      return observeElementRect(instance, (rect) => {
+        const element = instance.scrollElement
+        const uncovered = covered
+        covered = !hasBox(element)
+        if (!hasBox(element)) return
+        if (uncovered) {
+          if (topOwed.current) element.scrollTop = 0
+          topOwed.current = false
+          // No event tells of a scroll the cover hid.
+          instance.scrollOffset = element.scrollTop
+        }
+        onRect(rect)
+        // Flushed: a plain render comes after the paint.
+        if (uncovered) instance.options.onChange(instance, true)
+      })
+    },
+    observeElementOffset: (instance, onOffset) =>
+      observeElementOffset(instance, (_offset, isScrolling) => {
+        const element = instance.scrollElement
+        // Read now: the scroll's end repeats the offset of its last event, which can be that 0.
+        onOffset(hasBox(element) ? element.scrollTop : (instance.scrollOffset ?? 0), isScrolling)
       }),
     rangeExtractor: (range: Range) =>
       [...new Set([...defaultRangeExtractor(range), ...kept])].sort((a, b) => a - b),
@@ -226,7 +255,8 @@ export function ScoreTable<R>({
     const before = drawn.current
     drawn.current = { resetKey, rowHeight }
     if (before.resetKey !== resetKey) {
-      scrollRowsTo(virtualizer, scrollRef.current, 0)
+      topOwed.current = !hasBox(scrollRef.current)
+      if (!topOwed.current) scrollRowsTo(virtualizer, scrollRef.current, 0)
     } else if (before.rowHeight !== rowHeight) {
       // The offset last heard, not the element's: lower rows have already clamped that one.
       const rowsAbove = (virtualizer.scrollOffset ?? 0) / before.rowHeight
