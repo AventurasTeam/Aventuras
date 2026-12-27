@@ -1439,3 +1439,10 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.9 (2026-12-28). **Settled by** removing the file once the share sheet
   closes, after checking on a device that the receiving app has read it by then,
   or by a sentence in Privacy.
+
+- **The reader's wireframe leaves the composer live in a paused embedder
+  swap.** `reader-composer.html`'s `error-swap-paused` state keeps Send live,
+  and `Deep` with it, while the app disables the whole composer for as long as a
+  swap is pending (`app/reader-composer/[branchId].tsx:2260`, `swapPending`).
+  Seen by running the wireframe at Slice 7b.9 (2026-12-28). **Settled by** the
+  state holding the composer as the app does.
