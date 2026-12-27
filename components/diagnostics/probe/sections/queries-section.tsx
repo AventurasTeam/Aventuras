@@ -282,7 +282,7 @@ export function QueriesSection({
   const model = queriesModel(payload)
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
-      <View className="px-row-x-sm pb-4 pt-2">
+      <View className="px-3 pb-4 pt-2">
         {notice}
         {model.fixed.map((block) => (
           <FixedSlot key={block.slot} block={block} />

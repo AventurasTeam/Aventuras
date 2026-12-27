@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { decodeCapture, decodeCaptureColumns } from '@/lib/probe'
-import type { ProbeOpen } from '@/lib/stores'
+import {
+  diagnosticsHubStore,
+  withCaptureOpen,
+  withListShown,
+  type ProbeOpen,
+  type ProbeView,
+} from '@/lib/stores'
 
 import { lightCaptureRow } from './fixtures/light-capture'
 import { OpenedCapture } from './opened-capture'
+import type { CaptureSections } from './sections'
 import type { OpenedCaptureRead } from './use-opened-capture'
 
 // Stubbed: the chrome ships JSX or Flow the unit bundler can't load, and what is under test is
@@ -40,6 +47,14 @@ vi.mock('./read-failed', () => ({
 }))
 // Its own test covers it; here it would add its words to what each state shows.
 vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
+// Their own stories cover them. No words of theirs here: what they are handed is under test.
+let handed: ComponentProps<typeof CaptureSections> | null = null
+vi.mock('./sections', () => ({
+  CaptureSections: (props: ComponentProps<typeof CaptureSections>) => {
+    handed = props
+    return <div data-testid="sections" />
+  },
+}))
 const useOpenedCapture = vi.hoisted(() => vi.fn())
 vi.mock('./use-opened-capture', () => ({ useOpenedCapture }))
 
@@ -64,6 +79,8 @@ const readRow = () => {
 afterEach(() => {
   cleanup()
   useOpenedCapture.mockReset()
+  handed = null
+  diagnosticsHubStore.reset()
 })
 
 describe('OpenedCapture', () => {
@@ -94,6 +111,16 @@ describe('OpenedCapture', () => {
     expect(renderRead(read()).textContent).toBe('')
   })
 
+  it.each<[string, () => OpenedCaptureRead]>([
+    ['it loads', () => ({ status: 'loading' })],
+    ['its read failed', () => ({ status: 'failed', retry: () => {} })],
+    ['an older version wrote it', () => ({ status: 'older-version', columns: readRow().columns })],
+    ['it is damaged', () => ({ status: 'damaged', columns: readRow().columns })],
+  ])('draws no sections while %s', (_when, read) => {
+    renderRead(read())
+    expect(screen.queryByTestId('sections')).toBeNull()
+  })
+
   // A box kept for another capture would hand its sections the last one's scroll.
   it.each<[string, Pick<ProbeOpen, 'branchId' | 'captureId'>, boolean]>([
     ['keeps its box as the same capture lands', { branchId: 'br_main', captureId: 'pc_1' }, true],
@@ -113,5 +140,68 @@ describe('OpenedCapture', () => {
     rerender(<OpenedCapture open={{ ...OPEN, ...next }} />)
     expect(screen.getByTestId('diagnostics-opened-capture')).toBe(pane)
     expect(pane.lastElementChild === box).toBe(kept)
+  })
+})
+
+const LORE: ProbeView = { section: 'lore', rowFilter: 'seated', expanded: ['floor:items'] }
+const QUERIES: ProbeView = { section: 'queries', rowFilter: 'all', expanded: ['scan'] }
+const openInSlot = (capture: Omit<ProbeOpen, 'kind'>) =>
+  diagnosticsHubStore.setSlot('probe', (slot) => withCaptureOpen(slot, capture))
+const slotNow = () => diagnosticsHubStore.getHub().slots.probe
+
+describe("a readable capture's sections", () => {
+  const drawOpen = () => {
+    openInSlot(OPEN)
+    diagnosticsHubStore.setSlot('probe', (slot) => ({
+      ...slot,
+      filter: 'deep',
+      sort: 'size',
+      view: LORE,
+    }))
+    const read: OpenedCaptureRead = { status: 'ready', ...readRow() }
+    const pane = renderRead(read)
+    return { capture: read.capture, pane }
+  }
+
+  it("are drawn in the box under the header, handed the decoded capture and the slot's view", () => {
+    const { capture, pane } = drawOpen()
+    expect(screen.getByTestId('sections').parentElement).toBe(pane.lastElementChild)
+    expect(handed?.capture).toBe(capture)
+    expect(handed?.view).toEqual({
+      section: 'lore',
+      rowFilter: 'seated',
+      expanded: ['floor:items'],
+    })
+  })
+
+  it('write each new view whole to the slot, touch nothing else there, and are handed it back', () => {
+    drawOpen()
+    act(() => handed?.onViewChange(QUERIES))
+    expect(slotNow()).toEqual({
+      filter: 'deep',
+      sort: 'size',
+      open: { kind: 'capture', branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 },
+      view: { section: 'queries', rowFilter: 'all', expanded: ['scan'] },
+    })
+    expect(handed?.view).toEqual({ section: 'queries', rowFilter: 'all', expanded: ['scan'] })
+  })
+
+  // The slot is written at once and the sections drawn anew later: a press can fall between.
+  it.each<[string, () => void]>([
+    ['another capture', () => openInSlot({ ...OPEN, captureId: 'pc_2' })],
+    ['the same id on another branch', () => openInSlot({ ...OPEN, branchId: 'br_fork' })],
+    [
+      'the list',
+      () =>
+        diagnosticsHubStore.setSlot('probe', (slot) => ({ ...withListShown(slot), view: LORE })),
+    ],
+  ])('write nothing once the slot has moved to %s', (_to, move) => {
+    drawOpen()
+    const write = handed?.onViewChange
+    act(move)
+    const moved = slotNow()
+    act(() => write?.(QUERIES))
+    expect(write).toBeTypeOf('function')
+    expect(slotNow()).toBe(moved)
   })
 })

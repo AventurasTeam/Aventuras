@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 
 const LINE_TEST_ID = 'probe-group-row'
 const FIGURE_TEST_ID = 'probe-group-tokens'
-const LINE_CLASS = 'flex-row items-center gap-2 px-row-x-sm py-row-y-sm'
+const LINE_CLASS = 'flex-row items-center gap-2 px-3 py-row-y-sm'
 // An inset ring: the scroller the row sits in clips an outside one.
 const PRESS_CLASS = cn(
   'active:bg-tint-press',

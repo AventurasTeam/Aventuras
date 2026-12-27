@@ -36,12 +36,7 @@ type OpenGroup = Extract<FloorGroup, { key: string }>
 
 function SectionHeading({ children }: { children: string }): ReactElement {
   return (
-    <Heading
-      level={3}
-      size="xs"
-      variant="muted"
-      className="px-row-x-sm pb-1 pt-4 uppercase tracking-wide"
-    >
+    <Heading level={3} size="xs" variant="muted" className="px-3 pb-1 pt-4 uppercase tracking-wide">
       {children}
     </Heading>
   )
@@ -50,7 +45,7 @@ function SectionHeading({ children }: { children: string }): ReactElement {
 function TotalLine({ model }: { model: SelectedModel }): ReactElement {
   if (model.failed && !model.anyRanked) {
     return (
-      <View className="gap-1 px-row-x-sm">
+      <View className="gap-1 px-3">
         <Text size="sm" className="font-medium">
           {t('diagnostics:probe.sections.selected.alwaysSentAlone', { tokens: model.alwaysSent })}
         </Text>
@@ -68,7 +63,7 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
     t('diagnostics:probe.sections.selected.split', { alwaysSent, ...worded }),
   )
   return (
-    <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-row-x-sm">
+    <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3">
       <FigureText size="sm" className="font-medium" line={total} />
       <FigureText size="sm" variant="secondary" line={split} />
     </View>
@@ -143,7 +138,7 @@ function KeywordMatches({ matches }: { matches: SelectedModel['keyword'] }): Rea
             tokens={match.tokens}
             tag={t(`diagnostics:probe.sections.selected.tags.${match.kind}`)}
           />
-          <View className="px-row-x-sm pb-1">
+          <View className="px-3 pb-1">
             {/* Under the label: past the row's chevron column and its gap. */}
             <Text size="xs" variant="muted" className="pl-[24px]">
               {t('diagnostics:probe.sections.selected.terms', { terms: match.terms.join(', ') })}
@@ -200,7 +195,7 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
         level={4}
         size="sm"
         aria-label={heading.spoken}
-        className="px-row-x-sm pt-1"
+        className="px-3 pt-1"
       >
         {heading.text}
       </Heading>
@@ -208,7 +203,7 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
         <GroupRow key={row.key} label={rowLabel(row)} tokens={row.tokens} />
       ))}
       {group.rows.length === 0 ? (
-        <Text size="sm" variant="muted" className="px-row-x-sm py-row-y-sm italic">
+        <Text size="sm" variant="muted" className="px-3 py-row-y-sm italic">
           {/* A type's keyword matches are seated too, though no ranked row stands for them. */}
           {group.keywordTokens === 0
             ? t('diagnostics:probe.sections.selected.nothingSeated')
@@ -232,7 +227,7 @@ export function SelectedSection({
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       {/* No gap between the parts: a notice may draw nothing, and would leave its gap behind. */}
       <View className="pb-4 pt-2">
-        {notice === undefined ? null : <View className="px-row-x-sm">{notice}</View>}
+        {notice === undefined ? null : <View className="px-3">{notice}</View>}
         <View className="pt-2">
           <TotalLine model={model} />
         </View>
