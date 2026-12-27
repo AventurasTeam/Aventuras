@@ -202,7 +202,7 @@ Card states:
 - **Probe on, no captures:** "No captures yet. The next turn in this
   story writes one."
 - **Probe off, no captures:** "The probe is off for this story, so its
-  turns write no captures. Turn it on in Story Settings · Memory", with
+  turns write no captures. Turn it on in Story Settings · Memory.", with
   the place's name a link. The tab has no switch of its own.
 - **None on this branch,** while the story's other branches hold some:
   "No captures on this branch. A fork starts with none; the branch it came
