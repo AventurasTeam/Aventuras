@@ -39,6 +39,17 @@ function emitGroup(): void {
   pipelineEventBus.emit({ type: 'delta_group_emitted', actions: [], entryId: 'e_1' })
 }
 
+function emitRunEnd(): void {
+  pipelineEventBus.emit({
+    type: 'run_complete',
+    runId: 'run_1',
+    kind: 'per-turn',
+    actionId: 'act_1',
+    beforeTurn: false,
+    outcome: 'failed',
+  })
+}
+
 function regainFocus(): void {
   act(() => diagnosticsHubStore.bumpFocusTick())
 }
@@ -50,7 +61,7 @@ function advance(ms: number): void {
 }
 
 /** The hook in a hub that another screen can cover. */
-function renderUnderRoute() {
+function renderUnderRoute(options?: { onRunEnd?: boolean }) {
   let focused = true
   const listeners = new Map<string, () => void>()
   const navigation = {
@@ -61,7 +72,7 @@ function renderUnderRoute() {
     },
   } as unknown as NavigationValue
   const onRefresh = vi.fn<() => void>()
-  const { unmount } = renderHook(() => useDeltaLogRefresh(onRefresh), {
+  const { unmount } = renderHook(() => useDeltaLogRefresh(onRefresh, options), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>
     ),
@@ -210,5 +221,56 @@ describe('useDeltaLogRefresh', () => {
 
     expect(badge).toHaveBeenCalledTimes(1)
     expect(tab).not.toHaveBeenCalled()
+  })
+})
+
+describe('useDeltaLogRefresh with onRunEnd', () => {
+  it('hears a run end that wrote nothing, which it does not without the option', () => {
+    const plain = vi.fn<() => void>()
+    const withRunEnd = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(plain))
+    renderHook(() => useDeltaLogRefresh(withRunEnd, { onRunEnd: true }))
+
+    emitRunEnd()
+    advance(149)
+    expect(withRunEnd).not.toHaveBeenCalled()
+    advance(1)
+
+    expect(withRunEnd).toHaveBeenCalledTimes(1)
+    advance(1_000)
+    expect(plain).not.toHaveBeenCalled()
+  })
+
+  it("counts the run's end into the burst of its last writes", () => {
+    const onRefresh = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(onRefresh, { onRunEnd: true }))
+
+    emitDelta()
+    advance(100)
+    emitRunEnd()
+    advance(149)
+    expect(onRefresh).not.toHaveBeenCalled()
+    advance(1)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    advance(1_000)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('rests under a covering screen, and stops on unmount', () => {
+    const { onRefresh, cover, unmount } = renderUnderRoute({ onRunEnd: true })
+    cover(true)
+    emitRunEnd()
+    advance(1_000)
+    expect(onRefresh).not.toHaveBeenCalled()
+
+    regainFocus()
+    cover(false)
+    advance(150)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+
+    unmount()
+    emitRunEnd()
+    advance(1_000)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
   })
 })
