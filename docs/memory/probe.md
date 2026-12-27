@@ -355,7 +355,9 @@ dim 768 respectively on the fixture under
 constraint. Lets the simulator re-tune `λ_div` (MMR diversity) — see
 [Simulatable parameters](#simulatable-parameters). Asked for with the
 reader's Deep checkbox **before the turn is sent**; can't be retrofitted
-onto a light capture.
+onto a light capture. The Android app doesn't offer the checkbox until
+the write has been measured on a phone
+([`memory-probe.md → From reader-composer`](../ui/screens/memory-probe/memory-probe.md#from-reader-composer)).
 
 The request belongs to the branch it was made on and is spent by one
 saved deep capture. A turn on another branch, a failed retrieval, a
@@ -480,11 +482,11 @@ bundle at dim 768, base64 took 16 % of the number arrays' time to write
 a capture and 38 % to open one with its vectors rebuilt. Rebuilding them
 is about 6 % of a deep replay on a desktop. The write is synchronous, on
 the JS thread, and runs before the capture's transaction opens, so the
-turn waits on it. Deep mode is per-capture opt-in and reachable
-only from a developer affordance today, so this bounds the
-simulator's design rather than any shipped path: the lever left, if it
-ever needs to be cheaper, is storing vectors only for rows that
-survive the pre-filter.
+turn waits on it. Deep mode is per-capture opt-in, asked for one turn at
+a time with the reader's checkbox, which the Android app doesn't offer
+until the write has been measured on a phone. The lever left, if it ever
+needs to be cheaper, is storing vectors only for rows that survive the
+pre-filter.
 
 **Opening a capture** is priced by the same bench: it decodes each
 capture it wrote, in the parts `decodeCapture` runs and as the one call.

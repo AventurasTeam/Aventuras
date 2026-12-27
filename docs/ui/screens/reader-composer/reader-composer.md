@@ -277,8 +277,9 @@ conditional visibility:
   reader uncluttered for users who don't tune. On either half of a turn
   it opens the Diagnostics Hub on the capture behind the standing reply.
   Under the same two switches the composer shows a small `Deep` checkbox
-  beside Send, which asks for a deep capture of the next turn. Both are
-  specified in
+  beside Send, which asks for a deep capture of the next turn. It is
+  disabled whenever Send is held, and the Android app doesn't offer it
+  yet. Both are specified in
   [`memory-probe.md → Entry points → From reader-composer`](../memory-probe/memory-probe.md#from-reader-composer).
 - `[close here]` renders only on a reply no chapter has closed, the
   rows a chapter can end on. The host decides, so the rule keeps one

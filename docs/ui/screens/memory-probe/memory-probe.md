@@ -697,11 +697,16 @@ belongs to the branch it was ticked on. It clears once a deep capture of
 a successful retrieval is saved: a turn whose retrieval fails leaves it
 ticked for the next try. A regenerate counts as the next turn.
 
+It is disabled whenever Send is held, and gives Send's reason: a turn
+that is starting or running, a story still loading, an embedder swap that
+isn't finished. An empty draft or a missing lead doesn't disable it, since
+the request outlives both. While `Cancel` stands in Send's place the box
+stays drawn.
+
 A deep capture holds up the turn while it is written, about 0.1 s on
 desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
-On a phone that cost isn't measured yet, and the checkbox stays off
-phones until it is
-([Milestone 7b → The probe's screen slices](../../../implementation/milestones/07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
+On an Android phone that cost isn't measured yet, and until it is the
+Android app doesn't offer the checkbox.
 
 ### From Story Settings · Memory · Probe
 

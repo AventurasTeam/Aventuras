@@ -573,6 +573,7 @@
   /* Deep capture of the next turn: only while the probe is on at app + story level. */
   .deep-check { display: none; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-muted); cursor: pointer; }
   body[data-probe="on"] .deep-check { display: inline-flex; }
+  .deep-check.held { opacity: 0.45; cursor: not-allowed; }
   .send-btn.hidden, .cancel-btn.hidden { display: none; }
   .send-btn.waiting { opacity: 0.45; cursor: not-allowed; }
 
@@ -1866,6 +1867,15 @@
     else sendBtn.removeAttribute('title');
   }
 
+  const deepCheck = document.querySelector('.deep-check');
+  const deepHint = deepCheck.title;
+  // Deep is held whenever Send is, and gives Send's reason.
+  function setDeepHeld(reason) {
+    deepCheck.classList.toggle('held', reason != null);
+    deepCheck.querySelector('input').disabled = reason != null;
+    deepCheck.title = reason ?? deepHint;
+  }
+
   function setGenState(state) {
     genState = state;
     // A turn running means Send already ran the deferred work ahead of it.
@@ -1946,6 +1956,8 @@
       restoreBanner();
       setCancelPopover(false); // popover always closes when generation ends
     }
+    const turnRunning = composer.classList.contains('generating');
+    setDeepHeld(memoryRun ? memoryRun.sendWaits : turnRunning ? 'Unavailable while generating.' : null);
     document.querySelectorAll('[data-gen]').forEach(b => {
       b.classList.toggle('active', b.dataset.gen === state);
     });
