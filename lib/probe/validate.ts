@@ -185,6 +185,11 @@ const FUNNEL_FIELDS = Object.keys({
   tokens_used: true,
   type_budget: true,
 } satisfies Record<keyof ProbeCapturePayload['funnels'][RetrievalType], true>)
+// The two funnel figures the ranker works out from the type's budget.
+const FROM_BUDGET: readonly string[] = [
+  'tokens_used',
+  'type_budget',
+] satisfies (keyof ProbeCapturePayload['funnels'][RetrievalType])[]
 const QUERY_SOURCES = Object.keys(QUERY_SLOT_OF_SOURCE)
 
 // The order buildQueryStack writes, which every row's `sims` follows.
@@ -385,7 +390,14 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
   for (const type of RETRIEVAL_TYPES) {
     const funnel = funnels[type]
     requirePlainObject(`funnels.${type}`, funnel)
-    for (const key of FUNNEL_FIELDS) requireTokens(`funnels.${type}.${key}`, funnel[key])
+    // A bad budget reaches those two, stored as a number or null, and the capture has to open for
+    // an edit to repair it.
+    const budget = params.retrievalBudgets[type]
+    const sound = Number.isFinite(budget) && (budget as number) >= 0
+    for (const key of FUNNEL_FIELDS) {
+      const check = sound || !FROM_BUDGET.includes(key) ? requireTokens : requireFiniteOrNull
+      check(`funnels.${type}.${key}`, funnel[key])
+    }
   }
   // A seat charges its type's budget and is listed by identity: one missing any of these
   // simulates to a selection the pass never made.
