@@ -172,6 +172,9 @@ test.describe('the memory probe, from its switch to a deleted capture', () => {
       })
 
     await test.step('Story Settings counts it, and Open probe lists it', async () => {
+      // The hub keeps its tab, so leave it on another: Open probe has to bring this one back.
+      await diagnostics.tab(page, 'logs').click()
+      await expect(diagnostics.tab(page, 'logs')).toHaveAttribute('aria-selected', 'true')
       await chrome.back(page).click()
       await page.waitForURL(/\/reader-composer\//)
       await waitForTurnTerminal(page)
