@@ -9,8 +9,31 @@
   "placeholder": {
     "probe": "The memory probe isn't available yet."
   },
+  "probe": {
+    "stages": {
+      "resolve": "embedder config",
+      "pre_read": "pre-pass read",
+      "sync": "embedding sync",
+      "source_load": "source load",
+      "floor_queries": "floor & queries",
+      "query_embed": "query embed",
+      "knn": "KNN & pools",
+      "rank_chapters": "chapter rank",
+      "happenings_pool": "happenings pool",
+      "rank_all": "ranking"
+    },
+    "types": {
+      "entities": "Entities",
+      "lore": "Lore",
+      "happenings": "Happenings",
+      "threads": "Threads",
+      "chapters": "Chapter summaries"
+    }
+  },
   "format": {
-    "seconds": "{{value}}s"
+    "seconds": "{{value}}s",
+    "captureDate": "{{date, datetime(day: numeric)}} {{date, datetime(month: short)}} {{clock}}",
+    "captureDateWithYear": "{{date, datetime(day: numeric)}} {{date, datetime(month: short)}} {{date, datetime(year: numeric)}} {{clock}}"
   },
   "badge": {
     "withWarnings": "{{count}}, warnings present",
