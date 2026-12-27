@@ -54,6 +54,7 @@ function readOf(positions: Readonly<Record<string, number>>, issuedAt: number): 
       position,
       kind: 'ai_reply',
       createPosition: position * 10,
+      createActionId: `act_${entryId}`,
     }),
   )
   return { issuedAt, rows, byId: new Map(rows.map((row) => [row.entryId, row])) }

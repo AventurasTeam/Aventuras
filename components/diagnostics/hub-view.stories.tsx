@@ -76,12 +76,12 @@ function stubBadge(id: HubTabId): ComponentType {
   }
 }
 
-// The registry's ids, labels and anchoring, with stub bodies and badges; only turns can push.
+// The registry's ids, labels and anchoring, with stub bodies and badges; only the probe can push.
 const STUB_ENTRIES: readonly HubTabEntry[] = HUB_TABS.map((entry) => ({
   ...entry,
   Body: stubBody(entry.id),
   Badge: stubBadge(entry.id),
-  back: entry.id === 'turns' ? STUB_BACK : undefined,
+  back: entry.id === 'probe' ? STUB_BACK : undefined,
 }))
 
 // A fresh port per story, so a hold a failed play left open never reaches the next one.
@@ -160,8 +160,8 @@ export const MasterOff: Story = {
   },
 }
 
-/** Criterion 12: five tabs with their badges; no stored tab opens turns, which prompts a pick. */
-export const DesktopStripOpensOnTurns: Story = {
+/** Criterion 12: five tabs with badges; no stored tab opens the probe, which prompts a pick. */
+export const DesktopStripOpensOnTheProbe: Story = {
   play: async () => {
     await waitForTier('desktop')
     const tabs = await screen.findAllByRole('tab')
@@ -173,9 +173,9 @@ export const DesktopStripOpensOnTurns: Story = {
       expect(tabs[i]).toHaveTextContent(entry.label())
       expect(within(tabs[i]!).getByText(String(BADGE_COUNTS[entry.id]))).toBeInTheDocument()
     })
-    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
     expect(within(body()).getByText(PICK_A_STORY)).toBeInTheDocument()
-    expect(stubBodyOf('turns')).toBeNull()
+    expect(stubBodyOf('probe')).toBeNull()
     // The row comes and goes with the tab, so above the strip it would move the tabs.
     const strip = screen.getByRole('tablist').getBoundingClientRect()
     expect(storyRow()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(strip.bottom)
@@ -210,7 +210,7 @@ export const DesktopBodyIsTheTabPanel: Story = {
         expect(panel).toHaveAccessibleName(`${t(`diagnostics:tabs.${id}`)} ${BADGE_COUNTS[id]}`)
       })
     }
-    expectNamedBy('turns')
+    expectNamedBy('probe')
     diagnosticsHubStore.openTab('logs')
     await waitFor(() => expect(screen.getAllByTestId('stub-body-logs')).toHaveLength(2))
     expectNamedBy('logs')
@@ -251,7 +251,7 @@ export const ResolvingShowsTheLoadingLine: Story = {
     const release = reads.hold()
     const picked = diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
     expect(await within(body()).findByText(LOADING)).toBeInTheDocument()
-    expect(stubBodyOf('turns')).toBeNull()
+    expect(stubBodyOf('probe')).toBeNull()
 
     await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, HUB_STORY_DB)
     await waitFor(() => expect(tab('deltas')).toHaveAttribute('aria-selected', 'true'))
@@ -300,7 +300,7 @@ export const CoveredHubStillPrompts: Story = {
 export const ReadyMountsTheBody: Story = {
   play: async () => {
     await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
-    expect(await screen.findByTestId('stub-body-turns')).toBeInTheDocument()
+    expect(await screen.findByTestId('stub-body-probe')).toBeInTheDocument()
     expect(within(body()).queryByText(PICK_A_STORY)).toBeNull()
   },
 }
@@ -357,7 +357,7 @@ function LongSubtitle() {
 }
 
 const LONG_SUBTITLE_ENTRIES: readonly HubTabEntry[] = STUB_ENTRIES.map((entry) =>
-  entry.id === 'turns' ? { ...entry, back: { ...STUB_BACK, Subtitle: LongSubtitle } } : entry,
+  entry.id === 'probe' ? { ...entry, back: { ...STUB_BACK, Subtitle: LongSubtitle } } : entry,
 )
 
 /** A one-line subtitle too long for the phone bar truncates before the actions. */

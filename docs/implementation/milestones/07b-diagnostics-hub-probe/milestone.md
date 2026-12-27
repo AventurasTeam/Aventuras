@@ -102,7 +102,7 @@ checkbox can follow, and no table. It cut them into four.
   table: the values panel, the marks and tints, and the notices for a
   result the capture can't answer exactly.
 
-Until 7b.7 the hub's first tab is an empty slot.
+7b.7 fills the hub's first tab, an empty slot until then.
 
 Sequencing carries most of this milestone. The contracts below pin
 only what two slices build side by side or what a later slice must not
@@ -146,7 +146,7 @@ them in [C9](#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount).
   count of failed writes in a row; the capture list with its status line,
   filters, sorts, cards, states and badge; an opened capture, with its
   header and `Delete`; Story Settings · Memory's Probe section,
-  the only writer of `probe_mode_active`, with its stats, `Open probe`,
+  the only control that turns a story's probe on, with its stats, `Open probe`,
   `Clear all captures` and the failed-write line. It follows 7b.2, 7b.4
   and 7b.5, which have merged.
 - **7b.8, inspect.** The seven sections of an opened capture, read-only:
@@ -534,7 +534,8 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   story or branch changes (R8,
   [C9](#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)).
 - **The first tab.** The hub opens on the tab it was last on. With no
-  stored tab it opens on `turns`, and on `probe` once 7b.7 lands.
+  stored tab it opens on `probe`: 7b.7 moved the default there from
+  `turns`.
 - **View state lives in `lib/stores/ui/`**, in one hub store 7b.4
   creates: the active tab, the selected story and branch, and a slot
   per tab for its filters, expand state and selection. Each later slice
@@ -1267,7 +1268,8 @@ carries its side of those pairs.
     those of `inspector/turns-tab.stories.tsx`, which mounts the real
     registry and never opens its tab.
   - **`lib/probe/`.** 7b.7: `read.ts`, `writer.ts`, the change signal,
-    the failed-write count, and a stale comment in `summary.ts`. 7b.8:
+    the failed-write count, a stale comment in `summary.ts`, and one
+    export from `payload.ts` (`ACTION_EXCERPT_LENGTH`). 7b.8:
     `compress.ts`, `payload.ts`, `validate.ts`, `replay.ts`, and one
     export from `summary.ts`. 7b.9: `mode.ts`, the offered constant, two
     reads beside 7b.7's in `read.ts` (a capture by action id over a
@@ -1278,8 +1280,8 @@ carries its side of those pairs.
     with a new actions file for delete and clear: 7b.7 (the signal after
     a branch delete; the failed-write count dropped with its story).
     7b.9 drops a branch's deep request in the same two.
-  - **`components/compounds/toolbar.tsx`:** 7b.7, whose filter row has
-    no search slot.
+  - **`components/compounds/toolbar.tsx`:** none of the four; 7b.7's
+    filter row is its own and takes `Toolbar.Sort` as it is.
   - **`lib/history/turn-boundaries.ts`,** with `deltaLogReads.turnBoundaries`
     and its stand-in, which the inspector reads: 7b.7 adds the create's
     action id (C9); 7b.9 reads it. About a dozen inspector tests and
@@ -2034,7 +2036,9 @@ from "The probe turns on from the interface", are the probe's four.
   about 20 ms for one branch and 35 ms for two, mostly mapping and naming
   in JS, so `deltas` keeps its two indexes.
   The probe's four: 7b.7, the standing-reply read at the cap and its
-  query plan (C9); 7b.8, base64 on Hermes (C5), and whether a fixed
+  query plan (C9), settled: a desktop bench on an in-memory database, with
+  no IPC hop, puts the six branches' medians at 4.77 ms summed, and no plan
+  scans or sorts, so no index; 7b.8, base64 on Hermes (C5), and whether a fixed
   name column stays in step with a virtualized list on Android, which
   the repo has never drawn; 7b.10, the cost of one edit on a deep
   capture, which decides whether the panel answers as the user types or

@@ -1,4 +1,4 @@
-# Chrome scroll anchoring doesn't fire for RN-Web trees
+# Chrome scroll anchoring can't be assumed for RN-Web trees
 
 Browser scroll anchoring (the engine keeping content in place when
 layout shifts above the viewport) cannot be assumed for scrollers
@@ -23,7 +23,13 @@ plain markup pass and tell you nothing.
 
 - Never rely on engine scroll anchoring for a scroller that
   RN-Web (or any framework generating deep wrapper trees) renders
-  into. Test with the **real tree**, not a reduced probe.
+  into without a play on the **real tree**, not a reduced probe. It can
+  fire: the probe tab's capture list, a plain `ScrollView` of cards, leaves
+  the cards in view to it
+  (`components/diagnostics/probe/probe-list-pane.tsx`), and plays in
+  `probe-tab.stories.tsx` fail without it.
+- It works only while the scroller is laid out. Under `display: none` the
+  content shifts and nothing is corrected; `visibility: hidden` keeps it.
 - If content can shift above the viewport, opt out explicitly
   (`overflow-anchor: none`) and compensate deterministically —
   one owner for the correction, keyed to a memoized anchor row's

@@ -438,10 +438,34 @@ describe('a covered hub', () => {
 
 describe("a user edit's arrival", () => {
   const BOUNDARIES: TurnBoundary[] = [
-    { entryId: 'entry_u1', position: 2, kind: 'user_action', createPosition: 1 },
-    { entryId: 'entry_r1', position: 3, kind: 'ai_reply', createPosition: 2 },
-    { entryId: 'entry_u2', position: 4, kind: 'user_action', createPosition: 10 },
-    { entryId: 'entry_r2', position: 5, kind: 'ai_reply', createPosition: 11 },
+    {
+      entryId: 'entry_u1',
+      position: 2,
+      kind: 'user_action',
+      createPosition: 1,
+      createActionId: 'act_t1',
+    },
+    {
+      entryId: 'entry_r1',
+      position: 3,
+      kind: 'ai_reply',
+      createPosition: 2,
+      createActionId: 'act_t1',
+    },
+    {
+      entryId: 'entry_u2',
+      position: 4,
+      kind: 'user_action',
+      createPosition: 10,
+      createActionId: 'act_t2',
+    },
+    {
+      entryId: 'entry_r2',
+      position: 5,
+      kind: 'ai_reply',
+      createPosition: 11,
+      createActionId: 'act_t2',
+    },
   ]
   const FIRST = storyRun({
     actionId: 'act_t1',

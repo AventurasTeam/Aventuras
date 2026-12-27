@@ -620,10 +620,10 @@ C9 doesn't pin are the plan's to change.
   - the embedding model, by id, the one thing the capture holds about it;
   - the tokenizer, encoding and version as one value, against
     `TOKENIZER_IDENTITY`. A drift changes no result: a simulation spends
-    the captured token costs and counts nothing. 7b.7 owns
-    [the warning](./07-probe-tab-captures.md#open-questions) each decode
-    of such a capture logs, and recommends `debug` for it; this line is
-    where the reader is told, whatever level that settles on;
+    the captured token costs and counts nothing. 7b.7 lowered
+    [the line](./07-probe-tab-captures.md#the-briefs-open-questions) each
+    decode of such a capture logs to `debug`; this line is where the
+    reader is told;
   - the ranker's 25, against `RANKER_DEFAULTS`
     (`lib/retrieval/constants.ts:11-26`): only an app update moves them.
     Six have no input in the panel to take a name from: the pre-filter's

@@ -12,14 +12,22 @@ import {
   successCapture,
   successOutcome,
 } from './__tests__/fixtures'
+import {
+  __resetCaptureChanges,
+  __setFailedCaptureWrites,
+  failedCaptureWrites,
+  onCapturesChanged,
+} from './changes'
 import { decompressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import { buildCaptureSummary, captureSummarySchema } from './summary'
-import { writeProbeCapture, type CaptureWriteInput } from './writer'
+import { writeProbeCapture, type CaptureWriteDeps, type CaptureWriteInput } from './writer'
 
 describe('writeProbeCapture', () => {
+  // The counts are module state: a failing case would leave its own to the next.
   afterEach(() => {
     vi.restoreAllMocks()
+    __resetCaptureChanges()
   })
 
   it('writes one row when both gates are on', async () => {
@@ -232,18 +240,17 @@ describe('writeProbeCapture', () => {
     const runInTransaction = vi.fn().mockRejectedValue(new Error('UNIQUE constraint failed'))
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
 
-    const result = await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_9' }))
+    const result = await writeProbeCapture(
+      { runInTransaction },
+      captureInput({ id: 'pc_9', actionId: 'act_9' }),
+    )
 
     expect(result).toBe('failed')
-    // The message the failure banner in Story Settings counts, and the error
-    // text without which a swallowed write is undiagnosable.
+    // Without the error's text a swallowed write can't be diagnosed. No cause: this error has none.
     expect(warn).toHaveBeenCalledWith(
       'memory.probe_capture_write_failed',
-      expect.objectContaining({
-        branchId: 'br_a',
-        id: 'pc_9',
-        error: 'UNIQUE constraint failed',
-      }),
+      { branchId: 'br_a', id: 'pc_9', error: 'UNIQUE constraint failed' },
+      { actionId: 'act_9' },
     )
   })
 
@@ -255,7 +262,28 @@ describe('writeProbeCapture', () => {
     expect(warn).toHaveBeenCalledWith(
       'memory.probe_capture_write_failed',
       expect.objectContaining({ error: '[uncoercible value]' }),
+      { actionId: 'act_1' },
     )
+  })
+
+  it("does not fail the turn when the error's cause cannot be read", async () => {
+    const unreadable = new Error('disk I/O error')
+    Object.defineProperty(unreadable, 'cause', {
+      get: () => {
+        throw new Error('no cause')
+      },
+    })
+    const runInTransaction = vi.fn().mockRejectedValue(unreadable)
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+    await expect(writeProbeCapture({ runInTransaction }, captureInput())).resolves.toBe('failed')
+    expect(warn.mock.calls).toStrictEqual([
+      [
+        'memory.probe_capture_write_failed',
+        { branchId: 'br_a', id: 'pc_1', error: 'disk I/O error' },
+        { actionId: 'act_1' },
+      ],
+    ])
   })
 
   it('does not fail the turn when the payload cannot be encoded', async () => {
@@ -279,9 +307,14 @@ describe('writeProbeCapture', () => {
     expect(sqlite.prepare('SELECT count(*) AS n FROM probe_captures').get()).toMatchObject({
       n: 0,
     })
+    // The error's own text is the same for a payload too large to compress; the cause tells.
     expect(warn).toHaveBeenCalledWith(
       'memory.probe_capture_write_failed',
-      expect.objectContaining({ error: 'probe capture payload could not be encoded' }),
+      expect.objectContaining({
+        error: 'probe capture payload could not be encoded',
+        cause: expect.stringContaining('circular structure'),
+      }),
+      { actionId: 'act_1' },
     )
   })
 
@@ -310,6 +343,103 @@ describe('writeProbeCapture', () => {
     expect(warn).toHaveBeenCalledWith(
       'memory.probe_capture_write_failed',
       expect.objectContaining({ error: expect.stringMatching(/BigInt/) }),
+      { actionId: 'act_1' },
     )
+  })
+
+  it("keeps the story's id out of the stored payload", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+
+    await writeProbeCapture({ runInTransaction }, captureInput({ storyId: 'st_1' }))
+
+    const { payload } = sqlite
+      .prepare('SELECT payload FROM probe_captures WHERE id = ?')
+      .get('pc_1') as { payload: Uint8Array }
+    const stored = decompressPayload(payload)
+    expect(stored).not.toHaveProperty('storyId')
+    expect(JSON.stringify(stored)).not.toContain('st_1')
+  })
+
+  describe('and the change signal', () => {
+    const failing = (): CaptureWriteDeps => ({
+      runInTransaction: vi.fn().mockRejectedValue(new Error('disk full')),
+    })
+
+    // The test db commits synchronously, so only a held batch shows a signal raised before it.
+    it('raises it once after a saved write, its row there to read', async () => {
+      const { sqlite, runInTransaction } = await seededDb()
+      let commit = (): void => {}
+      const committed = new Promise<void>((resolve) => {
+        commit = resolve
+      })
+      const held: CaptureWriteDeps = {
+        runInTransaction: async (ops) => {
+          await committed
+          await runInTransaction(ops)
+        },
+      }
+      const found: string[][] = []
+      onCapturesChanged(() => {
+        const rows = sqlite.prepare('SELECT id FROM probe_captures').all() as { id: string }[]
+        found.push(rows.map(({ id }) => id))
+      })
+
+      const write = writeProbeCapture(held, captureInput())
+      expect(found).toEqual([])
+      commit()
+
+      expect(await write).toBe('written')
+      expect(found).toEqual([['pc_1']])
+    })
+
+    it("raises it once a write, after the story's count of failures in a row has moved", async () => {
+      const { runInTransaction } = await seededDb()
+      vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      await writeProbeCapture(failing(), captureInput({ storyId: 'st_2', branchId: 'br_c' }))
+      const heard: number[] = []
+      onCapturesChanged(() => {
+        heard.push(failedCaptureWrites('st_1'))
+      })
+
+      await writeProbeCapture(failing(), captureInput())
+      await writeProbeCapture(failing(), captureInput())
+      await writeProbeCapture({ runInTransaction }, captureInput())
+
+      expect(heard).toEqual([1, 2, 0])
+      expect(failedCaptureWrites('st_2')).toBe(1)
+    })
+
+    it.each([
+      ['app gate off', { appGateOn: false }],
+      ['story gate off', { storyGateOn: false }],
+    ])('neither raises it nor moves the count with the %s', async (_label, gates) => {
+      const { runInTransaction } = await seededDb()
+      __setFailedCaptureWrites('st_1', 2)
+      const heard = vi.fn()
+      onCapturesChanged(heard)
+
+      expect(await writeProbeCapture({ runInTransaction }, captureInput(gates))).toBe('gated')
+
+      expect(heard).not.toHaveBeenCalled()
+      expect(failedCaptureWrites('st_1')).toBe(2)
+    })
+
+    it('stays written when a listener throws, logs it and calls the next', async () => {
+      const { runInTransaction } = await seededDb()
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+      const next = vi.fn()
+      onCapturesChanged(() => {
+        throw new Error('listener boom')
+      })
+      onCapturesChanged(next)
+
+      await expect(writeProbeCapture({ runInTransaction }, captureInput())).resolves.toBe('written')
+
+      expect(next).toHaveBeenCalledTimes(1)
+      expect(failedCaptureWrites('st_1')).toBe(0)
+      expect(error).toHaveBeenCalledWith('memory.probe_capture_listener_failed', {
+        error: 'listener boom',
+      })
+    })
   })
 })

@@ -6,9 +6,6 @@
     "logs": "Logs",
     "deltas": "Delta log"
   },
-  "placeholder": {
-    "probe": "The memory probe isn't available yet."
-  },
   "probe": {
     "stages": {
       "resolve": "embedder config",
@@ -28,6 +25,115 @@
       "happenings": "Happenings",
       "threads": "Threads",
       "chapters": "Chapter summaries"
+    },
+    "list": {
+      "loading": "Loading the captures…",
+      "failed": "The captures couldn't be read",
+      "retry": "Retry",
+      "filter": {
+        "all": "All",
+        "failed": "Failed",
+        "deep": "Deep"
+      },
+      "sort": {
+        "label": "Sort",
+        "newest": "Newest",
+        "tokens": "Tokens used",
+        "skipped": "Skipped for budget",
+        "size": "Size"
+      },
+      "clearAll": "Clear all captures",
+      "card": {
+        "pointer": "ch. {{chapter}} · {{entry}}",
+        "mode": {
+          "light": "light",
+          "deep": "deep"
+        },
+        "tag": "Not in the story now",
+        "excerpt": "“{{text}}”",
+        "seated": {
+          "entities_one": "{{count}} entity",
+          "entities_other": "{{count}} entities",
+          "lore_one": "{{count}} lore",
+          "lore_other": "{{count}} lore",
+          "happenings_one": "{{count}} happening",
+          "happenings_other": "{{count}} happenings",
+          "threads_one": "{{count}} thread",
+          "threads_other": "{{count}} threads",
+          "chapters_one": "{{count}} chapter summary",
+          "chapters_other": "{{count}} chapter summaries"
+        },
+        "budget": "{{used, number}} / {{total, number}} tokens",
+        "skipped_one": "{{count}} skipped for budget",
+        "skipped_other": "{{count}} skipped for budget",
+        "failed": {
+          "init": "Failed (embedder init · {{stage}}): {{detail}}",
+          "call": "Failed (embedder call · {{stage}}): {{detail}}",
+          "unexpected": "Failed (unexpected · {{stage}}): {{detail}}"
+        },
+        "unreadable": {
+          "olderVersion": "Unreadable: written by an older version of the app",
+          "damaged": "Unreadable: this capture is damaged"
+        },
+        "name": "{{entry}}, {{time}}, {{mode}}",
+        "nameWith": "{{name}}, {{detail}}",
+        "delete": "Delete",
+        "deleteName": "Delete, {{time}}"
+      },
+      "status": {
+        "on": "Probe on",
+        "off": "Probe off for this story",
+        "ofCap": "{{n}} of {{cap}} captures",
+        "kept_one": "{{count}} capture kept",
+        "kept_other": "{{count}} captures kept",
+        "onBranch": "{{n}} on this branch",
+        "atCap": "each new capture replaces the oldest",
+        "storySettings": "Story Settings · Memory"
+      },
+      "failedWrites": {
+        "line_one": "The last capture couldn't be saved. The {{logs}} tab has the errors.",
+        "line_other": "The last {{count}} captures couldn't be saved. The {{logs}} tab has the errors."
+      },
+      "empty": {
+        "probeOn": "No captures yet. The next turn in this story writes one.",
+        "probeOff": "The probe is off for this story, so its turns write no captures. Turn it on in {{place}}.",
+        "onBranch": "No captures on this branch. A fork starts with none; the branch it came from keeps its own.",
+        "noMatch": "No captures match this filter."
+      },
+      "clear": {
+        "title": "Delete all captures for this story?",
+        "description_one": "Removes {{count}} capture and frees {{size}}. This can't be undone.",
+        "description_other": "Removes all {{count}} captures and frees {{size}}. This can't be undone.",
+        "everyBranch": "Covers every branch of the story",
+        "probeStaysOn": "The probe stays on",
+        "confirm": "Delete all",
+        "failed": "Couldn't delete the captures."
+      }
+    },
+    "capture": {
+      "delete": {
+        "title": "Delete this capture?",
+        "description": "Removes the capture for {{entry}}. The turn itself isn't touched. This can't be undone.",
+        "descriptionNoEntry": "Removes the capture from {{time}}. The turn itself isn't touched. This can't be undone.",
+        "confirm": "Delete",
+        "failed": "Couldn't delete the capture."
+      },
+      "unreadable": {
+        "olderVersion": "Unreadable: written by an older version of the app",
+        "damaged": "Unreadable: this capture is damaged"
+      },
+      "failed": "This capture couldn't be read",
+      "retry": "Retry",
+      "header": {
+        "chapter": "ch. {{n}}",
+        "excerpt": "“{{text}}”",
+        "mode": {
+          "light": "light",
+          "deep": "deep"
+        },
+        "notInStory": "Not in the story now",
+        "delete": "Delete"
+      }
     },
     "sections": {
       "entityKinds": {
@@ -264,7 +370,9 @@
     }
   },
   "format": {
-    "seconds": "{{value}}s"
+    "seconds": "{{value}}s",
+    "captureDate": "{{date, datetime(day: numeric)}} {{date, datetime(month: short)}} {{clock}}",
+    "captureDateWithYear": "{{date, datetime(day: numeric)}} {{date, datetime(month: short)}} {{date, datetime(year: numeric)}} {{clock}}"
   },
   "badge": {
     "withWarnings": "{{count}}, warnings present",

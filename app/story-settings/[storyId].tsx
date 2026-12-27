@@ -6,6 +6,7 @@ import {
 } from '@react-navigation/native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import { View } from 'react-native'
 
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { Breadcrumb, type BreadcrumbSegment } from '@/components/compounds/breadcrumb'
@@ -24,6 +25,7 @@ import {
   storySettingsPanelData,
   type StorySettingsPanelData,
 } from '@/components/story-settings/panel-data'
+import { ProbeSection } from '@/components/story-settings/probe-section'
 import {
   StorySettingsSaveSessionProvider,
   useStorySettingsSaveSession,
@@ -298,20 +300,29 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
           )
         if (id === 'memory' && storyId != null)
           return (
-            <MemoryKnobsPanel
-              settings={data.settings}
-              disabled={editBlocked}
-              disabledReason={disabledReason}
-              embedder={
-                <MemoryPanel
-                  storyId={storyId}
-                  settings={data.settings}
-                  active={activeTab === 'memory'}
-                  disabled={editBlocked}
-                  disabledReason={disabledReason}
-                />
-              }
-            />
+            <View className="gap-6">
+              <MemoryKnobsPanel
+                settings={data.settings}
+                disabled={editBlocked}
+                disabledReason={disabledReason}
+                embedder={
+                  <MemoryPanel
+                    storyId={storyId}
+                    settings={data.settings}
+                    active={activeTab === 'memory'}
+                    disabled={editBlocked}
+                    disabledReason={disabledReason}
+                  />
+                }
+              />
+              <ProbeSection
+                storyId={storyId}
+                settings={data.settings}
+                active={activeTab === 'memory'}
+                disabled={editBlocked}
+                disabledReason={disabledReason}
+              />
+            </View>
           )
         return (
           <EmptyState

@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 type TagTone =
   | 'default'
   | 'soft'
+  | 'info'
   | 'success'
   | 'warning'
   | 'danger'
@@ -30,6 +31,12 @@ const TONE_CLASSES: Record<
   soft: {
     container: 'border-border-strong bg-bg-raised',
     label: 'text-fg-muted',
+    removeRing: 'focus-visible:ring-focus-ring',
+    filled: false,
+  },
+  info: {
+    container: 'border-info bg-bg-base',
+    label: 'text-info',
     removeRing: 'focus-visible:ring-focus-ring',
     filled: false,
   },
@@ -74,6 +81,7 @@ type TagProps = {
    * Visual tone:
    * - `default` — outline + muted text (neutral, default).
    * - `soft` — `bg-raised` tint (inline entity references, tag chips).
+   * - `info` — `border-info` outline + `text-info`, unfilled (a deep capture's mark).
    * - `success` — filled `bg-success` + `text-success-fg` (staged entity, Resolved thread).
    * - `warning` — filled `bg-warning` + `text-warning-fg` (retired entity, Pending thread, error-pill variant).
    * - `danger` — filled `bg-danger` + `text-danger-fg` (Failed thread).

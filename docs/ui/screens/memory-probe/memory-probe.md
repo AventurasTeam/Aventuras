@@ -17,10 +17,11 @@ Cross-cutting patterns this screen consumes:
 
 - [`patterns/tabs.md`](../../patterns/tabs.md) — an open capture's seven
   sections, a Select on tablet and phone.
-- [`patterns/toolbar.md`](../../patterns/toolbar.md) — the capture list's
-  filter row.
+- [`patterns/toolbar.md`](../../patterns/toolbar.md) — `Toolbar.Sort`, in
+  a filter row the capture list lays out itself.
 - [`patterns/chips.md`](../../patterns/chips.md) — the list's and the
-  score tables' filters.
+  score tables' filters, and a deep capture's mark and the
+  `Not in the story now` tag, on the card and in the header.
 - [`patterns/forms.md → Select primitive`](../../patterns/forms.md#select-primitive)
   — the sort dropdown.
 - [`patterns/lists.md`](../../patterns/lists.md) — the score tables'
@@ -58,6 +59,9 @@ every tier: it replaces the list, the top bar reads
 `Diagnostics · entry #46`, and Back steps simulate → inspect → list
 before it leaves the hub. On phone the hub's tab picker and story row hide while it is
 open ([Mobile expression](../diagnostics/diagnostics.md#mobile-expression)).
+An open capture belongs to the selected branch: when the selected story
+or branch changes, whatever changed it, the capture closes and the new
+selection's list shows. The filter and the sort stay.
 
 **The tab writes nothing to the story.** Its only writes are deleting
 captures, so nothing here waits for a running turn.
@@ -65,33 +69,33 @@ captures, so nothing here waits for a running turn.
 ## Capture list
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ [←] Diagnostics                                          [⚲] │ ← the hub
-│ Memory probe (12) │ Per-turn inspector │ Call log │ …        │
-│ Story [Aria's Descent ▾]   Branch [main ▾]                   │
-├──────────────────────────────────────────────────────────────┤
-│ Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB   │ ← status line
-│ [All] [Failed] [Deep]   Sort [Newest ▾]   [Clear all captures]│ ← filter row
-├──────────────────────────────────────────────────────────────┤
-│  ┌──────────────────────────────────────────────────────┐    │
-│  │ ch. 4 · entry #46 · 14:22 · light · 97 KB             │    │
-│  │ "Aria reaches for the locked drawer, hesitates…"      │    │
-│  │ 4 entities · 3 lore · 4 happenings · 1 thread · …     │    │
-│  │ 3,965 / 5,500 tokens · 2 skipped for budget           │    │
-│  └──────────────────────────────────────────────────────┘    │
-│  ┌──────────────────────────────────────────────────────┐    │
-│  │ ch. 4 · entry #42 · 13:58 · light · 4 KB              │    │
-│  │   Not in the story now                                │    │
-│  │ "We go down to the crypt before the lamps are lit."   │    │
-│  │ Failed (unexpected · KNN & pools): SQLITE_BUSY: …     │    │
-│  └──────────────────────────────────────────────────────┘    │
-└──────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────────┐
+│ [←] Diagnostics                                                             [⚲] │ ← the hub
+│ Memory probe (12) │ Per-turn inspector │ Call log │ …                           │
+│ Story [Aria's Descent ▾]   Branch [main ▾]                                      │
+├─────────────────────────────────────────────────────────────────────────────────┤
+│ Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB                      │ ← status line
+│ [All] [Failed] [Deep]   Sort [Newest ▾]                    [Clear all captures] │ ← filter row
+├─────────────────────────────────────────────────────────────────────────────────┤
+│  ┌───────────────────────────────────────────────────────────────────────────┐  │
+│  │ ch. 4 · entry #46 · 14:22:07 · light · 97 KB                              │  │
+│  │ "Aria reaches for the locked drawer, hesitates…"                          │  │
+│  │ 4 entities · 3 lore · 4 happenings · 1 thread · 2 chapter summaries       │  │
+│  │ 3,965 / 5,500 tokens · 2 skipped for budget                               │  │
+│  └───────────────────────────────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────────────────────────────┐  │
+│  │ ch. 4 · entry #42 · 21 Dec 13:58:31 · light · 4 KB  Not in the story now  │  │
+│  │ "We go down to the crypt before the lamps are lit."                       │  │
+│  │ Failed (unexpected · KNN & pools): SQLITE_BUSY: database is locked        │  │
+│  └───────────────────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 The list reads each capture's
 [summary](../../../memory/probe.md#capture-format) and never unpacks a
 capture. It follows new captures, deletions and reversals by itself, so
-it has no Refresh.
+it has no Refresh. A new card on top shows at once while the list is at
+its top; further down, the cards in view keep their place.
 
 ### Status line
 
@@ -99,9 +103,18 @@ it has no Refresh.
   The cap and the size are the story's, across its branches; the size is
   what the captures take on disk.
 - **At the cap** it adds `each new capture replaces the oldest`.
+- **On, with no captures:** `Probe on · 0 of 100 captures`, and nothing
+  after it.
 - **Story switch off:** `Probe off for this story · 47 captures kept`,
   then the branch's count and the size, with a link to Story Settings ·
-  Memory. The captures stay inspectable.
+  Memory. The captures stay inspectable. With none kept it is
+  `Probe off for this story` and the link.
+
+Until the captures have been counted, or when they can't be, the line is
+its first part alone: `Probe on`, or `Probe off for this story` with the
+link. While the switch isn't known yet the line is the counts alone, or
+nothing until they land too. Settings that are missing or can't be read
+count as off.
 
 There is no state for the app's switch being off: the hub shows its own
 master-off state then
@@ -113,20 +126,34 @@ master-off state then
   way to a failed capture: its turn was undone with it, so no entry in
   the reader leads there.
 - **Sort:** newest (default), tokens used, rows skipped for budget, size.
+  Another filter or sort starts the list at its top.
 - **Clear all captures** — destructive. Its confirm names the count and
-  the size, and covers every branch of the story.
+  the size, and covers every branch of the story. It is disabled until
+  the captures have been counted.
+
+On tablet and desktop this is one row: the filters from the left, the
+sort, then `Clear all captures` at the far end. Phone stacks it
+([Mobile expression](#mobile-expression)).
 
 ### Capture cards
 
 One card per capture, so users can scan for "the turn where retrieval
-went weird":
+went weird". A long list shows its first ten cards at once and the rest
+just after, in steps. A capture that arrives or goes leaves the cards in
+view where they are, except at the list's top, which shows the new one.
+
+Each card has:
 
 - **Pointer line:** `ch. <n> · entry #<n> · <time> · <mode> · <size>`.
   Chapter and entry are the ones at capture: the chapter that was open,
-  and the user action the turn answered.
-- **The action's first words.** Entry numbers are reused after a rollback,
-  so the number alone can't say which turn this was. Two takes of one
-  action share its words; the time and the tag below tell those apart.
+  and the user action the turn answered. The time is the clock for a
+  capture of today, `14:22:07`, and the date with it for an older one,
+  `22 Dec 14:22:07`, or `22 Dec 2025 14:22:07` when the year isn't this
+  one. The seconds tell a failed take from a retry within the minute.
+- **The action's first words,** ending in `…` when they were cut. Entry
+  numbers are reused after a rollback, so the number alone can't say which
+  turn this was. Two takes of one action share its words; the time and the
+  tag below tell those apart.
 - **Counts:** rows seated per type, in fixed order (entities, lore,
   happenings, threads, chapter summaries).
 - **Budget line:** tokens used of the five budgets' total, and the rows
@@ -136,12 +163,13 @@ went weird":
 Card states:
 
 - **Default** — press opens the capture.
-- **Not in the story now** — a tag on a capture whose reply no branch of
-  the story holds: regenerated away, rolled back, or never landed. A
-  running turn's capture carries no tag.
-- **Deep** — the mode reads `deep`, toned.
-- **Failed** — a red left edge, and one line showing reason, stage and
-  detail in place of the counts and the budget:
+- **Not in the story now** — a tag beside the pointer line, on a capture
+  whose reply no branch of the story holds: regenerated away, rolled
+  back, or never landed. A running turn's capture carries no tag, and no
+  capture does until every branch of the story has been read.
+- **Deep** — the mode reads `deep` in an info-toned pill.
+- **Failed** — a red left edge, and one line, cut where it doesn't fit,
+  showing reason, stage and detail in place of the counts and the budget:
   - `init` → `Failed (embedder init · <stage>): <detail>`
   - `call` → `Failed (embedder call · <stage>): <detail>`
   - `unexpected` → `Failed (unexpected · <stage>): <detail>`
@@ -155,47 +183,77 @@ Card states:
   `happenings pool` (`happenings_pool`), `ranking` (`rank_all`).
 
 - **Unreadable** — "Unreadable: written by an older version of the app",
-  or "Unreadable: this capture is damaged" for one that fails to unpack.
-  `Delete` is its only action. The first shows from the summary; damage
-  shows once the capture is opened, or at Simulate for a row the unpack
-  doesn't prove.
+  or "Unreadable: this capture is damaged", beside what its row still
+  says: the time, the mode and the size. `Delete` is its only action, and
+  the card doesn't open. The first shows from the summary, and so does a
+  summary that is itself damaged. A damaged capture under a sound summary
+  shows once it is opened, or at Simulate for a row the unpack doesn't
+  prove. The button's accessible name carries the card's time,
+  `Delete, 14:22:07`, since several cards can offer one, and its confirm
+  names the time too.
+
+  An unreadable card is always listed under `All`, under `Failed` only
+  when its retrieval failed, and under `Deep` only when it is a deep
+  capture. Newest and size sort it like any other. Tokens used and rows
+  skipped for budget, which its summary would have told, put it last.
 
 ### Empty states
 
 - **Probe on, no captures:** "No captures yet. The next turn in this
   story writes one."
 - **Probe off, no captures:** "The probe is off for this story, so its
-  turns write no captures. Turn it on in Story Settings · Memory", with
+  turns write no captures. Turn it on in Story Settings · Memory.", with
   the place's name a link. The tab has no switch of its own.
-- **None on this branch:** "No captures on this branch. A fork starts
-  with none; the branch it came from keeps its own."
+- **None on this branch,** while the story's other branches hold some:
+  "No captures on this branch. A fork starts with none; the branch it came
+  from keeps its own."
 - The filter row stays in every one of these but the two with no captures
   at all: on phone it holds the branch picker, the way off an empty
   branch.
 - **No match for a filter:** the
-  [no-results state](../../patterns/lists.md#empty-list--table-state).
+  [no-results state](../../patterns/lists.md#no-results-state-search--filter-narrowed-to-zero),
+  "No captures match this filter.", with no button: the filters stand
+  right above it.
+
+The [failed-write line](#capture-write-failure) shows above every one of
+these, as it does above the cards.
+
+**Reading, and a read that fails.** While the captures are being read, a
+quiet loading line stands in the list's place; a story with no captures
+shows it too until its switch is known. When that read fails with
+nothing on screen to keep, the list says so, with `[Retry]`, as the
+[Delta log](../diagnostics/diagnostics.md#empty-states-delta-log) does,
+and never shows one of the states above: each of them says the captures
+aren't there. A branch with no cards says it too when the story's captures
+couldn't be counted, since only the counts tell those states apart. A
+refresh that fails keeps the cards; with no card to keep, the list says
+that it couldn't be read. An opened capture keeps its header while it is
+read; when its read fails, a line under the header says so, with
+`[Retry]`.
 
 ## Capture detail (inspect mode)
 
 ```
-┌───────────────────────────────────────────────────────────────┐
-│ [←] Diagnostics · entry #46                               [⚲] │
-├───────────────────────────────────────────────────────────────┤
-│ ch. 4 · entry #46 → · main · 22 Dec 14:22 · light · tr_92mp   │
-│ "Aria reaches for the locked drawer, hesitates, and looks…"   │
-│ ▸ 3 settings have changed since this capture                  │ ← settings line
-│ [Simulate] [Export] [Delete]                                  │
-├───────────────────────────────────────────────────────────────┤
-│ Selected │ Queries │ Entities │ Lore │ Happenings │ Threads │ … │
-├───────────────────────────────────────────────────────────────┤
-│  (the section: `Selected` and `Queries` scroll whole; on a    │
-│   type tab the rows scroll and what is above them stays)      │
-└───────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────┐
+│ [←] Diagnostics · entry #46                                       [⚲] │
+├───────────────────────────────────────────────────────────────────────┤
+│ ch. 4 · entry #46 → · main · 22 Dec 14:22:07 · light · 97 KB · 92c41f │
+│ "Aria reaches for the locked drawer, hesitates, and looks…"           │
+│ ▸ 3 settings have changed since this capture                          │ ← settings line
+│ [Simulate] [Export] [Delete]                                          │
+├───────────────────────────────────────────────────────────────────────┤
+│ Selected │ Queries │ Entities │ Lore │ Happenings │ Threads │ …       │
+├───────────────────────────────────────────────────────────────────────┤
+│  (the section: `Selected` and `Queries` scroll whole; on a            │
+│   type tab the rows scroll and what is above them stays)              │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Header strip
 
-- **Pointer line** — the card's, with the branch and the date.
+- **Pointer line** — the card's, the size included, with the branch and
+  always the date: `22 Dec 14:22:07`, and the year when it isn't this one.
+- **The action's first words** — the card's, under the pointer line.
 - **`Not in the story now`** — the card's tag, shown here too.
 - **The entry link** follows the
   [delta log's rule](../diagnostics/diagnostics.md#row-tap-behavior):
@@ -216,6 +274,13 @@ Card states:
     ([Export format](#export-format)).
   - **Delete** — this capture only, behind a confirm. The turn isn't
     touched.
+
+An unreadable capture keeps this header with what its row still says, and
+its `Delete`. While a capture is being read, or when the read fails, the
+header holds the entry, the branch and `Delete`. One whose summary alone
+is damaged has a card that doesn't open, and the
+[reader's probe action](#from-reader-composer) opens it like any other:
+its header takes the chapter and the first words from the capture itself.
 
 There is no re-capture. Retrieval reads the branch as it is now, and once
 a turn's reply lands the latest entry is that reply, so a re-run would
@@ -556,21 +621,21 @@ this tab prices each floor and retrieved row as captured.
 result in the same tables, and adds a panel of values:
 
 ```
-┌───────────────────────────────────────────────────────────────┐
-│ ch. 4 · entry #46 → · main · 22 Dec 14:22 · light · tr_92mp   │
-│ [Done]   Story Settings · Memory                              │
-├───────────────────────────────────────────────────────────────┤
-│ +0 seated · −2 dropped · 0 score changes                      │ ← diff line
-├───────────────────────────────────────────────────────────────┤
-│ Selected │ Queries │ Entities │ Lore │ Happenings │ …         │
-├──────────────────────────────────────────────┬────────────────┤
-│ [Changes only] [All] [Seated] …              │ Budgets        │
-│                                              │ Entities [700]↶│
-│ Name     result                 score  rank  │ Lore    [1800] │
-│ ──────────────────────────────────────────   │ …              │
-│ Maelis   over budget DROPPED      .47    3   │ Threshold      │
-│ The crypt over budget DROPPED     .40    4   │ Lowest  [0.15] │
-└──────────────────────────────────────────────┴────────────────┘
+┌───────────────────────────────────────────────────────────────────────┐
+│ ch. 4 · entry #46 → · main · 22 Dec 14:22:07 · light · 97 KB · 92c41f │
+│ [Done]   Story Settings · Memory                                      │
+├───────────────────────────────────────────────────────────────────────┤
+│ +0 seated · −2 dropped · 0 score changes                              │ ← diff line
+├───────────────────────────────────────────────────────────────────────┤
+│ Selected │ Queries │ Entities │ Lore │ Happenings │ …                 │
+├──────────────────────────────────────────────────────┬────────────────┤
+│ [Changes only] [All] [Seated] …                      │ Budgets        │
+│                                                      │ Entities [700]↶│
+│ Name     result                 score  rank          │ Lore    [1800] │
+│ ──────────────────────────────────────────           │ …              │
+│ Maelis   over budget DROPPED      .47    3           │ Threshold      │
+│ The crypt over budget DROPPED     .40    4           │ Lowest  [0.15] │
+└──────────────────────────────────────────────────────┴────────────────┘
 ```
 
 It opens on the captured values, so it starts with no differences. `Done`
@@ -714,8 +779,8 @@ phones until it is
 ### From Story Settings · Memory · Probe
 
 The section holds the story's switch, the capture stats, `Open probe`,
-which opens the hub on this tab with this story selected, and
-`Clear all captures`. See
+which opens the hub on this tab with this story selected, on the list
+whatever the tab had open, and `Clear all captures`. See
 [`story-settings.md → Probe`](../story-settings/story-settings.md#probe).
 
 The tab's own links to Story Settings return to that story's Story
@@ -792,13 +857,21 @@ whatever the reason, and the settings line stays hidden.
 A capture that fails to save never fails its turn. The probe tab and
 Story Settings · Memory both show how many in a row have failed for the
 story: "The last 3 captures couldn't be saved. The Logs tab has the
-errors." The count is kept in memory: the next capture that saves clears
-it, and so does a restart.
+errors.", or for one, "The last capture couldn't be saved. The Logs tab
+has the errors." In the probe tab `Logs` is a link that opens that tab; in
+Story Settings it is plain text. The count is kept in memory: the next
+capture that saves clears it, and so does a restart.
 
 ### A capture deleted while it is open
 
 At the cap, a turn running beneath the hub can replace the capture being
-read. It stays open and readable; Back returns to a list without it.
+read. It stays open and readable for as long as it stays on screen; Back
+returns to a list without it. When the tab comes back to it after that,
+from another of the hub's tabs, from a screen above the hub, or in a hub
+opened again, its row is gone and the list shows instead.
+
+Its own `Delete` returns to the list too, once the capture is deleted. A
+delete that fails leaves it open.
 
 ### Export format
 

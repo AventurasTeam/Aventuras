@@ -20,6 +20,21 @@ export function formatClock(ms: number): string {
   return `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
 }
 
+/** A card's time: the clock for a capture of `nowMs`'s local day, the date and clock otherwise. */
+export function formatCaptureTime(ms: number, nowMs: number): string {
+  const today = new Date(ms).toDateString() === new Date(nowMs).toDateString()
+  return today ? formatClock(ms) : formatCaptureDate(ms, nowMs)
+}
+
+/** The header's time: the date and clock, with the year when it isn't `nowMs`'s. */
+export function formatCaptureDate(ms: number, nowMs: number): string {
+  const date = new Date(ms)
+  const parts = { date, clock: formatClock(ms) }
+  return date.getFullYear() === new Date(nowMs).getFullYear()
+    ? t('diagnostics:format.captureDate', parts)
+    : t('diagnostics:format.captureDateWithYear', parts)
+}
+
 /**
  * Seconds, the hub's one duration form, the step chosen on the rounded value. Above zero and under
  * 10 ms reads `<0.01s`, so a 1 ms phase never reads as none; a negative span reads as zero.

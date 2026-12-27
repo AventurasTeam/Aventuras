@@ -36,6 +36,10 @@ function NoBadge() {
   return null
 }
 
+function ProbeBadge() {
+  return <HubTabBadge tab="probe" count={5} tone="neutral" />
+}
+
 function TurnsBadge() {
   return <HubTabBadge tab="turns" count={12} tone="neutral" />
 }
@@ -52,9 +56,9 @@ function stubEntry(id: HubTabId, Badge: ComponentType): HubTabEntry {
   return { id, label: () => t(`diagnostics:tabs.${id}`), storyAnchored: false, Body: NoBody, Badge }
 }
 
-// Canon's five: a badge of each tone, and two that render none, as placeholders do.
+// Canon's five: a badge of each tone, one on the default tab, and one tab that renders none.
 const ENTRIES: readonly HubTabEntry[] = [
-  stubEntry('probe', NoBadge),
+  stubEntry('probe', ProbeBadge),
   stubEntry('turns', TurnsBadge),
   stubEntry('calls', CallsBadge),
   stubEntry('logs', LogsBadge),
@@ -62,8 +66,13 @@ const ENTRIES: readonly HubTabEntry[] = [
 ]
 
 // The stub badges' spoken text: the count, and the tone's meaning when it isn't neutral.
-const BADGES = { turns: '12', calls: '42, errors present', logs: '7, warnings present' } as const
-const BADGED = ['turns', 'calls', 'logs'] as const
+const BADGES = {
+  probe: '5',
+  turns: '12',
+  calls: '42, errors present',
+  logs: '7, warnings present',
+} as const
+const BADGED = ['probe', 'turns', 'calls', 'logs'] as const
 
 const label = (id: HubTabId) => t(`diagnostics:tabs.${id}`)
 
@@ -83,7 +92,7 @@ const shapesOf = (glyph: SVGElement) =>
 /** A row's or trigger's own badge, its glyph there only for the tones that carry a severity. */
 function badgeIn(host: HTMLElement, id: keyof typeof BADGES): HTMLElement {
   const badge = within(host).getByRole('img', { name: BADGES[id] })
-  expect(glyphIn(badge) !== null).toBe(id !== 'turns')
+  expect(glyphIn(badge) !== null).toBe(id === 'calls' || id === 'logs')
   return badge
 }
 
@@ -112,7 +121,6 @@ export const DesktopStrip: Story = {
   play: async () => {
     await waitForTier('desktop')
     expect(await screen.findAllByRole('tab')).toHaveLength(5)
-    expect(screen.getByRole('tab', { name: label('probe') })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: label('deltas') })).toBeInTheDocument()
     for (const id of BADGED) {
       const tab = screen.getByRole('tab', { name: withBadge(id) })
@@ -126,13 +134,13 @@ export const DesktopStrip: Story = {
     )
     expect(new Set(pillHeights).size).toBe(1)
     // No tab chosen yet: the registry's default is the selected one.
-    expect(screen.getByRole('tab', { name: withBadge('turns') })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: withBadge('probe') })).toHaveAttribute(
       'aria-selected',
       'true',
     )
     // The trigger's weight and hover recolour style its label and stop at the pill.
-    expect(screen.getByText(label('turns'))).toHaveClass('font-medium')
-    expect(screen.getByText('12')).not.toHaveClass('font-medium')
+    expect(screen.getByText(label('probe'))).toHaveClass('font-medium')
+    expect(screen.getByText('5')).not.toHaveClass('font-medium')
     expect(screen.getByText(label('calls'))).toHaveClass('group-hover:text-fg-primary')
     expect(screen.getByText('42')).not.toHaveClass('group-hover:text-fg-primary')
 
@@ -145,7 +153,7 @@ export const DesktopStrip: Story = {
       'aria-selected',
       'true',
     )
-    expect(screen.getByRole('tab', { name: withBadge('turns') })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: withBadge('probe') })).toHaveAttribute(
       'aria-selected',
       'false',
     )
@@ -167,16 +175,16 @@ export const TabletSelect: Story = {
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(trigger).toHaveClass('h-control-sm')
     // Closed, it shows the active tab's label alone.
-    expect(trigger).toHaveTextContent(exactly(label('turns')))
+    expect(trigger).toHaveTextContent(exactly(label('probe')))
 
     await userEvent.click(trigger)
     await expectRowBadges()
-    expect(screen.getByRole('option', { name: label('probe') })).toBeVisible()
     expect(screen.getByRole('option', { name: label('deltas') })).toBeVisible()
 
     // The descriptions' source: each badge's text, and no key for a tab whose badge renders none.
     await waitFor(() =>
       expect(diagnosticsHubStore.getHub().badgeLabels).toStrictEqual({
+        probe: '5',
         turns: '12',
         calls: '42, errors present',
         logs: '7, warnings present',
