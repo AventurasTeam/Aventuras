@@ -11,10 +11,9 @@ import { CAPTURE_CAP } from '@/lib/probe'
 
 import { median, seededRandom } from './fixture'
 
-// Cost harness, asserts nothing. Run `pnpm bench:standing` when readTurnBoundaries or an index on
-// `deltas` moves. Whether a capture's reply stands takes one call for each branch of its story, so
-// the branches' sum is what counts. Times drizzle on desktop main's node:sqlite without the IPC
-// hop. No ANALYZE: the app never runs it.
+// Cost harness, asserts nothing; run `pnpm bench:standing` when readTurnBoundaries or a `deltas`
+// index moves. Whether a reply stands takes one call per branch of the story, so the sum counts.
+// Times drizzle on node:sqlite as desktop main does, no IPC hop. No ANALYZE: the app never runs it.
 
 const MAIN = 'br_main'
 const FORKS = ['br_fork_1', 'br_fork_2', 'br_fork_3', 'br_fork_4', 'br_fork_5'] as const
