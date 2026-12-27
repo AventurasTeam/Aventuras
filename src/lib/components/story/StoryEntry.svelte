@@ -42,7 +42,7 @@
     MoreVertical,
     MilestoneIcon,
     CornerLeftUp,
-    Quote,
+    ScanText,
   } from '@lucide/svelte'
   import { aiService } from '#lib/services/ai/index.ts'
   import { aiTTSService } from '#lib/services/ai/utils/TTSService.ts'
@@ -1576,16 +1576,17 @@
               {/snippet}
             </Popover.Trigger>
             <Popover.Content class="w-64 p-3 text-xs" align="end">
-              <!-- Action above the info, as in the overflow menu; only once the chip has gone. -->
+              <!-- Action above the info, as in the overflow menu; only once the chip has gone.
+                   The popover's actions have no icon, and a negative margin lines their text up
+                   with the rows. -->
               {#if activityRecord && !activityChipFits}
                 <div class="border-border mb-2 border-b pb-2">
                   <Button
                     variant="ghost"
                     size="sm"
-                    class="h-7 w-full justify-start gap-2 px-2 text-xs"
+                    class="-mx-2 h-7 w-[calc(100%+1rem)] justify-start px-2 text-xs"
                     onclick={() => activity.setReportVisible(entry.id, !showActivityRecord)}
                   >
-                    <Clock class="h-3.5 w-3.5" />
                     {showActivityRecord ? 'Hide' : 'Show'} generation activity
                   </Button>
                 </div>
@@ -1596,17 +1597,16 @@
               <p class="text-foreground mb-2 text-sm font-medium">Response info</p>
               {@render responseInfoRows()}
               {#if showContextItem}
-                <!-- No divider: it belongs to the response info above it. -->
+                <!-- No divider: it reads as the last row of the info above it. -->
                 <Button
                   variant="ghost"
                   size="sm"
-                  class="mt-1.5 h-7 w-full justify-start gap-2 px-2 text-xs"
+                  class="-mx-2 mt-1.5 h-7 w-[calc(100%+1rem)] justify-start px-2 text-xs"
                   onclick={() => {
                     infoOpen = false
                     ui.openResponseContext(entry.id)
                   }}
                 >
-                  <Quote class="h-3.5 w-3.5" />
                   Show context
                 </Button>
               {/if}
@@ -1863,7 +1863,7 @@
             {/if}
             {#if showContextItem}
               <DropdownMenu.Item onclick={() => ui.openResponseContext(entry.id)}>
-                <Quote class="h-4 w-4" />
+                <ScanText class="h-4 w-4" />
                 Show context
               </DropdownMenu.Item>
             {/if}

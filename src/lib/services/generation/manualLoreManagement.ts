@@ -1,6 +1,6 @@
 /**
  * Running lore management on demand, shared by the Memory view (after a manual chapter)
- * and the Response Context window's button.
+ * and the Narrative Context window's button.
  *
  * A thin wrapper over `LoreManagementCoordinator`, which both automatic paths already use.
  * All it adds is the store reads and the guard against a second concurrent run.

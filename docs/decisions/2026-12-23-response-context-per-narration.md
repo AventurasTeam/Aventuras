@@ -6,7 +6,7 @@ tags: []
 scope: [src/lib/components/debug, src/lib/services/responseContext]
 ---
 
-# The Response Context window shows one narration's own record
+# The Narrative Context window shows one narration's own record
 
 ## Context and Problem Statement
 

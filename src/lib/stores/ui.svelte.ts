@@ -319,7 +319,7 @@ class UIStore {
   /** Read only by the suggestions refresh. What a narration was given is in `contextRecords`. */
   lastLorebookRetrieval = $state<EntryRetrievalResult | null>(null)
 
-  // Response Context window state
+  // Narrative Context window state
   /** What this session's turns gave their narrators, oldest first. */
   contextRecords = $state.raw<ContextRecord[]>([])
   responseContextOpen = $state(false)
@@ -1651,7 +1651,7 @@ class UIStore {
     this.lastLorebookRetrieval = result
   }
 
-  // Response Context methods
+  // Narrative Context methods
   startContextRecord(narrationId: string, styleReviewUsed: StyleReviewUsed) {
     this.contextRecords = addContextRecord(this.contextRecords, narrationId, styleReviewUsed)
   }

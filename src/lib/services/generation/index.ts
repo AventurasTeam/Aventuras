@@ -80,7 +80,7 @@ export {
   type LoreCallbackScope,
 } from './loreCallbacks'
 
-// Duplicate consolidation (the worklist behind the Response Context window)
+// Duplicate consolidation (the worklist behind the Narrative Context window)
 export {
   findAllDuplicates,
   buildMergePlan,

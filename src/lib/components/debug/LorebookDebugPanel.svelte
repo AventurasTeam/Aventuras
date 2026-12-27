@@ -67,11 +67,11 @@
   const unlocksHere = $derived(unlocksWithTurn(narrationId, source, ui.isGenerating))
 
   const title = $derived.by(() => {
-    if (narrationId === null) return 'Response Context'
+    if (narrationId === null) return 'Narrative Context'
     const saved = story.entries.find((e) => e.id === narrationId)
     // A turn in progress has no position yet; it is saved after the last entry.
     const number = saved ? entryNumber(saved) : nextEntryNumber(story.entries)
-    return `Response Context · Entry ${number}`
+    return `Narrative Context · Entry ${number}`
   })
 
   const sections = $derived(

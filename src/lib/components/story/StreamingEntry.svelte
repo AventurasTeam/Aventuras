@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { story } from '#lib/stores/story.svelte.ts'
-  import { BookOpen, Quote, MilestoneIcon } from '@lucide/svelte'
+  import { BookOpen, ScanText, MilestoneIcon } from '@lucide/svelte'
   import { Button } from '#lib/components/ui/button/index.ts'
   import { parseStoryMarkdown } from '#lib/utils/markdown.ts'
   import ReasoningBlock from './ReasoningBlock.svelte'
@@ -144,7 +144,7 @@
       aria-label="Show context"
       onclick={() => ui.openCurrentResponseContext()}
     >
-      <Quote class="h-4 w-4" />
+      <ScanText class="h-4 w-4" />
     </Button>
   </div>
 

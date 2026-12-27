@@ -1,4 +1,4 @@
-/** What the narrator was given for one narration, for the Response Context window. */
+/** What the narrator was given for one narration, for the Narrative Context window. */
 
 export {
   addContextRecord,
