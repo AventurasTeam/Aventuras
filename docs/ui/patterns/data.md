@@ -75,6 +75,9 @@ slots on the shared viewer, not per-surface variants:
 - **No footer hint** (`editHint={false}`), for a record that will
   never be edited.
 
+A host may also say where focus goes when the viewer closes
+(`onCloseAutoFocus`). Only the right drawer reads it, on web.
+
 The viewers of the Diagnostics Hub's Call log, Logs and Delta log
 rows are titled `HTTP · <method> · <host> · <time>`,
 `Log fields · <kind> · <time>` and `Delta · <op> · <target> · <time>`
