@@ -710,8 +710,9 @@ reclaims an asset no story references isn't built yet (M9.3), and
 nothing writes assets yet
 ([Assets](#assets-images--future-media)). The branch's in-memory
 records go with it: `generationStore`'s `deferred`, `pendingClose`,
-`pendingRerun` and `heldBranches`, and its redo stack. The delete
-refuses while the generation gate is closed, on any branch, and while
+`pendingRerun` and `heldBranches`, its redo stack, and its standing
+[deep-capture request](./memory/probe.md#deep-mode-per-capture-opt-in).
+The delete refuses while the generation gate is closed, on any branch, and while
 an embedder swap is pending on the story, since the swap embeds across
 the story's branches and would write vectors for one that's gone. Its
 batch fails, writing nothing, when the story's `current_branch_id`
