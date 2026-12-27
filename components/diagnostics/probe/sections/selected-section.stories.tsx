@@ -235,6 +235,15 @@ function scrollerOf(element: HTMLElement): HTMLElement {
 
 const SCENE = 'Active and in-scene entities (2), 320 tokens'
 
+const weightOf = (text: string) => getComputedStyle(screen.getByText(text)).fontWeight
+
+/** The total and what it splits into, on one line a few spaces apart. */
+async function expectSideBySide(total: string, split: string): Promise<void> {
+  const [first, second] = [total, split].map((text) => box(screen.getByText(text)))
+  await expect(second!.left - first!.right).toBeCloseTo(16, 0)
+  await expect(second!.top).toBeCloseTo(first!.top, 0)
+}
+
 /** The doc's drawing: the total line, the groups, then each type with its figures and rows. */
 export const AsDrawn: Story = {
   args: { capture: drawn },
@@ -274,6 +283,11 @@ export const AsDrawn: Story = {
       'Active threads (2), 150 tokens',
       'Always injected (2), 140 tokens',
     ])
+    await expectSideBySide('6,655 tokens of memory', '2,690 always sent · 3,965 retrieved')
+    // 500 draws like 400 in the fonts most systems fall back to.
+    await expect(weightOf('6,655 tokens of memory')).toBe('600')
+    await expect(weightOf('Entities · 990 of 1,200')).toBe('600')
+    await expect(weightOf('Recent buffer')).toBe('400')
   },
 }
 
@@ -429,6 +443,14 @@ export const KeywordMatchIsTheOnlySeat: Story = {
     await expect(lore).toMatch(/^Lore · (1,\d{3}) of 1,800, \1 of it keyword matches$/)
     await expect(screen.getByText('Keyword matches alone')).toBeVisible()
     await expect(screen.getAllByText('Nothing seated')).toHaveLength(4)
+    // Both stand for rows, so they start where a row's label does.
+    const label = inkLeft(screen.getByText('The bell rite'))
+    for (const words of [
+      screen.getByText('Keyword matches alone'),
+      ...screen.getAllByText('Nothing seated'),
+    ]) {
+      await expect(inkLeft(words)).toBeCloseTo(label, 0)
+    }
   },
 }
 
@@ -493,6 +515,7 @@ export const FailedAtRankChapters: Story = {
       (at) => at.target_id === 'en_match_seated',
     )!
     await expect(screen.getByText('1,200 tokens always sent')).toBeVisible()
+    await expect(weightOf('1,200 tokens always sent')).toBe('600')
     await expect(screen.getByText('Nothing was retrieved.')).toBeVisible()
     await expect(headings()).toEqual(['Always sent', 'Keyword matches'])
     await expect(textsOf(rowNamed('Maren'))).toEqual([

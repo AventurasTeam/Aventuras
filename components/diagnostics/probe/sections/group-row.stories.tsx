@@ -5,7 +5,7 @@ import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 
-import { GroupRow } from './group-row'
+import { GroupRow, RowStandIn } from './group-row'
 import { box } from '../../stories/row-frame'
 import { PHONE, WAIT } from '../../stories/tab-plays'
 
@@ -24,8 +24,8 @@ function ThreeForms() {
         open={open}
         onToggle={() => setOpen(!open)}
       >
-        <GroupRow label="Aria" tokens={1200} />
-        <GroupRow label="Kael" tokens={120} />
+        <GroupRow nested label="Aria" tokens={1200} />
+        <GroupRow nested label="Kael" tokens={120} />
       </GroupRow>
       <GroupRow label="Recent buffer" tokens={1820} />
       <GroupRow label="Brass key" tokens={20} tag="held" />
@@ -101,6 +101,81 @@ export const TaggedGroupSaysItsTag: Story = {
       'aria-expanded',
       'false',
     )
+  },
+}
+
+const RULE = 'rgb(228, 228, 231)'
+
+/** The hairline under a row: the lowest border drawn at or above `inside`, the full width of it. */
+function ruleUnder(inside: HTMLElement): { colour: string; from: number; to: number } | null {
+  for (let at: HTMLElement | null = inside; at !== null; at = at.parentElement) {
+    const { borderBottomWidth, borderBottomColor } = getComputedStyle(at)
+    if (borderBottomWidth !== '1px') continue
+    return { colour: borderBottomColor, from: box(at).left, to: box(at).right }
+  }
+  return null
+}
+
+/** One line from edge to edge under every row, a group's own rows and their second lines included. */
+export const ARuleUnderEachRow: Story = {
+  globals: { theme: 'default-light' },
+  render: () => (
+    <View className="bg-bg-base">
+      <TierMark />
+      <GroupRow label="Their factions (1)" tokens={90} open onToggle={() => {}}>
+        <GroupRow nested label="The river guild" tokens={90} />
+      </GroupRow>
+      <GroupRow label="Recent buffer" tokens={1820} />
+      <GroupRow label="Ysolde" tag="entity" tokens={40} detail="matched tide" />
+      <RowStandIn>Nothing seated</RowStandIn>
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const whole = { colour: RULE, from: 0, to: document.documentElement.clientWidth }
+    const drawn = ['Their factions (1)', 'The river guild', 'Recent buffer', 'matched tide']
+    for (const text of [...drawn, 'Nothing seated']) {
+      await waitFor(
+        () => expect([text, ruleUnder(screen.getByText(text))]).toEqual([text, whole]),
+        WAIT,
+      )
+    }
+    // The match's line and its terms are one row: nothing is drawn between them.
+    await expect(getComputedStyle(rowOf('Ysolde')).borderBottomWidth).toBe('0px')
+    await expect(box(screen.getByText('matched tide')).top).toBeGreaterThanOrEqual(
+      box(rowOf('Ysolde')).bottom,
+    )
+  },
+}
+
+const LONG_LABEL =
+  'The brass key to the drowned archive that nobody at the west gate will admit to losing'
+
+/** The tag belongs to the name: right after a short one, and whole beside a long one that wraps. */
+export const TheTagFollowsTheName: Story = {
+  globals: PHONE,
+  render: () => (
+    <View className="bg-bg-base">
+      <TierMark />
+      <GroupRow label="Brass key" tag="held" tokens={20} />
+      <GroupRow label={LONG_LABEL} tag="held" tokens={20} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const parts = ['Brass key', LONG_LABEL].map((label) => {
+      const [, name, tag, figure] = Array.from(rowOf(label).children)
+      return { row: rowOf(label), name: box(name!), tag: box(tag!), figure: box(figure!) }
+    })
+    for (const { row, name, tag, figure } of parts) {
+      await expect(tag.left - name.right).toBeCloseTo(8, 0)
+      await expect(tag.right).toBeLessThanOrEqual(figure.left - 8)
+      await expect(box(row).right - figure.right).toBeCloseTo(12, 0)
+    }
+    const [short, long] = parts
+    await expect(short!.figure.left - short!.tag.right).toBeGreaterThan(100)
+    await expect(long!.name.height).toBeGreaterThan(short!.name.height)
+    await expect(long!.tag.width).toBeCloseTo(short!.tag.width, 1)
   },
 }
 

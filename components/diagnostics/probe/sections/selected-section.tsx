@@ -11,7 +11,7 @@ import type { ProbeView } from '@/lib/stores'
 import { isExpanded, toggleExpanded } from './expanded'
 import { figureLine, type Line } from './figure'
 import { FigureText } from './figure-text'
-import { GroupRow } from './group-row'
+import { GroupRow, RowStandIn } from './group-row'
 import {
   selectedModel,
   type FloorGroup,
@@ -46,7 +46,7 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
   if (model.failed && !model.anyRanked) {
     return (
       <View className="gap-1 px-3">
-        <Text size="sm" className="font-medium">
+        <Text size="sm" className="font-semibold">
           {t('diagnostics:probe.sections.selected.alwaysSentAlone', { tokens: model.alwaysSent })}
         </Text>
         <Text size="sm" variant="secondary">
@@ -63,8 +63,8 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
     t('diagnostics:probe.sections.selected.split', { alwaysSent, ...worded }),
   )
   return (
-    <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3">
-      <FigureText size="sm" className="font-medium" line={total} />
+    <View className="flex-row flex-wrap items-baseline gap-x-4 gap-y-1 px-3">
+      <FigureText size="sm" className="font-semibold" line={total} />
       <FigureText size="sm" variant="secondary" line={split} />
     </View>
   )
@@ -115,6 +115,7 @@ function FloorLine({
       {group.rows.map((row) => (
         <GroupRow
           key={row.key}
+          nested
           label={row.name}
           tokens={row.tokens}
           tag={
@@ -132,19 +133,13 @@ function KeywordMatches({ matches }: { matches: SelectedModel['keyword'] }): Rea
     <View>
       <SectionHeading>{t('diagnostics:probe.sections.selected.headings.keyword')}</SectionHeading>
       {matches.map((match) => (
-        <View key={match.key}>
-          <GroupRow
-            label={match.name}
-            tokens={match.tokens}
-            tag={t(`diagnostics:probe.sections.selected.tags.${match.kind}`)}
-          />
-          <View className="px-3 pb-1">
-            {/* Under the label: past the row's chevron column and its gap. */}
-            <Text size="xs" variant="muted" className="pl-[24px]">
-              {t('diagnostics:probe.sections.selected.terms', { terms: match.terms.join(', ') })}
-            </Text>
-          </View>
-        </View>
+        <GroupRow
+          key={match.key}
+          label={match.name}
+          tokens={match.tokens}
+          tag={t(`diagnostics:probe.sections.selected.tags.${match.kind}`)}
+          detail={t('diagnostics:probe.sections.selected.terms', { terms: match.terms.join(', ') })}
+        />
       ))}
     </View>
   )
@@ -195,7 +190,7 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
         level={4}
         size="sm"
         aria-label={heading.spoken}
-        className="px-3 pt-1"
+        className="px-3 pt-1 font-semibold"
       >
         {heading.text}
       </Heading>
@@ -203,12 +198,12 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
         <GroupRow key={row.key} label={rowLabel(row)} tokens={row.tokens} />
       ))}
       {group.rows.length === 0 ? (
-        <Text size="sm" variant="muted" className="px-3 py-row-y-sm italic">
+        <RowStandIn>
           {/* A type's keyword matches are seated too, though no ranked row stands for them. */}
           {group.keywordTokens === 0
             ? t('diagnostics:probe.sections.selected.nothingSeated')
             : t('diagnostics:probe.sections.selected.keywordAlone')}
-        </Text>
+        </RowStandIn>
       ) : null}
     </View>
   )

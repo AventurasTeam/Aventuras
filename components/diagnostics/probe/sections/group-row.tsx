@@ -12,7 +12,11 @@ import { cn } from '@/lib/utils'
 
 const LINE_TEST_ID = 'probe-group-row'
 const FIGURE_TEST_ID = 'probe-group-tokens'
-const LINE_CLASS = 'flex-row items-center gap-2 px-3 py-row-y-sm'
+// Edge to edge, as the score table's rows are.
+const RULE_CLASS = 'border-b border-border'
+const INSET_CLASS = 'flex-row gap-2 px-3'
+const LINE_CLASS = cn(INSET_CLASS, 'items-center py-row-y-sm')
+const NESTED_CLASS = 'pl-7'
 // An inset ring: the scroller the row sits in clips an outside one.
 const PRESS_CLASS = cn(
   'active:bg-tint-press',
@@ -26,12 +30,21 @@ type GroupRowProps = {
   label: string
   tokens: number
   tag?: string
+  /** A line of its own under the label. */
+  detail?: string
+  /** One of the rows an open group holds: set in under it. */
+  nested?: boolean
   /** Read only with `onToggle`. */
   open?: boolean
   /** Absent: a plain row that doesn't open. */
   onToggle?: () => void
   /** Shown while open. */
   children?: ReactNode
+}
+
+/** The chevron's px width, so what has none keeps the label column. */
+function NoChevron(): ReactElement {
+  return <View className="w-[16px] shrink-0" />
 }
 
 function spokenName({ label, tokens, tag }: Pick<GroupRowProps, 'label' | 'tokens' | 'tag'>) {
@@ -45,48 +58,76 @@ export function GroupRow({
   label,
   tokens,
   tag,
+  detail,
+  nested = false,
   open = false,
   onToggle,
   children,
 }: GroupRowProps): ReactElement {
   const phone = useTier() === 'phone'
+  const lineClass = cn(LINE_CLASS, nested && NESTED_CLASS)
   const line = (
     <>
       {onToggle === undefined ? (
-        // The chevron's px width, so a row without one keeps the label column.
-        <View className="w-[16px] shrink-0" />
+        <NoChevron />
       ) : (
         <Icon as={open ? ChevronDown : ChevronRight} size="sm" className="text-fg-muted" />
       )}
-      <Text size="sm" className="min-w-0 flex-1">
-        {label}
+      <Text size="sm" className="min-w-0 shrink">
+        {`${label}${LABEL_SLACK}`}
       </Text>
-      {tag === undefined ? null : <Tag>{tag}</Tag>}
-      <Text testID={FIGURE_TEST_ID} size="xs" variant="secondary" className="shrink-0 font-mono">
+      {tag === undefined ? null : <Tag className="shrink-0">{tag}</Tag>}
+      <Text
+        testID={FIGURE_TEST_ID}
+        size="xs"
+        variant="secondary"
+        className="ml-auto shrink-0 font-mono"
+      >
         {`${t('diagnostics:probe.sections.selected.tokens', { tokens })}${LABEL_SLACK}`}
       </Text>
     </>
   )
-  if (onToggle === undefined) {
-    return (
-      <View testID={LINE_TEST_ID} className={LINE_CLASS}>
-        {line}
-      </View>
-    )
-  }
   return (
     <View>
-      <Pressable
-        testID={LINE_TEST_ID}
-        accessibilityRole="button"
-        accessibilityLabel={spokenName({ label, tokens, tag })}
-        aria-expanded={open}
-        onPress={onToggle}
-        className={cn(LINE_CLASS, PRESS_CLASS, phone && 'min-h-touch')}
-      >
-        {line}
-      </Pressable>
-      {open ? <View className="pl-4">{children}</View> : null}
+      <View className={RULE_CLASS}>
+        {onToggle === undefined ? (
+          <View testID={LINE_TEST_ID} className={lineClass}>
+            {line}
+          </View>
+        ) : (
+          <Pressable
+            testID={LINE_TEST_ID}
+            accessibilityRole="button"
+            accessibilityLabel={spokenName({ label, tokens, tag })}
+            aria-expanded={open}
+            onPress={onToggle}
+            className={cn(lineClass, PRESS_CLASS, phone && 'min-h-touch')}
+          >
+            {line}
+          </Pressable>
+        )}
+        {detail === undefined ? null : (
+          <View className={cn(INSET_CLASS, 'pb-1', nested && NESTED_CLASS)}>
+            <NoChevron />
+            <Text size="xs" variant="muted" className="min-w-0 flex-1">
+              {detail}
+            </Text>
+          </View>
+        )}
+      </View>
+      {onToggle !== undefined && open ? children : null}
+    </View>
+  )
+}
+
+/** Words that stand where a list's rows would, in their label column. */
+export function RowStandIn({ children }: { children: string }): ReactElement {
+  return (
+    <View className={cn(LINE_CLASS, RULE_CLASS)}>
+      <NoChevron />
+      <Text size="sm" variant="muted" className="min-w-0 flex-1 italic">
+        {children}
+      </Text>
     </View>
   )
 }
