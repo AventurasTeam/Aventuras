@@ -80,6 +80,11 @@ export function resultLabel(reason: DropReason): string {
   return t(`diagnostics:probe.sections.results.${reason}`)
 }
 
+/** Null where the row's own colour stands. */
+export function resultTone(reason: DropReason): CellTone | null {
+  return RESULT_TONE[reason]
+}
+
 export function mutedRow(row: ScoreRow): boolean {
   return shown(row).drop_reason !== 'not_dropped'
 }
@@ -130,7 +135,7 @@ function outcomeColumns(): ColumnSpec[] {
   return [
     {
       ...column('result', (row) => resultLabel(shown(row).drop_reason), 'start'),
-      tone: (row) => RESULT_TONE[shown(row).drop_reason],
+      tone: (row) => resultTone(shown(row).drop_reason),
     },
     column('score', (row) => formatScore(shown(row).final_score)),
     column('rank', (row) => {

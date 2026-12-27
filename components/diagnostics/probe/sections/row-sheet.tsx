@@ -11,9 +11,12 @@ import { t } from '@/lib/i18n'
 import type { RankerParams, RetrievalType } from '@/lib/retrieval'
 import { cn } from '@/lib/utils'
 
-import { resultLabel } from './score-columns'
+import { TONE_CLASS } from './score-cells'
+import { resultLabel, resultTone } from './score-columns'
 import type { ScoreRow } from './score-rows'
 import { explainScore, type ScoreExplanation, type ScoreStep } from './score-steps'
+import { whatOf } from './selected-model'
+import { whatLabel } from './type-label'
 import { formatScore } from '../../format'
 
 type Opened = { row: ScoreRow; type: RetrievalType; ranker: RankerParams; revived: boolean }
@@ -96,7 +99,9 @@ function stepLine(step: ScoreStep): LineProps {
       }
     case 'revivalFloor':
       return {
-        words: t('diagnostics:probe.sections.sheet.steps.revivalFloor'),
+        words: t('diagnostics:probe.sections.sheet.steps.revivalFloor', {
+          value: formatScore(step.tauRevive),
+        }),
         effect: `≥ ${formatScore(step.floor)}`,
         value,
       }
@@ -207,13 +212,28 @@ function Priced({ priced }: { priced: ScoreExplanation['priced'] }): ReactElemen
 function RowSheetBody({ row, type, ranker, revived }: Opened): ReactElement {
   const why = explainScore(row, type, ranker, revived)
   const name = row.captured.display_name
+  const longName = name.length > TITLE_HOLDS
+  const what = whatLabel(whatOf(row))
+  const tone = resultTone(why.result)
   return (
     <View className="gap-5 py-3">
-      {name.length > TITLE_HOLDS ? <Text size="sm">{name}</Text> : null}
+      {longName || what !== null ? (
+        <View className="gap-1">
+          {longName ? <Text size="sm">{name}</Text> : null}
+          {/* Under the title, not in it: the title names the dialog. */}
+          {what === null ? null : (
+            <Text size="sm" variant="secondary">
+              {what}
+            </Text>
+          )}
+        </View>
+      ) : null}
       <Steps why={why} />
       <DiversityPart diversity={why.diversity} />
       <Part title={t('diagnostics:probe.sections.sheet.result')}>
-        <Text size="sm">{resultLabel(why.result)}</Text>
+        <Text size="sm" className={tone === null ? undefined : TONE_CLASS[tone]}>
+          {resultLabel(why.result)}
+        </Text>
         {why.exempted !== null ? (
           <Text size="sm">
             {t('diagnostics:probe.sections.sheet.exempted', {

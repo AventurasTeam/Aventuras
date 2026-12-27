@@ -10,7 +10,7 @@ import { columnSpecs, type CellTone, type ColumnContext } from './score-columns'
 import type { ScoreRow } from './score-rows'
 import type { ScoreColumn, ScoreTableProps } from './score-table-shared'
 
-const TONE_CLASS: Readonly<Record<CellTone, string>> = {
+export const TONE_CLASS: Readonly<Record<CellTone, string>> = {
   success: 'text-success',
   warning: 'text-warning',
   danger: 'text-danger',

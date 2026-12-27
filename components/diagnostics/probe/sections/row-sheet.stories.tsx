@@ -82,7 +82,7 @@ type Story = StoryObj<typeof Harness>
 
 const STEPS = 'Score, step by step'
 const DIVERSITY = 'Diversity and rank'
-const FLOOR = 'Raised to the revival floor'
+const FLOOR = 'Revival: raised to the similarity less 0.85'
 const EXEMPTED = 'Exempted from the threshold: its similarity is at least 0.85.'
 
 const WORKED_TEXT =
@@ -196,6 +196,110 @@ export const RevivalFloorRaisedTheScore: Story = {
     await expect(within(sheet).getByText(EXEMPTED)).toBeVisible()
   },
 }
+
+const underAnotherBypass = () =>
+  buildFixtureCapture({
+    ranker: { tauRevive: 0.8 },
+    queries: { digest: true, summary: true, emitted: [] },
+    rows: {
+      happenings: [
+        { id: 'hp_ancient', name: 'The first oath', sims: [0.99, 0.99, 0.99], chaptersOld: 60 },
+      ],
+    },
+  })
+
+/** The bypass value is the one the row was ranked under, not today's. */
+export const TheFloorNamesTheCapturesOwnBypass: Story = {
+  render: () => <Harness build={underAnotherBypass} type="happenings" id="hp_ancient" />,
+  play: async () => {
+    const sheet = await findSheet()
+    const words = 'Revival: raised to the similarity less 0.80'
+    await expect(lineOf(sheet, STEPS, words)).toEqual([words, '≥ 0.19', '0.19'])
+  },
+}
+
+/** What the row is stands under its name, in the words `Selected` has for it. */
+const saysWhatItIs = (type: RetrievalType, id: string, name: string, what: string): Story => ({
+  render: () => <Harness build={() => CAPTURES.scored()} type={type} id={id} />,
+  play: async () => {
+    const sheet = await findSheet()
+    await expect(sheet.textContent!.startsWith(`${name}${what}${STEPS}`)).toBe(true)
+  },
+})
+
+export const AnEntitySaysItsKindAndStatus = saysWhatItIs(
+  'entities',
+  'en_location',
+  'The gallery',
+  'location · staged',
+)
+export const LoreSaysItsPriority = saysWhatItIs('lore', 'lo_p29', 'The river rights', 'priority 29')
+export const AThreadSaysItsStatus = saysWhatItIs(
+  'threads',
+  'th_pending',
+  'The second seal',
+  'pending',
+)
+export const AChapterSaysItsNumber = saysWhatItIs(
+  'chapters',
+  'ch_3',
+  'The sealed archive',
+  'chapter 3',
+)
+export const AHappeningSaysNothingMore = saysWhatItIs(
+  'happenings',
+  'hp_seated',
+  'The ledger traded',
+  '',
+)
+
+/** The result in the colour its table row has; one with none is plain text here, not muted. */
+const resultIn = (
+  build: () => ProbeCapturePayload,
+  id: string,
+  words: string,
+  colour: string,
+): Story => ({
+  globals: { ...DESKTOP, theme: 'default-light' },
+  render: () => <Harness build={build} type="happenings" id={id} />,
+  play: async () => {
+    const result = within(await findSheet()).getByText(words)
+    // The theme lands in an effect, after the first commit.
+    await waitFor(() => expect(getComputedStyle(result).color).toBe(colour), WAIT)
+  },
+})
+
+const PRIMARY = 'rgb(10, 10, 10)'
+export const SeatedIsGreen = resultIn(
+  () => CAPTURES.scored(),
+  'hp_seated',
+  '✓ seated',
+  'rgb(21, 128, 61)',
+)
+export const OverBudgetIsAmber = resultIn(
+  () => CAPTURES.scored(),
+  'hp_over',
+  'over budget',
+  'rgb(172, 79, 9)',
+)
+export const TooLargeIsRed = resultIn(
+  () => CAPTURES.scored(),
+  'hp_big',
+  'too large for the budget',
+  'rgb(215, 37, 37)',
+)
+export const BelowThresholdIsPlain = resultIn(
+  () => CAPTURES.revived(),
+  'hp_low',
+  'below threshold',
+  PRIMARY,
+)
+export const CutBeforeRankingIsPlain = resultIn(
+  () => CAPTURES.preFilterTail(),
+  'hp_cutflag',
+  'cut before ranking',
+  PRIMARY,
+)
 
 /** The floor changes almost no revived row, so the exemption has to be said without it. */
 export const ExemptedWithoutTheFloor: Story = {

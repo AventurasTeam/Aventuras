@@ -202,6 +202,7 @@ describe('what the bypass did', () => {
     const step = stepOf(why, 'revivalFloor')
     expect(step.running).toBe(step.floor)
     expect(step.floor).toBe(row.captured.sim_blend - 0.85)
+    expect(step.tauRevive).toBe(0.85)
     expect(why.exempted).toEqual({ tauRevive: 0.85 })
   })
 
@@ -337,7 +338,7 @@ describe('a simulated row', () => {
         { kind: 'blend', running: 0.75 },
         { kind: 'decay', factor: 0.5, chaptersOld: 1, pinSignal: 0, running: 0.375 },
         { kind: 'keyword', boost: 0.125, running: 0.5 },
-        { kind: 'revivalFloor', floor: 0.625, running: 0.625 },
+        { kind: 'revivalFloor', floor: 0.625, tauRevive: 0.125, running: 0.625 },
       ],
       finalScore: 0.625,
       diversity: {

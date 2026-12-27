@@ -16,11 +16,10 @@ import {
   selectedModel,
   type FloorGroup,
   type RetrievedType,
-  type RetrievedWhat,
   type SelectedModel,
   type TypeSeats,
 } from './selected-model'
-import { entityKindLabel, typeLabel } from './type-label'
+import { typeLabel, whatLabel } from './type-label'
 
 type SelectedSectionProps = {
   payload: ProbeCapturePayload
@@ -143,24 +142,6 @@ function KeywordMatches({ matches }: { matches: SelectedModel['keyword'] }): Rea
       ))}
     </View>
   )
-}
-
-function whatLabel(what: RetrievedWhat): string | null {
-  switch (what.kind) {
-    case 'entity':
-      return t('diagnostics:probe.sections.selected.entityWhat', {
-        kind: entityKindLabel(what.entityKind),
-        status: t(`world:status.${what.status}`),
-      })
-    case 'lore':
-      return t('diagnostics:probe.sections.selected.priority', { n: what.priority })
-    case 'thread':
-      return t(`plot:status.${what.status}`)
-    case 'chapter':
-      return t('diagnostics:probe.sections.selected.chapter', { n: what.number })
-    case 'happening':
-      return null
-  }
 }
 
 function rowLabel({ name, what }: RetrievedType['rows'][number]): string {

@@ -150,7 +150,8 @@ function floorGroups(payload: ProbeCapturePayload): FloorGroup[] {
   ]
 }
 
-function whatOf({ captured }: ScoreRow): RetrievedWhat {
+/** What a row is, beside its name. */
+export function whatOf({ captured }: ScoreRow): RetrievedWhat {
   switch (captured.target_kind) {
     case 'entity':
       return { kind: 'entity', entityKind: captured.entity_kind, status: captured.status }

@@ -213,7 +213,7 @@
           "decayPinned_other": "Decay over {{count}} chapters, slowed by a pin of {{pin}}",
           "pin": "Pin of {{pin}}",
           "keyword": "Keyword match",
-          "revivalFloor": "Raised to the revival floor",
+          "revivalFloor": "Revival: raised to the similarity less {{value}}",
           "chapterBoost": "Chapter boost",
           "score": "Score"
         },

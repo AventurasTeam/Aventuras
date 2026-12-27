@@ -8,7 +8,7 @@ export type ScoreStep =
   | { kind: 'decay'; factor: number; chaptersOld: number; pinSignal: number; running: number }
   | { kind: 'pin'; factor: number; pinSignal: number; running: number }
   | { kind: 'keyword'; boost: number; running: number }
-  | { kind: 'revivalFloor'; floor: number; running: number }
+  | { kind: 'revivalFloor'; floor: number; tauRevive: number; running: number }
   | { kind: 'chapterBoost'; factor: number; running: number }
 
 export type ScoreExplanation = {
@@ -64,8 +64,9 @@ function workSteps(
   reach(running * pinFactor, { kind: 'pin', factor: pinFactor, pinSignal: captured.pin_signal })
   reach(running + values.kw_boost_value, { kind: 'keyword', boost: values.kw_boost_value })
   if (values.bypass_triggered) {
-    const floor = values.sim_blend - ranker.tauRevive
-    reach(Math.max(running, floor), { kind: 'revivalFloor', floor })
+    const { tauRevive } = ranker
+    const floor = values.sim_blend - tauRevive
+    reach(Math.max(running, floor), { kind: 'revivalFloor', floor, tauRevive })
   }
   if (captured.chapter_boost_applied) {
     reach(running * ranker.chapterBoost, { kind: 'chapterBoost', factor: ranker.chapterBoost })
