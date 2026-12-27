@@ -1046,8 +1046,11 @@ primitive. Add a `testID` only for these four cases:
 repo-wide retrofit. Virtualization is narrow: `@tanstack/react-virtual`
 / `FlatList` appear only in `searchable-overlay-list.tsx`, App
 Settings' model list (`model-virtual-list.tsx`, above 100 rows), the
-Close chapter modal (`close-chapter-modal-view.tsx`) and the
-Diagnostics Hub's row list (`components/diagnostics/row-list.tsx`),
+Close chapter modal (`close-chapter-modal-view.tsx`), the Memory
+probe's score table
+(`components/diagnostics/probe/sections/score-table.tsx`), whose rows
+are found by role and `aria-rowindex`, and the Diagnostics Hub's row
+list (`components/diagnostics/row-list.tsx`),
 whose rows carry `testID="diagnostics-call-row"`,
 `"diagnostics-log-row"`, `"diagnostics-delta-row"`,
 `"diagnostics-turn-row"` and `"diagnostics-run-row"`.

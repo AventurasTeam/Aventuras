@@ -86,9 +86,10 @@ type CaptureCandidate = CaptureCandidateIdentity & {
 }
 
 /**
- * One row a keyword hit matched (probe.md → Keyword injections). Not a
- * CaptureCandidate: these never reached the ranker, so scoring them would invent
- * numbers. `seated` false = cut by the budget cap; `priority` = overflow order.
+ * One row a keyword hit matched (probe.md → Keyword injections). Not a CaptureCandidate: a seated
+ * match never reached the ranker, so scoring it would invent numbers. One the budget cap cut
+ * (`seated` false) stays in its type's pool and is ranked too when a query found it.
+ * `priority` = overflow order.
  */
 type CaptureKeywordInjection = {
   target_kind: 'entity' | 'lore'
@@ -159,7 +160,7 @@ type CaptureParamsSnapshot = {
   fullChapterInBuffer: boolean
   partialChapterBuffer: number
   protectedBuffer: number
-  /** No screen shows it yet (M7b); whole, as the simulator reads its cascade. */
+  /** Whole, as the simulator reads its cascade. */
   keywordRetrieval: StorySettings['keywordRetrieval']
 }
 

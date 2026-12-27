@@ -172,8 +172,11 @@ Per capture:
   absent ones included, plus one per emitted Q4. The
   [query stack](./retrieval.md#query-construction--the-query-stack) is
   variable-length, so this is a list, not a fixed triple. Each carries
-  its text, token count, and source pointer (which entry or structural
-  fields produced it). Every
+  its text, its token count and its `source`, the slot it fills: the
+  user action, the structural digest, the previous reply's summary, or a
+  query the classifier emitted. Nothing records what a slot was built
+  from, so a view names the slot and no more; the digest's own text names
+  its parts. Every
   [Q4 entry](./retrieval.md#q4-classifier-emitted-queries) additionally
   carries its
   [redundancy ratio](./retrieval.md#redundancy--reporting-a-degenerate-query)
@@ -225,9 +228,11 @@ Per capture:
     pre-filtered row**, which the simulator can never seat.
   - `sims` — per-query cosine similarities, positionally aligned with
     the capture's query list, each **null where that query produced no
-    vector**, a state a `0` cannot express. Presence is read off this
-    list and nowhere else. A list rather than `sim_q1..3` fields
-    because the stack's length varies per turn.
+    vector**, a state a `0` cannot express. For a row, which queries
+    were present is read off this list and nowhere else; when every pool
+    is empty there is no list to read, and a view takes a query's
+    presence from its text. A list rather than `sim_q1..3` fields because
+    the stack's length varies per turn.
   - `sim_blend` — weighted-avg blend at capture-time weights.
   - `recency_factor`, `pin_signal`, `chapters_old`, `kw_boost_value`,
     `chapter_boost_applied` (bool), `bypass_triggered` (bool).
@@ -290,18 +295,20 @@ Per capture:
     piggyback fires is decided after retrieval, so a capture cannot know
     it. On those turns the floor's cost reads as a lower bound.
 - **Keyword injections.** `keyword_injections` — one entry per row
-  seated by
-  [keyword injection](./retrieval.md#keyword-injection), present only
-  while `keywordRetrieval.mode` is `inject` and empty otherwise. Each
+  that [keyword injection](./retrieval.md#keyword-injection) matched,
+  seated or cut, present only while `keywordRetrieval.mode` is `inject`
+  and empty otherwise. Each
   carries `target_kind`, `target_id`, `display_name`, the matched
   `terms`, `tokens_estimated`, and `seated` (false when the row
   matched but the
   [budget cap](./retrieval.md#keyword-injection-budget) cut it, with
   its `priority` recorded so the overflow order is inspectable).
-  Deliberately not a candidate record: these rows never reach the
-  ranker, so they have no `sim_blend`, `final_score` or
-  `kw_boost_value`, and a capture that filed them as candidates would
-  invent scores that never existed. Without this list the probe
+  Deliberately not a candidate record: a seated match leaves its type's
+  pool before the ranking, so it has no `sim_blend`, `final_score` or
+  `kw_boost_value`, and a capture that filed it as a candidate would
+  invent scores that never existed. A match the cap cut stays in its
+  type's pool and is ranked when a query found it, so it can hold a
+  candidate record as well as its entry here. Without this list the probe
   under-reports what actually reached the prompt. A seat charges its
   type's budget and is listed in the simulated selection, so
   `assertCaptureShape` proves each entry's `target_kind` (`entity` or

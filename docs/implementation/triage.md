@@ -238,10 +238,12 @@ slice-planning gate forces its resolution before that slice is planned.
     first. In the same file, `RetrievalFailure.staleCount`'s comment
     names a dirty-set read that fails as a null case; that read throws
     instead.
-  - Two comments are wrong: `CaptureKeywordInjection`'s ("these never
-    reached the ranker", which a cut row that also ranked did), and
-    `lib/probe/writer.test.ts`'s "the failure banner in Story Settings
-    counts", which no code does yet.
+  - A comment is wrong: `lib/probe/writer.test.ts`'s "the failure banner
+    in Story Settings counts", which no code does yet.
+  - `docs/memory/retrieval.md`, under the chapter-match boost's "What it
+    costs", prices admission against "a ~108ms pass". It says that figure
+    is from the pre-fix bench fixture and to read the share, but the share
+    was never taken again: the budget table's total is ~136ms since.
 
 - **Repeated helpers in the probe's and the ranker's tests.** Left by the
   simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
