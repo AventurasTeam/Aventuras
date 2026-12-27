@@ -30,18 +30,9 @@ import {
 import { build, median, passInputs, TOP_SCALE } from './fixture'
 
 /**
- * Prices one probe capture against the same fixture retrieval-cost.test.ts uses,
- * so probe.md → Capture cost can be re-derived rather than re-estimated. It
- * reports, and asserts only that the deep replay it times answered for all five types.
- *
- * The turn awaits the capture's own transaction, so every millisecond of the
- * writing is additive to per-turn latency. Its three stages are split because they
- * answer different questions: assembly is what the payload shape costs, a deep row's
- * base64 included, and encode and gzip are what its SIZE costs.
- *
- * The row insert is excluded from every figure here, the combined one included —
- * it is one statement against a table with no index beyond its PK, and it is the
- * same statement in both modes.
+ * Prices a capture on retrieval-cost.test.ts's fixture, for probe.md → Capture cost. The turn
+ * awaits the write; assembly (base64 included) is the payload shape's cost, encode and gzip its
+ * size's. No figure has the row insert: one statement, no index past the PK, same in both modes.
  */
 const SAMPLES = 7
 const WARMUP = 2

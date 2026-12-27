@@ -4,8 +4,7 @@ import { buildFixtureCapture, TIMING_MIX, type CaptureBuildOptions } from './bui
 
 type Rows = NonNullable<CaptureBuildOptions['rows']>
 
-// Each is one token, so a text of n words costs n and its row at most twenty more: the budgets
-// below leave wider room than that.
+// One token a word, and a row adds at most 20: the budgets below leave wider room than that.
 const WORDS =
   'the old bell rings over the town and the river runs past the stone wall at night'.split(' ')
 const wordsOf = (count: number): string =>
@@ -358,8 +357,7 @@ const pairedPass = (pairs: Partial<Record<number, RedundancyPair>>): ProbeCaptur
     }),
   })
 
-// Built on first call: ranking and token counts at module load would slow every file that imports
-// this one.
+// Built on first call: ranking and token counts at module load would slow every importer.
 const built = new Map<string, ProbeCapturePayload>()
 function once(key: string, build: () => ProbeCapturePayload): ProbeCapturePayload {
   const payload = built.get(key) ?? build()

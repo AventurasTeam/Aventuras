@@ -156,8 +156,7 @@ const matchesOf = (options: CaptureBuildOptions): readonly KeywordMatch[] =>
 const textOf = ({ name, text }: { name: string; text?: string }): string =>
   text ?? `${name} comes up again in the harbour town.`
 
-// A copy down to its records: the payload keeps the ranker by reference, so freezing it would
-// freeze RANKER_DEFAULTS for the process.
+// Copied down to its records, or deep-freezing the payload would freeze RANKER_DEFAULTS too.
 const rankerParamsOf = (over: Partial<RankerParams> = {}): RankerParams => ({
   ...RANKER_DEFAULTS,
   ...over,
@@ -723,9 +722,8 @@ export function buildFixtureCapture(options: CaptureBuildOptions = {}): ProbeCap
 }
 
 /**
- * The positional row a stored capture is read as: id, branch_id, captured_at, capture_mode,
- * failure_reason, stored_size, payload, summary, action_id, target_entry_id. `decodeCapture`
- * reads the first seven.
+ * Positional row: id, branch_id, captured_at, capture_mode, failure_reason, stored_size, payload
+ * (`decodeCapture` reads up to here), summary, action_id, target_entry_id.
  */
 export function captureRowOf(
   payload: ProbeCapturePayload,

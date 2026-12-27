@@ -58,9 +58,8 @@ const entityOf = (r: Extract<CaptureRow, { target_kind: 'entity' }>): MeasuredEn
 }
 
 function vectorOf(row: CaptureRow): Float32Array {
-  // Downstream this surfaces as a cosine dimension mismatch naming neither row
-  // — and in a pool of one, where MMR takes no pairwise similarity at all, as
-  // nothing.
+  // Else it surfaces as a cosine dimension mismatch naming neither row, or as nothing at all
+  // in a pool of one, where MMR takes no pairwise similarity.
   if (!row.vector) throw new Error(`capture row ${row.target_id} carries no vector`)
   try {
     return vectorFromBase64(row.vector)

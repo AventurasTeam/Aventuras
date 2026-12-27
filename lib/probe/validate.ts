@@ -262,11 +262,9 @@ function assertRowIdentity(field: string, kind: CandidateKind, row: Record<strin
 }
 
 /**
- * A decoded capture is a cast over JSON.parse, and a misshapen one has to fail here for
- * decodeCaptures to list it as corrupt. Not a schema on purpose: a refused capture can be deleted
- * but never opened, and past the payload's checksum only a writer bug leaves a bad field, so one
- * earns a check only where a consumer would crash on it or take the capture for a sound one. A pool
- * row's fields are each proven alone: whether they agree with each other is the simulator's to test.
+ * Fails a misshapen payload so decodeCaptures lists it as corrupt. No schema on purpose: a refused
+ * capture can't be opened, so check only what would crash a consumer or pass as sound (past the
+ * checksum, only a writer bug). Row fields are proven alone; agreement is the simulator's to test.
  */
 export function assertCaptureShape(payload: unknown): asserts payload is ProbeCapturePayload {
   requirePlainObject('root', payload)
@@ -305,9 +303,8 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
     const field = `queries[${i}]`
     requirePlainObject(field, query)
     requireMember(`${field}.source`, query.source, QUERY_SOURCES)
-    // Q4-only in practice, but validated on every entry: this module proves shapes,
-    // not which source may carry which field. No range either: a capture with a bad
-    // pair has to open and say so.
+    // Q4-only, but shape-checked on every entry: which source may carry what isn't proven here.
+    // No range check: a capture with a bad pair has to open and say so.
     requireFiniteOrNull(`${field}.redundancy`, query.redundancy)
     requireFiniteOrNull(`${field}.redundancy_k`, query.redundancy_k)
     requireString(`${field}.text`, query.text)
