@@ -250,6 +250,7 @@ describe('ClearCapturesConfirm', () => {
     rerender(confirmWith())
     press('Cancel')
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    expect(actions.clearProbeCaptures).not.toHaveBeenCalled()
 
     route.focused = false
     rerender(confirmWith({ probeOn: false }))

@@ -307,13 +307,16 @@ async function cancel(dialog: HTMLElement): Promise<void> {
 
 async function askToClear(): Promise<void> {
   await expectCards(ENTRIES)
+  // One on the fork, so the story's numbers aren't the branch's.
+  change([...CAPTURES, ON_THE_FORK])
+  await expectBody('4 of 100 captures')
   await waitFor(() => expect(button('Clear all captures')).toBeEnabled(), WAIT)
   await userEvent.click(button('Clear all captures'))
   const dialog = await screen.findByRole('alertdialog', {}, WAIT)
   await waitFor(() => expect(dialog).toBeVisible(), WAIT)
   await expect(dialog).toHaveTextContent('Delete all captures for this story?')
-  await expect(dialog).toHaveTextContent(/\b3 captures\b/)
-  await expect(dialog).toHaveTextContent('45 KB')
+  await expect(dialog).toHaveTextContent(/\b4 captures\b/)
+  await expect(dialog).toHaveTextContent('60 KB')
   await expect(dialog).toHaveTextContent('The probe stays on')
   await cancel(dialog)
 
@@ -324,6 +327,8 @@ async function askToClear(): Promise<void> {
   await expect(whileOff).toHaveTextContent('Covers every branch of the story')
   await expect(whileOff).not.toHaveTextContent('The probe stays on')
   await cancel(whileOff)
+  // The database has no bridge here: a clear that ran would have logged its failure.
+  await expect(logKinds()).not.toContain('app.probe_captures_clear_failed')
   await expectCards(ENTRIES)
 }
 
