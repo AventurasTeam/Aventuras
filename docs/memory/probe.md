@@ -893,8 +893,8 @@ The probe surface renders failure captures with a prominent banner
 showing the reason, stage, verbatim detail, and reached partial state
 ([`memory-probe.md → Failed retrieval capture`](../ui/screens/memory-probe/memory-probe.md#failed-retrieval-capture)).
 Simulation is disabled for every `failure_reason !== null` capture (no
-complete ranking to re-run), and no embedder-remediation CTA is shown
-for `'unexpected'` faults.
+complete ranking to re-run), and v1 offers no embedder fix from a failed
+capture, whatever its reason.
 
 ### Capture write failure
 
