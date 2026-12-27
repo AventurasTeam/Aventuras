@@ -29,7 +29,7 @@ describe('useStoryProbeSwitch', () => {
 
   it.each([
     ['settings never written', null],
-    ["a blob that doesn't parse", {}],
+    ["a blob that doesn't parse", { probe_mode_active: true }],
     ['the switch off', { ...STORY_SETTINGS_DEFAULTS, probe_mode_active: false }],
   ])('reads %s as off', async (_case, settings) => {
     await load('story_tower', settings)
