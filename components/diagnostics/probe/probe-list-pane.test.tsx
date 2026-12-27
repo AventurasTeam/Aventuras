@@ -1,20 +1,25 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactElement, ReactNode } from 'react'
+import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
 import { STORY_SETTINGS_DEFAULTS } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import type { TurnBoundary } from '@/lib/history'
+import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
 import { __resetCaptureChanges, capturesChanged, type CaptureColumns } from '@/lib/probe'
-import { diagnosticsHubStore, rehydrateStories, storiesStore } from '@/lib/stores'
+import { diagnosticsHubStore, rehydrateStories, storiesStore, type ProbeSlot } from '@/lib/stores'
 
 import type { DeleteCaptureTarget } from './capture-confirms'
-import { captureRow } from './fixtures/capture-rows'
+import { captureRow, readableSummary } from './fixtures/capture-rows'
 import { ProbeListPane } from './probe-list-pane'
 import { __setProbeReads, type ProbeReads } from './reads'
+import { useStandingRefresh } from './use-standing-replies'
+import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import { formatCaptureTime } from '../format'
+import { createHubStoryReads, HUB_STORY_DB } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { storiesDb } from '../stories/stories-db'
 
@@ -26,7 +31,11 @@ vi.mock('@react-navigation/native', async () => {
 })
 vi.mock('react-native', () => {
   const Box = ({ children }: { children?: ReactNode }) => <div>{children}</div>
-  return { View: Box, ScrollView: Box, Platform: { OS: 'web' } }
+  const ScrollView = ({ children }: { children?: ReactNode }) => {
+    useLayoutEffect(noteCommit)
+    return <div>{children}</div>
+  }
+  return { View: Box, ScrollView, Platform: { OS: 'web' } }
 })
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
@@ -44,23 +53,27 @@ vi.mock('./read-failed', () => ({
   ),
 }))
 vi.mock('./capture-filter-row', () => ({
-  CaptureFilterRow: ({ onClear }: { onClear: () => void }) => (
-    <button onClick={onClear}>Clear all captures</button>
-  ),
+  CaptureFilterRow: ({ filter, sort, onClear }: ControlsShown & { onClear: () => void }) => {
+    controls = { filter, sort }
+    useLayoutEffect(noteCommit)
+    return <button onClick={onClear}>Clear all captures</button>
+  },
 }))
 vi.mock('./capture-card', () => ({
   CaptureCard: ({
     row,
+    tagged,
     nowMs,
     onOpen,
     onDelete,
   }: {
     row: CaptureColumns
+    tagged: boolean
     nowMs: number
     onOpen: () => void
     onDelete: () => void
   }) => (
-    <article>
+    <article data-id={row.id} data-tagged={tagged} data-render={cardRenders.push(row.id)}>
       <time>{formatCaptureTime(row.capturedAt, nowMs)}</time>
       <button onClick={onOpen}>{`open ${row.id}`}</button>
       <button onClick={onDelete}>{`delete ${row.id}`}</button>
@@ -74,6 +87,21 @@ vi.mock('./capture-confirms', () => ({
     open ? <dialog open>clear all?</dialog> : null,
 }))
 
+type ControlsShown = Pick<ProbeSlot, 'filter' | 'sort'>
+/** What one commit left on screen: the controls, and the cards or the words in their place. */
+type Commit = ControlsShown & { cards: string[]; text: string }
+
+let controls: ControlsShown = { filter: 'all', sort: 'newest' }
+let commits: Commit[] = []
+let cardRenders: string[] = []
+
+const cardsNow = () =>
+  Array.from(document.querySelectorAll('article'), (card) => card.dataset.id ?? '')
+// A function declaration: the mocks above reach it.
+function noteCommit(): void {
+  commits.push({ ...controls, cards: cardsNow(), text: document.body.textContent ?? '' })
+}
+
 const LOADING = /^Loading the captures…/
 const FAILED = "The captures couldn't be read"
 const PROBE_ON = /^No captures yet\./
@@ -82,6 +110,31 @@ const ON_BRANCH = /^No captures on this branch\./
 
 const ON_MAIN = captureRow({ id: 'pc_1', branchId: 'br_main' })
 const ON_FORK = captureRow({ id: 'pc_2', branchId: 'br_fork' })
+
+/** `pc_00` the newest and the smallest; every other one failed, and none is deep. */
+const MANY = Array.from({ length: 25 }, (_, index) =>
+  captureRow({
+    id: `pc_${String(index).padStart(2, '0')}`,
+    branchId: 'br_main',
+    capturedAt: ON_MAIN.capturedAt - index * 1_000,
+    actionId: `act_${index}`,
+    storedSize: 1_000 + index,
+    failureReason: index % 2 === 0 ? null : 'unexpected',
+    summary: readableSummary({ entry_number: 60 - index }),
+  }),
+)
+const idsOf = (rows: readonly CaptureColumns[]) => rows.map((row) => row.id)
+const ALL_IDS = idsOf(MANY)
+const FAILED_IDS = idsOf(MANY.filter((row) => row.failureReason !== null))
+
+const setControls = (next: Partial<ControlsShown>) =>
+  act(() => diagnosticsHubStore.setSlot('probe', (slot) => ({ ...slot, ...next })))
+
+/** Drops what was noted so far, so a case reads its own commits and renders. */
+function forget(): void {
+  commits = []
+  cardRenders = []
+}
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -126,6 +179,8 @@ function renderPane(rows: readonly CaptureColumns[]) {
 }
 
 beforeEach(() => {
+  controls = { filter: 'all', sort: 'newest' }
+  forget()
   vi.spyOn(logger, 'error').mockImplementation(() => {})
 })
 
@@ -136,6 +191,9 @@ afterEach(() => {
   __setProbeReads()
   __resetCaptureChanges()
   diagnosticsHubStore.reset()
+  diagnosticsHubStore.__setReads()
+  __setDeltaLogReads()
+  __resetBus()
   storiesStore.__reset()
 })
 
@@ -299,6 +357,249 @@ describe("a card's time", () => {
     act(() => capturesChanged())
     await waitFor(() => expect(story.calls.list).toBe(2))
     expect(await screen.findByText('22 Dec 14:22:07')).not.toBeNull()
+  })
+})
+
+describe('which cards are drawn', () => {
+  async function showMany(rows: readonly CaptureColumns[] = MANY) {
+    const { story, show } = renderPane(rows)
+    const view = show()
+    await waitFor(() =>
+      expect(cardsNow()).toEqual(idsOf(rows.filter((row) => row.branchId === 'br_main'))),
+    )
+    await settle()
+    return { story, ...view }
+  }
+
+  it('is the first ten as a list lands, and all of them in a later commit', async () => {
+    await showMany()
+    expect(commits.map(({ cards }) => cards).find((cards) => cards.length > 0)).toEqual(
+      ALL_IDS.slice(0, 10),
+    )
+  })
+
+  it('is never fewer than were there as the data changes', async () => {
+    const { story } = await showMany()
+    const written = captureRow({
+      id: 'pc_new',
+      branchId: 'br_main',
+      capturedAt: ON_MAIN.capturedAt + 1_000,
+    })
+    const changes: [CaptureColumns[], string[]][] = [
+      [
+        [written, ...MANY],
+        ['pc_new', ...ALL_IDS],
+      ],
+      // The oldest makes room for it, as at the cap.
+      [
+        [written, ...MANY.slice(0, -1)],
+        ['pc_new', ...ALL_IDS.slice(0, -1)],
+      ],
+      [
+        [written, ...MANY.slice(1, -1)],
+        ['pc_new', ...ALL_IDS.slice(1, -1)],
+      ],
+    ]
+    for (const [rows, ids] of changes) {
+      forget()
+      story.setRows(rows)
+      act(() => capturesChanged())
+      await waitFor(() => expect(cardsNow()).toEqual(ids))
+      await settle()
+      // Every commit drew the list before the change or the one after it, whole.
+      const lengths = commits.map(({ cards }) => cards.length)
+      expect(lengths.length).toBeGreaterThan(0)
+      expect(Math.min(...lengths)).toBeGreaterThanOrEqual(24)
+    }
+  })
+
+  it("is the pressed filter's from the first commit, its first ten among them", async () => {
+    await showMany()
+    forget()
+    setControls({ filter: 'failed' })
+    expect(commits.find(({ filter }) => filter === 'failed')?.cards).toEqual(FAILED_IDS)
+    await settle()
+
+    forget()
+    setControls({ filter: 'all' })
+    const first = commits.find(({ filter }) => filter === 'all')
+    expect(first?.cards.slice(0, 10)).toEqual(ALL_IDS.slice(0, 10))
+    // The rest wait, but for those the filter before had drawn.
+    expect(first?.cards.slice(10)).toEqual(FAILED_IDS.slice(5))
+    expect(cardsNow()).toEqual(ALL_IDS)
+  })
+
+  it('is every card in the new order as a sort is pressed', async () => {
+    await showMany()
+    forget()
+    setControls({ sort: 'size' })
+    expect(commits.find(({ sort }) => sort === 'size')?.cards).toEqual([...ALL_IDS].reverse())
+  })
+
+  it('is none, under the words for none, from the first commit of a filter that keeps none', async () => {
+    await showMany()
+    forget()
+    setControls({ filter: 'deep' })
+    const first = commits.find(({ filter }) => filter === 'deep')
+    expect(first?.cards).toEqual([])
+    expect(first?.text).toContain('No captures match this filter.')
+  })
+
+  it("is another branch's own from its first commit", async () => {
+    const { rerender } = await showMany([...MANY, ON_FORK])
+    rerender(pane('br_fork'))
+    await waitFor(() => expect(cardsNow()).toEqual(['pc_2']))
+    forget()
+    // Its list is cached, so its cards show with no loading line between.
+    rerender(pane('br_main'))
+    expect(commits[0]?.cards).toEqual(ALL_IDS.slice(0, 10))
+    expect(cardsNow()).toEqual(ALL_IDS)
+  })
+})
+
+/** The replies of these runs, as a branch's log holds them. */
+const repliesOf = (rows: readonly CaptureColumns[]): TurnBoundary[] =>
+  rows.map(({ actionId }, index) => ({
+    entryId: `entry_${index}`,
+    position: index,
+    kind: 'ai_reply',
+    createPosition: index,
+    createActionId: actionId,
+  }))
+
+async function pickStory(): Promise<void> {
+  const branch = { storyId: 's1', parentBranchId: null, forkEntryId: null }
+  diagnosticsHubStore.__setReads(
+    createHubStoryReads({
+      stories: [{ id: 's1', currentBranchId: 'br_main' }],
+      branches: [
+        { ...branch, id: 'br_main', name: 'main', createdAt: 1 },
+        { ...branch, id: 'br_fork', name: 'fork-1', createdAt: 2 },
+      ],
+    }),
+  )
+  await diagnosticsHubStore.pickStory('s1', HUB_STORY_DB)
+}
+
+const taggedNow = () =>
+  Array.from(document.querySelectorAll('article'))
+    .filter((card) => card.dataset.tagged === 'true')
+    .map((card) => card.dataset.id)
+
+function endARun(): void {
+  pipelineEventBus.emit({
+    type: 'run_complete',
+    runId: 'run_1',
+    kind: 'per-turn',
+    actionId: 'act_1',
+    beforeTurn: false,
+    outcome: 'completed',
+  })
+}
+
+describe('a card renders again', () => {
+  const read = vi.fn<DeltaLogReads['turnBoundaries']>()
+
+  /** The pane as the tab mounts it, with a reply standing for every capture on `br_main`. */
+  function Tab(): ReactElement {
+    useStandingRefresh()
+    return pane('br_main')
+  }
+
+  async function showTab() {
+    read.mockReset()
+    read.mockImplementation(async (id) => (id === 'br_main' ? repliesOf(MANY) : []))
+    __setDeltaLogReads({ turnBoundaries: read })
+    await pickStory()
+    const story = createProbeStoryReads(MANY)
+    // The database's rows are decoded anew by every read.
+    __setProbeReads({
+      ...story.reads,
+      list: async (id) => structuredClone(await story.reads.list(id)),
+    })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Tab />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(cardsNow()).toEqual(ALL_IDS))
+    await settle()
+    forget()
+    return story
+  }
+
+  it('for its own tag, and no other as the log settles', async () => {
+    await showTab()
+    read.mockClear()
+    act(endARun)
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await settle()
+    expect(cardRenders).toEqual([])
+
+    read.mockImplementation(async (id) => (id === 'br_main' ? repliesOf(MANY.slice(1)) : []))
+    act(endARun)
+    await waitFor(() => expect(taggedNow()).toEqual(['pc_00']))
+    await settle()
+    expect(cardRenders).toEqual(['pc_00'])
+  })
+
+  it('for no sort and no question', async () => {
+    await showTab()
+    setControls({ sort: 'size' })
+    fireEvent.click(screen.getByText('delete pc_03'))
+    expect(screen.getByText('delete pc_03?')).not.toBeNull()
+    expect(cardRenders).toEqual([])
+  })
+
+  it('for no other capture written, gone or landed as it was', async () => {
+    const story = await showTab()
+    act(() => capturesChanged())
+    await waitFor(() => expect(story.calls.list).toBe(2))
+    await settle()
+    expect(cardRenders).toEqual([])
+
+    const written = captureRow({
+      id: 'pc_new',
+      branchId: 'br_main',
+      capturedAt: ON_MAIN.capturedAt + 1_000,
+    })
+    story.setRows([written, ...MANY.slice(0, -1)])
+    act(() => capturesChanged())
+    await waitFor(() => expect(cardsNow()).toEqual(['pc_new', ...ALL_IDS.slice(0, -1)]))
+    await settle()
+    expect(new Set(cardRenders)).toEqual(new Set(['pc_new']))
+  })
+
+  it('for a row of its own that changed', async () => {
+    const story = await showTab()
+    story.setRows(MANY.map((row) => (row.id === 'pc_04' ? { ...row, storedSize: 9 } : row)))
+    act(() => capturesChanged())
+    await waitFor(() => expect(cardRenders).toEqual(['pc_04']))
+  })
+})
+
+describe('the reads behind the tag', () => {
+  it("start with the list's, and tag nothing until every branch has landed", async () => {
+    const fork = Promise.withResolvers<TurnBoundary[]>()
+    const read = vi.fn<DeltaLogReads['turnBoundaries']>((id) =>
+      id === 'br_main' ? Promise.resolve(repliesOf(MANY.slice(1))) : fork.promise,
+    )
+    __setDeltaLogReads({ turnBoundaries: read })
+    await pickStory()
+    const { show, hold } = renderPane(MANY)
+    const land = hold('list')
+    show()
+    await waitFor(() => expect(read.mock.calls).toEqual([['br_main'], ['br_fork']]))
+    await settle()
+    expect(cardsNow()).toEqual([])
+
+    await land()
+    await waitFor(() => expect(cardsNow()).toEqual(ALL_IDS))
+    await settle()
+    expect(taggedNow()).toEqual([])
+
+    await act(async () => fork.resolve([]))
+    await waitFor(() => expect(taggedNow()).toEqual(['pc_00']))
   })
 })
 

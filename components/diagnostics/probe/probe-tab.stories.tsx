@@ -11,7 +11,7 @@ import type { TurnBoundary } from '@/lib/history'
 import { t } from '@/lib/i18n'
 import { pipelineEventBus } from '@/lib/pipeline'
 import { __setFailedCaptureWrites, capturesChanged, type CaptureColumns } from '@/lib/probe'
-import { diagnosticsHubStore, rehydrateStories, storiesStore } from '@/lib/stores'
+import { diagnosticsHubStore, rehydrateStories, storiesStore, withCaptureOpen } from '@/lib/stores'
 
 import { CAPTURE_ROWS, captureRow, readableSummary } from './fixtures/capture-rows'
 import { lightCaptureRow } from './fixtures/light-capture'
@@ -697,6 +697,142 @@ export const TheDeleteConfirmGoesWithItsCapture: Story = {
     await expectBody('Unreadable: this capture is damaged')
     await pause(REST_MS)
     await expectShut()
+  },
+}
+
+/** Calls `see` after each change of the body, before React can take up a render it put off. */
+function onEachDraw(see: () => void): () => void {
+  const observer = new MutationObserver(see)
+  observer.observe(body(), { childList: true, subtree: true })
+  return () => observer.disconnect()
+}
+
+const fromTheEnd = () => {
+  const { scrollHeight, clientHeight, scrollTop } = scroller()
+  return scrollHeight - clientHeight - scrollTop
+}
+
+async function changeUnderAScrolledList(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  scroller().scrollTop = scroller().scrollHeight
+  await waitFor(() => expect(fromTheEnd()).toBeLessThanOrEqual(1), WAIT)
+
+  const newer = capture(82, { captureMode: 'deep' })
+  let fewest = 40
+  const stop = onEachDraw(() => (fewest = Math.min(fewest, cards().length)))
+  const landsAs = async (rows: readonly CaptureColumns[]) => {
+    const reads = probe.calls.list
+    change(rows)
+    await waitFor(() => expect(probe.calls.list).toBe(reads + 1), WAIT)
+    await waitFor(() => expect(cards()).toHaveLength(rows.length), WAIT)
+    await pause(REST_MS)
+    await expect(fromTheEnd()).toBeLessThanOrEqual(1)
+    const last = cardOf(2).getBoundingClientRect()
+    const view = scroller().getBoundingClientRect()
+    await expect(last.top).toBeGreaterThanOrEqual(view.top)
+    await expect(last.bottom).toBeLessThanOrEqual(view.bottom + 1)
+  }
+  await landsAs([...MANY, newer])
+  await landsAs([...MANY.slice(0, 20), ...MANY.slice(21), newer])
+  await landsAs([...MANY.slice(0, 20), ...MANY.slice(21), newer])
+  stop()
+  await expect(fewest).toBeGreaterThanOrEqual(40)
+}
+
+/** A capture written, one gone and a plain refresh leave a list scrolled to its end there. */
+export const DesktopDataChangesKeepTheScrolledList: Story = {
+  beforeEach: () => installProbe(MANY),
+  play: at('desktop', changeUnderAScrolledList),
+}
+export const PhoneDataChangesKeepTheScrolledList: Story = {
+  globals: PHONE,
+  beforeEach: () => installProbe(MANY),
+  play: at('phone', changeUnderAScrolledList),
+}
+
+async function openBeforeTheRestHasDrawn(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  // No card failed, so the list mounts anew under `All`.
+  await userEvent.click(button('Failed'))
+  await expectBody(NO_MATCH)
+
+  let drawnAtTheOpening = 0
+  const stop = onEachDraw(() => {
+    if (drawnAtTheOpening > 0 || cards().length === 0) return
+    drawnAtTheOpening = cards().length
+    scroller().scrollTop = 150
+    cardInView().click()
+  })
+  // A plain click: `userEvent` waits in `act`, which leaves React no gap between the two draws.
+  button('All').click()
+  await expectTitle(/^Diagnostics · entry #\d+$/)
+  stop()
+  await expect(drawnAtTheOpening).toBe(10)
+
+  await userEvent.click(button('Back'))
+  await expectTitle(/^Diagnostics$/)
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  await waitFor(() => expect(scroller().scrollTop).toBe(150), WAIT)
+}
+
+/** The list draws its rest behind the capture, and Back finds it where it was. */
+export const DesktopACardOpenedEarlyKeepsTheListsPlace: Story = {
+  beforeEach: installManyWithTheirPayloads,
+  play: at('desktop', openBeforeTheRestHasDrawn),
+}
+export const PhoneACardOpenedEarlyKeepsTheListsPlace: Story = {
+  globals: PHONE,
+  beforeEach: installManyWithTheirPayloads,
+  play: at('phone', openBeforeTheRestHasDrawn),
+}
+
+let boundaryReads: string[] = []
+
+function countBoundaryReads(): void {
+  const { reads } = createDeltaLogStoryReads([], {}, BOUNDARIES)
+  boundaryReads = []
+  __setDeltaLogReads({
+    ...reads,
+    turnBoundaries: (branchId) => {
+      boundaryReads.push(branchId)
+      return reads.turnBoundaries(branchId)
+    },
+  })
+}
+
+/** The header takes the reads the list behind it keeps, and asks for none of its own. */
+export const OpeningACaptureReadsNoBranchAgain: Story = {
+  beforeEach: () => {
+    installManyWithTheirPayloads()
+    countBoundaryReads()
+  },
+  play: async () => {
+    await expectShown(() => cardOf(80))
+    await pause(REST_MS)
+    await expect(boundaryReads).toEqual(['br_main', 'br_fork'])
+
+    await userEvent.click(cardOf(80))
+    await expectTitle('Diagnostics · entry #80')
+    await waitFor(() => expect(shownTexts(TAG)).toHaveLength(1), WAIT)
+    await pause(REST_MS)
+    await expect(boundaryReads).toEqual(['br_main', 'br_fork'])
+  },
+}
+
+/** Mounted together, the list and the header share one read of each branch. */
+export const ATabThatShowsWithACaptureOpenReadsEachBranchOnce: Story = {
+  beforeEach: () => {
+    installManyWithTheirPayloads()
+    countBoundaryReads()
+    diagnosticsHubStore.setSlot('probe', (slot) =>
+      withCaptureOpen(slot, { branchId: 'br_main', captureId: 'cap_80', entryNumber: 80 }),
+    )
+  },
+  play: async () => {
+    await expectTitle('Diagnostics · entry #80')
+    await waitFor(() => expect(shownTexts(TAG)).toHaveLength(1), WAIT)
+    await pause(REST_MS)
+    await expect([...boundaryReads].sort()).toEqual(['br_fork', 'br_main'])
   },
 }
 

@@ -1,4 +1,4 @@
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { replaceEqualDeep, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
 import { logger } from '@/lib/diagnostics'
@@ -32,6 +32,21 @@ async function readList(branchId: string, signal: AbortSignal): Promise<CaptureC
   throw read.error
 }
 
+/**
+ * Structural sharing by capture, not by place: one written or evicted moves the others, and each
+ * keeps its object, so its card has nothing to draw again.
+ */
+function shareById(
+  held: readonly CaptureColumns[] | undefined,
+  landed: readonly CaptureColumns[],
+): readonly CaptureColumns[] {
+  if (held === undefined) return landed
+  const byId = new Map(held.map((row) => [row.id, row]))
+  const rows = landed.map((row) => replaceEqualDeep(byId.get(row.id), row))
+  const same = rows.length === held.length && rows.every((row, index) => row === held[index])
+  return same ? held : rows
+}
+
 /** The branch's captures, kept current while the hub shows; a failed refresh keeps the last ones. */
 export function useCaptureList(branchId: string | null): CaptureListRead {
   const client = useQueryClient()
@@ -40,6 +55,8 @@ export function useCaptureList(branchId: string | null): CaptureListRead {
     queryFn: branchId === null ? skipToken : ({ signal }) => readList(branchId, signal),
     // A cached list heard no change while another branch showed, or while the hub was closed.
     staleTime: 0,
+    structuralSharing: (held, landed) =>
+      shareById(held as CaptureColumns[] | undefined, landed as CaptureColumns[]),
   })
   const refresh = useCallback(() => {
     if (branchId === null) return

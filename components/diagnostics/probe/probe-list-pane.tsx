@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import { memo, useDeferredValue, useState, type ReactElement } from 'react'
 import { ScrollView, View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
@@ -14,7 +14,7 @@ import { CaptureFilterRow } from './capture-filter-row'
 import { visibleCaptures } from './capture-list-model'
 import { FailedWritesLine } from './failed-writes-line'
 import { ReadFailed } from './read-failed'
-import { notInStoryNow } from './standing'
+import { notInStoryNow, type StandingFacts } from './standing'
 import { StatusLine } from './status-line'
 import { useCaptureList, type CaptureListRead } from './use-capture-list'
 import { useCaptureTotals, type CaptureTotalsRead } from './use-capture-totals'
@@ -65,16 +65,56 @@ function LoadingLine(): ReactElement {
   )
 }
 
+/** A card that renders again only for its own row, its tag or another day. */
+const ListedCard = memo(function ListedCard({
+  row,
+  tagged,
+  dayMs,
+  onDelete,
+}: {
+  row: CaptureColumns
+  tagged: boolean
+  dayMs: number
+  onDelete: (captureId: string) => void
+}): ReactElement {
+  return (
+    <CaptureCard
+      row={row}
+      tagged={tagged}
+      nowMs={dayMs}
+      onOpen={() => openCapture(row)}
+      onDelete={() => onDelete(row.id)}
+    />
+  )
+})
+
+// About a phone's first screen: mounting all 100 at the cap blocks a phone for a second.
+const FIRST_CARDS = 10
+
+/**
+ * The rows to draw now: the first ones and those already drawn, so that no change of the list takes
+ * a card away. The rest come in a render React can interrupt.
+ */
+function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
+  const settled = useDeferredValue<readonly CaptureColumns[]>(rows, [])
+  const settledIds = new Set(settled.map((row) => row.id))
+  return rows.filter((row, index) => index < FIRST_CARDS || settledIds.has(row.id))
+}
+
 function CaptureCards({
   rows,
-  nowMs,
+  facts,
+  landedAt,
   onDelete,
 }: {
   rows: readonly CaptureColumns[]
-  nowMs: number
+  facts: StandingFacts
+  landedAt: number
   onDelete: (captureId: string) => void
 }): ReactElement {
-  const facts = useStandingFacts()
+  const drawn = useDrawnRows(rows)
+  // A card's time asks only which day and year it is.
+  const dayMs = new Date(landedAt).setHours(0, 0, 0, 0)
   return (
     <ScrollView
       testID="diagnostics-capture-list"
@@ -82,14 +122,13 @@ function CaptureCards({
       className="min-h-0 flex-1"
       contentContainerClassName="gap-2 px-3 pb-3"
     >
-      {rows.map((row) => (
-        <CaptureCard
+      {drawn.map((row) => (
+        <ListedCard
           key={row.id}
           row={row}
           tagged={notInStoryNow(row, facts)}
-          nowMs={nowMs}
-          onOpen={() => openCapture(row)}
-          onDelete={() => onDelete(row.id)}
+          dayMs={dayMs}
+          onDelete={onDelete}
         />
       ))}
     </ScrollView>
@@ -106,6 +145,8 @@ export function ProbeListPane({
 }): ReactElement {
   const list = useCaptureList(branchId)
   const totalsRead = useCaptureTotals(storyId, { resting: true })
+  // Here, not in the cards: a tag that lands long after its card pushes the list down on phone.
+  const facts = useStandingFacts()
   const probe = useStoryProbeSwitch(storyId)
   const failedWrites = useFailedCaptureWrites(storyId)
   const openStorySettings = useStorySettingsLink(storyId)
@@ -187,7 +228,13 @@ export function ProbeListPane({
       ) : null}
       {state === 'landed' && empty === null && landedAt !== null ? (
         // Keyed: another branch's list starts at its top.
-        <CaptureCards key={branchId} rows={shown} nowMs={landedAt} onDelete={setDeletingId} />
+        <CaptureCards
+          key={branchId}
+          rows={shown}
+          facts={facts}
+          landedAt={landedAt}
+          onDelete={setDeletingId}
+        />
       ) : null}
       <DeleteCaptureConfirm
         target={deletingId === null ? null : { branchId, captureId: deletingId, entryNumber: null }}
