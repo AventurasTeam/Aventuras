@@ -228,6 +228,22 @@ describe('CaptureHeader', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
   })
 
+  // A card shows a capture of today by its clock alone.
+  it('dates a capture of today, which a card would not', () => {
+    render(
+      <CaptureHeaderView
+        fields={headerFields(OPEN, readyRead(rawRow()))}
+        branchName="main"
+        tagged={false}
+        entryOpen={null}
+        nowMs={CAPTURED_AT}
+        onRunPress={() => {}}
+        onDelete={() => {}}
+      />,
+    )
+    expect(screen.getByText('22 Dec 14:22:07')).toBeTruthy()
+  })
+
   // Android keeps a dropped label, so a link that turns to text has to be a new view.
   it('draws the entry anew when its link turns to text', () => {
     const view = (entryOpen: (() => void) | null) => (
