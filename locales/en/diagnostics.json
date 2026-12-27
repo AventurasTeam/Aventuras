@@ -79,6 +79,13 @@
         "seated": "seated"
       },
       "revivedMark": "rev.",
+      "funnel": {
+        "stages": "pool {{pool, number}} → kept {{kept, number}} → above threshold {{above, number}} → seated {{seated, number}}",
+        "stagesByKeyword": "pool {{pool, number}} → kept {{kept, number}} → above threshold {{above, number}} → seated {{seated, number}} ({{byKeyword, number}} by keyword)",
+        "tokens": "{{used, number}} of {{budget, number}} tokens",
+        "skipped": "{{n, number}} skipped for budget",
+        "stale": "{{n, number}} left out, no fresh embedding"
+      },
       "sheet": {
         "steps": {
           "title": "Score, step by step",
