@@ -127,6 +127,42 @@ describe('useCaptureTotals', () => {
     await waitFor(() => expect(countOf(result.current)).toBe(2))
   })
 
+  // The tab's badge and its list.
+  it('reads once on a signal that two readers of the story hear', async () => {
+    const { addRow, calls } = swapReads(ON_MAIN)
+    const { wrapper } = underRoute()
+    const { result } = renderHook(
+      () => [
+        useCaptureTotals('story_tower', { resting: true }),
+        useCaptureTotals('story_tower', { resting: true }),
+      ],
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.map(countOf)).toEqual([1, 1]))
+    expect(calls.totals).toBe(1)
+
+    addRow(ON_FORK)
+    signal()
+    await waitFor(() => expect(result.current.map(countOf)).toEqual([2, 2]))
+    await settle()
+    expect(calls.totals).toBe(2)
+  })
+
+  it('reads the story it moved to on a signal', async () => {
+    let harborCount = 9
+    __setProbeReads({
+      totals: async (storyId) => totalsOf(storyId === 'story_tower' ? 1 : harborCount),
+    })
+    const { result, rerender } = renderTotals({ storyId: 'story_tower', resting: true })
+    await waitFor(() => expect(countOf(result.current)).toBe(1))
+    rerender({ storyId: 'story_harbor', resting: true })
+    await waitFor(() => expect(countOf(result.current)).toBe(9))
+
+    harborCount = 10
+    signal()
+    await waitFor(() => expect(countOf(result.current)).toBe(10))
+  })
+
   it('reads a story it holds cached again on coming back to it', async () => {
     let towerCount = 1
     __setProbeReads({

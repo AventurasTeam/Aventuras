@@ -51,7 +51,10 @@ export function useCaptureTotals(
     if (storyId === null || !enabled) return
     const own = { queryKey: totalsKey(storyId), exact: true }
     // Cancel first: with no data yet, a refetch alone joins a read that may predate the change.
-    void client.cancelQueries(own).then(() => client.invalidateQueries(own))
+    // Nothing older is in flight by then, so another reader's new read is joined, not restarted.
+    void client
+      .cancelQueries(own)
+      .then(() => client.invalidateQueries(own, { cancelRefetch: false }))
   }, [client, storyId, enabled])
   useCaptureChanges(refresh, { resting })
   return {

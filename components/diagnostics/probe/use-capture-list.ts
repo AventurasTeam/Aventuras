@@ -45,7 +45,10 @@ export function useCaptureList(branchId: string | null): CaptureListRead {
     if (branchId === null) return
     const own = { queryKey: listKey(branchId), exact: true }
     // Cancel first: with no data yet, a refetch alone joins a read that may predate the change.
-    void client.cancelQueries(own).then(() => client.invalidateQueries(own))
+    // Nothing older is in flight by then, so another reader's new read is joined, not restarted.
+    void client
+      .cancelQueries(own)
+      .then(() => client.invalidateQueries(own, { cancelRefetch: false }))
   }, [client, branchId])
   useCaptureChanges(refresh, { resting: true })
   return {

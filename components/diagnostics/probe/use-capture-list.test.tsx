@@ -45,16 +45,21 @@ const quietErrors = () => vi.spyOn(logger, 'error').mockImplementation(() => {})
 const signal = () => act(() => capturesChanged())
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)))
 
-/** The hook under a route, with every value it rendered. */
-function renderList(branchId: string | null) {
+function underRoute() {
   const client = createQueryClient()
   const navigation = stubNavigation(true)
-  const seen: CaptureListRead[] = []
   const wrapper = ({ children }: { children: ReactNode }) => (
     <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </NavigationContext.Provider>
   )
+  return { client, navigation, wrapper }
+}
+
+/** The hook under a route, with every value it rendered. */
+function renderList(branchId: string | null) {
+  const { client, navigation, wrapper } = underRoute()
+  const seen: CaptureListRead[] = []
   const { result, rerender } = renderHook(
     (props: { branchId: string | null }) => {
       const read = useCaptureList(props.branchId)
@@ -131,6 +136,37 @@ describe('useCaptureList', () => {
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
     await settle()
     expect(result.current.landedAt).toBe(1_005_000)
+  })
+
+  it('reads once on a signal that two readers of the branch hear', async () => {
+    const { addRow, calls } = swapReads(CAPTURE_ROWS.deep)
+    const { wrapper } = underRoute()
+    const { result } = renderHook(() => [useCaptureList('br_main'), useCaptureList('br_main')], {
+      wrapper,
+    })
+    await waitFor(() => expect(result.current.map(idsOf)).toEqual([['pc_deep'], ['pc_deep']]))
+    expect(calls.list).toBe(1)
+
+    addRow(CAPTURE_ROWS.default)
+    signal()
+    const both = ['pc_default', 'pc_deep']
+    await waitFor(() => expect(result.current.map(idsOf)).toEqual([both, both]))
+    await settle()
+    expect(calls.list).toBe(2)
+  })
+
+  it('reads the branch it moved to on a signal', async () => {
+    const { addRow } = swapReads(CAPTURE_ROWS.default, ON_FORK)
+    const { result, rerender } = renderList('br_main')
+    await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_default']))
+    rerender({ branchId: 'br_fork' })
+    await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_fork']))
+
+    addRow(
+      captureRow({ id: 'pc_fork_newer', branchId: 'br_fork', capturedAt: ON_FORK.capturedAt + 1 }),
+    )
+    signal()
+    await waitFor(() => expect(idsOf(result.current)).toEqual(['pc_fork_newer', 'pc_fork']))
   })
 
   it('reads a branch it holds cached again on coming back to it', async () => {
