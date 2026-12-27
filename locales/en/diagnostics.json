@@ -117,7 +117,13 @@
         "descriptionNoEntry": "Removes this capture. The turn itself isn't touched. This can't be undone.",
         "confirm": "Delete",
         "failed": "Couldn't delete the capture."
-      }
+      },
+      "unreadable": {
+        "olderVersion": "Unreadable: written by an older version of the app",
+        "damaged": "Unreadable: this capture is damaged"
+      },
+      "failed": "This capture couldn't be read",
+      "retry": "Retry"
     }
   },
   "format": {
