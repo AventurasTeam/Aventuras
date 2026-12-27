@@ -233,10 +233,9 @@ slice-planning gate forces its resolution before that slice is planned.
     first. In the same file, `RetrievalFailure.staleCount`'s comment
     names a dirty-set read that fails as a null case; that read throws
     instead.
-  - Two comments are wrong: `CaptureKeywordInjection`'s ("these never
-    reached the ranker", which a cut row that also ranked did), and
-    `lib/probe/writer.test.ts`'s "the failure banner in Story Settings
-    counts", which no code does yet.
+  - `CaptureKeywordInjection`'s comment is wrong
+    (`lib/db/probe-capture-types.ts`): "these never reached the ranker",
+    which a cut row that also ranked did. Slice 7b.8 corrects it.
 
 - **Repeated helpers in the probe's and the ranker's tests.** Left by the
   simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
@@ -552,11 +551,8 @@ slice-planning gate forces its resolution before that slice is planned.
     drawing has a lowercase `warn`; a log row shows `WARN`.
   - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
     six characters after `act_` (`shortActionId`,
-    `components/diagnostics/format.ts`). So do
-    [`chips.md`](../ui/patterns/chips.md)'s Used by, the two capture
-    headers in
-    [`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md) and
-    its wireframe.
+    `components/diagnostics/format.ts`). So does
+    [`chips.md`](../ui/patterns/chips.md)'s Used by.
   - The wireframe's master-off and no-story panes word their text
     differently from the app's strings (`diagnostics:hub` in
     `locales/en/diagnostics.json`).
@@ -589,10 +585,11 @@ slice-planning gate forces its resolution before that slice is planned.
   try with a list taller than the panel, and `ContextScrollView` if it
   sticks.
 
-- **`Toolbar` has three small faults.** All in
-  `components/compounds/toolbar.tsx`, so on the screens that use it.
-  Found at Slice 7b.4's Android and desktop checks (2026-12-24).
-  **Settled by** each one's own fix:
+- **`Toolbar` has four small faults.** All in
+  `components/compounds/toolbar.tsx`, so on the screens that use it. The
+  first three found at Slice 7b.4's Android and desktop checks
+  (2026-12-24), the last in Slice 7b.7 (2026-12-27). **Settled by** each
+  one's own fix:
   - `Toolbar.Search` names its input by the placeholder alone. On web
     that is its accessible name, kept once text is typed; on Android the
     placeholder is only a hint, with no `content-desc`. TalkBack wasn't
@@ -608,6 +605,12 @@ slice-planning gate forces its resolution before that slice is planned.
     entity list pane pins `narrow` and is spared, and the delta log's
     toolbar, which measures itself, already ignores a width of 0. The
     fix: ignore a width of 0.
+  - `Toolbar.Sort` reserves 5.5rem for its value, which its comment calls
+    the widest label's width. The probe tab's `Skipped for budget` is
+    wider, so its trigger resizes with the choice, and on a 360 or 375 px
+    phone that choice drops the sort under the branch picker, so the
+    filter row takes a third line. The fix: a width from the options' own
+    labels.
 
 - **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
@@ -1048,8 +1051,10 @@ slice-planning gate forces its resolution before that slice is planned.
   `↗` or button unmounts with its tab, and the arrival opens or selects
   its row without focusing it, so on desktop the focus is on the page,
   though the next Tab goes on from there. Noted in Slice 7b.4, still so
-  in Slice 7b.6 (2026-12-26). **Settled by** focusing the arrived row, or
-  ruling it fine.
+  in Slice 7b.6 (2026-12-26). In Slice 7b.7 (2026-12-27) the probe tab
+  gained the case: opening a capture hides the card that was pressed, and
+  Back takes the capture's own controls away. **Settled by** focusing the
+  arrived row, or ruling it fine.
 
 - **Catppuccin-latte's state fills are faint as marks.** The outcome dots
   and the gantt's bars in the per-turn inspector take the fills, as
@@ -1085,3 +1090,100 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.7 (2026-12-27), by reading; the hook's half reproduced in a
   test. No shipped listener is known to throw one. **Settled by** `messageOf`
   from `@/lib/thrown` in both, as `lib/probe/changes.ts` has.
+
+- **A link to a story's Story Settings can pop another story's running
+  reader without asking.** `useSurfaceNavigate`
+  (`hooks/use-surface-navigate.ts`) returns to a Story Settings already on
+  the stack by popping every screen above it, and never asks whose they
+  are. The story-leave guard holds a pop only while its own screen is
+  focused (`hooks/use-story-leave-guard.ts`), and the focused screen is
+  then the one with the link. A screen with unsaved work still asks: that
+  guard isn't tied to the focus (`hooks/use-unsaved-changes-guard.ts`). So
+  with story S's Story Settings on the stack, story T's reader running
+  above it and the link to S pressed above both, T's reader goes with no
+  `Cancel & leave`. Once T's last screen is off the stack the open story
+  is cleared (`hooks/use-open-story-lifetime.ts`) while its run is still
+  live. Two places have it: the probe tab's links to Story Settings ·
+  Memory (`components/diagnostics/probe/use-story-settings-link.ts`) and
+  Embedding models' rows in App Settings
+  (`components/compounds/embedding-models-panel.tsx`). It is rare: opening
+  T drops S's screens unless one holds unsaved work
+  (`hooks/use-replace-story-stack.ts`), and leaving such a screen asks
+  first, so it takes a save that landed over a store that couldn't be
+  re-read (`components/settings/save-session-core.tsx`). Slice 7b.9's fix
+  to the leave guard (R7) doesn't change it. Found planning Slice 7b.7
+  (2026-12-27), by reading, not reproduced. **Settled by** a fix in
+  `useSurfaceNavigate`: push where another story's screen stands between,
+  as `useAboveStoryNavigate` does off the open story's stack.
+
+- **A link inside a sentence has no touch-target rule.**
+  [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
+  names rows, form inputs, `Chip` and `IconAction`. A link drawn as a
+  nested `Text` can reach the 44 px floor by neither `hitSlop` nor a
+  minimum height: it is a span of its paragraph, and its target is the
+  line it sits on. The app has five. Slice 7b.7 added four and shipped
+  them so: `Story Settings · Memory` in the probe tab's status line
+  (`components/diagnostics/probe/status-line.tsx`) and in its probe-off
+  empty state (`capture-empty.tsx`), `Logs` in its failed-write line
+  (`failed-writes-line.tsx`), and `App Settings · Diagnostics` in Story
+  Settings' gate-off hint (`components/story-settings/probe-section.tsx`).
+  The fifth is older: `View license terms` in the embedder download dialog
+  (`components/compounds/embedder-download-dialog.tsx`). Found planning
+  Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
+  inside a sentence, and one shared part that draws it by that rule.
+
+- **Two readers of one count read it twice.** A refresh cancels the read in
+  flight and then invalidates its key, once for each reader, and a plain
+  `invalidateQueries` restarts the read the reader before it has just sent.
+  The Delta log's count has two readers while its tab shows, the badge and
+  the tab (`components/diagnostics/delta-log/use-delta-log-count.ts`), so
+  each refresh sends that read twice. The per-turn inspector's two reads
+  are written the same way
+  (`components/diagnostics/inspector/use-turn-boundaries.ts`,
+  `use-turn-deltas.ts`) and have one refreshing reader each today. Measured
+  on the probe tab's copy of the pattern in Slice 7b.7 (2026-12-27).
+  **Settled by** `{ cancelRefetch: false }` on the invalidate, as
+  `components/diagnostics/probe/use-capture-totals.ts` has.
+
+- **Every date shown keeps its own date formatters.** i18next caches a
+  formatter under its options, and the options hold the date itself, so
+  each distinct date adds one for each date part of its string, and none is
+  ever released. It affects `relativeTimeLabel`
+  (`lib/i18n/relative-time.ts`) and the capture dates
+  (`components/diagnostics/format.ts`). One costs about 31 µs and 30 KB on
+  desktop Node, and 100 capture dates 15 to 22 ms on the emulator. Found in
+  Slice 7b.7 (2026-12-27). **Settled by** formatters of our own, kept by
+  locale and options, or `cacheInBuiltFormats: false` if building one each
+  time is cheap enough.
+
+- **The run chip has two small faults on Android.** Found in Slice 7b.7
+  (2026-12-27), by reading. **Settled by** each one's own fix:
+  - In a phone's Delta log row the 44 px floor is the footer line's, not
+    the chip's (`components/diagnostics/delta-log/delta-log-hub-row.tsx`).
+    Once the footer wraps, the chip can stand on a lower line at the
+    footer's edge, where Android clips its `hitSlop`. The fix: a box of its
+    own with `min-h-touch`, as the probe's header has
+    (`components/diagnostics/probe/capture-header.tsx`).
+  - Its short id ends without `LABEL_SLACK`
+    (`components/diagnostics/action-id-chip.tsx`), so Android can clip the
+    last character
+    ([lesson](lessons-learned/android-text-subpixel-wrap.md)).
+
+- **The rule that a list follows its top is written twice.** Within 96 dp
+  of the top a native list shows a new row at once, and the threshold is
+  points on iOS and physical pixels on Android: `FOLLOW_TOP_DP` and its
+  conversion stand in `components/diagnostics/row-list.native.tsx` and in
+  `components/diagnostics/probe/probe-list-pane.tsx`. Left by Slice 7b.7
+  (2026-12-27), whose plan kept the shared list's files closed.
+  **Settled by** one helper for both when either is next edited.
+
+- **Back to a long form screen moves its scroll up.** On desktop, Story
+  Settings · Memory left at its bottom through `Open probe →` came back
+  176 px higher (`scrollTop` 1278, then 1102), so the Probe section the
+  user left is mostly out of view. For one frame as the screen shows again
+  its form rows are laid out taller, and the browser moves the scroll as
+  they settle. The Actions menu's hub row does the same. The likely cause,
+  read and not traced: `FormRow` (`components/compounds/form-row.tsx`)
+  measures a width of 0 while the screen is `display: none` and stacks, as
+  the wide toolbar above does. Found in Slice 7b.7 (2026-12-27).
+  **Settled by** ignoring a width of 0 there.
