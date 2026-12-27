@@ -36,6 +36,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
 import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { runExclusive } from '@/lib/embedder-swap/app-deps'
+import { __resetCaptureChanges, __setFailedCaptureWrites, failedCaptureWrites } from '@/lib/probe'
 import {
   embedderSwapStore,
   embeddingStatusStore,
@@ -115,6 +116,7 @@ async function setup() {
   embeddingStatusStore.__reset()
   generationStore.__reset()
   undoRedoStore.__reset()
+  __resetCaptureChanges()
   const listTables = async (): Promise<string[]> =>
     (
       sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
@@ -242,6 +244,27 @@ describe('deleteStory', () => {
     expect(embedderSwapStore.getState().lastErrorByStory).toEqual(
       new Map([['victim', 'provider down']]),
     )
+  })
+
+  it("drops the deleted story's count of failed capture writes and keeps the survivor's", async () => {
+    const { listTables, ctx } = await setup()
+    __setFailedCaptureWrites('victim', 2)
+    __setFailedCaptureWrites('survivor', 1)
+
+    await deleteStory('victim', ctx, listTables)
+
+    expect(failedCaptureWrites('victim')).toBe(0)
+    expect(failedCaptureWrites('survivor')).toBe(1)
+  })
+
+  it('keeps the count of failed capture writes when the delete does not commit', async () => {
+    const { listTables, ctx } = await setup()
+    __setFailedCaptureWrites('victim', 2)
+    const failingCtx = { ...ctx, runInTransaction: () => Promise.reject(new Error('write failed')) }
+
+    await expect(deleteStory('victim', failingCtx, listTables)).rejects.toThrow('write failed')
+
+    expect(failedCaptureWrites('victim')).toBe(2)
   })
 
   it('prunes the deleted story stale count and keeps the survivor one', async () => {
