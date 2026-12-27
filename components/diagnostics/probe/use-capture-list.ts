@@ -13,7 +13,7 @@ export type CaptureListRead = {
   rows: readonly CaptureColumns[] | null
   /** When a read last landed, one that brought the same rows included; null until one does. */
   landedAt: number | null
-  /** A read failed and none has landed. */
+  /** No rows to keep, and the last read to settle failed: none has landed, or an empty list has. */
   failed: boolean
   retry: () => void
 }
@@ -50,7 +50,7 @@ function shareById(
 /** The branch's captures, kept current while the hub shows; a failed refresh keeps the last ones. */
 export function useCaptureList(branchId: string | null): CaptureListRead {
   const client = useQueryClient()
-  const { data, dataUpdatedAt, errorUpdateCount } = useQuery({
+  const { data, dataUpdatedAt, errorUpdateCount, status } = useQuery({
     queryKey: listKey(branchId),
     queryFn: branchId === null ? skipToken : ({ signal }) => readList(branchId, signal),
     // A cached list heard no change while another branch showed, or while the hub was closed.
@@ -71,8 +71,8 @@ export function useCaptureList(branchId: string | null): CaptureListRead {
   return {
     rows: data ?? null,
     landedAt: data === undefined ? null : dataUpdatedAt,
-    // Not `status`: a retry with no data yet puts it back to pending.
-    failed: data === undefined && errorUpdateCount > 0,
+    // A retry puts `status` back to pending with no data yet, and leaves it once some has landed.
+    failed: data === undefined ? errorUpdateCount > 0 : data.length === 0 && status === 'error',
     retry: refresh,
   }
 }

@@ -246,6 +246,58 @@ describe('useCaptureList', () => {
     expect(result.current.failed).toBe(false)
   })
 
+  it('says an empty list failed to refresh, through a retry in flight, until one lands', async () => {
+    const error = quietErrors()
+    const landing = Promise.withResolvers<CaptureColumns[]>()
+    const list = vi
+      .fn<ProbeReads['list']>()
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockReturnValueOnce(landing.promise)
+      .mockResolvedValueOnce([])
+    __setProbeReads({ list })
+    const { result, seen } = renderList('br_main')
+    await waitFor(() => expect(idsOf(result.current)).toEqual([]))
+    expect(result.current.failed).toBe(false)
+
+    signal()
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(idsOf(result.current)).toEqual([])
+    expect(error).toHaveBeenCalledTimes(1)
+
+    const before = seen.length
+    act(() => result.current.retry())
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
+    await settle()
+    expect(seen.slice(before).map((read) => read.failed)).not.toContain(false)
+    expect(result.current.failed).toBe(true)
+
+    await act(async () => landing.resolve([]))
+    await waitFor(() => expect(result.current.failed).toBe(false))
+    expect(idsOf(result.current)).toEqual([])
+  })
+
+  it('keeps an empty list whose refresh failed as failed through a refresh that is overtaken', async () => {
+    quietErrors()
+    const list = vi
+      .fn<ProbeReads['list']>()
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockReturnValue(new Promise(() => {}))
+    __setProbeReads({ list })
+    const { result } = renderList('br_main')
+    await waitFor(() => expect(idsOf(result.current)).toEqual([]))
+    signal()
+    await waitFor(() => expect(result.current.failed).toBe(true))
+
+    signal()
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
+    signal()
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(4))
+    await settle()
+    expect(result.current.failed).toBe(true)
+  })
+
   it('drops a first read that a change overtook, and logs nothing when it fails', async () => {
     const error = quietErrors()
     const older = Promise.withResolvers<CaptureColumns[]>()

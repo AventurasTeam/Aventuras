@@ -33,7 +33,8 @@ function readStateOf(
   branchId: string,
   probe: ProbeSwitch | null,
 ): 'loading' | 'failed' | 'landed' {
-  if (rows === null) return failed ? 'failed' : 'loading'
+  if (failed) return 'failed'
+  if (rows === null) return 'loading'
   if (rows.length > 0) return 'landed'
   if (totals === null) return totalsFailed ? 'failed' : 'loading'
   return probe === null && !capturesElsewhere(totals, branchId) ? 'loading' : 'landed'
@@ -152,7 +153,7 @@ export function ProbeListPane({
   const openStorySettings = useStorySettingsLink(storyId)
   const filter = diagnosticsHubStore.useHub((state) => state.slots.probe.filter)
   const sort = diagnosticsHubStore.useHub((state) => state.slots.probe.sort)
-  const { rows, landedAt } = list
+  const { rows, landedAt, failed } = list
   const { totals } = totalsRead
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -172,7 +173,7 @@ export function ProbeListPane({
 
   const shown = rows === null ? [] : visibleCaptures(rows, filter, sort)
   const empty =
-    rows === null
+    rows === null || failed
       ? null
       : captureEmptyKind({
           totals,

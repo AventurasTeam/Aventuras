@@ -264,6 +264,28 @@ describe('what stands in for the cards', () => {
     expect(await screen.findByText(PROBE_ON)).not.toBeNull()
   })
 
+  it('is the failed state, with the filter row, over an empty list whose refresh failed', async () => {
+    await loadStory(true)
+    const { story, show } = renderPane([])
+    show()
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText('Clear all captures')).toBeNull()
+
+    // The totals count the capture that the list couldn't read.
+    story.setFailing('list', true)
+    story.addRow(ON_MAIN)
+    act(() => capturesChanged())
+    expect(await screen.findByText(FAILED)).not.toBeNull()
+    await settle()
+    expect(screen.queryByText(PROBE_ON)).toBeNull()
+    expect(screen.getByText('Clear all captures')).not.toBeNull()
+
+    story.setFailing('list', false)
+    press(FAILED)
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
   it('is nothing over cards, though the totals failed and the switch is unknown', async () => {
     const { story, show } = renderPane([ON_MAIN])
     story.setFailing('totals', true)
