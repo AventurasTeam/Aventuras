@@ -163,6 +163,19 @@ describe('the steps that acted', () => {
     expect(stepOf(why, 'pin').factor).toBeCloseTo(1.0725, 10)
   })
 
+  it('pins a lore row before adding its keyword match, as the ranker does', () => {
+    const payload = buildFixtureCapture({
+      rows: {
+        lore: [
+          { id: 'lo_both', name: 'Both', sims: [0.5, 0.5, 0.5], pinSignal: 0.6, keywordHit: true },
+        ],
+      },
+    })
+    const { row, why } = explained(payload, 'lore', 'lo_both')
+    expect(kindsOf(why)).toEqual(['blend', 'pin', 'keyword'])
+    expect(why.finalScore).toBe(row.captured.final_score)
+  })
+
   it("says a happening's pin on its decay, with its age", () => {
     const { why } = explained(CAPTURES.scored(), 'happenings', 'hp_pinned')
     expect(kindsOf(why)).not.toContain('pin')
