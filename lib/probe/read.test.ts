@@ -970,4 +970,10 @@ describe('decodeCaptureRef', () => {
       expect(() => decodeCaptureRef(row as unknown as CaptureRefRow)).toThrow(/capture ref row/)
     }
   })
+
+  it('refuses a longer row, though it starts with three strings', () => {
+    const row = ['br_a', 'pc_1', 'ent_1', 'act_1']
+
+    expect(() => decodeCaptureRef(row as unknown as CaptureRefRow)).toThrow(/capture ref row/)
+  })
 })

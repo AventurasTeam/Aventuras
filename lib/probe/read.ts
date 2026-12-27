@@ -350,8 +350,13 @@ export function latestCaptureForEntryQuery(branchId: string, targetEntryId: stri
 /** Throws on a row that isn't three strings, as another query's is. */
 export function decodeCaptureRef(row: CaptureRefRow): CaptureRef {
   const [branchId, id, targetEntryId] = row
-  if (typeof branchId !== 'string' || typeof id !== 'string' || typeof targetEntryId !== 'string') {
-    throw new Error('not a capture ref row: its branch, id and target entry must be strings')
+  if (
+    row.length !== 3 ||
+    typeof branchId !== 'string' ||
+    typeof id !== 'string' ||
+    typeof targetEntryId !== 'string'
+  ) {
+    throw new Error('not a capture ref row: it must be its branch, id and target entry, as strings')
   }
   return { branchId, id, targetEntryId }
 }
