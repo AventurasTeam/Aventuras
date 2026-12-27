@@ -1,6 +1,6 @@
 import { CircleAlert } from 'lucide-react-native'
 import type { ReactElement, ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, View, type ViewStyle } from 'react-native'
 
 import { Disclosure } from '@/components/compounds/disclosure'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
@@ -26,6 +26,7 @@ import {
   type QueriesModel,
   type RedundancyLine,
 } from './queries-model'
+import { SECTION_GAP } from './table-minimum'
 import { formatScore } from '../../format'
 
 type QueriesSectionProps = {
@@ -35,6 +36,8 @@ type QueriesSectionProps = {
   /** Drawn first, inside the scroll. */
   notice?: ReactNode
 }
+
+const GAP_ABOVE: ViewStyle = { paddingTop: SECTION_GAP }
 
 // Never sunken: the tinted lines sit inside it, and over that surface primary text on the danger
 // tint falls under 4.5:1 in Catppuccin Latte.
@@ -257,23 +260,21 @@ function ScanText({
     return <EmptySlot heading={label} state={scan.state} redundancy={null} />
   }
   return (
-    <View>
-      <Disclosure
-        label={label}
-        summary={t('diagnostics:probe.sections.queries.view.scan.summary')}
-        open={isExpanded(view, SCAN_KEY)}
-        onToggle={() => onViewChange(toggleExpanded(view, SCAN_KEY))}
-        isPhone={isPhone}
-      >
-        <Text size="xs" variant="muted">
-          {t('diagnostics:probe.sections.queries.view.scan.about')}
-        </Text>
-        <JSONBlock
-          text={scan.text}
-          copyLabel={t('diagnostics:probe.sections.queries.view.copyScan')}
-        />
-      </Disclosure>
-    </View>
+    <Disclosure
+      label={label}
+      summary={t('diagnostics:probe.sections.queries.view.scan.summary')}
+      open={isExpanded(view, SCAN_KEY)}
+      onToggle={() => onViewChange(toggleExpanded(view, SCAN_KEY))}
+      isPhone={isPhone}
+    >
+      <Text size="xs" variant="muted">
+        {t('diagnostics:probe.sections.queries.view.scan.about')}
+      </Text>
+      <JSONBlock
+        text={scan.text}
+        copyLabel={t('diagnostics:probe.sections.queries.view.copyScan')}
+      />
+    </Disclosure>
   )
 }
 
@@ -287,9 +288,9 @@ export function QueriesSection({
   const model = queriesModel(payload)
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
-      <View className="px-3 pb-4 pt-3">
+      <View className="px-3 pb-4" style={GAP_ABOVE}>
         {notice}
-        <View className="gap-4 pt-3">
+        <View className="gap-4" style={GAP_ABOVE}>
           {model.fixed.map((block) => (
             <FixedSlot key={block.slot} block={block} />
           ))}

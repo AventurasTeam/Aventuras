@@ -471,6 +471,8 @@ export const FailedAtResolve: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     await expect(screen.getByText('Nothing was retrieved.')).toBeVisible()
+    // A 0 would say that nothing is always sent.
+    await expect(screen.queryByText(/always sent/)).toBeNull()
     await expect(screen.queryAllByTestId('probe-group-row')).toEqual([])
     await expect(headings()).toEqual([])
   },

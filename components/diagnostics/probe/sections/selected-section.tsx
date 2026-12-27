@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, View, type ViewStyle } from 'react-native'
 
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
@@ -19,6 +19,7 @@ import {
   type SelectedModel,
   type TypeSeats,
 } from './selected-model'
+import { SECTION_GAP } from './table-minimum'
 import { typeLabel, whatLabel } from './type-label'
 
 type SelectedSectionProps = {
@@ -30,6 +31,11 @@ type SelectedSectionProps = {
   /** Drawn first, inside the scroll. */
   notice?: ReactNode
 }
+
+// Under the notice the two make one `SECTION_GAP`.
+const TOTAL_INSET = 4
+const SECTION: ViewStyle = { gap: SECTION_GAP - TOTAL_INSET, paddingTop: SECTION_GAP }
+const CONTENT: ViewStyle = { paddingTop: TOTAL_INSET }
 
 type OpenGroup = Extract<FloorGroup, { key: string }>
 
@@ -45,9 +51,12 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
   if (model.failed && !model.anyRanked) {
     return (
       <View className="gap-1 px-3">
-        <Text size="sm" className="font-semibold">
-          {t('diagnostics:probe.sections.selected.alwaysSentAlone', { tokens: model.alwaysSent })}
-        </Text>
+        {/* No group at all: nothing was read, and a 0 would be a claim. */}
+        {model.floor.length === 0 ? null : (
+          <Text size="sm" className="font-semibold">
+            {t('diagnostics:probe.sections.selected.alwaysSentAlone', { tokens: model.alwaysSent })}
+          </Text>
+        )}
         <Text size="sm" variant="secondary">
           {t('diagnostics:probe.sections.selected.nothingRetrieved')}
         </Text>
@@ -202,10 +211,10 @@ export function SelectedSection({
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       {/* The gap is this box's: a notice that draws nothing leaves none. */}
-      <View className="gap-2 px-3 pb-4 pt-3">
+      <View className="px-3 pb-4" style={SECTION}>
         {notice}
         {/* Edge to edge, past the inset: a row's rule and its tint reach both sides. */}
-        <View className="-mx-3 pt-1">
+        <View className="-mx-3" style={CONTENT}>
           <TotalLine model={model} />
           {model.floor.length === 0 ? null : (
             <View>

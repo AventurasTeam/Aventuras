@@ -276,7 +276,7 @@ function RankedType({
 function NeverRanked({ notice }: Pick<TypeSectionProps, 'notice'>): ReactElement {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
-      <View className="gap-3 px-3 pt-3">
+      <View className="px-3" style={SECTION}>
         {notice}
         <EmptyState title={t('diagnostics:probe.sections.states.neverRanked')} className="py-6" />
       </View>

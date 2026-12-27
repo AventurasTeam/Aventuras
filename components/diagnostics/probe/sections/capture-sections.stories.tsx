@@ -415,22 +415,29 @@ export const FailedNoticeScrollsWithATypeNeverRanked: Story = {
   },
 }
 
-const underTheNotice = (next: HTMLElement) =>
-  next.getBoundingClientRect().top - notice().getBoundingClientRect().bottom
+/** As far from the section's top to the notice as from the notice to what follows it. */
+function expectOneGap(next: HTMLElement): void {
+  const { top, bottom } = notice().getBoundingClientRect()
+  expect(top - sectionBody().getBoundingClientRect().top).toBeCloseTo(12, 0)
+  expect(next.getBoundingClientRect().top - bottom).toBeCloseTo(12, 0)
+}
 
 const oneGapPlay = (tier: Tier) => async () => {
   await waitForTier(tier, WAIT)
   await expectDrawn('Selected')
-  expect(underTheNotice(screen.getByText(/tokens of memory$/))).toBeCloseTo(12, 0)
+  expectOneGap(screen.getByText(/tokens of memory$/))
   await openSection('Queries')
   await expectDrawn('Queries')
-  expect(underTheNotice(screen.getByText('Q1 — User action'))).toBeCloseTo(12, 0)
+  expectOneGap(screen.getByText('Q1 — User action'))
   await openSection('Chapter summaries')
   await expectDrawn('Chapter summaries')
-  expect(underTheNotice(screen.getByText(/^pool \d+ →/))).toBeCloseTo(12, 0)
+  expectOneGap(screen.getByText(/^pool \d+ →/))
+  await openSection('Entities')
+  // The line's own box, which insets it further.
+  expectOneGap((await screen.findByText(NEVER_RANKED, undefined, WAIT)).parentElement!)
 }
 
-/** What follows the notice stands as far under it in every section. */
+/** The notice stands in one place in every section, and what follows it as far under it. */
 export const OneGapUnderTheNotice: Story = {
   args: { payload: () => CAPTURES.failedAt('happenings_pool') },
   play: oneGapPlay('desktop'),
@@ -440,6 +447,15 @@ export const OneGapUnderTheNoticePhone: Story = {
   globals: PHONE_390,
   args: { payload: () => CAPTURES.failedAt('happenings_pool'), height: 700 },
   play: oneGapPlay('phone'),
+}
+
+/** On native a rem is 14 px, not 16: a gap in rems would be a smaller one there. */
+export const OneGapUnderTheNoticeAtTheNativeRem: Story = {
+  ...OneGapUnderTheNoticePhone,
+  beforeEach: () => {
+    document.documentElement.style.fontSize = '14px'
+    return () => document.documentElement.style.removeProperty('font-size')
+  },
 }
 
 const ACTION = 'Aria opens the locked drawer and asks Kael what he promised Linde.'

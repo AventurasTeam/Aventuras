@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 
-/** Between a type section's parts, and over the first. A number, since the sum below needs it. */
+/**
+ * Over a section's first part, under its notice, and between a type section's parts. A number: the
+ * sum below needs one, and a rem class would be smaller on native.
+ */
 export const SECTION_GAP = 12
 /** The open keyword block's least: its toggle and the top half of a line. */
 export const OPEN_MATCHES_LEAST = 66
