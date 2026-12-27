@@ -1310,11 +1310,12 @@ The coordinator's; the developer may overrule each.
   because an update starts an unfinished render over: in one go, a run that
   wrote every 400 ms kept the list at ten cards until it ended. The last
   card came after 9,270 ms, and in steps after 1,885, on the emulator. With
-  no run it comes up to 0.2 s later in steps. Four conditions hold, each pinned by
-  a test: a change of the data never drops a card after the tenth; the
-  cards never belong to another filter, sort or branch than the controls
-  show; Back finds the list where it was; and nothing is tagged before
-  every branch has landed.
+  no run it comes up to 0.2 s later in steps. Four conditions hold, each
+  pinned by a test: a change of the data never drops a card after the
+  tenth; the cards never belong to another filter, sort or branch than the
+  controls show; Back finds the list where it was, but for a capture
+  written meanwhile on desktop (below); and nothing is tagged before every
+  branch has landed.
 - **A failed card keeps the usual hover and press tint,** so its red line
   reads 3.86:1 hovered and 3.19:1 pressed in Default Light, against 5.02 at
   rest. The alternative is to answer a hover with the border, as the
