@@ -110,6 +110,37 @@
           "tokens": "{{n, number}} tokens, its type's overhead included",
           "never": "Never priced: only the rows the pre-filter keeps are."
         }
+      },
+      "queries": {
+        "headings": {
+          "action": "User action",
+          "digest": "Scene digest",
+          "summary": "Last summary",
+          "emitted": "Asked for by the last reply"
+        },
+        "fromPreviousReply": "from the previous reply",
+        "best": {
+          "match": "Best match {{similarity}} · {{name}}",
+          "none": "No match",
+          "nothingToRank": "No match: there was nothing to rank",
+          "notCaptured": "Matches weren't captured"
+        },
+        "redundancy": {
+          "failedEarly": "redundancy not measured · capture failed before KNN completed",
+          "noHits": "redundancy not measured · no floor-seatable hits",
+          "ok": "redundancy {{ratio}} · {{matched}} of {{k}} top-K already seated",
+          "smallCorpus": "redundancy {{ratio}} · {{matched}} of {{k}} top-K already seated · small corpus (k < {{least}})",
+          "warn": "redundancy {{ratio}} · {{matched}} of {{k}} top-K already seated — spent weight on rows the turn already had",
+          "outOfRange": "Out of range · redundancy {{redundancy}} · k {{k}} ({{reason}})",
+          "fixedSlot": "Unexpected metric on {{slot}} · redundancy {{redundancy}} · k {{k}}",
+          "reasons": {
+            "incomplete_pair": "incomplete pair",
+            "ratio_and_k_out_of_range": "expected 0–1 over integer k in 1–{{most}}",
+            "ratio_out_of_range": "expected ratio in 0–1",
+            "k_out_of_range": "expected integer k in 1–{{most}}",
+            "count_mismatch": "ratio does not match integer count for k"
+          }
+        }
       }
     }
   },
