@@ -268,7 +268,7 @@ P=shared_prefs/com.aventuras.app_preferences.xml
 KEPT=~/.cache/aventuras-measure/prefs-original-$ANDROID_SERIAL.xml
 mkdir -p ~/.cache/aventuras-measure
 adb shell am force-stop com.aventuras.app
-[ -e "$KEPT" ] || adb shell run-as com.aventuras.app cat $P > "$KEPT"
+[ -s "$KEPT" ] || adb shell run-as com.aventuras.app cat $P > "$KEPT"
 adb shell "run-as com.aventuras.app sh -c 'cat > $P'" <<EOF
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>

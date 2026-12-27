@@ -161,9 +161,8 @@ Per capture:
   does not own — `retrievalBudgets`, `fullChapterInBuffer`,
   `partialChapterBuffer`, `protectedBuffer`, and `keywordRetrieval`
   whole (mode, budget share, scan entries, cascade and its depth).
-  `assertCaptureShape` proves the cascade and its depth: without them the
-  simulator would call a type faithful whose seats an edit can move.
-  Embedding the type
+  What `assertCaptureShape` proves of these is in
+  [one capture format](#simulatable-parameters). Embedding the type
   rather than restating its fields is what makes a newly added
   tunable a type error here instead of a silently absent capture
   field. Frozen to capture-time values; inspect compares them with the
@@ -310,12 +309,10 @@ Per capture:
   type's pool and is ranked when a query found it, so it can hold a
   candidate record as well as its entry here. Without this list the probe
   under-reports what actually reached the prompt. A seat charges its
-  type's budget and is listed in the simulated selection, so
-  `assertCaptureShape` proves each entry's `target_kind` (`entity` or
-  `lore`), its string `target_id` and `display_name`, its boolean
-  `seated` and its finite non-negative `tokens_estimated`: with any of
-  them damaged, the simulator would return a plausible selection the pass
-  never made.
+  type's budget and is listed in the simulated selection, so a damaged
+  entry could give a plausible selection the pass never made; what
+  `assertCaptureShape` proves of an entry is in
+  [one capture format](#simulatable-parameters).
 - **Prompt buffer cost.** `prompt_buffer_tokens` — the buffer window
   (mode-dependent rule plus protected-buffer spillover) priced as one
   scalar, not as floor rows: buffered entries carry no retrieval
@@ -672,11 +669,12 @@ budget and can't supply a missing one; under a bad budget, that type's
 `tokens_used` and `type_budget` need only be a number or null, whatever
 the sign. A query's `redundancy` pair has to be numbers or null and no
 more, so that a capture with a bad pair opens and says so. Each field is
-proven alone: whether a row's fields agree with each other is the
-simulator's to test, so a row a writer bug left at odds with itself can
-still open and then make a simulation throw. A deep row's vector is
-proven to be a string and decoded by none of this; a replay refuses one
-it can't read by the row's id.
+proven alone, but for a type's two funnel figures, which hang on its
+budget. Whether a row's fields agree with each other is the simulator's
+to test, so a row a writer bug left at odds with itself can still open
+and then make a simulation throw. A deep row's vector is proven to be a
+string and decoded by none of this; a replay refuses one it can't read by
+the row's id.
 
 ### Non-simulatable parameters
 
