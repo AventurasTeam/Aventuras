@@ -59,6 +59,13 @@ session", because it answers for any narration without growing the story.
   links the two. It takes branches without their own full copy of the entries (`snapshotComplete`
   unset), and the next response records the new ID. Recording the original ID in the retrieval
   snapshot would close it. Not tested in the running app.
+- Known limitation: the window can show a block the narrator never received. The record is made when
+  retrieval completes, before the prompt is rendered, so a pack or custom system prompt that leaves
+  out the variable carrying the world state, lorebook or memory still gets that text listed as
+  injected. The intended fix is the one the style review uses
+  ([packs-word-the-style-review](2026-12-22-packs-word-the-style-review.md)): check the prompts
+  before the turn and skip the retrieval for a block they don't reference, so there is no text to
+  show and no request is spent on it.
 
 ## More Information
 
