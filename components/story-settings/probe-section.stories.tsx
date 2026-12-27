@@ -33,7 +33,7 @@ const LOADED_AT = Date.now()
 
 const HELP = /^Records what memory retrieval did on each turn, for debugging\./
 const GATE_OFF_HINT =
-  'Probe mode is disabled at the app level. Enable in App Settings · Diagnostics → Enable diagnostics capture to start capturing per-turn retrieval state.'
+  'Probe mode is disabled at the app level. Enable in App Settings · Diagnostics → Enable diagnostics capture to use this switch.'
 
 /** The higher its entry, the newer. */
 const taken = (entryNumber: number, chapterNumber: number, storedSize = 97_900): CaptureColumns =>

@@ -116,7 +116,7 @@ const IN_FLIGHT = 'Generation is in flight. Cancel to edit.'
 const HELP =
   'Records what memory retrieval did on each turn, for debugging. Uses storage for the last 100 turns: about 100 KB each in a long story, or a few MB for a deep capture.'
 const GATE_OFF_HINT =
-  'Probe mode is disabled at the app level. Enable in App Settings · Diagnostics → Enable diagnostics capture to start capturing per-turn retrieval state.'
+  'Probe mode is disabled at the app level. Enable in App Settings · Diagnostics → Enable diagnostics capture to use this switch.'
 
 async function setGate(enabled: boolean): Promise<void> {
   await act(async () => {

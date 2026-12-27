@@ -385,7 +385,7 @@
       "field": "probe",
       "gateOff": {
         "reason": "Diagnostics capture is off in App Settings.",
-        "hint": "Probe mode is disabled at the app level. Enable in {{place}} → Enable diagnostics capture to start capturing per-turn retrieval state.",
+        "hint": "Probe mode is disabled at the app level. Enable in {{place}} → Enable diagnostics capture to use this switch.",
         "link": "App Settings · Diagnostics"
       },
       "stats": {
