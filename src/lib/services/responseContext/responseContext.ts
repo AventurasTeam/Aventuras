@@ -4,7 +4,7 @@ import {
   responseReview,
   type ResponseReview,
 } from '#lib/services/ai/generation/styleReviewSelection.ts'
-import type { Entry, StoryEntry, StyleReview } from '#lib/types/index.ts'
+import type { Entry, EntryInjectionMode, StoryEntry, StyleReview } from '#lib/types/index.ts'
 import type { ContextRecord, InjectedTexts } from './contextRecords'
 
 type PathEntry = Pick<StoryEntry, 'id' | 'type' | 'metadata'>
@@ -124,4 +124,19 @@ export function liveLorebookEntry<T extends Pick<Entry, 'id' | 'overridesId'>>(
     entries.find((entry) => entry.id === recordedId) ??
     entries.find((entry) => entry.overridesId === recordedId)
   )
+}
+
+/**
+ * What became of an entry this response included as always active, or null while it still is.
+ * The modes are named as the lorebook editor names them.
+ */
+export function inclusionChange(name: string, mode: EntryInjectionMode): string | null {
+  switch (mode) {
+    case 'always':
+      return null
+    case 'keyword':
+      return `"${name}" is now set to Automatic. From the next response, it is included only when keywords or the AI pick it.`
+    case 'never':
+      return `"${name}" is now Disabled. From the next response, it is not included.`
+  }
 }

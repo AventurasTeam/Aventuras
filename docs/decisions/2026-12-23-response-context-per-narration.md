@@ -45,7 +45,14 @@ session", because it answers for any narration without growing the story.
   | An older narration                            | not shown       |
 
   They are disabled rather than hidden during a turn, with a visible line saying why: hidden, they
-  would be nowhere in the app for that time. A lorebook row whose entry no longer exists has none.
+  would be nowhere in the app for that time. A lorebook row whose entry no longer exists has only a
+  question mark that says so. An import points the recorded rows at the imported entries, so a story
+  imported before it did shows the question mark until its next response.
+
+- **A row keeps its history.** It shows what the response was given even after a control changed the
+  entry, so the control says what it did, and a question mark that repeats it takes its place. Which
+  one a row has follows the present state (the entry's mode, or whether its carry-over is still
+  held), not whether the control was pressed: an edit in the Lorebook counts the same.
 
 ### Consequences
 

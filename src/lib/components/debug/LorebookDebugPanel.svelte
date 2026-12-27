@@ -4,6 +4,7 @@
   import type { Severity } from '#lib/services/ai/index.ts'
   import {
     contextActions,
+    inclusionChange,
     liveLorebookEntry,
     responseContext,
     shownNarrationId,
@@ -31,6 +32,7 @@
     SquarePen,
     PanelRight,
     PinOff,
+    CircleQuestionMark,
     X,
     ChevronDown,
     Loader2,
@@ -48,7 +50,8 @@
   import { Card, CardContent } from '#lib/components/ui/card/index.ts'
   import { Separator } from '#lib/components/ui/separator/index.ts'
   import { cn } from '#lib/utils/cn.ts'
-  import type { Entry, SidebarTab } from '#lib/types/index.ts'
+  import { errMessage } from '#lib/utils/error.ts'
+  import type { Entry, EntryInjectionMode, SidebarTab } from '#lib/types/index.ts'
 
   let duplicatesOpen = $state(false)
 
@@ -200,8 +203,15 @@
   }
 
   /** End a carry-over now rather than waiting for its countdown. */
-  function clearCarryOver(entryId: string) {
+  function clearCarryOver(entryId: string, name: string) {
     ui.clearActivationFor(entryId)
+    showCarryOverEnded(name)
+  }
+
+  function showCarryOverEnded(name: string) {
+    ui.showToast(
+      `"${name}" is no longer carried over. From the next turn, it is included only if the scene brings it back.`,
+    )
   }
 
   /** Rounded for the header: the point is the order of magnitude, not the last digit. */
@@ -211,9 +221,26 @@
 
   /** Demote an always-inject entry to keyword matching, from where its cost is visible. */
   async function makeKeywordMatched(entry: Entry) {
-    await story.updateLorebookEntry(entry.id, {
-      injection: { ...entry.injection, mode: 'keyword' },
-    })
+    try {
+      await story.updateLorebookEntry(entry.id, {
+        injection: { ...entry.injection, mode: 'keyword' },
+      })
+    } catch (error) {
+      ui.showToast(errMessage(error), 'error')
+      return
+    }
+    showInclusionChange(entry.name, 'keyword')
+  }
+
+  function showInclusionChange(name: string, mode: EntryInjectionMode) {
+    const message = inclusionChange(name, mode)
+    if (message) ui.showToast(message)
+  }
+
+  function showEntryUnavailable(name: string) {
+    ui.showToast(
+      `"${name}" is unavailable. The entry this response used is no longer in the lorebook.`,
+    )
   }
 
   const tierColors: Record<number, string> = {
@@ -424,7 +451,7 @@
     <div class="grid grid-cols-1 gap-1">
       {#each entries as entry, index (`${entry.type}-${entry.name}-${index}`)}
         {@const Icon = getIcon(entry.type)}
-        <!-- None once the entry is deleted, or in an imported story, whose entries have new ids. -->
+        <!-- None once the entry is deleted, or in a story imported before its recorded ids were translated. -->
         {const liveEntry = $derived(
           isLorebook && actions !== 'hidden'
             ? liveLorebookEntry(entry.id, story.lorebookEntries)
@@ -473,30 +500,40 @@
                   {carry.left}/{carry.total}
                 </span>
               </span>
-              {#if liveEntry}
+              {#if liveEntry && ui.hasActivation(entry.id)}
                 <Button
                   variant="ghost"
                   size="icon"
                   class="h-6 w-6"
                   title="Drop the carry-over now"
                   disabled={actionsDisabled}
-                  onclick={() => clearCarryOver(entry.id)}
+                  onclick={() => clearCarryOver(entry.id, entry.name)}
                 >
                   <X class="h-3.5 w-3.5" />
                 </Button>
+              {:else if liveEntry}
+                {@render whatChanged('No longer carried over. Show what changed', () =>
+                  showCarryOverEnded(entry.name),
+                )}
               {/if}
             {/if}
             {#if liveEntry && entry.alwaysInject}
-              <Button
-                variant="ghost"
-                size="icon"
-                class="h-6 w-6"
-                title="Switch to keyword matching"
-                disabled={actionsDisabled}
-                onclick={() => makeKeywordMatched(liveEntry)}
-              >
-                <PinOff class="h-3.5 w-3.5" />
-              </Button>
+              {#if liveEntry.injection.mode === 'always'}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="h-6 w-6"
+                  title="Switch to keyword matching"
+                  disabled={actionsDisabled}
+                  onclick={() => makeKeywordMatched(liveEntry)}
+                >
+                  <PinOff class="h-3.5 w-3.5" />
+                </Button>
+              {:else}
+                {@render whatChanged('No longer always active. Show what changed', () =>
+                  showInclusionChange(liveEntry.name, liveEntry.injection.mode),
+                )}
+              {/if}
             {/if}
             {#if liveEntry}
               <Button
@@ -509,6 +546,10 @@
               >
                 <SquarePen class="h-3.5 w-3.5" />
               </Button>
+            {:else if isLorebook && actions !== 'hidden'}
+              {@render whatChanged('Entry unavailable. Show why', () =>
+                showEntryUnavailable(entry.name),
+              )}
             {:else if !isLorebook && actions !== 'hidden' && SIDEBAR_TAB_FOR_TYPE[entry.type]}
               <Button
                 variant="ghost"
@@ -526,6 +567,13 @@
       {/each}
     </div>
   </div>
+{/snippet}
+
+<!-- Takes the place of a control that no longer applies. Usable during a turn: it only explains. -->
+{#snippet whatChanged(title: string, onclick: () => void)}
+  <Button variant="ghost" size="icon" class="h-6 w-6" {title} {onclick}>
+    <CircleQuestionMark class="h-3.5 w-3.5" />
+  </Button>
 {/snippet}
 
 {#snippet unlockNote()}
@@ -557,7 +605,7 @@
       </p>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           disabled={actionsDisabled || !story.currentStory}
           onclick={() => (duplicatesOpen = true)}

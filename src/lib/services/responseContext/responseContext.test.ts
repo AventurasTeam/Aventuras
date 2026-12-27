@@ -6,6 +6,7 @@ import {
   contextActions,
   currentNarrationId,
   hasResponseContext,
+  inclusionChange,
   liveLorebookEntry,
   responseContext,
   retrievedContext,
@@ -196,5 +197,16 @@ describe('the lorebook entry behind a recorded row', () => {
     expect(liveLorebookEntry('l1', [own, override])).toBe(own)
     expect(liveLorebookEntry('l2', [own, override])).toBe(override)
     expect(liveLorebookEntry('gone', [own, override])).toBeUndefined()
+  })
+})
+
+describe('an entry included as always active', () => {
+  it('has nothing to explain while it still is', () => {
+    expect(inclusionChange('Mira', 'always')).toBeNull()
+  })
+
+  it('says which mode it was moved to', () => {
+    expect(inclusionChange('Mira', 'keyword')).toContain('"Mira" is now set to Automatic')
+    expect(inclusionChange('Mira', 'never')).toContain('"Mira" is now Disabled')
   })
 })

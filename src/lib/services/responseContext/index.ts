@@ -13,6 +13,7 @@ export {
   contextActions,
   currentNarrationId,
   hasResponseContext,
+  inclusionChange,
   liveLorebookEntry,
   responseContext,
   retrievedContext,

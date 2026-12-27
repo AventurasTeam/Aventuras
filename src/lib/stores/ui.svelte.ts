@@ -1955,6 +1955,10 @@ class UIStore {
     this.activationData = rest
   }
 
+  hasActivation(entryId: string): boolean {
+    return entryId in this.activationData
+  }
+
   /**
    * Save activation data to the database for persistence.
    */
