@@ -92,8 +92,8 @@ const ListedCard = memo(function ListedCard({
 const FIRST_CARDS = 10
 
 /**
- * The rows to draw now: the first ones and those already drawn, so that no change of the list takes
- * a card away. The rest come in a render React can interrupt.
+ * The rows to draw now: the first ones, and those of the last list drawn whole. The rest come in a
+ * render React can interrupt. Once a list has drawn whole, no change of it takes a card away.
  */
 function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
   const settled = useDeferredValue<readonly CaptureColumns[]>(rows, [])
@@ -185,57 +185,60 @@ export function ProbeListPane({
   const state = readStateOf(list, totalsRead, branchId, probe)
 
   return (
-    <View className="min-h-0 flex-1 gap-3 pt-3">
-      <View className="px-3">
-        <StatusLine
-          probe={probe}
-          totals={totals}
-          branchId={branchId}
-          onOpenStorySettings={openStorySettings}
-        />
-      </View>
-      {showsFilterRow(empty) ? (
-        <CaptureFilterRow
-          filter={filter}
-          sort={sort}
-          onFilter={(next) => setProbe({ filter: next })}
-          onSort={(next) => setProbe({ sort: next })}
-          onClear={() => setClearing(true)}
-          clearDisabled={nothingToClear}
-        />
-      ) : null}
-      {failedWrites > 0 ? (
+    <>
+      <View className="min-h-0 flex-1 gap-3 pt-3">
         <View className="px-3">
-          <FailedWritesLine
-            count={failedWrites}
-            onOpenLogs={() => diagnosticsHubStore.openTab('logs')}
+          <StatusLine
+            probe={probe}
+            totals={totals}
+            branchId={branchId}
+            onOpenStorySettings={openStorySettings}
           />
         </View>
-      ) : null}
-      {state === 'loading' ? <LoadingLine /> : null}
-      {state === 'failed' ? (
-        <ReadFailed
-          title={t('diagnostics:probe.list.failed')}
-          retryLabel={t('diagnostics:probe.list.retry')}
-          onRetry={() => {
-            list.retry()
-            totalsRead.retry()
-          }}
-        />
-      ) : null}
-      {state === 'landed' && empty !== null ? (
-        <CaptureEmpty kind={empty} onOpenStorySettings={openStorySettings} />
-      ) : null}
-      {state === 'landed' && empty === null && landedAt !== null ? (
-        // Keyed: another branch's list starts at its top.
-        <CaptureCards
-          key={branchId}
-          rows={shown}
-          facts={facts}
-          landedAt={landedAt}
-          onDelete={setDeletingId}
-        />
-      ) : null}
+        {showsFilterRow(empty) ? (
+          <CaptureFilterRow
+            filter={filter}
+            sort={sort}
+            onFilter={(next) => setProbe({ filter: next })}
+            onSort={(next) => setProbe({ sort: next })}
+            onClear={() => setClearing(true)}
+            clearDisabled={nothingToClear}
+          />
+        ) : null}
+        {failedWrites > 0 ? (
+          <View className="px-3">
+            <FailedWritesLine
+              count={failedWrites}
+              onOpenLogs={() => diagnosticsHubStore.openTab('logs')}
+            />
+          </View>
+        ) : null}
+        {state === 'loading' ? <LoadingLine /> : null}
+        {state === 'failed' ? (
+          <ReadFailed
+            title={t('diagnostics:probe.list.failed')}
+            retryLabel={t('diagnostics:probe.list.retry')}
+            onRetry={() => {
+              list.retry()
+              totalsRead.retry()
+            }}
+          />
+        ) : null}
+        {state === 'landed' && empty !== null ? (
+          <CaptureEmpty kind={empty} onOpenStorySettings={openStorySettings} />
+        ) : null}
+        {state === 'landed' && empty === null && landedAt !== null ? (
+          // Keyed: another branch's list starts at its top.
+          <CaptureCards
+            key={branchId}
+            rows={shown}
+            facts={facts}
+            landedAt={landedAt}
+            onDelete={setDeletingId}
+          />
+        ) : null}
+      </View>
+      {/* Outside the column: its gap falls round a closed confirm too, and cuts the list short. */}
       <DeleteCaptureConfirm
         target={deletingId === null ? null : { branchId, captureId: deletingId, entryNumber: null }}
         onClose={() => setDeletingId(null)}
@@ -249,6 +252,6 @@ export function ProbeListPane({
           probeOn={probe === 'on'}
         />
       ) : null}
-    </View>
+    </>
   )
 }

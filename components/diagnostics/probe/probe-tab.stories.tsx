@@ -750,6 +750,23 @@ export const PhoneDataChangesKeepTheScrolledList: Story = {
   play: at('phone', changeUnderAScrolledList),
 }
 
+async function reachTheBottom(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  const gap = body().getBoundingClientRect().bottom - scroller().getBoundingClientRect().bottom
+  await expect(Math.abs(gap)).toBeLessThanOrEqual(1)
+}
+
+/** The scroller ends where the hub's body does, with no strip under its last card in view. */
+export const DesktopTheListReachesTheBottom: Story = {
+  beforeEach: () => installProbe(MANY),
+  play: at('desktop', reachTheBottom),
+}
+export const PhoneTheListReachesTheBottom: Story = {
+  globals: PHONE,
+  beforeEach: () => installProbe(MANY),
+  play: at('phone', reachTheBottom),
+}
+
 async function openBeforeTheRestHasDrawn(): Promise<void> {
   await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
   // No card failed, so the list mounts anew under `All`.
