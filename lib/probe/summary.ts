@@ -4,8 +4,8 @@ import { CAPTURE_FAILURE_STAGES, type DropReason, type ProbeCapturePayload } fro
 import { RETRIEVAL_TYPES, TYPE_OF_KIND } from '@/lib/retrieval'
 
 /**
- * No capture list yet (M7b): this is its row, stored beside the payload so a list unpacks none
- * (probe.md → Capture format).
+ * A capture's row in a list, stored beside the payload so that a list unpacks none (probe.md →
+ * Capture format).
  */
 export const captureSummarySchema = z
   .object({
