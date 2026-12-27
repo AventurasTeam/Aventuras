@@ -212,6 +212,47 @@
           "threads": "ranked threads",
           "chapters": "ranked chapter summaries"
         }
+      },
+      "selected": {
+        "alwaysSentAlone": "{{tokens, number}} tokens always sent",
+        "chapter": "chapter {{n, number}}",
+        "entityWhat": "{{kind}} · {{status}}",
+        "groups": {
+          "active_thread": "Active threads ({{n, number}})",
+          "always": "Always injected ({{n, number}})",
+          "buffer": "Recent buffer",
+          "current_location": "Current location — {{name}}",
+          "held": "{{n, number}} held",
+          "items": "Held and loose items ({{parts}})",
+          "loose": "{{n, number}} loose",
+          "scene_entity": "Active and in-scene entities ({{n, number}})",
+          "scene_faction": "Their factions ({{n, number}})"
+        },
+        "headings": {
+          "alwaysSent": "Always sent",
+          "keyword": "Keyword matches",
+          "retrieved": "Retrieved, in prompt order"
+        },
+        "keywordAlone": "Keyword matches alone",
+        "nothingRetrieved": "Nothing was retrieved.",
+        "nothingSeated": "Nothing seated",
+        "priority": "priority {{n, number}}",
+        "row": "{{name}} — {{what}}",
+        "split": "{{alwaysSent, number}} always sent · {{retrieved, number}} retrieved",
+        "spoken": "{{label}}, {{tokens, number}} tokens",
+        "spokenWithTag": "{{label}}, {{tag}}, {{tokens, number}} tokens",
+        "tags": {
+          "entity": "entity",
+          "held": "held",
+          "loose": "loose",
+          "lore": "lore",
+          "thread": "thread"
+        },
+        "terms": "matched {{terms}}",
+        "tokens": "{{tokens, number}}",
+        "total": "{{tokens, number}} tokens of memory",
+        "type": "{{type}} · {{used, number}} of {{budget, number}}",
+        "typeWithKeyword": "{{type}} · {{used, number}} of {{budget, number}}, {{keyword, number}} of it keyword matches"
       }
     }
   },
