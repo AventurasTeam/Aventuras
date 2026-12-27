@@ -59,6 +59,7 @@ describe('decodeUtf8', () => {
     ['a sequence cut short by a letter', [0xe2, 0x82, 0x41]],
     ['a stray continuation byte', [0x80]],
     ['a continuation byte after a letter', [0x41, 0xbf]],
+    ['two continuation bytes', [0xbf, 0xbf]],
     ['an overlong two-byte form', [0xc0, 0xaf]],
     ['the last overlong two-byte form', [0xc1, 0xbf]],
     ['an overlong three-byte form', [0xe0, 0x9f, 0xbf]],
@@ -69,6 +70,7 @@ describe('decodeUtf8', () => {
     ['the largest four-byte form', [0xf7, 0xbf, 0xbf, 0xbf]],
     ['a five-byte form', [0xf8, 0x88, 0x80, 0x80, 0x80]],
     ['the byte 0xFF', [0xff]],
+    ['a lead byte past 0xF7 with a full tail', [0xf9, 0x80, 0x80, 0x80]],
   ])('refuses %s', (_, values) => {
     const bytes = Uint8Array.from(values)
     expect(() => oracle(bytes)).toThrow()

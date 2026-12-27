@@ -13,8 +13,8 @@ function sequenceLength(lead: number, at: number): number {
   throw malformed(at)
 }
 
-// Hermes has no decoder of its own, and Expo's polyfill, which fflate's helper calls too, took 16
-// times as long over a deep capture.
+// Hermes has no decoder of its own, and Expo's polyfill, which fflate's helper calls too, was over
+// ten times slower on a deep capture.
 /** Strict UTF-8, BOM kept. Throws a plain Error on bytes that aren't UTF-8. */
 export function decodeUtf8(bytes: Uint8Array, chunk = UTF8_CHUNK): string {
   const end = bytes.length
