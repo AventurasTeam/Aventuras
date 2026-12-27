@@ -101,11 +101,18 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
-- **`electron/bundle-path.test.ts` leaves a temp folder behind on every
-  run.** Its `beforeAll` (`:13`) makes an `aventuras-bundle-path-*`
-  folder under the system temp directory, and nothing removes it; 627
-  had built up on one machine. Found at Slice 7b.1's review
-  (2026-12-23). **Settled by** an `afterAll` that removes the folder.
+- **Three `electron/` test files leave their temp folders behind.**
+  `electron/embedder/downloads.test.ts` (`freshDir`, `embedder-dl-*`),
+  `electron/embedder/paths.test.ts` (`freshRoot`, `embedders-root-*`)
+  and `electron/bundle-path.test.ts` (its `beforeAll`,
+  `aventuras-bundle-path-*`) make folders under the system temp
+  directory, and none removes them afterwards: `downloads.test.ts`'s
+  `afterEach` releases held writes and closes its server, and its
+  `rmSync` calls are steps inside cases. On one machine on 2026-12-27,
+  after ten days: 84,738, 16,794 and 814 folders in that order, about
+  1.1 GB, in a `/tmp` that lives in RAM. Found at Slice 7b.1's review
+  (2026-12-23) for `bundle-path.test.ts`, the other two during Slice
+  7b.9 (2026-12-27). **Settled by** the same clean-up in all three.
 
 - **Four model-card test titles read "answered NaN".** The status table
   in `lib/embedder/download/model-card.test.ts` titles its cases with
