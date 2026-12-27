@@ -20,6 +20,7 @@ const CHIPS = 'stand-in-chips'
 const EMPTY_LINE = 'There was nothing to rank.'
 const HALVE = 'Halve the rows'
 const RETURN = 'Return to row 600'
+const HEADER = 28
 
 type DemoRow = { id: string; name: string; place: number }
 
@@ -136,6 +137,58 @@ function coverAt(x: number, y: number): Element | undefined {
     .find((element) => getComputedStyle(element).backgroundColor.startsWith('rgb('))
 }
 
+/** The header over the rows, its name cell over them and over the scrolled headers. */
+async function expectHeaderStays(table: HTMLElement): Promise<void> {
+  const corner = within(table).getAllByRole('columnheader')[0]!
+  const { left, top } = box(table)
+  await expect([box(corner).left, box(corner).top]).toEqual([left, top])
+  await expect(coverAt(left + 2, top + 2)).toBe(corner)
+}
+
+/** Resolves in the next frame before its paint, after the table's observers: they are older. */
+function beforePaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new ResizeObserver(() => {
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(document.body)
+  })
+}
+
+/** Every row the offset calls for is drawn, at its place under the header. */
+function expectViewFilled(table: HTMLElement, rowHeight: number): void {
+  const { scrollTop } = table
+  const first = Math.floor(scrollTop / rowHeight)
+  const count = Math.floor((table.clientHeight - HEADER) / rowHeight)
+  expect(count).toBeGreaterThan(5)
+  const misplaced = Array.from({ length: count }, (_, index) => first + index).flatMap((place) => {
+    const row = rowAt(table, place)
+    if (row === null) return [`row ${place} isn't drawn`]
+    const off = box(row).top - box(table).top - (HEADER + place * rowHeight - scrollTop)
+    return Math.abs(off) > 1 ? [`row ${place} is ${off} px off`] : []
+  })
+  expect(misplaced).toEqual([])
+}
+
+/** Hides the table as the web stack hides a covered screen; returns the undo. */
+function cover(table: HTMLElement): () => void {
+  const wrapper = table.parentElement!
+  wrapper.style.display = 'none'
+  return () => {
+    wrapper.style.display = ''
+  }
+}
+
+/** The first frame back shows the rows of the table's offset, and so does the table at rest. */
+async function expectWholeOnReturn(table: HTMLElement, rowHeight: number): Promise<void> {
+  await beforePaint()
+  expectViewFilled(table, rowHeight)
+  // Longer than the virtualizer waits to call a scroll ended.
+  await frames(15)
+  expectViewFilled(table, rowHeight)
+}
+
 /** Every background painted from an element up to the story's frame, nearest first. */
 function surfacesFrom(element: Element): string[] {
   const frame = screen.getByTestId(FRAME)
@@ -183,10 +236,12 @@ async function expectWindowOfRows(): Promise<void> {
 
   table.scrollTop = 625 * rowHeight
   await expect(nameCellOf(await findRow(table, 625))).toHaveTextContent('Row 625')
+  await expectHeaderStays(table)
   await expect(drawnRows()).toBeLessThan(100)
 
   table.scrollTop = table.scrollHeight
   await expect(nameCellOf(await findRow(table, 1249))).toHaveTextContent('Row 1249')
+  await expectHeaderStays(table)
   await expect(drawnRows()).toBeLessThan(100)
   await expect(rowAt(table, 625)).toBeNull()
 }
@@ -331,6 +386,7 @@ export const FocusesARowByKey: Story = {
     const row = await findRow(table, 600)
     await waitFor(() => expect(document.activeElement).toBe(within(row).getByRole('button')), WAIT)
     const header = within(table).getAllByRole('columnheader')[0]!
+    await expectHeaderStays(table)
     await expect(box(row).top).toBeGreaterThanOrEqual(box(header).bottom - 1)
     await expect(box(row).bottom).toBeLessThanOrEqual(box(table).bottom + 1)
 
@@ -359,6 +415,78 @@ export const ResetReturnsToTheTop: Story = {
     await expect(table.scrollTop).toBe(0)
     await expect(table.scrollLeft).toBe(200)
     await expect(table).toHaveAttribute('aria-rowcount', '626')
+  },
+}
+
+/** Covered during a smooth scroll, which moves once more: its event reads 0 from a hidden table. */
+export const CoveredMidScrollComesBackWhole: Story = {
+  globals: DESKTOP,
+  play: async () => {
+    const table = await findTable()
+    await findRow(table, 0)
+    for (let round = 0; round < 2; round += 1) {
+      const from = table.scrollTop
+      table.scrollTo({ top: from + 10000, behavior: 'smooth' })
+      await waitFor(() => expect(table.scrollTop).toBeGreaterThan(from + 1000), WAIT)
+      const uncover = cover(table)
+      await frames(15)
+      uncover()
+      await expect(table.scrollTop).toBeGreaterThan(from)
+      await expectWholeOnReturn(table, 28)
+    }
+  },
+}
+
+/** A jump further than the table mounts ahead, back before the scroll counts as ended and after. */
+export const JumpCoveredBeforeItsEventComesBackWhole: Story = {
+  globals: DESKTOP,
+  play: async () => {
+    const table = await findTable()
+    await findRow(table, 0)
+    for (const [offset, covered] of [
+      [5000, 3],
+      [14000, 30],
+    ] as const) {
+      const mounted = Array.from(table.querySelectorAll('[data-index]'))
+      table.scrollTop = offset
+      const uncover = cover(table)
+      await frames(covered)
+      // A hidden table keeps the rows it had.
+      await expect(mounted.filter((row) => !row.isConnected)).toHaveLength(0)
+      uncover()
+      await expectWholeOnReturn(table, 28)
+      await expect(table.scrollTop).toBe(offset)
+    }
+  },
+}
+
+/** A hidden scroller takes no offset, and gets its old one back: the reset waits for the return. */
+export const ResetWhileCoveredReturnsToTheTop: Story = {
+  globals: DESKTOP,
+  render: () => <ControlledTable />,
+  play: async () => {
+    const table = await findTable()
+    await findRow(table, 0)
+    table.scrollTop = 14000
+    table.scrollLeft = 200
+    await findRow(table, 500)
+    const uncover = cover(table)
+    await frames(3)
+    await userEvent.click(screen.getByRole('button', { name: HALVE }))
+    await waitFor(() => expect(table).toHaveAttribute('aria-rowcount', '626'), WAIT)
+    uncover()
+    await expectWholeOnReturn(table, 28)
+    await expect([table.scrollTop, table.scrollLeft]).toEqual([0, 200])
+    await expect(nameCellOf(rowAt(table, 1)!)).toHaveTextContent('Row 2')
+
+    // Paid once: a later cover leaves the place alone.
+    table.scrollTop = 2800
+    await findRow(table, 110)
+    const uncoverAgain = cover(table)
+    await frames(3)
+    uncoverAgain()
+    await expectWholeOnReturn(table, 28)
+    await expect(table.scrollTop).toBe(2800)
   },
 }
 
@@ -472,13 +600,44 @@ export const WidthArrivesLate: Story = {
     await waitFor(() => expect(box(rowAt(table, 50)!).height).toBe(28), WAIT)
     await expect([table.scrollTop, table.scrollLeft]).toEqual([1400, 120])
 
-    // As a covered screen lays it out.
+    // Squeezed to no width, its height kept.
     await resize(0)
     await frames(5)
     await expect(rowAt(table, 50)).not.toBeNull()
     await resize(360)
     await waitFor(() => expect(box(rowAt(table, 50)!).height).toBe(44), WAIT)
     await expect([table.scrollTop, table.scrollLeft]).toEqual([2200, 120])
+  },
+}
+
+/** A rotation under another screen: the row heights change with the first width heard on return. */
+export const ResizedWhileCoveredKeepsThePlace: Story = {
+  globals: DESKTOP,
+  render: () => <ResizedTable />,
+  play: async () => {
+    const resize = (width: number) =>
+      userEvent.click(screen.getByRole('button', { name: `Width ${width}` }))
+    const table = await findTable()
+    await resize(360)
+    await findRow(table, 0)
+    table.scrollLeft = 120
+    // Its event still due when the cover comes.
+    table.scrollTop = 500 * 44
+    const uncover = cover(table)
+    await frames(3)
+    await resize(700)
+    uncover()
+    await expectWholeOnReturn(table, 28)
+    await expect([table.scrollTop, table.scrollLeft]).toEqual([14000, 120])
+
+    const uncoverAgain = cover(table)
+    await resize(360)
+    await frames(3)
+    // Drawn all the while, where they were.
+    await expect(rowAt(table, 500)).not.toBeNull()
+    uncoverAgain()
+    await expectWholeOnReturn(table, 44)
+    await expect([table.scrollTop, table.scrollLeft]).toEqual([22000, 120])
   },
 }
 
