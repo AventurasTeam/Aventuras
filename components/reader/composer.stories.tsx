@@ -444,6 +444,19 @@ export const DeepFitsAPhone: Story = {
     const composer = screen.getByTestId('composer')
     expect(composer.clientWidth).toBe(312)
     expect(composer.scrollWidth).toBeLessThanOrEqual(composer.clientWidth)
-    expect(deepBox().getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  },
+}
+
+/** Compact density, where the control height alone falls under a phone's 44 px tap floor. */
+export const DeepPhoneFloorAtCompact: Story = {
+  globals: { viewport: { value: 'mobile2' }, density: 'compact' },
+  args: {
+    modesEnabled: true,
+    isGenerating: false,
+    deep: { requested: false, onChange: fn() },
+  },
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'))
+    await waitFor(() => expect(deepBox().getBoundingClientRect().height).toBeGreaterThanOrEqual(44))
   },
 }
