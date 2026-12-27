@@ -994,17 +994,17 @@ own.
   Save dialog, and `electron/` has no `will-download` listener, so a
   download interrupted after that dialog (an unwritable folder, a full
   disk) reaches neither a toast nor `app.row_export_failed`. A probe
-  capture's export saves the same way, so the gap covers it too (it
-  logs `app.probe_capture_export_failed`). The story export reuses this
-  path with much larger files. Fix: a main-process `will-download`
-  watcher reports an interrupted download to the renderer over a new
-  `native:` channel, and the renderer toasts and logs
-  `app.row_export_failed`; the renderer download and the E2E's own
-  `will-download` capture keep working. Cost: main, preload and both
-  bridge-type copies, plus one renderer listener. Not verified: whether
-  Electron shows any UI of its own for an interrupted download. Raised
-  by Slice 4.6's review (2026-10-08); the developer accepted the gap
-  until this slice.
+  capture's export saves the same way, so the gap covers it too. The
+  story export reuses this path with much larger files. Fix: a
+  main-process `will-download` watcher reports an interrupted download
+  to the renderer over a new `native:` channel, and the renderer toasts
+  and logs the export's own kind (`app.row_export_failed`, or
+  `app.probe_capture_export_failed` for a capture); the renderer
+  download and the E2E's own `will-download` capture keep working.
+  Cost: main, preload and both bridge-type copies, plus one renderer
+  listener. Not verified: whether Electron shows any UI of its own for
+  an interrupted download. Raised by Slice 4.6's review (2026-10-08);
+  the developer accepted the gap until this slice.
 - **M9.4 — Importing a story that is still on the machine collides on
   `branches.id`.**
   [`data-model.md → Backup & export format`](../data-model.md#backup--export-format)
