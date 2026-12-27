@@ -44,6 +44,20 @@ describe('capturedParts', () => {
     expect(capturedParts(cutAlone)).toEqual(ASKED)
   })
 
+  it('leaves out a cut match whose type was not ranked, though another type was', () => {
+    const failed = CAPTURES.failedAt('happenings_pool')
+    const cut = failed.keyword_injections.filter((match) => !match.seated)
+    expect(cut).toHaveLength(1)
+    expect(capturedParts({ ...failed, keyword_injections: cut })).toEqual([...ASKED, 'chapters'])
+  })
+
+  it('names a cut match once its type was ranked', () => {
+    const failed = CAPTURES.failedAfterRanking()
+    const cut = failed.keyword_injections.filter((match) => !match.seated)
+    expect(cut).toHaveLength(1)
+    expect(capturedParts({ ...failed, keyword_injections: cut })).toContain('keyword')
+  })
+
   it('leaves out a type ranked over an empty pool', () => {
     const failed = CAPTURES.failedAt('happenings_pool')
     expect(failed.funnels.chapters.type_budget).toBeGreaterThan(0)
