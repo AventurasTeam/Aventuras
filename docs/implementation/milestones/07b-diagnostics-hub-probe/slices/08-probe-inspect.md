@@ -62,9 +62,9 @@
   part of it, since 7b.10 needs the table, the strip and `Selected`
   alike, and no part can be shed. If its plan lands well past that, the
   split is the table, the type sections and the row Sheet apart from
-  `Queries`, `Selected` and the notice. A stack of two PRs is likely
-  either way: the format, the guard, the fixtures and the table below,
-  the sections above.
+  `Queries`, `Selected` and the notice. It ships in two PRs either way:
+  the format, the guard, the fixtures and the table's web half first
+  (#942, merged), then the native half and the sections.
 
 ## Goal
 
@@ -463,6 +463,12 @@ How smooth it feels is a physical device's to say
   row hold together only then, and only on real `div`s: React Native's
   types reject `position: 'sticky'`. The name cell needs a place above
   the scrolled cells, since every RN-Web `View` is a stacking context.
+- **On native a plain horizontal `ScrollView` holds the header row and a
+  vertical `FlatList`,** and each name cell is moved back by the scroll
+  offset. The scroll event is attached natively
+  (`Animated.attachNativeEvent`), not through `Animated.event`, so no
+  scroll renders a name again at an offset heard late. What JavaScript
+  knows of a cell's shift is fixed at its mount: the last offset heard.
 - **Its rows and header sit on `--bg-base`, the hub's own surface.** R12
   allows a tinted row the base or the raised one: over the sunken one
   primary text on the danger tint falls to 4.32:1 in Catppuccin Latte.
@@ -566,7 +572,8 @@ the filters, the table.
   - Rows left out for having no fresh embedding, from `stale_counts`,
     when not zero.
   - It draws the figures it is handed and never clamps them: a simulated
-    type can read `17 of 1 tokens`.
+    type can read `17 of 1 tokens`. One that wasn't recorded draws as
+    `–` and is spoken "not recorded", here and in `Selected`.
 - **The keyword matches,** on Entities and Lore: a collapsed block under
   the funnel line when the type has any, with each match in its stored
   order, seated or cut, its tokens, its priority and its terms. It
@@ -577,7 +584,8 @@ the filters, the table.
   ([`lists.md`](../../../../ui/patterns/lists.md#empty-list--table-state)).
   A filter with no match shows the no-results state there. A type the
   pass never ranked, in a failed capture, says that nothing was ranked,
-  in place of the funnel line, the filters and the table.
+  in place of the funnel line, the keyword matches, the filters and the
+  table.
 
 ### The row Sheet
 
@@ -644,8 +652,9 @@ The default section: what went into the prompt, in injection order.
   at `resolve`, `pre_read`, `sync`, `source_load` or `floor_queries` it
   reads `not built: retrieval failed first`, and so does the Q4 block.
 - **Best match** is the highest similarity the query reached in any pool
-  row, with that row's name. Both modes have it. On a failed capture that
-  lacks any ranked type it says its matches weren't captured.
+  row, with that row's name. Both modes have it. On a failed capture it
+  says its matches weren't captured whenever any of the five types was
+  never ranked, so also when the chapters alone were.
 - **Q2 has no "built from" line (R10):** no field records which parts
   fed the digest, and the digest's own text names them. Q3 keeps
   `from the previous reply`, which its slot alone says.
@@ -670,9 +679,11 @@ Above every section's content for a capture with a `failure_reason`, in
 the shared notice's danger tone: the headline, the reason's label with
 the stage's label and `failure_detail` whole, wrapping, and what was
 captured before it failed. It is the first thing inside the scroll of
-`Selected` and `Queries`. Over a table it takes at most a third of the
-box and scrolls inside itself, so a long detail leaves the table its
-rows.
+`Selected` and `Queries`, and of a type that was never ranked, whole in
+all three. Over a table it takes at most a third of the box and scrolls
+inside itself, so a long detail leaves the table its rows. When a short
+phone has no room for all of it, the opened keyword matches give way
+first, then the notice, then the table.
 
 - **The sections show what the payload holds,** as
   [`probe.md → Failed captures`](../../../../memory/probe.md#failed-captures)
@@ -735,9 +746,9 @@ rows.
   strip's marks and the unclamped figures above. The strip stands over
   the section's own area, not inside it, because canon draws the tabs
   above both the table and the values panel.
-- **The view types.** Until the mount this slice spells `ProbeSectionId`,
-  `ProbeRowFilter` and `ProbeView` as C9 writes them, in one file. The
-  mount deletes that file and imports the store's.
+- **The view types are the store's:** the sections import
+  `ProbeSectionId`, `ProbeRowFilter` and `ProbeView` from `@/lib/stores`,
+  as C9 writes them, and keep no copy.
 
 ### The parts shared with 7b.7 (C9)
 
@@ -976,9 +987,10 @@ under `components/diagnostics/probe/sections/`.
    cell is the theme's `--bg-base`, and the name cell paints it itself. `grep -n "bg-sunken" components/diagnostics/probe/sections/score-table*`
    prints nothing. 7b.10's tinted rows rest on this.
 9. `score-table.native.test.tsx`: the native half renders the same
-   columns from the same data, mounts a window of the 1,250 rows, and
-   gives a row one button whose label holds its name, result, score and
-   rank.
+   columns from the same data, and gives a row one button whose label
+   holds its name, result, score and rank.
+   `score-table.native.window.test.tsx`: it mounts a window of the 1,250
+   rows, fewer than 100, at the top, the middle and the end.
 
 **The rows.**
 
@@ -1187,9 +1199,9 @@ under `components/diagnostics/probe/sections/`.
   is a pure function with a test: rows, columns, funnel, revived, steps,
   groups, queries, the captured-before sentence. The decoder, the guard
   and the encoding are `lib/probe`'s own tests. The unit project can't
-  render RN-Web chrome, so views are stories'; the native table has a
-  jsdom test, as `row-list.native.test.tsx` does. Every new assertion is
-  mutation-checked.
+  render RN-Web chrome, so views are stories'; the native table has two
+  jsdom test files, as `row-list.native.test.tsx` is one. Every new
+  assertion is mutation-checked.
 - **Stories (`storybook` project, plays).** Every state named above at
   phone, tablet and desktop, over the frozen payload fixtures, and the
   table at full scale.
@@ -1307,5 +1319,6 @@ For the slice's planning, each with what is known.
     better after a filter change, and worse by time on screen: 1.51 s
     against the first shape's 1.09 s per 60 swipes.
   - The developer's answer is to ship the repaired shape and accept what
-    is left: the native half comes with the second PR, on that shape, and
-    until then the table is web only.
+    is left. `score-table.native.tsx` is that shape: a plain horizontal
+    `ScrollView`, the scroll position attached natively, and what
+    JavaScript knows of a cell's shift fixed at its mount.

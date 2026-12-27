@@ -1917,8 +1917,8 @@ from "The probe turns on from the interface", are the probe's four.
     drawing and the wireframe summed them into two lines and are
     corrected.
   - **R10, Q2's "built from" line is dropped** (7b.8). The capture holds
-    a query's slot and nothing of what fed it, and the digest's text
-    already names its parts (`lib/retrieval/queries.ts:52-64`). No field
+    a query's slot, no field records which parts fed the digest, and its
+    text already names them (`lib/retrieval/queries.ts:52-64`). No field
     is added. Canon: `memory-probe.md` (Queries tab), and `probe.md`,
     whose "source pointer" becomes the slot.
   - **R11, the vectors' encoding** (7b.8, C5). Base64 of the `Float32`
