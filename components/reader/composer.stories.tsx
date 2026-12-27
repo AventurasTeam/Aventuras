@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { createRef, useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -243,5 +243,195 @@ export const DisabledReasonWinsOverLeadMissing: Story = {
       timeout: 3000,
     })
     expect(screen.queryByText(args.leadMissingReason as string)).not.toBeInTheDocument()
+  },
+}
+
+// The wireframe's words, hand-written: the stories render the locale's.
+const DEEP_LABEL = 'Deep'
+const DEEP_HINT =
+  'Capture the next turn with its vectors, so every value can be simulated. Clears once one is saved.'
+
+const deepBox = () => screen.getByRole('checkbox', { name: DEEP_LABEL })
+const sendButton = () => screen.getByRole('button', { name: t('reader:send') })
+// The title a hover over the control shows, a disabled one included.
+const deepReason = () => deepBox().closest('[title]')?.getAttribute('title') ?? null
+
+/** The box follows its request, as the reader's hook has it. */
+function DeepHarness(props: ComponentProps<typeof Composer>) {
+  const [requested, setRequested] = useState(props.deep?.requested ?? false)
+  return (
+    <Composer
+      {...props}
+      deep={{
+        requested,
+        onChange: (next) => {
+          props.deep?.onChange(next)
+          setRequested(next)
+        },
+      }}
+    />
+  )
+}
+
+/** The reader passes no `deep` unless both probe switches are on and it is offered here. */
+export const DeepAbsent: Story = {
+  args: { modesEnabled: true, isGenerating: false },
+  play: async () => {
+    expect(sendButton()).toBeVisible()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  },
+}
+
+/** The box, its label and Space each toggle it once. An empty draft holds Send and not the box. */
+export const DeepToggles: Story = {
+  args: {
+    modesEnabled: true,
+    isGenerating: false,
+    deep: { requested: false, onChange: fn() },
+  },
+  render: (args) => <DeepHarness {...args} />,
+  play: async ({ args }) => {
+    const box = deepBox()
+    const send = sendButton()
+    expect(send).toBeDisabled()
+    expect(box).not.toHaveAttribute('aria-disabled', 'true')
+    expect(box).not.toBeChecked()
+    expect(deepReason()).toBe(DEEP_HINT)
+    expect(box.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // The drawn box takes no pointer: a press over it lands on the control itself.
+    const drawn = box.querySelector('[aria-hidden="true"]')
+    if (drawn == null) throw new Error('drawn box not found')
+    const { left, top, width, height } = drawn.getBoundingClientRect()
+    expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(box)
+    // One tab stop: the drawn box is a button of its own underneath.
+    expect(drawn.querySelector('button')).toHaveAttribute('tabindex', '-1')
+    await userEvent.click(box)
+    await waitFor(() => expect(box).toBeChecked())
+    expect(args.deep?.onChange).toHaveBeenCalledTimes(1)
+    expect(args.deep?.onChange).toHaveBeenLastCalledWith(true)
+
+    await userEvent.click(within(box).getByText(DEEP_LABEL))
+    await waitFor(() => expect(box).not.toBeChecked())
+    expect(args.deep?.onChange).toHaveBeenCalledTimes(2)
+    expect(args.deep?.onChange).toHaveBeenLastCalledWith(false)
+
+    box.focus()
+    await userEvent.keyboard(' ')
+    await waitFor(() => expect(box).toBeChecked())
+    expect(args.deep?.onChange).toHaveBeenCalledTimes(3)
+    expect(args.deep?.onChange).toHaveBeenLastCalledWith(true)
+  },
+}
+
+/** A missing lead refuses Send; the request outlives it, so the box stays live. */
+export const DeepLiveWithNoLead: Story = {
+  args: {
+    modesEnabled: true,
+    isGenerating: false,
+    leadMissingReason: LEAD_MISSING_REASON,
+    deep: { requested: false, onChange: fn() },
+  },
+  render: (args) => <DeepHarness {...args} />,
+  play: async ({ args }) => {
+    const box = deepBox()
+    expect(sendButton()).toBeDisabled()
+    expect(box).not.toHaveAttribute('aria-disabled', 'true')
+    expect(deepReason()).toBe(DEEP_HINT)
+
+    await userEvent.click(box)
+
+    await waitFor(() => expect(box).toBeChecked())
+    expect(args.deep?.onChange).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** The reader's gate holds the box with Send and for the same reason, a standing request shown. */
+export const DeepHeldWithSend: Story = {
+  args: {
+    modesEnabled: true,
+    isGenerating: false,
+    sendBlocked: true,
+    disabledReason: 'Unavailable while generating.',
+    deep: { requested: true, onChange: fn() },
+  },
+  play: async ({ args }) => {
+    const box = deepBox()
+    // RN-Web renders the row as a div, which jest-dom never calls disabled.
+    expect(box).toHaveAttribute('aria-disabled', 'true')
+    expect(box).toHaveAttribute('tabindex', '-1')
+    expect(box).toBeChecked()
+    expect(deepReason()).toBe('Unavailable while generating.')
+
+    // Past user-event's pointer-events check, so only the disabled wiring stops the press. A div
+    // keeps focus as it disables, so Space can still arrive.
+    fireEvent.click(box)
+    fireEvent.keyDown(box, { key: ' ' })
+    expect(args.deep?.onChange).not.toHaveBeenCalled()
+  },
+}
+
+/** An inert composer holds it too, with the composer's reason. */
+export const DeepHeldWhileInert: Story = {
+  args: {
+    modesEnabled: true,
+    isGenerating: false,
+    disabled: true,
+    disabledReason: 'Loading this branch…',
+    deep: { requested: false, onChange: fn() },
+  },
+  play: async () => {
+    expect(deepBox()).toHaveAttribute('aria-disabled', 'true')
+    expect(deepReason()).toBe('Loading this branch…')
+  },
+}
+
+/** While a turn runs, Cancel takes Send's place and the box stays, held, showing its request. */
+export const DeepBesideCancel: Story = {
+  args: {
+    modesEnabled: true,
+    isGenerating: true,
+    sendBlocked: true,
+    disabledReason: 'Unavailable while generating.',
+    deep: { requested: true, onChange: fn() },
+  },
+  play: async () => {
+    const box = deepBox()
+    const cancel = screen.getByRole('button', { name: t('cancel') })
+    expect(screen.queryByRole('button', { name: t('reader:send') })).not.toBeInTheDocument()
+    expect(box).toBeVisible()
+    expect(box).toBeChecked()
+    expect(box).toHaveAttribute('aria-disabled', 'true')
+    expect(box.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  },
+}
+
+const phoneDeepRef = createRef<ComposerHandle>()
+
+/** A 360 px phone, with the route's `px-6`: the widest mode, the box and Cancel share 312 px. */
+export const DeepFitsAPhone: Story = {
+  globals: { viewport: { value: 'mobile2' } },
+  args: {
+    modesEnabled: true,
+    isGenerating: true,
+    sendBlocked: true,
+    disabledReason: 'Unavailable while generating.',
+    deep: { requested: true, onChange: fn() },
+  },
+  render: (args) => (
+    <View className="px-6" style={{ width: 360 }}>
+      <Composer ref={phoneDeepRef} {...args} />
+    </View>
+  ),
+  play: async () => {
+    phoneDeepRef.current?.restoreDraft('', 'think')
+    expect(await screen.findByRole('button', { name: 'Mode Think' })).toBeVisible()
+    expect(screen.getByRole('button', { name: t('cancel') })).toBeVisible()
+
+    // On the composer, not the frame: the frame's own padding would hide 24 px of overflow.
+    const composer = screen.getByTestId('composer')
+    expect(composer.clientWidth).toBe(312)
+    expect(composer.scrollWidth).toBeLessThanOrEqual(composer.clientWidth)
+    expect(deepBox().getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
   },
 }

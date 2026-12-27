@@ -24,6 +24,10 @@
     "free": "no wrapping"
   },
   "composerLeadMissing": "This story needs a lead on this branch before it can continue. Set one in World.",
+  "deep": {
+    "label": "Deep",
+    "hint": "Capture the next turn with its vectors, so every value can be simulated. Clears once one is saved."
+  },
   "suggestions": {
     "title": "Suggestions",
     "refresh": "Refresh suggestions",
