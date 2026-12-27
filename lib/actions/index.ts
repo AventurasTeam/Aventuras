@@ -223,6 +223,7 @@ export {
   type ForkResult,
 } from './stories/fork-branch'
 export { forkSurvivorLists, type ForkSurvivorLists } from './stories/fork-survivors'
+export { clearProbeCaptures, deleteProbeCapture } from './stories/probe-captures'
 export { renameBranch, type RenameBranchResult } from './stories/rename-branch'
 export { resetStorySettings } from './stories/reset-settings'
 export { seedHeroFork } from './stories/seed-hero-fork'
