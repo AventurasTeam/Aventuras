@@ -185,6 +185,26 @@ export const FailedLongDetailIsCut: Story = {
   },
 }
 
+/** Android's one line ends at a line break, and Expo's own errors give the reason after one. */
+export const FailedDetailOverLinesIsJoined: Story = {
+  args: {
+    row: {
+      ...READABLE,
+      failureReason: 'init',
+      summary: readableSummary({
+        failure_stage: 'sync',
+        failure_detail: 'The call has been rejected.\n→ Caused by: the model file is missing',
+      }),
+    },
+  },
+  play: async () => {
+    const joined =
+      'Failed (embedder init · embedding sync): The call has been rejected. → Caused by: the model file is missing'
+    await expect(lines(card()).at(-1)).toBe(joined)
+    await expect(card()).toHaveAttribute('aria-label', `entry #46, 14:22:07, light, ${joined}`)
+  },
+}
+
 export const OneSeatedPerType: Story = {
   args: { row: shown(CAPTURE_ROWS.oneOfEach) },
   play: async () => {

@@ -10,6 +10,7 @@ import { useTier } from '@/hooks/use-tier'
 import { formatEntryRef } from '@/lib/entry-refs'
 import { byteSizeLabel, t } from '@/lib/i18n'
 import type { CaptureColumns, CaptureSummary } from '@/lib/probe'
+import { oneLine } from '@/lib/text'
 import { cn } from '@/lib/utils'
 
 import { excerptLabel } from './excerpt-label'
@@ -73,7 +74,7 @@ function failureLine(row: CaptureColumns, summary: CaptureSummary): string | nul
   if (row.failureReason === null || summary.failure_stage === null) return null
   return t(`diagnostics:probe.list.card.failed.${row.failureReason}`, {
     stage: stageLabel(summary.failure_stage),
-    detail: summary.failure_detail,
+    detail: oneLine(summary.failure_detail),
   })
 }
 
