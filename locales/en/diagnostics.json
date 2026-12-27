@@ -6,9 +6,6 @@
     "logs": "Logs",
     "deltas": "Delta log"
   },
-  "placeholder": {
-    "probe": "The memory probe isn't available yet."
-  },
   "probe": {
     "stages": {
       "resolve": "embedder config",
