@@ -255,7 +255,12 @@
         "total": "{{tokens}} tokens of memory",
         "type": "{{type}} · {{used}} of {{budget}}",
         "typeWithKeyword": "{{type}} · {{used}} of {{budget}}, {{keyword, number}} of it keyword matches"
-      }
+      },
+      "states": {
+        "neverRanked": "Nothing was ranked for this type: retrieval failed first.",
+        "emptyPool": "There was nothing to rank."
+      },
+      "tableLabel": "{{type}}: scored rows"
     }
   },
   "format": {
