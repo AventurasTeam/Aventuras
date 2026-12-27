@@ -426,7 +426,8 @@ export default function WorldRoute() {
       if (selectedId != null) listRef.current?.revealRow(selectedId)
     })
   }, [detailOpen, guard, router, select, selectedId])
-  // Constant true: Android back always runs handleBack, so it can't leave past a dirty pane.
+  // Constant true: Back (Android's, the mouse's) always runs handleBack, so it can't leave past a
+  // dirty pane.
   useMasterDetailBack(true, handleBack)
 
   // The popover measures its trigger on open, and phone hides the list (and its `[+]`) under a

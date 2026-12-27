@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useRegisteredOverlay } from '@/lib/stores'
 
+import { holdMouseBackStep } from './mouse-back-step'
 import { isMouseBackInert, useInertMouseBack } from './use-inert-mouse-back'
 import { useMouseHistoryButtons } from './use-mouse-history-buttons'
 
@@ -37,7 +38,18 @@ beforeEach(() => {
   router.canGoBack.mockReturnValue(true)
 })
 
-afterEach(cleanup)
+const releases: (() => void)[] = []
+
+function holdStep() {
+  const step = vi.fn()
+  releases.push(holdMouseBackStep(step))
+  return step
+}
+
+afterEach(() => {
+  cleanup()
+  for (const release of releases.splice(0)) release()
+})
 
 describe('useMouseHistoryButtons', () => {
   it('cancels Back and takes the app’s own back instead', () => {
@@ -81,6 +93,52 @@ describe('useMouseHistoryButtons', () => {
     renderHook(() => useMouseHistoryButtons())
     expect(mouseUp(3)).toBe(false)
     expect(router.back).not.toHaveBeenCalled()
+  })
+
+  it("runs a held step in place of the router's back, and that again once it is released", () => {
+    renderHook(() => useMouseHistoryButtons())
+    const step = holdStep()
+    expect(mouseUp(3)).toBe(true)
+    expect(step).toHaveBeenCalledTimes(1)
+    expect(router.back).not.toHaveBeenCalled()
+
+    for (const release of releases.splice(0)) release()
+    mouseUp(3)
+    expect(step).toHaveBeenCalledTimes(1)
+    expect(router.back).toHaveBeenCalledTimes(1)
+  })
+
+  // Onboarding opens at the root, and its second step goes back to the first.
+  it('runs a held step with nothing beneath the screen', () => {
+    router.canGoBack.mockReturnValue(false)
+    renderHook(() => useMouseHistoryButtons())
+    const step = holdStep()
+    mouseUp(3)
+    expect(step).toHaveBeenCalledTimes(1)
+    expect(router.back).not.toHaveBeenCalled()
+  })
+
+  it('runs no step while an overlay is up or a surface holds Back inert', () => {
+    renderHook(() => useMouseHistoryButtons())
+    const step = holdStep()
+    const overlay = renderHook(() => useRegisteredOverlay(true))
+    mouseUp(3)
+    overlay.unmount()
+    const inert = renderHook(() => useInertMouseBack(true))
+    mouseUp(3)
+    inert.unmount()
+    expect(step).not.toHaveBeenCalled()
+    expect(router.back).not.toHaveBeenCalled()
+
+    mouseUp(3)
+    expect(step).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs no step on Forward', () => {
+    renderHook(() => useMouseHistoryButtons())
+    const step = holdStep()
+    expect(mouseUp(4)).toBe(true)
+    expect(step).not.toHaveBeenCalled()
   })
 })
 

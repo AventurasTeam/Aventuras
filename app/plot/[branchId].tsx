@@ -235,8 +235,8 @@ export default function PlotRoute() {
         listRef.current?.revealRow(selection.type, selection.row.id)
     })
   }, [detailOpen, guard, router, select, selection])
-  // Constant true: Android back always runs handleBack, so it can't leave the app past a dirty
-  // pane. Bottom-of-stack Back is inert (parked.md → "Back on a screen entered without the
+  // Constant true: Back (Android's, the mouse's) always runs handleBack, so it can't leave past a
+  // dirty pane. Bottom-of-stack Back is inert (parked.md → "Back on a screen entered without the
   // story list beneath it").
   useMasterDetailBack(true, handleBack)
 
