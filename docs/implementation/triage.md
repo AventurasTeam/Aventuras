@@ -1078,5 +1078,10 @@ slice-planning gate forces its resolution before that slice is planned.
   null-prototype value, so the throw escapes `logRewritten` and the
   remaining listeners never run, where
   [the emission inventory](../observability.md#subsystem-emission-inventory)
-  has them go on. Found in Slice 7b.7 (2026-12-27), by reading. **Settled
-  by** `messageOf` from `@/lib/thrown`, as `lib/probe/changes.ts` has.
+  has them go on. It escapes into a reversal that has already committed,
+  too (`lib/actions/delta/reverse-replay.ts`): that is then reported as
+  failed and the stores never hear of it. The pipeline bus has the same
+  line for its subscribers (`lib/pipeline/runtime/event-bus.ts`). Found in
+  Slice 7b.7 (2026-12-27), by reading; the hook's half reproduced in a
+  test. No shipped listener throws such a value. **Settled by** `messageOf`
+  from `@/lib/thrown` in both, as `lib/probe/changes.ts` has.
