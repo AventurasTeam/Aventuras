@@ -568,7 +568,7 @@ function cardInView(): HTMLElement {
 const shownTexts = (text: string) =>
   within(body())
     .queryAllByText(text)
-    .filter((el) => el.offsetParent !== null)
+    .filter((el) => el.checkVisibility({ visibilityProperty: true }))
 
 async function openACardAndComeBack(): Promise<void> {
   await expectShown(() => cardOf(80))
@@ -605,6 +605,67 @@ export const PhoneACardOpensAndBackReturns: Story = {
   globals: PHONE,
   beforeEach: installManyWithTheirPayloads,
   play: at('phone', openACardAndComeBack),
+}
+
+/** Opens a card of the list as it stands, writes behind it, and comes Back. */
+async function writeBehindACapture(rows: readonly CaptureColumns[]): Promise<void> {
+  const card = cardInView()
+  await userEvent.click(card)
+  await expectTitle(`Diagnostics · ${entryOf(card)}`)
+  await waitFor(() => expect(cards()).toHaveLength(0), WAIT)
+  for (const name of ['All', 'Failed', 'Deep', 'Clear all captures']) {
+    await expect(queryButton(name)).toBeNull()
+  }
+  // The hidden list takes no room from the capture.
+  const { top, bottom } = screen.getByTestId('diagnostics-opened-capture').getBoundingClientRect()
+  await expect(top).toBe(body().getBoundingClientRect().top)
+  await expect(bottom).toBe(body().getBoundingClientRect().bottom)
+
+  change(rows)
+  // No role or name finds a card there.
+  const hidden = screen.getByTestId('diagnostics-capture-list').firstElementChild
+  await waitFor(() => expect(hidden?.childElementCount).toBe(rows.length), WAIT)
+  await pause(REST_MS)
+  await expect(cards()).toHaveLength(0)
+
+  await userEvent.click(button('Back'))
+  await expectTitle(/^Diagnostics$/)
+  await waitFor(() => expect(cards()).toHaveLength(rows.length), WAIT)
+}
+
+async function writeBehindEachPlace(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  let rows = [...MANY, capture(82)]
+  await writeBehindACapture(rows)
+  await expect(cardInView()).toBe(cardOf(82))
+
+  const topInView = (card: HTMLElement) =>
+    card.getBoundingClientRect().top - scroller().getBoundingClientRect().top
+  // Down the list, then at its end.
+  for (const [scrollTop, entryNumber] of [
+    [600, 84],
+    [scroller().scrollHeight, 86],
+  ] as const) {
+    scroller().scrollTop = scrollTop
+    await pause(REST_MS)
+    const card = cardInView()
+    const top = topInView(card)
+    rows = [...rows, capture(entryNumber)]
+    await writeBehindACapture(rows)
+    await expect(cardInView()).toBe(card)
+    await expect(Math.abs(topInView(card) - top)).toBeLessThanOrEqual(1)
+  }
+}
+
+/** A capture written behind an opened one moves nothing in view, and shows on a list at its top. */
+export const DesktopAWriteBehindACaptureKeepsTheListsPlace: Story = {
+  beforeEach: installManyWithTheirPayloads,
+  play: at('desktop', writeBehindEachPlace),
+}
+export const PhoneAWriteBehindACaptureKeepsTheListsPlace: Story = {
+  globals: PHONE,
+  beforeEach: installManyWithTheirPayloads,
+  play: at('phone', writeBehindEachPlace),
 }
 
 const FIRST_TAKE = capture(44, { id: 'cap_first_take', actionId: 'act_first_take' })
