@@ -137,6 +137,10 @@ day one:  7c.1   7c.3   7c.4   7c.5   7c.6   7c.7   7c.8
 7c.3 ┄ 7c.7           (no edge: `per-turn.ts` and two test files, C8)
 7c.8 ┄ M7b's 7b.2     (no edge: three row texts in the retrieval run,
                        C8)
+7c.1, 7c.2, 7c.3, 7c.8 ┄ M7b's 7b.7   (no edge: the Story Settings
+                       route's Memory branch, C8)
+7c.2 ┄ M7b's 7b.9     (no edge: the reader route, C8)
+7c.8 ┄ M7b's 7b.7, 7b.9   (no edge: the capture closure, C8)
 ```
 
 The dotted lines name the pairs that share logic. C8 lists every
@@ -775,10 +779,26 @@ slice reads the earlier one's result.
   `RootLayout`'s own effect; 7c.2 adds the lead picker's host
   ([C2](#c2--the-definition-save-and-the-lead)) inside the tree the
   language rebuild remounts.
-- **The Story Settings route.** Milestone 7b's Slice 7b.7, not written
-  yet, adds the Memory tab's Probe section, a section of its own in the
-  save session. Its planning pass pairs it with 7c.3 and 7c.8, which edit
-  the same Memory branch.
+- **The Story Settings route.** Milestone 7b's
+  [Slice 7b.7](../07b-diagnostics-hub-probe/slices/07-probe-tab-captures.md)
+  adds the Memory tab's Probe section
+  (`components/story-settings/probe-section.tsx`), a section of its own
+  in the save session and a sibling of `MemoryKnobsPanel` in the route's
+  Memory branch. It pairs, unordered, with every slice here that edits
+  the route: 7c.1, 7c.2, 7c.3 and 7c.8. Each carries an "If Slice 7b.7
+  has landed" criterion, added 2026-12-27, that the section survives its
+  rebase; 7b.7's doc carries the other half.
+- **Milestone 7b's other probe pairs**
+  ([its C7](../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)
+  lists them all). The reader route: 7c.2's one prop line, beside
+  [Slice 7b.9](../07b-diagnostics-hub-probe/slices/09-probe-ways-in.md)'s
+  probe action and `Deep` checkbox.
+  `lib/pipeline/definitions/per-turn-retrieval.ts`: 7c.8's removed
+  comment, beside 7b.7's and 7b.9's edits to the capture closure.
+  `lib/stores/index.ts`: 7c.2's lead picker store, beside the probe
+  slot's types. The append-only files (locale files, the component
+  inventory, the E2E seed and locators, `observability.md`'s emission
+  inventory) take each slice's own entries and need no criterion.
 - **`lib/pipeline/definitions/periodic-classifier.ts`.** 7b.1 records its
   summary after `:204-212`, 7b.6 edits `:283`, 7c.6 `:194-332` with the
   imports and the known-happenings read (`:90-107`), and 7c.7
@@ -809,7 +829,7 @@ slice reads the earlier one's result.
   settings-store rule (`:371`, `:382`).
 - **`lib/pipeline/definitions/per-turn-retrieval.ts`.** 7b.2 edits it;
   7c.8 removes one comment that says the Story Settings warning doesn't
-  exist yet (`:276-279`).
+  exist yet (`:389-392`).
 - **The retrieval run.** Milestone 7b's contract has no other slice
   edit `lib/retrieval/run.ts`, and 7b.2 instruments it. 7c.8 makes one
   small edit there: the three row texts built inline where candidates

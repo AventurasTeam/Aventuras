@@ -5,9 +5,9 @@
 - **Milestone:** [Milestone 7b: Diagnostics Hub and memory probe](../milestone.md)
 - **Depends on:** none. Startable on day one
   ([Dependency graph](../milestone.md#dependency-graph)).
-- **Blocks:** Slices 7b.7 and 7b.8, the probe's screens, which have no
-  slice docs yet ([The probe's screen slices](../milestone.md#the-probes-screen-slices)).
-  7b.7 reads the capture format; 7b.8 reads the simulator.
+- **Blocks:** Slices 7b.7 to 7b.10, the probe's screens
+  ([The probe's screen slices](../milestone.md#the-probes-screen-slices)).
+  7b.7 and 7b.8 read the capture format; 7b.10 reads the simulator.
 - **Builds on Milestone 7's retrieval phase
   ([C7](../milestone.md#c7--shared-files)).**
   `lib/pipeline/definitions/per-turn-retrieval.ts` as
@@ -68,8 +68,8 @@
   gate 1, the redundancy classifier 1, the dev route and canon 2. If
   planning lands well past twenty-four, the split is in two:
   the capture format, failure capture, gate, classifier and dev route as
-  one slice (one PR, the one bump, blocking 7b.7), and the simulator as
-  the other (blocking 7b.8). The simulator reads one field the format
+  one slice (one PR, the one bump, blocking 7b.7 and 7b.8), and the
+  simulator as the other (blocking 7b.10). The simulator reads one field the format
   half adds, the captured `cascade`, so it lands second.
 
 ## Goal
@@ -100,7 +100,7 @@ Floor rows carry an id and a token count, no name and no source. Deep
 captures replay per type (`replayType`), but nothing simulates a light
 capture, nothing compares a replay with the captured result, and nothing
 marks the edits a capture can't answer faithfully. The probe's screens
-were designed 2026-12-22 and are Slices 7b.7 and 7b.8: this slice builds
+were designed 2026-12-22 and are Slices 7b.7 to 7b.10: this slice builds
 engine only, and captures what those screens show.
 
 ## Required reading
@@ -113,7 +113,7 @@ engine only, and captures what those screens show.
   "A retrieval failure is captured" and "The simulator reproduces a
   capture, and says when it can't"
 - [milestone.md → The probe's screen slices](../milestone.md#the-probes-screen-slices),
-  for what 7b.7 and 7b.8 take from this one
+  for what 7b.7 to 7b.10 take from this one
 - [probe.md → Scope](../../../../memory/probe.md#scope) (the effective
   gate)
 - [probe.md → When a capture is written](../../../../memory/probe.md#when-a-capture-is-written)
@@ -285,7 +285,7 @@ engine only, and captures what those screens show.
   returns the result the engine computed; only `pre-filtered-row`
   withholds one. The screen's wording is
   [canon's](../../../../ui/screens/memory-probe/memory-probe.md#when-a-result-isnt-exact)
-  and 7b.8's to render.
+  and 7b.10's to render.
 
 ### The capture format: one bump (C5)
 
@@ -456,7 +456,7 @@ In `lib/pipeline/definitions/per-turn-retrieval.ts`:
   passes `light` for every failure outcome, whatever is armed, and
   commits the arm only when a successful pass's capture was written
   (today any written capture spends it, `per-turn-retrieval.ts:227`). The
-  arm stays one module flag here; 7b.7 makes it one per branch.
+  arm stays one module flag here; 7b.9 makes it one per branch.
 
 ### The resolve rule (C5)
 
@@ -556,7 +556,7 @@ resolve settles, before any other await, and again before it calls
 - `app/dev/probe-captures.tsx` shows a failed capture's reason, stage
   and detail on its row (`:107-110`), so the format can be checked
   before the screens exist. Floor names and sources show in its existing
-  JSON viewer. 7b.8 removes the route.
+  JSON viewer. 7b.9 removes the route.
 
 ### Canon and comments this PR edits
 
@@ -590,24 +590,27 @@ resolve settles, before any other await, and again before it calls
 
 ## Scope: out
 
-The probe's screens are Slices 7b.7 and 7b.8
-([milestone.md → The probe's screen slices](../milestone.md#the-probes-screen-slices)).
+The probe's screens are Slices 7b.7 to 7b.10
+([milestone.md → The probe's screen slices](../milestone.md#the-probes-screen-slices)),
+as the second planning pass cut them (2026-12-27).
 Theirs, not this slice's:
 
-- the capture list and its payload-free read, the header, export and
-  delete, the `Not in the story now` tag, and the tab's badge (7b.7);
-- the deep arm per branch, and the count of failed writes (7b.7);
+- the capture list and its payload-free read, the header and delete,
+  the `Not in the story now` tag, the tab's badge, and the count of
+  failed writes (7b.7);
 - the seven sections, the failed capture's notice and its stage labels,
-  the Queries tab's rendering of the classifier, the values panel, and
-  how the screen says a result isn't exact (7b.8).
+  and the Queries tab's rendering of the classifier (7b.8);
+- the deep arm per branch, and export (7b.9);
+- the values panel, and how the screen says a result isn't exact
+  (7b.10).
 
 Owned elsewhere:
 
 - Story Settings · Memory's Probe section, the only writer of
   `probe_mode_active`, its stats, `Clear all captures` and the
-  failed-write line; the reader's probe action and the `deep`
-  checkbox (7b.7).
-- Removing `app/dev/probe-captures.tsx` (7b.8).
+  failed-write line (7b.7); the reader's probe action and the `deep`
+  checkbox (7b.9).
+- Removing `app/dev/probe-captures.tsx` (7b.9).
 - The hub's `probe` tab, a placeholder until 7b.7
   ([Slice 7b.4](./04-hub-shell-calls-logs.md)).
 - The resolve itself, its reasons, its probe and the bound, which Slices

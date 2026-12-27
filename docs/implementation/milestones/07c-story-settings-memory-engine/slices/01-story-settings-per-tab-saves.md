@@ -739,6 +739,22 @@ What 7c.2 builds on:
     slice; the hook exports `requestTab`, `selectTab` and `activeTab`
     under those names (review check against the diff).
 
+**Milestone 7b's probe slices.** Added when their docs were written
+(2026-12-27); the pair is unordered
+([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).
+
+31. If Milestone 7b's [Slice 7b.7](../../07b-diagnostics-hub-probe/slices/07-probe-tab-captures.md)
+    has landed: the route's Memory branch keeps the Probe section
+    (`components/story-settings/probe-section.tsx`) beside
+    `MemoryKnobsPanel`. The section keeps its own registration with
+    `useStorySettingsSection` and saves with the Memory tab under the
+    per-tab rule, its `Open probe` and its gate-off hint's link still go
+    through the session's leave request, and a `tab=memory` arrival from
+    the probe tab's links goes through `requestTab` like any other.
+    `probe-section.test.tsx` and `e2e/tests/diagnostics-probe.spec.ts`
+    pass unedited (review check against the diff). Criterion 23's four
+    specs are still four: 7b.7's takes another prefix.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The tab hook against the real

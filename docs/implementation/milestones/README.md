@@ -57,10 +57,12 @@ directory (`NN-name/`) with a `milestone.md` definition and a
   that never locks, an anchor and summary per run, Electron main's
   log, a failed write's table and constraint), the probe capture's new
   format with a simulator engine, change prose for all twelve
-  delta-logged tables, and the hub with its Call log, Logs, delta log
-  and per-turn inspector. Cut from the roadmap's M7 entry; six slices
-  planned, three day-one startable, and two probe screen slices named
-  and designed, whose slice docs a second planning pass writes.
+  delta-logged tables, the hub with its Call log, Logs, delta log and
+  per-turn inspector, and the memory probe's screens: its tab and capture
+  list, inspect, the ways in from the reader and from settings, and
+  simulate. Cut from the roadmap's M7 entry; ten slices, six planned at
+  promotion with three day-one startable, and the probe's four planned in
+  a second pass.
 - [Milestone 7c — Story Settings, Story Defaults and the memory engine](./07c-story-settings-memory-engine/milestone.md).
   Every story setting is real: Story Settings on per-tab saves with its
   Generation tab, lead field and Advanced tab; the Memory tab's

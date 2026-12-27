@@ -911,6 +911,19 @@ code, on `main`; the others hold if the other slice landed first.
     (review check against the diff), and `tabs.test.ts` and the
     embedder and Models panels' stories pass unedited.
 
+**Milestone 7b's probe slices.** Added when their docs were written
+(2026-12-27); the pair is unordered
+([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).
+
+39. If Milestone 7b's [Slice 7b.7](../../07b-diagnostics-hub-probe/slices/07-probe-tab-captures.md)
+    has landed: the route's Memory branch keeps the Probe section
+    (`components/story-settings/probe-section.tsx`) beside
+    `MemoryKnobsPanel`, and this slice's `recordSlot` and `statusSlot` go
+    on the panel inside whatever wrapper 7b.7 gave the branch. Criterion
+    29's "only the Memory branch" is then read against the branch as
+    7b.7 left it, not against `:299-315`. `probe-section.test.tsx`
+    passes unedited (review check against the diff).
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The owed read's parity table and

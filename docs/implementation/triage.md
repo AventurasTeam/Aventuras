@@ -1017,7 +1017,7 @@ slice-planning gate forces its resolution before that slice is planned.
   and says another sentence, which needs a string and a line of canon
   and no store change; or the store ends the arrival a third way, with a
   `resolution` of its own beside `ready` and `aged-out`, which changes
-  C2 and `PendingArrival`, and Slice 7b.7 builds on that.
+  C2 and `PendingArrival`, and Slice 7b.9 builds on that.
 
 - **A two-line call row's duration can slip under its run chip in the
   narrowest tablet window.** At 640 px the per-turn inspector's pane is

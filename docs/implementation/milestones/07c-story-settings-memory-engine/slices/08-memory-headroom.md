@@ -559,7 +559,7 @@ written for the recommended answer and follows planning's.
   the largest cost. No per-input prop: the warning stays inside C3's
   slot, which Story Defaults fills without it. It never blocks Save.
 - **The stale comment.** The comment at
-  `lib/pipeline/definitions/per-turn-retrieval.ts:276-279`, which says
+  `lib/pipeline/definitions/per-turn-retrieval.ts:389-392`, which says
   the Story Settings warning doesn't exist yet, goes. The
   `retrieval.type_seated_nothing` and `retrieval.candidate_too_large`
   logs stay.
@@ -606,7 +606,7 @@ row-size warning; none is renamed (C8).
     headroom line's preview cycle (`:1003-1012`, and its script at
     `:1550-1603`), in the same commit. Slice 7c.3 edits the same file's
     classifier panel; neither touches the other's section.
-- **Comments.** The comment at `per-turn-retrieval.ts:276-279` (above).
+- **Comments.** The comment at `per-turn-retrieval.ts:389-392` (above).
 
 ## Scope: out
 
@@ -850,6 +850,21 @@ answer replaces it, recorded in Implementation notes).
     `story-settings.html`.
 30. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`,
     `pnpm compiler:check`, `pnpm test:run` and `pnpm test:e2e` pass.
+
+**Milestone 7b's probe slices.** Added when their docs were written
+(2026-12-27); each pair is unordered
+([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).
+
+31. If Milestone 7b's [Slice 7b.7](../../07b-diagnostics-hub-probe/slices/07-probe-tab-captures.md)
+    has landed: the route's Memory branch keeps the Probe section
+    (`components/story-settings/probe-section.tsx`) beside
+    `MemoryKnobsPanel`, with this slice's `budgetsSummary` and `active`
+    on the panel inside it. In
+    `lib/pipeline/definitions/per-turn-retrieval.ts` the capture closure
+    keeps the story id 7b.7 passes at the writer's call and, if
+    [Slice 7b.9](../../07b-diagnostics-hub-probe/slices/09-probe-ways-in.md)
+    has landed too, the deep request read per branch, beside the one
+    comment this slice removes (review check against the diff).
 
 ## Tests
 

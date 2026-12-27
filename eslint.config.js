@@ -584,6 +584,8 @@ module.exports = defineConfig([
       '.expo/**',
       'node_modules/**',
       '_tmp/**',
+      // Git-ignored planning scratch: other runs' evidence scripts, which CI never sees.
+      '.impl-plans/**',
       // Orca and agent-isolation worktrees: whole repo copies inside this checkout.
       '.worktrees/**',
       '.claude/worktrees/**',

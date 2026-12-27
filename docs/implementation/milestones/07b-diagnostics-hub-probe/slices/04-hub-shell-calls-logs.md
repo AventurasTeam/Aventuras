@@ -14,7 +14,8 @@
 - **Blocks:** [Slice 7b.5](./05-delta-log.md) and
   [Slice 7b.6](./06-per-turn-inspector.md), which mount in this shell,
   add their slots to its store and embed its rows; Slice 7b.7, which
-  replaces the `probe` placeholder.
+  replaces the `probe` placeholder, and Slice 7b.8, which follows the
+  hub's conventions.
 - **Contracts:** provides
   [C2](../milestone.md#c2--the-hubs-shell) whole. Consumes
   [C1](../milestone.md#c1--what-the-sinks-hold) (`bodiesEvicted`,
@@ -336,8 +337,8 @@ type HubState = {
 - **Slots.** One per tab, holding its filters, expand state and focus.
   This slice adds `calls` and `logs` (their fields under each tab
   below). 7b.5, 7b.6 and 7b.7 each add theirs: a key in `HubSlots` and
-  its initial value in the store's initial state. 7b.7 alone adds one
-  thing more, the probe's arrival (below).
+  its initial value in the store's initial state. 7b.9 adds one thing
+  more, the probe's arrival (below).
 - **Actions.** Read with `useHub(selector)` and `getHub()`.
   - `openTab(id)`: the strip's and the Select's switch. Drops a pending
     arrival meant for another tab.
@@ -450,10 +451,11 @@ type PendingArrival =
       ))
 ```
 
-The delta forms carry both focus fields or neither. 7b.7 adds a
-member to both unions, for the reader's probe action, a branch and an
-entry, and its case to `arrive`: held, and the selection moves, as an
-inspector arrival's does. Nothing here is built for it, but `arrive`
+The delta forms carry both focus fields or neither. 7b.9 adds a
+member for the reader's probe action, a branch and an entry, and its
+case to `arrive`; how it is held and how the selection moves are
+[C2](../milestone.md#c2--the-hubs-shell)'s and 7b.9's to say, since it
+can't take an inspector arrival's path. Nothing here is built for it, but `arrive`
 switches on the arrival's `tab` so a case can join without rewriting the
 others.
 
@@ -1135,8 +1137,9 @@ doc edit:
 - Tab 5's body, slot, badge, query, row host, entry link, branch-scope
   nudge and focus read; consuming a `deltas` arrival
   ([Slice 7b.5](./05-delta-log.md)).
-- Tab 1's body, the probe's activation and entry points, and
-  `DEFAULT_HUB_TAB` becoming `probe` (Slice 7b.7).
+- Tab 1's body, the story's Probe switch and `DEFAULT_HUB_TAB` becoming
+  `probe` (Slice 7b.7); the reader's probe action and App Settings'
+  activation link (Slice 7b.9).
 - The sink fields, `LOG_SUBSYSTEMS`, `ingestMainLog` and the main-log
   bridge ([Slice 7b.1](./01-capture-engine.md)).
 - What Milestone 7 shipped, which this slice uses and doesn't rebuild:
@@ -1899,9 +1902,9 @@ came back to its tab, open row and scroll place.
   raise, tint, rule and primary header text, through `RowDisclosure`.
   Another row type built on it takes them for free when its muted and
   secondary cells are `RowText`.
-- **7b.6 and 7b.7:** `useHeldArrival`'s return type is
+- **7b.6 and 7b.9:** `useHeldArrival`'s return type is
   `Extract<PendingArrival, { tab }>`, so a member a slice adds to
-  `PendingArrival` (7b.7's probe arrival) types its tab's held arrival
+  `PendingArrival` (7b.9's probe arrival) types its tab's held arrival
   with no change to the hook.
 - **7b.6 and 7b.7:** a pushed `Subtitle` needs `numberOfLines={1}` and
   its own `shrink` to truncate.
@@ -1934,7 +1937,7 @@ came back to its tab, open row and scroll place.
 - **7b.6:** pressing a run chip drops keyboard focus to the page, since
   the chip's tab unmounts, and an arrival opens its row without moving
   focus to it.
-- **7b.7:** the reader's probe action opens `/diagnostics` with no
+- **7b.9:** the reader's probe action opens `/diagnostics` with no
   `branch` or `story` param: applying one drops a held arrival.
 - **7b.7:** changing `DEFAULT_HUB_TAB` turns red two cases in
   `tabs.test.ts`, the hardware-back case in `hub-route.test.tsx`, and
