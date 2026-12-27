@@ -109,7 +109,7 @@ vi.mock('react-native', async (importOriginal) => {
     }: ScrollerProps & { ref?: Ref<unknown>; children?: ReactNode }) => {
       native.scroller = props
       useImperativeHandle(ref, () => native.scrollerHandle)
-      return <div>{children}</div>
+      return <div data-sideways>{children}</div>
     },
     Animated: {
       Value: WatchedValue,
@@ -193,6 +193,22 @@ const swipeTo = (x: number) =>
 /** The translation of the name cell that holds this text. */
 const moveOf = (text: string) =>
   native.moved.get(screen.getByText(text).closest('[data-moved]') ?? document.body)
+
+/** Both change if the sideways scroller mounts again, which would lose its offset. */
+const sidewaysParts = () => [document.querySelector('[data-sideways]'), moveOf('Name')]
+
+function expectSidewaysKept(before: ReturnType<typeof sidewaysParts>) {
+  const after = sidewaysParts()
+  for (const [index, part] of before.entries()) {
+    expect(part).toBeTruthy()
+    expect(after[index]).toBe(part)
+  }
+  expect(native.attachNativeEvent).toHaveBeenCalledTimes(1)
+  expect(native.detach).not.toHaveBeenCalled()
+}
+
+const scrollRowsTo = (y: number) =>
+  act(() => native.list!.onScroll({ nativeEvent: { contentOffset: { y } } }))
 
 const widthOver = (text: string) =>
   Number(screen.getByText(text).closest('[data-width]')?.getAttribute('data-width'))
@@ -348,7 +364,8 @@ describe('the native score table', () => {
 
   it('returns the rows to the top on a new reset key, and leaves the sideways scroller', () => {
     const { rerender } = mount({ resetKey: 'all' })
-    native.list!.onScroll({ nativeEvent: { contentOffset: { y: 880 } } })
+    const before = sidewaysParts()
+    scrollRowsTo(880)
     native.scrollToOffset.mockClear()
 
     rerender(table({ resetKey: 'all' }))
@@ -357,11 +374,21 @@ describe('the native score table', () => {
     rerender(table({ resetKey: 'seated' }))
     expect(native.scrollToOffset).toHaveBeenCalledTimes(1)
     expect(native.scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false })
+    expectSidewaysKept(before)
+  })
+
+  it('keeps the sideways scroller while the rows go and come back', () => {
+    const { rerender } = mount()
+    const before = sidewaysParts()
+    rerender(table({ rows: [] }))
+    expectSidewaysKept(before)
+    rerender(table())
+    expectSidewaysKept(before)
   })
 
   it('keeps the row at the top as a rotation makes the rows lower', () => {
     mount()
-    native.list!.onScroll({ nativeEvent: { contentOffset: { y: 20 * 44 } } })
+    scrollRowsTo(20 * 44)
     native.scrollToOffset.mockClear()
 
     layOut(800, 320)
@@ -370,9 +397,74 @@ describe('the native score table', () => {
     expect(native.scrollToOffset).toHaveBeenCalledWith({ offset: 20 * 28, animated: false })
   })
 
+  // Android clamps the first scroll to the rows' old height, and tells of it before the next frame.
+  describe('as the rows get taller, 28 to 44', () => {
+    const ROW_900 = { offset: 39600, animated: false }
+    const CLAMPED = 34388
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    function narrowAtRow900() {
+      mount({}, 800)
+      scrollRowsTo(25200)
+      native.scrollToOffset.mockClear()
+      layOut(360)
+      expect(native.scrollToOffset.mock.calls).toEqual([[ROW_900]])
+      scrollRowsTo(CLAMPED)
+      native.scrollToOffset.mockClear()
+    }
+
+    it('scrolls to the row at the top again a frame later', () => {
+      narrowAtRow900()
+      vi.advanceTimersToNextFrame()
+      expect(native.scrollToOffset.mock.calls).toEqual([[ROW_900]])
+
+      vi.advanceTimersToNextFrame()
+      expect(native.scrollToOffset).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps that row through a change that comes before the repeat', () => {
+      narrowAtRow900()
+      layOut(800)
+      vi.advanceTimersToNextFrame()
+      const row900 = { offset: 25200, animated: false }
+      expect(native.scrollToOffset.mock.calls).toEqual([[row900], [row900]])
+    })
+
+    it('follows the rows again after the repeat', () => {
+      narrowAtRow900()
+      vi.advanceTimersToNextFrame()
+      scrollRowsTo(4400)
+      native.scrollToOffset.mockClear()
+      layOut(800)
+      expect(native.scrollToOffset).toHaveBeenCalledWith({ offset: 2800, animated: false })
+    })
+
+    it('goes to the top when the same commit brings a new reset key', () => {
+      const { rerender } = mount({ resetKey: 'all' }, 800)
+      scrollRowsTo(25200)
+      native.scrollToOffset.mockClear()
+      act(() => {
+        native.onLayout?.({ nativeEvent: { layout: { width: 360, height: 640 } } })
+        rerender(table({ resetKey: 'seated' }))
+      })
+      scrollRowsTo(CLAMPED)
+      vi.advanceTimersToNextFrame()
+
+      expect(native.list!.getItemLayout(null, 1).length).toBe(44)
+      const top = { offset: 0, animated: false }
+      expect(native.scrollToOffset.mock.calls).toEqual([[top], [top]])
+    })
+  })
+
   it('forgets how far down it was once it has no rows', () => {
     const { rerender } = mount()
-    act(() => native.list!.onScroll({ nativeEvent: { contentOffset: { y: 880 } } }))
+    scrollRowsTo(880)
     rerender(table({ rows: [] }))
     rerender(table())
     native.scrollToOffset.mockClear()

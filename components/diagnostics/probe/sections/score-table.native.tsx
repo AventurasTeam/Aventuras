@@ -171,7 +171,7 @@ const TableRow = memo(function TableRow<R>({
   )
 }) as <R>(props: TableRowProps<R>) => ReactNode
 
-/** Mounts with the scroller, whose offset it holds, and keeps the header's name cell as long. */
+/** The header keeps one name cell mounted: React Native drops `x`'s native node with the last. */
 function SizedTable<R>({
   size,
   rows,
@@ -208,6 +208,7 @@ function SizedTable<R>({
   const isEmpty = rows.length === 0
   const list = useRef<FlatList<R>>(null)
   const top = useRef(0)
+  const settling = useRef(false)
   const drawn = useRef({ resetKey, rowHeight })
   useEffect(() => {
     const before = drawn.current
@@ -216,7 +217,20 @@ function SizedTable<R>({
     if (isEmpty || before.resetKey !== resetKey) top.current = 0
     else if (before.rowHeight === rowHeight) return
     else top.current = (top.current / before.rowHeight) * rowHeight
-    list.current?.scrollToOffset({ offset: top.current, animated: false })
+    const place = top.current
+    const scroll = () => list.current?.scrollToOffset({ offset: place, animated: false })
+    scroll()
+    // Android runs a frame's view commands before its mount, so a scroll for rows that just grew
+    // clamps to their old height; the next frame's repeat lands after the mount.
+    settling.current = true
+    const repeat = requestAnimationFrame(() => {
+      settling.current = false
+      scroll()
+    })
+    return () => {
+      cancelAnimationFrame(repeat)
+      settling.current = false
+    }
   }, [isEmpty, resetKey, rowHeight])
 
   return (
@@ -286,7 +300,8 @@ function SizedTable<R>({
               windowSize={WINDOW_SIZE}
               keyboardShouldPersistTaps="handled"
               onScroll={({ nativeEvent }) => {
-                top.current = nativeEvent.contentOffset.y
+                // The clamped scroll reports its place too, and that isn't the one to keep.
+                if (!settling.current) top.current = nativeEvent.contentOffset.y
               }}
             />
           )}
