@@ -35,6 +35,13 @@
         "location": "location",
         "item": "item",
         "faction": "faction"
+      },
+      "filters": {
+        "all": "All",
+        "seated": "Seated",
+        "dropped": "Dropped",
+        "revived": "Revived",
+        "noResults": "No rows match this filter."
       }
     }
   },
