@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent } from 'storybook/test'
 
+import { i18n } from '@/lib/i18n'
+
 import { CaptureEmpty } from './capture-empty'
 
 const meta: Meta<typeof CaptureEmpty> = {
@@ -47,6 +49,24 @@ export const NoneWithTheProbeOff: Story = {
     link.focus()
     await userEvent.keyboard('{Enter}')
     await expect(args.onOpenStorySettings).toHaveBeenCalledTimes(2)
+  },
+}
+
+/** A translation that leaves the link no place still reads, with nothing made up after it. */
+export const AProbeOffLineWithNoPlaceForTheLink: Story = {
+  args: { kind: 'none-probe-off' },
+  beforeEach: () => {
+    const key = 'probe.list.empty.probeOff'
+    const shipped = i18n.getResource('en', 'diagnostics', key) as string
+    i18n.addResource('en', 'diagnostics', key, 'The probe is off.')
+    return () => {
+      i18n.addResource('en', 'diagnostics', key, shipped)
+    }
+  },
+  play: async () => {
+    await expect(screen.getByTestId('frame').textContent).toBe(
+      'The probe is off.Story Settings · Memory',
+    )
   },
 }
 
