@@ -60,7 +60,7 @@ const CALL_TITLE = 'HTTP · GET · api.example.com · 14:02:18'
 const LOG_TITLE = 'Log fields · provider.reply_cut_off · 14:02:26'
 
 const BOUNDARIES: readonly TurnBoundary[] = [
-  { entryId: ENTRY, position: 47, kind: 'ai_reply', createPosition: 12 },
+  { entryId: ENTRY, position: 47, kind: 'ai_reply', createPosition: 12, createActionId: PER_TURN },
 ]
 const READ: BoundariesRead = {
   issuedAt: T0 + 60_000,
@@ -787,10 +787,28 @@ const WHOLE_TURN: TurnsScope = { kind: 'turn', turn: turnOf(REPLY_RUN, PASS) }
 const PASS_ALONE = turnOf(PASS)
 
 const TURN_ENTRIES: readonly TurnBoundary[] = [
-  { entryId: 'entry_1', position: 1, kind: 'opening', createPosition: null },
-  { entryId: 'entry_46', position: 46, kind: 'user_action', createPosition: 5 },
-  { entryId: 'entry_47', position: 47, kind: 'ai_reply', createPosition: 6 },
-  { entryId: 'entry_48', position: 48, kind: 'user_action', createPosition: 11 },
+  { entryId: 'entry_1', position: 1, kind: 'opening', createPosition: null, createActionId: null },
+  {
+    entryId: 'entry_46',
+    position: 46,
+    kind: 'user_action',
+    createPosition: 5,
+    createActionId: TURN_ACT,
+  },
+  {
+    entryId: 'entry_47',
+    position: 47,
+    kind: 'ai_reply',
+    createPosition: 6,
+    createActionId: TURN_ACT,
+  },
+  {
+    entryId: 'entry_48',
+    position: 48,
+    kind: 'user_action',
+    createPosition: 11,
+    createActionId: 'act_next',
+  },
 ]
 const TURN_READ: BoundariesRead = {
   issuedAt: T0,

@@ -3,10 +3,7 @@ import { z } from 'zod'
 import { CAPTURE_FAILURE_STAGES, type DropReason, type ProbeCapturePayload } from '@/lib/db'
 import { RETRIEVAL_TYPES, TYPE_OF_KIND } from '@/lib/retrieval'
 
-/**
- * No capture list yet (M7b): this is its row, stored beside the payload so a list unpacks none
- * (probe.md → Capture format).
- */
+/** A capture's list row, stored so a list unpacks no payload (probe.md → Capture format). */
 export const captureSummarySchema = z
   .object({
     capture_version: z.number().int(),

@@ -1,4 +1,12 @@
 export {
+  __resetCaptureChanges,
+  __setFailedCaptureWrites,
+  capturesChanged,
+  failedCaptureWrites,
+  forgetFailedCaptureWrites,
+  onCapturesChanged,
+} from './changes'
+export {
   CaptureDecodeError,
   CaptureEncodeError,
   compressPayload,
@@ -12,16 +20,31 @@ export {
   reserveCaptureMode,
 } from './mode'
 export type { CaptureReservation } from './mode'
-export { buildCapturePayload, captureFailureDetail } from './payload'
+export { ACTION_EXCERPT_LENGTH, buildCapturePayload, captureFailureDetail } from './payload'
 export type { CaptureFailure, CaptureOutcome, CapturePayloadInput } from './payload'
 export {
+  branchCapturesQuery,
+  captureExistsQuery,
+  captureQuery,
   capturesForStoryQuery,
   clearCapturesForStoryOp,
   decodeCapture,
+  decodeCaptureColumns,
+  decodeCaptureListRow,
   decodeCaptures,
+  decodeStoryCaptureTotals,
   deleteCaptureOp,
+  readCaptureSummary,
+  storyCaptureTotalsQuery,
 } from './read'
-export type { CorruptCapture, StoredCapture } from './read'
+export type {
+  CaptureColumns,
+  CapturePointer,
+  CaptureSummaryRead,
+  CorruptCapture,
+  StoredCapture,
+  StoryCaptureTotals,
+} from './read'
 export {
   classifyQueryRedundancy,
   REDUNDANCY_WARN_MIN_K,

@@ -4,7 +4,7 @@ import type { StoryOverrideTarget } from '@/lib/ai'
 import { embeddingTargetKey, type EmbeddingTarget } from '@/lib/db'
 
 import { saveSession } from './save-session'
-import { t } from '../harness/i18n'
+import { escapeRegExp, knownCopy, t } from '../harness/i18n'
 
 // Story Settings + the embedder swap surfaces (components/story-settings/memory-panel.tsx,
 // components/embedder/swap-dialog.tsx). Controls resolve through the app's own i18n keys
@@ -43,6 +43,35 @@ export const storySettings = {
   // substring — the sibling Boost row's hint carries no "Inject", which keeps this to one match.
   keywordInjectOption: (page: Page): Locator =>
     page.getByRole('radio', { name: t('storySettings:memory.knobs.keywordModeOption.inject') }),
+
+  // The Probe section (probe-section.tsx). Exact: the switch's label is one short word.
+  probeSwitch: (page: Page): Locator =>
+    page.getByRole('switch', { name: knownCopy('storySettings:memory.probe.label'), exact: true }),
+
+  // The count opens the stats line; zero has a line of its own. A covered screen's is filtered out.
+  captureStats: (page: Page, count: number): Locator => {
+    const line =
+      count === 0
+        ? page.getByText(knownCopy('storySettings:memory.probe.stats.none'), { exact: true })
+        : page.getByText(
+            new RegExp(
+              `(?<!\\d)${escapeRegExp(knownCopy('storySettings:memory.probe.stats.count', { count }))}`,
+            ),
+          )
+    return line.filter({ visible: true })
+  },
+
+  openProbe: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('storySettings:memory.probe.openProbe'),
+      exact: true,
+    }),
+
+  clearAllCaptures: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('storySettings:memory.probe.clearAll'),
+      exact: true,
+    }),
 
   switchEmbedder: (page: Page): Locator =>
     page.getByRole('button', { name: t('storySettings:memory.switchEmbedder') }),

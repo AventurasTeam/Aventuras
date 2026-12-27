@@ -8,9 +8,11 @@ import { diagnosticsHubStore, type DeltaLogSlot } from '@/lib/stores'
 import { DeltaLogTab } from './delta-log-tab'
 import { __setDeltaLogReads } from './reads'
 import { HubTabStrip } from '../hub-tab-strip'
+import { __setProbeReads } from '../probe/reads'
 import { storyDelta } from '../stories/delta-fixtures'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
+import { createProbeStoryReads } from '../stories/probe-story-reads'
 import {
   button,
   closeMenu,
@@ -165,6 +167,8 @@ const meta: Meta<typeof Harness> = {
     resetHub()
     diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
     installLog(createDeltaLogStoryReads(ROWS, NAMES))
+    // The strip's own badges read too.
+    __setProbeReads(createProbeStoryReads([]).reads)
     await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
     return resetHub
   },

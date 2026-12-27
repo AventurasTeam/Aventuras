@@ -13,10 +13,31 @@ export function stringifyThrown(value: unknown): string {
   }
 }
 
-/** A thrown value's message: an `Error`'s own string `message`, anything else stringified. */
+/**
+ * A thrown value's message: an `Error`'s own string `message`, anything else stringified. Never
+ * throws, even on a `message` whose getter does.
+ */
 export function messageOf(error: unknown): string {
-  const message: unknown = error instanceof Error ? error.message : undefined
+  let message: unknown
+  try {
+    message = error instanceof Error ? error.message : undefined
+  } catch {
+    // stringifyThrown below reads it again, guarded.
+  }
   return typeof message === 'string' ? message : stringifyThrown(error)
+}
+
+/**
+ * The message of an `Error`'s cause; undefined when it has none, or one whose getter throws. Never
+ * throws.
+ */
+export function causeMessageOf(error: unknown): string | undefined {
+  try {
+    const cause = error instanceof Error ? error.cause : undefined
+    return cause === undefined ? undefined : messageOf(cause)
+  } catch {
+    return undefined
+  }
 }
 
 export type Attempt<T> = { ok: true; value: T } | { ok: false; error: unknown }

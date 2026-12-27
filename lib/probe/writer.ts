@@ -1,7 +1,8 @@
 import type { DbCtx } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { messageOf } from '@/lib/thrown'
+import { causeMessageOf, messageOf } from '@/lib/thrown'
 
+import { capturesChanged, noteCaptureWrite } from './changes'
 import { compressPayload } from './compress'
 import { buildCapturePayload, type CapturePayloadInput } from './payload'
 import { buildCaptureSummary } from './summary'
@@ -13,6 +14,7 @@ export type CaptureWriteDeps = { runInTransaction: DbCtx['runInTransaction'] }
 
 export type CaptureWriteInput = CapturePayloadInput & {
   id: string
+  storyId: string
   appGateOn: boolean
   storyGateOn: boolean
 }
@@ -33,12 +35,10 @@ const EVICT_SQL = `DELETE FROM probe_captures WHERE (branch_id, id) IN (
     LIMIT -1 OFFSET ?
   )`
 
-export async function writeProbeCapture(
+async function storeCapture(
   deps: CaptureWriteDeps,
   input: CaptureWriteInput,
-): Promise<'written' | 'gated' | 'failed'> {
-  if (!input.appGateOn || !input.storyGateOn) return 'gated'
-
+): Promise<'written' | 'failed'> {
   try {
     const payload = buildCapturePayload(input)
     // From the payload this row stores, so the list row and the capture can't disagree.
@@ -67,11 +67,31 @@ export async function writeProbeCapture(
     return 'written'
   } catch (error) {
     // Diagnostic data must never fail a turn (probe.md → Capture write failure).
-    logger.warn('memory.probe_capture_write_failed', {
-      branchId: input.branchId,
-      id: input.id,
-      error: messageOf(error),
-    })
+    const cause = causeMessageOf(error)
+    logger.warn(
+      'memory.probe_capture_write_failed',
+      {
+        branchId: input.branchId,
+        id: input.id,
+        error: messageOf(error),
+        ...(cause === undefined ? {} : { cause }),
+      },
+      { actionId: input.actionId },
+    )
     return 'failed'
   }
+}
+
+export async function writeProbeCapture(
+  deps: CaptureWriteDeps,
+  input: CaptureWriteInput,
+): Promise<'written' | 'gated' | 'failed'> {
+  if (!input.appGateOn || !input.storyGateOn) return 'gated'
+
+  const status = await storeCapture(deps, input)
+  // Past the batch and its catch, so no listener can turn a saved capture into a failed write; the
+  // count first, since a listener reads it.
+  noteCaptureWrite(input.storyId, status === 'written' ? 'saved' : 'failed')
+  capturesChanged()
+  return status
 }

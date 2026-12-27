@@ -64,10 +64,10 @@ slice plans when relevant.
 - [Wide-table scroll containment](./table-scroll-containment.md)
   — wide tables wrap in their own `overflow-x: auto`; horizontal
   scroll must not bubble.
-- [Chrome scroll anchoring doesn't fire for RN-Web trees](./scroll-anchoring-rnweb-tree.md)
-  — engine anchoring silently skips RN-Web wrapper trees; opt out
-  with `overflow-anchor: none` and compensate deterministically,
-  never mid-gesture.
+- [Chrome scroll anchoring can't be assumed for RN-Web trees](./scroll-anchoring-rnweb-tree.md)
+  — engine anchoring can silently skip an RN-Web tree: rely on it
+  only with a play on the real one, else opt out with
+  `overflow-anchor: none` and compensate, never mid-gesture.
 - [`BackHandler` is not inert on web](./backhandler-web-console-error.md)
   — RN-Web's shim `console.error`s on every subscribe; gate the
   subscribe on `Platform.OS === 'android'`, not the handler.

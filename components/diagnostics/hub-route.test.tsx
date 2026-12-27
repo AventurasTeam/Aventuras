@@ -103,7 +103,6 @@ vi.mock('./hub-view', () => ({
 }))
 vi.mock('@/components/compounds/app-actions-menu', () => ({ AppActionsMenu: () => null }))
 
-vi.mock('@/components/ui/empty-state', () => ({}))
 vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
 vi.mock('./delta-log/delta-log-tab', () => ({ DeltaLogTab: () => null }))
@@ -115,13 +114,18 @@ vi.mock('./inspector/turns-back', () => ({
 }))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
+vi.mock('./probe/probe-tab', () => ({ ProbeTab: () => null }))
+vi.mock('./probe/probe-badge', () => ({ ProbeBadge: () => null }))
+vi.mock('./probe/probe-back', () => ({
+  probeBack: { isPushed: () => false, stepBack: () => {}, Subtitle: () => null },
+}))
 
 // The default tab, whose pushed detail borrows the calls slot's `expandedId`.
 const stepBack = vi.hoisted(() => vi.fn<() => void>())
 vi.mock('./tabs', async (importOriginal) => {
-  const turns: HubTabEntry = {
-    id: 'turns',
-    label: () => 'turns',
+  const probe: HubTabEntry = {
+    id: 'probe',
+    label: () => 'probe',
     storyAnchored: true,
     Body: () => null,
     Badge: () => null,
@@ -131,7 +135,7 @@ vi.mock('./tabs', async (importOriginal) => {
       Subtitle: () => null,
     },
   }
-  return { ...(await importOriginal<object>()), HUB_TABS: [turns] }
+  return { ...(await importOriginal<object>()), HUB_TABS: [probe] }
 })
 
 const LIBRARY: StackRoute = { key: 'home', name: 'index' }

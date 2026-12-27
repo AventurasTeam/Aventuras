@@ -9,6 +9,7 @@ import {
   type TurnCapture,
 } from '@/lib/diagnostics'
 import type { DiffTable } from '@/lib/history'
+import type { RetrievalType } from '@/lib/retrieval'
 
 export const STATUS_BUCKETS = ['1xx', '2xx', '3xx', '4xx', '5xx'] as const
 
@@ -124,6 +125,40 @@ export type DeltaLogSlot = {
   focus: DeltaLogFocus | null
 }
 
+export const PROBE_FILTERS = ['all', 'failed', 'deep'] as const
+
+export type ProbeFilter = (typeof PROBE_FILTERS)[number]
+
+export const PROBE_SORTS = ['newest', 'tokens', 'skipped', 'size'] as const
+
+export type ProbeSort = (typeof PROBE_SORTS)[number]
+
+export type ProbeSectionId = 'selected' | 'queries' | RetrievalType
+
+export type ProbeRowFilter = 'all' | 'seated' | 'dropped' | 'revived'
+
+export type ProbeView = {
+  section: ProbeSectionId
+  rowFilter: ProbeRowFilter
+  /** Open groups, by key: `Selected`'s, the keyword scan block, the settings line. */
+  expanded: readonly string[]
+}
+
+export type ProbeOpen = {
+  kind: 'capture'
+  branchId: string
+  captureId: string
+  entryNumber: number
+}
+
+export type ProbeSlot = {
+  filter: ProbeFilter
+  sort: ProbeSort
+  /** Null shows the list. The number is the top bar's `entry #<n>`. */
+  open: ProbeOpen | null
+  view: ProbeView
+}
+
 export const TURNS_SLOT_DEFAULTS: TurnsSlot = {
   outcomes: RUN_OUTCOMES,
   expandedTurns: [],
@@ -162,6 +197,19 @@ export const DELTA_LOG_SLOT_DEFAULTS: DeltaLogSlot = {
   timeRange: 'all',
   actionId: null,
   focus: null,
+}
+
+export const PROBE_VIEW_DEFAULTS: ProbeView = {
+  section: 'selected',
+  rowFilter: 'all',
+  expanded: [],
+}
+
+export const PROBE_SLOT_DEFAULTS: ProbeSlot = {
+  filter: 'all',
+  sort: 'newest',
+  open: null,
+  view: PROBE_VIEW_DEFAULTS,
 }
 
 function withValue<T>(values: readonly T[], value: T): readonly T[] {
@@ -218,4 +266,28 @@ export function nudgeCallLog(
 export function nudgeLogs(slot: LogsSlot, actionId: string, focus: LogEntry | undefined): LogsSlot {
   if (focus === undefined) return { ...withoutPendingFocus(slot), actionId }
   return { ...withEntryShown(slot, focus), actionId, expandedId: focus.id, focusId: focus.id }
+}
+
+/** Opens the capture on its default view; the filter and the sort stay. */
+export function withCaptureOpen(
+  slot: ProbeSlot,
+  capture: { branchId: string; captureId: string; entryNumber: number },
+): ProbeSlot {
+  const { branchId, captureId, entryNumber } = capture
+  return {
+    ...slot,
+    open: { kind: 'capture', branchId, captureId, entryNumber },
+    view: PROBE_VIEW_DEFAULTS,
+  }
+}
+
+/** Closes the capture by its id: a late answer about one never closes another opened since. */
+export function withCaptureClosed(slot: ProbeSlot, captureId: string): ProbeSlot {
+  const { open } = slot
+  if (open?.kind !== 'capture' || open.captureId !== captureId) return slot
+  return { ...slot, open: null }
+}
+
+export function withListShown(slot: ProbeSlot): ProbeSlot {
+  return slot.open === null ? slot : { ...slot, open: null }
 }

@@ -18,10 +18,12 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { __setDeltaLogReads } from '../delta-log/reads'
 import { HubView } from '../hub-view'
+import { __setProbeReads } from '../probe/reads'
 import { T0 } from '../stories/at-time'
 import { storyDelta } from '../stories/delta-fixtures'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
+import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { sheetAtRest } from '../stories/sheet-at-rest'
 import {
   button,
@@ -80,6 +82,7 @@ const reply = (position: number, createPosition: number): TurnBoundary => ({
   position,
   kind: 'ai_reply',
   createPosition,
+  createActionId: `act_reply_${position}`,
 })
 const BOUNDARIES: Readonly<Record<string, readonly TurnBoundary[]>> = {
   br_main: [reply(47, 91)],
@@ -169,8 +172,11 @@ const meta: Meta<typeof HubView> = {
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
     log = createDeltaLogStoryReads([], {}, BOUNDARIES)
     __setDeltaLogReads(log.reads)
+    // The strip's own badges read too.
+    __setProbeReads(createProbeStoryReads([]).reads)
     diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
     await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    diagnosticsHubStore.openTab('turns')
     return resetHub
   },
 }

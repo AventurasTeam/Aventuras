@@ -1129,6 +1129,14 @@ For this slice's planning, each with what is known.
   deep capture and nothing for a light one. And the desktop save resolves
   at the hand-off, so a cancelled or failed one is never reported
   (`lib/avts/save-file.ts:3-6`): recommended, no success toast.
+- **A third row shape beside two that already pass for each other.**
+  `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
+  both take `readonly unknown[]` and return `CaptureColumns`, in different
+  column orders. Fed each other's rows they compile, throw nothing and
+  give a sound capture as damaged. Both callers are right today; this
+  slice adds two reads to the same file. Recommended: a labelled tuple per
+  query, as its decoder's parameter. Tried at 7b.7's review: three files,
+  and eight type errors to settle, six of them in tests.
 
 ## Implementation notes
 

@@ -377,6 +377,28 @@
         "retrievalBudgets": "retrieval budgets",
         "keywordRetrieval": "keyword retrieval"
       }
+    },
+    "probe": {
+      "heading": "Probe",
+      "label": "Probe",
+      "hint": "Records what memory retrieval did on each turn, for debugging. Uses storage for the last 100 turns: about 100 KB each in a long story, or a few MB for a deep capture.",
+      "field": "probe",
+      "gateOff": {
+        "reason": "Diagnostics capture is off in App Settings.",
+        "hint": "Probe mode is disabled at the app level. Enable in {{place}} → Enable diagnostics capture to use this switch.",
+        "link": "App Settings · Diagnostics"
+      },
+      "stats": {
+        "none": "No captures",
+        "count_one": "{{count}} capture",
+        "count_other": "{{count}} captures",
+        "oldest": "oldest ch. {{chapter}} · {{entry}}",
+        "newest": "newest ch. {{chapter}} · {{entry}}",
+        "loading": "Counting the captures…",
+        "failed": "The captures couldn't be counted."
+      },
+      "openProbe": "Open probe →",
+      "clearAll": "Clear all captures"
     }
   }
 }

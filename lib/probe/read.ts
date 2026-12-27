@@ -4,6 +4,7 @@ import { logger } from '@/lib/diagnostics'
 import { TOKENIZER_IDENTITY } from '@/lib/retrieval'
 
 import { decompressPayload } from './compress'
+import { captureSummarySchema, type CaptureSummary } from './summary'
 import { assertCaptureShape, assertRankerParams } from './validate'
 
 export type CorruptCapture = { id: string; branchId: string; error: Error }
@@ -17,6 +18,37 @@ export type StoredCapture = {
   /** The stored blob's size in bytes, `length(payload)`. */
   storedSize: number
   payload: ProbeCapturePayload
+}
+
+export type CaptureSummaryRead =
+  | { state: 'readable'; summary: CaptureSummary }
+  | { state: 'older-version' }
+  | { state: 'damaged' }
+
+/** A capture's row without its payload. */
+export type CaptureColumns = {
+  id: string
+  branchId: string
+  capturedAt: number
+  captureMode: ProbeCapturePayload['capture_mode']
+  failureReason: CaptureFailureReason | null
+  actionId: string
+  targetEntryId: string
+  /** `length(payload)`; 0 for a row with none. */
+  storedSize: number
+  summary: CaptureSummaryRead
+}
+
+export type CapturePointer = { chapterNumber: number; entryNumber: number }
+
+export type StoryCaptureTotals = {
+  count: number
+  storedBytes: number
+  /** A branch with no captures has no entry. */
+  byBranch: ReadonlyMap<string, { count: number; storedBytes: number }>
+  /** Null with no captures, or when that capture's summary can't be read. */
+  oldest: CapturePointer | null
+  newest: CapturePointer | null
 }
 
 /** Newest first. Story-scoped, matching the per-story cap the writer enforces. */
@@ -33,9 +65,8 @@ export function capturesForStoryQuery(storyId: string): RowQuery {
 }
 
 // A stale version throws: there is one capture format, and a payload written by an
-// older one has fields the current type says are present. decodeCaptures routes the
-// throw into `corrupt`, so the row stays listed and deletable rather than decoding
-// into a shape that lies about itself.
+// older one has fields the current type says are present. The list reads summaries
+// alone, so a refused row stays listed and deletable.
 //
 // Runs ahead of the shape guard — an older capture's newly-added fields would otherwise
 // bury the real cause. A non-object isn't a version problem; that's assertCaptureShape's job.
@@ -47,9 +78,9 @@ function assertCaptureVersion(id: string, payload: unknown): void {
   }
 }
 
-// Tokenizer drift only warns — it makes tokens_estimated a count from a different
-// vocabulary, which only a re-price would notice, and invalidates nothing.
-function warnOnTokenizerDrift(id: string, payload: ProbeCapturePayload): void {
+// Debug, not a warning: drift invalidates nothing. It makes tokens_estimated a count from a
+// different vocabulary, which only a re-price would notice.
+function logTokenizerDrift(id: string, payload: ProbeCapturePayload): void {
   const tokenizer = payload.tokenizer
   const stored =
     tokenizer === undefined || tokenizer === null
@@ -57,7 +88,7 @@ function warnOnTokenizerDrift(id: string, payload: ProbeCapturePayload): void {
       : `${tokenizer.encoding}@${tokenizer.version}`
   const current = `${TOKENIZER_IDENTITY.encoding}@${TOKENIZER_IDENTITY.version}`
   if (stored !== current) {
-    logger.warn('memory.probe_capture_tokenizer_drift', { id, captured: stored, current })
+    logger.debug('memory.probe_capture_tokenizer_drift', { id, captured: stored, current })
   }
 }
 
@@ -83,7 +114,7 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
   // field or as the malformed ranker params a since-renamed tunable leaves it holding.
   assertCaptureVersion(id, decoded)
   assertCaptureShape(decoded)
-  warnOnTokenizerDrift(id, decoded)
+  logTokenizerDrift(id, decoded)
   assertRankerParams(decoded.params.ranker)
   return { id, branchId, capturedAt, captureMode, failureReason, storedSize, payload: decoded }
 }
@@ -114,6 +145,179 @@ export function decodeCaptures(rows: readonly (readonly unknown[])[]): {
     }
   }
   return { ok, corrupt }
+}
+
+const DAMAGED: CaptureSummaryRead = { state: 'damaged' }
+
+function parsedJson(text: unknown): unknown {
+  if (typeof text !== 'string') return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** A `summary` column as read. Never throws, so one bad row can't fail a list. */
+export function readCaptureSummary(text: unknown): CaptureSummaryRead {
+  const value = parsedJson(text)
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return DAMAGED
+  // Ahead of the schema: an older format may lack a field it requires, and would read as damage.
+  const version: unknown = (value as Record<string, unknown>).capture_version
+  if (typeof version !== 'number') return DAMAGED
+  if (version !== CAPTURE_VERSION) return { state: 'older-version' }
+  const parsed = captureSummarySchema.safeParse(value)
+  return parsed.success ? { state: 'readable', summary: parsed.data } : DAMAGED
+}
+
+/** One branch's captures, newest first, for `decodeCaptureListRow`. Reads no payload. */
+export function branchCapturesQuery(branchId: string): RowQuery {
+  return rowQuery(
+    `SELECT id, branch_id, captured_at, capture_mode, failure_reason, action_id, target_entry_id,
+            coalesce(length(payload), 0) AS stored_size, summary
+       FROM probe_captures
+      WHERE branch_id = ?
+      ORDER BY captured_at DESC, id DESC`,
+    [branchId],
+  )
+}
+
+export function decodeCaptureListRow(row: readonly unknown[]): CaptureColumns {
+  const [
+    id,
+    branchId,
+    capturedAt,
+    captureMode,
+    failureReason,
+    actionId,
+    targetEntryId,
+    storedSize,
+    summary,
+  ] = row as [
+    string,
+    string,
+    number,
+    ProbeCapturePayload['capture_mode'],
+    CaptureFailureReason | null,
+    string,
+    string,
+    number,
+    unknown,
+  ]
+  return {
+    id,
+    branchId,
+    capturedAt,
+    captureMode,
+    failureReason,
+    actionId,
+    targetEntryId,
+    storedSize,
+    summary: readCaptureSummary(summary),
+  }
+}
+
+/**
+ * The story's captures and stored bytes by branch, for `decodeStoryCaptureTotals`. The story's
+ * oldest and newest summaries repeat on every row.
+ */
+export function storyCaptureTotalsQuery(storyId: string): RowQuery {
+  // IN rather than a join to branches, which walks every story's captures.
+  const ofStory = 'IN (SELECT id FROM branches WHERE story_id = ?)'
+  return rowQuery(
+    `SELECT pc.branch_id, count(*) AS capture_count,
+            coalesce(sum(length(pc.payload)), 0) AS stored_bytes,
+            (SELECT o.summary FROM probe_captures o WHERE o.branch_id ${ofStory}
+              ORDER BY o.captured_at, o.id LIMIT 1) AS oldest_summary,
+            (SELECT n.summary FROM probe_captures n WHERE n.branch_id ${ofStory}
+              ORDER BY n.captured_at DESC, n.id DESC LIMIT 1) AS newest_summary
+       FROM probe_captures pc
+      WHERE pc.branch_id ${ofStory}
+      GROUP BY pc.branch_id`,
+    [storyId, storyId, storyId],
+  )
+}
+
+function pointerOf(summary: unknown): CapturePointer | null {
+  const read = readCaptureSummary(summary)
+  return read.state === 'readable'
+    ? { chapterNumber: read.summary.chapter_number, entryNumber: read.summary.entry_number }
+    : null
+}
+
+/** `rows` as `storyCaptureTotalsQuery` returns them; none for a story with no captures. */
+export function decodeStoryCaptureTotals(
+  rows: readonly (readonly unknown[])[],
+): StoryCaptureTotals {
+  const byBranch = new Map<string, { count: number; storedBytes: number }>()
+  let count = 0
+  let storedBytes = 0
+  for (const row of rows) {
+    const [branchId, branchCount, branchBytes] = row as [string, number, number]
+    byBranch.set(branchId, { count: branchCount, storedBytes: branchBytes })
+    count += branchCount
+    storedBytes += branchBytes
+  }
+  const [, , , oldest, newest] = rows[0] ?? []
+  return { count, storedBytes, byBranch, oldest: pointerOf(oldest), newest: pointerOf(newest) }
+}
+
+/**
+ * One capture: the seven columns `decodeCapture` reads, in its order, then the three
+ * `decodeCaptureColumns` adds.
+ */
+export function captureQuery(branchId: string, id: string): RowQuery {
+  return rowQuery(
+    `SELECT id, branch_id, captured_at, capture_mode, failure_reason,
+            length(payload) AS stored_size, payload, summary, action_id, target_entry_id
+       FROM probe_captures
+      WHERE branch_id = ? AND id = ?`,
+    [branchId, id],
+  )
+}
+
+/** For a `captureQuery` row; `decodeCapture` reads the same row's first seven positions. */
+export function decodeCaptureColumns(row: readonly unknown[]): CaptureColumns {
+  const [
+    id,
+    branchId,
+    capturedAt,
+    captureMode,
+    failureReason,
+    storedSize,
+    ,
+    summary,
+    actionId,
+    targetEntryId,
+  ] = row as [
+    string,
+    string,
+    number,
+    ProbeCapturePayload['capture_mode'],
+    CaptureFailureReason | null,
+    number | null,
+    unknown,
+    unknown,
+    string,
+    string,
+  ]
+  return {
+    id,
+    branchId,
+    capturedAt,
+    captureMode,
+    failureReason,
+    actionId,
+    targetEntryId,
+    storedSize: storedSize ?? 0,
+    summary: readCaptureSummary(summary),
+  }
+}
+
+/** A row when the capture is still stored, and none when it isn't. */
+export function captureExistsQuery(branchId: string, id: string): RowQuery {
+  // Not `SELECT 1`: native rebuilds a row by its column names, which can't be numeric.
+  return rowQuery('SELECT id FROM probe_captures WHERE branch_id = ? AND id = ?', [branchId, id])
 }
 
 /**

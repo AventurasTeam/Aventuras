@@ -88,8 +88,8 @@ async function* boundedRetrieval(
   let promptBuffer = ''
   let scanText = ''
 
-  // Never throws: whatever can is inside writeProbeCapture's try, so no capture replaces the error
-  // a failure path rethrows.
+  // Never throws, so no capture replaces the error a failure path rethrows: writeProbeCapture
+  // catches its own faults, and the signal it raises catches each listener's.
   const captureProbe = async (probed: Probed): Promise<void> => {
     // Read now, not from ctx.runSettings, so a mid-pass toggle is honored; the story gate is the
     // pass-start snapshot (observability.md → Store ownership and gate wiring).
@@ -110,6 +110,7 @@ async function* boundedRetrieval(
       { runInTransaction: ctx.runInTransaction },
       {
         id: generateId('pc'),
+        storyId: open.storyId,
         branchId,
         // Keyed to the branch tail: the row this pass ran against, whatever kind it is.
         targetEntryId: tail.id,

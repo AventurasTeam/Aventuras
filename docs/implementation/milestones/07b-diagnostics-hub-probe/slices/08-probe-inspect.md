@@ -866,11 +866,9 @@ runs there as part of the one `Deep` procedure (C5, R13).
 
 - Listing, reading, opening and deleting captures, the two unreadable
   states, the header strip, the slot and its view types in the store,
-  and Back: [Slice 7b.7](./07-probe-tab-captures.md). So is the warning
-  each decode logs for a capture another tokenizer priced
-  (`lib/probe/read.ts:52-62`), which its doc
-  [recommends lowering](./07-probe-tab-captures.md#open-questions) to
-  `debug`.
+  and Back: [Slice 7b.7](./07-probe-tab-captures.md). So is the line
+  each decode logs for a capture another tokenizer priced, which it
+  [lowered to `debug`](./07-probe-tab-captures.md#the-briefs-open-questions).
 - `Export`, the reader's probe action, `Deep` with its constant, and the
   removal of `app/dev/probe-captures.tsx`, which this slice neither
   edits nor breaks: [Slice 7b.9](./09-probe-ways-in.md).
@@ -1208,7 +1206,7 @@ For the slice's planning, each with what is known.
 - **What stays while the rows scroll down:** the header row, and the
   funnel line and filters. The strip and the capture's header take
   height on a phone too, and 7b.7's doc leaves the tablet's 640 px to be
-  [looked at once mounted](./07-probe-tab-captures.md#open-questions).
+  [looked at once mounted](./07-probe-tab-captures.md#the-briefs-open-questions).
 - **The default order, and the order among cut rows.** R9 fixes that cut
   and below-threshold rows come last. Rank order alone doesn't give
   that: a revived row can rank behind dropped ones. Cut rows have no

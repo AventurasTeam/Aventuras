@@ -71,7 +71,17 @@ beforeEach(async () => {
   const { reads } = createDeltaLogStoryReads(
     [],
     {},
-    { br_main: [{ entryId: 'entry_47', position: 47, kind: 'ai_reply', createPosition: 91 }] },
+    {
+      br_main: [
+        {
+          entryId: 'entry_47',
+          position: 47,
+          kind: 'ai_reply',
+          createPosition: 91,
+          createActionId: 'act_reply_47',
+        },
+      ],
+    },
   )
   __setDeltaLogReads(reads)
   diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
@@ -108,10 +118,14 @@ const expectSubtitle = (text: string) => {
 
 describe('turnsBack', () => {
   it("is pushed by its own slot's push alone, whatever the other tabs hold", () => {
-    const { calls, logs, deltas, turns } = HUB_INITIAL_STATE.slots
+    const { probe, calls, logs, deltas, turns } = HUB_INITIAL_STATE.slots
     const others: HubState = {
       ...HUB_INITIAL_STATE,
       slots: {
+        probe: {
+          ...probe,
+          open: { kind: 'capture', branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 },
+        },
         turns,
         calls: { ...calls, expandedId: 'call_1' },
         logs: { ...logs, expandedId: 'log_1' },

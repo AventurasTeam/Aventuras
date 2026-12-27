@@ -11,18 +11,21 @@ const OPENING: TurnBoundary = {
   position: 1,
   kind: 'opening',
   createPosition: null,
+  createActionId: null,
 }
 const ask = (entryId: string, position: number, createPosition: number | null): TurnBoundary => ({
   entryId,
   position,
   kind: 'user_action',
   createPosition,
+  createActionId: createPosition === null ? null : `act_${entryId}`,
 })
 const reply = (entryId: string, position: number, createPosition: number | null): TurnBoundary => ({
   entryId,
   position,
   kind: 'ai_reply',
   createPosition,
+  createActionId: createPosition === null ? null : `act_${entryId}`,
 })
 
 /** As the app logs two turns: run writes at 2, 4 (post-reply) and 7; user edits at 5 and 9. */

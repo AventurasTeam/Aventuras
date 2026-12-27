@@ -40,7 +40,13 @@ vi.mock('@/components/ui/tag', () => ({
 // Local time, since the clock reads local time.
 const START = new Date(2026, 11, 23, 14, 2, 17).getTime()
 const ENTRY = 'entry_47'
-const ROW: TurnBoundary = { entryId: ENTRY, position: 47, kind: 'ai_reply', createPosition: 12 }
+const ROW: TurnBoundary = {
+  entryId: ENTRY,
+  position: 47,
+  kind: 'ai_reply',
+  createPosition: 12,
+  createActionId: 'act_reply_47',
+}
 const READ: BoundariesRead = {
   issuedAt: START + 60_000,
   rows: [ROW],

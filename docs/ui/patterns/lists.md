@@ -100,6 +100,11 @@ Virtualization earns its weight at **>100 rows**. Below that, plain
 rendering is simpler, accessibility-friendlier, and indistinguishable
 to users. Lean toward not virtualizing until measurements warrant it.
 
+Rows of several lines cost more. A hundred of the
+[probe's capture cards](../screens/memory-probe/memory-probe.md#capture-cards)
+in one render held an Android emulator for about a second, so that list
+draws its first ten at once and the rest just after, in steps.
+
 ### Composing virtualization with load-older
 
 The two patterns above are not exclusive. Log-shaped surfaces that

@@ -73,8 +73,10 @@ story" when there was none.
 The picker lists the stories that have a current branch. A switch
 applies at once, with no confirmation, since nothing in the hub is
 unsaved; each story-anchored tab decides what of its own state
-survives one. On phone the strip is a single row, the story's name
-with a tap-to-switch picker
+survives one. The Memory probe closes its open capture, on a switch of
+branch too, and keeps its filter and sort
+([Surfaces](../memory-probe/memory-probe.md#surfaces)). On phone the
+strip is a single row, the story's name with a tap-to-switch picker
 ([Mobile expression](#mobile-expression)).
 
 ## Tab strip

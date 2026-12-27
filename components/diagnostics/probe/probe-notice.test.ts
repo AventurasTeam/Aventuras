@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
-import { createElement, type ComponentProps, type ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { contrastRatio, themes } from '@/lib/themes'
-import { srgbComposite } from '@/lib/themes/core/oklab'
 
 import { ProbeNotice } from './probe-notice'
 
@@ -27,43 +26,40 @@ vi.mock('@/components/ui/text', async () => {
 })
 
 const TINT = 0.12
-const TONES = [
-  { tone: 'warning', fill: '--warning', markSlot: '--warning-text' },
-  { tone: 'danger', fill: '--danger', markSlot: '--danger-text' },
-] as const
-const SURFACES = ['--bg-base', '--bg-raised'] as const
+const MARK_SLOTS = { '--warning': '--warning-text', '--danger': '--danger-text' } as const
 
-/** `fill` laid over `surface` at the notice's opacity, as the opaque hex contrastRatio takes. */
+const channelsOf = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+
+/** `fill` laid over `surface` at the notice's opacity. */
 function tinted(fill: string, surface: string): string {
-  const channels = srgbComposite(fill, surface, TINT).map((channel) =>
-    Math.round(channel * 255)
-      .toString(16)
-      .padStart(2, '0'),
+  const under = channelsOf(surface)
+  const mixed = channelsOf(fill).map((channel, i) =>
+    Math.round(channel * TINT + under[i] * (1 - TINT)),
   )
-  return `#${channels.join('')}`
+  return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
 }
 
 const PAIRS = themes.flatMap(({ id, colors }) =>
-  TONES.flatMap(({ tone, fill, markSlot }) =>
-    SURFACES.map((surface) => {
+  (['--warning', '--danger'] as const).flatMap((fill) =>
+    (['--bg-base', '--bg-raised'] as const).map((surface) => {
       const tint = tinted(colors[fill], colors[surface])
       return {
         theme: id,
-        tone,
+        fill,
         surface,
-        text: contrastRatio(colors['--fg-primary'], tint),
-        mark: contrastRatio(colors[markSlot], tint),
+        ratio: contrastRatio(colors['--fg-primary'], tint),
+        mark: contrastRatio(colors[MARK_SLOTS[fill]], tint),
       }
     }),
   ),
 )
 
-describe('the 12% tints', () => {
-  it.each(PAIRS)('carry primary text in $theme: $tone over $surface', ({ text }) => {
-    expect(text).toBeGreaterThanOrEqual(4.5)
+describe("the notice's text on its tint", () => {
+  it.each(PAIRS)('reads in $theme: $fill over $surface', ({ ratio }) => {
+    expect(ratio).toBeGreaterThanOrEqual(4.5)
   })
 
-  it.each(PAIRS)("carry the tone's mark in $theme: $tone over $surface", ({ mark }) => {
+  it.each(PAIRS)("carries the tone's mark in $theme: $fill over $surface", ({ mark }) => {
     expect(mark).toBeGreaterThanOrEqual(3)
   })
 })
@@ -71,8 +67,11 @@ describe('the 12% tints', () => {
 describe('ProbeNotice', () => {
   afterEach(cleanup)
 
-  const draw = (tone: 'warning' | 'danger', children: ReactNode) =>
-    render(createElement(ProbeNotice, { tone } as ComponentProps<typeof ProbeNotice>, children))
+  const draw = (tone: 'warning' | 'danger', children: ReactNode) => {
+    // Named, since lint refuses `children` written into createElement's own props.
+    const props = { tone, children }
+    return render(createElement(ProbeNotice, props))
+  }
 
   it.each([
     ['warning', 'triangle'],

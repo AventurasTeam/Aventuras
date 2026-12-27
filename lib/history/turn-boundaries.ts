@@ -9,6 +9,8 @@ export type TurnBoundary = {
   kind: 'opening' | 'user_action' | 'ai_reply'
   /** Its create delta's log position; null for the opening, which has none. */
   createPosition: number | null
+  /** Its create delta's action id; null for the opening. */
+  createActionId: string | null
 }
 
 /** The branch's entries by position, `system` ones aside. */
@@ -23,6 +25,7 @@ export async function readTurnBoundaries(
       // The filter below leaves `system` out, which the column's own type can't say.
       kind: sql<TurnBoundary['kind']>`${storyEntries.kind}`,
       createPosition: deltas.logPosition,
+      createActionId: deltas.actionId,
     })
     .from(storyEntries)
     .leftJoin(

@@ -12,7 +12,9 @@ import { TurnsBadge } from './inspector/turns-badge'
 import { TurnsTab } from './inspector/turns-tab'
 import { LogsBadge } from './logs/logs-badge'
 import { LogsTab } from './logs/logs-tab'
-import { placeholderEntry } from './placeholder-tab'
+import { probeBack } from './probe/probe-back'
+import { ProbeBadge } from './probe/probe-badge'
+import { ProbeTab } from './probe/probe-tab'
 
 export type HubTabEntry = {
   id: HubTabId
@@ -27,7 +29,7 @@ export type HubTabEntry = {
    */
   Badge: ComponentType
   back?: {
-    /** Reads the whole state; looks only at the tab's own slot. */
+    /** Reads the whole state: the tab's own slot, and the selection where the push needs it. */
     isPushed: (state: HubState) => boolean
     /** A hub store action that steps the pushed detail back. */
     stepBack: () => void
@@ -41,12 +43,18 @@ export type HubTabEntry = {
 }
 
 /** The tab the hub opens on while none has been chosen. */
-export const DEFAULT_HUB_TAB: HubTabId = 'turns'
+export const DEFAULT_HUB_TAB: HubTabId = 'probe'
 
-// Canon's strip order. A real tab replaces its placeholder here, deletes that `placeholder` copy
-// and edits no shell file; its label is its `diagnostics:tabs.<id>` copy.
+// Canon's strip order. A tab's label is its `diagnostics:tabs.<id>` copy.
 export const HUB_TABS: readonly HubTabEntry[] = [
-  placeholderEntry('probe', true),
+  {
+    id: 'probe',
+    label: () => t('diagnostics:tabs.probe'),
+    storyAnchored: true,
+    Body: ProbeTab,
+    Badge: ProbeBadge,
+    back: probeBack,
+  },
   {
     id: 'turns',
     label: () => t('diagnostics:tabs.turns'),

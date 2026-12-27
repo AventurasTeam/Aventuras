@@ -1,7 +1,4 @@
-// @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
-import { createElement } from 'react'
-import { afterEach, assertType, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { i18n, t } from '@/lib/i18n'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
@@ -16,19 +13,13 @@ import { TurnsBadge } from './inspector/turns-badge'
 import { TurnsTab } from './inspector/turns-tab'
 import { LogsBadge } from './logs/logs-badge'
 import { LogsTab } from './logs/logs-tab'
-import type { placeholderEntry } from './placeholder-tab'
+import { probeBack } from './probe/probe-back'
+import { ProbeBadge } from './probe/probe-badge'
+import { ProbeTab } from './probe/probe-tab'
 import { activeTabOf, DEFAULT_HUB_TAB, HUB_TABS, pushedBackOf, type HubTabEntry } from './tabs'
 
 // The unit project can't load RN-Web chrome (lessons-learned/unit-project-no-rn-web-chrome.md):
-// stub each module an entry renders through; one replacing a placeholder mocks its body, badge and
-// `back`.
-vi.mock('@/components/ui/empty-state', async () => {
-  const { createElement } = await import('react')
-  return {
-    EmptyState: ({ title }: { title: string }) =>
-      createElement('div', { 'data-testid': 'empty-state' }, title),
-  }
-})
+// each entry's body, badge and `back` is a stub.
 vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
 vi.mock('./delta-log/delta-log-tab', () => ({ DeltaLogTab: () => null }))
@@ -40,17 +31,16 @@ vi.mock('./inspector/turns-back', () => ({
 }))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
-
-afterEach(cleanup)
+vi.mock('./probe/probe-tab', () => ({ ProbeTab: () => null }))
+vi.mock('./probe/probe-badge', () => ({ ProbeBadge: () => null }))
+vi.mock('./probe/probe-back', () => ({
+  probeBack: { isPushed: () => false, stepBack: () => {}, Subtitle: () => null },
+}))
 
 function entryOf(id: HubTabId): HubTabEntry {
   const entry = HUB_TABS.find((candidate) => candidate.id === id)
   if (entry === undefined) throw new Error(`the registry has no ${id} entry`)
   return entry
-}
-
-function emptyStateTitle({ Body }: HubTabEntry): string | null | undefined {
-  return render(createElement(Body)).queryByTestId('empty-state')?.textContent
 }
 
 function withCopy(key: string, value: string, check: () => void): void {
@@ -99,40 +89,9 @@ describe('HUB_TABS', () => {
     }
   })
 
-  it('opens on the inspector while no tab has been chosen', () => {
-    expect(DEFAULT_HUB_TAB).toBe('turns')
-    expect(activeTabOf(HUB_INITIAL_STATE)).toBe('turns')
-  })
-
-  it.each(['probe'] as const)(
-    'renders the %s placeholder as its own empty state, with no badge',
-    (id) => {
-      const entry = entryOf(id)
-      expect(hasCopy(`diagnostics:placeholder.${id}`)).toBe(true)
-      expect(emptyStateTitle(entry)).toBe(t(`diagnostics:placeholder.${id}`))
-      cleanup()
-      withCopy(`placeholder.${id}`, `retitled ${id}`, () => {
-        expect(emptyStateTitle(entry)).toBe(`retitled ${id}`)
-      })
-      cleanup()
-      expect(render(createElement(entry.Badge)).container.innerHTML).toBe('')
-    },
-  )
-})
-
-// Pinned at typecheck: an unused @ts-expect-error fails `tsc`, so a loosened id fails the build.
-describe('placeholderEntry', () => {
-  it('takes only a tab with placeholder copy, so a built one can give its copy up', () => {
-    type PlaceholderId = Parameters<typeof placeholderEntry>[0]
-    assertType<PlaceholderId>('probe')
-    // @ts-expect-error — the inspector is built.
-    assertType<PlaceholderId>('turns')
-    // @ts-expect-error — so is the Call log.
-    assertType<PlaceholderId>('calls')
-    // @ts-expect-error — and Logs.
-    assertType<PlaceholderId>('logs')
-    // @ts-expect-error — and the Delta log.
-    assertType<PlaceholderId>('deltas')
+  it('opens on the probe while no tab has been chosen', () => {
+    expect(DEFAULT_HUB_TAB).toBe('probe')
+    expect(activeTabOf(HUB_INITIAL_STATE)).toBe('probe')
   })
 })
 
@@ -176,7 +135,7 @@ describe('pushedBackOf', () => {
 
   it('reads the default tab while none is chosen', () => {
     const back = stubBack(true)
-    expect(pushedBackOf(HUB_INITIAL_STATE, [stubEntry('turns', back)])).toBe(back)
+    expect(pushedBackOf(HUB_INITIAL_STATE, [stubEntry('probe', back)])).toBe(back)
   })
 
   it("never asks another tab's entry, even one that would report a push", () => {
@@ -189,6 +148,16 @@ describe('pushedBackOf', () => {
   it('is null when the active tab has no entry in the list', () => {
     const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'probe' }
     expect(pushedBackOf(state, [stubEntry('calls', stubBack(true))])).toBeNull()
+  })
+})
+
+describe('the Memory probe entry', () => {
+  it('mounts the probe and its badge, anchored to the story, with its own step back', () => {
+    const probe = entryOf('probe')
+    expect(probe.Body).toBe(ProbeTab)
+    expect(probe.Badge).toBe(ProbeBadge)
+    expect(probe.storyAnchored).toBe(true)
+    expect(probe.back).toBe(probeBack)
   })
 })
 
