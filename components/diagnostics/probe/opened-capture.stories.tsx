@@ -81,14 +81,17 @@ const IN_2025 = new Date(2025, 11, 22, 14, 22, 7).getTime()
 // Two of `captureQuery`'s columns.
 const CAPTURE_MODE_AT = 3
 const STORED_SIZE_AT = 5
+/** A deep capture's at 768 dimensions. */
+const DEEP_SIZE = 5_700_000
 
 /**
- * `pc_1` as `captureQuery` gives it: entry #46 of chapter 4, on `main`, 97 KB. `build` is called
- * here, not at module scope: a payload is ranked and priced when first asked for.
+ * `pc_1` as `captureQuery` gives it: entry #46 of chapter 4, on `main`, 97 KB unless told.
+ * `build` is called here, not at module scope: a payload is ranked and priced when first asked for.
  */
 function rawRow(
   over: Parameters<typeof captureRowOf>[1] = {},
   build: () => ProbeCapturePayload = lightCapturePayload,
+  storedSize = 97_000,
 ): readonly unknown[] {
   const payload: ProbeCapturePayload = {
     ...build(),
@@ -108,7 +111,7 @@ function rawRow(
     payload: compressPayload(payload),
     ...over,
   })
-  return row.map((value, index) => (index === STORED_SIZE_AT ? 97_000 : value))
+  return row.map((value, index) => (index === STORED_SIZE_AT ? storedSize : value))
 }
 
 const entry = (
@@ -284,11 +287,12 @@ export const TheEntryAsTextIsNoFainterThanItsLine: Story = {
 export const ADeepCapturesModeIsToned: Story = {
   beforeEach: () => {
     // The header takes the mode from the row's own column.
-    install(rawRow().map((value, index) => (index === CAPTURE_MODE_AT ? 'deep' : value)))
+    const row = rawRow({}, lightCapturePayload, DEEP_SIZE)
+    install(row.map((value, index) => (index === CAPTURE_MODE_AT ? 'deep' : value)))
   },
   play: async () => {
     await waitForTier('desktop', WAIT)
-    await expectPointer('22 Dec 14:22:07·deep·97 KB')
+    await expectPointer('22 Dec 14:22:07·deep·5.7 MB')
     const label = within(header()).getByText('deep')
     const pill = label.parentElement!
     await expect(label).toHaveClass('text-info')
@@ -883,11 +887,11 @@ export const AFailedCaptureOpensWithItsNotice: Story = {
 
 export const ADeepCaptureOpens: Story = {
   beforeEach: () => {
-    install(rawRow({}, () => CAPTURES.deep()))
+    install(rawRow({}, () => CAPTURES.deep(), DEEP_SIZE))
   },
   play: async () => {
     await waitForTier('desktop', WAIT)
-    await expectPointer('22 Dec 14:22:07·deep·97 KB')
+    await expectPointer('22 Dec 14:22:07·deep·5.7 MB')
     await expectOpensOnSelected()
     await openSection('Entities')
     await expect(await tableOf('Entities')).toHaveTextContent('Vael')

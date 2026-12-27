@@ -329,7 +329,12 @@ export const PhoneDeleteReachesTheFloor: Story = {
 export const PhonePointerLineWraps: Story = {
   globals: PHONE,
   args: {
-    row: { ...READABLE, captureMode: 'deep', capturedAt: at(21, 9, 5, 3) },
+    row: {
+      ...READABLE,
+      captureMode: 'deep',
+      storedSize: 5_700_000,
+      capturedAt: at(21, 9, 5, 3),
+    },
     tagged: true,
   },
   render: onPhone,
@@ -340,7 +345,7 @@ export const PhonePointerLineWraps: Story = {
       'ch. 4 · entry #46',
       '21 Dec 09:05:03',
       'deep',
-      '97 KB',
+      '5.7 MB',
       'Not in the story now',
     ]) {
       const part = screen.getByText(text)
