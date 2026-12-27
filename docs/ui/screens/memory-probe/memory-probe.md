@@ -798,9 +798,11 @@ Exported capture is a JSON file:
 }
 ```
 
-It includes prose (display fields, query texts, summary extracts), and
-the confirm says so: "It holds prose from the turn: the queries, and the
-text of the rows that were ranked. Read it before you share it."
+It includes prose (the keyword scan text, which holds the latest entries
+word for word, display fields, query texts, summary extracts), and the
+confirm says so: "It holds prose from the turn: the latest entries' text,
+the queries, and the text of the rows that were ranked. Read it before
+you share it."
 
 Import is not in v1 — the export shape is for sharing /
 support / archiving, not for re-running on a different machine.
