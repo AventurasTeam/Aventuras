@@ -144,16 +144,18 @@ describe('useMasterDetailBack on web', () => {
     expect(mouseBackStep()).not.toBeNull()
   })
 
-  // A Stack keeps the screen below mounted.
+  // A Stack keeps the screen below mounted, and its condition can turn true while it is covered.
   it("holds the focused screen's step of two mounted", () => {
     const below = vi.fn()
-    const lower = render(surface(false, true, below))
+    const lower = render(surface(false, false, below))
     const upper = render(surface(true, true))
+    lower.rerender(surface(false, true, below))
     mouseBackStep()?.()
     expect(step).toHaveBeenCalledTimes(1)
     expect(below).not.toHaveBeenCalled()
 
     upper.unmount()
+    expect(mouseBackStep()).toBeNull()
     lower.rerender(surface(true, true, below))
     mouseBackStep()?.()
     expect(below).toHaveBeenCalledTimes(1)
