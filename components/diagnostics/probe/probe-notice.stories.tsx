@@ -50,6 +50,16 @@ function Sentence({
 
 const colourOf = (element: Element): string => getComputedStyle(element).color
 
+/** A theme variable in the form computed styles report it. */
+function themeColour(variable: string, host: Element): string {
+  const swatch = document.createElement('span')
+  swatch.style.color = `var(${variable})`
+  host.append(swatch)
+  const colour = colourOf(swatch)
+  swatch.remove()
+  return colour
+}
+
 /** Its content is children, so a sentence can hold a link; the notice adds no button. */
 export const BothTonesWithALink: Story = {
   render: () => (
@@ -99,6 +109,25 @@ export const BothTonesWithALink: Story = {
 
     // Neither press reached the other's link.
     await expect(openLogs).toHaveBeenCalledTimes(1)
+
+    // The contrast cases hold at 12% of the tone's own fill, over the whole notice.
+    for (const [tone, variable] of [
+      ['warning', '--warning'],
+      ['danger', '--danger'],
+    ]) {
+      const host = screen.getByTestId(tone)
+      const found = host.querySelector<HTMLElement>('div[aria-hidden="true"]')
+      await expect(found).not.toBeNull()
+      const tint = found as HTMLElement
+      const notice = tint.parentElement as HTMLElement
+      await expect(tint).toBeVisible()
+      await expect([tint.offsetWidth, tint.offsetHeight]).toEqual([
+        notice.clientWidth,
+        notice.clientHeight,
+      ])
+      await expect(getComputedStyle(tint).opacity).toBe('0.12')
+      await expect(getComputedStyle(tint).backgroundColor).toBe(themeColour(variable, host))
+    }
   },
 }
 
@@ -107,14 +136,20 @@ export const BareStrings: Story = {
   render: () => (
     <View className="gap-3 bg-bg-raised p-3">
       <Text>Primary text</Text>
+      <Text size="sm">Small text</Text>
       <ProbeNotice tone="warning">A warning.</ProbeNotice>
       <ProbeNotice tone="danger">A failure.</ProbeNotice>
     </View>
   ),
-  play: async () => {
+  play: async ({ canvasElement }) => {
     const primary = colourOf(await screen.findByText('Primary text'))
-    for (const text of ['A warning.', 'A failure.'])
+    const small = getComputedStyle(screen.getByText('Small text')).fontSize
+    for (const text of ['A warning.', 'A failure.']) {
       await expect(colourOf(screen.getByText(text))).toBe(primary)
+      await expect(getComputedStyle(screen.getByText(text)).fontSize).toBe(small)
+    }
     await expect(screen.queryByRole('img')).toBeNull()
+    const glyphs = Array.from(canvasElement.querySelectorAll('svg'))
+    await expect(glyphs.map((glyph) => glyph.getAttribute('aria-hidden'))).toEqual(['true', 'true'])
   },
 }
