@@ -171,6 +171,31 @@
         "label": "Capture section",
         "selected": "Selected",
         "queries": "Queries"
+      },
+      "failed": {
+        "headline": "Retrieval failed at capture time.",
+        "fault": "{{reason}} at {{stage}}:",
+        "reasons": {
+          "init": "Embedder init",
+          "call": "Embedder call",
+          "unexpected": "Unexpected fault"
+        },
+        "captured": "Captured before it failed: {{parts}}.",
+        "nothing": "Nothing was captured before it failed.",
+        "separator": ", ",
+        "lastPart": "{{parts}}, and {{last}}",
+        "parts": {
+          "buffer": "the recent buffer",
+          "floor": "what is always sent",
+          "queries": "the queries",
+          "scan": "the keyword scan text",
+          "keyword": "keyword matches",
+          "entities": "ranked entities",
+          "lore": "ranked lore",
+          "happenings": "ranked happenings",
+          "threads": "ranked threads",
+          "chapters": "ranked chapter summaries"
+        }
       }
     }
   },
