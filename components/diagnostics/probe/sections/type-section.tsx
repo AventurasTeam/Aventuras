@@ -58,7 +58,7 @@ type RankedProps = Omit<TypeSectionProps, 'capture' | 'notice'> & { payload: Pro
 // ScrollViews grow by default. Closed, the block is one tap target and keeps its height.
 const KEYWORDS_CLOSED: ViewStyle = { flexGrow: 0, flexShrink: 0 }
 // Open, it takes its room from the table. Flex shrinks by content, so forty matches would crush a
-// short notice: the weight makes the block give way first, down to its toggle and a line.
+// short notice: the weight makes it give way first, to its toggle and the top half of a line.
 const KEYWORDS_OPEN: ViewStyle = { flexGrow: 0, flexShrink: 100, maxHeight: '33%', minHeight: 66 }
 
 /** The header row and two phone rows: short of room, the open matches and the notice give way. */

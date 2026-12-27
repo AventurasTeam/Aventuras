@@ -302,6 +302,7 @@ export const KeywordBlockLeavesTheTable: Story = {
     await expect(box(table).bottom).toBeLessThanOrEqual(box(section()).bottom)
     // Stored highest priority first, so the lowest is the last line.
     const last = screen.getByText('Match 0')
+    await expectReaderCanScroll(last)
     last.scrollIntoView({ block: 'nearest' })
     await waitFor(() => {
       const { left, top, bottom } = box(last)
@@ -316,8 +317,21 @@ function expectPainted(element: HTMLElement): void {
   expect(element.contains(document.elementFromPoint(left + 4, top + height / 2))).toBe(true)
 }
 
+/** The box cutting `inside` off: the nearest one holding more than it shows. */
+function clipperOf(inside: HTMLElement): HTMLElement {
+  for (let at = inside.parentElement; at !== null; at = at.parentElement) {
+    if (getComputedStyle(at).overflowY !== 'visible' && at.scrollHeight > at.clientHeight) return at
+  }
+  throw new Error('Nothing cuts it off')
+}
+
+// A script scrolls a hidden overflow too, which a reader can't.
+const expectReaderCanScroll = (inside: HTMLElement) =>
+  expect(getComputedStyle(clipperOf(inside)).overflowY).toBe('auto')
+
 /** Scrolls the box around a text to the text's end, where its last line is then painted. */
 async function expectScrollsTo(last: HTMLElement): Promise<void> {
+  await expectReaderCanScroll(last)
   last.scrollIntoView({ block: 'end' })
   await waitFor(() => {
     const { left, bottom } = box(last)
