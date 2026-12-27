@@ -430,6 +430,15 @@ export const ClosedMatchesStayWholeInAShortBox: Story = {
   },
 }
 
+/** As low as two rows still fit under a closed block: the notice gives up nearly all it has. */
+export const TheNoticeGivesWayToTwoRows: Story = {
+  ...failedOnAPhone(320, LONG_DETAIL, false),
+  play: async () => {
+    await expectTableKeepsTwoRows()
+    await expect(box(screen.getByTestId('probe-failed-notice')).height).toBeLessThan(20)
+  },
+}
+
 /** A good capture's notice draws nothing, and leaves no gap where it would have been. */
 export const ANoticeThatDrawsNothingTakesNoRoom: Story = {
   render: () => (

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { PixelRatio, ScrollView, View, type ViewStyle } from 'react-native'
+import { PixelRatio, ScrollView, View, type ViewProps, type ViewStyle } from 'react-native'
 
 import { Chip } from '@/components/ui/chip'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -13,7 +13,7 @@ import type { ProbeView } from '@/lib/stores'
 import { isExpanded, keywordKey, toggleExpanded } from './expanded'
 import { funnelOf, matchesOfType } from './funnel'
 import { FunnelLine } from './funnel-line'
-import { keywordMatchLines } from './keyword-matches'
+import { keywordMatchLines, type KeywordMatchLine } from './keyword-matches'
 import { KeywordMatchesBlock } from './keyword-matches-block'
 import { rankedTypes } from './ranked'
 import { RowSheet } from './row-sheet'
@@ -31,6 +31,13 @@ import {
 } from './score-rows'
 import { ScoreTable } from './score-table'
 import { rowHeightOf, type ScoreTableHandle } from './score-table-shared'
+import {
+  OPEN_MATCHES_LEAST,
+  SECTION_GAP,
+  tableMinimum,
+  useLaidOut,
+  type Above,
+} from './table-minimum'
 import { typeLabel } from './type-label'
 import { useRowSheet } from '../../row-disclosure'
 
@@ -53,33 +60,55 @@ type TypeSectionProps = {
   notice?: ReactNode
 }
 
-type RankedProps = Omit<TypeSectionProps, 'capture' | 'notice'> & { payload: ProbeCapturePayload }
+type RankedProps = Omit<TypeSectionProps, 'capture'> & { payload: ProbeCapturePayload }
 
 // ScrollViews grow by default. Closed, the block is one tap target and keeps its height.
 const KEYWORDS_CLOSED: ViewStyle = { flexGrow: 0, flexShrink: 0 }
 // Open, it takes its room from the table. Flex shrinks by content, so forty matches would crush a
-// short notice: the weight makes it give way first, to its toggle and the top half of a line.
-const KEYWORDS_OPEN: ViewStyle = { flexGrow: 0, flexShrink: 100, maxHeight: '33%', minHeight: 66 }
+// short notice: the weight makes it give way first.
+const KEYWORDS_OPEN: ViewStyle = {
+  flexGrow: 0,
+  flexShrink: 100,
+  maxHeight: '33%',
+  minHeight: OPEN_MATCHES_LEAST,
+}
+const SECTION: ViewStyle = { gap: SECTION_GAP, paddingTop: SECTION_GAP }
 
 /** The header row and two phone rows: short of room, the open matches and the notice give way. */
-function tableFloor(): ViewStyle {
+function wantedTableHeight(): number {
   const scale = PixelRatio.getFontScale()
-  return { minHeight: rowHeightOf(false, scale) + 2 * rowHeightOf(true, scale) }
+  return rowHeightOf(false, scale) + 2 * rowHeightOf(true, scale)
+}
+
+type Matches = { lines: readonly KeywordMatchLine[]; key: string; open: boolean }
+
+/** Null for a type with no keyword match, which draws no block. */
+function matchesIn(
+  payload: ProbeCapturePayload,
+  type: RetrievalType,
+  view: ProbeView,
+): Matches | null {
+  if (type !== 'entities' && type !== 'lore') return null
+  const lines = keywordMatchLines(payload, type)
+  const key = keywordKey(type)
+  return lines.length === 0 ? null : { lines, key, open: isExpanded(view, key) }
 }
 
 function KeywordMatches({
-  payload,
-  type,
+  matches: { lines, key, open },
   view,
   onViewChange,
-}: Pick<RankedProps, 'payload' | 'type' | 'view' | 'onViewChange'>): ReactElement | null {
-  if (type !== 'entities' && type !== 'lore') return null
-  const lines = keywordMatchLines(payload, type)
-  if (lines.length === 0) return null
-  const key = keywordKey(type)
-  const open = isExpanded(view, key)
+  onLayout,
+}: { matches: Matches; onLayout: ViewProps['onLayout'] } & Pick<
+  RankedProps,
+  'view' | 'onViewChange'
+>): ReactElement {
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" style={open ? KEYWORDS_OPEN : KEYWORDS_CLOSED}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      style={open ? KEYWORDS_OPEN : KEYWORDS_CLOSED}
+      onLayout={onLayout}
+    >
       <KeywordMatchesBlock
         lines={lines}
         open={open}
@@ -96,6 +125,7 @@ function RankedType({
   onViewChange,
   filterOptions,
   data,
+  notice,
 }: RankedProps): ReactElement {
   const phone = useTier() === 'phone'
   const table = useRef<ScoreTableHandle>(null)
@@ -119,6 +149,11 @@ function RankedType({
   const ordered = useMemo(() => orderRows(rows), [rows])
   const revived = useMemo(() => revivedSet(rows, minScoreThreshold), [rows, minScoreThreshold])
 
+  const matches = matchesIn(payload, type, view)
+  const { laidOut, measure } = useLaidOut()
+  const block = matches === null ? 'none' : matches.open ? 'open' : 'closed'
+  const above: Above = { noticed: notice !== undefined, matches: block }
+
   const options = filterOptions ?? baseRowFilters()
   const active = options.find((option) => option.id === view.rowFilter) ?? options[0]
   const context: ColumnContext = { queries: payload.queries, ranker, revived }
@@ -140,17 +175,28 @@ function RankedType({
   }
 
   return (
-    <>
-      <FunnelLine
-        figures={funnelOf({
-          rows,
-          funnel,
-          matches: matchesOfType(payload, type),
-          stale: payload.stale_counts[type],
-        })}
-      />
-      <KeywordMatches payload={payload} type={type} view={view} onViewChange={onViewChange} />
-      <View className="flex-row flex-wrap items-center gap-2">
+    <View className="min-h-0 flex-1 px-3" style={SECTION} onLayout={measure('section')}>
+      {/* A direct child, as the keyword block is: its cap is a share of this box's height. */}
+      {notice}
+      <View onLayout={measure('funnel')}>
+        <FunnelLine
+          figures={funnelOf({
+            rows,
+            funnel,
+            matches: matchesOfType(payload, type),
+            stale: payload.stale_counts[type],
+          })}
+        />
+      </View>
+      {matches === null ? null : (
+        <KeywordMatches
+          matches={matches}
+          view={view}
+          onViewChange={onViewChange}
+          onLayout={measure('matches')}
+        />
+      )}
+      <View className="flex-row flex-wrap items-center gap-2" onLayout={measure('filters')}>
         {options.map((option) => (
           <Chip
             key={option.id}
@@ -162,7 +208,10 @@ function RankedType({
         ))}
       </View>
       {/* Edge to edge, past the root's inset: the name column needs the width on a phone. */}
-      <View className="-mx-3 flex-1" style={tableFloor()}>
+      <View
+        className="-mx-3 flex-1"
+        style={{ minHeight: tableMinimum(laidOut, above, wantedTableHeight()) }}
+      >
         <ScoreTable
           ref={table}
           label={t('diagnostics:probe.sections.tableLabel', { type: typeLabel(type) })}
@@ -195,7 +244,7 @@ function RankedType({
           onCloseAutoFocus={returnFocus}
         />
       </View>
-    </>
+    </View>
   )
 }
 
@@ -215,11 +264,5 @@ function NeverRanked({ notice }: Pick<TypeSectionProps, 'notice'>): ReactElement
 export function TypeSection({ capture, type, notice, ...ranked }: TypeSectionProps): ReactElement {
   const { payload } = capture
   if (!rankedTypes(payload).has(type)) return <NeverRanked notice={notice} />
-  return (
-    <View className="min-h-0 flex-1 gap-3 px-3 pt-3">
-      {/* A direct child, as the keyword block is: its cap is a share of this box's height. */}
-      {notice}
-      <RankedType payload={payload} type={type} {...ranked} />
-    </View>
-  )
+  return <RankedType payload={payload} type={type} notice={notice} {...ranked} />
 }

@@ -692,6 +692,80 @@ export const TabletATypeTableScrollsAlone: Story = {
   play: at('tablet', scrollATypeTable),
 }
 
+const SMALL_PHONE = { width: 360, height: 568 } as const
+
+const manyMatches = (failure?: { detail: string }) =>
+  buildFixtureCapture({
+    pools: { entities: 30 },
+    keyword: {
+      mode: 'inject',
+      matches: Array.from({ length: 12 }, (_, i) => ({
+        type: 'entities' as const,
+        id: `en_match_${i}`,
+        name: `Match ${i}`,
+        terms: ['tide', 'ledger'],
+        priority: i,
+      })),
+    },
+    failure: failure && {
+      stage: 'rank_all',
+      reason: 'unexpected',
+      detail: failure.detail,
+      afterRanking: true,
+    },
+  })
+
+/**
+ * The table's own scroll brings its last row into view, whole. Not `scrollIntoView`: that moves a
+ * box a reader can't scroll, and passes over a table cut off below the section.
+ */
+async function expectLastRowReached(table: HTMLElement): Promise<void> {
+  table.scrollTop = table.scrollHeight
+  await waitFor(() => {
+    const last = dataRows(table).at(-1)!
+    expect(Number(last.getAttribute('aria-rowindex'))).toBe(listed(table) + 1)
+    const { left, bottom } = box(last)
+    expect(bottom).toBeLessThanOrEqual(box(sectionBody()).bottom)
+    expect(last.contains(document.elementFromPoint(left + 20, bottom - 4))).toBe(true)
+  }, WAIT)
+  expectOnlyTheTableScrolls(table)
+}
+
+const onASmallPhone = (build: () => ProbeCapturePayload, open: boolean): Story => ({
+  globals: { viewport: { value: 'phone390' } },
+  decorators: [
+    (Story) => (
+      <View style={SMALL_PHONE}>
+        <Story />
+      </View>
+    ),
+  ],
+  beforeEach: () => {
+    install(rawRow({}, build))
+  },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await expectOpensOnSelected()
+    await openSection('Entities')
+    const table = await tableOf('Entities')
+    if (open) {
+      await userEvent.click(button('Keyword matches'))
+      await waitFor(
+        () => expect(button('Keyword matches')).toHaveAttribute('aria-expanded', 'true'),
+        WAIT,
+      )
+    }
+    await expectLastRowReached(table)
+  },
+})
+
+/** Room for under two rows: the table gives way last, and none of it falls below the section. */
+export const ASmallPhoneReachesTheLastRow = onASmallPhone(() => manyMatches(), false)
+export const ASmallPhoneReachesTheLastRowUnderEverything = onASmallPhone(
+  () => manyMatches({ detail: 'SQLITE_BUSY: database is locked; '.repeat(30) }),
+  true,
+)
+
 /** What scrolls in the open section, whose content is longer than its box. */
 function sectionScroller(): HTMLElement {
   const found = Array.from(sectionBody().querySelectorAll<HTMLElement>('*')).filter(
