@@ -118,8 +118,7 @@ function rowsWithin(
 
 /**
  * The rows to draw now: the first ones, then a step more in each of the renders after, which React
- * can interrupt. No change takes away a card that the first of them or a step has drawn and the
- * list keeps.
+ * can interrupt. No change takes away a card of the first draw or of a step while the list keeps it.
  */
 function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
   const [reached, setReached] = useState<ReadonlySet<string>>(
@@ -129,7 +128,7 @@ function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[
     const next = rowsWithin(rows, reached, STEP_CARDS)
     const same = next.length === reached.size && next.every((row) => reached.has(row.id))
     // The whole set, not what to add: the steps that updates cut short don't pile up into one.
-    // The same one too: a step still waiting, asked for by other rows, would land after it.
+    // Even when it is the same: it overtakes a step still waiting, asked for by other rows.
     startTransition(() => setReached(same ? reached : new Set(next.map((row) => row.id))))
   }, [rows, reached])
   return rowsWithin(rows, reached)

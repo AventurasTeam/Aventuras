@@ -26,7 +26,7 @@ plain markup pass and tell you nothing.
   into without a play on the **real tree**, not a reduced probe. It can
   fire: the probe tab's capture list, a plain `ScrollView` of cards, leaves
   the cards in view to it
-  (`components/diagnostics/probe/probe-list-pane.tsx`), and two plays in
+  (`components/diagnostics/probe/probe-list-pane.tsx`), and plays in
   `probe-tab.stories.tsx` fail without it.
 - It works only while the scroller is laid out. Under `display: none` the
   content shifts and nothing is corrected; `visibility: hidden` keeps it.

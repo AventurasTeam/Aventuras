@@ -1267,7 +1267,9 @@ slice-planning gate forces its resolution before that slice is planned.
   is out of date. Reload to see the current values.", and until that reload
   the open story runs on the old value of every setting. For the probe that
   means a switch turned off goes on capturing: the retrieval phase reads it
-  from the open story. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
+  from the open story. A switch flipped back while such a save is out is lost
+  too: the screen shows it off and clean, and on again once the store has
+  caught up. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
   checked by reading. **Settled by** handing `settings`, parsed from the
   committed row, to the open story before the throw.
 
