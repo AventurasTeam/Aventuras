@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { ScrollView, View, type ViewStyle } from 'react-native'
+import { PixelRatio, ScrollView, View, type ViewStyle } from 'react-native'
 
 import { Chip } from '@/components/ui/chip'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -29,7 +29,7 @@ import {
   type ScoreRow,
 } from './score-rows'
 import { ScoreTable } from './score-table'
-import type { ScoreTableHandle } from './score-table-shared'
+import { rowHeightOf, type ScoreTableHandle } from './score-table-shared'
 import { typeLabel } from './type-label'
 import type { ProbeView } from './view-types'
 import { useRowSheet } from '../../row-disclosure'
@@ -55,8 +55,17 @@ type TypeSectionProps = {
 
 type RankedProps = Omit<TypeSectionProps, 'capture' | 'notice'> & { payload: ProbeCapturePayload }
 
-// Open, the block takes its room from the table. RN-Web's ScrollView grows by default.
-const KEYWORD_CAP: ViewStyle = { maxHeight: '33%', flexGrow: 0 }
+// ScrollViews grow by default. Closed, the block is one tap target and keeps its height.
+const KEYWORDS_CLOSED: ViewStyle = { flexGrow: 0, flexShrink: 0 }
+// Open, it takes its room from the table. Flex shrinks by content, so forty matches would crush a
+// short notice: the weight makes the block give way first, down to its toggle and a line.
+const KEYWORDS_OPEN: ViewStyle = { flexGrow: 0, flexShrink: 100, maxHeight: '33%', minHeight: 66 }
+
+/** The header row and two phone rows: short of room, the open matches and the notice give way. */
+function tableFloor(): ViewStyle {
+  const scale = PixelRatio.getFontScale()
+  return { minHeight: rowHeightOf(false, scale) + 2 * rowHeightOf(true, scale) }
+}
 
 function KeywordMatches({
   payload,
@@ -68,11 +77,12 @@ function KeywordMatches({
   const lines = keywordMatchLines(payload, type)
   if (lines.length === 0) return null
   const key = keywordKey(type)
+  const open = isExpanded(view, key)
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" style={KEYWORD_CAP}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={open ? KEYWORDS_OPEN : KEYWORDS_CLOSED}>
       <KeywordMatchesBlock
         lines={lines}
-        open={isExpanded(view, key)}
+        open={open}
         onToggle={() => onViewChange(toggleExpanded(view, key))}
       />
     </ScrollView>
@@ -152,7 +162,7 @@ function RankedType({
         ))}
       </View>
       {/* Edge to edge, past the root's inset: the name column needs the width on a phone. */}
-      <View className="-mx-3 min-h-0 flex-1">
+      <View className="-mx-3 flex-1" style={tableFloor()}>
         <ScoreTable
           ref={table}
           label={t('diagnostics:probe.sections.tableLabel', { type: typeLabel(type) })}

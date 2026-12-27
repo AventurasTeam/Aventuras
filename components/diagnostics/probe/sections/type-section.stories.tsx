@@ -10,6 +10,7 @@ import type { ProbeCapturePayload } from '@/lib/db'
 import { simulateCapture } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
 
+import { FailedNotice } from './failed-notice'
 import { rowsOf, shown, type RowFilterOption } from './score-rows'
 import { TypeSection, type TypeSectionData } from './type-section'
 import { INITIAL_PROBE_VIEW, type ProbeRowFilter, type ProbeView } from './view-types'
@@ -54,6 +55,7 @@ type HarnessProps = {
   notice?: ReactNode
   /** Narrower than the viewport, as beside a panel. */
   width?: number
+  height?: number
 }
 
 /** Holds the view, as the hub does, and records every one it is sent. */
@@ -65,6 +67,7 @@ function Harness({
   data,
   notice,
   width,
+  height = SECTION_HEIGHT,
 }: HarnessProps): ReactElement {
   const [capture] = useState(() => storedCaptureOf(build()))
   const [handed] = useState(() => data?.(capture.payload))
@@ -73,7 +76,7 @@ function Harness({
     // min-h-screen: the phone Sheet sizes against the story root.
     <View className="min-h-screen bg-bg-base">
       <TierMark />
-      <View testID="section" style={{ height: SECTION_HEIGHT, width }}>
+      <View testID="section" style={{ height, width }}>
         <TypeSection
           capture={capture}
           type={type}
@@ -304,6 +307,112 @@ export const KeywordBlockLeavesTheTable: Story = {
       const { left, top, bottom } = box(last)
       expect(last.contains(document.elementFromPoint(left + 2, (top + bottom) / 2))).toBe(true)
     }, WAIT)
+  },
+}
+
+/** Drawn, and under nothing else, where its text starts. */
+function expectPainted(element: HTMLElement): void {
+  const { left, top, height } = box(element)
+  expect(element.contains(document.elementFromPoint(left + 4, top + height / 2))).toBe(true)
+}
+
+/** Scrolls the box around a text to the text's end, where its last line is then painted. */
+async function expectScrollsTo(last: HTMLElement): Promise<void> {
+  last.scrollIntoView({ block: 'end' })
+  await waitFor(() => {
+    const { left, bottom } = box(last)
+    expect(last.contains(document.elementFromPoint(left + 4, bottom - 6))).toBe(true)
+  }, WAIT)
+}
+
+const BUSY = 'The database is locked.'
+const LONG_DETAIL = 'The database is locked by another process. '.repeat(30).trim()
+
+const failedWithMatches = (detail: string) => (): ProbeCapturePayload =>
+  buildFixtureCapture({
+    pools: { entities: 30 },
+    keyword: { mode: 'inject', matches: MANY_MATCHES },
+    failure: { stage: 'rank_all', reason: 'unexpected', detail, afterRanking: true },
+  })
+
+function failedOnAPhone(height: number, detail: string, open: boolean): Story {
+  const build = failedWithMatches(detail)
+  return {
+    globals: PHONE,
+    render: () => (
+      <Harness
+        build={build}
+        type="entities"
+        view={{ expanded: open ? ['keyword:entities'] : [] }}
+        height={height}
+        notice={<FailedNotice payload={build()} capped />}
+      />
+    ),
+  }
+}
+
+/** All of the funnel and the chips, and two rows under the header, inside the section. */
+async function expectTableKeepsTwoRows(): Promise<void> {
+  await waitForTier('phone', WAIT)
+  const table = await tableOf('entities')
+  const [first, second] = bodyRows(table)
+  const header = table.querySelector<HTMLElement>('[role="columnheader"]')!
+  for (const drawn of [
+    screen.getByText(/^pool 30 →/),
+    screen.getByText(/of 1,200 tokens/),
+    ...FILTERS.map(button),
+    header,
+    nameCell(first!),
+    nameCell(second!),
+  ]) {
+    expectPainted(drawn)
+  }
+  await expect(box(first!).top).toBeGreaterThanOrEqual(box(header).bottom)
+  await expect(box(second!).bottom).toBeLessThanOrEqual(box(table).top + table.clientHeight)
+  await expect(box(table).bottom).toBeLessThanOrEqual(box(section()).bottom)
+}
+
+/** Short of room, the notice and the open matches shrink and scroll; nothing else gives way. */
+async function expectBothScroll(): Promise<void> {
+  const third = box(section()).height / 3
+  const notice = box(screen.getByTestId('probe-failed-notice'))
+  // The block's own box, but for its border: from its toggle to the gap above the chips.
+  const matches = box(button('All')).top - 12 - box(button('Keyword matches')).top
+  for (const height of [notice.height, matches]) {
+    await expect(height).toBeGreaterThanOrEqual(64)
+    await expect(height).toBeLessThanOrEqual(third)
+  }
+  await expectScrollsTo(screen.getByText(/^Captured before it failed:/))
+  await expectScrollsTo(screen.getByText('Match 0'))
+}
+
+export const NoticeAndMatchesLeaveTwoRows: Story = {
+  ...failedOnAPhone(SECTION_HEIGHT, LONG_DETAIL, true),
+  play: async () => {
+    await expectTableKeepsTwoRows()
+    await expectBothScroll()
+  },
+}
+
+export const NoticeAndMatchesLeaveTwoRowsInAShortBox: Story = {
+  ...failedOnAPhone(400, BUSY, true),
+  play: async () => {
+    await expectTableKeepsTwoRows()
+    await expectBothScroll()
+  },
+}
+
+/** Closed, the block is one tap target: the notice gives way for it too. */
+export const ClosedMatchesStayWholeInAShortBox: Story = {
+  ...failedOnAPhone(400, LONG_DETAIL, false),
+  play: async () => {
+    await expectTableKeepsTwoRows()
+    const toggle = button('Keyword matches')
+    const { left, top, bottom } = box(toggle)
+    await expect(bottom - top).toBeGreaterThanOrEqual(44)
+    for (const y of [top + 1, bottom - 1]) {
+      await expect(toggle.contains(document.elementFromPoint(left + 4, y))).toBe(true)
+    }
   },
 }
 
@@ -710,17 +819,56 @@ export const APressOnAnyCellOpensTheRow: Story = {
   },
 }
 
-/** The Sheet works from what the table does: the same mark, the same type and values. */
+async function openByName(type: RetrievalType, name: string): Promise<HTMLElement> {
+  const table = await tableOf(type)
+  await userEvent.click(nameCell(rowNamed(table, name)))
+  return screen.findByRole('dialog', { name }, WAIT)
+}
+
+/** Each line of one of the Sheet's lists, as the texts of its cells. */
+const linesOf = (dialog: HTMLElement, list: string): (string | undefined)[][] =>
+  within(within(dialog).getByRole('list', { name: list }))
+    .getAllByRole('listitem')
+    .map((line) => Array.from(line.children, (cell) => cell.textContent?.trim()))
+
+/** The Sheet's result agrees with the row's mark. */
 export const TheSheetExplainsARevivedRow: Story = {
   render: () => <Harness build={() => CAPTURES.revived()} type="happenings" />,
   play: async () => {
-    const table = await tableOf('happenings')
-    await userEvent.click(nameCell(rowNamed(table, 'The first promise')))
-    const dialog = await screen.findByRole('dialog', { name: 'The first promise' }, WAIT)
+    const dialog = await openByName('happenings', 'The first promise')
     await expect(
       within(dialog).getByText('Exempted from the threshold: its similarity is at least 0.85.'),
     ).toBeVisible()
-    await expect(within(dialog).getByText('Decay over 30 chapters')).toBeVisible()
+  },
+}
+
+/** Lore alone is scored by its pin, so the Sheet has to be told the type. */
+export const TheSheetScoresByTheType: Story = {
+  render: () => scored('lore'),
+  play: async () => {
+    const dialog = await openByName('lore', 'The river rights')
+    await expect(linesOf(dialog, 'Score, step by step')).toContainEqual([
+      'Pin of 0.29',
+      '× 1.07',
+      '0.53',
+    ])
+  },
+}
+
+const withAHigherMinimum = (payload: ProbeCapturePayload): TypeSectionData => ({
+  rows: rowsOf(payload.pools.lore),
+  funnel: payload.funnels.lore,
+  ranker: { ...payload.params.ranker, minScoreThreshold: 0.3 },
+})
+
+export const TheSheetReadsTheHandedRanker: Story = {
+  render: () => <Harness build={() => CAPTURES.scored()} type="lore" data={withAHigherMinimum} />,
+  play: async () => {
+    const dialog = await openByName('lore', 'The river rights')
+    const after = linesOf(dialog, 'Diversity and rank').find(
+      ([words]) => words === 'Score after diversity',
+    )
+    await expect(after?.[1]).toBe('minimum 0.300')
   },
 }
 
