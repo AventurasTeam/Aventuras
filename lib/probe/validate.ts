@@ -265,9 +265,8 @@ function assertRowIdentity(field: string, kind: CandidateKind, row: Record<strin
  * A decoded capture is a cast over JSON.parse, and a misshapen one has to fail here for
  * decodeCaptures to list it as corrupt. Not a schema on purpose: a refused capture can be deleted
  * but never opened, and past the payload's checksum only a writer bug leaves a bad field, so one
- * earns a check only where a consumer would crash on it or take the capture for a sound one. Each
- * field alone, but for a funnel's two figures from its budget: whether a row's fields agree with each
- * other is the simulator's to test.
+ * earns a check only where a consumer would crash on it or take the capture for a sound one. A pool
+ * row's fields are each proven alone: whether they agree with each other is the simulator's to test.
  */
 export function assertCaptureShape(payload: unknown): asserts payload is ProbeCapturePayload {
   requirePlainObject('root', payload)

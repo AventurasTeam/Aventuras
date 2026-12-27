@@ -148,7 +148,7 @@ Per capture:
 
   The version is bumped whenever a captured field's shape or meaning
   changes, and a decode refuses any payload that is not current rather
-  than silently misreading it (see [one capture format](#simulatable-parameters)).
+  than silently misreading it (see [one capture format](#two-traps-in-re-walking-the-threshold)).
 
 - **Tokenizer identity.** `tokenizer: { encoding, version }` — which
   vocabulary priced `tokens_estimated`. A replay under a different
@@ -162,7 +162,7 @@ Per capture:
   `partialChapterBuffer`, `protectedBuffer`, and `keywordRetrieval`
   whole (mode, budget share, scan entries, cascade and its depth).
   What `assertCaptureShape` proves of these is in
-  [one capture format](#simulatable-parameters). Embedding the type
+  [one capture format](#two-traps-in-re-walking-the-threshold). Embedding the type
   rather than restating its fields is what makes a newly added
   tunable a type error here instead of a silently absent capture
   field. Frozen to capture-time values; inspect compares them with the
@@ -312,7 +312,7 @@ Per capture:
   type's budget and is listed in the simulated selection, so a damaged
   entry could give a plausible selection the pass never made; what
   `assertCaptureShape` proves of an entry is in
-  [one capture format](#simulatable-parameters).
+  [one capture format](#two-traps-in-re-walking-the-threshold).
 - **Prompt buffer cost.** `prompt_buffer_tokens` — the buffer window
   (mode-dependent rule plus protected-buffer spillover) priced as one
   scalar, not as floor rows: buffered entries carry no retrieval
@@ -659,22 +659,24 @@ The shape guard (`assertCaptureShape`) proves a field where a wrong
 value would crash a screen or a simulation, or pass there for a sound
 one. That is every value the sections read: the queries with their order
 and count, each pool row's scores, flags, result and identity, the
-funnels, the floor, the keyword matches with their terms and
-`priority`, the scan text and the counts. It is also what an opened
-capture's header and settings line read: the tokenizer, the buffer and
-keyword settings, the embedding model, the entry and chapter numbers and
-the action's first words. The five keys of `retrievalBudgets` must be
+funnels, the floor, each keyword match's `target_kind` (`entity` or
+`lore`), `target_id`, `display_name`, `seated`, `tokens_estimated`,
+`terms` and `priority`, the scan text and the counts. It is also what an
+opened capture's header and settings line read: the tokenizer, the buffer
+and keyword settings, the embedding model, the entry and chapter numbers
+and the action's first words. For the simulator it proves the keyword
+cascade and its depth, without which a type whose seats an edit can move
+would be called faithful. The five keys of `retrievalBudgets` must be
 there and their values stay unproven, because an edit can repair a bad
 budget and can't supply a missing one; under a bad budget, that type's
 `tokens_used` and `type_budget` need only be a number or null, whatever
 the sign. A query's `redundancy` pair has to be numbers or null and no
-more, so that a capture with a bad pair opens and says so. Each field is
-proven alone, but for a type's two funnel figures, which hang on its
-budget. Whether a row's fields agree with each other is the simulator's
-to test, so a row a writer bug left at odds with itself can still open
-and then make a simulation throw. A deep row's vector is proven to be a
-string and decoded by none of this; a replay refuses one it can't read by
-the row's id.
+more, so that a capture with a bad pair opens and says so. A pool row's
+fields are each proven alone: whether they agree with each other is the
+simulator's to test, so a row a writer bug left at odds with itself can
+still open and then make a simulation throw. A deep row's vector is
+proven to be a string and decoded by none of this; a replay refuses one
+it can't read by the row's id.
 
 ### Non-simulatable parameters
 

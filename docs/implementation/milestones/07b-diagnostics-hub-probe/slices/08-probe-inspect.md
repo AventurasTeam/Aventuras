@@ -394,9 +394,8 @@ would crash on it or take the capture for a sound one.
 - **`redundancy` and `redundancy_k` stay finite-or-null and no more.**
   Canon wants a capture with a bad pair to open and say so.
 
-It proves each field alone, but for a type's `tokens_used` and
-`type_budget`, which its budget proves. Whether a row's fields agree with
-each other stays the simulator's to test (`rankOrder`,
+A pool row's fields are each proven alone: whether they agree with each
+other stays the simulator's to test (`rankOrder`,
 `simulate.ts:304-367`). The accepting cases of `validate.test.ts` put a
 lore row's fields under every kind (`poolRow`), so that builder gains
 each kind's own.
@@ -1281,5 +1280,9 @@ For the slice's planning, each with what is known.
     first shape's 14 of 35 filmed the same hour. It still missed the mark
     of none: 1 of 61 rests on a loaded host, and one row change that drew
     new rows 22 px off.
-  - The developer has it as a question. The table is web only until it is
-    answered.
+  - While it moved, the repair had 16 of 5,051 frames off. It was no
+    better after a filter change, and worse by time on screen: 1.51 s
+    against the first shape's 1.09 s per 60 swipes.
+  - The developer's answer is to ship the repaired shape and accept what
+    is left: the native half comes with the second PR, on that shape, and
+    until then the table is web only.
