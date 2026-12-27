@@ -167,6 +167,24 @@ describe('createProbeStoryReads', () => {
     await expect(reads.exists('br_main', 'pc_alone')).resolves.toBe(false)
   })
 
+  // The real reads key on the branch and the id together.
+  it.each([
+    { held: 'beside its card', listed: true },
+    { held: 'with no card', listed: false },
+  ])('answers for a raw row $held on its own branch alone', async ({ listed }) => {
+    await seedCaptures()
+    const raw = await probeReads.capture('br_a', 'pc_1')
+    const { reads, setCapture } = createProbeStoryReads(listed ? await probeReads.list('br_a') : [])
+    setCapture('pc_1', raw)
+
+    for (const branchId of ['br_a', 'br_b']) {
+      expect(await reads.capture(branchId, 'pc_1')).toEqual(
+        await probeReads.capture(branchId, 'pc_1'),
+      )
+      expect(await reads.exists(branchId, 'pc_1')).toBe(await probeReads.exists(branchId, 'pc_1'))
+    }
+  })
+
   it('fails the one read it is told to, and counts every call', async () => {
     const { reads, setFailing, calls } = createProbeStoryReads([CAPTURE_ROWS.default])
 

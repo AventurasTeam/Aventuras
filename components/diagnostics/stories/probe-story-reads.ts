@@ -45,7 +45,7 @@ export function createProbeStoryReads(initial: readonly CaptureColumns[]): {
   setRows: (rows: readonly CaptureColumns[]) => void
   addRow: (row: CaptureColumns) => void
   deleteRow: (captureId: string) => void
-  /** The raw `captureQuery` row `capture` serves for the id; null serves no row. */
+  /** The raw `captureQuery` row served for the id on the branch it names; null serves no row. */
   setCapture: (captureId: string, row: readonly unknown[] | null) => void
   setFailing: (read: keyof ProbeReads, failing: boolean) => void
   /** How often each read was asked, the failed ones included. */
@@ -79,12 +79,13 @@ export function createProbeStoryReads(initial: readonly CaptureColumns[]): {
       capture: (branchId, id) =>
         answer('capture', () => {
           const row = raw.get(id)
-          if (row !== undefined) return row
+          // The row's second column is its branch.
+          if (row === null || row?.[1] === branchId) return row
           if (!listed(branchId, id)) return null
           throw new Error(`the story reads hold no captureQuery row for ${id}: use setCapture`)
         }),
       exists: (branchId, id) =>
-        answer('exists', () => listed(branchId, id) || (raw.get(id) ?? null) !== null),
+        answer('exists', () => listed(branchId, id) || raw.get(id)?.[1] === branchId),
     },
     setRows,
     addRow: (row) => {
