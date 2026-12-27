@@ -10,6 +10,7 @@ import { ensureEmbedderModel } from '../harness/embedder'
 import { t } from '../harness/i18n'
 import { currentMode, launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
+import { mouseButton } from '../harness/mouse'
 import { routeProviderBaseToMock } from '../harness/native-route'
 import { createFreshUserDataDir, E2E_CLOSED_ENDPOINT, removeUserDataDir } from '../harness/seed'
 import { narrativeOf, readStoredSettings } from '../harness/stored-settings'
@@ -164,6 +165,11 @@ test.describe('onboarding · the gate, and a close mid-wizard', () => {
     await appSettings.densityOption(page, 'compact').click()
     await passBasics(page)
     await expect.poll(async () => (await readStoredSettings(page)).density).toBe('compact')
+
+    // Nothing lies beneath Onboarding: only its own step can answer the mouse's Back.
+    await mouseButton(page, 'back')
+    await expect(onboarding.progress(page, 1)).toBeVisible()
+    await passBasics(page)
 
     await pickProviderType(page, 'openai-compatible')
     await onboarding.endpoint(page).fill(E2E_CLOSED_ENDPOINT)
