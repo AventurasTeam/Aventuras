@@ -1,0 +1,120 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import type { ReactElement } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, within } from 'storybook/test'
+
+import { Text } from '@/components/ui/text'
+import { webEnterProps } from '@/lib/keyboard'
+
+import { ProbeNotice } from './probe-notice'
+
+const meta: Meta<typeof ProbeNotice> = {
+  title: 'Compounds/Diagnostics/ProbeNotice',
+  component: ProbeNotice,
+  parameters: { layout: 'padded' },
+}
+
+export default meta
+type Story = StoryObj<typeof ProbeNotice>
+
+const openLogs = fn()
+const openCalls = fn()
+
+function Sentence({
+  before,
+  link,
+  after,
+  open,
+}: {
+  before: string
+  link: string
+  after: string
+  open: () => void
+}): ReactElement {
+  return (
+    <Text size="sm" className="text-fg-primary">
+      {before}
+      <Text
+        size="sm"
+        accessibilityRole="link"
+        onPress={open}
+        {...webEnterProps(open)}
+        className="text-fg-primary underline"
+      >
+        {link}
+      </Text>
+      {after}
+    </Text>
+  )
+}
+
+const colourOf = (element: Element): string => getComputedStyle(element).color
+
+/** Its content is children, so a sentence can hold a link; the notice adds no button. */
+export const BothTonesWithALink: Story = {
+  render: () => (
+    <View className="gap-3 bg-bg-base p-3">
+      <Text>Primary text</Text>
+      <View testID="warning">
+        <ProbeNotice tone="warning">
+          <Sentence
+            before="The last 3 captures couldn't be saved. The "
+            link="Logs"
+            after=" tab has the errors."
+            open={openLogs}
+          />
+        </ProbeNotice>
+      </View>
+      <View testID="danger">
+        <ProbeNotice tone="danger">
+          <Text size="sm" className="font-medium text-fg-primary">
+            Retrieval failed at capture time.
+          </Text>
+          <Sentence before="The " link="Call log" after=" has the request." open={openCalls} />
+        </ProbeNotice>
+      </View>
+    </View>
+  ),
+  play: async () => {
+    openLogs.mockClear()
+    openCalls.mockClear()
+    const primary = colourOf(await screen.findByText('Primary text'))
+
+    const warning = within(screen.getByTestId('warning'))
+    const logs = warning.getByRole('link', { name: 'Logs' })
+    await userEvent.click(logs)
+    await expect(openLogs).toHaveBeenCalledTimes(1)
+    await expect(colourOf(logs)).toBe(primary)
+    await expect(warning.queryByRole('button')).toBeNull()
+
+    const danger = within(screen.getByTestId('danger'))
+    const calls = danger.getByRole('link', { name: 'Call log' })
+    await userEvent.click(calls)
+    await expect(openCalls).toHaveBeenCalledTimes(1)
+    calls.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(openCalls).toHaveBeenCalledTimes(2)
+    await expect(colourOf(danger.getByText('Retrieval failed at capture time.'))).toBe(primary)
+    await expect(danger.queryByRole('button')).toBeNull()
+
+    // Neither press reached the other's link.
+    await expect(openLogs).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A bare string takes the notice's text style, and the glyph is hidden from a screen reader. */
+export const BareStrings: Story = {
+  render: () => (
+    <View className="gap-3 bg-bg-raised p-3">
+      <Text>Primary text</Text>
+      <ProbeNotice tone="warning">A warning.</ProbeNotice>
+      <ProbeNotice tone="danger">A failure.</ProbeNotice>
+    </View>
+  ),
+  play: async () => {
+    const primary = colourOf(await screen.findByText('Primary text'))
+    for (const text of ['A warning.', 'A failure.'])
+      await expect(colourOf(screen.getByText(text))).toBe(primary)
+    await expect(screen.queryByRole('img')).toBeNull()
+  },
+}
