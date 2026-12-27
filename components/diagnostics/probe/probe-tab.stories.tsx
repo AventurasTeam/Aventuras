@@ -836,6 +836,32 @@ export const PhoneTheListReachesTheBottom: Story = {
   play: at('phone', reachTheBottom),
 }
 
+const MANY_ON_EACH = [
+  ...MANY,
+  ...MANY.map((row) => ({ ...row, id: `fork_${row.id}`, branchId: 'br_fork' })),
+]
+
+/** Both lists are held by then, so neither gives way to a loading line that would end its scroll. */
+export const AnotherBranchsListStartsAtItsTop: Story = {
+  beforeEach: () => installProbe(MANY_ON_EACH),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const show = async (branchId: string) => {
+      diagnosticsHubStore.pickBranch(branchId)
+      await waitFor(() => expect(hub().selection).toMatchObject({ branchId }), WAIT)
+      await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+      await pause(REST_MS)
+    }
+    await show('br_fork')
+    await show('br_main')
+    scroller().scrollTop = 600
+    await waitFor(() => expect(scroller().scrollTop).toBe(600), WAIT)
+
+    await show('br_fork')
+    await expect(scroller().scrollTop).toBe(0)
+  },
+}
+
 async function openBeforeTheRestHasDrawn(): Promise<void> {
   await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
   // No card failed, so the list mounts anew under `All`.
