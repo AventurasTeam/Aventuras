@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/lib/i18n'
 import { statusBucket as storesStatusBucket } from '@/lib/stores'
 
-import { formatClock, formatDuration, shortActionId, statusBucket } from './format'
+import { formatClock, formatDuration, formatScore, shortActionId, statusBucket } from './format'
 
 describe('formatDuration', () => {
   it.each([
@@ -82,5 +82,28 @@ describe('shortActionId', () => {
 describe('statusBucket', () => {
   it("is the store's own helper, re-exported rather than copied", () => {
     expect(statusBucket).toBe(storesStatusBucket)
+  })
+})
+
+describe('formatScore', () => {
+  it.each([
+    [0.934, '0.93'],
+    [0.005, '0.01'],
+    [-0.001, '0.00'],
+    [-0, '0.00'],
+    [-0.126, '-0.13'],
+    [1, '1.00'],
+    [0, '0.00'],
+  ])('reads %s with two digits as %s', (value, text) => {
+    expect(formatScore(value)).toBe(text)
+  })
+
+  it.each([
+    [0.1496, '0.150'],
+    [0.15, '0.150'],
+    [0.1424, '0.142'],
+    [-0.0004, '0.000'],
+  ])('reads %s with three digits as %s', (value, text) => {
+    expect(formatScore(value, 3)).toBe(text)
   })
 })
