@@ -14,7 +14,7 @@ import { PROBE_VIEW_DEFAULTS, type ProbeRowFilter, type ProbeView } from '@/lib/
 import { FailedNotice } from './failed-notice'
 import { rowsOf, shown, type RowFilterOption } from './score-rows'
 import { TypeSection, type TypeSectionData } from './type-section'
-import { box } from '../../stories/row-frame'
+import { box, OPEN_ROW_LIGHT } from '../../stories/row-frame'
 import { sheetAtRest } from '../../stories/sheet-at-rest'
 import { stubNavigation } from '../../stories/stub-navigation'
 import {
@@ -134,6 +134,11 @@ const nameIn = (row: HTMLElement) => (nameCell(row).textContent ?? '').replace(M
 const isMarked = (row: HTMLElement) => MARK.test(nameCell(row).textContent ?? '')
 // The outcome comes first among the scrolled columns.
 const resultIn = (row: HTMLElement) => row.querySelector('[role="cell"]')?.textContent?.trim()
+// Less one: the name's header stands over no scrolled cell.
+const cellUnder = (table: HTMLElement, header: string, row: HTMLElement) =>
+  row.querySelectorAll('[role="cell"]')[headersOf(table).indexOf(header) - 1]?.textContent?.trim()
+const nameColour = (row: HTMLElement) =>
+  getComputedStyle(within(nameCell(row)).getByText(nameIn(row))).color
 const namesOn = (table: HTMLElement) => bodyRows(table).map(nameIn).sort()
 
 function rowNamed(table: HTMLElement, name: string): HTMLElement {
@@ -205,6 +210,8 @@ export const Happenings: Story = {
     await expect(result('The ledger traded')).toBe('✓ seated')
     await expect(result('The long inquest')).toBe('over budget')
     await expect(result('The whole trial')).toBe('too large for the budget')
+    await expect(nameColour(rowNamed(table, 'The ledger traded'))).toBe(OPEN_ROW_LIGHT.primary)
+    await expect(nameColour(rowNamed(table, 'The long inquest'))).toBe(OPEN_ROW_LIGHT.muted)
   },
 }
 
@@ -464,6 +471,10 @@ export const RevivedMarksWhatItsFilterKeeps: Story = {
     await expect(bodyRows(table)).toHaveLength(7)
     await expect(bodyRows(table).filter(isMarked).map(nameIn).sort()).toEqual(exempted)
     await expect(resultIn(rowNamed(table, 'A stall closed'))).toBe('below threshold')
+    // Its button's name on web, and all TalkBack hears of the row.
+    await expect(
+      within(rowNamed(table, 'The first promise')).getByRole('button'),
+    ).toHaveAccessibleName('The first promise, revived, seated, score 0.11, rank 5')
 
     await userEvent.click(button('Revived'))
     await expectListed(table, 3)
@@ -587,15 +598,20 @@ export const FilterGoesOutInAWholeView: Story = {
   },
 }
 
+const withStaleRows = (): ProbeCapturePayload => ({
+  ...CAPTURES.scored(),
+  stale_counts: { entities: 1, lore: 2, happenings: 3, threads: 4, chapters: 5 },
+})
+
 export const FunnelCountsThePoolUnderAnyFilter: Story = {
-  render: () => (
-    <Harness build={() => CAPTURES.scored()} type="happenings" view={{ rowFilter: 'seated' }} />
-  ),
+  render: () => <Harness build={withStaleRows} type="happenings" view={{ rowFilter: 'seated' }} />,
   play: async () => {
     const table = await tableOf('happenings')
     await expectListed(table, 5)
     await expect(section()).toHaveTextContent('pool 7 → kept 7 → above threshold 7 → seated 5')
-    await expect(section()).toHaveTextContent('2 skipped for budget')
+    await expect(section()).toHaveTextContent(
+      '2 skipped for budget · 3 left out, no fresh embedding',
+    )
   },
 }
 
@@ -642,10 +658,11 @@ export const DrawsTheFiltersItIsHanded: Story = {
 function withNoHappeningsBudget(payload: ProbeCapturePayload): TypeSectionData {
   const { happenings } = simulateCapture(payload, { budgets: { happenings: 0 } }).types
   if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
-  return { rows: happenings.rows, funnel: happenings.funnel, ranker: payload.params.ranker }
+  const ranker = { ...payload.params.ranker, chapterBoost: 1.75 }
+  return { rows: happenings.rows, funnel: happenings.funnel, ranker }
 }
 
-/** Handed rows and a funnel, it draws those and not the capture's. */
+/** Handed rows, a funnel and ranker values, it draws those and not the capture's. */
 export const DrawsTheDataItIsHanded: Story = {
   render: () => (
     <Harness build={() => CAPTURES.scored()} type="happenings" data={withNoHappeningsBudget} />
@@ -654,6 +671,8 @@ export const DrawsTheDataItIsHanded: Story = {
     const table = await tableOf('happenings')
     await expect(resultIn(rowNamed(table, 'The ledger traded'))).toBe('too large for the budget')
     await expect(section()).toHaveTextContent('0 of 0 tokens')
+    const boosted = rowNamed(table, 'The archive sealed')
+    await expect(cellUnder(table, 'chapter', boosted)).toBe('× 1.75')
     await userEvent.click(button('Seated'))
     await expectListed(table, 0)
   },
