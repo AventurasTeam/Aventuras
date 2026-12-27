@@ -406,18 +406,22 @@ whose edit gate holds (see
   cancel later reverses; the file carries one row and no links, so
   no cross-row consistency is at stake, and exporting again fixes
   it.
-- **Deleting probe captures** — `Delete` and `Clear all captures`, in the
-  hub and in Story Settings, whose other controls stay gated. A capture is
-  a diagnostic record, not story state, and nothing a turn does reads one.
+- **Probe captures** — `Delete` and `Clear all captures`, in the hub and
+  in Story Settings, whose other controls stay gated, and an opened
+  capture's `Export`. A capture is a diagnostic record, not story state,
+  and nothing a turn does reads one.
 - **Composing the next turn** — the composer's text and its mode
   picker stay live for the whole gate. Neither writes anything: the
   draft is component state and the composer mode is a send-time
   transform, so only **Send** is refused (and regenerate, when it
-  lands). Gating the draft would mean the user cannot think ahead
-  during the one stretch where they have nothing else to do, and it
-  buys no coherence — there is no second writer to race. The
-  `mode switch` in the gated list above is the story's
-  adventure / creative mode, not this picker.
+  lands), and with it the memory probe's
+  [`Deep` box](./screens/memory-probe/memory-probe.md#from-reader-composer):
+  a turn reads the capture mode when it writes its capture, so a tick
+  made mid-turn could change the running turn. Gating the draft would
+  mean the user cannot think ahead during the one stretch where they
+  have nothing else to do, and it buys no coherence — there is no second
+  writer to race. The `mode switch` in the gated list above is the
+  story's adventure / creative mode, not this picker.
 - **Cancel** — always available, reverts the transaction via
   reverse-replay of the `action_id`'s deltas. Universal escape
   hatch. A cancelled pass or close runs before the next turn instead.
