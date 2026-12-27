@@ -66,7 +66,7 @@ describe('ProbeNotice', () => {
     ['danger', 'circle'],
   ] as const)('tells %s apart by its glyph, not by colour alone', (tone, glyph) => {
     const { container } = draw(tone, 'The last capture failed.')
-    const glyphs = [...container.querySelectorAll('[data-glyph]')]
+    const glyphs = Array.from(container.querySelectorAll('[data-glyph]'))
     expect(glyphs.map((drawn) => drawn.getAttribute('data-glyph'))).toEqual([glyph])
   })
 
