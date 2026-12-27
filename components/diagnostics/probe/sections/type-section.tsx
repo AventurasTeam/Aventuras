@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { PixelRatio, ScrollView, View, type ViewProps, type ViewStyle } from 'react-native'
+import { PixelRatio, ScrollView, View, type ViewStyle } from 'react-native'
 
 import { Chip } from '@/components/ui/chip'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -94,27 +94,52 @@ function matchesIn(
   return lines.length === 0 ? null : { lines, key, open: isExpanded(view, key) }
 }
 
-function KeywordMatches({
-  matches: { lines, key, open },
-  view,
-  onViewChange,
-  onLayout,
-}: { matches: Matches; onLayout: ViewProps['onLayout'] } & Pick<
-  RankedProps,
-  'view' | 'onViewChange'
->): ReactElement {
+type SectionPartsProps = Record<'funnel' | 'filters' | 'table', ReactElement> & {
+  notice: ReactNode
+  matches: { block: ReactElement; open: boolean } | null
+}
+
+/**
+ * The parts from the top down, the table in what they leave it. It holds their heights and takes
+ * them as elements, so a height that lands restyles the table's box and draws no row again.
+ */
+function SectionParts({
+  notice,
+  funnel,
+  matches,
+  filters,
+  table,
+}: SectionPartsProps): ReactElement {
+  const { laidOut, measure } = useLaidOut()
+  const above: Above = {
+    noticed: notice !== undefined,
+    matches: matches === null ? 'none' : matches.open ? 'open' : 'closed',
+  }
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      style={open ? KEYWORDS_OPEN : KEYWORDS_CLOSED}
-      onLayout={onLayout}
-    >
-      <KeywordMatchesBlock
-        lines={lines}
-        open={open}
-        onToggle={() => onViewChange(toggleExpanded(view, key))}
-      />
-    </ScrollView>
+    <View className="min-h-0 flex-1 px-3" style={SECTION} onLayout={measure('section')}>
+      {/* A direct child, as the keyword block is: its cap is a share of this box's height. */}
+      {notice}
+      <View onLayout={measure('funnel')}>{funnel}</View>
+      {matches === null ? null : (
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={matches.open ? KEYWORDS_OPEN : KEYWORDS_CLOSED}
+          onLayout={measure('matches')}
+        >
+          {matches.block}
+        </ScrollView>
+      )}
+      <View className="flex-row flex-wrap items-center gap-2" onLayout={measure('filters')}>
+        {filters}
+      </View>
+      {/* Edge to edge, past the root's inset: the name column needs the width on a phone. */}
+      <View
+        className="-mx-3 flex-1"
+        style={{ minHeight: tableMinimum(laidOut, above, wantedTableHeight()) }}
+      >
+        {table}
+      </View>
+    </View>
   )
 }
 
@@ -150,10 +175,6 @@ function RankedType({
   const revived = useMemo(() => revivedSet(rows, minScoreThreshold), [rows, minScoreThreshold])
 
   const matches = matchesIn(payload, type, view)
-  const { laidOut, measure } = useLaidOut()
-  const block = matches === null ? 'none' : matches.open ? 'open' : 'closed'
-  const above: Above = { noticed: notice !== undefined, matches: block }
-
   const options = filterOptions ?? baseRowFilters()
   const active = options.find((option) => option.id === view.rowFilter) ?? options[0]
   const context: ColumnContext = { queries: payload.queries, ranker, revived }
@@ -175,10 +196,9 @@ function RankedType({
   }
 
   return (
-    <View className="min-h-0 flex-1 px-3" style={SECTION} onLayout={measure('section')}>
-      {/* A direct child, as the keyword block is: its cap is a share of this box's height. */}
-      {notice}
-      <View onLayout={measure('funnel')}>
+    <SectionParts
+      notice={notice}
+      funnel={
         <FunnelLine
           figures={funnelOf({
             rows,
@@ -187,64 +207,68 @@ function RankedType({
             stale: payload.stale_counts[type],
           })}
         />
-      </View>
-      {matches === null ? null : (
-        <KeywordMatches
-          matches={matches}
-          view={view}
-          onViewChange={onViewChange}
-          onLayout={measure('matches')}
-        />
-      )}
-      <View className="flex-row flex-wrap items-center gap-2" onLayout={measure('filters')}>
-        {options.map((option) => (
-          <Chip
-            key={option.id}
-            selected={option.id === active.id}
-            onPress={() => onViewChange({ ...view, rowFilter: option.id })}
-          >
-            {option.label}
-          </Chip>
-        ))}
-      </View>
-      {/* Edge to edge, past the root's inset: the name column needs the width on a phone. */}
-      <View
-        className="-mx-3 flex-1"
-        style={{ minHeight: tableMinimum(laidOut, above, wantedTableHeight()) }}
-      >
-        <ScoreTable
-          ref={table}
-          label={t('diagnostics:probe.sections.tableLabel', { type: typeLabel(type) })}
-          rows={filterRows(ordered, active, revived)}
-          rowKey={keyOf}
-          name={nameColumn(context)}
-          columns={scoreColumns(type, context)}
-          rowLabel={rowLabelOf(type, context)}
-          onRowPress={(row) => setOpenKey(keyOf(row))}
-          openRowKey={openKey}
-          muted={mutedRow}
-          resetKey={active.id}
-          empty={
-            <EmptyState
-              title={
-                rows.length === 0
-                  ? t('diagnostics:probe.sections.states.emptyPool')
-                  : active.emptyText
-              }
-              className="py-6"
+      }
+      matches={
+        matches && {
+          open: matches.open,
+          block: (
+            <KeywordMatchesBlock
+              lines={matches.lines}
+              open={matches.open}
+              onToggle={() => onViewChange(toggleExpanded(view, matches.key))}
             />
-          }
-        />
-        <RowSheet
-          row={openRow}
-          type={type}
-          ranker={ranker}
-          revived={openRow !== null && revived.has(openRow)}
-          onClose={closeSheet}
-          onCloseAutoFocus={returnFocus}
-        />
-      </View>
-    </View>
+          ),
+        }
+      }
+      filters={
+        <>
+          {options.map((option) => (
+            <Chip
+              key={option.id}
+              selected={option.id === active.id}
+              onPress={() => onViewChange({ ...view, rowFilter: option.id })}
+            >
+              {option.label}
+            </Chip>
+          ))}
+        </>
+      }
+      table={
+        <>
+          <ScoreTable
+            ref={table}
+            label={t('diagnostics:probe.sections.tableLabel', { type: typeLabel(type) })}
+            rows={filterRows(ordered, active, revived)}
+            rowKey={keyOf}
+            name={nameColumn(context)}
+            columns={scoreColumns(type, context)}
+            rowLabel={rowLabelOf(type, context)}
+            onRowPress={(row) => setOpenKey(keyOf(row))}
+            openRowKey={openKey}
+            muted={mutedRow}
+            resetKey={active.id}
+            empty={
+              <EmptyState
+                title={
+                  rows.length === 0
+                    ? t('diagnostics:probe.sections.states.emptyPool')
+                    : active.emptyText
+                }
+                className="py-6"
+              />
+            }
+          />
+          <RowSheet
+            row={openRow}
+            type={type}
+            ranker={ranker}
+            revived={openRow !== null && revived.has(openRow)}
+            onClose={closeSheet}
+            onCloseAutoFocus={returnFocus}
+          />
+        </>
+      }
+    />
   )
 }
 
