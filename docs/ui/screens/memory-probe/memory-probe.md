@@ -460,6 +460,10 @@ budget. It adds the rows skipped for budget and the rows left out for
 having no fresh embedding, each only when it isn't zero. A type's seated
 count and tokens include its keyword matches, which skip the ranking but
 spend its budget; the line then says how many: `seated 5 (1 by keyword)`.
+A figure that wasn't recorded, which a budget that is no number leaves
+behind, draws as `–` and is spoken "not recorded". `Selected` does the
+same, and there a total that would include the figure draws as `–` too. A
+negative figure is drawn as it is.
 
 **Keyword matches** — on Entities and Lore, a collapsed block under the
 funnel line whenever the type has any, with `2 seated · 1 cut` beside its
@@ -518,7 +522,7 @@ nothing to rank
 ([`lists.md`](../../patterns/lists.md#empty-list--table-state)). A filter
 with no match shows its no-results line there. A type a failed pass never
 ranked shows one line, that nothing was ranked, in place of the funnel
-line, the filters and the table.
+line, the keyword matches, the filters and the table.
 
 **Wide-table containment.** Score tables run 8 to 16 columns. The table
 lives inside its own wrapper with `overflow-x: auto`, so only the table
@@ -527,8 +531,21 @@ Its name column stays put too, so a scrolled row still says which row it
 is. Down, only its rows scroll: the header row, the funnel line and the
 filters stay.
 
+**When a short screen can't hold every part,** they give way in order:
+the opened keyword matches first, down to their toggle and the top of a
+line, then a failed capture's notice, then the table. The funnel line, the
+filters and a closed block of keyword matches keep their height. With all
+of them there, the table still has its header row and at least two rows
+in a section about 330 px high. In a lower one it shrinks too, and its
+last row can be scrolled to as long as there is room for more than the
+header row. So on a very small phone the notice over a table can shrink
+to nothing; it stands whole in `Selected` and `Queries`.
+
 **A row press opens its detail** in a Sheet:
 
+- under its name what it is, in `Selected`'s words: an entity's kind and
+  status, a lore entry's priority, a thread's status or a chapter's
+  number. A happening has none;
 - its score worked step by step: the blend, then decay, pin, keyword,
   revival and chapter boost, each only when it changed the running score.
   Revival is the rare one: it lifts a bypassed row to its similarity less
@@ -551,26 +568,27 @@ Rows carry no link into World or Plot.
 6,655 tokens of memory      2,690 always sent · 3,965 retrieved
 
 Always sent
-    Recent buffer ································ 1,820
-  ▸ Active and in-scene entities (2) ·············· 320
-  ▸ Their factions (1) ····························· 90
-    Current location ······························ 110
-  ▸ Held and loose items (2 held · 1 loose) ········ 60
-  ▸ Active threads (2) ···························· 150
-  ▸ Always injected (2) ··························· 140
+    Recent buffer                                    1,820
+  ▸ Active and in-scene entities (2)                   320
+  ▸ Their factions (1)                                  90
+    Current location — The study                       110
+  ▸ Held and loose items (2 held · 1 loose)             60
+  ▸ Active threads (2)                                 150
+  ▸ Always injected (2)                                140
 
 Retrieved, in prompt order
   Entities · 990 of 1,200
-    Vael — character · staged ····················· 310
-    House Eldrin — faction · staged ··············· 260
+    Vael — character · staged                          310
+    House Eldrin — faction · staged                    260
     ...
   Lore · 1,610 of 1,800
-    The locked-letter custom — priority 60 ········ 520
+    The locked-letter custom — priority 60             520
     ...
 ```
 
 The unified output view: what went into the prompt, in injection order,
-with per-row token cost.
+with per-row token cost. A hairline under each row joins its name to its
+figure.
 
 **Structural floor grouping.** The structural section sums
 `prompt_buffer_tokens` plus every row in `structural_floor` and renders
@@ -584,7 +602,7 @@ with zero rows:
    expandable list of `display_name` and `tokens`.
 3. **Their factions** (`source === 'scene_faction'`) — expandable list.
 4. **Current location** (`source === 'current_location'`) — singleton
-   row.
+   row, with the place's name.
 5. **Held and loose items** (`source === 'held_item'` followed by
    `source === 'loose_item'`, preserving capture order within each) —
    one combined group showing a `held` / `loose` count breakdown when
@@ -599,9 +617,9 @@ Every floor row renders its capture-time `display_name` directly from
 the payload rather than joining live tables, so renamed, deleted, or
 cross-branch rows stay readable. When `keyword_injections` holds seated
 rows (`keywordRetrieval.mode === 'inject'`), a `Keyword matches`
-subsection renders between Always sent and Retrieved (omitted when
-empty), each row with the terms that matched. Their tokens are already in
-their type's figure, whose header names the share
+subsection renders between Always sent and Retrieved (omitted when empty),
+each row with its kind tag and the terms that matched. Their tokens are
+already in their type's figure, whose header names the share
 (`Entities · 990 of 1,200, 130 of it keyword matches`), so the top total
 line counts them once. On a failed capture a type that was never ranked
 has no figure: its matches are listed, and no total holds their tokens.
@@ -633,8 +651,8 @@ result in the same tables, and adds a panel of values:
 │                                                      │ Entities [700]↶│
 │ Name     result                 score  rank          │ Lore    [1800] │
 │ ──────────────────────────────────────────           │ …              │
-│ Maelis   over budget DROPPED      .47    3           │ Threshold      │
-│ The crypt over budget DROPPED     .40    4           │ Lowest  [0.15] │
+│ Maelis   over budget DROPPED     0.47    3           │ Threshold      │
+│ The crypt over budget DROPPED    0.40    4           │ Lowest  [0.15] │
 └──────────────────────────────────────────────────────┴────────────────┘
 ```
 
@@ -830,9 +848,11 @@ Captured before it failed: what is always sent, the queries, and the keyword sca
 
 The last line names what the tabs have to show and nothing else; with
 nothing it reads "Nothing was captured before it failed." In `Selected`
-and `Queries` the notice scrolls with the tab. Above a score table it
-takes at most a third of the tab's height and scrolls inside itself, so a
-long detail leaves the table its rows.
+and `Queries`, and for a type that was never ranked, the notice is whole
+and scrolls with the tab. Above a score table it takes at most a third of
+the tab's height and scrolls inside itself, so a long detail leaves the
+table its rows. On a short screen it
+[gives way before the table does](#per-type-tabs-entities--lore--happenings--threads--chapter-summaries).
 
 Tabs render whatever partial data exists
 ([`memory/probe.md → Failed captures`](../../../memory/probe.md#failed-captures)):
