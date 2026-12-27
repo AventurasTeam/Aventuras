@@ -29,8 +29,8 @@ describe('lightCapturePayload', () => {
 
   it.each(RETRIEVAL_TYPES)('seats one of the %s it ranked and drops the other', (type) => {
     const pool = lightCapturePayload().pools[type]
-    expect(pool.map((row) => row.drop_reason)).toEqual(['not_dropped', 'below_threshold'])
-    expect(pool.map((row) => row.mmr_rank)).toEqual([0, 1])
+    expect(pool.map((row) => row.drop_reason)).toEqual(['below_threshold', 'not_dropped'])
+    expect(pool.map((row) => row.mmr_rank)).toEqual([1, 0])
     for (const row of pool) expect(row.display_text).toContain(row.display_name)
   })
 
@@ -48,8 +48,8 @@ describe('lightCapturePayload', () => {
     expect(keyword_injections).toMatchObject([
       {
         target_kind: 'lore',
-        target_id: 'lore_drawer',
-        terms: ['drawer'],
+        target_id: 'lo_match',
+        terms: ['locksmith'],
         priority: 60,
         seated: true,
       },
@@ -58,7 +58,14 @@ describe('lightCapturePayload', () => {
       ['scene_entity', 'Aria'],
       ['scene_entity', 'Kael'],
       ['current_location', 'The study'],
+      ['scene_faction', 'House Eldrin'],
+      ['held_item', 'Brass key'],
+      ['held_item', 'Sealed letter'],
+      ['loose_item', 'Oil lamp'],
       ['active_thread', 'The locked letter'],
+      ['always', 'The archivist'],
+      ['always', 'The flood accord'],
+      ['always', 'The long debt'],
     ])
   })
 })
@@ -89,7 +96,7 @@ describe('lightCaptureRow', () => {
       summary: {
         chapter_number: 4,
         entry_number: 46,
-        action_excerpt: 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.',
+        action_excerpt: 'Aria opens the locked drawer and asks Kael what he promised Linde.',
         // Lore's second seat is the keyword match.
         seated: { entities: 1, lore: 2, happenings: 1, threads: 1, chapters: 1 },
         tokens_budgeted: 5500,

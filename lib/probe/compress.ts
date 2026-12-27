@@ -2,6 +2,8 @@ import { gunzipSync, gzipSync, ZipPassThrough } from 'fflate'
 
 import type { ProbeCapturePayload } from '@/lib/db'
 
+import { decodeUtf8 } from './utf8'
+
 export class CaptureEncodeError extends Error {
   constructor(cause: unknown) {
     super('probe capture payload could not be encoded', { cause })
@@ -35,7 +37,7 @@ export function compressPayload(payload: ProbeCapturePayload): Uint8Array {
 }
 
 // fflate exports no CRC function; a ZIP entry's stream is where it exposes the one it computes.
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   const entry = new ZipPassThrough('')
   entry.ondata = () => {}
   entry.push(bytes, true)
@@ -59,7 +61,7 @@ export function decompressPayload(bytes: Uint8Array): unknown {
   // Kept separate from the gunzip try above: collapsing them would make a
   // truncated-gzip failure indistinguishable from a bad-JSON one, even via `cause`.
   try {
-    return JSON.parse(new TextDecoder().decode(json))
+    return JSON.parse(decodeUtf8(json))
   } catch (error) {
     throw new CaptureDecodeError(error)
   }

@@ -23,11 +23,8 @@ export function reserveCaptureMode(): CaptureReservation {
 }
 
 /**
- * One-shot: a deep capture costs ~30x a light one to write and 40-80x to store
- * (probe.md → Capture cost), so a flag that stayed armed would quietly fill the
- * per-story cap with them. Spends only the arm the reservation read — a capture
- * awaits its write, and an arm raised inside that window belongs to the next
- * capture, so an unconditional clear would swallow it.
+ * One-shot, as deep captures are costly (probe.md → Capture cost). Spends only the arm the
+ * reservation read: one raised while the write is awaited belongs to the next capture.
  */
 export function commitCaptureMode(reservation: CaptureReservation): void {
   if (reservation.armId !== armId) return

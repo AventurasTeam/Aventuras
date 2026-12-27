@@ -1,11 +1,28 @@
 import {
   CAPTURE_FAILURE_REASONS,
   CAPTURE_FAILURE_STAGES,
+  entities,
   STRUCTURAL_FLOOR_SOURCES,
+  THREAD_STATUSES,
+  type CaptureCandidate,
+  type DropReason,
   type ProbeCapturePayload,
+  type StructuralFloorSeat,
 } from '@/lib/db'
-import type { KeywordInjection, RankerParams, RetrievalType } from '@/lib/retrieval'
-import { RETRIEVAL_TYPES, TYPE_OF_KIND } from '@/lib/retrieval'
+import type {
+  CandidateKind,
+  KeywordInjection,
+  QuerySource,
+  RankerParams,
+  RetrievalType,
+} from '@/lib/retrieval'
+import {
+  MAX_EMITTED_QUERIES,
+  QUERY_SLOT_OF_SOURCE,
+  RETRIEVAL_TYPES,
+  TYPE_OF_KIND,
+} from '@/lib/retrieval'
+import { ENTITY_STATUSES } from '@/lib/world'
 
 export class CaptureShapeError extends Error {
   readonly field: string
@@ -108,17 +125,146 @@ const requireTokens = (field: string, value: unknown): void => {
     throw new CaptureShapeError(field, `must be a finite non-negative number, got ${shown(value)}`)
 }
 
-// A record, not a list: a kind added to InjectedRow fails to compile here instead of being refused.
+const requireFinite = (field: string, value: unknown): void => {
+  if (typeof value !== 'number' || !Number.isFinite(value))
+    throw new CaptureShapeError(field, `must be a finite number, got ${shown(value)}`)
+}
+
+const requireStringOrNull = (field: string, value: unknown): void => {
+  if (value !== null && typeof value !== 'string')
+    throw new CaptureShapeError(field, `must be a string or null, got ${typeOf(value)}`)
+}
+
+const requireTokensOrNull = (field: string, value: unknown): void => {
+  if (value !== null) requireTokens(field, value)
+}
+
+const requireRankOrNull = (field: string, value: unknown): void => {
+  if (value !== null && !(typeof value === 'number' && Number.isInteger(value) && value >= 0))
+    throw new CaptureShapeError(field, `must be a whole number from 0 or null, got ${shown(value)}`)
+}
+
+const requireNonEmptyString = (field: string, value: unknown): void => {
+  if (typeof value !== 'string' || value === '')
+    throw new CaptureShapeError(
+      field,
+      `must be a non-empty string, got ${value === '' ? 'an empty one' : typeOf(value)}`,
+    )
+}
+
+// Records, not lists: a member added to one of these types fails to compile here instead of being
+// refused.
 const INJECTED_KINDS = Object.keys({
   entity: true,
   lore: true,
 } satisfies Record<KeywordInjection['row']['kind'], true>)
+const CAPTURE_MODES = Object.keys({
+  light: true,
+  deep: true,
+} satisfies Record<ProbeCapturePayload['capture_mode'], true>)
+const KEYWORD_MODES = Object.keys({
+  boost: true,
+  inject: true,
+} satisfies Record<ProbeCapturePayload['params']['keywordRetrieval']['mode'], true>)
+const DROP_REASONS = Object.keys({
+  pre_filtered: true,
+  below_threshold: true,
+  over_budget: true,
+  candidate_too_large: true,
+  not_dropped: true,
+} satisfies Record<DropReason, true>)
+const FLOOR_KINDS = Object.keys({
+  entity: true,
+  lore: true,
+  thread: true,
+} satisfies Record<StructuralFloorSeat['target_kind'], true>)
+const FUNNEL_FIELDS = Object.keys({
+  pool_size: true,
+  pre_filtered_size: true,
+  selected_count: true,
+  tokens_used: true,
+  type_budget: true,
+} satisfies Record<keyof ProbeCapturePayload['funnels'][RetrievalType], true>)
+// The two funnel figures the ranker works out from the type's budget.
+const FROM_BUDGET: readonly string[] = [
+  'tokens_used',
+  'type_budget',
+] satisfies (keyof ProbeCapturePayload['funnels'][RetrievalType])[]
+const QUERY_SOURCES = Object.keys(QUERY_SLOT_OF_SOURCE)
+
+// The order buildQueryStack writes, which every row's `sims` follows.
+const FIXED_SOURCES = [
+  'user_action',
+  'structural_digest',
+  'piggyback_summary',
+] as const satisfies readonly QuerySource[]
+const EMITTED_SOURCE = 'classifier_emitted' satisfies QuerySource
+
+const SCORE_FIELDS = [
+  'sim_blend',
+  'recency_factor',
+  'pin_signal',
+  'chapters_old',
+  'kw_boost_value',
+  'final_score',
+] as const satisfies readonly (keyof CaptureCandidate)[]
+const FLAG_FIELDS = [
+  'selected',
+  'bypass_triggered',
+  'chapter_boost_applied',
+] as const satisfies readonly (keyof CaptureCandidate)[]
+
+/** What the turn was and ran under, which no pool row says. */
+function assertTurnFields(payload: Record<string, unknown>): void {
+  requireMember('capture_mode', payload.capture_mode, CAPTURE_MODES)
+  requireFinite('entry_number', payload.entry_number)
+  requireFinite('chapter_number', payload.chapter_number)
+  requireString('action_excerpt', payload.action_excerpt)
+  requireStringOrNull('embedding_model_id', payload.embedding_model_id)
+  requirePlainObject('tokenizer', payload.tokenizer)
+  requireString('tokenizer.encoding', payload.tokenizer.encoding)
+  requireString('tokenizer.version', payload.tokenizer.version)
+  requireString('scan_text', payload.scan_text)
+  requireTokens('prompt_buffer_tokens', payload.prompt_buffer_tokens)
+  requirePlainObject('stale_counts', payload.stale_counts)
+  for (const type of RETRIEVAL_TYPES)
+    requireTokens(`stale_counts.${type}`, payload.stale_counts[type])
+}
+
+function assertRowValues(field: string, row: Record<string, unknown>): void {
+  requireMember(`${field}.drop_reason`, row.drop_reason, DROP_REASONS)
+  for (const key of SCORE_FIELDS) requireFinite(`${field}.${key}`, row[key])
+  requireFiniteOrNull(`${field}.mmr_score`, row.mmr_score)
+  requireRankOrNull(`${field}.mmr_rank`, row.mmr_rank)
+  for (const key of FLAG_FIELDS) requireBoolean(`${field}.${key}`, row[key])
+  requireStringOrNull(`${field}.display_text`, row.display_text)
+  requireTokensOrNull(`${field}.tokens_estimated`, row.tokens_estimated)
+}
+
+function assertRowIdentity(field: string, kind: CandidateKind, row: Record<string, unknown>): void {
+  switch (kind) {
+    case 'entity':
+      requireMember(`${field}.entity_kind`, row.entity_kind, entities.kind.enumValues)
+      requireMember(`${field}.status`, row.status, ENTITY_STATUSES)
+      return
+    case 'thread':
+      requireMember(`${field}.status`, row.status, THREAD_STATUSES)
+      return
+    case 'chapter':
+      requireFinite(`${field}.chapter_number`, row.chapter_number)
+      return
+    case 'happening':
+      requireBoolean(`${field}.common_knowledge`, row.common_knowledge)
+      return
+    case 'lore':
+      return
+  }
+}
 
 /**
- * A decoded capture is a cast over JSON.parse, and a misshapen one has to fail here for
- * decodeCaptures to list it as corrupt. Not a schema on purpose: a refused capture can be deleted
- * but never opened, and past the payload's checksum only a writer bug leaves a bad field, so one
- * earns a check only where a consumer would crash on it or take the capture for a sound one.
+ * Fails a misshapen payload so decodeCaptures lists it as corrupt. No schema on purpose: a refused
+ * capture can't be opened, so check only what would crash a consumer or pass as sound (past the
+ * checksum, only a writer bug). Row fields are proven alone; agreement is the simulator's to test.
  */
 export function assertCaptureShape(payload: unknown): asserts payload is ProbeCapturePayload {
   requirePlainObject('root', payload)
@@ -128,13 +274,22 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
   requirePlainObject('params.keywordRetrieval', params.keywordRetrieval)
   // Missing, either would read as no cascade, and the simulator would call faithful a type whose
   // seats the edit can move.
-  const { cascade, cascadeMaxDepth } = params.keywordRetrieval
+  const { cascade, cascadeMaxDepth, mode, budgetShare, scanEntries } = params.keywordRetrieval
   requireBoolean('params.keywordRetrieval.cascade', cascade)
   if (!Number.isInteger(cascadeMaxDepth) || (cascadeMaxDepth as number) < 1)
     throw new CaptureShapeError(
       'params.keywordRetrieval.cascadeMaxDepth',
       `must be an integer of at least 1, got ${shown(cascadeMaxDepth)}`,
     )
+  // The settings a view sets beside the story's own: a missing one would read as changed since.
+  requireMember('params.keywordRetrieval.mode', mode, KEYWORD_MODES)
+  requireFinite('params.keywordRetrieval.budgetShare', budgetShare)
+  requireFinite('params.keywordRetrieval.scanEntries', scanEntries)
+  requireBoolean('params.fullChapterInBuffer', params.fullChapterInBuffer)
+  requireFinite('params.partialChapterBuffer', params.partialChapterBuffer)
+  requireFinite('params.protectedBuffer', params.protectedBuffer)
+  assertTurnFields(payload)
+
   requirePlainObject('pools', pools)
   for (const type of RETRIEVAL_TYPES) requireArray(`pools.${type}`, pools[type])
   requireArray('keyword_injections', payload.keyword_injections)
@@ -145,17 +300,33 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
   // `source` is dereferenced to pick the entry's blend weight, so a query the
   // payload carries as a non-object reaches the simulator as a TypeError.
   payload.queries.forEach((query, i) => {
-    requirePlainObject(`queries[${i}]`, query)
-    requireString(`queries[${i}].source`, query.source)
-    // Q4-only in practice, but validated on every entry: this module proves shapes,
-    // not which source may carry which field.
-    requireFiniteOrNull(`queries[${i}].redundancy`, query.redundancy)
-    requireFiniteOrNull(`queries[${i}].redundancy_k`, query.redundancy_k)
+    const field = `queries[${i}]`
+    requirePlainObject(field, query)
+    requireMember(`${field}.source`, query.source, QUERY_SOURCES)
+    // Q4-only, but shape-checked on every entry: which source may carry what isn't proven here.
+    // No range check: a capture with a bad pair has to open and say so.
+    requireFiniteOrNull(`${field}.redundancy`, query.redundancy)
+    requireFiniteOrNull(`${field}.redundancy_k`, query.redundancy_k)
+    requireString(`${field}.text`, query.text)
+    requireTokens(`${field}.token_count`, query.token_count)
+    const expected = i < FIXED_SOURCES.length ? FIXED_SOURCES[i] : EMITTED_SOURCE
+    if (query.source !== expected)
+      throw new CaptureShapeError(
+        `${field}.source`,
+        `must be ${expected}, got ${shown(query.source)}`,
+      )
   })
+  const emittedCount = payload.queries.length - FIXED_SOURCES.length
+  if (emittedCount > MAX_EMITTED_QUERIES)
+    throw new CaptureShapeError(
+      'queries',
+      `must carry at most ${MAX_EMITTED_QUERIES} emitted queries, got ${emittedCount}`,
+    )
   // blendSims indexes sims positionally against queries, so a non-array dies at
   // replay's `[...r.sims]` spread and a non-number blends to NaN unmarked.
   const queryCount = payload.queries.length
-  for (const [kind, type] of Object.entries(TYPE_OF_KIND)) {
+  const deep = payload.capture_mode === 'deep'
+  for (const [kind, type] of Object.entries(TYPE_OF_KIND) as [CandidateKind, RetrievalType][]) {
     ;(pools[type] as unknown[]).forEach((candidate, i) => {
       const field = `pools.${type}[${i}]`
       requirePlainObject(field, candidate)
@@ -174,6 +345,10 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
         )
       requireString(`${field}.target_id`, target_id)
       requireString(`${field}.display_name`, display_name)
+      assertRowValues(field, candidate)
+      assertRowIdentity(field, kind, candidate)
+      // By type alone: a replay decodes it, and names the row whose vector it can't read.
+      if (deep) requireNonEmptyString(`${field}.vector`, candidate.vector)
     })
   }
   // All three required-and-nullable, `undefined` refused, not defaulted: replayType reads the
@@ -183,8 +358,7 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
   const detail = payload.failure_detail
   if (reason !== null) requireMember('failure_reason', reason, CAPTURE_FAILURE_REASONS)
   if (stage !== null) requireMember('failure_stage', stage, CAPTURE_FAILURE_STAGES)
-  if (detail !== null && typeof detail !== 'string')
-    throw new CaptureShapeError('failure_detail', `must be a string or null, got ${typeOf(detail)}`)
+  requireStringOrNull('failure_detail', detail)
   const set = [reason, stage, detail].filter((value) => value !== null).length
   if (set !== 0 && set !== 3)
     throw new CaptureShapeError(
@@ -196,16 +370,32 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
   payload.structural_floor.forEach((row, i) => {
     const field = `structural_floor[${i}]`
     requirePlainObject(field, row)
-    for (const key of ['target_kind', 'target_id', 'display_name'] as const)
+    requireMember(`${field}.target_kind`, row.target_kind, FLOOR_KINDS)
+    for (const key of ['target_id', 'display_name'] as const)
       requireString(`${field}.${key}`, row[key])
     requireMember(`${field}.source`, row.source, STRUCTURAL_FLOOR_SOURCES)
     requireTokens(`${field}.tokens`, row.tokens)
   })
 
-  // The budgets' values stay unproven: the simulator range-checks them, and an edit can repair one.
   requirePlainObject('params.retrievalBudgets', params.retrievalBudgets)
+  // The keys, not their values: the simulator range-checks those and an edit can repair one, but
+  // its merge walks the captured keys, so it can't supply a missing one.
+  for (const type of RETRIEVAL_TYPES)
+    if (params.retrievalBudgets[type] === undefined)
+      throw new CaptureShapeError(`params.retrievalBudgets.${type}`, 'must be there, got undefined')
   requirePlainObject('funnels', funnels)
-  for (const type of RETRIEVAL_TYPES) requirePlainObject(`funnels.${type}`, funnels[type])
+  for (const type of RETRIEVAL_TYPES) {
+    const funnel = funnels[type]
+    requirePlainObject(`funnels.${type}`, funnel)
+    // A bad budget reaches those two, stored as a number or null, and the capture has to open for
+    // an edit to repair it.
+    const budget = params.retrievalBudgets[type]
+    const sound = Number.isFinite(budget) && (budget as number) >= 0
+    for (const key of FUNNEL_FIELDS) {
+      const check = sound || !FROM_BUDGET.includes(key) ? requireTokens : requireFiniteOrNull
+      check(`funnels.${type}.${key}`, funnel[key])
+    }
+  }
   // A seat charges its type's budget and is listed by identity: one missing any of these
   // simulates to a selection the pass never made.
   payload.keyword_injections.forEach((row, i) => {
@@ -216,6 +406,9 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
     requireTokens(`${field}.tokens_estimated`, row.tokens_estimated)
     requireString(`${field}.target_id`, row.target_id)
     requireString(`${field}.display_name`, row.display_name)
+    requireArray(`${field}.terms`, row.terms)
+    row.terms.forEach((term, j) => requireString(`${field}.terms[${j}]`, term))
+    requireFinite(`${field}.priority`, row.priority)
   })
 }
 

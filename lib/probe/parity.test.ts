@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Entity, ProbeCapturePayload, ThreadStatus } from '@/lib/db'
+import { packFloat32, type Entity, type ProbeCapturePayload, type ThreadStatus } from '@/lib/db'
 import {
   countTokens,
   rankPerType,
@@ -724,22 +724,78 @@ describe('replayType', () => {
   // Named rather than left to cosine: a zero-length vector is neither unit-norm
   // nor the same dimension as its neighbours, so the failure it does produce
   // identifies no row — and a pool of one takes no pairwise similarity at all.
-  it.each<[string, (row: PoolRow) => PoolRow]>([
-    ['absent', ({ vector: _, ...rest }) => rest],
-    ['empty', (row) => ({ ...row, vector: [] })],
-    ['null', (row) => ({ ...row, vector: null as unknown as number[] })],
-  ])('refuses a deep-capture row whose vector is %s', async (_label, corrupt) => {
+  it.each<[string, (row: PoolRow) => PoolRow, string]>([
+    ['absent', ({ vector: _, ...rest }) => rest, 'carries no vector'],
+    ['empty', (row) => ({ ...row, vector: '' }), 'carries no vector'],
+    ['null', (row) => ({ ...row, vector: null as unknown as string }), 'carries no vector'],
+    [
+      'not base64',
+      (row) => ({ ...row, vector: `!${row.vector?.slice(1)}` }),
+      'carries an unreadable vector',
+    ],
+    [
+      'short of a whole number',
+      (row) => ({ ...row, vector: 'AAAA' }),
+      'carries an unreadable vector',
+    ],
+    [
+      'an array of numbers, as version 8 stored it',
+      (row) => ({ ...row, vector: [1, 0, 0, 0] as unknown as string }),
+      'carries an unreadable vector',
+    ],
+  ])('refuses a deep-capture row whose vector is %s', async (_label, corrupt, fault) => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))
     const [first, ...rest] = payload.pools.happenings
-    const stripped = {
+    const damaged = {
       ...payload,
       pools: { ...payload.pools, happenings: [corrupt(first), ...rest] },
     }
 
-    expect(() => replayType(stripped, 'happenings')).toThrow(
-      new RegExp(`${first.target_id} carries no vector`),
+    expect(() => replayType(damaged, 'happenings')).toThrow(
+      new RegExp(`^capture row ${first.target_id} ${fault}$`),
     )
+  })
+
+  it("refuses a row whose vector isn't as long as the first row's, by its own id", async () => {
+    const state = STATES.normal
+    const payload = await storedPayload(state, rankProd(state))
+    const [first, second, ...rest] = payload.pools.happenings
+    const damaged = {
+      ...payload,
+      pools: {
+        ...payload.pools,
+        happenings: [first, { ...second, vector: 'AACAPw==' }, ...rest],
+      },
+    }
+
+    expect(() => replayType(damaged, 'happenings')).toThrow(
+      new RegExp(`^capture row ${second.target_id} carries a vector of another length$`),
+    )
+  })
+
+  it('hands the ranker each vector bit for bit, and leaves the payload its strings', async () => {
+    const vectors = [Float32Array.from([1, -0, 1e-45, 0]), Float32Array.from([-0, 1, 0, -1e-45])]
+    const pool = vectors.map((vector, n): Candidate => ({ ...LORE[n], vector }))
+    const prod = rankPerType(pool, 'lore', 10_000, {
+      params: RANKER_DEFAULTS,
+      querySlots,
+      chapterRanges: new Map(),
+      countTokens,
+    })
+    const payload = await storedPayload(
+      { type: 'lore', budget: 10_000, params: RANKER_DEFAULTS },
+      prod,
+    )
+
+    const replayed = replayType(payload, 'lore')
+
+    // Bytes, so the sign of a zero and a subnormal's one set bit both count.
+    expect(replayed.pool.map((c) => [...packFloat32(c.vector)])).toEqual(
+      vectors.map((vector) => [...packFloat32(vector)]),
+    )
+    expect(payload.pools.lore[0].vector).toBe('AACAPwAAAIABAAAAAAAAAA==')
+    expect(payload.pools.lore.every((row) => typeof row.vector === 'string')).toBe(true)
   })
 
   it('refuses to price a row the retuned params promote out of the pre-filtered tail', async () => {

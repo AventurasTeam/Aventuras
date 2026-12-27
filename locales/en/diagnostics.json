@@ -134,6 +134,14 @@
         "notInStory": "Not in the story now",
         "delete": "Delete"
       }
+    },
+    "sections": {
+      "entityKinds": {
+        "character": "character",
+        "location": "location",
+        "item": "item",
+        "faction": "faction"
+      }
     }
   },
   "format": {

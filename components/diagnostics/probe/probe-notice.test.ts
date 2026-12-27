@@ -11,7 +11,10 @@ import { ProbeNotice } from './probe-notice'
 vi.mock('lucide-react-native', () => ({ AlertCircle: 'circle', AlertTriangle: 'triangle' }))
 vi.mock('@/components/ui/icon', async () => {
   const react = await import('react')
-  return { Icon: ({ as }: { as: string }) => react.createElement('i', { 'data-glyph': as }) }
+  return {
+    Icon: ({ as, 'aria-hidden': hidden }: { as: string; 'aria-hidden'?: boolean }) =>
+      react.createElement('i', { 'data-glyph': as, 'aria-hidden': hidden }),
+  }
 })
 vi.mock('@/components/ui/text', async () => {
   const react = await import('react')
@@ -23,6 +26,7 @@ vi.mock('@/components/ui/text', async () => {
 })
 
 const TINT = 0.12
+const MARK_SLOTS = { '--warning': '--warning-text', '--danger': '--danger-text' } as const
 
 const channelsOf = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
 
@@ -37,18 +41,26 @@ function tinted(fill: string, surface: string): string {
 
 const PAIRS = themes.flatMap(({ id, colors }) =>
   (['--warning', '--danger'] as const).flatMap((fill) =>
-    (['--bg-base', '--bg-raised'] as const).map((surface) => ({
-      theme: id,
-      fill,
-      surface,
-      ratio: contrastRatio(colors['--fg-primary'], tinted(colors[fill], colors[surface])),
-    })),
+    (['--bg-base', '--bg-raised'] as const).map((surface) => {
+      const tint = tinted(colors[fill], colors[surface])
+      return {
+        theme: id,
+        fill,
+        surface,
+        ratio: contrastRatio(colors['--fg-primary'], tint),
+        mark: contrastRatio(colors[MARK_SLOTS[fill]], tint),
+      }
+    }),
   ),
 )
 
 describe("the notice's text on its tint", () => {
   it.each(PAIRS)('reads in $theme: $fill over $surface', ({ ratio }) => {
     expect(ratio).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(PAIRS)("carries the tone's mark in $theme: $fill over $surface", ({ mark }) => {
+    expect(mark).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -68,6 +80,7 @@ describe('ProbeNotice', () => {
     const { container } = draw(tone, 'The last capture failed.')
     const glyphs = Array.from(container.querySelectorAll('[data-glyph]'))
     expect(glyphs.map((drawn) => drawn.getAttribute('data-glyph'))).toEqual([glyph])
+    expect(glyphs[0].getAttribute('aria-hidden')).toBe('true')
   })
 
   it('puts a bare string in Text, and leaves other content as it is', () => {
@@ -78,5 +91,13 @@ describe('ProbeNotice', () => {
     draw('danger', createElement('p', null, 'Its own content'))
     expect(screen.queryByTestId('text')).toBeNull()
     expect(screen.getByText('Its own content')).toBeDefined()
+  })
+
+  it('is no live region and has no control of its own', () => {
+    const { container } = draw('danger', 'Retrieval failed at capture time.')
+    for (const role of ['alert', 'status', 'button', 'link'])
+      expect(screen.queryByRole(role)).toBeNull()
+    // `aria-live` makes one without a role.
+    expect(container.querySelector('[aria-live]')).toBeNull()
   })
 })

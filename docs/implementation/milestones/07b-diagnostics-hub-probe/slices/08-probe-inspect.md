@@ -187,7 +187,13 @@ Where this summary and canon differ, canon wins.
   [`className` on a Reanimated view is dropped](../../../lessons-learned/nativewind-classname-on-animated-view.md#how-to-apply)
   (a native half that moves cells by the scroll offset),
   [a `group` on a native `View` makes it a `Pressable`](../../../lessons-learned/nativewind-group-view-becomes-pressable.md#fix)
-  (it would eat the row's press) and
+  (it would eat the row's press),
+  [recording an animation frame by frame](../../../lessons-learned/layoutanimationconfig-skipexiting-gap.md#how-to-apply)
+  (the Android check's films),
+  [an assumed row height drifts from the drawn one](../../../lessons-learned/drag-height-constant-drift.md#always-measure-or-enforce)
+  (one number for a row's style and the list's maths),
+  [a layout corrected after its first frame](../../../lessons-learned/formrow-narrow-story-remount.md#how-to-apply)
+  (no row is drawn before the width is known) and
   [`eslint --fix` merges a module and its `.native` sibling](../../../lessons-learned/eslint-fix-merges-native-sibling-import.md#how-to-apply)
   (the table's two halves and their tests)
 - Lessons, Android's text and speech:
@@ -196,7 +202,7 @@ Where this summary and canon differ, canon wins.
   [a `View` with only a role and a label is flattened](../../../lessons-learned/android-flattens-labelled-views.md#how-to-apply)
   (the revived mark inside a row's button) and
   [a view keeps a label it no longer has](../../../lessons-learned/android-keeps-a-dropped-label.md#how-to-apply)
-  (rows `FlatList` reuses)
+  (a row that keeps one element across two states)
 - Lessons, the Sheet:
   [a plain `ScrollView` in a Sheet doesn't scroll by touch](../../../lessons-learned/plain-scrollview-in-sheet.md)
   (a long priced text) and
@@ -206,7 +212,9 @@ Where this summary and canon differ, canon wins.
   [one `exhaustive-deps` suppression opts a component out of the compiler](../../../lessons-learned/exhaustive-deps-suppression-disables-the-compiler.md#how-to-apply)
   (the virtualized rows),
   [the unit project can't render RN-Web chrome](../../../lessons-learned/unit-project-no-rn-web-chrome.md#how-to-apply)
-  (why the views are stories') and
+  (why the views are stories'),
+  [a story's viewport reaches `useTier` late](../../../lessons-learned/storybook-viewport-usetier-async.md#how-to-apply)
+  (every play waits for its tier) and
   [failed Storybook files with zero failed tests](../../../lessons-learned/storybook-load-flake-zero-failed-tests.md#how-to-apply)
   (criterion 28)
 
@@ -287,7 +295,8 @@ nothing in the format moves before it has run.
   becomes a string, and the version's comment (`:172-178`) names 9.
 - `candidateOf` (`payload.ts:153`) encodes the bytes the candidate's
   `Float32Array` covers and no others: it can be a view into a larger
-  buffer.
+  buffer, though no production path makes one today, so the test builds
+  the view by hand.
 - `replayType` (`replay.ts:117-129`) decodes them
   ([where, and how often](#where-the-vectors-are-decoded)). An absent,
   empty or unreadable vector throws and names its row, as an absent one
@@ -375,7 +384,8 @@ would crash on it or take the capture for a sound one.
 - **Keyword matches:** `terms` an array of strings.
 - **The rest:** `scan_text` a string; `prompt_buffer_tokens` and the
   five `stale_counts` finite and non-negative; the five numbers of every
-  funnel finite and non-negative.
+  funnel finite and non-negative, except that under a bad budget that
+  type's `tokens_used` and `type_budget` need only be a number or null.
 - **The five keys of `params.retrievalBudgets` must be there, their
   values unproven as today.** An edit can repair a bad budget and can't
   supply a missing one: the simulator's merge walks the captured keys
@@ -384,10 +394,11 @@ would crash on it or take the capture for a sound one.
 - **`redundancy` and `redundancy_k` stay finite-or-null and no more.**
   Canon wants a capture with a bad pair to open and say so.
 
-It proves each field alone. Whether a row's fields agree with each other
-stays the simulator's to test (`rankOrder`, `simulate.ts:304-367`). The
-accepting cases of `validate.test.ts` put a lore row's fields under every
-kind (`poolRow`), so that builder gains each kind's own.
+A pool row's fields are each proven alone: whether they agree with each
+other stays the simulator's to test (`rankOrder`,
+`simulate.ts:304-367`). The accepting cases of `validate.test.ts` put a
+lore row's fields under every kind (`poolRow`), so that builder gains
+each kind's own.
 
 This settles most of a bullet in [triage](../../../triage.md), "The
 simulator still trusts some of what a pool row holds". This PR cuts the
@@ -493,10 +504,11 @@ one of which 7b.7's stories open (C9).
   a deep one with a pool past the pre-filter's cut; and full scale, 1,250
   happenings with six live queries.
 - The builder is exported with them, so 7b.10 makes the captures its
-  notices need the same way. It takes the rows each type keeps, the pool's
-  size and the vectors' dimension, and loads under Node too: the bench and
-  the format's first task build their 1,070 rows with it, and so does
-  7b.10's.
+  notices need the same way. It takes the pool's size per type, explicit
+  rows, the vectors' dimension and options (the rows each type keeps
+  follow from the ranker's cut of 200), and loads under Node too: the
+  bench and the format's first task build their 1,070 rows with it, and
+  so does 7b.10's.
 - They read `CAPTURE_VERSION` and are deep-frozen, so a view that writes
   to one throws.
 - They sit in `components/diagnostics/probe/`, where C9 puts the light one
@@ -933,9 +945,10 @@ under `components/diagnostics/probe/sections/`.
    beside the table haven't moved; fewer than 100 rows are in the
    document at the top, the middle and the end. In a container 345 px wide
    at the tablet viewport, name, result and score are in view.
-8. The same story: a `table` whose row count is the filtered list's,
-   `columnheader`s by name, and `row`s whose index is their place in the
-   list, not in the document; Tab reaches a row's button and Enter opens
+8. The same story: a `table` whose row count is the filtered list's
+   length plus one, `columnheader`s by name, and `row`s whose index is
+   their place in the list plus one, the header being row 1, and not
+   their place in the document; Tab reaches a row's button and Enter opens
    its Sheet; a row that holds focus is still in the document after it
    scrolls out. **Its surface,** on a light and a dark theme: the first
    painted background at or above a body row, the header row and a name
@@ -1218,4 +1231,56 @@ For the slice's planning, each with what is known.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### Two checks on the emulator
+
+- **The vectors' encoding (C5, R11).** Measured on `Aventuras_Slot_2`
+  (Android 16), in the app, from a non-dev bundle, over 1,070 rows at 768
+  dimensions: pools of 297, 297, 296, 120 and 60, keeping 200, 200, 200,
+  120 and 60. The five types all came back from the replay.
+
+  | Medians of two processes | Number arrays   | Base64        |
+  | ------------------------ | --------------- | ------------- |
+  | Write                    | 13941, 13800 ms | 2215, 2220 ms |
+  | Open, vectors rebuilt    | 3663, 3655 ms   | 1388, 1398 ms |
+  | Rebuild alone            | 12, 10 ms       | 229, 227 ms   |
+  | Deep replay              | 3788, 3740 ms   | 4005, 3957 ms |
+  | Stored                   | 7.82 MB         | 3.52 MB       |
+
+  The base64 replay is derived: the number replay, less the number
+  rebuild, plus the base64 one. By C5's rule the gain held, so
+  `CAPTURE_VERSION` is 9. Base64 here is the `btoa` and `atob` pair,
+  which was faster than a table-driven one that gave the same text.
+
+- **Where the vectors are decoded.** In the replay, each time it runs: at
+  768 dimensions the rebuild is 0.063 of a deep replay on the desktop and
+  0.057 on Hermes (0.070 and 0.057 at 384), against a limit of a tenth.
+  7b.10's first task starts from this.
+
+- **The fixed name column on Android.** One shape was tried and it
+  failed: a vertical `FlatList` inside a horizontal
+  `Animated.ScrollView`, the header row in the same scroller, each name
+  cell moved back by React Native's own native-driven `Animated`. A
+  script scored every recorded frame, after it had failed a shape known
+  to be broken.
+  - The plan's eight films: 0 of 1,348 frames off; 34, 67 and 50 of 1,250
+    rows mounted at the top, the middle and the end; no cell seen through
+    a name, and no name beside another row's cells.
+  - What failed it, rows being replaced or mounted while JavaScript was
+    busy: a name off after the table had stopped, in 1 of 139 rests at
+    normal emulator speed and 6 of 55 slowed, and in 11 of 2,848 frames
+    while it moved. The cause, shown for the header and for rows at rest:
+    React Native renders the animated views again after a scroll, with
+    the offset JavaScript last heard.
+  - One repair, which the developer allowed: the scroll event attached
+    with `Animated.attachNativeEvent`, so that no view is rendered again
+    with a late offset. The header's name was never off again, and
+    slowed, on the same two gestures, 0 of 31 rests were off against the
+    first shape's 14 of 35 filmed the same hour. It still missed the mark
+    of none: 1 of 61 rests on a loaded host, and one row change that drew
+    new rows 22 px off.
+  - While it moved, the repair had 16 of 5,051 frames off. It was no
+    better after a filter change, and worse by time on screen: 1.51 s
+    against the first shape's 1.09 s per 60 swipes.
+  - The developer's answer is to ship the repaired shape and accept what
+    is left: the native half comes with the second PR, on that shape, and
+    until then the table is web only.

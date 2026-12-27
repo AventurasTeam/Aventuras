@@ -154,7 +154,7 @@ Per capture:
 
   The version is bumped whenever a captured field's shape or meaning
   changes, and a decode refuses any payload that is not current rather
-  than silently misreading it (see [one capture format](#simulatable-parameters)).
+  than silently misreading it (see [one capture format](#two-traps-in-re-walking-the-threshold)).
 
 - **Tokenizer identity.** `tokenizer: { encoding, version }` — which
   vocabulary priced `tokens_estimated`. A capture priced by another one
@@ -169,9 +169,8 @@ Per capture:
   does not own — `retrievalBudgets`, `fullChapterInBuffer`,
   `partialChapterBuffer`, `protectedBuffer`, and `keywordRetrieval`
   whole (mode, budget share, scan entries, cascade and its depth).
-  `assertCaptureShape` proves the cascade and its depth: without them the
-  simulator would call a type faithful whose seats an edit can move.
-  Embedding the type
+  What `assertCaptureShape` proves of these is in
+  [one capture format](#two-traps-in-re-walking-the-threshold). Embedding the type
   rather than restating its fields is what makes a newly added
   tunable a type error here instead of a silently absent capture
   field. Frozen to capture-time values; inspect compares them with the
@@ -180,8 +179,11 @@ Per capture:
   absent ones included, plus one per emitted Q4. The
   [query stack](./retrieval.md#query-construction--the-query-stack) is
   variable-length, so this is a list, not a fixed triple. Each carries
-  its text, token count, and source pointer (which entry or structural
-  fields produced it). Every
+  its text, its token count and its `source`, the slot it fills: the
+  user action, the structural digest, the previous reply's summary, or a
+  query the classifier emitted. Nothing records what a slot was built
+  from, so a view names the slot and no more; the digest's own text names
+  its parts. Every
   [Q4 entry](./retrieval.md#q4-classifier-emitted-queries) additionally
   carries its
   [redundancy ratio](./retrieval.md#redundancy--reporting-a-degenerate-query)
@@ -233,9 +235,11 @@ Per capture:
     pre-filtered row**, which the simulator can never seat.
   - `sims` — per-query cosine similarities, positionally aligned with
     the capture's query list, each **null where that query produced no
-    vector**, a state a `0` cannot express. Presence is read off this
-    list and nowhere else. A list rather than `sim_q1..3` fields
-    because the stack's length varies per turn.
+    vector**, a state a `0` cannot express. For a row, which queries
+    were present is read off this list and nowhere else; when every pool
+    is empty there is no list to read, and a view takes a query's
+    presence from its text. A list rather than `sim_q1..3` fields because
+    the stack's length varies per turn.
   - `sim_blend` — weighted-avg blend at capture-time weights.
   - `recency_factor`, `pin_signal`, `chapters_old`, `kw_boost_value`,
     `chapter_boost_applied` (bool), `bypass_triggered` (bool).
@@ -284,8 +288,9 @@ Per capture:
     `floorRowsOf`'s pricing; a legacy dual held+loose item tags
     `held_item`).
   - `assertCaptureShape` (`lib/probe/validate.ts`) verifies that
-    `structural_floor` is an array of plain objects with string
-    `target_kind`, `target_id`, and `display_name`, a `source` member of
+    `structural_floor` is an array of plain objects with a `target_kind`
+    of `entity`, `lore` or `thread`, a string `target_id` and
+    `display_name`, a `source` member of
     `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`,
     isolating malformed rows into `decodeCaptures`'s `corrupt` lane.
   - `source` and `display_name` joined the payload in capture version 8,
@@ -297,25 +302,25 @@ Per capture:
     piggyback fires is decided after retrieval, so a capture cannot know
     it. On those turns the floor's cost reads as a lower bound.
 - **Keyword injections.** `keyword_injections` — one entry per row
-  seated by
-  [keyword injection](./retrieval.md#keyword-injection), present only
-  while `keywordRetrieval.mode` is `inject` and empty otherwise. Each
+  that [keyword injection](./retrieval.md#keyword-injection) matched,
+  seated or cut, present only while `keywordRetrieval.mode` is `inject`
+  and empty otherwise. Each
   carries `target_kind`, `target_id`, `display_name`, the matched
   `terms`, `tokens_estimated`, and `seated` (false when the row
   matched but the
   [budget cap](./retrieval.md#keyword-injection-budget) cut it, with
   its `priority` recorded so the overflow order is inspectable).
-  Deliberately not a candidate record: these rows never reach the
-  ranker, so they have no `sim_blend`, `final_score` or
-  `kw_boost_value`, and a capture that filed them as candidates would
-  invent scores that never existed. Without this list the probe
+  Deliberately not a candidate record: a seated match leaves its type's
+  pool before the ranking, so it has no `sim_blend`, `final_score` or
+  `kw_boost_value`, and a capture that filed it as a candidate would
+  invent scores that never existed. A match the cap cut stays in its
+  type's pool and is ranked when a query found it, so it can hold a
+  candidate record as well as its entry here. Without this list the probe
   under-reports what actually reached the prompt. A seat charges its
-  type's budget and is listed in the simulated selection, so
-  `assertCaptureShape` proves each entry's `target_kind` (`entity` or
-  `lore`), its string `target_id` and `display_name`, its boolean
-  `seated` and its finite non-negative `tokens_estimated`: with any of
-  them damaged, the simulator would return a plausible selection the pass
-  never made.
+  type's budget and is listed in the simulated selection, so a damaged
+  entry could give a plausible selection the pass never made; what
+  `assertCaptureShape` proves of an entry is in
+  [one capture format](#two-traps-in-re-walking-the-threshold).
 - **Prompt buffer cost.** `prompt_buffer_tokens` — the buffer window
   (mode-dependent rule plus protected-buffer spillover) priced as one
   scalar, not as floor rows: buffered entries carry no retrieval
@@ -334,13 +339,17 @@ Per capture:
 ### Deep mode (per-capture opt-in)
 
 Adds one thing to a light capture: the per-row vector for every
-candidate in the pool.
+candidate in the pool, as base64 of its `Float32` bytes
+(`lib/probe/vector-codec.ts`, one codec for every platform). The payload
+keeps the string. Opening a capture decodes no vector; a replay does,
+and refuses by the row's id one that is absent, unreadable or of another
+length than the first row's.
 
 Candidate vectors alone are sufficient. A replay re-blends the per-row
 `sims` the capture already stores, and MMR needs only
 candidate-vs-candidate cosines, so a query vector would never be read.
 
-Storage cost is 40-80x light mode gzipped — measured at dim 384 and
+Storage cost is 17-32x light mode gzipped — measured at dim 384 and
 dim 768 respectively on the fixture under
 [Capture cost](#capture-cost), whose write cost is the sharper
 constraint. Lets the simulator re-tune `λ_div` (MMR diversity) — see
@@ -383,7 +392,7 @@ the pool rows dropped `over_budget` or `candidate_too_large`, plus each
 keyword match its cap cut that no pool holds. The writer builds the
 summary from the payload it is about to store, so the two can't
 disagree. A list that unpacked its payloads instead would read about
-18 MB of JSON per deep capture to draw one card.
+5.7 MB of JSON per deep capture to draw one card.
 
 **A capture's size** is its stored size, `length(payload)`, which SQLite
 answers from the row's header without reading the blob.
@@ -415,10 +424,10 @@ let captures balloon.
 
 Cap is fixed at 100 in v1, not user-tunable. If real signal shows
 tuning sessions need more headroom, a setting follows. Storage
-overhead at 100 light captures is ~10 MB at scale-assumption
-volumes, at the ~97 KB gzipped each measured under
-[Capture cost](#capture-cost). A hundred deep ones would be ~400 MB
-at dim 384 and ~780 MB at dim 768, which is why they are expected to
+overhead at 100 light captures is ~12 MB at scale-assumption
+volumes, at the ~121 KB gzipped each measured under
+[Capture cost](#capture-cost). A hundred deep ones would be ~200 MB
+at dim 384 and ~390 MB at dim 768, which is why they are expected to
 be used sparingly.
 
 ### Capture cost
@@ -429,24 +438,24 @@ so it adds to per-turn latency. Measured, not estimated:
 `bench/probe-capture-cost.test.ts` (`pnpm bench:probe`) builds and
 compresses a capture over the same
 [cost-budget](./retrieval.md#per-turn-cost-budget) fixture the
-retrieval bench uses — a ~1070-row pool at 6000 happenings / 60
+retrieval bench uses — a ~1190-row pool at 6000 happenings / 60
 chapters, desktop Node 24, median of seven warm builds after two
 discarded:
 
 | Stage                              | light  | deep, dim 384 | deep, dim 768 |
 | ---------------------------------- | ------ | ------------- | ------------- |
-| Payload assembly                   | ~1ms   | ~8ms          | ~16ms         |
-| `JSON.stringify` + UTF-8 encode    | ~1ms   | ~32ms         | ~67ms         |
-| Gzip                               | ~9ms   | ~303ms        | ~604ms        |
-| **Build and compress, end to end** | ~11ms  | ~341ms        | ~673ms        |
-| Payload, uncompressed              | ~675KB | ~9.2MB        | ~18MB         |
-| Payload, gzipped                   | ~97KB  | ~3.9MB        | ~7.8MB        |
+| Payload assembly                   | <1ms   | ~5ms          | ~10ms         |
+| `JSON.stringify` + UTF-8 encode    | ~1ms   | ~3ms          | ~5ms          |
+| Gzip                               | ~12ms  | ~65ms         | ~119ms        |
+| **Build and compress, end to end** | ~14ms  | ~73ms         | ~127ms        |
+| Payload, uncompressed              | ~776KB | ~3.2MB        | ~5.7MB        |
+| Payload, gzipped                   | ~121KB | ~2.0MB        | ~3.9MB        |
 
 Plus one row insert, and one row delete when FIFO eviction fires.
 Neither is in the table: one statement against a PK-only table, the
 same statement in both modes.
 
-**Light mode is cheap; deep mode is not.** ~11 ms against a ~108 ms
+**Light mode is cheap; deep mode is not.** ~14 ms against a ~136 ms
 retrieval pass is the price of the default path, and assembly stays
 there because the tokenization a capture pays for is the three query
 texts and the structural-floor rows — pool rows reuse `tokens_estimated`
@@ -462,16 +471,41 @@ at
 a floor in the dozens still leaves assembly under 5 ms, not counting the
 prompt buffer.
 
-Deep mode costs **~340 ms at dim 384 and ~670 ms at dim 768** on the
-same fixture, three to four times the entire retrieval pass, because
-it serializes a vector for every pool row — not just the seated ones —
-as JSON number arrays. It is synchronous, on the JS thread, and
-runs before the capture's transaction opens, so the turn waits on
-it. Deep mode is per-capture opt-in and reachable
+Deep mode costs **~73 ms at dim 384 and ~127 ms at dim 768** on
+the same fixture, 5 to 9 times a light capture, because it stores a
+vector for every pool row — not just the seated ones. As JSON number
+arrays the same captures took ~471 ms and ~947 ms to write and ~4.4 MB
+and ~8.7 MB to store. On the Android emulator's Hermes, in a non-dev
+bundle at dim 768, base64 took 16 % of the number arrays' time to write
+a capture and 38 % to open one with its vectors rebuilt. Rebuilding them
+is about 6 % of a deep replay on a desktop. The write is synchronous, on
+the JS thread, and runs before the capture's transaction opens, so the
+turn waits on it. Deep mode is per-capture opt-in and reachable
 only from a developer affordance today, so this bounds the
-simulator's design rather than any shipped path: the levers, if it
-ever needs to be cheaper, are storing vectors only for rows that
-survive the pre-filter, or a binary encoding instead of JSON floats.
+simulator's design rather than any shipped path: the lever left, if it
+ever needs to be cheaper, is storing vectors only for rows that
+survive the pre-filter.
+
+**Opening a capture** is priced by the same bench: it decodes each
+capture it wrote, in the parts `decodeCapture` runs and as the one call.
+No turn waits on it:
+
+| Stage                           | light | deep, dim 384 | deep, dim 768 |
+| ------------------------------- | ----- | ------------- | ------------- |
+| Gunzip                          | ~2ms  | ~22ms         | ~42ms         |
+| Checksum                        | ~1ms  | ~5ms          | ~9ms          |
+| UTF-8 decode                    | ~4ms  | ~14ms         | ~26ms         |
+| `JSON.parse`                    | ~1ms  | ~1ms          | ~2ms          |
+| Shape guard                     | <1ms  | <1ms          | <1ms          |
+| Ranker-params guard             | <1ms  | <1ms          | <1ms          |
+| **`decodeCapture`, end to end** | ~8ms  | ~44ms         | ~79ms         |
+
+The UTF-8 decode is the repo's own (`lib/probe/utf8.ts`), one for every
+platform, so what the tests cover on Node is what Android runs. On a
+desktop that costs more than the native `TextDecoder`: about 26 ms
+against 1 ms on the 5.7 MB of a deep capture at dim 768. Hermes has no
+`TextDecoder`, and the polyfill Expo installs in its place takes about
+0.3 s over the same text on the same desktop.
 
 The capture is best-effort: if the write fails (disk full,
 constraint error), the turn proceeds without a capture and the
@@ -626,10 +660,31 @@ names the version, and a payload that turns out damaged says so when it
 is opened. The unpack compares the gzip checksum, which the library
 ignores, so a stored blob that changed by one bit is refused rather than
 read as another capture. `decodeCaptures` routes the same throws into its
-`corrupt` lane. The shape guard proves only what a wrong value would turn
-into a plausible answer, not every field, so a row a writer bug left
-incomplete can still open and then make a simulation throw. Downstream code may therefore assume every decoded payload is
-current, and no consumer carries a version branch.
+`corrupt` lane. Downstream code may therefore assume every decoded
+payload is current, and no consumer carries a version branch.
+
+The shape guard (`assertCaptureShape`) proves a field where a wrong
+value would crash a screen or a simulation, or pass there for a sound
+one. That is every value the sections read: the queries with their order
+and count, each pool row's scores, flags, result and identity, the
+funnels, the floor, each keyword match's `target_kind` (`entity` or
+`lore`), `target_id`, `display_name`, `seated`, `tokens_estimated`,
+`terms` and `priority`, the scan text and the counts. It is also what an
+opened capture's header and settings line read: the tokenizer, the buffer
+and keyword settings, the embedding model, the entry and chapter numbers
+and the action's first words. For the simulator it proves the keyword
+cascade and its depth, without which a type whose seats an edit can move
+would be called faithful. The five keys of `retrievalBudgets` must be
+there and their values stay unproven, because an edit can repair a bad
+budget and can't supply a missing one; under a bad budget, that type's
+`tokens_used` and `type_budget` need only be a number or null, whatever
+the sign. A query's `redundancy` pair has to be numbers or null and no
+more, so that a capture with a bad pair opens and says so. A pool row's
+fields are each proven alone: whether they agree with each other is the
+simulator's to test, so a row a writer bug left at odds with itself can
+still open and then make a simulation throw. A deep row's vector is
+proven to be a string and decoded by none of this; a replay refuses one
+it can't read by the row's id.
 
 ### Non-simulatable parameters
 

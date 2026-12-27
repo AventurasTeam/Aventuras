@@ -1,5 +1,5 @@
 import { gunzipSync, gzipSync } from 'fflate'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CAPTURE_VERSION, type ProbeCapturePayload } from '@/lib/db'
 import { RANKER_DEFAULTS, TOKENIZER_IDENTITY } from '@/lib/retrieval'
@@ -166,6 +166,10 @@ const decodeError = (bytes: Uint8Array): CaptureDecodeError => {
 
 const CHECKSUM_FAULT = expect.objectContaining({ message: 'gzip checksum mismatch' })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('compressPayload', () => {
   it('round-trips a payload', () => {
     const payload = capturePayload()
@@ -177,15 +181,13 @@ describe('compressPayload', () => {
     const payload = capturePayload()
     const jsonBytes = new TextEncoder().encode(JSON.stringify(payload)).length
 
-    // Measured at ~0.08 on this fixture; 0.2 leaves room for fflate to differ
-    // from zlib without letting a no-op "compressor" through. capture_mode
-    // stays 'light' here on purpose: a deep capture's per-row vectors push
-    // the ratio to ~0.38, which this bound does not describe.
+    // ~0.08 measured; 0.2 allows fflate/zlib drift yet fails a no-op. Light on purpose: deep is
+    // mostly base64 of random bytes, which gzip can only shrink by its unused quarter.
     expect(compressPayload(payload).byteLength / jsonBytes).toBeLessThan(0.2)
   })
 
-  it('round-trips a vector array element-wise', () => {
-    const vector = [0.12345, -0.6789, 1, 0, -1]
+  it("round-trips a row's vector as the string it is", () => {
+    const vector = 'AACAPwAAAAA='
     const payload: ProbeCapturePayload = {
       ...capturePayload(),
       capture_mode: 'deep',
@@ -197,7 +199,7 @@ describe('compressPayload', () => {
 
     const decoded = decompressPayload(compressPayload(payload)) as ProbeCapturePayload
 
-    expect(decoded.pools.happenings[0].vector).toEqual(vector)
+    expect(decoded.pools.happenings[0].vector).toBe(vector)
   })
 
   it('preserves a null distinctly from an absent key', () => {
@@ -243,6 +245,35 @@ describe('compressPayload', () => {
     const truncated = gzipSync(new TextEncoder().encode('{"a": '))
 
     expect(decodeError(truncated).cause).toBeInstanceOf(SyntaxError)
+  })
+
+  it('unpacks with no working TextDecoder', () => {
+    const bytes = compressPayload(capturePayload())
+    vi.stubGlobal(
+      'TextDecoder',
+      class {
+        constructor() {
+          throw new Error('the unpack called TextDecoder')
+        }
+      },
+    )
+
+    expect(decompressPayload(bytes)).toEqual(capturePayload())
+  })
+
+  it('refuses gzip over bytes that are not UTF-8, rather than reading other text', () => {
+    const encoder = new TextEncoder()
+    const cutShort = gzipSync(
+      Uint8Array.from([...encoder.encode('{"a":"'), 0xe2, 0x82, ...encoder.encode('"}')]),
+    )
+
+    expect(decodeError(cutShort).cause).toEqual(
+      expect.objectContaining({ message: 'invalid UTF-8 at byte 6' }),
+    )
+  })
+
+  it('refuses gzip over no bytes as bad JSON', () => {
+    expect(decodeError(gzipSync(new Uint8Array())).cause).toBeInstanceOf(SyntaxError)
   })
 
   it('refuses a payload whose stored checksum is damaged', () => {

@@ -81,13 +81,15 @@ type CaptureCandidate = CaptureCandidateIdentity & {
   drop_reason: DropReason
   tokens_estimated: number | null
   embedding_stale: boolean
-  vector?: number[]
+  /** Deep captures only: base64 of the vector's `Float32` bytes, little-endian. */
+  vector?: string
 }
 
 /**
- * One row a keyword hit matched (probe.md → Keyword injections). Not a
- * CaptureCandidate: these never reached the ranker, so scoring them would invent
- * numbers. `seated` false = cut by the budget cap; `priority` = overflow order.
+ * One row a keyword hit matched (probe.md → Keyword injections). Not a CaptureCandidate: a seated
+ * match never reached the ranker, so scoring it would invent numbers. One the budget cap cut
+ * (`seated` false) stays in its type's pool and is ranked too when a query found it.
+ * `priority` = overflow order.
  */
 type CaptureKeywordInjection = {
   target_kind: 'entity' | 'lore'
@@ -158,7 +160,7 @@ type CaptureParamsSnapshot = {
   fullChapterInBuffer: boolean
   partialChapterBuffer: number
   protectedBuffer: number
-  /** No screen shows it yet (M7b); whole, as the simulator reads its cascade. */
+  /** Whole, as the simulator reads its cascade. */
   keywordRetrieval: StorySettings['keywordRetrieval']
 }
 
@@ -173,9 +175,10 @@ type CaptureTokenizer = { encoding: string; version: string }
  * rather than misreading an older payload. 5 added keyword_injections; 6 made
  * the query stack variable-length; 7 added per-Q4 redundancy; 8 split the failure
  * taxonomy from the embedder's, added stage and detail, floor names and sources,
- * and the probe screens' fields.
+ * and the probe screens' fields; 9 stores a deep row's vector as base64 of its
+ * Float32 bytes.
  */
-export const CAPTURE_VERSION = 8 as const
+export const CAPTURE_VERSION = 9 as const
 
 /** In the payload too, so one can refuse simulation without its row (probe.md → Failed captures). */
 type CaptureFailureFields =

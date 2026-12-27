@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import type {
-  CaptureCandidate,
-  CaptureCandidateIdentity,
-  CaptureKeywordInjection,
-  DropReason,
-  ProbeCapturePayload,
+import {
+  CAPTURE_VERSION,
+  type CaptureCandidate,
+  type CaptureCandidateIdentity,
+  type CaptureKeywordInjection,
+  type DropReason,
+  type ProbeCapturePayload,
 } from '@/lib/db'
 import { buildCaptureSummary, captureSummarySchema } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
@@ -151,7 +152,7 @@ const cut = (
 describe('buildCaptureSummary', () => {
   it('counts seats, tokens and budget drops over the five types', () => {
     expect(buildCaptureSummary(PAYLOAD)).toEqual({
-      capture_version: 8,
+      capture_version: CAPTURE_VERSION,
       entry_number: 14,
       chapter_number: 3,
       action_excerpt: 'I draw the blade and step into the flooded hall.',

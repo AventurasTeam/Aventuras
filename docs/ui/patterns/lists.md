@@ -66,6 +66,10 @@ Where it applies in v1:
 - Diagnostics Hub ·
   [Per-turn inspector](../screens/diagnostics/diagnostics.md#implementation-notes-per-turn-inspector)
   — the turn tree, and the detail pane as one list
+- Diagnostics Hub ·
+  [Memory probe's score tables](../screens/memory-probe/memory-probe.md#per-type-tabs-entities--lore--happenings--threads--chapter-summaries)
+  — a row per candidate of a type's pool, up to about 1,250, under a
+  header row and beside a name column that both stay put
 - Future Vault catalogs
 
 ### Load-older — log-shaped, unbounded lists

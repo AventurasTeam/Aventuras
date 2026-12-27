@@ -13,6 +13,7 @@ import {
 import { buildEntityViews, ENTITY_STATUSES } from '@/lib/world'
 
 import { assertRankerParams, RankerParamsError } from './validate'
+import { vectorFromBase64 } from './vector-codec'
 
 type CaptureRow = ProbeCapturePayload['pools'][RetrievalType][number]
 
@@ -54,6 +55,17 @@ const entityOf = (r: Extract<CaptureRow, { target_kind: 'entity' }>): MeasuredEn
     throw new Error(`capture row ${r.target_id} carries no entity status`)
   }
   return unrenderedEntity(r.target_id, r.display_name, r.entity_kind, r.status)
+}
+
+function vectorOf(row: CaptureRow): Float32Array {
+  // Else it surfaces as a cosine dimension mismatch naming neither row, or as nothing at all
+  // in a pool of one, where MMR takes no pairwise similarity.
+  if (!row.vector) throw new Error(`capture row ${row.target_id} carries no vector`)
+  try {
+    return vectorFromBase64(row.vector)
+  } catch (cause) {
+    throw new Error(`capture row ${row.target_id} carries an unreadable vector`, { cause })
+  }
 }
 
 export type ReplayOptions = {
@@ -113,20 +125,20 @@ export function replayType(
     [REPLAY_CHAPTER, new Set(rows.filter((r) => r.chapter_boost_applied).map(entryIdOf))],
   ])
 
+  let dimension: number | null = null
   const pool = rows.map((r): Candidate => {
-    // Downstream this surfaces as a cosine dimension mismatch naming neither row
-    // — and in a pool of one, where MMR takes no pairwise similarity at all, as
-    // nothing.
-    if (!Array.isArray(r.vector) || r.vector.length === 0) {
-      throw new Error(`capture row ${r.target_id} carries no vector`)
-    }
+    const vector = vectorOf(r)
+    dimension ??= vector.length
+    // The capture stores no dimension, so the first row's is the measure: cosine names no row.
+    if (vector.length !== dimension)
+      throw new Error(`capture row ${r.target_id} carries a vector of another length`)
     const base = {
       id: r.target_id,
       displayName: r.display_name,
       // Null only on a pre-filtered row, which the captured params never costed.
       renderedText: r.display_text ?? '',
       sims: [...r.sims],
-      vector: Float32Array.from(r.vector),
+      vector,
       chaptersOld: r.chapters_old,
       pinSignal: r.pin_signal,
       // score() reads only `.length > 0`, so a marker reproduces the boost exactly.

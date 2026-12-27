@@ -59,3 +59,9 @@ export function shortActionId(id: string): string {
   const body = id.startsWith(ACTION_ID_PREFIX) ? id.slice(ACTION_ID_PREFIX.length) : id
   return body.slice(0, SHORT_ACTION_ID_LENGTH)
 }
+
+/** A score, similarity or ratio: fixed digits, a leading zero, always a dot, never `-0.00`. */
+export function formatScore(value: number, digits: 2 | 3 = 2): string {
+  const text = value.toFixed(digits)
+  return Number(text) === 0 ? text.replace('-', '') : text
+}

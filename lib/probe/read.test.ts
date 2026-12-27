@@ -410,16 +410,38 @@ describe('decodeCaptures', () => {
     const q = capturesForStoryQuery('st_1')
     const { ok, corrupt } = decodeCaptures(await queryAllOf(sqlite)(q.sql, q.params))
 
-    expect(CAPTURE_VERSION).toBe(8)
     expect(ok).toEqual([])
     expect(corrupt.map((c) => [c.id, c.branchId])).toEqual([['pc_v7', 'br_a']])
     // The version reports, not the missing stage the shape guard would otherwise name.
-    expect(corrupt[0].error.message).toBe('capture pc_v7 is format version 7, expected 8')
+    expect(corrupt[0].error.message).toBe(
+      `capture pc_v7 is format version 7, expected ${CAPTURE_VERSION}`,
+    )
 
     await runInTransaction([deleteCaptureOp('br_a', 'pc_v7')])
     expect(sqlite.prepare('SELECT count(*) AS n FROM probe_captures').get()).toMatchObject({
       n: 0,
     })
+  })
+
+  // Version 8 stored each vector as a number array, which the shape guard would blame on the row.
+  it('refuses a version-8 deep capture by its version, not by its vectors', () => {
+    const current = buildCapturePayload(
+      captureInput({ outcome: successCapture(undefined, 'deep') }),
+    )
+    const [row] = current.pools.lore
+    const v8 = {
+      ...current,
+      capture_version: 8,
+      pools: { ...current.pools, lore: [{ ...row, vector: [1, 0] }] },
+    }
+    const bytes = compressPayload(v8 as unknown as ProbeCapturePayload)
+
+    const { ok, corrupt } = decodeCaptures([['pc_v8', 'br_a', 1000, 'deep', null, 100, bytes]])
+
+    expect(ok).toEqual([])
+    expect(corrupt.map((c) => [c.id, c.error.message])).toEqual([
+      ['pc_v8', `capture pc_v8 is format version 8, expected ${CAPTURE_VERSION}`],
+    ])
   })
 })
 
@@ -605,7 +627,7 @@ describe('branchCapturesQuery', () => {
     ['a number', '42'],
     ['a string', '"x"'],
     ['an object with no version', '{"entry_number":4}'],
-    ['an object whose version is a string', '{"capture_version":"8"}'],
+    ['an object whose version is a string', `{"capture_version":"${CAPTURE_VERSION}"}`],
   ])(
     'reads a summary that is %s as damaged, beside good rows left as they were',
     async (_label, text) => {
