@@ -140,6 +140,31 @@
             "k_out_of_range": "expected integer k in 1–{{most}}",
             "count_mismatch": "ratio does not match integer count for k"
           }
+        },
+        "view": {
+          "names": {
+            "action": "Q1",
+            "digest": "Q2",
+            "summary": "Q3",
+            "emitted": "Q4",
+            "query": "Q4·{{n}}"
+          },
+          "heading": "{{name}} — {{heading}}",
+          "tokens": "{{tokens, number}} tokens",
+          "emittedFigures": "{{n, number}} of {{most, number}} · {{tokens, number}} tokens",
+          "absent": "not present this turn",
+          "notBuilt": "not built: retrieval failed first",
+          "copy": "Copy {{name}}",
+          "copyScan": "Copy scan text",
+          "marked": {
+            "warning": "Warning: {{text}}",
+            "danger": "Invalid: {{text}}"
+          },
+          "scan": {
+            "label": "Keyword scan text",
+            "summary": "never embedded",
+            "about": "What a keyword boost was matched against. It was never embedded."
+          }
         }
       }
     }
