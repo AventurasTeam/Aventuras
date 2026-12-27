@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/lib/i18n'
 import type { ProbeOpen } from '@/lib/stores'
 
+import { CaptureHeader } from './capture-header'
 import { ReadFailed } from './read-failed'
 import { useOpenedCapture, type OpenedCaptureRead } from './use-opened-capture'
 
@@ -38,11 +39,13 @@ function StateLine({ read }: { read: OpenedCaptureRead }): ReactElement | null {
 export function OpenedCapture({ open }: { open: ProbeOpen }): ReactElement {
   const { branchId, captureId } = open
   const read = useOpenedCapture({ branchId, captureId })
+  const captureKey = `${branchId}:${captureId}`
   return (
     <View testID="diagnostics-opened-capture" className="min-h-0 flex-1">
-      {/* Bounded and no scroller: the sections' virtualized table scrolls inside it. Keyed: another
-          capture can open under this body. */}
-      <View key={`${branchId}:${captureId}`} className="min-h-0 flex-1 overflow-hidden">
+      {/* Keyed: another capture can open under this body, and must not find its confirm open. */}
+      <CaptureHeader key={`header ${captureKey}`} open={open} read={read} />
+      {/* Bounded and no scroller: the sections' virtualized table scrolls inside it. */}
+      <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">
         <StateLine read={read} />
       </View>
     </View>

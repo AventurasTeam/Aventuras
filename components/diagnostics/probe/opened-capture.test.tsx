@@ -36,6 +36,8 @@ vi.mock('./read-failed', () => ({
     </div>
   ),
 }))
+// Its own test covers it; here it would add its words to what each state shows.
+vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
 const useOpenedCapture = vi.hoisted(() => vi.fn())
 vi.mock('./use-opened-capture', () => ({ useOpenedCapture }))
 

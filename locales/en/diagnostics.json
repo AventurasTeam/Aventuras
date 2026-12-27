@@ -123,7 +123,17 @@
         "damaged": "Unreadable: this capture is damaged"
       },
       "failed": "This capture couldn't be read",
-      "retry": "Retry"
+      "retry": "Retry",
+      "header": {
+        "chapter": "ch. {{n}}",
+        "excerpt": "“{{text}}”",
+        "mode": {
+          "light": "light",
+          "deep": "deep"
+        },
+        "notInStory": "Not in the story now",
+        "delete": "Delete"
+      }
     }
   },
   "format": {
