@@ -12,7 +12,12 @@ import {
   logger,
 } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
-import { diagnosticsHubStore, TURNS_SLOT_DEFAULTS, type HubArrival } from '@/lib/stores'
+import {
+  diagnosticsHubStore,
+  TURNS_SLOT_DEFAULTS,
+  type HubArrival,
+  type PendingArrival,
+} from '@/lib/stores'
 
 import { groupTurns, type Turn } from './group-turns'
 import { pressTurns } from './press-turns'
@@ -175,6 +180,8 @@ function renderArrival({
 
 const slot = () => diagnosticsHubStore.getHub().slots.turns
 const held = () => diagnosticsHubStore.getHub().arrival
+/** The arrival as the inspector's; undefined for another tab's, or none. */
+const asTurns = (arrival: PendingArrival | null) => (arrival?.tab === 'turns' ? arrival : undefined)
 const arrive = (actionId: string) =>
   act(() => diagnosticsHubStore.arrive({ tab: 'turns', actionId }, HUB_STORY_DB))
 
@@ -184,7 +191,7 @@ describe('a run arrival that lands', () => {
     const seen: { applied: unknown; wasHeld: boolean; selection: unknown }[] = []
     vi.spyOn(diagnosticsHubStore, 'consumeArrival').mockImplementation((arrival) => {
       seen.push({
-        applied: arrival.actionId,
+        applied: asTurns(arrival)?.actionId,
         wasHeld: held() === arrival,
         selection: slot().selection,
       })
@@ -697,7 +704,7 @@ describe("a user edit's arrival", () => {
       const setSlot = diagnosticsHubStore.setSlot
       vi.spyOn(diagnosticsHubStore, 'setSlot').mockImplementation((tab, update) => {
         setSlot(tab, update)
-        writes.push([held()?.focusDeltaId, slot().selection])
+        writes.push([asTurns(held())?.focusDeltaId, slot().selection])
       })
       await act(async () => {
         older.resolve(EDIT_ROW)
@@ -753,7 +760,7 @@ describe("a user edit's arrival", () => {
     async (ticks) => {
       const heldAtLog: (string | undefined)[] = []
       vi.spyOn(logger, 'error').mockImplementation(() => {
-        heldAtLog.push(held()?.focusDeltaId)
+        heldAtLog.push(asTurns(held())?.focusDeltaId)
       })
       const older = Promise.withResolvers<Delta | null>()
       row.mockReturnValueOnce(older.promise)

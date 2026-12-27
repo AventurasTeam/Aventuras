@@ -184,6 +184,7 @@ export type {
   HubState,
   HubTabId,
   PendingArrival,
+  ProbeLanding,
 } from './ui/diagnostics-hub'
 
 export type {

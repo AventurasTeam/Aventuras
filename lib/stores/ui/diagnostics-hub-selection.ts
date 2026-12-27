@@ -19,7 +19,7 @@ export type HubStoreApi = Pick<StoreApi<HubState>, 'getState' | 'setState'>
 /** Names the change whose read failed or found nothing, in the log. */
 type SelectionReadStep = 'param' | 'pick' | 'refresh' | 'arrival'
 
-/** What a change adds to the write that ends it; the inspector arrival's resolution rides here. */
+/** What a change adds to the write that ends it; a held arrival's resolution rides here. */
 type EndWrite = (ended: 'ready' | 'restored', state: HubState) => Partial<Pick<HubState, 'arrival'>>
 
 type RequestedIds = { storyId: string } | { branchId: string }
@@ -164,7 +164,8 @@ async function resolveStorySelection(
   }
 }
 
-async function rereadInPlace(
+/** Re-reads the story's branches under change `seq`, keeping `branchId` while it stands. */
+export async function rereadInPlace(
   api: HubStoreApi,
   seq: number,
   { storyId, branchId, movedFrom = branchId }: InPlacePick,
