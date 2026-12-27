@@ -174,7 +174,7 @@ type Story = StoryObj<typeof HubView>
 
 const NONE_YET = 'No captures yet. The next turn in this story writes one.'
 const NONE_PROBE_OFF =
-  'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory'
+  'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory.'
 const NONE_ON_BRANCH =
   'No captures on this branch. A fork starts with none; the branch it came from keeps its own.'
 const NO_MATCH = 'No captures match this filter.'
@@ -568,7 +568,7 @@ function cardInView(): HTMLElement {
 const shownTexts = (text: string) =>
   within(body())
     .queryAllByText(text)
-    .filter((el) => el.offsetParent !== null)
+    .filter((el) => el.checkVisibility({ visibilityProperty: true }))
 
 async function openACardAndComeBack(): Promise<void> {
   await expectShown(() => cardOf(80))
@@ -605,6 +605,67 @@ export const PhoneACardOpensAndBackReturns: Story = {
   globals: PHONE,
   beforeEach: installManyWithTheirPayloads,
   play: at('phone', openACardAndComeBack),
+}
+
+/** Opens a card of the list as it stands, writes behind it, and comes Back. */
+async function writeBehindACapture(rows: readonly CaptureColumns[]): Promise<void> {
+  const card = cardInView()
+  await userEvent.click(card)
+  await expectTitle(`Diagnostics · ${entryOf(card)}`)
+  await waitFor(() => expect(cards()).toHaveLength(0), WAIT)
+  for (const name of ['All', 'Failed', 'Deep', 'Clear all captures']) {
+    await expect(queryButton(name)).toBeNull()
+  }
+  // The hidden list takes no room from the capture.
+  const { top, bottom } = screen.getByTestId('diagnostics-opened-capture').getBoundingClientRect()
+  await expect(top).toBe(body().getBoundingClientRect().top)
+  await expect(bottom).toBe(body().getBoundingClientRect().bottom)
+
+  change(rows)
+  // No role or name finds a card there.
+  const hidden = screen.getByTestId('diagnostics-capture-list').firstElementChild
+  await waitFor(() => expect(hidden?.childElementCount).toBe(rows.length), WAIT)
+  await pause(REST_MS)
+  await expect(cards()).toHaveLength(0)
+
+  await userEvent.click(button('Back'))
+  await expectTitle(/^Diagnostics$/)
+  await waitFor(() => expect(cards()).toHaveLength(rows.length), WAIT)
+}
+
+async function writeBehindEachPlace(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  let rows = [...MANY, capture(82)]
+  await writeBehindACapture(rows)
+  await expect(cardInView()).toBe(cardOf(82))
+
+  const topInView = (card: HTMLElement) =>
+    card.getBoundingClientRect().top - scroller().getBoundingClientRect().top
+  // Down the list, then at its end.
+  for (const [scrollTop, entryNumber] of [
+    [600, 84],
+    [scroller().scrollHeight, 86],
+  ] as const) {
+    scroller().scrollTop = scrollTop
+    await pause(REST_MS)
+    const card = cardInView()
+    const top = topInView(card)
+    rows = [...rows, capture(entryNumber)]
+    await writeBehindACapture(rows)
+    await expect(cardInView()).toBe(card)
+    await expect(Math.abs(topInView(card) - top)).toBeLessThanOrEqual(1)
+  }
+}
+
+/** A capture written behind an opened one moves nothing in view, and shows on a list at its top. */
+export const DesktopAWriteBehindACaptureKeepsTheListsPlace: Story = {
+  beforeEach: installManyWithTheirPayloads,
+  play: at('desktop', writeBehindEachPlace),
+}
+export const PhoneAWriteBehindACaptureKeepsTheListsPlace: Story = {
+  globals: PHONE,
+  beforeEach: installManyWithTheirPayloads,
+  play: at('phone', writeBehindEachPlace),
 }
 
 const FIRST_TAKE = capture(44, { id: 'cap_first_take', actionId: 'act_first_take' })
@@ -695,9 +756,12 @@ export const TheDeleteConfirmGoesWithItsCapture: Story = {
     await waitForTier('desktop', WAIT)
     const ask = async () => {
       await expectBody('Unreadable: this capture is damaged')
-      await userEvent.click(screen.getByRole('button', { name: /^Delete, / }))
+      const remove = screen.getByRole('button', { name: /^Delete, / })
+      const time = remove.getAttribute('aria-label')!.slice('Delete, '.length)
+      await userEvent.click(remove)
       const dialog = await screen.findByRole('alertdialog', {}, WAIT)
       await expect(dialog).toHaveTextContent('Delete this capture?')
+      await expect(dialog).toHaveTextContent(`Removes the capture from ${time}.`)
     }
     const expectShut = () =>
       waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
@@ -773,6 +837,52 @@ export const PhoneDataChangesKeepTheScrolledList: Story = {
   play: at('phone', changeUnderAScrolledList),
 }
 
+const HALF_FAILED = MANY.map((row, index) =>
+  index % 2 === 0 ? row : { ...row, failureReason: 'unexpected' as const },
+)
+
+async function pressControlsOfAScrolledList(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  const scrollDown = async () => {
+    scroller().scrollTop = 600
+    await waitFor(() => expect(scroller().scrollTop).toBe(600), WAIT)
+  }
+  const startsAnew = async (press: () => Promise<void>, count: number) => {
+    await scrollDown()
+    await press()
+    await waitFor(() => expect(cards()).toHaveLength(count), WAIT)
+    await pause(REST_MS)
+    await expect(scroller().scrollTop).toBe(0)
+  }
+  await startsAnew(() => userEvent.click(button('Failed')), 20)
+  await startsAnew(() => userEvent.click(button('All')), 40)
+  await startsAnew(async () => {
+    await userEvent.click(sortTrigger())
+    await userEvent.click(await screen.findByRole('option', { name: 'Tokens used' }, WAIT))
+    await waitFor(() => expect(slotNow().sort).toBe('tokens'), WAIT)
+  }, 40)
+
+  await scrollDown()
+  const card = cardInView()
+  const { top } = card.getBoundingClientRect()
+  // As many tokens as the others, so it goes on top as the newest.
+  change([...HALF_FAILED, capture(82)])
+  await waitFor(() => expect(cards()).toHaveLength(41), WAIT)
+  await pause(REST_MS)
+  await expect(Math.abs(card.getBoundingClientRect().top - top)).toBeLessThanOrEqual(1)
+}
+
+/** Another filter or sort shows from its first card; a capture written moves nothing in view. */
+export const DesktopAnotherFilterOrSortStartsAtTheTop: Story = {
+  beforeEach: () => installProbe(HALF_FAILED),
+  play: at('desktop', pressControlsOfAScrolledList),
+}
+export const PhoneAnotherFilterOrSortStartsAtTheTop: Story = {
+  globals: PHONE,
+  beforeEach: () => installProbe(HALF_FAILED),
+  play: at('phone', pressControlsOfAScrolledList),
+}
+
 async function reachTheBottom(): Promise<void> {
   await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
   const gap = body().getBoundingClientRect().bottom - scroller().getBoundingClientRect().bottom
@@ -788,6 +898,32 @@ export const PhoneTheListReachesTheBottom: Story = {
   globals: PHONE,
   beforeEach: () => installProbe(MANY),
   play: at('phone', reachTheBottom),
+}
+
+const MANY_ON_EACH = [
+  ...MANY,
+  ...MANY.map((row) => ({ ...row, id: `fork_${row.id}`, branchId: 'br_fork' })),
+]
+
+/** Both lists are held by then, so neither gives way to a loading line that would end its scroll. */
+export const AnotherBranchsListStartsAtItsTop: Story = {
+  beforeEach: () => installProbe(MANY_ON_EACH),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const show = async (branchId: string) => {
+      diagnosticsHubStore.pickBranch(branchId)
+      await waitFor(() => expect(hub().selection).toMatchObject({ branchId }), WAIT)
+      await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+      await pause(REST_MS)
+    }
+    await show('br_fork')
+    await show('br_main')
+    scroller().scrollTop = 600
+    await waitFor(() => expect(scroller().scrollTop).toBe(600), WAIT)
+
+    await show('br_fork')
+    await expect(scroller().scrollTop).toBe(0)
+  },
 }
 
 async function openBeforeTheRestHasDrawn(): Promise<void> {

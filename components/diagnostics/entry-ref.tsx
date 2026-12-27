@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { Platform, Pressable } from 'react-native'
 
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
@@ -22,7 +23,7 @@ export function EntryRef({
   if (open === null) {
     return (
       <Text size="sm" variant={plainTone}>
-        {label}
+        {`${label}${LABEL_SLACK}`}
       </Text>
     )
   }
@@ -41,7 +42,7 @@ export function EntryRef({
       )}
     >
       <Text size="sm" className="underline">
-        {t('diagnostics:deltas.entryLink', { entry: label })}
+        {`${t('diagnostics:deltas.entryLink', { entry: label })}${LABEL_SLACK}`}
       </Text>
     </Pressable>
   )

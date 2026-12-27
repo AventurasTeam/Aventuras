@@ -65,9 +65,8 @@ export function capturesForStoryQuery(storyId: string): RowQuery {
 }
 
 // A stale version throws: there is one capture format, and a payload written by an
-// older one has fields the current type says are present. decodeCaptures routes the
-// throw into `corrupt`, so the row stays listed and deletable rather than decoding
-// into a shape that lies about itself.
+// older one has fields the current type says are present. The list reads summaries
+// alone, so a refused row stays listed and deletable.
 //
 // Runs ahead of the shape guard — an older capture's newly-added fields would otherwise
 // bury the real cause. A non-object isn't a version problem; that's assertCaptureShape's job.

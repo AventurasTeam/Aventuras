@@ -20,7 +20,7 @@ Cross-cutting patterns this screen consumes:
 - [`patterns/toolbar.md`](../../patterns/toolbar.md) — `Toolbar.Sort`, in
   a filter row the capture list lays out itself.
 - [`patterns/chips.md`](../../patterns/chips.md) — the list's and the
-  score tables' filters, a deep capture's static chip and the
+  score tables' filters, and a deep capture's mark and the
   `Not in the story now` tag, on the card and in the header.
 - [`patterns/forms.md → Select primitive`](../../patterns/forms.md#select-primitive)
   — the sort dropdown.
@@ -126,6 +126,7 @@ master-off state then
   way to a failed capture: its turn was undone with it, so no entry in
   the reader leads there.
 - **Sort:** newest (default), tokens used, rows skipped for budget, size.
+  Another filter or sort starts the list at its top.
 - **Clear all captures** — destructive. Its confirm names the count and
   the size, and covers every branch of the story. It is disabled until
   the captures have been counted.
@@ -137,7 +138,11 @@ sort, then `Clear all captures` at the far end. Phone stacks it
 ### Capture cards
 
 One card per capture, so users can scan for "the turn where retrieval
-went weird":
+went weird". A long list shows its first ten cards at once and the rest
+just after, in steps. A capture that arrives or goes leaves the cards in
+view where they are, except at the list's top, which shows the new one.
+
+Each card has:
 
 - **Pointer line:** `ch. <n> · entry #<n> · <time> · <mode> · <size>`.
   Chapter and entry are the ones at capture: the chapter that was open,
@@ -162,9 +167,9 @@ Card states:
   whose reply no branch of the story holds: regenerated away, rolled
   back, or never landed. A running turn's capture carries no tag, and no
   capture does until every branch of the story has been read.
-- **Deep** — the mode reads `deep`, toned.
-- **Failed** — a red left edge, and one line showing reason, stage and
-  detail in place of the counts and the budget:
+- **Deep** — the mode reads `deep` in an info-toned pill.
+- **Failed** — a red left edge, and one line, cut where it doesn't fit,
+  showing reason, stage and detail in place of the counts and the budget:
   - `init` → `Failed (embedder init · <stage>): <detail>`
   - `call` → `Failed (embedder call · <stage>): <detail>`
   - `unexpected` → `Failed (unexpected · <stage>): <detail>`
@@ -184,7 +189,8 @@ Card states:
   summary that is itself damaged. A damaged capture under a sound summary
   shows once it is opened, or at Simulate for a row the unpack doesn't
   prove. The button's accessible name carries the card's time,
-  `Delete, 14:22:07`, since several cards can offer one.
+  `Delete, 14:22:07`, since several cards can offer one, and its confirm
+  names the time too.
 
   An unreadable card is always listed under `All`, under `Failed` only
   when its retrieval failed, and under `Deep` only when it is a deep
@@ -196,7 +202,7 @@ Card states:
 - **Probe on, no captures:** "No captures yet. The next turn in this
   story writes one."
 - **Probe off, no captures:** "The probe is off for this story, so its
-  turns write no captures. Turn it on in Story Settings · Memory", with
+  turns write no captures. Turn it on in Story Settings · Memory.", with
   the place's name a link. The tab has no switch of its own.
 - **None on this branch,** while the story's other branches hold some:
   "No captures on this branch. A fork starts with none; the branch it came

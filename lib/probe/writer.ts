@@ -1,6 +1,6 @@
 import type { DbCtx } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { messageOf } from '@/lib/thrown'
+import { causeMessageOf, messageOf } from '@/lib/thrown'
 
 import { capturesChanged, noteCaptureWrite } from './changes'
 import { compressPayload } from './compress'
@@ -67,14 +67,14 @@ async function storeCapture(
     return 'written'
   } catch (error) {
     // Diagnostic data must never fail a turn (probe.md → Capture write failure).
-    const cause = error instanceof Error ? error.cause : undefined
+    const cause = causeMessageOf(error)
     logger.warn(
       'memory.probe_capture_write_failed',
       {
         branchId: input.branchId,
         id: input.id,
         error: messageOf(error),
-        ...(cause === undefined ? {} : { cause: messageOf(cause) }),
+        ...(cause === undefined ? {} : { cause }),
       },
       { actionId: input.actionId },
     )

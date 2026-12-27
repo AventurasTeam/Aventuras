@@ -27,6 +27,19 @@ export function messageOf(error: unknown): string {
   return typeof message === 'string' ? message : stringifyThrown(error)
 }
 
+/**
+ * The message of an `Error`'s cause; undefined when it has none, or one whose getter throws. Never
+ * throws.
+ */
+export function causeMessageOf(error: unknown): string | undefined {
+  try {
+    const cause = error instanceof Error ? error.cause : undefined
+    return cause === undefined ? undefined : messageOf(cause)
+  } catch {
+    return undefined
+  }
+}
+
 export type Attempt<T> = { ok: true; value: T } | { ok: false; error: unknown }
 
 /**

@@ -162,7 +162,7 @@ from, is written with no delta at all
 - [testing.md → Mock LLM](../../../../testing.md#mock-llm) (holding a
   call open) and [Selector strategy](../../../../testing.md#selector-strategy)
 - Lessons:
-  [Chrome scroll anchoring doesn't fire for RN-Web trees → How to apply](../../../lessons-learned/scroll-anchoring-rnweb-tree.md#how-to-apply),
+  [Chrome scroll anchoring can't be assumed for RN-Web trees → How to apply](../../../lessons-learned/scroll-anchoring-rnweb-tree.md#how-to-apply),
   [Wide-table scroll containment → How to apply](../../../lessons-learned/table-scroll-containment.md#how-to-apply),
   [No "harmless" id leaks → How to apply](../../../lessons-learned/no-harmless-id-leaks.md#how-to-apply)
   and

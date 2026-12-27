@@ -44,7 +44,8 @@ vi.mock('@/lib/keyboard', () => ({ webEnterProps: () => undefined }))
 vi.mock('../filter-empty-state', () => ({
   FilterEmptyState: ({ title }: { title: string }) => <p>{title}</p>,
 }))
-vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: () => () => {} }))
+const storySettingsLink = vi.hoisted(() => vi.fn((_storyId: string) => () => {}))
+vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: storySettingsLink }))
 vi.mock('./status-line', () => ({ StatusLine: () => null }))
 vi.mock('./failed-writes-line', () => ({ FailedWritesLine: () => null }))
 vi.mock('./read-failed', () => ({
@@ -85,10 +86,35 @@ vi.mock('./capture-card', () => ({
   },
 }))
 vi.mock('./capture-confirms', () => ({
-  DeleteCaptureConfirm: ({ target }: { target: DeleteCaptureTarget | null }) =>
-    target === null ? null : <dialog open>{`delete ${target.captureId}?`}</dialog>,
-  ClearCapturesConfirm: ({ open }: { open: boolean }) =>
-    open ? <dialog open>clear all?</dialog> : null,
+  DeleteCaptureConfirm: ({
+    target,
+    onClose,
+  }: {
+    target: DeleteCaptureTarget | null
+    onClose: () => void
+  }) =>
+    target === null ? null : (
+      <dialog open>
+        {`delete ${target.branchId}/${target.captureId}?`}
+        {'time' in target ? <time>{target.time}</time> : null}
+        <button onClick={onClose}>Cancel</button>
+      </dialog>
+    ),
+  ClearCapturesConfirm: ({
+    open,
+    onOpenChange,
+    storyId,
+  }: {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    storyId: string
+  }) =>
+    open ? (
+      <dialog open>
+        {`clear all of ${storyId}?`}
+        <button onClick={() => onOpenChange(false)}>Cancel</button>
+      </dialog>
+    ) : null,
 }))
 
 type ControlsShown = Pick<ProbeSlot, 'filter' | 'sort'>
@@ -142,7 +168,19 @@ function forget(): void {
   cardRenders = []
 }
 
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+/** As the app runs: `act` would draw what React puts off before it returns. */
+async function outsideAct(run: () => Promise<void>): Promise<void> {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  environment.IS_REACT_ACT_ENVIRONMENT = false
+  try {
+    await run()
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true
+  }
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+const settle = () => act(() => pause(20))
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const loadStory = (probe: boolean) =>
   act(async () => {
@@ -188,6 +226,7 @@ beforeEach(() => {
   controls = { filter: 'all', sort: 'newest' }
   onCardRender = () => {}
   forget()
+  storySettingsLink.mockClear()
   vi.spyOn(logger, 'error').mockImplementation(() => {})
 })
 
@@ -202,6 +241,18 @@ afterEach(() => {
   __setDeltaLogReads()
   __resetBus()
   storiesStore.__reset()
+})
+
+describe("the story's id", () => {
+  it('is what the totals and the settings link are asked with, not the branch', async () => {
+    const { story, show } = renderPane([ON_MAIN])
+    const totals = vi.fn(story.reads.totals)
+    __setProbeReads({ ...story.reads, totals })
+    show()
+    await waitFor(() => expect(totals.mock.calls).toEqual([['s1']]))
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    expect(new Set(storySettingsLink.mock.calls.flat())).toEqual(new Set(['s1']))
+  })
 })
 
 describe('what stands in for the cards', () => {
@@ -293,6 +344,64 @@ describe('what stands in for the cards', () => {
     expect(screen.queryByText(FAILED)).toBeNull()
   })
 
+  // Totals held from before a change that couldn't be counted tell the empty states apart wrongly.
+  it("is the failed state, not the branch's sentence, once a clear's totals fail", async () => {
+    await loadStory(true)
+    const { story, show } = renderPane([ON_MAIN, ON_FORK])
+    show()
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    await waitFor(() => expect(story.calls.totals).toBe(1))
+    await settle()
+
+    story.setRows([])
+    story.setFailing('totals', true)
+    act(() => capturesChanged())
+    expect(await screen.findByText(FAILED)).not.toBeNull()
+    await settle()
+    expect(screen.queryByText(ON_BRANCH)).toBeNull()
+
+    story.setFailing('totals', false)
+    press(FAILED)
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
+  it("is the failed state, with the filter row, once another branch's first capture isn't counted", async () => {
+    await loadStory(true)
+    const { story, show } = renderPane([])
+    show()
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText('Clear all captures')).toBeNull()
+
+    story.addRow(ON_FORK)
+    story.setFailing('totals', true)
+    act(() => capturesChanged())
+    expect(await screen.findByText(FAILED)).not.toBeNull()
+    await settle()
+    expect(screen.queryByText(PROBE_ON)).toBeNull()
+    expect(screen.getByText('Clear all captures')).not.toBeNull()
+
+    story.setFailing('totals', false)
+    press(FAILED)
+    expect(await screen.findByText(ON_BRANCH)).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
+  it('is nothing over cards when a refresh of the totals fails', async () => {
+    const { story, show } = renderPane([ON_MAIN])
+    show()
+    expect(await screen.findByText('open pc_1')).not.toBeNull()
+    await waitFor(() => expect(story.calls.totals).toBe(1))
+    await settle()
+
+    story.setFailing('totals', true)
+    act(() => capturesChanged())
+    await waitFor(() => expect(logger.error).toHaveBeenCalled())
+    await settle()
+    expect(screen.getByText('open pc_1')).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
+  })
+
   it('is nothing over cards, though the totals failed and the switch is unknown', async () => {
     const { story, show } = renderPane([ON_MAIN])
     story.setFailing('totals', true)
@@ -331,17 +440,23 @@ describe("the story's only capture, on this branch", () => {
     expect(screen.getByText(PROBE_ON)).not.toBeNull()
   })
 
-  it('leaves the story with none when the refresh of the totals fails', async () => {
+  it('leaves the failed state when the refresh of the totals fails, and Retry reads them', async () => {
     await loadStory(true)
     const { story } = await showOnlyCapture()
 
     story.deleteRow('pc_1')
     story.setFailing('totals', true)
     act(() => capturesChanged())
-    await waitFor(() => expect(logger.error).toHaveBeenCalled())
-    await waitFor(() => expect(screen.queryByText('open pc_1')).toBeNull())
+    expect(await screen.findByText(FAILED)).not.toBeNull()
+    await settle()
+    expect(screen.queryByText('open pc_1')).toBeNull()
     expect(screen.queryByText(ON_BRANCH)).toBeNull()
-    expect(screen.getByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText(PROBE_ON)).toBeNull()
+
+    story.setFailing('totals', false)
+    press(FAILED)
+    expect(await screen.findByText(PROBE_ON)).not.toBeNull()
+    expect(screen.queryByText(FAILED)).toBeNull()
   })
 
   it('shows as the list lands it, with no word of the branch while only the totals count it', async () => {
@@ -438,6 +553,57 @@ describe('the cards after the first ten', () => {
     const gains = landed.slice(1).map((length, index) => length - landed[index]!)
     expect(Math.min(...gains)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...gains)).toBeLessThanOrEqual(20)
+  })
+
+  it('take none of the ten away when a capture lands before the first of them', async () => {
+    const { story, show } = renderPane(AT_THE_CAP)
+    const written = captureRow({
+      id: 'new',
+      branchId: 'br_main',
+      capturedAt: ON_MAIN.capturedAt + 1_000,
+    })
+    const write = () => {
+      story.setRows([written, ...AT_THE_CAP.slice(0, -1)])
+      capturesChanged()
+    }
+    onCardRender = (count) => {
+      if (cardsNow().includes('new')) return
+      // Slow enough that React stops within the first step, and lets the write in.
+      const until = performance.now() + 5
+      while (performance.now() < until);
+      if (count === 11) setTimeout(write)
+    }
+    show()
+    await waitFor(() => expect(cardsNow()).toHaveLength(100))
+    expect(commits.find(({ cards }) => cards.includes('new'))?.cards).toEqual([
+      'new',
+      ...idsOf(AT_THE_CAP.slice(0, 10)),
+    ])
+  })
+
+  it('stay when a filter is let go before the step it asked for', async () => {
+    const { show } = renderPane(
+      AT_THE_CAP.map((row, index) =>
+        index % 2 === 0 ? row : { ...row, failureReason: 'unexpected' },
+      ),
+    )
+    show()
+    await waitFor(() => expect(cardsNow()).toHaveLength(100))
+    await settle()
+    forget()
+    const pick = async (filter: ProbeSlot['filter']) => {
+      diagnosticsHubStore.setSlot('probe', (slot) => ({ ...slot, filter }))
+      // React draws a press in a microtask, and a step of the list only after them all.
+      await Promise.resolve()
+    }
+    await outsideAct(async () => {
+      await pick('failed')
+      await pick('all')
+      await pause(50)
+    })
+    expect(commits.find(({ filter }) => filter === 'failed')?.cards).toHaveLength(50)
+    const all = commits.filter(({ filter, cards }) => filter === 'all' && cards.length > 0)
+    expect(new Set(all.map(({ cards }) => cards.length))).toEqual(new Set([100]))
   })
 })
 
@@ -628,7 +794,7 @@ describe('a card renders again', () => {
     await showTab()
     setControls({ sort: 'size' })
     fireEvent.click(screen.getByText('delete pc_03'))
-    expect(screen.getByText('delete pc_03?')).not.toBeNull()
+    expect(screen.getByText('delete br_main/pc_03?')).not.toBeNull()
     expect(cardRenders).toEqual([])
   })
 
@@ -699,11 +865,41 @@ describe('a press on a card', () => {
 })
 
 describe('an open question', () => {
+  it("names its capture by the time on its card, the list's day and not the clock's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 23, 50) })
+    const { story, show } = renderPane([ON_MAIN])
+    show()
+    const timesShown = () => Array.from(document.querySelectorAll('time'), (at) => at.textContent)
+    fireEvent.click(await screen.findByText('delete pc_1'))
+    vi.setSystemTime(new Date(2026, 11, 23, 0, 10))
+    setControls({ filter: 'all', sort: 'size' })
+    expect(timesShown()).toEqual(['14:22:07', '14:22:07'])
+
+    act(() => capturesChanged())
+    await waitFor(() => expect(story.calls.list).toBe(2))
+    await settle()
+    expect(timesShown()).toEqual(['22 Dec 14:22:07', '22 Dec 14:22:07'])
+  })
+
+  it('is about the branch and the story shown, and a Cancel ends it', async () => {
+    renderPane([ON_MAIN]).show()
+    fireEvent.click(await screen.findByText('delete pc_1'))
+    expect(screen.getByText('delete br_main/pc_1?')).not.toBeNull()
+    press('Cancel')
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await settle()
+    press('Clear all captures')
+    expect(screen.getByText('clear all of s1?')).not.toBeNull()
+    press('Cancel')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('ends with its branch, and is not asked again on the way back', async () => {
     const { show } = renderPane([ON_MAIN, ON_FORK])
     const { rerender } = show()
     fireEvent.click(await screen.findByText('delete pc_1'))
-    expect(screen.getByText('delete pc_1?')).not.toBeNull()
+    expect(screen.getByText('delete br_main/pc_1?')).not.toBeNull()
 
     rerender(pane('br_fork'))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -719,7 +915,7 @@ describe('an open question', () => {
     expect(await screen.findByText('open pc_1')).not.toBeNull()
     await settle()
     press('Clear all captures')
-    expect(screen.getByText('clear all?')).not.toBeNull()
+    expect(screen.getByText('clear all of s1?')).not.toBeNull()
 
     rerender(pane('br_fork'))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -733,7 +929,7 @@ describe('an open question', () => {
     const { story, show } = renderPane([ON_MAIN])
     show()
     fireEvent.click(await screen.findByText('delete pc_1'))
-    expect(screen.getByText('delete pc_1?')).not.toBeNull()
+    expect(screen.getByText('delete br_main/pc_1?')).not.toBeNull()
 
     story.deleteRow('pc_1')
     act(() => capturesChanged())
@@ -747,7 +943,7 @@ describe('an open question', () => {
     await screen.findByText('open pc_1')
     await settle()
     press('Clear all captures')
-    expect(screen.getByText('clear all?')).not.toBeNull()
+    expect(screen.getByText('clear all of s1?')).not.toBeNull()
 
     story.setRows([])
     act(() => capturesChanged())

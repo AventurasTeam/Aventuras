@@ -127,4 +127,48 @@ export const diagnostics = {
           copyPattern('diagnostics:turns.gantt.barRunning', { texts: ['phase', 'duration'] }),
         ),
       ),
+
+  // The probe's cards: a card that opens is one button, named by its entry, its time and its mode.
+  captureCard: (page: Page, entryNumber: number): Locator =>
+    page
+      .getByRole('button', {
+        name: new RegExp(`${escapeRegExp(knownCopy('entryRef', { n: entryNumber }))}(?!\\d)`),
+      })
+      .filter({ visible: true }),
+  // The empty state of a story with its switch on and no capture on any branch.
+  noCaptures: (page: Page): Locator =>
+    page
+      .getByText(knownCopy('diagnostics:probe.list.empty.probeOn'), { exact: true })
+      .filter({ visible: true }),
+
+  // An opened capture's entry: a link only while the open story's reader sits beneath the hub.
+  captureEntryLink: (page: Page, entryNumber: number): Locator =>
+    page.getByRole('link', {
+      name: knownCopy('diagnostics:deltas.entryLink', {
+        entry: knownCopy('entryRef', { n: entryNumber }),
+      }),
+      exact: true,
+    }),
+  // The action's first words under the pointer line: the user's own words, so literal.
+  captureWords: (page: Page, words: string): Locator =>
+    page.getByText(words, { exact: false }).filter({ visible: true }),
+  // What the opened capture says of a payload the app can't unpack.
+  captureDamaged: (page: Page): Locator =>
+    page
+      .getByTestId('diagnostics-opened-capture')
+      .getByText(knownCopy('diagnostics:probe.capture.unreadable.damaged'), { exact: true }),
+  deleteCapture: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('diagnostics:probe.capture.header.delete'),
+      exact: true,
+    }),
+  deleteCaptureDialog: (page: Page): Locator =>
+    page
+      .getByRole('alertdialog')
+      .filter({ hasText: knownCopy('diagnostics:probe.capture.delete.title') }),
+  confirmDeleteCapture: (page: Page): Locator =>
+    diagnostics.deleteCaptureDialog(page).getByRole('button', {
+      name: knownCopy('diagnostics:probe.capture.delete.confirm'),
+      exact: true,
+    }),
 }

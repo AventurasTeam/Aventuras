@@ -405,6 +405,9 @@ whose edit gate holds (see
   cancel later reverses; the file carries one row and no links, so
   no cross-row consistency is at stake, and exporting again fixes
   it.
+- **Deleting probe captures** — `Delete` and `Clear all captures`, in the
+  hub and in Story Settings, whose other controls stay gated. A capture is
+  a diagnostic record, not story state, and nothing a turn does reads one.
 - **Composing the next turn** — the composer's text and its mode
   picker stay live for the whole gate. Neither writes anything: the
   draft is component state and the composer mode is a send-time

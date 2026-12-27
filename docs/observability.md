@@ -653,8 +653,10 @@ convention, and the expectation that subsystems route through
   `probe_totals_failed` (error, `use-capture-totals.ts`: the read of a
   story's capture counts and size rejected, with `storyId` and `error`;
   the badge, the status line and Story Settings · Memory keep the last
-  counts, or show none; a read of either that the next refresh superseded
-  logs nothing), `probe_capture_damaged` (error, `use-opened-capture.ts`:
+  counts; before a first one the badge and the status line show none and
+  Story Settings says they couldn't be counted; a branch with no cards
+  shows the list's failed state; a read of either that the next refresh
+  superseded logs nothing), `probe_capture_damaged` (error, `use-opened-capture.ts`:
   an opened capture's payload couldn't be unpacked, or is refused by the
   shape guard, or holds ranker values out of range, or is of another format
   version under a damaged summary, or is missing from its row, with

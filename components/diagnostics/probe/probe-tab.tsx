@@ -1,5 +1,5 @@
-import type { ReactElement } from 'react'
-import { View } from 'react-native'
+import { useState, type ReactElement } from 'react'
+import { Platform, View, type LayoutChangeEvent } from 'react-native'
 
 import { diagnosticsHubStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -13,15 +13,27 @@ export function ProbeTab(): ReactElement | null {
   useStandingRefresh()
   const selection = diagnosticsHubStore.useHub((state) => state.selection)
   const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
+  // Kept while covered: phone gives an opened capture the hub's rows too, and a list that grew by
+  // them would lose its place at the end.
+  const [listHeight, setListHeight] = useState<number>()
   if (selection.status !== 'ready') return null
   const { storyId, branchId } = selection
   const opened = open?.kind === 'capture' && open.branchId === branchId ? open : null
   const covered = opened !== null
+  // A browser holds the cards in view as rows change above them only in a list with a layout.
+  const web = Platform.OS === 'web'
+  const measure = ({ nativeEvent }: LayoutChangeEvent) => {
+    const { height } = nativeEvent.layout
+    // 0 is a hub under another screen, taken out of the layout with its list.
+    if (!covered && height > 0) setListHeight(height)
+  }
   return (
     <View className="flex-1">
       {/* Hidden, not unmounted: Back returns to the same place in the list. */}
       <View
-        className={cn('min-h-0 flex-1', covered && 'hidden')}
+        className={cn('min-h-0 flex-1', covered && (web ? 'invisible absolute inset-0' : 'hidden'))}
+        style={web && covered ? { height: listHeight } : undefined}
+        onLayout={web ? measure : undefined}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
       >

@@ -288,7 +288,6 @@ export function withCaptureClosed(slot: ProbeSlot, captureId: string): ProbeSlot
   return { ...slot, open: null }
 }
 
-/** Shows the list, whatever is open. */
 export function withListShown(slot: ProbeSlot): ProbeSlot {
   return slot.open === null ? slot : { ...slot, open: null }
 }

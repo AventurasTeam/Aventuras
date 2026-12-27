@@ -1,4 +1,13 @@
-import { memo, startTransition, useEffect, useState, type ReactElement } from 'react'
+import {
+  memo,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type RefObject,
+} from 'react'
 import { PixelRatio, Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
@@ -22,6 +31,7 @@ import { useFailedCaptureWrites } from './use-failed-capture-writes'
 import { useStandingFacts } from './use-standing-replies'
 import { useStoryProbeSwitch, type ProbeSwitch } from './use-story-probe-switch'
 import { useStorySettingsLink } from './use-story-settings-link'
+import { formatCaptureTime } from '../format'
 
 /**
  * The rows; for a branch with none the totals too, which say whether another has any; and
@@ -36,7 +46,9 @@ function readStateOf(
   if (failed) return 'failed'
   if (rows === null) return 'loading'
   if (rows.length > 0) return 'landed'
-  if (totals === null) return totalsFailed ? 'failed' : 'loading'
+  // Totals held from an earlier read too: they can miscount what has changed since.
+  if (totalsFailed) return 'failed'
+  if (totals === null) return 'loading'
   return probe === null && !capturesElsewhere(totals, branchId) ? 'loading' : 'landed'
 }
 
@@ -106,15 +118,18 @@ function rowsWithin(
 
 /**
  * The rows to draw now: the first ones, then a step more in each of the renders after, which React
- * can interrupt. No change takes away a card that a step has reached and the list keeps.
+ * can interrupt. No change takes away a card of the first draw or of a step while the list keeps it.
  */
 function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[] {
-  const [reached, setReached] = useState<ReadonlySet<string>>(() => new Set())
+  const [reached, setReached] = useState<ReadonlySet<string>>(
+    () => new Set(rows.slice(0, FIRST_CARDS).map((row) => row.id)),
+  )
   useEffect(() => {
     const next = rowsWithin(rows, reached, STEP_CARDS)
-    if (next.length === reached.size && next.every((row) => reached.has(row.id))) return
+    const same = next.length === reached.size && next.every((row) => reached.has(row.id))
     // The whole set, not what to add: the steps that updates cut short don't pile up into one.
-    startTransition(() => setReached(new Set(next.map((row) => row.id))))
+    // Even when it is the same: it overtakes a step still waiting, asked for by other rows.
+    startTransition(() => setReached(same ? reached : new Set(next.map((row) => row.id))))
   }, [rows, reached])
   return rowsWithin(rows, reached)
 }
@@ -147,6 +162,19 @@ function useScrollAnchor(
   }
 }
 
+/** Another filter or sort starts the list at its top; rows that change leave it where it is. */
+function useTopOfArrangement(arrangement: string): RefObject<ScrollView | null> {
+  const list = useRef<ScrollView>(null)
+  const shownIn = useRef(arrangement)
+  // In the commit that lets the scroll anchor go, so no card holds the list down.
+  useLayoutEffect(() => {
+    if (shownIn.current === arrangement) return
+    shownIn.current = arrangement
+    list.current?.scrollTo({ y: 0, animated: false })
+  }, [arrangement])
+  return list
+}
+
 function CaptureCards({
   rows,
   arrangement,
@@ -163,10 +191,12 @@ function CaptureCards({
 }): ReactElement {
   const drawn = useDrawnRows(rows)
   const anchor = useScrollAnchor(arrangement)
+  const list = useTopOfArrangement(arrangement)
   // A card's time asks only which day and year it is.
   const dayMs = new Date(landedAt).setHours(0, 0, 0, 0)
   return (
     <ScrollView
+      ref={list}
       testID="diagnostics-capture-list"
       keyboardShouldPersistTaps="handled"
       className="min-h-0 flex-1"
@@ -203,7 +233,7 @@ export function ProbeListPane({
   const openStorySettings = useStorySettingsLink(storyId)
   const filter = diagnosticsHubStore.useHub((state) => state.slots.probe.filter)
   const sort = diagnosticsHubStore.useHub((state) => state.slots.probe.sort)
-  const { rows, landedAt, failed } = list
+  const { rows, landedAt } = list
   const { totals } = totalsRead
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -215,15 +245,15 @@ export function ProbeListPane({
     setDeletingId(null)
     setClearing(false)
   }
-  if (deletingId !== null && rows !== null && !rows.some((row) => row.id === deletingId)) {
-    setDeletingId(null)
-  }
+  const deleting = rows?.find((row) => row.id === deletingId)
+  if (deletingId !== null && rows !== null && deleting === undefined) setDeletingId(null)
   const nothingToClear = totals === null || totals.count === 0
   if (clearing && nothingToClear) setClearing(false)
 
   const shown = rows === null ? [] : visibleCaptures(rows, filter, sort)
+  const state = readStateOf(list, totalsRead, branchId, probe)
   const empty =
-    rows === null || failed
+    rows === null || state === 'failed'
       ? null
       : captureEmptyKind({
           totals,
@@ -233,7 +263,6 @@ export function ProbeListPane({
           branchRows: rows.length,
           shown: shown.length,
         })
-  const state = readStateOf(list, totalsRead, branchId, probe)
 
   return (
     <>
@@ -292,7 +321,15 @@ export function ProbeListPane({
       </View>
       {/* Outside the column: its gap falls round a closed confirm too, and cuts the list short. */}
       <DeleteCaptureConfirm
-        target={deletingId === null ? null : { branchId, captureId: deletingId, entryNumber: null }}
+        target={
+          deleting === undefined || landedAt === null
+            ? null
+            : {
+                branchId,
+                captureId: deleting.id,
+                time: formatCaptureTime(deleting.capturedAt, landedAt),
+              }
+        }
         onClose={() => setDeletingId(null)}
       />
       {totals !== null ? (

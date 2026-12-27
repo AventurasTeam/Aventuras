@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent } from 'storybook/test'
 
+import { i18n } from '@/lib/i18n'
+
 import { CaptureEmpty } from './capture-empty'
 
 const meta: Meta<typeof CaptureEmpty> = {
@@ -19,7 +21,7 @@ const meta: Meta<typeof CaptureEmpty> = {
 export default meta
 type Story = StoryObj<typeof CaptureEmpty>
 
-/** The sentence, and no button: what changes each of these is elsewhere on the screen. */
+/** The sentence, and no button: each of these ends elsewhere on the screen, or with a turn. */
 const reads =
   (text: string): NonNullable<Story['play']> =>
   async () => {
@@ -38,7 +40,7 @@ export const NoneWithTheProbeOff: Story = {
   args: { kind: 'none-probe-off' },
   play: async ({ args }) => {
     await expect(screen.getByTestId('frame').textContent).toBe(
-      'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory',
+      'The probe is off for this story, so its turns write no captures. Turn it on in Story Settings · Memory.',
     )
     await expect(screen.queryByRole('button')).toBeNull()
     const link = screen.getByRole('link', { name: 'Story Settings · Memory' })
@@ -47,6 +49,24 @@ export const NoneWithTheProbeOff: Story = {
     link.focus()
     await userEvent.keyboard('{Enter}')
     await expect(args.onOpenStorySettings).toHaveBeenCalledTimes(2)
+  },
+}
+
+/** A translation that leaves the link no place still reads, with nothing made up after it. */
+export const AProbeOffLineWithNoPlaceForTheLink: Story = {
+  args: { kind: 'none-probe-off' },
+  beforeEach: () => {
+    const key = 'probe.list.empty.probeOff'
+    const shipped = i18n.getResource('en', 'diagnostics', key) as string
+    i18n.addResource('en', 'diagnostics', key, 'The probe is off.')
+    return () => {
+      i18n.addResource('en', 'diagnostics', key, shipped)
+    }
+  },
+  play: async () => {
+    await expect(screen.getByTestId('frame').textContent).toBe(
+      'The probe is off.Story Settings · Memory',
+    )
   },
 }
 

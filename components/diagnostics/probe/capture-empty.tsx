@@ -73,7 +73,7 @@ function ProbeOffState({ onOpenStorySettings }: { onOpenStorySettings: () => voi
         >
           {t('diagnostics:probe.list.status.storySettings')}
         </Text>
-        {`${after}${LABEL_SLACK}`}
+        {`${after ?? ''}${LABEL_SLACK}`}
       </Text>
     </View>
   )

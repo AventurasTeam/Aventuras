@@ -279,18 +279,31 @@ describe('useCaptureTotals', () => {
     expect(error).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps its totals through a refresh that failed, and is not failed', async () => {
-    const error = quietErrors()
-    const { setFailing } = swapReads(ON_MAIN)
+  it('keeps its totals through a refresh that failed, and says so until one lands', async () => {
+    quietErrors()
+    const landing = Promise.withResolvers<StoryCaptureTotals>()
+    const totals = vi
+      .fn<ProbeReads['totals']>()
+      .mockResolvedValueOnce(totalsOf(1))
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockReturnValueOnce(landing.promise)
+    __setProbeReads({ totals })
     const { result } = renderTotals({ storyId: 'story_tower', resting: true })
     await waitFor(() => expect(countOf(result.current)).toBe(1))
+    expect(result.current.failed).toBe(false)
 
-    setFailing('totals', true)
     signal()
-    await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
-    await settle()
-
+    await waitFor(() => expect(result.current.failed).toBe(true))
     expect(countOf(result.current)).toBe(1)
+
+    act(() => result.current.retry())
+    await waitFor(() => expect(totals).toHaveBeenCalledTimes(3))
+    await settle()
+    expect(countOf(result.current)).toBe(1)
+    expect(result.current.failed).toBe(true)
+
+    await act(async () => landing.resolve(totalsOf(2)))
+    await waitFor(() => expect(countOf(result.current)).toBe(2))
     expect(result.current.failed).toBe(false)
   })
 

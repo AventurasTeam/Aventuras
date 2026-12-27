@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { decodeCapture, decodeCaptureColumns } from '@/lib/probe'
+import type { ProbeOpen } from '@/lib/stores'
 
 import { lightCaptureRow } from './fixtures/light-capture'
 import { OpenedCapture } from './opened-capture'
@@ -42,13 +43,16 @@ vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
 const useOpenedCapture = vi.hoisted(() => vi.fn())
 vi.mock('./use-opened-capture', () => ({ useOpenedCapture }))
 
+const OPEN: ProbeOpen = {
+  kind: 'capture',
+  branchId: 'br_main',
+  captureId: 'pc_1',
+  entryNumber: 46,
+}
+
 function renderRead(read: OpenedCaptureRead) {
   useOpenedCapture.mockReturnValue(read)
-  render(
-    <OpenedCapture
-      open={{ kind: 'capture', branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 }}
-    />,
-  )
+  render(<OpenedCapture open={OPEN} />)
   return screen.getByTestId('diagnostics-opened-capture')
 }
 
@@ -88,5 +92,26 @@ describe('OpenedCapture', () => {
     ['it is ready', () => ({ status: 'ready', ...readRow() })],
   ])('says nothing while %s', (_when, read) => {
     expect(renderRead(read()).textContent).toBe('')
+  })
+
+  // A box kept for another capture would hand its sections the last one's scroll.
+  it.each<[string, Pick<ProbeOpen, 'branchId' | 'captureId'>, boolean]>([
+    ['keeps its box as the same capture lands', { branchId: 'br_main', captureId: 'pc_1' }, true],
+    ['draws a new box for another id', { branchId: 'br_main', captureId: 'pc_2' }, false],
+    [
+      'draws a new box for the id on another branch',
+      { branchId: 'br_fork', captureId: 'pc_1' },
+      false,
+    ],
+  ])('%s', (_what, next, kept) => {
+    useOpenedCapture.mockReturnValue({ status: 'loading' })
+    const { rerender } = render(<OpenedCapture open={OPEN} />)
+    const pane = screen.getByTestId('diagnostics-opened-capture')
+    const box = pane.lastElementChild
+    expect(box).not.toBeNull()
+    useOpenedCapture.mockReturnValue({ status: 'ready', ...readRow() })
+    rerender(<OpenedCapture open={{ ...OPEN, ...next }} />)
+    expect(screen.getByTestId('diagnostics-opened-capture')).toBe(pane)
+    expect(pane.lastElementChild === box).toBe(kept)
   })
 })

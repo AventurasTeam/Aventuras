@@ -959,28 +959,37 @@ Bound to
 No-op while the effective app-level diagnostics gate
 (`app_settings.diagnostics.enabled`, or forced on in `__DEV__` builds;
 see [`observability.md → Store ownership and gate wiring`](../../../observability.md#store-ownership-and-gate-wiring))
-is off — when that effective gate is off, the toggle here is disabled
-with a hint linking to App Settings · Diagnostics.
+is off — when that effective gate is off, the switch here is disabled
+at the story's own value, with a hint linking to App Settings ·
+Diagnostics.
 
 **Section content:**
 
-- **Probe mode toggle** for this story, the only control that sets it. It
-  saves with the tab; everything below acts at once. Help text under the
-  toggle:
+- **`Probe`**, a switch: the only control a user turns this story's probe
+  on or off with. A [duplicated story](../../../data-model.md#story-duplicate)
+  starts with the original's value, and
+  [`Reset settings for this story`](../../../architecture.md#settings-strict-types-defaults-at-load)
+  turns it off. It saves with the tab; everything below acts at once.
+  Help text under the switch:
   _"Records what memory retrieval did on each turn, for debugging. Uses
   storage for the last 100 turns: about 100 KB each in a long story, or a
   few MB for a deep capture."_
 - **Capture stats** — count, size on disk, and the oldest and newest
-  capture's pointer (`ch. 4 · entry #46`). Updates live as turns capture
-  or evict.
+  capture's pointer (`ch. 4 · entry #46`), each left out when that
+  capture can't be read. Updates live as turns capture or evict. With no
+  captures it reads `No captures`; one line stands in its place while they
+  are being counted, and another when they couldn't be.
 - **`Open probe →`** — opens the
   [memory probe](../memory-probe/memory-probe.md), the Diagnostics Hub's
-  first tab, on this story. Absent while the master gate is off, since
-  the hub is closed then.
+  first tab, on this story and on its
+  [capture list](../memory-probe/memory-probe.md#capture-list), whatever
+  the tab last had open. Absent while the master gate is off, since the
+  hub is closed then.
 - **`Clear all captures`** destructive button with confirm dialog, the
   one the probe's
-  [capture list](../memory-probe/memory-probe.md#filter-row) opens. Stays
-  live while the master gate is off.
+  [capture list](../memory-probe/memory-probe.md#filter-row) opens.
+  Disabled with no captures, or until they have been counted; otherwise
+  live, with the master gate off and during a run too.
 - **Failed writes** — a warning line while the story's latest captures
   couldn't be saved
   ([`memory-probe.md → Capture write failure`](../memory-probe/memory-probe.md#capture-write-failure)).
@@ -988,8 +997,13 @@ with a hint linking to App Settings · Diagnostics.
 Disabled-state hint when the effective master gate is off:
 
 > Probe mode is disabled at the app level. Enable in
-> `App Settings · Diagnostics → Enable diagnostics capture` to start
-> capturing per-turn retrieval state.
+> `App Settings · Diagnostics → Enable diagnostics capture` to use this
+> switch.
+
+`Open probe →` and the hint's link to App Settings · Diagnostics leave
+the screen, so on a dirty tab each asks first, as any leave does
+([Save session](#save-session)). `Cancel` leaves the hub's tab, and what
+it had open, as they were.
 
 ## Translation tab — display-only, opt-in, single target
 

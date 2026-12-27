@@ -31,7 +31,7 @@ async function readBoundaries(branchId: string, signal: AbortSignal): Promise<Bo
   throw read.error
 }
 
-/** One branch's turn boundaries, a read every tab shares. */
+/** One branch's turn boundaries. */
 export function boundariesQuery(branchId: string | null) {
   return queryOptions({
     queryKey: boundariesKey(branchId),

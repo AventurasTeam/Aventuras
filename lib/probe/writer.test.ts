@@ -266,6 +266,26 @@ describe('writeProbeCapture', () => {
     )
   })
 
+  it("does not fail the turn when the error's cause cannot be read", async () => {
+    const unreadable = new Error('disk I/O error')
+    Object.defineProperty(unreadable, 'cause', {
+      get: () => {
+        throw new Error('no cause')
+      },
+    })
+    const runInTransaction = vi.fn().mockRejectedValue(unreadable)
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+    await expect(writeProbeCapture({ runInTransaction }, captureInput())).resolves.toBe('failed')
+    expect(warn.mock.calls).toStrictEqual([
+      [
+        'memory.probe_capture_write_failed',
+        { branchId: 'br_a', id: 'pc_1', error: 'disk I/O error' },
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
   it('does not fail the turn when the payload cannot be encoded', async () => {
     // Seeded on purpose: against an unseeded db the branch_id FK rejects the
     // INSERT too, so 'failed' would hold even if the encode never threw.

@@ -11,7 +11,7 @@ import { useCaptureChanges } from './use-capture-changes'
 export type CaptureTotalsRead = {
   /** The story's, across its branches; null until a read lands. */
   totals: StoryCaptureTotals | null
-  /** A read failed and none has landed. */
+  /** The last read to settle failed; `totals` stays what the last good one brought. */
   failed: boolean
   retry: () => void
 }
@@ -39,7 +39,7 @@ export function useCaptureTotals(
   { resting, enabled = true }: { resting: boolean; enabled?: boolean },
 ): CaptureTotalsRead {
   const client = useQueryClient()
-  const { data, errorUpdateCount } = useQuery({
+  const { data, errorUpdateCount, status } = useQuery({
     queryKey: totalsKey(storyId),
     queryFn: storyId === null ? skipToken : ({ signal }) => readTotals(storyId, signal),
     // Cached totals heard no change while another story showed, or while nothing read them.
@@ -59,8 +59,8 @@ export function useCaptureTotals(
   useCaptureChanges(refresh, { resting })
   return {
     totals: data ?? null,
-    // Not `status`: a retry with no data yet puts it back to pending.
-    failed: data === undefined && errorUpdateCount > 0,
+    // A retry puts `status` back to pending with no data yet, and leaves it once some has landed.
+    failed: data === undefined ? errorUpdateCount > 0 : status === 'error',
     retry: refresh,
   }
 }
