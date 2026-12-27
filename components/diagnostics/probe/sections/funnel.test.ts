@@ -10,6 +10,11 @@ import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
 import { funnelOf, matchesOfType, type FunnelFigures } from './funnel'
 import { rowsOf } from './score-rows'
+import {
+  buildFixtureCapture,
+  storedCaptureOf,
+  type CaptureBuildOptions,
+} from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 
 const figuresOf = (payload: ProbeCapturePayload, type: RetrievalType): FunnelFigures =>
@@ -194,5 +199,51 @@ describe('funnelOf, the other figures', () => {
       skipped: 5,
       stale: 0,
     })
+  })
+})
+
+describe('funnelOf, under a bad budget', () => {
+  // As a reader gets one: packed and decoded, which is where NaN turns into null.
+  const stored = (options: CaptureBuildOptions): ProbeCapturePayload =>
+    storedCaptureOf(buildFixtureCapture(options)).payload
+  const spentAndBudget = (payload: ProbeCapturePayload, type: RetrievalType) => {
+    const { tokensUsed, budget } = figuresOf(payload, type)
+    return { tokensUsed, budget }
+  }
+
+  it.each<[string, number, { tokensUsed: number | null; budget: number | null }]>([
+    ['NaN', Number.NaN, { tokensUsed: null, budget: null }],
+    ['-5', -5, { tokensUsed: 0, budget: -5 }],
+  ])("reads a budget of %s off that type's funnel alone", (_label, lore, figures) => {
+    const payload = stored({ budgets: { lore } })
+    expect(spentAndBudget(payload, 'lore')).toEqual(figures)
+    expect(spentAndBudget(payload, 'entities')).toEqual({ tokensUsed: 0, budget: 1200 })
+  })
+
+  it('reads each of the two figures by itself', () => {
+    const withFigures = (tokens_used: number, type_budget: number) =>
+      stored({
+        budgets: { lore: Number.NaN },
+        patch: (payload) => ({
+          ...payload,
+          funnels: {
+            ...payload.funnels,
+            lore: { ...payload.funnels.lore, tokens_used, type_budget },
+          },
+        }),
+      })
+    expect(spentAndBudget(withFigures(705, Number.NaN), 'lore')).toEqual({
+      tokensUsed: 705,
+      budget: null,
+    })
+    expect(spentAndBudget(withFigures(Number.NaN, 1500), 'lore')).toEqual({
+      tokensUsed: null,
+      budget: 1500,
+    })
+  })
+
+  it('reads a figure still NaN, on a payload never packed, as missing', () => {
+    const payload = buildFixtureCapture({ budgets: { lore: Number.NaN } })
+    expect(spentAndBudget(payload, 'lore')).toEqual({ tokensUsed: null, budget: null })
   })
 })

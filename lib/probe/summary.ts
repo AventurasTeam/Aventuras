@@ -44,6 +44,7 @@ const BUDGET_DROPS: ReadonlySet<DropReason> = new Set<DropReason>([
 
 /** One type's rows skipped for budget (probe.md → Capture format), by the results it is handed. */
 export function skippedForBudgetOf(
+  /** The type's whole pool, never a filtered list. */
   rows: readonly { target_id: string; drop_reason: DropReason }[],
   /** The keyword matches of this type's kind. */
   matches: readonly { target_id: string; seated: boolean }[],

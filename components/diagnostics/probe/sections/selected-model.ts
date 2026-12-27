@@ -8,6 +8,7 @@ import type {
 import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
 import { floorKey } from './expanded'
+import { storedFigure } from './figure'
 import { matchesOfType } from './funnel'
 import { rankedTypes } from './ranked'
 import { orderRows, rowKeysOf, rowsOf, shown, type ScoreRow } from './score-rows'
@@ -43,8 +44,9 @@ export type RetrievedWhat =
 
 export type RetrievedType = {
   type: RetrievalType
-  tokensUsed: number
-  budget: number
+  /** Null, as `budget` can be, where the capture was written under a bad budget. */
+  tokensUsed: number | null
+  budget: number | null
   /** The seated keyword matches' part of `tokensUsed`. */
   keywordTokens: number
   /** Seated by the ranker, in rank order; a keyword match is not among them. */
@@ -52,9 +54,10 @@ export type RetrievedType = {
 }
 
 export type SelectedModel = {
-  total: number
+  /** Null, as `retrieved` is, when a type's figure is: a sum never leaves one out. */
+  total: number | null
   alwaysSent: number
-  retrieved: number
+  retrieved: number | null
   failed: boolean
   anyRanked: boolean
   floor: readonly FloorGroup[]
@@ -172,8 +175,8 @@ function retrievedType(
   const seatedMatches = matchesOfType(payload, type).filter((match) => match.seated)
   return {
     type,
-    tokensUsed: funnel.tokens_used,
-    budget: funnel.type_budget,
+    tokensUsed: storedFigure(funnel.tokens_used),
+    budget: storedFigure(funnel.type_budget),
     keywordTokens: seatedMatches.reduce((total, match) => total + match.tokens_estimated, 0),
     rows: orderRows(rows)
       .filter((row) => shown(row).drop_reason === 'not_dropped')
@@ -198,12 +201,12 @@ export function selectedModel(
     seats[type] ?? { rows: rowsOf(payload.pools[type]), funnel: payload.funnels[type] }
   const ranked = rankedTypes(payload)
   const alwaysSent = payload.prompt_buffer_tokens + sumTokens(payload.structural_floor)
-  const retrieved = RETRIEVAL_TYPES.reduce(
-    (total, type) => total + seatsOf(type).funnel.tokens_used,
-    0,
-  )
+  const retrieved = RETRIEVAL_TYPES.reduce<number | null>((total, type) => {
+    const used = storedFigure(seatsOf(type).funnel.tokens_used)
+    return total === null || used === null ? null : total + used
+  }, 0)
   return {
-    total: alwaysSent + retrieved,
+    total: retrieved === null ? null : alwaysSent + retrieved,
     alwaysSent,
     retrieved,
     failed: payload.failure_reason !== null,

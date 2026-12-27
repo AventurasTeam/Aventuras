@@ -79,10 +79,12 @@
         "seated": "seated"
       },
       "revivedMark": "rev.",
+      "figure": "{{n, number}}",
+      "notRecorded": "not recorded",
       "funnel": {
         "stages": "pool {{pool, number}} → kept {{kept, number}} → above threshold {{above, number}} → seated {{seated, number}}",
         "stagesByKeyword": "pool {{pool, number}} → kept {{kept, number}} → above threshold {{above, number}} → seated {{seated, number}} ({{byKeyword, number}} by keyword)",
-        "tokens": "{{used, number}} of {{budget, number}} tokens",
+        "tokens": "{{used}} of {{budget}} tokens",
         "skipped": "{{n, number}} skipped for budget",
         "stale": "{{n, number}} left out, no fresh embedding"
       },
@@ -238,7 +240,7 @@
         "nothingSeated": "Nothing seated",
         "priority": "priority {{n, number}}",
         "row": "{{name}} — {{what}}",
-        "split": "{{alwaysSent, number}} always sent · {{retrieved, number}} retrieved",
+        "split": "{{alwaysSent, number}} always sent · {{retrieved}} retrieved",
         "spoken": "{{label}}, {{tokens, number}} tokens",
         "spokenWithTag": "{{label}}, {{tag}}, {{tokens, number}} tokens",
         "tags": {
@@ -250,9 +252,9 @@
         },
         "terms": "matched {{terms}}",
         "tokens": "{{tokens, number}}",
-        "total": "{{tokens, number}} tokens of memory",
-        "type": "{{type}} · {{used, number}} of {{budget, number}}",
-        "typeWithKeyword": "{{type}} · {{used, number}} of {{budget, number}}, {{keyword, number}} of it keyword matches"
+        "total": "{{tokens}} tokens of memory",
+        "type": "{{type}} · {{used}} of {{budget}}",
+        "typeWithKeyword": "{{type}} · {{used}} of {{budget}}, {{keyword, number}} of it keyword matches"
       }
     }
   },

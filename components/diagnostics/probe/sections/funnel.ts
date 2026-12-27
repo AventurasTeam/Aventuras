@@ -2,6 +2,7 @@ import type { ProbeCapturePayload } from '@/lib/db'
 import { skippedForBudgetOf } from '@/lib/probe'
 import { TYPE_OF_KIND, type RetrievalType } from '@/lib/retrieval'
 
+import { storedFigure } from './figure'
 import { shown, type ScoreRow } from './score-rows'
 
 export type FunnelFigures = {
@@ -12,8 +13,9 @@ export type FunnelFigures = {
   /** Keyword matches included, as in `tokensUsed`. */
   seated: number
   byKeyword: number
-  tokensUsed: number
-  budget: number
+  /** Null, as `budget` can be, where the capture was written under a bad budget. */
+  tokensUsed: number | null
+  budget: number | null
   skipped: number
   /** Rows left out of the pool for having no fresh embedding. */
   stale: number
@@ -33,6 +35,7 @@ export function funnelOf({
   matches,
   stale,
 }: {
+  /** The type's whole pool, never a filtered list. */
   rows: readonly ScoreRow[]
   funnel: ProbeCapturePayload['funnels'][RetrievalType]
   /** The keyword matches of this type's kind; empty for happenings, threads and chapters. */
@@ -51,8 +54,8 @@ export function funnelOf({
     ).length,
     seated: funnel.selected_count,
     byKeyword: matches.filter(({ seated }) => seated).length,
-    tokensUsed: funnel.tokens_used,
-    budget: funnel.type_budget,
+    tokensUsed: storedFigure(funnel.tokens_used),
+    budget: storedFigure(funnel.type_budget),
     skipped: skippedForBudgetOf(results, matches),
     stale,
   }

@@ -10,7 +10,11 @@ import {
 import { simulateCapture, type SimulatedRow } from '@/lib/probe'
 
 import { selectedModel, type FloorGroup, type SelectedModel } from './selected-model'
-import { buildFixtureCapture, type CaptureBuildOptions } from '../fixtures/build-capture'
+import {
+  buildFixtureCapture,
+  storedCaptureOf,
+  type CaptureBuildOptions,
+} from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 
 const NO_POOLS = { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 } as const
@@ -235,6 +239,47 @@ describe('the totals', () => {
     expect(model.total).toBe(payload.prompt_buffer_tokens + floor + usedOf(payload))
     expect(model.keyword).toHaveLength(2)
     expect(model.keyword.every((match) => match.tokens > 0)).toBe(true)
+  })
+})
+
+describe('figures under a bad budget', () => {
+  /** Lore's budget bad, the others' figures chosen, then packed and decoded as a reader gets it. */
+  const underBudget = (lore: number, loreUsed?: number): ProbeCapturePayload =>
+    storedCaptureOf(
+      built({
+        budgets: { lore },
+        patch: (captured) => {
+          const used = (type: keyof typeof captured.funnels, tokens_used: number) => ({
+            ...captured.funnels[type],
+            tokens_used,
+          })
+          return {
+            ...captured,
+            prompt_buffer_tokens: 1820,
+            structural_floor: [],
+            funnels: {
+              entities: used('entities', 990),
+              lore: used('lore', loreUsed ?? captured.funnels.lore.tokens_used),
+              happenings: used('happenings', 705),
+              threads: used('threads', 300),
+              chapters: used('chapters', 360),
+            },
+          }
+        },
+      }),
+    ).payload
+
+  it('leaves both totals out where one type is missing its figure', () => {
+    const model = selectedModel(underBudget(Number.NaN))
+    expect(model).toMatchObject({ total: null, retrieved: null, alwaysSent: 1820 })
+    expect(typeOf(model, 'lore')).toMatchObject({ tokensUsed: null, budget: null })
+    expect(typeOf(model, 'entities')).toMatchObject({ tokensUsed: 990, budget: 1200 })
+  })
+
+  it('draws and sums a negative figure as it is', () => {
+    const model = selectedModel(underBudget(-5, -7))
+    expect(model).toMatchObject({ total: 4168, retrieved: 2348, alwaysSent: 1820 })
+    expect(typeOf(model, 'lore')).toMatchObject({ tokensUsed: -7, budget: -5 })
   })
 })
 
@@ -488,7 +533,7 @@ describe('the seats it is handed', () => {
     })
     const others = (at: SelectedModel) => at.types.filter((type) => type.type !== 'happenings')
     expect(others(model)).toEqual(others(captured))
-    expect(captured.retrieved - model.retrieved).toBe(payload.funnels.happenings.tokens_used)
+    expect(captured.retrieved! - model.retrieved!).toBe(payload.funnels.happenings.tokens_used)
     expect(payload.funnels.happenings.tokens_used).toBeGreaterThan(0)
     expect(model.alwaysSent).toBe(captured.alwaysSent)
   })

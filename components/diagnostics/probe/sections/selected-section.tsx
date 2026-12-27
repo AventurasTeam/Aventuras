@@ -1,7 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 
-import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import type { ProbeCapturePayload } from '@/lib/db'
@@ -9,6 +8,8 @@ import { t } from '@/lib/i18n'
 import type { RetrievalType } from '@/lib/retrieval'
 
 import { isExpanded, toggleExpanded } from './expanded'
+import { figureLine, type Line } from './figure'
+import { FigureText } from './figure-text'
 import { GroupRow } from './group-row'
 import {
   selectedModel,
@@ -60,16 +61,16 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
     )
   }
   const { alwaysSent, retrieved } = model
-  const total = t('diagnostics:probe.sections.selected.total', { tokens: model.total })
-  const split = t('diagnostics:probe.sections.selected.split', { alwaysSent, retrieved })
+  const total = figureLine({ tokens: model.total }, (worded) =>
+    t('diagnostics:probe.sections.selected.total', worded),
+  )
+  const split = figureLine({ retrieved }, (worded) =>
+    t('diagnostics:probe.sections.selected.split', { alwaysSent, ...worded }),
+  )
   return (
     <View className="flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-row-x-sm">
-      <Text size="sm" className="font-medium">
-        {`${total}${LABEL_SLACK}`}
-      </Text>
-      <Text size="sm" variant="secondary">
-        {`${split}${LABEL_SLACK}`}
-      </Text>
+      <FigureText size="sm" className="font-medium" line={total} />
+      <FigureText size="sm" variant="secondary" line={split} />
     </View>
   )
 }
@@ -177,21 +178,31 @@ function rowLabel({ name, what }: RetrievedType['rows'][number]): string {
   return said === null ? name : t('diagnostics:probe.sections.selected.row', { name, what: said })
 }
 
-function typeHeading({ type, tokensUsed, budget, keywordTokens }: RetrievedType): string {
-  const figures = { type: typeLabel(type), used: tokensUsed, budget }
-  return keywordTokens === 0
-    ? t('diagnostics:probe.sections.selected.type', figures)
-    : t('diagnostics:probe.sections.selected.typeWithKeyword', {
-        ...figures,
-        keyword: keywordTokens,
-      })
+function typeHeading({ type, tokensUsed, budget, keywordTokens }: RetrievedType): Line {
+  return figureLine({ used: tokensUsed, budget }, (worded) => {
+    const figures = { type: typeLabel(type), ...worded }
+    return keywordTokens === 0
+      ? t('diagnostics:probe.sections.selected.type', figures)
+      : t('diagnostics:probe.sections.selected.typeWithKeyword', {
+          ...figures,
+          keyword: keywordTokens,
+        })
+  })
 }
 
 function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
+  const heading = typeHeading(group)
   return (
     <View className="pb-2">
-      <Heading level={4} size="sm" className="px-row-x-sm pt-1">
-        {typeHeading(group)}
+      {/* Keyed as FigureText is: a dropped label needs a new view. */}
+      <Heading
+        key={heading.spoken === undefined ? 'drawn' : 'spoken'}
+        level={4}
+        size="sm"
+        aria-label={heading.spoken}
+        className="px-row-x-sm pt-1"
+      >
+        {heading.text}
       </Heading>
       {group.rows.map((row) => (
         <GroupRow key={row.key} label={rowLabel(row)} tokens={row.tokens} />

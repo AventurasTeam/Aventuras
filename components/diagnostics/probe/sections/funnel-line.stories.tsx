@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen } from 'storybook/test'
+import { expect, screen, userEvent } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 
 import type { FunnelFigures } from './funnel'
@@ -96,6 +99,69 @@ export const OverItsBudget: Story = {
   args: { figures: { ...FIGURES, tokensUsed: 17, budget: 1 } },
   play: async () => {
     await expect(await screen.findByText('17 of 1 tokens', {}, WAIT)).toBeVisible()
+  },
+}
+
+/** The drawn line that a screen reader hears as `name`. */
+const spokenAs = (name: string) => screen.findByRole('img', { name }, WAIT)
+
+/** A capture written under a bad budget holds neither figure. */
+export const MissingFigures: Story = {
+  args: { figures: { ...FIGURES, tokensUsed: null, budget: null, skipped: 2 } },
+  play: async () => {
+    const line = await spokenAs('not recorded of not recorded tokens · 2 skipped for budget')
+    await expect(line).toHaveTextContent('– of – tokens · 2 skipped for budget')
+    await expect(screen.getByText(/^pool 1,248/)).not.toHaveAttribute('aria-label')
+  },
+}
+
+export const BudgetAloneMissing: Story = {
+  args: { figures: { ...FIGURES, budget: null } },
+  play: async () => {
+    const line = await spokenAs('705 of not recorded tokens')
+    await expect(line).toHaveTextContent('705 of – tokens')
+  },
+}
+
+export const SpentAloneMissing: Story = {
+  args: { figures: { ...FIGURES, tokensUsed: null } },
+  play: async () => {
+    const line = await spokenAs('not recorded of 1,500 tokens')
+    await expect(line).toHaveTextContent('– of 1,500 tokens')
+  },
+}
+
+/** A negative figure is a figure: drawn as it is, and named by its own text. */
+export const NegativeFigures: Story = {
+  args: { figures: { ...FIGURES, tokensUsed: -7, budget: -5 } },
+  play: async () => {
+    const line = await screen.findByText('-7 of -5 tokens', {}, WAIT)
+    await expect(line).not.toHaveAttribute('aria-label')
+    await expect(screen.queryByRole('img')).toBeNull()
+  },
+}
+
+function Repairable() {
+  const [figures, setFigures] = useState<FunnelFigures>({ ...FIGURES, budget: null })
+  return (
+    <View className="bg-bg-base p-4">
+      <Button onPress={() => setFigures(FIGURES)}>
+        <Text>Fill the budget in</Text>
+      </Button>
+      <FunnelLine figures={figures} />
+    </View>
+  )
+}
+
+/** Android keeps a label its view no longer has, so the filled-in line takes a new one. */
+export const AFilledFigureDropsTheName: Story = {
+  render: () => <Repairable />,
+  play: async () => {
+    const before = await spokenAs('705 of not recorded tokens')
+    await userEvent.click(screen.getByRole('button', { name: 'Fill the budget in' }))
+    const after = await screen.findByText('705 of 1,500 tokens', {}, WAIT)
+    await expect(after).not.toHaveAttribute('aria-label')
+    await expect(after).not.toBe(before)
   },
 }
 

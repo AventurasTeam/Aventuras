@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState, type ReactNode } from 'react'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload, StructuralFloorRow, StructuralFloorSeat } from '@/lib/db'
@@ -12,7 +13,7 @@ import { SelectedSection } from './selected-section'
 import { INITIAL_PROBE_VIEW, type ProbeView } from './view-types'
 import { box, isBefore } from '../../stories/row-frame'
 import { PHONE, TabFrame, WAIT } from '../../stories/tab-plays'
-import { buildFixtureCapture } from '../fixtures/build-capture'
+import { buildFixtureCapture, storedCaptureOf } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 
 const NO_POOLS = { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 } as const
@@ -546,6 +547,153 @@ export const SeatsStandIn: Story = {
     await expect(screen.getByText('Nothing seated')).toBeVisible()
     // 990 + 1,610 + 17 + 300 + 360, beside what is always sent.
     await expect(screen.getByText('2,690 always sent · 3,277 retrieved')).toBeVisible()
+  },
+}
+
+/** Lore written under a bad budget, as a reader gets it: packed and decoded. */
+const underBudget = (
+  lore: number,
+  { used, keyword }: { used?: number; keyword?: number } = {},
+): ProbeCapturePayload =>
+  storedCaptureOf(
+    buildFixtureCapture({
+      pools: NO_POOLS,
+      queries: Q1_ALONE,
+      budgets: { entities: 1200, lore, happenings: 1500, threads: 400, chapters: 600 },
+      patch: (payload) => {
+        const spent = (type: RetrievalType, tokens_used: number) => ({
+          ...payload.funnels[type],
+          tokens_used,
+        })
+        const match = {
+          target_kind: 'lore' as const,
+          target_id: 'lo_bell',
+          display_name: 'The bell rite',
+          terms: ['bell'],
+          seated: true,
+          priority: 50,
+        }
+        return {
+          ...payload,
+          prompt_buffer_tokens: 1820,
+          structural_floor: [],
+          keyword_injections:
+            keyword === undefined ? [] : [{ ...match, tokens_estimated: keyword }],
+          funnels: {
+            entities: spent('entities', 990),
+            lore: spent('lore', used ?? payload.funnels.lore.tokens_used),
+            happenings: spent('happenings', 705),
+            threads: spent('threads', 300),
+            chapters: spent('chapters', 360),
+          },
+        }
+      },
+    }),
+  ).payload
+
+const headingSpoken = (name: string) => screen.getByRole('heading', { name })
+const lineSpoken = (name: string) => screen.getByRole('img', { name })
+
+/** A missing figure is a dash, and the totals that would add it are too. */
+export const BudgetNotRecorded: Story = {
+  args: { capture: () => underBudget(Number.NaN) },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(headingSpoken('Lore · not recorded of not recorded')).toHaveTextContent(
+      'Lore · – of –',
+    )
+    await expect(lineSpoken('not recorded tokens of memory')).toHaveTextContent(
+      '– tokens of memory',
+    )
+    await expect(lineSpoken('1,820 always sent · not recorded retrieved')).toHaveTextContent(
+      '1,820 always sent · – retrieved',
+    )
+    await expect(headingSpoken('Entities · 990 of 1,200')).not.toHaveAttribute('aria-label')
+  },
+}
+
+export const BudgetNotRecordedBesideAKeywordMatch: Story = {
+  args: { capture: () => underBudget(Number.NaN, { keyword: 40 }) },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(
+      headingSpoken('Lore · not recorded of not recorded, 40 of it keyword matches'),
+    ).toHaveTextContent('Lore · – of –, 40 of it keyword matches')
+  },
+}
+
+/** A negative figure is drawn and summed as it is, and nothing is renamed. */
+export const NegativeBudget: Story = {
+  args: { capture: () => underBudget(-5, { used: -7 }) },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    for (const drawnAs of [
+      headingSpoken('Lore · -7 of -5'),
+      screen.getByText('4,168 tokens of memory'),
+      screen.getByText('1,820 always sent · 2,348 retrieved'),
+    ]) {
+      await expect(drawnAs).not.toHaveAttribute('aria-label')
+    }
+    await expect(screen.queryByRole('img')).toBeNull()
+  },
+}
+
+export const NegativeBudgetBesideAKeywordMatch: Story = {
+  args: { capture: () => underBudget(-5, { used: -7, keyword: 40 }) },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(headingSpoken('Lore · -7 of -5, 40 of it keyword matches')).not.toHaveAttribute(
+      'aria-label',
+    )
+  },
+}
+
+const REPAIRED: Partial<Record<RetrievalType, TypeSeats>> = {
+  lore: {
+    rows: [],
+    funnel: {
+      pool_size: 0,
+      pre_filtered_size: 0,
+      selected_count: 0,
+      tokens_used: 1610,
+      type_budget: 1800,
+    },
+  },
+}
+
+function Repairable() {
+  const [seats, setSeats] = useState<Partial<Record<RetrievalType, TypeSeats>>>()
+  return (
+    <>
+      <Button onPress={() => setSeats(REPAIRED)}>
+        <Text>Fill the budget in</Text>
+      </Button>
+      <Harness capture={() => underBudget(Number.NaN)} seats={seats} />
+    </>
+  )
+}
+
+/** Android keeps a label its view no longer has, so each filled-in line takes a new one. */
+export const AFilledFigureDropsTheName: Story = {
+  render: () => <Repairable />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const before = [
+      headingSpoken('Lore · not recorded of not recorded'),
+      lineSpoken('not recorded tokens of memory'),
+      lineSpoken('1,820 always sent · not recorded retrieved'),
+    ]
+    await userEvent.click(button('Fill the budget in'))
+    await waitFor(() => expect(screen.getByText('5,785 tokens of memory')).toBeVisible(), WAIT)
+    const after = [
+      screen.getByText('Lore · 1,610 of 1,800'),
+      screen.getByText('5,785 tokens of memory'),
+      screen.getByText('1,820 always sent · 3,965 retrieved'),
+    ]
+    for (const [index, line] of after.entries()) {
+      await expect(line).not.toHaveAttribute('aria-label')
+      await expect(line).not.toBe(before[index])
+    }
   },
 }
 
