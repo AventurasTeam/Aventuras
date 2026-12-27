@@ -163,7 +163,7 @@ type CaptureParamsSnapshot = {
 }
 
 /**
- * Which vocabulary priced tokens_estimated; decodeCapture warns across a change.
+ * Which vocabulary priced tokens_estimated; decodeCapture logs a change at debug and still decodes.
  * `encoding` is a free string, not the current TOKENIZER_IDENTITY literal: a
  * stored capture's type must not follow whatever today's code encodes with.
  */
