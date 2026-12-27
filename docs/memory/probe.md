@@ -381,8 +381,9 @@ probe_captures {
 
 **`summary`** holds the capture version, `entry_number`,
 `chapter_number`, `action_excerpt`, the seated count per type, tokens
-used and budgeted over the five types, the rows skipped for budget, and
-`failure_stage` with `failure_detail`. The rows skipped for budget are
+used and budgeted over the five types (a figure that isn't finite adds
+nothing), the rows skipped for budget, and `failure_stage` with
+`failure_detail`. The rows skipped for budget are
 the pool rows dropped `over_budget` or `candidate_too_large`, plus each
 keyword match its cap cut that no pool holds. The writer builds the
 summary from the payload it is about to store, so the two can't

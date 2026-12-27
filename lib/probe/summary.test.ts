@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buildFixtureCapture,
+  captureRowOf,
+} from '@/components/diagnostics/probe/fixtures/build-capture'
+import {
   CAPTURE_VERSION,
   type CaptureCandidate,
   type CaptureCandidateIdentity,
@@ -215,6 +219,37 @@ describe('buildCaptureSummary', () => {
       failure_detail: 'vec0 table entities_vec_384 is missing',
     })
   })
+})
+
+describe('buildCaptureSummary under a bad budget', () => {
+  const written = (budget: number): ProbeCapturePayload =>
+    buildFixtureCapture({
+      budgets: { lore: budget },
+      rows: {
+        entities: [{ id: 'en_near', name: 'Vael', sims: [0.72, 0.68, 0.7] }],
+        lore: [{ id: 'lo_near', name: 'The tide ledgers', sims: [0.72, 0.68, 0.7] }],
+      },
+    })
+  const reread = (summary: string) => captureSummarySchema.parse(JSON.parse(summary))
+
+  it.each<[string, number, number, number]>([
+    ['NaN', Number.NaN, 27, 3700],
+    ['infinite', Number.POSITIVE_INFINITY, 27, 3700],
+    ['null', null as unknown as number, 27, 3700],
+    ['negative', -5, 27, 3695],
+  ])(
+    'stores totals its schema accepts, under a lore budget that is %s',
+    (_label, budget, tokens_used, tokens_budgeted) => {
+      const payload = written(budget)
+      const [, , , , , , , stored] = captureRowOf(payload)
+
+      expect(reread(JSON.stringify(buildCaptureSummary(payload)))).toMatchObject({
+        tokens_used,
+        tokens_budgeted,
+      })
+      expect(reread(stored as string)).toMatchObject({ tokens_used, tokens_budgeted })
+    },
+  )
 })
 
 describe('skippedForBudgetOf', () => {
