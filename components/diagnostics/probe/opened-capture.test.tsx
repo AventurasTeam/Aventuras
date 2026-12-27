@@ -107,7 +107,7 @@ describe('OpenedCapture', () => {
   it.each<[string, () => OpenedCaptureRead]>([
     ['it loads', () => ({ status: 'loading' })],
     ['it is ready', () => ({ status: 'ready', ...readRow() })],
-  ])('says nothing while %s', (_when, read) => {
+  ])('adds no words of its own while %s', (_when, read) => {
     expect(renderRead(read()).textContent).toBe('')
   })
 

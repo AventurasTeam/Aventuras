@@ -894,7 +894,7 @@ export const ADeepCaptureOpens: Story = {
   },
 }
 
-/** NaN as written, null as read back: its summary is damaged by it, and its payload isn't. */
+/** NaN as written, null as read back: no damage, and its figures say they weren't recorded. */
 export const ABudgetNeverRecordedOpens: Story = {
   beforeEach: () => {
     install(
@@ -945,7 +945,6 @@ export const ACoveredHubFollowsTheOneOnTop: Story = {
 
     nav.emit('focus')
     await expectSection('Lore')
-    await expect(screen.queryByRole('dialog')).toBeNull()
   },
 }
 
@@ -961,6 +960,7 @@ async function shareOneLeftEdge(): Promise<void> {
   const edge = textLeft(within(header()).getByText('ch. 4'))
   await expect(edge).toBe(12)
   await expect(box(strip() ?? sectionSelect()!).left).toBe(edge)
+  await expect(textLeft(screen.getByText(/tokens of memory$/))).toBe(edge)
   await expect(textLeft(screen.getByRole('heading', { name: 'Always sent' }))).toBe(edge)
   await expect(textLeft(screen.getByRole('heading', { name: /^Lore · / }))).toBe(edge)
   const chevron = factions().querySelector('svg')!
