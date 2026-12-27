@@ -429,16 +429,16 @@ function scrollerOf(element: Element): HTMLElement {
   throw new Error('Nothing scrolls it')
 }
 
-/** Phone: each query's Copy reaches the tap floor, nothing moves sideways, the notice scrolls. */
+/** Compact, so only the phone floor makes 44 px. Nothing moves sideways; the notice scrolls. */
 export const Phone: Story = {
-  globals: PHONE,
+  globals: { ...PHONE, density: 'compact' },
   args: {
     expanded: ['scan'],
     notice: <Text size="sm">Retrieval failed at capture time.</Text>,
   },
   play: async () => {
     await waitForTier('phone', WAIT)
-    for (const name of ['Copy Q1', 'Copy Q3', 'Copy Q4·1', 'Copy Q4·2']) {
+    for (const name of ['Copy Q1', 'Copy Q3', 'Copy Q4·1', 'Copy Q4·2', 'Copy scan text']) {
       await expect(box(button(name)).height).toBeGreaterThanOrEqual(44)
     }
     await expect(box(button(SCAN_LABEL)).height).toBeGreaterThanOrEqual(44)
