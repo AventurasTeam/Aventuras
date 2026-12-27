@@ -291,7 +291,7 @@ describe('the capture it reads', () => {
     expect(error).not.toHaveBeenCalled()
   })
 
-  // A deep one is about 18 MB of JSON.
+  // A deep one is large.
   it('keeps no decoded capture once its body has gone', async () => {
     const client = createQueryClient()
     const { unmount, expectStatus } = renderOpened({ client })
