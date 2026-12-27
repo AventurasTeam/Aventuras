@@ -1359,7 +1359,9 @@ slice-planning gate forces its resolution before that slice is planned.
   Memory tab's knobs seed their draft once and compare it with the stored
   value (`components/story-settings/memory-knobs-panel.tsx`), so when another
   screen saves one, this one counts as edited, with the old value, and its
-  `Save` writes that back. Reached by `Edit info` in the story list, then the
+  `Save` writes that back, with every other knob beside it. The Generation
+  tab's authoring aids are written the same way (`authoring-aids-panel.tsx`).
+  Reached by `Edit info` in the story list, then the
   breadcrumb's story title to the reader, then its `Memory incomplete` pill,
   which pushes a second Story Settings on top
   (`app/reader-composer/[branchId].tsx`) where the other links return to the

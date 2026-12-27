@@ -298,8 +298,7 @@ describe('decodeCapture', () => {
 
   // One capture format: a payload from an older one has fields the current type
   // claims are present, so it is refused rather than decoded into a shape that
-  // lies. decodeCaptures routes the throw to `corrupt`, keeping the row listed
-  // and deletable — which is the only reason refusing here is safe.
+  // lies. The list reads summaries alone, so the row stays listed and deletable.
   it('refuses a capture written by an older format version', () => {
     const bytes = compressPayload({
       ...buildCapturePayload(captureInput()),
