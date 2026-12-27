@@ -166,6 +166,11 @@
             "about": "What a keyword boost was matched against. It was never embedded."
           }
         }
+      },
+      "strip": {
+        "label": "Capture section",
+        "selected": "Selected",
+        "queries": "Queries"
       }
     }
   },
