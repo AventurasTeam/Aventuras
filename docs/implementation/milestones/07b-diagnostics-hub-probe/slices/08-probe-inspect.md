@@ -654,7 +654,7 @@ The default section: what went into the prompt, in injection order.
 - **Best match** is the highest similarity the query reached in any pool
   row, with that row's name. Both modes have it. On a failed capture it
   says its matches weren't captured whenever any of the five types was
-  never ranked, so also when the chapters alone were.
+  never ranked, so also when the chapters alone were ranked.
 - **Q2 has no "built from" line (R10):** no field records which parts
   fed the digest, and the digest's own text names them. Q3 keeps
   `from the previous reply`, which its slot alone says.
@@ -705,8 +705,9 @@ first, then the notice, then the table.
   test,** what the payload holds, so it can't promise a section that is
   empty.
 - **The total line counts the always-sent part alone** and says that
-  nothing was retrieved, unless a type was ranked. Keyword matches are
-  listed, but no funnel holds their tokens then.
+  nothing was retrieved, unless a type was ranked. A keyword match whose
+  own type was never ranked is listed, and no funnel holds its tokens,
+  also when the chapters alone were ranked.
 - **It offers no embedder fix (R17),** for any reason.
 
 ### The strip, and `CaptureSections`
