@@ -9,8 +9,8 @@ views live while the hub sits over a story. The
 [memory probe](../../../memory/probe.md) captures every retrieval fault
 with its stage and groups a capture's floor rows by source, and a pure
 simulator re-ranks a capture under edited parameters. The probe's
-screens follow in two slices this milestone names, designed 2026-12-22
-and still to be planned.
+screens follow in four slices, designed 2026-12-22 and planned in a
+second pass on 2026-12-27.
 
 ## Why now
 
@@ -75,14 +75,34 @@ each other.
   tabs' rows: a turn tree over the captures, a gantt, and Calls, Logs
   and Deltas sections scoped to a run or a turn.
 
-**The probe's screens are designed and wait for their slice docs.** The
-probe screen doc and the probe contract doc disagreed in ten places, the
-first being where the probe lives. The developer ruled at Milestone 7's
+**The probe's screens are four slices, cut by surface.** The probe
+screen doc and the probe contract doc disagreed in ten places, the first
+being where the probe lives. The developer ruled at Milestone 7's
 promotion that one design session settles them, and it ran 2026-12-22:
 the probe is the hub's first tab, and both docs now say the same thing.
-The two screen slices are named below with what is settled; their docs
-are written in a second planning pass. Until 7b.7 the hub's first tab is
-an empty slot.
+This doc first named two screen slices. A second planning pass
+(2026-12-27) priced them at about 30 tasks each, because the code under
+the design is thinner than it reads: no read that leaves a capture's
+payload alone, no signal that a capture was written, a deep request no
+checkbox can follow, and no table. It cut them into four.
+
+- [Slice 7b.7](./slices/07-probe-tab-captures.md) builds the tab: the
+  reads and the change signal under it, the capture list, an opened
+  capture with its header, and Story Settings' Probe section, the switch
+  that turns it all on.
+- [Slice 7b.8](./slices/08-probe-inspect.md) fills an opened capture
+  with its seven sections. It needs only a decoded capture, which 7b.2
+  shipped, so it starts beside 7b.7. It builds the repo's first wide
+  table, and has the last word on the capture's format.
+- [Slice 7b.9](./slices/09-probe-ways-in.md) adds the ways in: the
+  reader's per-entry action and its arrival, the `Deep` checkbox with a
+  request kept per branch, App Settings' activation link, a capture's
+  export, and two navigation fixes those links need.
+- [Slice 7b.10](./slices/10-probe-simulate.md) is simulate, over 7b.8's
+  table: the values panel, the marks and tints, and the notices for a
+  result the capture can't answer exactly.
+
+Until 7b.7 the hub's first tab is an empty slot.
 
 Sequencing carries most of this milestone. The contracts below pin
 only what two slices build side by side or what a later slice must not
@@ -102,95 +122,198 @@ have to rediscover.
 - [Slice 7b.5](./slices/05-delta-log.md) — the delta log (C4)
 - [Slice 7b.6](./slices/06-per-turn-inspector.md) — the per-turn
   inspector
-- **Slice 7b.7** — the probe's activation, entry points and capture
-  list. No slice doc yet: see [The probe's screen slices](#the-probes-screen-slices).
-- **Slice 7b.8** — the probe's inspect and simulate views. No slice
-  doc yet.
+- [Slice 7b.7](./slices/07-probe-tab-captures.md) — the probe tab: its
+  captures, the list, an opened capture and the story's switch (C9)
+- [Slice 7b.8](./slices/08-probe-inspect.md) — inspect: the score table
+  and the seven sections
+- [Slice 7b.9](./slices/09-probe-ways-in.md) — the ways in: the reader's
+  action, `Deep`, the activation link, Back
+- [Slice 7b.10](./slices/10-probe-simulate.md) — simulate
 
 ### The probe's screen slices
 
 Their design is canon since 2026-12-22:
 [`memory-probe.md`](../../../ui/screens/memory-probe/memory-probe.md) and
 its wireframe for the screens, [`probe.md`](../../../memory/probe.md) for
-the capture and the simulator. Their slice docs are written in a second
-planning pass with its own audit, which starts from this:
+the capture and the simulator. The second planning pass (2026-12-27) cut
+them into four, ruled on what canon left open
+([Open questions](#open-questions), R6 to R18), and pinned what crosses
+them in [C9](#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount).
 
-- **7b.7, activation, entry points and the capture list.** Story
-  Settings · Memory's Probe section, the only writer of
-  `probe_mode_active`, with its stats, `Clear all captures` and the
-  failed-write line; the per-story activation link in App Settings ·
-  Diagnostics that Milestone 7's Slice 7.10 leaves hidden; the reader's
-  per-entry probe action and the `Deep` checkbox beside Send, with its
-  request kept per branch; the capture list with its states and the tab's
-  badge; an opened capture's header, with export and delete. It follows
-  7b.2, 7b.4 and 7b.5.
-- **7b.8, inspect and simulate.** The seven sections, the failed
-  capture's notice, the settings line, the row Sheet, and compare-only
-  simulate under
-  [`probe.md`](../../../memory/probe.md#simulator-contract): a light
+- **7b.7, the probe tab.** The reads that leave a payload alone (a
+  branch's list from `summary`, the story's counts and size, one capture
+  by id), a signal for a capture written, deleted or cleared, and the
+  count of failed writes in a row; the capture list with its status line,
+  filters, sorts, cards, states and badge; an opened capture, with its
+  header and `Delete`; Story Settings · Memory's Probe section,
+  the only writer of `probe_mode_active`, with its stats, `Open probe`,
+  `Clear all captures` and the failed-write line. It follows 7b.2, 7b.4
+  and 7b.5, which have merged.
+- **7b.8, inspect.** The seven sections of an opened capture, read-only:
+  `Selected`, `Queries` with the redundancy lines and the keyword scan
+  text, and the five score tables over the repo's first wide table, with
+  the funnel line, the row Sheet and the failed capture's notice. It
+  opens with the capture's format: the unpack fix, and the vectors'
+  encoding if its first check holds (C5). It starts beside 7b.7.
+- **7b.9, the ways in.** The reader's per-entry probe action and the
+  fourth arrival, with `No capture for this turn`; the `Deep` checkbox
+  and its request, kept per branch; App Settings · Diagnostics'
+  activation link; a capture's `Export`; the mouse's Back through the
+  focused screen's step, and a leave guard that judges a pop by what
+  stays on the stack. It removes `app/dev/probe-captures.tsx`. It
+  follows 7b.7.
+- **7b.10, simulate.** Compare-only simulate under
+  [`probe.md`](../../../memory/probe.md#simulator-contract): the values
+  panel, the marks and tints in 7b.8's table, the diff line, the notices
+  for an approximate or refused type, and the settings line, which reads
+  the story's current settings as `Use current budgets` does. A light
   capture simulates per-type budgets and `min_score_threshold` only, a
   deep capture everything. It writes nothing to the story: no apply, no
-  snapshot, no re-capture. It removes `app/dev/probe-captures.tsx`. It
-  follows 7b.7.
-- **What that pass must not miss.**
-  - The activation link and the probe tab's own links push Story Settings
-    above App Settings or the hub, the stacked-route case Milestone 7's
-    C4 names: its pop check steps past both to the route below them. When
-    that story's Story Settings is already beneath, the link returns to
-    it.
+  snapshot, no re-capture. It follows 7b.7 and 7b.8.
+
+**What each slice must not miss.** Found by the two passes' research, and
+checked against the merged code on 2026-12-26.
+
+- **7b.7**
   - The Probe section's switch saves with the Memory tab, as a section of
-    its own in that tab's save session
-    (`useStorySettingsSection`), not a key of the draft in
-    `components/story-settings/memory-knobs-panel.tsx`: Milestone 7c's
-    Story Defaults builds on that draft, and the probe has no default.
-    Its stats and buttons act at once, outside the session.
+    its own in that tab's save session (`useStorySettingsSection`), not a
+    key of the draft in `components/story-settings/memory-knobs-panel.tsx`:
+    Milestone 7c's Story Defaults builds on that draft, and the probe has
+    no default. Its stats and buttons act without Save. A button that
+    leaves the screen still asks first on a dirty tab, through the
+    session's leave request.
+  - Nothing tells a screen that a capture was written: the writer runs a
+    raw transaction and emits no event (`lib/probe/writer.ts`), and the
+    delta log's refresh hook hears delta events only. The list, the badge
+    and Story Settings' stats need the new signal. That hook still fits
+    the `Not in the story now` tag, which changes with the log.
+  - The only capture read selects every payload of the story
+    (`capturesForStoryQuery`, `lib/probe/read.ts`). The list reads
+    `summary` and `length(payload)` and never a payload.
+  - `captureSummarySchema` throws on a damaged `summary`, and nothing
+    reads `summary` in the app yet. The list isolates a bad row, or one
+    blanks it. It reads `capture_version` before it parses the rest, or
+    an older capture reads as damaged.
+  - `Not in the story now` tests the reply's create delta, never any
+    delta of the action: a first submission's action id also covers the
+    user action, which outlives a regenerate (C9).
+  - The writer has no story id, and the failed-write count is per story.
+  - A run and its capture can name different reasons on purpose: a probe
+    the bound cut off fails the run as `init` and is captured as `call`
+    ([`probe.md → Failed captures`](../../../memory/probe.md#failed-captures)).
+  - `Duplicate story` copies the switch on, against "the only control
+    that sets it".
+  - The tab's own links to Story Settings, in the status line and the
+    empty state, return to that story's Story Settings when it is
+    already beneath and push otherwise: `useSurfaceNavigate`
+    (`hooks/use-surface-navigate.ts:51-78`) with
+    `storySettingsTabHref(storyId, 'memory')`. A plain push would put a
+    second Story Settings, with a second save session, over the first.
+  - The list and the badge rest while another screen covers the hub and
+    catch up as it shows again, as every hub read does.
+- **7b.8**
+  - A card's rows skipped for budget include keyword matches no pool
+    holds
+    ([`probe.md → Capture format`](../../../memory/probe.md#capture-format)).
+    The funnel line's count per type follows the same rule, or the two
+    disagree. The rule is private and summed over types today
+    (`skippedForBudget`, `lib/probe/summary.ts`).
+  - The shape guard proves only what the simulator reads. The views read
+    more: query texts and token counts, keyword terms, stale counts, a
+    candidate's scores, `drop_reason` and `display_text`.
+  - `bypass_triggered` is `sim_blend >= tauRevive`, true for a fresh top
+    row too. `Revived` is the rows the bypass saved.
+  - A row of `SimulatedRow` holds the capture's own candidate object. A
+    view that changes it corrupts the next simulation.
+  - Opening a capture on Android unpacks through Expo's JavaScript
+    `TextDecoder`, about 1.2 s for a deep capture on a desktop against
+    0.06 s for a plain decoder.
+- **7b.9**
+  - A link to Story Settings pushed above another story's Story
+    Settings, with a turn running, has its Back ask `Cancel & leave` for
+    nothing until R7's fix. 7b.7's links can already reach that.
+  - The reader's action opens `/diagnostics` with no route param: a
+    param drops a held arrival. `Open probe` in Story Settings carries the
+    story, so the two can't share a link.
+  - The fourth arrival can't take the inspector's path through the
+    store: its branch is known only after a database read, the mount's
+    selection refresh supersedes a read made under the old selection, and
+    `pickBranch` drops a held arrival
+    (`lib/stores/ui/diagnostics-hub-selection.ts`). And the other way
+    round: a hub that mounts with no param starts a refresh holding the
+    selection it found, and writes that branch back after the arrival
+    lands unless the sequence number moved
+    (`diagnostics-hub-selection.ts:167-185`, `:244-249`), which R8 then
+    reads as a change and closes the capture just opened. The lookup
+    carries a token of its own, and the write that lands it advances the
+    selection's sequence in the same step, as the inspector's path does
+    (`diagnostics-hub-arrival.ts:43-52`). The store's end-of-read write
+    can return an arrival only, not a slot (`EndWrite`).
+  - Two presses in quick succession: before it lands, logs or consumes,
+    the tab checks that the hub still holds the arrival it started with,
+    or the older lookup lands over the newer one. `No capture for this
+turn` is held in the slot (C9), not as a held arrival as the
+    inspector's dead end is: leaving the tab clears it, but not when a
+    covering screen took the tab away, and `Show all captures` clears it
+    and shows the list in the same tab. Slice 7b.6's Implementation notes record the
+    inspector's form of both rules.
+  - The opening has no capture and shows no probe action.
+  - From a user entry the lookup goes to the next reply. The user
+    action's own create carries the first take's action id.
+  - The entry card disables its whole action cluster during a run, and
+    the probe action answers while the reply is being written.
   - The activation link lands in Slice 7.10's Diagnostics panel
-    (`components/compounds/diagnostics-settings-panel.tsx`), whose story
-    shows no link today. That panel's probe copy
+    (`components/compounds/diagnostics-settings-panel.tsx`), which knows
+    no story, and App Settings never loads the story list. Three stories
+    there assert that no link shows. The panel's copy
     (`settings:diagnostics.probeBody`) names the story's "Probe switch"
-    and "Story Settings · Memory" as literal text, not through those
-    labels' own keys: does 7b.7 reword it to the labels it ships, or
-    compose it from their keys?
-  - The reader's probe action needs a fourth form of the cross-tab
-    arrival (C2): a branch and an entry, resolved to a capture on any
-    branch of the story. It moves the selection to that capture's branch,
-    as an inspector arrival does.
-  - `Not in the story now` needs each capture's reply looked up by its
-    create delta. `deltas` has no index on `action_id` (7b.5 measured its
-    reads and added none), so the lookup goes, on each of the story's
-    branches, from `target_entry_id` to the next reply, then to its create
-    through `deltas_chain_idx`.
+    and "Story Settings · Memory" as literal text.
+  - The deep request is one module flag with no branch, no way to un-ask
+    and nothing to subscribe to (`lib/probe/mode.ts`).
+- **7b.10**
   - An edit of several budgets at once, which `Use current budgets`
     sends, can mark `entities`, `lore` and `happenings` in one result,
     each with its own reason; and a refused `chapters` marks
     `happenings` too, so more than one line can show above the tables.
     One edit can also refuse both, and then the Chapters notice's
     "Happenings still uses the captured chapters" is wrong: there is no
-    Happenings result.
-  - A run and its capture can name different reasons on purpose: a probe
-    the bound cut off fails the run as `init` and is captured as `call`
-    ([`probe.md → Failed captures`](../../../memory/probe.md#failed-captures)).
+    Happenings result. "The other types are unaffected" fails the same
+    way whenever a deep edit refuses more than one type, so each notice's
+    sentence is built from the whole result.
   - Simulating can fail on a capture that opened: a row the writer never
-    produces makes `simulateCapture` throw a plain `Error`, not a
-    `SimulationRefusedError`. The Simulate tab shows the damaged state for
-    it.
+    produces makes `simulateCapture` throw a plain `Error`, a `RangeError`
+    or a `TypeError`, not a `SimulationRefusedError`. Whatever isn't a
+    refusal shows the damaged state.
+  - A refusal names one field, the first found. Two bad inputs mark one.
   - A budget lowered below its type's seated keyword rows keeps those
     seats, so a simulated type can use more tokens than its budget
     ("17 of 1"). The funnel line's rule that a type never spends over its
     budget holds for captures alone.
-  - A card's rows skipped for budget include keyword matches no pool holds
-    ([`probe.md → Capture format`](../../../memory/probe.md#capture-format)).
-    The funnel line's count per type follows the same rule, or the two
-    disagree.
-  - The ranker takes any finite weight, and a sum past the float limit
-    scores every row `NaN`. The edit's inputs set the bound.
-  - `captureSummarySchema` throws on a damaged `summary`, and no reader
-    isolates it per row, as `decodeCaptures` does for payloads. The list
-    needs one, or a single bad row blanks it.
-  - The cost of a deep capture on a phone is unmeasured: 0.3 to 0.7 s on
-    desktop, on the JS thread. 7b.7 measures it on an Android release
-    build before the checkbox ships there, and 7b.8 measures opening one,
-    about 18 MB of JSON.
+  - The ranker takes any finite weight, boost and decay. A sum past the
+    float limit scores a row `NaN` or 0, the row drops as below the
+    threshold, and the result reads as a faithful empty selection with no
+    error. The edit's inputs set the bounds.
+  - `scoreMoved` compares every score part exactly. A diversity edit
+    moves only `mmr_score`, and a change too small to show still counts.
+  - An empty edit can refuse: a stored budget the guard didn't prove
+    returns `out-of-range` on a field nobody touched.
+  - The simulator takes fractional budgets; a story's are whole.
+  - Simulate opens with no edit and `Changes only` as its filter, so
+    every table starts empty. That state has three wordings: no edit
+    yet, an edit that changes nothing in this type, and an approximate
+    type with no change.
+  - A refused empty edit has no earlier result to leave standing: the
+    tables show the captured rows, the named input is marked, and an
+    edit to it repairs it. That holds for a budget whose value is bad. A
+    budget whose key is missing can't be repaired, since the merge walks
+    the captured keys (`lib/probe/simulate.ts:213-221`), so 7b.8's
+    widened shape guard requires the five keys and such a capture opens
+    as damaged.
+  - The header links to Story Settings · Memory, canon's stand-in for
+    "apply", by 7b.7's rule for the tab's links.
+  - The light capture's line tells the user to tick `Deep` beside Send.
+    The checkbox doesn't exist before 7b.9 lands, and is hidden on
+    Android after (C5).
 
 ## Dependency graph
 
@@ -200,8 +323,9 @@ day one:  7b.1   7b.2   7b.3
 7b.1 ────────────→ 7b.4
 7b.3, 7b.4 ──────→ 7b.5
 7b.1, 7b.4, 7b.5 → 7b.6
-7b.2, 7b.4, 7b.5 → 7b.7
-7b.7 ────────────→ 7b.8
+7b.2, 7b.4, 7b.5 → 7b.7, 7b.8
+7b.7 ────────────→ 7b.9
+7b.7, 7b.8 ──────→ 7b.10
 ```
 
 Every Milestone 7 slice this milestone leaned on has landed (7.5, 7.6,
@@ -225,8 +349,22 @@ slices edit.
 - **7b.7 follows 7b.2, 7b.4 and 7b.5.** It reads 7b.2's capture fields
   and summary column, mounts in 7b.4's shell, and takes 7b.5's entry
   link and refresh hook.
-- **Critical path:** 7b.1 → 7b.4 → 7b.5 → 7b.6. The probe's screens hang
-  off 7b.5 and are on no one's path.
+- **7b.8 follows 7b.2 alone in code,** and 7b.4 and 7b.5 for the hub's
+  conventions. Everything it shows comes from a decoded `StoredCapture`
+  (`lib/probe/read.ts:11-20`), so it has no edge from 7b.7. The two
+  start together and meet at one mount
+  ([C9](#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)):
+  whichever lands second mounts the sections under the header.
+- **7b.9 follows 7b.7.** Its arrival lands in 7b.7's slot and opened
+  capture, its lookup reuses 7b.7's read of a standing reply, and its
+  links lead to 7b.7's Probe section. It doesn't wait for 7b.8.
+- **7b.10 follows 7b.7 and 7b.8.** It adds a step to 7b.7's slot, header
+  and Back, and draws in 7b.8's table, strip and `Selected`. It doesn't
+  wait for 7b.9: a deep capture for its tests comes from a fixture.
+- **7b.9 and 7b.10 are unordered.** Both extend the probe's slot and the
+  header (C9); the second to land rebases and keeps both.
+- **Critical path:** 7b.1 → 7b.4 → 7b.5 → 7b.6, all merged. Of the
+  probe's four, the longest path is 7b.7 or 7b.8, then 7b.10.
 
 ## Slice contracts
 
@@ -323,7 +461,7 @@ open.
 ### C2 — The hub's shell
 
 Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
-7b.5, 7b.6, 7b.7, 7b.8.
+7b.5, 7b.6 and the probe's four, 7b.7 to 7b.10.
 
 - **One route.** The hub stays at `app/diagnostics/index.tsx`. Tabs are
   state inside it, not routes, and so is a detail a tab pushes. Nothing in the hub pushes a route of its own. A route it
@@ -387,8 +525,14 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   route never holds a dead body's callback. The mouse's Back button on
   web calls the router directly
   (`hooks/use-mouse-history-buttons.ts:22-28`) and leaves the hub even
-  with a detail pushed, as it does on App Settings today; that gap is
-  recorded, not closed here.
+  with a detail pushed, as it does on App Settings today. 7b.4 recorded
+  that gap and 7b.9 closes it (R6): the mouse's Back goes through the
+  focused screen's step, as Android's does, on every route that
+  registers one. Amended at the second planning pass (2026-12-27): the
+  probe's `isPushed` reads the selection beside its own slot, which the
+  entry's type allows, because its open capture closes when the selected
+  story or branch changes (R8,
+  [C9](#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)).
 - **The first tab.** The hub opens on the tab it was last on. With no
   stored tab it opens on `turns`, and on `probe` once 7b.7 lands.
 - **View state lives in `lib/stores/ui/`**, in one hub store 7b.4
@@ -459,7 +603,13 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
     no run: the inspector reads the delta's position and finds its
     turn).
 
-  7b.7 adds the fourth, into the probe: a branch and an entry.
+  7b.9 adds the fourth, into the probe: a branch and an entry (amended
+  2026-12-27; this doc first gave it to 7b.7). It can't take the
+  inspector's path, which knows its branch before any read: the probe's
+  target is a capture, found by a read across the story's branches. C9
+  says what it lands in. How it is held and resolved is 7b.9's to
+  design, against the three shipped behaviours its part of
+  [The probe's screen slices](#the-probes-screen-slices) lists.
 
   The destination tab consumes the arrival once, applies canon's nudge
   rule, and keeps the `actionId` as its Turn tag until the user clears
@@ -586,7 +736,13 @@ This contract pins the seams 7b.5 builds against.
 ### C4 — The delta log's query, lookups and row
 
 Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
-7b.7 for the entry link and the refresh hook.
+7b.7 for the entry link and the refresh hook. Amended 2026-12-27: the
+refresh hook serves the probe's `Not in the story now` tag alone, since
+it never hears a capture written; `useEntryLink`
+(`components/diagnostics/delta-log/use-entry-link.ts`) is reused as it
+is; and 7b.7 lifts the row's private `EntryRef`
+(`delta-log-hub-row.tsx:56-84`) into a shared control, the capture's
+header being its third user.
 
 - **One query layer.** 7b.5 builds a paged read of `deltas` for a
   story in both scopes, with canon's ordering and keyset cursors, and a
@@ -733,7 +889,7 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
 ### C5 — The probe capture and the simulator
 
 Provider: [Slice 7b.2](./slices/02-probe-capture-simulator.md).
-Consumers: 7b.7, 7b.8.
+Consumers: 7b.7 to 7b.10.
 
 - **One format bump.** The failure fields and the floor fields land in
   one PR and raise `CAPTURE_VERSION` once, from 7
@@ -755,8 +911,58 @@ Consumers: 7b.7, 7b.8.
   to list.
 - **A failed pass is captured light and keeps the deep request.** Its
   capture can't be simulated, so vectors would be waste. The request's
-  move from one module flag to one per branch is 7b.7's, with the
-  checkbox.
+  move from one module flag to one per branch is 7b.9's, with the
+  checkbox (amended 2026-12-27).
+- **One more bump, 7b.8's, and the last (R11).** A deep capture stores
+  each row's vector as a JSON array of numbers (`lib/probe/payload.ts`),
+  and the replay rebuilds a `Float32Array` from it
+  (`lib/probe/replay.ts:129`). On a desktop, with a synthetic capture of
+  1,070 rows at 768 dimensions, stringify and gzip took about 750 ms
+  that way and about 105 ms with each vector as base64 of its `Float32`
+  bytes; the stored size fell from 7.7 MB to 3.4 MB. Hermes has no
+  `Buffer`, and base64 there is unmeasured. So 7b.8's first task
+  measures the encode and the decode on the emulator's Hermes. The gain
+  holds if writing a deep capture takes at most half as long as with
+  number arrays, and opening one with its vectors rebuilt takes no
+  longer. Then 7b.8 moves the vectors to base64 and raises
+  `CAPTURE_VERSION` once; otherwise the encoding stays and nothing
+  bumps. The bump changes the payload alone: no column, no migration,
+  and an older row lists as written by an older version, the state canon
+  already draws. No slice after 7b.8 changes a captured field. Four
+  places pin the number today: `lib/probe/payload.test.ts:407`,
+  `summary.test.ts:154`, `read.test.ts:376`, and
+  `e2e/tests/retrieval-q4.spec.ts:143`, the last on purpose, so that a
+  bump must touch it. New fixtures and tests read `CAPTURE_VERSION`.
+- **The unpack drops the polyfilled decoder (7b.8),** whatever that
+  check finds. `decompressPayload` (`lib/probe/compress.ts:49-66`) calls
+  `TextDecoder`, which on native is Expo's JavaScript polyfill
+  (`expo/src/winter/runtime.native.ts`): about 1.2 s for a deep capture
+  on a desktop, against 0.06 s for a plain decoder giving the same text.
+  fflate's own `strFromU8` is no way out: it calls the same global
+  whenever one exists. 7b.8 writes the decoder and checks it against
+  `TextDecoder` on multi-byte text.
+- **`Deep` (R13, 7b.9).** The request stays in `lib/probe/mode.ts`,
+  kept per branch, with a way to withdraw it and a subscription the
+  checkbox follows; `lib/probe` keeps its own state in its module, as
+  the repo's infrastructure modules do, and gains no store. It is still
+  read when the capture is written (`per-turn-retrieval.ts:108`), and
+  the checkbox is disabled whenever Send is held: the reader's
+  `actionsBlocked` (`app/reader-composer/[branchId].tsx:865`). "While a
+  run is live" would leave gaps after Send, between an owed close and
+  the turn and during a regenerate's sweep, when no run is registered
+  (`components/reader/send-run.ts`). That makes canon's "before the turn
+  is sent" true without threading the mode through submit, regenerate
+  and retry. Whether `Deep` is offered at all is one constant exported
+  from `lib/probe`, `DEEP_CAPTURE_OFFERED`: false on native until a
+  physical device has measured both writing and opening a deep capture,
+  in the manual pass after Milestone 7c closes. It is two sibling files,
+  true in `.ts` and false in `.native.ts`, never a read of React Native's
+  `Platform`: `lib/probe`'s barrel is loaded under Node by the bench and
+  by `e2e/tests/retrieval-q4.spec.ts`, which can't parse React Native's
+  source (`lib/embedder/runtime-os.ts` records the rule). 7b.9 creates it with the
+  checkbox. 7b.10's light-capture line reads it, and drops "Tick Deep
+  beside Send" where it is false; if 7b.10 lands first it creates both
+  files as false, and 7b.9 turns the `.ts` one on.
 - **Failure fields.** `failure_reason` is one of `init`, `call` and
   `unexpected`, no longer the embedder's error kind, with
   `failure_stage` and `failure_detail` beside it, all null or all set
@@ -952,8 +1158,12 @@ carries its side of those pairs.
   and one bound spans the resolve, the pre-reads and the pass; C5's
   resolve rule says what is captured. This file is the ban's one
   exemption, for the gate read 7b.2 removes, so 7b.2 ends the exemption.
-  7b.7 later reads the deep request per branch in the same closure. 7b.1
-  doesn't edit this file.
+  7b.7 passes the story's id for the failed-write count, at the
+  writer's call; the change signal is raised in the writer (C9). 7b.9
+  reads the deep request per branch in the same closure (`:108`,
+  `:141`). Milestone 7c's Slice 7c.8
+  removes one comment there (`:390-392`); each is a few lines, and the
+  later to land rebases. 7b.1 doesn't edit this file.
 - **`eslint.config.js`:** 7b.2 drops that exemption (`:371`) and rewords
   its message; 7b.1 narrows where `no-console` is off in `electron/`
   (`:411-427`) to `main.ts`, main's emitter and tests, so `electron/**`
@@ -1033,6 +1243,118 @@ carries its side of those pairs.
   changes `use-diff-outcomes.ts`. 7b.5 follows 7b.3, so no pair.
 - **`lib/actions/delta/apply-delta-action.ts` and both
   `action-port.ts` files:** 7b.1, for C6.
+- **The probe's four, among themselves.** Three pairs run at once:
+  7b.7 with 7b.8, 7b.9 with 7b.10, and 7b.8 with 7b.9. In each the
+  second to land rebases and keeps both, and each slice's doc says so
+  for the files below.
+  - **The hub store** (`lib/stores/ui/diagnostics-hub.ts`,
+    `diagnostics-hub-slots.ts`, the stores barrel,
+    `diagnostics-hub.test.ts`, and
+    `lib/stores/__tests__/public-api.typecheck.ts`, which pins the
+    arrival forms): 7b.7 adds the `probe` slot, 7b.9 the fourth arrival
+    and the slot's missing-capture variant, 7b.10 the simulate step (C9).
+    R8's clear is in the store's own subscription, in
+    `diagnostics-hub.ts` (C9); 7b.9 edits `diagnostics-hub-selection.ts`
+    and `diagnostics-hub-arrival.ts`, for the arrival.
+  - **The registry.** 7b.7 replaces the `probe` placeholder in
+    `components/diagnostics/tabs.ts`, the last one, so
+    `placeholder-tab.tsx` and the `placeholder` locale group go with it,
+    and moves `DEFAULT_HUB_TAB` to `probe`. Four test files mock every
+    registry module and gain the new body, badge and `back`
+    (`tabs.test.ts`, `hub-tab-strip.test.tsx`, `hub-route.test.tsx`,
+    `hub-view.native.test.tsx`). The default's move also turns red plays
+    in `hub-view.stories.tsx`, two in `hub-tab-strip.stories.tsx`, and
+    those of `inspector/turns-tab.stories.tsx`, which mounts the real
+    registry and never opens its tab.
+  - **`lib/probe/`.** 7b.7: `read.ts`, `writer.ts`, the change signal,
+    the failed-write count, and a stale comment in `summary.ts`. 7b.8:
+    `compress.ts`, `payload.ts`, `validate.ts`, `replay.ts`, and one
+    export from `summary.ts`. 7b.9: `mode.ts`, the offered constant, two
+    reads beside 7b.7's in `read.ts` (a capture by action id over a
+    story's branches, and the newest for a target entry), and the
+    export's builder. All four add to the barrel, and 7b.7 and 7b.8 both
+    add cases to `read.test.ts`.
+  - **`lib/actions/stories/delete-branch.ts` and `delete-story.ts`,**
+    with a new actions file for delete and clear: 7b.7 (the signal after
+    a branch delete; the failed-write count dropped with its story).
+    7b.9 drops a branch's deep request in the same two.
+  - **`components/compounds/toolbar.tsx`:** 7b.7, whose filter row has
+    no search slot.
+  - **`lib/history/turn-boundaries.ts`,** with `deltaLogReads.turnBoundaries`
+    and its stand-in, which the inspector reads: 7b.7 adds the create's
+    action id (C9); 7b.9 reads it. About a dozen inspector tests and
+    stories build a `TurnBoundary` by hand and take the new field.
+  - **`components/diagnostics/probe/`.** 7b.7 creates the folder; 7b.8
+    works in `probe/sections/`, 7b.10 in `probe/simulate/`. The folder's
+    shared parts are C9's. 7b.9 and 7b.10 both edit 7b.7's tab body, its
+    header's action row and its `back` module with its test, the opened
+    capture's stories, the wireframe and `e2e/locators/diagnostics.ts`;
+    the read port is 7b.9's alone (C9). 7b.9 also edits the hub's route
+    (`app/diagnostics/index.tsx`), for an arrival held while no body is
+    mounted (C9).
+    7b.10 also edits 7b.8's sections: their layout, for the values
+    panel's column, and the table, for a tone on each row.
+  - **`locales/en/diagnostics.json`.** One key group each under `probe`:
+    `list` and `capture` (7b.7), `sections` (7b.8), `noCapture` (7b.9),
+    `simulate` (7b.10), with `stages` and `types` shared (C9).
+  - **`memory-probe.md` and its wireframe.** Each slice edits the
+    passages its rulings name.
+  - **`probe.md`.** 7b.8 rewrites Capture format and Capture cost if the
+    encoding moves, and 7b.9 the same paragraph's "reachable only from a
+    developer affordance today" (`:456-466`); 7b.10's Param drift
+    follows 7b.8. The second of 7b.8 and 7b.9 keeps the other's
+    sentences in that paragraph. The same pair meets in
+    `memory-probe.md`'s deep-capture cost (`:635`, in a passage 7b.9
+    rewrites and whose figure is 7b.8's), in `observability.md`
+    (`:1720`, 7b.9's export; `:1742`, 7b.8's figure), in `lib/probe`'s
+    barrel and `read.test.ts`, in `diagnostics.json` (7b.9's export keys
+    sit in `probe.capture`), in the component inventory and the
+    wireframe, and in 7b.7's opened capture and its stories: 7b.8 writes
+    the mount there and moves the stories onto its fixtures, and 7b.9
+    adds `Export` and the `missing` state to the same files. Whichever
+    lands second keeps the other's stories and cases; a story a rebase
+    drops turns nothing red.
+- **With Milestone 7c,** none of whose slices has merged. Its
+  [C8](../07c-story-settings-memory-engine/milestone.md#c8--shared-files)
+  names 7c.3 and 7c.8 for the Story Settings route; the pairs are wider.
+  Each is unordered, and carries a second-to-land criterion in both
+  slices' docs: this pass's commit adds 7c's half where a rebase could
+  lose something, an "If Slice 7b.7 has landed" criterion in 7c.1,
+  7c.2, 7c.3 and 7c.8 and one for 7b.9 in 7c.2, since a rebase that
+  dropped the Probe section would pass every criterion 7c had. The
+  append-only files below need no half of their own: their rule is the
+  same on both sides.
+  - **`app/story-settings/[storyId].tsx`.** 7b.7 adds the Probe section
+    under the Memory branch (`:299-315`), as a sibling of
+    `MemoryKnobsPanel`, and edits no knobs file. 7c.1 moves tab selection
+    to a hook and adds the per-tab rule; 7c.2 edits the Generation
+    branch and the menu's props; 7c.3 and 7c.8 add props to
+    `MemoryKnobsPanel` on the same branch.
+  - **`locales/en/story-settings.json`, `story-settings.md`,
+    `story-settings.html`, `e2e/locators/story-settings.ts`.** 7b.7 adds
+    its own keys, section and locators beside 7c.1's, 7c.2's, 7c.3's and
+    7c.8's.
+  - **`app/reader-composer/[branchId].tsx`.** 7b.9 adds the probe
+    action's and the checkbox's props; 7c.2 changes one prop line on the
+    route's `AppActionsMenu` (`:2159-2167`).
+  - **`lib/stores/index.ts`.** 7b.7 exports the slot's types, and 7b.10
+    the simulate step's, through the barrel 7c.2 adds its lead picker
+    store to.
+  - **Append-only files,** where each slice adds its own entries and
+    renames none: `docs/ui/component-inventory.md` (all four, against
+    7c.1, 7c.2, 7c.7 and 7c.9), `locales/en/settings.json` (7b.9, 7c.5),
+    `locales/en/reader.json` (7b.9, 7c.7), `e2e/harness/seed.ts` (7b.7,
+    7b.9, against 7c.3 and 7c.5), `docs/observability.md`'s emission
+    inventory (7b.7's and 7b.9's log kinds, against 7c.3, 7c.5 and
+    7c.6), and
+    `story-settings.json` again, for 7c.9's key.
+  - **`app-settings.md`** (7b.9's R14, against 7c.9's Story Defaults)
+    **and `app-settings.html`** (7b.9, 7c.5): different sections.
+  - **`docs/followups.md` → Tuning and play testing.** 7b.10 corrects
+    one entry; 7c.6 adds one.
+  - **7c.1's criterion 23** counts the E2E specs named
+    `story-settings-*`. 7b.7's spec takes another prefix.
+  - **`per-turn-retrieval.ts`:** above.
 - **Migrations.** 7b.2 adds one, which recreates `probe_captures`. 7b.5
   adds none: its measurement asked for no index on `deltas`. 7b.2's is
   generated last, on current `main`, so after Milestone
@@ -1041,6 +1363,9 @@ carries its side of those pairs.
   [Slice 7c.5](../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
   (the lore cap column on `app_settings`), each that merges is
   regenerated on top of the ones before it.
+  The probe's four expect none: 7b.8's bump changes the payload alone
+  (C5). If 7b.7's measurement of the standing-reply read asks for an
+  index, its migration follows the same rule.
 
 ### C8 — Canon
 
@@ -1052,13 +1377,315 @@ carries its side of those pairs.
   notes, main-process rows, and the footer controls R2 adds.
 - **Each slice's PR makes the canon edits its doc lists**, among them
   the stale notes this planning found.
-- **Removals.** 7b.8 removes `app/dev/probe-captures.tsx` and its
-  entry in the dev route list. 7b.4 replaces the hub stub.
+- **Removals.** 7b.9 removes `app/dev/probe-captures.tsx`, its entry in
+  the dev route list (`app/dev/index.tsx`), its line in
+  `scripts/compiler-bailouts.baseline.json`, which fails the compiler
+  check once the file is gone, and the sample path in
+  `electron/bundle-path.test.ts`: one file removed and three edited.
+  `armDeepCapture` and `peekCaptureMode` go with `mode.ts`'s rewrite.
+  `capturesForStoryQuery`, `decodeCaptures` and `CorruptCapture` then
+  have no caller outside `lib/probe`: they leave the barrel and stay in
+  the module, whose fixtures and parity tests use them. Until then 7b.7
+  and 7b.8 leave the route working. 7b.4 replaced the hub stub.
+- **The second pass's rulings change canon** (R6 to R18,
+  [Open questions](#open-questions)). Each rides the PR of the slice that
+  builds it, as the rulings of 2026-12-22 did, and that slice's doc lists
+  the passages.
+
+### C9 — The probe tab: its slot, an opened capture, and the mount
+
+Provider: [Slice 7b.7](./slices/07-probe-tab-captures.md). Consumers:
+7b.8, 7b.9, 7b.10. Added at the second planning pass (2026-12-27) and
+amended at its contract audit the same day.
+
+- **The slot.** 7b.7 adds `probe` to `HubSlots`
+  (`lib/stores/ui/diagnostics-hub.ts:56-61`), with its types and defaults
+  in `diagnostics-hub-slots.ts`, exported through the stores barrel:
+
+  ```ts
+  type ProbeSectionId = 'selected' | 'queries' | RetrievalType
+  type ProbeRowFilter = 'all' | 'seated' | 'dropped' | 'revived'
+  type ProbeView = {
+    section: ProbeSectionId
+    rowFilter: ProbeRowFilter
+    /** Open groups, by key: `Selected`'s, the keyword scan block, the settings line. */
+    expanded: readonly string[]
+  }
+  type ProbeSlot = {
+    filter: 'all' | 'failed' | 'deep'
+    sort: 'newest' | 'tokens' | 'skipped' | 'size'
+    /** Null shows the list. The number is the top bar's `entry #<n>`. */
+    open: {
+      kind: 'capture'
+      branchId: string
+      captureId: string
+      entryNumber: number
+    } | null
+    view: ProbeView
+  }
+  ```
+
+  `open` is a union on `kind` so that later slices add to it: 7b.9 a
+  `missing` variant holding the branch and entry of
+  `No capture for this turn`, 7b.10 a simulate step on the `capture`
+  variant and `changes` among the row filters. `entryNumber` is there
+  because the subtitle renders in the top bar, outside the body and with
+  no props (`components/diagnostics/tabs.ts:39`), and must keep its
+  number when the capture's row is evicted or its payload is damaged.
+  It is the capture's own number, its user action's position
+  (`per-turn-retrieval.ts:117`): a card passes its summary's, and the
+  reader's arrival passes the position of the capture's
+  `target_entry_id`, which its lookup holds, never the pressed entry's,
+  or a press on reply #47 would title the capture `entry #47` over a
+  header reading `entry #46`. It is never missing: the one card with no
+  number, a damaged summary's, has `Delete` as its only action and
+  doesn't open. The `missing` variant carries the pressed entry's own
+  number. The row filter and the
+  open groups are in the slot because canon keeps a tab's filters and
+  expand state in the hub store
+  ([`diagnostics.md → Cross-tab nav substrate`](../../../ui/screens/diagnostics/diagnostics.md#cross-tab-nav-substrate)),
+  and a tab's body unmounts on a tab switch. The store's `reset()`
+  restores the whole initial state (`diagnostics-hub.ts:180-184`), so
+  the master switch wipes the slot with no further code.
+
+- **Opening is one function.** 7b.7 exports one slot updater that opens
+  a capture, from `lib/stores/ui/diagnostics-hub-slots.ts`, beside
+  `nudgeCallLog` and `nudgeLogs`, which store-side arrivals already
+  call: 7b.9's arrival writes the selection and the slot together, and
+  only the store can make that write. It sets `open` and puts `view`
+  back to `selected`, `all`, nothing expanded. The list calls it, 7b.9's arrival calls it, and once
+  7b.10 lands it also means inspect with no edits: an arrival at a
+  capture left in simulate lands on inspect.
+- **An open capture is on the selected branch (R8).** Any change of the
+  selected story or branch closes it and shows the new selection's list:
+  a pick in the strip, a route param applied to a hub whose slot still
+  holds a capture, a story deleted. Both halves are pinned, since either
+  alone fails:
+  - **The store clears `open`** in its own subscription, which already
+    hears every write (`diagnostics-hub.ts:104-107`): when `open` is set
+    and the new selection is neither `resolving` nor ready on
+    `open.branchId`. In the subscription and not in the selection's
+    writes, because one of them is in another file: an inspector arrival
+    into another branch of the same story moves the selection at
+    `diagnostics-hub-arrival.ts:46-50`. It compares with `open.branchId`,
+    never with the selection before, which is often `resolving`. It
+    doesn't clear on `resolving`: a param that finds nothing restores the
+    earlier selection (`diagnostics-hub-selection.ts:77-79`). An effect in the
+    tab can't do this, because the shell mounts no body while the
+    selection is `none` or `resolving`, or while another tab is active
+    (`components/diagnostics/hub-view.tsx:73-82`).
+  - **`isPushed` reads the selection too:** pushed while `open` is set
+    and the selection is ready on `open.branchId`. Derived alone, a pick
+    of another branch and back would reopen the capture; with the clear
+    alone, a phone would show the pushed bar over `Pick a story` for a
+    moment. The comment at `components/diagnostics/tabs.ts:30` changes
+    with it.
+
+  The reader's arrival moves the selection and opens its capture in one
+  write, so the rule never closes what an arrival opened. An arrival
+  that finds no capture lands the `missing` variant the same way and is
+  then consumed: `No capture for this turn` is held in the slot and not
+  as a held arrival. It is a pushed state, like an open capture. Leaving
+  the tab clears a `missing` `open`, unless a covering screen took the
+  tab away, or a hub opened later would show it for a turn asked about
+  earlier. For the same reason the lookup writes nothing unless the
+  arrival it started with is still held, and a probe body that unmounts
+  consumes the arrival it holds: a Back pressed before the lookup lands
+  would otherwise leave `missing` in the slot with no tab to clear it.
+  No body is mounted while the selection is `resolving`
+  (`components/diagnostics/hub-view.tsx:77`), which is the first press of
+  a session, so the hub's route consumes a held probe arrival as it
+  unmounts too, by the same test for a covering screen. A lookup that
+  fails clears `open` with the arrival, or an older capture left open on
+  that branch would read as the answer. For the same reason the arrival
+  clears `open` as it starts, before any read: if the story then can't
+  be read the store restores the earlier pick, and a capture left open
+  there would stand as the answer too. R8's clear leaves `open` alone
+  through `resolving`; an arrival, which asks for another capture,
+  doesn't. For a user action that no reply
+  answers yet, while a run is live on its branch, the state says the
+  capture isn't written yet, in place of canon's three reasons, which
+  are untrue for a first take whose retrieval hasn't ended (R18); the
+  variant carries that as `unanswered`. A run writes one capture, for
+  the branch's tail, so no older turn has one coming. That one state
+  looks again when captures change and opens the capture once it is
+  written, the single case where a lookup writes with no arrival held.
+
+- **Showing the list is one function too.** `withCaptureClosed` closes a
+  capture by its id and leaves anything else alone. `withListShown`
+  clears `open` whatever its kind, a capture, `missing` or a simulate
+  step. `Open probe` in Story Settings, `Show all captures` and the
+  entry's `stepBack` to the list use it: a `story` param for the story
+  already selected touches no slot, so without it `Open probe` would
+  return to `No capture for this turn`.
+
+- **Back.** The entry's `back` reports a push while a capture is open.
+  One step returns to the list, and the next leaves the hub. 7b.10 adds
+  the step from simulate to inspect. The top bar's subtitle is the
+  capture's `entry #<n>`.
+- **The opened capture is 7b.7's.** It reads one capture by
+  `(branchId, id)`, decodes it with `decodeCapture`
+  (`lib/probe/read.ts:71-89`), and shows the two unreadable states: an
+  older version, known from the summary before any unpack, and damage,
+  known when the unpack or the shape guard throws. It keeps the decoded
+  capture while it stays on screen, so a capture evicted at the cap
+  stays readable, as canon asks. It asks whether its row still exists at
+  two moments, when its body mounts and each time the hub regains focus,
+  and closes to the list when it doesn't: after a hub tab switch and an
+  eviction, after `Clear all captures` pressed on a screen above the
+  hub, or in a hub reopened later (R16). It never asks on the change
+  signal below: a write and its eviction are one batch
+  (`lib/probe/writer.ts:28-34`), so that would close the capture being
+  read. The check is a read of the row alone, not a second unpack, and
+  not left to the query cache, which keeps an unused read for 30 s and
+  would make the same act end two ways. It closes from an effect, only
+  while its hub's route is focused, through an update that leaves the
+  slot alone unless `open` still names that capture. A capture is
+  readable or not by its payload alone: one whose summary is damaged and
+  whose payload is sound, which only the reader's arrival can reach,
+  opens whole, and the header takes from the payload what the summary
+  would have given. Two more ways end
+  in the list by that same update: its own read of the capture finding
+  no row, which is neither unreadable state, and its header's `Delete`,
+  once the delete commits. A confirm is no focus change and the body
+  doesn't hear the signal, so nothing else would close a capture the
+  user just deleted; a delete that fails leaves it open. Its header
+  holds the pointer line, the action's first words,
+  the `Not in the story now` tag, the entry link, the run's chip and
+  `Delete`. 7b.9 adds `Export` to that row, and 7b.10 adds `Simulate`
+  and the settings line above it; those two are unordered, and the
+  second to land keeps both.
+- **The entry link checks its entry.** `useEntryLink`
+  (`components/diagnostics/delta-log/use-entry-link.ts`) tests the reader
+  beneath and the open branch, never the entry, and the delta log drops
+  a dead entry outside the hook, by a label that didn't resolve. A
+  capture stores its own label, and a failed turn's user action is
+  reversed with it. So the header reads whether
+  `(branchId, target_entry_id)` exists, with the tag's refresh, and
+  shows plain text without it. The tag can't stand in: after a
+  regenerate the capture is tagged while its user action still stands.
+- **The mount.** 7b.8 exports `CaptureSections` from
+  `components/diagnostics/probe/sections/`, taking
+  `{ capture: StoredCapture; view: ProbeView; onViewChange: (view: ProbeView) => void }`.
+  It never changes the capture it is given. 7b.7's opened capture
+  renders it under the header for a capture that decoded, fed from the
+  slot's `view`, in a box of bounded height that doesn't scroll itself
+  and is keyed on the capture's branch and id: the table is virtualized
+  and scrolls inside it, and nothing above the sections scrolls with
+  them. The two slices run at once, so each spells the three
+  view types as written above and neither imports the other's until the
+  mount, which deletes the sections' copy and imports the store's.
+  **Whichever lands second writes the mount,** with an E2E step from a
+  card to a seated row in `Selected`. **A PR of either slice that is
+  still open when the other merges goes back for the mount and that
+  step before it merges,** whatever its review said earlier. Until the
+  mount, 7b.7's opened capture is its header alone, with no placeholder
+  copy, and 7b.8's sections show in stories.
+- **What the two day-one slices share,** in
+  `components/diagnostics/probe/`, each built by the first to land and
+  used by the other:
+  - `stageLabel`, the display label of each of the ten failure stages,
+    with its strings in the locale group `probe.stages`: the card and
+    the failed notice show the same ten;
+  - the five type names, in `probe.types`;
+  - one notice component with a warning and a danger tone: the
+    failed-write line and the failed capture's notice are both drawn
+    with it;
+  - one light payload fixture that loads in a browser, for the opened
+    capture's stories.
+
+  Both slices put the `probe` locale group at `placeholder`'s place
+  (`locales/en/diagnostics.json:9-11`), so the second to land meets a
+  conflict there and not a duplicate key that git merged. 7b.7 replaces
+  `placeholder` with it; if 7b.8 lands first it puts the group directly
+  after `placeholder`, which the placeholder tab still reads
+  (`components/diagnostics/placeholder-tab.tsx:9-27`).
+
+- **Names.** 7b.7's doc gives the contract its names, and the other
+  three use them: `withCaptureOpen`, `withCaptureClosed` and
+  `withListShown` (`lib/stores/ui/diagnostics-hub-slots.ts`); `onCapturesChanged`,
+  `capturesChanged` and `failedCaptureWrites(storyId)` (`lib/probe`);
+  `createActionId` on `TurnBoundary` (`lib/history`); `probeReads` and
+  `__setProbeReads` (`components/diagnostics/probe/reads.ts`);
+  `useCaptureChanges`, with its resting option; the header's action row
+  in `components/diagnostics/probe/capture-header.tsx`; the shared entry
+  link in `components/diagnostics/entry-ref.tsx`. For the four parts
+  the day-one slices share, the first to land names them.
+
+- **When a reply stands.** A capture's reply stands while some branch of
+  its story holds the `ai_reply` whose create delta carries the
+  capture's `action_id`. `system` entries are skipped, the user action's
+  own create never counts, and a capture whose run is still live
+  (`generationStore`'s runs, by action id) carries no tag; that
+  exemption holds until a read begun after the run ended has landed, or
+  a good turn's card shows the tag for a moment. The tag refetches on
+  7b.5's hook and on the pipeline bus's `run_complete`: in a failed turn
+  the log is rewritten inside the reversal and the run leaves the store
+  after it (`lib/pipeline/runtime/orchestrator.ts:543-570`), so with the
+  hook alone its capture stays untagged until some unrelated write. The
+  read is pinned:
+  `readTurnBoundaries` (`lib/history/turn-boundaries.ts`) gains each
+  entry's create `action_id`, and both questions are answered from its
+  rows, one call for each branch of the story. 7b.7 asks it of a
+  capture, for the tag; 7b.9 asks it of an entry, for the reader's
+  action; so a capture opened from a standing reply never carries the
+  tag. One opened from a user action during a regenerate can: the newest
+  for that action is then the discarded take's.
+  Two notes in shipped slice docs prescribe other reads and are
+  re-addressed. `deltas` has no index on `action_id`; this read goes
+  through `deltas_chain_idx`, and 7b.7's first task measures it at the
+  cap over several branches, with the query plan pinned by a test,
+  since an `ORDER BY log_position` has steered SQLite off that index
+  before (`lib/history/link-ends.ts:281-283`).
+- **The read port.** The tab's reads go through a module port with a
+  stand-in for stories and tests, as the delta log's do
+  (`components/diagnostics/delta-log/reads.ts:53-83`): a badge mounts in
+  a portal with no context to carry them. 7b.9 adds its two reads to
+  the same port. 7b.10 adds none: the story's current settings are
+  already in the stories store, which the hub loads at mount.
+- **Capture changes.** `lib/probe` exports one subscription. It fires
+  after a capture's write commits, after a write that failed, after a
+  delete, after a clear, and after a branch delete commits, which
+  removes its captures through a table list and no probe function
+  (`lib/actions/stories/delete-branch.ts`). The writer raises it after
+  its batch and outside its `try`, with a catch around each listener, as
+  `logRewritten` has (`lib/actions/delta/post-commit-hook.ts:21-31`): a
+  listener that threw inside would turn a saved capture into a failed
+  write. Every screen that shows captures refetches on it: the list, the
+  badge, and Story Settings' stats, which sit outside the hub and never
+  see its focus tick. The opened capture isn't among them. In the hub
+  the list and the badge rest while the hub is covered and catch up on
+  the focus tick, as the delta log's reads do; Story Settings' reader
+  keeps listening while covered, since nothing bumps a tick when it
+  shows again. So resting is an option of the shared hook that the hub's
+  two readers take. The function that raises the signal is on
+  `lib/probe`'s barrel, for the branch delete. The
+  count of failed writes in a row is kept in `lib/probe`, per story, and
+  dropped when the story is deleted. Later slices subscribe to this
+  signal and add no second one.
+- **Fixtures.** 7b.7 builds list-row fixtures and 7b.8 payload fixtures
+  that load in a browser; the simulator's own
+  (`lib/probe/__tests__/sim-fixtures.ts`) need a database. 7b.10 reuses
+  7b.8's. Each reads `CAPTURE_VERSION` (C5).
+- **Settled by order, 7b.8 before 7b.10.** The table takes its columns
+  as data and one row shape for a captured row with an optional
+  simulated one; a 7b.8 test feeds it the rows of an empty
+  `simulateCapture` edit, so the shape is proven before 7b.10 rests on
+  it. The section strip and its Select take a mark per section,
+  approximate or refused, with its words, which 7b.10 supplies.
+  `CaptureSections` gains one optional prop in 7b.10, for the
+  simulation's outcome, the values it ran under, the marks, and the
+  values panel as a node; without it every section draws as 7b.8
+  shipped it, and the three pinned props stay as they are. Canon draws
+  the panel beside the table and under the tabs, which is inside the
+  sections' box, so 7b.10 also edits that component's layout to give
+  the node its column on desktop and tablet. On phone the panel is a
+  Sheet 7b.10 opens from the header, and the node isn't passed.
 
 ## Definition of done
 
-For the six slices planned now. 7b.7 and 7b.8 add their own when their
-docs are written.
+The first thirteen are the six slices planned at promotion. The rest,
+from "The probe turns on from the interface", are the probe's four.
 
 - **The call buffer never locks.** With 100 resident captures whose
   calls fill the buffer, a new call still records, and a one-part
@@ -1136,6 +1763,56 @@ docs are written.
   (7b.4: a device check on the slot emulator, recorded in the slice's
   Implementation notes.)
 
+- **The probe turns on from the interface.** With the switch saved in
+  Story Settings · Memory, a turn's card appears in the hub's first tab
+  with no refresh, and it opens and deletes. Story Settings' stats count
+  the same capture, and then its deletion. (7b.7: one E2E for all of
+  it, the first to set the switch through the interface; stories for
+  every card and empty state.)
+- **A card opens to its sections.** An opened capture shows its header
+  and, under it, `Selected` with the rows that were seated. (Whichever
+  of 7b.7 and 7b.8 lands second: E2E.)
+- **The score table holds at scale.** At 1,250 rows by 16 columns the
+  name column stays in place, only the table scrolls sideways, and the
+  rows are virtualized, on web and on Android. (7b.8: a story at that
+  size, and a check on the slot emulator.)
+- **A capture's format is final after 7b.8.** The unpack no longer goes
+  through the polyfilled decoder; the vectors' encoding is decided by the
+  Hermes check and, if it changed, the identity tests pass on it.
+  (7b.8: the bench and `lib/probe`'s tests.)
+- **The reader reaches a turn's capture.** The probe action on a turn
+  from before a fork opens the parent branch's capture and moves the
+  hub's selection there; with none it shows `No capture for this turn`.
+  (7b.9: E2E on the seeded fork.)
+- **`Deep` asks once.** Ticked and sent, the turn's card reads `deep`
+  and the box is clear again. It is disabled whenever Send is held and
+  absent on Android. (7b.9: E2E, and unit tests on the request.)
+- **A capture exports.** `Export`, behind its confirm, saves the opened
+  capture as a JSON file in canon's shape. (7b.9: E2E on desktop, as the
+  `.avts` export's spec catches its download.)
+- **App Settings leads to the switch.** The activation link names the
+  open story, or the most recently opened, and lands on its Story
+  Settings · Memory; with no story it doesn't show. (7b.9: stories for
+  the three cases, a component test of the choice.)
+- **Back means back.** With a capture open the mouse's Back returns to
+  the list, and a story's screen no longer asks `Cancel & leave` while
+  another of its screens stays on the stack. (7b.9: unit tests over
+  stack fixtures for both, and an E2E step for the mouse on the probe's
+  opened capture.)
+- **Simulate compares and writes nothing.** Lowering a budget marks rows
+  `DROPPED` and the diff line agrees; `Done` and Back show the captured
+  values again; the story's rows are unchanged after. Every inexact
+  result says so. (7b.10: E2E, and a story per notice.)
+- **The settings line names what changed.** A capture taken under other
+  budgets than the story's current ones says so on one line that opens
+  to both values, and `Use current budgets` fills them in. (7b.10: unit
+  tests on the comparison, stories for a story whose settings are
+  missing or corrupt.)
+- **The dev route is gone.** (7b.9.)
+- **Pending, in the manual pass after Milestone 7c closes:** the cost of
+  writing and of opening a deep capture on a physical Android device,
+  as one procedure. `Deep` stays hidden on Android until it has run.
+
 ## Open questions
 
 - **Unaudited.** The contract audit ran its two rechecks and stopped,
@@ -1163,7 +1840,22 @@ docs are written.
   hub applies and its route params cleared once applied; C4's re-read of
   the stack; C5's bound over the resolve and the pre-reads; and C6's
   write fields taken only from an error that holds `constraintViolated`.
-  Read them all at slice planning.
+  Read them all at slice planning. The second planning pass
+  (2026-12-27) audited its own contracts, with two rechecks, and nothing
+  rechecked what the second of those and the four slice writers then
+  changed: in C9, the entry number as the capture's own and never
+  missing, `Delete` and a read with no row both closing to the list, a
+  late `missing` kept out by a lookup that writes only for a held
+  arrival, `missing` as a pushed state, the box of bounded height at
+  the mount, the sections' fourth prop, the tag's refetch on
+  `run_complete`, and the names 7b.7's doc gave the contract; in C5,
+  the threshold for the encoding; R12's invalid line as primary text,
+  and its rule for a tinted row's surface; and R18. Nor did anything
+  recheck what the final audit's fixes added: `withListShown`, the
+  route consuming an arrival held while the selection resolves, a
+  failed lookup clearing `open`, an arrival clearing it as it starts,
+  R18's narrower condition and its second look when the capture lands. Read these at each of the four
+  slices' planning.
 - **Probe design session: run 2026-12-22.** It settled the probe's
   screens, and canon carries every answer
   ([The probe's screen slices](#the-probes-screen-slices)). Where it
@@ -1195,6 +1887,91 @@ docs are written.
     its log position" puts every turn's own user action in the turn
     before it, since that action's create is a user-edit delta written
     just before the reply.
+- **Rulings made at the second planning pass (2026-12-27).** The
+  developer approved the four-slice cut and ruled on what canon left
+  open. Each ruling that changes canon rides its slice's PR.
+  - **R6, the mouse's Back** (7b.9). It goes through the focused screen's
+    master-detail step, as Android's does, so it equals the header arrow
+    on the seven routes that register one. Until 7b.9 merges it still
+    leaves the hub from an open capture. Canon: `diagnostics.md` and
+    `memory-probe.md` already say Back steps a detail back; the triage
+    entry closes.
+  - **R7, the leave guard** (7b.9). A pop leaves a story only when no
+    screen of that story stays on the stack beneath the one being
+    popped, where it was judged by the one screen beneath
+    (`hooks/use-story-leave-guard.ts`). `storyOnStack`
+    (`hooks/story-stack.ts`) tests the whole stack, the popped route
+    included, and takes a branch the guard doesn't always have, so it is
+    the rule's model and not its call. The probe tab's link to
+    Story Settings made the false prompt reachable by ordinary taps. The
+    triage entry closes.
+  - **R8, an open capture** (7b.7, C9). It closes when the selected
+    story or branch changes. The hub is no story's page: opening another
+    story keeps it on the stack (`hooks/use-open-route-story.ts:61-66`),
+    its strip picks any story, and its state outlives its screen. Canon:
+    `memory-probe.md` (Surfaces), `diagnostics.md` (Story selector).
+  - **R9, the score tables list every row** (7b.8), cut and
+    below-threshold rows last, as `memory-probe.md`'s prose says. Its
+    drawing and the wireframe summed them into two lines and are
+    corrected.
+  - **R10, Q2's "built from" line is dropped** (7b.8). The capture holds
+    a query's slot and nothing of what fed it, and the digest's text
+    already names its parts (`lib/retrieval/queries.ts:52-64`). No field
+    is added. Canon: `memory-probe.md` (Queries tab), and `probe.md`,
+    whose "source pointer" becomes the slot.
+  - **R11, the vectors' encoding** (7b.8, C5). Base64 of the `Float32`
+    bytes, behind a first-task check on Hermes. Canon: `probe.md`
+    (Deep mode, Capture cost, Capture format).
+  - **R12, the tints are the existing fills** (7b.8, 7b.10). Seated is
+    the success fill at the repo's 12% tint, dropped the danger fill, a
+    change and the redundancy warning the warning fill, and the invalid
+    line primary text on the danger tint with a mark in the danger
+    colour (amended when the slice docs were written: danger text on
+    that tint reads 4.10 to 1 in the default light theme, under
+    `color.md`'s 4.5). A tinted row sits on the base or the raised
+    surface: over the sunken one, primary text on the danger tint falls
+    to 4.32 in one theme. `--diff-add`, `--diff-rem`,
+    `--diff-mod` and `--danger-bg` exist in no theme and leave canon. A
+    tinted row uses primary text, each slice checks its tinted text in
+    every theme, and the fixed name cell paints the surface under its
+    tint, or scrolled cells show through.
+  - **R13, `Deep`** (7b.9, C5). Disabled whenever Send is held (reworded
+    at the contract audit: "while a run is live on its branch" left gaps
+    after Send); hidden on native by platform, behind one constant; both
+    Android costs measured as one procedure in the manual pass after
+    Milestone 7c closes. Canon: `memory-probe.md` (From reader-composer),
+    where "phones" becomes Android, and `probe.md` (Deep mode).
+  - **R14, the activation link** (7b.9). It names its story and points
+    to the open story when there is one, else the most recently opened;
+    with neither, the copy stands alone. No story picker. Canon:
+    `app-settings.md` (Memory probe — per-story activation).
+  - **R15, the keyword scan text** (7b.8). A collapsed block at the end
+    of the Queries tab, marked as never embedded, with the copy button.
+    Canon: `memory-probe.md` (Queries tab).
+  - **R16, a capture whose row is gone** (7b.7, C9; ruled at the
+    contract audit). An evicted capture stays readable while it stays on
+    screen. Read again with no row, after a hub tab switch, a clear or a
+    reopened hub, the tab returns to the list. Canon: `memory-probe.md`
+    (A capture deleted while it is open).
+  - **R17, a failed capture offers no embedder fix** (7b.8; ruled at the
+    contract audit). Canon's "no embedder remediation shows for
+    `unexpected`" implied one for `init` and `call` and described none.
+    There is none in v1. Canon: `memory-probe.md` (Failed retrieval
+    capture), `probe.md` (Failed captures).
+  - **R18, a capture not written yet** (7b.9; ruled when the slice docs
+    were written). On a turn's first take, the probe action pressed
+    before retrieval ends finds no capture, and canon's reasons for
+    `No capture for this turn` are untrue. For a user action that no
+    reply answers yet, while a run is live on its branch, the state reads
+    "This turn's capture isn't written yet", with the same button, and it
+    opens the capture once it is written. Narrowed at the final audit
+    from "while a run is live on the branch": a run writes one capture,
+    for the newest turn, so an older turn with none would have said so
+    during any later run. Canon: `memory-probe.md` (From
+    reader-composer).
+  - **Also decided at that audit:** `Export` is 7b.9's, not 7b.7's, for
+    size; the deep request stays in `lib/probe` (C5); and Milestone 7c's
+    docs gain their half of the shared-file pairs (C7).
 - **Rulings made at promotion (2026-12-02).** Each changes canon. All
   five landed 2026-12-04, R4 with two additions: a row with both body
   marks shows each slot's own note (C1, amended), and a not-captured
@@ -1256,6 +2033,12 @@ docs are written.
   inspector read at a median under 4 ms, and the free text's name map at
   about 20 ms for one branch and 35 ms for two, mostly mapping and naming
   in JS, so `deltas` keeps its two indexes.
+  The probe's four: 7b.7, the standing-reply read at the cap and its
+  query plan (C9); 7b.8, base64 on Hermes (C5), and whether a fixed
+  name column stays in step with a virtualized list on Android, which
+  the repo has never drawn; 7b.10, the cost of one edit on a deep
+  capture, which decides whether the panel answers as the user types or
+  after a pause.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves
@@ -1279,3 +2062,13 @@ docs are written.
   twelve tables apart from identical sides in 7b.3; the store and
   shell below the two tabs in 7b.4; the data layer below the tab in
   7b.5; Deltas and user edits above the rest in 7b.6.
+  The probe's four, by their writers' counts: 7b.7 about 24 tasks, 7b.8
+  about 24, 7b.9 about 23, 7b.10 about 23. The layout estimated 22, 21,
+  18 and 21, and the contract audit counted 25, 23, 20 and 22 at a finer
+  grain, after which `Export` moved from 7b.7 to 7b.9. Three proposers priced the two slices this doc first named at
+  27 to 40 tasks each. The splits each would make if its plan lands well
+  past that: Story Settings' stats, buttons and failed-write line out of
+  7b.7 into 7b.9, the switch staying; the table, type sections and row
+  Sheet apart from `Queries`, `Selected` and the notice in 7b.8; the
+  reader's side apart from the navigation fixes, the activation link
+  and export in 7b.9; the settings line out of 7b.10.

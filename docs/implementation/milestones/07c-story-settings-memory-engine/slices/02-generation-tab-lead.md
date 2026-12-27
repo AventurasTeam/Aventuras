@@ -1013,6 +1013,22 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
     `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass.
 
+**Milestone 7b's probe slices.** Added when their docs were written
+(2026-12-27); each pair is unordered
+([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).
+
+55. If Milestone 7b's [Slice 7b.7](../../07b-diagnostics-hub-probe/slices/07-probe-tab-captures.md)
+    has landed: the route's Memory branch keeps the Probe section
+    (`components/story-settings/probe-section.tsx`) as 7b.7 left it, and
+    `lib/stores/index.ts` keeps the probe slot's types beside this
+    slice's lead picker store (review check against the diff;
+    `pnpm typecheck` passes).
+56. If Milestone 7b's [Slice 7b.9](../../07b-diagnostics-hub-probe/slices/09-probe-ways-in.md)
+    has landed: `app/reader-composer/[branchId].tsx` keeps the probe
+    action's and the `Deep` checkbox's props beside this slice's one prop
+    line on its `AppActionsMenu`, and
+    `e2e/tests/probe-ways-in.spec.ts` passes unedited.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The builder, the action, the

@@ -9,8 +9,9 @@
   ([Dependency graph](../milestone.md#dependency-graph)). The first
   task, the measurement, needs neither and may start before they land.
 - **Blocks:** [Slice 7b.6](./06-per-turn-inspector.md), whose Deltas
-  section calls this slice's second read and embeds its row host, and
-  Slice 7b.7, which takes the entry link and the refresh hook.
+  section calls this slice's second read and embeds its row host;
+  Slice 7b.7, which takes the entry link and the refresh hook; and
+  Slice 7b.8, which follows the hub's conventions.
 - **Contracts:** provides
   [C4](../milestone.md#c4--the-delta-logs-query-lookups-and-row) whole.
   Consumes [C2](../milestone.md#c2--the-hubs-shell) and
@@ -1454,5 +1455,7 @@ a text set.
 - **7b.7:** `useDeltaLogRefresh(onRefresh)` needs no navigation context,
   and calls back for nothing while another screen covers the hub.
 - **7b.7:** `deltas` has no index on `action_id`, so
-  `Not in the story now` takes the way through `target_entry_id`
-  ([The probe's screen slices](../milestone.md#the-probes-screen-slices)).
+  `Not in the story now` reads each entry's create through the chain
+  index: `readTurnBoundaries` with the create's action id, as the
+  second planning pass pinned it
+  ([C9](../milestone.md#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)).

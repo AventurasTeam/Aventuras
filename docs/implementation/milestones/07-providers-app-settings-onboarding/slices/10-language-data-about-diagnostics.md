@@ -898,9 +898,9 @@ change amends the scope above.
   at module load and moved them to render
   ([The language proof](#the-language-proof)); a guard against new
   ones is in [`triage.md`](../../../triage.md).
-- **The memory-probe copy ships without its link (R15).** Slice 7b.7
-  adds it with the Probe switch it points at; the copy's literal
-  labels are on its planning list
+- **The memory-probe copy ships without its link (R15).** Milestone 7b's
+  Slice 7b.9 adds it, after Slice 7b.7 builds the Probe switch it points
+  at; the copy's literal labels are on 7b.9's planning list
   ([Milestone 7b → The probe's screen slices](../../07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
 - **What two tests prove.** `lib/i18n/rebuild.test.tsx`'s check that
   a component above the rebuilt tree mounts once can't fail, since the

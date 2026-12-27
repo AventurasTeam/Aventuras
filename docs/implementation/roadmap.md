@@ -23,8 +23,7 @@ defined `milestone.md`.
   [M6 — Branches + diff cache](./milestones/06-branches-diff-cache/milestone.md),
   [M7 — Providers, App Settings and onboarding](./milestones/07-providers-app-settings-onboarding/milestone.md),
   [M7b — Diagnostics Hub and memory probe](./milestones/07b-diagnostics-hub-probe/milestone.md)
-  (cut from the M7 entry; its two probe screen slices await a planning
-  session), and
+  (cut from the M7 entry), and
   [M7c — Story Settings, Story Defaults and the memory engine](./milestones/07c-story-settings-memory-engine/milestone.md)
   (cut from the M7 entry).
   M1.5 front-loads
@@ -210,60 +209,20 @@ provider embeddings and tokenizer assignment for a provider embedder to
 
 **Promoted** — defined in
 [`milestones/07b-diagnostics-hub-probe/`](./milestones/07b-diagnostics-hub-probe/milestone.md)
-(milestone + six slice docs), as **Diagnostics Hub and memory probe**:
+(milestone + ten slice docs), as **Diagnostics Hub and memory probe**:
 the capture engine, the probe capture's format with its simulator
-engine, change prose for all twelve delta-logged tables, and the hub
-with its Call log, Logs, delta log and per-turn inspector.
+engine, change prose for all twelve delta-logged tables, the hub with
+its Call log, Logs, delta log and per-turn inspector, and the probe's
+screens: its tab and capture list, inspect, the ways in from the reader
+and from settings, and simulate.
 
-**Still to plan: the probe's screens.** Slices 7b.7 (activation, entry
-points and the capture list) and 7b.8 (inspect and simulate) are named
-in that milestone doc and have no slice docs. Their design landed
-2026-12-22
-([`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md),
-[`probe.md`](../memory/probe.md)); a second planning pass writes both.
-What that pass starts from is in the milestone doc's
-[The probe's screen slices](./milestones/07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices).
-Carried for them, each under the sketch id it was filed with; the
-engine half of the first two is Slice 7b.2's:
-
-- **M7.5 — Queries-tab redundancy warn threshold and out-of-range
-  rendering.** Settled by the 2026-12-01 design
-  ([`2026-12-01-probe-redundancy-threshold-and-rendering.md`](../explorations/2026-12-01-probe-redundancy-threshold-and-rendering.md),
-  [`memory-probe.md → Queries tab`](../ui/screens/memory-probe/memory-probe.md#queries-tab)).
-  `assertCaptureShape` stays structural (finite-or-null, no
-  `CAPTURE_VERSION` bump); `classifyQueryRedundancy` in
-  `lib/probe/redundancy.ts` uses `REDUNDANCY_WARN_THRESHOLD = 0.6`,
-  `REDUNDANCY_WARN_MIN_K = 5`, and `REDUNDANCY_K = 10` (re-exported
-  from `lib/retrieval`) to separate valid high-redundancy warnings
-  (amber `⚠`, suppressed for `k < 5` with a muted `small corpus` note)
-  from out-of-range, half-null, inconsistent-count, or fixed-slot
-  producer bugs (danger-tone raw values verbatim, never fabricating
-  `"n of k"`). Surfaced by the query-stack Q4 review (2026-09-08);
-  contract settled 2026-12-01.
-- **M7.5 — A probe capture's floor rows can't be grouped by source.**
-  Settled by the 2026-11-30 design
-  ([`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md),
-  [`probe.md → What gets captured`](../memory/probe.md#what-gets-captured--light-mode-default),
-  [`memory-probe.md → Selected tab`](../ui/screens/memory-probe/memory-probe.md#selected-tab)).
-  Extend `StructuralFloorRow` (`lib/db/probe-capture-types.ts`, exported
-  from `lib/db`) with `display_name: string` and 7-value
-  `source: StructuralFloorSource` (`scene_entity`, `current_location`,
-  `scene_faction`, `held_item`, `loose_item`, `active_thread`, `always`),
-  tag render-aligned in `floorRowsOf` (leaving `buildStructuralFloor`
-  untouched), validate `structural_floor` in `assertCaptureShape`, bump
-  `CAPTURE_VERSION` by `+1` (updating `e2e/tests/retrieval-q4.spec.ts:130`),
-  and group Selected tab into Recent buffer (scalar), Active+in-scene
-  entities, Their factions, Current location, combined Held and loose
-  items (`held`/`loose` tags), Active threads, and Always-injected
-  (kind tags). Raised 2026-10-19 by the entity-state implementation;
-  routed by its slice review; contract settled 2026-11-30.
-- **M7.1 — The probe's two gate readers.** Story Settings · Memory's
-  Probe section, the only writer of `probe_mode_active`, reads the
-  effective gate, and App Settings · Diagnostics gains the per-story
-  activation link Milestone 7's Slice 7.10 leaves hidden. Slice 7b.7.
-
-Every other bullet this entry carried is in a slice doc of that
-milestone.
+The probe's screens were planned in a second pass (2026-12-27), after
+their design landed 2026-12-22. It cut the two slices first named into
+four, Slices 7b.7 to 7b.10
+([The probe's screen slices](./milestones/07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
+Every bullet this entry carried is in a slice doc of that milestone: the
+redundancy rendering and the floor rows' grouping in Slice 7b.8, the
+Probe section's gate reader in 7b.7 and the activation link in 7b.9.
 
 ---
 
@@ -1716,7 +1675,7 @@ the screen its goal requires; later milestones extend.
   - **M3.5** — Minimal developer-only inspector (logs / impl
     debug).
   - **M7b** — The capture's format and the simulator engine (Slice
-    7b.2); the rich user-facing surface in Slices 7b.7 and 7b.8, as the
+    7b.2); the rich user-facing surface in Slices 7b.7 to 7b.10, as the
     Diagnostics Hub's first tab.
 - **Diagnostics Hub**
   ([diagnostics.md](../ui/screens/diagnostics/diagnostics.md)).
@@ -1876,11 +1835,12 @@ only.
 - **M7 split into three** at its promotion (2026-12-02): M7
   (providers, App Settings, onboarding), authored, and the roadmap
   entries M7b (Diagnostics Hub and memory probe, authored the same day
-  with its two probe screen slices left for a design session) and M7c
+  with its probe screens left for a design session, and planned as four
+  slices on 2026-12-27) and M7c
   (Story Settings, Story Defaults and the memory engine, authored
   2026-12-03). The single entry
   came to 29 slices by the layout chosen, against M5's 14 and M6's 10;
-  as authored the three hold 16, 6 with 2 more named, and 9.
+  as authored the three hold 16, 10 and 9.
   No later milestone is renumbered, as with M1.5.
 - **M9 might split** if Storybook + per-surface audit + backup +
   ship gate are too much for one milestone. Natural split: M9a

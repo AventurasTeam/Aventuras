@@ -1297,7 +1297,7 @@ timeline alone scrolls.
   position and create position, but not the create's `action_id`, which
   `Not in the story now` and the reader's probe action match on. Add that
   column there, not a second join.
-- **7b.7:** an arrival's reads belong to it alone. Check
+- **7b.9:** an arrival's reads belong to it alone. Check
   `getHub().arrival === held` before landing, logging or consuming, as
   `use-turns-arrival.ts` does: a newer one is in the store before React
   renders it. A state that stands for an arrival consumes it as the tab
@@ -1311,8 +1311,10 @@ timeline alone scrolls.
   slot ([triage](../../../triage.md)). The probe pushes at every tier, so
   there the bar would name a capture over "Pick a story": its `isPushed`
   reads the selection too, or the shell ignores a push with no story
-  picked.
-- **7b.7:** a state that stands for an arrival which can't land, pushed on
+  picked. The second planning pass pinned the first, with a clear in the
+  store
+  ([C9](../milestone.md#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)).
+- **7b.9:** a state that stands for an arrival which can't land, pushed on
   phone, has to clear the push before its buttons leave the tab, as
   `leaveDeadEnd` does.
 - **7b.7:** an effect that clears a push writes only while its hub's route
@@ -1320,7 +1322,9 @@ timeline alone scrolls.
   push the one on top has just made. `useClearPush` runs again as its
   condition or the focus changes, not as a push is made, which is enough
   for a tab that pushes on phone alone; the probe pushes at every tier,
-  so there the push belongs among what the effect depends on.
+  so there the push belongs among what the effect depends on. C9 has the
+  store clear the probe's open capture instead, so the probe needs no
+  such effect.
 - **7b.7:** the boundaries and the deltas go through 7b.5's module port
   (I12), `turnBoundaries` and `turnDeltas` in `deltaLogReads`, as TanStack
   queries (I17), so the tab and the top bar share one boundaries read.
