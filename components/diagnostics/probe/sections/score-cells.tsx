@@ -14,7 +14,6 @@ const TONE_CLASS: Readonly<Record<CellTone, string>> = {
   success: 'text-success',
   warning: 'text-warning',
   danger: 'text-danger',
-  muted: 'text-fg-muted',
 }
 
 /** A cell without a tone is its bare string, so a muted row's colour reaches it from the table. */

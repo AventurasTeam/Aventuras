@@ -15,7 +15,7 @@ export type ColumnContext = {
 
 export type LiveQuery = { index: number; header: string }
 
-export type CellTone = 'success' | 'warning' | 'danger' | 'muted'
+export type CellTone = 'success' | 'warning' | 'danger'
 
 export type ColumnSpec = {
   id: string
@@ -52,12 +52,12 @@ const WIDTHS = {
 
 type ColumnId = Exclude<keyof typeof WIDTHS, 'similarity'>
 
-const RESULT_TONE: Readonly<Record<DropReason, CellTone>> = {
+const RESULT_TONE: Readonly<Record<DropReason, CellTone | null>> = {
   not_dropped: 'success',
-  below_threshold: 'warning',
-  over_budget: 'danger',
+  below_threshold: null,
+  over_budget: 'warning',
   candidate_too_large: 'danger',
-  pre_filtered: 'muted',
+  pre_filtered: null,
 }
 
 /** The queries with text. `index` is the stored one, absent slots counted: it is what `sims` reads. */

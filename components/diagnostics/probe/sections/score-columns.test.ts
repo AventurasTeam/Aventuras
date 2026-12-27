@@ -285,7 +285,7 @@ describe('the other cells', () => {
     const row = resimulated()
     const ctx = contextOf(DIGEST_ABSENT)
     const [result] = columnSpecs('happenings', ctx)
-    expect(result.tone?.(row)).toBe('danger')
+    expect(result.tone?.(row)).toBe('warning')
     expect(mutedRow(row)).toBe(true)
     expect(rowLabelOf('happenings', ctx)(row)).toBe(
       'The ledger traded, over budget, score 0.47, rank 3',
@@ -299,12 +299,12 @@ describe('the other cells', () => {
 })
 
 describe('results', () => {
-  it.each<[DropReason, string, CellTone, boolean]>([
+  it.each<[DropReason, string, CellTone | null, boolean]>([
     ['not_dropped', '✓ seated', 'success', false],
-    ['below_threshold', 'below threshold', 'warning', true],
-    ['over_budget', 'over budget', 'danger', true],
+    ['below_threshold', 'below threshold', null, true],
+    ['over_budget', 'over budget', 'warning', true],
     ['candidate_too_large', 'too large for the budget', 'danger', true],
-    ['pre_filtered', 'cut before ranking', 'muted', true],
+    ['pre_filtered', 'cut before ranking', null, true],
   ])('says %s as "%s"', (drop_reason, label, tone, muted) => {
     const row = rowWith(captured('happenings', 'hp_seated'), { drop_reason })
     const [result] = columnSpecs('happenings', contextOf(ONE))

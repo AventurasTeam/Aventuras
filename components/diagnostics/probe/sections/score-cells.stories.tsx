@@ -191,14 +191,20 @@ export const ResultAndScoreFitBesideTheName: Story = {
   },
 }
 
-/** A result says its words and its colour both. */
+const inkOf = (element: HTMLElement) => getComputedStyle(element).color
+
+/** A result says its words and its colour both; one with no colour is as muted as its row. */
 export const ResultsTakeTheirTone: Story = {
+  globals: { theme: 'default-light' },
   play: async () => {
-    await expect(await screen.findByText('✓ seated', {}, WAIT)).toHaveClass('text-success')
-    await expect(screen.getByText('below threshold')).toHaveClass('text-warning')
-    await expect(screen.getByText('over budget')).toHaveClass('text-danger')
-    await expect(screen.getByText('too large for the budget')).toHaveClass('text-danger')
-    await expect(screen.getByText('cut before ranking')).toHaveClass('text-fg-muted')
+    const seated = await screen.findByText('✓ seated', {}, WAIT)
+    // The theme lands in an effect, after the first commit.
+    await waitFor(() => expect(inkOf(seated)).toBe('rgb(21, 128, 61)'), WAIT)
+    await expect(inkOf(screen.getByText('over budget'))).toBe('rgb(172, 79, 9)')
+    await expect(inkOf(screen.getByText('too large for the budget'))).toBe('rgb(215, 37, 37)')
+    for (const plain of ['below threshold', 'cut before ranking']) {
+      await expect(inkOf(screen.getByText(plain))).toBe('rgb(113, 113, 122)')
+    }
   },
 }
 
