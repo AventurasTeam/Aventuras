@@ -1427,3 +1427,15 @@ slice-planning gate forces its resolution before that slice is planned.
   the calendar picker's `Edit in Vault` is never underlined and dims the same
   way. Read, not run. Found at Slice 7b.9 (2026-12-28). **Settled by** changing
   the sentence or the links.
+
+- **A file shared from a phone stays in the app's cache.** `saveJsonFile`'s
+  native side (`lib/avts/save-file.native.ts`) writes the file to `Paths.cache`,
+  opens the share sheet and never removes it, and nothing else in the app clears
+  that directory. So a probe capture's export leaves the story text it holds
+  there after the sheet closes, shared or not, until the system or the user
+  clears the cache; deleting the capture or the story doesn't touch the copy.
+  Every `.avts` export has done the same since before the probe's.
+  [Privacy](../observability.md#privacy) doesn't say so. Read, not run. Found at
+  Slice 7b.9 (2026-12-28). **Settled by** removing the file once the share sheet
+  closes, after checking on a device that the receiving app has read it by then,
+  or by a sentence in Privacy.
