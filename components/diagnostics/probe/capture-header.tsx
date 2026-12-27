@@ -136,6 +136,7 @@ export function CaptureHeaderView({
           key={entryOpen === null ? 'text' : 'link'}
           label={formatEntryRef(fields.entryNumber)}
           open={entryOpen}
+          plainTone="secondary"
         />
       ),
     },

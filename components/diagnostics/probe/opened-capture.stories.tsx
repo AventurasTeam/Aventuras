@@ -200,6 +200,18 @@ export const HeaderFieldsAndFormats: Story = {
   },
 }
 
+/** An entry that isn't a link reads in the tone of the fields beside it. */
+export const TheEntryAsTextIsNoFainterThanItsLine: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectPointer('entry #46·main')
+    for (const field of ['entry #46', 'main']) {
+      const { color } = getComputedStyle(within(header()).getByText(field))
+      await expect(color).toBe('rgb(82, 82, 82)')
+    }
+  },
+}
+
 /** A deep capture's mode is toned, and still says so in words. */
 export const ADeepCapturesModeIsToned: Story = {
   beforeEach: () => {

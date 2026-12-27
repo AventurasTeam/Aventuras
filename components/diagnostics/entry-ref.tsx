@@ -11,14 +11,17 @@ import { cn } from '@/lib/utils'
 export function EntryRef({
   label,
   open,
+  plainTone = 'muted',
 }: {
   label: string
   open: (() => void) | null
+  /** The plain text's; a link keeps its own. */
+  plainTone?: 'muted' | 'secondary'
 }): ReactElement {
   const phone = useTier() === 'phone'
   if (open === null) {
     return (
-      <Text size="sm" variant="muted">
+      <Text size="sm" variant={plainTone}>
         {label}
       </Text>
     )
