@@ -59,6 +59,17 @@ const READER: Route = {
 }
 const WORLD: Route = { key: 'world', name: 'world/[branchId]', params: { branchId: 'br_1' } }
 const SETTINGS: Route = { key: 'settings', name: 'settings/index' }
+const OTHER_SETTINGS: Route = {
+  key: 'other-settings',
+  name: 'story-settings/[storyId]',
+  params: { storyId: 'story_2' },
+}
+const HUB: Route = { key: 'hub', name: 'diagnostics/index' }
+const STORY_SETTINGS: Route = {
+  key: 'story-settings',
+  name: 'story-settings/[storyId]',
+  params: { storyId: 'story_1' },
+}
 const BACK = { type: 'GO_BACK' }
 
 function inFlightRun(storyId: string, branchId = 'br_1'): RunState {
@@ -79,13 +90,15 @@ function inFlightRun(storyId: string, branchId = 'br_1'): RunState {
   }
 }
 
-function holdsBackFromWorld(routes: Route[]): boolean {
+function holdsBackFrom(routeKey: string, routes: Route[]): boolean {
   nav.routes = routes
-  nav.routeKey = 'world'
+  nav.routeKey = routeKey
   generationStore.startRun(inFlightRun('story_1'))
   renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
   return nav.preventRemove
 }
+
+const holdsBackFromWorld = (routes: Route[]) => holdsBackFrom('world', routes)
 
 function branchRow(id: string): BranchRow {
   return { id, name: id, parentBranchId: null, forkEntryId: null, createdAt: 0 }
@@ -187,6 +200,35 @@ describe('useStoryLeaveGuard', () => {
     expect(holdsBackFromWorld([HOME, other, SETTINGS, WORLD])).toBe(true)
   })
 
+  // App Settings' Embedding models rows open another story's settings over the reader, and the
+  // hub's probe tab links back to this story's.
+  it("lets a back through while the story's reader stays further down", () => {
+    const routes = [HOME, READER, SETTINGS, OTHER_SETTINGS, HUB, STORY_SETTINGS]
+    expect(holdsBackFrom('story-settings', routes)).toBe(false)
+  })
+
+  it('holds that back once no screen of the story is beneath it', () => {
+    const routes = [HOME, SETTINGS, OTHER_SETTINGS, HUB, STORY_SETTINGS]
+    expect(holdsBackFrom('story-settings', routes)).toBe(true)
+  })
+
+  it('holds a back from Story Settings with only the story list beneath', () => {
+    expect(holdsBackFrom('story-settings', [HOME, STORY_SETTINGS])).toBe(true)
+  })
+
+  // Its index is -1, which counts as leaving. The story's route isn't the last one here: a slice
+  // to -1 would find it.
+  it("holds a back from a route the stack doesn't hold", () => {
+    expect(holdsBackFrom('gone', [HOME, READER, SETTINGS])).toBe(true)
+  })
+
+  it("lets a back through while another of the story's branches stays further down", () => {
+    branchesStore.hydrate('story_1', [branchRow('br_1'), branchRow('br_2')])
+    const fork: Route = { key: 'fork', name: READER.name, params: { branchId: 'br_2' } }
+    const routes = [HOME, fork, SETTINGS, OTHER_SETTINGS, HUB, STORY_SETTINGS]
+    expect(holdsBackFrom('story-settings', routes)).toBe(false)
+  })
+
   // The branch list holds one story's rows, read when its reader mounts: a branch it doesn't name
   // can't be placed in the story.
   it('holds a back onto a branch the branch list does not name', () => {
@@ -200,7 +242,7 @@ describe('useStoryLeaveGuard', () => {
   })
 
   // App Settings and the hub count as the story only when they sit on its stack
-  // (principles.md → What's not gated): the pop steps past them to the route below.
+  // (principles.md → What's not gated): a screen of the story has to stand beneath them.
   it.each(['settings/index', 'diagnostics/index'])(
     'lets a back that lands on %s above the story through',
     (above) => {

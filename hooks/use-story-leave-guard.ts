@@ -18,7 +18,7 @@ import {
 } from '@/lib/stores'
 
 import { isUnsavedPopArmed, registerStoryLeavePop } from './leave-guard-chain'
-import { isStoryRoute, routeBelow } from './story-stack'
+import { storyBeneath } from './story-stack'
 
 // No story or branch resolved: the story isn't the open one, so nothing on it can be in flight.
 function storyBusy(txState: TxState, storyId: string | null, branchId: string | null): boolean {
@@ -28,9 +28,9 @@ function storyBusy(txState: TxState, storyId: string | null, branchId: string | 
 /**
  * The story-leave abort-confirm (principles.md → Affordance loci) for one in-story route.
  * While the story is busy (a run on it, a pending turn on `branchId`, or a reversal), a back
- * that lands outside the story waits behind the dialog, and so does a push passed through
- * `guardLeave`. Cancel & leave cancels the story's runs, waits until it is idle, then replays
- * the leave.
+ * that leaves none of the story's screens on the stack waits behind the dialog, and so does a
+ * push passed through `guardLeave`. Cancel & leave cancels the story's runs, waits until it is
+ * idle, then replays the leave.
  */
 export function useStoryLeaveGuard(
   storyId: string | null,
@@ -43,15 +43,19 @@ export function useStoryLeaveGuard(
   const navigation = useNavigation()
   const isFocused = useIsFocused()
   const { key: routeKey } = useRoute()
-  const below = useNavigationState((state) =>
-    routeBelow(
-      state.routes,
-      state.routes.findIndex((route) => route.key === routeKey),
-    ),
-  )
   const storyBranches = branchesStore.useBranches(storyId, (rows) => rows)
-  // A pop leaves unless it lands, past App Settings and the hub, on one of this story's routes.
-  const popLeaves = storyId == null || !isStoryRoute(below, storyId, branchId, storyBranches)
+  // A pop leaves unless one of the story's screens stays on the stack beneath this one.
+  const popLeaves = useNavigationState(
+    (state) =>
+      storyId == null ||
+      !storyBeneath(
+        state.routes,
+        state.routes.findIndex((route) => route.key === routeKey),
+        storyId,
+        branchId,
+        storyBranches,
+      ),
+  )
   const inFlight = generationStore.useGeneration((s) => storyBusy(s.txState, storyId, branchId))
   const [pending, setPending] = useState<{ proceed: () => void } | null>(null)
   const [leaving, setLeaving] = useState(false)

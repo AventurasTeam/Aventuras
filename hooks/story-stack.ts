@@ -71,6 +71,23 @@ export function storyOnStack(
 }
 
 /**
+ * Whether one of the story's routes stands beneath `routes[index]`; false for -1, a route the
+ * stack doesn't hold.
+ */
+export function storyBeneath(
+  routes: readonly StackRoute[],
+  index: number,
+  storyId: string,
+  branchId: string | null,
+  storyBranches: readonly { id: string }[],
+): boolean {
+  if (index < 0) return false
+  return routes
+    .slice(0, index)
+    .some((route) => isStoryRoute(route, storyId, branchId, storyBranches))
+}
+
+/**
  * Whether the last route in `routes` named in `routeNames` sits on the story's stack (popping back
  * to it stays in the story); true with none.
  */
