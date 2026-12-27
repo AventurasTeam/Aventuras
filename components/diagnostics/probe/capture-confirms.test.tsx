@@ -42,7 +42,7 @@ vi.mock('@/components/compounds/delete-confirm-dialog', () => ({
 }))
 
 const FIRST: DeleteCaptureTarget = { branchId: 'br_main', captureId: 'cap_1', entryNumber: 46 }
-const SECOND: DeleteCaptureTarget = { branchId: 'br_main', captureId: 'cap_2', entryNumber: null }
+const SECOND: DeleteCaptureTarget = { branchId: 'br_main', captureId: 'cap_2', time: '14:22:07' }
 const CTX = { db, runInTransaction }
 
 const TOTALS: StoryCaptureTotals = {
@@ -158,7 +158,7 @@ describe('DeleteCaptureConfirm', () => {
     expect(onDeleted).toHaveBeenCalledExactlyOnceWith('cap_1')
   })
 
-  it('names the entry when it is known, and says the turn stays', () => {
+  it('names the entry, or for a card without one its time, and says the turn stays', () => {
     const { rerender } = render(confirmFor(FIRST))
     expect(screen.getByRole('alertdialog', { name: 'Delete this capture?' })).toBeTruthy()
     expect(description()).toBe(
@@ -167,7 +167,7 @@ describe('DeleteCaptureConfirm', () => {
     expect(impacts()).toEqual([])
     rerender(confirmFor(SECOND))
     expect(description()).toBe(
-      "Removes this capture. The turn itself isn't touched. This can't be undone.",
+      "Removes the capture from 14:22:07. The turn itself isn't touched. This can't be undone.",
     )
   })
 

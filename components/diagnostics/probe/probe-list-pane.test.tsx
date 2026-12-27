@@ -87,7 +87,12 @@ vi.mock('./capture-card', () => ({
 }))
 vi.mock('./capture-confirms', () => ({
   DeleteCaptureConfirm: ({ target }: { target: DeleteCaptureTarget | null }) =>
-    target === null ? null : <dialog open>{`delete ${target.captureId}?`}</dialog>,
+    target === null ? null : (
+      <dialog open>
+        {`delete ${target.captureId}?`}
+        {'time' in target ? <time>{target.time}</time> : null}
+      </dialog>
+    ),
   ClearCapturesConfirm: ({ open }: { open: boolean }) =>
     open ? <dialog open>clear all?</dialog> : null,
 }))
@@ -824,6 +829,22 @@ describe('a press on a card', () => {
 })
 
 describe('an open question', () => {
+  it("names its capture by the time on its card, the list's day and not the clock's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 23, 50) })
+    const { story, show } = renderPane([ON_MAIN])
+    show()
+    const timesShown = () => Array.from(document.querySelectorAll('time'), (at) => at.textContent)
+    fireEvent.click(await screen.findByText('delete pc_1'))
+    vi.setSystemTime(new Date(2026, 11, 23, 0, 10))
+    setControls({ filter: 'all', sort: 'size' })
+    expect(timesShown()).toEqual(['14:22:07', '14:22:07'])
+
+    act(() => capturesChanged())
+    await waitFor(() => expect(story.calls.list).toBe(2))
+    await settle()
+    expect(timesShown()).toEqual(['22 Dec 14:22:07', '22 Dec 14:22:07'])
+  })
+
   it('ends with its branch, and is not asked again on the way back', async () => {
     const { show } = renderPane([ON_MAIN, ON_FORK])
     const { rerender } = show()

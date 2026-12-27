@@ -31,6 +31,7 @@ import { useFailedCaptureWrites } from './use-failed-capture-writes'
 import { useStandingFacts } from './use-standing-replies'
 import { useStoryProbeSwitch, type ProbeSwitch } from './use-story-probe-switch'
 import { useStorySettingsLink } from './use-story-settings-link'
+import { formatCaptureTime } from '../format'
 
 /**
  * The rows; for a branch with none the totals too, which say whether another has any; and
@@ -245,9 +246,8 @@ export function ProbeListPane({
     setDeletingId(null)
     setClearing(false)
   }
-  if (deletingId !== null && rows !== null && !rows.some((row) => row.id === deletingId)) {
-    setDeletingId(null)
-  }
+  const deleting = rows?.find((row) => row.id === deletingId)
+  if (deletingId !== null && rows !== null && deleting === undefined) setDeletingId(null)
   const nothingToClear = totals === null || totals.count === 0
   if (clearing && nothingToClear) setClearing(false)
 
@@ -322,7 +322,15 @@ export function ProbeListPane({
       </View>
       {/* Outside the column: its gap falls round a closed confirm too, and cuts the list short. */}
       <DeleteCaptureConfirm
-        target={deletingId === null ? null : { branchId, captureId: deletingId, entryNumber: null }}
+        target={
+          deleting === undefined || landedAt === null
+            ? null
+            : {
+                branchId,
+                captureId: deleting.id,
+                time: formatCaptureTime(deleting.capturedAt, landedAt),
+              }
+        }
         onClose={() => setDeletingId(null)}
       />
       {totals !== null ? (

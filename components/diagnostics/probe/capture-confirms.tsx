@@ -13,10 +13,18 @@ import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
 
-export type DeleteCaptureTarget = {
-  branchId: string
-  captureId: string
-  entryNumber: number | null
+/** Named by its entry, or by the time on its card where the summary can't be read. */
+export type DeleteCaptureTarget = { branchId: string; captureId: string } & (
+  | { entryNumber: number }
+  | { time: string }
+)
+
+function descriptionOf(target: DeleteCaptureTarget): string {
+  return 'time' in target
+    ? t('diagnostics:probe.capture.delete.descriptionNoEntry', { time: target.time })
+    : t('diagnostics:probe.capture.delete.description', {
+        entry: formatEntryRef(target.entryNumber),
+      })
 }
 
 /**
@@ -47,7 +55,6 @@ export function DeleteCaptureConfirm({
 }): ReactElement {
   const focused = useIsRouteFocused()
   const writeOnce = useOneWritePerTarget()
-  const entryNumber = target?.entryNumber ?? null
   const confirm = () => {
     if (target === null) return
     const { branchId, captureId } = target
@@ -72,13 +79,7 @@ export function DeleteCaptureConfirm({
         if (!open) onClose()
       }}
       title={t('diagnostics:probe.capture.delete.title')}
-      description={
-        entryNumber === null
-          ? t('diagnostics:probe.capture.delete.descriptionNoEntry')
-          : t('diagnostics:probe.capture.delete.description', {
-              entry: formatEntryRef(entryNumber),
-            })
-      }
+      description={target === null ? '' : descriptionOf(target)}
       impacts={[]}
       confirmLabel={t('diagnostics:probe.capture.delete.confirm')}
       onConfirm={confirm}

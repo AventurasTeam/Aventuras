@@ -114,7 +114,7 @@
       "delete": {
         "title": "Delete this capture?",
         "description": "Removes the capture for {{entry}}. The turn itself isn't touched. This can't be undone.",
-        "descriptionNoEntry": "Removes this capture. The turn itself isn't touched. This can't be undone.",
+        "descriptionNoEntry": "Removes the capture from {{time}}. The turn itself isn't touched. This can't be undone.",
         "confirm": "Delete",
         "failed": "Couldn't delete the capture."
       },

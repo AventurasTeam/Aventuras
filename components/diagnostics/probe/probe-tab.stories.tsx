@@ -756,9 +756,12 @@ export const TheDeleteConfirmGoesWithItsCapture: Story = {
     await waitForTier('desktop', WAIT)
     const ask = async () => {
       await expectBody('Unreadable: this capture is damaged')
-      await userEvent.click(screen.getByRole('button', { name: /^Delete, / }))
+      const remove = screen.getByRole('button', { name: /^Delete, / })
+      const time = remove.getAttribute('aria-label')!.slice('Delete, '.length)
+      await userEvent.click(remove)
       const dialog = await screen.findByRole('alertdialog', {}, WAIT)
       await expect(dialog).toHaveTextContent('Delete this capture?')
+      await expect(dialog).toHaveTextContent(`Removes the capture from ${time}.`)
     }
     const expectShut = () =>
       waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
