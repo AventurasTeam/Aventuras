@@ -1301,6 +1301,9 @@ before the steps.
   says the switch is the only control a user turns the probe on or off
   with. A duplicate of a probed story writes up to 100 captures of its own
   until it is switched off.
+- **The `deep` mark is a small pale pill, as the wireframe draws it (R22).**
+  The first build's filled `Chip` looked like something to press. `Tag`
+  gained an unfilled `info` tone for it, without the wireframe's faint tint.
 
 ### Provisional decisions
 

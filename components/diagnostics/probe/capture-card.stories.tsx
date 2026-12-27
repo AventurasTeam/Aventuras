@@ -70,7 +70,7 @@ export const Default: Story = {
       '3,965 / 5,500 tokens · 2 skipped for budget',
     ])
     await expect(card()).toHaveAccessibleName('entry #46, 14:22:07, light')
-    await expect(screen.getByText('light').parentElement).not.toHaveClass('bg-info')
+    await expect(screen.getByText('light').parentElement).not.toHaveClass('border')
 
     await userEvent.click(screen.getByText('3,965 / 5,500 tokens · 2 skipped for budget'))
     await expect(args.onOpen).toHaveBeenCalledTimes(1)
@@ -95,12 +95,22 @@ export const NothingSkipped: Story = {
   },
 }
 
+/** The mark is a pill like the tag beside it, toned and unfilled: a filled chip reads as a button. */
 export const Deep: Story = {
-  args: { row: shown(CAPTURE_ROWS.deep, { captureMode: 'deep', storedSize: 3_900_000 }) },
+  args: {
+    row: shown(CAPTURE_ROWS.deep, { captureMode: 'deep', storedSize: 3_900_000 }),
+    tagged: true,
+  },
   play: async () => {
-    await expect(screen.getByText('deep').parentElement).toHaveClass('bg-info')
+    const label = screen.getByText('deep')
+    const pill = label.parentElement!
+    await expect(label).toHaveClass('text-info')
+    await expect(pill).toHaveClass('rounded-full', 'border-info', 'bg-bg-base')
+    await expect(box(pill).height).toBe(
+      box(screen.getByText('Not in the story now').parentElement!).height,
+    )
     await expect(screen.getByText('3.9 MB')).toBeVisible()
-    await expect(card()).toHaveAccessibleName(/^entry #\d+, 14:22:07, deep$/)
+    await expect(card()).toHaveAccessibleName(/^entry #\d+, 14:22:07, deep, Not in the story now$/)
   },
 }
 

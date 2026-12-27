@@ -25,6 +25,7 @@ import { HubView } from '../hub-view'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
+import { box } from '../stories/row-frame'
 import {
   button,
   expectScrollsIntoView,
@@ -214,7 +215,7 @@ export const TheEntryAsTextIsNoFainterThanItsLine: Story = {
   },
 }
 
-/** A deep capture's mode is toned, and still says so in words. */
+/** A deep capture's mode is a toned pill, lower than the run's chip, and still says so in words. */
 export const ADeepCapturesModeIsToned: Story = {
   beforeEach: () => {
     // The header takes the mode from the row's own column.
@@ -223,7 +224,13 @@ export const ADeepCapturesModeIsToned: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     await expectPointer('22 Dec 14:22:07·deep·97 KB')
-    await expect(within(header()).getByText('deep').parentElement).toHaveClass('bg-info')
+    const label = within(header()).getByText('deep')
+    const pill = label.parentElement!
+    await expect(label).toHaveClass('text-info')
+    await expect(pill).toHaveClass('rounded-full', 'border-info', 'bg-bg-base')
+    await expect(box(pill).height).toBeLessThan(
+      box(within(header()).getByRole('button', { name: `Turn ${ACTION_ID}` })).height,
+    )
   },
 }
 

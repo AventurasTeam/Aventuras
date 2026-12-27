@@ -3,7 +3,6 @@ import { View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
-import { Chip } from '@/components/ui/chip'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -91,7 +90,7 @@ function FieldText({ text }: { text: string }): ReactElement {
 function ModeField({ mode }: { mode: CaptureColumns['captureMode'] }): ReactElement {
   const label = t(`diagnostics:probe.capture.header.mode.${mode}`)
   if (mode === 'light') return <FieldText text={label} />
-  return <Chip tone="info">{`${label}${LABEL_SLACK}`}</Chip>
+  return <Tag tone="info">{label}</Tag>
 }
 
 /** The header's buttons; a new one goes before `Delete`. */

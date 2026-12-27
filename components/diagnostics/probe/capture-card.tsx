@@ -3,7 +3,6 @@ import { Platform, Pressable, View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
-import { Chip } from '@/components/ui/chip'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -100,17 +99,17 @@ function Part({ last = false, children }: { last?: boolean; children: ReactNode 
 }
 
 function ModeMark({ mode }: { mode: CaptureColumns['captureMode'] }): ReactElement {
-  const label = `${modeLabel(mode)}${LABEL_SLACK}`
+  const label = modeLabel(mode)
   if (mode === 'light') {
     return (
       <Text size="xs" variant="secondary">
-        {label}
+        {`${label}${LABEL_SLACK}`}
       </Text>
     )
   }
   return (
     <View collapsable={false}>
-      <Chip tone="info">{label}</Chip>
+      <Tag tone="info">{label}</Tag>
     </View>
   )
 }

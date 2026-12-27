@@ -20,7 +20,7 @@ Cross-cutting patterns this screen consumes:
 - [`patterns/toolbar.md`](../../patterns/toolbar.md) — `Toolbar.Sort`, in
   a filter row the capture list lays out itself.
 - [`patterns/chips.md`](../../patterns/chips.md) — the list's and the
-  score tables' filters, a deep capture's static chip and the
+  score tables' filters, and a deep capture's mark and the
   `Not in the story now` tag, on the card and in the header.
 - [`patterns/forms.md → Select primitive`](../../patterns/forms.md#select-primitive)
   — the sort dropdown.
@@ -167,7 +167,7 @@ Card states:
   whose reply no branch of the story holds: regenerated away, rolled
   back, or never landed. A running turn's capture carries no tag, and no
   capture does until every branch of the story has been read.
-- **Deep** — the mode reads `deep`, toned.
+- **Deep** — the mode reads `deep` in an info-toned pill.
 - **Failed** — a red left edge, and one line, cut where it doesn't fit,
   showing reason, stage and detail in place of the counts and the budget:
   - `init` → `Failed (embedder init · <stage>): <detail>`
