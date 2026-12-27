@@ -1763,6 +1763,10 @@ The in-memory-only stance changes the privacy profile materially.
   included, redacted as
   [`probe.md → Failed captures`](./memory/probe.md#failed-captures)
   says: a key under six characters survives in it outside a URL.
+- **A file shared from a phone** (a capture's export, or any `.avts`
+  file) also leaves a copy in the app's own cache, which stays after
+  the share, whatever becomes of the capture or the story, until the
+  system or the user clears it. Other apps can't read it there.
 
 **A probe capture's export** saves its payload whole, story text
 included, to a file of the user's

@@ -1435,10 +1435,10 @@ slice-planning gate forces its resolution before that slice is planned.
   there after the sheet closes, shared or not, until the system or the user
   clears the cache; deleting the capture or the story doesn't touch the copy.
   Every `.avts` export has done the same since before the probe's.
-  [Privacy](../observability.md#privacy) doesn't say so. Read, not run. Found at
+  [Privacy](../observability.md#privacy) says so. Read, not run. Found at
   Slice 7b.9 (2026-12-28). **Settled by** removing the file once the share sheet
   closes, after checking on a device that the receiving app has read it by then,
-  or by a sentence in Privacy.
+  and taking the sentence out of Privacy.
 
 - **The reader's wireframe leaves the composer live in a paused embedder
   swap.** `reader-composer.html`'s `error-swap-paused` state keeps Send live,
