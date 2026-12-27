@@ -407,9 +407,9 @@ slice-planning gate forces its resolution before that slice is planned.
   past the focused screen's master-detail step, so on the Diagnostics
   Hub it leaves the hub with a tab's detail pushed, where ← and
   Android's Back step the detail back first (`useMasterDetailBack`).
-  App Settings' phone-width detail does the same today, and the hub
-  pushes a detail at every tier once Slice 7b.7's probe lands. Recorded
-  by Slice 7b.4, as
+  App Settings' phone-width detail does the same, and the probe tab's
+  opened capture is such a detail at every tier. Recorded by Slice 7b.4,
+  as
   [Milestone 7b → C2](./milestones/07b-diagnostics-hub-probe/milestone.md#c2--the-hubs-shell)
   asks. **Settled by** sending the mouse's Back through the focused
   screen's master-detail step, as `useMasterDetailBack` does for
@@ -563,8 +563,10 @@ slice-planning gate forces its resolution before that slice is planned.
   "Delta log" is below the fold at the default density, and at
   comfortable density "Logs" and its badge are too, even as the active
   tab. Nothing hints at more rows, though the list scrolls to them. Found
-  at Slice 7b.4's Android check (2026-12-24). **Settled by** sizing the
-  Sheet by its rows' height, or the hub passing `sheetSize`.
+  at Slice 7b.4's Android check (2026-12-24). The probe tab's sort has four
+  options and hides the last, `Size`, the same way (Slice 7b.7's emulator
+  pass at 360 dp, 2026-12-27). **Settled by** sizing the Sheet by its rows'
+  height, or each host passing `sheetSize`.
 
 - **A top bar title's "g" is cut off on Android.** "Diagnostics" and
   "App Settings" lose the bottom of the descender. The shared bar sets
@@ -607,10 +609,10 @@ slice-planning gate forces its resolution before that slice is planned.
     fix: ignore a width of 0.
   - `Toolbar.Sort` reserves 5.5rem for its value, which its comment calls
     the widest label's width. The probe tab's `Skipped for budget` is
-    wider, so its trigger resizes with the choice, and on a 360 or 375 px
-    phone that choice drops the sort under the branch picker, so the
-    filter row takes a third line. The fix: a width from the options' own
-    labels.
+    wider, so its trigger resizes with the choice, and on phone that can
+    drop the sort under the branch picker, onto a third line of the filter
+    row: on web at 360 and 375 px, and on the emulator at 360 dp at font
+    scale 1.3, not at 1.0. The fix: a width from the options' own labels.
 
 - **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
@@ -851,8 +853,11 @@ slice-planning gate forces its resolution before that slice is planned.
   theirs. The delta log's filter row holds three: `Toolbar.Sort`
   (`components/compounds/toolbar.tsx`), which renders `Select`'s own
   trigger; the scope segment; and on phone the branch picker
-  (`HubBranchPicker size="xs"` in `delta-log-toolbar.tsx`). Found in
-  Slice 7b.5 (2026-12-25), by reading. **Settled by** a hit slop in
+  (`HubBranchPicker size="xs"` in `delta-log-toolbar.tsx`). The probe
+  tab's holds two, the branch picker and the sort
+  (`components/diagnostics/probe/capture-filter-row.tsx`), 35 to 36 dp high
+  on the emulator at 360 dp (Slice 7b.7, 2026-12-27). Found in Slice 7b.5
+  (2026-12-25), by reading. **Settled by** a hit slop in
   `select.tsx`, on the dropdown trigger and the segment.
 
 - **On web a `MultiSelect` at phone width opens a popover.**
@@ -1127,7 +1132,11 @@ slice-planning gate forces its resolution before that slice is planned.
   empty state (`capture-empty.tsx`), `Logs` in its failed-write line
   (`failed-writes-line.tsx`), and `App Settings · Diagnostics` in Story
   Settings' gate-off hint (`components/story-settings/probe-section.tsx`).
-  The fifth is older: `View license terms` in the embedder download dialog
+  On the emulator at 360 dp their lines are 14, 21, 18 and 18 dp high in
+  that order, and each took its first tap. The last wraps there: a screen
+  reader gets the whole link, but its rectangle covers the first line
+  alone, `App`, though a tap on the second lands too. The fifth is older:
+  `View license terms` in the embedder download dialog
   (`components/compounds/embedder-download-dialog.tsx`). Found planning
   Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
   inside a sentence, and one shared part that draws it by that rule.
@@ -1140,8 +1149,11 @@ slice-planning gate forces its resolution before that slice is planned.
   each refresh sends that read twice. The per-turn inspector's two reads
   are written the same way
   (`components/diagnostics/inspector/use-turn-boundaries.ts`,
-  `use-turn-deltas.ts`) and have one refreshing reader each today. Measured
-  on the probe tab's copy of the pattern in Slice 7b.7 (2026-12-27).
+  `use-turn-deltas.ts`), and so is the probe tab's refresh of the
+  inspector's boundaries
+  (`components/diagnostics/probe/use-standing-replies.ts`); each has one
+  refreshing reader at a time today. Measured on the probe tab's other
+  reads in Slice 7b.7 (2026-12-27), before they took the fix.
   **Settled by** `{ cancelRefetch: false }` on the invalidate, as
   `components/diagnostics/probe/use-capture-totals.ts` has.
 
@@ -1160,9 +1172,10 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-27), by reading. **Settled by** each one's own fix:
   - In a phone's Delta log row the 44 px floor is the footer line's, not
     the chip's (`components/diagnostics/delta-log/delta-log-hub-row.tsx`).
-    Once the footer wraps, the chip can stand on a lower line at the
-    footer's edge, where Android clips its `hitSlop`. The fix: a box of its
-    own with `min-h-touch`, as the probe's header has
+    The chip is the footer's first child. Once the footer wraps with
+    nothing 44 px high beside the chip, it stands at the footer's top edge,
+    where Android clips its top `hitSlop`. The fix: a box of its own with
+    `min-h-touch`, as the probe's header has
     (`components/diagnostics/probe/capture-header.tsx`).
   - Its short id ends without `LABEL_SLACK`
     (`components/diagnostics/action-id-chip.tsx`), so Android can clip the
@@ -1184,6 +1197,43 @@ slice-planning gate forces its resolution before that slice is planned.
   its form rows are laid out taller, and the browser moves the scroll as
   they settle. The Actions menu's hub row does the same. The likely cause,
   read and not traced: `FormRow` (`components/compounds/form-row.tsx`)
-  measures a width of 0 while the screen is `display: none` and stacks, as
-  the wide toolbar above does. Found in Slice 7b.7 (2026-12-27).
+  measures a width of 0 while the screen is `display: none`, reads it as
+  narrow and stacks its label over its control until it measures again.
+  Found in Slice 7b.7 (2026-12-27).
   **Settled by** ignoring a width of 0 there.
+
+- **A capture written into a full story shows the scrolled list a card
+  lower for one frame, on Android.** The probe tab's list holds the cards in
+  view as a capture lands on top (`useScrollAnchor`,
+  `components/diagnostics/probe/probe-list-pane.tsx`), and they end where
+  they were. On the way the whole list can drop by a card, 107 dp, for one
+  frame of 15 to 35 ms: on the emulator in 7 of 12 writes to a story at its
+  cap, those that left the content's height as it was, one plain card coming
+  and one going. React Native corrects the scroll in the frame that moves the
+  cards, but Android's `View.scrollTo` asks for a redraw only in the next. A
+  change of the content's height hides it, by redrawing the scroller at once
+  (inferred). Found at Slice 7b.7's load test (2026-12-27); a real phone
+  wasn't tried. **Settled by** making the height change with the rows: a
+  trial that switched the content's bottom padding between 12 and 13 dp
+  showed no such frame in 10 writes, but wrote a ref in render, so it needs
+  another form. Or by ruling it too brief to matter.
+
+- **The reader's embedder-failure card overflows a narrow phone.** On the
+  emulator at 360 dp its action row, `Switch embedder`, `Retry` and
+  `Dismiss`, is wider than the card (`components/compounds/entry-card.tsx`):
+  `Dismiss` runs past the card's edge and is cut at the screen's, and a
+  horizontal scrollbar shows over the suggestions. Seen at Slice 7b.7's
+  emulator pass (2026-12-27), not that slice's. **Settled by** letting the
+  action row wrap.
+
+- **The `Memory incomplete` pill crowds the title out of a narrow phone's
+  top bar.** On the emulator at 360 dp,
+  `Memory incomplete — 27 rows pending` leaves the reader's story title no
+  more than `…`, and cuts Story Settings' breadcrumb to `/ Story ..`, which
+  is gone at font scale 1.3. The pill
+  (`components/compounds/generation-status-pill.tsx`) keeps an error's text
+  on phone on purpose
+  ([generation-status-pill.md](../ui/patterns/generation-status-pill.md)),
+  taking it for a short sentence. Seen at Slice 7b.7's emulator pass
+  (2026-12-27), not that slice's. **Settled by** a shorter text on phone, or
+  ruling the title's loss fine.

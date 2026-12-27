@@ -1268,7 +1268,8 @@ carries its side of those pairs.
     those of `inspector/turns-tab.stories.tsx`, which mounts the real
     registry and never opens its tab.
   - **`lib/probe/`.** 7b.7: `read.ts`, `writer.ts`, the change signal,
-    the failed-write count, and a stale comment in `summary.ts`. 7b.8:
+    the failed-write count, a stale comment in `summary.ts`, and one
+    export from `payload.ts` (`ACTION_EXCERPT_LENGTH`). 7b.8:
     `compress.ts`, `payload.ts`, `validate.ts`, `replay.ts`, and one
     export from `summary.ts`. 7b.9: `mode.ts`, the offered constant, two
     reads beside 7b.7's in `read.ts` (a capture by action id over a

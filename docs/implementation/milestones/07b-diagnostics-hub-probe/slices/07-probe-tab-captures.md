@@ -1256,12 +1256,15 @@ non-dev bundle) and on the production desktop bundle, 2026-12-27. Each cell
 is the longest block of the JS thread in ms, the median and the maximum of
 five runs; 0 means that none reached 50 ms on the emulator or 20 on
 desktop. "Before" is the list as it was first built, every card in one
-render.
+render. Marked †: three runs on the final list, its cards coming
+[in steps](#provisional-decisions). The other "after" numbers are from just
+before the steps.
 
 | Action                             | Emulator, before | Emulator, after | Desktop, before | Desktop, after |
 | ---------------------------------- | ---------------- | --------------- | --------------- | -------------- |
-| The first landing in a new process | 1,118 / 1,148    | 282 / 295       | 134 / 144       | 42 / 45        |
-| `Failed` back to `All`             | 518 / 569        | 58 / 60         | 59 / 104        | 20 / 24        |
+| The first landing in a new process | 1,118 / 1,148    | 280 / 309 †     | 134 / 144       | 42 / 45        |
+| The first landing, app warm        | 802 / 896        | 261 / 289 †     | 36 / 132        | 27 / 35        |
+| `Failed` back to `All`             | 518 / 569        | 71 / 72 †       | 59 / 104        | 20 / 24        |
 | A settled burst of a run           | 145 / 150        | 138 / 143       | 0 / 31          | 0 / 0          |
 | A capture written                  | 166 / 196        | 0 / 0           | 25 / 26         | 22 / 24        |
 | Opening a light capture            | 600 / 622        | 452 / 454       | 21 / 33         | 0 / 0          |
@@ -1274,9 +1277,6 @@ render.
   text one character at a time, 3.9 s of the deep opening. The gunzip takes
   1.0 s of it and the checksum 0.6.
 - **Nothing is kept after three deep openings,** on either platform.
-- **The "after" columns are from before the rest of the cards came in
-  steps** ([below](#provisional-decisions)). A trial of the steps read
-  alike on the emulator.
 
 ### Developer decisions
 
@@ -1307,8 +1307,9 @@ The coordinator's; the developer may overrule each.
   `probe-list-pane.tsx`). The alternative is every card in one render,
   which froze the emulator for about 1.1 s at 100 cards. It comes in steps
   because an update starts an unfinished render over: in one go, a run that
-  wrote every 400 ms kept the list at ten cards until it ended, 9.3 s
-  against 1.9 in a trial of the steps. Four conditions hold, each pinned by
+  wrote every 400 ms kept the list at ten cards until it ended. The last
+  card came after 9,270 ms, and in steps after 1,885, on the emulator. With
+  no run it comes up to 0.2 s later in steps. Four conditions hold, each pinned by
   a test: a change of the data never drops a card after the tenth; the
   cards never belong to another filter, sort or branch than the controls
   show; Back finds the list where it was; and nothing is tagged before
@@ -1346,7 +1347,9 @@ The coordinator's; the developer may overrule each.
   (`gcTime: 0`), with no structural sharing: a deep capture is about 18 MB
   of JSON.
 - **The primitive faults this tab meets** stay in
-  [triage](../../../triage.md).
+  [triage](../../../triage.md). The emulator met three, and none blocks the
+  filter row: the `xs` Selects under the phone's touch floor, a sort Sheet
+  that hides its last option, and a sort trigger that grows with its value.
 - **Room at the tablet's 640 px** waits for the mount, so for the second
   of this slice and 7b.8 to land.
 
@@ -1373,29 +1376,39 @@ The coordinator's; the developer may overrule each.
 - **A run the buffer no longer holds counts as ended when its capture was
   taken (I16).** After a wipe, an eviction or a restart there is no
   `endedAt`, so the tag compares the read with the capture's own time. Its
-  known reach: with diagnostics switched on between a turn's start and its
-  capture, and the hub opened before that turn ends, a good turn's card can
+  known reach: with diagnostics switched on, or off and on again, during a
+  turn, and the hub opened before that turn ends, a good turn's card can
   show the tag from the run's end until the refresh that end sets off has
   landed. CodeRabbit raised it on #939 and it was reproduced; the
   coordinator kept it.
 - **`deleteStory` needed a function C9 doesn't name:**
   `forgetFailedCaptureWrites(storyId)`.
-- **The capture times count from the list's last landing**
+- **The cards' times count from the list's last landing**
   (`CaptureListRead.landedAt`), not from `Date.now()` in render, which
   React Compiler memoizes. A refetch that brings the same rows keeps their
   reference, so a clock that follows the rows would miss it, and a hub left
-  open past midnight would go on calling yesterday's captures today's.
+  open past midnight would go on calling yesterday's captures today's. The
+  opened header takes its clock once, as it mounts: it always shows the
+  date, so only the year can go stale.
 - **The list shares its rows by id, not by place** (`use-capture-list.ts`).
   TanStack's own sharing compares by place, so one capture written on top
   gave every row a new object and drew every card again.
 - **One signal reads each query once,** whatever the number of readers:
-  the invalidate after the cancel takes `cancelRefetch: false`. The hub's
-  older reads don't have it ([triage](../../../triage.md)).
+  the list's and the totals' invalidate takes `cancelRefetch: false` after
+  the cancel. The hub's older reads and the tag's (`useStandingRefresh`)
+  don't have it ([triage](../../../triage.md)).
+- **A refresh that fails keeps the cards, after a clear too.** When
+  `Clear all captures` commits and the read after it fails, the deleted
+  cards stay until the next read (the coordinator).
 - **On native the cards in view stay put as a capture lands on top**
   (`maintainVisibleContentPosition`), but for a list within about a card of
   its top, which follows it. Not in the commit of another filter or sort,
   nor before the cards have been laid out: anchored then, the list would
-  follow a card to its new place, or Back would jump to the end.
+  follow a card to its new place, or Back would jump to the end. On the
+  emulator the first card in view stays to the pixel. Two things it doesn't
+  hold: in a story at its cap the list can show a card lower for one frame
+  ([triage](../../../triage.md)), and two writes 30 to 60 ms apart near the
+  top stop it from following. One turn writes one capture.
 - **While the story's switch isn't known,** a story with no captures shows
   the loading line, not that the probe is off. If the stories never load,
   that line stays, with no `Retry`.
@@ -1411,9 +1424,10 @@ The coordinator's; the developer may overrule each.
 - **With both gates closed the diagnostics reason shows (I28),** since it
   outlasts a run.
 - **A link inside a sentence is a nested text link (I22),** since canon
-  makes the place's name the link, and its sentence is one string with a
-  slot for the name, so a translator places it. A card's failed line keeps
-  to one line, whole in the card's spoken name (I23).
+  makes the place's name the link. The three that stand in a sentence keep
+  it one string with a slot for the name, so a translator places it; the
+  status line's ends a list of parts. A card's failed line keeps to one
+  line, whole in the card's spoken name (I23).
 - **`app.probe_capture_damaged` logs the fault's `cause`,** since an unpack
   fault's own message is one text for all of them.
 - **Two details of the opened header.** On phone the run's chip has a
@@ -1454,18 +1468,55 @@ The coordinator's; the developer may overrule each.
   `touch.md` has no rule for one. This slice ships four, as the embedder
   download dialog ships its own ([triage](../../../triage.md)).
 
+### The device check
+
+On the slot's Android emulator (API 36), a debug client on a dev bundle
+(the gate-off hint and its link on a non-dev one), 2026-12-27, at font
+scales 1.0 and 1.3, mostly at 360 dp. The costs and the list's anchor above
+come from a load test on the same emulator with a non-dev bundle.
+
+- The switch saves, and the story's stored value with it.
+- A card comes by itself under an open hub, over `No captures yet.` and
+  over a listed card. Both seen arriving were captures of failed
+  retrievals. The one successful turn's was already there when the hub
+  drew, so a successful one was never seen arriving.
+- A light capture opens to its header, a tagged one with its tag, and
+  hardware Back goes to the list, then out of the hub.
+- Nothing of the hidden list is in the accessibility tree under an opened
+  capture.
+- The filter row takes two lines, the branch picker showing its value. With
+  `Skipped for budget` it takes two at 1.0 and three at 1.3.
+- No label lost a character, the failed line's intended ellipsis aside.
+- Each card's name says its entry, time and mode, and its tag and failure
+  when it has them.
+- The header's run chip took a tap at either edge of its 44 dp box and
+  opened the inspector on its aged-out state, the app having been relaunched
+  since. Opening a run still in the buffer wasn't seen. Story Settings' two
+  buttons are 44 dp high.
+- Both confirms name what they delete, and after a clear the tab and Story
+  Settings both show none.
+- The four links in a sentence are 14 to 21 dp high, and each took its first
+  tap. Back from the settings they open takes two presses to the hub: the
+  first goes to the section list.
+- The open tab wasn't seen through a turn that lands: both turns under it
+  failed at the query embed, so no reply and no classifier write came. What
+  a run's writes cost there is the load test's settled burst, above.
+
+Not covered: TalkBack, a physical phone, a release build and the packaged
+desktop app beyond the E2E suite. They wait for the manual pass after
+Milestone 7c closes.
+
 ### For later slices
 
 - **7b.8, the shared parts (C9):** `stageLabel` in `stage-label.ts` over
   `probe.stages.<stage>`; the type names at `probe.types.<type>`;
   `ProbeNotice` in `probe-notice.tsx`, with a `warning` and a `danger`
-  tone, a glyph of its own for each, so colour never stands alone, and
-  children, not a string; the light payload in
-  `fixtures/light-capture.ts`, whose `lightCaptureRow()` gives the raw row
-  the read port serves.
-- **`ProbeNotice` wraps a single string in `Text` and nothing else.** Text
-  with a value in it, `Failed ({reason})`, is several children, which would
-  stand bare in a `View` and crash on native: pass one string or a `Text`.
+  tone and a glyph of its own for each, so colour never stands alone; the
+  light payload in `fixtures/light-capture.ts`, whose `lightCaptureRow()`
+  gives the raw row the read port serves. Give `ProbeNotice` one string,
+  which it wraps in `Text`, or elements. JSX text with a value in it,
+  `Failed ({reason})`, is several children, which would stand bare in a
+  `View` and crash on native: put it in a `Text`.
 - **7b.8, the mount:** `OpenedCapture` (`opened-capture.tsx`) already has
   the box, bounded, not scrolling, keyed on the capture's branch and id,
   and empty for a readable capture. No test pins that key, since nothing in
