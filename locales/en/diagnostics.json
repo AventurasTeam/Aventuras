@@ -86,6 +86,15 @@
         "skipped": "{{n, number}} skipped for budget",
         "stale": "{{n, number}} left out, no fresh embedding"
       },
+      "keyword": {
+        "title": "Keyword matches",
+        "seatedCount": "{{n, number}} seated",
+        "cutCount": "{{n, number}} cut",
+        "seated": "seated",
+        "cut": "cut by the keyword budget",
+        "tokens": "{{n, number}} tokens",
+        "priority": "priority {{n, number}}"
+      },
       "sheet": {
         "steps": {
           "title": "Score, step by step",
