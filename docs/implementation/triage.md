@@ -1251,3 +1251,15 @@ slice-planning gate forces its resolution before that slice is planned.
   and no height (`electron/main.ts`). Found in Slice 7b.7 (2026-12-27), in
   stories. **Settled by** one scroller around the whole list pane at that
   height, a minimum window height, or ruling it fine.
+
+- **A Story Settings save whose re-read fails leaves the open story on its
+  old settings.** `saveStorySettingsSession`
+  (`lib/actions/stories/update-story-settings.ts`) commits, then throws the
+  stale-store error when `rehydrateStories` fails, before it hands the
+  saved settings to the open story. The user reads "Saved, but this screen
+  is out of date. Reload to see the current values.", and until that reload
+  the open story runs on the old value of every setting. For the probe that
+  means a switch turned off goes on capturing: the retrieval phase reads it
+  from the open story. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
+  checked by reading. **Settled by** handing `settings`, parsed from the
+  committed row, to the open story before the throw.
