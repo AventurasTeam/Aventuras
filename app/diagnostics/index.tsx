@@ -10,6 +10,7 @@ import { useCallback, useEffect, type ReactElement } from 'react'
 
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { HubView } from '@/components/diagnostics/hub-view'
+import { useProbeArrivalRelease } from '@/components/diagnostics/probe/use-probe-arrival'
 import { HUB_TABS, pushedBackOf } from '@/components/diagnostics/tabs'
 import { useHubParams, type HubRouteParams } from '@/components/diagnostics/use-hub-params'
 import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
@@ -31,6 +32,8 @@ export default function DiagnosticsHubRoute(): ReactElement {
   }, [navigation])
   const enabled = useDiagnosticsGate().effectiveEnabled
   useHubParams(params, clearParams, db, enabled)
+  // Here too: the shell mounts no tab to hold one while its branch is being read.
+  useProbeArrivalRelease()
 
   useOverlaySurface()
   // The story picker lists every story with a current branch, on a deep link too.

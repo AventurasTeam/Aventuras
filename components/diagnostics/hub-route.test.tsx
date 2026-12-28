@@ -14,6 +14,7 @@ import {
 } from '@/lib/stores'
 
 import type { HubViewProps } from './hub-view'
+import { createHubStoryReads, HUB_STORY_DB } from './stories/hub-story-reads'
 import { stubNavigation } from './stories/stub-navigation'
 import type { HubTabEntry } from './tabs'
 import type { HubRouteParams } from './use-hub-params'
@@ -157,14 +158,18 @@ function mountHub(routes: StackRoute[] = [LIBRARY, HUB]) {
     getState: () => ({ routes, index: routes.length - 1 }),
     setParams,
   }
-  render(
+  const { unmount } = render(
     <NavigationContext.Provider
       value={navigation as unknown as ComponentProps<typeof NavigationContext.Provider>['value']}
     >
       <DiagnosticsHubRoute />
     </NavigationContext.Provider>,
   )
-  return { cover: () => act(() => emit('blur')), uncover: () => act(() => emit('focus')) }
+  return {
+    cover: () => act(() => emit('blur')),
+    uncover: () => act(() => emit('focus')),
+    unmount,
+  }
 }
 
 const focusTick = () => diagnosticsHubStore.getHub().focusTick
@@ -302,6 +307,68 @@ describe('DiagnosticsHubRoute', () => {
       mountHub()
       pushDetail()
       expect(hardwareBack.canCollapse).toBe(false)
+    })
+  })
+
+  // A session's first press: the shell mounts no tab while the branch is being read, so the route
+  // alone holds the arrival.
+  describe('a probe arrival no tab has seen', () => {
+    afterEach(() => {
+      diagnosticsHubStore.__setReads()
+    })
+
+    const held = () => diagnosticsHubStore.getHub().arrival
+
+    /** The press, with its branch's read kept out, and the hub it opens. */
+    function pressIntoTheHub() {
+      const reads = createHubStoryReads({
+        stories: [{ id: 'story_1', currentBranchId: 'br_1' }],
+        branches: [
+          {
+            id: 'br_1',
+            storyId: 'story_1',
+            name: 'main',
+            parentBranchId: null,
+            forkEntryId: null,
+            createdAt: 1,
+          },
+        ],
+      })
+      diagnosticsHubStore.__setReads(reads)
+      const release = reads.hold()
+      const arriving = diagnosticsHubStore.arrive(
+        { tab: 'probe', branchId: 'br_1', entryId: 'entry_47', entryNumber: 47 },
+        HUB_STORY_DB,
+      )
+      const land = () =>
+        act(async () => {
+          release()
+          await arriving
+        })
+      return { ...mountHub([LIBRARY, READER, HUB]), land }
+    }
+
+    it('goes as the hub is left, and its read still ends on the branch', async () => {
+      const { unmount, land } = pressIntoTheHub()
+      expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'resolving' })
+      unmount()
+      expect(held()).toBeNull()
+
+      await land()
+      expect(held()).toBeNull()
+      expect(diagnosticsHubStore.getHub().selection).toMatchObject({
+        status: 'ready',
+        storyId: 'story_1',
+        branchId: 'br_1',
+      })
+    })
+
+    it('stays when a covered hub closes', async () => {
+      const { cover, unmount, land } = pressIntoTheHub()
+      cover()
+      unmount()
+      await land()
+      expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'ready' })
     })
   })
 })
