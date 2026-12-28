@@ -96,7 +96,7 @@ export default defineConfig({
         },
       },
       {
-        // Cost harnesses, not tests: they assert nothing and take minutes.
+        // Cost harnesses, not tests: what they assert only guards a figure, and they take minutes.
         // Lives in its own project so `--project unit` never picks it up, and
         // outside lib/ so no unit include pattern can start matching it.
         // Run with `pnpm bench:retrieval` when a change moves the pass's cost.

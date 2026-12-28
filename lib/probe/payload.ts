@@ -198,7 +198,7 @@ const queryOf = (q: QuerySpec, redundancy: QueryRedundancy | null) => ({
 })
 
 // A pass that failed before building a stack still captures the fixed slots, so
-// the probe renders them absent rather than showing no queries at all.
+// the probe has a row for each rather than showing no queries at all.
 const ABSENT_QUERY_STACK = buildQueryStack({
   userAction: '',
   sceneEntityNames: [],

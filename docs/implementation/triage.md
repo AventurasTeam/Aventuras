@@ -199,7 +199,7 @@ slice-planning gate forces its resolution before that slice is planned.
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
 - **Small gaps beside the probe and the retrieval pass.** Found at Slice
-  7b.2's reviews (2026-12-23), the last four at Slice 7b.8's
+  7b.2's reviews (2026-12-23), the last three at Slice 7b.8's
   (2026-12-27); none is a defect a user meets today.
   **Settled by** folding each in when its file is next edited, or dropping
   it:
@@ -243,10 +243,6 @@ slice-planning gate forces its resolution before that slice is planned.
     Linux systems: the label measures 143.8 px and the cell holds 136.
     Liberation Sans and Noto Sans fit. A `result` of 160 holds it, and
     takes 8 px from the name on a phone.
-  - A comment is wrong: `replayType` (`lib/probe/replay.ts`) says a NaN
-    or negative budget drops every row to `over_budget`. A NaN seats
-    every row the threshold lets through, and a negative one drops them
-    as `candidate_too_large`.
   - No test in `lib/probe` fails when `assertCaptureShape`
     (`lib/probe/validate.ts`) loses its root check or its pool-row object
     check.

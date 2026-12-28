@@ -18,9 +18,9 @@ export const captureSummarySchema = z
       threads: z.number().int().nonnegative(),
       chapters: z.number().int().nonnegative(),
     }),
-    /** Sum of funnels[type].tokens_used over the five types. */
+    /** Sum of funnels[type].tokens_used over the five types, the finite ones only. */
     tokens_used: z.number(),
-    /** Sum of funnels[type].type_budget over the five types. */
+    /** Sum of funnels[type].type_budget over the five types, the finite ones only. */
     tokens_budgeted: z.number(),
     /** Pool rows dropped over_budget or candidate_too_large, plus cut keyword rows no pool holds. */
     skipped_for_budget: z.number().int().nonnegative(),
