@@ -498,6 +498,9 @@
         "between": "From {{min}} to {{max}}.",
         "aboveZero": "Above 0, at most {{max}}.",
         "zeroWeights": "At least one of this turn's queries needs a weight above 0."
+      },
+      "sheet": {
+        "title": "Values"
       }
     }
   },
