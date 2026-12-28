@@ -192,7 +192,7 @@ test.describe.serial("the ways into the probe: a turn's action, Deep and Export"
     test.setTimeout(180_000)
     const page = app.window
 
-    await test.step('switch to main: no spec takes a turn on the seeded fork (C7)', async () => {
+    await test.step('switch to main: no spec takes a turn on the seeded fork', async () => {
       await branchNavigator.chip(page, await branchName(page, FORK), 2).click()
       await branchNavigator.row(page, await branchName(page, MAIN)).click()
       await expect.poll(() => currentBranchId(page, HERO_STORY), { timeout: 15_000 }).toBe(MAIN)
@@ -208,7 +208,8 @@ test.describe.serial("the ways into the probe: a turn's action, Deep and Export"
       const streamed = streamedCalls()
       mock.holdNextNarrative()
       await send(ACTION, REPLY)
-      await expect(reader.deep(page)).toHaveAttribute('aria-disabled', 'true')
+      // While the request still stands: held only once it is spent, a press could withdraw it.
+      await expect(reader.deepHeldTicked(page)).toBeVisible()
       // A release before the narrative call reaches the mock would leave it held for good. The
       // turn's first embed covers every stale row main holds.
       await expect.poll(streamedCalls, { timeout: 60_000 }).toBeGreaterThan(streamed)

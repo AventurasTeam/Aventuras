@@ -75,6 +75,9 @@ export const reader = {
   // told by `aria-disabled`.
   deep: (page: Page): Locator =>
     page.getByRole('checkbox', { name: t('reader:deep.label'), exact: true }),
+  // Ticked and held in one look: two checks could each pass at a different point of the turn.
+  deepHeldTicked: (page: Page): Locator =>
+    reader.deep(page).and(page.getByRole('checkbox', { checked: true, disabled: true })),
 
   // Composer mode dropdown (web: Radix Select). The trigger carries the "Mode"
   // label; each option renders the mode label + its hint.
