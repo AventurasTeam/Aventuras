@@ -569,6 +569,38 @@ export const SevenSectionsFailedAfterRanking: Story = {
   play: walkPlay('desktop', expectRankedSection),
 }
 
+/** The chapters were ranked before the fault, so no section says they never were. */
+export const ChaptersRankedOverNothingOnNoBudget: Story = {
+  args: {
+    payload: () =>
+      buildFixtureCapture({
+        budgets: { chapters: 0 },
+        failure: {
+          stage: 'happenings_pool',
+          reason: 'unexpected',
+          detail: 'The database is locked.',
+        },
+      }),
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await screen.findByText(/^Retrieved, in prompt order$/, undefined, WAIT)
+    expect(screen.getByRole('heading', { name: 'Chapter summaries · 0 of 0' })).toBeInTheDocument()
+    expect(screen.getAllByText('Nothing seated')).toHaveLength(1)
+    // No section has a chapter to show.
+    expect(notice()).not.toHaveTextContent('chapter summaries')
+
+    await openSection('Chapter summaries')
+    expect(await screen.findByText('There was nothing to rank.', undefined, WAIT)).toBeVisible()
+    expect(screen.queryByText(NEVER_RANKED)).toBeNull()
+    expect(screen.getByText(/^pool 0 → kept 0 → above threshold 0 → seated 0/)).toBeVisible()
+    expect(chip('Seated')).toBeVisible()
+
+    await openSection('Entities')
+    expect(await screen.findByText(NEVER_RANKED, undefined, WAIT)).toBeVisible()
+  },
+}
+
 /** NaN as written, null as read back: the host's capture is packed and decoded. */
 export const ABudgetNeverRecorded: Story = {
   args: {

@@ -226,6 +226,21 @@ describe('best match', () => {
       name: 'Vael',
     })
   })
+
+  it('is given though a type was ranked over nothing on a budget of 0', () => {
+    const payload = buildFixtureCapture({
+      pools: { entities: 0, happenings: 0, threads: 0, chapters: 0 },
+      rows: { lore: [{ id: 'lo_a', name: 'Harbour bells', sims: [0.6, 0.5, 0.4] }] },
+      budgets: { threads: 0, chapters: 0 },
+      failure: {
+        stage: 'rank_all',
+        reason: 'unexpected',
+        detail: 'The database is locked.',
+        afterRanking: true,
+      },
+    })
+    expect(bestOfAction(payload)).toEqual({ kind: 'match', similarity: 0.6, name: 'Harbour bells' })
+  })
 })
 
 const EARLY = 'redundancy not measured · capture failed before KNN completed'
