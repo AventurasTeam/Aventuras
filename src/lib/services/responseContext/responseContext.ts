@@ -1,4 +1,7 @@
-import type { RetrievalSnapshot } from '#lib/services/ai/retrieval/retrievalSnapshot.ts'
+import type {
+  RetrievalSnapshot,
+  RetrievalSnapshotEntry,
+} from '#lib/services/ai/retrieval/retrievalSnapshot.ts'
 import {
   newestNarration,
   responseReview,
@@ -60,7 +63,7 @@ export function retrievedContext(
 
   const metadata = entries.findLast((entry) => entry.id === narrationId)?.metadata
   return hasMetadataContext(metadata)
-    ? { status: 'recorded', snapshot: metadata?.retrievalSnapshot ?? null, texts: null }
+    ? { status: 'recorded', snapshot: savedSnapshot(metadata?.retrievalSnapshot), texts: null }
     : { status: 'unrecorded' }
 }
 
@@ -82,6 +85,22 @@ export function hasResponseContext(entry: PathEntry, records: readonly ContextRe
     entry.type === 'narration' &&
     (hasMetadataContext(entry.metadata) || records.some((r) => r.narrationId === entry.id))
   )
+}
+
+/** Metadata from an imported or synced file is not validated: what cannot be shown is left out. */
+function savedSnapshot(snapshot: RetrievalSnapshot | null | undefined): RetrievalSnapshot | null {
+  if (!snapshot) return null
+  const readable = (rows: RetrievalSnapshotEntry[]) =>
+    Array.isArray(rows)
+      ? rows
+          .filter((row) => typeof row === 'object' && row !== null)
+          .map((row) => (typeof row.reason === 'string' ? row : { ...row, reason: undefined }))
+      : []
+  return {
+    ...snapshot,
+    lorebook: readable(snapshot.lorebook),
+    worldState: readable(snapshot.worldState),
+  }
 }
 
 function hasMetadataContext(metadata: StoryEntry['metadata'] | undefined): boolean {
@@ -135,7 +154,7 @@ export function inclusionChange(name: string, mode: EntryInjectionMode): string 
     case 'always':
       return null
     case 'keyword':
-      return `"${name}" is now set to Automatic. From the next response, it is no longer always included, only when keywords or the AI pick it or there is room.`
+      return `"${name}" is now set to Automatic. From the next response, it is no longer always included, only when keywords or the AI pick it, it is carried over, or there is room.`
     case 'never':
       return `"${name}" is now Disabled. From the next response, it is not included.`
   }

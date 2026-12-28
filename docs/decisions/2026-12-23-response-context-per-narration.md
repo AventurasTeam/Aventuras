@@ -31,8 +31,9 @@ session", because it answers for any narration without growing the story.
 - **The record.** A turn's record is keyed by its narration ID, which exists before streaming starts
   and which the saved narration keeps. The session's latest `RETAINED_TURNS` are kept, the same
   number as activity reports but independent of them: a turn has a record with activity reporting
-  off too. Without one, the window shows the rows and review status in the narration's metadata and
-  says the text was not kept.
+  off too. A turn that is abandoned costs no earlier narration its record. For a narration without
+  one, the window shows the rows and review status in the narration's metadata and says the text was
+  not kept.
 - **No substitutes.** A turn still retrieving, one that retrieved nothing and one with nothing
   recorded are each reported as such. None falls back to another narration.
 - **Controls.** The row controls, Duplicates and Run lore management act on the story as it is now:

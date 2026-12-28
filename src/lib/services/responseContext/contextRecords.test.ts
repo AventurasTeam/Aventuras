@@ -32,11 +32,17 @@ describe('context records', () => {
     expect(second.retrieval).toEqual(retrieval)
   })
 
-  it('drops the oldest beyond the bound', () => {
-    const records = recordsFor(RETAINED_TURNS + 1)
-    expect(records).toHaveLength(RETAINED_TURNS)
+  it('drops the oldest beyond the bound and the new record', () => {
+    const records = recordsFor(RETAINED_TURNS + 2)
+    expect(records).toHaveLength(RETAINED_TURNS + 1)
     expect(records[0].narrationId).toBe('n2')
-    expect(records.at(-1)?.narrationId).toBe(`n${RETAINED_TURNS + 1}`)
+    expect(records.at(-1)?.narrationId).toBe(`n${RETAINED_TURNS + 2}`)
+  })
+
+  it('loses no kept record to a turn that is abandoned', () => {
+    const kept = recordsFor(RETAINED_TURNS)
+    const started = addContextRecord(kept, 'abandoned', { status: 'none' })
+    expect(dropContextRecord(started, 'abandoned')).toEqual(kept)
   })
 
   it('drops one record', () => {

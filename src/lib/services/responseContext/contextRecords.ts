@@ -23,14 +23,17 @@ export interface ContextRecord {
   retrieval: ContextRetrieval | null
 }
 
-/** Adds a pending record. The list is oldest first; the oldest go beyond `bound`. */
+/**
+ * Adds a pending record, oldest first. It is kept on top of the `bound` before it: the turn may
+ * still be abandoned, and must not have cost an earlier narration its text.
+ */
 export function addContextRecord(
   records: readonly ContextRecord[],
   narrationId: string,
   styleReviewUsed: StyleReviewUsed,
   bound: number = RETAINED_TURNS,
 ): ContextRecord[] {
-  return [...records, { narrationId, styleReviewUsed, retrieval: null }].slice(-bound)
+  return [...records, { narrationId, styleReviewUsed, retrieval: null }].slice(-(bound + 1))
 }
 
 export function completeContextRecord(

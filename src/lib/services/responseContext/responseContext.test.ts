@@ -73,6 +73,18 @@ describe('what a narration was given', () => {
     })
   })
 
+  it('leaves out what a damaged file saved, and keeps the rest', () => {
+    const row = snapshot('Kept').lorebook[0]
+    const damaged = {
+      retrievalSnapshot: { lorebook: [null, { ...row, reason: 5 }, row], worldState: null },
+    } as unknown as EntryMetadata
+    expect(retrievedContext('n1', source({ entries: [narration('n1', damaged)] }))).toEqual({
+      status: 'recorded',
+      snapshot: { lorebook: [row, row], worldState: [] },
+      texts: null,
+    })
+  })
+
   it('comes from the metadata, under the recorded names and without texts', () => {
     const entries = [earlier, narration('n2', { retrievalSnapshot: snapshot('Later') })]
     expect(retrievedContext('n1', source({ entries }))).toEqual({
