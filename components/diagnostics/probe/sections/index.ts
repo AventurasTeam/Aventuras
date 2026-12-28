@@ -1,5 +1,6 @@
 export { CappedNotice } from './capped-notice'
 export { CaptureSections } from './capture-sections'
+export type { SectionsSimulation } from './capture-sections'
 
 export { funnelOf } from './funnel'
 export type { ColumnContext } from './score-columns'
