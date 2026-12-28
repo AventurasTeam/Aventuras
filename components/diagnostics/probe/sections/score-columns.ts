@@ -158,8 +158,8 @@ export function toneOfChange(change: RowChange | null): RowTone | null {
   return change === null ? null : CHANGE_TONE[change]
 }
 
-/** Null unless the seat flipped. Two wordings: a screen reader can spell capitals out. */
-function flipWords(change: RowChange | null): { mark: string; spoken: string } | null {
+/** Each change's word, twice over: a screen reader can spell capitals out. */
+function changeWords(change: RowChange | null): { mark: string; spoken: string } | null {
   switch (change) {
     case 'seated':
       return {
@@ -171,7 +171,12 @@ function flipWords(change: RowChange | null): { mark: string; spoken: string } |
         mark: t('diagnostics:probe.simulate.row.dropped'),
         spoken: t('diagnostics:probe.simulate.row.label.dropped'),
       }
-    default:
+    case 'changed':
+      return {
+        mark: t('diagnostics:probe.simulate.row.changed'),
+        spoken: t('diagnostics:probe.simulate.row.label.changed'),
+      }
+    case null:
       return null
   }
 }
@@ -214,7 +219,7 @@ function outcomeColumns({ compare }: ColumnContext): ColumnSpec[] {
       // On a changed row's tint these colours fall under 4.5:1 in some themes.
       tone: (row) => (change(row) === null ? ownTone(row) : null),
       mark: (row) => {
-        const words = flipWords(change(row))
+        const words = changeWords(change(row))
         return words === null ? null : { line: words.mark }
       },
     },
@@ -293,7 +298,7 @@ export function rowLabelOf({ revived, compare }: ColumnContext): (row: ScoreRow)
       drop_reason === 'not_dropped'
         ? t('diagnostics:probe.sections.rowLabel.seated')
         : resultLabel(drop_reason),
-      compare === undefined ? null : (flipWords(compare.change(row))?.spoken ?? null),
+      compare === undefined ? null : (changeWords(compare.change(row))?.spoken ?? null),
       t('diagnostics:probe.simulate.row.label.score', { score: formatScore(final_score) }),
       compare === undefined ? null : earlierScore(row),
       mmr_rank === null

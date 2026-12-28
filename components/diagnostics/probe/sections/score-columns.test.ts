@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CaptureCandidate, DropReason, ProbeCapturePayload } from '@/lib/db'
-import { simulateCapture, type SimulatedValues } from '@/lib/probe'
+import { simulateCapture, type SimulatedValues, type SimulationEdit } from '@/lib/probe'
 import {
   RANKER_DEFAULTS,
   RETRIEVAL_TYPES,
@@ -19,10 +19,11 @@ import {
   type CellTone,
   type ColumnContext,
 } from './score-columns'
-import { revivedSet, type ScoreRow } from './score-rows'
+import { revivedSet, rowsOf, type ScoreRow } from './score-rows'
 import { CAPTURES } from '../fixtures/captures'
 import { SIM_CASES } from '../fixtures/simulate-cases'
-import type { RowChange } from '../simulate/row-change'
+import { outcomeOf } from '../simulate/outcome'
+import { rowChanges, type RowChange } from '../simulate/row-change'
 
 type Queries = ProbeCapturePayload['queries']
 /** The fields every kind of row has. */
@@ -427,6 +428,85 @@ describe('a result compared with the capture', () => {
     const ctx = comparing(null)
     expect(marksOf(ctx, row)).toEqual({ result: null, score: null, rank: { line: 'was 5' } })
     expect(rowLabelOf(ctx)(row)).toBe('The ledger traded, seated, score 0.40, rank 7, was 5')
+  })
+
+  /** One row of a real result, marked and named as its own section would. */
+  function overResult(
+    payload: ProbeCapturePayload,
+    edit: SimulationEdit,
+    type: RetrievalType,
+    id: string,
+  ) {
+    const outcome = outcomeOf(payload, edit)
+    if (outcome.kind !== 'result') throw new Error(`The edit gave no result: ${outcome.kind}`)
+    const simulation = outcome.result.types[type]
+    if (simulation.status === 'refused') throw new Error(`${type} was refused`)
+    const { minScoreThreshold } = outcome.ranker
+    const change = rowChanges(simulation.rows, {
+      captured: payload.params.ranker.minScoreThreshold,
+      simulated: minScoreThreshold,
+    })
+    const ctx = contextOf(payload.queries, {
+      revived: revivedSet(simulation.rows, minScoreThreshold),
+      compare: { change },
+    })
+    const row = simulation.rows.find(({ captured }) => captured.target_id === id)
+    if (row === undefined) throw new Error(`${type} has no row ${id}`)
+    return { marks: marksOf(ctx, row), label: rowLabelOf(ctx)(row) }
+  }
+
+  /** The same row's name with nothing compared. */
+  function capturedLabel(payload: ProbeCapturePayload, type: RetrievalType, id: string): string {
+    const rows = rowsOf(payload.pools[type])
+    const revived = revivedSet(rows, payload.params.ranker.minScoreThreshold)
+    const row = rows.find(({ captured }) => captured.target_id === id)
+    if (row === undefined) throw new Error(`${type} has no row ${id}`)
+    return rowLabelOf(contextOf(payload.queries, { revived }))(row)
+  }
+
+  it.each<[string, () => ProbeCapturePayload, SimulationEdit, string, string, string]>([
+    [
+      'another result on the same side of the seat',
+      CAPTURES.revived,
+      { budgets: { happenings: 1 } },
+      'hp_oldvow',
+      'The old vow, revived, over budget, score 0.08, rank 6',
+      'The old vow, revived, too large for the budget, changed, score 0.08, rank 6',
+    ],
+    [
+      'a revival mark that went',
+      CAPTURES.revived,
+      { ranker: { minScoreThreshold: 0 } },
+      'hp_exempt',
+      'The first promise, revived, seated, score 0.11, rank 5',
+      'The first promise, seated, changed, score 0.11, rank 5',
+    ],
+    [
+      'a revival mark that came',
+      SIM_CASES.thresholdRevives.payload,
+      SIM_CASES.thresholdRevives.edit,
+      'hp_vow',
+      'The old vow, seated, score 0.45, rank 2',
+      'The old vow, revived, seated, changed, score 0.45, rank 2',
+    ],
+  ])('says %s in a word, on a light capture', (_, build, edit, id, before, after) => {
+    const payload = build()
+    expect(payload.capture_mode).toBe('light')
+    expect(capturedLabel(payload, 'happenings', id)).toBe(before)
+    const { marks, label } = overResult(payload, edit, 'happenings', id)
+    expect(marks).toEqual({ result: { line: 'CHANGED' }, score: null, rank: null })
+    expect(label).toBe(after)
+  })
+
+  it('says a changed score in the word and in the score it was', () => {
+    const { payload, edit } = SIM_CASES.scoreMoves
+    const { marks, label } = overResult(payload(), edit, 'entities', 'en_up')
+    expect(marks).toEqual({
+      result: { line: 'CHANGED' },
+      score: { line: 'was 0.55', arrow: '▲' },
+      rank: { line: 'was 3' },
+    })
+    expect(label).toBe('Vael, seated, changed, score 0.69, was 0.55, rank 1, was 3')
   })
 
   it('leaves a score that moved by less than it shows unmarked and unsaid', () => {

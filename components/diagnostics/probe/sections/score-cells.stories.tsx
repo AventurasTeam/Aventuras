@@ -296,7 +296,7 @@ const CHANGES: Readonly<Record<string, RowChange>> = {
 }
 const changeOf = (row: ScoreRow): RowChange | null => CHANGES[rowId(row)] ?? null
 
-/** The longest lines each of the three cells can hold, then what gets no mark on its result. */
+/** The longest lines each of the three cells can hold, then the other change and two without one. */
 const COMPARED: readonly ScoreRow[] = [
   comparedRow('Newly seated', LOW, HIGH),
   comparedRow('Newly dropped', HIGH, LOW),
@@ -371,7 +371,7 @@ export const SecondLinesFitATallRow: Story = {
         ['▼', '-0.91', 'was -0.28'],
         ['200', 'was 100'],
       ],
-      [['too large for the budget'], ['0.40'], ['5']],
+      [['too large for the budget', 'CHANGED'], ['0.40'], ['5']],
       [['over budget'], ['0.40'], ['7', 'was 5']],
       [['over budget'], ['0.40'], ['5']],
     ])
@@ -416,6 +416,7 @@ export const AnArrowIsNeverRead: Story = {
 }
 
 const PRIMARY = 'rgb(10, 10, 10)'
+const WARNING_FILL = 'rgb(180, 83, 9)'
 const MUTED = 'rgb(113, 113, 122)'
 
 /** No result colour and no muting on a tint; off one, a moved rank's `was` still isn't muted. */
@@ -431,5 +432,55 @@ export const ATintedRowIsPrimaryThroughout: Story = {
     await expect(inkOf(within(ranked!).getByText('was 5'))).toBe(PRIMARY)
     await expect(inkOf(within(ranked!).getByText('7'))).toBe(MUTED)
     await expect(inkOf(within(ranked!).getByText('over budget'))).toBe('rgb(172, 79, 9)')
+  },
+}
+
+/** The fills laid over a row and its name cell. */
+const toneFills = (row: HTMLElement) =>
+  Array.from(row.querySelectorAll<HTMLElement>('[aria-hidden]'))
+    .map((layer) => getComputedStyle(layer))
+    .filter(({ opacity }) => opacity === '0.12')
+    .map(({ backgroundColor }) => backgroundColor)
+
+/** The tint says it to the eye alone, and not to every eye. */
+export const AChangedRowSaysSo: Story = {
+  globals: { theme: 'default-light' },
+  render: () => <ComparedTable />,
+  play: async () => {
+    const changed = (await findComparedRows())[2]!
+    const word = within(changed).getByText('CHANGED')
+    await waitFor(() => expect(inkOf(word)).toBe(PRIMARY), WAIT)
+    await expect(word).toBeVisible()
+    await expect(toneFills(changed)).toEqual([WARNING_FILL, WARNING_FILL])
+    await expect(within(changed).getByRole('button')).toHaveAccessibleName(
+      'Another result, too large for the budget, changed, score 0.40, rank 5',
+    )
+  },
+}
+
+// Android's largest font setting. There the table's columns grow with it; here the text alone does.
+const LARGEST_FONT_SCALE = 2
+
+export const TheWordsFitTheResultColumnAtTheLargestFont: Story = {
+  render: () => <ComparedTable />,
+  // The app's own largest reader size, which is for prose and leaves a table alone.
+  beforeEach: () => {
+    const root = document.documentElement.style
+    root.setProperty('--reader-font-scale', '1.4')
+    return () => root.removeProperty('--reader-font-scale')
+  },
+  play: async () => {
+    const rows = await findComparedRows()
+    for (const [index, said] of ['NEW', 'DROPPED', 'CHANGED'].entries()) {
+      const [result] = outcomeCells(rows[index]!)
+      const word = within(result!).getByText(said)
+      const { fontSize, lineHeight } = getComputedStyle(word)
+      await expect(fontSize).toBe('12px')
+      word.style.fontSize = `${parseFloat(fontSize) * LARGEST_FONT_SCALE}px`
+      word.style.lineHeight = `${parseFloat(lineHeight) * LARGEST_FONT_SCALE}px`
+      await expect(box(result!).width).toBe(152)
+      await expect(word.scrollWidth).toBeLessThanOrEqual(word.clientWidth)
+      await expect(inkBox(word).right).toBeLessThanOrEqual(box(result!).right - 7.5)
+    }
   },
 }

@@ -406,10 +406,12 @@
       "row": {
         "new": "NEW",
         "dropped": "DROPPED",
+        "changed": "CHANGED",
         "was": "was {{value}}",
         "label": {
           "new": "new",
           "dropped": "dropped",
+          "changed": "changed",
           "revived": "revived",
           "score": "score {{score}}",
           "rank": "rank {{rank}}",
