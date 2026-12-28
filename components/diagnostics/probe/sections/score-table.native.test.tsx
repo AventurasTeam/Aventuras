@@ -371,6 +371,14 @@ describe('the native score table', () => {
     expect(Number(rowOver('Name')?.dataset.height)).toBeCloseTo(36.4, 5)
   })
 
+  it('keeps a row at the tap floor under a small font', () => {
+    native.fontScale = 0.85
+    mount()
+    expect(native.list!.getItemLayout(null, 10)).toEqual({ length: 44, offset: 440, index: 10 })
+    expect(Number(rowOver('Kael')?.dataset.height)).toBe(44)
+    expect(Number(rowOver('Name')?.dataset.height)).toBeCloseTo(23.8, 5)
+  })
+
   it('ends a string cell in the slack that keeps Android from cutting it', () => {
     mount()
     const row = within(screen.getByRole('button', { name: 'Kael, ✓ seated, 0.93' }))
