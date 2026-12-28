@@ -540,13 +540,24 @@ C9 doesn't pin are the plan's to change.
     simulated chapter set exists (`simulate.ts:483-488`), so the sentence
     can't claim the selection changed. It says which chapters would be
     selected isn't known, and that this result uses the captured ones;
-  - a refused type alone: canon's sentence, and on Chapters its ending
-    about Happenings;
-  - a refused type with others refused: it names them, and "The other
-    types are unaffected" covers only the rest. Chapters with Happenings
-    refused too drops "Happenings still uses the captured chapters":
-    there is no Happenings result. Entities, Lore and Happenings can meet
-    the same way when one deep edit lifts a cut row in two pools.
+  - a refused type alone: canon's reason, reworded below, and on Chapters
+    its ending about Happenings;
+  - a refused type with others refused: it names them. Chapters with
+    Happenings refused too drops "Happenings still uses the captured
+    chapters": there is no Happenings result. Entities, Lore and
+    Happenings can meet the same way when one deep edit could lift a cut
+    row in two pools.
+- **What a refused type's notice claims** (provisional, the coordinator,
+  2026-12-28):
+  - its reason says the edit _could_ bring in a row that was cut before
+    ranking, not that it does: the engine refuses when it can't rule that
+    out;
+  - it closes with "The other types' results are exact.", in place of
+    canon's "The other types are unaffected.": the same edit can change a
+    type whose result is still exact;
+  - that sentence covers only the rest, the types neither refused nor
+    named by the Happenings line. It is left out when there is no rest, or
+    when any of them is approximate.
 
 ### An empty edit that refuses, and a damaged capture
 
@@ -866,7 +877,9 @@ Unit tests run with `pnpm vitest run --project unit <file>`, stories with
     simulated and with Chapters refused, two different sentences; one
     refused type; Chapters refused alone; Chapters and Happenings
     refused, with no claim about Happenings' result; Entities and
-    Happenings refused, each naming the other. Every sentence resolves to
+    Happenings refused, each naming the other; a refused type beside an
+    approximate one, with no claim that the other results are exact
+    (provisional, the coordinator, 2026-12-28). Every sentence resolves to
     a key in `locales/en/diagnostics.json`.
 16. `simulate-notices.stories.tsx`, a story per notice, light and deep: at
     desktop width the strip shows `≈` or `✕`; at tablet and phone width

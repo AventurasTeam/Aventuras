@@ -18,9 +18,9 @@ const CHAPTERS_MOVED =
 const CHAPTERS_UNKNOWN =
   "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters."
 const LIFTED =
-  'The edit brings in a row that was cut before ranking, and the capture holds no text or token cost for it.'
+  'The edit could bring in a row that was cut before ranking, and the capture holds no text or token cost for it.'
 const HAPPENINGS_KEPT = 'Happenings still uses the captured chapters.'
-const UNAFFECTED = 'The other types are unaffected.'
+const OTHERS_EXACT = "The other types' results are exact."
 
 const INEXACT_CASES = [
   'keywordSeatsOne',
@@ -109,16 +109,16 @@ describe('exactnessOf', () => {
     })
   })
 
-  it('leaves the other types unaffected by one refused type', () => {
+  it('calls the other results exact beside one refused type', () => {
     expect(readCase('refusedOne')).toEqual({
       approximate: {},
-      refused: { happenings: `${LIFTED} ${UNAFFECTED}` },
+      refused: { happenings: `${LIFTED} ${OTHERS_EXACT}` },
     })
   })
 
   it('says what a refused Chapters leaves Happenings with', () => {
     expect(readCase('refusedChapters').refused).toEqual({
-      chapters: `${LIFTED} ${HAPPENINGS_KEPT} ${UNAFFECTED}`,
+      chapters: `${LIFTED} ${HAPPENINGS_KEPT} ${OTHERS_EXACT}`,
     })
   })
 
@@ -126,16 +126,16 @@ describe('exactnessOf', () => {
     expect(readCase('refusedChaptersAndHappenings')).toEqual({
       approximate: {},
       refused: {
-        chapters: `${LIFTED} Also can't be simulated: Happenings. ${UNAFFECTED}`,
-        happenings: `${LIFTED} Also can't be simulated: Chapter summaries. ${UNAFFECTED}`,
+        chapters: `${LIFTED} Also can't be simulated: Happenings. ${OTHERS_EXACT}`,
+        happenings: `${LIFTED} Also can't be simulated: Chapter summaries. ${OTHERS_EXACT}`,
       },
     })
   })
 
   it('names the other of two refused types on each', () => {
     expect(readCase('refusedEntitiesAndHappenings').refused).toEqual({
-      entities: `${LIFTED} Also can't be simulated: Happenings. ${UNAFFECTED}`,
-      happenings: `${LIFTED} Also can't be simulated: Entities. ${UNAFFECTED}`,
+      entities: `${LIFTED} Also can't be simulated: Happenings. ${OTHERS_EXACT}`,
+      happenings: `${LIFTED} Also can't be simulated: Entities. ${OTHERS_EXACT}`,
     })
   })
 
@@ -152,7 +152,7 @@ describe('exactnessOf', () => {
     })
   })
 
-  it('never calls Happenings unaffected on a type refused beside Chapters', () => {
+  it('never counts Happenings as exact on a type refused beside Chapters', () => {
     const outcome = outcomeFor('refusedChapters')
     const types = {
       ...outcome.result.types,
@@ -160,8 +160,8 @@ describe('exactnessOf', () => {
     } as const
     const both = exactnessOf({ ...outcome, result: { mode: 'deep', types } })
     expect(sentences(both, 'refused')).toEqual({
-      entities: `${LIFTED} Also can't be simulated: Chapter summaries. ${HAPPENINGS_KEPT} ${UNAFFECTED}`,
-      chapters: `${LIFTED} Also can't be simulated: Entities. ${HAPPENINGS_KEPT} ${UNAFFECTED}`,
+      entities: `${LIFTED} Also can't be simulated: Chapter summaries. ${HAPPENINGS_KEPT} ${OTHERS_EXACT}`,
+      chapters: `${LIFTED} Also can't be simulated: Entities. ${HAPPENINGS_KEPT} ${OTHERS_EXACT}`,
     })
   })
 
@@ -186,7 +186,7 @@ describe('exactnessOf', () => {
     expect(sentences(mixed, 'approximate')).toEqual({ happenings: CHAPTERS_MOVED })
   })
 
-  it('calls nothing unaffected on a type refused beside a moved chapter selection', () => {
+  it('claims no other exact result beside a moved chapter selection', () => {
     // 95 to 110 tokens each: the captured budget seats both, 150 the first alone.
     const chapter = (id: string, name: string, chapterNumber: number, similarity: number) => ({
       id,
@@ -220,7 +220,7 @@ describe('exactnessOf', () => {
     expect(sentences(exactness, 'approximate')).toEqual({ happenings: CHAPTERS_MOVED })
   })
 
-  it('calls nothing unaffected on a type refused beside keyword seats', () => {
+  it('claims no other exact result beside keyword seats', () => {
     const payload = buildFixtureCapture({
       mode: 'deep',
       pools: { happenings: PAST_THE_CUT },
@@ -253,13 +253,13 @@ describe('exactnessOf', () => {
     expect(sentences(exactness, 'approximate')).toEqual({ lore: KEYWORD_SEATS })
   })
 
-  it('calls a rest of one exact type unaffected', () => {
+  it('calls a rest of one type exact', () => {
     const outcome = outcomeFor('refusedChapters')
     const refused = { status: 'refused', reason: 'pre-filtered-row' } as const
     const types = { ...outcome.result.types, entities: refused, lore: refused }
     const three = exactnessOf({ ...outcome, result: { mode: 'deep', types } })
     expect(sentences(three, 'refused').chapters).toBe(
-      `${LIFTED} Also can't be simulated: Entities, Lore. ${HAPPENINGS_KEPT} ${UNAFFECTED}`,
+      `${LIFTED} Also can't be simulated: Entities, Lore. ${HAPPENINGS_KEPT} ${OTHERS_EXACT}`,
     )
   })
 
