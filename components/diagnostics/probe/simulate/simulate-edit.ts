@@ -186,8 +186,8 @@ function withValues(
   const draft: Partial<Record<EditedLeaf, number | null>> = { ...step.draft }
   let moved = false
   for (const [leaf, value] of values) {
-    const next = value === capturedValue(payload.params, leaf) ? undefined : value
-    // NaN is unequal to itself under `===`.
+    // `Object.is` for both: a -0 over a captured 0 stays drafted, and NaN equals itself.
+    const next = Object.is(value, capturedValue(payload.params, leaf)) ? undefined : value
     if (Object.is(draft[leaf], next)) continue
     moved = true
     if (next === undefined) delete draft[leaf]
