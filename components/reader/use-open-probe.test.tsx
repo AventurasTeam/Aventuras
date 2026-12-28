@@ -176,17 +176,19 @@ describe('useOpenProbe', () => {
     expect(toastError).toHaveBeenCalledExactlyOnceWith("Couldn't open this turn's capture.")
   })
 
-  // Settled at the plan's assembly: `arrive` runs before the navigate, so a navigate that throws
-  // would leave the arrival held for whichever hub opens next.
+  // `arrive` runs before the navigate, so a navigate that throws would leave the arrival held for
+  // whichever hub opens next.
   it.each([
-    ['its own entry', ENTRY, 1],
-    ['another entry', 'entry_45', 0],
+    ['its own entry', BRANCH, ENTRY, 1],
+    ['another entry', BRANCH, 'entry_45', 0],
+    // A fork keeps its entries' ids.
+    ['the same entry on another branch', 'br_main', ENTRY, 0],
   ] as const)(
     'when the navigate throws, an arrival held for %s',
-    async (_name, heldEntry, consumed) => {
+    async (_name, heldBranch, heldEntry, consumed) => {
       const held = {
         tab: 'probe',
-        branchId: BRANCH,
+        branchId: heldBranch,
         entryId: heldEntry,
         entryNumber: 47,
         resolution: 'resolving',
