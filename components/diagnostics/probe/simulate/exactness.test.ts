@@ -155,6 +155,17 @@ describe('exactnessOf', () => {
     )
   })
 
+  it('keeps the chapters reasons to a result that refuses Chapters', () => {
+    const outcome = outcomeFor('chapterBoost')
+    const types = {
+      ...outcome.result.types,
+      entities: { status: 'refused', reason: 'pre-filtered-row' },
+    } as const
+    const mixed = exactnessOf({ ...outcome, result: { mode: 'deep', types } })
+    expect(sentences(mixed, 'refused')).toEqual({ entities: `${LIFTED} ${UNAFFECTED}` })
+    expect(sentences(mixed, 'approximate')).toEqual({ happenings: CHAPTERS_MOVED })
+  })
+
   it.each(INEXACT_CASES)("says %s in the locale file's own words", (name) => {
     const { exact } = diagnostics.probe.simulate
     const starts = [
