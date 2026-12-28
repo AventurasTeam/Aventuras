@@ -56,6 +56,10 @@ vi.mock('react-native', () => ({
 vi.mock('./use-standing-replies', () => ({ useStandingRefresh: () => {} }))
 const useProbeArrival = vi.hoisted(() => vi.fn<() => boolean>())
 vi.mock('./use-probe-arrival', () => ({ useProbeArrival }))
+const useMissingCapture = vi.hoisted(() =>
+  vi.fn<(missing: ProbeOpenMissing | null, storyId: string | null) => void>(),
+)
+vi.mock('./use-missing-capture', () => ({ useMissingCapture }))
 let mounts = 0
 vi.mock('./probe-list-pane', () => ({
   ProbeListPane: ({ storyId, branchId }: { storyId: string; branchId: string }) => {
@@ -121,6 +125,7 @@ beforeEach(async () => {
   mounts = 0
   platform.OS = 'web'
   useProbeArrival.mockReset().mockReturnValue(false)
+  useMissingCapture.mockReset()
   diagnosticsHubStore.__setReads(
     createHubStoryReads({
       stories: [{ id: 's1', currentBranchId: 'br_main' }],
@@ -242,5 +247,25 @@ describe('ProbeTab', () => {
     missOn('br_fork')
     expect(missing()).toBeNull()
     expect(listShown()).toMatchObject({ drawn: true, ios: true, android: true })
+  })
+
+  it('hands on the missing state of the selected branch alone, with its story', () => {
+    render(<ProbeTab />)
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, 's1')
+
+    missOn('br_main')
+    const standing = diagnosticsHubStore.getHub().slots.probe.open
+    expect(useMissingCapture).toHaveBeenLastCalledWith(standing, 's1')
+    // By identity: a late answer is checked against the very state it was asked for.
+    expect(useMissingCapture.mock.lastCall?.[0]).toBe(standing)
+
+    missOn('br_fork')
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, 's1')
+    openOn('br_main')
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, 's1')
+
+    // The hook still runs with nothing selected.
+    act(() => diagnosticsHubStore.reset())
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, null)
   })
 })

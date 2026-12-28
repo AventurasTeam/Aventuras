@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { NoCapture } from './no-capture'
 import { OpenedCapture } from './opened-capture'
 import { ProbeListPane } from './probe-list-pane'
+import { useMissingCapture } from './use-missing-capture'
 import { useProbeArrival } from './use-probe-arrival'
 import { useStandingRefresh } from './use-standing-replies'
 
@@ -17,12 +18,15 @@ export function ProbeTab(): ReactElement | null {
   const arriving = useProbeArrival()
   const selection = diagnosticsHubStore.useHub((state) => state.selection)
   const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
+  const ready = selection.status === 'ready' ? selection : null
+  const standing = ready !== null && open?.branchId === ready.branchId ? open : null
+  useMissingCapture(standing?.kind === 'missing' ? standing : null, ready?.storyId ?? null)
   // Kept while covered: phone gives an opened capture the hub's rows too, and a list that grew by
   // them would lose its place at the end.
   const [listHeight, setListHeight] = useState<number>()
-  if (selection.status !== 'ready') return null
-  const { storyId, branchId } = selection
-  const here = !arriving && open?.branchId === branchId ? open : null
+  if (ready === null) return null
+  const { storyId, branchId } = ready
+  const here = arriving ? null : standing
   // Hidden for an arrival too: the list would flash up for the length of two short reads.
   const covered = arriving || here !== null
   // A browser holds the cards in view as rows change above them only in a list with a layout.
