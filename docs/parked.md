@@ -3229,8 +3229,12 @@ busy story's route left it past the abort-confirm
 `app/+native-intent.ts` opens a release build's cold link at the story
 list and ignores a warm one; dev builds keep links for the device
 loop. When deep links land, an external link leaves a busy story
-through the guard, like an in-app one. Sealed by the 2026-11-21 triage
-pass.
+through the guard, like an in-app one. A link can also put two branches of
+one story on the stack, which no screen does: a run on one of them can then
+be left with no question, since the guard takes the other branch's screen
+beneath for one of the story's own and that screen asks for its own branch
+alone (run by model at Slice 7b.9's review, 2026-12-28). Sealed by the
+2026-11-21 triage pass.
 
 **Back on a screen entered without the story list beneath it lands
 with this.** Today the only such entry is a renderer reload, which

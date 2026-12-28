@@ -449,8 +449,11 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.9 and widened at its review (2026-12-27), which ran the real
   hook with Radix in jsdom: Back ran for a press outside a popover,
   registered or not, and on a registered dialog's overlay, and did not
-  for a press inside a registered popover. Not run in the app; the
-  sheet, `Select` and the searchable list weren't tried. **Settled by**
+  for a press inside a registered popover. Run in the app at that slice's
+  closing review (2026-12-28), the same on `main`: one press closes the
+  overlay and goes back over the Actions menu, World's category `Select` and
+  Plot's `+` menu, pressed inside or outside, and over Plot's import dialog
+  pressed outside. Unsaved work still asks. **Settled by**
   registering the popover, which covers a press inside it and keeps the Actions
   menu shut while one is open, and, for a press outside, reading whether an
   overlay was up at the button's press (`pointerdown`, before Radix closes it)
@@ -1063,7 +1066,10 @@ slice-planning gate forces its resolution before that slice is planned.
   retries. A deletion, which leaves the captures in the buffers, logs
   `app.hub_selection_not_found`, and there it happens every time. Found
   by CodeRabbit on #930, the deletions at Slice 7b.6's review
-  (2026-12-26). **Settled by** one
+  (2026-12-26). By reading (Slice 7b.9's review, 2026-12-28), the state also
+  outlives a hub popped from under another screen, since
+  `use-turns-arrival.ts` lets go of nothing once blurred: a hub opened next
+  with no story or branch in its link shows it. **Settled by** one
   of two ways out: the pane sees that the run is still in `turnCaptures`
   and says another sentence, which needs a string and a line of canon
   and no store change; or the store ends the arrival a third way, with a
@@ -1607,9 +1613,8 @@ slice-planning gate forces its resolution before that slice is planned.
   old React root unmounts, before the new one runs. The JS runtime survives, so
   the store would otherwise still hold the state. An opened capture survives the
   same change, since nothing releases it on unmount. The hub's route clears the
-  state too (`useMissingCaptureEndsWithHub`, the same file). A held arrival goes
-  the same way (`use-probe-arrival.ts:40`, `app/diagnostics/index.tsx:37`): read,
-  not run.
+  state too (`useProbeEndsWithHub`, `use-probe-arrival.ts`), and a held arrival
+  goes the same way: read, not run.
   The activity is recreated by font scale (seen), and by the same list by display
   density and language (read, not run). The manifest's `configChanges` is
   `keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize`,
