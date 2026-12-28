@@ -118,8 +118,8 @@ const store = createStore<HubState>()(() => HUB_INITIAL_STATE)
 // an effect it unmounts the app.
 guardSubscribers(store)
 
-// Not in the selection's own writes: an arrival moves it from another file. `resolving` closes
-// nothing, since a param that finds nothing puts the capture's branch back.
+// A turn with no capture goes too. Not in the selection's own writes: an arrival moves it from
+// another file. `resolving` closes nothing, since a param that finds nothing puts the branch back.
 function closeCaptureLeftBehind(selection: HubSelection): void {
   const { open } = store.getState().slots.probe
   if (open === null || selection.status === 'resolving') return
