@@ -1745,9 +1745,13 @@ slice-planning gate forces its resolution before that slice is planned.
   the count is (`COUNT_LINE_CLASS`, `components/compounds/entry-card.tsx`). On
   the emulator, with real touches: a tap there opens the token panel, a swipe
   begun there scrolls as anywhere, and a long press there selects nothing,
-  while one lower on the same line selects its word. Found at Slice 7b.9,
-  measured at its review (2026-12-28). **Settled by** ruling it fine, or a
-  taller count line, at 12 px more on every reply's head.
+  while one lower on the same line selects its word. Chromium also hands the
+  toggle taps on the prose just below, down to about 20 px (2 to 8 on `main`,
+  whose toggle has no floor), and a rich reply that begins with a `<summary>`
+  loses the top of it. Found at Slice 7b.9, measured at its review
+  (2026-12-28). **Settled by** ruling it fine, a 32 px toggle that stops at the
+  text (under [the floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)),
+  or a taller count line, at 12 px more on every reply's head.
 
 - **A reader beside an expanded Browse rail is as narrow as a phone's, and its
   token count still sits beside the icons.** The count takes its own line by the
