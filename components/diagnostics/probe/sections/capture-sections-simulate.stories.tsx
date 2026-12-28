@@ -12,7 +12,7 @@ import type { SimulationEdit } from '@/lib/probe'
 import { RANKER_DEFAULTS, type RetrievalType } from '@/lib/retrieval'
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
-import { CaptureSections, PANEL_WIDTH } from './capture-sections'
+import { CaptureSections } from './capture-sections'
 import type { SectionsSimulation } from './index'
 import { box } from '../../stories/row-frame'
 import { button, expectPressed, pause, PHONE, queryButton, WAIT } from '../../stories/tab-plays'
@@ -168,7 +168,7 @@ async function expectPanelBeside(): Promise<void> {
   const frame = box(screen.getByTestId('host-box'))
   const band = box(stripBand())
   const body = box(sectionBody())
-  expect(column.width).toBe(PANEL_WIDTH)
+  expect(column.width).toBe(288)
   expect(column.left).toBeCloseTo(body.right, 0)
   expect(column.right).toBeCloseTo(frame.right, 0)
   expect([column.top, column.bottom]).toEqual([body.top, body.bottom])
@@ -272,7 +272,7 @@ export const EnteringSimulateKeepsTheSection: Story = {
     await userEvent.click(button(ENTER))
     await waitFor(() => expect(valuesColumn()).toBeVisible(), WAIT)
     expect(sectionBody().firstElementChild).toBe(section)
-    expect(box(sectionBody()).width).toBeCloseTo(width - PANEL_WIDTH, 0)
+    expect(box(sectionBody()).width).toBeCloseTo(width - 288, 0)
   },
 }
 
