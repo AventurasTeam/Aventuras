@@ -9,9 +9,8 @@ import type { ProbeSectionId } from '@/lib/stores'
 
 import { SectionStrip, type SectionMarks } from './section-strip'
 import { parkPointer } from '../../stories/row-frame'
+import { WAIT } from '../../stories/tab-plays'
 
-// CI runs plays several times slower than local.
-const WAIT = { timeout: 5000 }
 const LABEL = 'Capture section'
 const NAMES = [
   'Selected',

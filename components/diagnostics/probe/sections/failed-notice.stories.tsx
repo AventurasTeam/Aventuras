@@ -6,11 +6,9 @@ import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { CaptureFailureStage, ProbeCapturePayload } from '@/lib/db'
 
 import { FailedNotice } from './failed-notice'
+import { PHONE, WAIT } from '../../stories/tab-plays'
 import { CAPTURES } from '../fixtures/captures'
 
-// CI runs plays several times slower than local.
-const WAIT = { timeout: 5000 }
-const PHONE = { viewport: { value: 'mobile1' } }
 const HEADLINE = 'Retrieval failed at capture time.'
 const BUSY = 'SQLITE_BUSY: database is locked'
 // 1,000 characters, the most a capture stores, its last one its own.
