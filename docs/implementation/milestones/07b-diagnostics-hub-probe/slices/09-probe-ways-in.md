@@ -708,8 +708,7 @@ The entry says:
   and change signal, `Delete`, the entry link, and Story Settings' Probe
   section with `Open probe`: [Slice 7b.7](./07-probe-tab-captures.md).
 - The seven sections, the table, the failed capture's notice, the unpack
-  and the vectors' encoding: [Slice 7b.8](./08-probe-inspect.md). Until it
-  lands, an arrival opens a header alone.
+  and the vectors' encoding: [Slice 7b.8](./08-probe-inspect.md).
 - `Simulate`, the settings line and the light capture's line that points
   at `Deep`: [Slice 7b.10](./10-probe-simulate.md).
 - `Not in the story now`: 7b.7's. A capture opened from a standing reply
@@ -1159,6 +1158,10 @@ reader's action and the fourth arrival, with the E2E spec.
 
 ### What differs from the brief
 
+- **7b.8 landed first, so criterion 34 was this slice's to meet.** `main`
+  was merged up the three branches, not rebased onto. An arrival opens the
+  header with 7b.8's sections under it, and an arrival still held or
+  `No capture for this turn` draws none.
 - **`arrive` closes an open capture on both of its paths,** as
   [C9](../milestone.md#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)
   has it, not only when it starts `resolving`. In place, an older capture
@@ -1252,7 +1255,10 @@ reader's action and the fourth arrival, with the E2E spec.
 ### The device check
 
 The slot's emulator, API 36, a debug client on a dev bundle, 2026-12-28.
-Its times say nothing about a phone.
+Its times say nothing about a phone. It ran before 7b.8's sections were on
+this branch: an opened capture was its header alone, so no time below holds
+what drawing them adds
+([7b.8's figures](./08-probe-inspect.md#what-it-costs)).
 
 - **The action** on a reply and on its user action from before the fork,
   pressed by touch through the WebView, opened the user action's capture,
