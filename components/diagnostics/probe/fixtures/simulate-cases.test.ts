@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { DropReason } from '@/lib/db'
 import {
   decodeCapture,
+  mergeRankerParams,
   simulateCapture,
   SimulationRefusedError,
   type SimulatedRow,
@@ -229,10 +230,17 @@ describe('the marked cases', () => {
 
 describe('the revived rows', () => {
   it('thresholdRevives changes one mark and nothing else', () => {
-    const { params, pools } = SIM_CASES.thresholdRevives.payload()
-    const rows = rowsUnder('thresholdRevives', 'happenings')
-    expect(revivedIds(rowsOf(pools.happenings), params.ranker.minScoreThreshold)).toEqual([])
-    expect(revivedIds(rows, 0.5)).toEqual(['hp_vow'])
+    const { payload, edit } = SIM_CASES.thresholdRevives
+    const { params, pools } = payload()
+    const { minScoreThreshold } = mergeRankerParams(params.ranker, edit.ranker)
+    const captured = RETRIEVAL_TYPES.flatMap((type) =>
+      revivedIds(rowsOf(pools[type]), params.ranker.minScoreThreshold),
+    )
+    const simulated = RETRIEVAL_TYPES.flatMap((type) =>
+      revivedIds(rowsUnder('thresholdRevives', type), minScoreThreshold),
+    )
+    expect(captured).toEqual([])
+    expect(simulated).toEqual(['hp_vow'])
   })
 
   it('scoreMoves revives a row whose seat and shown score stay', () => {
