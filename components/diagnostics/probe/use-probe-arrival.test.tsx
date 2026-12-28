@@ -319,6 +319,69 @@ describe('an arrival that lands', () => {
   })
 })
 
+describe('the task that mounts the tab', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }))
+  afterEach(() => void vi.useRealTimers())
+
+  /** Runs all that the current task has queued, and no timer. */
+  const endTask = () => act(async () => {})
+  const nextTask = () => act(async () => void vi.advanceTimersByTime(0))
+
+  // On Android a read holds its task, and nothing is drawn before that ends.
+  it('begins no read, over an empty pane, and the next one does', async () => {
+    await press(47)
+    const tab = renderTab()
+    await endTask()
+    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'ready' })
+    expect(pane(tab)).toEqual({ list: false, opened: null })
+    expect(tab.container.textContent).toBe('the list')
+
+    await nextTask()
+    expect(turnBoundaries.mock.calls).toEqual([['br_fork']])
+    expect(open()).toMatchObject({ captureId: 'pc_46' })
+  })
+
+  it('reads and logs nothing for a tab that goes in it', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    await press(47)
+    const tab = renderTab()
+    tab.unmount()
+    expect(held()).toBeNull()
+    await nextTask()
+    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('reads nothing for a press that a newer one replaces in it', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    await press(47)
+    renderTab()
+    await press(49)
+    expect(turnBoundaries).not.toHaveBeenCalled()
+    await nextTask()
+    expect(turnBoundaries).toHaveBeenCalledTimes(1)
+    expect(byAction.mock.calls).toEqual([['story_tower', 'act_run48']])
+    expect(open()).toMatchObject({ captureId: 'pc_48' })
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('reads nothing under a cover that comes in it, and looks once on return', async () => {
+    const navigation = stubNavigation(true)
+    await press(47)
+    renderTab(navigation)
+    act(() => navigation.emit('blur'))
+    await nextTask()
+    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'ready' })
+
+    act(() => navigation.emit('focus'))
+    await nextTask()
+    expect(turnBoundaries).toHaveBeenCalledTimes(1)
+    expect(open()).toMatchObject({ captureId: 'pc_46' })
+  })
+})
+
 describe('two hubs in the stack', () => {
   // Library, hub, reader, hub: the press came from the reader over the lower one.
   it('is looked up and landed once, by the one on top', async () => {
@@ -389,6 +452,7 @@ describe('leaving with the lookup out', () => {
     const navigation = stubNavigation(true)
     const tab = renderTab(navigation)
     await press(47)
+    await settle()
     act(() => {
       navigation.emit('blur')
       tab.unmount()
@@ -420,6 +484,7 @@ describe('an arrival that finds nothing to look in', () => {
     turnBoundaries.mockReturnValueOnce(boundaries.promise)
     const tab = renderTab()
     await press(47)
+    await settle()
     // Set after the press, which clears what stood before it.
     act(() => diagnosticsHubStore.setSlot('probe', older))
     expect(pane(tab)).toEqual({ list: false, opened: null })

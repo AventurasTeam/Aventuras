@@ -316,6 +316,53 @@ describe('the second look', () => {
   })
 })
 
+describe('the task that brings the state up', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }))
+  afterEach(() => void vi.useRealTimers())
+
+  /** Runs all that the current task has queued, and no timer. */
+  const endTask = () => act(async () => {})
+  const nextTask = () => act(async () => void vi.advanceTimersByTime(0))
+
+  // On Android a read holds its task, and the landing is drawn only once that ends.
+  it('begins no read, and the next one does', async () => {
+    latestForEntry.mockResolvedValue(WRITTEN)
+    renderBody()
+    stand()
+    await endTask()
+    expect(looks()).toBe(0)
+    expect(slot().open).toMatchObject({ kind: 'missing' })
+
+    await nextTask()
+    expect(looks()).toBe(1)
+    expect(slot().open).toMatchObject(OPENED)
+  })
+
+  it('reads and logs nothing for a tab that goes in it', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const { leave } = renderBody()
+    stand()
+    leave()
+    await nextTask()
+    expect(looks()).toBe(0)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, (current: ProbeSlot) => ProbeSlot, number]>([
+    ['Back', withListShown, 0],
+    // The one look is the new state's own.
+    ['a second press on the same entry', (current) => withNoCapture(current, PRESSED), 1],
+  ])('reads nothing for a state that %s replaces in it', async (_what, replace, looked) => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    renderBody()
+    stand()
+    change(replace)
+    await nextTask()
+    expect(looks()).toBe(looked)
+    expect(error).not.toHaveBeenCalled()
+  })
+})
+
 describe('leaving', () => {
   it.each([true, false])('clears the state with its tab, unanswered %s', (unanswered) => {
     const { leave } = renderBody()

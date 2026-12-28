@@ -6,6 +6,7 @@ import { diagnosticsHubStore, type PendingArrival } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
 import { lookUpEntryCapture } from './entry-capture'
+import { nextTask } from './next-task'
 import { useHeldArrival } from '../use-held-arrival'
 import { useReleaseOnLeave } from '../use-release-on-leave'
 
@@ -17,6 +18,9 @@ async function lookUpAndLand(
   isLive: () => boolean,
 ): Promise<void> {
   const { branchId, entryId, entryNumber } = held
+  // The hub is drawn first, so the press answers before the reads do.
+  await nextTask()
+  if (!isLive()) return
   const found = await attempt(() => lookUpEntryCapture({ storyId, branchId, entryId, entryNumber }))
   if (!isLive()) return
   if (!found.ok) {

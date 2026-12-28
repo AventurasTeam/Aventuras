@@ -11,16 +11,21 @@ import {
 import { attempt, messageOf } from '@/lib/thrown'
 
 import { lookUpEntryCapture } from './entry-capture'
+import { nextTask } from './next-task'
 import { useCaptureChanges } from './use-capture-changes'
 import { useReleaseOnLeave } from '../use-release-on-leave'
 
 /** The one lookup that writes with no arrival held: `variant` itself is its token. */
 async function lookAgain(variant: ProbeOpenMissing, storyId: string): Promise<void> {
   const { branchId, entryId, entryNumber } = variant
+  const stands = () => diagnosticsHubStore.getHub().slots.probe.open === variant
+  // The landing that brought the state up is drawn first.
+  await nextTask()
+  if (!stands()) return
   const read = await attempt(() => lookUpEntryCapture({ storyId, branchId, entryId, entryNumber }))
   if (!read.ok) {
     // Nobody waits for the answer once Back or another press has replaced the state.
-    if (diagnosticsHubStore.getHub().slots.probe.open === variant) {
+    if (stands()) {
       logger.error('app.probe_arrival_failed', {
         branchId,
         entryId,
