@@ -37,7 +37,7 @@ type QueriesSectionProps = {
   notice?: ReactNode
 }
 
-const GAP_ABOVE: ViewStyle = { paddingTop: SECTION_GAP }
+const SECTION: ViewStyle = { gap: SECTION_GAP, paddingTop: SECTION_GAP }
 
 // Never sunken: the tinted lines sit inside it, and over that surface primary text on the danger
 // tint falls under 4.5:1 in Catppuccin Latte.
@@ -286,9 +286,9 @@ export function QueriesSection({
   const model = queriesModel(payload)
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
-      <View className="px-3 pb-4" style={GAP_ABOVE}>
+      <View className="px-3 pb-4" style={SECTION}>
         {notice}
-        <View className="gap-4" style={GAP_ABOVE}>
+        <View className="gap-4">
           {model.fixed.map((block) => (
             <FixedSlot key={block.slot} block={block} />
           ))}

@@ -497,7 +497,7 @@ export const ANoticeThatDrawsNothingTakesNoRoom: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     const first = screen.getByText('Q1 — User action')
-    await expect(box(first).top - box(scrollerOf(first)).top).toBeCloseTo(24, 0)
+    await expect(box(first).top - box(scrollerOf(first)).top).toBeCloseTo(12, 0)
   },
 }
 
