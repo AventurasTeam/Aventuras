@@ -184,7 +184,9 @@ function withValues(
   const draft: Partial<Record<EditedLeaf, number | null>> = { ...step.draft }
   let moved = false
   for (const [leaf, value] of values) {
-    const next = value === capturedValue(payload.params, leaf) ? undefined : value
+    // No leaf has a signed zero: -0 passes the bounds and would be drawn as "-0".
+    const unsigned = Object.is(value, -0) ? 0 : value
+    const next = unsigned === capturedValue(payload.params, leaf) ? undefined : unsigned
     // NaN is unequal to itself under `===`.
     if (Object.is(draft[leaf], next)) continue
     moved = true
