@@ -138,6 +138,17 @@ describe('the second look', () => {
     expect(latestForEntry).toHaveBeenLastCalledWith('br_main', 'entry_48')
   })
 
+  // On Android the look starts once the failed turn has been reversed, its user action included.
+  it("opens a failed turn's capture, though its user action is gone by then", async () => {
+    renderBody()
+    stand()
+    await settle()
+    turnBoundaries.mockResolvedValue(ROWS.slice(0, 2))
+    latestForEntry.mockResolvedValue(WRITTEN)
+    signal()
+    await expectOpened()
+  })
+
   // Its signal went by between the first lookup's read and the landing.
   it('opens one written before the state came up, with no further signal', async () => {
     latestForEntry.mockResolvedValue(WRITTEN)

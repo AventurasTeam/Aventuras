@@ -801,7 +801,9 @@ top bar names the pressed entry ([Surfaces](#surfaces)).
 The newest user action, while no reply answers it, can be pressed before
 its capture exists. While its turn runs, the state says "This turn's
 capture isn't written yet." in place of the three reasons, and opens the
-capture by itself once it is written.
+capture by itself once it is written. That holds for a turn that fails
+too: its user action is gone then, and its capture is titled by that
+entry's number all the same.
 
 **Deep.** A small `Deep` checkbox beside Send, shown under the same two
 switches, captures the next turn in

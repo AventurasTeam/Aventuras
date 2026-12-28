@@ -20,7 +20,8 @@ function questOfReply({ createActionId }: TurnBoundary): CaptureQuest {
 /** How to find the capture behind an entry; `rows` are its branch's, by position. */
 export function captureQuestFor(rows: readonly TurnBoundary[], entryId: string): CaptureQuest {
   const index = rows.findIndex((row) => row.entryId === entryId)
-  if (index === -1) return NONE
+  // A turn that fails takes its user action along and leaves its capture.
+  if (index === -1) return { by: 'entry', entryId, unanswered: false }
   const pressed = rows[index]
   if (pressed.kind === 'ai_reply') return questOfReply(pressed)
   if (pressed.kind === 'opening') return NONE

@@ -864,7 +864,9 @@ decoupled failure taxonomy (`CaptureFailureReason` in
 
 A failed turn is reversed with its user action, so a failed capture's
 `target_entry_id` normally names an entry that is gone. The capture list
-is the way to it.
+is the way to it, and the reader's
+[probe action](../ui/screens/memory-probe/memory-probe.md#from-reader-composer)
+when it was pressed while the turn ran.
 
 The payload body contains whatever partial state was reached:
 

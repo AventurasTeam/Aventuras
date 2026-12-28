@@ -43,7 +43,11 @@ describe('captureQuestFor', () => {
     ["a reply to its own run's capture", 'entry_47', STANDING],
     ["a user action to the standing reply's, never to its own create's", 'entry_46', STANDING],
     ['the opening, which answers no turn, to none', 'entry_1', NONE],
-    ['an entry the branch no longer holds to none', 'entry_90', NONE],
+    [
+      'an entry the branch no longer holds to the newest capture taken for it',
+      'entry_90',
+      { by: 'entry', entryId: 'entry_90', unanswered: false },
+    ],
   ])('leads %s', (_what, entryId, quest) => {
     expect(captureQuestFor(TOWER, entryId)).toEqual(quest)
   })
@@ -209,11 +213,31 @@ describe('lookUpEntryCapture', () => {
     await expect(lookUpEntryCapture(pressed(49))).resolves.toStrictEqual(missing(49, true))
   })
 
-  it.each([1, 90])('looks for no capture from entry #%i, which leads to none', async (number) => {
-    await expect(lookUpEntryCapture(pressed(number))).resolves.toStrictEqual(missing(number, false))
+  it('looks for no capture from the opening, which leads to none', async () => {
+    await expect(lookUpEntryCapture(pressed(1))).resolves.toStrictEqual(missing(1, false))
 
     expect(byAction).not.toHaveBeenCalled()
     expect(latestForEntry).not.toHaveBeenCalled()
+  })
+
+  // A failed turn takes its user action along and leaves its capture.
+  it('finds the capture of a turn that went as it was looked up, under its own number', async () => {
+    latestForEntry.mockResolvedValue({
+      branchId: 'br_fork',
+      id: 'pc_failed',
+      targetEntryId: 'entry_90',
+    })
+
+    await expect(lookUpEntryCapture(pressed(90))).resolves.toStrictEqual({
+      kind: 'capture',
+      branchId: 'br_fork',
+      captureId: 'pc_failed',
+      entryNumber: 90,
+    })
+  })
+
+  it('says a gone entry with no capture has none, and awaits none', async () => {
+    await expect(lookUpEntryCapture(pressed(90))).resolves.toStrictEqual(missing(90, false))
   })
 
   it.each<[string, () => void, number]>([
