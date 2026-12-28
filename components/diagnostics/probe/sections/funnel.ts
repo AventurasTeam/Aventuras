@@ -13,7 +13,7 @@ export type FunnelFigures = {
   /** Keyword matches included, as in `tokensUsed`. */
   seated: number
   byKeyword: number
-  /** Null, as `budget` can be, where the capture was written under a bad budget. */
+  /** Can be null, as `budget` can, where the capture was written under a bad budget. */
   tokensUsed: number | null
   budget: number | null
   skipped: number

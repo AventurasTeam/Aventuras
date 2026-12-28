@@ -45,7 +45,7 @@ export type RetrievedWhat =
 
 export type RetrievedType = {
   type: RetrievalType
-  /** Null, as `budget` can be, where the capture was written under a bad budget. */
+  /** Can be null, as `budget` can, where the capture was written under a bad budget. */
   tokensUsed: number | null
   budget: number | null
   /** The seated keyword matches' part of `tokensUsed`. */

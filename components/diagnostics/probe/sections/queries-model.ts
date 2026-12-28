@@ -63,7 +63,10 @@ export type QueriesModel = {
 }
 
 type CaptureQuery = ProbeCapturePayload['queries'][number]
-/** How far the queries had got: not built yet, not searched yet, or searched against every pool. */
+/**
+ * How far the queries had got: not built yet, not searched yet, or searched, though perhaps not yet
+ * against happenings, which wait for the chapter rank.
+ */
 type Reached = 'unbuilt' | 'unsearched' | 'searched'
 
 const REACHED_AT = {

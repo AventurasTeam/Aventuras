@@ -4,8 +4,8 @@ import { t } from '@/lib/i18n'
 const MISSING = '–'
 
 /**
- * A funnel's `tokens_used` or `type_budget`: a capture written under a bad budget holds null there,
- * whatever the payload's type says.
+ * A funnel's `tokens_used` or `type_budget`: a capture written under a bad budget can hold null
+ * there, whatever the payload's type says.
  */
 export function storedFigure(figure: number): number | null {
   return Number.isFinite(figure) ? figure : null
