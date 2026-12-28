@@ -85,7 +85,7 @@ const slot = () => diagnosticsHubStore.getHub().slots.probe
 const change = (update: (current: ProbeSlot) => ProbeSlot) =>
   act(() => diagnosticsHubStore.setSlot('probe', update))
 /** The state as a landing leaves it. */
-const stand = (over: { unanswered?: boolean } = {}) =>
+const stand = (over: { unanswered?: boolean; entryNumber?: number } = {}) =>
   change((current) => withNoCapture(current, { ...PRESSED, ...over }))
 const signal = () => act(() => capturesChanged())
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
@@ -142,6 +142,23 @@ describe('the second look', () => {
   it('opens one written before the state came up, with no further signal', async () => {
     latestForEntry.mockResolvedValue(WRITTEN)
     renderBody()
+    stand()
+    await expectOpened()
+  })
+
+  it("titles the capture by its own number, never the pressed entry's", async () => {
+    latestForEntry.mockResolvedValue(WRITTEN)
+    renderBody()
+    stand({ entryNumber: 40 })
+    await expectOpened()
+  })
+
+  // The tab stays mounted between the two, and the second landing can miss a signal as well.
+  it('looks again as a second state for the same entry comes up', async () => {
+    renderBody()
+    stand()
+    await settle()
+    latestForEntry.mockResolvedValue(WRITTEN)
     stand()
     await expectOpened()
   })
@@ -262,6 +279,18 @@ describe('the second look', () => {
     show()
     await expectOpened()
     expect(looks()).toBe(before + 1)
+  })
+
+  // The state still stands there, so the capture shows on return.
+  it('opens a capture found under a cover by a look that began before it', async () => {
+    const answer = Promise.withResolvers<CaptureRef | null>()
+    latestForEntry.mockReturnValueOnce(answer.promise)
+    const { cover } = renderBody()
+    stand()
+    await settle()
+    cover()
+    await act(async () => answer.resolve(WRITTEN))
+    await expectOpened()
   })
 
   // The focus tick is one for the app, so a hub lower in the stack hears the one above take it.
