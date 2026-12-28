@@ -389,6 +389,15 @@ describe('DiagnosticsHubRoute', () => {
     )
   })
 
+  it("leaves another tab's held arrival alone as it goes", () => {
+    const { unmount } = mountHub([LIBRARY, READER, HUB])
+    act(() => {
+      void diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_47' }, HUB_STORY_DB)
+    })
+    unmount()
+    expect(diagnosticsHubStore.getHub().arrival).toMatchObject({ tab: 'deltas' })
+  })
+
   // As App Settings' link to Story Settings and then its breadcrumb do.
   describe('what stands open as its hub goes from under another screen', () => {
     const open = () => diagnosticsHubStore.getHub().slots.probe.open

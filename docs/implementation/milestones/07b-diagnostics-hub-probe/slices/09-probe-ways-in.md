@@ -306,7 +306,7 @@ the leave guard with the false prompt (criterion 26).
   | an `ai_reply`                        | the one with that reply's create's action id                  |
   | a `user_action` the next row answers | the one with that next `ai_reply`'s action id                 |
   | a `user_action` with no reply yet    | the newest taken for that entry, on its branch                |
-  | an entry gone since the press        | the newest taken for it, on its branch                        |
+  | a `user_action` gone since the press | the newest taken for it, on its branch                        |
   | anything else, no such capture       | none: [`No capture for this turn`](#no-capture-for-this-turn) |
 
 - **Never the user action's own create.** A first Send writes it under
@@ -1175,7 +1175,7 @@ reader's action and the fourth arrival, with the E2E spec.
 - **A landing can meet a selection that isn't ready:** a story deleted
   while the arrival is held leaves `none` with the arrival kept. It then
   consumes the arrival and opens nothing.
-- **An entry gone since the press leads to the newest capture taken for
+- **A user action gone since the press leads to the newest capture taken for
   it,** where the brief had none. A turn that fails is reversed with its
   user action, and its capture stays. Since the lookup lets a task pass
   first, on Android a press during such a turn looked only once the entry
