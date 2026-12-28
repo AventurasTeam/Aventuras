@@ -1663,9 +1663,10 @@ slice-planning gate forces its resolution before that slice is planned.
   estimate that block passes 500 ms again near 10,000 entries in a story.
   **Settled by** a read of the pressed entry's neighbours, and the list
   reading only once it is shown. The first was tried beside the yield: on a
-  branch of 7,935 entries the answer came at 444 ms, against 697 with the
-  yield alone. The trial read the positions within 4 of the entry, which a
-  run of `system` entries can defeat; a real one asks for the next entry.
+  branch of 7,935 entries the answer came at 444 ms in that trial, where the
+  shipped yield alone takes 702 (first press, median). The trial read the
+  positions within 4 of the entry, which a run of `system` entries can
+  defeat; a real one asks for the next entry.
 
 - **The reader's text stands about 136 px too high for some frames after
   `Updating memory…` goes, on Android.** The strip takes 52 dp from the

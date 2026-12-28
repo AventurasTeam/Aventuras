@@ -1254,29 +1254,20 @@ reader's action and the fourth arrival, with the E2E spec.
 
 ### The device check
 
-The slot's emulator, API 36, a debug client on a dev bundle, 2026-12-28.
-Its times say nothing about a phone. It ran before 7b.8's sections were on
-this branch: an opened capture was its header alone, so no time below holds
-what drawing them adds
-([7b.8's figures](./08-probe-inspect.md#what-it-costs)).
+The slot's emulator, API 36, a debug client on a dev bundle, 2026-12-28;
+no time here says anything about a phone. The walk ran before 7b.8's
+sections were on this branch, when an opened capture was its header alone.
+The Back runs and the press's figures are from the code as shipped.
 
 - **The action** on a reply and on its user action from before the fork,
   pressed by touch through the WebView, opened the user action's capture,
   on `main`. During a run it stayed live on the new user action, opened
   that turn's capture with no dialog, and the run went on.
 - **Hardware Back** stepped capture, list, reader.
-- **Back pressed as the hub opens:** taps alone always landed after the
-  capture had. With the branch read, then the lookup, held 3 s by
-  temporary code, Back went to the reader, the arrival was still held when
-  the popped hub unmounted, and the next hub showed the fork's list alone,
-  on the session's first press and later.
-- **The time from the press to the hub's first frame** was about 0.45 s on
-  the short story, about 1.0 s on a branch of 7,900 entries, and about 1.4
-  and 1.6 s there while a turn was running, on a loaded machine. The reader
-  stays on screen meanwhile. No recording made without the temporary hold
-  shows an empty pane. The first frame already held the answer in the
-  presses made at rest; in one during a turn, only the capture's number,
-  branch and `Delete`, with the full header 0.08 s later.
+- **Back pressed as the hub opens,** by real touches 0.2 to 0.8 s after the
+  press, 30 times: the reader or, once the capture had landed, the list, and
+  the hub opened next showed the list of the reader's branch. Runs with the
+  lookup held had shown the arrival still held as the popped hub unmounted.
 - **A turn with no capture** showed `No capture for this turn`, with no
   tab picker or story row above it, its body whole at font scale 1.0 and
   1.3; the top bar's `g` is cut, which is already in
@@ -1290,19 +1281,22 @@ what drawing them adds
 - **A reply with six actions** kept the count on its own line, and its
   first line of text stayed at the same place in the card from streaming to
   committed.
-- **A load test followed,** on the same emulator with minified bundles and
-  on desktop, also before 7b.8's sections. In the reader the action adds
+- **A load test** ran with minified bundles. In the reader the action adds
   nothing over the limits to landing, streaming or scrolling. The press ran
-  as one block, the longest 652 ms on a branch of 7,935 entries and 665 ms
-  during a turn, against a limit of about 500, with nothing drawn before
-  its end. The lookup now lets one task pass first, so the hub is drawn
-  before it: at most 400 and 434 ms for a session's first press in the
-  test's own trial, though a later press during a turn still reached 543.
-  The shipped change's numbers are still to come. The times above are from
-  before it, and the empty pane they never showed can now stand until the
-  answer. The list's jump of about 135 px after a reply commits is on
-  `main` too: it comes with `Updating memory…` going
-  ([triage](../../../triage.md)).
+  as one block of up to 665 ms, with nothing drawn before its end, against
+  a limit of about 500, so the lookup now lets one task pass first. Its
+  longest block since, as medians of a first and a later press: 392 and
+  451 ms during a turn, and 396 and 340 ms on a branch of 7,935 entries,
+  where the answer comes about 70 ms later. 3 of 15 presses during a turn
+  still pass 500 ms, up to 596. That block is the hub's own render and its
+  list's reads, which opening it as its menu item does costs too (median
+  479, longest 528, in the same state). The list's jump of about 135 px
+  after a reply commits is on `main` too: it comes with `Updating memory…`
+  going ([triage](../../../triage.md)).
+- **The empty pane** shows now. By film: none on a light capture, 0.11 s
+  during a turn, 0.26 s on the long branch, and 0.58 s at most (there, a
+  turn just sent), under its limit of a second. The hub's first frame came
+  0.4 to 0.9 s after the press, the reader standing until then.
 
 Not covered: a physical phone, TalkBack, a release build, and the packaged
 desktop app beyond the E2E suite.
