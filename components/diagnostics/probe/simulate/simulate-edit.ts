@@ -169,7 +169,9 @@ export function editOf(draft: Draft): SimulationEdit {
   for (const [leaf, value] of Object.entries(draft)) {
     // The edit nests as the captured params do, but for the budgets' name.
     const path = leaf.replace('retrievalBudgets', 'budgets').split('.')
-    if (typeof value === 'number') assignAt(edit, path, value)
+    // -0 passes the bounds and would be drawn as "-0". The draft keeps it: a field handed 0
+    // rewrites its text, and "-0.5" would end as 0.5.
+    if (typeof value === 'number') assignAt(edit, path, Object.is(value, -0) ? 0 : value)
   }
   return edit as SimulationEdit
 }

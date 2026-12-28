@@ -41,7 +41,7 @@ function refusedSentence(
     const types = others.map(typeLabel).join(t('diagnostics:probe.simulate.exact.separator'))
     sentences.push(t('diagnostics:probe.simulate.exact.alsoRefused', { types }))
   }
-  // Happenings is the one type another's refusal reaches, so "unaffected" can't cover it.
+  // Happenings is the one type another's refusal reaches, so it gets a line of its own.
   const reachesHappenings = refused.includes('chapters') && !refused.includes('happenings')
   if (reachesHappenings) {
     const happenings = typeLabel('happenings')
@@ -50,9 +50,9 @@ function refusedSentence(
   const rest = RETRIEVAL_TYPES.filter(
     (other) => !refused.includes(other) && !(reachesHappenings && other === 'happenings'),
   )
-  // Beside a tab marked approximate, "unaffected" would contradict the mark.
+  // Calling the rest exact beside a tab marked approximate would contradict the mark.
   if (rest.length > 0 && !rest.some((other) => approximate.includes(other))) {
-    sentences.push(t('diagnostics:probe.simulate.exact.othersUnaffected'))
+    sentences.push(t('diagnostics:probe.simulate.exact.othersExact'))
   }
   return sentences.join(' ')
 }

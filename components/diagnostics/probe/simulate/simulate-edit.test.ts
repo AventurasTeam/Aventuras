@@ -368,6 +368,35 @@ describe('setting a leaf', () => {
   })
 })
 
+describe('a value typed as -0', () => {
+  it('stays -0 in the draft and is applied as 0', () => {
+    const step = edited(deep(), [LORE, -0])
+    expect(Object.is(step.draft[LORE], -0)).toBe(true)
+    expect(Object.is(step.applied.budgets?.lore, 0)).toBe(true)
+  })
+
+  it('on a leaf captured at 0 is no edit', () => {
+    const payload = buildFixtureCapture({ mode: 'deep', budgets: { lore: 0 } })
+    const step = withLeafSet(edited(payload, [LORE, 900]), payload, LORE, -0)
+    expect(step).toStrictEqual({ draft: {}, applied: {} })
+  })
+
+  it('counts as 0 for the zero-weights rule on a deep capture', () => {
+    const payload = deep()
+    const step = edited(
+      payload,
+      ['ranker.weights.action', -0],
+      ['ranker.weights.digest', -0],
+      ['ranker.weights.summary', -0],
+    )
+    expect(draftProblems(payload, step.draft)).toEqual(
+      weightsAt('zero-weights', ['action', 'digest', 'summary']),
+    )
+    // The two set before the third were applied, without their sign.
+    expect(Object.is(step.applied.ranker?.weights?.action, 0)).toBe(true)
+  })
+})
+
 describe('restoring a leaf', () => {
   it('drops its edit, a bad one too, and keeps the others', () => {
     const payload = deep()
