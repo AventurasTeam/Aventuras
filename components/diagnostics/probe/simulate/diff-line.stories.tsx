@@ -85,6 +85,11 @@ export const Compact: Story = {
     approximate: ['lore'],
     refused: ['happenings'],
   },
+  render: (args) => (
+    <View style={{ width: 120 }}>
+      <DiffLine {...args} />
+    </View>
+  ),
   play: async () => {
     await expectCounted(
       '+1 seated · −2 dropped · 3 changed',
