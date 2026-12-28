@@ -119,6 +119,9 @@ export const reader = {
     reader
       .row(page, entryId)
       .getByRole('button', { name: t('reader:entryCard.branchFromHere'), exact: true }),
+  // Live through a run, so a run's reason is never its name; an editor open on another entry's is.
+  openProbe: (row: Locator): Locator =>
+    row.getByRole('button', { name: t('reader:entryCard.openProbe'), exact: true }),
   // The cascade confirm's "Discard and regenerate" also matches a substring
   // `name` query for "Regenerate"; the row scope — not exact:true — is what
   // excludes it, since that button portals outside `[data-entry-row]`.

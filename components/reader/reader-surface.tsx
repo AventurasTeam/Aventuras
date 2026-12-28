@@ -200,6 +200,9 @@ type ReaderRowProps = {
   closeHere: boolean
   onCloseChapterHere: (entryId: string) => Promise<void>
   onBranch: (entryId: string) => Promise<void>
+  /** The host's flag; the card shows the action on a turn's rows alone. */
+  probeActions: boolean
+  onOpenProbe: (entryId: string) => Promise<void>
   onFixSystemEntry: () => Promise<void>
   onFixCutOff: () => Promise<void>
   onSetWindow: (modelRef: FailureModelRef | undefined) => Promise<void>
@@ -246,6 +249,8 @@ const ReaderRow = memo(function ReaderRow({
   closeHere,
   onCloseChapterHere,
   onBranch,
+  probeActions,
+  onOpenProbe,
   onFixSystemEntry,
   onFixCutOff,
   onSetWindow,
@@ -310,6 +315,7 @@ const ReaderRow = memo(function ReaderRow({
         row.kind === 'ai_reply' || row.kind === 'opening' ? () => void onBranch(row.id) : undefined
       }
       onCloseChapterHere={closeHere ? () => void onCloseChapterHere(row.id) : undefined}
+      onOpenProbe={probeActions ? () => void onOpenProbe(row.id) : undefined}
       onContentChange={onContentChange}
       onCommitEdit={() => void onCommitEdit()}
       onCommitEditAndRegen={
@@ -406,6 +412,7 @@ export function ReaderSurface({
     stampedReversalsHeld = false,
     turnStartReason,
     jumpButtonEnabled,
+    probeActions,
     systemFixLabel,
     cutOffFixLabel,
     entityNames,
@@ -420,6 +427,7 @@ export function ReaderSurface({
     onRegenerate,
     onCloseChapterHere,
     onBranch,
+    onOpenProbe,
     onRetrySystemEntry,
     onDismissSystemEntry,
     onCopySystemText,
@@ -1390,6 +1398,8 @@ export function ReaderSurface({
                     closeHere={closeHereEntryIds[row.id] === true}
                     onCloseChapterHere={onCloseChapterHere}
                     onBranch={onBranch}
+                    probeActions={probeActions}
+                    onOpenProbe={onOpenProbe}
                     onFixSystemEntry={onFixSystemEntry}
                     onFixCutOff={onFixCutOff}
                     onSetWindow={onSetWindow}

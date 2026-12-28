@@ -91,6 +91,8 @@ export type ReaderSurfaceProps = {
    * with it, and the system entry's Retry when it starts a turn (`retryStartsTurn`). */
   turnStartReason?: string
   jumpButtonEnabled: boolean
+  /** Whether user and reply rows show the probe action. */
+  probeActions: boolean
   /** Present when the system entry has a kind-specific fix route (host-derived label). */
   systemFixLabel?: string
   /** `Fix profile`'s label for a cut-off notice; the notice shows no action when unset. */
@@ -129,6 +131,8 @@ export type ReaderSurfaceProps = {
   onCloseChapterHere: (entryId: string) => Promise<void>
   /** ⎇ on a reply or the opening: opens the creation modal. Must settle, never reject. */
   onBranch: (entryId: string) => Promise<void>
+  /** Opens the probe on this entry's turn. Must settle, never reject. */
+  onOpenProbe: (entryId: string) => Promise<void>
   /** Undefined when the system entry offers no Retry (a branch held `running`). */
   onRetrySystemEntry: (() => Promise<void>) | undefined
   onDismissSystemEntry: () => Promise<void>

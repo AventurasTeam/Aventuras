@@ -117,6 +117,7 @@ const noopHandlers = {
   onRegenerate: async () => {},
   onCloseChapterHere: async () => {},
   onBranch: async () => {},
+  onOpenProbe: async () => {},
   onRetrySystemEntry: async () => {},
   onDismissSystemEntry: async () => {},
   onCopySystemText: async () => {},
@@ -215,6 +216,7 @@ const meta = {
     editingRow: null,
     editGate: 'open',
     jumpButtonEnabled: true,
+    probeActions: false,
     ...noopHandlers,
     ...sceneWiring,
   },
@@ -2120,6 +2122,20 @@ export const CutOffNoticeWithoutFixLabel: Story = {
 const LANDING_GAP_PX = 12
 const JUMP_TARGET = 'o3'
 const contentReads = { count: 0 }
+
+// A row whose prose counts its reads: only a render of its card reads it.
+function countingReads(row: StoryEntry): StoryEntry {
+  const counted = { ...row }
+  Object.defineProperty(counted, 'content', {
+    enumerable: true,
+    get: () => {
+      contentReads.count += 1
+      return row.content
+    },
+  })
+  return counted
+}
+
 const GROWN_CONTENT = Array.from({ length: 8 }, () => REPLY_TEXT.repeat(6)).join('\n\n')
 const PARTIAL_ROWS = OVERFLOW_ROWS.slice(7)
 
@@ -3429,17 +3445,7 @@ export const JumpWaitsOutAHiddenReader: Story = {
 export const JumpHighlightSkipsTheRowMemo: Story = {
   render: (args) => <JumpHarness {...args} />,
   args: {
-    rows: OVERFLOW_ROWS.map((row) => {
-      const counted = { ...row }
-      Object.defineProperty(counted, 'content', {
-        enumerable: true,
-        get: () => {
-          contentReads.count += 1
-          return row.content
-        },
-      })
-      return counted
-    }),
+    rows: OVERFLOW_ROWS.map(countingReads),
   },
   play: async () => {
     const scroller = scrollerOf('o1')
@@ -3449,6 +3455,28 @@ export const JumpHighlightSkipsTheRowMemo: Story = {
     press('Jump')
     await landedOn(JUMP_TARGET, scroller)
     await waitFor(() => expect(entryRow(JUMP_TARGET)).toHaveAttribute('data-landed'))
+    await nextFrame()
+    expect(contentReads.count).toBe(before)
+  },
+}
+
+/** The row's memo holds with the probe on: a stream chunk re-renders the live card alone. */
+export const ProbeActionKeepsTheRowMemoWhileStreaming: Story = {
+  render: (args) => <JumpHarness {...args} />,
+  args: { probeActions: true, rows: OVERFLOW_ROWS.map(countingReads) },
+  play: async () => {
+    const scroller = scrollerOf('o1')
+    await settleLanding(scroller)
+    expect(rowButton('o2', t('reader:entryCard.openProbe'))).toBeVisible()
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    await frames(2)
+    const before = contentReads.count
+    expect(before).toBeGreaterThan(0)
+    const height = scroller.scrollHeight
+    press('Next chunk')
+    // The live card took the chunk, so the surface did render.
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(height))
     await nextFrame()
     expect(contentReads.count).toBe(before)
   },
@@ -4447,6 +4475,34 @@ export const CloseChapterHereWaitsOnTheGate: Story = {
     expect(
       screen.queryByRole('button', { name: t('reader:entryCard.closeChapterHere') }),
     ).not.toBeInTheDocument()
+  },
+}
+
+// memory-probe.md → From reader-composer: hidden, not greyed, unless both gates are on.
+
+const OPEN_PROBE = t('reader:entryCard.openProbe')
+
+/** With the host's flag every row of a turn shows it, and a press names the row. */
+export const ProbeActionCallsHostWithTheRow: Story = {
+  args: { probeActions: true, onOpenProbe: fn(async () => {}) },
+  play: async ({ args }) => {
+    await userEvent.click(await waitFor(() => rowButton('e3', OPEN_PROBE)))
+    await waitFor(() => expect(args.onOpenProbe).toHaveBeenLastCalledWith('e3'))
+    await userEvent.click(rowButton('e2', OPEN_PROBE))
+    await waitFor(() => expect(args.onOpenProbe).toHaveBeenLastCalledWith('e2'))
+    expect(args.onOpenProbe).toHaveBeenCalledTimes(2)
+    // e2 to e5; the opening answers no turn.
+    expect(screen.getAllByRole('button', { name: OPEN_PROBE })).toHaveLength(4)
+    expect(within(entryRow('e1')).queryByRole('button', { name: OPEN_PROBE })).toBeNull()
+  },
+}
+
+/** Without the flag no row shows it, whatever callback the host passes. */
+export const ProbeActionHiddenWithoutTheFlag: Story = {
+  args: { probeActions: false, onOpenProbe: fn(async () => {}) },
+  play: async () => {
+    await waitFor(() => expect(rowButton('e3', t('reader:entryCard.regenerate'))).toBeVisible())
+    expect(screen.queryByRole('button', { name: OPEN_PROBE })).toBeNull()
   },
 }
 
