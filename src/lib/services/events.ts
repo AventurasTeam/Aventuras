@@ -260,11 +260,11 @@ class EventBus {
       this.listeners.set(type, new Set())
     }
     this.listeners.get(type)!.add(handler as EventHandler)
-    log('Subscribed to', type)
+    log(`Subscribed to ${type}`)
 
     return () => {
       this.listeners.get(type)?.delete(handler as EventHandler)
-      log('Unsubscribed from', type)
+      log(`Unsubscribed from ${type}`)
     }
   }
 
@@ -286,7 +286,7 @@ class EventBus {
     }
 
     if (event.type !== 'ResponseStreaming' || logStreamingEvents) {
-      log('Emit', event.type, event)
+      log(`Emit ${event.type}`, event)
     }
 
     // Notify subscribers
@@ -298,11 +298,11 @@ class EventBus {
           // Handle async handlers
           if (result instanceof Promise) {
             result.catch((err) => {
-              console.error(`Error in event handler for ${event.type}:`, err)
+              log.error(`Error in event handler for ${event.type}:`, err)
             })
           }
         } catch (err) {
-          console.error(`Error in event handler for ${event.type}:`, err)
+          log.error(`Error in event handler for ${event.type}:`, err)
         }
       }
     }
