@@ -1290,6 +1290,19 @@ what drawing them adds
 - **A reply with six actions** kept the count on its own line, and its
   first line of text stayed at the same place in the card from streaming to
   committed.
+- **A load test followed,** on the same emulator with minified bundles and
+  on desktop, also before 7b.8's sections. In the reader the action adds
+  nothing over the limits to landing, streaming or scrolling. The press ran
+  as one block, the longest 652 ms on a branch of 7,935 entries and 665 ms
+  during a turn, against a limit of about 500, with nothing drawn before
+  its end. The lookup now lets one task pass first, so the hub is drawn
+  before it: at most 400 and 434 ms for a session's first press in the
+  test's own trial, though a later press during a turn still reached 543.
+  The shipped change's numbers are still to come. The times above are from
+  before it, and the empty pane they never showed can now stand until the
+  answer. The list's jump of about 135 px after a reply commits is on
+  `main` too: it comes with `Updating memory…` going
+  ([triage](../../../triage.md)).
 
 Not covered: a physical phone, TalkBack, a release build, and the packaged
 desktop app beyond the E2E suite.
@@ -1302,6 +1315,10 @@ desktop app beyond the E2E suite.
   a capture left in simulate lands on inspect. `DEEP_CAPTURE_OFFERED` is
   true in `.ts` and false in `.native.ts`, so a line that points at `Deep`
   can ask it. `Export` sits before `Delete` in `CaptureActionRow`.
+- **A hub tab that reads as it mounts yields a task first**
+  (`nextTask`, `components/diagnostics/probe/next-task.ts`), then checks
+  that it is still wanted. Native reads are synchronous, so one begun in
+  the mount holds the hub's first frame until it ends.
 - **A value to drop as a tab or a hub goes away,** and not under a cover:
   `useReleaseOnLeave(held, release)`
   (`components/diagnostics/use-release-on-leave.ts`).

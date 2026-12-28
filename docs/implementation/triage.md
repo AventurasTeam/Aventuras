@@ -1649,3 +1649,47 @@ slice-planning gate forces its resolution before that slice is planned.
   run chip (`:172`). Seen at Slice 7b.9's emulator pass (2026-12-28); the header
   is Slice 7b.7's. **Settled by** separators that a wrap drops, or ruling it
   fine.
+
+- **A press on the reader's probe action reads every entry of its branch
+  twice on Android.** The press's lookup needs two or three rows and reads
+  the whole branch (`components/diagnostics/probe/entry-capture.ts`, through
+  `readTurnBoundaries`), about 27 ms per 1,000 entries on the emulator. In
+  the same press the probe's list, hidden behind the arrival, reads every
+  branch of the story (`useStandingFacts`,
+  `components/diagnostics/probe/probe-list-pane.tsx`, Slice 7b.7's). Reads
+  are synchronous there, so nothing is drawn while they run. Found at Slice
+  7b.9's load test (2026-12-28). The lookup now waits until the hub is
+  drawn, but the list's reads still run with the hub's first render: by
+  estimate that block passes 500 ms again near 10,000 entries in a story.
+  **Settled by** a read of the pressed entry's neighbours, and the list
+  reading only once it is shown. The first was tried beside the yield: on a
+  branch of 7,935 entries the answer came at 444 ms, against 697 with the
+  yield alone. The trial read the positions within 4 of the entry, which a
+  run of `system` entries can defeat; a real one asks for the next entry.
+
+- **The reader's text stands about 136 px too high for some frames after
+  `Updating memory…` goes, on Android.** The strip takes 52 dp from the
+  reader's native view. When it leaves, the view grows at once, but the page
+  still lays itself out for the smaller height, with a gap under the text.
+  Filmed on the emulator at Slice 7b.9's load test (2026-12-28), on `main`
+  too. **Settled by** the page following the view's height in the same
+  frame, or a strip that overlays the reader.
+
+- **Every row wrapper of the reader renders on each streamed chunk on
+  desktop.** One prop is new each time, `onRetrySystemEntry`
+  (`app/reader-composer/[branchId].tsx:1927`): its `useCallback` depends on
+  the `onRetry` of `useSystemEntryActions`, which changes with every chunk.
+  All 50 wrappers render, none of the cards inside. Android renders the
+  cards too, for
+  [another reason](lessons-learned/expo-dom-bridge-identity-and-rejections.md).
+  Counted at Slice 7b.9's load test (2026-12-28), on `main` too. **Settled
+  by** a stable callback.
+
+- **An opened capture's header grows about 0.1 s after it lands, on
+  Android.** At first it holds the entry's number, the branch and `Delete`,
+  then the full header once the capture is read
+  (`components/diagnostics/probe/capture-header.tsx`), which moves `Delete`
+  lower and further right. Seen on the emulator after a press in the reader,
+  at Slice 7b.9's load test (2026-12-28); whether opening from the list does
+  the same wasn't checked. **Settled by** the first header holding its final
+  height.
