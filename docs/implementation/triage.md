@@ -1052,7 +1052,7 @@ slice-planning gate forces its resolution before that slice is planned.
   and says another sentence, which needs a string and a line of canon
   and no store change; or the store ends the arrival a third way, with a
   `resolution` of its own beside `ready` and `aged-out`, which changes
-  C2 and `PendingArrival`, and Slice 7b.9 builds on that.
+  C2 and `PendingArrival`.
 
 - **A two-line call row's duration can slip under its run chip in the
   narrowest tablet window.** At 640 px the per-turn inspector's pane is
@@ -1446,3 +1446,31 @@ slice-planning gate forces its resolution before that slice is planned.
   swap is pending (`app/reader-composer/[branchId].tsx:2260`, `swapPending`).
   Seen by running the wireframe at Slice 7b.9 (2026-12-28). **Settled by** the
   state holding the composer as the app does.
+
+- **The two decoders of a capture's row pass for each other.**
+  `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
+  both take `readonly unknown[]` and return `CaptureColumns`, over queries
+  whose columns come in different orders. Fed each other's rows they
+  compile, throw nothing and give a sound capture as damaged. Both callers
+  are right today, and Slice 7b.9's own reads take a labelled row
+  (`CaptureRefRow`). Found at Slice 7b.7's review (2026-12-27).
+  **Settled by** a labelled tuple per query as its decoder's parameter,
+  tried at that review: three files, and eight type errors to settle, six
+  of them in tests.
+
+- **`iconography.md` names two glyphs the entry card doesn't draw.** Its
+  [Per-entry actions](../ui/foundations/iconography.md#per-entry-actions)
+  table, and the row composition under it, give `RotateCw` for regenerate
+  and `CalendarClock` for flip era. `EntryCard`
+  (`components/compounds/entry-card.tsx`) draws `RefreshCw` and
+  `ArrowLeftRight`. Found planning Slice 7b.9 (2026-12-27). **Settled by**
+  one of the two following the other.
+
+- **The branch navigator wireframe's delete confirm gives a reason of its
+  own.** Its blocked line reads "Unavailable while generating."
+  (`docs/ui/screens/reader-composer/branch-navigator/branch-navigator.html:527`),
+  where the app gives the generation gate's reason
+  (`components/reader/use-branch-delete-confirm.ts:41-45`), such as
+  "Generation is in flight. Cancel to edit." Found at Slice 7b.9
+  (2026-12-28). **Settled by** the state giving the gate's reason, as the
+  app does.
