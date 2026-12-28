@@ -29,10 +29,8 @@ type ComposerProps = {
   /** No story to draft against (unhydrated / failed): the whole composer is inert. */
   disabled?: boolean
   /**
-   * The reader's edit gate is held. Only Send and the `deep` box are refused —
-   * the draft and the mode are local state until send, so nothing the user types
-   * races the pipeline (principles.md → Edit restrictions gates *mutations*, and
-   * a draft is not one).
+   * The reader's edit gate is held. Only Send and the `deep` box are refused: the draft and the
+   * mode are local state until send (principles.md → What's not gated).
    */
   sendBlocked?: boolean
   /**

@@ -44,9 +44,8 @@ function endWithHub(): void {
 }
 
 /**
- * For the hub's route: drops a held arrival and a turn with no capture as the hub goes, covered or
- * not, or the next hub acts on them. The tab can't: a covered one also goes when a hub on top
- * switches the tab they share.
+ * For the hub's route: as it goes, covered or not, it drops what the next hub would act on. The tab
+ * can't: a covered one also goes when a hub on top switches the tab they share.
  */
 export function useProbeEndsWithHub(): void {
   useEffect(() => endWithHub, [])
