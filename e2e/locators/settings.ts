@@ -74,6 +74,12 @@ export const appSettings = {
   memoryTab: (page: Page): Locator =>
     page.getByRole('tab', { name: knownCopy('settings:tabs.memory'), exact: true }),
 
+  diagnosticsTab: (page: Page): Locator =>
+    page.getByRole('tab', { name: knownCopy('settings:tabs.diagnostics'), exact: true }),
+
+  diagnosticsCapture: (page: Page): Locator =>
+    page.getByRole('switch', { name: knownCopy('settings:diagnostics.enableLabel'), exact: true }),
+
   // The default-embedder card's backend toggle: a segment Select renders a radiogroup named by its
   // label, each option a radio named by its text.
   embedderBackend: (page: Page, backend: keyof typeof EMBEDDER_BACKEND_KEY): Locator =>

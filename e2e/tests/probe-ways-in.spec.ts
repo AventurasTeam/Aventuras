@@ -33,6 +33,7 @@ import { branchNavigator } from '../locators/branch-navigator'
 import { chrome } from '../locators/chrome'
 import { diagnostics } from '../locators/diagnostics'
 import { reader } from '../locators/reader'
+import { appSettings } from '../locators/settings'
 
 // memory-probe.md → Entry points → From reader-composer, over the seams no story reaches: a real
 // fork, a turn that spends the deep request, the mouse's Back, and a download.
@@ -278,5 +279,25 @@ test.describe.serial("the ways into the probe: a turn's action, Deep and Export"
       })
       await expect(reader.deep(page)).not.toBeChecked()
     })
+  })
+
+  // hub-over-story.spec.ts has the other switch's half: diagnostics on, the story's own off.
+  test('with diagnostics off the reader shows neither the action nor Deep', async () => {
+    const page = app.window
+    const row = reader.row(page, MAIN_LAST_REPLY)
+    await row.scrollIntoViewIfNeeded()
+    await expect(reader.openProbe(row)).toBeVisible()
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.openAppSettingsRow(page).click()
+    await appSettings.diagnosticsTab(page).click()
+    await appSettings.diagnosticsCapture(page).click()
+    await expect(appSettings.diagnosticsCapture(page)).not.toBeChecked()
+    await chrome.back(page).click()
+
+    await page.waitForURL(inReader(MAIN))
+    await expect(reader.branchFrom(page, MAIN_LAST_REPLY)).toBeVisible()
+    await expect(reader.openProbe(row)).toHaveCount(0)
+    await expect(reader.deep(page)).toHaveCount(0)
   })
 })
