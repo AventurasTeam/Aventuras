@@ -223,8 +223,9 @@ export function ScoreTable<R>({
     const index = key === null ? -1 : indexOf(key)
     return index < 0 ? [] : [index]
   })
-  // A hidden scroller takes no offset, and the browser gives it its old one back.
-  const topOwed = useRef(false)
+  // A hidden scroller takes no offset, and the browser gives it its old one back: where to land
+  // on return.
+  const placeOwed = useRef<number | null>(null)
   const getItemKey = useCallback((index: number) => rowKey(rows[index]!), [rows, rowKey])
   const virtualizer = useVirtualizer<HTMLDivElement, Element>({
     count: measured === null ? 0 : rows.length,
@@ -244,8 +245,8 @@ export function ScoreTable<R>({
         covered = !hasBox(element)
         if (!hasBox(element)) return
         if (uncovered) {
-          if (topOwed.current) element.scrollTop = 0
-          topOwed.current = false
+          if (placeOwed.current !== null) element.scrollTop = placeOwed.current
+          placeOwed.current = null
           // No event tells of a scroll the cover hid.
           instance.scrollOffset = element.scrollTop
         }
@@ -268,14 +269,17 @@ export function ScoreTable<R>({
   useLayoutEffect(() => {
     const before = drawn.current
     drawn.current = { resetKey, rowHeight }
-    if (before.resetKey !== resetKey) {
-      topOwed.current = !hasBox(scrollRef.current)
-      if (!topOwed.current) scrollRowsTo(virtualizer, scrollRef.current, 0)
-    } else if (before.rowHeight !== rowHeight) {
-      // The offset last heard, not the element's: lower rows have already clamped that one.
-      const rowsAbove = (virtualizer.scrollOffset ?? 0) / before.rowHeight
-      scrollRowsTo(virtualizer, scrollRef.current, rowsAbove * rowHeight)
-    }
+    if (before.resetKey === resetKey && before.rowHeight === rowHeight) return
+    // The offset last heard, not the element's: lower rows have already clamped that one. A place
+    // still owed is newer than both.
+    const from = placeOwed.current ?? virtualizer.scrollOffset ?? 0
+    const place = before.resetKey === resetKey ? (from / before.rowHeight) * rowHeight : 0
+    const covered = !hasBox(scrollRef.current)
+    // Cleared when shown: the observer may not have heard of the return, and would pay an old one.
+    placeOwed.current = covered ? place : null
+    // Covered, only this drops the old row sizes: `rows` may be the same as before.
+    if (covered) virtualizer.measure()
+    else scrollRowsTo(virtualizer, scrollRef.current, place)
   }, [resetKey, rowHeight, virtualizer])
 
   const focusPending = () => {

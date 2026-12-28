@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { expect, screen, waitFor, within } from 'storybook/test'
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 
 import { ScoreTable } from './score-table'
@@ -52,9 +54,17 @@ function DemoTable(props: Partial<ScoreTableProps<DemoRow>>) {
   )
 }
 
-function Frame({ width, children }: { width: number; children: ReactNode }) {
+function Frame({
+  width,
+  height = 240,
+  children,
+}: {
+  width: number
+  height?: number
+  children: ReactNode
+}) {
   return (
-    <View className="bg-bg-base" style={{ height: 240, width }}>
+    <View className="bg-bg-base" style={{ height, width }}>
       {children}
     </View>
   )
@@ -196,5 +206,152 @@ export const TallRowsInAWideTable: Story = {
     }
     await expect(await heightsIn(TABLE)).toEqual({ header: 28, rows: [28, 28, 28, 28] })
     await expect(await heightsIn(TALL)).toEqual({ header: 28, rows: [44, 44, 44, 44] })
+  },
+}
+
+const MANY: readonly DemoRow[] = Array.from({ length: 1250 }, (_, place) => ({
+  id: `row-${place}`,
+  name: `Row ${place}`,
+  tone: null,
+}))
+const keyOf = (row: DemoRow) => row.id
+const SWITCH = 'Switch the row height'
+const RESTART = 'Switch the row height and restart'
+
+/** The rows and `rowKey` keep their identity, so nothing but the table asks for new row sizes. */
+function SwitchedTable() {
+  const [tallRows, setTallRows] = useState(true)
+  const [restarts, setRestarts] = useState(0)
+  const toggle = () => setTallRows((tall) => !tall)
+  return (
+    <View>
+      <Button size="sm" onPress={toggle}>
+        <Text>{SWITCH}</Text>
+      </Button>
+      <Button
+        size="sm"
+        onPress={() => {
+          toggle()
+          setRestarts((count) => count + 1)
+        }}
+      >
+        <Text>{RESTART}</Text>
+      </Button>
+      <Frame width={1000} height={480}>
+        <DemoTable rows={MANY} rowKey={keyOf} tallRows={tallRows} resetKey={String(restarts)} />
+      </Frame>
+    </View>
+  )
+}
+
+const rowAt = (table: HTMLElement, place: number) =>
+  table.querySelector<HTMLElement>(`[role="row"][aria-rowindex="${place + 2}"]`)
+
+async function frames(count: number): Promise<void> {
+  for (let frame = 0; frame < count; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+}
+
+/** Resolves in the next frame before its paint, after the table's observers: they are older. */
+function beforePaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new ResizeObserver(() => {
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(document.body)
+  })
+}
+
+/** Hides the table as the web stack hides a covered screen; returns the undo. */
+function cover(table: HTMLElement): () => void {
+  const wrapper = table.parentElement!
+  wrapper.style.display = 'none'
+  return () => {
+    wrapper.style.display = ''
+  }
+}
+
+/** The places the offset calls for whose row isn't drawn there, under the header. */
+function misplaced(table: HTMLElement, rowHeight: number): number[] {
+  const { scrollTop } = table
+  const first = Math.floor(scrollTop / rowHeight)
+  const count = Math.floor((table.clientHeight - 28) / rowHeight)
+  expect(count).toBeGreaterThan(5)
+  return Array.from({ length: count }, (_, index) => first + index).filter((place) => {
+    const row = rowAt(table, place)
+    if (row === null) return true
+    const top = box(table).top + 28 + place * rowHeight - scrollTop
+    return Math.abs(box(row).top - top) > 1
+  })
+}
+
+/** The offset, and every row of it in place, in the first frame back and at rest. */
+async function expectPlace(table: HTMLElement, offset: number, rowHeight: number): Promise<void> {
+  await beforePaint()
+  await expect([table.scrollTop, misplaced(table, rowHeight)]).toEqual([offset, []])
+  // Longer than the virtualizer waits to call a scroll ended.
+  await frames(15)
+  await expect([table.scrollTop, misplaced(table, rowHeight)]).toEqual([offset, []])
+}
+
+/** The tall table with row 100 at its top. */
+async function atRow100(): Promise<HTMLElement> {
+  const table = await screen.findByRole('table', { name: TABLE }, WAIT)
+  await waitFor(() => expect(rowAt(table, 0)).not.toBeNull(), WAIT)
+  table.scrollTop = 100 * 44
+  await waitFor(() => expect(rowAt(table, 100)).not.toBeNull(), WAIT)
+  return table
+}
+
+/** Covers the table, presses the named buttons while it is hidden, and returns the undo. */
+async function pressCovered(table: HTMLElement, ...names: string[]): Promise<() => void> {
+  const uncover = cover(table)
+  await frames(3)
+  for (const name of names) {
+    await userEvent.click(screen.getByRole('button', { name }))
+    await frames(3)
+  }
+  return uncover
+}
+
+export const RowHeightSwitchedWhileCoveredKeepsThePlace: Story = {
+  render: () => <SwitchedTable />,
+  play: async () => {
+    const table = await atRow100()
+    ;(await pressCovered(table, SWITCH))()
+    await expectPlace(table, 100 * 28, 28)
+    ;(await pressCovered(table, SWITCH))()
+    await expectPlace(table, 100 * 44, 44)
+    // Twice under one cover: the second change starts from the place the first one left owed.
+    ;(await pressCovered(table, SWITCH, SWITCH))()
+    await expectPlace(table, 100 * 44, 44)
+  },
+}
+
+export const RestartedWhileCoveredDrawsTheNewHeight: Story = {
+  render: () => <SwitchedTable />,
+  play: async () => {
+    const table = await atRow100()
+    ;(await pressCovered(table, RESTART))()
+    await expectPlace(table, 0, 28)
+    // Far down, where sizes left at 44 would draw none of the rows in view.
+    table.scrollTop = 600 * 28
+    await frames(15)
+    await expectPlace(table, 600 * 28, 28)
+  },
+}
+
+/** A change in the commit that uncovers the table comes before the observers hear of the return. */
+export const SwitchedAsTheTableReturnsKeepsThePlace: Story = {
+  render: () => <SwitchedTable />,
+  play: async () => {
+    const table = await atRow100()
+    const uncover = await pressCovered(table, SWITCH)
+    const button = screen.getByRole('button', { name: SWITCH })
+    uncover()
+    button.click()
+    await expectPlace(table, 100 * 44, 44)
   },
 }
