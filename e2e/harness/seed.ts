@@ -5,14 +5,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
+import { lightCapturePayload } from '@/components/diagnostics/probe/fixtures/light-capture'
 import {
   modelProfileSchema,
   providerInstanceSchema,
   SOURCE_TABLES,
   type AgentId,
+  type ProbeCapturePayload,
   type ProviderInstance,
   type ReasoningLevel,
 } from '@/lib/db'
+import { ACTION_EXCERPT_LENGTH, buildCaptureSummary, compressPayload } from '@/lib/probe'
 
 import { installEmbedderModel } from './embedder'
 
@@ -778,6 +781,85 @@ export function insertFinishedRun(dbPath: string, branchId: string): string {
     db.close()
   }
   return runId
+}
+
+// In the past, so a capture the spec's own turn writes is the newest.
+const SEEDED_CAPTURE_AT = 1_767_312_000_000
+
+/**
+ * Writes one light capture for the turn `replyId` closes, as its run would have: under the action
+ * id of the reply's own create, against the newest user action below the reply. The payload is the
+ * probe's fixture, so the row follows CAPTURE_VERSION. Runs before launch.
+ */
+export function seedLightCapture(
+  dbPath: string,
+  branchId: string,
+  replyId: string,
+): { captureId: string; targetEntryId: string; entryNumber: number; actionId: string } {
+  const db = new DatabaseSync(dbPath)
+  try {
+    db.exec('PRAGMA busy_timeout = 10000')
+    const reply = db
+      .prepare(`SELECT kind, position FROM story_entries WHERE branch_id = ? AND id = ?`)
+      .get(branchId, replyId) as { kind: string; position: number } | undefined
+    if (reply?.kind !== 'ai_reply') {
+      throw new Error(`cannot seed a capture: ${replyId} is no ai_reply on ${branchId}`)
+    }
+    const create = db
+      .prepare(
+        `SELECT action_id AS actionId FROM deltas
+          WHERE branch_id = ? AND target_table = 'story_entries' AND target_id = ? AND op = 'create'`,
+      )
+      .get(branchId, replyId) as { actionId: string } | undefined
+    if (create === undefined) {
+      throw new Error(`cannot seed a capture: ${replyId} has no create on ${branchId}`)
+    }
+    const action = db
+      .prepare(
+        `SELECT id, position, content FROM story_entries
+          WHERE branch_id = ? AND kind = 'user_action' AND position < ?
+          ORDER BY position DESC LIMIT 1`,
+      )
+      .get(branchId, reply.position) as
+      | { id: string; position: number; content: string }
+      | undefined
+    if (action === undefined) {
+      throw new Error(`cannot seed a capture: no user action below ${replyId} on ${branchId}`)
+    }
+    const payload: ProbeCapturePayload = {
+      ...lightCapturePayload(),
+      branch_id: branchId,
+      target_entry_id: action.id,
+      action_id: create.actionId,
+      entry_number: action.position,
+      action_excerpt: Array.from(action.content).slice(0, ACTION_EXCERPT_LENGTH).join(''),
+      captured_at: SEEDED_CAPTURE_AT,
+    }
+    const captureId = `pc_${seedUuid(`pc:light:${branchId}:${replyId}`)}`
+    db.prepare(
+      `INSERT INTO probe_captures (branch_id, id, target_entry_id, action_id, captured_at, capture_mode, embedding_model_id, failure_reason, summary, payload)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      branchId,
+      captureId,
+      action.id,
+      create.actionId,
+      payload.captured_at,
+      payload.capture_mode,
+      payload.embedding_model_id,
+      payload.failure_reason,
+      JSON.stringify(buildCaptureSummary(payload)),
+      compressPayload(payload),
+    )
+    return {
+      captureId,
+      targetEntryId: action.id,
+      entryNumber: action.position,
+      actionId: create.actionId,
+    }
+  } finally {
+    db.close()
+  }
 }
 
 export type SeededCloseWrites = {
