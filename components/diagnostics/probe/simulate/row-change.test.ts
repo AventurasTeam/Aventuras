@@ -213,6 +213,27 @@ describe('diffCounts', () => {
     const { payload, outcome } = compare(SIM_CASES[name].payload(), {})
     expect(diffCounts(payload, outcome)).toEqual(NO_CHANGE)
   })
+
+  it.each(WITH_A_RESULT)('counts every marked row of %s', (name) => {
+    const compared = compareCase(name)
+    const rows = marked(compared)
+    expect(diffCounts(compared.payload, compared.outcome)).toEqual({
+      seated: idsUnder(rows, 'seated').length,
+      dropped: idsUnder(rows, 'dropped').length,
+      changed: idsUnder(rows, 'changed').length,
+    })
+  })
+
+  // Literals, so that a fault shared with the helpers above can't hide: rows in all five types,
+  // a seat beside a refused type, and a mark that only the two minimums make.
+  it.each<[CaseName, number, number, number]>([
+    ['scoreMoves', 1, 1, 10],
+    ['refusedOne', 1, 0, 0],
+    ['thresholdRevives', 0, 0, 1],
+  ])('counts %s as %i seated, %i dropped, %i changed', (name, seated, dropped, changed) => {
+    const { payload, outcome } = compareCase(name)
+    expect(diffCounts(payload, outcome)).toEqual({ seated, dropped, changed })
+  })
 })
 
 describe('inexactTypes', () => {
