@@ -30,18 +30,19 @@ export function matchesOfType(
 }
 
 export function funnelOf({
+  payload,
+  type,
   rows,
   funnel,
-  matches,
-  stale,
 }: {
+  /** For the type's keyword matches and stale count, which no edit changes. */
+  payload: ProbeCapturePayload
+  type: RetrievalType
   /** The type's whole pool, never a filtered list. */
   rows: readonly ScoreRow[]
   funnel: ProbeCapturePayload['funnels'][RetrievalType]
-  /** The keyword matches of this type's kind; empty for happenings, threads and chapters. */
-  matches: ProbeCapturePayload['keyword_injections']
-  stale: number
 }): FunnelFigures {
+  const matches = matchesOfType(payload, type)
   const results = rows.map((row) => {
     const { mmr_rank, drop_reason } = shown(row)
     return { target_id: row.captured.target_id, mmr_rank, drop_reason }
@@ -57,6 +58,6 @@ export function funnelOf({
     tokensUsed: storedFigure(funnel.tokens_used),
     budget: storedFigure(funnel.type_budget),
     skipped: skippedForBudgetOf(results, matches),
-    stale,
+    stale: payload.stale_counts[type],
   }
 }

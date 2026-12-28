@@ -11,7 +11,7 @@ import type { RankerParams, RetrievalType } from '@/lib/retrieval'
 import type { ProbeView } from '@/lib/stores'
 
 import { isExpanded, keywordKey, toggleExpanded } from './expanded'
-import { funnelOf, matchesOfType } from './funnel'
+import { funnelOf } from './funnel'
 import { FunnelLine } from './funnel-line'
 import { keywordMatchLines, type KeywordMatchLine } from './keyword-matches'
 import { KeywordMatchesBlock } from './keyword-matches-block'
@@ -210,16 +210,7 @@ function RankedType({
   return (
     <SectionParts
       notice={notice}
-      funnel={
-        <FunnelLine
-          figures={funnelOf({
-            rows,
-            funnel,
-            matches: matchesOfType(payload, type),
-            stale: payload.stale_counts[type],
-          })}
-        />
-      }
+      funnel={<FunnelLine figures={funnelOf({ payload, type, rows, funnel })} />}
       matches={
         matches && {
           open: matches.open,

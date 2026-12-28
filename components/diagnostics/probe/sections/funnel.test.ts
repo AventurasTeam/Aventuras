@@ -18,12 +18,7 @@ import {
 import { CAPTURES } from '../fixtures/captures'
 
 const figuresOf = (payload: ProbeCapturePayload, type: RetrievalType): FunnelFigures =>
-  funnelOf({
-    rows: rowsOf(payload.pools[type]),
-    funnel: payload.funnels[type],
-    matches: matchesOfType(payload, type),
-    stale: payload.stale_counts[type],
-  })
+  funnelOf({ payload, type, rows: rowsOf(payload.pools[type]), funnel: payload.funnels[type] })
 
 const withoutMatch = (payload: ProbeCapturePayload, id: string): ProbeCapturePayload => ({
   ...payload,
@@ -88,13 +83,17 @@ describe('funnelOf, rows skipped for budget', () => {
     const payload = CAPTURES.keyword()
     const pooled = payload.pools.entities.filter((row) => row.target_id === 'en_kw_cut_pooled')
     expect(pooled.map((row) => row.drop_reason)).toEqual(['over_budget'])
-    const { skipped } = funnelOf({
-      rows: rowsOf(pooled),
-      funnel: payload.funnels.entities,
-      matches: matchesOfType(payload, 'entities').filter(
+    const matchAlone: ProbeCapturePayload = {
+      ...payload,
+      keyword_injections: payload.keyword_injections.filter(
         (match) => match.target_id === 'en_kw_cut_pooled',
       ),
-      stale: 0,
+    }
+    const { skipped } = funnelOf({
+      payload: matchAlone,
+      type: 'entities',
+      rows: rowsOf(pooled),
+      funnel: payload.funnels.entities,
     })
     expect(skipped).toBe(1)
   })
@@ -126,7 +125,11 @@ describe('funnelOf, the other figures', () => {
       tokens_used: 17,
       type_budget: 1,
     }
-    expect(funnelOf({ rows: [], funnel, matches: [], stale: 3 })).toEqual({
+    const payload: ProbeCapturePayload = {
+      ...CAPTURES.scored(),
+      stale_counts: { entities: 1, lore: 2, happenings: 3, threads: 4, chapters: 5 },
+    }
+    expect(funnelOf({ payload, type: 'happenings', rows: [], funnel })).toEqual({
       pool: 1248,
       kept: 200,
       aboveThreshold: 0,
@@ -152,28 +155,29 @@ describe('funnelOf, the other figures', () => {
     const cut = payload.pools.happenings.filter((row) => row.drop_reason === 'pre_filtered')
     expect(cut).toHaveLength(30)
     const figures = funnelOf({
+      payload,
+      type: 'happenings',
       rows: rowsOf(cut),
       funnel: payload.funnels.happenings,
-      matches: [],
-      stale: 0,
     })
     expect(figures.aboveThreshold).toBe(0)
   })
 
   it("reads a row's edited rank and result, not its captured ones", () => {
-    const { happenings } = simulateCapture(CAPTURES.revived(), {
+    const payload = CAPTURES.revived()
+    const { happenings } = simulateCapture(payload, {
       ranker: { minScoreThreshold: 0 },
     }).types
     if (happenings.status === 'refused') throw new Error('The edit refused happenings')
     const { rows, funnel } = happenings
     // All seven ranked rows clear a minimum of 0; two of them fell short as captured.
-    expect(funnelOf({ rows, funnel, matches: [], stale: 0 }).aboveThreshold).toBe(7)
+    expect(funnelOf({ payload, type: 'happenings', rows, funnel }).aboveThreshold).toBe(7)
 
     const unranked = rows.map((row) => ({
       ...row,
       simulated: { ...row.simulated, mmr_rank: null, drop_reason: 'pre_filtered' as const },
     }))
-    expect(funnelOf({ rows: unranked, funnel, matches: [], stale: 0 }).aboveThreshold).toBe(0)
+    expect(funnelOf({ payload, type: 'happenings', rows: unranked, funnel }).aboveThreshold).toBe(0)
   })
 
   it('says how many of the seated came by keyword', () => {
@@ -183,12 +187,13 @@ describe('funnelOf, the other figures', () => {
   })
 
   it("counts a simulated row by the edit's result", () => {
-    const { happenings } = simulateCapture(CAPTURES.revived(), {
+    const payload = CAPTURES.revived()
+    const { happenings } = simulateCapture(payload, {
       budgets: { happenings: 1 },
     }).types
     if (happenings.status === 'refused') throw new Error('The edit refused happenings')
     const { rows, funnel } = happenings
-    expect(funnelOf({ rows, funnel, matches: [], stale: 0 })).toEqual({
+    expect(funnelOf({ payload, type: 'happenings', rows, funnel })).toEqual({
       pool: 7,
       kept: 7,
       aboveThreshold: 5,
