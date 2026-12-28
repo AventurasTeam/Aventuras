@@ -26,6 +26,8 @@ import {
   NARROW_TABLE_BELOW,
   nameWidth,
   rowHeightOf,
+  TONE_LAYER_CLASS,
+  type RowTone,
   type ScoreColumn,
   type ScoreTableProps,
 } from './score-table-shared'
@@ -102,6 +104,12 @@ function HeaderText({ children }: { children: string }): ReactElement {
   )
 }
 
+/** First in its box, so all that comes after paints over it: a `z-index` would lift it instead. */
+function ToneLayer({ tone }: { tone: RowTone | null }): ReactElement | null {
+  if (tone === null) return null
+  return <div aria-hidden className={cn('pointer-events-none', TONE_LAYER_CLASS[tone])} />
+}
+
 type TableRowProps<R> = {
   row: R
   index: number
@@ -112,6 +120,7 @@ type TableRowProps<R> = {
   columns: readonly ScoreColumn<R>[]
   label: string
   dimmed: boolean
+  tone: RowTone | null
   onRowPress: (row: R) => void
 }
 
@@ -126,6 +135,7 @@ const TableRow = memo(function TableRow<R>({
   columns,
   label,
   dimmed,
+  tone,
   onRowPress,
 }: TableRowProps<R>) {
   return (
@@ -138,12 +148,14 @@ const TableRow = memo(function TableRow<R>({
         style={{ top: index * height, height, width }}
         onClick={() => onRowPress(row)}
       >
+        <ToneLayer tone={tone} />
         <div aria-hidden className={TINT_CLASS} />
         <div
           role="rowheader"
           className="sticky left-0 z-10 shrink-0 border-r border-border bg-bg-base"
           style={{ width: nameCellWidth }}
         >
+          <ToneLayer tone={tone} />
           <div aria-hidden className={TINT_CLASS} />
           {/* No handler: its click, Enter's and Space's too, bubbles to the row. */}
           <button
@@ -181,6 +193,8 @@ export function ScoreTable<R>({
   onRowPress,
   openRowKey = null,
   muted,
+  tone,
+  tallRows = false,
   resetKey,
   empty,
   ref,
@@ -194,7 +208,7 @@ export function ScoreTable<R>({
   const pendingFocus = useRef<string | null>(null)
 
   const container = measured ?? 0
-  const rowHeight = rowHeightOf(container < NARROW_TABLE_BELOW)
+  const rowHeight = rowHeightOf(tallRows || container < NARROW_TABLE_BELOW)
   const nameCellWidth = nameWidth(container, columns, leadColumns)
   // The rows' whole width: a sticky cell lets go at the end of the row it sits in. At least the
   // container's, so a table of few columns takes the press and the tint to its edge.
@@ -350,6 +364,7 @@ export function ScoreTable<R>({
               >
                 {virtualizer.getVirtualItems().map(({ index, key }) => {
                   const row = rows[index]!
+                  const rowTone = tone?.(row) ?? null
                   return (
                     <TableRow
                       key={key}
@@ -361,7 +376,8 @@ export function ScoreTable<R>({
                       nameCell={name.cell}
                       columns={columns}
                       label={rowLabel(row)}
-                      dimmed={muted?.(row) ?? false}
+                      dimmed={rowTone === null && (muted?.(row) ?? false)}
+                      tone={rowTone}
                       onRowPress={onRowPress}
                     />
                   )

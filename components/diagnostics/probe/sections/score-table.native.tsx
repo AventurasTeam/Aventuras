@@ -28,6 +28,8 @@ import {
   NARROW_TABLE_BELOW,
   nameWidth,
   rowHeightOf,
+  TONE_LAYER_CLASS,
+  type RowTone,
   type ScoreColumn,
   type ScoreTableProps,
 } from './score-table-shared'
@@ -91,6 +93,11 @@ function HeaderText({ children }: { children: string }): ReactElement {
   )
 }
 
+/** First in its box, so all that comes after paints over it. */
+function ToneLayer({ tone }: { tone: RowTone | null }): ReactElement | null {
+  return tone === null ? null : <View className={TONE_LAYER_CLASS[tone]} />
+}
+
 function NameCell({
   offset,
   width,
@@ -124,6 +131,7 @@ type TableRowProps<R> = {
   columns: readonly ScoreColumn<R>[]
   label: string
   dimmed: boolean
+  tone: RowTone | null
   onRowPress: (row: R) => void
 }
 
@@ -139,6 +147,7 @@ const TableRow = memo(function TableRow<R>({
   columns,
   label,
   dimmed,
+  tone,
   onRowPress,
 }: TableRowProps<R>) {
   return (
@@ -150,8 +159,10 @@ const TableRow = memo(function TableRow<R>({
         className="group/row flex-row border-b border-border bg-bg-base"
         style={{ height, width }}
       >
+        <ToneLayer tone={tone} />
         <View className={TINT_CLASS} />
         <NameCell offset={offset} width={nameCellWidth}>
+          <ToneLayer tone={tone} />
           <View className={TINT_CLASS} />
           <View className="flex-1 flex-row items-center overflow-hidden px-2">
             {cellContent(nameCell(row))}
@@ -182,6 +193,8 @@ function SizedTable<R>({
   rowLabel,
   onRowPress,
   muted,
+  tone,
+  tallRows = false,
   resetKey,
   empty,
 }: Omit<ScoreTableProps<R>, 'ref' | 'testID'> & { size: Size }): ReactElement {
@@ -197,7 +210,7 @@ function SizedTable<R>({
   }, [x])
 
   const scale = PixelRatio.getFontScale()
-  const rowHeight = rowHeightOf(size.width < NARROW_TABLE_BELOW, scale)
+  const rowHeight = rowHeightOf(tallRows || size.width < NARROW_TABLE_BELOW, scale)
   const nameCellWidth = nameWidth(size.width, columns, leadColumns, scale)
   // At least the container's, so a table of few columns takes a press up to its edge.
   const tableWidth = Math.max(
@@ -280,21 +293,25 @@ function SizedTable<R>({
               style={styles.fill}
               data={rows}
               keyExtractor={rowKey}
-              renderItem={({ item }) => (
-                <TableRow
-                  row={item}
-                  offset={offset}
-                  scale={scale}
-                  height={rowHeight}
-                  width={tableWidth}
-                  nameCellWidth={nameCellWidth}
-                  nameCell={name.cell}
-                  columns={columns}
-                  label={rowLabel(item)}
-                  dimmed={muted?.(item) ?? false}
-                  onRowPress={onRowPress}
-                />
-              )}
+              renderItem={({ item }) => {
+                const rowTone = tone?.(item) ?? null
+                return (
+                  <TableRow
+                    row={item}
+                    offset={offset}
+                    scale={scale}
+                    height={rowHeight}
+                    width={tableWidth}
+                    nameCellWidth={nameCellWidth}
+                    nameCell={name.cell}
+                    columns={columns}
+                    label={rowLabel(item)}
+                    dimmed={rowTone === null && (muted?.(item) ?? false)}
+                    tone={rowTone}
+                    onRowPress={onRowPress}
+                  />
+                )
+              }}
               getItemLayout={(_rows, index) => ({
                 length: rowHeight,
                 offset: rowHeight * index,
