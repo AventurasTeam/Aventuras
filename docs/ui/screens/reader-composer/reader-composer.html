@@ -643,6 +643,9 @@
     aside.right { display: none; }
     /* surface the phone chip strip below the top-bar */
     .phone-chip-strip { display: flex; }
+    /* the token count takes its own line under the meta line's icons, clear of the entry actions */
+    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
+    .bubble-meta .tok-display { flex-basis: 100%; }
     /* peek head shows ← back instead of × on phone — sheets dismiss via handle
        / backdrop, so the head's left-side back navigates within the sheet
        (return to rail row-list state) rather than dismissing. Desktop × stays. */

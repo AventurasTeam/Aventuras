@@ -1023,6 +1023,13 @@ function headClearance(actionCount: number): string {
   return actionCount === 5 ? 'pr-36' : 'pr-44'
 }
 
+// `empty:hidden`: an entry with no count draws no line. The toggle takes the 44 px phone tap floor,
+// its margins cancelling the padding: up to the icons' line, not over it, and the rest over the body.
+const COUNT_LINE_CLASS = cn(
+  'z-10 mb-3 flex-row empty:hidden',
+  '[&>[role=button]]:-mb-6 [&>[role=button]]:-mt-2 [&>[role=button]]:pb-6 [&>[role=button]]:pt-2',
+)
+
 export function EntryCard({
   kind,
   content,
@@ -1157,6 +1164,22 @@ export function EntryCard({
     delete: onDelete != null && kind !== 'opening',
   }
   const clusterCount = Object.values(cluster).filter(Boolean).length
+  // Beside the icons a phone's six actions leave the count a few px (entry-card.md → Per-kind structure).
+  const countOwnLine = tier === 'phone' && kind !== 'user_action' && kind !== 'system'
+  const tokenCount =
+    kind === 'streaming' ? (
+      <Text size="xs" variant="muted" className="leading-none">
+        {streamingTokenText(streamingTokens)}
+      </Text>
+    ) : (
+      <TokenText
+        meta={meta}
+        replyEstimate={replyEstimate}
+        pressable={hasBreakdown}
+        expanded={tokensExpanded}
+        onToggle={() => setTokensExpanded((v) => !v)}
+      />
+    )
   // Holds the label rather than a boolean so the footer receives it narrowed.
   const worldTimeFooterLabel =
     kind !== 'system' && kind !== 'streaming' ? worldTimeLabel : undefined
@@ -1172,6 +1195,8 @@ export function EntryCard({
       <View
         className={cn(
           'mb-2 flex-row items-center gap-2',
+          // The streaming card has no globe, so its glyph alone would make a shorter line.
+          countOwnLine && 'min-h-icon-action-sm',
           showActions && headClearance(clusterCount),
         )}
       >
@@ -1235,22 +1260,11 @@ export function EntryCard({
                 onPress={() => setStateExpanded((v) => !v)}
               />
             ) : null}
-            {kind === 'streaming' ? (
-              <Text size="xs" variant="muted" className="leading-none">
-                {streamingTokenText(streamingTokens)}
-              </Text>
-            ) : (
-              <TokenText
-                meta={meta}
-                replyEstimate={replyEstimate}
-                pressable={hasBreakdown}
-                expanded={tokensExpanded}
-                onToggle={() => setTokensExpanded((v) => !v)}
-              />
-            )}
+            {countOwnLine ? null : tokenCount}
           </>
         )}
       </View>
+      {countOwnLine ? <View className={COUNT_LINE_CLASS}>{tokenCount}</View> : null}
 
       {/* Collapsed by default while streaming too — the pulsing brain signals
           thinking; expanding shows the reasoning stream live. */}

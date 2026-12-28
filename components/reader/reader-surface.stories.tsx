@@ -1656,6 +1656,74 @@ export const BreakAfterGrowthBelowDoesNotPin: Story = {
   },
 }
 
+const LONG_REPLY = Array.from(
+  { length: 12 },
+  (_, i) => `Paragraph ${i + 1}. ${REPLY_TEXT.repeat(4)}`,
+).join('\n\n')
+
+// A phone reader partway through the last reply, its head above the viewport, as the reply streams,
+// commits with its count, and then has its chapter closed (a cluster of six actions, then of five).
+function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
+  const reply = entry({
+    id: 'reply',
+    kind: 'ai_reply',
+    content: LONG_REPLY,
+    position: OVERFLOW_ROWS.length + 1,
+    metadata: {
+      ...BASE_META,
+      ...(reasoning === '' ? {} : { reasoning }),
+      tokens: { prompt: 10_688, completion: 356, reasoning: 1_284 },
+      promptSections: { instructions: 1_830, history: 6_140 },
+    },
+  })
+  const committed = { rows: [...OVERFLOW_ROWS, reply], streaming: null, tailEntryId: 'reply' }
+  return {
+    globals: { viewport: { value: 'phone390' } },
+    parameters: { layout: 'fullscreen' },
+    args: {
+      rows: OVERFLOW_ROWS,
+      probeActions: true,
+      streaming: { content: LONG_REPLY, reasoning, tokens: { reply: 356, reasoning: 1_284 } },
+    },
+    render: (args) => (
+      <BreakStepsHarness
+        {...args}
+        steps={[
+          { ...committed, closeHereEntryIds: { reply: true } },
+          { ...committed, chapterBreaks: { reply: { number: 2 } } },
+        ]}
+      />
+    ),
+    play: async () => {
+      const scroller = readerScroller()
+      await settleLanding(scroller)
+      await scrollToDistance(scroller, 300)
+      const lineTop = () => screen.getByText(/^Paragraph 9\./).getBoundingClientRect().top
+      const before = lineTop()
+      expect(window.innerWidth).toBe(390)
+
+      await pressNextStep(scroller)
+      expect(rowButton('reply', t('reader:entryCard.openProbe'))).toBeInTheDocument()
+      expect(rowButton('reply', t('reader:entryCard.closeChapterHere'))).toBeInTheDocument()
+      expect(entryRow('reply').getBoundingClientRect().top).toBeLessThan(
+        scroller.getBoundingClientRect().top - 100,
+      )
+      expect(lineTop()).toBe(before)
+
+      await pressNextStep(scroller)
+      expect(
+        screen.queryByRole('button', { name: t('reader:entryCard.closeChapterHere') }),
+      ).not.toBeInTheDocument()
+      expect(lineTop()).toBe(before)
+    },
+  }
+}
+
+/** The count lands with the reply's row: nothing a phone reader is reading moves. */
+export const PhoneCommitHoldsTheReadingLine = phoneReplyHoldsTheReadingLine('She counts the doors.')
+/** With no reasoning the streaming head holds no icon button, and is as tall all the same. */
+export const PhoneCommitHoldsTheReadingLineWithoutReasoning = phoneReplyHoldsTheReadingLine('')
+
 export const OlderBoundaryShimmer: Story = {
   args: { hasOlder: true },
 }

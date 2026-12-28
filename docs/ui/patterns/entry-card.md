@@ -136,6 +136,11 @@ Two structural choices:
 Streaming is deliberately not visually distinguished: the swap to
 the committed `ai_reply` row should not re-frame the card.
 
+On phone the meta line's token count takes a line of its own under the
+icons, clear of the action cluster, on `ai_reply`, `opening` and
+`streaming` alike; a card with no count draws no such line, and the head
+keeps one height as a reply streams, commits and has its chapter closed.
+
 `opening` renders identically to `ai_reply` for visual treatment;
 the discriminator only affects available actions. See
 [data-model.md → Opening entry](../../data-model.md#opening-entry)

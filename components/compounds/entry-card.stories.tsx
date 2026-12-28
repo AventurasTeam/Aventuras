@@ -3413,7 +3413,7 @@ export const TokenTextPlain: StoryT = {
   },
 }
 
-/** At phone width the meta line wraps short of the entry actions, which sit over the header. */
+/** At phone width the token text sits under the entry actions, and its panel fits the card. */
 export const TokenPanelPhoneWidth: StoryT = {
   decorators: [phoneWidthDecorator],
   args: {
@@ -3429,8 +3429,8 @@ export const TokenPanelPhoneWidth: StoryT = {
   play: async () => {
     const toggle = await showBreakdown(NARRATIVE_SPOKEN)
     const edit = screen.getByRole('button', { name: t('reader:entryCard.editEntry') })
-    expect(toggle.getBoundingClientRect().right).toBeLessThanOrEqual(
-      edit.getBoundingClientRect().left,
+    expect(toggle.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      edit.getBoundingClientRect().bottom,
     )
     await userEvent.click(toggle)
     const frame = screen.getByTestId('phone-frame')
@@ -3575,8 +3575,11 @@ async function expectHeadClearsCluster() {
   // The density and the viewport took: smaller actions would pass for the wrong reason.
   await waitFor(() => expect(edit.getBoundingClientRect().width).toBe(28))
   expect(window.innerWidth).toBe(390)
-  expect(screen.getByText(TOKEN_LINE).getBoundingClientRect().right).toBeLessThanOrEqual(
-    edit.getBoundingClientRect().left,
+  const cluster = edit.getBoundingClientRect()
+  const globe = screen.getByRole('button', { name: t('reader:entryCard.showState') })
+  expect(globe.getBoundingClientRect().right).toBeLessThanOrEqual(cluster.left)
+  expect(screen.getByText(TOKEN_LINE).getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    cluster.bottom,
   )
 }
 
@@ -3595,20 +3598,55 @@ export const CloseChapterHerePhoneClearsHead: StoryT = {
   play: expectHeadClearsCluster,
 }
 
-/** All six actions: the head's clearance grows past the four pr-28 fits. */
+/** All six actions: the count's line starts under them. */
 export const SixActionsPhoneClearHead: StoryT = {
   ...PHONE_390,
   args: { ...baseProps, ...aiEntry, tier: 'phone', onCloseChapterHere: fn() },
   play: expectHeadClearsCluster,
 }
 
-/** Five actions, with flip era left out: the head's clearance is pr-36, not the pr-28 four fit. */
+/** Five actions, with flip era left out. */
 export const FiveActionsPhoneClearHead: StoryT = {
   ...PHONE_390,
   args: { ...baseProps, ...aiEntry, tier: 'phone', onFlipEra: undefined, onCloseChapterHere: fn() },
   play: async () => {
     expect(screen.queryByRole('button', { name: t('reader:entryCard.flipEra') })).toBeNull()
     await expectHeadClearsCluster()
+  },
+}
+
+/**
+ * The clearance grows with the actions: pr-28 fits four, pr-36 five, pr-44 six. The tier keeps the
+ * count beside the icons, and the width makes it need the room.
+ */
+export const HeadClearanceFollowsTheActionCount: StoryT = {
+  ...PHONE_390,
+  render: () => (
+    <View className="gap-4">
+      {[4, 5, 6].map((actions) => (
+        <View key={actions} testID={`actions-${actions}`}>
+          <EntryCard
+            {...baseProps}
+            {...aiEntry}
+            tier="tablet"
+            onFlipEra={actions === 6 ? fn() : undefined}
+            onCloseChapterHere={actions >= 5 ? fn() : undefined}
+          />
+        </View>
+      ))}
+    </View>
+  ),
+  play: async () => {
+    for (const actions of [4, 5, 6]) {
+      const card = within(await screen.findByTestId(`actions-${actions}`))
+      const edit = card.getByRole('button', { name: t('reader:entryCard.editEntry') })
+      await waitFor(() => expect(edit.getBoundingClientRect().width).toBe(28))
+      // The globe is the card's one other button.
+      expect(card.getAllByRole('button')).toHaveLength(actions + 1)
+      expect(card.getByText(TOKEN_LINE).getBoundingClientRect().right).toBeLessThanOrEqual(
+        edit.getBoundingClientRect().left,
+      )
+    }
   },
 }
 
@@ -3819,6 +3857,236 @@ function computedSizes(sites: Record<ScaledSite, Element>): Record<ScaledSite, [
 function resetReaderScale() {
   document.documentElement.style.removeProperty(READER_SCALE)
   return () => document.documentElement.style.removeProperty(READER_SCALE)
+}
+
+const LONG_COUNTS = { prompt: 10_688, reply: 356, reasoning: 1_284 }
+const LONG_COUNT = t('reader:entryCard.tokensWithReasoning', LONG_COUNTS)
+// The sections' sum: the estimate's marks make the longest form a count has.
+const MARKED_COUNT = t('reader:entryCard.tokensEstimatedWithReasoning', {
+  ...LONG_COUNTS,
+  prompt: SECTION_SUM,
+})
+const replyHeadArgs = {
+  ...probeProps,
+  kind: 'ai_reply',
+  content: 'The figure raises a single gloved hand.',
+  reasoning: 'Lean on restraint, not combat.',
+  onCloseChapterHere: fn(),
+  meta: {
+    tokens: {
+      prompt: LONG_COUNTS.prompt,
+      completion: LONG_COUNTS.reply,
+      reasoning: LONG_COUNTS.reasoning,
+    },
+    promptSections: SECTIONS,
+  },
+} satisfies Partial<EntryCardProps>
+const streamingHeadArgs = {
+  kind: 'streaming',
+  content: replyHeadArgs.content,
+  streamingPhase: 'reply',
+} satisfies Partial<EntryCardProps>
+
+// One card per moment of a reply: as it streams, committed, its chapter closed, and with no count.
+const REPLY_HEADS = {
+  streaming: {
+    ...streamingHeadArgs,
+    reasoning: replyHeadArgs.reasoning,
+    streamingTokens: { reply: LONG_COUNTS.reply, reasoning: LONG_COUNTS.reasoning },
+  },
+  'streaming-no-reasoning': {
+    ...streamingHeadArgs,
+    streamingTokens: { reply: LONG_COUNTS.reply, reasoning: 0 },
+  },
+  committed: replyHeadArgs,
+  closed: { ...replyHeadArgs, onCloseChapterHere: undefined },
+  'plain-count': { ...replyHeadArgs, meta: { tokens: replyHeadArgs.meta.tokens } },
+  'marked-count': {
+    ...replyHeadArgs,
+    meta: { promptSections: SECTIONS, reasoningEstimate: LONG_COUNTS.reasoning },
+    replyEstimate: LONG_COUNTS.reply,
+  },
+  uncounted: { ...replyHeadArgs, meta: undefined },
+} satisfies Record<string, Partial<EntryCardProps>>
+type ReplyHead = keyof typeof REPLY_HEADS
+
+function ReplyHeads({ tier, width }: { tier: EntryCardProps['tier']; width: number }) {
+  return (
+    <View style={{ width }}>
+      {(Object.keys(REPLY_HEADS) as ReplyHead[]).map((head) => (
+        // The reader's own row margins (ROW_FRAME_CLASS).
+        <View key={head} testID={`head-${head}`} className="px-7 py-2">
+          <EntryCard {...REPLY_HEADS[head]} tier={tier} />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+const headCard = (head: ReplyHead) => screen.getByTestId(`head-${head}`).firstElementChild!
+const headCount = (head: ReplyHead) =>
+  within(screen.getByTestId(`head-${head}`)).queryByText(/reasoning\)|→|\d…/)
+// From the card's top edge to its text: what must not change under a reader mid-reply.
+const headHeights = () =>
+  Object.fromEntries(
+    (Object.keys(REPLY_HEADS) as ReplyHead[]).map((head) => {
+      const card = headCard(head)
+      const prose = narrativeIsland(card as HTMLElement)
+      return [head, prose.getBoundingClientRect().top - card.getBoundingClientRect().top]
+    }),
+  )
+const cluster = (head: ReplyHead) => {
+  const names = [
+    t('reader:entryCard.editEntry'),
+    t('reader:entryCard.regenerate'),
+    t('reader:entryCard.branchFromHere'),
+    OPEN_PROBE,
+    ...(head === 'closed' ? [] : [CLOSE_HERE]),
+    t('reader:entryCard.deleteEntry'),
+  ]
+  const card = within(headCard(head) as HTMLElement)
+  return names.map((name) => card.getByRole('button', { name }))
+}
+
+function replyHeadsAt(width: number): StoryT {
+  return {
+    parameters: { layout: 'fullscreen' },
+    // Comfortable's 28 px actions make the widest cluster and the tallest icons' line.
+    globals: { density: 'comfortable' },
+    beforeEach: resetReaderScale,
+    render: () => <ReplyHeads tier="phone" width={width} />,
+    play: async () => {
+      await waitFor(() => expect(cluster('committed')[0]!.getBoundingClientRect().width).toBe(28))
+      expect(headCount('committed')).toHaveTextContent(LONG_COUNT)
+      expect(headCount('marked-count')).toHaveTextContent(MARKED_COUNT)
+      for (const scale of ['1', '1.4']) {
+        document.documentElement.style.setProperty(READER_SCALE, scale)
+        for (const head of ['committed', 'closed', 'plain-count', 'marked-count'] as const) {
+          const count = headCount(head)!.getBoundingClientRect()
+          // Its leading is its size, so 12 px is one line.
+          expect(count.height).toBe(12)
+          expect(count.right).toBeLessThanOrEqual(headCard(head).getBoundingClientRect().right - 17)
+          for (const action of cluster(head))
+            expect(count.top).toBeGreaterThanOrEqual(action.getBoundingClientRect().bottom)
+        }
+        // 53 is the icons' line alone; the count adds 24, and a card without one adds nothing.
+        expect(headHeights()).toEqual({
+          streaming: 77,
+          'streaming-no-reasoning': 77,
+          committed: 77,
+          closed: 77,
+          'plain-count': 77,
+          'marked-count': 77,
+          uncounted: 53,
+        })
+      }
+    },
+  }
+}
+
+/** On a phone the count has its own line: one line, clear of six actions, one head height throughout. */
+export const PhoneCountHasItsOwnLineAt320 = replyHeadsAt(320)
+export const PhoneCountHasItsOwnLineAt360 = replyHeadsAt(360)
+export const PhoneCountHasItsOwnLineAt390 = replyHeadsAt(390)
+
+function countBesideTheIcons(tier: 'tablet' | 'desktop'): StoryT {
+  return {
+    parameters: { layout: 'fullscreen' },
+    globals: { density: 'comfortable' },
+    render: () => <ReplyHeads tier={tier} width={640} />,
+    play: async () => {
+      await waitFor(() => expect(cluster('committed')[0]!.getBoundingClientRect().width).toBe(28))
+      for (const head of ['committed', 'closed', 'plain-count', 'marked-count'] as const) {
+        const count = headCount(head)!.getBoundingClientRect()
+        const globe = within(headCard(head) as HTMLElement)
+          .getByRole('button', { name: t('reader:entryCard.showState') })
+          .getBoundingClientRect()
+        expect(count.left - globe.right).toBe(8)
+        expect(count.top - globe.top).toBe(8)
+        expect(count.height).toBe(12)
+      }
+      expect(headHeights()).toEqual({
+        streaming: 53,
+        'streaming-no-reasoning': 41,
+        committed: 53,
+        closed: 53,
+        'plain-count': 53,
+        'marked-count': 53,
+        uncounted: 53,
+      })
+    },
+  }
+}
+
+/** Above phone the count stays beside the icons. */
+export const TabletCountSitsBesideTheIcons = countBesideTheIcons('tablet')
+export const DesktopCountSitsBesideTheIcons = countBesideTheIcons('desktop')
+
+const hitAt = (el: Element, edge: 'top' | 'bottom') => {
+  const rect = el.getBoundingClientRect()
+  const y = edge === 'top' ? rect.top + 1 : rect.bottom - 1
+  return el.contains(document.elementFromPoint(rect.left + rect.width / 2, y))
+}
+
+const RICH_BODY = '<style>@keyframes x { to { opacity: 1 } }</style>\n\nThe gate opens.'
+
+/** On its own line the count is still the token panel's toggle, a full tap high, after the icons. */
+export const PhoneCountTogglesThePanelUnderIt: StoryT = {
+  parameters: { layout: 'fullscreen' },
+  globals: { density: 'comfortable' },
+  decorators: [phoneWidthDecorator],
+  // Rich, whose host paints over whatever an earlier sibling lays under it.
+  args: { ...replyHeadArgs, content: RICH_BODY, tier: 'phone' },
+  play: async () => {
+    const toggle = await showBreakdown(t('reader:entryCard.tokensSpokenWithReasoning', LONG_COUNTS))
+    const brain = screen.getByRole('button', { name: t('reader:entryCard.showReasoning') })
+    const globe = screen.getByRole('button', { name: t('reader:entryCard.showState') })
+    const edit = screen.getByRole('button', { name: t('reader:entryCard.editEntry') })
+    await waitFor(() => expect(globe.getBoundingClientRect().height).toBe(28))
+
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll('div')).some((div) => div.shadowRoot != null),
+      ).toBe(true),
+    )
+
+    // docs/ui/foundations/mobile/touch.md: the reader is a web document on native, so no hitSlop.
+    expect(toggle.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    // Hit-tested at the edges: it reaches past its line, and takes no strip of the icons above.
+    const expectWholeTargets = () => {
+      for (const edge of ['top', 'bottom'] as const) {
+        expect(hitAt(toggle, edge)).toBe(true)
+        expect(hitAt(globe, edge)).toBe(true)
+      }
+    }
+    expectWholeTargets()
+    expect(toggle.getBoundingClientRect().left).toBeLessThan(globe.getBoundingClientRect().right)
+
+    brain.focus()
+    for (const next of [globe, toggle, edit]) {
+      await userEvent.tab()
+      expect(next).toHaveFocus()
+    }
+
+    const count = screen.getByText(LONG_COUNT)
+    const place = count.getBoundingClientRect().top
+    await userEvent.click(brain)
+    await userEvent.click(globe)
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    // Every body opens under the count, in the order it has above phone.
+    const tops = [
+      count,
+      screen.getByText(replyHeadArgs.reasoning),
+      screen.getByText(t('reader:entryCard.stateBlock')),
+      screen.getByText(t('reader:tokenPanel.narrative')),
+    ].map((el) => el.getBoundingClientRect().top)
+    expect(tops[0]).toBe(place)
+    expect(tops).toEqual([...tops].sort((a, b) => a - b))
+    expectWholeTargets()
+    await userEvent.click(toggle)
+    expect(screen.queryByText(t('reader:tokenPanel.narrative'))).not.toBeInTheDocument()
+  },
 }
 
 // The locked chrome: the You badge's text and box, and the reply's action cluster.
