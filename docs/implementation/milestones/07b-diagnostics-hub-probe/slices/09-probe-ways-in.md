@@ -1263,10 +1263,10 @@ Its times say nothing about a phone.
 - **The time from the press to the hub's first frame** was about 0.45 s on
   the short story, about 1.0 s on a branch of 7,900 entries, and about 1.4
   and 1.6 s there while a turn was running, on a loaded machine. The reader
-  stays on screen meanwhile. No recording shows an empty pane. The first
-  frame already held the answer in the presses made at rest; in one during
-  a turn, only the capture's number, branch and `Delete`, with the full
-  header 0.08 s later.
+  stays on screen meanwhile. No recording made without the temporary hold
+  shows an empty pane. The first frame already held the answer in the
+  presses made at rest; in one during a turn, only the capture's number,
+  branch and `Delete`, with the full header 0.08 s later.
 - **A turn with no capture** showed `No capture for this turn`, with no
   tab picker or story row above it, whole at font scale 1.0 and 1.3.
 - **A capture not written yet** showed its sentence, then the capture by
