@@ -507,7 +507,8 @@
         "failedReason": "A failed capture has no complete ranking to re-run",
         "done": "Done",
         "values": "Values ↑"
-      }
+      },
+      "badBudget": "Budgets · {{type}}: the capture holds no budget here that the ranker can use, so there is no result to compare. Enter a whole number of 0 or more."
     }
   },
   "format": {

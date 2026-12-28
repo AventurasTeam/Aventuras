@@ -1,22 +1,42 @@
 // @vitest-environment jsdom
+import { NavigationContext } from '@react-navigation/native'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ComponentProps, ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useEffect, type ComponentProps, type ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { Tier } from '@/hooks/use-tier'
 import { decodeCapture, decodeCaptureColumns } from '@/lib/probe'
 import {
   diagnosticsHubStore,
   withCaptureOpen,
   withListShown,
+  withSimulateEntered,
+  withSimulateLeft,
+  withSimulation,
   type ProbeOpenCapture,
+  type ProbeSimulation,
   type ProbeView,
 } from '@/lib/stores'
 
+import type { CaptureHeader } from './capture-header'
+import { captureRowOf } from './fixtures/build-capture'
 import { lightCaptureRow } from './fixtures/light-capture'
+import { SIM_CASES, type SimCase } from './fixtures/simulate-cases'
 import { OpenedCapture } from './opened-capture'
 import type { CaptureSections } from './sections'
+import type { DiffLine } from './simulate/diff-line'
+import { withLeafSet } from './simulate/simulate-edit'
+import type { ValuesSheet } from './simulate/values-sheet'
 import type { OpenedCaptureRead } from './use-opened-capture'
+import { stubNavigation } from '../stories/stub-navigation'
 
+// Stubbed: the real package reaches react-native's Flow source, which the unit bundler can't parse.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+const tier = vi.hoisted((): { now: Tier } => ({ now: 'desktop' }))
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => tier.now }))
 // Stubbed: the chrome ships JSX or Flow the unit bundler can't load, and what is under test is
 // what each state of the read shows.
 vi.mock('react-native', () => ({
@@ -46,15 +66,45 @@ vi.mock('./read-failed', () => ({
   ),
 }))
 // Its own test covers it; here it would add its words to what each state shows.
-vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
+let headed: ComponentProps<typeof CaptureHeader> | null = null
+vi.mock('./capture-header', () => ({
+  CaptureHeader: (props: ComponentProps<typeof CaptureHeader>) => {
+    headed = props
+    return null
+  },
+}))
 // Their own stories cover them. No words of theirs here: what they are handed is under test.
 let handed: ComponentProps<typeof CaptureSections> | null = null
+let sectionMounts = 0
 vi.mock('./sections', () => ({
   CaptureSections: (props: ComponentProps<typeof CaptureSections>) => {
     handed = props
+    useEffect(() => {
+      sectionMounts += 1
+    }, [])
     return <div data-testid="sections" />
   },
 }))
+let lined: ComponentProps<typeof DiffLine> | null = null
+vi.mock('./simulate/diff-line', () => ({
+  DiffLine: (props: ComponentProps<typeof DiffLine>) => {
+    lined = props
+    return <div data-testid="diff-line" />
+  },
+}))
+let sheet: ComponentProps<typeof ValuesSheet> | null = null
+vi.mock('./simulate/values-sheet', () => ({
+  ValuesSheet: (props: ComponentProps<typeof ValuesSheet>) => {
+    sheet = props
+    return null
+  },
+}))
+vi.mock('./simulate/values-panel', () => ({ ValuesPanel: () => null }))
+vi.mock('./probe-notice', () => ({
+  ProbeNotice: ({ children }: { children: ReactNode }) => <div role="note">{children}</div>,
+}))
+// The rows' module draws icons. That a covered hub closes the Sheet is a story's to show.
+vi.mock('../row-disclosure', () => ({ useRowSheet: (open: boolean) => ({ open }) }))
 const useOpenedCapture = vi.hoisted(() => vi.fn())
 vi.mock('./use-opened-capture', () => ({ useOpenedCapture }))
 
@@ -80,7 +130,12 @@ const readRow = () => {
 afterEach(() => {
   cleanup()
   useOpenedCapture.mockReset()
+  vi.useRealTimers()
   handed = null
+  headed = null
+  lined = null
+  sheet = null
+  sectionMounts = 0
   diagnosticsHubStore.reset()
 })
 
@@ -210,5 +265,298 @@ describe("a readable capture's sections", () => {
     act(() => write?.(QUERIES))
     expect(write).toBeTypeOf('function')
     expect(slotNow()).toBe(moved)
+  })
+})
+
+const STEP: ProbeSimulation = {
+  draft: { 'retrievalBudgets.lore': 900 },
+  applied: { budgets: { lore: 900 } },
+}
+const enterStep = (captureId = 'pc_1') =>
+  diagnosticsHubStore.setSlot('probe', (slot) => withSimulateEntered(slot, captureId))
+const leaveStep = () => diagnosticsHubStore.setSlot('probe', withSimulateLeft)
+/** The slot's capture under a step with one edit. */
+function openWithStep(captureId = 'pc_1'): void {
+  openInSlot({ ...OPEN, captureId })
+  enterStep(captureId)
+  diagnosticsHubStore.setSlot('probe', (slot) => withSimulation(slot, captureId, () => STEP))
+}
+function openNow(): ProbeOpenCapture {
+  const { open } = slotNow()
+  if (open?.kind !== 'capture') throw new Error('No capture is open')
+  return open
+}
+
+type ReadyRead = Extract<OpenedCaptureRead, { status: 'ready' }>
+const soundRead = (): ReadyRead => ({ status: 'ready', ...readRow() })
+function readOf({ payload }: SimCase): ReadyRead {
+  const row = captureRowOf(payload(), { id: 'pc_1', branchId: 'br_main' })
+  return { status: 'ready', columns: decodeCaptureColumns(row), capture: decodeCapture(row) }
+}
+const damagedRead = (): OpenedCaptureRead => ({ status: 'damaged', columns: readRow().columns })
+
+const navigation = stubNavigation(true)
+/** What the tab draws, on what the slot holds as it is called. */
+const drawn = () => (
+  <NavigationContext.Provider value={navigation.value as never}>
+    <OpenedCapture open={openNow()} />
+  </NavigationContext.Provider>
+)
+const pane = () => screen.getByTestId('diagnostics-opened-capture')
+
+beforeEach(() => {
+  navigation.reset(true)
+  tier.now = 'desktop'
+})
+
+describe('a step on the opened capture', () => {
+  it("re-ranks the sections in their box, under the diff line, on the slot's view", () => {
+    openWithStep()
+    const read = soundRead()
+    useOpenedCapture.mockReturnValue(read)
+    render(drawn())
+    const sections = screen.getByTestId('sections')
+    expect(sections.parentElement).toBe(pane().lastElementChild)
+    expect(screen.getByTestId('diff-line').nextElementSibling).toBe(sections)
+    expect(lined?.edited).toBe(true)
+    expect(handed?.capture).toBe(read.capture)
+    expect(handed?.view).toEqual({ section: 'selected', rowFilter: 'changes', expanded: [] })
+    expect(handed?.simulation).toMatchObject({ outcome: { kind: 'result' }, edited: true })
+    expect(handed?.simulation?.panel).toBeTruthy()
+
+    act(() => handed?.onViewChange(QUERIES))
+    expect(slotNow().view).toEqual(QUERIES)
+    expect(openNow().simulate).toEqual(STEP)
+  })
+
+  // A child that came or went ahead of the sections would remount them, and lose their scroll.
+  it.each<[string, () => ReadyRead, () => HTMLElement]>([
+    ['a result, its diff line', soundRead, () => screen.getByTestId('diff-line')],
+    ['a refusal, its notice', () => readOf(SIM_CASES.nullBudget), () => screen.getByRole('note')],
+  ])('keeps the sections inspect had, through %s and Done', (_what, read, above) => {
+    openInSlot(OPEN)
+    useOpenedCapture.mockReturnValue(read())
+    const { rerender } = render(drawn())
+    const sections = screen.getByTestId('sections')
+    expect(handed?.simulation).toBeUndefined()
+
+    act(() => enterStep())
+    rerender(drawn())
+    expect(above().compareDocumentPosition(sections)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(handed?.simulation).toMatchObject({ edited: false })
+
+    act(leaveStep)
+    rerender(drawn())
+    expect(handed?.simulation).toBeUndefined()
+    expect(sections.previousElementSibling).toBeNull()
+    expect(screen.getByTestId('sections')).toBe(sections)
+    expect(sectionMounts).toBe(1)
+  })
+
+  it.each<[string, OpenedCaptureRead, string]>([
+    ['it loads', { status: 'loading' }, ''],
+    [
+      'its read failed',
+      { status: 'failed', retry: () => {} },
+      "This capture couldn't be readRetry",
+    ],
+  ])('waits, undrawn, while %s', (_when, read, words) => {
+    openWithStep()
+    useOpenedCapture.mockReturnValue(read)
+    render(drawn())
+    expect(pane().textContent).toBe(words)
+    expect(screen.queryByTestId('diff-line')).toBeNull()
+    expect(screen.queryByTestId('sections')).toBeNull()
+    expect(openNow().simulate).toEqual(STEP)
+  })
+
+  it.each<['older-version' | 'damaged', string]>([
+    ['older-version', 'Unreadable: written by an older version of the app'],
+    ['damaged', 'Unreadable: this capture is damaged'],
+  ])('is dropped once the read finds the capture %s', (status, sentence) => {
+    openWithStep()
+    useOpenedCapture.mockReturnValue({ status: 'loading' })
+    const { rerender } = render(drawn())
+    expect(openNow().simulate).toEqual(STEP)
+
+    useOpenedCapture.mockReturnValue({ status, columns: readRow().columns })
+    rerender(drawn())
+    expect(openNow()).toMatchObject({ captureId: 'pc_1', simulate: null })
+    expect(slotNow().view.rowFilter).toBe('all')
+    expect(pane().textContent).toBe(sentence)
+    expect(screen.queryByTestId('diff-line')).toBeNull()
+  })
+
+  // The hub on top shares the slot, and can have a sound read of its own.
+  it('stands over damage while the hub is covered, and goes as the focus returns', () => {
+    openWithStep()
+    navigation.reset(false)
+    useOpenedCapture.mockReturnValue(damagedRead())
+    render(drawn())
+    expect(openNow().simulate).toEqual(STEP)
+    act(() => navigation.emit('focus'))
+    expect(openNow().simulate).toBeNull()
+  })
+
+  it("leaves the slot alone when the damage isn't its open capture's", () => {
+    openWithStep('pc_2')
+    const before = slotNow()
+    useOpenedCapture.mockReturnValue(damagedRead())
+    render(<OpenedCapture open={{ ...OPEN, simulate: STEP }} />)
+    expect(slotNow()).toBe(before)
+  })
+
+  it('entered by the hub on top, draws as inspect until this one is shown again', () => {
+    openInSlot(OPEN)
+    useOpenedCapture.mockReturnValue(soundRead())
+    const { rerender } = render(drawn())
+    act(() => navigation.emit('blur'))
+    act(() => enterStep())
+    rerender(drawn())
+    expect(handed?.simulation).toBeUndefined()
+    expect(screen.queryByTestId('diff-line')).toBeNull()
+
+    act(() => navigation.emit('focus'))
+    expect(handed?.simulation).toMatchObject({ outcome: { kind: 'result' } })
+    expect(sectionMounts).toBe(1)
+  })
+
+  it('never shows one capture under the result of another, opened by the hub on top', () => {
+    openWithStep()
+    useOpenedCapture.mockReturnValue(soundRead())
+    const { rerender } = render(drawn())
+    expect(handed?.simulation?.outcome).toBeTruthy()
+
+    act(() => navigation.emit('blur'))
+    act(() => openWithStep('pc_2'))
+    const second = readOf(SIM_CASES.dropTwo)
+    useOpenedCapture.mockReturnValue(second)
+    rerender(drawn())
+    expect(handed?.capture).toBe(second.capture)
+    expect(handed?.simulation).toBeUndefined()
+
+    act(() => navigation.emit('focus'))
+    const entities = handed?.simulation?.outcome?.result.types.entities
+    if (entities?.status !== 'simulated') throw new Error('Entities has no result')
+    expect(entities.rows[0]?.captured).toBe(second.capture.payload.pools.entities[0])
+  })
+
+  it('says a simulation found damage, and offers no values for it', () => {
+    openWithStep()
+    useOpenedCapture.mockReturnValue(readOf(SIM_CASES.rowWithoutCost))
+    render(drawn())
+    expect(pane().textContent).toBe('Unreadable: this capture is damaged')
+    expect(screen.queryByTestId('sections')).toBeNull()
+    expect(screen.queryByTestId('diff-line')).toBeNull()
+    expect(headed?.onOpenValues).toBeUndefined()
+    // The capture itself was read well enough to open: the step isn't dropped.
+    expect(openNow().simulate).toEqual(STEP)
+  })
+})
+
+describe('a value typed into the panel', () => {
+  /** A step drawn on the light capture, with what types a budget of its entities. */
+  function drawStep() {
+    vi.useFakeTimers()
+    openInSlot(OPEN)
+    enterStep()
+    const read = soundRead()
+    useOpenedCapture.mockReturnValue(read)
+    const { rerender } = render(drawn())
+    return (...values: (number | null)[]) => {
+      for (const value of values) {
+        act(() =>
+          diagnosticsHubStore.setSlot('probe', (slot) =>
+            withSimulation(slot, 'pc_1', (step) =>
+              withLeafSet(step, read.capture.payload, 'retrievalBudgets.entities', value),
+            ),
+          ),
+        )
+        rerender(drawn())
+      }
+    }
+  }
+  const shownOutcome = () => handed?.simulation?.outcome
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+
+  it('keeps the last result over a budget emptied by backspace, as the values it ran under', () => {
+    const type = drawStep()
+    const captured = shownOutcome()
+    expect(captured).toBeTruthy()
+    // 60 and 6 are in range, so the edit left behind is the 6 nobody meant.
+    type(60, 6, null)
+    expect(openNow().simulate?.applied).toEqual({ budgets: { entities: 6 } })
+    wait(5000)
+    expect(shownOutcome()).toBe(captured)
+    expect(lined?.edited).toBe(false)
+
+    type(900)
+    wait(249)
+    expect(shownOutcome()).toBe(captured)
+    wait(1)
+    const mended = shownOutcome()
+    expect(mended?.result.types.entities).toMatchObject({ funnel: { type_budget: 900 } })
+    expect(lined?.edited).toBe(true)
+
+    type(90, 9, null)
+    wait(5000)
+    expect(shownOutcome()).toBe(mended)
+    expect(lined?.edited).toBe(true)
+  })
+
+  // Any other new prop redraws the open section at each keystroke.
+  it('hands the sections a new panel and nothing else new, until the result changes', () => {
+    const type = drawStep()
+    const before = handed!
+    type(900, Number.NaN)
+    expect(handed?.simulation?.panel).not.toBe(before.simulation?.panel)
+    expect(handed?.capture).toBe(before.capture)
+    expect(handed?.view).toBe(before.view)
+    expect(handed?.onViewChange).toBe(before.onViewChange)
+    expect(handed?.simulation?.outcome).toBe(before.simulation?.outcome)
+    expect(handed?.simulation?.exactness).toBe(before.simulation?.exactness)
+    expect(handed?.simulation?.edited).toBe(false)
+  })
+})
+
+describe('the values Sheet', () => {
+  /** A step drawn on phone with its Sheet open. */
+  function drawOpen() {
+    tier.now = 'phone'
+    openWithStep()
+    useOpenedCapture.mockReturnValue(soundRead())
+    const { rerender } = render(drawn())
+    expect(sheet?.open).toBe(false)
+    act(() => headed?.onOpenValues?.())
+    expect(sheet?.open).toBe(true)
+    return () => rerender(drawn())
+  }
+
+  it("opens from the header, holds the sections' panel, and closes from itself", () => {
+    drawOpen()
+    expect(sheet?.children).toBeTruthy()
+    expect(handed?.simulation?.panel).toBeUndefined()
+    act(() => sheet?.onOpenChange(false))
+    expect(sheet?.open).toBe(false)
+  })
+
+  it('is closed for the next capture, and for the first one opened again', () => {
+    const redraw = drawOpen()
+    for (const captureId of ['pc_2', 'pc_1']) {
+      act(() => openWithStep(captureId))
+      redraw()
+      expect(headed?.open.captureId).toBe(captureId)
+      expect(sheet?.open).toBe(false)
+    }
+  })
+
+  it('is closed when the same capture is simulated again', () => {
+    const redraw = drawOpen()
+    act(leaveStep)
+    redraw()
+    expect(handed?.simulation).toBeUndefined()
+    act(() => openWithStep())
+    redraw()
+    expect(sheet?.open).toBe(false)
   })
 })

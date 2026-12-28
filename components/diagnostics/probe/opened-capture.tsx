@@ -1,47 +1,96 @@
-import type { ReactElement } from 'react'
-import { ScrollView, View } from 'react-native'
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { View } from 'react-native'
 
-import { LABEL_SLACK } from '@/components/ui/android-label-slack'
-import { EmptyState } from '@/components/ui/empty-state'
+import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
+import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { StoredCapture } from '@/lib/probe'
 import {
   diagnosticsHubStore,
+  withSimulateLeft,
   type ProbeOpenCapture,
+  type ProbeSimulation,
   type ProbeSlot,
   type ProbeView,
 } from '@/lib/stores'
 
 import { CaptureHeader } from './capture-header'
 import { ReadFailed } from './read-failed'
-import { CaptureSections } from './sections'
+import type { SimulationOutcome } from './simulate/outcome'
+import { draftProblems } from './simulate/simulate-edit'
+import { SimulatedCapture } from './simulate/simulated-capture'
+import { useSimulation } from './simulate/use-simulation'
+import { UnreadableCapture } from './unreadable-capture'
 import { useOpenedCapture, type OpenedCaptureRead } from './use-opened-capture'
-
-function Unreadable({ sentence }: { sentence: string }): ReactElement {
-  return (
-    <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
-      <EmptyState title={`${sentence}${LABEL_SLACK}`} />
-    </ScrollView>
-  )
-}
+import { useRowSheet } from '../row-disclosure'
 
 /** A press can land once another capture is open, whose view isn't this one's to write. */
-function withViewOf(slot: ProbeSlot, of: ProbeOpenCapture, view: ProbeView): ProbeSlot {
+function withViewOf(
+  slot: ProbeSlot,
+  of: Pick<ProbeOpenCapture, 'branchId' | 'captureId'>,
+  view: ProbeView,
+): ProbeSlot {
   const { open } = slot
   if (open?.kind !== 'capture') return slot
   if (open.branchId !== of.branchId || open.captureId !== of.captureId) return slot
   return { ...slot, view }
 }
 
-function ReadyCapture({ open, capture }: { open: ProbeOpenCapture; capture: StoredCapture }) {
-  const view = diagnosticsHubStore.useHub((state) => state.slots.probe.view)
+/** A read can settle once another capture is open, whose step isn't this one's to drop. */
+function withStepDropped(slot: ProbeSlot, branchId: string, captureId: string): ProbeSlot {
+  const { open } = slot
+  if (open?.kind !== 'capture') return slot
+  if (open.branchId !== branchId || open.captureId !== captureId) return slot
+  return withSimulateLeft(slot)
+}
+
+/** No result can come of a payload nobody can read. The hub on top alone writes the shared slot. */
+function useDropUnreadableStep(
+  { branchId, captureId, simulate }: ProbeOpenCapture,
+  { status }: OpenedCaptureRead,
+  focused: boolean,
+): void {
+  const lost = simulate !== null && (status === 'older-version' || status === 'damaged')
+  useEffect(() => {
+    if (!lost || !focused) return
+    diagnosticsHubStore.setSlot('probe', (slot) => withStepDropped(slot, branchId, captureId))
+  }, [lost, focused, branchId, captureId])
+}
+
+const holdsBadValue = (payload: ProbeCapturePayload, { draft }: ProbeSimulation): boolean =>
+  Object.keys(draftProblems(payload, draft)).length > 0
+
+type BodyState = {
+  outcome: SimulationOutcome | null
+  /** The phone's values Sheet, which the header opens and the body draws. */
+  valuesOpen: boolean
+  onValuesOpenChange: (open: boolean) => void
+}
+
+function ReadyCapture({
+  open,
+  capture,
+  ...state
+}: { open: ProbeOpenCapture; capture: StoredCapture } & BodyState): ReactElement {
+  const { branchId, captureId } = open
+  const view = diagnosticsHubStore.useHub((hub) => hub.slots.probe.view)
+  // Never on `open`: it holds the draft, and a new setter at each keystroke redraws all of
+  // `Selected`.
+  const onViewChange = useCallback(
+    (next: ProbeView) =>
+      diagnosticsHubStore.setSlot('probe', (slot) =>
+        withViewOf(slot, { branchId, captureId }, next),
+      ),
+    [branchId, captureId],
+  )
   return (
-    <CaptureSections
+    <SimulatedCapture
+      open={open}
+      step={open.simulate}
       capture={capture}
       view={view}
-      onViewChange={(next) =>
-        diagnosticsHubStore.setSlot('probe', (slot) => withViewOf(slot, open, next))
-      }
+      onViewChange={onViewChange}
+      {...state}
     />
   )
 }
@@ -49,15 +98,13 @@ function ReadyCapture({ open, capture }: { open: ProbeOpenCapture; capture: Stor
 function CaptureBody({
   open,
   read,
-}: {
-  open: ProbeOpenCapture
-  read: OpenedCaptureRead
-}): ReactElement | null {
+  ...state
+}: { open: ProbeOpenCapture; read: OpenedCaptureRead } & BodyState): ReactElement | null {
   switch (read.status) {
     case 'loading':
       return null
     case 'ready':
-      return <ReadyCapture open={open} capture={read.capture} />
+      return <ReadyCapture open={open} capture={read.capture} {...state} />
     case 'failed':
       return (
         <ReadFailed
@@ -67,24 +114,49 @@ function CaptureBody({
         />
       )
     case 'older-version':
-      return <Unreadable sentence={t('diagnostics:probe.capture.unreadable.olderVersion')} />
+      return <UnreadableCapture sentence={t('diagnostics:probe.capture.unreadable.olderVersion')} />
     case 'damaged':
-      return <Unreadable sentence={t('diagnostics:probe.capture.unreadable.damaged')} />
+      return <UnreadableCapture sentence={t('diagnostics:probe.capture.unreadable.damaged')} />
   }
 }
 
 /** The capture the slot names, in the list's place. */
 export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElement {
-  const { branchId, captureId } = open
+  const { branchId, captureId, simulate } = open
+  const focused = useIsRouteFocused()
   const read = useOpenedCapture({ branchId, captureId })
+  useDropUnreadableStep(open, read, focused)
+  const payload = read.status === 'ready' ? read.capture.payload : null
+  const held = payload !== null && simulate !== null && holdsBadValue(payload, simulate)
+  const outcome = useSimulation(payload, simulate?.applied ?? null, held)
   const captureKey = `${branchId}:${captureId}`
+
+  const simulatedKey = simulate !== null && payload !== null ? captureKey : null
+  // Whose step the values Sheet was opened over: a later step, or another capture's, starts closed.
+  const [valuesOver, setValuesOver] = useState<string | null>(null)
+  if (valuesOver !== null && valuesOver !== simulatedKey) setValuesOver(null)
+  const setValuesOpen = (next: boolean) => setValuesOver(next ? simulatedKey : null)
+  const values = useRowSheet(valuesOver !== null, setValuesOpen)
+
   return (
     <View testID="diagnostics-opened-capture" className="min-h-0 flex-1">
       {/* Keyed: another capture can open under this body, and must not find its confirm open. */}
-      <CaptureHeader key={`header ${captureKey}`} open={open} read={read} />
+      <CaptureHeader
+        key={`header ${captureKey}`}
+        open={open}
+        read={read}
+        // Damage leaves no panel to open.
+        onOpenValues={outcome?.kind === 'damaged' ? undefined : () => setValuesOpen(true)}
+      />
       {/* Never a scroller: the sections scroll inside it, their table virtualized. */}
       <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">
-        <CaptureBody open={open} read={read} />
+        <CaptureBody
+          open={open}
+          read={read}
+          outcome={outcome}
+          valuesOpen={values.open}
+          onValuesOpenChange={setValuesOpen}
+        />
       </View>
     </View>
   )

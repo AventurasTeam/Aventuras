@@ -1,5 +1,7 @@
 import { NavigationContext, NavigationRouteContext } from '@react-navigation/native'
 import type { Decorator, Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
@@ -7,23 +9,40 @@ import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook
 import { watchDownloads } from '@/components/compounds/download-probe'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
+import { createQueryClient } from '@/lib/cache'
 import {
   CAPTURE_VERSION,
   STORY_SETTINGS_DEFAULTS,
   storyDefinitionSchema,
   type ProbeCapturePayload,
+  type StorySettings,
 } from '@/lib/db'
 import { configureDiagnosticsGate, logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
+import { t } from '@/lib/i18n'
 import { pipelineEventBus } from '@/lib/pipeline'
-import { buildCaptureSummary, compressPayload, decodeCaptureColumns } from '@/lib/probe'
-import { currentStoryStore, diagnosticsHubStore, withCaptureOpen } from '@/lib/stores'
+import {
+  buildCaptureSummary,
+  compressPayload,
+  decodeCapture,
+  decodeCaptureColumns,
+} from '@/lib/probe'
+import {
+  currentStoryStore,
+  diagnosticsHubStore,
+  PROBE_VIEW_DEFAULTS,
+  rehydrateStories,
+  storiesStore,
+  withCaptureOpen,
+  withSimulateEntered,
+} from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
 import { buildFixtureCapture, captureRowOf } from './fixtures/build-capture'
 import { CAPTURES } from './fixtures/captures'
 import { lightCapturePayload } from './fixtures/light-capture'
 import { __setProbeReads } from './reads'
+import type { OpenedCaptureRead } from './use-opened-capture'
 import type { HubStackRoute } from '../delta-log/readers-beneath'
 import { __setDeltaLogReads } from '../delta-log/reads'
 import { HubView } from '../hub-view'
@@ -31,6 +50,8 @@ import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { box } from '../stories/row-frame'
+import { sheetAtRest } from '../stories/sheet-at-rest'
+import { storiesDb } from '../stories/stories-db'
 import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
@@ -1202,5 +1223,491 @@ export const ACoveredHubHidesItsExportConfirm: Story = {
     await openExportConfirm()
     exportRoute.emit('blur')
     await expectNoConfirm()
+  },
+}
+
+const PHONE_390 = { viewport: { value: 'phone390' } }
+const RUN_CHIP = ACTION_ID.slice(4, 10)
+const INSPECT_ROW = ['Simulate', 'Export', 'Delete']
+const NO_DIFFERENCES = 'No differences. These are the captured values.'
+const CAPTURED_BUDGETS = STORY_SETTINGS_DEFAULTS.retrievalBudgets
+
+/** The action row's buttons, left to right: the run's chip above them isn't one. */
+const actions = () =>
+  within(header())
+    .getAllByRole('button')
+    .map((action) => action.textContent ?? '')
+    .filter((name) => name !== RUN_CHIP)
+const expectActions = (names: readonly string[]) =>
+  waitFor(() => expect(actions()).toEqual(names), WAIT)
+const settingsLink = () => within(header()).queryByRole('link', { name: 'Story Settings · Memory' })
+const diffLine = () => within(opened()).queryByTestId('probe-diff-line')
+const budgetInput = (type: keyof typeof CAPTURED_BUDGETS) =>
+  screen.queryByTestId(`probe-value-retrievalBudgets.${type}`)
+const stepNow = () => {
+  const open = openNow()
+  return open?.kind === 'capture' ? open.simulate : null
+}
+const enterInSlot = () =>
+  diagnosticsHubStore.setSlot('probe', (slot) => withSimulateEntered(slot, 'pc_1'))
+
+async function enterSimulate(): Promise<void> {
+  await userEvent.click(await findButton('Simulate'))
+  await findButton('Done')
+}
+async function typeEntitiesBudget(text: string): Promise<void> {
+  await expect(budgetInput('entities')).toBeInTheDocument()
+  await userEvent.clear(budgetInput('entities')!)
+  await userEvent.type(budgetInput('entities')!, text)
+}
+async function expectNoSimulateViews(): Promise<void> {
+  await expect(diffLine()).toBeNull()
+  await expect(budgetInput('entities')).toBeNull()
+}
+
+export const SimulateStandsFirst: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectActions(INSPECT_ROW)
+    await expectNoSimulateViews()
+  },
+}
+
+/** The pools of a failed pass stop where it failed, so there is nothing whole to re-rank. */
+export const AFailedCaptureCantBeSimulated: Story = {
+  beforeEach: () => {
+    install(rawRow({}, () => CAPTURES.failedAt('knn')))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectActions(INSPECT_ROW)
+    const simulate = button('Simulate')
+    await expect(simulate).toBeDisabled()
+    await expect(
+      within(header()).getByTitle('A failed capture has no complete ranking to re-run'),
+    ).toContainElement(simulate)
+    simulate.click()
+    await expect(stepNow()).toBeNull()
+  },
+}
+
+const unreadableOffersNoSimulate = (
+  over: Parameters<typeof captureRowOf>[1],
+  sentence: string,
+): Story => ({
+  beforeEach: () => {
+    install(rawRow(over))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectShown(() => within(opened()).getByText(sentence))
+    await expect(actions()).toEqual(['Delete'])
+  },
+})
+export const AnOlderVersionOffersNoSimulate = unreadableOffersNoSimulate(
+  { summary: JSON.stringify({ capture_version: CAPTURE_VERSION - 1 }) },
+  OLDER,
+)
+export const ADamagedCaptureOffersNoSimulate = unreadableOffersNoSimulate(
+  { payload: new Uint8Array([1, 2, 3]) },
+  DAMAGED,
+)
+
+/** The row, the diff line, the strip and the panel, top down; `Done` puts inspect back. */
+export const SimulatingHoldsDoneAndTheLink: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await expect(actions()).toEqual(['Done'])
+    await expect(settingsLink()).toBeVisible()
+    await waitFor(() => expect(diffLine()).toHaveTextContent(NO_DIFFERENCES), WAIT)
+    await expect(box(diffLine()!).top).toBeGreaterThanOrEqual(box(header()).bottom)
+    await expect(box(strip()!).top).toBeGreaterThanOrEqual(box(diffLine()!).bottom)
+    await expect(budgetInput('entities')).toHaveValue(String(CAPTURED_BUDGETS.entities))
+    // The stories store holds no row for this story: its budgets and its switch aren't known.
+    await expect(queryButton('Use current budgets')).toBeNull()
+    await expect(opened()).not.toHaveTextContent('Tick Deep')
+    await openSection('Lore')
+    await expectPressed('Changes only', true)
+
+    await userEvent.click(button('Done'))
+    await expectActions(INSPECT_ROW)
+    await expectNoSimulateViews()
+    await expectSection('Lore')
+    await expectPressed('All', true)
+  },
+}
+
+const STORY_SETTINGS: HubStackRoute = {
+  key: 'settings',
+  name: 'story-settings/[storyId]',
+  params: { storyId: 'story_tower', tab: 'generation' },
+}
+const settingsDispatch = fn()
+
+/** The hub over the story's own Story Settings, left on another tab. */
+function OverStorySettings({ children }: { children: ReactNode }) {
+  const [navigation] = useState(() => ({
+    getState: () => ({ routes: [HOME, STORY_SETTINGS, HUB], index: 2 }),
+    dispatch: settingsDispatch,
+    isFocused: () => true,
+    addListener: () => () => {},
+  }))
+  return (
+    <NavigationContext.Provider value={navigation as never}>
+      <NavigationRouteContext.Provider value={HUB}>{children}</NavigationRouteContext.Provider>
+    </NavigationContext.Provider>
+  )
+}
+
+const overStorySettings: Decorator = (Story) => (
+  <OverStorySettings>
+    <Story />
+  </OverStorySettings>
+)
+function holdNavigation(): () => void {
+  settingsDispatch.mockClear()
+  const dismiss = spyOn(router, 'dismiss').mockImplementation(() => {})
+  return () => dismiss.mockRestore()
+}
+
+/** Canon's stand-in for "apply": the one place a budget is changed. */
+export const TheLinkReturnsToStorySettingsOnMemory: Story = {
+  decorators: [overStorySettings],
+  beforeEach: holdNavigation,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await userEvent.click(settingsLink()!)
+    await expect(settingsDispatch.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          type: 'SET_PARAMS',
+          payload: { params: { tab: 'memory' } },
+          source: 'settings',
+        }),
+      ],
+    ])
+    await expect(router.dismiss).toHaveBeenCalledWith(1)
+  },
+}
+
+let answerRead: (raw: readonly unknown[]) => void = () => {}
+
+/** A step waits under `Done` for its capture, and goes when that turns out damaged. */
+export const AStepWaitsForItsReadAndGoesWithTheDamage: Story = {
+  beforeEach: () => {
+    const held = new Promise<readonly unknown[]>((resolve) => {
+      answerRead = resolve
+    })
+    __setProbeReads({ ...reads.reads, capture: () => held })
+    enterInSlot()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectActions(['Done'])
+    await expect(settingsLink()).toBeNull()
+    await expectNoSections()
+    await expectNoSimulateViews()
+
+    answerRead(rawRow({ payload: new Uint8Array([1, 2, 3]) }))
+    await expectShown(() => within(opened()).getByText(DAMAGED))
+    await expectActions(['Delete'])
+    await expect(stepNow()).toBeNull()
+    await expectNoSections()
+    await expectNoSimulateViews()
+  },
+}
+
+/** A read that failed is no damage: the step is there once `Retry` lands. */
+export const AStepOutlivesAFailedRead: Story = {
+  beforeEach: () => {
+    reads.setFailing('capture', true)
+    enterInSlot()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectShown(() => within(opened()).getByText(FAILED))
+    await expect(actions()).toEqual(['Done'])
+    await expect(settingsLink()).toBeNull()
+    await expectNoSimulateViews()
+
+    reads.setFailing('capture', false)
+    await userEvent.click(within(opened()).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(diffLine()).toHaveTextContent(NO_DIFFERENCES), WAIT)
+    await expect(settingsLink()).toBeVisible()
+  },
+}
+
+/** The body unmounts with its tab, and the capture is read again: the edits are the slot's. */
+export const AHubTabSwitchKeepsTheEdits: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await typeEntitiesBudget('1')
+    await waitFor(() => expect(diffLine()).not.toHaveTextContent(NO_DIFFERENCES), WAIT)
+    const line = diffLine()!.textContent
+
+    await userEvent.click(hubTab(/^Logs/))
+    await waitFor(() => expect(screen.queryByTestId('diagnostics-opened-capture')).toBeNull(), WAIT)
+    await userEvent.click(hubTab(/^Memory probe/))
+    await waitFor(() => expect(diffLine()?.textContent).toBe(line), WAIT)
+    await expect(budgetInput('entities')).toHaveValue('1')
+  },
+}
+
+/** Its text is gone with the tab: the field is empty, still marked, over the last good result. */
+export const AnUnreadableValueOutlivesAHubTabSwitch: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await openSection('Entities')
+    await typeEntitiesBudget('1')
+    await waitFor(() => expect(diffLine()).not.toHaveTextContent(NO_DIFFERENCES), WAIT)
+    const line = diffLine()!.textContent
+    const rows = (await tableOf('Entities')).textContent
+    await expect(rows).toContain('DROPPED')
+    await userEvent.type(budgetInput('entities')!, 'x')
+    await expect(budgetInput('entities')).toHaveValue('1x')
+    await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
+
+    await userEvent.click(hubTab(/^Logs/))
+    await waitFor(() => expect(screen.queryByTestId('diagnostics-opened-capture')).toBeNull(), WAIT)
+    await userEvent.click(hubTab(/^Memory probe/))
+    await waitFor(() => expect(diffLine()?.textContent).toBe(line), WAIT)
+    await expect((await tableOf('Entities')).textContent).toBe(rows)
+    await expect(budgetInput('entities')).toHaveValue('')
+    await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
+
+    await userEvent.click(screen.getByRole('button', { name: /^Back to the captured .*Entities$/ }))
+    await expect(budgetInput('entities')).toHaveValue(String(CAPTURED_BUDGETS.entities))
+    await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'false')
+    await waitFor(() => expect(diffLine()).toHaveTextContent(NO_DIFFERENCES), WAIT)
+    await expect(stepNow()).toEqual({ draft: {}, applied: {} })
+  },
+}
+
+const cellReads = { count: 0 }
+let countedClient = createQueryClient()
+
+/** `pc_1` as its read gives it, but counting: only a cell reads a row's similarities. */
+function countedRead(): OpenedCaptureRead {
+  const raw = rawRow()
+  const capture = decodeCapture(raw)
+  const { payload } = capture
+  const entities = payload.pools.entities.map((row) =>
+    Object.defineProperty({ ...row }, 'sims', {
+      get: () => {
+        cellReads.count += 1
+        return row.sims
+      },
+    }),
+  )
+  return {
+    status: 'ready',
+    columns: decodeCaptureColumns(raw),
+    capture: { ...capture, payload: { ...payload, pools: { ...payload.pools, entities } } },
+  }
+}
+
+/** The draft moves at each keystroke and the result doesn't: the table under it stays as drawn. */
+export const TypingAValueRedrawsNoCell: Story = {
+  beforeEach: () => {
+    cellReads.count = 0
+    countedClient = createQueryClient()
+    countedClient.setQueryData(['probe-capture', 'br_main', 'pc_1'], countedRead())
+  },
+  decorators: [
+    (Story) => (
+      <QueryClientProvider client={countedClient}>
+        <Story />
+      </QueryClientProvider>
+    ),
+  ],
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await openSection('Entities')
+    await userEvent.click(button('All'))
+    await tableOf('Entities')
+    await pause(REST_MS)
+    const drawn = cellReads.count
+    await expect(drawn).toBeGreaterThan(0)
+
+    await expect(budgetInput('entities')).toBeInTheDocument()
+    // Bad from its first key on, so no result can come of it.
+    await userEvent.type(budgetInput('entities')!, 'xyz')
+    await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
+    await pause(REST_MS)
+    await expect(cellReads.count).toBe(drawn)
+
+    await typeEntitiesBudget('1')
+    await waitFor(() => expect(cellReads.count).toBeGreaterThan(drawn), WAIT)
+  },
+}
+
+/** The reader's press opens a capture anew, one left in simulate too. */
+export const AnArrivalAtASimulatedCaptureLandsOnInspect: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await openSection('Lore')
+    await typeEntitiesBudget('1')
+    await waitFor(
+      () => expect(stepNow()?.applied).toMatchObject({ budgets: { entities: 1 } }),
+      WAIT,
+    )
+
+    await diagnosticsHubStore.arrive(
+      { tab: 'probe', branchId: 'br_main', entryId: 'entry_47', entryNumber: 47 },
+      HUB_STORY_DB,
+    )
+    await waitFor(
+      () =>
+        expect(openNow()).toEqual({
+          kind: 'capture',
+          branchId: 'br_main',
+          captureId: 'pc_1',
+          entryNumber: 46,
+          simulate: null,
+        }),
+      WAIT,
+    )
+    await expect(diagnosticsHubStore.getHub().slots.probe.view).toEqual(PROBE_VIEW_DEFAULTS)
+    await expectActions(INSPECT_ROW)
+    await expectNoSimulateViews()
+    await expectOpensOnSelected()
+  },
+}
+
+/**
+ * Each button unmounts as it is pressed; the page would take the focus, and Tab start from its top.
+ * The link between them takes Enter too, which the browser gives no link without an address.
+ */
+export const SimulateAndDoneHandTheFocusOn: Story = {
+  decorators: [overStorySettings],
+  beforeEach: holdNavigation,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const simulate = await findButton('Simulate')
+    simulate.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(button('Done')).toHaveFocus(), WAIT)
+
+    await userEvent.tab()
+    await expect(settingsLink()).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect(settingsDispatch).toHaveBeenCalledTimes(1)
+    await expect(router.dismiss).toHaveBeenCalledTimes(1)
+    await userEvent.tab({ shift: true })
+    await expect(button('Done')).toHaveFocus()
+
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(button('Simulate')).toHaveFocus(), WAIT)
+  },
+}
+
+const storeSettings = (over: Partial<StorySettings>) =>
+  rehydrateStories(
+    storiesDb([
+      {
+        id: 'story_tower',
+        title: 'The Tower of Aria',
+        currentBranchId: 'br_main',
+        settings: { ...STORY_SETTINGS_DEFAULTS, ...over },
+      },
+    ]),
+  )
+
+/** The story's own five, once its row can be read; its switch lets the light line name `Deep`. */
+export const UseCurrentBudgetsFillsTheStorysFive: Story = {
+  beforeEach: async () => {
+    await storeSettings({
+      probe_mode_active: true,
+      retrievalBudgets: { ...CAPTURED_BUDGETS, entities: 5, lore: 2400 },
+    })
+    return () => storiesStore.__reset()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await expect(opened()).toHaveTextContent('Tick Deep beside Send before the next turn.')
+    // Its buttons are the same under any result.
+    await openSection('Queries')
+    const before = new Set(within(opened()).getAllByRole('button'))
+    await userEvent.click(button('Use current budgets'))
+    await waitFor(() => expect(budgetInput('entities')).toHaveValue('5'), WAIT)
+    await expect(budgetInput('lore')).toHaveValue('2400')
+    await expect(budgetInput('happenings')).toHaveValue(String(CAPTURED_BUDGETS.happenings))
+    await expect(stepNow()?.applied).toMatchObject({ budgets: { entities: 5, lore: 2400 } })
+    await expect(button('Use current budgets')).toBeVisible()
+
+    // One restore a changed value, in the panel's order.
+    const restores = within(opened())
+      .getAllByRole('button')
+      .filter((candidate) => !before.has(candidate))
+    await expect(restores).toHaveLength(2)
+    await userEvent.click(restores[0]!)
+    await waitFor(
+      () => expect(budgetInput('entities')).toHaveValue(String(CAPTURED_BUDGETS.entities)),
+      WAIT,
+    )
+    await expect(stepNow()?.draft).toEqual({ 'retrievalBudgets.lore': 2400 })
+
+    // The story changed under the hub: its five are the captured ones, and its switch is off.
+    await storeSettings({ probe_mode_active: false })
+    await waitFor(() => expect(queryButton('Use current budgets')).toBeNull(), WAIT)
+    await expect(opened()).not.toHaveTextContent('Tick Deep')
+  },
+}
+
+export const PhoneSimulateRowHasTheTouchFloor: Story = {
+  globals: PHONE_390,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await enterSimulate()
+    await expectActions(['Done', 'Values ↑'])
+    for (const action of [button('Done'), settingsLink()!, button('Values ↑')]) {
+      await expect(action.offsetHeight).toBeGreaterThanOrEqual(44)
+    }
+    // The panel is the Sheet's here.
+    await expect(budgetInput('entities')).toBeNull()
+  },
+}
+
+const valuesRoute = stubNavigation(true)
+const valuesSheet = () =>
+  screen.getByRole('dialog', { name: t('diagnostics:probe.simulate.sheet.title') })
+
+/** Portaled, the values Sheet would paint over a screen pushed on top of the hub. */
+export const ACoveredHubClosesItsValuesSheet: Story = {
+  globals: PHONE_390,
+  beforeEach: () => {
+    valuesRoute.reset(true)
+  },
+  decorators: [
+    (Story) => (
+      <NavigationContext.Provider value={valuesRoute.value as never}>
+        <Story />
+      </NavigationContext.Provider>
+    ),
+  ],
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await enterSimulate()
+    await userEvent.click(button('Values ↑'))
+    await expectShown(valuesSheet)
+    await sheetAtRest()
+    await expect(
+      within(valuesSheet()).getByTestId('probe-value-retrievalBudgets.lore'),
+    ).toBeVisible()
+
+    valuesRoute.emit('blur')
+    await expectNoDialog()
+    valuesRoute.emit('focus')
+    await pause(REST_MS)
+    await expect(screen.queryByRole('dialog')).toBeNull()
+    // The step stood through it.
+    await expect(actions()).toEqual(['Done', 'Values ↑'])
   },
 }
