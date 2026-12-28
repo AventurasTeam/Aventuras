@@ -1,9 +1,10 @@
-import type {
-  Entity,
-  ProbeCapturePayload,
-  StructuralFloorRow,
-  StructuralFloorSource,
-  ThreadStatus,
+import {
+  CAPTURE_FAILURE_STAGES,
+  type Entity,
+  type ProbeCapturePayload,
+  type StructuralFloorRow,
+  type StructuralFloorSource,
+  type ThreadStatus,
 } from '@/lib/db'
 import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
@@ -57,6 +58,8 @@ export type SelectedModel = {
   /** Null, as `retrieved` is, when a type's figure is: a sum never leaves one out. */
   total: number | null
   alwaysSent: number
+  /** False where the pass failed before the floor stood: `alwaysSent` is then no whole total. */
+  floorBuilt: boolean
   retrieved: number | null
   failed: boolean
   anyRanked: boolean
@@ -150,6 +153,15 @@ function floorGroups(payload: ProbeCapturePayload): FloorGroup[] {
   ]
 }
 
+/** A floor with no row, as a new story's can be, was built if the pass got past its stage. */
+function floorBuiltIn({
+  structural_floor: floor,
+  failure_stage: stage,
+}: ProbeCapturePayload): boolean {
+  if (stage === null || floor.length > 0) return true
+  return CAPTURE_FAILURE_STAGES.indexOf(stage) > CAPTURE_FAILURE_STAGES.indexOf('floor_queries')
+}
+
 /** What a row is, beside its name. */
 export function whatOf({ captured }: ScoreRow): RetrievedWhat {
   switch (captured.target_kind) {
@@ -209,6 +221,7 @@ export function selectedModel(
   return {
     total: retrieved === null ? null : alwaysSent + retrieved,
     alwaysSent,
+    floorBuilt: floorBuiltIn(payload),
     retrieved,
     failed: payload.failure_reason !== null,
     anyRanked: ranked.size > 0,

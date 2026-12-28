@@ -478,11 +478,11 @@ export const FailedAtResolve: Story = {
   },
 }
 
-/** Before the queries were built: the recent buffer alone, and no type. */
+/** Before the floor was built: the recent buffer's row alone, which is no total of what is sent. */
 async function expectBufferAlone(): Promise<void> {
   await waitForTier('desktop', WAIT)
   await expect(groupRows().map(textsOf)).toEqual([['Recent buffer', '14']])
-  await expect(screen.getByText('14 tokens always sent')).toBeVisible()
+  await expect(screen.queryByText(/tokens? always sent/)).toBeNull()
   await expect(screen.getByText('Nothing was retrieved.')).toBeVisible()
   await expect(screen.queryByText(/tokens of memory/)).toBeNull()
   await expect(headings()).toEqual(['Always sent'])
@@ -501,6 +501,16 @@ export const FailedAtSync: Story = {
 export const FailedAtSourceLoad: Story = {
   args: { capture: () => CAPTURES.failedAt('source_load') },
   play: expectBufferAlone,
+}
+
+/** A new story's floor can hold no row: built all the same, so the buffer is the whole total. */
+export const FailedAtKnnOverAnEmptyFloor: Story = {
+  args: { capture: () => ({ ...CAPTURES.failedAt('knn'), structural_floor: [] }) },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(groupRows().map(textsOf)).toEqual([['Recent buffer', '14']])
+    await expect(screen.getByText('14 tokens always sent')).toBeVisible()
+  },
 }
 
 /** Matching had finished and no type was ranked: the match is listed, and no total holds it. */

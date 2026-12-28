@@ -51,12 +51,12 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
   if (model.failed && !model.anyRanked) {
     return (
       <View className="gap-1 px-3">
-        {/* No group at all: nothing was read, and a 0 would be a claim. */}
-        {model.floor.length === 0 ? null : (
+        {/* Before the floor stood, the buffer alone or a 0 would pass for the whole. */}
+        {model.floorBuilt ? (
           <Text size="sm" className="font-semibold">
             {t('diagnostics:probe.sections.selected.alwaysSentAlone', { tokens: model.alwaysSent })}
           </Text>
-        )}
+        ) : null}
         <Text size="sm" variant="secondary">
           {t('diagnostics:probe.sections.selected.nothingRetrieved')}
         </Text>

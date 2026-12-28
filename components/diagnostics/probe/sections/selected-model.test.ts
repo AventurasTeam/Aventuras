@@ -497,6 +497,27 @@ describe('a failed capture', () => {
     expect(model.total).toBe(0)
   })
 
+  it.each(['resolve', 'pre_read', 'sync', 'source_load'] as const)(
+    'had no floor built at %s, so its sum is not all that is always sent',
+    (stage) => {
+      expect(selectedModel(CAPTURES.failedAt(stage)).floorBuilt).toBe(false)
+    },
+  )
+
+  it('had its floor built at floor & queries only where a row of it was stored', () => {
+    const payload = CAPTURES.failedAt('floor_queries')
+    expect(selectedModel(payload).floorBuilt).toBe(true)
+    expect(selectedModel({ ...payload, structural_floor: [] }).floorBuilt).toBe(false)
+  })
+
+  it('had its floor built at KNN, though a new story has no row in it', () => {
+    const payload = { ...CAPTURES.failedAt('knn'), structural_floor: [] }
+    expect(selectedModel(payload)).toMatchObject({
+      floorBuilt: true,
+      alwaysSent: payload.prompt_buffer_tokens,
+    })
+  })
+
   it('lists the seated keyword matches at the chapter rank, before any type was ranked', () => {
     const model = selectedModel(CAPTURES.failedAt('rank_chapters'))
     expect(model).toMatchObject({ failed: true, anyRanked: false, retrieved: 0, types: [] })
