@@ -899,7 +899,7 @@ export const TheSheetExplainsARevivedRow: Story = {
   },
 }
 
-/** Only lore takes a pin boost, so the Sheet has to be told the type. */
+/** Only lore takes a pin boost, and the Sheet reads the type off the row. */
 export const TheSheetScoresByTheType: Story = {
   render: () => scored('lore'),
   play: async () => {

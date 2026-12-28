@@ -69,17 +69,13 @@ const CAN_ACT: Record<RetrievalType, readonly StepKind[]> = {
   chapters: ['blend', 'keyword', 'revivalFloor'],
 }
 
-function explainAll(
-  rows: readonly ScoreRow[],
-  type: RetrievalType,
-  ranker: RankerParams,
-): Explained[] {
+function explainAll(rows: readonly ScoreRow[], ranker: RankerParams): Explained[] {
   const revived = revivedSet(rows, ranker.minScoreThreshold)
-  return rows.map((row) => ({ row, why: explainScore(row, type, ranker, revived.has(row)) }))
+  return rows.map((row) => ({ row, why: explainScore(row, ranker, revived.has(row)) }))
 }
 
 const explainPool = (payload: ProbeCapturePayload, type: RetrievalType): Explained[] =>
-  explainAll(rowsOf(payload.pools[type]), type, payload.params.ranker)
+  explainAll(rowsOf(payload.pools[type]), payload.params.ranker)
 
 function explained(payload: ProbeCapturePayload, type: RetrievalType, id: string): Explained {
   const found = explainPool(payload, type).find(({ row }) => row.captured.target_id === id)
@@ -296,7 +292,7 @@ describe('a simulated row', () => {
     const { happenings } = simulateCapture(payload, { ranker: { chapterBoost: 2 } }).types
     if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
     const edited: RankerParams = { ...payload.params.ranker, chapterBoost: 2 }
-    const { row, why } = explainAll(happenings.rows, 'happenings', edited)[0]
+    const { row, why } = explainAll(happenings.rows, edited)[0]
     expect(stepOf(why, 'chapterBoost').factor).toBe(2)
     expect(why.finalScore).toBe(shown(row).final_score)
     // The edit moved the score, so the line above isn't the captured one.
@@ -333,7 +329,7 @@ describe('a simulated row', () => {
       minScoreThreshold: 0.375,
     }
     // Binary fractions, so every figure below is exact.
-    expect(explainScore(simulated, 'happenings', edited, true)).toMatchObject({
+    expect(explainScore(simulated, edited, true)).toMatchObject({
       steps: [
         { kind: 'blend', running: 0.75 },
         { kind: 'decay', factor: 0.5, chaptersOld: 1, pinSignal: 0, running: 0.375 },
@@ -369,7 +365,7 @@ describe('a simulated row', () => {
       for (const type of RETRIEVAL_TYPES) {
         const result = types[type]
         if (result.status !== 'simulated') continue
-        for (const { row, why } of explainAll(result.rows, type, edited)) {
+        for (const { row, why } of explainAll(result.rows, edited)) {
           expect(why.finalScore, `${type} ${row.captured.target_id}`).toBe(shown(row).final_score)
           if (why.finalScore !== row.captured.final_score) moved++
         }

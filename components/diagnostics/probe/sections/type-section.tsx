@@ -187,7 +187,7 @@ function RankedType({
     return {
       name: nameColumn(context),
       columns: scoreColumns(type, context),
-      rowLabel: rowLabelOf(type, context),
+      rowLabel: rowLabelOf(context),
     }
   }, [type, queries, ranker, revived])
   const keyOf = (row: ScoreRow): string => keys.get(row) ?? row.captured.target_id
@@ -272,7 +272,6 @@ function RankedType({
           />
           <RowSheet
             row={openRow}
-            type={type}
             ranker={ranker}
             revived={openRow !== null && revived.has(openRow)}
             onClose={closeSheet}

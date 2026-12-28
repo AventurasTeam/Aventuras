@@ -52,7 +52,6 @@ function Harness({ build, type, id, nextId }: HarnessProps): ReactElement {
       ) : null}
       <RowSheet
         row={row}
-        type={type}
         ranker={ranker}
         // The section works this out from its open row, so it falls as the row goes.
         revived={row !== null && revivedSet(rows, ranker.minScoreThreshold).has(row)}

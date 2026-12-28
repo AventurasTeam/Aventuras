@@ -1,5 +1,5 @@
 import type { DropReason } from '@/lib/db'
-import type { RankerParams, RetrievalType } from '@/lib/retrieval'
+import { TYPE_OF_KIND, type RankerParams } from '@/lib/retrieval'
 
 import { shown, type ScoreRow } from './score-rows'
 
@@ -42,7 +42,6 @@ type Unworked<S> = S extends unknown ? Omit<S, 'running'> : never
  */
 function workSteps(
   row: ScoreRow,
-  type: RetrievalType,
   ranker: RankerParams,
 ): Pick<ScoreExplanation, 'steps' | 'finalScore'> {
   const { captured } = row
@@ -60,6 +59,7 @@ function workSteps(
     chaptersOld: captured.chapters_old,
     pinSignal: captured.pin_signal,
   })
+  const type = TYPE_OF_KIND[captured.target_kind]
   const pinFactor = 1 + ranker.pinBoost[type] * captured.pin_signal
   reach(running * pinFactor, { kind: 'pin', factor: pinFactor, pinSignal: captured.pin_signal })
   reach(running + values.kw_boost_value, { kind: 'keyword', boost: values.kw_boost_value })
@@ -91,14 +91,13 @@ function diversityOf(row: ScoreRow, ranker: RankerParams): ScoreExplanation['div
 /** `ranker` is what the row's shown values were scored under; `revived`, the Revived rule's answer. */
 export function explainScore(
   row: ScoreRow,
-  type: RetrievalType,
   ranker: RankerParams,
   revived: boolean,
 ): ScoreExplanation {
   const { captured } = row
   const { display_text: text, tokens_estimated: tokens } = captured
   return {
-    ...workSteps(row, type, ranker),
+    ...workSteps(row, ranker),
     commonKnowledge: captured.target_kind === 'happening' && captured.common_knowledge,
     diversity: diversityOf(row, ranker),
     result: shown(row).drop_reason,

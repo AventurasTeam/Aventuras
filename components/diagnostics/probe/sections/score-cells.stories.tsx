@@ -112,7 +112,7 @@ function TypeTable({
         rowKey={rowId}
         name={nameColumn(context)}
         columns={scoreColumns(type, context)}
-        rowLabel={rowLabelOf(type, context)}
+        rowLabel={rowLabelOf(context)}
         onRowPress={() => {}}
         muted={mutedRow}
       />

@@ -199,7 +199,7 @@ export function columnSpecs(type: RetrievalType, ctx: ColumnContext): ColumnSpec
 }
 
 /** A row's spoken name: on Android nothing else in the row is read out. */
-export function rowLabelOf(type: RetrievalType, ctx: ColumnContext): (row: ScoreRow) => string {
+export function rowLabelOf(ctx: ColumnContext): (row: ScoreRow) => string {
   return (row) => {
     const { drop_reason, final_score, mmr_rank } = shown(row)
     const said = {

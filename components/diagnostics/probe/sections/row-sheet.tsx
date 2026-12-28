@@ -8,7 +8,7 @@ import { JSONBlock } from '@/components/ui/json-block'
 import type { AutoFocusHandler } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
-import type { RankerParams, RetrievalType } from '@/lib/retrieval'
+import type { RankerParams } from '@/lib/retrieval'
 import { cn } from '@/lib/utils'
 
 import { TONE_CLASS } from './score-cells'
@@ -19,12 +19,11 @@ import { whatOf } from './selected-model'
 import { whatLabel } from './type-label'
 import { formatScore } from '../../format'
 
-type Opened = { row: ScoreRow; type: RetrievalType; ranker: RankerParams; revived: boolean }
+type Opened = { row: ScoreRow; ranker: RankerParams; revived: boolean }
 
 type RowSheetProps = {
   /** Null is closed. */
   row: ScoreRow | null
-  type: RetrievalType
   ranker: RankerParams
   revived: boolean
   onClose: () => void
@@ -209,8 +208,8 @@ function Priced({ priced }: { priced: ScoreExplanation['priced'] }): ReactElemen
   )
 }
 
-function RowSheetBody({ row, type, ranker, revived }: Opened): ReactElement {
-  const why = explainScore(row, type, ranker, revived)
+function RowSheetBody({ row, ranker, revived }: Opened): ReactElement {
+  const why = explainScore(row, ranker, revived)
   const name = row.captured.display_name
   const longName = name.length > TITLE_HOLDS
   const what = whatLabel(whatOf(row))
@@ -254,7 +253,6 @@ function useHeldThroughExit(opened: Opened | null): Opened | null {
     opened !== null &&
     (held === null ||
       held.row !== opened.row ||
-      held.type !== opened.type ||
       held.ranker !== opened.ranker ||
       held.revived !== opened.revived)
   ) {
@@ -266,13 +264,12 @@ function useHeldThroughExit(opened: Opened | null): Opened | null {
 /** A row's score worked step by step, and the text the ranker priced. */
 export function RowSheet({
   row,
-  type,
   ranker,
   revived,
   onClose,
   onCloseAutoFocus,
 }: RowSheetProps): ReactElement {
-  const held = useHeldThroughExit(row === null ? null : { row, type, ranker, revived })
+  const held = useHeldThroughExit(row === null ? null : { row, ranker, revived })
   if (held === null) return <></>
   return (
     <JSONViewer

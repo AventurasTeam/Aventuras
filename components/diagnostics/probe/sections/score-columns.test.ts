@@ -287,9 +287,7 @@ describe('the other cells', () => {
     const [result] = columnSpecs('happenings', ctx)
     expect(result.tone?.(row)).toBe('warning')
     expect(mutedRow(row)).toBe(true)
-    expect(rowLabelOf('happenings', ctx)(row)).toBe(
-      'The ledger traded, over budget, score 0.47, rank 3',
-    )
+    expect(rowLabelOf(ctx)(row)).toBe('The ledger traded, over budget, score 0.47, rank 3')
   })
 
   it('leaves the keyword cell unsaid with no boost', () => {
@@ -324,12 +322,12 @@ describe('rowLabelOf', () => {
   })
 
   it('says the name, the result, the score and the rank', () => {
-    const label = rowLabelOf('happenings', contextOf(ONE))
+    const label = rowLabelOf(contextOf(ONE))
     expect(label(seated)).toBe("Linde's vow, seated, score 0.40, rank 3")
   })
 
   it('says a revived row is one', () => {
-    const label = rowLabelOf('happenings', contextOf(ONE, { revived: new Set([seated]) }))
+    const label = rowLabelOf(contextOf(ONE, { revived: new Set([seated]) }))
     expect(label(seated)).toBe("Linde's vow, revived, seated, score 0.40, rank 3")
   })
 
@@ -341,7 +339,7 @@ describe('rowLabelOf', () => {
       mmr_score: null,
       drop_reason: 'pre_filtered',
     })
-    const label = rowLabelOf('happenings', contextOf(ONE))
+    const label = rowLabelOf(contextOf(ONE))
     expect(label(cut)).toBe('The crypt, cut before ranking, score 0.12')
   })
 })
