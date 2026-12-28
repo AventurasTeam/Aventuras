@@ -7,6 +7,7 @@ import {
   Globe,
   Pencil,
   RefreshCw,
+  ScanSearch,
   SeparatorHorizontal,
   Trash2,
   X,
@@ -158,6 +159,11 @@ type EntryCardProps = {
   onFlipEra?: () => void
   /** Before delete; the host passes it only on a row that may end a chapter (C10). */
   onCloseChapterHere?: () => void
+  /**
+   * user, ai. Opens the turn's capture; a run doesn't hold it. The host passes it only while the
+   * probe is on.
+   */
+  onOpenProbe?: () => void
   /** ai_reply only: prose cut off at the server's limit. Not dismissible; shown while editing. */
   cutOffNotice?: CutOffNoticeContent
 
@@ -1045,6 +1051,7 @@ export function EntryCard({
   onBranch,
   onFlipEra,
   onCloseChapterHere,
+  onOpenProbe,
   cutOffNotice,
   streamingPhase,
   streamingTokens,
@@ -1090,6 +1097,8 @@ export function EntryCard({
   // ↻ starts a turn; × rolls back, which doesn't.
   const regenHold = turnStartControl(reversalOff, held, turnStartReasons)
   const clusterHold = heldControl(disabled, held, reasons)
+  // No gate: while a reply streams, its user action's card is the only place to press.
+  const probeHold = heldControl(undefined, held, { gate: undefined, held: heldReason })
   const retryHold = turnStartControl(disabled, held, turnStartReasons)
   // A clean draft holds Save & regenerate too, and no gate is why.
   const saveAndRegenGated = editOff === true || reversalOff === true
@@ -1143,6 +1152,7 @@ export function EntryCard({
     regen: onRegen != null && kind === 'ai_reply',
     branch: onBranch != null && (kind === 'ai_reply' || kind === 'opening'),
     flipEra: onFlipEra != null,
+    probe: onOpenProbe != null && (kind === 'user_action' || kind === 'ai_reply'),
     closeHere: onCloseChapterHere != null,
     delete: onDelete != null && kind !== 'opening',
   }
@@ -1425,6 +1435,16 @@ export function EntryCard({
               onPress={onFlipEra}
               disabled={clusterHold.disabled}
               disabledReason={clusterHold.reason}
+            />
+          ) : null}
+          {cluster.probe ? (
+            <IconAction
+              icon={ScanSearch}
+              label={t('reader:entryCard.openProbe')}
+              size="sm"
+              onPress={onOpenProbe}
+              disabled={probeHold.disabled}
+              disabledReason={probeHold.reason}
             />
           ) : null}
           {cluster.closeHere ? (

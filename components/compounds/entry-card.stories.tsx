@@ -3612,6 +3612,152 @@ export const FiveActionsPhoneClearHead: StoryT = {
   },
 }
 
+const OPEN_PROBE = t('reader:entryCard.openProbe')
+
+// Without flip era, which the reader never passes: with it a reply shows seven actions, one more
+// than the head's clearance fits.
+const probeProps = { ...baseProps, onFlipEra: undefined, onOpenProbe: fn() }
+
+function expectInOrder(...names: string[]) {
+  const buttons = names.map((name) => screen.getByRole('button', { name }))
+  buttons.slice(1).forEach((button, i) => {
+    expect(
+      buttons[i]!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+}
+
+/** entry-card.md → Action cluster: the probe sits between branch and Close chapter here. */
+export const OpenProbeBetweenBranchAndCloseHere: StoryT = {
+  ...wrap,
+  args: { ...probeProps, ...aiEntry, onCloseChapterHere: fn() },
+  play: async ({ args }) => {
+    const probe = await screen.findByRole('button', { name: OPEN_PROBE })
+    expectInOrder(
+      t('reader:entryCard.branchFromHere'),
+      OPEN_PROBE,
+      CLOSE_HERE,
+      t('reader:entryCard.deleteEntry'),
+    )
+    await userEvent.click(probe)
+    await waitFor(() => expect(args.onOpenProbe).toHaveBeenCalledTimes(1))
+  },
+}
+
+/** On a user action, which has no branch and no Close chapter here, it sits before delete. */
+export const OpenProbeBeforeDeleteOnAUserAction: StoryT = {
+  ...wrap,
+  args: {
+    ...probeProps,
+    kind: 'user_action',
+    content: 'I draw my sword and step toward the figure in the doorway.',
+  },
+  play: async () => {
+    await expect(await screen.findByRole('button', { name: OPEN_PROBE })).toBeVisible()
+    expectInOrder(t('reader:entryCard.editEntry'), OPEN_PROBE, t('reader:entryCard.deleteEntry'))
+  },
+}
+
+const PROBED_KINDS = ['user_action', 'ai_reply'] as const
+const UNPROBED_KINDS = ['opening', 'system', 'streaming'] as const
+
+/** The opening answers no turn, and a system or a streaming card has no cluster to put it in. */
+export const OpenProbeOnlyOnATurn: StoryT = {
+  parameters: { layout: 'padded' },
+  render: () => (
+    <View className="flex-col gap-4" style={{ maxWidth: 700 }}>
+      {[...PROBED_KINDS, ...UNPROBED_KINDS].map((kind) => (
+        <View key={kind} testID={`probe-${kind}`}>
+          <EntryCard
+            tier="desktop"
+            kind={kind}
+            content={`The card of a ${kind} entry.`}
+            streamingPhase={kind === 'streaming' ? 'reply' : undefined}
+            onEdit={() => {}}
+            onOpenProbe={() => {}}
+          />
+        </View>
+      ))}
+    </View>
+  ),
+  play: async () => {
+    const card = (kind: string) => within(screen.getByTestId(`probe-${kind}`))
+    for (const kind of PROBED_KINDS) {
+      await expect(await card(kind).findByRole('button', { name: OPEN_PROBE })).toBeVisible()
+    }
+    // The opening draws a cluster, so what keeps the action off it is its kind.
+    expect(
+      card('opening').getByRole('button', { name: t('reader:entryCard.editEntry') }),
+    ).toBeVisible()
+    for (const kind of UNPROBED_KINDS) {
+      expect(card(kind).queryByRole('button', { name: OPEN_PROBE })).not.toBeInTheDocument()
+    }
+  },
+}
+
+/** Hidden, not greyed: the host passes a handler only while the probe is on. */
+export const OpenProbeNeedsAHandler: StoryT = {
+  ...wrap,
+  args: { ...baseProps, ...aiEntry },
+  play: async () => {
+    await screen.findByRole('button', { name: t('reader:entryCard.deleteEntry') })
+    expect(screen.queryByRole('button', { name: OPEN_PROBE })).not.toBeInTheDocument()
+  },
+}
+
+/** A run holds the rest of the cluster: the probe alone keeps its own name and answers a press. */
+export const OpenProbeLiveDuringARun: StoryT = {
+  ...wrap,
+  args: {
+    ...probeProps,
+    ...aiEntry,
+    onCloseChapterHere: fn(),
+    disabled: true,
+    disabledReason: CLOSE_GATE,
+  },
+  play: async ({ args }) => {
+    // By its label: held, it would carry the gate's reason as its name and not be found.
+    const probe = await screen.findByRole('button', { name: OPEN_PROBE })
+    expect(probe).not.toHaveAttribute('aria-disabled', 'true')
+    // Edit, regenerate, branch, Close chapter here and delete.
+    const gated = screen.getAllByRole('button', { name: CLOSE_GATE })
+    expect(gated).toHaveLength(5)
+    for (const button of gated) expect(button).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(probe)
+    await waitFor(() => expect(args.onOpenProbe).toHaveBeenCalledTimes(1))
+  },
+}
+
+/** An editor open on another entry holds it, by that reason even while a run is live too. */
+export const OpenProbeHeldByEditFocus: StoryT = {
+  ...wrap,
+  args: {
+    ...aiEntry,
+    tier: 'desktop',
+    onOpenProbe: fn(),
+    disabled: true,
+    disabledReason: CLOSE_GATE,
+    held: true,
+    heldReason: EDIT_FOCUS_REASON,
+  },
+  play: async () => {
+    // Its card's only cluster action, so the one control named by the reason is it.
+    const held = await screen.findByRole('button', { name: EDIT_FOCUS_REASON })
+    expect(held).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByRole('button', { name: OPEN_PROBE })).not.toBeInTheDocument()
+  },
+}
+
+/** The widest reply the reader draws: six actions, the probe among them, clear of the head's text. */
+export const OpenProbeSixActionsPhoneClearHead: StoryT = {
+  ...PHONE_390,
+  args: { ...probeProps, ...aiEntry, tier: 'phone', onCloseChapterHere: fn() },
+  play: async () => {
+    await expect(await screen.findByRole('button', { name: OPEN_PROBE })).toBeVisible()
+    await expectHeadClearsCluster()
+  },
+}
+
 const READER_SCALE = '--reader-font-scale'
 const SCALE_PROSE = 'The warden lowers his gloved hand.'
 const SCALE_RICH = 'The beacon pulses over the bay.'
