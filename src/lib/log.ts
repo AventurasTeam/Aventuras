@@ -7,6 +7,8 @@ const DEBUG = {
   enabled: import.meta.env.DEV,
 } as const
 
+const LEVEL_COLORS = { warn: '#c77700', error: '#e5484d' } as const
+
 /**
  * Creates a logger object for an AI service with multiple severity levels.
  * Logs are only output when DEBUG.enabled is true (dev mode).
@@ -29,7 +31,13 @@ export function createLogger(serviceName: string) {
     return (...args: unknown[]) => {
       if (DEBUG.enabled) {
         const label = args.length > 0 && typeof args[0] === 'string' ? args[0] : ''
-        console.groupCollapsed(prefix, label)
+        // Browsers log group headers at info level, so a collapsed warning or error needs its own tag.
+        if (level === 'warn' || level === 'error') {
+          const tag = `%c${prefix} ${level.toUpperCase()}`
+          console.groupCollapsed(tag, `color: ${LEVEL_COLORS[level]}`, label)
+        } else {
+          console.groupCollapsed(prefix, label)
+        }
         console[level](...args)
         console.trace('Stack trace:')
         console.groupEnd()
