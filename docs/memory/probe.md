@@ -391,8 +391,9 @@ nothing), the rows skipped for budget, and `failure_stage` with
 `failure_detail`. The rows skipped for budget are
 the pool rows dropped `over_budget` or `candidate_too_large`, plus each
 keyword match its cap cut that no pool holds. The writer builds the
-summary from the payload it is about to store, so the two can't
-disagree. A list that unpacked its payloads instead would read about
+summary from the payload it is about to store, so the two differ in one
+case alone: where a bad budget left a figure missing, the card adds up the
+others and the open capture's total is missing. A list that unpacked its payloads instead would read about
 5.7 MB of JSON per deep capture to draw one card.
 
 **A capture's size** is its stored size, `length(payload)`, which SQLite
@@ -430,7 +431,12 @@ overhead at 100 light captures is ~12 MB at scale-assumption
 volumes, at the ~121 KB gzipped each measured under
 [Capture cost](#capture-cost). A hundred deep ones would be ~320 MB
 at dim 384 and ~570 MB at dim 768, which is why they are expected to
-be used sparingly.
+be used sparingly. A deep capture grows with the rows it stores and with
+the story's [effective dim](./retrieval.md#matryoshka-effective-dim): a
+row's vector takes about 5.3 bytes a dimension, and the rest of the row
+about 0.6 KB. Those figures are for 1,190 rows. Packed in the same way, as
+many took 20 MB at a provider model's 3,072, so a hundred there would be
+about 2 GB, and 2,190 rows took 10 MB at dim 768.
 
 ### Capture cost
 
