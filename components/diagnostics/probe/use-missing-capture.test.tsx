@@ -396,7 +396,7 @@ describe('leaving', () => {
     expect(slot().open).toMatchObject({ kind: 'capture', captureId: 'pc_46' })
   })
 
-  it('keeps it when a covered hub closes, or the cover takes the tab away', () => {
+  it('keeps it when a covered tab goes, or the cover takes the tab away', () => {
     const covered = renderBody()
     stand({ unanswered: false })
     const standing = slot()

@@ -1499,7 +1499,9 @@ amended at its contract audit the same day.
   No body is mounted while the selection is `resolving`
   (`components/diagnostics/hub-view.tsx:77`), which is the first press of
   a session, so the hub's route consumes a held probe arrival as it
-  unmounts too, by the same test for a covering screen. A lookup that
+  unmounts too, and clears a `missing` `open`, both whether a screen
+  covered it or not: a hub popped from under another screen is left for
+  good (`useProbeEndsWithHub`). A lookup that
   fails clears `open` with the arrival, or an older capture left open on
   that branch would read as the answer. For the same reason the arrival
   clears `open` as it starts, before any read: if the story then can't

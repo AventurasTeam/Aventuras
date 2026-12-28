@@ -41,9 +41,10 @@ file, would read true there.
   `handleSetWindow` in `app/reader-composer/[branchId].tsx` hands the
   bridge's value through `pushSetWindow` to `setWindowHref`
   (`components/reader/set-window.ts`), which tests `modelRef != null`.
-- A constant or module split into `.ts` and `.native.ts` is read by the
-  host, which hands the document the answer as a prop: `probeAffordances`
-  in `app/reader-composer/[branchId].tsx`.
+- Read a constant or module split into `.ts` and `.native.ts` in the host,
+  and hand the document the answer as a prop if it needs one.
+  `probeAffordances` is called in `app/reader-composer/[branchId].tsx` for
+  this reason, never in the reader's document.
 - This was read from the expo source. What the identity loss costs on a
   grown window was then measured on a device
   ([Slice 5.3's measure](../milestones/05-chapters-chapter-close/slices/03-reader-chapters.md#android-measure)),

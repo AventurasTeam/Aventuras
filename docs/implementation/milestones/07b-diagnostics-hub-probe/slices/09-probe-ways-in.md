@@ -1213,7 +1213,9 @@ reader's action and the fourth arrival, with the E2E spec.
 - **Back from a Story Settings the activation link pushed** is two presses
   on a phone, Story Settings' own tab list first, and one on desktop.
   Neither prompts.
-- **Criteria read otherwise than written:** 13 mocks the navigate hook,
+- **Criteria read otherwise than written:** 7's last case goes the other
+  way, since the hub's route drops an arrival after a blur too; 13 mocks the
+  navigate hook,
   since React Compiler makes the real one's function stable; 17 tests the
   constant's two files from two test files; 25 already passed; 27's first
   search is `dev/probe-captures|armDeepCapture|peekCaptureMode`, since
@@ -1238,7 +1240,7 @@ reader's action and the fourth arrival, with the E2E spec.
   nowhere, as ← does.
 - A web popover doesn't hold the mouse's Back, though canon's bullet names
   it, and a press outside one, or outside a dismissable dialog, closes it
-  and goes back. Run in jsdom, not in the app ([triage](../../../triage.md)).
+  and goes back ([triage](../../../triage.md)).
 
 ### Provisional, pending the developer
 
@@ -1336,9 +1338,12 @@ desktop app beyond the E2E suite.
   (`nextTask`, `components/diagnostics/probe/next-task.ts`), then checks
   that it is still wanted. Native reads are synchronous, so one begun in
   the mount holds the hub's first frame until it ends.
-- **A value to drop as a tab or a hub goes away,** and not under a cover:
+- **A value to drop as a tab goes away,** and not under a cover:
   `useReleaseOnLeave(held, release)`
-  (`components/diagnostics/use-release-on-leave.ts`).
+  (`components/diagnostics/use-release-on-leave.ts`). It keeps the value of
+  a hub popped from under another screen, so what the next hub must not
+  find also goes with the hub's route, in `useProbeEndsWithHub`
+  (`components/diagnostics/probe/use-probe-arrival.ts`).
 - **Showing the probe's list with every capture:** `withAllCapturesShown`.
 - **A screen with a Back step of its own** hands it to
   `useMasterDetailBack`, which now serves the mouse as well as Android.
