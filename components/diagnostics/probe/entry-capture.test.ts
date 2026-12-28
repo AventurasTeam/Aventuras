@@ -83,6 +83,21 @@ describe('captureQuestFor', () => {
     })
     expect(captureQuestFor(rows, 'entry_49')).toMatchObject({ by: 'entry', unanswered: true })
   })
+
+  it('never takes the reply to a later action for an earlier one', () => {
+    const rows = [
+      ...TOWER,
+      row('user_action', 48, 'act_b'),
+      row('user_action', 49, 'act_c'),
+      row('ai_reply', 50, 'act_c'),
+    ]
+
+    expect(captureQuestFor(rows, 'entry_48')).toEqual({
+      by: 'entry',
+      entryId: 'entry_48',
+      unanswered: false,
+    })
+  })
 })
 
 describe('captureNumberOf', () => {
