@@ -68,3 +68,18 @@ export function useMissingCapture(missing: ProbeOpenMissing | null, storyId: str
 
   useReleaseOnLeave(missing, clear)
 }
+
+function clearAny(): void {
+  diagnosticsHubStore.setSlot('probe', (slot) =>
+    slot.open?.kind === 'missing' ? withListShown(slot) : slot,
+  )
+}
+
+/**
+ * For the hub's route: clears the state as the hub itself goes, covered or not. Only the route can
+ * tell: a covered tab also goes when a hub on top switches the tab they share, its route only with
+ * every screen above it.
+ */
+export function useMissingCaptureEndsWithHub(): void {
+  useEffect(() => clearAny, [])
+}

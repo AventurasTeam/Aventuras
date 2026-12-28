@@ -1183,8 +1183,11 @@ reader's action and the fourth arrival, with the E2E spec.
   and write none.
 - **What leaving consumes is one hook, `useReleaseOnLeave`,** which reads
   the route's focus itself and holds its value only while focused, so no
-  caller gates it. The inspector's dead end keeps its own code. The second
-  look tests the focus too: `useCaptureChanges` calls back on every focus
+  caller gates it. The inspector's dead end keeps its own code. The hub's
+  route also clears `No capture for this turn` as it goes, covered or not
+  (`useMissingCaptureEndsWithHub`): a hub popped from under another screen
+  had left the state for the next hub to show as current. The second look
+  tests the focus too: `useCaptureChanges` calls back on every focus
   tick, a lower hub's included.
 - **`Show all captures` needed an updater C9 doesn't name,**
   `withAllCapturesShown`, which also puts the filter back at `All`.
@@ -1320,7 +1323,7 @@ desktop app beyond the E2E suite.
   a capture left in simulate lands on inspect. `DEEP_CAPTURE_OFFERED` is
   true in `.ts` and false in `.native.ts`, so a line that points at `Deep`
   can ask it. `Export` sits before `Delete` in `CaptureActionRow`.
-- **A hub tab that reads as it mounts yields a task first**
+- **A hub tab that reads as it mounts should yield a task first**
   (`nextTask`, `components/diagnostics/probe/next-task.ts`), then checks
   that it is still wanted. Native reads are synchronous, so one begun in
   the mount holds the hub's first frame until it ends.

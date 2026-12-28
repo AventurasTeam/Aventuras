@@ -11,6 +11,8 @@ import {
   currentStoryStore,
   diagnosticsHubStore,
   rehydrateStories,
+  withCaptureOpen,
+  withNoCapture,
 } from '@/lib/stores'
 
 import type { HubViewProps } from './hub-view'
@@ -369,6 +371,40 @@ describe('DiagnosticsHubRoute', () => {
       unmount()
       await land()
       expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'ready' })
+    })
+  })
+
+  // App Settings' link to Story Settings, then its breadcrumb: the reader shows again and the hub
+  // beneath those screens is gone, though its tab, blurred by them, let go of nothing.
+  describe('what stands open as its hub goes from under another screen', () => {
+    const open = () => diagnosticsHubStore.getHub().slots.probe.open
+
+    function leaveCovered() {
+      const { cover, unmount } = mountHub([LIBRARY, READER, HUB])
+      cover()
+      expect(open()).not.toBeNull()
+      unmount()
+    }
+
+    it('drops a turn with no capture, or the next hub would show it as current', () => {
+      diagnosticsHubStore.setSlot('probe', (slot) =>
+        withNoCapture(slot, {
+          branchId: 'br_1',
+          entryId: 'entry_47',
+          entryNumber: 47,
+          unanswered: false,
+        }),
+      )
+      leaveCovered()
+      expect(open()).toBeNull()
+    })
+
+    it('keeps an open capture', () => {
+      diagnosticsHubStore.setSlot('probe', (slot) =>
+        withCaptureOpen(slot, { branchId: 'br_1', captureId: 'pc_46', entryNumber: 46 }),
+      )
+      leaveCovered()
+      expect(open()).toMatchObject({ kind: 'capture', captureId: 'pc_46' })
     })
   })
 })
