@@ -255,6 +255,16 @@ describe('weights that leave every query of the turn at 0', () => {
     expect(draftProblems(payload(), zeroed(...slots.slice(1)))).toEqual({})
   })
 
+  it('count a weight the capture already holds at 0', () => {
+    const payload = buildFixtureCapture({
+      mode: 'deep',
+      ranker: { weights: { action: 0.5, digest: 0.5, summary: 0, direct: 0.25 } },
+    })
+    expect(draftProblems(payload, zeroed('action', 'digest'))).toEqual(
+      weightsAt('zero-weights', ['action', 'digest', 'summary']),
+    )
+  })
+
   it('leave the last result standing', () => {
     const payload = deep()
     const two = edited(payload, ['ranker.weights.action', 0], ['ranker.weights.digest', 0])
