@@ -689,8 +689,9 @@ first, then the notice, then the table.
 
 - **The sections show what the payload holds,** as
   [`probe.md → Failed captures`](../../../../memory/probe.md#failed-captures)
-  says, and don't switch on the stage, but for whether the chapters were
-  ranked. What each stage leaves, read off
+  says, and switch on the stage for three things alone: how far the
+  queries had got, whether the always-sent part was built, and whether the
+  chapters were ranked. What each stage leaves, read off
   `buildCapturePayload` (`lib/probe/payload.ts`) and the pass
   (`lib/retrieval/run.ts:328-522`):
 
@@ -1344,7 +1345,9 @@ Three of them are D1, D2 and D4 above. The rest:
 - **Canon drew a revived row where none can be,** at rank 3 with a seated
   row behind it. `memory-probe.md` and the wireframe have it sixth now.
 - **Two shared components changed.** `JSONViewer` takes
-  `onCloseAutoFocus`, so that focus returns to the row. `JSONBlock`'s
+  `onCloseAutoFocus`, so that focus returns to the row, and names its ×
+  "Close" over a body its host gives it, so in the call log's and the
+  logs' Sheets too. `JSONBlock`'s
   `Copy` is 44 px high on phone, and a block there at least 56 px, for
   every screen that shows one.
 
