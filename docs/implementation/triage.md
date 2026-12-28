@@ -1550,8 +1550,11 @@ slice-planning gate forces its resolution before that slice is planned.
   a model card's links are underlined at rest and draw no hover change.
   Onboarding's `StepLink` is underlined at rest and dims to 70 % on hover, and
   the calendar picker's `Edit in Vault` is never underlined and dims the same
-  way. Read, not run. Found at Slice 7b.9 (2026-12-28). **Settled by** changing
-  the sentence or the links.
+  way. Read, not run. Found at Slice 7b.9 (2026-12-28). Their colour has no row
+  of its own there either: as text on `--bg-base`, accent stands at 3.71:1 in
+  default-dark and 4.34:1 in latte, computed at that slice's review.
+  **Settled by** changing the sentence or the links, and a floor for accent as
+  text.
 
 - **A file shared from a phone stays in the app's cache.** `saveJsonFile`'s
   native side (`lib/avts/save-file.native.ts`) writes the file to `Paths.cache`,
@@ -1795,6 +1798,14 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.9 (2026-12-27, `ProbeStoryLink`,
   `components/compounds/diagnostics-settings-panel.tsx`). **Settled by** letting
   the link's text break anywhere.
+
+- **Two small shapes of the probe are written twice.** `NoCapture`
+  (`components/diagnostics/probe/no-capture.tsx`) repeats the layout of
+  `read-failed.tsx`: `EmptyState`, a button with the phone's floor, a scroller.
+  And `lib/probe/mode.ts` keeps the same registry of listeners as `changes.ts`,
+  each logging a throw under a kind of its own. No fault in either. Found at
+  Slice 7b.9's review (2026-12-28). **Settled by** one component, and one
+  registry that takes the log kind.
 
 - **The App Settings link to a story's Probe switch copies two links, and
   its blank-title fallback a third time.** `ProbeStoryLink`
