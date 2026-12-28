@@ -3795,8 +3795,10 @@ text?" confirm gate. Toast is lighter-weight and uses the existing
 more explicit. Surface on user reports.
 
 A failed or cancelled turn's text shares the gap once it goes back to
-the draft: a draft doesn't survive a restart, a branch switch or
-another story opening over it, nor a reader closed under the dispatch
+the draft: a draft doesn't survive a restart, a branch switch,
+another story opening over it, or a link that pops back past the
+reader, as App Settings' to a Story Settings opened before it, nor a
+reader closed under the dispatch
 ([`reader-composer.md → Custody of the turn's text`](./ui/screens/reader-composer/reader-composer.md#custody-of-the-turns-text)).
 Persisting drafts closes both.
 

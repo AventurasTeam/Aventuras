@@ -27,7 +27,7 @@ const masterSwitch = () =>
   screen.getByRole('switch', { name: t('settings:diagnostics.enableLabel') })
 const debugSwitch = () => screen.getByRole('switch', { name: t('settings:diagnostics.debugLabel') })
 
-// Copy only: no link until Milestone 7b builds the per-story toggle it would open.
+// With no story to name, the copy stands alone.
 async function expectProbeCopyWithoutLink(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   await expect(
@@ -91,6 +91,38 @@ export const DevForced: Story = {
     expect(args.onToggleEnabled).not.toHaveBeenCalled()
 
     await expectProbeCopyWithoutLink(canvasElement)
+  },
+}
+
+const STORY_TITLE = 'The Veilstone Courier'
+const TOUCH_FLOOR = '44px'
+const probeLink = () =>
+  screen.getByRole('link', { name: t('settings:diagnostics.probeLink', { title: STORY_TITLE }) })
+
+// The master is off here on purpose: the link shows all the same.
+export const LinksToItsStory: Story = {
+  args: {
+    enabled: false,
+    debugEnabled: false,
+    onToggleEnabled: fn(),
+    onToggleDebug: fn(),
+    probeStory: { title: STORY_TITLE, onOpen: fn() },
+  },
+  play: async ({ args, canvasElement }) => {
+    await expect(within(canvasElement).getByText(t('settings:diagnostics.probeBody'))).toBeVisible()
+    await userEvent.click(probeLink())
+    await waitFor(() => expect(args.probeStory?.onOpen).toHaveBeenCalledTimes(1))
+    probeLink().focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.probeStory?.onOpen).toHaveBeenCalledTimes(2))
+  },
+}
+
+export const LinksToItsStoryPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  args: LinksToItsStory.args,
+  play: async () => {
+    await waitFor(() => expect(getComputedStyle(probeLink()).minHeight).toBe(TOUCH_FLOOR))
   },
 }
 

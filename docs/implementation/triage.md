@@ -101,11 +101,21 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
-- **`electron/bundle-path.test.ts` leaves a temp folder behind on every
-  run.** Its `beforeAll` (`:13`) makes an `aventuras-bundle-path-*`
-  folder under the system temp directory, and nothing removes it; 627
-  had built up on one machine. Found at Slice 7b.1's review
-  (2026-12-23). **Settled by** an `afterAll` that removes the folder.
+- **Three `electron/` test files leave their temp folders behind.**
+  `electron/embedder/downloads.test.ts` (`freshDir`, `embedder-dl-*`),
+  `electron/embedder/paths.test.ts` (`freshRoot`, `embedders-root-*`)
+  and `electron/bundle-path.test.ts` (its `beforeAll`,
+  `aventuras-bundle-path-*`) make folders under the system temp
+  directory, and none removes them afterwards: `downloads.test.ts`'s
+  `afterEach` releases held writes and closes its server, and its
+  `rmSync` calls are steps inside cases. On one machine on 2026-12-27,
+  after ten days: 84,738, 16,794 and 814 folders in that order, about
+  1.1 GB, in a `/tmp` that lives in RAM. Found at Slice 7b.1's review
+  (2026-12-23) for `bundle-path.test.ts`, the other two during Slice
+  7b.9 (2026-12-27). **Settled by** recording each folder and removing
+  it in an `afterEach`, as `electron/embedder/last-test.test.ts:27-37`
+  does; `bundle-path.test.ts`, whose one folder comes from its
+  `beforeAll`, needs an `afterAll`.
 
 - **Four model-card test titles read "answered NaN".** The status table
   in `lib/embedder/download/model-card.test.ts` titles its cases with
@@ -421,18 +431,49 @@ slice-planning gate forces its resolution before that slice is planned.
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
 
-- **The mouse's Back leaves a pushed detail.** On web the mouse's Back
-  takes the router's own back (`hooks/use-mouse-history-buttons.ts:27`),
-  past the focused screen's master-detail step, so on the Diagnostics
-  Hub it leaves the hub with a tab's detail pushed, where ← and
-  Android's Back step the detail back first (`useMasterDetailBack`).
-  App Settings' phone-width detail does the same, and the probe tab's
-  opened capture is such a detail at every tier. Recorded by Slice 7b.4,
-  as
-  [Milestone 7b → C2](./milestones/07b-diagnostics-hub-probe/milestone.md#c2--the-hubs-shell)
-  asks. **Settled by** sending the mouse's Back through the focused
-  screen's master-detail step, as `useMasterDetailBack` does for
-  Android's.
+- **The mouse's Back gets past an open popover, and past a dialog its
+  press closes.** `useMouseHistoryButtons` asks whether an overlay is
+  up at the button's release (`mouseup`).
+  `components/ui/popover.tsx` never calls `useRegisteredOverlay`, as the
+  dialogs, the sheet, the dropdown `Select` and the searchable list do,
+  so Back runs on the screen behind an open popover: the reader's
+  chapter popover, the branch navigator, App Settings' row editors. And
+  Radix closes a popover, or a dismissable `Dialog`
+  (`components/ui/dialog.tsx`), on the `pointerdown` of a press outside
+  it, this button's included, so by the release nothing is registered:
+  the one press closes the surface and goes back.
+  [principles.md → Stack-aware Return](../ui/principles.md#stack-aware-return)
+  has Back do nothing while a dialog, sheet or popover is up. An
+  `AlertDialog` stays open on an outside press, and
+  `e2e/tests/mouse-back.spec.ts` covers only that kind. Found planning
+  Slice 7b.9 and widened at its review (2026-12-27), which ran the real
+  hook with Radix in jsdom: Back ran for a press outside a popover,
+  registered or not, and on a registered dialog's overlay, and did not
+  for a press inside a registered popover. Not run in the app; the
+  sheet, `Select` and the searchable list weren't tried. **Settled by** registering the popover,
+  which covers a press inside it and keeps the Actions menu shut while
+  one is open, and, for a press outside, reading whether an overlay was
+  up at the button's press (`pointerdown`, before Radix closes it) and
+  applying that at its release. Or by changing the sentence.
+
+- **Two Back presses very close together pop two screens.** On World,
+  Plot and Story Settings with an unsaved change, one dialog opens, and
+  Discard or Save then lands two screens back: on the library, not the
+  reader. Cancel is safe. With real mouse events on Linux it happened
+  in 18 of 18 tries at 0 ms apart, 2 of 18 at 15 ms and 0 of 72 at 20 to
+  80 ms, so a worn switch may reach it where a hand doesn't. Text typed
+  in the reader's composer goes with the reader (read, not run). Each
+  press queues a leave and the answer runs them all
+  (`components/settings/save-session-core.tsx:321`,
+  `hooks/use-row-save-session.ts:299`). Those three routes call
+  `router.back()` and ask as the pop is held, so the dialog comes late;
+  App Settings and Chapter Timeline ask first, and there only two
+  presses in one script task do it. Found walking the five routes in
+  Slice 7b.9 (2026-12-27), and present before it. **Settled by** a session
+  that answers a repeated leave once, while a window close and a Back
+  can still both wait, or by the three routes asking before they pop.
+  Slice 7c.1, which reworks Story Settings' save session, is the natural
+  place.
 
 - **The `Accordion` root animates layout on web too.**
   `components/ui/accordion.tsx:30` runs its `LinearTransition` on every
@@ -809,22 +850,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `components/diagnostics/tab-model.ts` and again in
     `lib/actions/story-entries/scene-fields.ts` and
     `components/compounds/scene-edit-form.tsx`.
-
-- **`Cancel & leave` can come up when nothing is left.**
-  `useStoryLeaveGuard` (`hooks/use-story-leave-guard.ts`, `popLeaves`)
-  judges a pop by the one screen below it, past App Settings and the hub.
-  With another story's Story Settings there, a busy story's screen asks on
-  every pop, though its own reader is lower in the stack and still there
-  after it, and confirming cancels the turn for nothing. Seen in the
-  desktop app on 2026-12-24, after Slice 7b.4's review: the reader with a
-  turn running, the hub, App Settings, another story's Story Settings,
-  then the running story's Story Settings opened by the call the embedder
-  switch's `Resume` makes, and `Open Diagnostics Hub`. The Actions menu
-  alone no longer builds that stack. By reading, `Resume` still does, on
-  a switch that fails while the other story's settings are up; the story
-  can't be busy until that switch ends, so it takes a chapter close
-  started there afterwards. **Settled by** judging a pop by where it
-  lands, or by whether a screen of the story stays on the stack.
 
 - **Two private `readableJson` variants stand beside the shared one.**
   `lib/db/readable-json.ts` holds the `json_valid` guard, and

@@ -119,7 +119,8 @@ export default function ChapterTimelineRoute(): ReactElement {
     [navigateGuarded, branchId],
   )
   const handleBack = useCallback(() => guard(() => router.back()), [guard, router])
-  // Constant true: Android back always runs handleBack, so it can't leave past a dirty card.
+  // Constant true: Back (Android's, the mouse's) always runs handleBack, so it can't leave past a
+  // dirty card.
   useMasterDetailBack(true, handleBack)
 
   const titleSegments: BreadcrumbSegment[] = [

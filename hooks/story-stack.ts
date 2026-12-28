@@ -24,7 +24,7 @@ export const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
 ])
 
 // App Settings and the hub are part of the story only while on its stack (principles.md → What's
-// not gated), so a pop steps past them to the route below.
+// not gated): the route below them tells whose stack that is.
 const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set([
   ...APP_SETTINGS_ROUTE_NAMES,
   ...DIAGNOSTICS_HUB_ROUTE_NAMES,
@@ -68,6 +68,23 @@ export function storyOnStack(
   storyBranches: readonly { id: string }[],
 ): boolean {
   return routes.some((route) => isStoryRoute(route, storyId, branchId, storyBranches))
+}
+
+/**
+ * Whether one of the story's routes stands beneath `routes[index]`; false for -1, a route the
+ * stack doesn't hold.
+ */
+export function storyBeneath(
+  routes: readonly StackRoute[],
+  index: number,
+  storyId: string,
+  branchId: string | null,
+  storyBranches: readonly { id: string }[],
+): boolean {
+  if (index < 0) return false
+  return routes
+    .slice(0, index)
+    .some((route) => isStoryRoute(route, storyId, branchId, storyBranches))
 }
 
 /**

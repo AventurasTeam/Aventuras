@@ -284,7 +284,7 @@ describe('DiagnosticsHubRoute', () => {
     })
   })
 
-  describe('hardware back', () => {
+  describe('back', () => {
     const pushDetail = () =>
       act(() => diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, expandedId: 'pushed' })))
 

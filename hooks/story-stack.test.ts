@@ -7,6 +7,7 @@ import {
   DIAGNOSTICS_HUB_ROUTE_NAMES,
   reusesAppSettings,
   routeBelow,
+  storyBeneath,
   surfaceOnStoryStack,
 } from './story-stack'
 
@@ -70,6 +71,41 @@ describe('reusesAppSettings', () => {
 
   it('pushes past an App Settings below the focused route with no story open', () => {
     expect(reusesAppSettings([LIBRARY, APP_SETTINGS, HUB], 2, null)).toBe(false)
+  })
+})
+
+describe('storyBeneath', () => {
+  const beneath = (
+    routes: readonly { name: string; params?: object }[],
+    index: number,
+    storyBranches: readonly { id: string }[] = OPEN.storyBranches,
+  ) => storyBeneath(routes, index, OPEN.storyId, OPEN.branchId, storyBranches)
+
+  it('is false for a route the stack does not hold', () => {
+    expect(beneath([LIBRARY, READER, APP_SETTINGS], -1)).toBe(false)
+  })
+
+  it('is false at the bottom of the stack', () => {
+    expect(beneath([READER], 0)).toBe(false)
+  })
+
+  it('is true for a route of the story anywhere before the index', () => {
+    expect(beneath([LIBRARY, READER, STORY_SETTINGS], 2)).toBe(true)
+    expect(beneath([LIBRARY, READER, APP_SETTINGS, HUB, STORY_SETTINGS], 4)).toBe(true)
+  })
+
+  it('counts neither the route at the index nor one above it', () => {
+    expect(beneath([LIBRARY, READER, STORY_SETTINGS], 1)).toBe(false)
+  })
+
+  it("is false over another story's route alone", () => {
+    expect(beneath([LIBRARY, OTHER_READER, STORY_SETTINGS], 2)).toBe(false)
+  })
+
+  it("counts the story's other branches through storyBranches", () => {
+    const routes = [LIBRARY, FORK_READER, STORY_SETTINGS]
+    expect(beneath(routes, 2)).toBe(false)
+    expect(beneath(routes, 2, [{ id: 'br_1' }, { id: 'br_2' }])).toBe(true)
   })
 })
 

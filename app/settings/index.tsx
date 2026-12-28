@@ -90,8 +90,8 @@ function AppSettingsSurface() {
     else requestLeave(() => router.back())
   }
 
-  // Constant true on every tier: any false here falls through to Android's route-pop, which never
-  // sees the dirty guard.
+  // Constant true on every tier: Back (Android's, the mouse's) always runs handleBack, as ← does,
+  // so it steps a phone tab back first and asks over unsaved edits.
   useMasterDetailBack(true, handleBack)
 
   const secondaryLines: Partial<Record<AppSettingsRailTabId, string>> =

@@ -1470,12 +1470,12 @@ Inline reference to the
 [memory probe per-story toggle](../../../memory/probe.md#scope)
 on each story's Story Settings · Memory tab. App-level here is
 the gate above; per-story activation is the second half. Short
-explanatory copy plus an inline link to the most-recently-opened
-story's Story Settings (or a story picker if none).
+explanatory copy, then on a line of its own a link that names one story
+and leads to its toggle: `Open Story Settings · Memory for <title>`.
 
-**Milestone phasing:** M7 ships the explanatory copy alone; the link
-and its story-picker fallback ship with the per-story Probe switch in
-Milestone 7b.
+The story is the open one, archived or not, else the most recently
+opened that isn't archived. With neither, the copy stands alone: there
+is no story picker. The link shows while the master gate is off too.
 
 ## Save session
 
