@@ -314,6 +314,7 @@
         "nothing": "Nothing was captured before it failed.",
         "separator": ", ",
         "lastPart": "{{parts}}, and {{last}}",
+        "lastOfTwo": "{{parts}} and {{last}}",
         "parts": {
           "buffer": "the recent buffer",
           "floor": "what is always sent",

@@ -16,7 +16,7 @@ const LONG_DETAIL = `${`${BUSY}; `.repeat(40).slice(0, 999)}Z`
 const ONE_TOKEN = 'QUJD'.repeat(150)
 const LINES = 'first line\nsecond line\nthird line\nfourth line'
 
-const EARLY = 'Captured before it failed: the recent buffer, and the keyword scan text.'
+const EARLY = 'Captured before it failed: the recent buffer and the keyword scan text.'
 const ASKED =
   'Captured before it failed: what is always sent, the queries, and the keyword scan text.'
 const CHAPTERS =
@@ -35,7 +35,7 @@ const STAGES: readonly { stage: CaptureFailureStage; fault: string; sentence: st
   {
     stage: 'floor_queries',
     fault: 'Unexpected fault at floor & queries',
-    sentence: 'Captured before it failed: what is always sent, and the keyword scan text.',
+    sentence: 'Captured before it failed: what is always sent and the keyword scan text.',
   },
   { stage: 'query_embed', fault: 'Unexpected fault at query embed', sentence: ASKED },
   { stage: 'knn', fault: 'Unexpected fault at KNN & pools', sentence: ASKED },

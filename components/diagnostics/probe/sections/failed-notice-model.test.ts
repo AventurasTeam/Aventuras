@@ -76,13 +76,19 @@ describe('capturedSentence', () => {
   it('names one part, and two', () => {
     expect(capturedSentence(['scan'])).toBe('Captured before it failed: the keyword scan text.')
     expect(capturedSentence(['buffer', 'scan'])).toBe(
-      'Captured before it failed: the recent buffer, and the keyword scan text.',
+      'Captured before it failed: the recent buffer and the keyword scan text.',
     )
   })
 
   it('folds the recent buffer into what is always sent', () => {
     expect(capturedSentence(['buffer', 'floor', 'queries'])).toBe(
-      'Captured before it failed: what is always sent, and the queries.',
+      'Captured before it failed: what is always sent and the queries.',
+    )
+  })
+
+  it('sets a comma before the last of three', () => {
+    expect(capturedSentence(ASKED)).toBe(
+      'Captured before it failed: what is always sent, the queries, and the keyword scan text.',
     )
   })
 

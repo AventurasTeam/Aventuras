@@ -523,7 +523,7 @@ export const FailedAtResolve: Story = {
   },
 }
 
-const BUFFER_AND_SCAN = 'Captured before it failed: the recent buffer, and the keyword scan text.'
+const BUFFER_AND_SCAN = 'Captured before it failed: the recent buffer and the keyword scan text.'
 export const FailedAtPreRead = failedAtStage('pre_read', BUFFER_AND_SCAN, ['buffer', 'scan'])
 export const FailedAtSync = failedAtStage('sync', BUFFER_AND_SCAN, ['buffer', 'scan'])
 export const FailedAtSourceLoad = failedAtStage('source_load', BUFFER_AND_SCAN, ['buffer', 'scan'])
@@ -531,7 +531,7 @@ export const FailedAtSourceLoad = failedAtStage('source_load', BUFFER_AND_SCAN, 
 // From here the recent buffer is part of what is always sent.
 export const FailedAtFloorQueries = failedAtStage(
   'floor_queries',
-  'Captured before it failed: what is always sent, and the keyword scan text.',
+  'Captured before it failed: what is always sent and the keyword scan text.',
   ['floor', 'buffer', 'scan'],
 )
 

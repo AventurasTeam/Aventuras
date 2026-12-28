@@ -31,10 +31,11 @@ export function capturedSentence(parts: readonly CapturedPart[]): string {
   const words = named.map((part) => t(`diagnostics:probe.sections.failed.parts.${part}`))
   const last = words.pop()
   if (last === undefined) return t('diagnostics:probe.sections.failed.nothing')
+  const joined = words.length === 1 ? 'lastOfTwo' : 'lastPart'
   const list =
     words.length === 0
       ? last
-      : t('diagnostics:probe.sections.failed.lastPart', {
+      : t(`diagnostics:probe.sections.failed.${joined}`, {
           parts: words.join(t('diagnostics:probe.sections.failed.separator')),
           last,
         })
