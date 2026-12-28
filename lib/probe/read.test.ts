@@ -976,4 +976,12 @@ describe('decodeCaptureRef', () => {
 
     expect(() => decodeCaptureRef(row as unknown as CaptureRefRow)).toThrow(/capture ref row/)
   })
+
+  it.each([
+    ['branch', [1, 'pc_1', 'ent_1']],
+    ['id', ['br_a', null, 'ent_1']],
+    ['target entry', ['br_a', 'pc_1', 1000]],
+  ])('refuses a row whose %s is no string', (_label, row) => {
+    expect(() => decodeCaptureRef(row as unknown as CaptureRefRow)).toThrow(/capture ref row/)
+  })
 })
