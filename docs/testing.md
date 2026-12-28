@@ -274,6 +274,8 @@ e2e/
     stored-settings.ts  app_settings read back and parsed: providers, onboarding columns
     i18n.ts       boot i18next once; t(key, vars) → resolved accessible-name strings
     mock-llm.ts   local HTTP server; a seeded openai-compatible provider points at it
+    mouse.ts      the mouse's Back and Forward buttons, pressed through CDP
+    downloads.ts  the app's downloads, saved into a temp dir with no native dialog
   locators/       role/name + scope-anchor Locator factories, one file per surface
   flows/          reusable multi-step drivers (e.g. create-story-via-wizard)
   tests/          *.spec.ts — compose flows + locators + db assertions
@@ -330,9 +332,10 @@ is the one for the renderer writing it.
 - **Downloads.** A renderer anchor download fires the session's
   `will-download` event. With no handler setting the save path,
   Electron opens its native Save dialog, which the harness can't
-  drive. A spec that triggers a download installs a handler through
-  `app.evaluate` that calls `item.setSavePath` into a temp dir and
-  records the `done` state for the spec to poll.
+  drive. A spec that triggers a download calls `captureDownloads`
+  (`e2e/harness/downloads.ts`) after launch: through `app.evaluate` it
+  installs a handler that calls `item.setSavePath` into a temp dir and
+  records the `done` state, which the spec polls with `downloads`.
 - **File chooser.** The hidden `<input type="file">` is driven with
   Playwright's `filechooser` event: arm the `waitForEvent` before the
   click that opens the picker, then call `setFiles` on the chooser.
