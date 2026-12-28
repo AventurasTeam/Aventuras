@@ -1591,11 +1591,11 @@ slice-planning gate forces its resolution before that slice is planned.
 - **An Android activity recreation drops `No capture for this turn`.** With the
   state standing, a change of font scale leaves the hub on the branch's list.
   `useMissingCapture`'s `useReleaseOnLeave(missing, clear)`
-  (`components/diagnostics/probe/use-missing-capture.ts:64`) runs `clear` as the
+  (`components/diagnostics/probe/use-missing-capture.ts:69`) runs `clear` as the
   old React root unmounts, before the new one runs. The JS runtime survives, so
   the store would otherwise still hold the state. An opened capture survives the
   same change, since nothing releases it on unmount. A held arrival goes the same
-  way (`use-probe-arrival.ts:36`, `app/diagnostics/index.tsx:36`): read, not run.
+  way (`use-probe-arrival.ts:40`, `app/diagnostics/index.tsx:36`): read, not run.
   The activity is recreated by font scale (seen), and by the same list by display
   density and language (read, not run). The manifest's `configChanges` is
   `keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize`,
@@ -1694,3 +1694,20 @@ slice-planning gate forces its resolution before that slice is planned.
   at Slice 7b.9's load test (2026-12-28); whether opening from the list does
   the same wasn't checked. **Settled by** the first header holding its final
   height.
+
+- **`lib/stores/__tests__/public-api.typecheck.ts` lints with two
+  `import/no-duplicates` warnings,** at lines 9 and 29: it imports
+  `@/lib/stores` once as a type namespace and once by name. On `main` too.
+  Found at Slice 7b.9's final review (2026-12-28). **Settled by** an
+  exemption for that file, since it needs both imports.
+
+- **The App Settings link to a story's Probe switch copies two links, and
+  its blank-title fallback a third time.** `ProbeStoryLink`
+  (`components/compounds/diagnostics-settings-panel.tsx`) repeats
+  `ExternalLink` (`about-settings-panel.tsx`) and
+  `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
+  padding, hover and a disabled state. The fallback to `Untitled story` in
+  `diagnostics-tab-panel.tsx` is also in `embedding-status-list.tsx` and
+  `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
+  (2026-12-28). **Settled by** one text-link compound, and one helper that
+  names a story.

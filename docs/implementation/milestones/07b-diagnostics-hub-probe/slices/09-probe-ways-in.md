@@ -1254,10 +1254,11 @@ reader's action and the fourth arrival, with the E2E spec.
 
 ### The device check
 
-The slot's emulator, API 36, a debug client on a dev bundle, 2026-12-28;
-no time here says anything about a phone. The walk ran before 7b.8's
-sections were on this branch, when an opened capture was its header alone.
-The Back runs and the press's figures are from the code as shipped.
+The slot's emulator, API 36, a debug client, 2026-12-28; no time here says
+anything about a phone. The walk ran on a dev bundle, before 7b.8's sections
+were on this branch, when an opened capture was its header alone. The 30
+Back presses and the press's figures come from minified bundles of the code
+as shipped.
 
 - **The action** on a reply and on its user action from before the fork,
   pressed by touch through the WebView, opened the user action's capture,
@@ -1265,7 +1266,7 @@ The Back runs and the press's figures are from the code as shipped.
   that turn's capture with no dialog, and the run went on.
 - **Hardware Back** stepped capture, list, reader.
 - **Back pressed as the hub opens,** by real touches 0.2 to 0.8 s after the
-  press, 30 times: the reader or, once the capture had landed, the list, and
+  press, 30 times: the reader or, once the answer had landed, the list, and
   the hub opened next showed the list of the reader's branch. Runs with the
   lookup held had shown the arrival still held as the popped hub unmounted.
 - **A turn with no capture** showed `No capture for this turn`, with no
