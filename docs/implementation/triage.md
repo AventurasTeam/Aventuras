@@ -199,8 +199,8 @@ slice-planning gate forces its resolution before that slice is planned.
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
 - **Small gaps beside the probe and the retrieval pass.** Found at Slice
-  7b.2's reviews (2026-12-23), the last two at Slice 7b.8's
-  (2026-12-27); none is a defect a user meets today.
+  7b.2's reviews (2026-12-23), the last three at Slice 7b.8's
+  (2026-12-28); none is a defect a user meets today.
   **Settled by** folding each in when its file is next edited, or dropping
   it:
   - `classifyEmbedderFailure` (`lib/retrieval/sync.ts`) reads a thrown
@@ -237,12 +237,24 @@ slice-planning gate forces its resolution before that slice is planned.
     costs", prices admission against "a ~108ms pass". It says that figure
     is from the pre-fix bench fixture and to read the share, but the share
     was never taken again: the budget table's total is ~136ms since.
-  - The score table's `result` column (152 px,
-    `components/diagnostics/probe/sections/score-columns.ts`) cuts
-    `too large for the budget` in DejaVu Sans, the default sans on some
-    Linux systems: the label measures 143.8 px and the cell holds 136.
-    Liberation Sans and Noto Sans fit. A `result` of 160 holds it, and
-    takes 8 px from the name on a phone.
+  - The unpacker believes the length a gzip states of itself
+    (`decompressPayload`, `lib/probe/compress.ts`): fflate allocates that
+    much. A blob cut to an empty 18-byte gzip that names 1 to 2 GB freezes
+    the app for 2 to 4 s before it reads as damaged. Only a damaged file
+    holds one. Refusing a length over 1,032 times the blob's, which is
+    deflate's ceiling, closes it (tried).
+  - Two comments are out of date: `vitest.config.ts` says the benches
+    assert nothing, which `bench/probe-capture-cost.test.ts` does, and
+    `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
+    users without the score table's Sheet.
+
+- **The score table cuts one result label in DejaVu Sans,** the default
+  sans on some Linux systems. `too large for the budget` measures 143.8 px
+  there, and the `result` column (152 px, `WIDTHS` in
+  `components/diagnostics/probe/sections/score-columns.ts`) leaves it 136.
+  Liberation Sans and Noto Sans fit. Found in Slice 7b.8 (2026-12-27).
+  **Settled by** a `result` of 160, which takes 8 px from the name on a
+  phone.
 
 - **Repeated helpers in the probe's and the ranker's tests.** Left by the
   simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
@@ -1268,7 +1280,12 @@ slice-planning gate forces its resolution before that slice is planned.
   status line and the filter row. The app is locked to portrait on phone, so
   this mainly means very short desktop windows: Electron sets a minimum width
   and no height (`electron/main.ts`). Found in Slice 7b.7 (2026-12-27), in
-  stories. **Settled by** one scroller around the whole list pane at that
+  stories. An opened capture runs out sooner, since its header stands above
+  the sections: a type's table then shrinks away, and nothing scrolls to it.
+  With the window's content at 960 × 516, a quarter of a 1080p screen, the
+  table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
+  173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
+  emulated). **Settled by** one scroller around the whole pane at that
   height, a minimum window height, or ruling it fine.
 
 - **A Story Settings save whose re-read fails leaves the open story on its
@@ -1451,15 +1468,16 @@ slice-planning gate forces its resolution before that slice is planned.
   colour. **Settled by** the ring's classes on the toggle row, inset, since
   the probe's block sits in a scroller that would clip an outer one.
 
-- **A cut keyword match of a type that was never ranked shows nowhere.**
-  A pass that fails after the matching and before that type's ranking
-  stores the match. `Selected` lists the seated ones alone, and the type's
-  section says only that nothing was ranked, so the failed notice leaves
-  it out too (`capturedParts`,
-  `components/diagnostics/probe/sections/failed-notice-model.ts`). Left
-  open by Slice 7b.8 (2026-12-28). **Settled by** listing the matches in
-  the never-ranked section (`NeverRanked`, `type-section.tsx`), and
-  counting them in the notice.
+- **Opening a capture draws it in a covered hub too.** Two hubs can stand
+  on the stack over the one probe slot, and the lower one follows what the
+  upper one opens, `Selected` included, in the same commit: 7,747
+  component mounts against 3,869, and for a deep capture on a desktop a
+  longest block of 100 ms against 79 (`ReadyCapture`,
+  `components/diagnostics/probe/opened-capture.tsx`). It takes a hub, a
+  reader pushed over it and the hub again. By reckoning, a first opening
+  on the Android emulator would pass 500 ms. Measured in Slice 7b.8's
+  review (2026-12-28). **Settled by** drawing no sections in a hub that
+  hasn't had the focus with that capture, or leaving it.
 
 - **The probe's drawn total is smaller than one of its cards.** `4.6 MB`
   for 47 captures stands over a deep card of 5.7 MB, and `9.6 MB` for 100

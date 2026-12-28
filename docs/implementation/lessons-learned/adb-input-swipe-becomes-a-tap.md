@@ -9,10 +9,10 @@ guard against it would guard the app from the test tool.
 Found in Slice 7b.8 on an Android 16 emulator, on the memory probe's
 score table with a filter change right after each swipe:
 
-| Swipes sent through         | Swipes | Taken as a press |
-| --------------------------- | ------ | ---------------- |
-| `input swipe`               | 192    | 16               |
-| the emulator's touch screen | 168    | 0                |
+| Swipes sent through         | Swipes | Reached a row | Taken as a press |
+| --------------------------- | ------ | ------------- | ---------------- |
+| `input swipe`               | 192    | 185           | 16               |
+| the emulator's touch screen | 168    | 103           | 0                |
 
 Both ran on an emulator slowed by busy loops and on a loaded host. In
 all 31 presses that came from a swipe, with and without a trial guard,

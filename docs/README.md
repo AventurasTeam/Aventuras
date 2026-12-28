@@ -60,4 +60,4 @@ implementation, and the open questions tracked across the project.
 - **[dev-environment.md](./dev-environment.md)** — dev slots: how dev
   servers and the desktop dev app pick ports and `userData`, and how
   parallel worktrees share one machine; measuring on a release build on
-  a physical Android device.
+  a physical Android device, and comparing two ways on a slot's emulator.
