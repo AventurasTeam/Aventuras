@@ -1,3 +1,5 @@
+import { gunzipSync as nodeGunzipSync } from 'node:zlib'
+
 import { gunzipSync, gzipSync } from 'fflate'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -173,6 +175,18 @@ const deepPayload = (): ProbeCapturePayload => {
 const jsonBytesOf = (payload: ProbeCapturePayload): Uint8Array =>
   new TextEncoder().encode(JSON.stringify(payload))
 
+/** A deep payload whose JSON is this many bytes, brought there by its scan text. */
+const deepPayloadOfBytes = (length: number): ProbeCapturePayload => {
+  const full = deepPayload()
+  const payload = {
+    ...full,
+    pools: { ...full.pools, happenings: full.pools.happenings.slice(0, 5) },
+    scan_text: '',
+  }
+  const missing = length - jsonBytesOf(payload).byteLength
+  return { ...payload, scan_text: 'x'.repeat(missing) }
+}
+
 const decodeError = (bytes: Uint8Array): CaptureDecodeError => {
   try {
     decompressPayload(bytes)
@@ -214,6 +228,19 @@ describe('compressPayload', () => {
     expect(ratio).toBeLessThan(1.01)
     expect(decompressPayload(bytes)).toEqual(payload)
   })
+
+  // A stored block holds 65,535 bytes at most, so these fill a last one, or just miss it.
+  it.each([65_534, 65_535, 65_536, 131_070])(
+    'stores a deep payload of %i bytes as gzip a strict decoder opens',
+    (length) => {
+      const payload = deepPayloadOfBytes(length)
+      expect(jsonBytesOf(payload)).toHaveLength(length)
+      const bytes = compressPayload(payload)
+
+      expect(JSON.parse(nodeGunzipSync(bytes).toString('utf8'))).toEqual(payload)
+      expect(decompressPayload(bytes)).toEqual(payload)
+    },
+  )
 
   it('opens a deep payload that was stored compressed', () => {
     const json = jsonBytesOf(deepPayload())
