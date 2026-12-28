@@ -268,8 +268,8 @@
       ["The smith's debt", 'resolved', [0.33, 0.35, 0.28, 0.24, 0.26], 3, 0, 0, 0.3, 140],
     ],
     chapters: [
-      ['The first letter', 'ch. 2', [0.68, 0.61, 0.49, 0.44, 0.47], 0, 0, 0, 0, 210],
-      ['Arrival at the estate', 'ch. 1', [0.37, 0.41, 0.3, 0.33, 0.29], 0, 0, 0, 0.42, 230],
+      ['The first letter', 'chapter 2', [0.68, 0.61, 0.49, 0.44, 0.47], 0, 0, 0, 0, 210],
+      ['Arrival at the estate', 'chapter 1', [0.37, 0.41, 0.3, 0.33, 0.29], 0, 0, 0, 0.42, 230],
     ],
   }
   const POOL_SIZE = { entities: 48, lore: 4, happenings: 1248, threads: 2, chapters: 2 } // the tables draw the first rows of each
@@ -278,7 +278,7 @@
   const KEYWORD = [['The Raven Gate', true, 130, 60, 'raven, gate'], ['The Old Mill', false, 210, 20, 'mill']]
   // What a failed capture says and holds, by the stage it failed at.
   const STAGES = {
-    sync: { fault: 'Embedder call at embedding sync: 503 Service Unavailable', kept: 'the recent buffer, and the keyword scan text' },
+    sync: { fault: 'Embedder call at embedding sync: 503 Service Unavailable', kept: 'the recent buffer and the keyword scan text' },
     knn: { fault: 'Unexpected fault at KNN & pools: SQLITE_BUSY: database is locked', kept: 'what is always sent, the queries, and the keyword scan text' },
     happenings_pool: { fault: 'Unexpected fault at happenings pool: SQLITE_BUSY: database is locked', kept: 'what is always sent, the queries, the keyword scan text, keyword matches, and ranked chapter summaries' },
   }
@@ -467,13 +467,14 @@
   }
 
   const KEYWORD_SEATED = '<div class="sec"><h3>Keyword matches</h3><div class="li"><span class="grow">The Raven Gate <span class="tag">entity</span> <span class="fine">raven, gate</span></span><span class="tok">130</span></div></div>'
-  // No prompt was built: what is always sent, and whatever a stage that got further left.
+  // No prompt was built: what is always sent, and whatever a stage that got further left. At the
+  // sync the buffer alone was read, so there is no total of that part to give.
   function failedSelected() {
     const li = (label, tok) => `<div class="li plain"><span class="grow">${label}</span><span class="tok">${tok.toLocaleString('en')}</span></div>`
     const floor = S.stage === 'sync' ? 1010 : 1340, ch = S.stage === 'happenings_pool' ? rank('chapters', BASE) : null
     const total = ch
       ? `<b>${(floor + ch.used).toLocaleString('en')} tokens of memory</b> <span class="fine">${floor.toLocaleString('en')} always sent · ${ch.used} retrieved</span>`
-      : `<b>${floor.toLocaleString('en')} tokens always sent</b> <span class="fine">nothing was retrieved</span>`
+      : `${S.stage === 'sync' ? '' : `<b>${floor.toLocaleString('en')} tokens always sent</b> `}<span class="fine">Nothing was retrieved.</span>`
     return `<p style="margin-top:0">${total}</p>
       <div class="sec"><h3>Always sent</h3>${li('Recent buffer', 1010)}${S.stage === 'sync' ? '' : li('Active and in-scene entities (2)', 330)}</div>
       ${ch ? `${KEYWORD_SEATED}<div class="sec"><h3>Retrieved, in prompt order</h3><h4>Chapter summaries · ${ch.used} of ${ch.budget}</h4>${ch.rows.filter((x) => x.res === 'in').map((x) => li(`${x.name} <span class="fine">${x.extra}</span>`, x.tokens)).join('')}</div>` : ''}`
@@ -529,10 +530,13 @@
       + scan
   }
 
+  const KEYWORD_BLOCK = `<details class="li-d" style="margin-bottom:10px"><summary class="li"><span class="grow">Keyword matches <span class="fine">1 seated · 1 cut</span></span></summary>${KEYWORD.map(([name, seated, tok, priority, terms]) => `<div class="li"><span class="grow">${name} <span class="fine">${seated ? 'seated' : 'cut by the keyword budget'} · priority ${priority} · ${terms}</span></span><span class="tok">${tok}</span></div>`).join('')}</details>`
   // The chapters alone were ranked when the happenings pool failed.
   const neverRanked = (type) => failed() && !(S.stage === 'happenings_pool' && type === 'chapters')
   function typeTab(type, P) {
-    if (neverRanked(type)) return '<div class="empty"><p>Nothing was ranked for this type: retrieval failed first.</p></div>'
+    // The matching ran before the ranking, and a cut match shows nowhere but here.
+    const kept = type === 'entities' && S.stage === 'happenings_pool' ? KEYWORD_BLOCK : ''
+    if (neverRanked(type)) return `${kept}<div class="empty"><p>Nothing was ranked for this type: retrieval failed first.</p></div>`
     const mark = markOf(type), sim = S.mode === 'simulate', empty = poolsEmpty()
     const now = rankShown(type, P)
     const was = Object.fromEntries(rank(type, BASE).rows.map((r) => [r.name, r]))
@@ -557,11 +561,11 @@
     const measured = (r, text) => `<td>${r.common ? '–' : text}</td>`
     const cells = (r) => `<td class="t">${r.name}${r.revived ? '<span class="rev">rev.</span>' : ''}</td><td class="t res ${RES[r.res][1]}">${RES[r.res][0]}${r.cls === 'add' ? '<span class="flip">NEW</span>' : r.cls === 'rem' ? '<span class="flip">DROPPED</span>' : ''}</td>`
       + `<td>${sim && Math.abs(r.score - r.w.score) > 0.004 ? `${r.score > r.w.score ? '▲' : '▼'}${n2(r.score)} <span class="was">was ${n2(r.w.score)}</span>` : n2(r.score)}</td><td>${r.rank ?? ''}</td>`
-      + `${col ? `<td class="t">${r.extra.replace('priority ', '').replace('ch. ', '')}</td>` : ''}${r.sims.map((s) => `<td>${n2(s)}</td>`).join('')}<td>${n2(r.blend)}</td>`
+      + `${col ? `<td class="t">${r.extra.replace('priority ', '').replace('chapter ', '')}</td>` : ''}${r.sims.map((s) => `<td>${n2(s)}</td>`).join('')}<td>${n2(r.blend)}</td>`
       + `${hasAge ? measured(r, r.age) + measured(r, n2(r.rec)) : ''}${hasPin ? measured(r, n2(r.pin)) : ''}${type === 'threads' ? '' : `<td>${r.kw ? n2(r.kw) : '–'}</td>`}${type === 'happenings' ? `<td>${r.matched ? `× ${BASE.chapterBoost}` : '–'}</td>` : ''}`
     return `${note}
       <div class="funnel"><span>pool <b>${pool.toLocaleString('en')}</b> → kept <b>${Math.min(pool, 200)}</b> → above threshold <b>${above}</b> → seated <b>${now.rows.filter((r) => r.res === 'in').length + (now.kwSeat ? 1 : 0)}</b>${now.kwSeat ? ' (1 by keyword)' : ''}</span><span><b>${now.used.toLocaleString('en')}</b> of ${now.budget.toLocaleString('en')} tokens</span>${over ? `<span><b>${over}</b> skipped for budget</span>` : ''}${stale ? `<span><b>${stale}</b> left out, no fresh embedding</span>` : ''}</div>
-      ${matches.length ? `<details class="li-d" style="margin-bottom:10px"><summary class="li"><span class="grow">Keyword matches <span class="fine">1 seated · 1 cut</span></span></summary>${matches.map(([name, seated, tok, priority, terms]) => `<div class="li"><span class="grow">${name} <span class="fine">${seated ? 'seated' : 'cut by the keyword budget'} · priority ${priority} · ${terms}</span></span><span class="tok">${tok}</span></div>`).join('')}</details>` : ''}
+      ${matches.length ? KEYWORD_BLOCK : ''}
       <div class="row" style="margin-bottom:10px">${chips.map(([k, l]) => `<button class="chip ${F === k ? 'on' : ''}" data-set="type:${k}">${l}</button>`).join('')}</div>
       <div class="table-wrap"><table class="score"><thead><tr>
         <th class="t">Name</th><th class="t">result</th><th>score</th><th>rank</th>${col ? `<th class="t">${col}</th>` : ''}<th>Q1</th><th>Q2</th><th>Q3</th><th>Q4·1</th><th>Q4·2</th><th>blend</th>${hasAge ? '<th>age (ch.)</th><th>decay</th>' : ''}${hasPin ? '<th>pin</th>' : ''}${type === 'threads' ? '' : '<th>keyword</th>'}${type === 'happenings' ? '<th>chapter</th>' : ''}</tr></thead><tbody>
@@ -614,7 +618,7 @@
   const RAISED = { name: 'The oath at the well', extra: '', blend: 0.95, rec: 0.04, age: 46, pin: 0, kw: 0, matched: 0, common: false, bypassed: true, revived: true, score: 0.1, mmr: 0.055, rank: 7, res: 'in', tokens: 140 }
   // The steps that changed the score, each with the score after it.
   function scoreSteps(type, r) {
-    const out = [['similarity, weighted over the queries', r.blend]]
+    const out = [['Similarity blend', r.blend]]
     let s = r.blend
     const add = (label, next) => { if (next !== s) out.push([label, next]); s = next }
     add(`× decay ${n2(r.rec)} (${r.age} chapters old${type === 'happenings' && r.pin ? `, pin ${n2(r.pin)}` : ''})`, s * r.rec)
@@ -628,7 +632,7 @@
     const cut = r.res === 'cut', tr = (label, value) => `<tr><td>${label}</td><td>${value}</td></tr>`
     return `<div class="dim sheet"><div class="body"><div class="row"><h3>${r.name}</h3><button class="btn push" data-set="modal:none">Close</button></div>
       ${r.extra ? `<p class="fine" style="margin:2px 0 0">${r.extra}</p>` : ''}
-      <h4>How it scored</h4>${r.common ? '<p class="fine">Common knowledge: no decay, no pin.</p>' : ''}<table class="calc">
+      <h4>Score, step by step</h4>${r.common ? '<p class="fine">Common knowledge: no decay, no pin.</p>' : ''}<table class="calc">
         ${scoreSteps(type, r).map(([label, running]) => tr(label, n2(running))).join('')}${tr('<b>score</b>', `<b>${n2(r.score)}</b>`)}
         ${cut ? '' : tr(`diversity: × ${n2(BASE.div)}, then a penalty of ${n2(BASE.div * r.score - r.mmr)}`, r.mmr.toFixed(3)) + tr('against the minimum', BASE.min.toFixed(3)) + tr('rank', r.rank)}</table>
       <p class="res ${RES[r.res][1]}">${RES[r.res][0]}</p>${r.revived ? `<p class="fine">Exempted from the threshold: its similarity is at least ${n2(BASE.tau)}.</p>` : ''}

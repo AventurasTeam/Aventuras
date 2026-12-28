@@ -584,8 +584,8 @@ the filters, the table.
   ([`lists.md`](../../../../ui/patterns/lists.md#empty-list--table-state)).
   A filter with no match shows the no-results state there. A type the
   pass never ranked, in a failed capture, says that nothing was ranked,
-  in place of the funnel line, the keyword matches, the filters and the
-  table.
+  in place of the funnel line, the filters and the table. Its keyword
+  matches, if the pass had made any, stand above that line.
 
 ### The row Sheet
 
@@ -601,7 +601,9 @@ that frame with a free title and body (7b.4).
   other step only when it changed the running score, so the revival floor
   is often absent. The pin of a happening acts through its decay. A
   revived row's result line says it was exempted from the threshold,
-  since its similarity is at least the bypass value. The
+  since its similarity is at least the bypass value. A row that reads
+  `below threshold` over a score that isn't says it ranked behind one that
+  is. The
   worked score equals the captured `final_score` on every row, which a
   test holds. The capture doesn't say which row caused the diversity
   penalty, and the Sheet claims nothing about it. The steps are a function
@@ -713,8 +715,9 @@ first, then the notice, then the table.
   section shows it.** A ranked type counts only when its pool holds a
   row, so the sentence can't promise a section that is empty.
 - **The total line counts the always-sent part alone** and says that
-  nothing was retrieved, unless a type was ranked. When none of that part
-  was read, as at `resolve`, the total is left out. A seated keyword match
+  nothing was retrieved, unless a type was ranked. When the pass failed
+  before that part was built, as at `sync`, the total is left out: the
+  recent buffer alone isn't it. A seated keyword match
   whose own type was never ranked is listed, and no funnel holds its
   tokens, also when the chapters alone were ranked.
 - **It offers no embedder fix (R17),** for any reason.
@@ -1280,7 +1283,9 @@ are in [Implementation notes](#implementation-notes).
   `Selected` shows `–`.
 - **A deep capture is stored without compression,** decided on
   [what it costs](#what-it-costs). The price is disk, about 570 MB in
-  place of 390 for a hundred at 768 dimensions, and story text that can be
+  place of 390 for a hundred of 1,190 rows at 768 dimensions
+  ([more with either](../../../../memory/probe.md#eviction--fifo-at-100-captures-per-story)),
+  and story text that can be
   read in the file as it stands. The unpack in steps was left for the day
   `Deep` comes to Android. Both are measured
   [below](#two-checks-on-the-emulator).
@@ -1329,12 +1334,13 @@ Three of them are D1, D2 and D4 above. The rest:
   the row's own colour. The brief named none.
 - **The Sheet says what a row is under its name,** not beside it:
   `JSONViewer`'s title is a plain string that names the dialog.
-- **When nothing was read, `Selected` has no total line.** "0 tokens
-  always sent" would have been a claim.
-- **The failed notice names a part only when a section shows it.** A cut
-  keyword match counts once its type was ranked, and a ranked type once
-  its pool holds a row: a story with no closed chapter has its chapters
-  ranked over nothing.
+- **When the always-sent part wasn't built, `Selected` has no total
+  line.** "0 tokens always sent" would have been a claim, and so would the
+  recent buffer's tokens alone.
+- **The failed notice names a part only when a section shows it.** A
+  ranked type counts once its pool holds a row: a story with no closed
+  chapter has its chapters ranked over nothing. A keyword match always
+  counts, since a type that was never ranked lists its own.
 - **Canon drew a revived row where none can be,** at rank 3 with a seated
   row behind it. `memory-probe.md` and the wireframe have it sixth now.
 - **Two shared components changed.** `JSONViewer` takes
@@ -1350,7 +1356,8 @@ The developer hasn't ruled on these, and may overrule each.
   The trials counted 1 in 186 swipes, 3 in 84 and 11 in 160, all sent with
   `adb shell input swipe`, which over a frozen app can
   [land as a tap](../../../lessons-learned/adb-input-swipe-becomes-a-tap.md).
-  The same swipes through the emulator's touch screen opened none in 168.
+  The same swipes through the emulator's touch screen opened none in 168,
+  of which 103 reached a row (185 of 192 with `input swipe`).
   The alternative is a few lines: a press that ends more than 10 dp from
   where it went down opens nothing. With `input swipe` it let 0 of 192
   through, against 16 of 192 without it, and lost none of 80 taps. It has
@@ -1359,7 +1366,9 @@ The developer hasn't ruled on these, and may overrule each.
 - **On a small phone the failed notice over a table can shrink to
   nothing.** It stays whole in `Selected`, where a capture opens, and in
   `Queries`. The alternative is a floor of about two lines, which costs
-  the table its last visible row.
+  the table its last visible row. It takes a table with keyword matches
+  above it on a failed capture, so a fault after all five types were
+  ranked, and next to nothing runs there (`lib/retrieval/run.ts`).
 
 ### Two checks on the emulator
 
@@ -1391,7 +1400,10 @@ The developer hasn't ruled on these, and may overrule each.
   packs, so the gzip cost most of the time and saved 30 %. It is still a
   gzip, at level 0, so `CAPTURE_VERSION` stays 9 and one stored compressed
   still opens. A light one is compressed as before. The encoding's figures
-  above are from before this, both encodings compressed.
+  above are from before this, both encodings compressed. A JSON whose
+  length is a multiple of 65,535 bytes gets one space more: fflate 0.8.3
+  packs that length at level 0 with a second last block, which other
+  unpackers refuse, its own streaming one included.
 
   | 1,190 rows, 768 dimensions    | Compressed   | Uncompressed |
   | ----------------------------- | ------------ | ------------ |
@@ -1524,7 +1536,15 @@ whatever their pool holds.
   result, score and rank. `revivedSet` takes the minimum, and
   `explainScore` and the column builders the ranker values: pass the ones
   the edit ran under. `data.rows`, like the `rows` of `funnelOf`, is a
-  type's whole pool, never a filtered list.
+  type's whole pool, never a filtered list. A type left out of `seats`
+  shows its captured rows.
+- **7b.10, what redraws the table:** its rows are memoized on `columns`,
+  `name` and `rowLabel`, which `TypeSection` builds once for a type, its
+  queries, ranker values and revived rows. Hand it a new `data` or ranker
+  object only when the result changed, or each edit redraws every row on
+  screen.
+- **7b.10, the payload's identity** holds over two hubs too: the second
+  to open a capture shares the first one's read (`use-opened-capture.ts`).
 - **7b.10, a bad budget's figures:** `tokens_used` and `type_budget` are
   typed `number` and can be null. Read them through `storedFigure`
   (`figure.ts`).

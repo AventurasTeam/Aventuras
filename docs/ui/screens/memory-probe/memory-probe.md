@@ -23,7 +23,10 @@ Cross-cutting patterns this screen consumes:
   score tables' filters, and a deep capture's mark and the
   `Not in the story now` tag, on the card and in the header.
 - [`patterns/forms.md → Select primitive`](../../patterns/forms.md#select-primitive)
-  — the sort dropdown.
+  — the sort dropdown, and an open capture's sections on tablet and phone.
+- [`patterns/data.md`](../../patterns/data.md) — `JSONBlock` for the scan
+  text and a row's priced text, and the raw JSON viewer's Sheet around a
+  row's detail.
 - [`patterns/lists.md`](../../patterns/lists.md) — the score tables'
   virtualization, empty and no-results states.
 - [`patterns/overlays.md`](../../patterns/overlays.md) — the row detail
@@ -354,8 +357,9 @@ retrieval failed first" when the failure came before the queries were
 built, at `resolve`, `pre_read`, `sync`, `source_load` or
 `floor_queries`: "not present this turn" would say the slot was empty.
 The best match reads "Matches weren't captured" whenever any of the five
-types was never ranked. The other pools were searched and not stored, so
-the best of what is left could name the wrong row.
+types was never ranked. A failed pass stores only the pools it ranked,
+whatever else it had searched, so the best of what is left could name the
+wrong row.
 
 **Keyword scan text**, at the end: a collapsed block marked as never
 embedded, with its own copy button. It is the narrative text a
@@ -521,8 +525,9 @@ the table's header row, and says in the rows' place that there was
 nothing to rank
 ([`lists.md`](../../patterns/lists.md#empty-list--table-state)). A filter
 with no match shows its no-results line there. A type a failed pass never
-ranked shows one line, that nothing was ranked, in place of the funnel
-line, the keyword matches, the filters and the table.
+ranked says in one line that nothing was ranked, in place of the funnel
+line, the filters and the table. Its keyword matches stand above that
+line, if the pass had made any: a cut one shows nowhere else.
 
 **Wide-table containment.** Score tables run 8 to 16 columns. The table
 lives inside its own wrapper with `overflow-x: auto`, so only the table
@@ -555,7 +560,9 @@ to nothing; it stands whole in `Selected` and `Queries`.
   penalty, the score after them beside the minimum, and the rank. The
   capture doesn't say which row caused a penalty;
 - its result. A revived row's says it was exempted from the threshold,
-  because its similarity is at least the bypass value;
+  because its similarity is at least the bypass value. A row that reads
+  `below threshold` over a score that isn't says it ranked behind one that
+  fell under the minimum;
 - the full text the ranker priced, with its token cost. A row cut before
   ranking has neither, nor a rank or a diversity step, and the Sheet says
   so: only the rows the pre-filter keeps are priced.
@@ -862,14 +869,15 @@ Tabs render whatever partial data exists
   `pre_read` each whose read had finished;
 - what is always sent, if it was built, at `floor_queries`, and with the
   query texts from `query_embed` on;
-- keyword matches from `happenings_pool` on, and at `rank_chapters` if the
-  matching had finished;
+- keyword matches, seated and cut, from `happenings_pool` on, and at
+  `rank_chapters` if the matching had finished;
 - ranked chapters when `happenings_pool` or `rank_all` failed, and all
   five types when the fault came after the ranking.
 
 `Selected` then totals the always-sent part alone and says nothing was
-retrieved, unless a type was ranked. When none of that part was read, as
-at `resolve`, it leaves the total out. `Simulate` is disabled for every
+retrieved, unless a type was ranked. When the pass failed before that part
+was built, it leaves the total out, and the recent buffer, if it was read,
+stands alone: its tokens are not the part's. `Simulate` is disabled for every
 failed capture, with the reason. The notice offers no embedder fix in v1,
 whatever the reason, and the settings line stays hidden.
 
