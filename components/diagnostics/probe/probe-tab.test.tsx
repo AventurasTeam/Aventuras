@@ -52,6 +52,8 @@ vi.mock('react-native', () => ({
   },
 }))
 vi.mock('./use-standing-replies', () => ({ useStandingRefresh: () => {} }))
+const useProbeArrival = vi.hoisted(() => vi.fn<() => boolean>())
+vi.mock('./use-probe-arrival', () => ({ useProbeArrival }))
 let mounts = 0
 vi.mock('./probe-list-pane', () => ({
   ProbeListPane: ({ storyId, branchId }: { storyId: string; branchId: string }) => {
@@ -98,6 +100,7 @@ const opened = () => screen.queryByTestId('opened')?.textContent ?? null
 beforeEach(async () => {
   mounts = 0
   platform.OS = 'web'
+  useProbeArrival.mockReset().mockReturnValue(false)
   diagnosticsHubStore.__setReads(
     createHubStoryReads({
       stories: [{ id: 's1', currentBranchId: 'br_main' }],
@@ -173,5 +176,33 @@ describe('ProbeTab', () => {
     openOn('br_fork')
     expect(opened()).toBeNull()
     expect(listShown()).toMatchObject({ drawn: true, ios: true, android: true })
+  })
+
+  it('draws nothing over a hidden list while an arrival is held, whatever is open', () => {
+    useProbeArrival.mockReturnValue(true)
+    const { container, rerender } = render(<ProbeTab />)
+    openOn('br_main')
+    expect(opened()).toBeNull()
+    expect(container.textContent).toBe('s1 br_main, mount 1')
+    expect(listShown()).toEqual({
+      list: 's1 br_main, mount 1',
+      drawn: false,
+      laidOut: true,
+      ios: false,
+      android: false,
+    })
+
+    useProbeArrival.mockReturnValue(false)
+    act(() => diagnosticsHubStore.setSlot('probe', withListShown))
+    rerender(<ProbeTab />)
+    expect(listShown()).toMatchObject({ list: 's1 br_main, mount 1', drawn: true })
+  })
+
+  // The shell mounts the tab at `none` for a held arrival alone.
+  it('takes an arrival with no story selected, and draws nothing', () => {
+    act(() => diagnosticsHubStore.reset())
+    const { container } = render(<ProbeTab />)
+    expect(useProbeArrival).toHaveBeenCalled()
+    expect(container.innerHTML).toBe('')
   })
 })

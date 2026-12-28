@@ -6,11 +6,14 @@ import { cn } from '@/lib/utils'
 
 import { OpenedCapture } from './opened-capture'
 import { ProbeListPane } from './probe-list-pane'
+import { useProbeArrival } from './use-probe-arrival'
 import { useStandingRefresh } from './use-standing-replies'
 
 export function ProbeTab(): ReactElement | null {
   // Once for the tab: every reader of the standing facts under it shares this one.
   useStandingRefresh()
+  // Above the return: with no story selected, an arrival still held has to be consumed.
+  const arriving = useProbeArrival()
   const selection = diagnosticsHubStore.useHub((state) => state.selection)
   const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
   // Kept while covered: phone gives an opened capture the hub's rows too, and a list that grew by
@@ -18,8 +21,9 @@ export function ProbeTab(): ReactElement | null {
   const [listHeight, setListHeight] = useState<number>()
   if (selection.status !== 'ready') return null
   const { storyId, branchId } = selection
-  const opened = open?.kind === 'capture' && open.branchId === branchId ? open : null
-  const covered = opened !== null
+  const opened = !arriving && open?.kind === 'capture' && open.branchId === branchId ? open : null
+  // Hidden for an arrival too: the list would flash up for the length of two short reads.
+  const covered = arriving || opened !== null
   // A browser holds the cards in view as rows change above them only in a list with a layout.
   const web = Platform.OS === 'web'
   const measure = ({ nativeEvent }: LayoutChangeEvent) => {
