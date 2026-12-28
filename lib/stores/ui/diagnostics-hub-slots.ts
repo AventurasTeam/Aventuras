@@ -9,6 +9,7 @@ import {
   type TurnCapture,
 } from '@/lib/diagnostics'
 import type { DiffTable } from '@/lib/history'
+import type { EditedLeaf, SimulationEdit } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
 
 export const STATUS_BUCKETS = ['1xx', '2xx', '3xx', '4xx', '5xx'] as const
@@ -135,16 +136,26 @@ export type ProbeSort = (typeof PROBE_SORTS)[number]
 
 export type ProbeSectionId = 'selected' | 'queries' | RetrievalType
 
-export type ProbeRowFilter = 'all' | 'seated' | 'dropped' | 'revived'
+export type ProbeRowFilter = 'all' | 'seated' | 'dropped' | 'revived' | 'changes'
 
 export type ProbeView = {
   section: ProbeSectionId
   rowFilter: ProbeRowFilter
   /**
-   * Open groups, by key: `Selected`'s, a type's keyword matches, the keyword scan block. No
-   * settings line yet (M7b).
+   * Open groups, by key: `Selected`'s, a type's keyword matches, the keyword scan block, and
+   * `settings`, the header's settings line.
    */
   expanded: readonly string[]
+}
+
+export type ProbeSimulation = {
+  /**
+   * What the inputs hold; a leaf absent here shows its captured value. `null` is an empty field,
+   * `NaN` text that isn't a number.
+   */
+  draft: Readonly<Partial<Record<EditedLeaf, number | null>>>
+  /** The last edit whose every value was in range: what the tables show. */
+  applied: SimulationEdit
 }
 
 export type ProbeOpenCapture = {
@@ -152,6 +163,8 @@ export type ProbeOpenCapture = {
   branchId: string
   captureId: string
   entryNumber: number
+  /** Null in inspect. */
+  simulate: ProbeSimulation | null
 }
 
 /** `No capture for this turn`. */
@@ -228,6 +241,8 @@ export const PROBE_SLOT_DEFAULTS: ProbeSlot = {
   view: PROBE_VIEW_DEFAULTS,
 }
 
+export const EMPTY_SIMULATION: ProbeSimulation = { draft: {}, applied: {} }
+
 function withValue<T>(values: readonly T[], value: T): readonly T[] {
   return values.includes(value) ? values : [...values, value]
 }
@@ -284,7 +299,7 @@ export function nudgeLogs(slot: LogsSlot, actionId: string, focus: LogEntry | un
   return { ...withEntryShown(slot, focus), actionId, expandedId: focus.id, focusId: focus.id }
 }
 
-/** Opens the capture on its default view; the filter and the sort stay. */
+/** Opens the capture in inspect, on its default view; the filter and the sort stay. */
 export function withCaptureOpen(
   slot: ProbeSlot,
   capture: { branchId: string; captureId: string; entryNumber: number },
@@ -292,7 +307,7 @@ export function withCaptureOpen(
   const { branchId, captureId, entryNumber } = capture
   return {
     ...slot,
-    open: { kind: 'capture', branchId, captureId, entryNumber },
+    open: { kind: 'capture', branchId, captureId, entryNumber, simulate: null },
     view: PROBE_VIEW_DEFAULTS,
   }
 }
@@ -318,4 +333,43 @@ export function withListShown(slot: ProbeSlot): ProbeSlot {
 export function withAllCapturesShown(slot: ProbeSlot): ProbeSlot {
   const listed = withListShown(slot)
   return listed.filter === 'all' ? listed : { ...listed, filter: 'all' }
+}
+
+/** Puts that open capture in simulate with no edits, on `Changes only`; the section stays. */
+export function withSimulateEntered(slot: ProbeSlot, captureId: string): ProbeSlot {
+  const { open, view } = slot
+  if (open?.kind !== 'capture' || open.captureId !== captureId || open.simulate !== null) {
+    return slot
+  }
+  return {
+    ...slot,
+    open: { ...open, simulate: EMPTY_SIMULATION },
+    view: { ...view, rowFilter: 'changes' },
+  }
+}
+
+/** Back to inspect, the edits gone. */
+export function withSimulateLeft(slot: ProbeSlot): ProbeSlot {
+  const { open, view } = slot
+  if (open?.kind !== 'capture' || open.simulate === null) return slot
+  return {
+    ...slot,
+    open: { ...open, simulate: null },
+    // Inspect has no `Changes only`.
+    view: view.rowFilter === 'changes' ? { ...view, rowFilter: 'all' } : view,
+  }
+}
+
+/** Updates that capture's standing step. A press that lands after it has gone writes nothing. */
+export function withSimulation(
+  slot: ProbeSlot,
+  captureId: string,
+  update: (step: ProbeSimulation) => ProbeSimulation,
+): ProbeSlot {
+  const { open } = slot
+  if (open?.kind !== 'capture' || open.captureId !== captureId || open.simulate === null) {
+    return slot
+  }
+  const simulate = update(open.simulate)
+  return simulate === open.simulate ? slot : { ...slot, open: { ...open, simulate } }
 }

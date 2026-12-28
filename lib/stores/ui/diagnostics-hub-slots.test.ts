@@ -60,7 +60,13 @@ describe('deltaTimeFloor', () => {
 const CAPTURE_OPEN: ProbeSlot = {
   filter: 'failed',
   sort: 'tokens',
-  open: { kind: 'capture', branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 },
+  open: {
+    kind: 'capture',
+    branchId: 'br_main',
+    captureId: 'pc_1',
+    entryNumber: 46,
+    simulate: null,
+  },
   view: { section: 'lore', rowFilter: 'dropped', expanded: ['entities'] },
 }
 

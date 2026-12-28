@@ -134,6 +134,7 @@ const OPEN: ProbeOpenCapture = {
   branchId: 'br_main',
   captureId: 'pc_1',
   entryNumber: 46,
+  simulate: null,
 }
 
 const openId = () => {

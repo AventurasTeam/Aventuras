@@ -63,6 +63,7 @@ const OPEN: ProbeOpenCapture = {
   branchId: 'br_main',
   captureId: 'pc_1',
   entryNumber: 46,
+  simulate: null,
 }
 
 function renderRead(read: OpenedCaptureRead) {
@@ -180,7 +181,13 @@ describe("a readable capture's sections", () => {
     expect(slotNow()).toEqual({
       filter: 'deep',
       sort: 'size',
-      open: { kind: 'capture', branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 },
+      open: {
+        kind: 'capture',
+        branchId: 'br_main',
+        captureId: 'pc_1',
+        entryNumber: 46,
+        simulate: null,
+      },
       view: { section: 'queries', rowFilter: 'all', expanded: ['scan'] },
     })
     expect(handed?.view).toEqual({ section: 'queries', rowFilter: 'all', expanded: ['scan'] })
