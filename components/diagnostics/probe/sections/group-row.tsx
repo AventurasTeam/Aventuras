@@ -49,8 +49,8 @@ function NoChevron(): ReactElement {
 
 function spokenName({ label, tokens, tag }: Pick<GroupRowProps, 'label' | 'tokens' | 'tag'>) {
   return tag === undefined
-    ? t('diagnostics:probe.sections.selected.spoken', { label, tokens })
-    : t('diagnostics:probe.sections.selected.spokenWithTag', { label, tag, tokens })
+    ? t('diagnostics:probe.sections.selected.spoken', { label, count: tokens })
+    : t('diagnostics:probe.sections.selected.spokenWithTag', { label, tag, count: tokens })
 }
 
 /** A label and its token figure on one line; with `onToggle`, a button over the rows it holds. */

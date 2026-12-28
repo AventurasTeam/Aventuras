@@ -513,6 +513,20 @@ export const FailedAtKnnOverAnEmptyFloor: Story = {
   },
 }
 
+export const OneTokenAlwaysSent: Story = {
+  args: {
+    capture: () => ({
+      ...CAPTURES.failedAt('knn'),
+      prompt_buffer_tokens: 1,
+      structural_floor: [],
+    }),
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(screen.getByText('1 token always sent')).toBeVisible()
+  },
+}
+
 /** Matching had finished and no type was ranked: the match is listed, and no total holds it. */
 export const FailedAtRankChapters: Story = {
   args: {

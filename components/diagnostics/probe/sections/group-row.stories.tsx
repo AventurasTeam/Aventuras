@@ -104,6 +104,26 @@ export const TaggedGroupSaysItsTag: Story = {
   },
 }
 
+export const OneTokenIsSingular: Story = {
+  render: () => (
+    <View className="bg-bg-base">
+      <TierMark />
+      <GroupRow label="Active threads (1)" tokens={1} onToggle={() => {}} />
+      <GroupRow label="Brass key" tag="held" tokens={1} onToggle={() => {}} />
+      <GroupRow label="Their factions (1)" tokens={2} onToggle={() => {}} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const names = screen.getAllByRole('button').map((row) => row.getAttribute('aria-label'))
+    await expect(names).toEqual([
+      'Active threads (1), 1 token',
+      'Brass key, held, 1 token',
+      'Their factions (1), 2 tokens',
+    ])
+  },
+}
+
 const RULE = 'rgb(228, 228, 231)'
 
 type Rule = { colour: string; from: number; to: number }

@@ -200,7 +200,8 @@
         "cutCount": "{{n, number}} cut",
         "seated": "seated",
         "cut": "cut by the keyword budget",
-        "tokens": "{{n, number}} tokens",
+        "tokens_one": "{{count, number}} token",
+        "tokens_other": "{{count, number}} tokens",
         "priority": "priority {{n, number}}"
       },
       "sheet": {
@@ -232,7 +233,8 @@
         "behindOneUnder": "Over the minimum itself, but ranked behind a row that fell under it.",
         "priced": {
           "title": "The text the ranker priced",
-          "tokens": "{{n, number}} tokens, its type's overhead included",
+          "tokens_one": "{{count, number}} token, its type's overhead included",
+          "tokens_other": "{{count, number}} tokens, its type's overhead included",
           "never": "Never priced: only the rows the pre-filter keeps are."
         }
       },
@@ -275,9 +277,11 @@
             "query": "Q4·{{n}}"
           },
           "heading": "{{name}} — {{heading}}",
-          "tokens": "{{tokens, number}} tokens",
+          "tokens_one": "{{count, number}} token",
+          "tokens_other": "{{count, number}} tokens",
           "text": "“{{text}}”",
-          "emittedFigures": "{{n, number}} of {{most, number}} · {{tokens, number}} tokens",
+          "emittedFigures_one": "{{n, number}} of {{most, number}} · {{count, number}} token",
+          "emittedFigures_other": "{{n, number}} of {{most, number}} · {{count, number}} tokens",
           "absent": "not present this turn",
           "notBuilt": "not built: retrieval failed first",
           "copy": "Copy {{name}}",
@@ -324,7 +328,8 @@
         }
       },
       "selected": {
-        "alwaysSentAlone": "{{tokens, number}} tokens always sent",
+        "alwaysSentAlone_one": "{{count, number}} token always sent",
+        "alwaysSentAlone_other": "{{count, number}} tokens always sent",
         "chapter": "chapter {{n, number}}",
         "entityWhat": "{{kind}} · {{status}}",
         "groups": {
@@ -349,8 +354,10 @@
         "priority": "priority {{n, number}}",
         "row": "{{name}} — {{what}}",
         "split": "{{alwaysSent, number}} always sent · {{retrieved}} retrieved",
-        "spoken": "{{label}}, {{tokens, number}} tokens",
-        "spokenWithTag": "{{label}}, {{tag}}, {{tokens, number}} tokens",
+        "spoken_one": "{{label}}, {{count, number}} token",
+        "spoken_other": "{{label}}, {{count, number}} tokens",
+        "spokenWithTag_one": "{{label}}, {{tag}}, {{count, number}} token",
+        "spokenWithTag_other": "{{label}}, {{tag}}, {{count, number}} tokens",
         "tags": {
           "entity": "entity",
           "held": "held",

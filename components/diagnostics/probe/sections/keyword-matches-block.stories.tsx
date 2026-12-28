@@ -136,6 +136,16 @@ export const OpensToEachMatch: Story = {
   },
 }
 
+export const OneTokenIsSingular: Story = {
+  args: { lines: [{ ...LINES[2]!, tokens: 1 }] },
+  play: async () => {
+    await open()
+    await expect(lineOf('The crypt').textContent).toBe(
+      'The crypt · seated · 1 token · priority 90 · crypt',
+    )
+  },
+}
+
 /** A count of zero is left out of the summary. */
 export const OneMatchCut: Story = {
   args: { lines: [LONG_LINE] },

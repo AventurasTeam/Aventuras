@@ -170,6 +170,21 @@ export const SeatedRowWorkedStepByStep: Story = {
   },
 }
 
+// No row the app prices costs so little: its type's overhead alone is more.
+const pricedAtOne = (): ProbeCapturePayload => {
+  const payload = oneHappening({ name: 'The lower gate gave way', sim: 0.8 })
+  const happenings = payload.pools.happenings.map((row) => ({ ...row, tokens_estimated: 1 }))
+  return { ...payload, pools: { ...payload.pools, happenings } }
+}
+
+export const OneTokenIsSingular: Story = {
+  render: () => <Harness build={pricedAtOne} type="happenings" id="hp_only" />,
+  play: async () => {
+    const sheet = await findSheet()
+    await expect(within(sheet).getByText("1 token, its type's overhead included")).toBeVisible()
+  },
+}
+
 /** 0.19947 × 0.75 is 0.1496: rounded, it would read as the minimum it fell under. */
 export const JustUnderTheMinimum: Story = {
   render: () => (

@@ -186,7 +186,7 @@ function FixedSlot({ block }: { block: FixedBlock }): ReactElement {
     <View className="gap-1">
       <SlotHead
         heading={heading}
-        figures={t('diagnostics:probe.sections.queries.view.tokens', { tokens: block.tokens })}
+        figures={t('diagnostics:probe.sections.queries.view.tokens', { count: block.tokens })}
       />
       <View className={BOX_CLASS}>
         <QueryText text={block.text} />
@@ -217,7 +217,7 @@ function EmittedSlot({ block }: { block: EmittedBlock }): ReactElement {
         figures={t('diagnostics:probe.sections.queries.view.emittedFigures', {
           n: block.count,
           most: block.max,
-          tokens: block.tokens,
+          count: block.tokens,
         })}
       />
       <View className={cn(BOX_CLASS, 'gap-3')}>

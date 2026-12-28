@@ -54,7 +54,7 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
         {/* Before the floor stood, the buffer alone or a 0 would pass for the whole. */}
         {model.floorBuilt ? (
           <Text size="sm" className="font-semibold">
-            {t('diagnostics:probe.sections.selected.alwaysSentAlone', { tokens: model.alwaysSent })}
+            {t('diagnostics:probe.sections.selected.alwaysSentAlone', { count: model.alwaysSent })}
           </Text>
         ) : null}
         <Text size="sm" variant="secondary">

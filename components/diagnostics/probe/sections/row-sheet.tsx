@@ -201,7 +201,7 @@ function Priced({ priced }: { priced: ScoreExplanation['priced'] }): ReactElemen
       ) : (
         <View>
           <Text size="sm">
-            {t('diagnostics:probe.sections.sheet.priced.tokens', { n: priced.tokens })}
+            {t('diagnostics:probe.sections.sheet.priced.tokens', { count: priced.tokens })}
           </Text>
           <JSONBlock text={priced.text} />
         </View>

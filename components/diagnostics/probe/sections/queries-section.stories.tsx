@@ -181,6 +181,46 @@ export const Slots: Story = {
   },
 }
 
+/** A one-word action costs one token, and so can all that the last reply asked for. */
+export const OneTokenIsSingular: Story = {
+  args: {
+    capture: () =>
+      buildFixtureCapture({
+        pools: NO_POOLS,
+        userAction: 'Wait',
+        queries: { digest: false, summary: false, emitted: [{ text: 'Linde' }] },
+        patch: (payload) => ({
+          ...payload,
+          queries: payload.queries.map((query, index) =>
+            index === 3 ? { ...query, token_count: 1 } : query,
+          ),
+        }),
+      }),
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(slotOf('Q1 — User action').textContent).toBe('Q1 — User action1 token')
+    await expect(slotOf('Q4 — Asked for by the last reply').textContent).toBe(
+      'Q4 — Asked for by the last reply1 of 3 · 1 token',
+    )
+  },
+}
+
+export const SixteenTokensArePlural: Story = {
+  args: {
+    capture: () =>
+      buildFixtureCapture({
+        pools: NO_POOLS,
+        userAction: 'Aria opens the locked drawer and asks Kael what he promised Linde.',
+        queries: { digest: false, summary: false },
+      }),
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expect(slotOf('Q1 — User action').textContent).toBe('Q1 — User action16 tokens')
+  },
+}
+
 /** Every button is named for what it copies, and hands it over whole. */
 export const CopiesWholeTexts: Story = {
   args: { expanded: ['scan'] },

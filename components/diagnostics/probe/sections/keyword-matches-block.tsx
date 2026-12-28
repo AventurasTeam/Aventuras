@@ -23,7 +23,7 @@ function MatchLine({ line }: { line: KeywordMatchLine }): ReactElement {
     line.seated
       ? t('diagnostics:probe.sections.keyword.seated')
       : t('diagnostics:probe.sections.keyword.cut'),
-    t('diagnostics:probe.sections.keyword.tokens', { n: line.tokens }),
+    t('diagnostics:probe.sections.keyword.tokens', { count: line.tokens }),
     t('diagnostics:probe.sections.keyword.priority', { n: line.priority }),
     ...(line.terms.length === 0 ? [] : [line.terms.join(', ')]),
   ]
