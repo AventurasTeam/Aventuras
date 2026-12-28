@@ -66,12 +66,13 @@
 
   let isResettingSettings = $state(false)
 
+  /** Labs is running something: leaving the tab would lose its outcome. */
+  let labsBusy = $state(false)
+
   // Swipe handling
-  let touchStartX = $state(0)
-  let touchStartY = $state(0)
-  let touchEndX = $state(0)
-  let touchEndY = $state(0)
-  let isInteractiveTouch = $state(false)
+  let touchStartX = 0
+  let touchStartY = 0
+  let ignoreTouch = false
   let slideDirection = $state<'left' | 'right' | 'none'>('none')
   const SWIPE_THRESHOLD = 50
   const DIAGONAL_TOLERANCE = 0.5
@@ -79,29 +80,22 @@
   function handleTouchStart(e: TouchEvent) {
     const touch = e.changedTouches[0]
     const target = e.target as HTMLElement
+    // Plain buttons are absent: a swipe never clicks one. A popup trigger opens on any touch release.
     const interactiveSelector =
-      'input, textarea, select, [role="slider"], [role="switch"], button, a'
+      'input, textarea, select, a, [data-slider-root], [role="switch"], [aria-haspopup], [data-owns-swipes]'
 
-    isInteractiveTouch = !!target.closest(interactiveSelector)
-    if (isInteractiveTouch) return
-
+    // A second finger ends the gesture as a swipe, until every finger is lifted.
+    ignoreTouch = e.touches.length > 1 || !!target.closest(interactiveSelector)
     touchStartX = touch.screenX
     touchStartY = touch.screenY
   }
 
   function handleTouchEnd(e: TouchEvent) {
-    if (isInteractiveTouch) return
+    if (ignoreTouch || labsBusy) return
 
     const touch = e.changedTouches[0]
-    touchEndX = touch.screenX
-    touchEndY = touch.screenY
-    handleSwipe()
-    isInteractiveTouch = false
-  }
-
-  function handleSwipe() {
-    const deltaX = touchEndX - touchStartX
-    const deltaY = touchEndY - touchStartY
+    const deltaX = touch.screenX - touchStartX
+    const deltaY = touch.screenY - touchStartY
     const absDeltaX = Math.abs(deltaX)
     const absDeltaY = Math.abs(deltaY)
 
@@ -200,10 +194,11 @@
         <div class="space-y-1 p-4">
           {#each tabs as tab (tab.id)}
             <button
-              class="hover:bg-accent/50 hover:text-foreground flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors"
+              class="hover:bg-accent/50 hover:text-foreground flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
               class:bg-accent={ui.settingsTab === tab.id}
               class:text-accent-foreground={ui.settingsTab === tab.id}
               class:text-muted-foreground={ui.settingsTab !== tab.id}
+              disabled={labsBusy && ui.settingsTab !== tab.id}
               onclick={() => {
                 ui.setSettingsTab(tab.id)
               }}
@@ -297,7 +292,7 @@
                         </div>
                       </div>
                     {:else if tab.id === 'experimental'}
-                      <ExperimentalSettings />
+                      <ExperimentalSettings onBusyChange={(busy) => (labsBusy = busy)} />
                     {/if}
                   </div>
                 {/if}
@@ -313,6 +308,7 @@
         {#each tabs as tab (tab.id)}
           <Toggle
             pressed={ui.settingsTab === tab.id}
+            disabled={labsBusy && ui.settingsTab !== tab.id}
             onPressedChange={(pressed) => {
               if (pressed) {
                 ui.setSettingsTab(tab.id)
