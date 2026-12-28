@@ -98,7 +98,7 @@ export const NothingSkipped: Story = {
 /** The mark is a pill like the tag beside it, toned and unfilled: a filled chip reads as a button. */
 export const Deep: Story = {
   args: {
-    row: shown(CAPTURE_ROWS.deep, { captureMode: 'deep', storedSize: 3_900_000 }),
+    row: shown(CAPTURE_ROWS.deep, { captureMode: 'deep', storedSize: 5_700_000 }),
     tagged: true,
   },
   play: async () => {
@@ -109,7 +109,7 @@ export const Deep: Story = {
     await expect(box(pill).height).toBe(
       box(screen.getByText('Not in the story now').parentElement!).height,
     )
-    await expect(screen.getByText('3.9 MB')).toBeVisible()
+    await expect(screen.getByText('5.7 MB')).toBeVisible()
     await expect(card()).toHaveAccessibleName(/^entry #\d+, 14:22:07, deep, Not in the story now$/)
   },
 }
@@ -329,7 +329,12 @@ export const PhoneDeleteReachesTheFloor: Story = {
 export const PhonePointerLineWraps: Story = {
   globals: PHONE,
   args: {
-    row: { ...READABLE, captureMode: 'deep', capturedAt: at(21, 9, 5, 3) },
+    row: {
+      ...READABLE,
+      captureMode: 'deep',
+      storedSize: 5_700_000,
+      capturedAt: at(21, 9, 5, 3),
+    },
     tagged: true,
   },
   render: onPhone,
@@ -340,7 +345,7 @@ export const PhonePointerLineWraps: Story = {
       'ch. 4 · entry #46',
       '21 Dec 09:05:03',
       'deep',
-      '97 KB',
+      '5.7 MB',
       'Not in the story now',
     ]) {
       const part = screen.getByText(text)

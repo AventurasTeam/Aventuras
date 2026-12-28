@@ -303,6 +303,10 @@ slice plans when relevant.
   `countTokens` now cuts runs at 512 characters, at about 20 ms per 1,000
   ASCII characters of a run, so such a fixture is slow, not catastrophic; the
   tell is a timeout that only ever fires on CI.
+- [`adb shell input swipe` over a frozen app can land as a tap](./adb-input-swipe-becomes-a-tap.md)
+  — it waits for the app after each event, so a short swipe's time runs
+  out before a move is sent and the row under it gets a press; the
+  emulator's own touch screen, through its console, sends the moves.
 - [`eslint --fix` merges a module and its `.native` sibling into one import](./eslint-fix-merges-native-sibling-import.md)
   — the resolver maps both specifiers to one module, so `import/no-duplicates`
   aliases the native symbol onto the web implementation inside the pre-commit

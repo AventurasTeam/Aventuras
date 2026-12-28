@@ -3,6 +3,7 @@ import { View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { useTier } from '@/hooks/use-tier'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -28,15 +29,19 @@ type JSONBlockProps = (
 
 export function JSONBlock({ data, text, copyLabel, className }: JSONBlockProps) {
   const formatted = useMemo(() => text ?? formatJSON(data), [data, text])
+  const isPhone = useTier() === 'phone'
 
   return (
-    <View className={cn('relative', className)}>
+    // Copy is out of flow: a one-line block needs its 12 px inset and the 44 px floor under it,
+    // or whatever follows takes the button's lower part.
+    <View className={cn('relative', isPhone && 'min-h-[56px]', className)}>
       <View className="absolute right-0 top-3 z-10">
         <Button
           variant="secondary"
           size="sm"
           accessibilityLabel={copyLabel}
           onPress={() => void copyText(formatted)}
+          className={isPhone ? 'min-h-touch' : undefined}
         >
           <Text>{t('common:clipboard.copy')}</Text>
         </Button>

@@ -35,6 +35,10 @@ Used by:
   (Raw JSON viewer Sheet from a Deltas row at every tier, and from a
   Calls or Logs row in its two-line form, on phone and in a narrow
   pane; `JSONBlock` inline in a wide pane)
+- [Memory probe · Queries and the score tables' row detail](../screens/memory-probe/memory-probe.md#queries-tab)
+  (`JSONBlock` for the keyword scan text and the text a row was priced on;
+  the viewer's Sheet, with a title and a body of its own, for a row's
+  detail)
 
 ---
 
@@ -74,6 +78,9 @@ slots on the shared viewer, not per-surface variants:
   the viewer, then acts.
 - **No footer hint** (`editHint={false}`), for a record that will
   never be edited.
+
+A host may also say where focus goes when the viewer closes
+(`onCloseAutoFocus`). Only the right drawer reads it, on web.
 
 The viewers of the Diagnostics Hub's Call log, Logs and Delta log
 rows are titled `HTTP · <method> · <host> · <time>`,

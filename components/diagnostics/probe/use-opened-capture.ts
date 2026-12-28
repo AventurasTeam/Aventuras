@@ -110,7 +110,8 @@ export function useOpenedCapture({
   const { data, errorUpdateCount } = useQuery({
     queryKey,
     queryFn: ({ signal }) => readCapture(branchId, captureId, signal),
-    staleTime: 0,
+    // A stored capture never changes, and a hub pushed over an open one shares its payload.
+    staleTime: Infinity,
     // A decoded deep capture is big: it goes with its body, and sharing would walk all of it.
     gcTime: 0,
     structuralSharing: false,

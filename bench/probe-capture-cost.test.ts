@@ -16,7 +16,7 @@ import {
   simulateCapture,
   type CapturePayloadInput,
 } from '@/lib/probe'
-import { crc32 } from '@/lib/probe/compress'
+import { compressPayload, crc32 } from '@/lib/probe/compress'
 import { decodeUtf8 } from '@/lib/probe/utf8'
 import { assertCaptureShape, assertRankerParams } from '@/lib/probe/validate'
 import { vectorFromBase64 } from '@/lib/probe/vector-codec'
@@ -127,19 +127,20 @@ describe('probe capture cost', () => {
 
         for (const mode of ['light', 'deep'] as const) {
           const input = captureInputFor(outcome, mode)
-          const encode = (): Uint8Array =>
-            new TextEncoder().encode(JSON.stringify(buildCapturePayload(input)))
-
           const assembleMs = medianOf(() => buildCapturePayload(input))
           const payload = buildCapturePayload(input)
-          const encodeMs = medianOf(() => new TextEncoder().encode(JSON.stringify(payload)))
+          const encode = (): Uint8Array => new TextEncoder().encode(JSON.stringify(payload))
+          const encodeMs = medianOf(encode)
           const json = encode()
-          const gzipMs = medianOf(() => gzipSync(json))
-          // Rebuilds and re-encodes per sample rather than gzipping the one
+          const gzipped = compressPayload(payload)
+          const pack = (): Uint8Array => gzipSync(json, mode === 'deep' ? { level: 0 } : {})
+          // The stage alone has to pack as the writer does, or the table prices another capture.
+          expect(pack().length).toBe(gzipped.length)
+          const gzipMs = medianOf(pack)
+          // Rebuilds and re-encodes per sample rather than packing the one
           // buffer above: the three stages measured in isolation each reuse a
           // warm input the write path never gets, so summing them understates.
-          const combinedMs = medianOf(() => gzipSync(encode()))
-          const gzipped = gzipSync(json)
+          const combinedMs = medianOf(() => compressPayload(buildCapturePayload(input)))
 
           process.stdout.write(
             `  dim=${dim} ${mode.padEnd(5)} pool=${poolSize}  ` +

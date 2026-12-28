@@ -62,9 +62,9 @@
   part of it, since 7b.10 needs the table, the strip and `Selected`
   alike, and no part can be shed. If its plan lands well past that, the
   split is the table, the type sections and the row Sheet apart from
-  `Queries`, `Selected` and the notice. A stack of two PRs is likely
-  either way: the format, the guard, the fixtures and the table below,
-  the sections above.
+  `Queries`, `Selected` and the notice. It ships in two PRs either way:
+  the format, the guard, the fixtures and the table's web half first
+  (#942, merged), then the native half and the sections.
 
 ## Goal
 
@@ -463,6 +463,12 @@ How smooth it feels is a physical device's to say
   row hold together only then, and only on real `div`s: React Native's
   types reject `position: 'sticky'`. The name cell needs a place above
   the scrolled cells, since every RN-Web `View` is a stacking context.
+- **On native a plain horizontal `ScrollView` holds the header row and a
+  vertical `FlatList`,** and each name cell is moved back by the scroll
+  offset. The scroll event is attached natively
+  (`Animated.attachNativeEvent`), not through `Animated.event`, so no
+  scroll renders a name again at an offset heard late. What JavaScript
+  knows of a cell's shift is fixed at its mount: the last offset heard.
 - **Its rows and header sit on `--bg-base`, the hub's own surface.** R12
   allows a tinted row the base or the raised one: over the sunken one
   primary text on the danger tint falls to 4.32:1 in Catppuccin Latte.
@@ -527,7 +533,8 @@ the filters, the table.
   inputs, with one similarity column per live query. A live query has
   text; an absent slot has no column. Blend, age, decay, pin, keyword
   and chapter boost come from the row; lore's priority is its captured
-  pin times 100. Happenings with six live queries reach 16 columns.
+  pin times 100, rounded. Happenings with six live queries reach 16
+  columns.
 - **Every pool row is listed (R9),** with cut and below-threshold rows
   last, and nothing is summed into a line. At scale that is about 1,250
   rows.
@@ -542,9 +549,10 @@ the filters, the table.
   minimum score handed to it, so that 7b.10 can apply it to simulated
   rows under an edited minimum. `bypass_triggered` alone isn't the rule:
   it is true for a fresh top row as well (`lib/retrieval/ranker.ts:113`).
-  The rule as recommended: a bypassed row at or behind the first one, in
-  rank order, whose `mmr_score` is under the minimum, whatever the budget
-  then made of it ([Open questions](#open-questions)). The latch it needs
+  The rule: a ranked row that was bypassed, at or behind the first ranked
+  row of any kind whose `mmr_score` is under the minimum, whatever the
+  budget then made of it. A row cut before ranking is never revived,
+  whatever its flag. The latch it needs
   is the ranker's own `walkBudget` (`ranker.ts:231-264`), run a second
   time with no row bypassed, never a copy of the loop.
 - **The funnel line:** `pool → kept → above threshold → seated`, and the
@@ -564,11 +572,20 @@ the filters, the table.
   - Rows left out for having no fresh embedding, from `stale_counts`,
     when not zero.
   - It draws the figures it is handed and never clamps them: a simulated
-    type can read `17 of 1 tokens`.
-- **States.** An empty pool says there was nothing to rank, under its
-  funnel line, with no filters. A filter with no match shows the
-  no-results state. A type the pass never ranked, in a failed capture,
-  says that nothing was ranked, in place of all three.
+    type can read `17 of 1 tokens`. One that wasn't recorded draws as
+    `–` and is spoken "not recorded", here and in `Selected`.
+- **The keyword matches,** on Entities and Lore: a collapsed block under
+  the funnel line when the type has any, with each match in its stored
+  order, seated or cut, its tokens, its priority and its terms. It
+  explains `seated 5 (1 by keyword)` over four seated rows and shows a
+  cut match no pool holds. Its open state is a key in `view.expanded`.
+- **States.** An empty pool says there was nothing to rank, in the rows'
+  place: its funnel line, its filters and the table's header row stay
+  ([`lists.md`](../../../../ui/patterns/lists.md#empty-list--table-state)).
+  A filter with no match shows the no-results state there. A type the
+  pass never ranked, in a failed capture, says that nothing was ranked,
+  in place of the funnel line, the filters and the table. Its keyword
+  matches, if the pass had made any, stand above that line.
 
 ### The row Sheet
 
@@ -580,8 +597,13 @@ that frame with a free title and body (7b.4).
   `params.ranker` in the order `score` computes it
   (`ranker.ts:82-135`): blend, decay with its age, pin, keyword,
   revival, chapter boost, then the score, the score after diversity with
-  the minimum beside it, and the result. A step that can't act on the
-  type is left out; the pin of a happening acts through its decay. The
+  the minimum beside it, and the result. Blend always shows, and any
+  other step only when it changed the running score, so the revival floor
+  is often absent. The pin of a happening acts through its decay. A
+  revived row's result line says it was exempted from the threshold,
+  since its similarity is at least the bypass value. A row that reads
+  `below threshold` over a score that isn't says it ranked behind one that
+  is. The
   worked score equals the captured `final_score` on every row, which a
   test holds. The capture doesn't say which row caused the diversity
   penalty, and the Sheet claims nothing about it. The steps are a function
@@ -623,16 +645,21 @@ The default section: what went into the prompt, in injection order.
 
 ### `Queries`
 
-- **A block per slot,** Q1 to Q3 in place whether live or not, then the
-  emitted ones: text, token count, best match, and a copy button
-  (`copyText`, `lib/clipboard/copy-text.ts:27`). An absent slot is a
-  muted `not present this turn` row. Q4's head counts the emitted
-  queries out of `MAX_EMITTED_QUERIES`.
+- **A block per slot,** Q1 to Q3 in place whether live or not, each with
+  its text, token count, best match and a copy button (`copyText`,
+  `lib/clipboard/copy-text.ts:27`). The emitted ones share one Q4 block:
+  its head counts them out of `MAX_EMITTED_QUERIES` and totals their
+  tokens, and each has its text, best match and copy button. An absent
+  slot is a muted `not present this turn` row. On a capture that failed
+  at `resolve`, `pre_read`, `sync`, `source_load` or `floor_queries` it
+  reads `not built: retrieval failed first`, and so does the Q4 block.
 - **Best match** is the highest similarity the query reached in any pool
-  row, with that row's name. Both modes have it.
-- **Q2 has no "built from" line (R10):** the capture holds a query's
-  slot and nothing of what fed it, and the digest's own text names its
-  parts. Q3 keeps `from the previous reply`, which its slot alone says.
+  row, with that row's name. Both modes have it. On a failed capture it
+  says its matches weren't captured whenever any of the five types was
+  never ranked, so also when the chapters alone were ranked.
+- **Q2 has no "built from" line (R10):** no field records which parts
+  fed the digest, and the digest's own text names them. Q3 keeps
+  `from the previous reply`, which its slot alone says.
 - **The redundancy line** renders `classifyQueryRedundancy`'s answer
   (`lib/probe/redundancy.ts:34`) in canon's words, one form per class:
   none for a fixed slot; the two `not measured` texts, chosen by the
@@ -644,37 +671,56 @@ The default section: what went into the prompt, in injection order.
 - **The keyword scan text (R15),** at the end: a collapsed block, marked
   as never embedded, with the copy button. It is what a keyword boost was
   matched against. Its open state is a key in `view.expanded`. An empty
-  one is drawn as an absent slot is.
+  one is drawn as an absent slot is. Only `resolve` and `pre_read`, which
+  can fail before it is read, make it read
+  `not built: retrieval failed first`.
 
 ### The failed capture's notice
 
 Above every section's content for a capture with a `failure_reason`, in
 the shared notice's danger tone: the headline, the reason's label with
 the stage's label and `failure_detail` whole, wrapping, and what was
-captured before it failed.
+captured before it failed. It is the first thing inside the scroll of
+`Selected` and `Queries`, and of a type that was never ranked, whole in
+all three. Over a table it takes at most a third of the box and scrolls
+inside itself, so a long detail leaves the table its rows. When a short
+phone has no room for all of it, the opened keyword matches give way
+first, then the notice, then the table.
 
 - **The sections show what the payload holds,** as
   [`probe.md → Failed captures`](../../../../memory/probe.md#failed-captures)
-  says, and don't switch on the stage. What each stage leaves, read off
+  says, and switch on the stage for three things alone: how far the
+  queries had got, whether the always-sent part was built, and whether the
+  chapters were ranked. What each stage leaves, read off
   `buildCapturePayload` (`lib/probe/payload.ts`) and the pass
   (`lib/retrieval/run.ts:328-522`):
 
-  | Stage                         | In the capture                                                                                                                                                         |
-  | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `resolve`                     | Nothing: three absent slots, and every count zero                                                                                                                      |
-  | `pre_read`                    | The recent buffer's tokens and the scan text, each if its read had finished                                                                                            |
-  | `sync`, `source_load`         | The recent buffer's tokens and the scan text                                                                                                                           |
-  | `floor_queries`               | Those, and what is always sent if it was built                                                                                                                         |
-  | `query_embed`, `knn`          | Those, and the queries' texts                                                                                                                                          |
-  | `rank_chapters`               | Those, the Q4s' redundancy, and keyword matches if the matching had finished                                                                                           |
-  | `happenings_pool`, `rank_all` | Those, keyword matches and the ranked chapters. The other four types only when the fault came after `rank_all` had ranked them, which the funnels' zeros tell from not |
+  | Stage                         | In the capture                                                                                                                 |
+  | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+  | `resolve`                     | Nothing: three absent slots, and every count zero                                                                              |
+  | `pre_read`                    | The recent buffer's tokens and the scan text, each if its read had finished                                                    |
+  | `sync`, `source_load`         | The recent buffer's tokens and the scan text                                                                                   |
+  | `floor_queries`               | Those, and what is always sent if it was built                                                                                 |
+  | `query_embed`, `knn`          | Those, and the queries' texts                                                                                                  |
+  | `rank_chapters`               | Those, the Q4s' redundancy, and keyword matches if the matching had finished                                                   |
+  | `happenings_pool`, `rank_all` | Those, keyword matches and the ranked chapters. The other four types only when the fault came after `rank_all` had ranked them |
 
-- **The "captured before it failed" sentence is built from the same
-  test,** what the payload holds, so it can't promise a section that is
-  empty.
+- **Which types were ranked** (`ranked.ts`): the chapters by the stage,
+  from `happenings_pool` on, since an empty pool on a budget of 0 leaves
+  no figure to tell by. The other four by what the capture holds:
+  `rank_all` can fail before or after they are stored, and they are stored
+  together, so one with a `pool_size` or `type_budget` other than 0 proves
+  all four. When none has one, the capture can't tell whether they were
+  ranked, and they count as never ranked.
+- **The "captured before it failed" sentence names a part only when a
+  section shows it.** A ranked type counts only when its pool holds a
+  row, so the sentence can't promise a section that is empty.
 - **The total line counts the always-sent part alone** and says that
-  nothing was retrieved, unless a type was ranked. Keyword matches are
-  listed, but no funnel holds their tokens then.
+  nothing was retrieved, unless a type was ranked. When the pass failed
+  before that part was built, as at `sync`, the total is left out: the
+  recent buffer alone isn't it. A seated keyword match
+  whose own type was never ranked is listed, and no funnel holds its
+  tokens, also when the chapters alone were ranked.
 - **It offers no embedder fix (R17),** for any reason.
 
 ### The strip, and `CaptureSections`
@@ -714,9 +760,9 @@ captured before it failed.
   strip's marks and the unclamped figures above. The strip stands over
   the section's own area, not inside it, because canon draws the tabs
   above both the table and the values panel.
-- **The view types.** Until the mount this slice spells `ProbeSectionId`,
-  `ProbeRowFilter` and `ProbeView` as C9 writes them, in one file. The
-  mount deletes that file and imports the store's.
+- **The view types are the store's:** the sections import
+  `ProbeSectionId`, `ProbeRowFilter` and `ProbeView` from `@/lib/stores`,
+  as C9 writes them, and keep no copy.
 
 ### The parts shared with 7b.7 (C9)
 
@@ -856,11 +902,19 @@ Each wireframe change is in the commit of its doc edit. The passages:
 
 ### Pending for the manual pass
 
-Not blocking, and listed for the pass after Milestone 7c closes: the
-table's smoothness on a physical phone, by drag and fling at full scale;
-the table read by TalkBack; the sections looked over on the packaged
-desktop app. The cost of opening a deep capture on a physical device
-runs there as part of the one `Deep` procedure (C5, R13).
+Not blocking, and listed for the pass after Milestone 7c closes:
+
+- on a physical phone, the table by drag and fling at full scale: its
+  smoothness, its names after a filter tapped in mid-swipe, whether a
+  press at the end of a drag opens a row, and whether a swipe right after
+  a filter tap ever does;
+- there too, the scan text of a long entry: opened, scrolled and copied;
+- opening a deep capture on a physical device, and writing one, as part of
+  the one `Deep` procedure (C5, R13);
+- TalkBack over the table, the section Select, a row's Sheet and the
+  failed notice, and in `Queries` and `Selected` over the redundancy lines
+  and a figure that wasn't recorded;
+- the sections on a release build, and in the packaged desktop app.
 
 ## Scope: out
 
@@ -955,20 +1009,21 @@ under `components/diagnostics/probe/sections/`.
    cell is the theme's `--bg-base`, and the name cell paints it itself. `grep -n "bg-sunken" components/diagnostics/probe/sections/score-table*`
    prints nothing. 7b.10's tinted rows rest on this.
 9. `score-table.native.test.tsx`: the native half renders the same
-   columns from the same data, mounts a window of the 1,250 rows, and
-   gives a row one button whose label holds its name, result, score and
-   rank.
+   columns from the same data, and gives a row one button whose label
+   holds its name, result, score and rank.
+   `score-table.native.window.test.tsx`: it mounts a window of the 1,250
+   rows, fewer than 100, at the top, the middle and the end.
 
 **The rows.**
 
 10. `score-rows.test.ts`: all rows of a pool are listed once, with every
     cut and below-threshold row after the rest; each filter's rows;
     `Dropped` holds every row that isn't seated. The revived set is every
-    bypassed row at or behind the first one, in rank order, whose
+    bypassed row at or behind the first ranked row of any kind whose
     `mmr_score` is under the minimum: it holds one that seated and one that
     then went over budget, and not a fresh top row above the bypass
-    similarity, nor any bypassed row ahead of that first one (the
-    recommended rule, for planning to change). It follows the minimum
+    similarity, nor any bypassed row ahead of that first one, nor a cut
+    row whatever its flag. It follows the minimum
     score it is handed; the rows of an empty `simulateCapture` edit give
     the same order, filters, revived set and cells as the captured rows
     alone, and those of a lowered budget give the simulated result, not
@@ -977,7 +1032,7 @@ under `components/diagnostics/probe/sections/`.
     one, three and six live queries; an absent slot leaves no column and
     doesn't shift the next one's value; happenings with six give 16; the
     rank shown is the captured one plus one; lore's priority is its pin
-    times 100.
+    times 100, rounded.
 12. `lib/probe/summary.test.ts` and `funnel.test.ts`: over every
     fixture, the per-type skipped counts add up to
     `skipped_for_budget`; a cut keyword match no pool holds counts once,
@@ -998,8 +1053,11 @@ under `components/diagnostics/probe/sections/`.
     of this slice's, the worked steps end on the captured `final_score`
     exactly, under the capture's parameters; a chapter-boosted row, a
     revived one, a pinned lore row, a pinned happening and a
-    common-knowledge one each show the steps that acted on them and no
-    other; a cut row has neither a diversity step nor a rank.
+    common-knowledge one each show the steps that changed the running
+    score and no other, so of two revived rows only the one the revival
+    floor raised shows it, and both say on the result line that they were
+    exempted from the threshold; a cut row has neither a diversity step
+    nor a rank.
 15. `row-sheet.stories.tsx`: a seated row shows its steps, its whole
     text and its cost; a cut row says it was never priced; on phone the
     Sheet is the bottom one; with a Sheet open, scrolling its row out of
@@ -1010,8 +1068,8 @@ under `components/diagnostics/probe/sections/`.
 16. `selected-model.test.ts`: the seven groups in order, an empty floor
     group left out, held items before loose ones with both counts; the
     three totals, keyword matches counted once; retrieved rows in rank
-    order from an unsorted pool; per type, keyword matches and ranked
-    rows add up to `tokens_used`.
+    order from an unsorted pool; per ranked type, keyword matches and
+    ranked rows add up to `tokens_used`.
 17. `selected-section.stories.tsx`: a group opens and closes through
     `onViewChange`, and one named in `view.expanded` starts open; the
     buffer and the location don't open; a keyword match shows its terms,
@@ -1036,7 +1094,8 @@ under `components/diagnostics/probe/sections/`.
     words in the Select's option.
 21. `failed-notice.stories.tsx`: a capture failed at each of the ten
     stages shows the reason, that stage's label, the detail whole at its
-    1,000 characters, and a sentence that names what its sections hold;
+    1,000 characters, by scrolling over a table, and a sentence that names
+    what its sections hold;
     no button and no link is in it. If this slice builds the shared
     notice, a story of its own draws both tones with a link among the
     children, found by role and pressed. At `sync` `Selected` shows the
@@ -1162,9 +1221,9 @@ under `components/diagnostics/probe/sections/`.
   is a pure function with a test: rows, columns, funnel, revived, steps,
   groups, queries, the captured-before sentence. The decoder, the guard
   and the encoding are `lib/probe`'s own tests. The unit project can't
-  render RN-Web chrome, so views are stories'; the native table has a
-  jsdom test, as `row-list.native.test.tsx` does. Every new assertion is
-  mutation-checked.
+  render RN-Web chrome, so views are stories'; the native table has two
+  jsdom test files, as `row-list.native.test.tsx` is one. Every new
+  assertion is mutation-checked.
 - **Stories (`storybook` project, plays).** Every state named above at
   phone, tablet and desktop, over the frozen payload fixtures, and the
   table at full scale.
@@ -1178,58 +1237,143 @@ under `components/diagnostics/probe/sections/`.
 
 ## Open questions
 
-For the slice's planning, each with what is known.
-
-- **`Revived`.** Canon says the rows the bypass "exempted", and the
-  milestone the rows it saved. `bypass_triggered` can't stand in (true
-  for a fresh top row). Recommended, and written into criterion 10: a
-  bypassed row at or behind the first one, in rank order, whose
-  `mmr_score` is under the minimum, since those are the rows that would
-  read `below threshold` without the bypass. One that then went over
-  budget counts too: the bypass spared it the threshold, budget still
-  applies to it
-  ([retrieval.md](../../../../memory/retrieval.md#high-similarity-bypass--revival-of-decayed-memories)),
-  and its result says so beside the mark.
-- **What a failed capture shows, where canon's texts differ.**
-  `memory-probe.md`, `probe.md` and the wireframe disagree on `sync`,
-  `source_load` and keyword matches. Recommended, and written above:
-  follow the payload and `probe.md`. Left open: at `happenings_pool` and
-  `rank_all` only the chapters' pool is there, so a query's best match
-  would be over chapters alone; whether it shows, or says its matches
-  weren't captured.
-- **Cut keyword matches, and `seated 5 (1 by keyword)` over a table of
-  four seated rows.** A seated match is in no pool, so no table row
-  stands for it; `Selected` lists it. A cut one that no pool holds shows
-  nowhere, though the funnel counts it as skipped, and its `priority`,
-  captured so the overflow order can be read, shows nowhere either. If
-  either is to show, the guard also proves `priority`.
-- **What stays while the rows scroll down:** the header row, and the
-  funnel line and filters. The strip and the capture's header take
-  height on a phone too, and 7b.7's doc leaves the tablet's 640 px to be
-  [looked at once mounted](./07-probe-tab-captures.md#the-briefs-open-questions).
-- **The default order, and the order among cut rows.** R9 fixes that cut
-  and below-threshold rows come last. Rank order alone doesn't give
-  that: a revived row can rank behind dropped ones. Cut rows have no
-  rank, only `final_score`.
-- **Whether columns sort.** Canon names no sort. The filters are the
-  only control it draws.
-- **Widths.** Canon's constraint: name, result and score fit without
-  scrolling on phone. The longest result is `too large for the budget`.
-- **Entities' kind and status:** one column or two. Canon lists them
-  together, and either way the table stays within 16.
-- **Number formats:** `.93` as drawn, or `0.93`; and what a language
-  with decimal commas shows. The redundancy ratio is pinned at
-  `toFixed(2)`.
-- **Best match's edges:** two rows tied on the highest similarity; a
-  query with text whose pools are all empty; and a row seated by
-  keyword, which left its pool with no similarities, so the true best
-  can be missing under `inject`.
-- **Missing Q4s:** one `not present this turn` row for each of the three,
-  or one for all.
-- **A mark for common-knowledge happenings.** Their age, decay and pin
-  are forced, not measured, and canon asks for no mark.
+None open. Planning settled each question this doc carried; the answers
+are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
+
+### Developer decisions
+
+- **Keyword matches have a block of their own (D1).** Entities and Lore
+  list each match under the funnel line, seated or cut, in stored order.
+  The brief left a cut match that no pool holds shown nowhere. Stored
+  order is the order they were offered the budget in. It isn't priority
+  order: a cascade starts that over at each depth, and the depth isn't
+  captured.
+- **`Revived` is the rows the bypass exempted from the threshold (D2):**
+  the bypassed ones at or behind the first ranked row of any kind under
+  the minimum, not every bypassed row. The Sheet keeps two effects apart.
+  The score floor is a step only when it raised the score, which is rare,
+  and the exemption has a line of its own under the result.
+- **The fixed column ships in its repaired shape (D3).** The plan was to
+  try one native shape and go to the developer if it failed. It failed,
+  the developer allowed one repair, and that missed the mark too. The
+  developer then took the repaired shape and accepted what is left, two
+  faults and no other. When a filter is tapped in mid-swipe, the names of
+  the rows on their way out can slide for a moment. And, rarely, while the
+  app is busy, new rows can be drawn with their names out of place until
+  the next swipe. [The record](#two-checks-on-the-emulator) is below, and
+  [the closing check](#the-closing-device-check) looked for other kinds.
+- **A failed capture says what wasn't captured (D4).** Best match over the
+  chapters alone would name the wrong row, and "not present this turn"
+  would blame the slot for a stack that was never built. Over a table the
+  notice takes a third of the box at most.
+- **The guard proves what other slices read too (D5):** the header's
+  entry, chapter and excerpt, the settings line's fields, the tokenizer.
+  So no later slice has to edit it.
+- **An empty pool keeps its filters and header row (D6),** as every empty
+  table does. The brief had dropped them.
+- **A capture written under a bad budget opens,** since an edit in 7b.10
+  can repair one. Where a type's own budget isn't a finite number of 0 or
+  more, the guard lets that type's `tokens_used` and `type_budget` be null
+  or negative; a missing budget key is still damage. A missing figure
+  draws as `–`, spoken "not recorded", and so does every total in
+  `Selected` that would include it. A negative one is drawn as it is. The
+  card's stored totals add up the finite figures alone, since the
+  summary's schema takes numbers only, so a card can show a sum where
+  `Selected` shows `–`.
+- **A deep capture is stored without compression,** decided on
+  [what it costs](#what-it-costs). The price is disk, about 570 MB in
+  place of 390 for a hundred of 1,190 rows at 768 dimensions
+  ([more with either](../../../../memory/probe.md#eviction--fifo-at-100-captures-per-story)),
+  and story text that can be
+  read in the file as it stands. The unpack in steps was left for the day
+  `Deep` comes to Android. Both are measured
+  [below](#two-checks-on-the-emulator).
+
+### The brief's open questions
+
+Three of them are D1, D2 and D4 above. The rest:
+
+- **Order.** Three bands: ranked rows by rank, those below the threshold
+  by rank, then the cut ones by score. By rank alone a dropped row could
+  stand between two seated ones, since a revived row can rank behind it.
+  Columns don't sort.
+- **While the rows scroll down,** the header row, the funnel line and the
+  filters stay.
+- **Room at the tablet's 640 px,** which 7b.7 left to the mount: in a
+  browser window 800 px high the table shows at least three rows, with a
+  failed notice and opened keyword matches above it.
+- **Widths.** Each column has a fixed one, sized for its longest text. The
+  name takes what result and score leave of the container, between 96 and
+  280 px.
+- **Entities' kind and status** are one column.
+- **Numbers** read `0.93`, with a dot in every language. In the Sheet the
+  score after diversity and the minimum have three digits, and a score
+  just under the minimum is cut, not rounded, so that it can't read as
+  equal to it.
+- **Best match.** A tie goes to the earlier type, then the earlier row.
+  Five empty pools read "No match: there was nothing to rank". A row
+  seated by keyword is in no pool, so it is never named.
+- **Missing Q4s** are one row for all three.
+- **A common-knowledge happening** shows `–` for age, decay and pin.
+
+### What differs from the brief
+
+- **The mount came with this slice,** since 7b.7 landed first, and so did
+  the E2E step from a card to a row the turn seated.
+- **A change of the view is refused once the slot names another capture**
+  (`withViewOf`, `opened-capture.tsx`). A press can land late, and would
+  give the next capture the last one's section and filter.
+- **The table's least height is worked out** from the heights above it
+  (`table-minimum.ts`), not left to flex. Flex alone was right in a
+  browser, but in Yoga, run by itself, it left the table ending 55 to
+  197 px below the section. Short of room, the opened keyword matches give
+  way first, then the failed notice, then the table.
+- **The result colours are the wireframe's:** `✓ seated` green,
+  `over budget` amber, `too large for the budget` red, the other two in
+  the row's own colour. The brief named none.
+- **The Sheet says what a row is under its name,** not beside it:
+  `JSONViewer`'s title is a plain string that names the dialog.
+- **When the always-sent part wasn't built, `Selected` has no total
+  line.** "0 tokens always sent" would have been a claim, and so would the
+  recent buffer's tokens alone.
+- **The failed notice names a part only when a section shows it.** A
+  ranked type counts once its pool holds a row: a story with no closed
+  chapter has its chapters ranked over nothing. A keyword match always
+  counts, since a type that was never ranked lists its own.
+- **Canon drew a revived row where none can be,** at rank 3 with a seated
+  row behind it. `memory-probe.md` and the wireframe have it sixth now.
+- **Two shared components changed.** `JSONViewer` takes
+  `onCloseAutoFocus`, so that focus returns to the row, and names its ×
+  "Close" over a body its host gives it, so in the call log's and the
+  logs' Sheets too. `JSONBlock`'s
+  `Copy` is 44 px high on phone, and a block there at least 56 px, for
+  every screen that shows one.
+
+### Provisional decisions
+
+The developer hasn't ruled on these, and may overrule each.
+
+- **Nothing guards against a swipe that opens a row** (the coordinator).
+  The trials counted 1 in 186 swipes, 3 in 84 and 11 in 160, all sent with
+  `adb shell input swipe`, which over a frozen app can
+  [land as a tap](../../../lessons-learned/adb-input-swipe-becomes-a-tap.md).
+  The same swipes through the emulator's touch screen opened none in 168,
+  of which 103 reached a row (185 of 192 with `input swipe`).
+  The alternative is a few lines: a press that ends more than 10 dp from
+  where it went down opens nothing. With `input swipe` it let 0 of 192
+  through, against 16 of 192 without it, and lost none of 80 taps. It has
+  to refuse a long distance, not ask for a short one: TalkBack's press has
+  no position.
+- **On a small phone the failed notice over a table can shrink to
+  nothing.** It stays whole in `Selected`, where a capture opens, and in
+  `Queries`. The alternative is a floor of about two lines, which costs
+  the table its last visible row. With keyword matches above the table it
+  takes a fault after all five types were ranked, where next to nothing
+  runs (`lib/retrieval/run.ts`). Without them, over the chapters, the
+  notice has 95 px in a section 331 px high (a screen of 360 × 640), 23 in
+  one of 259 and 4 in one of 240 (in Chromium).
 
 ### Two checks on the emulator
 
@@ -1255,6 +1399,38 @@ For the slice's planning, each with what is known.
   768 dimensions the rebuild is 0.063 of a deep replay on the desktop and
   0.057 on Hermes (0.070 and 0.057 at 384), against a limit of a tenth.
   7b.10's first task starts from this.
+
+- **A deep capture is stored uncompressed** (the developer, after the cost
+  pass). Opening one was the only figure over its mark: base64 hardly
+  packs, so the gzip cost most of the time and saved 30 %. It is still a
+  gzip, at level 0, so `CAPTURE_VERSION` stays 9 and one stored compressed
+  still opens. A light one is compressed as before. The encoding's figures
+  above are from before this, both encodings compressed. A JSON whose
+  length is a multiple of 65,535 bytes gets one space more: fflate 0.8.3
+  packs that length at level 0 with a second last block, which other
+  unpackers refuse, its own streaming one included.
+
+  | 1,190 rows, 768 dimensions    | Compressed   | Uncompressed |
+  | ----------------------------- | ------------ | ------------ |
+  | Stored                        | 3.96 MB      | 5.69 MB      |
+  | Emulator, longest block       | 1,425 ms     | 619 ms       |
+  | Emulator, sections shown      | 1,819 ms     | 1,023 ms     |
+  | Emulator, packing, three runs | 2.5 to 2.9 s | about 0.5 s  |
+  | Desktop app, longest block    | 130 ms       | 55 ms        |
+  | Desktop app, sections shown   | 174 ms       | 88 ms        |
+
+  Medians of five openings at `d1800cdfc`, the emulator on a non-dev
+  bundle. Packing is the stringify, encode and gzip alone, never a whole
+  turn's write.
+
+- **The unpack in steps waits for the day `Deep` is offered on Android.**
+  619 ms is still over the emulator's mark of 500, and a phone may be
+  slower. Tried and left out: fflate's streaming `Gunzip`, handing the
+  thread back after each 200 ms or so, about 60 lines.
+  - On the emulator its longest block was 296 ms with the sections shown
+    at 2,023 ms, and 311 and 1,079 over an uncompressed capture.
+  - It makes `decodeCapture` asynchronous, and C5, C9 and the opened
+    capture's read all rest on its being one call.
 
 - **The fixed name column on Android.** One shape was tried and it
   failed: a vertical `FlatList` inside a horizontal
@@ -1282,5 +1458,128 @@ For the slice's planning, each with what is known.
     better after a filter change, and worse by time on screen: 1.51 s
     against the first shape's 1.09 s per 60 swipes.
   - The developer's answer is to ship the repaired shape and accept what
-    is left: the native half comes with the second PR, on that shape, and
-    until then the table is web only.
+    is left. `score-table.native.tsx` is that shape: a plain horizontal
+    `ScrollView`, the scroll position attached natively, and what
+    JavaScript knows of a cell's shift fixed at its mount.
+
+### The closing device check
+
+In the hub on the slot's Android emulator (API 36), a debug client on a
+dev bundle (seven of the films on a non-dev one), at font scales 1.0 and
+1.3, on screens of 411 × 914 and 360 × 640 dp. The captures were opened
+from the list. The payload builder made them and the writer's own
+functions packed them; no turn on the device wrote one. The walk ran at
+`ee5dce8d3`, before the last small fixes, which were not walked again: one
+gap of 12 dp in every section, no total line when nothing was read, and
+deep captures uncompressed.
+
+- **Every section, the Select, a row's Sheet with hardware Back, `Copy`
+  and a switch of the hub's tab** work as canon says, over a deep capture,
+  light ones, two failed ones, one with 1,250 happenings and one written
+  under a bad budget.
+- **The name column showed the first accepted fault and no other.** In 26 films
+  of drags, flings and filter taps, 7 of 26,717 frames had names off, by 2
+  to 34 px for about a tenth of a second, each time in rows on their way
+  out after a filter tap. At none of 193 rests was a name off, and no name
+  stood beside another row's figures. New rows drawn out of place, which
+  the trial had once in 539 row changes, didn't show in about 150.
+- **Rows that grow from 28 to 44 dp,** as when a fold closes, keep the same
+  row at the top.
+- **The phone has more room than expected.** In all 20 cases the table
+  ended where its section does. In a section 283 dp high, under a failed
+  notice and closed keyword matches, it got 110 dp where a browser had
+  given 89. At 360 × 640 dp the last row can be reached in every case.
+  Over a type with keyword matches the table is 140 dp high there, or 116
+  with them open. On a failed capture the notice is 12 dp or nothing, and
+  the tightest case, with the matches open at 1.3, leaves the table 68 dp,
+  which shows half a row at a time.
+- **No label lost a character.** At 1.3 `Copy` covers about half a letter
+  of the text beside it, an older fault of the shared block
+  ([triage](../../../triage.md)).
+- **A long table fills a dev bundle's memory.** One pass through the 1,250
+  rows took the app from 1.2 to 2.1 GB, 2.4 after two size changes, and it
+  stayed there. Android killed it once, after a long session. A non-dev
+  bundle went from 1.0 to 1.2 GB and back to 1.1.
+
+Not covered: a physical phone, TalkBack, a release build and the packaged
+desktop app.
+
+### What it costs
+
+The longest block of the JS thread in ms, the median and the maximum of
+five runs, over captures at the pool caps. The marks were 500 on the
+emulator and 100 on desktop. Measured at `d1800cdfc` with 7b.7's method:
+React Native's long tasks on a non-dev bundle, and the gaps of a message
+loop in the production desktop bundle, where under about 30 means nothing
+to see. The second row is the change as tried on that commit.
+
+| Action                                      | Emulator      | Desktop   |
+| ------------------------------------------- | ------------- | --------- |
+| Opening a deep capture, compressed          | 1,425 / 1,509 | 130 / 145 |
+| The same, uncompressed, as it ships         | 619 / 672     | 55 / 67   |
+| Opening a light capture                     | 238 / 267     | 25 / 49   |
+| One with 1,250 happenings, in a new process | 435 / 448     | 29 / 34   |
+| To `Happenings`, 1,250 rows                 | 126 / 129     | 24 / 74   |
+| Back to `Selected`, about 175 rows          | 283 / 284     | 27 / 45   |
+| `Dropped` to `Seated`, the slowest filter   | 227 / 232     | 24 / 28   |
+| A row's Sheet, opened on a long text        | 101 / 102     | 33 / 44   |
+
+`Selected` draws all its rows at once, about 1.5 ms each on the emulator
+and up to 2.5 in a new process. The score tables draw about twenty,
+whatever their pool holds.
+
+### For later slices
+
+- **7b.10, the table:** it draws what it is given. A column's `cell`
+  returns a node and its `width` comes with it, so a wider cell is the
+  column's to ask for. `rowLabel` is all a row says on Android and its
+  button's name on web, so a mark's meaning goes there too. A row tone
+  goes between the name cell's surface and its content.
+- **7b.10, a result:** `TypeSection` takes `data` (rows, funnel, ranker
+  values) and `filterOptions`, each option with its own empty wording, and
+  `SelectedSection` takes `seats`. `shown(row)` is the one way to a row's
+  result, score and rank. `revivedSet` takes the minimum, and
+  `explainScore` and the column builders the ranker values: pass the ones
+  the edit ran under. `data.rows`, like the `rows` of `funnelOf`, is a
+  type's whole pool, never a filtered list. A type left out of `seats`
+  shows its captured rows.
+- **7b.10, what redraws the table:** its rows are memoized on `columns`,
+  `name` and `rowLabel`, which `TypeSection` builds once for a type, its
+  queries, ranker values and revived rows. Hand it a new `data` or ranker
+  object only when the result changed, or each edit redraws every row on
+  screen.
+- **7b.10, the payload's identity** holds over two hubs too: the second
+  to open a capture shares the first one's read (`use-opened-capture.ts`).
+- **7b.10, a bad budget's figures:** `tokens_used` and `type_budget` are
+  typed `number` and can be null. Read them through `storedFigure`
+  (`figure.ts`).
+- **7b.10, a notice over a table** goes in as `TypeSection`'s `notice`, a
+  direct child of its root, and has to be able to shrink and scroll, as
+  `FailedNotice` is with `capped`. A plain `ProbeNotice` can't. In a
+  stand-alone run of React Native's Yoga over stand-in boxes, a notice
+  92 px high that doesn't shrink, over a closed keyword block, put the
+  table's end 71 px below a section 331 px high (a screen of 360 × 640).
+- **7b.10, the strip:** `SectionStrip` takes `marks`, each with its own
+  words, and this slice added no key for them. On web the shared Select
+  shows four of the seven options, so a mark's words can be out of sight
+  ([triage](../../../triage.md)).
+- **7b.10, `view.expanded`:** the sections' keys are `scan`,
+  `floor:<source>` (`floor:items` for held and loose items) and
+  `keyword:<type>`. Any other key survives every change they make.
+- **7b.10, `focusRow`** does nothing while the table is covered, and
+  nothing at all on Android.
+- **7b.10, a `TypeSection` whose `type` changes in place** keeps the last
+  type's scroll offsets. `CaptureSections` keys it by section.
+- **7b.10, its numbers:** its doc draws `▲.93 was .93`; the app writes
+  `0.93` (`formatScore`).
+- **7b.10, its captures:** `buildFixtureCapture` makes them, with `patch`
+  for what no writer produces. `TIMING_MIX` is the mix the encoding check
+  timed (1,070 rows), and not the cost table's. A deep replay over it takes
+  about 4 s on the emulator.
+- **7b.9 and 7b.10, the header:** an opened capture's takes 193 to 213 px
+  of the height at 360 px wide. Every line added there comes off the
+  table.
+- **7b.9, the `Deep` procedure:** its doc speaks of compressing a deep
+  capture, which is stored uncompressed now. If a phone freezes for over
+  about half a second on opening one, the unpack in steps is the likely
+  fix.
