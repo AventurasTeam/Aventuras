@@ -180,7 +180,16 @@ function RankedType({
   const matches = matchesIn(payload, type, view)
   const options = filterOptions ?? baseRowFilters()
   const active = options.find((option) => option.id === view.rowFilter) ?? options[0]
-  const context: ColumnContext = { queries: payload.queries, ranker, revived }
+  const { queries } = payload
+  // By hand: the compiler would rebuild them at each press or new view, and redraw every row.
+  const { name, columns, rowLabel } = useMemo(() => {
+    const context: ColumnContext = { queries, ranker, revived }
+    return {
+      name: nameColumn(context),
+      columns: scoreColumns(type, context),
+      rowLabel: rowLabelOf(type, context),
+    }
+  }, [type, queries, ranker, revived])
   const keyOf = (row: ScoreRow): string => keys.get(row) ?? row.captured.target_id
   const openRow = sheet.open ? (rows.find((row) => keyOf(row) === openKey) ?? null) : null
 
@@ -243,9 +252,9 @@ function RankedType({
             label={t('diagnostics:probe.sections.tableLabel', { type: typeLabel(type) })}
             rows={filterRows(ordered, active, revived)}
             rowKey={keyOf}
-            name={nameColumn(context)}
-            columns={scoreColumns(type, context)}
-            rowLabel={rowLabelOf(type, context)}
+            name={name}
+            columns={columns}
+            rowLabel={rowLabel}
             onRowPress={(row) => setOpenKey(keyOf(row))}
             openRowKey={openKey}
             muted={mutedRow}

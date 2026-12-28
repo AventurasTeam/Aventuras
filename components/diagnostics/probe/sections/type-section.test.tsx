@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { CSSProperties, ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
-import { TypeSection } from './type-section'
+import type { ScoreRow } from './score-rows'
+import type { ScoreTableProps } from './score-table-shared'
+import { TypeSection, type TypeSectionData } from './type-section'
 import { storedCaptureOf } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 
@@ -17,8 +19,8 @@ type BoxProps = {
 }
 
 const drawn = vi.hoisted(() => ({
-  /** Every render of the score table. */
-  table: vi.fn(),
+  /** Every render of the score table, with its props. */
+  table: vi.fn<(props: unknown) => void>(),
   layouts: new WeakMap<Element, (event: LayoutEvent) => void>(),
 }))
 
@@ -50,11 +52,15 @@ vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
 vi.mock('../../row-disclosure', () => ({ useRowSheet: (open: boolean) => ({ open }) }))
 vi.mock('./funnel-line', () => ({ FunnelLine: () => <p>funnel</p> }))
 vi.mock('./keyword-matches-block', () => ({ KeywordMatchesBlock: () => <p>matches</p> }))
-vi.mock('./row-sheet', () => ({ RowSheet: () => null }))
+vi.mock('./row-sheet', () => ({
+  RowSheet: ({ onClose }: { onClose: () => void }) => (
+    <button onClick={onClose}>close the Sheet</button>
+  ),
+}))
 vi.mock('./score-cells', () => ({ nameColumn: () => ({}), scoreColumns: () => [] }))
 vi.mock('./score-table', () => ({
-  ScoreTable: () => {
-    drawn.table()
+  ScoreTable: (props: unknown) => {
+    drawn.table(props)
     return <p>table</p>
   },
 }))
@@ -98,4 +104,44 @@ it('gives the table its room without drawing it again as each height lands', () 
   // Another filter does draw it.
   rerender(section({ ...VIEW, rowFilter: 'seated' }))
   expect(drawn.table).toHaveBeenCalledTimes(2)
+})
+
+const lastProps = () => drawn.table.mock.lastCall![0] as ScoreTableProps<ScoreRow>
+
+// The table's rows are memoized on these: a new one draws every mounted row again.
+it('hands the table the same columns until what they are built from changes', () => {
+  const section = (view: ProbeView, data?: TypeSectionData) => (
+    <TypeSection capture={capture} type="entities" view={view} onViewChange={ignore} data={data} />
+  )
+  const { payload } = capture
+  const handed: TypeSectionData = {
+    rows: payload.pools.entities.map((captured) => ({ captured })),
+    funnel: payload.funnels.entities,
+    ranker: payload.params.ranker,
+  }
+  const { rerender } = render(section(VIEW, handed))
+  const first = lastProps()
+  const expectKept = () => {
+    const { name, columns, rowLabel, rows, rowKey } = lastProps()
+    expect(columns).toBe(first.columns)
+    expect(name).toBe(first.name)
+    expect(rowLabel).toBe(first.rowLabel)
+    expect(rows).toBe(first.rows)
+    expect(rowKey).toBe(first.rowKey)
+  }
+
+  act(() => first.onRowPress(first.rows[0]!))
+  expect(lastProps().openRowKey).toBe(first.rowKey(first.rows[0]!))
+  expectKept()
+  fireEvent.click(screen.getByText('close the Sheet'))
+  expect(lastProps().openRowKey).toBeNull()
+  expectKept()
+  rerender(section({ ...VIEW, expanded: ['keyword:entities'] }, handed))
+  expectKept()
+
+  rerender(section(VIEW, { ...handed, ranker: { ...handed.ranker, chapterBoost: 1.75 } }))
+  const edited = lastProps()
+  expect(edited.columns).not.toBe(first.columns)
+  expect(edited.name).not.toBe(first.name)
+  expect(edited.rowLabel).not.toBe(first.rowLabel)
 })
