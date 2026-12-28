@@ -1720,31 +1720,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7b.9's final review (2026-12-28). **Settled by** an
   exemption for that file, since it needs both imports.
 
-- **The App Settings link to a story's Probe switch copies two links, and
-  its blank-title fallback a third time.** `ProbeStoryLink`
-  (`components/compounds/diagnostics-settings-panel.tsx`) repeats
-  `ExternalLink` (`about-settings-panel.tsx`) and
-  `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
-  padding, hover and a disabled state. The fallback to `Untitled story` in
-  `diagnostics-tab-panel.tsx` is also in `embedding-status-list.tsx` and
-  `remove-local-model-copy.ts`. The link also lets a title with no break run off
-  the pane's right edge on tablet and phone (81 characters, in a story). Found at Slice 7b.9's final review
-  (2026-12-28). **Settled by** one text-link compound, and one helper that
-  names a story.
-
-- **On a 320 px phone five entry actions cover the edge of the globe.** On a
-  reply with reasoning, at comfortable density, in the reader with its
-  10 px scrollbar gutter, the pencil lies over the right 8 of the globe's
-  28 px: a press on the globe's centre lands, one on that edge doesn't.
-  Clear from 328 px. Two cards have five: a reply in the open region with
-  the probe off, by reading the same on `main`, and a closed chapter's
-  reply with the probe on, new with Slice 7b.9 (by reading, four actions on
-  `main`). Measured in stories at that slice's final review (2026-12-28).
-  The rule that closes the head up below 360 px
-  ([entry-card.md](../ui/patterns/entry-card.md#per-kind-structure)) is for
-  six actions alone. **Settled by** that rule for five actions too, at the
-  price of the book on a closed chapter's card.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the
@@ -1813,3 +1788,34 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-28), over 15,000 random stories with no other wrong answer.
   **Settled by** checking whose reply the row is, in the slice that offers such
   a delete.
+
+- **The App Settings link to a story's Probe switch lets an unbroken title
+  run off the pane.** A story title of 81 characters with no break passes the
+  right edge on tablet and phone; one with spaces wraps. Seen in a story at
+  Slice 7b.9 (2026-12-27, `ProbeStoryLink`,
+  `components/compounds/diagnostics-settings-panel.tsx`). **Settled by** letting
+  the link's text break anywhere.
+
+- **The App Settings link to a story's Probe switch copies two links, and
+  its blank-title fallback a third time.** `ProbeStoryLink`
+  (`components/compounds/diagnostics-settings-panel.tsx`) repeats
+  `ExternalLink` (`about-settings-panel.tsx`) and
+  `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
+  padding, hover and a disabled state. The fallback to `Untitled story` in
+  `diagnostics-tab-panel.tsx` is also in `embedding-status-list.tsx` and
+  `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
+  (2026-12-28). **Settled by** one text-link compound, and one helper that
+  names a story.
+
+- **On a 320 px phone five entry actions cover the edge of the globe.** On a
+  reply with reasoning, at comfortable density, in the reader with its
+  10 px scrollbar gutter, the pencil lies over the right 8 of the globe's
+  28 px: a press on the globe's centre lands, one on that edge doesn't.
+  Clear from 328 px. Two cards have five: a reply in the open region with
+  the probe off, by reading the same on `main`, and a closed chapter's
+  reply with the probe on, new with Slice 7b.9 (by reading, four actions on
+  `main`). Measured in stories at that slice's final review (2026-12-28).
+  The rule that closes the head up below 360 px
+  ([entry-card.md](../ui/patterns/entry-card.md#per-kind-structure)) is for
+  six actions alone. **Settled by** that rule for five actions too, at the
+  price of the book on a closed chapter's card.
