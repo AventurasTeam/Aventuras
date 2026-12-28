@@ -241,6 +241,8 @@ Serializable props in (native → document):
 - `branchKey` — branch identity. A change resets in-document edit
   state and re-lands the scroll at the bottom.
 - `editGate`, `jumpButtonEnabled`,
+  `probeActions` (whether a turn's rows show the probe action: the
+  document can read neither of the two switches behind it),
   `systemFixLabel` (present only when the system entry has a
   kind-specific fix route), `cutOffFixLabel` (the `max-output` /
   `unknown` cut-off notice's fix label, `Fix profile` or `Fix story
@@ -275,7 +277,8 @@ override` by whether the story overrides narrative now, which the
 
 Async function props out (document → native):
 
-- Entry actions: edit commit, regenerate, branch, delete, flip era,
+- Entry actions: edit commit, regenerate, branch, delete, flip era, the
+  probe's (`onOpenProbe`),
   system-entry retry/dismiss/fix, a system entry's copy
   (`onCopySystemText`, which native writes to the clipboard and
   confirms, per

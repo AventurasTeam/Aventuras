@@ -8,7 +8,8 @@ per-row actions follows it.
 Used by:
 
 - [Reader per-entry actions](../screens/reader-composer/reader-composer.md#per-entry-actions)
-  (edit / regen / branch / delete / 📅 flip-era on each story entry)
+  (edit / regen / branch / delete / 📅 flip-era / 🔍 probe on each story
+  entry)
 - [Branch navigator row actions](../screens/reader-composer/branch-navigator/branch-navigator.md#row-actions--inline-icons)
   (rename / delete on each branch row)
 - [Story Settings · Era flips on this branch](../screens/story-settings/story-settings.md#era-flips-on-this-branch)
@@ -113,6 +114,7 @@ action everywhere it appears.
 | branch             | `⎇`   | Branch from this entry (reader).                                                                         |
 | delete             | `×`   | Delete entry (reader); delete branch (navigator); delete era flip (Story Settings · Calendar flip-list). |
 | flip era           | `📅`  | Flip era from this entry (reader, conditional on `eras !== null`).                                       |
+| probe              | `🔍`  | `Open this turn's capture` in the Memory probe (reader, while the probe is on).                          |
 | close chapter here | `⁂`   | `Close chapter here` on a reply in the open region (reader).                                             |
 
 Glyphs above are wireframe placeholders; the consistent **semantic
