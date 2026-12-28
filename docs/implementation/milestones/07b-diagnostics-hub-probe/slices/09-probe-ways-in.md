@@ -1198,7 +1198,9 @@ reader's action and the fourth arrival, with the E2E spec.
 - **`Show all captures` needed an updater C9 doesn't name,**
   `withAllCapturesShown`, which also puts the filter back at `All`.
 - **A capture's number falls back to the pressed entry's** when no row
-  holds its `target_entry_id`, which a `system` target leaves out.
+  holds its `target_entry_id`, which a `system` target leaves out. While no
+  reply stands, a capture keyed that way isn't found from the user action;
+  it takes a `system` row landing between the action's write and its run.
 - **`Deep` explains itself:** its hint, or Send's reason while it is
   disabled, is its tooltip and its accessibility hint. RN-Web drops the
   hint, so on desktop the tooltip alone carries it. The control is the

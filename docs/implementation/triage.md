@@ -1722,7 +1722,8 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
   padding, hover and a disabled state. The fallback to `Untitled story` in
   `diagnostics-tab-panel.tsx` is also in `embedding-status-list.tsx` and
-  `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
+  `remove-local-model-copy.ts`. The link also lets a title with no break run off
+  the pane's right edge on tablet and phone (81 characters, in a story). Found at Slice 7b.9's final review
   (2026-12-28). **Settled by** one text-link compound, and one helper that
   names a story.
 
@@ -1763,16 +1764,38 @@ slice-planning gate forces its resolution before that slice is planned.
   at Slice 7b.9's review (2026-12-28). **Settled by** deciding the count's line
   from the reader's own width.
 
-- **In a duplicated story `No capture for this turn` gives reasons that aren't
-  so.** A copy keeps the Probe switch and its replies' action ids and starts
-  with no captures, so the action on a turn from before the copy says that the
+- **`No capture for this turn` can give three reasons that aren't so.** In a
+  duplicated story: a copy keeps the Probe switch and its replies' action ids
+  and starts with no captures, so a turn from before the copy says that the
   probe was off, or that the capture was replaced, deleted or never saved, while
-  it stands in the original. The three reasons are
+  it stands in the original. And on a fork, for a user action with no reply
+  there (forked at that action, or its reply deleted on the fork): the parent
+  can hold a capture taken for it, and the lookup asks the action's own branch
+  alone. The three reasons are
   [canon's](../ui/screens/memory-probe/memory-probe.md#from-reader-composer),
-  older than Slice 7b.9, whose review found this (2026-12-28; the lookup's half
-  is a unit test, the screen read). **Settled by** a fourth sentence, for
-  instance "A duplicated story starts with none.", in canon, the wireframe and
-  the copy, or ruling it fine.
+  older than Slice 7b.9, whose review found this (2026-12-28; both lookups run,
+  the screen read). **Settled by** a fourth sentence in canon, the wireframe and
+  the copy, for instance "A copy or a fork starts with none.", or ruling it
+  fine.
+
+- **"The newest capture" is the newest by the device's clock.** With the clock
+  set back between two takes, a press on a user action whose new reply still
+  streams opens the discarded take, and at the cap a capture can be evicted by
+  its own write (`latestCaptureForEntryQuery`, `lib/probe/read.ts`; the
+  eviction's order in `lib/probe/writer.ts` is older). An answered turn goes by
+  its action id and is never affected. Forced in a test at Slice 7b.9's review
+  (2026-12-28), never seen. **Settled by** ruling it fine, or an order that
+  doesn't rest on the clock.
+
+- **A trap for whoever lets one entry be deleted alone.** The probe's lookup
+  takes the row after a user action for its reply (`captureQuestFor`,
+  `components/diagnostics/probe/entry-capture.ts`), which holds while the
+  card's × rolls back everything below. `deleteStoryEntry` is registered and
+  nothing dispatches it: with it, a user action whose reply and next user action
+  are both gone opens the later turn's capture. Run at Slice 7b.9's review
+  (2026-12-28), over 15,000 random stories with no other wrong answer.
+  **Settled by** checking whose reply the row is, in the slice that offers such
+  a delete.
 
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
