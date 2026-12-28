@@ -27,6 +27,10 @@ describe('activationStory', () => {
     expect(activationStory([TOWER, story('shelved', 300, 'archived')], null)).toBe(TOWER)
   })
 
+  it('skips a draft for an older active one', () => {
+    expect(activationStory([TOWER, story('sketch', 300, 'draft')], null)).toBe(TOWER)
+  })
+
   it('takes an open story that is archived, or was never opened before', () => {
     const shelved = story('shelved', 50, 'archived')
     const fresh = story('fresh', null)

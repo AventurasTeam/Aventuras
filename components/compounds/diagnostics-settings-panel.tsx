@@ -2,6 +2,7 @@ import { type ReactElement } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { SwitchRow } from '@/components/compounds/switch-row'
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -39,7 +40,7 @@ function ProbeStoryLink({ title, onOpen }: ProbeStory): ReactElement {
       )}
     >
       <Text size="sm" className="text-accent underline">
-        {t('settings:diagnostics.probeLink', { title })}
+        {`${t('settings:diagnostics.probeLink', { title })}${LABEL_SLACK}`}
       </Text>
     </Pressable>
   )
