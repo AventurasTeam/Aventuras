@@ -1109,7 +1109,11 @@ reader's action and the fourth arrival, with the E2E spec.
   brief took canon's sentence, which listed the queries and the ranked
   rows. A payload holds `scan_text` too, the latest entries' prose word
   for word, and a privacy warning that lists contents should list all of
-  them. Canon, the wireframe and the copy changed together.
+  them. Canon, the wireframe and the copy changed together. Decided
+  2026-12-28, after the slice review: it also names a failed retrieval's
+  error, since `failure_detail` can hold the user's home path or a
+  provider's address. The text is the same for every capture, failed or
+  not.
 - **The pending measure on a phone runs on a fixture at scale (D3),** not
   on the long seeded story, which holds 60 chapters and no entity, lore,
   happening or thread: 60 vectors, against about 1,100 in a real capture.

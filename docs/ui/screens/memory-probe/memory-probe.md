@@ -940,10 +940,12 @@ Exported capture is a JSON file:
 ```
 
 It includes prose (the keyword scan text, which holds the latest entries
-word for word, display fields, query texts, summary extracts), and the
-confirm says so: "It holds prose from the turn: the latest entries' text,
-the queries, and the text of the rows that were ranked. Read it before
-you share it."
+word for word, display fields, query texts, summary extracts) and, for a
+failed retrieval, the error's text, which can name a local path or a
+provider's address. The confirm says so, in one text for every capture:
+"It holds prose from the turn: the latest entries' text, the queries, the
+text of the rows that were ranked, and, if retrieval failed, its error.
+Read it before you share it."
 
 Import is not in v1 — the export shape is for sharing /
 support / archiving, not for re-running on a different machine.
