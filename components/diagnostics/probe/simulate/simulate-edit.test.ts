@@ -265,6 +265,21 @@ describe('weights that leave every query of the turn at 0', () => {
     )
   })
 
+  it('mark nothing on a light capture, which re-weighs no query', () => {
+    const still = (mode: 'light' | 'deep') =>
+      buildFixtureCapture({
+        mode,
+        ranker: { weights: { action: 0, digest: 0, summary: 0, direct: 0 } },
+      })
+    const light = still('light')
+
+    expect(draftProblems(light, {})).toEqual({})
+    expect(edited(light, [LORE, 900]).applied).toStrictEqual({ budgets: { lore: 900 } })
+    expect(draftProblems(still('deep'), {})).toEqual(
+      weightsAt('zero-weights', ['action', 'digest', 'summary']),
+    )
+  })
+
   it('leave the last result standing', () => {
     const payload = deep()
     const two = edited(payload, ['ranker.weights.action', 0], ['ranker.weights.digest', 0])

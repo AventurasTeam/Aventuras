@@ -128,7 +128,12 @@ function capturedProblem({ leaf, group }: LeafSpec, params: Params): LeafProblem
 
 // This turn's query weights if all are 0, else none. All-0 ties every blend, which past the
 // pre-filter's cut lifts cut rows and reads as another refusal.
-function zeroWeights({ params, queries }: ProbeCapturePayload, draft: Draft): PanelLeaf[] {
+function zeroWeights(
+  { capture_mode, params, queries }: ProbeCapturePayload,
+  draft: Draft,
+): PanelLeaf[] {
+  // A light simulation re-weighs no query, and its panel offers no weight to mend.
+  if (capture_mode !== 'deep') return []
   const asked = queries
     .filter(({ text }) => text !== '')
     .map(({ source }): PanelLeaf => `ranker.weights.${QUERY_SLOT_OF_SOURCE[source]}`)
