@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
+import type { TextInput } from 'react-native'
 
 import { Input } from '@/components/ui/input'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
@@ -19,6 +20,8 @@ type NumberInputProps = {
   invalid?: boolean
   testID?: string
   className?: string
+  /** The text field's own, for a host that moves focus to it. */
+  ref?: Ref<TextInput>
 }
 
 // `Number()` alone also accepts hex (`0x10`), exponents (`1e3`) and `Infinity`.
@@ -57,6 +60,7 @@ export function NumberInput({
   invalid = false,
   testID,
   className,
+  ref,
 }: NumberInputProps) {
   const [text, setText] = useState(() => formatNumber(value))
   // Synced during render, not in an effect: an effect would need an exhaustive-deps
@@ -72,6 +76,7 @@ export function NumberInput({
   return (
     <ReasonTooltip reason={disabled ? disabledReason : undefined}>
       <Input
+        ref={ref}
         testID={testID}
         aria-label={label}
         accessibilityHint={disabled ? disabledReason : undefined}

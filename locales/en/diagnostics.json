@@ -451,6 +451,53 @@
           "changed_one": "{{count, number}} changed",
           "changed_other": "{{count, number}} changed"
         }
+      },
+      "panel": {
+        "advice": "Try an edit on several captures. One turn isn't enough to judge it.",
+        "useCurrentBudgets": "Use current budgets",
+        "needsDeep": "Weights, decay, boosts, revival and diversity need a deep capture.",
+        "tickDeep": "Tick Deep beside Send before the next turn.",
+        "inputName": "{{group}}, {{label}}",
+        "restore": "Back to the captured {{value}}: {{name}}",
+        "restoreMissing": "Back to the captured value: {{name}}",
+        "budgetsHeading": "Budgets (tokens)",
+        "groups": {
+          "budgets": "Budgets",
+          "threshold": "Threshold",
+          "weights": "Query weights",
+          "decay": "Decay per chapter",
+          "boosts": "Boosts",
+          "revival": "Revival and diversity"
+        },
+        "labels": {
+          "ranker": {
+            "minScoreThreshold": "Lowest score",
+            "weights": {
+              "action": "User action",
+              "digest": "Scene digest",
+              "summary": "Last summary",
+              "direct": "Asked-for queries"
+            },
+            "lambda": {
+              "entities": "Entities",
+              "happenings": "Happenings",
+              "threads": "Threads"
+            },
+            "kwBoost": "Keyword match",
+            "chapterBoost": "Matched chapter",
+            "pinBoost": {
+              "lore": "Lore priority"
+            },
+            "tauRevive": "Revive from",
+            "lambdaDiv": "Diversity"
+          }
+        }
+      },
+      "bounds": {
+        "wholeNumber": "A whole number, 0 or more.",
+        "between": "From {{min}} to {{max}}.",
+        "aboveZero": "Above 0, at most {{max}}.",
+        "zeroWeights": "At least one of this turn's queries needs a weight above 0."
       }
     }
   },
