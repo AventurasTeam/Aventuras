@@ -220,7 +220,11 @@ function mergeLeaves<K extends string>(
   return merged
 }
 
-function mergeParams(captured: RankerParams, edit: RankerEdit = {}): RankerParams {
+/** The ranker values an edit runs under: each leaf the edit's, else the captured one. */
+export function mergeRankerParams(
+  captured: RankerParams,
+  edit: SimulationEdit['ranker'] = {},
+): RankerParams {
   // Built apart from the spread, which would hide a leaf missing here as its captured value.
   const scalars: Record<ScalarLeaf, number> = {
     lambdaDiv: edit.lambdaDiv ?? captured.lambdaDiv,
@@ -537,7 +541,7 @@ export function simulateCapture(
       `a failed capture (${payload.failure_reason}) cannot be simulated`,
     )
   }
-  const ranker = mergeParams(payload.params.ranker, edit.ranker)
+  const ranker = mergeRankerParams(payload.params.ranker, edit.ranker)
   const budgets = mergeLeaves<RetrievalType>(payload.params.retrievalBudgets, edit.budgets)
   const leaves = editedLeaves(payload, edit)
   refuseUnsimulatable(payload, leaves, ranker, budgets)
