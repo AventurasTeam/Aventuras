@@ -85,9 +85,8 @@ const rebuildVectors = (payload: ProbeCapturePayload): Float32Array[] =>
   )
 
 /**
- * Prices a capture on retrieval-cost.test.ts's fixture, for probe.md → Capture cost. The turn
- * awaits the write; assembly (base64 included) is the payload shape's cost, encode and gzip its
- * size's. No figure has the row insert: one statement, no index past the PK, same in both modes.
+ * Prices a capture for probe.md → Capture cost; the turn awaits the write. Assembly is the shape's
+ * cost, encode and gzip its size's. Row insert unpriced: one PK-only statement, same in both modes.
  */
 describe('probe capture cost', () => {
   for (const dim of [384, 768]) {

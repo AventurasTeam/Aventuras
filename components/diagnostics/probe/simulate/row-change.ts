@@ -25,8 +25,7 @@ export function rowChanges(
   rows: readonly ScoreRow[],
   minimum: { captured: number; simulated: number },
 ): (row: ScoreRow) => RowChange | null {
-  // `revivedSet` reads a row's simulated half when it has one, so the capture's set needs rows
-  // without it.
+  // `revivedSet` prefers a row's simulated half, so the capture's set needs rows without one.
   const before = revivedSet(
     rows.map(({ captured }) => ({ captured })),
     minimum.captured,

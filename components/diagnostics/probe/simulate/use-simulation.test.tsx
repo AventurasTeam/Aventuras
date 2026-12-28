@@ -297,7 +297,6 @@ function renderStep(payload: ProbeCapturePayload = CAPTURES.light()) {
   }
 }
 
-/** The step with one value typed and its result on screen. */
 function shownAt600() {
   const step = renderStep()
   step.threads(600)

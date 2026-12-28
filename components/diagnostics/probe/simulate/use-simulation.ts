@@ -11,12 +11,10 @@ export const SIMULATE_PAUSE_MS = 250
 type Pair = { payload: ProbeCapturePayload; applied: SimulationEdit }
 
 /**
- * Null while no capture has decoded or no step stands. Mount it once per opened capture. A step's
- * or a capture's first edit answers at once, a later one after the pause. While another screen
- * covers the route it takes nothing new, and then takes what stands at once.
- *
- * `held` is true while the draft holds a bad value: the result already there stays, and the pause
- * starts over once it is false. With no result yet, `applied` is taken whatever `held` says.
+ * Null while no capture has decoded or no step stands. Mount once per opened capture. A step's or
+ * capture's first edit answers at once, later ones after the pause. A covered route takes nothing
+ * new, then takes what stands at once. `held` (the draft holds a bad value) keeps the result there
+ * and restarts the pause once false; with no result yet, `applied` is taken regardless.
  */
 export function useSimulation(
   payload: ProbeCapturePayload | null,

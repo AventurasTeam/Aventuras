@@ -346,7 +346,6 @@ const EDITED: ProbeSimulation = {
   applied: { budgets: { lore: 900 } },
 }
 
-/** `USED_PROBE` in simulate, edited. */
 const SIMULATING: ProbeSlot = {
   ...USED_PROBE,
   open: { kind: 'capture', ...CAPTURE, simulate: EDITED },

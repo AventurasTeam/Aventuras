@@ -125,7 +125,7 @@ const thresholdRevives = (): CaptureBuildOptions => ({
 })
 
 const FIRST_DIRECTION = [1, 0, 0, 0, 0, 0, 0, 0]
-// Close to the action alone, and close to every other query: raising the action's weight parts them.
+// RISES is close to the action alone, FALLS to the other queries: action weight parts them.
 const RISES = [0.9, 0.4, 0.4, 0.4]
 const FALLS = [0.3, 0.8, 0.8, 0.8]
 
@@ -189,11 +189,8 @@ const rankOnly = (): CaptureBuildOptions => ({
 
 /** Generated rows for a pool past the ranker's cut of 200, whatever its named rows. */
 const PAST_THE_CUT = 229
-/**
- * The last row of each pool as captured, and its first under the edit: at most 0.10 beside
- * generated scores of 0.12 to 0.96, and 1.00 with the boost. No keyword boosts a thread, so its
- * edit takes the decay away instead: 0.90 beside at most 0.80.
- */
+// Each pool's last row as captured, first under the edit: 0.10 at most beside generated 0.12-0.96,
+// 1.00 boosted. No keyword boosts a thread, so its edit drops decay: 0.90 beside at most 0.80.
 const TAIL: Readonly<Record<RetrievalType, FixtureRow>> = {
   entities: {
     id: 'en_tail',

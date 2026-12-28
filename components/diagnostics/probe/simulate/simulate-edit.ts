@@ -80,7 +80,7 @@ const LEAF_RULES = {
   'ranker.lambdaDiv': { ...REVIVAL, min: Number.EPSILON },
 } satisfies Record<PanelLeaf, LeafRule>
 
-/** In panel order: 5 budgets, the threshold, 4 weights, 3 decays, 3 boosts, revival, diversity. */
+/** In panel order. */
 export const PANEL_LEAVES: readonly LeafSpec[] = (Object.keys(LEAF_RULES) as PanelLeaf[]).map(
   (leaf) => ({ leaf, ...LEAF_RULES[leaf] }),
 )
@@ -126,10 +126,8 @@ function capturedProblem({ leaf, group }: LeafSpec, params: Params): LeafProblem
   return value < 0 ? 'range' : null
 }
 
-/**
- * The weights of the queries this turn had, when every one of them is 0; else none. Every blend
- * then ties, and past the pre-filter's cut that lifts cut rows, which reads as another refusal.
- */
+// This turn's query weights if all are 0, else none. All-0 ties every blend, which past the
+// pre-filter's cut lifts cut rows and reads as another refusal.
 function zeroWeights({ params, queries }: ProbeCapturePayload, draft: Draft): PanelLeaf[] {
   const asked = queries
     .filter(({ text }) => text !== '')
