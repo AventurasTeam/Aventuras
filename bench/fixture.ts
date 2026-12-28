@@ -436,3 +436,18 @@ export function median(xs: number[]): number {
   const sorted = [...xs].sort((a, b) => a - b)
   return sorted[Math.floor(sorted.length / 2)]!
 }
+
+const SAMPLES = 7
+const WARMUP = 2
+
+/** The median of 7 timed runs after 2 discarded. */
+export function medianOf(fn: () => unknown): number {
+  const samples: number[] = []
+  for (let i = 0; i < WARMUP + SAMPLES; i += 1) {
+    const startedAt = performance.now()
+    fn()
+    const ms = performance.now() - startedAt
+    if (i >= WARMUP) samples.push(ms)
+  }
+  return median(samples)
+}

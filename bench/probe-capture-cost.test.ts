@@ -27,30 +27,7 @@ import {
   type RetrievalSuccess,
 } from '@/lib/retrieval'
 
-import { build, median, passInputs, TOP_SCALE } from './fixture'
-
-/**
- * Prices a capture on retrieval-cost.test.ts's fixture, for probe.md → Capture cost. The turn
- * awaits the write; assembly (base64 included) is the payload shape's cost, encode and gzip its
- * size's. No figure has the row insert: one statement, no index past the PK, same in both modes.
- */
-const SAMPLES = 7
-const WARMUP = 2
-
-const timeIt = (fn: () => unknown): number => {
-  const startedAt = performance.now()
-  fn()
-  return performance.now() - startedAt
-}
-
-const medianOf = (fn: () => unknown): number => {
-  const samples: number[] = []
-  for (let i = 0; i < WARMUP + SAMPLES; i += 1) {
-    const ms = timeIt(fn)
-    if (i >= WARMUP) samples.push(ms)
-  }
-  return median(samples)
-}
+import { build, medianOf, passInputs, TOP_SCALE } from './fixture'
 
 const kb = (bytes: number): string =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)}MB` : `${Math.round(bytes / 1000)}KB`
@@ -107,6 +84,11 @@ const rebuildVectors = (payload: ProbeCapturePayload): Float32Array[] =>
     payload.pools[type].map((row) => vectorFromBase64(row.vector ?? '')),
   )
 
+/**
+ * Prices a capture on retrieval-cost.test.ts's fixture, for probe.md → Capture cost. The turn
+ * awaits the write; assembly (base64 included) is the payload shape's cost, encode and gzip its
+ * size's. No figure has the row insert: one statement, no index past the PK, same in both modes.
+ */
 describe('probe capture cost', () => {
   for (const dim of [384, 768]) {
     it(`dim ${dim} — ${TOP_SCALE.label}`, async () => {
