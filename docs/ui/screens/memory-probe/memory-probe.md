@@ -811,15 +811,16 @@ a successful retrieval is saved: a turn whose retrieval fails leaves it
 ticked for the next try. A regenerate counts as the next turn.
 
 It is disabled whenever Send is held, and gives Send's reason: whatever
-holds the generation gate (a turn, a memory update, a chapter close), a
-story still loading, an embedder swap that isn't finished. An empty
-draft or a missing lead doesn't disable it, since the request outlives
-both. While `Cancel` stands in Send's place the box stays drawn.
+holds the generation gate (a turn, a memory update, a chapter close), or
+an embedder swap that isn't finished. While the story is still loading it
+isn't drawn yet. An empty draft or a missing lead doesn't disable it,
+since the request outlives both. While `Cancel` stands in Send's place
+the box stays drawn.
 
 A deep capture holds up the turn while it is written, about 0.03 s on
 desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
-On an Android phone that cost isn't measured yet, and until it is the
-Android app doesn't offer the checkbox.
+On an Android phone neither that nor what opening one costs is measured
+yet, and until both are the Android app doesn't offer the checkbox.
 
 ### From Story Settings · Memory · Probe
 

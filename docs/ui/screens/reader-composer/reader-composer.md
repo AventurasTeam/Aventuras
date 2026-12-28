@@ -457,8 +457,9 @@ intercepts:
 - Return and Android back;
 - every link out of the reader: the Actions menu's Go-to, ⛭ Story
   Settings, the chapter popover's `Manage chapters →`, the peek
-  drawer's and Browse chip's links, the status pill's Memory, an
-  entry's probe action, and a system entry's or cut-off notice's fix;
+  drawer's and Browse chip's links, the status pill's Memory, and a
+  system entry's or cut-off notice's fix (an entry's probe action waits
+  instead, with the rest of its cluster: Edit-mode focus, below);
 - a press on a review-window row, after the window closes;
 - `Close chapter…`, from the chapter popover or the Actions menu, since
   the close reads the chapter's stored prose: Save lets it read the new

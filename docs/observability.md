@@ -1571,7 +1571,8 @@ importing `lib/stores`. The guarded `__DEV__` force-on is
 from the barrel), which the `isEnabled` thunk calls. Every UI/runtime
 consumer of the master gate
 (App Settings · Diagnostics, the global Actions menu's `Open Diagnostics Hub`
-entry, Story Settings · Memory → Probe, and `captureProbe()`) reads the
+entry, the hub itself, Story Settings · Memory → Probe, the reader's probe
+action and `Deep` box, and `captureProbe()`) reads the
 same **effective gate** (`__DEV__ || app_settings.diagnostics.enabled`)
 rather than the raw stored column, so dev builds never show capture off
 or hide the hub while sinks are running. React UI reads it through

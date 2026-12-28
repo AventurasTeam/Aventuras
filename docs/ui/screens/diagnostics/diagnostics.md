@@ -31,7 +31,9 @@ back to a hub already on the open story's stack (with no story open,
 to any), and otherwise opens a new one over the current screen, so it
 never asks to leave the story
 ([Stack-aware Return](../../principles.md#stack-aware-return)). The
-hub's own menu omits it.
+hub's own menu omits it. Links that lead to one tab open the hub the same
+way: the memory probe's, from a reader entry and from Story Settings
+([Entry points](../memory-probe/memory-probe.md#entry-points)).
 
 ## Story selector
 
@@ -53,7 +55,10 @@ Opened from an in-story screen, the hub selects that screen's story
 and branch: the reader, World, Plot and Chapter Timeline hand it
 their branch, and Story Settings its story, for which the hub selects
 the current branch, or keeps the branch it already holds for that
-story. Opened from out-of-story chrome (App Settings, Story List),
+story. A reader entry's probe action selects the branch its capture was
+taken on, which a fork can make another one
+([Cross-tab nav substrate](#cross-tab-nav-substrate)).
+Opened from out-of-story chrome (App Settings, Story List),
 the selector keeps the pick it already holds, and prompts only when
 it holds none: the story-anchored tabs show an inline "Pick a story"
 empty state until a story is picked. The pick is hub view state, kept
