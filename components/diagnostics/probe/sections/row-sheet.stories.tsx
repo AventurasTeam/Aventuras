@@ -83,6 +83,7 @@ const STEPS = 'Score, step by step'
 const DIVERSITY = 'Diversity and rank'
 const FLOOR = 'Revival: raised to the similarity less 0.85'
 const EXEMPTED = 'Exempted from the threshold: its similarity is at least 0.85.'
+const BEHIND = 'Over the minimum itself, but ranked behind a row that fell under it.'
 
 const WORKED_TEXT =
   'The lower gate gave way at dusk, and the guild carried the oldest rolls upstairs by lamplight.'
@@ -179,6 +180,43 @@ export const JustUnderTheMinimum: Story = {
       '0.149',
     ])
     await expect(within(sheet).getByText('below threshold')).toBeVisible()
+    await expect(within(sheet).queryByText(BEHIND)).toBeNull()
+  },
+}
+
+// At a cosine of -0.05 the second gains 0.0125 from the first, which lifts it over the minimum.
+const behindOneUnder = () =>
+  buildFixtureCapture({
+    queries: { digest: true, summary: true, emitted: [] },
+    rows: {
+      happenings: [
+        { id: 'hp_under', name: 'Under it', sims: [0.195, 0.195, 0.195], vector: SAME_WAY },
+        {
+          id: 'hp_behind',
+          name: 'Behind it',
+          sims: [0.19, 0.19, 0.19],
+          vector: [-0.05, Math.sqrt(1 - 0.05 ** 2), 0, 0, 0, 0, 0, 0],
+        },
+      ],
+    },
+  })
+
+/** Its own score cleared the minimum, so the result needs its reason beside it. */
+export const DroppedBehindARowUnderTheMinimum: Story = {
+  render: () => <Harness build={behindOneUnder} type="happenings" id="hp_behind" />,
+  play: async () => {
+    const sheet = await findSheet()
+    await expect(lineOf(sheet, DIVERSITY, 'Score after diversity')).toEqual([
+      'Score after diversity',
+      'minimum 0.150',
+      '0.155',
+    ])
+    const result = within(sheet).getByText('below threshold')
+    const reason = within(sheet).getByText(BEHIND)
+    await expect(reason).toBeVisible()
+    await expect(getComputedStyle(reason).fontSize).toBe(getComputedStyle(result).fontSize)
+    await expect(getComputedStyle(reason).color).toBe(getComputedStyle(result).color)
+    await expect(box(reason).top).toBeGreaterThanOrEqual(box(result).bottom)
   },
 }
 

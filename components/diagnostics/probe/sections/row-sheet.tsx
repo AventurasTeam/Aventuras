@@ -240,6 +240,9 @@ function RowSheetBody({ row, ranker, revived }: Opened): ReactElement {
             })}
           </Text>
         ) : null}
+        {why.behindOneUnder ? (
+          <Text size="sm">{t('diagnostics:probe.sections.sheet.behindOneUnder')}</Text>
+        ) : null}
       </Part>
       <Priced priced={why.priced} />
     </View>

@@ -29,6 +29,8 @@ export type ScoreExplanation = {
   result: DropReason
   /** Set when the Revived rule holds: the row was exempted from the threshold. */
   exempted: { tauRevive: number } | null
+  /** Below the threshold over a score that isn't: a row ranked before it fell under the minimum. */
+  behindOneUnder: boolean
   /** Null on a row cut before ranking, which was never priced. */
   priced: { text: string; tokens: number } | null
 }
@@ -96,12 +98,16 @@ export function explainScore(
 ): ScoreExplanation {
   const { captured } = row
   const { display_text: text, tokens_estimated: tokens } = captured
+  const diversity = diversityOf(row, ranker)
+  const result = shown(row).drop_reason
   return {
     ...workSteps(row, ranker),
     commonKnowledge: captured.target_kind === 'happening' && captured.common_knowledge,
-    diversity: diversityOf(row, ranker),
-    result: shown(row).drop_reason,
+    diversity,
+    result,
     exempted: revived ? { tauRevive: ranker.tauRevive } : null,
+    behindOneUnder:
+      result === 'below_threshold' && diversity !== null && diversity.after >= diversity.minimum,
     priced: text === null || tokens === null ? null : { text, tokens },
   }
 }

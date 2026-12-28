@@ -248,6 +248,52 @@ describe('after the score', () => {
     expect(why.diversity?.rank).toBe(2)
   })
 
+  // Blends of 0.195 and 0.19 at a cosine of -0.05: 0.146 falls under the minimum, 0.155 doesn't.
+  it('says a row over the minimum ranked behind one that fell under it', () => {
+    const payload = buildFixtureCapture({
+      queries: { digest: false, summary: false, emitted: [] },
+      rows: {
+        happenings: [
+          {
+            id: 'hp_under',
+            name: 'Under it',
+            sims: [0.195, null, null],
+            vector: [1, 0, 0, 0, 0, 0, 0, 0],
+          },
+          {
+            id: 'hp_behind',
+            name: 'Behind it',
+            sims: [0.19, null, null],
+            vector: [-0.05, Math.sqrt(1 - 0.05 ** 2), 0, 0, 0, 0, 0, 0],
+          },
+        ],
+      },
+    })
+    const under = explained(payload, 'happenings', 'hp_under').why
+    expect(under.diversity?.after).toBeCloseTo(0.14625, 6)
+    expect(under).toMatchObject({ result: 'below_threshold', behindOneUnder: false })
+    const { row, why: behind } = explained(payload, 'happenings', 'hp_behind')
+    expect(behind.diversity?.after).toBeCloseTo(0.155, 6)
+    expect(behind).toMatchObject({
+      result: 'below_threshold',
+      exempted: null,
+      behindOneUnder: true,
+    })
+    // On the minimum isn't under it.
+    const { ranker } = payload.params
+    const onIt = { ...ranker, minScoreThreshold: row.captured.mmr_score! }
+    expect(explainScore(row, onIt, false).behindOneUnder).toBe(true)
+  })
+
+  it('says it of no row the threshold let through, nor of one cut before ranking', () => {
+    const { why: seated } = explained(CAPTURES.scored(), 'happenings', 'hp_seated')
+    expect(seated.behindOneUnder).toBe(false)
+    const { why: exempt } = explained(CAPTURES.revived(), 'happenings', 'hp_exempt')
+    expect(exempt.behindOneUnder).toBe(false)
+    const { why: cut } = explained(CAPTURES.preFilterTail(), 'happenings', 'hp_cutflag')
+    expect(cut.behindOneUnder).toBe(false)
+  })
+
   it('gives a cut row no rank, no diversity step and no price', () => {
     const { row, why } = explained(CAPTURES.preFilterTail(), 'happenings', 'hp_cutflag')
     expect(row.captured.bypass_triggered).toBe(true)

@@ -229,6 +229,7 @@
         },
         "result": "Result",
         "exempted": "Exempted from the threshold: its similarity is at least {{value}}.",
+        "behindOneUnder": "Over the minimum itself, but ranked behind a row that fell under it.",
         "priced": {
           "title": "The text the ranker priced",
           "tokens": "{{n, number}} tokens, its type's overhead included",
