@@ -34,7 +34,7 @@ const DESKTOP = { viewport: { value: 'desktop' } }
 const TABLET = { viewport: { value: 'tablet' } }
 // The bounded box a host gives the section, inside the shortest viewport used here.
 const SECTION_HEIGHT = 520
-const CLOSE = 'Close raw JSON viewer'
+const CLOSE = 'Close'
 const FILTERS = ['All', 'Seated', 'Dropped', 'Revived']
 const LABELS: Record<RetrievalType, string> = {
   entities: 'Entities: scored rows',

@@ -79,6 +79,8 @@ export function JSONViewer({
   const tier = useTier()
   const anchor = tier === 'phone' ? 'bottom' : 'right'
   const showCloseButton = anchor !== 'bottom'
+  // A host's own body may hold no JSON at all, as a score's Sheet does.
+  const closeLabel = children !== undefined ? t('common:close') : t('common:jsonViewer.close')
 
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange])
   const claimHeaderAction = useOncePerOpening(open)
@@ -136,7 +138,7 @@ export function JSONViewer({
           ) : null}
           {showCloseButton ? (
             <View className="shrink-0">
-              <IconAction icon={X} label={t('common:jsonViewer.close')} onPress={handleClose} />
+              <IconAction icon={X} label={closeLabel} onPress={handleClose} />
             </View>
           ) : null}
         </View>

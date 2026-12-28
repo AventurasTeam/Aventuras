@@ -246,6 +246,8 @@ export const ChildrenReplaceBody: Story = {
   play: async () => {
     const dialog = await screen.findByRole('dialog', { name: CALL_TITLE })
     expect(within(dialog).getAllByRole('button', { name: 'Copy' })).toHaveLength(2)
+    // What it holds is its host's to say, so its × names no raw JSON.
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
     const request = within(dialog).getByText(/"method": "POST"/)
     const stream = within(dialog).getByText('event: message_start', { exact: false })
     expect(request).toBeVisible()

@@ -18,7 +18,7 @@ import { buildFixtureCapture } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 
 const DESKTOP = { viewport: { value: 'desktop' } }
-const CLOSE = 'Close raw JSON viewer'
+const CLOSE = 'Close'
 
 const closed = fn()
 const returnFocus = fn((event: Event) => event.preventDefault())
