@@ -90,8 +90,15 @@ const WORKED_TEXT =
 
 const SAME_WAY = [1, 0, 0, 0, 0, 0, 0, 0]
 
-const oneHappening = (row: { name: string; sim: number; text?: string; aged?: boolean }) =>
+const oneHappening = (row: {
+  name: string
+  sim: number
+  text?: string
+  aged?: boolean
+  minimum?: number
+}) =>
   buildFixtureCapture({
+    ranker: row.minimum === undefined ? undefined : { minScoreThreshold: row.minimum },
     queries: { digest: true, summary: true, emitted: [] },
     rows: {
       happenings: [
@@ -183,6 +190,40 @@ export const JustUnderTheMinimum: Story = {
     await expect(within(sheet).queryByText(BEHIND)).toBeNull()
   },
 }
+
+/** A minimum of more digits than three: both figures take as many as tell them apart. */
+const underALongMinimum = (after: number, minimum: number, drawn: [string, string]): Story => ({
+  render: () => (
+    <Harness
+      build={() => oneHappening({ name: 'A near miss', sim: after / 0.75, minimum })}
+      type="happenings"
+      id="hp_only"
+    />
+  ),
+  play: async () => {
+    const sheet = await findSheet()
+    await expect(lineOf(sheet, DIVERSITY, 'Score after diversity')).toEqual([
+      'Score after diversity',
+      ...drawn,
+    ])
+    await expect(within(sheet).getByText('below threshold')).toBeVisible()
+  },
+})
+
+export const UnderAMinimumOfFourDigits = underALongMinimum(0.1502, 0.1504, [
+  'minimum 0.1504',
+  '0.1502',
+])
+/** Rounded, it would read as the minimum at four digits too. */
+export const JustUnderAMinimumOfFourDigits = underALongMinimum(0.15038, 0.1504, [
+  'minimum 0.1504',
+  '0.1503',
+])
+/** Three digits do where they tell the two apart. */
+export const FarUnderAMinimumOfFourDigits = underALongMinimum(0.1402, 0.1504, [
+  'minimum 0.150',
+  '0.140',
+])
 
 // At a cosine of -0.05 the second gains 0.0125 from the first, which lifts it over the minimum.
 const behindOneUnder = () =>

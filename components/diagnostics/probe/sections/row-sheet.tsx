@@ -122,12 +122,15 @@ function penaltyText(penalty: number): string {
   return `${penalty > 0 ? '−' : '+'} ${size}`
 }
 
-/** Three digits, and never the minimum's own for a score that fell under it. */
-function afterText({ after, minimum }: Diversity): string {
-  const rounded = formatScore(after, 3)
-  return after < minimum && rounded === formatScore(minimum, 3)
-    ? formatScore(Math.floor(after * 1000) / 1000, 3)
-    : rounded
+/** Three digits, or up to six: a score that fell under the minimum never reads as the minimum. */
+function besideMinimum({ after, minimum }: Diversity): { after: string; minimum: string } {
+  for (const digits of after < minimum ? [3, 4, 5, 6] : []) {
+    const worded = (value: number) => (digits === 3 ? formatScore(value, 3) : value.toFixed(digits))
+    const cut = Math.floor(after * 10 ** digits) / 10 ** digits
+    const told = [after, cut].map(worded).find((text) => text !== worded(minimum))
+    if (told !== undefined) return { after: told, minimum: worded(minimum) }
+  }
+  return { after: formatScore(after, 3), minimum: formatScore(minimum, 3) }
 }
 
 function Steps({ why }: { why: ScoreExplanation }): ReactElement {
@@ -162,6 +165,7 @@ function DiversityPart({ diversity }: { diversity: Diversity | null }): ReactEle
       </Part>
     )
   }
+  const { after, minimum } = besideMinimum(diversity)
   return (
     <Part title={title}>
       <View role="list" aria-label={title} className="gap-1">
@@ -176,10 +180,8 @@ function DiversityPart({ diversity }: { diversity: Diversity | null }): ReactEle
         />
         <Line
           words={t('diagnostics:probe.sections.sheet.diversity.after')}
-          effect={t('diagnostics:probe.sections.sheet.diversity.minimum', {
-            value: formatScore(diversity.minimum, 3),
-          })}
-          value={afterText(diversity)}
+          effect={t('diagnostics:probe.sections.sheet.diversity.minimum', { value: minimum })}
+          value={after}
           strong
         />
         <Line
