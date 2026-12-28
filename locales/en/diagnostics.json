@@ -390,6 +390,22 @@
         "emptyPool": "There was nothing to rank."
       },
       "tableLabel": "{{type}}: scored rows"
+    },
+    "simulate": {
+      "exact": {
+        "keywordSeats": "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that.",
+        "chapterBoost": "The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.",
+        "chapterBoostUnknown": "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters.",
+        "refused": "The edit brings in a row that was cut before ranking, and the capture holds no text or token cost for it.",
+        "alsoRefused": "Also can't be simulated: {{types}}.",
+        "separator": ", ",
+        "capturedChapters": "{{happenings}} still uses the captured chapters.",
+        "othersUnaffected": "The other types are unaffected."
+      },
+      "marks": {
+        "approximate": "approximate",
+        "refused": "can't simulate"
+      }
     }
   },
   "format": {

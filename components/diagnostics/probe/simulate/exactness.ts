@@ -1,0 +1,79 @@
+import { t } from '@/lib/i18n'
+import type { UnfaithfulReason } from '@/lib/probe'
+import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
+
+import type { SimulatedOutcome } from './outcome'
+import type { SectionMarks } from '../sections/section-strip'
+import { typeLabel } from '../sections/type-label'
+
+export type TypeExactness =
+  | { kind: 'exact' }
+  | { kind: 'approximate'; sentence: string }
+  | { kind: 'refused'; sentence: string }
+export type Exactness = Readonly<Record<RetrievalType, TypeExactness>>
+
+const EXACT: TypeExactness = { kind: 'exact' }
+
+export const ALL_EXACT: Exactness = {
+  entities: EXACT,
+  lore: EXACT,
+  happenings: EXACT,
+  threads: EXACT,
+  chapters: EXACT,
+}
+
+function approximateSentence(reason: UnfaithfulReason, refused: readonly RetrievalType[]): string {
+  if (reason === 'keyword-seats') return t('diagnostics:probe.simulate.exact.keywordSeats')
+  // A refused Chapters has no simulated selection, so nothing shows that the captured one changed.
+  return refused.includes('chapters')
+    ? t('diagnostics:probe.simulate.exact.chapterBoostUnknown')
+    : t('diagnostics:probe.simulate.exact.chapterBoost')
+}
+
+function refusedSentence(type: RetrievalType, refused: readonly RetrievalType[]): string {
+  const sentences = [t('diagnostics:probe.simulate.exact.refused')]
+  const others = refused.filter((other) => other !== type)
+  if (others.length > 0) {
+    const types = others.map(typeLabel).join(t('diagnostics:probe.simulate.exact.separator'))
+    sentences.push(t('diagnostics:probe.simulate.exact.alsoRefused', { types }))
+  }
+  // Happenings is the one type another's refusal reaches, so "unaffected" can't cover it.
+  const reachesHappenings = refused.includes('chapters') && !refused.includes('happenings')
+  if (reachesHappenings) {
+    const happenings = typeLabel('happenings')
+    sentences.push(t('diagnostics:probe.simulate.exact.capturedChapters', { happenings }))
+  }
+  const unaffected = RETRIEVAL_TYPES.length - refused.length - (reachesHappenings ? 1 : 0)
+  if (unaffected > 0) sentences.push(t('diagnostics:probe.simulate.exact.othersUnaffected'))
+  return sentences.join(' ')
+}
+
+/** Each sentence is built from the whole result: one edit can mark and refuse several types. */
+export function exactnessOf({ result }: SimulatedOutcome): Exactness {
+  const refused = RETRIEVAL_TYPES.filter((type) => result.types[type].status === 'refused')
+  const read = (type: RetrievalType): TypeExactness => {
+    const simulation = result.types[type]
+    if (simulation.status === 'refused') {
+      return { kind: 'refused', sentence: refusedSentence(type, refused) }
+    }
+    if (simulation.faithful) return EXACT
+    return { kind: 'approximate', sentence: approximateSentence(simulation.reason, refused) }
+  }
+  return {
+    entities: read('entities'),
+    lore: read('lore'),
+    happenings: read('happenings'),
+    threads: read('threads'),
+    chapters: read('chapters'),
+  }
+}
+
+export function sectionMarks(exactness: Exactness): SectionMarks {
+  const marks: SectionMarks = {}
+  for (const type of RETRIEVAL_TYPES) {
+    const { kind } = exactness[type]
+    if (kind === 'exact') continue
+    marks[type] = { kind, label: t(`diagnostics:probe.simulate.marks.${kind}`) }
+  }
+  return marks
+}
