@@ -1,3 +1,4 @@
+export { CappedNotice } from './capped-notice'
 export { CaptureSections } from './capture-sections'
 
 export { funnelOf } from './funnel'

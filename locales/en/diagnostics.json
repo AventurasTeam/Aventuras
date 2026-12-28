@@ -415,6 +415,17 @@
           "rank": "rank {{rank}}",
           "separator": ", "
         }
+      },
+      "filters": {
+        "changes": "Changes only"
+      },
+      "empty": {
+        "noEdit": "Nothing has been edited yet. Change a value to see what moves.",
+        "noChange": "The edit changes nothing in this type.",
+        "approximate": {
+          "keywordSeats": "No ranked row changed, but this result still uses the captured keyword seats.",
+          "chapterBoost": "No ranked row changed, but this result still uses the captured chapters."
+        }
       }
     }
   },

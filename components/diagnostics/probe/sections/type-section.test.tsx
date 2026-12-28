@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
+import { mutedRow } from './score-columns'
 import type { ScoreRow } from './score-rows'
 import type { ScoreTableProps } from './score-table-shared'
 import { TypeSection, type TypeSectionData } from './type-section'
@@ -154,6 +155,50 @@ it('hands the table the same columns until what they are built from changes', ()
   expect(edited.columns).not.toBe(first.columns)
   expect(edited.name).not.toBe(first.name)
   expect(edited.rowLabel).not.toBe(first.rowLabel)
+})
+
+it('hands a compared table its tones, and keeps its columns through a press', () => {
+  const { payload } = capture
+  const handed: TypeSectionData = {
+    rows: payload.pools.entities.map((captured) => ({ captured })),
+    funnel: payload.funnels.entities,
+    ranker: payload.params.ranker,
+  }
+  const section = (compare?: { change: (row: ScoreRow) => 'dropped' | null }) => (
+    <TypeSection
+      capture={capture}
+      type="entities"
+      view={VIEW}
+      onViewChange={ignore}
+      data={handed}
+      compare={compare}
+    />
+  )
+  // Not seated, so inspect mutes it: the tone has to win.
+  const marked = handed.rows.find(mutedRow)!
+  const other = handed.rows.find((row) => row !== marked)!
+  const compare = { change: (row: ScoreRow) => (row === marked ? ('dropped' as const) : null) }
+
+  const { rerender } = render(section(compare))
+  const first = lastProps()
+  expect(first.tallRows).toBe(true)
+  expect([first.tone?.(marked), first.tone?.(other)]).toEqual(['danger', null])
+  expect(mutedRow(marked)).toBe(true)
+  expect(first.muted?.(marked)).toBe(false)
+
+  act(() => first.onRowPress(marked))
+  expect(lastProps().openRowKey).toBe(first.rowKey(marked))
+  expect(lastProps().columns).toBe(first.columns)
+  expect(lastProps().rowLabel).toBe(first.rowLabel)
+
+  rerender(section({ change: () => null }))
+  expect(lastProps().columns).not.toBe(first.columns)
+  expect(lastProps().rowLabel).not.toBe(first.rowLabel)
+
+  rerender(section())
+  expect(lastProps().tallRows).toBe(false)
+  expect(lastProps().tone?.(marked) ?? null).toBeNull()
+  expect(lastProps().muted?.(marked)).toBe(true)
 })
 
 it('ends each content-sized text in the slack Android needs', () => {

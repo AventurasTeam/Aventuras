@@ -19,7 +19,7 @@ import { KeywordMatchesBlock } from './keyword-matches-block'
 import { rankedTypes } from './ranked'
 import { RowSheet } from './row-sheet'
 import { nameColumn, scoreColumns } from './score-cells'
-import { mutedRow, rowLabelOf, type ColumnContext } from './score-columns'
+import { mutedRow, rowLabelOf, toneOfChange, type ColumnContext } from './score-columns'
 import {
   baseRowFilters,
   filterRows,
@@ -41,6 +41,7 @@ import {
 } from './table-minimum'
 import { typeLabel } from './type-label'
 import { useRowSheet } from '../../row-disclosure'
+import type { RowChange } from '../simulate/row-change'
 
 export type TypeSectionData = {
   rows: readonly ScoreRow[]
@@ -58,13 +59,20 @@ type TypeSectionProps = {
   /** Default: the capture's own rows, funnel and ranker values. `rows` is the type's whole pool. */
   data?: TypeSectionData
   /**
+   * `data` is a result compared with the capture: marks, tints and 44 px rows. The same object as
+   * `ColumnContext.compare`; keep its identity until the result changes.
+   */
+  compare?: { change: (row: ScoreRow) => RowChange | null }
+  /** In place of the funnel line, the filters and the table; the keyword matches stay under it. */
+  refused?: ReactNode
+  /**
    * Drawn above the funnel line, whole where the type was never ranked. Over a table the caller
    * caps it, and it must be able to shrink and scroll: on a short screen it gives way to the rows.
    */
   notice?: ReactNode
 }
 
-type RankedProps = Omit<TypeSectionProps, 'capture'> & { payload: ProbeCapturePayload }
+type RankedProps = Omit<TypeSectionProps, 'capture' | 'refused'> & { payload: ProbeCapturePayload }
 
 // ScrollViews grow by default. Closed, the block is one tap target and keeps its height.
 const KEYWORDS_CLOSED: ViewStyle = { flexGrow: 0, flexShrink: 0 }
@@ -154,6 +162,7 @@ function RankedType({
   onViewChange,
   filterOptions,
   data,
+  compare,
   notice,
 }: RankedProps): ReactElement {
   const phone = useTier() === 'phone'
@@ -186,13 +195,14 @@ function RankedType({
   const { queries } = payload
   // Ahead of the JSX: inline there, each press or new view renews them, and every row is redrawn.
   const { name, columns, rowLabel } = useMemo(() => {
-    const context: ColumnContext = { queries, ranker, revived }
+    const context: ColumnContext = { queries, ranker, revived, compare }
     return {
       name: nameColumn(context),
       columns: scoreColumns(type, context),
       rowLabel: rowLabelOf(context),
     }
-  }, [type, queries, ranker, revived])
+  }, [type, queries, ranker, revived, compare])
+  const toneOf = (row: ScoreRow) => toneOfChange(compare?.change(row) ?? null)
   const keyOf = (row: ScoreRow): string => keys.get(row) ?? row.captured.target_id
   const openRow = sheet.open ? (rows.find((row) => keyOf(row) === openKey) ?? null) : null
 
@@ -240,7 +250,9 @@ function RankedType({
             rowLabel={rowLabel}
             onRowPress={(row) => setOpenKey(keyOf(row))}
             openRowKey={openKey}
-            muted={mutedRow}
+            muted={(row) => toneOf(row) === null && mutedRow(row)}
+            tone={toneOf}
+            tallRows={compare !== undefined}
             resetKey={active.id}
             empty={<EmptyState title={`${emptyText}${LABEL_SLACK}`} className="py-6" />}
           />
@@ -257,28 +269,38 @@ function RankedType({
   )
 }
 
-/** No table to leave room for, so a long notice and the open matches scroll with the one line. */
-function NeverRanked({
+/** No table to leave room for, so a long notice and the open matches scroll with what is under. */
+function NoTable({
   notice,
+  children,
   ...ofType
-}: MatchesProps & Pick<TypeSectionProps, 'notice'>): ReactElement {
+}: MatchesProps & { notice: ReactNode; children?: ReactNode }): ReactElement {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       <View className="px-3" style={SECTION}>
         {notice}
         {matchesIn(ofType)?.block}
-        <EmptyState
-          title={`${t('diagnostics:probe.sections.states.neverRanked')}${LABEL_SLACK}`}
-          className="py-6"
-        />
+        {children}
       </View>
     </ScrollView>
   )
 }
 
 /** One retrieval type: its funnel line, filters and score table, in a parent of bounded height. */
-export function TypeSection({ capture, ...props }: TypeSectionProps): ReactElement {
+export function TypeSection({ capture, refused, ...props }: TypeSectionProps): ReactElement {
   const { payload } = capture
-  if (!rankedTypes(payload).has(props.type)) return <NeverRanked payload={payload} {...props} />
+  const { type, view, onViewChange, notice } = props
+  const ofType: MatchesProps = { payload, type, view, onViewChange }
+  if (!rankedTypes(payload).has(type)) {
+    return (
+      <NoTable notice={notice} {...ofType}>
+        <EmptyState
+          title={`${t('diagnostics:probe.sections.states.neverRanked')}${LABEL_SLACK}`}
+          className="py-6"
+        />
+      </NoTable>
+    )
+  }
+  if (refused !== undefined) return <NoTable notice={refused} {...ofType} />
   return <RankedType payload={payload} {...props} />
 }
