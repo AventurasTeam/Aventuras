@@ -1893,10 +1893,11 @@ open the Raw JSON viewer. Memory probe's is in
 [its own doc](../memory-probe/memory-probe.md#mobile-expression).
 
 **A pushed detail hides the hub's own rows on phone.** While the active
-tab holds one (the inspector's detail, an open capture), the tab picker
-and the story row are hidden, and Back brings them back with the tab's
-list. The detail's own header names what is open; two more rows above it
-would leave little of a phone's height for the content.
+tab holds one (the inspector's detail, an open capture,
+`No capture for this turn`), the tab picker and the story row are hidden,
+and Back brings them back with the tab's list. The detail's own header
+names what is open; two more rows above it would leave little of a phone's
+height for the content.
 
 Story selector strip on phone collapses to a single-row affordance
 showing only the active story name with a tap-to-switch picker;

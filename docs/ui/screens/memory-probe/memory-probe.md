@@ -65,8 +65,9 @@ selection's list shows. The filter and the sort stay.
 
 [`No capture for this turn`](#from-reader-composer) is a pushed state too,
 at every tier: the top bar reads the entry pressed in the reader, and one
-Back shows the list of that entry's branch. Leaving the tab or the hub
-clears it. A screen opened over the hub doesn't.
+Back shows the list of that entry's branch. A change of the selected
+story or branch clears it too, as it closes a capture, and so does leaving
+the tab or the hub. A screen opened over the hub doesn't.
 
 **The tab writes nothing to the story.** Its only writes are deleting
 captures, so nothing here waits for a running turn.

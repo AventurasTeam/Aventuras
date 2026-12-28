@@ -727,6 +727,9 @@ per-entry. Format:
 
 `📚  [🧠]  [🌐]  <prompt-tok> → <reply-tok> (+<reasoning-tok> reasoning)`
 
+That is the parts' order. Where each one sits at a given tier is the card's:
+[EntryCard → Per-kind structure](../../patterns/entry-card.md#per-kind-structure).
+
 - **Narrative glyph** (📚 placeholder, finalized in visual identity).
   Replaces a text "AI reply" label so the meta row stays compact at
   narrow widths and doesn't compete with the per-entry action cluster

@@ -958,9 +958,9 @@ one copy. It sits before delete as `Close chapter here`
 [`iconography.md → Per-entry actions`](../foundations/iconography.md#per-entry-actions))
 and opens the
 [chapter-close modal](../screens/chapter-timeline/chapter-timeline.md#chapter-close-modal)
-with the entry picked as the end. The head's right padding grows with
-the number of actions shown, so its text clears the cluster at phone
-width however many render.
+with the entry picked as the end. The right padding of the head line
+beside the cluster grows with the number of actions shown, so the room
+kept for the cluster at phone width is enough however many render.
 
 `probe` is conditional on the probe being on: the host passes
 `onOpenProbe` only while the app's diagnostics gate and the story's own
