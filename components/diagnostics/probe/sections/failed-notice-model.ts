@@ -7,8 +7,8 @@ import { rankedTypes } from './ranked'
 export type CapturedPart = 'buffer' | 'floor' | 'queries' | 'scan' | 'keyword' | RetrievalType
 
 /**
- * What a failed capture's sections have to show, read off the payload and never off the stage, so
- * the notice can't promise an empty one.
+ * What a failed capture's sections have to show. A ranked type counts only while its pool holds a
+ * row, so the notice can't promise an empty section.
  */
 export function capturedParts(payload: ProbeCapturePayload): CapturedPart[] {
   const ranked = rankedTypes(payload)

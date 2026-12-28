@@ -709,9 +709,9 @@ first, then the notice, then the table.
   together, so one with a `pool_size` or `type_budget` other than 0 proves
   all four. When none has one, the capture can't tell whether they were
   ranked, and they count as never ranked.
-- **The "captured before it failed" sentence is built from the same
-  test,** what the payload holds, so it can't promise a section that is
-  empty.
+- **The "captured before it failed" sentence names a part only when a
+  section shows it.** A ranked type counts only when its pool holds a
+  row, so the sentence can't promise a section that is empty.
 - **The total line counts the always-sent part alone** and says that
   nothing was retrieved, unless a type was ranked. When none of that part
   was read, as at `resolve`, the total is left out. A seated keyword match

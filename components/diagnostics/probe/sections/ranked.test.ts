@@ -9,12 +9,17 @@ import { CAPTURES } from '../fixtures/captures'
 const ALL_FIVE = ['entities', 'lore', 'happenings', 'threads', 'chapters']
 const NO_BUDGET = { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 }
 
-/** Every pool empty and every budget 0, but for the budgets named. */
+/** Every pool empty and every budget 0, but for those named. */
 const failedOverNothing = (
   stage: CaptureFailureStage,
-  { afterRanking = false, budgets = {} }: { afterRanking?: boolean; budgets?: object } = {},
+  {
+    afterRanking = false,
+    budgets = {},
+    pools = {},
+  }: { afterRanking?: boolean; budgets?: object; pools?: object } = {},
 ) =>
   buildFixtureCapture({
+    pools,
     budgets: { ...NO_BUDGET, ...budgets },
     failure: { stage, reason: 'unexpected', detail: 'The database is locked.', afterRanking },
   })
@@ -38,25 +43,8 @@ describe('rankedTypes', () => {
     expect([...rankedTypes(capture())]).toEqual(expected)
   })
 
-  it('counts a type a good pass ranked with an empty pool and a budget of 0', () => {
-    expect([...rankedTypes(buildFixtureCapture({ budgets: { threads: 0 } }))]).toEqual(ALL_FIVE)
-  })
-
-  it('counts a type a failed pass ranked over an empty pool, by its budget', () => {
-    const payload = buildFixtureCapture({
-      failure: { stage: 'rank_all', reason: 'unexpected', detail: 'The database is locked.' },
-    })
-    expect(payload.pools.chapters).toEqual([])
-    expect([...rankedTypes(payload)]).toEqual(['chapters'])
-  })
-
-  it('counts a type a failed pass ranked on a budget of 0, by its pool', () => {
-    const payload = buildFixtureCapture({
-      pools: { chapters: 1 },
-      budgets: { chapters: 0 },
-      failure: { stage: 'rank_all', reason: 'unexpected', detail: 'The database is locked.' },
-    })
-    expect([...rankedTypes(payload)]).toEqual(['chapters'])
+  it('counts all five of a good pass over empty pools on budgets of 0', () => {
+    expect([...rankedTypes(buildFixtureCapture({ budgets: NO_BUDGET }))]).toEqual(ALL_FIVE)
   })
 
   it.each<[CaptureFailureStage, string[]]>([
@@ -68,16 +56,21 @@ describe('rankedTypes', () => {
     expect([...rankedTypes(failedOverNothing(stage))]).toEqual(expected)
   })
 
-  it.each(['entities', 'lore', 'happenings', 'threads'])(
-    'counts all five once %s has a figure, since the four are stored together',
-    (type) => {
+  // The four are stored together, so one figure proves them all.
+  describe.each(['entities', 'lore', 'happenings', 'threads'])('counts all five by %s', (type) => {
+    it('with a budget over an empty pool', () => {
       const payload = failedOverNothing('rank_all', {
         afterRanking: true,
         budgets: { [type]: 100 },
       })
       expect([...rankedTypes(payload)]).toEqual(ALL_FIVE)
-    },
-  )
+    })
+
+    it('with a row on a budget of 0', () => {
+      const payload = failedOverNothing('rank_all', { afterRanking: true, pools: { [type]: 1 } })
+      expect([...rankedTypes(payload)]).toEqual(ALL_FIVE)
+    })
+  })
 
   it("can't tell the four apart from never ranked when none has a figure", () => {
     const payload = failedOverNothing('rank_all', { afterRanking: true })
