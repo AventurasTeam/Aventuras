@@ -63,6 +63,11 @@ An open capture belongs to the selected branch: when the selected story
 or branch changes, whatever changed it, the capture closes and the new
 selection's list shows. The filter and the sort stay.
 
+[`No capture for this turn`](#from-reader-composer) is a pushed state too,
+at every tier: the top bar reads the entry pressed in the reader, and one
+Back shows the list of that entry's branch. Leaving the tab or the hub
+clears it. A screen opened over the hub doesn't.
+
 **The tab writes nothing to the story.** Its only writes are deleting
 captures, so nothing here waits for a running turn.
 
@@ -685,10 +690,19 @@ standing reply: the one that reply's own run wrote. That holds across
 branches, so a turn from before a fork opens the parent branch's capture,
 and the hub's selection moves to that branch. While the reply is still
 being written it opens the newest capture taken for that user action.
+The capture is titled by its own entry, the user action it answers,
+whichever half was pressed.
 
 With no such capture the tab says **No capture for this turn**, "The
 probe was off when it ran, its capture was replaced at the cap or
-deleted, or it failed to save", with `Show all captures`.
+deleted, or it failed to save", with `Show all captures`, which shows the
+list under `All`. The turn's own story and branch are selected, and the
+top bar names the pressed entry ([Surfaces](#surfaces)).
+
+The newest user action, while no reply answers it, can be pressed before
+its capture exists. While its turn runs, the state says "This turn's
+capture isn't written yet." in place of the three reasons, and opens the
+capture by itself once it is written.
 
 **Deep.** A small `Deep` checkbox beside Send, shown under the same two
 switches, captures the next turn in

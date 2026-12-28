@@ -202,8 +202,8 @@
   const CONTROLS = [
     ['vp', 'viewport', [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop']]],
     ['mode', 'mode', [['list', 'capture list'], ['inspect', 'inspect'], ['simulate', 'simulate']]],
-    ['list', 'list state', [['on', 'on'], ['cap', 'at the cap'], ['off', 'off for this story'], ['empty', 'on, none yet'], ['never', 'off, none'], ['branch', 'none on this branch'], ['missing', 'arrived: no capture'], ['writes', 'writes failing'], ['writesnone', 'write failed, none yet'], ['loading', 'reading'], ['unread', 'read failed']]],
-    ['capture', 'open capture', [['light', 'light'], ['deep', 'deep'], ['failed', 'failed'], ['older', 'older version'], ['damaged', 'damaged'], ['unread', 'read failed']]],
+    ['list', 'list state', [['on', 'on'], ['cap', 'at the cap'], ['off', 'off for this story'], ['empty', 'on, none yet'], ['never', 'off, none'], ['branch', 'none on this branch'], ['writes', 'writes failing'], ['writesnone', 'write failed, none yet'], ['loading', 'reading'], ['unread', 'read failed']]],
+    ['capture', 'open capture', [['light', 'light'], ['deep', 'deep'], ['failed', 'failed'], ['older', 'older version'], ['damaged', 'damaged'], ['unread', 'read failed'], ['missing', 'none for this turn'], ['notyet', 'not written yet']]],
     ['drift', 'settings', [['match', 'as captured'], ['changed', 'changed since']]],
     ['entry', 'entry link', [['reader', 'reader beneath'], ['none', 'no reader beneath'], ['gone', 'turn gone']]],
     ['tab', 'tab', [['selected', 'Selected'], ['queries', 'Queries'], ['entities', 'Entities'], ['lore', 'Lore'], ['happenings', 'Happenings'], ['threads', 'Threads'], ['chapters', 'Chapter summaries']]],
@@ -304,6 +304,13 @@
     damaged: 'Unreadable: this capture is damaged',
     unread: "This capture couldn't be read",
   }
+  // The reader asked for a turn with no capture: no header, and the pressed entry in the bar.
+  const MISSING = {
+    missing: { e: 47, says: 'The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.' },
+    notyet: { e: 48, says: "This turn's capture isn't written yet." },
+  }
+  // Nothing here can be simulated.
+  const closed = () => failed() || BROKEN[S.capture] || MISSING[S.capture]
   const opened = () => failed() ? { e: 42, at: '21 Dec 13:58:31', kb: '4 KB' } : { e: 46, at: '22 Dec 14:22:07', kb: S.capture === 'deep' ? '3.9 MB' : '97 KB' }
   const RES = {
     in: ['✓ seated', 'ok'], below: ['↓ below threshold', ''], over: ['over budget', 'warn'], large: ['too large for the budget', 'bad'],
@@ -318,7 +325,7 @@
     return `
       <div class="topbar">
         <button class="icon-btn" title="Back" data-set="mode:${S.mode === 'simulate' ? 'inspect' : 'list'}">←</button>
-        <div class="title">Diagnostics${pushed ? ` <span class="sub">· entry #${failed() ? 42 : 46}</span>` : ''}</div>
+        <div class="title">Diagnostics${pushed ? ` <span class="sub">· entry #${MISSING[S.capture]?.e ?? (failed() ? 42 : 46)}</span>` : ''}</div>
         <button class="icon-btn" title="Actions">⚲</button>
       </div>
       <div class="hub-tabs">
@@ -375,13 +382,12 @@
       unread: '<p>The captures couldn\'t be read</p><button class="btn" data-set="list:on">Retry</button>',
       never: `<p>The probe is off for this story, so its turns write no captures.</p><p>Turn it on in ${settings}.</p>`,
       branch: '<p>No captures on this branch. A fork starts with none; the branch it came from keeps its own.</p>',
-      missing: '<p><b>No capture for this turn</b></p><p>The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.</p><button class="btn" data-set="list:on">Show all captures</button>',
     }[S.list]
     const shown = CARDS.filter((c) => S.filter === 'all' || (S.filter === 'failed' ? c.fail : c.m === 'deep'))
     const unsaved = { writes: "The last 3 captures couldn't be saved.", writesnone: "The last capture couldn't be saved." }[S.list]
     const writes = unsaved ? `<div class="notice warn">${unsaved} The <span class="link">Logs</span> tab has the errors.</div>` : ''
-    // Only a story with no capture at all, and an arrival that found none, lose the filter row.
-    const bare = ['empty', 'writesnone', 'never', 'missing'].includes(S.list)
+    // Only a story with no capture at all loses the filter row.
+    const bare = ['empty', 'writesnone', 'never'].includes(S.list)
     return `
       <div class="strip quiet">${status}</div>
       ${bare ? `<div class="scroll pad">${writes}<div class="empty">${none}</div></div>` : `
@@ -519,6 +525,8 @@
         : '<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture. Tick Deep beside Send before the next turn.</p>'}`
   }
   function detail() {
+    const absent = MISSING[S.capture]
+    if (absent) return `<div class="scroll pad"><div class="empty"><p><b>No capture for this turn</b></p><p>${absent.says}</p><button class="btn" data-set="all:captures">Show all captures</button></div></div>`
     if (BROKEN[S.capture]) return `${header()}<div class="scroll pad"><div class="empty"><p>${BROKEN[S.capture]}</p>${S.capture === 'unread' ? '<button class="btn" data-set="capture:light">Retry</button>' : ''}</div></div>`
     const P = S.mode === 'simulate' ? edited() : BASE
     const fail = `<div class="notice bad"><b>Retrieval failed at capture time.</b><br>Unexpected fault at KNN & pools: SQLITE_BUSY: database is locked<br><span class="fine">Captured before it failed: what is always sent, and the queries.</span></div>`
@@ -552,10 +560,11 @@ Keeper of the estate's lower gate. Owes Kael a debt neither of them names.</div>
   /* ---------- wiring ---------- */
   function set(key, value) {
     S[key] = value
-    if (key === 'mode') { S.type = value === 'simulate' ? 'changed' : 'all'; S.modal = 'none'; if (value === 'simulate' && (failed() || BROKEN[S.capture])) S.capture = 'light' }
-    if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; if (value === 'refused') S.capture = 'deep'; else if (failed() || BROKEN[S.capture]) S.capture = 'light'; S.tab = { budget: 'entities', threshold: 'entities', seats: 'entities', boost: 'happenings', refused: 'happenings' }[value] || S.tab }
-    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value]) S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget' }
+    if (key === 'mode') { S.type = value === 'simulate' ? 'changed' : 'all'; S.modal = 'none'; if (value === 'simulate' && closed()) S.capture = 'light' }
+    if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; if (value === 'refused') S.capture = 'deep'; else if (closed()) S.capture = 'light'; S.tab = { budget: 'entities', threshold: 'entities', seats: 'entities', boost: 'happenings', refused: 'happenings' }[value] || S.tab }
+    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value] || MISSING[value]) S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget' }
     if (key === 'list') S.mode = 'list'
+    if (key === 'all') { S.mode = 'list'; S.filter = 'all' }
     if (key === 'tab' && S.mode === 'list') S.mode = 'inspect'
     if (key === 'q4') { S.mode = 'inspect'; S.tab = 'queries' }
     if ((key === 'drift' || key === 'entry') && S.mode === 'list') S.mode = 'inspect'
