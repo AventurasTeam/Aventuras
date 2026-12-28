@@ -1112,6 +1112,37 @@ with `cp`; never `git stash`):
   [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
   lands. Recommended: leave it, as canon describes the design and no
   screen copy repeats it.
+- **What Slice 7b.8 shipped that this doc doesn't know yet** (its slice
+  review, 2026-12-28). The plan takes these in:
+  - **A refused type in `Selected`.** `seats` falls back to the captured
+    rows and figures for a type left out of it, and `TypeSeats` can't say
+    "refused". So a refused type that is left out shows its captured seats
+    as the result, in the total too. It needs a state of its own.
+  - **A tinted row keeps two colours it shouldn't.** The result cell's own
+    colour and the muting of every row that isn't seated
+    (`resultTone`, `mutedRow`) would sit on the tints: green on the success
+    tint reads 4.20:1 in Default Light, red on the danger tint 4.10. A
+    tinted row drops both. Criterion 12 checks primary text alone, so it
+    stays green either way.
+  - **Room for `NEW`, `DROPPED` and `was`.** Beside the panel at 345 px,
+    name, result and score take 298 already. `too large for the budget`
+    with `DROPPED` and `▲ 0.93 was 0.91` on one line would need about 405.
+    A row there is 44 px high, so a second line in the cell fits.
+  - **The ranker values an edit ran under** come back from nowhere:
+    `mergeParams` (`lib/probe/simulate.ts`) is private, and the table, the
+    Sheet and the revived rule all need them.
+  - **More files to edit** than [the list above](#results-in-7b8s-table)
+    names: `score-columns.ts` and `score-cells.tsx` (the marks and the
+    spoken label), `type-section.tsx`, which builds both, and
+    `selected-model.ts`.
+  - **Row order is three bands,** each by simulated rank: ranked rows,
+    those below the threshold, then the cut ones by score. So rank 2 can
+    stand behind rank 5.
+  - **`Selected` takes a type's rows and funnel,** not the result's
+    `selection`, and joins nothing.
+  - **The vectors are base64 and the replay decodes them** each time it
+    runs. That question is settled.
+  - **A score reads `0.93`,** never `.93`.
 
 ## Implementation notes
 

@@ -1410,7 +1410,7 @@ amended at its contract audit the same day.
   type ProbeView = {
     section: ProbeSectionId
     rowFilter: ProbeRowFilter
-    /** Open groups, by key: `Selected`'s, the keyword scan block, the settings line. */
+    /** Open groups, by key: `Selected`'s, a type's keyword matches, the scan block, the settings line. */
     expanded: readonly string[]
   }
   type ProbeSlot = {
@@ -2038,9 +2038,10 @@ from "The probe turns on from the interface", are the probe's four.
   The probe's four: 7b.7, the standing-reply read at the cap and its
   query plan (C9), settled: a desktop bench on an in-memory database, with
   no IPC hop, puts the six branches' medians at 4.77 ms summed, and no plan
-  scans or sorts, so no index; 7b.8, base64 on Hermes (C5), and whether a fixed
-  name column stays in step with a virtualized list on Android, which
-  the repo has never drawn; 7b.10, the cost of one edit on a deep
+  scans or sorts, so no index; 7b.8, base64 on Hermes (C5), settled: the
+  vectors are base64 and the replay decodes them, and whether a fixed name
+  column stays in step with a virtualized list on Android, settled: in all
+  but two rare cases, which the developer accepted; 7b.10, the cost of one edit on a deep
   capture, which decides whether the panel answers as the user types or
   after a pause.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
