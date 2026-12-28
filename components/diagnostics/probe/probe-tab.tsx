@@ -4,6 +4,7 @@ import { Platform, View, type LayoutChangeEvent } from 'react-native'
 import { diagnosticsHubStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
+import { NoCapture } from './no-capture'
 import { OpenedCapture } from './opened-capture'
 import { ProbeListPane } from './probe-list-pane'
 import { useProbeArrival } from './use-probe-arrival'
@@ -21,9 +22,9 @@ export function ProbeTab(): ReactElement | null {
   const [listHeight, setListHeight] = useState<number>()
   if (selection.status !== 'ready') return null
   const { storyId, branchId } = selection
-  const opened = !arriving && open?.kind === 'capture' && open.branchId === branchId ? open : null
+  const here = !arriving && open?.branchId === branchId ? open : null
   // Hidden for an arrival too: the list would flash up for the length of two short reads.
-  const covered = arriving || opened !== null
+  const covered = arriving || here !== null
   // A browser holds the cards in view as rows change above them only in a list with a layout.
   const web = Platform.OS === 'web'
   const measure = ({ nativeEvent }: LayoutChangeEvent) => {
@@ -43,7 +44,8 @@ export function ProbeTab(): ReactElement | null {
       >
         <ProbeListPane storyId={storyId} branchId={branchId} />
       </View>
-      {opened !== null ? <OpenedCapture open={opened} /> : null}
+      {here?.kind === 'capture' ? <OpenedCapture open={here} /> : null}
+      {here?.kind === 'missing' ? <NoCapture missing={here} /> : null}
     </View>
   )
 }

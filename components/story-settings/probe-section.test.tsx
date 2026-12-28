@@ -22,6 +22,7 @@ import {
   diagnosticsHubStore,
   hydrateAppSettings,
   withCaptureOpen,
+  withNoCapture,
 } from '@/lib/stores'
 
 import { externalCell, type ExternalCell } from './external-cell'
@@ -662,6 +663,25 @@ describe('a link out of the section', () => {
     expect(session.api().pendingLeave).toBe(false)
     expect(hub().activeTab).toBe('probe')
     expect(hub().slots.probe).toMatchObject({ open: null, filter: 'deep' })
+    expect(navigate.mock.calls).toEqual([['/diagnostics?story=story_tower']])
+  })
+
+  // The hub under this screen was left on a turn with no capture, and the link names the story it
+  // already has selected.
+  it('opens the hub on its list over a turn with no capture too', () => {
+    diagnosticsHubStore.setSlot('probe', (slot) =>
+      withNoCapture(slot, {
+        branchId: 'br_main',
+        entryId: 'entry_47',
+        entryNumber: 47,
+        unanswered: false,
+      }),
+    )
+    mountSection()
+    fireEvent.click(buttonOf('Open probe →'))
+
+    expect(hub().activeTab).toBe('probe')
+    expect(hub().slots.probe.open).toBeNull()
     expect(navigate.mock.calls).toEqual([['/diagnostics?story=story_tower']])
   })
 

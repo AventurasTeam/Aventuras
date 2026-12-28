@@ -16,6 +16,7 @@ import {
   withNoCapture,
   type HubState,
   type ProbeOpenCapture,
+  type ProbeOpenMissing,
   type ProbeSlot,
 } from '@/lib/stores'
 
@@ -45,6 +46,12 @@ vi.mock('@/components/ui/text', () => ({
 vi.mock('./use-standing-replies', () => ({ useStandingRefresh: () => {} }))
 vi.mock('./probe-list-pane', () => ({
   ProbeListPane: () => <p data-testid="list">the list</p>,
+}))
+vi.mock('./no-capture', () => ({
+  NoCapture: ({ missing }: { missing: ProbeOpenMissing }) => (
+    <p data-testid="missing">{missing.entryId}</p>
+  ),
+  useTurnRunLive: () => false,
 }))
 // The state of the real read; `opened-capture.test.tsx` pins the words of each.
 vi.mock('./opened-capture', async () => {
@@ -238,7 +245,7 @@ describe('an arrival that lands', () => {
 
   it('lands the missing state for a turn with no capture, with the number pressed', async () => {
     byAction.mockResolvedValue(null)
-    renderTab()
+    const tab = renderTab()
     await press(47)
     await landed()
     expect(open()).toEqual({
@@ -249,6 +256,8 @@ describe('an arrival that lands', () => {
       unanswered: false,
     })
     expect(hub().selection).toMatchObject({ branchId: 'br_fork' })
+    expect(pane(tab)).toEqual({ list: false, opened: null })
+    expect(screen.getByTestId('missing').textContent).toBe('entry_47')
   })
 
   it.each<[string, Parameters<typeof lightCaptureRow>[0], string]>([
