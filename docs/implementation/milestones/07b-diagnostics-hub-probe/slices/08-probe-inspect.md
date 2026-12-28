@@ -893,8 +893,9 @@ Each wireframe change is in the commit of its doc edit. The passages:
 Not blocking, and listed for the pass after Milestone 7c closes:
 
 - on a physical phone, the table by drag and fling at full scale: its
-  smoothness, its names after a filter tapped in mid-swipe, and whether a
-  swipe right after a filter tap ever opens a row;
+  smoothness, its names after a filter tapped in mid-swipe, whether a
+  press at the end of a drag opens a row, and whether a swipe right after
+  a filter tap ever does;
 - there too, the scan text of a long entry: opened, scrolled and copied;
 - opening a deep capture on a physical device, and writing one, as part of
   the one `Deep` procedure (C5, R13);
@@ -1245,10 +1246,12 @@ are in [Implementation notes](#implementation-notes).
 - **The fixed column ships in its repaired shape (D3).** The plan was to
   try one native shape and go to the developer if it failed. It failed,
   the developer allowed one repair, and that missed the mark too. The
-  developer then took the repaired shape and accepted what is left, that
-  fault and no other. [The record](#two-checks-on-the-emulator) is below,
-  and [the closing check](#the-closing-device-check) looked for other
-  kinds.
+  developer then took the repaired shape and accepted what is left, two
+  faults and no other. When a filter is tapped in mid-swipe, the names of
+  the rows on their way out can slide for a moment. And, rarely, while the
+  app is busy, new rows can be drawn with their names out of place until
+  the next swipe. [The record](#two-checks-on-the-emulator) is below, and
+  [the closing check](#the-closing-device-check) looked for other kinds.
 - **A failed capture says what wasn't captured (D4).** Best match over the
   chapters alone would name the wrong row, and "not present this turn"
   would blame the slot for a stack that was never built. Over a table the
@@ -1276,7 +1279,7 @@ are in [Implementation notes](#implementation-notes).
 
 ### The brief's open questions
 
-The first three are D1, D2 and D4 above. The rest:
+Three of them are D1, D2 and D4 above. The rest:
 
 - **Order.** Three bands: ranked rows by rank, those below the threshold
   by rank, then the cut ones by score. By rank alone a dropped row could
@@ -1449,7 +1452,7 @@ deep captures uncompressed.
   and a switch of the hub's tab** work as canon says, over a deep capture,
   light ones, two failed ones, one with 1,250 happenings and one written
   under a bad budget.
-- **The name column showed the accepted fault and no other.** In 26 films
+- **The name column showed the first accepted fault and no other.** In 26 films
   of drags, flings and filter taps, 7 of 26,717 frames had names off, by 2
   to 34 px for about a tenth of a second, each time in rows on their way
   out after a filter tap. At none of 193 rests was a name off, and no name
@@ -1469,8 +1472,9 @@ deep captures uncompressed.
   of the text beside it, an older fault of the shared block
   ([triage](../../../triage.md)).
 - **A long table fills a dev bundle's memory.** One pass through the 1,250
-  rows took the app from 1.2 to 2.4 GB, where it stayed, and Android once
-  killed it; a non-dev bundle went from 1.0 to 1.2 GB and back to 1.1.
+  rows took the app from 1.2 to 2.1 GB, 2.4 after two size changes, and it
+  stayed there. Android killed it once, after a long session. A non-dev
+  bundle went from 1.0 to 1.2 GB and back to 1.1.
 
 Not covered: a physical phone, TalkBack, a release build and the packaged
 desktop app.
@@ -1491,7 +1495,7 @@ to see. The second row is the change as tried on that commit.
 | Opening a light capture                     | 238 / 267     | 25 / 49   |
 | One with 1,250 happenings, in a new process | 435 / 448     | 29 / 34   |
 | To `Happenings`, 1,250 rows                 | 126 / 129     | 24 / 74   |
-| Back to `Selected`, about 160 rows          | 283 / 284     | 27 / 45   |
+| Back to `Selected`, about 175 rows          | 283 / 284     | 27 / 45   |
 | `Dropped` to `Seated`, the slowest filter   | 227 / 232     | 24 / 28   |
 | A row's Sheet, opened on a long text        | 101 / 102     | 33 / 44   |
 
@@ -1518,8 +1522,10 @@ whatever their pool holds.
   (`figure.ts`).
 - **7b.10, a notice over a table** goes in as `TypeSection`'s `notice`, a
   direct child of its root, and has to be able to shrink and scroll, as
-  `FailedNotice` is with `capped`. A plain `ProbeNotice` can't: it would
-  push the table's end 71 px below a section 331 px high.
+  `FailedNotice` is with `capped`. A plain `ProbeNotice` can't. In a
+  stand-alone run of React Native's Yoga over stand-in boxes, a notice
+  92 px high that doesn't shrink, over a closed keyword block, put the
+  table's end 71 px below a section 331 px high (a screen of 360 × 640).
 - **7b.10, the strip:** `SectionStrip` takes `marks`, each with its own
   words, and this slice added no key for them. On web the shared Select
   shows four of the seven options, so a mark's words can be out of sight
@@ -1534,8 +1540,9 @@ whatever their pool holds.
 - **7b.10, its numbers:** its doc draws `▲.93 was .93`; the app writes
   `0.93` (`formatScore`).
 - **7b.10, its captures:** `buildFixtureCapture` makes them, with `patch`
-  for what no writer produces, and `TIMING_MIX` is the mix timed here. A
-  deep replay takes about 4 s on the emulator.
+  for what no writer produces. `TIMING_MIX` is the mix the encoding check
+  timed (1,070 rows), and not the cost table's. A deep replay over it takes
+  about 4 s on the emulator.
 - **7b.9 and 7b.10, the header:** an opened capture's takes 193 to 213 px
   of the height at 360 px wide. Every line added there comes off the
   table.
