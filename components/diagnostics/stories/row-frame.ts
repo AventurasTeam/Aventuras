@@ -139,7 +139,7 @@ type OpenRow = {
  * Moves the browser's own pointer off the rows. It stays where another file's play left it, and a
  * row that moves under it takes the hover tint.
  */
-async function parkPointer(): Promise<void> {
+export async function parkPointer(): Promise<void> {
   // Only Vitest can move it.
   const browser = await import('vitest/browser').catch(() => null)
   if (browser === null) return

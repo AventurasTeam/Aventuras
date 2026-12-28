@@ -1,5 +1,5 @@
 import { AlertCircle, AlertTriangle, type LucideIcon } from 'lucide-react-native'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { Icon } from '@/components/ui/icon'
@@ -34,7 +34,8 @@ export function ProbeNotice({
   children,
 }: {
   tone: 'warning' | 'danger'
-  children: ReactNode
+  /** One string, or elements: text in pieces would stand bare in a `View`, which native doesn't draw. */
+  children: string | ReactElement | readonly ReactElement[]
 }): ReactElement {
   const { edge, fill, glyph, glyphClass } = TONE[tone]
   return (

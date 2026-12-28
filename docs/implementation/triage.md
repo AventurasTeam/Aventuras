@@ -199,8 +199,8 @@ slice-planning gate forces its resolution before that slice is planned.
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
 - **Small gaps beside the probe and the retrieval pass.** Found at Slice
-  7b.2's reviews (2026-12-23), the last two at Slice 7b.8's
-  (2026-12-27); none is a defect a user meets today.
+  7b.2's reviews (2026-12-23), the last three at Slice 7b.8's
+  (2026-12-28); none is a defect a user meets today.
   **Settled by** folding each in when its file is next edited, or dropping
   it:
   - `classifyEmbedderFailure` (`lib/retrieval/sync.ts`) reads a thrown
@@ -237,13 +237,24 @@ slice-planning gate forces its resolution before that slice is planned.
     costs", prices admission against "a ~108ms pass". It says that figure
     is from the pre-fix bench fixture and to read the share, but the share
     was never taken again: the budget table's total is ~136ms since.
-  - A comment is wrong: `replayType` (`lib/probe/replay.ts`) says a NaN
-    or negative budget drops every row to `over_budget`. A NaN seats
-    every row the threshold lets through, and a negative one drops them
-    as `candidate_too_large`.
-  - No test in `lib/probe` fails when `assertCaptureShape`
-    (`lib/probe/validate.ts`) loses its root check or its pool-row object
-    check.
+  - The unpacker believes the length a gzip states of itself
+    (`decompressPayload`, `lib/probe/compress.ts`): fflate allocates that
+    much. A blob cut to an empty 18-byte gzip that names 1 to 2 GB freezes
+    the app for 2 to 4 s before it reads as damaged. Only a damaged file
+    holds one. Refusing a length over 1,032 times the blob's, which is
+    deflate's ceiling, closes it (tried).
+  - Two comments are out of date: `vitest.config.ts` says the benches
+    assert nothing, which `bench/probe-capture-cost.test.ts` does, and
+    `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
+    users without the score table's Sheet.
+
+- **The score table cuts one result label in DejaVu Sans,** the default
+  sans on some Linux systems. `too large for the budget` measures 143.8 px
+  there, and the `result` column (152 px, `WIDTHS` in
+  `components/diagnostics/probe/sections/score-columns.ts`) leaves it 136.
+  Liberation Sans and Noto Sans fit. Found in Slice 7b.8 (2026-12-27).
+  **Settled by** a `result` of 160, which takes 8 px from the name on a
+  phone.
 
 - **Repeated helpers in the probe's and the ranker's tests.** Left by the
   simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
@@ -511,8 +522,12 @@ slice-planning gate forces its resolution before that slice is planned.
   covers only the first ones; in a phone Sheet that is a sizeable share
   of the width. Inside the JSON viewer on web the button also sits flush
   with the scroller's edge, which clips the right 2 px of its focus
-  ring. Found in Slice 7b.4 and its review (2026-12-24). **Settled by**
-  giving the button a line of its own, off the edge, or leaving it.
+  ring. On Android at font scale 1.3 the column is too narrow: it stays
+  56 dp while the button grows to 59.4, so `Copy` covers up to 3.8 dp of
+  the text beside it (seen on the probe's scan text, measured in Slice
+  7b.8, 2026-12-28). Found in Slice 7b.4 and its review (2026-12-24).
+  **Settled by** giving the button a line of its own, off the edge, or
+  leaving it.
 
 - **A `MultiSelect` with no options still opens.** Its trigger reads
   `all`, and a press opens a small popover (a Sheet on phone) holding
@@ -866,7 +881,8 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/diagnostics/probe/capture-filter-row.tsx`), 35 to 36 dp high
   on the emulator at 360 dp (Slice 7b.7, 2026-12-27). Found in Slice 7b.5
   (2026-12-25), by reading. **Settled by** a hit slop in
-  `select.tsx`, on the dropdown trigger and the segment.
+  `select.tsx`, on the dropdown trigger and the segment. It would settle
+  "The hub's own pickers are under the touch floor on phone", below, too.
 
 - **On web a `MultiSelect` at phone width opens a popover.**
   [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
@@ -1264,7 +1280,12 @@ slice-planning gate forces its resolution before that slice is planned.
   status line and the filter row. The app is locked to portrait on phone, so
   this mainly means very short desktop windows: Electron sets a minimum width
   and no height (`electron/main.ts`). Found in Slice 7b.7 (2026-12-27), in
-  stories. **Settled by** one scroller around the whole list pane at that
+  stories. An opened capture runs out sooner, since its header stands above
+  the sections: a type's table then shrinks away, and nothing scrolls to it.
+  With the window's content at 960 × 516, a quarter of a 1080p screen, the
+  table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
+  173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
+  emulated). **Settled by** one scroller around the whole pane at that
   height, a minimum window height, or ruling it fine.
 
 - **A Story Settings save whose re-read fails leaves the open story on its
@@ -1279,7 +1300,13 @@ slice-planning gate forces its resolution before that slice is planned.
   too: the screen shows it off and clean, and on again once the store has
   caught up. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
   checked by reading. **Settled by** handing `settings`, parsed from the
-  committed row, to the open story before the throw.
+  committed row, to the open story before the throw. That leaves a second
+  fault in the same case, older than the slice and read, not reproduced
+  (Slice 7b.7, #941): the `stale-store` branch of `commit`
+  (`components/settings/save-session-core.tsx`) releases a waiting leave
+  without looking for an edit made while the write was out, so that edit
+  is lost. **Settled by** comparing the drafts with what was committed
+  before it releases one, as the clean path below it does.
 
 - **Opening the hub again reads the probe tab's data twice.** The route bumps
   the focus tick in an effect of its own (`app/diagnostics/index.tsx`), which
@@ -1382,3 +1409,83 @@ slice-planning gate forces its resolution before that slice is planned.
   knobs and the route by reading. **Settled by** drafts that exist only while
   they differ from what is stored, which Slice 7c.1's one save session per tab
   expects of a clean tab, and by the pill's link through `useSurfaceNavigate`.
+
+- **A `Disclosure`'s summary isn't spoken.** Its toggle row
+  (`components/compounds/disclosure.tsx`) is named by `label` alone, so
+  a screen reader doesn't hear `summary`: the endpoint and the batch
+  limit in `provider-card.tsx`, the summary in `model-settings-form.tsx`,
+  and the probe's `never embedded` and `1 seated · 1 cut`. Found in Slice
+  7b.8 (2026-12-27), by reading. **Settled by** putting the summary in
+  the row's accessible name.
+
+- **The hub's own pickers are under the touch floor on phone.** The tab
+  picker (`components/diagnostics/hub-tab-strip.tsx`) and the story
+  picker (`selector-strip.tsx`) are a `size="sm"` Select, 40 px high at
+  the phone's default density, with no
+  [44 px floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone).
+  Found in Slice 7b.8 (2026-12-27), by reading, not measured. **Settled
+  by** the hit slop that "An `xs` `Select` stands under the phone's touch
+  floor", above, asks of `select.tsx`, or by `min-h-touch` on both, as the
+  probe's section Select has.
+
+- **A one-line `JSONBlock`'s `Copy` hangs under what follows it on tablet
+  and desktop.** `components/ui/json-block.tsx` makes room for the button
+  on phone alone. Elsewhere the button starts 12 px down a 40 px block,
+  so what follows paints over its lower part: in the call log and the
+  logs 31 of its 40 px take a tap (31 of 36 on desktop). Measured in
+  Chromium in Slice 7b.8 (2026-12-27). **Settled by** a block at every
+  tier that holds the button.
+
+- **The JSON viewer's phone stories never paint its body.** The harness
+  roots in `components/compounds/json-viewer.stories.tsx` have no full
+  height, which the phone Sheet sizes against, so it draws about 139 px
+  tall. The stories check the header alone, and a check of the body there
+  would prove nothing. Measured in Slice 7b.8 (2026-12-27). **Settled
+  by** `min-h-screen` on the roots, as `row-sheet.stories.tsx` has.
+
+- **On web an open `Select` shows four options and a bit, whatever room
+  there is.** `components/ui/select.tsx` caps the web list at `max-h-52`.
+  The probe's section Select has seven options: at tablet and phone width
+  it shows four, with hundreds of px free under it, and the scroll arrow
+  cuts the lower part of the fourth's text. Once Slice 7b.10 marks a
+  section, the mark's words can be on an option out of sight. Native works
+  its height out from the window. Seen in Slice 7b.8's pictures
+  (2026-12-27). **Settled by** a cap from the room there is, as Radix's
+  `--radix-select-content-available-height` gives it, and an arrow that
+  covers no text.
+
+- **The shared `Disclosure` has no focus ring of its own.**
+  `components/compounds/disclosure.tsx` leaves keyboard focus to the
+  browser's outline, where [`color.md`](../ui/foundations/color.md#focus)
+  gives every focus a 2 px ring in `--focus-ring`. Seen on the probe's
+  `Keyword matches` in Slice 7b.8's pictures (2026-12-27): in Default Light
+  a black outline, in Default Dark none that can be seen. Chromium draws it
+  `rgb(16, 16, 16)` on a surface of `rgb(14, 15, 16)`, over the block's
+  border, so the border goes as the focus comes. The rest is by reading:
+  the probe's `Keyword scan text`, a provider card's three blocks and the
+  model settings form's custom JSON are the same component, and nothing in
+  the app sets a `color-scheme`, which would give the outline a light
+  colour. **Settled by** the ring's classes on the toggle row, inset, since
+  the probe's block sits in a scroller that would clip an outer one.
+
+- **Opening a capture draws it in a covered hub too.** Two hubs can stand
+  on the stack over the one probe slot, and the lower one follows what the
+  upper one opens, `Selected` included, in the same commit: 7,747
+  component mounts against 3,869, and for a deep capture on a desktop a
+  longest block of 100 ms against 79 (`ReadyCapture`,
+  `components/diagnostics/probe/opened-capture.tsx`). It takes a hub, a
+  reader pushed over it and the hub again. By reckoning, a first opening
+  on the Android emulator would pass 500 ms. Measured in Slice 7b.8's
+  review (2026-12-28). **Settled by** drawing no sections in a hub that
+  hasn't had the focus with that capture, or leaving it.
+
+- **The probe's drawn total is smaller than one of its cards.** `4.6 MB`
+  for 47 captures stands over a deep card of 5.7 MB, and `9.6 MB` for 100
+  is too small as well. It was off before deep captures were stored
+  uncompressed. The places: `memory-probe.md` (the list's drawing and its
+  `On` line), `memory-probe.html` (the status lines and the clear
+  confirm), `story-settings.html`, and the stories and tests that draw the
+  same line (`status-line.stories.tsx`, `probe-tab.stories.tsx`,
+  `capture-confirms.test.tsx`, `probe-section.stories.tsx`). Found in
+  Slice 7b.8 (2026-12-28). **Settled by** one total that holds the cards
+  drawn, in all of them.

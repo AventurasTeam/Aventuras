@@ -59,5 +59,6 @@ export function nameWidth(
 
 /** One number for a row's style and for the list's maths. Not narrow, the header row's too. */
 export function rowHeightOf(narrow: boolean, scale = 1): number {
-  return (narrow ? NARROW_ROW_HEIGHT : ROW_HEIGHT) * scale
+  // A small font doesn't lower the tap floor.
+  return narrow ? NARROW_ROW_HEIGHT * Math.max(1, scale) : ROW_HEIGHT * scale
 }

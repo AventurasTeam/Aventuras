@@ -18,9 +18,9 @@ export const captureSummarySchema = z
       threads: z.number().int().nonnegative(),
       chapters: z.number().int().nonnegative(),
     }),
-    /** Sum of funnels[type].tokens_used over the five types. */
+    /** Sum of funnels[type].tokens_used over the five types, the finite ones only. */
     tokens_used: z.number(),
-    /** Sum of funnels[type].type_budget over the five types. */
+    /** Sum of funnels[type].type_budget over the five types, the finite ones only. */
     tokens_budgeted: z.number(),
     /** Pool rows dropped over_budget or candidate_too_large, plus cut keyword rows no pool holds. */
     skipped_for_budget: z.number().int().nonnegative(),
@@ -39,22 +39,37 @@ const BUDGET_DROPS: ReadonlySet<DropReason> = new Set<DropReason>([
   'candidate_too_large',
 ])
 
+/** One type's rows skipped for budget (probe.md → Capture format), by the results it is handed. */
+export function skippedForBudgetOf(
+  /** The type's whole pool, never a filtered list. */
+  rows: readonly { target_id: string; drop_reason: DropReason }[],
+  /** The keyword matches of this type's kind. */
+  matches: readonly { target_id: string; seated: boolean }[],
+): number {
+  const held = new Set(rows.map((row) => row.target_id))
+  // A cut match a pool holds was ranked too: its pool outcome alone says whether it counts.
+  const unrankedCuts = matches.filter(({ seated, target_id }) => !seated && !held.has(target_id))
+  return rows.filter((row) => BUDGET_DROPS.has(row.drop_reason)).length + unrankedCuts.length
+}
+
 function skippedForBudget({ pools, keyword_injections }: ProbeCapturePayload): number {
-  const drops = RETRIEVAL_TYPES.flatMap((type) => pools[type]).filter((row) =>
-    BUDGET_DROPS.has(row.drop_reason),
-  )
-  // A cut row a pool holds was ranked too: its pool outcome alone says whether it counts.
-  const unrankedCuts = keyword_injections.filter(
-    ({ seated, target_kind, target_id }) =>
-      !seated && !pools[TYPE_OF_KIND[target_kind]].some((row) => row.target_id === target_id),
-  )
-  return drops.length + unrankedCuts.length
+  return RETRIEVAL_TYPES.reduce((total, type) => {
+    const matches = keyword_injections.filter(
+      ({ target_kind }) => TYPE_OF_KIND[target_kind] === type,
+    )
+    return total + skippedForBudgetOf(pools[type], matches)
+  }, 0)
 }
 
 export function buildCaptureSummary(payload: ProbeCapturePayload): CaptureSummary {
   const { funnels } = payload
+  // A bad budget can leave a funnel NaN: added in, the total is stored as null and refused.
+  // Numbers only, so a BigInt still throws here and the writer reports it.
   const total = (field: 'tokens_used' | 'type_budget'): number =>
-    RETRIEVAL_TYPES.reduce((sum, type) => sum + funnels[type][field], 0)
+    RETRIEVAL_TYPES.reduce((sum, type) => {
+      const figure = funnels[type][field]
+      return typeof figure === 'number' && !Number.isFinite(figure) ? sum : sum + figure
+    }, 0)
   return {
     capture_version: payload.capture_version,
     entry_number: payload.entry_number,

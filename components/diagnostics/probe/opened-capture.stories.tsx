@@ -5,6 +5,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { Tier } from '@/hooks/use-tier'
 import {
   CAPTURE_VERSION,
   STORY_SETTINGS_DEFAULTS,
@@ -17,7 +18,9 @@ import { pipelineEventBus } from '@/lib/pipeline'
 import { buildCaptureSummary, compressPayload, decodeCaptureColumns } from '@/lib/probe'
 import { currentStoryStore, diagnosticsHubStore, withCaptureOpen } from '@/lib/stores'
 
-import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
+import { buildFixtureCapture, captureRowOf } from './fixtures/build-capture'
+import { CAPTURES } from './fixtures/captures'
+import { lightCapturePayload } from './fixtures/light-capture'
 import { __setProbeReads } from './reads'
 import type { HubStackRoute } from '../delta-log/readers-beneath'
 import { __setDeltaLogReads } from '../delta-log/reads'
@@ -26,8 +29,11 @@ import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { box } from '../stories/row-frame'
+import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
+  expectNoDialog,
+  expectPressed,
   expectScrollsIntoView,
   expectShown,
   findButton,
@@ -75,19 +81,27 @@ const IN_2025 = new Date(2025, 11, 22, 14, 22, 7).getTime()
 // Two of `captureQuery`'s columns.
 const CAPTURE_MODE_AT = 3
 const STORED_SIZE_AT = 5
+/** A deep capture's at 768 dimensions. */
+const DEEP_SIZE = 5_700_000
 
-/** `pc_1` as `captureQuery` gives it: entry #46 of chapter 4, on `main`, 97 KB. */
-function rawRow(over: Parameters<typeof lightCaptureRow>[0] = {}): readonly unknown[] {
-  // Here, not at module scope: the light payload is ranked and priced when first asked for.
+/**
+ * `pc_1` as `captureQuery` gives it: entry #46 of chapter 4, on `main`, 97 KB unless told.
+ * `build` is called here, not at module scope: a payload is ranked and priced when first asked for.
+ */
+function rawRow(
+  over: Parameters<typeof captureRowOf>[1] = {},
+  build: () => ProbeCapturePayload = lightCapturePayload,
+  storedSize = 97_000,
+): readonly unknown[] {
   const payload: ProbeCapturePayload = {
-    ...lightCapturePayload(),
+    ...build(),
     action_id: ACTION_ID,
     target_entry_id: 'entry_46',
     entry_number: 46,
     chapter_number: 4,
     action_excerpt: WORDS,
   }
-  const row = lightCaptureRow({
+  const row = captureRowOf(payload, {
     id: 'pc_1',
     branchId: 'br_main',
     capturedAt: THIS_YEAR,
@@ -97,7 +111,7 @@ function rawRow(over: Parameters<typeof lightCaptureRow>[0] = {}): readonly unkn
     payload: compressPayload(payload),
     ...over,
   })
-  return row.map((value, index) => (index === STORED_SIZE_AT ? 97_000 : value))
+  return row.map((value, index) => (index === STORED_SIZE_AT ? storedSize : value))
 }
 
 const entry = (
@@ -176,12 +190,65 @@ const title = () => screen.getByTestId('diagnostics-hub-title')
 const opened = () => screen.getByTestId('diagnostics-opened-capture')
 const header = () => screen.getByTestId('diagnostics-capture-header')
 const list = () => screen.getByTestId('diagnostics-capture-list')
+const strip = () => screen.queryByRole('tablist', { name: 'Capture section' })
+const sectionSelect = () => screen.queryByRole('button', { name: 'Capture section' })
+const sectionBody = () => screen.getByTestId('capture-section-body')
 const openNow = () => diagnosticsHubStore.getHub().slots.probe.open
 const entryLink = () => within(header()).queryByRole('link', { name: ENTRY_LINK })
 const expectPointer = (text: string) =>
   waitFor(() => expect(header()).toHaveTextContent(text), WAIT)
 
-/** Every field, the entry as text, over an empty box: no copy stands for the sections. */
+/** Through the strip on desktop, through the Select below it. */
+async function openSection(name: string): Promise<void> {
+  if (strip() !== null) {
+    await userEvent.click(screen.getByRole('tab', { name }))
+  } else {
+    await userEvent.click(button('Capture section'))
+    await userEvent.click(await screen.findByRole('option', { name }, WAIT))
+  }
+  await expectSection(name)
+}
+
+async function expectSection(name: string): Promise<void> {
+  await waitFor(() => {
+    const select = sectionSelect()
+    if (select !== null) return expect(select).toHaveTextContent(name)
+    return expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+  }, WAIT)
+}
+
+/** Open on what was sent, below the header. */
+async function expectOpensOnSelected(): Promise<void> {
+  const heading = await within(opened()).findByRole('heading', { name: 'Always sent' }, WAIT)
+  await expectSection('Selected')
+  await expect(heading).toBeVisible()
+  const control = strip() ?? sectionSelect()!
+  await expect(box(control).top).toBeGreaterThanOrEqual(box(header()).bottom)
+  await expect(box(heading).top).toBeGreaterThanOrEqual(box(control).bottom)
+}
+
+const dataRows = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('row')
+    .filter((row) => within(row).queryByRole('rowheader') !== null)
+const listed = (table: HTMLElement) => Number(table.getAttribute('aria-rowcount')) - 1
+
+/** A type's table, once it has measured its width and drawn. */
+async function tableOf(type: string): Promise<HTMLElement> {
+  const table = await screen.findByRole('table', { name: `${type}: scored rows` }, WAIT)
+  await waitFor(() => expect(dataRows(table).length).toBeGreaterThan(0), WAIT)
+  return table
+}
+
+/** The place in the list of the first row drawn whole under the table's own header row. */
+function firstRowInView(table: HTMLElement): number {
+  const { left, top } = box(table)
+  const headerRow = within(table).getAllByRole('row')[0]!
+  const hit = document.elementFromPoint(left + 20, top + box(headerRow).height + 22)
+  return Number(hit?.closest('[role="row"]')?.getAttribute('aria-rowindex')) - 1
+}
+
+/** The header over the sections, open on `Selected`. */
 export const HeaderFieldsAndFormats: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
@@ -193,10 +260,11 @@ export const HeaderFieldsAndFormats: Story = {
     await expect(within(header()).getByRole('button', { name: 'Delete' })).toBeVisible()
     await expect(within(header()).queryByRole('link')).toBeNull()
     await expect(header()).not.toHaveTextContent(TAG)
-    await expect(opened().textContent).toBe(header().textContent)
+    await expect(opened().textContent!.startsWith(header().textContent!)).toBe(true)
+    await expectOpensOnSelected()
     await expect(title()).toHaveTextContent('Diagnostics · entry #46')
     // Desktop keeps the hub's rows, and the list waits behind.
-    await expect(screen.getByRole('tablist')).toBeVisible()
+    await expect(screen.getByRole('tab', { name: /^Memory probe/ })).toBeVisible()
     await expect(button('Story')).toBeVisible()
     await waitFor(() => expect(list()).toBeInTheDocument(), WAIT)
     await expect(list()).not.toBeVisible()
@@ -219,11 +287,12 @@ export const TheEntryAsTextIsNoFainterThanItsLine: Story = {
 export const ADeepCapturesModeIsToned: Story = {
   beforeEach: () => {
     // The header takes the mode from the row's own column.
-    install(rawRow().map((value, index) => (index === CAPTURE_MODE_AT ? 'deep' : value)))
+    const row = rawRow({}, lightCapturePayload, DEEP_SIZE)
+    install(row.map((value, index) => (index === CAPTURE_MODE_AT ? 'deep' : value)))
   },
   play: async () => {
     await waitForTier('desktop', WAIT)
-    await expectPointer('22 Dec 14:22:07·deep·97 KB')
+    await expectPointer('22 Dec 14:22:07·deep·5.7 MB')
     const label = within(header()).getByText('deep')
     const pill = label.parentElement!
     await expect(label).toHaveClass('text-info')
@@ -374,6 +443,12 @@ export const NoLinkOnceTheEntryIsGone: Story = {
   },
 }
 
+async function expectNoSections(): Promise<void> {
+  await expect(strip()).toBeNull()
+  await expect(sectionSelect()).toBeNull()
+  await expect(screen.queryByTestId('capture-section-body')).toBeNull()
+}
+
 /** An older version says so under a header with what its row alone can give. */
 export const WrittenByAnOlderVersion: Story = {
   beforeEach: () => {
@@ -382,6 +457,7 @@ export const WrittenByAnOlderVersion: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     await expectShown(() => within(opened()).getByText(OLDER))
+    await expectNoSections()
     await expect(header()).toHaveTextContent(/^entry #46·main·22 Dec 14:22:07·light·97 KB/)
     await expect(within(header()).getByRole('button', { name: 'Delete' })).toBeVisible()
   },
@@ -395,6 +471,7 @@ export const ADamagedPayload: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     await expectShown(() => within(opened()).getByText(DAMAGED))
+    await expectNoSections()
     await expect(header()).toHaveTextContent('ch. 4·entry #46·main·22 Dec 14:22:07·light·97 KB')
     await expect(within(header()).getByText(`“${WORDS}”`)).toBeVisible()
     await expect(within(header()).getByRole('button', { name: 'Delete' })).toBeVisible()
@@ -566,3 +643,342 @@ export const TabletKeepsTheHubsRows: Story = {
     await expect(button('Story')).toBeVisible()
   },
 }
+
+const at = (tier: Tier, play: () => Promise<void>) => async () => {
+  await waitForTier(tier, WAIT)
+  await play()
+}
+
+const installFullScale = () => install(rawRow({}, () => CAPTURES.fullScale()))
+
+/** Nothing between the table and the hub scrolls for a reader, has scrolled, or cuts any of it. */
+function expectOnlyTheTableScrolls(table: HTMLElement): void {
+  const body = screen.getByTestId('diagnostics-hub-body')
+  for (let el = table.parentElement!; el !== body.parentElement; el = el.parentElement!) {
+    expect(getComputedStyle(el).overflowY).not.toMatch(/auto|scroll/)
+    expect([el.scrollTop, el.scrollHeight]).toEqual([0, el.clientHeight])
+  }
+  expect(table.scrollHeight).toBeGreaterThan(table.clientHeight)
+}
+
+async function scrollATypeTable(): Promise<void> {
+  await expectOpensOnSelected()
+  await openSection('Happenings')
+  const table = await tableOf('Happenings')
+  await expect(listed(table)).toBe(1250)
+  await expect(firstRowInView(table)).toBe(1)
+  const still = () =>
+    [title(), header(), strip() ?? sectionSelect()!, button('Revived')].map((el) => box(el).top)
+  const before = still()
+
+  table.scrollTop = (table.scrollHeight - table.clientHeight) / 2
+  await waitFor(() => {
+    expect(firstRowInView(table)).toBeGreaterThan(600)
+    expect(firstRowInView(table)).toBeLessThan(650)
+  }, WAIT)
+  await expect(still()).toEqual(before)
+  expectOnlyTheTableScrolls(table)
+}
+
+/** A type's rows scroll in their table, under a header and a strip that stay. */
+export const DesktopATypeTableScrollsAlone: Story = {
+  beforeEach: installFullScale,
+  play: at('desktop', scrollATypeTable),
+}
+export const PhoneATypeTableScrollsAlone: Story = {
+  globals: PHONE,
+  beforeEach: installFullScale,
+  play: at('phone', scrollATypeTable),
+}
+export const TabletATypeTableScrollsAlone: Story = {
+  globals: TABLET,
+  beforeEach: installFullScale,
+  play: at('tablet', scrollATypeTable),
+}
+
+const SMALL_PHONE = { width: 360, height: 568 } as const
+
+const manyMatches = (failure?: { detail: string }) =>
+  buildFixtureCapture({
+    pools: { entities: 30 },
+    keyword: {
+      mode: 'inject',
+      matches: Array.from({ length: 12 }, (_, i) => ({
+        type: 'entities' as const,
+        id: `en_match_${i}`,
+        name: `Match ${i}`,
+        terms: ['tide', 'ledger'],
+        priority: i,
+      })),
+    },
+    failure: failure && {
+      stage: 'rank_all',
+      reason: 'unexpected',
+      detail: failure.detail,
+      afterRanking: true,
+    },
+  })
+
+/**
+ * The table's own scroll brings its last row into view, whole. Not `scrollIntoView`: that moves a
+ * box a reader can't scroll, and passes over a table cut off below the section.
+ */
+async function expectLastRowReached(table: HTMLElement): Promise<void> {
+  table.scrollTop = table.scrollHeight
+  await waitFor(() => {
+    const last = dataRows(table).at(-1)!
+    expect(Number(last.getAttribute('aria-rowindex'))).toBe(listed(table) + 1)
+    const { left, bottom } = box(last)
+    expect(bottom).toBeLessThanOrEqual(box(sectionBody()).bottom)
+    expect(last.contains(document.elementFromPoint(left + 20, bottom - 4))).toBe(true)
+  }, WAIT)
+  expectOnlyTheTableScrolls(table)
+}
+
+const onASmallPhone = (build: () => ProbeCapturePayload, open: boolean): Story => ({
+  globals: { viewport: { value: 'phone390' } },
+  decorators: [
+    (Story) => (
+      <View style={SMALL_PHONE}>
+        <Story />
+      </View>
+    ),
+  ],
+  beforeEach: () => {
+    install(rawRow({}, build))
+  },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await expectOpensOnSelected()
+    await openSection('Entities')
+    const table = await tableOf('Entities')
+    if (open) {
+      await userEvent.click(button('Keyword matches'))
+      await waitFor(
+        () => expect(button('Keyword matches')).toHaveAttribute('aria-expanded', 'true'),
+        WAIT,
+      )
+    }
+    await expectLastRowReached(table)
+  },
+})
+
+/** Room for under two rows: the table gives way last, and none of it falls below the section. */
+export const ASmallPhoneReachesTheLastRow = onASmallPhone(() => manyMatches(), false)
+export const ASmallPhoneReachesTheLastRowUnderEverything = onASmallPhone(
+  () => manyMatches({ detail: 'SQLITE_BUSY: database is locked; '.repeat(30) }),
+  true,
+)
+
+/** What scrolls in the open section, whose content is longer than its box. */
+function sectionScroller(): HTMLElement {
+  const found = Array.from(sectionBody().querySelectorAll<HTMLElement>('*')).filter(
+    (el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight,
+  )
+  if (found.length !== 1) throw new Error(`${found.length} boxes scroll in the section`)
+  return found[0]!
+}
+
+const openUnderIt = (captureId: string, entryNumber: number) =>
+  diagnosticsHubStore.setSlot('probe', (slot) =>
+    withCaptureOpen(slot, { branchId: 'br_main', captureId, entryNumber }),
+  )
+
+// The names the full-scale fixture gives its rows, and the scored one none of its own.
+const FULL_SCALE_ROW = /Townsperson \d|Archive note \d|Harbour event \d|Loose end \d/
+
+/** An arrival opens another capture under the mounted body: nothing of the first one is left. */
+export const AnotherCaptureStartsAfresh: Story = {
+  beforeEach: () => {
+    installFullScale()
+    reads.setCapture(
+      'pc_2',
+      rawRow({ id: 'pc_2' }, () => CAPTURES.scored()),
+    )
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectOpensOnSelected()
+    await expect(sectionBody()).toHaveTextContent(FULL_SCALE_ROW)
+    sectionScroller().scrollTop = 200
+    await expect(sectionScroller().scrollTop).toBe(200)
+
+    openUnderIt('pc_2', 47)
+    await expectPointer('entry #47')
+    await expectOpensOnSelected()
+    await expect(sectionBody()).not.toHaveTextContent(FULL_SCALE_ROW)
+    await expect(sectionScroller().scrollTop).toBe(0)
+
+    await openSection('Happenings')
+    await userEvent.click(button('Seated'))
+    await expectPressed('Seated', true)
+
+    openUnderIt('pc_1', 46)
+    await expectPointer('entry #46')
+    await expectOpensOnSelected()
+    await openSection('Happenings')
+    await expectPressed('All', true)
+    const table = await tableOf('Happenings')
+    await expect(listed(table)).toBe(1250)
+    table.scrollTop = 4000
+    await waitFor(() => expect(firstRowInView(table)).toBeGreaterThan(100), WAIT)
+
+    openUnderIt('pc_2', 47)
+    await expectOpensOnSelected()
+    await openSection('Happenings')
+    const second = await tableOf('Happenings')
+    await expect(listed(second)).toBe(7)
+    await expect(second.scrollTop).toBe(0)
+    await expect(second).not.toHaveTextContent(FULL_SCALE_ROW)
+  },
+}
+
+const factions = () => screen.getByRole('button', { name: /^Their factions/ })
+const hubTab = (name: RegExp) => screen.getByRole('tab', { name })
+const expectFactions = (open: boolean) =>
+  waitFor(() => expect(factions()).toHaveAttribute('aria-expanded', String(open)), WAIT)
+
+/** Another hub tab and back keeps the view; Back and the same card open it anew. */
+export const AHubTabSwitchKeepsTheView: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectOpensOnSelected()
+    await userEvent.click(factions())
+    await expectFactions(true)
+    await openSection('Lore')
+    await userEvent.click(button('Seated'))
+    await expectPressed('Seated', true)
+
+    await userEvent.click(hubTab(/^Logs/))
+    await waitFor(() => expect(screen.queryByTestId('diagnostics-opened-capture')).toBeNull(), WAIT)
+    await userEvent.click(hubTab(/^Memory probe/))
+    await expect(listed(await tableOf('Lore'))).toBe(1)
+    await expectSection('Lore')
+    await expectPressed('Seated', true)
+    await openSection('Selected')
+    await expectFactions(true)
+
+    await openSection('Lore')
+    await userEvent.click(button('Back'))
+    await userEvent.click(await screen.findByRole('button', { name: /^entry #46/ }, WAIT))
+    await expectOpensOnSelected()
+    await expectFactions(false)
+    await openSection('Lore')
+    await expectPressed('All', true)
+    await expect(listed(await tableOf('Lore'))).toBe(2)
+  },
+}
+
+/** A failed capture says so first, over what it did hold. */
+export const AFailedCaptureOpensWithItsNotice: Story = {
+  beforeEach: () => {
+    install(rawRow({}, () => CAPTURES.failedAt('knn')))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectOpensOnSelected()
+    const notice = within(sectionBody()).getByText('Retrieval failed at capture time.')
+    await expect(notice).toBeVisible()
+    await expect(box(notice).bottom).toBeLessThanOrEqual(
+      box(screen.getByRole('heading', { name: 'Always sent' })).top,
+    )
+  },
+}
+
+export const ADeepCaptureOpens: Story = {
+  beforeEach: () => {
+    install(rawRow({}, () => CAPTURES.deep(), DEEP_SIZE))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectPointer('22 Dec 14:22:07·deep·5.7 MB')
+    await expectOpensOnSelected()
+    await openSection('Entities')
+    await expect(await tableOf('Entities')).toHaveTextContent('Vael')
+  },
+}
+
+/** NaN as written, null as read back: no damage, and its figures say they weren't recorded. */
+export const ABudgetNeverRecordedOpens: Story = {
+  beforeEach: () => {
+    install(
+      rawRow({}, () => buildFixtureCapture({ pools: { lore: 3 }, budgets: { lore: Number.NaN } })),
+    )
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectOpensOnSelected()
+    await expectPointer('ch. 4·entry #46·main')
+    await expect(within(opened()).queryByText(DAMAGED)).toBeNull()
+    await expect(
+      screen.getByRole('heading', { name: 'Lore · not recorded of not recorded' }),
+    ).toHaveTextContent('Lore · – of –')
+  },
+}
+
+const nav = stubNavigation(true)
+
+/** Two hubs on the stack share the slot: the covered one follows it, its Sheet closed. */
+export const ACoveredHubFollowsTheOneOnTop: Story = {
+  beforeEach: () => {
+    nav.reset(true)
+  },
+  decorators: [
+    (Story) => (
+      <NavigationContext.Provider value={nav.value as never}>
+        <Story />
+      </NavigationContext.Provider>
+    ),
+  ],
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectOpensOnSelected()
+    await openSection('Happenings')
+    const table = await tableOf('Happenings')
+    await userEvent.click(within(dataRows(table)[0]!).getByRole('button'))
+    await expectShown(() => screen.getByRole('dialog', { name: 'Linde’s vow' }))
+
+    nav.emit('blur')
+    await expectNoDialog()
+    diagnosticsHubStore.setSlot('probe', (slot) => ({
+      ...slot,
+      view: { ...slot.view, section: 'lore' },
+    }))
+    await tableOf('Lore')
+    await expectSection('Lore')
+
+    nav.emit('focus')
+    await expectSection('Lore')
+  },
+}
+
+/** Where a text is drawn, past any inset of its own box. */
+function textLeft(element: HTMLElement): number {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  return range.getBoundingClientRect().left
+}
+
+async function shareOneLeftEdge(): Promise<void> {
+  await expectOpensOnSelected()
+  const edge = textLeft(within(header()).getByText('ch. 4'))
+  await expect(edge).toBe(12)
+  await expect(box(strip() ?? sectionSelect()!).left).toBe(edge)
+  await expect(textLeft(screen.getByText(/tokens of memory$/))).toBe(edge)
+  await expect(textLeft(screen.getByRole('heading', { name: 'Always sent' }))).toBe(edge)
+  await expect(textLeft(screen.getByRole('heading', { name: /^Lore · / }))).toBe(edge)
+  const chevron = factions().querySelector('svg')!
+  await expect(box(chevron).left).toBe(edge)
+  await openSection('Queries')
+  await expect(textLeft(screen.getByRole('heading', { name: 'Q1 — User action' }))).toBe(edge)
+  await expect(box(screen.getByRole('button', { name: /^Keyword scan text/ })).left).toBe(edge + 1)
+  await openSection('Lore')
+  await tableOf('Lore')
+  await expect(textLeft(screen.getByText(/^pool 2 →/))).toBe(edge)
+  await expect(box(button('All')).left).toBe(edge)
+}
+
+/** The header, the strip and every section start on one line. */
+export const DesktopOneLeftEdge: Story = { play: at('desktop', shareOneLeftEdge) }
+export const TabletOneLeftEdge: Story = { globals: TABLET, play: at('tablet', shareOneLeftEdge) }
+export const PhoneOneLeftEdge: Story = { globals: PHONE, play: at('phone', shareOneLeftEdge) }

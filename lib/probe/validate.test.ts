@@ -218,7 +218,7 @@ describe('assertCaptureShape', () => {
     ...edit,
   })
 
-  const pooling = (kind: CandidateKind, rows: readonly object[]): Record<string, unknown> => {
+  const pooling = (kind: CandidateKind, rows: readonly unknown[]): Record<string, unknown> => {
     const payload = succeeded()
     return { ...payload, pools: { ...(payload.pools as object), [TYPE_OF_KIND[kind]]: rows } }
   }
@@ -402,6 +402,11 @@ describe('assertCaptureShape', () => {
       ]
     }),
     [
+      'a null pool row',
+      () => pooling('lore', [null]),
+      /pools\.lore\[0\] must be an object, got null/,
+    ],
+    [
       'a pool row of an unknown kind',
       () => pooling('entity', [poolRow('entity', { target_kind: 'npc' })]),
       /pools\.entities\[0\]\.target_kind must be entity, got "npc"/,
@@ -506,6 +511,15 @@ describe('assertCaptureShape', () => {
     expect(corrupt).toHaveLength(1)
     expect(corrupt[0].error).toBeInstanceOf(CaptureShapeError)
     expect(corrupt[0].error.message).toMatch(message)
+  })
+
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['array', []],
+    ['string', 'capture'],
+  ])('refuses a whole payload of type %s', (type, payload) => {
+    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+    expect(() => assertCaptureShape(payload)).toThrow(`root must be an object, got ${type}`)
   })
 
   // The refusal table matches by pattern; this pins the value a refusal shows.

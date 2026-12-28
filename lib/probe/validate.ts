@@ -281,7 +281,8 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
       'params.keywordRetrieval.cascadeMaxDepth',
       `must be an integer of at least 1, got ${shown(cascadeMaxDepth)}`,
     )
-  // The settings a view sets beside the story's own: a missing one would read as changed since.
+  // No settings line yet (M7b): it sets these beside the story's own, where a missing one would
+  // read as changed since.
   requireMember('params.keywordRetrieval.mode', mode, KEYWORD_MODES)
   requireFinite('params.keywordRetrieval.budgetShare', budgetShare)
   requireFinite('params.keywordRetrieval.scanEntries', scanEntries)

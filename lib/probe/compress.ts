@@ -18,11 +18,18 @@ export class CaptureDecodeError extends Error {
   }
 }
 
+const STORED_BLOCK_BYTES = 65_535
+
 // fflate rather than CompressionStream or node:zlib: Hermes has neither.
 export function compressPayload(payload: ProbeCapturePayload): Uint8Array {
+  const deep = payload.capture_mode === 'deep'
   let json: Uint8Array
   try {
-    json = new TextEncoder().encode(JSON.stringify(payload))
+    const text = JSON.stringify(payload)
+    json = new TextEncoder().encode(text)
+    // When the last block is full, fflate at level 0 writes a second final one, which zlib and its
+    // own streaming decoder refuse. JSON.parse ignores the space.
+    if (deep && json.length % STORED_BLOCK_BYTES === 0) json = new TextEncoder().encode(`${text} `)
   } catch (error) {
     throw new CaptureEncodeError(error)
   }
@@ -30,7 +37,9 @@ export function compressPayload(payload: ProbeCapturePayload): Uint8Array {
   // deep payload large enough to fail fflate's allocation is a different fault
   // from an unserializable one, and only the cause distinguishes them.
   try {
-    return gzipSync(json)
+    // Base64 hardly packs: compressing a deep capture takes most of the time, both ways, to save
+    // about a third.
+    return gzipSync(json, deep ? { level: 0 } : {})
   } catch (error) {
     throw new CaptureEncodeError(error)
   }

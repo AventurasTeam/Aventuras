@@ -140,7 +140,10 @@ export type ProbeRowFilter = 'all' | 'seated' | 'dropped' | 'revived'
 export type ProbeView = {
   section: ProbeSectionId
   rowFilter: ProbeRowFilter
-  /** Open groups, by key: `Selected`'s, the keyword scan block, the settings line. */
+  /**
+   * Open groups, by key: `Selected`'s, a type's keyword matches, the keyword scan block. No
+   * settings line yet (M7b).
+   */
   expanded: readonly string[]
 }
 

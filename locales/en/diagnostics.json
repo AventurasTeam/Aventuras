@@ -141,7 +141,242 @@
         "location": "location",
         "item": "item",
         "faction": "faction"
-      }
+      },
+      "filters": {
+        "all": "All",
+        "seated": "Seated",
+        "dropped": "Dropped",
+        "revived": "Revived",
+        "noResults": "No rows match this filter."
+      },
+      "columns": {
+        "name": "Name",
+        "result": "result",
+        "score": "score",
+        "rank": "rank",
+        "what": "kind · status",
+        "priority": "priority",
+        "status": "status",
+        "chapter": "chapter",
+        "blend": "blend",
+        "age": "age (ch.)",
+        "decay": "decay",
+        "pin": "pin",
+        "keyword": "keyword",
+        "chapterBoost": "chapter",
+        "query": {
+          "user_action": "Q1",
+          "structural_digest": "Q2",
+          "piggyback_summary": "Q3",
+          "classifier_emitted": "Q4·{{n}}"
+        }
+      },
+      "results": {
+        "not_dropped": "✓ seated",
+        "below_threshold": "below threshold",
+        "over_budget": "over budget",
+        "candidate_too_large": "too large for the budget",
+        "pre_filtered": "cut before ranking"
+      },
+      "rowLabel": {
+        "ranked": "{{name}}, {{result}}, score {{score}}, rank {{rank}}",
+        "revived": "{{name}}, revived, {{result}}, score {{score}}, rank {{rank}}",
+        "cut": "{{name}}, {{result}}, score {{score}}",
+        "seated": "seated"
+      },
+      "revivedMark": "rev.",
+      "figure": "{{n, number}}",
+      "notRecorded": "not recorded",
+      "funnel": {
+        "stages": "pool {{pool, number}} → kept {{kept, number}} → above threshold {{above, number}} → seated {{seated, number}}",
+        "stagesByKeyword": "pool {{pool, number}} → kept {{kept, number}} → above threshold {{above, number}} → seated {{seated, number}} ({{byKeyword, number}} by keyword)",
+        "tokens": "{{used}} of {{budget}} tokens",
+        "skipped": "{{n, number}} skipped for budget",
+        "stale": "{{n, number}} left out, no fresh embedding"
+      },
+      "keyword": {
+        "title": "Keyword matches",
+        "seatedCount": "{{n, number}} seated",
+        "cutCount": "{{n, number}} cut",
+        "seated": "seated",
+        "cut": "cut by the keyword budget",
+        "tokens_one": "{{count, number}} token",
+        "tokens_other": "{{count, number}} tokens",
+        "priority": "priority {{n, number}}"
+      },
+      "sheet": {
+        "steps": {
+          "title": "Score, step by step",
+          "blend": "Similarity blend",
+          "decay_one": "Decay over {{count}} chapter",
+          "decay_other": "Decay over {{count}} chapters",
+          "decayPinned_one": "Decay over {{count}} chapter, slowed by a pin of {{pin}}",
+          "decayPinned_other": "Decay over {{count}} chapters, slowed by a pin of {{pin}}",
+          "pin": "Pin of {{pin}}",
+          "keyword": "Keyword match",
+          "revivalFloor": "Revival: raised to the similarity less {{value}}",
+          "chapterBoost": "Chapter boost",
+          "score": "Score"
+        },
+        "commonKnowledge": "Common knowledge: no decay, no pin.",
+        "diversity": {
+          "title": "Diversity and rank",
+          "scaling": "Diversity scaling",
+          "penalty": "Diversity penalty",
+          "after": "Score after diversity",
+          "minimum": "minimum {{value}}",
+          "rank": "Rank",
+          "cut": "Cut before ranking, so it has no rank and no diversity step."
+        },
+        "result": "Result",
+        "exempted": "Exempted from the threshold: its similarity is at least {{value}}.",
+        "behindOneUnder": "Over the minimum itself, but ranked behind a row that fell under it.",
+        "priced": {
+          "title": "The text the ranker priced",
+          "tokens_one": "{{count, number}} token, its type's overhead included",
+          "tokens_other": "{{count, number}} tokens, its type's overhead included",
+          "never": "Never priced: only the rows the pre-filter keeps are."
+        }
+      },
+      "queries": {
+        "headings": {
+          "action": "User action",
+          "digest": "Scene digest",
+          "summary": "Last summary",
+          "emitted": "Asked for by the last reply"
+        },
+        "fromPreviousReply": "from the previous reply",
+        "best": {
+          "match": "Best match {{similarity}} · {{name}}",
+          "none": "No match",
+          "nothingToRank": "No match: there was nothing to rank",
+          "notCaptured": "Matches weren't captured"
+        },
+        "redundancy": {
+          "failedEarly": "redundancy not measured · capture failed before KNN completed",
+          "noHits": "redundancy not measured · no floor-seatable hits",
+          "ok": "redundancy {{ratio}} · {{matched}} of {{k}} top-K already seated",
+          "smallCorpus": "redundancy {{ratio}} · {{matched}} of {{k}} top-K already seated · small corpus (k < {{least}})",
+          "warn": "redundancy {{ratio}} · {{matched}} of {{k}} top-K already seated — spent weight on rows the turn already had",
+          "outOfRange": "Out of range · redundancy {{redundancy}} · k {{k}} ({{reason}})",
+          "fixedSlot": "Unexpected metric on {{slot}} · redundancy {{redundancy}} · k {{k}}",
+          "reasons": {
+            "incomplete_pair": "incomplete pair",
+            "ratio_and_k_out_of_range": "expected 0–1 over integer k in 1–{{most}}",
+            "ratio_out_of_range": "expected ratio in 0–1",
+            "k_out_of_range": "expected integer k in 1–{{most}}",
+            "count_mismatch": "ratio does not match integer count for k"
+          }
+        },
+        "view": {
+          "names": {
+            "action": "Q1",
+            "digest": "Q2",
+            "summary": "Q3",
+            "emitted": "Q4",
+            "query": "Q4·{{n}}"
+          },
+          "heading": "{{name}} — {{heading}}",
+          "tokens_one": "{{count, number}} token",
+          "tokens_other": "{{count, number}} tokens",
+          "text": "“{{text}}”",
+          "emittedFigures_one": "{{n, number}} of {{most, number}} · {{count, number}} token",
+          "emittedFigures_other": "{{n, number}} of {{most, number}} · {{count, number}} tokens",
+          "absent": "not present this turn",
+          "notBuilt": "not built: retrieval failed first",
+          "copy": "Copy {{name}}",
+          "copyScan": "Copy scan text",
+          "marked": {
+            "warning": "Warning: {{text}}",
+            "danger": "Invalid: {{text}}"
+          },
+          "scan": {
+            "label": "Keyword scan text",
+            "summary": "never embedded",
+            "about": "What a keyword boost was matched against. It was never embedded."
+          }
+        }
+      },
+      "strip": {
+        "label": "Capture section",
+        "selected": "Selected",
+        "queries": "Queries"
+      },
+      "failed": {
+        "headline": "Retrieval failed at capture time.",
+        "fault": "{{reason}} at {{stage}}:",
+        "reasons": {
+          "init": "Embedder init",
+          "call": "Embedder call",
+          "unexpected": "Unexpected fault"
+        },
+        "captured": "Captured before it failed: {{parts}}.",
+        "nothing": "Nothing was captured before it failed.",
+        "separator": ", ",
+        "lastPart": "{{parts}}, and {{last}}",
+        "lastOfTwo": "{{parts}} and {{last}}",
+        "parts": {
+          "buffer": "the recent buffer",
+          "floor": "what is always sent",
+          "queries": "the queries",
+          "scan": "the keyword scan text",
+          "keyword": "keyword matches",
+          "entities": "ranked entities",
+          "lore": "ranked lore",
+          "happenings": "ranked happenings",
+          "threads": "ranked threads",
+          "chapters": "ranked chapter summaries"
+        }
+      },
+      "selected": {
+        "alwaysSentAlone_one": "{{count, number}} token always sent",
+        "alwaysSentAlone_other": "{{count, number}} tokens always sent",
+        "chapter": "chapter {{n, number}}",
+        "entityWhat": "{{kind}} · {{status}}",
+        "groups": {
+          "active_thread": "Active threads ({{n, number}})",
+          "always": "Always injected ({{n, number}})",
+          "buffer": "Recent buffer",
+          "current_location": "Current location — {{name}}",
+          "held": "{{n, number}} held",
+          "items": "Held and loose items ({{parts}})",
+          "loose": "{{n, number}} loose",
+          "scene_entity": "Active and in-scene entities ({{n, number}})",
+          "scene_faction": "Their factions ({{n, number}})"
+        },
+        "headings": {
+          "alwaysSent": "Always sent",
+          "keyword": "Keyword matches",
+          "retrieved": "Retrieved, in prompt order"
+        },
+        "keywordAlone": "Keyword matches alone",
+        "nothingRetrieved": "Nothing was retrieved.",
+        "nothingSeated": "Nothing seated",
+        "priority": "priority {{n, number}}",
+        "row": "{{name}} — {{what}}",
+        "split": "{{alwaysSent, number}} always sent · {{retrieved}} retrieved",
+        "spoken_one": "{{label}}, {{count, number}} token",
+        "spoken_other": "{{label}}, {{count, number}} tokens",
+        "spokenWithTag_one": "{{label}}, {{tag}}, {{count, number}} token",
+        "spokenWithTag_other": "{{label}}, {{tag}}, {{count, number}} tokens",
+        "tags": {
+          "entity": "entity",
+          "held": "held",
+          "loose": "loose",
+          "lore": "lore",
+          "thread": "thread"
+        },
+        "terms": "matched {{terms}}",
+        "tokens": "{{tokens, number}}",
+        "total": "{{tokens}} tokens of memory",
+        "type": "{{type}} · {{used}} of {{budget}}",
+        "typeWithKeyword": "{{type}} · {{used}} of {{budget}}, {{keyword, number}} of it keyword matches"
+      },
+      "states": {
+        "neverRanked": "Nothing was ranked for this type: retrieval failed first.",
+        "emptyPool": "There was nothing to rank."
+      },
+      "tableLabel": "{{type}}: scored rows"
     }
   },
   "format": {

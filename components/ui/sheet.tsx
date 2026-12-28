@@ -683,4 +683,4 @@ function SheetTrigger(props: ComponentProps<typeof DialogPrimitive.Trigger>) {
 }
 
 export { Sheet, SheetContent, SheetTrigger }
-export type { SheetAnchor, SheetSize }
+export type { AutoFocusHandler, SheetAnchor, SheetSize }
