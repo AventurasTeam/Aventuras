@@ -1502,19 +1502,21 @@ slice-planning gate forces its resolution before that slice is planned.
 
 - **The entry card's head clearance stops at six actions.** `headClearance`
   (`components/compounds/entry-card.tsx:1021-1025`) gives `pr-44` to six and to
-  anything above, and
-  [entry-card.md](../ui/patterns/entry-card.md#action-cluster) says the room is
-  enough however many render. Seven need more, `pr-52` by the function's own
-  sums. Unreachable while the reader passes no `onFlipEra`. Found at Slice 7b.9
-  (2026-12-28). **Settled by** whoever wires flip era widening it.
+  anything above, where
+  [entry-card.md](../ui/patterns/entry-card.md#action-cluster) has the padding
+  grow with the number of actions shown, to keep the cluster's room clear. Seven
+  need more, `pr-52` by the function's own sums. Unreachable while the reader
+  passes no `onFlipEra`. Found at Slice 7b.9 (2026-12-28). **Settled by**
+  whoever wires flip era widening it.
 
-- **Above phone a reply without reasoning grows 12 px as it commits.** The
-  streaming card's head has no globe, so its line is the glyph and the count,
-  shorter than the committed card's icon action: at comfortable density the head
-  goes from 41 to 53 px, against the head's own comment that a commit never
-  changes the layout (`components/compounds/entry-card.tsx:1218`). Measured in
-  stories at Slice 7b.9 (2026-12-28); older than that slice. **Settled by** the
-  head line having a floor of one icon action at every width.
+- **A reply without reasoning grows as it commits.** The streaming card's head
+  has no globe, so its line is the glyph and the count, shorter than the
+  committed card's icon action wherever nothing sets the line's height. Measured
+  above phone width in stories at Slice 7b.9 (2026-12-28): at comfortable density
+  the head goes from 41 to 53 px, against the head's own comment that a commit
+  never changes the layout (`components/compounds/entry-card.tsx:1218`). Older
+  than that slice. **Settled by** a floor of one icon action on the head line at
+  every width that lacks one.
 
 - **On Android a card's action keeps its grey pressed square after a touch.**
   Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the

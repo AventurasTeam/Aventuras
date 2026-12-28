@@ -959,8 +959,8 @@ one copy. It sits before delete as `Close chapter here`
 and opens the
 [chapter-close modal](../screens/chapter-timeline/chapter-timeline.md#chapter-close-modal)
 with the entry picked as the end. The right padding of the head line
-beside the cluster grows with the number of actions shown, so the room
-kept for the cluster at phone width is enough however many render.
+beside the cluster grows with the number of actions shown, to keep the
+cluster's room clear.
 
 `probe` is conditional on the probe being on: the host passes
 `onOpenProbe` only while the app's diagnostics gate and the story's own
