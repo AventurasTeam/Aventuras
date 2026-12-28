@@ -1131,7 +1131,7 @@ export const TwoPressesSaveOneFile: Story = {
   },
 }
 
-/** A save that fails says so once, two presses or not, and the capture stays open. */
+/** A save that fails says so once, two presses or not. The capture stays open, to try again. */
 export const AFailedExportToastsOnce: Story = {
   beforeEach: () => {
     toastStore.__reset()
@@ -1166,6 +1166,17 @@ export const AFailedExportToastsOnce: Story = {
         error: 'blob refused',
       })
       await expect(openNow()).toMatchObject({ captureId: 'pc_1' })
+
+      await expectNoConfirm()
+      await userEvent.click(confirmButton(await openExportConfirm()))
+      await waitFor(
+        () =>
+          expect(toasts.map((item) => item.message)).toEqual([
+            "Couldn't export the capture.",
+            "Couldn't export the capture.",
+          ]),
+        WAIT,
+      )
     } finally {
       stop()
     }

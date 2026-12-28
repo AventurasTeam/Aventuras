@@ -2427,6 +2427,20 @@ describe('retrieval phase — probe capture', () => {
     expect(isDeepRequested('b2')).toBe(true)
   })
 
+  it("spends the request on the run's branch when another branch opens mid-pass", async () => {
+    const { sqlite, runInTransaction } = await openProbedStory()
+    setDeepRequested('b1', true)
+    runRetrievalMock.mockImplementation(async () => {
+      openOnBranch('b2')
+      return OK_OUTCOME
+    })
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(captureRows(sqlite).map((r) => r.capture_mode)).toEqual(['deep'])
+    expect(isDeepRequested('b1')).toBe(false)
+  })
+
   // A gated turn that spent the request would read as "I ticked Deep and got a light capture".
   it('keeps a deep request over a turn the gates swallowed', async () => {
     const { sqlite, runInTransaction } = await probeDb()
