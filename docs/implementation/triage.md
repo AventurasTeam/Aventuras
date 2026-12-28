@@ -517,8 +517,12 @@ slice-planning gate forces its resolution before that slice is planned.
   covers only the first ones; in a phone Sheet that is a sizeable share
   of the width. Inside the JSON viewer on web the button also sits flush
   with the scroller's edge, which clips the right 2 px of its focus
-  ring. Found in Slice 7b.4 and its review (2026-12-24). **Settled by**
-  giving the button a line of its own, off the edge, or leaving it.
+  ring. On Android at font scale 1.3 the column is too narrow: it stays
+  56 dp while the button grows to 59.4, so `Copy` covers up to 3.8 dp of
+  the text beside it (seen on the probe's scan text, measured in Slice
+  7b.8, 2026-12-28). Found in Slice 7b.4 and its review (2026-12-24).
+  **Settled by** giving the button a line of its own, off the edge, or
+  leaving it.
 
 - **A `MultiSelect` with no options still opens.** Its trigger reads
   `all`, and a press opens a small popover (a Sheet on phone) holding
@@ -1453,3 +1457,24 @@ slice-planning gate forces its resolution before that slice is planned.
   the app sets a `color-scheme`, which would give the outline a light
   colour. **Settled by** the ring's classes on the toggle row, inset, since
   the probe's block sits in a scroller that would clip an outer one.
+
+- **A cut keyword match of a type that was never ranked shows nowhere.**
+  A pass that fails after the matching and before that type's ranking
+  stores the match. `Selected` lists the seated ones alone, and the type's
+  section says only that nothing was ranked, so the failed notice leaves
+  it out too (`capturedParts`,
+  `components/diagnostics/probe/sections/failed-notice-model.ts`). Left
+  open by Slice 7b.8 (2026-12-28). **Settled by** listing the matches in
+  the never-ranked section (`NeverRanked`, `type-section.tsx`), and
+  counting them in the notice.
+
+- **The probe's drawn total is smaller than one of its cards.** `4.6 MB`
+  for 47 captures stands over a deep card of 5.7 MB, and `9.6 MB` for 100
+  is too small as well. It was off before deep captures were stored
+  uncompressed. The places: `memory-probe.md` (the list's drawing and its
+  `On` line), `memory-probe.html` (the status lines and the clear
+  confirm), `story-settings.html`, and the stories and tests that draw the
+  same line (`status-line.stories.tsx`, `probe-tab.stories.tsx`,
+  `capture-confirms.test.tsx`, `probe-section.stories.tsx`). Found in
+  Slice 7b.8 (2026-12-28). **Settled by** one total that holds the cards
+  drawn, in all of them.

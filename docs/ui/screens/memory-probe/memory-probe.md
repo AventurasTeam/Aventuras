@@ -868,7 +868,8 @@ Tabs render whatever partial data exists
   five types when the fault came after the ranking.
 
 `Selected` then totals the always-sent part alone and says nothing was
-retrieved, unless a type was ranked. `Simulate` is disabled for every
+retrieved, unless a type was ranked. When none of that part was read, as
+at `resolve`, it leaves the total out. `Simulate` is disabled for every
 failed capture, with the reason. The notice offers no embedder fix in v1,
 whatever the reason, and the settings line stays hidden.
 
