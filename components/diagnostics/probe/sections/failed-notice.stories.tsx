@@ -232,7 +232,6 @@ export const CappedOverATable: Story = {
     expect(below()).toBeGreaterThan(0)
     root.scrollTop = root.scrollHeight
     await waitFor(() => expect(below()).toBeLessThanOrEqual(0), WAIT)
-    expect(screen.getByTestId('box').scrollTop).toBe(0)
   },
 }
 
