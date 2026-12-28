@@ -1028,8 +1028,8 @@ function headClearance(actionCount: number): string {
   return actionCount === 5 ? 'pr-36' : 'pr-44'
 }
 
-// `empty:hidden`: an entry with no count draws no line. The toggle takes the 44 px phone tap floor,
-// its margins cancelling the padding: up to the icons' line, not over it, and the rest over the body.
+// `empty:hidden`: no count, no line. The toggle's 44 px phone tap floor ends at the icons' line and
+// lies over the body, margins cancelling its padding: z-10 keeps it above a rich entry's host.
 const COUNT_LINE_CLASS = cn(
   'z-10 mb-3 flex-row empty:hidden',
   '[&>[role=button]]:-mb-6 [&>[role=button]]:-mt-2 [&>[role=button]]:pb-6 [&>[role=button]]:pt-2',
@@ -1221,8 +1221,8 @@ export function EntryCard({
             </Text>
           </>
         ) : (
-          // ai_reply / opening / streaming share one header anatomy so the
-          // commit swap only exchanges slot contents, never the layout.
+          // ai_reply / opening / streaming share one header anatomy so the commit swap only
+          // exchanges slot contents, never the layout, except for SIX_ACTIONS_NARROW below 360 px.
           <>
             <Icon as={Book} size="sm" className={cn('shrink-0 text-fg-muted', narrow?.glyph)} />
             {hasReasoning ? (
