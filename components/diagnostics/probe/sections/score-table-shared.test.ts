@@ -54,4 +54,9 @@ describe('rowHeightOf', () => {
     expect(rowHeightOf(true, 1.3)).toBeCloseTo(57.2, 5)
     expect(rowHeightOf(false, 1.3)).toBeCloseTo(36.4, 5)
   })
+
+  it('keeps the tap floor under a small font, which the one-line row follows', () => {
+    expect(rowHeightOf(true, 0.85)).toBe(44)
+    expect(rowHeightOf(false, 0.85)).toBeCloseTo(23.8, 5)
+  })
 })

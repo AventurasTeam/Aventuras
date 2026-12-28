@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { View } from 'react-native'
-import { expect, screen, spyOn, userEvent, waitFor } from 'storybook/test'
+import { Pressable, View } from 'react-native'
+import { expect, fn, screen, spyOn, userEvent, waitFor } from 'storybook/test'
 
+import { Text } from '@/components/ui/text'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { t } from '@/lib/i18n'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
@@ -170,3 +172,83 @@ export const CopyLabelNamesItsBlock: Story = {
     ])
   },
 }
+
+const nextPress = fn()
+
+/** A one-line block with a press right under it, no gap between. */
+function OneLineOverARow() {
+  return (
+    <View className="w-full p-4">
+      <JSONBlock data={{}} />
+      <Pressable accessibilityRole="button" onPress={nextPress}>
+        <Text>Next row</Text>
+      </Pressable>
+      <TierMark />
+    </View>
+  )
+}
+
+/** The Copy button, and the box of the one-line block it sits on. */
+function oneLineBoxes() {
+  const copy = screen.getByRole('button', { name: 'Copy' }).getBoundingClientRect()
+  const block = screen.getByText('{}').parentElement!.getBoundingClientRect()
+  return { copy, block }
+}
+
+/** Presses whatever is on top at a point, as a finger would. */
+async function pressAt(x: number, y: number): Promise<void> {
+  await userEvent.click(document.elementFromPoint(x, y)!)
+}
+
+const PHONE_ONE_LINE = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <OneLineOverARow />,
+  beforeEach: () => {
+    nextPress.mockClear()
+    const write = spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    return () => write.mockRestore()
+  },
+  play: async () => {
+    await waitForTier('phone', { timeout: 5000 })
+    const { copy, block } = oneLineBoxes()
+    // Past the block, the button would be under whatever follows.
+    await expect(copy.bottom).toBeLessThanOrEqual(block.bottom)
+    await expect(copy.height).toBeGreaterThanOrEqual(44)
+
+    const next = screen.getByRole('button', { name: 'Next row' }).getBoundingClientRect()
+    await pressAt(copy.left + copy.width / 2, next.top + 1)
+    await expect(nextPress).toHaveBeenCalledTimes(1)
+    await expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
+
+    await pressAt(copy.left + copy.width / 2, copy.bottom - 1)
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('{}'))
+    await expect(nextPress).toHaveBeenCalledTimes(1)
+  },
+} satisfies Story
+
+export const PhoneOneLineBlock: Story = {
+  ...PHONE_ONE_LINE,
+  globals: { viewport: { value: 'mobile1' } },
+}
+
+export const PhoneOneLineBlockCompact: Story = {
+  ...PHONE_ONE_LINE,
+  globals: { viewport: { value: 'mobile1' }, density: 'compact' },
+}
+
+/** The floor is the phone's alone: the button and a one-line block keep their size elsewhere. */
+function keepsItsSize(tier: 'tablet' | 'desktop', button: number): Story {
+  return {
+    globals: { viewport: { value: tier } },
+    render: () => <OneLineOverARow />,
+    play: async () => {
+      await waitForTier(tier, { timeout: 5000 })
+      const { copy, block } = oneLineBoxes()
+      await expect([Math.round(copy.height), Math.round(block.height)]).toEqual([button, 40])
+    },
+  }
+}
+
+export const TabletOneLineBlock: Story = keepsItsSize('tablet', 40)
+
+export const DesktopOneLineBlock: Story = keepsItsSize('desktop', 36)

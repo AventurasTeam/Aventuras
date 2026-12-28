@@ -1766,12 +1766,13 @@ The in-memory-only stance changes the privacy profile materially.
 - Prompt bodies (assembled story context, entity descriptions,
   retrieval results) live in RAM only. Vaporize on app quit.
 - `probe_captures` remains the only diagnostic data that touches
-  disk. A payload is gzipped retrieval-state JSON, which holds story
+  disk. A payload is retrieval-state JSON in a gzip, which holds story
   text (the pools' rendered rows, the queries, the scan text with the
-  latest entries' prose) but never an assembled prompt. The `summary`
-  column holds the action's first words uncompressed. A failed
-  capture's `failure_detail`, in both, is error text, a provider's
-  included, redacted as
+  latest entries' prose) but never an assembled prompt. That text is
+  readable in the file as it stands in a deep capture, whose gzip is
+  uncompressed, as are the action's first words in every capture's
+  `summary` column. A failed capture's `failure_detail`, in both, is
+  error text, a provider's included, redacted as
   [`probe.md → Failed captures`](./memory/probe.md#failed-captures)
   says: a key under six characters survives in it outside a URL.
 - **A file shared from a phone** (a capture's export, or any `.avts`
@@ -1809,7 +1810,7 @@ stays on their device. This matches the local data strategy
 - `httpCallSink.beginCall` / `completeCall` — ~50–200 µs each,
   dominated by structured clone of request/response bodies.
 - `turnCaptureSink.appendPhaseEvent` — ~10–50 µs.
-- Memory probe — ~14 ms for a light capture and about 0.1 s for a deep
+- Memory probe — ~14 ms for a light capture and ~31 ms for a deep
   one, which is asked for turn by turn
   ([`probe.md → Capture cost`](./memory/probe.md#capture-cost)).
 

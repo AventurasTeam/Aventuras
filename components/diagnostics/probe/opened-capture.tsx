@@ -4,10 +4,17 @@ import { ScrollView, View } from 'react-native'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/lib/i18n'
-import type { ProbeOpenCapture } from '@/lib/stores'
+import type { StoredCapture } from '@/lib/probe'
+import {
+  diagnosticsHubStore,
+  type ProbeOpenCapture,
+  type ProbeSlot,
+  type ProbeView,
+} from '@/lib/stores'
 
 import { CaptureHeader } from './capture-header'
 import { ReadFailed } from './read-failed'
+import { CaptureSections } from './sections'
 import { useOpenedCapture, type OpenedCaptureRead } from './use-opened-capture'
 
 function Unreadable({ sentence }: { sentence: string }): ReactElement {
@@ -18,12 +25,39 @@ function Unreadable({ sentence }: { sentence: string }): ReactElement {
   )
 }
 
-/** No sections yet (M7b); only a failed or unreadable read says anything in their place. */
-function StateLine({ read }: { read: OpenedCaptureRead }): ReactElement | null {
+/** A press can land once another capture is open, whose view isn't this one's to write. */
+function withViewOf(slot: ProbeSlot, of: ProbeOpenCapture, view: ProbeView): ProbeSlot {
+  const { open } = slot
+  if (open?.kind !== 'capture') return slot
+  if (open.branchId !== of.branchId || open.captureId !== of.captureId) return slot
+  return { ...slot, view }
+}
+
+function ReadyCapture({ open, capture }: { open: ProbeOpenCapture; capture: StoredCapture }) {
+  const view = diagnosticsHubStore.useHub((state) => state.slots.probe.view)
+  return (
+    <CaptureSections
+      capture={capture}
+      view={view}
+      onViewChange={(next) =>
+        diagnosticsHubStore.setSlot('probe', (slot) => withViewOf(slot, open, next))
+      }
+    />
+  )
+}
+
+function CaptureBody({
+  open,
+  read,
+}: {
+  open: ProbeOpenCapture
+  read: OpenedCaptureRead
+}): ReactElement | null {
   switch (read.status) {
     case 'loading':
-    case 'ready':
       return null
+    case 'ready':
+      return <ReadyCapture open={open} capture={read.capture} />
     case 'failed':
       return (
         <ReadFailed
@@ -48,9 +82,9 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
     <View testID="diagnostics-opened-capture" className="min-h-0 flex-1">
       {/* Keyed: another capture can open under this body, and must not find its confirm open. */}
       <CaptureHeader key={`header ${captureKey}`} open={open} read={read} />
-      {/* No sections yet (M7b): their virtualized table will scroll in this box, so it doesn't. */}
+      {/* Never a scroller: the sections scroll inside it, their table virtualized. */}
       <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">
-        <StateLine read={read} />
+        <CaptureBody open={open} read={read} />
       </View>
     </View>
   )

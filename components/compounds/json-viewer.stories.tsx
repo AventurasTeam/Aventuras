@@ -246,6 +246,8 @@ export const ChildrenReplaceBody: Story = {
   play: async () => {
     const dialog = await screen.findByRole('dialog', { name: CALL_TITLE })
     expect(within(dialog).getAllByRole('button', { name: 'Copy' })).toHaveLength(2)
+    // What it holds is its host's to say, so its × names no raw JSON.
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
     const request = within(dialog).getByText(/"method": "POST"/)
     const stream = within(dialog).getByText('event: message_start', { exact: false })
     expect(request).toBeVisible()
@@ -294,6 +296,30 @@ export const WithoutEditHint: Story = {
     const dialog = await screen.findByRole('dialog', { name: 'Raw JSON · snippet' })
     expect(screen.queryByText(t('common:jsonViewer.editComingLater'))).toBeNull()
     expect(scrollerAround(within(dialog).getByText(/"alpha": 1/)).nextElementSibling).toBeNull()
+  },
+}
+
+const closeAutoFocus = fn((event: Event) => event.preventDefault())
+
+/** A viewer opened from no trigger drops focus on the body, unless its host sends it back. */
+export const CloseAutoFocusReachesTheHost: Story = {
+  render: () => (
+    <JSONViewerHarness
+      name="snippet"
+      data={{ alpha: 1 }}
+      onCloseAutoFocus={closeAutoFocus}
+      initialOpen
+    />
+  ),
+  beforeEach: () => {
+    closeAutoFocus.mockClear()
+  },
+  play: async () => {
+    const close = await screen.findByRole('button', { name: 'Close raw JSON viewer' })
+    expect(closeAutoFocus).not.toHaveBeenCalled()
+    await userEvent.click(close)
+    await waitFor(() => expect(closeAutoFocus).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    expect(screen.queryByRole('dialog')).toBeNull()
   },
 }
 
