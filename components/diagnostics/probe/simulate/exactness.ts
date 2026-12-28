@@ -30,7 +30,11 @@ function approximateSentence(reason: UnfaithfulReason, refused: readonly Retriev
     : t('diagnostics:probe.simulate.exact.chapterBoost')
 }
 
-function refusedSentence(type: RetrievalType, refused: readonly RetrievalType[]): string {
+function refusedSentence(
+  type: RetrievalType,
+  refused: readonly RetrievalType[],
+  approximate: readonly RetrievalType[],
+): string {
   const sentences = [t('diagnostics:probe.simulate.exact.refused')]
   const others = refused.filter((other) => other !== type)
   if (others.length > 0) {
@@ -43,18 +47,27 @@ function refusedSentence(type: RetrievalType, refused: readonly RetrievalType[])
     const happenings = typeLabel('happenings')
     sentences.push(t('diagnostics:probe.simulate.exact.capturedChapters', { happenings }))
   }
-  const unaffected = RETRIEVAL_TYPES.length - refused.length - (reachesHappenings ? 1 : 0)
-  if (unaffected > 0) sentences.push(t('diagnostics:probe.simulate.exact.othersUnaffected'))
+  const rest = RETRIEVAL_TYPES.filter(
+    (other) => !refused.includes(other) && !(reachesHappenings && other === 'happenings'),
+  )
+  // Beside a tab marked approximate, "unaffected" would contradict the mark.
+  if (rest.length > 0 && !rest.some((other) => approximate.includes(other))) {
+    sentences.push(t('diagnostics:probe.simulate.exact.othersUnaffected'))
+  }
   return sentences.join(' ')
 }
 
 /** Each sentence is built from the whole result: one edit can mark and refuse several types. */
 export function exactnessOf({ result }: SimulatedOutcome): Exactness {
   const refused = RETRIEVAL_TYPES.filter((type) => result.types[type].status === 'refused')
+  const approximate = RETRIEVAL_TYPES.filter((type) => {
+    const simulation = result.types[type]
+    return simulation.status === 'simulated' && !simulation.faithful
+  })
   const read = (type: RetrievalType): TypeExactness => {
     const simulation = result.types[type]
     if (simulation.status === 'refused') {
-      return { kind: 'refused', sentence: refusedSentence(type, refused) }
+      return { kind: 'refused', sentence: refusedSentence(type, refused, approximate) }
     }
     if (simulation.faithful) return EXACT
     return { kind: 'approximate', sentence: approximateSentence(simulation.reason, refused) }
