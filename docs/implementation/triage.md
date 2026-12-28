@@ -1295,8 +1295,16 @@ slice-planning gate forces its resolution before that slice is planned.
   on phone on purpose
   ([generation-status-pill.md](../ui/patterns/generation-status-pill.md)),
   taking it for a short sentence. Seen at Slice 7b.7's emulator pass
-  (2026-12-27), not that slice's. **Settled by** a shorter text on phone, or
-  ruling the title's loss fine.
+  (2026-12-27), not that slice's. At 320 dp the reader's Actions button goes
+  too, pushed off the screen's right edge by `29 rows pending`, so its menu
+  can't be opened while the pill shows; at 360 dp it is there. By reading,
+  the same cause: the bar's right cluster
+  (`components/shells/screen-shell.tsx:133-167`) doesn't shrink, so once the
+  title has given all its width the cluster runs past the edge, Actions
+  last. Seen at Slice 7b.9's emulator check (2026-12-28), not compared with
+  `main`; that slice changes neither the bar nor the pill. **Settled by** a
+  shorter text on phone. Ruling the title's loss fine would still leave the
+  button lost at 320 dp.
 
 - **The probe tab doesn't fit a very short window.** Neither its empty
   states nor its loading line scrolls, and at desktop width a hub 250 px high
@@ -1724,3 +1732,15 @@ slice-planning gate forces its resolution before that slice is planned.
   ([entry-card.md](../ui/patterns/entry-card.md#per-kind-structure)) is for
   six actions alone. **Settled by** that rule for five actions too, at the
   price of the book on a closed chapter's card.
+
+- **On a 320 dp phone the reader has no height while the keyboard is up.**
+  On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
+  row, the open suggestions strip, the composer and the keyboard fill the
+  screen, so an entry's editor just opened from its pencil is out of sight
+  until the keyboard is hidden. By reading, `KeyboardInsetColumn`
+  (`app/reader-composer/[branchId].tsx`) pads for the keyboard, and only the
+  reader in it gives way: the strip and the composer keep their height. Not
+  tried with the strip collapsed. Seen at Slice 7b.9's emulator check
+  (2026-12-28), not compared with `main`; that slice doesn't change the
+  composer's height on Android. **Settled by** the strip, the composer or
+  both giving way while an entry is edited.
