@@ -147,6 +147,12 @@ the discriminator only affects available actions. See
 [data-model.md → Opening entry](../../data-model.md#opening-entry)
 for the underlying invariant.
 
+Below 360 px a card with six actions closes its head up: the actions
+stand edge to edge, so do the brain and the globe, and the glyph is left
+out. Six actions would otherwise cover the globe there, and the glyph is
+the one icon in the line that does nothing. A card with fewer actions, or
+with none, keeps its glyph and its gaps.
+
 ## Reasoning expansion
 
 **Data source:** `props.reasoning`, sourced from

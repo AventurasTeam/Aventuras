@@ -1016,6 +1016,11 @@ function CutOffNoticeLine({ text, action, tier }: CutOffNoticeContent & { tier: 
   )
 }
 
+// On a 320 px phone six 28 px actions, the head's icons, which don't shrink, and the reader's 10 px
+// scrollbar gutter fit only edge to edge and without the book. From 360 px they fit as they are;
+// max-* includes its own width.
+const SIX_ACTIONS_NARROW = { gaps: 'max-[359.98px]:gap-0', glyph: 'max-[359.98px]:hidden' }
+
 // Clears the cluster at comfortable density, its widest: 28 px actions 2 px apart at right-2 over
 // the card's p-4, so pr-28 fits four and each further action needs 30 px more.
 function headClearance(actionCount: number): string {
@@ -1183,6 +1188,7 @@ export function EntryCard({
   // Holds the label rather than a boolean so the footer receives it narrowed.
   const worldTimeFooterLabel =
     kind !== 'system' && kind !== 'streaming' ? worldTimeLabel : undefined
+  const narrow = showActions && clusterCount >= 6 ? SIX_ACTIONS_NARROW : undefined
 
   return (
     <View
@@ -1198,6 +1204,7 @@ export function EntryCard({
           // The streaming card has no globe, so its glyph alone would make a shorter line.
           countOwnLine && 'min-h-icon-action-sm',
           showActions && headClearance(clusterCount),
+          narrow?.gaps,
         )}
       >
         {kind === 'user_action' ? (
@@ -1217,7 +1224,7 @@ export function EntryCard({
           // ai_reply / opening / streaming share one header anatomy so the
           // commit swap only exchanges slot contents, never the layout.
           <>
-            <Icon as={Book} size="sm" className="shrink-0 text-fg-muted" />
+            <Icon as={Book} size="sm" className={cn('shrink-0 text-fg-muted', narrow?.glyph)} />
             {hasReasoning ? (
               kind === 'streaming' && streamingPhase === 'reasoning' ? (
                 <Pulsing>
@@ -1410,7 +1417,7 @@ export function EntryCard({
       ) : null}
 
       {showActions ? (
-        <View className="absolute right-2 top-4 flex-row items-center gap-0.5">
+        <View className={cn('absolute right-2 top-4 flex-row items-center gap-0.5', narrow?.gaps)}>
           {cluster.edit ? (
             <IconAction
               icon={Pencil}

@@ -1574,7 +1574,7 @@ slice-planning gate forces its resolution before that slice is planned.
   composition's
   [width budget](../ui/foundations/iconography.md#flat-5-icon-row) is off too:
   it counts 20 px icons with 8 px gaps, and the card draws 16 px icons in boxes
-  of 22, 24 or 28 px, 2 px apart (`components/compounds/entry-card.tsx:1413`,
+  of 22, 24 or 28 px, 2 px apart (`components/compounds/entry-card.tsx:1420`,
   `global.css`'s `--icon-action-h-sm`), so six actions take 178 px at
   comfortable density, not 160. **Settled by** one of the two following the
   other, the budget with the glyphs.
@@ -1608,7 +1608,7 @@ slice-planning gate forces its resolution before that slice is planned.
   cleanups run is the first thing to check.
 
 - **The entry card's head clearance stops at six actions.** `headClearance`
-  (`components/compounds/entry-card.tsx:1021-1025`) gives `pr-44` to six and to
+  (`components/compounds/entry-card.tsx:1026-1030`) gives `pr-44` to six and to
   anything above, where
   [entry-card.md](../ui/patterns/entry-card.md#action-cluster) has the padding
   grow with the number of actions shown, to keep the cluster's room clear. Seven
@@ -1621,7 +1621,7 @@ slice-planning gate forces its resolution before that slice is planned.
   committed card's icon action wherever nothing sets the line's height. Measured
   above phone width in stories at Slice 7b.9 (2026-12-28): at comfortable density
   the head goes from 41 to 53 px, against the head's own comment that a commit
-  never changes the layout (`components/compounds/entry-card.tsx:1218`). Older
+  never changes the layout (`components/compounds/entry-card.tsx:1224`). Older
   than that slice. **Settled by** a floor of one icon action on the head line at
   every width that lacks one.
 
@@ -1711,3 +1711,16 @@ slice-planning gate forces its resolution before that slice is planned.
   `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
   (2026-12-28). **Settled by** one text-link compound, and one helper that
   names a story.
+
+- **On a 320 px phone five entry actions cover the edge of the globe.** On a
+  reply with reasoning, at comfortable density, in the reader with its
+  10 px scrollbar gutter, the pencil lies over the right 8 of the globe's
+  28 px: a press on the globe's centre lands, one on that edge doesn't.
+  Clear from 328 px. Two cards have five: a reply in the open region with
+  the probe off, by reading the same on `main`, and a closed chapter's
+  reply with the probe on, new with Slice 7b.9 (by reading, four actions on
+  `main`). Measured in stories at that slice's final review (2026-12-28).
+  The rule that closes the head up below 360 px
+  ([entry-card.md](../ui/patterns/entry-card.md#per-kind-structure)) is for
+  six actions alone. **Settled by** that rule for five actions too, at the
+  price of the book on a closed chapter's card.

@@ -734,7 +734,9 @@ That is the parts' order. Where each one sits at a given tier is the card's:
   Replaces a text "AI reply" label so the meta row stays compact at
   narrow widths and doesn't compete with the per-entry action cluster
   for horizontal space. Symbolizes the narrative voice / narrator
-  rather than the AI provider.
+  rather than the AI provider. Left out below 360 px on a card with six
+  actions, which would otherwise cover the globe
+  ([EntryCard → Per-kind structure](../../patterns/entry-card.md#per-kind-structure)).
 - **Brain icon** (🧠 placeholder). Clickable — toggles an italic,
   muted, left-bordered reasoning body expansion **above** the content
   (chronological order: think, then speak). Absent when the provider

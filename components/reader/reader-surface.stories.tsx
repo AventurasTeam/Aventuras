@@ -290,6 +290,123 @@ export const PhoneRequestsHostOverlay: Story = {
   },
 }
 
+const HEAD_META = { ...BASE_META, reasoning: 'She counts the doors.' }
+
+const SIX_ACTIONS = [
+  'editEntry',
+  'regenerate',
+  'branchFromHere',
+  'openProbe',
+  'closeChapterHere',
+  'deleteEntry',
+] as const
+type HeadButton = 'showReasoning' | 'showState' | (typeof SIX_ACTIONS)[number]
+const headButton = (key: HeadButton) => t(`reader:entryCard.${key}`)
+
+// The width of each head's book, in reading order.
+function headGlyphs(): number[] {
+  return screen.getAllByRole('button', { name: headButton('showReasoning') }).map((brain) => {
+    // IconAction draws the button in a wrapper of its own.
+    const glyph = brain.parentElement?.parentElement?.querySelector(':scope > svg')
+    if (glyph == null) throw new Error('no glyph in the head')
+    return glyph.getBoundingClientRect().width
+  })
+}
+
+// Its centre and the middle of each edge: where a finger lands on the button and on nothing over it.
+function takesAPress(button: HTMLElement): boolean {
+  const { left, right, top, bottom } = button.getBoundingClientRect()
+  const x = (left + right) / 2
+  const y = (top + bottom) / 2
+  const points = [
+    [x, y],
+    [left + 1, y],
+    [right - 1, y],
+    [x, top + 1],
+    [x, bottom - 1],
+  ] as const
+  return points.every(([px, py]) => button.contains(document.elementFromPoint(px, py)))
+}
+
+// In the reader and not on a bare card: the scrollbar's gutter takes 10 px of the head's room.
+function sixActionsLeaveTheHeadFree(
+  width: number,
+  { glyph, ...gaps }: { glyph: number; betweenIcons: number; betweenActions: number },
+): Story {
+  const phone = `phone${width}`
+  return {
+    // Comfortable's 28 px buttons make the widest head.
+    globals: { viewport: { value: phone }, density: 'comfortable' },
+    parameters: {
+      layout: 'fullscreen',
+      viewport: {
+        options: {
+          [phone]: {
+            name: phone,
+            styles: { width: `${width}px`, height: '844px' },
+            type: 'mobile',
+          },
+        },
+      },
+    },
+    // Past the meta decorator's border, which narrows the reader by 2 px.
+    decorators: [
+      (Story) => (
+        <div style={{ position: 'fixed', inset: 0 }}>
+          <Story />
+        </div>
+      ),
+    ],
+    args: {
+      probeActions: true,
+      closeHereEntryIds: { open: true },
+      rows: ['closed', 'open'].map((id, i) =>
+        entry({ id, kind: 'ai_reply', content: `${id}.`, position: i + 1, metadata: HEAD_META }),
+      ),
+      streaming: { ...live('The third door stands open.'), reasoning: HEAD_META.reasoning },
+    },
+    beforeEach: () => () => document.documentElement.style.removeProperty('--reader-font-scale'),
+    play: async () => {
+      const button = (key: HeadButton) => rowButton('open', headButton(key))
+      const box = (key: HeadButton) => button(key).getBoundingClientRect()
+      await waitFor(() => expect(box('editEntry').width).toBe(28))
+      expect(window.innerWidth).toBe(width)
+      const scroller = scrollerOf('open')
+      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(10)
+
+      // Default and largest reader font: the icons' sizes don't follow it.
+      for (const [scale, prose] of [
+        ['1', '18px'],
+        ['1.4', '25.2px'],
+      ] as const) {
+        document.documentElement.style.setProperty('--reader-font-scale', scale)
+        expect(getComputedStyle(within(entryRow('open')).getByText('open.')).fontSize).toBe(prose)
+
+        for (const key of ['showReasoning', 'showState', ...SIX_ACTIONS] as const) {
+          expect(box(key).width).toBe(28)
+          expect(takesAPress(button(key)), key).toBe(true)
+        }
+        expect({
+          betweenIcons: box('showState').left - box('showReasoning').right,
+          betweenActions: box('regenerate').left - box('editEntry').right,
+        }).toEqual(gaps)
+        // Its neighbours, a closed chapter's reply and a streaming one, keep the book.
+        expect(headGlyphs()).toEqual([16, glyph, 16])
+      }
+    },
+  }
+}
+
+const CLOSED_UP = { glyph: 0, betweenIcons: 0, betweenActions: 0 }
+const SPACED = { glyph: 16, betweenIcons: 8, betweenActions: 2 }
+
+/** Below 360 px a reply with six actions closes its head up, so none of them covers the globe. */
+export const SixActionsLeaveTheHeadFreeAt320 = sixActionsLeaveTheHeadFree(320, CLOSED_UP)
+export const SixActionsLeaveTheHeadFreeAt340 = sixActionsLeaveTheHeadFree(340, CLOSED_UP)
+export const SixActionsLeaveTheHeadFreeAt359 = sixActionsLeaveTheHeadFree(359, CLOSED_UP)
+export const SixActionsLeaveTheHeadFreeAt360 = sixActionsLeaveTheHeadFree(360, SPACED)
+export const SixActionsLeaveTheHeadFreeAt390 = sixActionsLeaveTheHeadFree(390, SPACED)
+
 /**
  * `Save & regenerate` is a compose seam the compound layer cannot reach: the
  * commit must land before the run starts, because the pipeline re-reads its

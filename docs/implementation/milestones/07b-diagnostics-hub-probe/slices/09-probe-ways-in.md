@@ -1236,6 +1236,16 @@ reader's action and the fourth arrival, with the E2E spec.
   it too it left the count 6 px at 360 px wide. The alternative: leave the
   head as it is and file it (`main` has the milder form already: with five
   actions the count is 38 px wide on a 360 px phone, 5 to 6 lines).
+- **Below 360 px a card with six actions closes its head up,** also in a
+  commit of its own, which reverts alone. The actions stand edge to edge,
+  so do the brain and the globe, and the book is left out, by a CSS width
+  rule. On a 320 px phone, at comfortable density and with reasoning, the
+  probe action, the sixth, had put the pencil over the whole globe; now
+  4 px lie between them. From 360 px nothing changes. The cost: the brain
+  moves 24 px left as such a reply commits, and as its chapter closes it
+  moves back and the globe goes 32 px right (24 without reasoning). The
+  alternative: leave it and file it. Five actions still cover the globe's
+  edge at 320 px ([triage](../../../triage.md)).
 - **An Android activity recreation drops `No capture for this turn`.** A
   change of font scale is one. Left, and filed in
   [triage](../../../triage.md). A recreation is neither a leave nor a
