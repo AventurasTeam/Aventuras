@@ -301,7 +301,7 @@
     {/if}
 
     <!--
-      Mobile-only menu: Library, Import/Export, Narrative Context, Settings.
+      Mobile-only menu: Library, Import/Export, Last Turn's Context, Settings.
 
       Everything above Settings is story-scoped, so in the library the menu would hold a
       single item — and a disclosure that opens onto one choice is a tap spent on nothing.
@@ -339,7 +339,7 @@
           <DropdownMenu.Separator />
           <DropdownMenu.Item class="sm:hidden" onclick={() => ui.openCurrentResponseContext()}>
             <Bug class="text-muted-foreground h-4 w-4" />
-            Narrative Context
+            Last Turn's Context
             {#if activeContextCount > 0}
               <span class="text-muted-foreground ml-auto font-mono text-xs">
                 {activeContextCount}
@@ -373,7 +373,7 @@
         variant="text"
         class="text-muted-foreground hover:text-primary relative hidden min-h-11 min-w-11 sm:flex"
         onclick={() => ui.openCurrentResponseContext()}
-        title="Narrative Context"
+        title="Last Turn's Context"
       >
         <Bug class="h-5 w-5" />
         {#if activeContextCount > 0}
