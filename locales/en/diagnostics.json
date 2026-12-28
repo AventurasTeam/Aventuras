@@ -192,9 +192,6 @@
         "pre_filtered": "cut before ranking"
       },
       "rowLabel": {
-        "ranked": "{{name}}, {{result}}, score {{score}}, rank {{rank}}",
-        "revived": "{{name}}, revived, {{result}}, score {{score}}, rank {{rank}}",
-        "cut": "{{name}}, {{result}}, score {{score}}",
         "seated": "seated"
       },
       "revivedMark": "rev.",
@@ -405,6 +402,19 @@
       "marks": {
         "approximate": "approximate",
         "refused": "can't simulate"
+      },
+      "row": {
+        "new": "NEW",
+        "dropped": "DROPPED",
+        "was": "was {{value}}",
+        "label": {
+          "new": "new",
+          "dropped": "dropped",
+          "revived": "revived",
+          "score": "score {{score}}",
+          "rank": "rank {{rank}}",
+          "separator": ", "
+        }
       }
     }
   },

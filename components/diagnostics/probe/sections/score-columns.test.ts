@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CaptureCandidate, DropReason, ProbeCapturePayload } from '@/lib/db'
-import { RANKER_DEFAULTS, type QuerySource, type RetrievalType } from '@/lib/retrieval'
+import { simulateCapture, type SimulatedValues } from '@/lib/probe'
+import {
+  RANKER_DEFAULTS,
+  RETRIEVAL_TYPES,
+  type QuerySource,
+  type RetrievalType,
+} from '@/lib/retrieval'
 
 import {
   columnSpecs,
@@ -9,11 +15,14 @@ import {
   mutedRow,
   resultLabel,
   rowLabelOf,
+  toneOfChange,
   type CellTone,
   type ColumnContext,
 } from './score-columns'
-import type { ScoreRow } from './score-rows'
+import { revivedSet, type ScoreRow } from './score-rows'
 import { CAPTURES } from '../fixtures/captures'
+import { SIM_CASES } from '../fixtures/simulate-cases'
+import type { RowChange } from '../simulate/row-change'
 
 type Queries = ProbeCapturePayload['queries']
 /** The fields every kind of row has. */
@@ -341,5 +350,174 @@ describe('rowLabelOf', () => {
     })
     const label = rowLabelOf(contextOf(ONE))
     expect(label(cut)).toBe('The crypt, cut before ranking, score 0.12')
+  })
+})
+
+describe('a result compared with the capture', () => {
+  const comparing = (change: RowChange | null, over: Partial<ColumnContext> = {}): ColumnContext =>
+    contextOf(DIGEST_ABSENT, { compare: { change: () => change }, ...over })
+
+  /** The seated happening as captured with `before`, and as a result gives it with `after`. */
+  function compared(
+    before: Partial<SimulatedValues>,
+    after: Partial<SimulatedValues> = {},
+  ): ScoreRow {
+    const was: CaptureCandidate = { ...captured('happenings', 'hp_seated'), ...before }
+    const now: SimulatedValues = {
+      sim_blend: was.sim_blend,
+      recency_factor: was.recency_factor,
+      kw_boost_value: was.kw_boost_value,
+      bypass_triggered: was.bypass_triggered,
+      final_score: was.final_score,
+      mmr_score: was.mmr_score,
+      mmr_rank: was.mmr_rank,
+      selected: was.selected,
+      drop_reason: was.drop_reason,
+      ...after,
+    }
+    return {
+      captured: was,
+      simulated: now,
+      selectionFlip: was.selected === now.selected ? null : now.selected ? 'seated' : 'dropped',
+      scoreMoved: was.final_score !== now.final_score,
+      dropReasonChanged: was.drop_reason !== now.drop_reason,
+      bypassChanged: was.bypass_triggered !== now.bypass_triggered,
+    }
+  }
+
+  /** What the three outcome cells carry beside their value. */
+  function marksOf(ctx: ColumnContext, row: ScoreRow) {
+    const [result, score, rank] = columnSpecs('happenings', ctx).map(
+      ({ mark }) => mark?.(row) ?? null,
+    )
+    return { result, score, rank }
+  }
+
+  it('marks a dropped row in its three cells and says all of it in the label', () => {
+    const row = resimulated()
+    const ctx = comparing('dropped')
+    expect(marksOf(ctx, row)).toEqual({
+      result: { line: 'DROPPED' },
+      score: { line: 'was 0.63', arrow: '▼' },
+      rank: { line: 'was 1' },
+    })
+    expect(rowLabelOf(ctx)(row)).toBe(
+      'The ledger traded, over budget, dropped, score 0.47, was 0.63, rank 3, was 1',
+    )
+  })
+
+  it('marks a newly seated row, and leaves out what did not move', () => {
+    const row = compared(
+      { final_score: 0.4, mmr_rank: 4, selected: false, drop_reason: 'over_budget' },
+      { final_score: 0.52, selected: true, drop_reason: 'not_dropped' },
+    )
+    const ctx = comparing('seated')
+    expect(marksOf(ctx, row)).toEqual({
+      result: { line: 'NEW' },
+      score: { line: 'was 0.40', arrow: '▲' },
+      rank: null,
+    })
+    expect(rowLabelOf(ctx)(row)).toBe(
+      'The ledger traded, seated, new, score 0.52, was 0.40, rank 5',
+    )
+  })
+
+  it('shows and says a rank that moved alone, with no mark on the result', () => {
+    const row = compared({ final_score: 0.4, mmr_rank: 4 }, { mmr_rank: 6 })
+    const ctx = comparing(null)
+    expect(marksOf(ctx, row)).toEqual({ result: null, score: null, rank: { line: 'was 5' } })
+    expect(rowLabelOf(ctx)(row)).toBe('The ledger traded, seated, score 0.40, rank 7, was 5')
+  })
+
+  it('leaves a score that moved by less than it shows unmarked and unsaid', () => {
+    const row = compared({ final_score: 0.631, mmr_rank: 0 }, { final_score: 0.634 })
+    const ctx = comparing(null)
+    expect(marksOf(ctx, row).score).toBeNull()
+    expect(rowLabelOf(ctx)(row)).toBe('The ledger traded, seated, score 0.63, rank 1')
+  })
+
+  it('never shows two equal scores in one cell, over a real result', () => {
+    const { payload, edit } = SIM_CASES.scoreMoves
+    const { types } = simulateCapture(payload(), edit)
+    const arrows = new Set<string | undefined>()
+    for (const type of RETRIEVAL_TYPES) {
+      const simulation = types[type]
+      if (simulation.status === 'refused') throw new Error(`${type} was refused`)
+      const score = columnSpecs(type, comparing(null)).find(({ id }) => id === 'score')!
+      for (const row of simulation.rows) {
+        const mark = score.mark?.(row) ?? null
+        if (mark === null) continue
+        expect(mark.line).not.toBe(`was ${score.text(row)}`)
+        arrows.add(mark.arrow)
+      }
+    }
+    expect(arrows).toEqual(new Set(['▲', '▼']))
+  })
+
+  it('reads a row with no change as it does with nothing compared', () => {
+    const payload = CAPTURES.revived()
+    const { happenings } = simulateCapture(payload, {}).types
+    if (happenings.status !== 'simulated') throw new Error('Happenings was refused')
+    const { rows } = happenings
+    const revived = revivedSet(rows, payload.params.ranker.minScoreThreshold)
+    expect(revived.size).toBe(3)
+    const plain = contextOf(payload.queries, { revived })
+    const ctx = comparing(null, { queries: payload.queries, revived })
+    expect(rows.map((row) => rowLabelOf(ctx)(row))).toEqual(
+      rows.map((row) => rowLabelOf(plain)(row)),
+    )
+    for (const row of rows) {
+      expect(marksOf(ctx, row)).toEqual({ result: null, score: null, rank: null })
+    }
+  })
+
+  it('marks nothing with nothing compared, whatever a row holds', () => {
+    const specs = columnSpecs('happenings', contextOf(DIGEST_ABSENT))
+    expect(specs.filter(({ mark }) => mark !== undefined)).toEqual([])
+  })
+
+  it("drops the result's own colour on a changed row alone", () => {
+    const row = resimulated()
+    const toneUnder = (change: RowChange | null) =>
+      columnSpecs('happenings', comparing(change))[0].tone?.(row)
+    expect(toneUnder(null)).toBe('warning')
+    for (const change of ['seated', 'dropped', 'changed'] as const) {
+      expect(toneUnder(change)).toBeNull()
+    }
+  })
+
+  it('widens the score and the rank alone', () => {
+    const widthsOf = (ctx: ColumnContext) =>
+      columnSpecs('happenings', ctx).map(({ id, width }) => [id, width] as const)
+    const plain = widthsOf(contextOf(DIGEST_ABSENT))
+    const wide = widthsOf(comparing(null))
+    expect(plain.slice(0, 3)).toEqual([
+      ['result', 152],
+      ['score', 50],
+      ['rank', 44],
+    ])
+    expect(wide.slice(0, 3)).toEqual([
+      ['result', 152],
+      ['score', 72],
+      ['rank', 68],
+    ])
+    expect(wide.slice(3)).toEqual(plain.slice(3))
+  })
+
+  it('shows an edited chapter boost in the digits its column holds, with no mark', () => {
+    const boosted: ScoreRow = { captured: captured('happenings', 'hp_boosted') }
+    const ctx = comparing(null, { ranker: { ...RANKER_DEFAULTS, chapterBoost: 1.2755 } })
+    expect(cell('happenings', 'chapter', boosted, ctx)).toBe('× 1.28')
+    const column = columnSpecs('happenings', ctx).find(({ id }) => id === 'chapterBoost')
+    expect(column?.mark).toBeUndefined()
+  })
+
+  it('tones a row by its change', () => {
+    expect((['seated', 'dropped', 'changed', null] as const).map(toneOfChange)).toEqual([
+      'success',
+      'danger',
+      'warning',
+      null,
+    ])
   })
 })

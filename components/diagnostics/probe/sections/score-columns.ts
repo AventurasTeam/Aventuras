@@ -3,19 +3,31 @@ import { t } from '@/lib/i18n'
 import type { RankerParams, RetrievalType } from '@/lib/retrieval'
 
 import { shown, type ScoreRow } from './score-rows'
+import type { RowTone } from './score-table-shared'
 import { entityKindLabel } from './type-label'
 import { formatScore } from '../../format'
+import { rankMoved, shownScoreMoved, type RowChange } from '../simulate/row-change'
 
 export type ColumnContext = {
   queries: ProbeCapturePayload['queries']
   /** The values the rows were ranked under: the capture's, or an edit's. */
   ranker: RankerParams
   revived: ReadonlySet<ScoreRow>
+  /** Set while a result is compared with the capture: marks, a second line, wider score and rank. */
+  compare?: { change: (row: ScoreRow) => RowChange | null }
 }
 
 export type LiveQuery = { index: number; header: string }
 
 export type CellTone = 'success' | 'warning' | 'danger'
+
+/** What a compared result adds to a cell. */
+export type CellMark = {
+  /** The cell's second line. */
+  line: string
+  /** Beside the value, for the eye alone: the row's label says the earlier score. */
+  arrow?: '▲' | '▼'
+}
 
 export type ColumnSpec = {
   id: string
@@ -25,6 +37,8 @@ export type ColumnSpec = {
   align: 'start' | 'end'
   text: (row: ScoreRow) => string
   tone?: (row: ScoreRow) => CellTone | null
+  /** A marked cell has no tone. */
+  mark?: (row: ScoreRow) => CellMark | null
 }
 
 /** Stands where a value doesn't apply to the row, or wasn't there to capture. */
@@ -49,6 +63,9 @@ const WIDTHS = {
   keyword: 68,
   chapterBoost: 64,
 } as const
+
+// Room for `was -0.28` and for `was 200`: the pre-filter ranks at most 200 rows.
+const COMPARED_WIDTHS = { score: 72, rank: 68 } as const
 
 type ColumnId = Exclude<keyof typeof WIDTHS, 'similarity'>
 
@@ -131,21 +148,85 @@ function keywordOf(row: ScoreRow): string {
   return boost === 0 ? NONE : formatScore(boost)
 }
 
-function outcomeColumns(): ColumnSpec[] {
+const CHANGE_TONE: Readonly<Record<RowChange, RowTone>> = {
+  seated: 'success',
+  dropped: 'danger',
+  changed: 'warning',
+}
+
+export function toneOfChange(change: RowChange | null): RowTone | null {
+  return change === null ? null : CHANGE_TONE[change]
+}
+
+/** Null unless the seat flipped. Two wordings: a screen reader can spell capitals out. */
+function flipWords(change: RowChange | null): { mark: string; spoken: string } | null {
+  switch (change) {
+    case 'seated':
+      return {
+        mark: t('diagnostics:probe.simulate.row.new'),
+        spoken: t('diagnostics:probe.simulate.row.label.new'),
+      }
+    case 'dropped':
+      return {
+        mark: t('diagnostics:probe.simulate.row.dropped'),
+        spoken: t('diagnostics:probe.simulate.row.label.dropped'),
+      }
+    default:
+      return null
+  }
+}
+
+function earlierScore(row: ScoreRow): string | null {
+  if (!shownScoreMoved(row)) return null
+  return t('diagnostics:probe.simulate.row.was', { value: formatScore(row.captured.final_score) })
+}
+
+function earlierRank(row: ScoreRow): string | null {
+  const { mmr_rank } = row.captured
+  if (mmr_rank === null || !rankMoved(row)) return null
+  return t('diagnostics:probe.simulate.row.was', { value: mmr_rank + 1 })
+}
+
+function scoreMark(row: ScoreRow): CellMark | null {
+  const line = earlierScore(row)
+  if (line === null) return null
+  return { line, arrow: shown(row).final_score > row.captured.final_score ? '▲' : '▼' }
+}
+
+function rankMark(row: ScoreRow): CellMark | null {
+  const line = earlierRank(row)
+  return line === null ? null : { line }
+}
+
+function outcomeColumns({ compare }: ColumnContext): ColumnSpec[] {
+  const result = column('result', (row) => resultLabel(shown(row).drop_reason), 'start')
+  const score = column('score', (row) => formatScore(shown(row).final_score))
+  const rank = column('rank', (row) => {
+    const { mmr_rank } = shown(row)
+    return mmr_rank === null ? '' : String(mmr_rank + 1)
+  })
+  const ownTone = (row: ScoreRow) => resultTone(shown(row).drop_reason)
+  if (compare === undefined) return [{ ...result, tone: ownTone }, score, rank]
+  const { change } = compare
   return [
     {
-      ...column('result', (row) => resultLabel(shown(row).drop_reason), 'start'),
-      tone: (row) => resultTone(shown(row).drop_reason),
+      ...result,
+      // On a changed row's tint these colours fall under 4.5:1 in some themes.
+      tone: (row) => (change(row) === null ? ownTone(row) : null),
+      mark: (row) => {
+        const words = flipWords(change(row))
+        return words === null ? null : { line: words.mark }
+      },
     },
-    column('score', (row) => formatScore(shown(row).final_score)),
-    column('rank', (row) => {
-      const { mmr_rank } = shown(row)
-      return mmr_rank === null ? '' : String(mmr_rank + 1)
-    }),
+    { ...score, width: COMPARED_WIDTHS.score, mark: scoreMark },
+    { ...rank, width: COMPARED_WIDTHS.rank, mark: rankMark },
   ]
 }
 
-function inputColumns(type: RetrievalType, { queries, ranker }: ColumnContext): ColumnSpec[] {
+function inputColumns(
+  type: RetrievalType,
+  { queries, ranker, compare }: ColumnContext,
+): ColumnSpec[] {
   const similarities = liveQueries(queries).map(
     ({ index, header }): ColumnSpec => ({
       id: `sim-${index}`,
@@ -181,8 +262,11 @@ function inputColumns(type: RetrievalType, { queries, ranker }: ColumnContext): 
       return [priority, ...similarities, blend, pin, keyword]
     }
     case 'happenings': {
+      // An edit can have more digits than the column has room for.
+      const boost =
+        compare === undefined ? String(ranker.chapterBoost) : formatScore(ranker.chapterBoost)
       const chapterBoost = column('chapterBoost', (row) =>
-        row.captured.chapter_boost_applied ? `× ${ranker.chapterBoost}` : NONE,
+        row.captured.chapter_boost_applied ? `× ${boost}` : NONE,
       )
       return [...similarities, blend, age, decay, pin, keyword, chapterBoost]
     }
@@ -195,26 +279,30 @@ function inputColumns(type: RetrievalType, { queries, ranker }: ColumnContext): 
 
 /** The scrolled columns, outcome first (memory-probe.md → Per-type tabs). */
 export function columnSpecs(type: RetrievalType, ctx: ColumnContext): ColumnSpec[] {
-  return [...outcomeColumns(), ...inputColumns(type, ctx)]
+  return [...outcomeColumns(ctx), ...inputColumns(type, ctx)]
 }
 
-/** A row's spoken name: on Android nothing else in the row is read out. */
-export function rowLabelOf(ctx: ColumnContext): (row: ScoreRow) => string {
+/** A row's spoken name: on Android nothing else in the row is read out, so every mark is in it. */
+export function rowLabelOf({ revived, compare }: ColumnContext): (row: ScoreRow) => string {
   return (row) => {
     const { drop_reason, final_score, mmr_rank } = shown(row)
-    const said = {
-      name: row.captured.display_name,
+    const parts = [
+      row.captured.display_name,
+      revived.has(row) ? t('diagnostics:probe.simulate.row.label.revived') : null,
       // Without the tick, which a screen reader would name.
-      result:
-        drop_reason === 'not_dropped'
-          ? t('diagnostics:probe.sections.rowLabel.seated')
-          : resultLabel(drop_reason),
-      score: formatScore(final_score),
-    }
-    if (mmr_rank === null) return t('diagnostics:probe.sections.rowLabel.cut', said)
-    const ranked = { ...said, rank: mmr_rank + 1 }
-    return ctx.revived.has(row)
-      ? t('diagnostics:probe.sections.rowLabel.revived', ranked)
-      : t('diagnostics:probe.sections.rowLabel.ranked', ranked)
+      drop_reason === 'not_dropped'
+        ? t('diagnostics:probe.sections.rowLabel.seated')
+        : resultLabel(drop_reason),
+      compare === undefined ? null : (flipWords(compare.change(row))?.spoken ?? null),
+      t('diagnostics:probe.simulate.row.label.score', { score: formatScore(final_score) }),
+      compare === undefined ? null : earlierScore(row),
+      mmr_rank === null
+        ? null
+        : t('diagnostics:probe.simulate.row.label.rank', { rank: mmr_rank + 1 }),
+      compare === undefined ? null : earlierRank(row),
+    ]
+    return parts
+      .filter((part) => part !== null)
+      .join(t('diagnostics:probe.simulate.row.label.separator'))
   }
 }

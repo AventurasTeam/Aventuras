@@ -1,6 +1,7 @@
 export { CaptureSections } from './capture-sections'
 
 export { funnelOf } from './funnel'
+export type { ColumnContext } from './score-columns'
 export { baseRowFilters, revivedSet, shown } from './score-rows'
 export type { RowFilterOption, ScoreRow } from './score-rows'
 export { explainScore } from './score-steps'
