@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { Tier } from '@/hooks/use-tier'
 import { createQueryClient } from '@/lib/cache'
 import { db, type ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -13,10 +14,18 @@ import {
   decodeCapture,
   decodeCaptureColumns,
 } from '@/lib/probe'
-import { diagnosticsHubStore, withCaptureOpen, type ProbeOpenCapture } from '@/lib/stores'
+import {
+  diagnosticsHubStore,
+  withCaptureOpen,
+  withSimulateEntered,
+  withSimulateLeft,
+  type ProbeOpenCapture,
+} from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import { CaptureHeader, CaptureHeaderView, headerFields } from './capture-header'
+import { captureRowOf } from './fixtures/build-capture'
+import { CAPTURES } from './fixtures/captures'
 import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
@@ -30,7 +39,8 @@ vi.mock('@react-navigation/native', async () => {
   const { createContext } = await import('react')
   return { NavigationContext: createContext<unknown>(undefined) }
 })
-vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'desktop' }))
+const tier = vi.hoisted((): { now: Tier } => ({ now: 'desktop' }))
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => tier.now }))
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
@@ -41,10 +51,36 @@ vi.mock('@/components/ui/tag', () => ({
   Tag: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
 vi.mock('@/components/ui/button', () => ({
-  Button: ({ children, onPress }: { children: ReactNode; onPress: () => void }) => (
-    <button onClick={onPress}>{children}</button>
+  // Takes a press while disabled: the header must not rest on the button to refuse one.
+  Button: ({
+    children,
+    onPress,
+    ref,
+    disabled,
+    disabledReason,
+  }: {
+    children: ReactNode
+    onPress: () => void
+    ref?: Ref<HTMLButtonElement>
+    disabled?: boolean
+    disabledReason?: string
+  }) => (
+    <button
+      ref={ref}
+      onClick={onPress}
+      aria-disabled={disabled}
+      title={disabled ? disabledReason : undefined}
+    >
+      {children}
+    </button>
   ),
 }))
+vi.mock('@/lib/keyboard', () => ({ webEnterProps: () => undefined }))
+const settingsLink = vi.hoisted(() => {
+  const press = vi.fn<() => void>()
+  return { press, hook: vi.fn((_storyId: string) => press) }
+})
+vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: settingsLink.hook }))
 vi.mock('../action-id-chip', () => ({
   ActionIdChip: ({ actionId, onPress }: { actionId: string; onPress: () => void }) => (
     <button onClick={onPress}>{`Turn ${actionId}`}</button>
@@ -202,6 +238,9 @@ beforeEach(() => {
   entryLink.mockReturnValue(null)
   turnBoundaries.mockReset()
   turnBoundaries.mockResolvedValue([])
+  tier.now = 'desktop'
+  settingsLink.press.mockClear()
+  settingsLink.hook.mockClear()
 })
 
 afterEach(() => {
@@ -299,6 +338,8 @@ describe('CaptureHeader', () => {
         entryOpen={null}
         nowMs={CAPTURED_AT}
         onRunPress={() => {}}
+        simulate={null}
+        simulating={null}
         onExport={null}
         onDelete={() => {}}
       />,
@@ -316,6 +357,8 @@ describe('CaptureHeader', () => {
         entryOpen={entryOpen}
         nowMs={CAPTURED_AT}
         onRunPress={() => {}}
+        simulate={null}
+        simulating={null}
         onExport={null}
         onDelete={() => {}}
       />
@@ -432,5 +475,157 @@ describe('CaptureHeader', () => {
       'app.probe_capture_delete_failed',
     ])
     expect(openId()).toBe('pc_1')
+  })
+})
+
+const LOADING: OpenedCaptureRead = { status: 'loading' }
+const FAILED_READ: OpenedCaptureRead = { status: 'failed', retry: () => {} }
+const decodedRead = () => readyRead(rawRow())
+const failedPassRead = () =>
+  readyRead(captureRowOf(CAPTURES.failedAt('knn'), { id: 'pc_1', branchId: 'br_main' }))
+const unreadableRead = (status: 'older-version' | 'damaged'): OpenedCaptureRead => ({
+  status,
+  columns: decodeCaptureColumns(rawRow()),
+})
+
+const enterStep = () =>
+  diagnosticsHubStore.setSlot('probe', (slot) => withSimulateEntered(slot, 'pc_1'))
+const leaveStep = () => diagnosticsHubStore.setSlot('probe', withSimulateLeft)
+const stepNow = () => {
+  const { open } = diagnosticsHubStore.getHub().slots.probe
+  return open?.kind === 'capture' ? open.simulate : null
+}
+
+/** The header as the tab draws it, over whatever capture the slot holds open. */
+function SlotHeader({
+  read,
+  onOpenValues,
+}: {
+  read: OpenedCaptureRead
+  onOpenValues?: () => void
+}) {
+  const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
+  return open?.kind === 'capture' ? (
+    <CaptureHeader open={open} read={read} onOpenValues={onOpenValues} />
+  ) : null
+}
+
+async function renderInSlot(
+  read: OpenedCaptureRead,
+  { step = false, onOpenValues }: { step?: boolean; onOpenValues?: () => void } = {},
+): Promise<void> {
+  await pickStory()
+  openInSlot('pc_1')
+  if (step) enterStep()
+  renderInHub(<SlotHeader read={read} onOpenValues={onOpenValues} />)
+}
+
+/** The action row's buttons, left to right: the run's chip isn't one of them. */
+const actionNames = () =>
+  screen
+    .queryAllByRole('button')
+    .map((action) => action.textContent ?? '')
+    .filter((name) => !name.startsWith('Turn '))
+const linkNow = () => screen.queryByRole('link', { name: 'Story Settings · Memory' })
+const INSPECT_ROW = ['Simulate', 'Export', 'Delete']
+
+describe("the header's action row", () => {
+  it.each<[string, () => OpenedCaptureRead, string[]]>([
+    ['has decoded', decodedRead, INSPECT_ROW],
+    ['has decoded and holds a failed pass', failedPassRead, INSPECT_ROW],
+    ['is being read', () => LOADING, ['Delete']],
+    ["couldn't be read", () => FAILED_READ, ['Delete']],
+    ['is of an older version', () => unreadableRead('older-version'), ['Delete']],
+    ['is damaged', () => unreadableRead('damaged'), ['Delete']],
+  ])("is inspect's while the capture %s", async (_state, read, names) => {
+    await renderInSlot(read(), { onOpenValues: () => {} })
+    expect(actionNames()).toEqual(names)
+    expect(linkNow()).toBeNull()
+  })
+
+  it.each<[string, Tier, () => OpenedCaptureRead, string[], boolean]>([
+    ['has decoded', 'desktop', decodedRead, ['Done'], true],
+    ['has decoded', 'tablet', decodedRead, ['Done'], true],
+    ['has decoded', 'phone', decodedRead, ['Done', 'Values ↑'], true],
+    ['is being read', 'phone', () => LOADING, ['Done'], false],
+    ["couldn't be read", 'phone', () => FAILED_READ, ['Done'], false],
+    // The step is about to be dropped, or waits for the hub to be uncovered.
+    ['is of an older version', 'phone', () => unreadableRead('older-version'), ['Delete'], false],
+    ['is damaged', 'phone', () => unreadableRead('damaged'), ['Delete'], false],
+  ])('under a step, while the capture %s, on %s', async (_state, at, read, names, linked) => {
+    tier.now = at
+    await renderInSlot(read(), { step: true, onOpenValues: () => {} })
+    expect(actionNames()).toEqual(names)
+    expect(linkNow() !== null).toBe(linked)
+  })
+
+  // As over a simulation that found damage, which has no panel.
+  it('draws no `Values ↑` for a host that opens none, and keeps the link', async () => {
+    tier.now = 'phone'
+    await renderInSlot(decodedRead(), { step: true })
+    expect(actionNames()).toEqual(['Done'])
+    expect(linkNow()).not.toBeNull()
+  })
+
+  it('enters simulate on the open capture, and leaves it', async () => {
+    await renderInSlot(decodedRead())
+    press('Simulate')
+    expect(stepNow()).toEqual({ draft: {}, applied: {} })
+    expect(actionNames()).toEqual(['Done'])
+    press('Done')
+    expect(stepNow()).toBeNull()
+    expect(actionNames()).toEqual(INSPECT_ROW)
+  })
+
+  it('says why a failed capture has nothing to simulate, and enters on no press', async () => {
+    await renderInSlot(failedPassRead())
+    const simulate = screen.getByRole('button', { name: 'Simulate' })
+    expect(simulate.getAttribute('aria-disabled')).toBe('true')
+    expect(simulate.title).toBe('A failed capture has no complete ranking to re-run')
+    press('Simulate')
+    expect(stepNow()).toBeNull()
+  })
+
+  it("opens the selected story's Story Settings, and the values", async () => {
+    tier.now = 'phone'
+    const onOpenValues = vi.fn<() => void>()
+    await renderInSlot(decodedRead(), { step: true, onOpenValues })
+    fireEvent.click(linkNow()!)
+    expect(settingsLink.hook).toHaveBeenLastCalledWith('story_tower')
+    expect(settingsLink.press).toHaveBeenCalledTimes(1)
+    expect(onOpenValues).not.toHaveBeenCalled()
+    press('Values ↑')
+    expect(onOpenValues).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Export', 'Delete'])('closes the confirm of %s as the step starts', async (action) => {
+    await renderInSlot(decodedRead())
+    press(action)
+    const confirm = action === 'Export' ? 'Exporting pc_1' : 'Confirm'
+    expect(screen.getByRole('button', { name: confirm })).toBeTruthy()
+    act(enterStep)
+    expect(actionNames()).toEqual(['Done'])
+    // Nor does it wait behind the step.
+    act(leaveStep)
+    expect(actionNames()).toEqual(INSPECT_ROW)
+  })
+
+  // The pressed button unmounts, which would drop the focus to the page.
+  it.each<[string, () => OpenedCaptureRead, string]>([
+    ['has decoded', decodedRead, 'Simulate'],
+    ['is being read', () => LOADING, 'Delete'],
+  ])('hands the focus on from Done while the capture %s', async (_state, read, next) => {
+    await renderInSlot(read(), { step: true })
+    press('Done')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: next }))
+  })
+
+  it('hands the focus from Simulate to Done, and takes none for a step it did not start', async () => {
+    await renderInSlot(decodedRead())
+    act(enterStep)
+    expect(document.activeElement).toBe(document.body)
+    act(leaveStep)
+    press('Simulate')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }))
   })
 })

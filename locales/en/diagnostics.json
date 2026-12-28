@@ -501,6 +501,12 @@
       },
       "sheet": {
         "title": "Values"
+      },
+      "header": {
+        "simulate": "Simulate",
+        "failedReason": "A failed capture has no complete ranking to re-run",
+        "done": "Done",
+        "values": "Values ↑"
       }
     }
   },
