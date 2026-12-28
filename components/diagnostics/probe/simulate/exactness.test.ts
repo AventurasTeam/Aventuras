@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
+import type { ProbeCapturePayload } from '@/lib/db'
+import type { SimulationEdit } from '@/lib/probe'
 import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 import diagnostics from '@/locales/en/diagnostics.json'
 
 import { ALL_EXACT, exactnessOf, sectionMarks, type Exactness } from './exactness'
 import { outcomeOf, type SimulatedOutcome } from './outcome'
+import { buildFixtureCapture } from '../fixtures/build-capture'
+import { even, wordsOf } from '../fixtures/captures'
 import { SIM_CASES } from '../fixtures/simulate-cases'
 
 const KEYWORD_SEATS =
@@ -31,12 +35,28 @@ const INEXACT_CASES = [
 ] as const
 type CaseName = (typeof INEXACT_CASES)[number] | 'dropTwo'
 
-function outcomeFor(name: CaseName): SimulatedOutcome {
-  const { payload, edit } = SIM_CASES[name]
-  const outcome = outcomeOf(payload(), edit)
-  if (outcome.kind !== 'result') throw new Error(`${name} gave no result: ${outcome.kind}`)
+function outcomeFrom(payload: ProbeCapturePayload, edit: SimulationEdit): SimulatedOutcome {
+  const outcome = outcomeOf(payload, edit)
+  if (outcome.kind !== 'result') throw new Error(`no result: ${outcome.kind}`)
   return outcome
 }
+
+const outcomeFor = (name: CaseName): SimulatedOutcome =>
+  outcomeFrom(SIM_CASES[name].payload(), SIM_CASES[name].edit)
+
+/** Past the ranker's cut of 200, so a keyword boost lifts the last row out of the cut tail. */
+const PAST_THE_CUT = 229
+const tail = (id: string, name: string) => ({ id, name, sims: even(0), keywordHit: true })
+
+/** How the simulator answered each type, before any sentence is built. */
+const answers = ({ result }: SimulatedOutcome) =>
+  Object.fromEntries(
+    RETRIEVAL_TYPES.map((type) => {
+      const simulation = result.types[type]
+      if (simulation.status === 'refused') return [type, 'refused']
+      return [type, simulation.faithful ? 'exact' : simulation.reason]
+    }),
+  )
 
 /** The sentence of each type of that kind; the exact ones and the other kind are left out. */
 const sentences = (
@@ -162,8 +182,85 @@ describe('exactnessOf', () => {
       entities: { status: 'refused', reason: 'pre-filtered-row' },
     } as const
     const mixed = exactnessOf({ ...outcome, result: { mode: 'deep', types } })
-    expect(sentences(mixed, 'refused')).toEqual({ entities: `${LIFTED} ${UNAFFECTED}` })
+    expect(sentences(mixed, 'refused')).toEqual({ entities: LIFTED })
     expect(sentences(mixed, 'approximate')).toEqual({ happenings: CHAPTERS_MOVED })
+  })
+
+  it('calls nothing unaffected on a type refused beside a moved chapter selection', () => {
+    // 95 to 110 tokens each: the captured budget seats both, 150 the first alone.
+    const chapter = (id: string, name: string, chapterNumber: number, similarity: number) => ({
+      id,
+      name,
+      chapterNumber,
+      sims: even(similarity),
+      text: wordsOf(90),
+    })
+    const payload = buildFixtureCapture({
+      mode: 'deep',
+      pools: { entities: PAST_THE_CUT },
+      rows: {
+        entities: [tail('en_tail', 'The first harbourmaster')],
+        chapters: [
+          chapter('ch_first', 'The first flood', 1, 0.8),
+          chapter('ch_second', 'The long siege', 2, 0.6),
+        ],
+      },
+    })
+    const outcome = outcomeFrom(payload, { ranker: { kwBoost: 1 }, budgets: { chapters: 150 } })
+    expect(answers(outcome)).toEqual({
+      entities: 'refused',
+      lore: 'exact',
+      happenings: 'chapter-boost',
+      threads: 'exact',
+      chapters: 'exact',
+    })
+
+    const exactness = exactnessOf(outcome)
+    expect(sentences(exactness, 'refused')).toEqual({ entities: LIFTED })
+    expect(sentences(exactness, 'approximate')).toEqual({ happenings: CHAPTERS_MOVED })
+  })
+
+  it('calls nothing unaffected on a type refused beside keyword seats', () => {
+    const payload = buildFixtureCapture({
+      mode: 'deep',
+      pools: { happenings: PAST_THE_CUT },
+      rows: { happenings: [tail('hp_tail', 'The oldest vow')] },
+      keyword: {
+        mode: 'inject',
+        matches: [
+          {
+            type: 'lore',
+            id: 'lo_match',
+            name: 'The river rights',
+            terms: ['accord'],
+            priority: 60,
+            text: wordsOf(40),
+          },
+        ],
+      },
+    })
+    const outcome = outcomeFrom(payload, { ranker: { kwBoost: 1 }, budgets: { lore: 340 } })
+    expect(answers(outcome)).toEqual({
+      entities: 'exact',
+      lore: 'keyword-seats',
+      happenings: 'refused',
+      threads: 'exact',
+      chapters: 'exact',
+    })
+
+    const exactness = exactnessOf(outcome)
+    expect(sentences(exactness, 'refused')).toEqual({ happenings: LIFTED })
+    expect(sentences(exactness, 'approximate')).toEqual({ lore: KEYWORD_SEATS })
+  })
+
+  it('calls a rest of one exact type unaffected', () => {
+    const outcome = outcomeFor('refusedChapters')
+    const refused = { status: 'refused', reason: 'pre-filtered-row' } as const
+    const types = { ...outcome.result.types, entities: refused, lore: refused }
+    const three = exactnessOf({ ...outcome, result: { mode: 'deep', types } })
+    expect(sentences(three, 'refused').chapters).toBe(
+      `${LIFTED} Also can't be simulated: Entities, Lore. ${HAPPENINGS_KEPT} ${UNAFFECTED}`,
+    )
   })
 
   it.each(INEXACT_CASES)("says %s in the locale file's own words", (name) => {
