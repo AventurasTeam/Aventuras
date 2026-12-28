@@ -76,7 +76,6 @@ vi.mock('./no-capture', () => ({
   NoCapture: ({ missing }: { missing: ProbeOpenMissing }) => (
     <p data-testid="missing">{missing.entryId}</p>
   ),
-  useTurnRunLive: () => false,
 }))
 
 const branch = (id: string): BranchRow & { storyId: string } => ({

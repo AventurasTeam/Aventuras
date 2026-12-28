@@ -51,7 +51,6 @@ vi.mock('./no-capture', () => ({
   NoCapture: ({ missing }: { missing: ProbeOpenMissing }) => (
     <p data-testid="missing">{missing.entryId}</p>
   ),
-  useTurnRunLive: () => false,
 }))
 // The state of the real read; `opened-capture.test.tsx` pins the words of each.
 vi.mock('./opened-capture', async () => {

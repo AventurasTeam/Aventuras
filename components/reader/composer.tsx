@@ -19,6 +19,7 @@ import { lintNarrativeText } from '@/lib/spellcheck'
 
 import { DeepCheck } from './deep-check'
 import { SpellcheckTextarea } from './spellcheck-textarea'
+import type { DeepRequestControl } from './use-deep-request'
 
 type Lint = Awaited<ReturnType<typeof lintNarrativeText>>[number]
 
@@ -44,7 +45,7 @@ type ComposerProps = {
    */
   leadMissingReason?: string
   /** The deep request's box; absent draws none. */
-  deep?: { requested: boolean; onChange: (next: boolean) => void }
+  deep?: DeepRequestControl
   onSend: (rawText: string, mode: ComposerMode) => void
   onCancel: () => void
 }

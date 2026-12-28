@@ -17,7 +17,7 @@ import {
 import { cn } from '@/lib/utils'
 
 /** Whether a turn's run is live on the branch; passes and closes don't count. */
-export function useTurnRunLive(branchId: string): boolean {
+function useTurnRunLive(branchId: string): boolean {
   return generationStore.useGeneration(({ txState }) =>
     [...txState.runs.values()].some(
       (run) => run.branchId === branchId && run.kind === PER_TURN_KIND,
