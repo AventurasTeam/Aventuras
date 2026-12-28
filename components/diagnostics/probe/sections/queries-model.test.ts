@@ -371,11 +371,12 @@ describe('the redundancy line', () => {
     ])
   })
 
-  // The other half of a pair missing, a negative ratio and a fractional k: no fixture holds them.
+  // Half a pair, a negative ratio, a fractional k and a ratio of four digits: no fixture has them.
   it.each<[Pair, string]>([
     [[null, 10], 'Out of range · redundancy null · k 10 (incomplete pair)'],
     [[-0.1, 10], 'Out of range · redundancy -0.1 · k 10 (expected ratio in 0–1)'],
     [[0.5, 2.5], 'Out of range · redundancy 0.5 · k 2.5 (expected integer k in 1–10)'],
+    [[1.0833, 10], 'Out of range · redundancy 1.0833 · k 10 (expected ratio in 0–1)'],
   ])('neither rounds nor clamps %j', (pair, text) => {
     expect(lineOfQ4(pair)).toEqual({ tone: 'danger', text })
   })
