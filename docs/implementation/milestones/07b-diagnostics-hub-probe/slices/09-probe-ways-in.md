@@ -1084,59 +1084,9 @@ mutate, run, restore with `cp`; never `git stash`):
 
 ## Open questions
 
-For this slice's planning, each with what is known.
-
-- **A press during a regenerate, before its capture is written.** The
-  newest for that user action is then the discarded take's. The window is
-  the sweep and the retrieval pass. Recommended: leave it. It is canon's
-  rule as written, and the header says so itself: its reply is gone and
-  its run is over, so it carries `Not in the story now`.
-- **What a failed lookup shows.** Decided (C9): it clears `open` in the
-  same write as it consumes the arrival, so nothing older reads as the
-  answer, and `No capture for this turn` would be untrue. Recommended for
-  the rest: log it (`app.probe_arrival_failed`, with the branch and entry)
-  and show the entry's branch's list, whose own failed-read state is
-  7b.7's.
-- **The action's glyph.** The wireframes draw 🔍; iconography keeps
-  `Search` for search fields. Recommended: Lucide's `ScanSearch`, in the
-  installed set.
-- **`settings:diagnostics.probeBody`: literal labels, or composed from
-  the switch's and the tab's keys?** It spells out "Probe switch" and
-  "Story Settings · Memory" (`locales/en/settings.json:613`), and
-  [7b.7 names its switch after this copy](./07-probe-tab-captures.md#locale-strings).
-  House practice is literal copy. Recommended: literal, and unchanged
-  unless the switch shipped under another name.
-- **Does the activation link show while the master gate is off?** It then
-  leads to a disabled switch. Recommended: yes. R14 names no such
-  condition, that screen's stats and `Clear all captures` stay live, and
-  its hint links back here.
-- **Does a standing deep request survive a gate going off?** The code
-  keeps it, and `probe.md` has a gated turn leave it standing.
-  Recommended: keep it; the box is ticked again when both gates are back
-  on.
-- **The triage item on the inspector's aged-out state** offers a new
-  `resolution` value as one of its two fixes. This arrival needs none: it
-  is `resolving`, then `ready`, or gone. Recommended: decline it here, so
-  the item keeps its other fix, which needs no store change.
-- **`Export`, five details.** The file's name: recommended
-  `probe-capture-<entry>-<short id>.json`, since two takes of one action
-  share a number. Indentation: recommended two spaces, as the `.avts`
-  files have, unless the vectors are still number arrays, where each
-  number would take a line; then none. Whether a deep capture keeps its
-  vectors: recommended yes, as canon's "the capture, unpacked" reads. A
-  size warning: a deep one is about 18 MB of JSON at 768 dimensions
-  before 7b.8's encoding; recommended, the confirm names the size for a
-  deep capture and nothing for a light one. And the desktop save resolves
-  at the hand-off, so a cancelled or failed one is never reported
-  (`lib/avts/save-file.ts:3-6`): recommended, no success toast.
-- **A third row shape beside two that already pass for each other.**
-  `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
-  both take `readonly unknown[]` and return `CaptureColumns`, in different
-  column orders. Fed each other's rows they compile, throw nothing and
-  give a sound capture as damaged. Both callers are right today; this
-  slice adds two reads to the same file. Recommended: a labelled tuple per
-  query, as its decoder's parameter. Tried at 7b.7's review: three files,
-  and eight type errors to settle, six of them in tests.
+None open. Planning settled each question this doc carried
+(2026-12-27); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
