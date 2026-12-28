@@ -184,7 +184,7 @@ function RankedType({
   const emptyText =
     rows.length === 0 ? t('diagnostics:probe.sections.states.emptyPool') : active.emptyText
   const { queries } = payload
-  // By hand: the compiler would rebuild them at each press or new view, and redraw every row.
+  // Ahead of the JSX: inline there, each press or new view renews them, and every row is redrawn.
   const { name, columns, rowLabel } = useMemo(() => {
     const context: ColumnContext = { queries, ranker, revived }
     return {

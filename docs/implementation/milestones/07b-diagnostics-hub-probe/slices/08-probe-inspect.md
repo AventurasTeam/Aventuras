@@ -1366,9 +1366,11 @@ The developer hasn't ruled on these, and may overrule each.
 - **On a small phone the failed notice over a table can shrink to
   nothing.** It stays whole in `Selected`, where a capture opens, and in
   `Queries`. The alternative is a floor of about two lines, which costs
-  the table its last visible row. It takes a table with keyword matches
-  above it on a failed capture, so a fault after all five types were
-  ranked, and next to nothing runs there (`lib/retrieval/run.ts`).
+  the table its last visible row. With keyword matches above the table it
+  takes a fault after all five types were ranked, where next to nothing
+  runs (`lib/retrieval/run.ts`). Without them, over the chapters, the
+  notice has 95 px in a section 331 px high (a screen of 360 × 640), 23 in
+  one of 259 and 4 in one of 240 (in Chromium).
 
 ### Two checks on the emulator
 
