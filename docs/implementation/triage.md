@@ -217,9 +217,6 @@ slice-planning gate forces its resolution before that slice is planned.
     value with `String(error)`, so a thrown plain object is captured and
     logged as `[object Object]`. `messageOf` (`lib/thrown.ts`) spells it
     out.
-  - `rankPerType` (`lib/retrieval/ranker.ts`) reports `tokensUsed` above
-    the budget when keyword seats overspend it, and no test holds that:
-    clamping it there passes every suite.
   - `docs/observability.md`'s emission inventory leaves out seven
     `retrieval.*` kinds: `capture_skipped`, `status_refresh_failed`,
     `status_sink_failed`, `type_seated_nothing`, `candidate_too_large`,
