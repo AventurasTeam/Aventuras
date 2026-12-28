@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { diagnosticsHubStore, type PendingArrival } from '@/lib/stores'
+import { diagnosticsHubStore, withListShown, type PendingArrival } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
 import { lookUpEntryCapture } from './entry-capture'
@@ -35,9 +35,21 @@ async function lookUpAndLand(
   await diagnosticsHubStore.landProbeArrival(held, found.value, db)
 }
 
-/** Consumes a held probe arrival as its owner unmounts, unless a cover took it away. */
-export function useProbeArrivalRelease(): void {
-  useReleaseOnLeave(useHeldArrival('probe'), diagnosticsHubStore.consumeArrival)
+function endWithHub(): void {
+  const { arrival } = diagnosticsHubStore.getHub()
+  if (arrival?.tab === 'probe') diagnosticsHubStore.consumeArrival(arrival)
+  diagnosticsHubStore.setSlot('probe', (slot) =>
+    slot.open?.kind === 'missing' ? withListShown(slot) : slot,
+  )
+}
+
+/**
+ * For the hub's route: drops an arrival still held, and a turn with no capture, as the hub itself
+ * goes, covered or not, or the next hub would act on them. Only the route can tell: a covered tab
+ * also goes when a hub on top switches the tab they share, its route only with every screen above.
+ */
+export function useProbeEndsWithHub(): void {
+  useEffect(() => endWithHub, [])
 }
 
 /** Looks up and lands the probe arrival this hub holds. True while one is held. */
@@ -59,6 +71,6 @@ export function useProbeArrival(): boolean {
       mounted = false
     }
   }, [held])
-  useProbeArrivalRelease()
+  useReleaseOnLeave(held, diagnosticsHubStore.consumeArrival)
   return held !== null
 }

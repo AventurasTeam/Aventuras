@@ -365,13 +365,28 @@ describe('DiagnosticsHubRoute', () => {
       })
     })
 
-    it('stays when a covered hub closes', async () => {
-      const { cover, unmount, land } = pressIntoTheHub()
+    it('stays under a cover, whose return finds it', async () => {
+      const { cover, uncover, land } = pressIntoTheHub()
       cover()
-      unmount()
       await land()
+      uncover()
       expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'ready' })
     })
+
+    // Held on, it would land in the next hub: a capture nobody asked that hub for.
+    it.each(['before', 'after'])(
+      'goes with a hub popped from under a cover, %s its read has ended',
+      async (when) => {
+        const { cover, unmount, land } = pressIntoTheHub()
+        cover()
+        if (when === 'after') await land()
+        unmount()
+        expect(held()).toBeNull()
+
+        if (when === 'before') await land()
+        expect(held()).toBeNull()
+      },
+    )
   })
 
   // App Settings' link to Story Settings, then its breadcrumb: the reader shows again and the hub

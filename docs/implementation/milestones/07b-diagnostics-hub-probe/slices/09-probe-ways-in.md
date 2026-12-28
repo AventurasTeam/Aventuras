@@ -1190,9 +1190,10 @@ reader's action and the fourth arrival, with the E2E spec.
 - **What leaving consumes is one hook, `useReleaseOnLeave`,** which reads
   the route's focus itself and holds its value only while focused, so no
   caller gates it. The inspector's dead end keeps its own code. The hub's
-  route also clears `No capture for this turn` as it goes, covered or not
-  (`useMissingCaptureEndsWithHub`): a hub popped from under another screen
-  had left the state for the next hub to show as current. The second look
+  route drops both as it goes, covered or not (`useProbeEndsWithHub`), where
+  the brief had it consume nothing under a cover: a hub popped from under
+  another screen had left `No capture for this turn`, or an arrival still
+  held, for the next hub to act on. The second look
   tests the focus too: `useCaptureChanges` calls back on every focus
   tick, a lower hub's included.
 - **`Show all captures` needed an updater C9 doesn't name,**
