@@ -1249,26 +1249,28 @@ reader's action and the fourth arrival, with the E2E spec.
 ### Provisional, pending the developer
 
 - **On a phone a reply's token count has a line of its own under the
-  icons,** in a commit of its own, which reverts alone. The probe action is
-  the sixth on a reply that can still end a chapter, and with reasoning on
-  it too it left the count 6 px at 360 px wide. The alternative: leave the
-  head as it is and file it (`main` has the milder form already: with five
-  actions the count is 38 px wide on a 360 px phone, 5 to 6 lines).
+  icons,** in a commit of its own. Kept by the developer, 2026-12-28
+  (R27). The probe action is the sixth on a reply that can still end a
+  chapter, and with reasoning on it too it left the count 6 px at 360 px
+  wide. The alternative: leave the head as it is and file it (`main` has
+  the milder form already: with five actions the count is 38 px wide on a
+  360 px phone, 5 to 6 lines).
 - **Below 360 px a card with six actions closes its head up,** also in a
-  commit of its own, which reverts alone. The actions stand edge to edge,
-  so do the brain and the globe, and the book is left out, by a CSS width
-  rule. On a 320 px phone, at comfortable density and with reasoning, the
-  probe action, the sixth, had put the pencil over the whole globe; now
-  4 px lie between them. From 360 px nothing changes. The cost: the brain
-  moves 24 px left as such a reply commits, and as its chapter closes it
-  moves back and the globe goes 32 px right (24 without reasoning). The
-  alternative: leave it and file it. Five actions still cover the globe's
-  edge at 320 px ([triage](../../../triage.md)).
+  commit of its own, which reverts alone. Kept by the developer,
+  2026-12-28 (R27). The actions stand edge to edge, so do the brain and
+  the globe, and the book is left out, by a CSS width rule. On a 320 px
+  phone, at comfortable density and with reasoning, the probe action, the
+  sixth, had put the pencil over the whole globe; now 4 px lie between
+  them. From 360 px nothing changes. The cost: the brain moves 24 px left
+  as such a reply commits, and as its chapter closes it moves back and the
+  globe goes 32 px right (24 without reasoning). The alternative: leave it
+  and file it. Five actions still cover the globe's edge at 320 px
+  ([triage](../../../triage.md)).
 - **An Android activity recreation drops `No capture for this turn`.** A
   change of font scale is one. Left, and filed in
-  [triage](../../../triage.md). A recreation is neither a leave nor a
-  cover, so canon stays as it is. The alternative: an app-wide signal for
-  a root teardown.
+  [triage](../../../triage.md). Kept by the developer, 2026-12-28 (R27). A
+  recreation is neither a leave nor a cover, so canon stays as it is. The
+  alternative: an app-wide signal for a root teardown.
 
 ### Decided by the coordinator during the run
 
