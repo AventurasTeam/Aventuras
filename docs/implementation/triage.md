@@ -1745,6 +1745,18 @@ slice-planning gate forces its resolution before that slice is planned.
   six actions alone. **Settled by** that rule for five actions too, at the
   price of the book on a closed chapter's card.
 
+- **On a 320 dp phone the reader has no height while the keyboard is up.**
+  On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
+  row, the open suggestions strip, the composer and the keyboard fill the
+  screen, so an entry's editor just opened from its pencil is out of sight
+  until the keyboard is hidden. By reading, `KeyboardInsetColumn`
+  (`app/reader-composer/[branchId].tsx`) pads for the keyboard, and only the
+  reader in it gives way: the strip and the composer keep their height. Not
+  tried with the strip collapsed. Seen at Slice 7b.9's emulator check
+  (2026-12-28), not compared with `main`; that slice doesn't change the
+  composer's height on Android. **Settled by** the strip, the composer or
+  both giving way while an entry is edited.
+
 - **A phone reply's token count takes taps over the first line of its text.**
   The count has a line of its own on a phone, and its toggle reaches the 44 px
   tap floor by lying over the top 12 px of the reply's first line, as wide as
@@ -1801,15 +1813,3 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-28), over 15,000 random stories with no other wrong answer.
   **Settled by** checking whose reply the row is, in the slice that offers such
   a delete.
-
-- **On a 320 dp phone the reader has no height while the keyboard is up.**
-  On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
-  row, the open suggestions strip, the composer and the keyboard fill the
-  screen, so an entry's editor just opened from its pencil is out of sight
-  until the keyboard is hidden. By reading, `KeyboardInsetColumn`
-  (`app/reader-composer/[branchId].tsx`) pads for the keyboard, and only the
-  reader in it gives way: the strip and the composer keep their height. Not
-  tried with the strip collapsed. Seen at Slice 7b.9's emulator check
-  (2026-12-28), not compared with `main`; that slice doesn't change the
-  composer's height on Android. **Settled by** the strip, the composer or
-  both giving way while an entry is edited.

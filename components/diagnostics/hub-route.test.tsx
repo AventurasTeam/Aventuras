@@ -389,8 +389,7 @@ describe('DiagnosticsHubRoute', () => {
     )
   })
 
-  // App Settings' link to Story Settings, then its breadcrumb: the reader shows again and the hub
-  // beneath those screens is gone, though its tab, blurred by them, let go of nothing.
+  // As App Settings' link to Story Settings and then its breadcrumb do.
   describe('what stands open as its hub goes from under another screen', () => {
     const open = () => diagnosticsHubStore.getHub().slots.probe.open
 
