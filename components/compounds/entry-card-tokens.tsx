@@ -94,7 +94,7 @@ function tokenLine(meta: TokenMeta, replyEstimate: number | undefined): Line | n
   }
 }
 
-// Shrinks, so a long line wraps short of the entry actions laid over the header's right end;
+// Shrinks, so a long line beside the icons wraps short of the entry actions laid over the header;
 // native text in a row doesn't shrink unless told to.
 const tokenTextClass = 'min-w-0 shrink leading-none'
 

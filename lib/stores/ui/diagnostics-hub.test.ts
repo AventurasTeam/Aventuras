@@ -1388,7 +1388,7 @@ describe('arrive', () => {
       const before = selection()
       const updates = recordUpdates()
 
-      // Another story's branch, which only the inspector's arrival moves to.
+      // Another story's branch, which an inspector's or a probe's arrival would move to.
       void diagnosticsHubStore.arrive(
         { tab: 'deltas', actionId: 'act_1', focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
         db,

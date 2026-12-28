@@ -37,7 +37,7 @@ export const Disabled: Story = {
 }
 
 /**
- * The reader's edit gate is held (a suggestion re-roll, say). Only Send is
+ * The reader's edit gate is held (a suggestion re-roll, say). Of what shows here only Send is
  * refused — the draft and the mode picker stay live, since neither writes
  * anything until send.
  */

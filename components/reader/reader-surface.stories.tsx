@@ -542,7 +542,7 @@ export const PassInFlightHeadTurnLive: Story = {
   },
 }
 
-/** A closed gate holds every row control, the head turn's included. */
+/** A closed gate holds every row control but the probe action, the head turn's included. */
 export const ClosedGateHoldsEveryRow: Story = {
   args: { ...PASS_IN_FLIGHT_ARGS, editGate: 'closed' },
   play: async () => {

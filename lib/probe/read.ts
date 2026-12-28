@@ -126,7 +126,7 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
 
 /**
  * `decodeCapture` over many rows, a bad row set apart from the good ones. `decodeCapture` itself
- * stays throwing: replay and parity want a hard failure, not a silently skipped row.
+ * throws: an opened capture that is damaged has to say so.
  */
 export function decodeCaptures(rows: readonly (readonly unknown[])[]): {
   ok: StoredCapture[]

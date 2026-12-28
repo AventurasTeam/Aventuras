@@ -42,7 +42,7 @@ export type ReaderSurfaceHandle = {
 /**
  * What the row controls may do: `open` lets everything through; `interruptible` (only a pass or a
  * close holds the gate) lets the head reversals through — ↻, × and the head turn's pencil — each
- * interrupting it; `closed` gates every control.
+ * interrupting it; `closed` gates every control. No gate holds the probe action, which writes nothing.
  */
 export type EditGate = 'open' | 'interruptible' | 'closed'
 
