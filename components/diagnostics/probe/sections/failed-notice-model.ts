@@ -1,6 +1,6 @@
 import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { RETRIEVAL_TYPES, TYPE_OF_KIND, type RetrievalType } from '@/lib/retrieval'
+import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
 import { rankedTypes } from './ranked'
 
@@ -17,11 +17,7 @@ export function capturedParts(payload: ProbeCapturePayload): CapturedPart[] {
   if (payload.structural_floor.length > 0) parts.push('floor')
   if (payload.queries.some((query) => query.text !== '')) parts.push('queries')
   if (payload.scan_text !== '') parts.push('scan')
-  // `Selected` lists the seated ones alone; a cut one shows on its type's section, once ranked.
-  const shown = payload.keyword_injections.some(
-    (match) => match.seated || ranked.has(TYPE_OF_KIND[match.target_kind]),
-  )
-  if (shown) parts.push('keyword')
+  if (payload.keyword_injections.length > 0) parts.push('keyword')
   for (const type of RETRIEVAL_TYPES) {
     // Ranked over an empty pool: a story with no closed chapter.
     if (ranked.has(type) && payload.pools[type].length > 0) parts.push(type)

@@ -537,8 +537,8 @@ export const NeverRanked: Story = {
   render: () => (
     <Harness
       build={() => CAPTURES.failedAt('happenings_pool')}
-      type="entities"
-      view={{ expanded: ['keyword:entities'] }}
+      type="lore"
+      view={{ expanded: ['keyword:lore'] }}
       notice={<Text>{NOTICE}</Text>}
     />
   ),
@@ -546,9 +546,50 @@ export const NeverRanked: Story = {
     const line = await screen.findByText(NEVER_RANKED, {}, WAIT)
     await expect(line).toBeVisible()
     await expect(box(screen.getByText(NOTICE)).bottom).toBeLessThanOrEqual(box(line).top)
-    // The notice and the line: no funnel, filter, table, nor the matches this capture does hold.
+    // The notice and the line: no funnel, filter, table, nor a block for the matches it hasn't.
     await expect(section().textContent).toBe(`${NOTICE}${NEVER_RANKED}`)
     await expect(within(section()).queryAllByRole('button')).toEqual([])
+    await expect(screen.queryByRole('table')).toBeNull()
+  },
+}
+
+const failedOverACutMatch = () =>
+  buildFixtureCapture({
+    budgets: { lore: 20 },
+    keyword: {
+      mode: 'inject',
+      matches: [
+        { type: 'lore', id: 'lo_cut', name: 'Harbour dues', terms: ['tithe'], priority: 30 },
+      ],
+    },
+    failure: { stage: 'happenings_pool', reason: 'unexpected', detail: BUSY },
+  })
+
+/** `Selected` lists the seated matches alone, so a cut one has nowhere else to show. */
+export const NeverRankedShowsItsMatches: Story = {
+  render: () => (
+    <Harness
+      build={failedOverACutMatch}
+      type="lore"
+      view={{ expanded: ['settings'] }}
+      notice={<Text>{NOTICE}</Text>}
+    />
+  ),
+  play: async () => {
+    const line = await screen.findByText(NEVER_RANKED, {}, WAIT)
+    const block = button('Keyword matches')
+    await expect(block).toHaveAttribute('aria-expanded', 'false')
+    await expect(within(block).getByText('1 cut')).toBeVisible()
+    await expect(box(screen.getByText(NOTICE)).bottom).toBeLessThanOrEqual(box(block).top)
+    await expect(box(block).bottom).toBeLessThanOrEqual(box(line).top)
+    await expect(screen.queryByText('Harbour dues')).toBeNull()
+
+    await userEvent.click(block)
+    await expect(await screen.findByText('Harbour dues', {}, WAIT)).toBeVisible()
+    await expect(block).toHaveAttribute('aria-expanded', 'true')
+    await expect(changes.mock.calls).toEqual([
+      [{ section: 'lore', rowFilter: 'all', expanded: ['settings', 'keyword:lore'] }],
+    ])
     await expect(screen.queryByRole('table')).toBeNull()
   },
 }

@@ -433,6 +433,11 @@ const oneGapPlay = (tier: Tier) => async () => {
   await expectDrawn('Chapter summaries')
   expectOneGap(screen.getByText(/^pool \d+ →/))
   await openSection('Entities')
+  await screen.findByText(NEVER_RANKED, undefined, WAIT)
+  // The block's bordered box, around its toggle.
+  expectOneGap(screen.getByRole('button', { name: 'Keyword matches' }).parentElement!)
+  // No match, so no block.
+  await openSection('Lore')
   // The line's own box, which insets it further.
   expectOneGap((await screen.findByText(NEVER_RANKED, undefined, WAIT)).parentElement!)
 }

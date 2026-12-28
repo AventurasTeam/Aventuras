@@ -36,19 +36,21 @@ describe('capturedParts', () => {
     ])
   })
 
-  it('leaves out keyword matches no section would show', () => {
-    const failed = CAPTURES.failedAt('rank_chapters')
+  // Its type was never ranked: the match is all that type's section has to show.
+  it.each<[CaptureFailureStage, CapturedPart[]]>([
+    ['rank_chapters', [...ASKED, 'keyword']],
+    ['happenings_pool', [...ASKED, 'keyword', 'chapters']],
+    ['rank_all', [...ASKED, 'keyword', 'chapters']],
+  ])('names a lone match the budget cut before a failure at %s', (stage, parts) => {
+    const failed = CAPTURES.failedAt(stage)
     const cut = failed.keyword_injections.filter((match) => !match.seated)
     expect(cut).toHaveLength(1)
-    const cutAlone: ProbeCapturePayload = { ...failed, keyword_injections: cut }
-    expect(capturedParts(cutAlone)).toEqual(ASKED)
+    expect(capturedParts({ ...failed, keyword_injections: cut })).toEqual(parts)
   })
 
-  it('leaves out a cut match whose type was not ranked, though another type was', () => {
+  it('names no keyword match where none was found', () => {
     const failed = CAPTURES.failedAt('happenings_pool')
-    const cut = failed.keyword_injections.filter((match) => !match.seated)
-    expect(cut).toHaveLength(1)
-    expect(capturedParts({ ...failed, keyword_injections: cut })).toEqual([...ASKED, 'chapters'])
+    expect(capturedParts({ ...failed, keyword_injections: [] })).toEqual([...ASKED, 'chapters'])
   })
 
   it('names a cut match once its type was ranked', () => {

@@ -13,7 +13,7 @@ import type { ProbeView } from '@/lib/stores'
 import { isExpanded, keywordKey, toggleExpanded } from './expanded'
 import { funnelOf } from './funnel'
 import { FunnelLine } from './funnel-line'
-import { keywordMatchLines, type KeywordMatchLine } from './keyword-matches'
+import { keywordMatchLines } from './keyword-matches'
 import { KeywordMatchesBlock } from './keyword-matches-block'
 import { rankedTypes } from './ranked'
 import { RowSheet } from './row-sheet'
@@ -83,23 +83,23 @@ function wantedTableHeight(): number {
   return rowHeightOf(false, scale) + 2 * rowHeightOf(true, scale)
 }
 
-type Matches = { lines: readonly KeywordMatchLine[]; key: string; open: boolean }
+type MatchesProps = Pick<RankedProps, 'payload' | 'type' | 'view' | 'onViewChange'>
+type Matches = { block: ReactElement; open: boolean }
 
 /** Null for a type with no keyword match, which draws no block. */
-function matchesIn(
-  payload: ProbeCapturePayload,
-  type: RetrievalType,
-  view: ProbeView,
-): Matches | null {
+function matchesIn({ payload, type, view, onViewChange }: MatchesProps): Matches | null {
   if (type !== 'entities' && type !== 'lore') return null
   const lines = keywordMatchLines(payload, type)
+  if (lines.length === 0) return null
   const key = keywordKey(type)
-  return lines.length === 0 ? null : { lines, key, open: isExpanded(view, key) }
+  const open = isExpanded(view, key)
+  const toggle = () => onViewChange(toggleExpanded(view, key))
+  return { open, block: <KeywordMatchesBlock lines={lines} open={open} onToggle={toggle} /> }
 }
 
 type SectionPartsProps = Record<'funnel' | 'filters' | 'table', ReactElement> & {
   notice: ReactNode
-  matches: { block: ReactElement; open: boolean } | null
+  matches: Matches | null
 }
 
 /**
@@ -177,7 +177,7 @@ function RankedType({
   const ordered = useMemo(() => orderRows(rows), [rows])
   const revived = useMemo(() => revivedSet(rows, minScoreThreshold), [rows, minScoreThreshold])
 
-  const matches = matchesIn(payload, type, view)
+  const matches = matchesIn({ payload, type, view, onViewChange })
   const options = filterOptions ?? baseRowFilters()
   const active = options.find((option) => option.id === view.rowFilter) ?? options[0]
   const { queries } = payload
@@ -211,18 +211,7 @@ function RankedType({
     <SectionParts
       notice={notice}
       funnel={<FunnelLine figures={funnelOf({ payload, type, rows, funnel })} />}
-      matches={
-        matches && {
-          open: matches.open,
-          block: (
-            <KeywordMatchesBlock
-              lines={matches.lines}
-              open={matches.open}
-              onToggle={() => onViewChange(toggleExpanded(view, matches.key))}
-            />
-          ),
-        }
-      }
+      matches={matches}
       filters={
         <>
           {options.map((option) => (
@@ -274,12 +263,16 @@ function RankedType({
   )
 }
 
-/** No table to leave room for, so what a long notice holds scrolls with the one line. */
-function NeverRanked({ notice }: Pick<TypeSectionProps, 'notice'>): ReactElement {
+/** No table to leave room for, so a long notice and the open matches scroll with the one line. */
+function NeverRanked({
+  notice,
+  ...ofType
+}: MatchesProps & Pick<TypeSectionProps, 'notice'>): ReactElement {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       <View className="px-3" style={SECTION}>
         {notice}
+        {matchesIn(ofType)?.block}
         <EmptyState title={t('diagnostics:probe.sections.states.neverRanked')} className="py-6" />
       </View>
     </ScrollView>
@@ -287,8 +280,8 @@ function NeverRanked({ notice }: Pick<TypeSectionProps, 'notice'>): ReactElement
 }
 
 /** One retrieval type: its funnel line, filters and score table, in a parent of bounded height. */
-export function TypeSection({ capture, type, notice, ...ranked }: TypeSectionProps): ReactElement {
+export function TypeSection({ capture, ...props }: TypeSectionProps): ReactElement {
   const { payload } = capture
-  if (!rankedTypes(payload).has(type)) return <NeverRanked notice={notice} />
-  return <RankedType payload={payload} type={type} notice={notice} {...ranked} />
+  if (!rankedTypes(payload).has(props.type)) return <NeverRanked payload={payload} {...props} />
+  return <RankedType payload={payload} {...props} />
 }
