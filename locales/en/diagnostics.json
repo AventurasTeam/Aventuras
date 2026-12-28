@@ -428,6 +428,10 @@
           "keywordSeats": "No ranked row changed, but this result still uses the captured keyword seats.",
           "chapterBoost": "No ranked row changed, but this result still uses the captured chapters."
         }
+      },
+      "selected": {
+        "refused": "Can't be simulated under this edit. Its own tab says why.",
+        "notSimulated": "not simulated"
       }
     }
   },
