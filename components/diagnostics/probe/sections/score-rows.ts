@@ -29,7 +29,7 @@ export function rowKeysOf(rows: readonly ScoreRow[]): ReadonlyMap<ScoreRow, stri
 }
 
 /** The simulated values when the row has them, else the captured ones. */
-export function shown(row: ScoreRow): SimulatedValues {
+export function shown(row: ScoreRow): Readonly<SimulatedValues> {
   return 'simulated' in row ? row.simulated : row.captured
 }
 

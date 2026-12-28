@@ -76,6 +76,19 @@ describe('rowsOf', () => {
   })
 })
 
+describe('shown', () => {
+  it("hands out the capture's own values, read-only", () => {
+    const [row] = happeningsOf(CAPTURES.revived())
+    const values = shown(row)
+    expect(values).toBe(row.captured)
+    // An open capture isn't frozen as this one is: there the typecheck alone stops the write.
+    expect(() => {
+      // @ts-expect-error: `values` is the capture's own row.
+      values.final_score = 9
+    }).toThrow(TypeError)
+  })
+})
+
 describe('rowKeysOf', () => {
   it('lists every row of a pool that repeats an id, each under a key of its own', () => {
     const payload = buildFixtureCapture({
