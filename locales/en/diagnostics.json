@@ -432,6 +432,25 @@
       "selected": {
         "refused": "Can't be simulated under this edit. Its own tab says why.",
         "notSimulated": "not simulated"
+      },
+      "diff": {
+        "none": "No differences. These are the captured values.",
+        "seated_one": "+{{count, number}} seated",
+        "seated_other": "+{{count, number}} seated",
+        "dropped_one": "−{{count, number}} dropped",
+        "dropped_other": "−{{count, number}} dropped",
+        "changed_one": "{{count, number}} changed",
+        "changed_other": "{{count, number}} changed",
+        "approximate": "Approximate: {{types}}",
+        "refused": "Can't simulate: {{types}}",
+        "label": {
+          "seated_one": "{{count, number}} newly seated",
+          "seated_other": "{{count, number}} newly seated",
+          "dropped_one": "{{count, number}} newly dropped",
+          "dropped_other": "{{count, number}} newly dropped",
+          "changed_one": "{{count, number}} changed",
+          "changed_other": "{{count, number}} changed"
+        }
       }
     }
   },
