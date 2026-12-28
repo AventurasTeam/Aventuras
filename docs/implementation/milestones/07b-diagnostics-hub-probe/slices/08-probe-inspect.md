@@ -687,20 +687,28 @@ first, then the notice, then the table.
 
 - **The sections show what the payload holds,** as
   [`probe.md → Failed captures`](../../../../memory/probe.md#failed-captures)
-  says, and don't switch on the stage. What each stage leaves, read off
+  says, and don't switch on the stage, but for whether the chapters were
+  ranked. What each stage leaves, read off
   `buildCapturePayload` (`lib/probe/payload.ts`) and the pass
   (`lib/retrieval/run.ts:328-522`):
 
-  | Stage                         | In the capture                                                                                                                                                                                  |
-  | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `resolve`                     | Nothing: three absent slots, and every count zero                                                                                                                                               |
-  | `pre_read`                    | The recent buffer's tokens and the scan text, each if its read had finished                                                                                                                     |
-  | `sync`, `source_load`         | The recent buffer's tokens and the scan text                                                                                                                                                    |
-  | `floor_queries`               | Those, and what is always sent if it was built                                                                                                                                                  |
-  | `query_embed`, `knn`          | Those, and the queries' texts                                                                                                                                                                   |
-  | `rank_chapters`               | Those, the Q4s' redundancy, and keyword matches if the matching had finished                                                                                                                    |
-  | `happenings_pool`, `rank_all` | Those, keyword matches and the ranked chapters. The other four types only when the fault came after `rank_all` had ranked them: a type was ranked when its `pool_size` or `type_budget` isn't 0 |
+  | Stage                         | In the capture                                                                                                                 |
+  | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+  | `resolve`                     | Nothing: three absent slots, and every count zero                                                                              |
+  | `pre_read`                    | The recent buffer's tokens and the scan text, each if its read had finished                                                    |
+  | `sync`, `source_load`         | The recent buffer's tokens and the scan text                                                                                   |
+  | `floor_queries`               | Those, and what is always sent if it was built                                                                                 |
+  | `query_embed`, `knn`          | Those, and the queries' texts                                                                                                  |
+  | `rank_chapters`               | Those, the Q4s' redundancy, and keyword matches if the matching had finished                                                   |
+  | `happenings_pool`, `rank_all` | Those, keyword matches and the ranked chapters. The other four types only when the fault came after `rank_all` had ranked them |
 
+- **Which types were ranked** (`ranked.ts`): the chapters by the stage,
+  from `happenings_pool` on, since an empty pool on a budget of 0 leaves
+  no figure to tell by. The other four by what the capture holds:
+  `rank_all` can fail before or after they are stored, and they are stored
+  together, so one with a `pool_size` or `type_budget` other than 0 proves
+  all four. When none has one, the capture can't tell whether they were
+  ranked, and they count as never ranked.
 - **The "captured before it failed" sentence is built from the same
   test,** what the payload holds, so it can't promise a section that is
   empty.
