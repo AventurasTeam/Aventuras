@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { CSSProperties, ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import type { ProbeCapturePayload } from '@/lib/db'
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
 import type { ScoreRow } from './score-rows'
@@ -20,7 +21,8 @@ type BoxProps = {
 
 const drawn = vi.hoisted(() => ({
   /** Every render of the score table, with its props. */
-  table: vi.fn<(props: unknown) => void>(),
+  table: vi.fn<(props: ScoreTableProps<ScoreRow>) => void>(),
+  slack: '',
   layouts: new WeakMap<Element, (event: LayoutEvent) => void>(),
 }))
 
@@ -47,7 +49,14 @@ vi.mock('react-native', async (importOriginal) => {
 vi.mock('@/components/ui/chip', () => ({
   Chip: ({ children }: { children: string }) => <button>{children}</button>,
 }))
-vi.mock('@/components/ui/empty-state', () => ({ EmptyState: () => null }))
+vi.mock('@/components/ui/empty-state', () => ({
+  EmptyState: ({ title }: { title: string }) => <p>{title}</p>,
+}))
+vi.mock('@/components/ui/android-label-slack', () => ({
+  get LABEL_SLACK() {
+    return drawn.slack
+  },
+}))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
 vi.mock('../../row-disclosure', () => ({ useRowSheet: (open: boolean) => ({ open }) }))
 vi.mock('./funnel-line', () => ({ FunnelLine: () => <p>funnel</p> }))
@@ -59,9 +68,9 @@ vi.mock('./row-sheet', () => ({
 }))
 vi.mock('./score-cells', () => ({ nameColumn: () => ({}), scoreColumns: () => [] }))
 vi.mock('./score-table', () => ({
-  ScoreTable: (props: unknown) => {
+  ScoreTable: (props: ScoreTableProps<ScoreRow>) => {
     drawn.table(props)
-    return <p>table</p>
+    return props.rows.length === 0 ? props.empty : <p>table</p>
   },
 }))
 
@@ -78,6 +87,7 @@ function land(box: Element, height: number): void {
 
 beforeEach(() => {
   drawn.table.mockClear()
+  drawn.slack = ''
 })
 afterEach(cleanup)
 
@@ -106,7 +116,7 @@ it('gives the table its room without drawing it again as each height lands', () 
   expect(drawn.table).toHaveBeenCalledTimes(2)
 })
 
-const lastProps = () => drawn.table.mock.lastCall![0] as ScoreTableProps<ScoreRow>
+const lastProps = () => drawn.table.mock.lastCall![0]
 
 // The table's rows are memoized on these: a new one draws every mounted row again.
 it('hands the table the same columns until what they are built from changes', () => {
@@ -144,4 +154,24 @@ it('hands the table the same columns until what they are built from changes', ()
   expect(edited.columns).not.toBe(first.columns)
   expect(edited.name).not.toBe(first.name)
   expect(edited.rowLabel).not.toBe(first.rowLabel)
+})
+
+it('ends each content-sized text in the slack Android needs', () => {
+  drawn.slack = '~'
+  const show = (payload: ProbeCapturePayload, over?: Partial<ProbeView>) => {
+    cleanup()
+    const view: ProbeView = { ...VIEW, section: 'lore', ...over }
+    const stored = storedCaptureOf(payload)
+    render(<TypeSection capture={stored} type="lore" view={view} onViewChange={ignore} />)
+  }
+  show(CAPTURES.light(), { rowFilter: 'revived' })
+  for (const text of ['All~', 'Seated~', 'Dropped~', 'Revived~', 'No rows match this filter.~']) {
+    expect(screen.getByText(text)).toBeDefined()
+  }
+  show(CAPTURES.firstTurn())
+  expect(screen.getByText('There was nothing to rank.~')).toBeDefined()
+  show(CAPTURES.failedAt('knn'))
+  expect(
+    screen.getByText('Nothing was ranked for this type: retrieval failed first.~'),
+  ).toBeDefined()
 })

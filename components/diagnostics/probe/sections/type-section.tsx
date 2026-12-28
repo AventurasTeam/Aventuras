@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { PixelRatio, ScrollView, View, type ViewStyle } from 'react-native'
 
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Chip } from '@/components/ui/chip'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useTier } from '@/hooks/use-tier'
@@ -180,6 +181,8 @@ function RankedType({
   const matches = matchesIn({ payload, type, view, onViewChange })
   const options = filterOptions ?? baseRowFilters()
   const active = options.find((option) => option.id === view.rowFilter) ?? options[0]
+  const emptyText =
+    rows.length === 0 ? t('diagnostics:probe.sections.states.emptyPool') : active.emptyText
   const { queries } = payload
   // By hand: the compiler would rebuild them at each press or new view, and redraw every row.
   const { name, columns, rowLabel } = useMemo(() => {
@@ -220,7 +223,7 @@ function RankedType({
               selected={option.id === active.id}
               onPress={() => onViewChange({ ...view, rowFilter: option.id })}
             >
-              {option.label}
+              {`${option.label}${LABEL_SLACK}`}
             </Chip>
           ))}
         </>
@@ -239,16 +242,7 @@ function RankedType({
             openRowKey={openKey}
             muted={mutedRow}
             resetKey={active.id}
-            empty={
-              <EmptyState
-                title={
-                  rows.length === 0
-                    ? t('diagnostics:probe.sections.states.emptyPool')
-                    : active.emptyText
-                }
-                className="py-6"
-              />
-            }
+            empty={<EmptyState title={`${emptyText}${LABEL_SLACK}`} className="py-6" />}
           />
           <RowSheet
             row={openRow}
@@ -273,7 +267,10 @@ function NeverRanked({
       <View className="px-3" style={SECTION}>
         {notice}
         {matchesIn(ofType)?.block}
-        <EmptyState title={t('diagnostics:probe.sections.states.neverRanked')} className="py-6" />
+        <EmptyState
+          title={`${t('diagnostics:probe.sections.states.neverRanked')}${LABEL_SLACK}`}
+          className="py-6"
+        />
       </View>
     </ScrollView>
   )

@@ -1,6 +1,7 @@
 import { type ReactElement } from 'react'
 import { View } from 'react-native'
 
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Select } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Text, TextClassContext } from '@/components/ui/text'
@@ -107,7 +108,7 @@ export function SectionStrip({
               id={sectionTabElementId(panelId, id)}
               aria-controls={panelId}
             >
-              <Text>{sectionLabel(id)}</Text>
+              <Text>{`${sectionLabel(id)}${LABEL_SLACK}`}</Text>
               {mark !== undefined ? <Mark mark={mark} /> : null}
             </TabsTrigger>
           )
