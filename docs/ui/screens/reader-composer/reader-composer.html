@@ -568,11 +568,12 @@
   .send-btn { padding: 8px 22px; border: 1px solid var(--ink); border-radius: 4px; background: var(--ink); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; }
   .cancel-btn { padding: 8px 22px; border: 1px solid var(--warn); border-radius: 4px; background: var(--warn); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; }
   /* the draft and the mode picker stay live through every gate (principles.md -> What's not gated);
-     a turn refuses only Send and regen */
+     a turn refuses only Send, regen and Deep */
   .composer.generating .regen-btn { opacity: 0.45; pointer-events: none; }
   /* Deep capture of the next turn: only while the probe is on at app + story level. */
   .deep-check { display: none; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-muted); cursor: pointer; }
   body[data-probe="on"] .deep-check { display: inline-flex; }
+  .deep-check.held { opacity: 0.45; cursor: not-allowed; }
   .send-btn.hidden, .cancel-btn.hidden { display: none; }
   .send-btn.waiting { opacity: 0.45; cursor: not-allowed; }
 
@@ -1800,7 +1801,7 @@
   // No v1 phase is non-blocking: updating-memory and chapter-close hold the gate like the
   // rest, keep the accent fill and the slot, and own the cancel; the banner shows beside them
   // (patterns/generation-status-pill.md -> Memory phases). Unlike a turn they leave the
-  // composer live: only Send waits (principles.md -> What's not gated).
+  // composer live: only Send and Deep wait (principles.md -> What's not gated).
   const memoryRuns = {
     'updating-memory': {
       banner: 'Updating memory…',
@@ -1864,6 +1865,15 @@
     sendBtn.classList.toggle('waiting', reason != null);
     if (reason != null) sendBtn.title = reason;
     else sendBtn.removeAttribute('title');
+  }
+
+  const deepCheck = document.querySelector('.deep-check');
+  const deepHint = deepCheck.title;
+  // Deep is held whenever Send is, and gives Send's reason.
+  function setDeepHeld(reason) {
+    deepCheck.classList.toggle('held', reason != null);
+    deepCheck.querySelector('input').disabled = reason != null;
+    deepCheck.title = reason ?? deepHint;
   }
 
   function setGenState(state) {
@@ -1946,6 +1956,12 @@
       restoreBanner();
       setCancelPopover(false); // popover always closes when generation ends
     }
+    // Before a turn, the run Send waits on is the owed pass or close.
+    const waitsOn = {
+      'before-turn': memoryRuns['updating-memory'],
+      'before-turn-close': memoryRuns['chapter-close'],
+    }[state] ?? memoryRun;
+    setDeepHeld(waitsOn ? waitsOn.sendWaits : turnStates.has(state) ? 'Generation is in flight. Cancel to edit.' : null);
     document.querySelectorAll('[data-gen]').forEach(b => {
       b.classList.toggle('active', b.dataset.gen === state);
     });

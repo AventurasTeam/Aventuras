@@ -35,7 +35,14 @@ import {
   refreshEmbeddingStatus,
 } from '@/lib/embedder-swap'
 import { PER_TURN_KIND, recoverInFlightRuns } from '@/lib/pipeline'
-import { __resetCaptureChanges, onCapturesChanged } from '@/lib/probe'
+import {
+  __resetCaptureChanges,
+  __resetCaptureMode,
+  isDeepRequested,
+  onCapturesChanged,
+  onDeepRequestsChanged,
+  setDeepRequested,
+} from '@/lib/probe'
 import {
   branchesStore,
   currentStoryStore,
@@ -122,6 +129,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks()
   __resetCaptureChanges()
+  __resetCaptureMode()
 })
 
 // Two entries of B's own after the history it shares with A, then a system line of its own:
@@ -692,6 +700,36 @@ describe('deleteBranch after its commit', () => {
     expect(recordsOf(B)).toEqual(ALL_RECORDS)
     expect(undoRedoStore.hasRedo(B)).toBe(true)
     expect(branchRow(B)).toBeDefined()
+  })
+
+  it("drops the branch's deep request before the capture signal, and keeps another branch's", async () => {
+    setDeepRequested(A, true)
+    setDeepRequested(B, true)
+    const raised: string[] = []
+    onDeepRequestsChanged(() => {
+      raised.push('request')
+    })
+    onCapturesChanged(() => {
+      raised.push('captures')
+    })
+
+    expect(await deleteBranch(B, ctx)).toEqual({ status: 'deleted' })
+
+    expect(isDeepRequested(B)).toBe(false)
+    expect(isDeepRequested(A)).toBe(true)
+    expect(raised).toEqual(['request', 'captures'])
+  })
+
+  it('keeps the deep request when the batch fails', async () => {
+    setDeepRequested(B, true)
+    const failing: DbCtx = {
+      db: ctx.db,
+      runInTransaction: () => Promise.reject(new Error('write failed')),
+    }
+
+    await expect(deleteBranch(B, failing)).rejects.toThrow('write failed')
+
+    expect(isDeepRequested(B)).toBe(true)
   })
 
   it('raises the capture signal once, its captures gone, before the branch list re-reads', async () => {

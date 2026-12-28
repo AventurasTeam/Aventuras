@@ -77,6 +77,16 @@ vi.mock('@/components/compounds/delete-confirm-dialog', () => ({
       </button>
     ) : null,
 }))
+// What it says and saves is `opened-capture.stories.tsx`'s; its dialog can't load here.
+vi.mock('./export-capture-confirm', () => ({
+  ExportCaptureConfirm: ({
+    capture,
+    onClose,
+  }: {
+    capture: { id: string } | null
+    onClose: () => void
+  }) => (capture === null ? null : <button onClick={onClose}>{`Exporting ${capture.id}`}</button>),
+}))
 const actions = vi.hoisted(() => ({
   deleteProbeCapture: vi.fn<(input: object, ctx: object) => Promise<void>>(),
   clearProbeCaptures: vi.fn<(input: object, ctx: object) => Promise<void>>(),
@@ -285,6 +295,7 @@ describe('CaptureHeader', () => {
         entryOpen={null}
         nowMs={CAPTURED_AT}
         onRunPress={() => {}}
+        onExport={null}
         onDelete={() => {}}
       />,
     )
@@ -301,6 +312,7 @@ describe('CaptureHeader', () => {
         entryOpen={entryOpen}
         nowMs={CAPTURED_AT}
         onRunPress={() => {}}
+        onExport={null}
         onDelete={() => {}}
       />
     )
@@ -354,6 +366,28 @@ describe('CaptureHeader', () => {
     renderHeader()
     press(`Turn ${ACTION_ID}`)
     expect(arrive).toHaveBeenCalledExactlyOnceWith({ tab: 'turns', actionId: ACTION_ID }, db)
+  })
+
+  it.each<[string, () => OpenedCaptureRead]>([
+    ['is being read', () => ({ status: 'loading' })],
+    ["couldn't be read", () => ({ status: 'failed', retry: () => {} })],
+    [
+      'is of an older version',
+      () => ({ status: 'older-version', columns: decodeCaptureColumns(rawRow()) }),
+    ],
+    ['is damaged', () => ({ status: 'damaged', columns: decodeCaptureColumns(rawRow()) })],
+  ])('offers no Export while the capture %s', (_state, read) => {
+    renderInHub(<CaptureHeader open={OPEN} read={read()} />)
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+  })
+
+  it('hands the capture it decoded to the confirm, until that closes', () => {
+    renderHeader()
+    expect(screen.queryByText('Exporting pc_1')).toBeNull()
+    press('Export')
+    press('Exporting pc_1')
+    expect(screen.queryByText('Exporting pc_1')).toBeNull()
   })
 
   it('closes the capture once its delete commits, and not before', async () => {

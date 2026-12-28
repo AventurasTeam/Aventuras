@@ -1,40 +1,72 @@
+import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
+
 type CaptureMode = 'light' | 'deep'
 
-/** A capture's claim on the arm it read, redeemed by commitCaptureMode. */
-export type CaptureReservation = { readonly mode: CaptureMode; readonly armId: number }
+// A new object on every request, so a reservation can tell the one it read from one made since.
+type DeepRequest = { readonly branchId: string }
 
-let armed: CaptureMode = 'light'
-let armId = 0
-
-/** Arms the next capture as deep. */
-export function armDeepCapture(): void {
-  armed = 'deep'
-  armId += 1
+/** A capture's claim on the request it read, redeemed by commitCaptureMode. */
+export type CaptureReservation = {
+  readonly mode: CaptureMode
+  readonly request: DeepRequest | null
 }
 
-/** What the next capture would write. Reading does not spend the arm. */
-export function peekCaptureMode(): CaptureMode {
-  return armed
+const requestByBranch = new Map<string, DeepRequest>()
+
+// One entry per registration, so a function registered twice unregisters one at a time.
+const registrations = new Set<{ readonly listener: () => void }>()
+
+// Never throws, since a commit runs inside a turn: a listener's throw is logged, the next runs.
+function raise(): void {
+  // A copy: a listener may subscribe or unsubscribe as it runs.
+  for (const { listener } of [...registrations]) {
+    try {
+      listener()
+    } catch (error) {
+      logger.error('memory.probe_deep_listener_failed', { error: messageOf(error) })
+    }
+  }
 }
 
-/** The mode one capture writes, tagged with the arm that produced it. */
-export function reserveCaptureMode(): CaptureReservation {
-  return { mode: armed, armId }
+/** Asks for a deep capture of the branch's next turn, or withdraws the request. */
+export function setDeepRequested(branchId: string, requested: boolean): void {
+  if (requested) requestByBranch.set(branchId, { branchId })
+  else if (!requestByBranch.delete(branchId)) return
+  raise()
+}
+
+export function isDeepRequested(branchId: string): boolean {
+  return requestByBranch.has(branchId)
+}
+
+/** Raised after a request, a withdrawal and a commit. Returns the unsubscribe. */
+export function onDeepRequestsChanged(listener: () => void): () => void {
+  const registration = { listener }
+  registrations.add(registration)
+  return () => {
+    registrations.delete(registration)
+  }
+}
+
+/** The mode one capture on the branch writes, with the request that set it. Spends nothing. */
+export function reserveCaptureMode(branchId: string): CaptureReservation {
+  const request = requestByBranch.get(branchId) ?? null
+  return { mode: request === null ? 'light' : 'deep', request }
 }
 
 /**
- * One-shot, as deep captures are costly (probe.md → Capture cost). Spends only the arm the
- * reservation read: one raised while the write is awaited belongs to the next capture.
+ * One-shot, as deep captures are costly (probe.md → Capture cost). Spends only the request the
+ * reservation read: one made while the write is awaited belongs to the next capture.
  */
-export function commitCaptureMode(reservation: CaptureReservation): void {
-  if (reservation.armId !== armId) return
-  armed = 'light'
+export function commitCaptureMode({ request }: CaptureReservation): void {
+  if (request === null || requestByBranch.get(request.branchId) !== request) return
+  requestByBranch.delete(request.branchId)
+  raise()
 }
 
-// Test seam: the flag lives outside lib/stores, so resetAllStores cannot reach
-// an arm a test left unconsumed. Bumps rather than zeroes the id, so a
-// reservation taken before the reset cannot commit against the state after it.
+/** Tests and stories only: drops every request and listener. */
 export function __resetCaptureMode(): void {
-  armed = 'light'
-  armId += 1
+  requestByBranch.clear()
+  registrations.clear()
 }

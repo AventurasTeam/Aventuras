@@ -89,13 +89,14 @@ async function* boundedRetrieval(
   let scanText = ''
 
   // Never throws, so no capture replaces the error a failure path rethrows: writeProbeCapture
-  // catches its own faults, and the signal it raises catches each listener's.
+  // catches its own faults, and each signal raised here, the captures' and the deep requests',
+  // catches its listeners'.
   const captureProbe = async (probed: Probed): Promise<void> => {
     // Read now, not from ctx.runSettings, so a mid-pass toggle is honored; the story gate is the
     // pass-start snapshot (observability.md → Store ownership and gate wiring).
     const appGateOn = isDiagnosticsEnabled()
     const storyGateOn = open.settings.probe_mode_active
-    // A gated turn writes nothing and must leave the deep arm loaded.
+    // A gated turn writes nothing and must leave the deep request standing.
     if (!appGateOn || !storyGateOn) return
     // target_entry_id is NOT NULL and carries no sentinel, so a capture with
     // nothing to attribute itself to would be unreadable in the probe surface.
@@ -105,7 +106,7 @@ async function* boundedRetrieval(
     }
     // A failed pass can't be simulated, so it writes light and the deep request waits for the
     // next pass (probe.md → When a capture is written).
-    const reservation = probed.ok ? reserveCaptureMode() : null
+    const reservation = probed.ok ? reserveCaptureMode(branchId) : null
     const status = await writeProbeCapture(
       { runInTransaction: ctx.runInTransaction },
       {
@@ -137,8 +138,8 @@ async function* boundedRetrieval(
           : { ...probed, embeddingModelId: modelId },
       },
     )
-    // A failed write leaves the arm loaded: silently downgrading the next turn to light looks the
-    // same as the arm never firing.
+    // A failed write leaves the request standing: silently downgrading the next turn to light looks
+    // the same as a request never read.
     if (status === 'written' && reservation !== null) commitCaptureMode(reservation)
   }
 

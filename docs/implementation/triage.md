@@ -450,11 +450,11 @@ slice-planning gate forces its resolution before that slice is planned.
   hook with Radix in jsdom: Back ran for a press outside a popover,
   registered or not, and on a registered dialog's overlay, and did not
   for a press inside a registered popover. Not run in the app; the
-  sheet, `Select` and the searchable list weren't tried. **Settled by** registering the popover,
-  which covers a press inside it and keeps the Actions menu shut while
-  one is open, and, for a press outside, reading whether an overlay was
-  up at the button's press (`pointerdown`, before Radix closes it) and
-  applying that at its release. Or by changing the sentence.
+  sheet, `Select` and the searchable list weren't tried. **Settled by**
+  registering the popover, which covers a press inside it and keeps the Actions
+  menu shut while one is open, and, for a press outside, reading whether an
+  overlay was up at the button's press (`pointerdown`, before Radix closes it)
+  and applying that at its release. Or by changing the sentence.
 
 - **Two Back presses very close together pop two screens.** On World,
   Plot and Story Settings with an unsaved change, one dialog opens, and
@@ -1514,3 +1514,42 @@ slice-planning gate forces its resolution before that slice is planned.
   `capture-confirms.test.tsx`, `probe-section.stories.tsx`). Found in
   Slice 7b.8 (2026-12-28). **Settled by** one total that holds the cards
   drawn, in all of them.
+
+- **A held Space flips a `MultiSelect` row on every repeat.** `OptionRow`'s Space
+  handler (`components/ui/multi-select.tsx:395`) has no `event.repeat` guard, so
+  each auto-repeat toggles the option again and where it ends depends on how
+  long the key was held. The app-wide guard
+  (`components/ui/key-repeat-guard.ts`) lets these through, since they land on
+  the row the press began on. The reader's `Deep` box had the same handler until
+  its review. Read, not run. Found at Slice 7b.9 (2026-12-28). **Settled by**
+  the guard `components/reader/deep-check.tsx` has: `preventDefault` on every
+  Space keydown, the repeats included, and a toggle only when `!event.repeat`.
+
+- **Accent links don't follow `color.md`'s hover rule.**
+  [Hover](../ui/foundations/color.md#hover) says an inline link's underline
+  appears on hover and its colour stays. About's links, App Settings' probe
+  link, the model settings' `Set window`, the embedder dialog's license link and
+  a model card's links are underlined at rest and draw no hover change.
+  Onboarding's `StepLink` is underlined at rest and dims to 70 % on hover, and
+  the calendar picker's `Edit in Vault` is never underlined and dims the same
+  way. Read, not run. Found at Slice 7b.9 (2026-12-28). **Settled by** changing
+  the sentence or the links.
+
+- **A file shared from a phone stays in the app's cache.** `saveJsonFile`'s
+  native side (`lib/avts/save-file.native.ts`) writes the file to `Paths.cache`,
+  opens the share sheet and never removes it, and nothing else in the app clears
+  that directory. So a probe capture's export leaves the story text it holds
+  there after the sheet closes, shared or not, until the system or the user
+  clears the cache; deleting the capture or the story doesn't touch the copy.
+  Every `.avts` export has done the same since before the probe's.
+  [Privacy](../observability.md#privacy) says so. Read, not run. Found at
+  Slice 7b.9 (2026-12-28). **Settled by** removing the file once the share sheet
+  closes, after checking on a device that the receiving app has read it by then,
+  and taking the sentence out of Privacy.
+
+- **The reader's wireframe leaves the composer live in a paused embedder
+  swap.** `reader-composer.html`'s `error-swap-paused` state keeps Send live,
+  and `Deep` with it, while the app disables the whole composer for as long as a
+  swap is pending (`app/reader-composer/[branchId].tsx:2260`, `swapPending`).
+  Seen by running the wireframe at Slice 7b.9 (2026-12-28). **Settled by** the
+  state holding the composer as the app does.

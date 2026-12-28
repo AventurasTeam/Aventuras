@@ -17,6 +17,7 @@ import { t } from '@/lib/i18n'
 import { dismissKeyboard, isKeyboardVisible } from '@/lib/keyboard'
 import { lintNarrativeText } from '@/lib/spellcheck'
 
+import { DeepCheck } from './deep-check'
 import { SpellcheckTextarea } from './spellcheck-textarea'
 
 type Lint = Awaited<ReturnType<typeof lintNarrativeText>>[number]
@@ -44,6 +45,8 @@ type ComposerProps = {
    * (stays Free once the lead is back); shown as the reason line, as Android has no tooltip.
    */
   leadMissingReason?: string
+  /** The deep request's box; absent draws none. */
+  deep?: { requested: boolean; onChange: (next: boolean) => void }
   onSend: (rawText: string, mode: ComposerMode) => void
   onCancel: () => void
 }
@@ -92,6 +95,7 @@ export const Composer = forwardRef(function Composer(
     sendBlocked = false,
     disabledReason,
     leadMissingReason,
+    deep,
     onSend,
     onCancel,
   }: ComposerProps,
@@ -222,6 +226,14 @@ export const Composer = forwardRef(function Composer(
         </View>
 
         <View className="flex-row items-center gap-1.5">
+          {deep != null ? (
+            <DeepCheck
+              requested={deep.requested}
+              onChange={deep.onChange}
+              disabled={disabled || sendBlocked}
+              disabledReason={disabledReason}
+            />
+          ) : null}
           {isGenerating ? (
             <Button variant="destructive" onPress={onCancel}>
               <Text>{t('cancel')}</Text>

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AvtsFile } from './envelope'
+import type { JsonFile } from './envelope'
 // Separate from save-file.test.ts: eslint resolves `./save-file` and `./save-file.native`
 // to one module, so import/no-duplicates would merge an import of both into the web one.
-import type { saveAvtsFile as SaveAvtsFile } from './save-file.native'
+import type { saveJsonFile as SaveJsonFile } from './save-file.native'
 
 const harness = vi.hoisted(() => ({
   calls: [] as string[],
@@ -45,12 +45,17 @@ const sharingMock = vi.hoisted(() => () => ({
 
 vi.mock('expo-sharing', sharingMock)
 
-const FILE: AvtsFile = {
+const FILE: JsonFile = {
   fileName: 'character-kael.avts',
   contents: '{"format":"aventuras-entity"}',
 }
 
 const SHARE = 'share file:///cache/character-kael.avts'
+
+const CAPTURE_FILE: JsonFile = {
+  fileName: 'probe-capture-46-3f9a2c11.json',
+  contents: '{"version":1}',
+}
 
 function holdShare(): PromiseWithResolvers<void> {
   harness.heldShare = Promise.withResolvers<void>()
@@ -59,7 +64,7 @@ function holdShare(): PromiseWithResolvers<void> {
 
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-let saveAvtsFile: typeof SaveAvtsFile
+let saveJsonFile: typeof SaveJsonFile
 
 beforeEach(async () => {
   harness.calls.length = 0
@@ -70,7 +75,7 @@ beforeEach(async () => {
   harness.heldShare = undefined
   // A fresh module per test: a share one test leaves pending would be joined by the next.
   vi.resetModules()
-  ;({ saveAvtsFile } = await import('./save-file.native'))
+  ;({ saveJsonFile } = await import('./save-file.native'))
 })
 
 afterEach(() => {
@@ -78,9 +83,9 @@ afterEach(() => {
   vi.doMock('expo-sharing', sharingMock)
 })
 
-describe('saveAvtsFile (native)', () => {
+describe('saveJsonFile (native)', () => {
   it('writes the export under the cache directory, then shares that file', async () => {
-    await saveAvtsFile(FILE)
+    await saveJsonFile(FILE)
     expect(harness.calls).toEqual([
       'create file:///cache/character-kael.avts overwrite=true',
       'write file:///cache/character-kael.avts {"format":"aventuras-entity"}',
@@ -95,25 +100,25 @@ describe('saveAvtsFile (native)', () => {
 
   it('rejects without writing a file when the platform cannot share', async () => {
     harness.available = false
-    await expect(saveAvtsFile(FILE)).rejects.toThrow('sharing is not available')
+    await expect(saveJsonFile(FILE)).rejects.toThrow('sharing is not available')
     expect(harness.calls).toEqual([])
   })
 
   it('rejects when the share sheet fails', async () => {
     harness.shareError = new Error('share failed')
-    await expect(saveAvtsFile(FILE)).rejects.toThrow('share failed')
+    await expect(saveJsonFile(FILE)).rejects.toThrow('share failed')
   })
 
   it('joins a pending share instead of writing and sharing the file again', async () => {
     const availability = Promise.withResolvers<boolean>()
     harness.available = availability.promise
     const share = holdShare()
-    const first = saveAvtsFile(FILE)
+    const first = saveJsonFile(FILE)
     await vi.waitFor(() => expect(harness.availabilityChecks).toBe(1))
-    const beforeShare = saveAvtsFile(FILE)
+    const beforeShare = saveJsonFile(FILE)
     availability.resolve(true)
     await vi.waitFor(() => expect(harness.calls).toContain(SHARE))
-    const duringShare = saveAvtsFile(FILE)
+    const duringShare = saveJsonFile(FILE)
     let joinedSettled = false
     void Promise.allSettled([beforeShare, duringShare]).then(() => {
       joinedSettled = true
@@ -131,11 +136,32 @@ describe('saveAvtsFile (native)', () => {
     await Promise.all([first, beforeShare, duringShare])
   })
 
+  it('joins a pending .avts share when asked for a .json, whose file is never written', async () => {
+    const share = holdShare()
+    const avts = saveJsonFile(FILE)
+    await vi.waitFor(() => expect(harness.calls).toContain(SHARE))
+    const json = saveJsonFile(CAPTURE_FILE)
+    let settled = false
+    void json.then(() => {
+      settled = true
+    })
+    await nextTurn()
+    expect(settled).toBe(false)
+
+    share.resolve()
+    await Promise.all([avts, json])
+    expect(harness.calls).toEqual([
+      'create file:///cache/character-kael.avts overwrite=true',
+      'write file:///cache/character-kael.avts {"format":"aventuras-entity"}',
+      SHARE,
+    ])
+  })
+
   it("rejects a joined call with the pending share's error", async () => {
     const share = holdShare()
-    const first = saveAvtsFile(FILE)
+    const first = saveJsonFile(FILE)
     await vi.waitFor(() => expect(harness.calls).toContain(SHARE))
-    const joined = saveAvtsFile(FILE)
+    const joined = saveJsonFile(FILE)
     const error = new Error('share failed')
     share.reject(error)
     await expect(first).rejects.toBe(error)
@@ -147,14 +173,14 @@ describe('saveAvtsFile (native)', () => {
     'shares again once the pending share has %s',
     async (outcome) => {
       const share = holdShare()
-      const first = saveAvtsFile(FILE)
+      const first = saveJsonFile(FILE)
       await vi.waitFor(() => expect(harness.calls).toContain(SHARE))
       if (outcome === 'resolved') share.resolve()
       else share.reject(new Error('share failed'))
       await first.catch(() => {})
       harness.heldShare = undefined
 
-      await saveAvtsFile(FILE)
+      await saveJsonFile(FILE)
       expect(harness.calls.filter((call) => call === SHARE)).toHaveLength(2)
     },
   )
@@ -164,7 +190,7 @@ describe('saveAvtsFile (native)', () => {
     vi.doMock('expo-sharing', () => {
       throw new Error('Cannot find native module')
     })
-    const { saveAvtsFile: saveWithoutNativeModule } = await import('./save-file.native')
+    const { saveJsonFile: saveWithoutNativeModule } = await import('./save-file.native')
     await expect(saveWithoutNativeModule(FILE)).rejects.toMatchObject({
       cause: { message: 'Cannot find native module' },
     })

@@ -795,11 +795,16 @@ belongs to the branch it was ticked on. It clears once a deep capture of
 a successful retrieval is saved: a turn whose retrieval fails leaves it
 ticked for the next try. A regenerate counts as the next turn.
 
+It is disabled whenever Send is held, and gives Send's reason: whatever
+holds the generation gate (a turn, a memory update, a chapter close), a
+story still loading, an embedder swap that isn't finished. An empty
+draft or a missing lead doesn't disable it, since the request outlives
+both. While `Cancel` stands in Send's place the box stays drawn.
+
 A deep capture holds up the turn while it is written, about 0.03 s on
 desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
-On a phone that cost isn't measured yet, and the checkbox stays off
-phones until it is
-([Milestone 7b → The probe's screen slices](../../../implementation/milestones/07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
+On an Android phone that cost isn't measured yet, and until it is the
+Android app doesn't offer the checkbox.
 
 ### From Story Settings · Memory · Probe
 
@@ -916,9 +921,11 @@ Exported capture is a JSON file:
 }
 ```
 
-It includes prose (display fields, query texts, summary extracts), and
-the confirm says so: "It holds prose from the turn: the queries, and the
-text of the rows that were ranked. Read it before you share it."
+It includes prose (the keyword scan text, which holds the latest entries
+word for word, display fields, query texts, summary extracts), and the
+confirm says so: "It holds prose from the turn: the latest entries' text,
+the queries, and the text of the rows that were ranked. Read it before
+you share it."
 
 Import is not in v1 — the export shape is for sharing /
 support / archiving, not for re-running on a different machine.

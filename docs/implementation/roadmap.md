@@ -988,20 +988,23 @@ own.
   `ThemePicker` sets to the stored id, or the picker writing `'system'`
   when the stored id is unregistered (never a silent write on mount). Routed from the triage inbox (2026-12-20): a restore from a newer build is how an unregistered id gets stored, so the fix belongs with restore.
 - **M9.4 — A failed desktop save of an `.avts` file goes unreported.**
-  On desktop and web, `saveAvtsFile` (`lib/avts/save-file.ts`) hands
-  the file over as an anchor download and resolves at the hand-off.
-  Electron then shows its own Save dialog, and `electron/` has no
-  `will-download` listener, so a download interrupted after that dialog
-  (an unwritable folder, a full disk) reaches neither a toast nor
-  `app.row_export_failed`. The story export reuses this path with much
-  larger files. Fix: a main-process `will-download` watcher reports an
-  interrupted download to the renderer over a new `native:` channel,
-  and the renderer toasts and logs `app.row_export_failed`; the
-  renderer download and the E2E's own `will-download` capture keep
-  working. Cost: main, preload and both bridge-type copies, plus one
-  renderer listener. Not verified: whether Electron shows any UI of its
-  own for an interrupted download. Raised by Slice 4.6's review
-  (2026-10-08); the developer accepted the gap until this slice.
+  On desktop and web, `saveJsonFile` (`lib/avts/save-file.ts`;
+  `saveAvtsFile` is its typed wrapper) hands the file over as an anchor
+  download and resolves at the hand-off. Electron then shows its own
+  Save dialog, and `electron/` has no `will-download` listener, so a
+  download interrupted after that dialog (an unwritable folder, a full
+  disk) reaches neither a toast nor `app.row_export_failed`. A probe
+  capture's export saves the same way, so the gap covers it too. The
+  story export reuses this path with much larger files. Fix: a
+  main-process `will-download` watcher reports an interrupted download
+  to the renderer over a new `native:` channel, and the renderer toasts
+  and logs the export's own kind (`app.row_export_failed`, or
+  `app.probe_capture_export_failed` for a capture); the renderer
+  download and the E2E's own `will-download` capture keep working.
+  Cost: main, preload and both bridge-type copies, plus one renderer
+  listener. Not verified: whether Electron shows any UI of its own for
+  an interrupted download. Raised by Slice 4.6's review (2026-10-08);
+  the developer accepted the gap until this slice.
 - **M9.4 — Importing a story that is still on the machine collides on
   `branches.id`.**
   [`data-model.md → Backup & export format`](../data-model.md#backup--export-format)

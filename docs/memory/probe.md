@@ -291,8 +291,9 @@ Per capture:
     `structural_floor` is an array of plain objects with a `target_kind`
     of `entity`, `lore` or `thread`, a string `target_id` and
     `display_name`, a `source` member of
-    `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`,
-    isolating malformed rows into `decodeCaptures`'s `corrupt` lane.
+    `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`. A
+    capture with a malformed row is refused, and shows as damaged when it
+    is opened.
   - `source` and `display_name` joined the payload in capture version 8,
     the one bump that also carried the [failure taxonomy](#failed-captures),
     under the [one capture format](#two-traps-in-re-walking-the-threshold)
@@ -355,7 +356,9 @@ also says why a deep capture is stored uncompressed. Lets the simulator
 re-tune `λ_div` (MMR diversity) — see
 [Simulatable parameters](#simulatable-parameters). Asked for with the
 reader's Deep checkbox **before the turn is sent**; can't be retrofitted
-onto a light capture.
+onto a light capture. The Android app doesn't offer the checkbox until
+the write has been measured on a phone
+([`memory-probe.md → From reader-composer`](../ui/screens/memory-probe/memory-probe.md#from-reader-composer)).
 
 The request belongs to the branch it was made on and is spent by one
 saved deep capture. A turn on another branch, a failed retrieval, a
@@ -505,10 +508,10 @@ and 38 % to open one with its vectors rebuilt. Rebuilding them is about
 
 The write is synchronous, on the JS thread, and runs before the
 capture's transaction opens, so the turn waits on it. Deep mode is
-per-capture opt-in and reachable only from a developer affordance today,
-so this bounds the simulator's design rather than any shipped path: the
-lever left, if it ever needs to be cheaper, is storing vectors only for
-rows that survive the pre-filter.
+per-capture opt-in, asked for one turn at a time with the reader's
+checkbox, which the Android app doesn't offer until the write has been
+measured on a phone. The lever left, if it ever needs to be cheaper, is
+storing vectors only for rows that survive the pre-filter.
 
 **Opening a capture** is priced by the same bench: it decodes each
 capture it wrote, in the parts `decodeCapture` runs and as the one call.
@@ -683,9 +686,8 @@ stays listed and deletable: the capture list reads the summary, which
 names the version, and a payload that turns out damaged says so when it
 is opened. The unpack compares the gzip checksum, which the library
 ignores, so a stored blob that changed by one bit is refused rather than
-read as another capture. `decodeCaptures` routes the same throws into its
-`corrupt` lane. Downstream code may therefore assume every decoded
-payload is current, and no consumer carries a version branch.
+read as another capture. Downstream code may therefore assume every
+decoded payload is current, and no consumer carries a version branch.
 
 The shape guard (`assertCaptureShape`) proves a field where a wrong
 value would crash a screen or a simulation, or pass there for a sound

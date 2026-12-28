@@ -71,6 +71,10 @@ export const reader = {
   // composer's box scopes it (docs/testing.md → Tier 3).
   cancel: (page: Page): Locator =>
     page.getByTestId('composer').getByRole('button', { name: t('cancel'), exact: true }),
+  // Beside Send while both probe switches are on (deep-check.tsx). A div on web, so a held one is
+  // told by `aria-disabled`.
+  deep: (page: Page): Locator =>
+    page.getByRole('checkbox', { name: t('reader:deep.label'), exact: true }),
 
   // Composer mode dropdown (web: Radix Select). The trigger carries the "Mode"
   // label; each option renders the mode label + its hint.

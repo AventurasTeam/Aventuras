@@ -51,6 +51,7 @@ import {
   settlePassRetryCustody,
 } from '@/components/reader/pass-failure-custody'
 import { ReaderPeekDrawer } from '@/components/reader/peek/reader-peek-drawer'
+import { probeAffordances } from '@/components/reader/probe-affordances'
 import { ReaderBrowseChip } from '@/components/reader/rail/reader-browse-chip'
 import { ReaderRailColumn } from '@/components/reader/rail/reader-rail-column'
 import { useRailData } from '@/components/reader/rail/use-rail-data'
@@ -148,6 +149,7 @@ import {
   branchDeleteBlockedReason,
   useBranchDeleteConfirm,
 } from '@/components/reader/use-branch-delete-confirm'
+import { useDeepRequest } from '@/components/reader/use-deep-request'
 import { useEmptyAfterRowsSignal } from '@/components/reader/use-empty-after-rows-signal'
 import { useLiveRollbackCounts } from '@/components/reader/use-live-rollback-counts'
 import { useReaderDispatch } from '@/components/reader/use-reader-dispatch'
@@ -168,6 +170,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { KeyboardInsetColumn } from '@/components/ui/keyboard-inset-column'
 import { ABOVE_SHEETS_PORTAL_HOST } from '@/components/ui/sheet'
 import { useChapterProgress } from '@/hooks/use-chapter-progress'
+import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useGlobalHotkey } from '@/hooks/use-global-hotkey'
 import { useInlineEditGuard } from '@/hooks/use-inline-edit-guard'
 import { useLeaveFailedStoryOpen } from '@/hooks/use-leave-failed-story-open'
@@ -440,6 +443,13 @@ function ReaderComposerBody({
     needsLead(openForBranch.definition.mode, openForBranch.definition.narration) &&
     leadName == null
   const leadMissingReason = leadMissing ? t('reader:composerLeadMissing') : undefined
+  const { effectiveEnabled: diagnosticsOn } = useDiagnosticsGate()
+  const affordances = probeAffordances({
+    diagnosticsOn,
+    probeOn: openForBranch?.settings.probe_mode_active === true,
+  })
+  // Read whatever the gates say: a request stands while one is off (probe.md → Deep mode).
+  const deepControl = useDeepRequest(branchId)
 
   const {
     worldTimeFrame,
@@ -2255,6 +2265,7 @@ function ReaderComposerBody({
                   gateReason,
                 })}
                 leadMissingReason={leadMissingReason}
+                deep={affordances.deep ? deepControl : undefined}
                 onSend={(rawText, mode) => {
                   const wrapped = wrapComposerText(rawText, { mode, pov: wrapPov, leadName })
                   void runSubmit(wrapped, mode, { text: rawText, mode })

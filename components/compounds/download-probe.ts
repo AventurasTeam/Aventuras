@@ -2,7 +2,7 @@ import { spyOn } from 'storybook/test'
 
 import { toastStore, type ToastItem } from '@/lib/toast'
 
-// Play helpers for a web `.avts` export. Stories import this; app code never does.
+// Play helpers for a web file export. Stories import this; app code never does.
 
 /** Captures anchor downloads, the last Blob handed out and the toasts; `stop` restores all three. */
 export function watchDownloads() {

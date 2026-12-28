@@ -26,7 +26,7 @@ import {
   type SqlOp,
 } from '@/lib/db'
 import { forgetEmbeddingStatus, storyAdmissionOwner } from '@/lib/embedder-swap'
-import { forgetFailedCaptureWrites } from '@/lib/probe'
+import { forgetFailedCaptureWrites, setDeepRequested } from '@/lib/probe'
 import { embedderSwapStore, generationStore, rehydrateStories, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx } from '../types'
@@ -118,6 +118,7 @@ export async function deleteStory(
   for (const branchId of branchIds) {
     generationStore.dropBranchRecords(branchId)
     undoRedoStore.drop(branchId)
+    setDeepRequested(branchId, false)
   }
   await rehydrateStories(ctx.db)
   return { status: 'deleted' }

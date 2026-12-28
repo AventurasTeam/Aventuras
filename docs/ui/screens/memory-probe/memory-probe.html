@@ -650,7 +650,7 @@
     switch (S.modal) {
       case 'delete': return box('Delete this capture?', `<p>${S.mode === 'list' ? 'Removes the capture from 21 Dec 12:31:09' : `Removes the capture for entry #${opened().e}`}. The turn itself isn't touched. This can't be undone.</p>`, 'Delete', 'danger')
       case 'clear': return box('Delete all captures for this story?', `<p>Removes all ${S.list === 'cap' ? '100 captures and frees 9.6 MB' : '47 captures and frees 4.6 MB'}. This can't be undone.</p><ul><li>Covers every branch of the story</li>${S.list === 'off' ? '' : '<li>The probe stays on</li>'}</ul>`, 'Delete all', 'danger')
-      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the queries, and the text of the rows that were ranked. Read it before you share it.</p>', 'Export', 'primary')
+      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, and the text of the rows that were ranked. Read it before you share it.</p>', 'Export', 'primary')
       case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><div class="panel">${panel(edited())}</div></div></div>`
       case 'row': case 'revrow': case 'cutrow': return rowSheet(...openedRow())
       case 'floorrow': return rowSheet('happenings', RAISED)
