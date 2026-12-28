@@ -1463,8 +1463,14 @@ slice-planning gate forces its resolution before that slice is planned.
   table, and the row composition under it, give `RotateCw` for regenerate
   and `CalendarClock` for flip era. `EntryCard`
   (`components/compounds/entry-card.tsx`) draws `RefreshCw` and
-  `ArrowLeftRight`. Found planning Slice 7b.9 (2026-12-27). **Settled by**
-  one of the two following the other.
+  `ArrowLeftRight`. Found planning Slice 7b.9 (2026-12-27). The row
+  composition's
+  [width budget](../ui/foundations/iconography.md#flat-5-icon-row) is off too:
+  it counts 20 px icons with 8 px gaps, and the card draws 16 px icons in boxes
+  of 22, 24 or 28 px, 2 px apart (`components/compounds/entry-card.tsx:1413`,
+  `global.css`'s `--icon-action-h-sm`), so six actions take 178 px at
+  comfortable density, not 160. **Settled by** one of the two following the
+  other, the budget with the glyphs.
 
 - **The branch navigator wireframe's delete confirm gives a reason of its
   own.** Its blocked line reads "Unavailable while generating."
@@ -1474,3 +1480,63 @@ slice-planning gate forces its resolution before that slice is planned.
   "Generation is in flight. Cancel to edit." Found at Slice 7b.9
   (2026-12-28). **Settled by** the state giving the gate's reason, as the
   app does.
+
+- **An Android activity recreation drops `No capture for this turn`.** With the
+  state standing, a change of font scale leaves the hub on the branch's list.
+  `useMissingCapture`'s `useReleaseOnLeave(missing, clear)`
+  (`components/diagnostics/probe/use-missing-capture.ts:64`) runs `clear` as the
+  old React root unmounts, before the new one runs. The JS runtime survives, so
+  the store would otherwise still hold the state. An opened capture survives the
+  same change, since nothing releases it on unmount. A held arrival goes the same
+  way (`use-probe-arrival.ts:36`, `app/diagnostics/index.tsx:36`): read, not run.
+  The activity is recreated by font scale (seen), and by the same list by display
+  density and language (read, not run). The manifest's `configChanges` is
+  `keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize`,
+  so a change of keyboard, orientation, screen size or layout, UI mode or
+  smallest screen size doesn't recreate it. Whether folding a Galaxy Fold changes
+  its density is unknown. Found at Slice 7b.9's emulator pass (2026-12-28).
+  **Settled by** telling a root teardown from a leave: an app-wide signal raised
+  in `app/_layout.tsx` as the root goes, which `useReleaseOnLeave` reads before
+  it releases. Not tried, and whether it can be raised before the screens' own
+  cleanups run is the first thing to check.
+
+- **The entry card's head clearance stops at six actions.** `headClearance`
+  (`components/compounds/entry-card.tsx:1021-1025`) gives `pr-44` to six and to
+  anything above, and
+  [entry-card.md](../ui/patterns/entry-card.md#action-cluster) says the room is
+  enough however many render. Seven need more, `pr-52` by the function's own
+  sums. Unreachable while the reader passes no `onFlipEra`. Found at Slice 7b.9
+  (2026-12-28). **Settled by** whoever wires flip era widening it.
+
+- **Above phone a reply without reasoning grows 12 px as it commits.** The
+  streaming card's head has no globe, so its line is the glyph and the count,
+  shorter than the committed card's icon action: at comfortable density the head
+  goes from 41 to 53 px, against the head's own comment that a commit never
+  changes the layout (`components/compounds/entry-card.tsx:1218`). Measured in
+  stories at Slice 7b.9 (2026-12-28); older than that slice. **Settled by** the
+  head line having a floor of one icon action at every width.
+
+- **On Android a card's action keeps its grey pressed square after a touch.**
+  Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the
+  globe stays tinted with its panel closed again. By reading, not checked: the
+  cards are a web document in a WebView, where `components/ui/icon-action.tsx:33`
+  adds `hover:bg-tint-hover`, and a touch can leave `:hover` on what it hit, so
+  this is likely the hover tint. **Settled by** the tint applying only to a
+  pointer that can hover, checked on a device.
+
+- **At font scale 1.3 the reader's branch button leaves the chip row.** On the
+  emulator the branch chip is in the phone's chip row at 1.0 and not at 1.3. By
+  reading, not checked by a swipe: the row is a horizontal scroller with no
+  indicator (`components/shells/screen-shell.tsx:275-285`) and the chip is last
+  in it, so it is likely scrolled out past `Browse`, not gone. Seen at Slice
+  7b.9's emulator pass (2026-12-28), not that slice's. **Settled by** a swipe
+  that finds it, then a sign that the row goes on, or ruling it fine.
+
+- **An opened capture's header wraps to two tall lines with a trailing `·`.** On
+  a phone, when the entry is a link and the branch name is long, the pointer line
+  wraps. A field and the dot after it wrap as one
+  (`components/diagnostics/probe/capture-header.tsx:68-80`), so the first line
+  ends on the dot, and both lines stand a touch target tall, the second for the
+  run chip (`:172`). Seen at Slice 7b.9's emulator pass (2026-12-28); the header
+  is Slice 7b.7's. **Settled by** separators that a wrap drops, or ruling it
+  fine.
