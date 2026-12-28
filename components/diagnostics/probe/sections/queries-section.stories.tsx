@@ -167,7 +167,12 @@ export const Slots: Story = {
     )
 
     await expect(screen.getByText(`“${ACTION}”`)).toBeVisible()
+    await expect(screen.getByText(`“${SUMMARY}”`)).toBeVisible()
     await expect(screen.getByText(`“${HISTORY}”`)).toBeVisible()
+    // As the tables' `Q4·1` and `Q4·2` number them, not by their place in the stored list.
+    const ordinalOf = (text: string) =>
+      screen.getByText(`“${text}”`).parentElement!.previousElementSibling?.textContent?.trim()
+    await expect([HISTORY, READERS].map(ordinalOf)).toEqual(['1', '2'])
     await expect(textsMatching(/^Best match/)).toEqual([
       "Best match 0.92 · Linde's vow",
       "Best match 0.81 · Linde's vow",

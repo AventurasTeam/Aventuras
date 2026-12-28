@@ -293,7 +293,7 @@ export const RevivalFloorRaisedTheScore: Story = {
 
 const underAnotherBypass = () =>
   buildFixtureCapture({
-    ranker: { tauRevive: 0.8 },
+    ranker: { tauRevive: 0.8, lambdaDiv: 0.5 },
     queries: { digest: true, summary: true, emitted: [] },
     rows: {
       happenings: [
@@ -302,13 +302,17 @@ const underAnotherBypass = () =>
     },
   })
 
-/** The bypass value is the one the row was ranked under, not today's. */
+/** The bypass value and the scaling are those the row was ranked under, not today's. */
 export const TheFloorNamesTheCapturesOwnBypass: Story = {
   render: () => <Harness build={underAnotherBypass} type="happenings" id="hp_ancient" />,
   play: async () => {
     const sheet = await findSheet()
     const words = 'Revival: raised to the similarity less 0.80'
     await expect(lineOf(sheet, STEPS, words)).toEqual([words, '≥ 0.19', '0.19'])
+    await expect(
+      within(sheet).getByText('Exempted from the threshold: its similarity is at least 0.80.'),
+    ).toBeVisible()
+    await expect(lineOf(sheet, DIVERSITY, 'Diversity scaling')[1]).toBe('× 0.50')
   },
 }
 

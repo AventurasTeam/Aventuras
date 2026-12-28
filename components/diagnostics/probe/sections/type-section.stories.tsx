@@ -714,6 +714,13 @@ export const DrawsTheDataItIsHanded: Story = {
     await expect(section()).toHaveTextContent('0 of 0 tokens')
     const boosted = rowNamed(table, 'The archive sealed')
     await expect(cellUnder(table, 'chapter', boosted)).toBe('× 1.75')
+    const dialog = await openByName('happenings', 'The archive sealed')
+    const boost = linesOf(dialog, 'Score, step by step').find(
+      ([words]) => words === 'Chapter boost',
+    )
+    await expect(boost?.[1]).toBe('× 1.75')
+    await userEvent.click(button(CLOSE))
+    await expectNoDialog()
     await userEvent.click(button('Seated'))
     await expectListed(table, 0)
   },
