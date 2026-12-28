@@ -367,7 +367,10 @@ C9 doesn't pin are the plan's to change.
   (`components/compounds/number-input.tsx:7-9`), and the simulator would
   read a `null` as "not edited".
 - **`applied` moves only when every value is in range.** Until then the
-  tables, the diff line and the marks keep the last result.
+  tables, the diff line and the marks keep the last result shown: an edit
+  still waiting out its pause is dropped. A body mounted with a value
+  already bad, as after a hub tab switch, has no result to keep and opens
+  on `applied`, which may be a half-typed value that never showed.
 
 ### The outcome
 

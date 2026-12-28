@@ -154,7 +154,10 @@ export type ProbeSimulation = {
    * `NaN` text that isn't a number.
    */
   draft: Readonly<Partial<Record<EditedLeaf, number | null>>>
-  /** The last edit whose every value was in range: what the tables show. */
+  /**
+   * The last edit whose every value was in range. The tables show it or, while a value is bad, the
+   * last result shown: this one may be a half-typed value that never showed.
+   */
   applied: SimulationEdit
 }
 

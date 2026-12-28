@@ -7,11 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { simulateCapture, type SimulationEdit } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
+import type { ProbeSimulation } from '@/lib/stores'
 
 import type { SimulationOutcome } from './outcome'
+import { draftProblems, withBudgetsFilled, withLeafRestored, withLeafSet } from './simulate-edit'
 import { useSimulation } from './use-simulation'
 import { stubNavigation } from '../../stories/stub-navigation'
 import { CAPTURES } from '../fixtures/captures'
+import { SIM_CASES } from '../fixtures/simulate-cases'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.
 vi.mock('@react-navigation/native', async () => {
@@ -25,7 +28,11 @@ vi.mock('@/lib/probe', async (importOriginal) => {
 })
 
 type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
-type Props = { payload: ProbeCapturePayload | null; applied: SimulationEdit | null }
+type Props = {
+  payload: ProbeCapturePayload | null
+  applied: SimulationEdit | null
+  held?: boolean
+}
 
 const simulate = vi.mocked(simulateCapture)
 
@@ -48,7 +55,7 @@ afterEach(() => {
 function renderSimulation(initialProps: Props) {
   const navigation = stubNavigation(true)
   const { result, rerender, unmount } = renderHook(
-    (props: Props) => useSimulation(props.payload, props.applied),
+    (props: Props) => useSimulation(props.payload, props.applied, props.held ?? false),
     {
       initialProps,
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -265,5 +272,204 @@ describe('useSimulation while another screen covers the hub', () => {
     // One more, not two: neither half was simulated without the other.
     expect(simulate).toHaveBeenCalledTimes(2)
     expect(simulate.mock.lastCall?.[1]).toBe(TYPED)
+  })
+})
+
+/** A step as the slot holds it, under the edits the panel makes, drawn as the screen reads it. */
+function renderStep(payload: ProbeCapturePayload = CAPTURES.light()) {
+  let step: ProbeSimulation = { draft: {}, applied: UNEDITED }
+  const read = (): Props => ({
+    payload,
+    applied: step.applied,
+    held: Object.keys(draftProblems(payload, step.draft)).length > 0,
+  })
+  const hook = renderSimulation(read())
+  const apply = (next: ProbeSimulation) => {
+    step = next
+    hook.draw(read())
+  }
+  return {
+    ...hook,
+    payload,
+    threads: (value: number | null) =>
+      apply(withLeafSet(step, payload, 'retrievalBudgets.threads', value)),
+    edit: (update: (held: ProbeSimulation) => ProbeSimulation) => apply(update(step)),
+  }
+}
+
+/** The step with one value typed and its result on screen. */
+function shownAt600() {
+  const step = renderStep()
+  step.threads(600)
+  step.wait(250)
+  expect(threadsBudget(step.outcome())).toBe(600)
+  simulate.mockClear()
+  return step
+}
+
+describe('useSimulation while the draft holds a bad value', () => {
+  it('keeps the result on screen while a budget is retyped through an empty field', () => {
+    const { outcome, threads, wait } = shownAt600()
+
+    threads(60)
+    wait(100)
+    threads(6)
+    wait(100)
+    threads(null)
+    wait(1000)
+    expect(threadsBudget(outcome())).toBe(600)
+
+    threads(7)
+    wait(100)
+    threads(70)
+    wait(100)
+    threads(700)
+    wait(249)
+    expect(threadsBudget(outcome())).toBe(600)
+    expect(simulate).not.toHaveBeenCalled()
+
+    wait(1)
+    expect(threadsBudget(outcome())).toBe(700)
+    expect(simulate).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<[string, number | null]>([
+    ['an emptied field', null],
+    ['unreadable text', Number.NaN],
+    ['a value out of range', -1],
+  ])('drops an edit still waiting when %s follows, for as long as it stands', (_, bad) => {
+    const { outcome, threads, wait } = shownAt600()
+    const shown = outcome()
+
+    threads(60)
+    wait(249)
+    threads(bad)
+    for (const ms of [1, 250, 60_000]) {
+      wait(ms)
+      expect(outcome()).toBe(shown)
+    }
+    expect(simulate).not.toHaveBeenCalled()
+  })
+
+  it("keeps the captured values' result when the first edit is emptied before it showed", () => {
+    const { outcome, threads, wait } = renderStep()
+    const entered = outcome()
+
+    threads(6)
+    wait(100)
+    threads(null)
+    wait(1000)
+
+    expect(outcome()).toBe(entered)
+    expect(simulate).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves nothing for a second field until the first is good, then shows both at once', () => {
+    const { payload, outcome, threads, edit, wait } = renderStep()
+    const entered = outcome()
+
+    threads(100)
+    wait(100)
+    edit((step) => withLeafSet(step, payload, 'retrievalBudgets.lore', null))
+    wait(100)
+    edit((step) => withLeafSet(step, payload, 'retrievalBudgets.entities', 200))
+    wait(1000)
+    expect(outcome()).toBe(entered)
+
+    edit((step) => withLeafSet(step, payload, 'retrievalBudgets.lore', 300))
+    wait(249)
+    expect(outcome()).toBe(entered)
+    wait(1)
+
+    expect(threadsBudget(outcome())).toBe(100)
+    expect(simulated(outcome(), 'entities').funnel.type_budget).toBe(200)
+    expect(simulated(outcome(), 'lore').funnel.type_budget).toBe(300)
+    expect(simulate).toHaveBeenCalledTimes(2)
+  })
+
+  type WayOut = (step: ProbeSimulation, payload: ProbeCapturePayload) => ProbeSimulation
+
+  it.each<[string, WayOut, (payload: ProbeCapturePayload) => number]>([
+    [
+      'the leaf is restored',
+      (step, payload) => withLeafRestored(step, payload, 'retrievalBudgets.threads'),
+      (payload) => payload.params.retrievalBudgets.threads,
+    ],
+    [
+      'the current budgets fill in',
+      (step, payload) =>
+        withBudgetsFilled(step, payload, { ...payload.params.retrievalBudgets, threads: 900 }),
+      () => 900,
+    ],
+  ])('pauses as for any edit once %s', (_, wayOut, budgetAfter) => {
+    const { payload, outcome, threads, edit, wait } = shownAt600()
+
+    threads(6)
+    wait(100)
+    threads(null)
+    wait(1000)
+    edit((step) => wayOut(step, payload))
+    wait(249)
+    expect(threadsBudget(outcome())).toBe(600)
+
+    wait(1)
+    expect(threadsBudget(outcome())).toBe(budgetAfter(payload))
+    expect(simulate).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<[string, boolean]>([
+    ['the field turned bad before the cover', false],
+    ['the field turned bad under it', true],
+  ])('keeps the result as a covered hub shows again, when %s', (_, coverFirst) => {
+    const { outcome, threads, wait, cover, show } = shownAt600()
+    const shown = outcome()
+
+    if (coverFirst) cover()
+    threads(6)
+    wait(100)
+    threads(null)
+    if (!coverFirst) cover()
+    wait(1000)
+    show()
+    expect(outcome()).toBe(shown)
+    wait(1000)
+    expect(outcome()).toBe(shown)
+    expect(simulate).not.toHaveBeenCalled()
+
+    // Shown already, so the value that mends it waits out the pause.
+    threads(700)
+    wait(249)
+    expect(outcome()).toBe(shown)
+    wait(1)
+    expect(threadsBudget(outcome())).toBe(700)
+  })
+
+  it('takes the last sound edit at once when it mounts over a field left bad', () => {
+    const payload = CAPTURES.light()
+    const typed = withLeafSet(
+      { draft: {}, applied: UNEDITED },
+      payload,
+      'retrievalBudgets.threads',
+      6,
+    )
+    const left = withLeafSet(typed, payload, 'retrievalBudgets.threads', null)
+
+    const { outcome } = renderSimulation({ payload, applied: left.applied, held: true })
+
+    expect(threadsBudget(outcome())).toBe(6)
+    expect(simulate).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers a refused captured budget on entering, and its repair after the pause', () => {
+    const { payload, repair } = SIM_CASES.nullBudget
+    const { outcome, edit, wait } = renderStep(payload())
+    expect(outcome()).toEqual({ kind: 'refused', field: 'retrievalBudgets.lore' })
+
+    edit((step) =>
+      withLeafSet(step, payload(), 'retrievalBudgets.lore', repair.budgets?.lore ?? null),
+    )
+    wait(250)
+
+    expect(simulated(outcome(), 'lore').funnel.type_budget).toBe(150)
   })
 })
