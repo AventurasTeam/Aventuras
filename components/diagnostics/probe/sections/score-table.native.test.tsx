@@ -243,6 +243,12 @@ describe('the native score table', () => {
       expect(row.getByText(text)).toBeDefined()
   })
 
+  it('draws each row in the order of its headers', () => {
+    mount()
+    expect(rowOver('Name')?.textContent).toBe('Name\u200AResult\u200AScore\u200AMark\u200A')
+    expect(rowOver('Vael')?.textContent).toBe('Vael\u200Aover budget\u200A0.40\u200A(b)')
+  })
+
   it('makes a row one button, named by its label alone', () => {
     mount()
     const buttons = screen.getAllByRole('button')

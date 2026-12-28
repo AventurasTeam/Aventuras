@@ -132,6 +132,14 @@ describe('orderRows', () => {
 
     const bands = ordered.map((row) => BAND[row.captured.drop_reason])
     expect(bands).toEqual([...bands].sort((a, b) => a - b))
+    // By score, either band would stand in another order: diversity moves a row's rank.
+    for (const band of [BAND.not_dropped, BAND.below_threshold]) {
+      const ranks = ordered
+        .filter((row) => BAND[row.captured.drop_reason] === band)
+        .map((row) => row.captured.mmr_rank!)
+      expect(ranks.length).toBeGreaterThan(1)
+      expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+    }
 
     const cut = ordered.filter((row) => row.captured.drop_reason === 'pre_filtered')
     expect(cut).toHaveLength(30)
