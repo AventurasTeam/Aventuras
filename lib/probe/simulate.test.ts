@@ -46,6 +46,12 @@ function simulationOf(result: SimulationResult, type: RetrievalType): TypeSimula
   return sim
 }
 
+function tokensUsedOf(payload: ProbeCapturePayload, type: RetrievalType): number {
+  const { tokens_used } = payload.funnels[type]
+  if (tokens_used === null) throw new Error(`the ${type} funnel holds no tokens used`)
+  return tokens_used
+}
+
 type Faithfulness = true | UnfaithfulReason | 'refused'
 
 const faithfulnessOf = (result: SimulationResult, type: RetrievalType): Faithfulness => {
@@ -1144,7 +1150,7 @@ describe('an edited budget answers as the ranker does', () => {
   type BudgetOf = (payload: ProbeCapturePayload, type: RetrievalType) => number
   const BUDGETS: [label: string, budgetOf: BudgetOf][] = [
     // One token short of what the type spent, so its last seat no longer fits.
-    ['a lower budget', (payload, type) => Math.max(0, payload.funnels[type].tokens_used - 1)],
+    ['a lower budget', (payload, type) => Math.max(0, tokensUsedOf(payload, type) - 1)],
     // Room for the largest row the budget cut, so a row it cut now fits.
     [
       'a higher budget',
@@ -1644,7 +1650,7 @@ describe('simulateCapture — chapter-boost', () => {
 
     it('marks happenings when a chapters budget edit moves the chapter set', () => {
       // One token short of what chapters spent, so the last chapter seated no longer fits.
-      const budget = Math.max(0, fixture[mode].funnels.chapters.tokens_used - 1)
+      const budget = Math.max(0, tokensUsedOf(fixture[mode], 'chapters') - 1)
       expect(
         sameIds(
           chapterIds(oracleRank(fixture, 'chapters', { budget })),
@@ -1658,7 +1664,7 @@ describe('simulateCapture — chapter-boost', () => {
 
     it('leaves happenings faithful when a chapters budget edit keeps the chapter set', () => {
       // Exactly what chapters spent: a different budget that seats the same two.
-      const budget = fixture[mode].funnels.chapters.tokens_used
+      const budget = tokensUsedOf(fixture[mode], 'chapters')
       expect(budget).not.toBe(fixture[mode].params.retrievalBudgets.chapters)
       expect(chapterIds(oracleRank(fixture, 'chapters', { budget }))).toEqual(['ch_1', 'ch_2'])
       expect(boostView(simulateCapture(fixture[mode], { budgets: { chapters: budget } }))).toEqual(
@@ -1712,8 +1718,8 @@ describe('simulateCapture — chapter-boost', () => {
 
     it('still returns the computed happenings result when marked', () => {
       const payload = fixture[mode]
-      const chapters = payload.funnels.chapters.tokens_used - 1
-      const happenings = payload.funnels.happenings.tokens_used - 1
+      const chapters = tokensUsedOf(payload, 'chapters') - 1
+      const happenings = tokensUsedOf(payload, 'happenings') - 1
       const ranked = oracleRank(fixture, 'happenings', { budget: happenings })
       expect(seatsOf(ranked)).not.toEqual(seatsOf(oracleRank(fixture, 'happenings')))
 

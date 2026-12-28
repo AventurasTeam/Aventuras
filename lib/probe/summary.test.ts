@@ -252,6 +252,34 @@ describe('buildCaptureSummary under a bad budget', () => {
   )
 })
 
+describe('buildCaptureSummary over a funnel that lost its figures', () => {
+  type Funnel = ProbeCapturePayload['funnels'][RetrievalType]
+  const withLore = (figures: Pick<Funnel, 'tokens_used' | 'type_budget'>): ProbeCapturePayload => ({
+    ...PAYLOAD,
+    funnels: { ...PAYLOAD.funnels, lore: { ...PAYLOAD.funnels.lore, ...figures } },
+  })
+
+  it("adds up the other four types' figures", () => {
+    expect(buildCaptureSummary(withLore({ tokens_used: null, type_budget: null }))).toMatchObject({
+      tokens_used: 585,
+      tokens_budgeted: 3700,
+    })
+  })
+
+  it('reads each figure by itself', () => {
+    expect(buildCaptureSummary(withLore({ tokens_used: null, type_budget: 1800 }))).toMatchObject({
+      tokens_used: 585,
+      tokens_budgeted: 5500,
+    })
+  })
+
+  // The writer reports a payload it can't sum, so the guard must not pass one over.
+  it('still throws on a BigInt', () => {
+    const payload = withLore({ tokens_used: 45n as unknown as number, type_budget: 1800 })
+    expect(() => buildCaptureSummary(payload)).toThrow(/BigInt/)
+  })
+})
+
 describe('skippedForBudgetOf', () => {
   // One of the five entity rows was dropped for budget: entities_2, too large.
   it.each<[string, number, { target_id: string; seated: boolean }[]]>([

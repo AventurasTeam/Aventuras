@@ -244,7 +244,9 @@ describe('scored', () => {
       recency_factor: 1,
     })
     expect(row('hp_boosted')).toMatchObject({ chapter_boost_applied: true, chapters_old: 1 })
-    expect(row('hp_big').tokens_estimated).toBeGreaterThan(payload.funnels.happenings.type_budget)
+    expect(row('hp_big').tokens_estimated).toBeGreaterThan(
+      payload.funnels.happenings.type_budget ?? Number.NaN,
+    )
   })
 
   it('holds an entity of each kind, active and staged', () => {
@@ -457,7 +459,7 @@ const heldBy = (payload: ProbeCapturePayload) => ({
   queries: payload.queries.map((query) => query.text !== ''),
   redundancy: payload.queries.slice(3).map((query) => query.redundancy),
   keyword: payload.keyword_injections.map((i) => i.seated),
-  ranked: RETRIEVAL_TYPES.filter((type) => payload.funnels[type].type_budget > 0),
+  ranked: RETRIEVAL_TYPES.filter((type) => (payload.funnels[type].type_budget ?? 0) > 0),
 })
 
 const NOTHING = {

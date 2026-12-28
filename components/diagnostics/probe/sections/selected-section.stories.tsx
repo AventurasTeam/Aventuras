@@ -429,6 +429,7 @@ export const KeywordMatches: Story = {
     await expect(screen.queryByText(matchOf('en_kw_cut_unpooled').display_name)).toBeNull()
 
     const { tokens_used: used, type_budget: budget } = payload.funnels.entities
+    if (used === null || budget === null) throw new Error('The entities funnel lost a figure')
     const share = matchOf('en_kw_seated').tokens_estimated
     await expect(headings()).toContain(
       `Entities · ${count(used)} of ${count(budget)}, ${count(share)} of it keyword matches`,
@@ -611,7 +612,7 @@ const underBudget = (
       queries: Q1_ALONE,
       budgets: { entities: 1200, lore, happenings: 1500, threads: 400, chapters: 600 },
       patch: (payload) => {
-        const spent = (type: RetrievalType, tokens_used: number) => ({
+        const spent = (type: RetrievalType, tokens_used: number | null) => ({
           ...payload.funnels[type],
           tokens_used,
         })
