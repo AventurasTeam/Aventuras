@@ -7,6 +7,7 @@ import {
   Globe,
   Pencil,
   RefreshCw,
+  ScanSearch,
   SeparatorHorizontal,
   Trash2,
   X,
@@ -158,6 +159,11 @@ type EntryCardProps = {
   onFlipEra?: () => void
   /** Before delete; the host passes it only on a row that may end a chapter (C10). */
   onCloseChapterHere?: () => void
+  /**
+   * user, ai. Opens the turn's capture; a run doesn't hold it. The host passes it only while the
+   * probe is on.
+   */
+  onOpenProbe?: () => void
   /** ai_reply only: prose cut off at the server's limit. Not dismissible; shown while editing. */
   cutOffNotice?: CutOffNoticeContent
 
@@ -1010,12 +1016,24 @@ function CutOffNoticeLine({ text, action, tier }: CutOffNoticeContent & { tier: 
   )
 }
 
+// On a 320 px phone six 28 px actions, the head's icons, which don't shrink, and the reader's 10 px
+// scrollbar gutter fit only edge to edge and without the book. From 360 px they fit as they are;
+// max-* includes its own width.
+const SIX_ACTIONS_NARROW = { gaps: 'max-[359.98px]:gap-0', glyph: 'max-[359.98px]:hidden' }
+
 // Clears the cluster at comfortable density, its widest: 28 px actions 2 px apart at right-2 over
 // the card's p-4, so pr-28 fits four and each further action needs 30 px more.
 function headClearance(actionCount: number): string {
   if (actionCount <= 4) return 'pr-28'
   return actionCount === 5 ? 'pr-36' : 'pr-44'
 }
+
+// `empty:hidden`: no count, no line. The toggle's 44 px phone tap floor ends at the icons' line and
+// lies over the body, margins cancelling its padding: z-10 keeps it above a rich entry's host.
+const COUNT_LINE_CLASS = cn(
+  'z-10 mb-3 flex-row empty:hidden',
+  '[&>[role=button]]:-mb-6 [&>[role=button]]:-mt-2 [&>[role=button]]:pb-6 [&>[role=button]]:pt-2',
+)
 
 export function EntryCard({
   kind,
@@ -1045,6 +1063,7 @@ export function EntryCard({
   onBranch,
   onFlipEra,
   onCloseChapterHere,
+  onOpenProbe,
   cutOffNotice,
   streamingPhase,
   streamingTokens,
@@ -1090,6 +1109,8 @@ export function EntryCard({
   // ↻ starts a turn; × rolls back, which doesn't.
   const regenHold = turnStartControl(reversalOff, held, turnStartReasons)
   const clusterHold = heldControl(disabled, held, reasons)
+  // No gate: while a reply streams, its user action's card is the only place to press.
+  const probeHold = heldControl(undefined, held, { gate: undefined, held: heldReason })
   const retryHold = turnStartControl(disabled, held, turnStartReasons)
   // A clean draft holds Save & regenerate too, and no gate is why.
   const saveAndRegenGated = editOff === true || reversalOff === true
@@ -1143,13 +1164,31 @@ export function EntryCard({
     regen: onRegen != null && kind === 'ai_reply',
     branch: onBranch != null && (kind === 'ai_reply' || kind === 'opening'),
     flipEra: onFlipEra != null,
+    probe: onOpenProbe != null && (kind === 'user_action' || kind === 'ai_reply'),
     closeHere: onCloseChapterHere != null,
     delete: onDelete != null && kind !== 'opening',
   }
   const clusterCount = Object.values(cluster).filter(Boolean).length
+  // Beside the icons a phone's six actions leave the count a few px (entry-card.md → Per-kind structure).
+  const countOwnLine = tier === 'phone' && kind !== 'user_action' && kind !== 'system'
+  const tokenCount =
+    kind === 'streaming' ? (
+      <Text size="xs" variant="muted" className="leading-none">
+        {streamingTokenText(streamingTokens)}
+      </Text>
+    ) : (
+      <TokenText
+        meta={meta}
+        replyEstimate={replyEstimate}
+        pressable={hasBreakdown}
+        expanded={tokensExpanded}
+        onToggle={() => setTokensExpanded((v) => !v)}
+      />
+    )
   // Holds the label rather than a boolean so the footer receives it narrowed.
   const worldTimeFooterLabel =
     kind !== 'system' && kind !== 'streaming' ? worldTimeLabel : undefined
+  const narrow = showActions && clusterCount >= 6 ? SIX_ACTIONS_NARROW : undefined
 
   return (
     <View
@@ -1162,7 +1201,10 @@ export function EntryCard({
       <View
         className={cn(
           'mb-2 flex-row items-center gap-2',
+          // The streaming card has no globe, so its glyph alone would make a shorter line.
+          countOwnLine && 'min-h-icon-action-sm',
           showActions && headClearance(clusterCount),
+          narrow?.gaps,
         )}
       >
         {kind === 'user_action' ? (
@@ -1179,10 +1221,10 @@ export function EntryCard({
             </Text>
           </>
         ) : (
-          // ai_reply / opening / streaming share one header anatomy so the
-          // commit swap only exchanges slot contents, never the layout.
+          // ai_reply / opening / streaming share one header anatomy so the commit swap only
+          // exchanges slot contents, never the layout, except for SIX_ACTIONS_NARROW below 360 px.
           <>
-            <Icon as={Book} size="sm" className="shrink-0 text-fg-muted" />
+            <Icon as={Book} size="sm" className={cn('shrink-0 text-fg-muted', narrow?.glyph)} />
             {hasReasoning ? (
               kind === 'streaming' && streamingPhase === 'reasoning' ? (
                 <Pulsing>
@@ -1225,22 +1267,11 @@ export function EntryCard({
                 onPress={() => setStateExpanded((v) => !v)}
               />
             ) : null}
-            {kind === 'streaming' ? (
-              <Text size="xs" variant="muted" className="leading-none">
-                {streamingTokenText(streamingTokens)}
-              </Text>
-            ) : (
-              <TokenText
-                meta={meta}
-                replyEstimate={replyEstimate}
-                pressable={hasBreakdown}
-                expanded={tokensExpanded}
-                onToggle={() => setTokensExpanded((v) => !v)}
-              />
-            )}
+            {countOwnLine ? null : tokenCount}
           </>
         )}
       </View>
+      {countOwnLine ? <View className={COUNT_LINE_CLASS}>{tokenCount}</View> : null}
 
       {/* Collapsed by default while streaming too — the pulsing brain signals
           thinking; expanding shows the reasoning stream live. */}
@@ -1386,7 +1417,7 @@ export function EntryCard({
       ) : null}
 
       {showActions ? (
-        <View className="absolute right-2 top-4 flex-row items-center gap-0.5">
+        <View className={cn('absolute right-2 top-4 flex-row items-center gap-0.5', narrow?.gaps)}>
           {cluster.edit ? (
             <IconAction
               icon={Pencil}
@@ -1425,6 +1456,16 @@ export function EntryCard({
               onPress={onFlipEra}
               disabled={clusterHold.disabled}
               disabledReason={clusterHold.reason}
+            />
+          ) : null}
+          {cluster.probe ? (
+            <IconAction
+              icon={ScanSearch}
+              label={t('reader:entryCard.openProbe')}
+              size="sm"
+              onPress={onOpenProbe}
+              disabled={probeHold.disabled}
+              disabledReason={probeHold.reason}
             />
           ) : null}
           {cluster.closeHere ? (

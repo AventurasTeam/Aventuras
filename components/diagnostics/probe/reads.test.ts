@@ -80,6 +80,24 @@ describe('probeReads', () => {
     await expect(probeReads.exists('br_b', 'pc_1')).resolves.toBe(false)
   })
 
+  // Every capture seeded was taken under `act_1`, for `ent_1`.
+  it('finds a capture by its action across the story, and by its entry on its branch', async () => {
+    await seedCaptures()
+
+    await expect(probeReads.byAction('st_1', 'act_1')).resolves.toEqual({
+      branchId: 'br_b',
+      id: 'pc_4',
+      targetEntryId: 'ent_1',
+    })
+    await expect(probeReads.latestForEntry('br_a', 'ent_1')).resolves.toEqual({
+      branchId: 'br_a',
+      id: 'pc_3',
+      targetEntryId: 'ent_1',
+    })
+    await expect(probeReads.byAction('st_1', 'act_gone')).resolves.toBeNull()
+    await expect(probeReads.latestForEntry('br_a', 'ent_gone')).resolves.toBeNull()
+  })
+
   it('rejects a read that has no stand-in, naming it, whatever was swapped in before', async () => {
     __setProbeReads({ list: async () => [CAPTURE_ROWS.default] })
     await expect(probeReads.list('br_main')).resolves.toEqual([CAPTURE_ROWS.default])
@@ -93,6 +111,12 @@ describe('probeReads', () => {
     )
     await expect(probeReads.exists('br_main', 'pc_1')).rejects.toThrow(
       'probeReads.exists has no stand-in',
+    )
+    await expect(probeReads.byAction('st_1', 'act_1')).rejects.toThrow(
+      'probeReads.byAction has no stand-in',
+    )
+    await expect(probeReads.latestForEntry('br_main', 'entry_46')).rejects.toThrow(
+      'probeReads.latestForEntry has no stand-in',
     )
   })
 
@@ -123,6 +147,28 @@ describe('createProbeStoryReads', () => {
       ['br_a', 'pc_gone'],
     ]) {
       expect(await reads.exists(branchId, id)).toBe(await probeReads.exists(branchId, id))
+    }
+  })
+
+  it('finds a capture by its action and by its entry as the database does', async () => {
+    await seedCaptures()
+    const held = [...(await probeReads.list('br_b')), ...(await probeReads.list('br_a'))]
+    const { reads } = createProbeStoryReads(held.reverse())
+
+    for (const actionId of ['act_1', 'act_gone']) {
+      expect(await reads.byAction('st_1', actionId)).toEqual(
+        await probeReads.byAction('st_1', actionId),
+      )
+    }
+    for (const [branchId, entryId] of [
+      ['br_a', 'ent_1'],
+      ['br_b', 'ent_1'],
+      ['br_none', 'ent_1'],
+      ['br_a', 'ent_gone'],
+    ]) {
+      expect(await reads.latestForEntry(branchId, entryId)).toEqual(
+        await probeReads.latestForEntry(branchId, entryId),
+      )
     }
   })
 
@@ -194,7 +240,14 @@ describe('createProbeStoryReads', () => {
     setFailing('totals', false)
     await expect(reads.totals('story_tower')).resolves.toMatchObject({ count: 1 })
 
-    expect(calls).toEqual({ list: 1, totals: 2, capture: 0, exists: 0 })
+    expect(calls).toEqual({
+      list: 1,
+      totals: 2,
+      capture: 0,
+      exists: 0,
+      byAction: 0,
+      latestForEntry: 0,
+    })
   })
 
   // A play that changes the rows raises the signal itself, as the writer would.

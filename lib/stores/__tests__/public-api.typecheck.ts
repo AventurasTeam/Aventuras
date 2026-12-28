@@ -24,6 +24,8 @@ import {
   type HubArrival,
   type HubSelection,
   type PendingArrival,
+  type ProbeLanding,
+  type ProbeOpen,
 } from '@/lib/stores'
 
 type PublicApi = typeof StoresIndex
@@ -230,4 +232,23 @@ export function hubUnionPins(): void {
   // @ts-expect-error and always one
   accepts<HubSelection>({ status: 'resolving', storyId: null, branchId: null })
   accepts<HubSelection>({ status: 'resolving', storyId: 's', branchId: null })
+
+  const pressed = { branchId: 'br', entryId: 'entry', entryNumber: 47 }
+  // @ts-expect-error an open capture names its row
+  accepts<ProbeOpen>({ kind: 'capture', ...pressed })
+  accepts<ProbeOpen>({ kind: 'capture', branchId: 'br', captureId: 'pc', entryNumber: 46 })
+  // @ts-expect-error a turn with no capture says whether its action is still unanswered
+  accepts<ProbeOpen>({ kind: 'missing', ...pressed })
+  accepts<ProbeOpen>({ kind: 'missing', ...pressed, unanswered: true })
+
+  // @ts-expect-error a probe arrival names the entry pressed
+  accepts<HubArrival>({ tab: 'probe', branchId: 'br', entryNumber: 47 })
+  accepts<HubArrival>({ tab: 'probe', ...pressed })
+  // @ts-expect-error one that can't be read isn't held, so none is aged out
+  accepts<PendingArrival>({ tab: 'probe', ...pressed, resolution: 'aged-out' })
+  accepts<PendingArrival>({ tab: 'probe', ...pressed, resolution: 'ready' })
+  // @ts-expect-error a landing on a capture names it
+  accepts<ProbeLanding>({ kind: 'capture', ...pressed })
+  accepts<ProbeLanding>({ kind: 'capture', branchId: 'br', captureId: 'pc', entryNumber: 46 })
+  accepts<ProbeLanding>({ kind: 'missing', ...pressed, unanswered: true })
 }

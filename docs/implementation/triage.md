@@ -449,8 +449,11 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.9 and widened at its review (2026-12-27), which ran the real
   hook with Radix in jsdom: Back ran for a press outside a popover,
   registered or not, and on a registered dialog's overlay, and did not
-  for a press inside a registered popover. Not run in the app; the
-  sheet, `Select` and the searchable list weren't tried. **Settled by**
+  for a press inside a registered popover. Run in the app at that slice's
+  closing review (2026-12-28), the same on `main`: one press closes the
+  overlay and goes back over the Actions menu, World's category `Select` and
+  Plot's `+` menu, pressed inside or outside, and over Plot's import dialog
+  pressed outside. Unsaved work still asks. **Settled by**
   registering the popover, which covers a press inside it and keeps the Actions
   menu shut while one is open, and, for a press outside, reading whether an
   overlay was up at the button's press (`pointerdown`, before Radix closes it)
@@ -503,7 +506,7 @@ slice-planning gate forces its resolution before that slice is planned.
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
-  current-branch check) and `components/compounds/entry-card.tsx:484`
+  current-branch check) and `components/compounds/entry-card.tsx:490`
   (the break warning). Read from source, not checked on a device.
   `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
@@ -1063,12 +1066,15 @@ slice-planning gate forces its resolution before that slice is planned.
   retries. A deletion, which leaves the captures in the buffers, logs
   `app.hub_selection_not_found`, and there it happens every time. Found
   by CodeRabbit on #930, the deletions at Slice 7b.6's review
-  (2026-12-26). **Settled by** one
+  (2026-12-26). By reading (Slice 7b.9's review, 2026-12-28), the state also
+  outlives a hub popped from under another screen, since
+  `use-turns-arrival.ts` lets go of nothing once blurred: a hub opened next
+  with no story or branch in its link shows it. **Settled by** one
   of two ways out: the pane sees that the run is still in `turnCaptures`
   and says another sentence, which needs a string and a line of canon
   and no store change; or the store ends the arrival a third way, with a
   `resolution` of its own beside `ready` and `aged-out`, which changes
-  C2 and `PendingArrival`, and Slice 7b.9 builds on that.
+  C2 and `PendingArrival`.
 
 - **A two-line call row's duration can slip under its run chip in the
   narrowest tablet window.** At 640 px the per-turn inspector's pane is
@@ -1112,7 +1118,11 @@ slice-planning gate forces its resolution before that slice is planned.
   jump: `Clear all captures` disables as the count reaches 0, and the focus
   falls to the page
   ([lesson](lessons-learned/rnweb-disabled-under-focus-blurs.md)), seen in a
-  story (2026-12-27). **Settled by** focusing the arrived row, and a stable
+  story (2026-12-27). In Slice 7b.9 (2026-12-28, stories): `Show all captures`
+  goes with the state it leaves, and the next Tab starts at the top bar; and
+  "This turn's capture isn't written yet." turns into the capture with no press,
+  which drops a focus on that button and tells a screen reader nothing.
+  **Settled by** focusing the arrived row, and a stable
   container for the button, or ruling them fine.
 
 - **Catppuccin-latte's state fills are faint as marks.** The outcome dots
@@ -1295,8 +1305,16 @@ slice-planning gate forces its resolution before that slice is planned.
   on phone on purpose
   ([generation-status-pill.md](../ui/patterns/generation-status-pill.md)),
   taking it for a short sentence. Seen at Slice 7b.7's emulator pass
-  (2026-12-27), not that slice's. **Settled by** a shorter text on phone, or
-  ruling the title's loss fine.
+  (2026-12-27), not that slice's. At 320 dp the reader's Actions button goes
+  too, pushed off the screen's right edge by `29 rows pending`, so its menu
+  can't be opened while the pill shows; at 360 dp it is there. By reading,
+  the same cause: the bar's right cluster
+  (`components/shells/screen-shell.tsx:133-167`) doesn't shrink, so once the
+  title has given all its width the cluster runs past the edge, Actions
+  last. Seen at Slice 7b.9's emulator check (2026-12-28), not compared with
+  `main`; that slice changes neither the bar nor the pill. **Settled by** a
+  shorter text on phone. Ruling the title's loss fine would still leave the
+  button lost at 320 dp.
 
 - **The probe tab doesn't fit a very short window.** Neither its empty
   states nor its loading line scrolls, and at desktop width a hub 250 px high
@@ -1532,8 +1550,11 @@ slice-planning gate forces its resolution before that slice is planned.
   a model card's links are underlined at rest and draw no hover change.
   Onboarding's `StepLink` is underlined at rest and dims to 70 % on hover, and
   the calendar picker's `Edit in Vault` is never underlined and dims the same
-  way. Read, not run. Found at Slice 7b.9 (2026-12-28). **Settled by** changing
-  the sentence or the links.
+  way. Read, not run. Found at Slice 7b.9 (2026-12-28). Their colour has no row
+  of its own there either: as text on `--bg-base`, accent stands at 3.71:1 in
+  default-dark and 4.34:1 in latte, computed at that slice's review.
+  **Settled by** changing the sentence or the links, and a floor for accent as
+  text.
 
 - **A file shared from a phone stays in the app's cache.** `saveJsonFile`'s
   native side (`lib/avts/save-file.native.ts`) writes the file to `Paths.cache`,
@@ -1553,3 +1574,259 @@ slice-planning gate forces its resolution before that slice is planned.
   swap is pending (`app/reader-composer/[branchId].tsx:2260`, `swapPending`).
   Seen by running the wireframe at Slice 7b.9 (2026-12-28). **Settled by** the
   state holding the composer as the app does.
+
+- **The two decoders of a capture's row pass for each other.**
+  `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
+  both take `readonly unknown[]` and return `CaptureColumns`, over queries
+  whose columns come in different orders. Fed each other's rows they
+  compile, throw nothing and give a sound capture as damaged. Both callers
+  are right today, and Slice 7b.9's own reads take a labelled row
+  (`CaptureRefRow`). Found at Slice 7b.7's review (2026-12-27).
+  **Settled by** a labelled tuple per query as its decoder's parameter,
+  tried at that review: three files, and eight type errors to settle, six
+  of them in tests.
+
+- **`iconography.md` names two glyphs the entry card doesn't draw.** Its
+  [Per-entry actions](../ui/foundations/iconography.md#per-entry-actions)
+  table, and the row composition under it, give `RotateCw` for regenerate
+  and `CalendarClock` for flip era. `EntryCard`
+  (`components/compounds/entry-card.tsx`) draws `RefreshCw` and
+  `ArrowLeftRight`. Found planning Slice 7b.9 (2026-12-27). The row
+  composition's
+  [width budget](../ui/foundations/iconography.md#flat-5-icon-row) is off too:
+  it counts 20 px icons with 8 px gaps, and the card draws 16 px icons in boxes
+  of 22, 24 or 28 px, 2 px apart (`components/compounds/entry-card.tsx:1420`,
+  `global.css`'s `--icon-action-h-sm`), so six actions take 178 px at
+  comfortable density, not 160. **Settled by** one of the two following the
+  other, the budget with the glyphs.
+
+- **The branch navigator wireframe's delete confirm gives a reason of its
+  own.** Its blocked line reads "Unavailable while generating."
+  (`docs/ui/screens/reader-composer/branch-navigator/branch-navigator.html:527`),
+  where the app gives the generation gate's reason
+  (`components/reader/use-branch-delete-confirm.ts:41-45`), such as
+  "Generation is in flight. Cancel to edit." Found at Slice 7b.9
+  (2026-12-28). **Settled by** the state giving the gate's reason, as the
+  app does.
+
+- **An Android activity recreation drops `No capture for this turn`.** With the
+  state standing, a change of font scale leaves the hub on the branch's list.
+  `useMissingCapture`'s `useReleaseOnLeave(missing, clear)`
+  (`components/diagnostics/probe/use-missing-capture.ts:69`) runs `clear` as the
+  old React root unmounts, before the new one runs. The JS runtime survives, so
+  the store would otherwise still hold the state. An opened capture survives the
+  same change, since nothing releases it on unmount. The hub's route clears the
+  state too (`useProbeEndsWithHub`, `use-probe-arrival.ts`), and a held arrival
+  goes the same way: read, not run.
+  The activity is recreated by font scale (seen), and by the same list by display
+  density and language (read, not run). The manifest's `configChanges` is
+  `keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize`,
+  so a change of keyboard, orientation, screen size or layout, UI mode or
+  smallest screen size doesn't recreate it. Whether folding a Galaxy Fold changes
+  its density is unknown. Found at Slice 7b.9's emulator pass (2026-12-28).
+  **Settled by** telling a root teardown from a leave: an app-wide signal raised
+  in `app/_layout.tsx` as the root goes, which `useReleaseOnLeave` and the
+  route's hook read before they release. Not tried, and whether it can be raised before the screens' own
+  cleanups run is the first thing to check.
+
+- **The entry card's head clearance stops at six actions.** `headClearance`
+  (`components/compounds/entry-card.tsx:1026-1030`) gives `pr-44` to six and to
+  anything above, where
+  [entry-card.md](../ui/patterns/entry-card.md#action-cluster) has the padding
+  grow with the number of actions shown, to keep the cluster's room clear. Seven
+  need more, `pr-52` by the function's own sums. Unreachable while the reader
+  passes no `onFlipEra`. Found at Slice 7b.9 (2026-12-28). **Settled by**
+  whoever wires flip era widening it.
+
+- **A reply without reasoning grows as it commits.** The streaming card's head
+  has no globe, so its line is the glyph and the count, shorter than the
+  committed card's icon action wherever nothing sets the line's height. Measured
+  above phone width in stories at Slice 7b.9 (2026-12-28): at comfortable density
+  the head goes from 41 to 53 px, against the head's own comment that a commit
+  never changes the layout (`components/compounds/entry-card.tsx:1224`). Older
+  than that slice. **Settled by** a floor of one icon action on the head line at
+  every width that lacks one.
+
+- **On Android a card's action keeps its grey pressed square after a touch.**
+  Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the
+  globe stays tinted with its panel closed again. By reading, not checked: the
+  cards are a web document in a WebView, where `components/ui/icon-action.tsx:33`
+  adds `hover:bg-tint-hover`, and a touch can leave `:hover` on what it hit, so
+  this is likely the hover tint. **Settled by** the tint applying only to a
+  pointer that can hover, checked on a device.
+
+- **At font scale 1.3 the reader's branch button leaves the chip row.** On the
+  emulator the branch chip is in the phone's chip row at 1.0 and not at 1.3. By
+  reading, not checked by a swipe: the row is a horizontal scroller with no
+  indicator (`components/shells/screen-shell.tsx:275-285`) and the chip is last
+  in it, so it is likely scrolled out past `Browse`, not gone. Seen at Slice
+  7b.9's emulator pass (2026-12-28), not that slice's. **Settled by** a swipe
+  that finds it, then a sign that the row goes on, or ruling it fine.
+
+- **An opened capture's header wraps to two tall lines with a trailing `·`.** On
+  a phone, when the entry is a link and the branch name is long, the pointer line
+  wraps. A field and the dot after it wrap as one
+  (`components/diagnostics/probe/capture-header.tsx:68-80`), so the first line
+  ends on the dot, and both lines stand a touch target tall, the second for the
+  run chip (`:172`). Seen at Slice 7b.9's emulator pass (2026-12-28); the header
+  is Slice 7b.7's. **Settled by** separators that a wrap drops, or ruling it
+  fine.
+
+- **A press on the reader's probe action reads every entry of its branch
+  twice on Android.** The press's lookup needs two or three rows and reads
+  the whole branch (`components/diagnostics/probe/entry-capture.ts`, through
+  `readTurnBoundaries`), about 27 ms per 1,000 entries on the emulator. In
+  the same press the probe's list, hidden behind the arrival, reads every
+  branch of the story (`useStandingFacts`,
+  `components/diagnostics/probe/probe-list-pane.tsx`, Slice 7b.7's). Reads
+  are synchronous there, so nothing is drawn while they run. Found at Slice
+  7b.9's load test (2026-12-28). The lookup now waits until the hub is
+  drawn, but the list's reads still run with the hub's first render: by
+  estimate that block passes 500 ms again near 10,000 entries in a story.
+  **Settled by** a read of the pressed entry's neighbours, and the list
+  reading only once it is shown. The first was tried beside the yield: on a
+  branch of 7,935 entries the answer came at 444 ms in that trial, where the
+  shipped yield alone takes 702 (first press, median). The trial read the
+  positions within 4 of the entry, which a run of `system` entries can
+  defeat; a real one asks for the next entry.
+
+- **The reader's text stands about 136 px too high for some frames after
+  `Updating memory…` goes, on Android.** The strip takes 52 dp from the
+  reader's native view. When it leaves, the view grows at once, but the page
+  still lays itself out for the smaller height, with a gap under the text.
+  Filmed on the emulator at Slice 7b.9's load test (2026-12-28), on `main`
+  too. **Settled by** the page following the view's height in the same
+  frame, or a strip that overlays the reader.
+
+- **Every row wrapper of the reader renders on each streamed chunk on
+  desktop.** One prop is new each time, `onRetrySystemEntry`
+  (`app/reader-composer/[branchId].tsx:1927`): its `useCallback` depends on
+  the `onRetry` of `useSystemEntryActions`, which changes with every chunk.
+  All 50 wrappers render, none of the cards inside. Android renders the
+  cards too, for
+  [another reason](lessons-learned/expo-dom-bridge-identity-and-rejections.md).
+  Counted at Slice 7b.9's load test (2026-12-28), on `main` too. **Settled
+  by** a stable callback.
+
+- **An opened capture's header grows about 0.1 s after it lands, on
+  Android.** At first it holds the entry's number, the branch and `Delete`,
+  then the full header once the capture is read
+  (`components/diagnostics/probe/capture-header.tsx`), which moves `Delete`
+  lower and further right. Seen on the emulator after a press in the reader,
+  at Slice 7b.9's load test (2026-12-28); whether opening from the list does
+  the same wasn't checked. **Settled by** the first header holding its final
+  height.
+
+- **`lib/stores/__tests__/public-api.typecheck.ts` lints with two
+  `import/no-duplicates` warnings,** at lines 9 and 29: it imports
+  `@/lib/stores` once as a type namespace and once by name. On `main` too.
+  Found at Slice 7b.9's final review (2026-12-28). **Settled by** an
+  exemption for that file, since it needs both imports.
+
+- **On a 320 dp phone the reader has no height while the keyboard is up.**
+  On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
+  row, the open suggestions strip, the composer and the keyboard fill the
+  screen, so an entry's editor just opened from its pencil is out of sight
+  until the keyboard is hidden. By reading, `KeyboardInsetColumn`
+  (`app/reader-composer/[branchId].tsx`) pads for the keyboard, and only the
+  reader in it gives way: the strip and the composer keep their height. Not
+  tried with the strip collapsed. Seen at Slice 7b.9's emulator check
+  (2026-12-28), not compared with `main`; that slice doesn't change the
+  composer's height on Android. **Settled by** the strip, the composer or
+  both giving way while an entry is edited.
+
+- **A phone reply's token count takes taps over the first line of its text.**
+  The count has a line of its own on a phone, and its toggle reaches the 44 px
+  tap floor by lying over the top 12 px of the reply's first line, as wide as
+  the count is (`COUNT_LINE_CLASS`, `components/compounds/entry-card.tsx`). On
+  the emulator, with real touches: a tap there opens the token panel, a swipe
+  begun there scrolls as anywhere, and a long press there selects nothing,
+  while one lower on the same line selects its word. Chromium also hands the
+  toggle taps on the prose just below, down to about 20 px (2 to 8 on `main`,
+  whose toggle has no floor), and a rich reply that begins with a `<summary>`
+  loses the top of it. Found at Slice 7b.9, measured at its review
+  (2026-12-28). **Settled by** ruling it fine, a 32 px toggle that stops at the
+  text (under [the floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)),
+  or a taller count line, at 12 px more on every reply's head.
+
+- **A reader beside an expanded Browse rail is as narrow as a phone's, and its
+  token count still sits beside the icons.** The count takes its own line by the
+  window's tier (`countOwnLine`, `components/compounds/entry-card.tsx`), and in a
+  desktop window of about 640 to 767 px the rail, expanded by hand, leaves the
+  reader some 340 to 470 px. In a story of the real surface at 700 px, on a reply
+  with reasoning: 3 lines with five actions, as on `main`, and 7 with the probe's
+  sixth. Not on Android, whose document reads its own width (by reading). Found
+  at Slice 7b.9's review (2026-12-28). **Settled by** deciding the count's line
+  from the reader's own width.
+
+- **`No capture for this turn` can give three reasons that aren't so.** In a
+  duplicated story: a copy keeps the Probe switch and its replies' action ids
+  and starts with no captures, so a turn from before the copy says that the
+  probe was off, or that the capture was replaced, deleted or never saved, while
+  it stands in the original. And on a fork, for a user action with no reply
+  there (forked at that action, or its reply deleted on the fork): the parent
+  can hold a capture taken for it, and the lookup asks the action's own branch
+  alone. The three reasons are
+  [canon's](../ui/screens/memory-probe/memory-probe.md#from-reader-composer),
+  older than Slice 7b.9, whose review found this (2026-12-28; both lookups run,
+  the screen read). **Settled by** a fourth sentence in canon, the wireframe and
+  the copy, for instance "A copy or a fork starts with none.", or ruling it
+  fine.
+
+- **"The newest capture" is the newest by the device's clock.** With the clock
+  set back between two takes, a press on a user action whose new reply still
+  streams opens the discarded take, and at the cap a capture can be evicted by
+  its own write (`latestCaptureForEntryQuery`, `lib/probe/read.ts`; the
+  eviction's order in `lib/probe/writer.ts` is older). An answered turn goes by
+  its action id and is never affected. Forced in a test at Slice 7b.9's review
+  (2026-12-28), never seen. **Settled by** ruling it fine, or an order that
+  doesn't rest on the clock.
+
+- **A trap for whoever lets one entry be deleted alone.** The probe's lookup
+  takes the row after a user action for its reply (`captureQuestFor`,
+  `components/diagnostics/probe/entry-capture.ts`), which holds while the
+  card's × rolls back everything below. `deleteStoryEntry` is registered and
+  nothing dispatches it: with it, a user action whose reply and next user action
+  are both gone opens the later turn's capture. Run at Slice 7b.9's review
+  (2026-12-28), over 15,000 random stories with no other wrong answer.
+  **Settled by** checking whose reply the row is, in the slice that offers such
+  a delete.
+
+- **The App Settings link to a story's Probe switch lets an unbroken title
+  run off the pane.** A story title of 81 characters with no break passes the
+  right edge on tablet and phone; one with spaces wraps. Seen in a story at
+  Slice 7b.9 (2026-12-27, `ProbeStoryLink`,
+  `components/compounds/diagnostics-settings-panel.tsx`). **Settled by** letting
+  the link's text break anywhere.
+
+- **Two small shapes of the probe are written twice.** `NoCapture`
+  (`components/diagnostics/probe/no-capture.tsx`) repeats the layout of
+  `read-failed.tsx`: `EmptyState`, a button with the phone's floor, a scroller.
+  And `lib/probe/mode.ts` keeps the same registry of listeners as `changes.ts`,
+  each logging a throw under a kind of its own. No fault in either. Found at
+  Slice 7b.9's review (2026-12-28). **Settled by** one component, and one
+  registry that takes the log kind.
+
+- **The App Settings link to a story's Probe switch copies two links, and
+  its blank-title fallback a third time.** `ProbeStoryLink`
+  (`components/compounds/diagnostics-settings-panel.tsx`) repeats
+  `ExternalLink` (`about-settings-panel.tsx`) and
+  `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
+  padding, hover and a disabled state. The fallback to `Untitled story` in
+  `diagnostics-tab-panel.tsx` is also in `embedding-status-list.tsx` and
+  `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
+  (2026-12-28). **Settled by** one text-link compound, and one helper that
+  names a story.
+
+- **On a 320 px phone five entry actions cover the edge of the globe.** On a
+  reply with reasoning, at comfortable density, in the reader with its
+  10 px scrollbar gutter, the pencil lies over the right 8 of the globe's
+  28 px: a press on the globe's centre lands, one on that edge doesn't.
+  Clear from 328 px. Two cards have five: a reply in the open region with
+  the probe off, by reading the same on `main`, and a closed chapter's
+  reply with the probe on, new with Slice 7b.9 (by reading, four actions on
+  `main`). Measured in stories at that slice's final review (2026-12-28).
+  The rule that closes the head up below 360 px
+  ([entry-card.md](../ui/patterns/entry-card.md#per-kind-structure)) is for
+  six actions alone. **Settled by** that rule for five actions too, at the
+  price of the book on a closed chapter's card.

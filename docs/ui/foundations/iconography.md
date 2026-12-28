@@ -223,6 +223,7 @@ Source scratch in
 | branch                           | `⎇`                       | `GitBranch` (shared with top-bar branch chip) |
 | delete                           | `×` (in this row context) | `Trash2`                                      |
 | flip era (conditional)           | `📅`                      | `CalendarClock`                               |
+| probe (conditional)              | `🔍`                      | `ScanSearch`                                  |
 | Close chapter here (conditional) | `⁂`                       | `SeparatorHorizontal`                         |
 
 `Close chapter here` takes `SeparatorHorizontal`, a rule between two
@@ -230,6 +231,10 @@ runs of text, for the break the close puts after the entry. `Flag` was
 turned down: it is the faction kind's glyph
 ([Entity kind glyphs](#entity-kind-glyphs)), and one glyph keeps one
 meaning.
+
+The probe action takes `ScanSearch`, a magnifier in a frame, and not
+`Search`, which is the search field's
+([Common UI affordances](#common-ui-affordances)).
 
 ### Entity kind glyphs
 
@@ -275,9 +280,13 @@ The reader's per-entry icon row carries:
 - **Conditional on open-region replies:** `Close chapter here`
   (`SeparatorHorizontal`), before `delete`, on a reply no chapter has
   closed yet.
+- **Conditional on user and AI rows:** the probe action (`ScanSearch`),
+  before `Close chapter here`, while the app's diagnostics gate and the
+  story's probe switch are both on.
 
-User rows carry only `edit` and `delete`; regen / branch /
-flip-era don't apply.
+User rows carry `edit` and `delete`, with `flip era` and the probe
+action between them under the same conditions; regen and branch don't
+apply.
 
 ### Flat 5-icon row
 
@@ -287,7 +296,8 @@ menu introduced.** Width budget at 20 px (`--icon-md`) icons +
 desktop and on 375 px mobile viewports next to entry prose; the
 everyday case (no era-flip) is 4 icons = 104 px. A reply in the open
 region adds `Close chapter here`: 5 icons = 132 px, or 6 = 160 px with
-eras on, still flat.
+eras on. The probe action adds one while the probe is on: 6 = 160 px on
+such a reply, or 7 = 188 px with eras on too, still flat.
 
 Rejected at session 5: the 4-inline + per-entry-overflow-menu
 refactor (introduces a new pattern) and the 4-inline + chip-class

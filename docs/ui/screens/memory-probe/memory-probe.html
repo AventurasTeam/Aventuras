@@ -213,8 +213,8 @@
   const CONTROLS = [
     ['vp', 'viewport', [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop']]],
     ['mode', 'mode', [['list', 'capture list'], ['inspect', 'inspect'], ['simulate', 'simulate']]],
-    ['list', 'list state', [['on', 'on'], ['cap', 'at the cap'], ['off', 'off for this story'], ['empty', 'on, none yet'], ['never', 'off, none'], ['branch', 'none on this branch'], ['missing', 'arrived: no capture'], ['writes', 'writes failing'], ['writesnone', 'write failed, none yet'], ['loading', 'reading'], ['unread', 'read failed']]],
-    ['capture', 'open capture', [['light', 'light'], ['deep', 'deep'], ['failed', 'failed'], ['older', 'older version'], ['damaged', 'damaged'], ['unread', 'read failed']]],
+    ['list', 'list state', [['on', 'on'], ['cap', 'at the cap'], ['off', 'off for this story'], ['empty', 'on, none yet'], ['never', 'off, none'], ['branch', 'none on this branch'], ['writes', 'writes failing'], ['writesnone', 'write failed, none yet'], ['loading', 'reading'], ['unread', 'read failed']]],
+    ['capture', 'open capture', [['light', 'light'], ['deep', 'deep'], ['failed', 'failed'], ['older', 'older version'], ['damaged', 'damaged'], ['unread', 'read failed'], ['missing', 'none for this turn'], ['notyet', 'not written yet']]],
     ['stage', 'failed at', [['sync', 'embedding sync'], ['knn', 'KNN & pools'], ['happenings_pool', 'happenings pool']]],
     ['drift', 'settings', [['match', 'as captured'], ['changed', 'changed since']]],
     ['entry', 'entry link', [['reader', 'reader beneath'], ['none', 'no reader beneath'], ['gone', 'turn gone']]],
@@ -341,6 +341,14 @@
     damaged: 'Unreadable: this capture is damaged',
     unread: "This capture couldn't be read",
   }
+  // The reader asked for a turn with no capture: no header, and the pressed entry in the bar.
+  const MISSING = {
+    missing: { e: 47, says: 'The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.' },
+    notyet: { e: 48, says: "This turn's capture isn't written yet." },
+  }
+  // No strip of sections under these, and nothing in them or in a failed one can be simulated.
+  const bodiless = () => BROKEN[S.capture] || MISSING[S.capture]
+  const closed = () => failed() || bodiless()
   const opened = () => failed() ? { e: 42, at: '21 Dec 13:58:31', kb: '4 KB' } : { e: 46, at: '22 Dec 14:22:07', kb: S.capture === 'deep' ? '5.7 MB' : '97 KB' }
   const RES = {
     in: ['✓ seated', 'ok'], below: ['below threshold', ''], over: ['over budget', 'warn'], large: ['too large for the budget', 'bad'], cut: ['cut before ranking', ''],
@@ -355,7 +363,7 @@
     return `
       <div class="topbar">
         <button class="icon-btn" title="Back" data-set="mode:${S.mode === 'simulate' ? 'inspect' : 'list'}">←</button>
-        <div class="title">Diagnostics${pushed ? ` <span class="sub">· entry #${failed() ? 42 : 46}</span>` : ''}</div>
+        <div class="title">Diagnostics${pushed ? ` <span class="sub">· entry #${MISSING[S.capture]?.e ?? (failed() ? 42 : 46)}</span>` : ''}</div>
         <button class="icon-btn" title="Actions">⚲</button>
       </div>
       <div class="hub-tabs">
@@ -412,13 +420,12 @@
       unread: '<p>The captures couldn\'t be read</p><button class="btn" data-set="list:on">Retry</button>',
       never: `<p>The probe is off for this story, so its turns write no captures.</p><p>Turn it on in ${settings}.</p>`,
       branch: '<p>No captures on this branch. A fork starts with none; the branch it came from keeps its own.</p>',
-      missing: '<p><b>No capture for this turn</b></p><p>The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.</p><button class="btn" data-set="list:on">Show all captures</button>',
     }[S.list]
     const shown = CARDS.filter((c) => S.filter === 'all' || (S.filter === 'failed' ? c.fail : c.m === 'deep'))
     const unsaved = { writes: "The last 3 captures couldn't be saved.", writesnone: "The last capture couldn't be saved." }[S.list]
     const writes = unsaved ? `<div class="notice warn">${unsaved} The <span class="link">Logs</span> tab has the errors.</div>` : ''
-    // Only a story with no capture at all, and an arrival that found none, lose the filter row.
-    const bare = ['empty', 'writesnone', 'never', 'missing'].includes(S.list)
+    // Only a story with no capture at all loses the filter row.
+    const bare = ['empty', 'writesnone', 'never'].includes(S.list)
     return `
       <div class="strip quiet">${status}</div>
       ${bare ? `<div class="scroll pad">${writes}<div class="empty">${none}</div></div>` : `
@@ -599,6 +606,8 @@
         : '<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture. Tick Deep beside Send before the next turn.</p>'}`
   }
   function detail() {
+    const absent = MISSING[S.capture]
+    if (absent) return `<div class="scroll pad"><div class="empty"><p><b>No capture for this turn</b></p><p>${absent.says}</p><button class="btn" data-set="all:captures">Show all captures</button></div></div>`
     if (BROKEN[S.capture]) return `${header()}<div class="scroll pad"><div class="empty"><p>${BROKEN[S.capture]}</p>${S.capture === 'unread' ? '<button class="btn" data-set="capture:light">Retry</button>' : ''}</div></div>`
     const P = S.mode === 'simulate' ? edited() : BASE
     const onTable = TYPES.includes(S.tab) && !neverRanked(S.tab)
@@ -650,7 +659,7 @@
     switch (S.modal) {
       case 'delete': return box('Delete this capture?', `<p>${S.mode === 'list' ? 'Removes the capture from 21 Dec 12:31:09' : `Removes the capture for entry #${opened().e}`}. The turn itself isn't touched. This can't be undone.</p>`, 'Delete', 'danger')
       case 'clear': return box('Delete all captures for this story?', `<p>Removes all ${S.list === 'cap' ? '100 captures and frees 9.6 MB' : '47 captures and frees 4.6 MB'}. This can't be undone.</p><ul><li>Covers every branch of the story</li>${S.list === 'off' ? '' : '<li>The probe stays on</li>'}</ul>`, 'Delete all', 'danger')
-      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, and the text of the rows that were ranked. Read it before you share it.</p>', 'Export', 'primary')
+      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, the text of the rows that were ranked, and, if retrieval failed, its error. Read it before you share it.</p>', 'Export', 'primary')
       case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><div class="panel">${panel(edited())}</div></div></div>`
       case 'row': case 'revrow': case 'cutrow': return rowSheet(...openedRow())
       case 'floorrow': return rowSheet('happenings', RAISED)
@@ -663,17 +672,18 @@
     S[key] = value
     if (key === 'row') S.modal = 'row'
     if (key === 'stage') { S.capture = 'failed'; S.mode = 'inspect'; S.keys = 'none'; S.pool = 'full'; S.type = 'all' }
-    if (key === 'keys' || key === 'pool') { S.mode = 'inspect'; S.type = 'all'; if (failed() || BROKEN[S.capture]) S.capture = 'light'; if (key === 'keys') { S.pool = 'full'; S.tab = 'entities' } else if (value === 'empty') S.keys = 'none' }
-    if (key === 'mode') { S.type = value === 'simulate' ? 'changed' : 'all'; S.modal = 'none'; if (value === 'simulate') { S.keys = 'none'; S.pool = 'full'; if (failed() || BROKEN[S.capture]) S.capture = 'light' } }
-    if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (value === 'refused') S.capture = 'deep'; else if (failed() || BROKEN[S.capture]) S.capture = 'light'; S.tab = { budget: 'entities', threshold: 'entities', seats: 'entities', boost: 'happenings', refused: 'happenings' }[value] || S.tab }
-    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value]) S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget'; if (value === 'failed') { S.keys = 'none'; S.pool = 'full' } }
+    if (key === 'keys' || key === 'pool') { S.mode = 'inspect'; S.type = 'all'; if (closed()) S.capture = 'light'; if (key === 'keys') { S.pool = 'full'; S.tab = 'entities' } else if (value === 'empty') S.keys = 'none' }
+    if (key === 'mode') { S.type = value === 'simulate' ? 'changed' : 'all'; S.modal = 'none'; if (value === 'simulate') { S.keys = 'none'; S.pool = 'full'; if (closed()) S.capture = 'light' } }
+    if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (value === 'refused') S.capture = 'deep'; else if (closed()) S.capture = 'light'; S.tab = { budget: 'entities', threshold: 'entities', seats: 'entities', boost: 'happenings', refused: 'happenings' }[value] || S.tab }
+    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value] || MISSING[value]) S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget'; if (value === 'failed') { S.keys = 'none'; S.pool = 'full' } }
     if (key === 'list') S.mode = 'list'
+    if (key === 'all') { S.mode = 'list'; S.filter = 'all' }
     if (key === 'tab' && S.mode === 'list') S.mode = 'inspect'
-    if (key === 'q4') { S.mode = 'inspect'; S.tab = 'queries'; S.pool = 'full'; if (BROKEN[S.capture]) S.capture = 'light' }
-    if (key === 'tab' && BROKEN[S.capture]) S.capture = 'light'
+    if (key === 'q4') { S.mode = 'inspect'; S.tab = 'queries'; S.pool = 'full'; if (bodiless()) S.capture = 'light' }
+    if (key === 'tab' && bodiless()) S.capture = 'light'
     if ((key === 'drift' || key === 'entry') && S.mode === 'list') S.mode = 'inspect'
     if (key === 'modal' && value.endsWith('row')) S.pool = 'full'
-    if (key === 'modal' && value === 'params') { S.mode = 'simulate'; S.vp = 'phone'; S.keys = 'none'; S.pool = 'full'; if (failed() || BROKEN[S.capture]) S.capture = 'light' }
+    if (key === 'modal' && value === 'params') { S.mode = 'simulate'; S.vp = 'phone'; S.keys = 'none'; S.pool = 'full'; if (closed()) S.capture = 'light' }
     if (S.mode !== 'simulate' && S.type === 'changed') S.type = 'all'
     render()
   }

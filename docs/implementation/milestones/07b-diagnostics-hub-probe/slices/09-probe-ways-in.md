@@ -301,12 +301,13 @@ the leave guard with the false prompt (criterion 26).
   `deltaLogReads.turnBoundaries`. They leave `system` entries out and,
   since 7b.7, carry each create's `createActionId`:
 
-  | Pressed                                       | The capture                                                   |
-  | --------------------------------------------- | ------------------------------------------------------------- |
-  | an `ai_reply`                                 | the one with that reply's create's action id                  |
-  | a `user_action` the next row answers          | the one with that next `ai_reply`'s action id                 |
-  | a `user_action` with no reply yet             | the newest taken for that entry, on its branch                |
-  | anything else, an entry gone, no such capture | none: [`No capture for this turn`](#no-capture-for-this-turn) |
+  | Pressed                              | The capture                                                   |
+  | ------------------------------------ | ------------------------------------------------------------- |
+  | an `ai_reply`                        | the one with that reply's create's action id                  |
+  | a `user_action` the next row answers | the one with that next `ai_reply`'s action id                 |
+  | a `user_action` with no reply yet    | the newest taken for that entry, on its branch                |
+  | a `user_action` gone since the press | the newest taken for it, on its branch                        |
+  | anything else, no such capture       | none: [`No capture for this turn`](#no-capture-for-this-turn) |
 
 - **Never the user action's own create.** A first Send writes it under
   the first take's action id
@@ -494,7 +495,7 @@ the leave guard with the false prompt (criterion 26).
   `{ version: 1, id, branch_id, captured_at, payload }`, built from the
   open `StoredCapture` by one pure function in `lib/probe`, so a capture
   evicted while it is open still exports. The payload goes out as it is
-  stored, a deep one's vectors as numbers or as
+  stored, a deep one's vectors as
   [7b.8's base64](./08-probe-inspect.md#first-tasks-the-format-c5),
   never as the typed arrays a replay builds from them: `JSON.stringify`
   writes one of those as an object with a key per number.
@@ -622,7 +623,7 @@ the leave guard with the false prompt (criterion 26).
 ### The deep capture's cost on Android, pending
 
 `Deep` stays hidden on native until a physical phone has measured both
-halves of a deep capture: building and compressing it, which the turn
+halves of a deep capture: building and packing it, which the turn
 waits on, and opening it. Neither blocks this slice. This slice writes
 the procedure, once, for the manual pass after Milestone 7c closes. It
 is recorded in `.impl-plans/M7-manual-checks.md` in the main checkout,
@@ -634,7 +635,7 @@ The entry says:
    ([Measuring on a release build](../../../../dev-environment.md#measuring-on-a-release-build))
    from `main` with 7b.8 merged, `DEEP_CAPTURE_OFFERED` flipped to true
    in its `.native.ts` file, and two temporary timing marks: round the
-   payload build and compress in `writeProbeCapture`, and round
+   payload build and packing in `writeProbeCapture`, and round
    `decodeCapture` where the tab opens a capture.
 2. On the long seeded story, turn on diagnostics in App Settings and the
    Probe switch in Story Settings by hand: a release build has no forced
@@ -690,11 +691,12 @@ The entry says:
   what leaving does. `memory-probe.md` → Surfaces and From
   reader-composer, with its wireframe: `No capture for this turn` is a
   pushed state, and what Back does from it.
-- **Export:** `observability.md` → Privacy, whose "Outstanding concern"
-  has every JSON export as a parked future (`:1720`): a probe capture's
-  ships, behind a confirm that says what it holds; the ring buffers' stays
-  parked. Its Subsystem emission inventory gains this slice's log kinds:
-  the failed lookup, the failed export and a throwing request listener.
+- **Export:** [`observability.md` → Privacy](../../../../observability.md#privacy),
+  whose "Outstanding concern" has every JSON export as a parked future: a
+  probe capture's ships, behind a confirm that says what it holds; the ring
+  buffers' stays parked. Its Subsystem emission inventory gains this slice's
+  log kinds: the failed lookup, the failed export and a throwing request
+  listener.
 - **`docs/ui/component-inventory.md`:** `DiagnosticsSettingsPanel` ("no
   link yet", `:190`), `EntryCard`, and rows for the new components.
 - **`docs/implementation/triage.md`:** the two entries above, and in "The
@@ -707,8 +709,7 @@ The entry says:
   and change signal, `Delete`, the entry link, and Story Settings' Probe
   section with `Open probe`: [Slice 7b.7](./07-probe-tab-captures.md).
 - The seven sections, the table, the failed capture's notice, the unpack
-  and the vectors' encoding: [Slice 7b.8](./08-probe-inspect.md). Until it
-  lands, an arrival opens a header alone.
+  and the vectors' encoding: [Slice 7b.8](./08-probe-inspect.md).
 - `Simulate`, the settings line and the light capture's line that points
   at `Deep`: [Slice 7b.10](./10-probe-simulate.md).
 - `Not in the story now`: 7b.7's. A capture opened from a standing reply
@@ -1084,60 +1085,279 @@ mutate, run, restore with `cp`; never `git stash`):
 
 ## Open questions
 
-For this slice's planning, each with what is known.
-
-- **A press during a regenerate, before its capture is written.** The
-  newest for that user action is then the discarded take's. The window is
-  the sweep and the retrieval pass. Recommended: leave it. It is canon's
-  rule as written, and the header says so itself: its reply is gone and
-  its run is over, so it carries `Not in the story now`.
-- **What a failed lookup shows.** Decided (C9): it clears `open` in the
-  same write as it consumes the arrival, so nothing older reads as the
-  answer, and `No capture for this turn` would be untrue. Recommended for
-  the rest: log it (`app.probe_arrival_failed`, with the branch and entry)
-  and show the entry's branch's list, whose own failed-read state is
-  7b.7's.
-- **The action's glyph.** The wireframes draw 🔍; iconography keeps
-  `Search` for search fields. Recommended: Lucide's `ScanSearch`, in the
-  installed set.
-- **`settings:diagnostics.probeBody`: literal labels, or composed from
-  the switch's and the tab's keys?** It spells out "Probe switch" and
-  "Story Settings · Memory" (`locales/en/settings.json:613`), and
-  [7b.7 names its switch after this copy](./07-probe-tab-captures.md#locale-strings).
-  House practice is literal copy. Recommended: literal, and unchanged
-  unless the switch shipped under another name.
-- **Does the activation link show while the master gate is off?** It then
-  leads to a disabled switch. Recommended: yes. R14 names no such
-  condition, that screen's stats and `Clear all captures` stay live, and
-  its hint links back here.
-- **Does a standing deep request survive a gate going off?** The code
-  keeps it, and `probe.md` has a gated turn leave it standing.
-  Recommended: keep it; the box is ticked again when both gates are back
-  on.
-- **The triage item on the inspector's aged-out state** offers a new
-  `resolution` value as one of its two fixes. This arrival needs none: it
-  is `resolving`, then `ready`, or gone. Recommended: decline it here, so
-  the item keeps its other fix, which needs no store change.
-- **`Export`, five details.** The file's name: recommended
-  `probe-capture-<entry>-<short id>.json`, since two takes of one action
-  share a number. Indentation: recommended two spaces, as the `.avts`
-  files have, unless the vectors are still number arrays, where each
-  number would take a line; then none. Whether a deep capture keeps its
-  vectors: recommended yes, as canon's "the capture, unpacked" reads. A
-  size warning: a deep one is about 18 MB of JSON at 768 dimensions
-  before 7b.8's encoding; recommended, the confirm names the size for a
-  deep capture and nothing for a light one. And the desktop save resolves
-  at the hand-off, so a cancelled or failed one is never reported
-  (`lib/avts/save-file.ts:3-6`): recommended, no success toast.
-- **A third row shape beside two that already pass for each other.**
-  `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
-  both take `readonly unknown[]` and return `CaptureColumns`, in different
-  column orders. Fed each other's rows they compile, throw nothing and
-  give a sound capture as damaged. Both callers are right today; this
-  slice adds two reads to the same file. Recommended: a labelled tuple per
-  query, as its decoder's parameter. Tried at 7b.7's review: three files,
-  and eight type errors to settle, six of them in tests.
+None open. Planning settled each question this doc carried
+(2026-12-27); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Three stacked pull requests: the mouse's Back, the leave guard and the
+activation link; `Deep`, `Export` and the dev route's removal; the
+reader's action and the fourth arrival, with the E2E spec.
+
+### Developer decisions
+
+- **Three pull requests, cut by what depends on what (D1).** The fallback
+  under Size doesn't build. The dev route is the only caller of the
+  functions the `mode.ts` rewrite removes, so its removal rides with the
+  rewrite; the reader's press prompts on one stack until the leave guard
+  is fixed, so the guard is beneath it; and the E2E spec needs all three
+  parts. The second waited for 7b.8's format change, to base64 vectors: an
+  export is indented by two spaces, which gave number arrays a line per
+  number.
+- **The export's confirm also names the latest entries' text (D2).** The
+  brief took canon's sentence, which listed the queries and the ranked
+  rows. A payload holds `scan_text` too, the latest entries' prose word
+  for word, and a privacy warning that lists contents should list all of
+  them. Canon, the wireframe and the copy changed together. Decided
+  2026-12-28, after the slice review: it also names a failed retrieval's
+  error, since `failure_detail` can hold the user's home path or a
+  provider's address. The text is the same for every capture, failed or
+  not.
+- **The pending measure on a phone runs on a fixture at scale (D3),** not
+  on the long seeded story, which holds 60 chapters and no entity, lore,
+  happening or thread: 60 vectors, against about 1,100 in a real capture.
+  It times 7b.8's fixture, 1,070 rows at 768 dimensions: the real writer
+  with its insert, the read of the row, `decodeCapture`, and one diversity
+  edit. So steps 1 to 3 of
+  [The deep capture's cost on Android, pending](#the-deep-captures-cost-on-android-pending)
+  don't hold as written: no long story, no tick, no timing marks. Step 4
+  does. The text is in the third pull request's body and on the manual
+  list.
+- **With no story open the activation link skips archived stories (D4).**
+  Archiving keeps `lastOpenedAt`, so the most recently opened story could
+  be one put away. An archived story that is open still gets the link.
+
+### The brief's open questions
+
+- **A press during a regenerate,** before the new capture is written, opens
+  the discarded take's, as canon's rule reads, and that one stays open once
+  the new one is in.
+- **A failed lookup** logs `app.probe_arrival_failed` and shows the list
+  of the entry's branch, with no toast: a lookup fails when the database
+  can't be read, and the list's own failed state then says so. A later
+  look for a capture not written yet logs the same kind and changes
+  nothing.
+- **The glyph is `ScanSearch`,** and its label `Open this turn's capture`.
+- **The activation link** reads "Open Story Settings · Memory for" and the
+  story's title, on a line of its own under the copy, which didn't
+  change. It shows with the master gate off too, and a blank title reads
+  `Untitled story`.
+- **A standing deep request survives a gate going off.** It lives in
+  memory, so a restart clears it.
+- **No new `resolution` value** for the inspector's aged-out state: this
+  arrival is `resolving`, then `ready`, or gone.
+- **The export** is `probe-capture-<entry>-<short id>.json`, the short id
+  being the first 8 characters after `pc_`, indented by two spaces, a deep
+  one's vectors as stored. Its confirm names no size, against the brief's
+  recommendation: a deep capture's JSON, before the indent, is now about
+  5.7 MB for 1,190 rows at 768 dimensions, not 18, and grows with the rows
+  and the dimension (about 20 MB at 3,072 dimensions, 10 MB for 2,190 rows
+  at 768). The header above it shows the stored size. The save shows no
+  success toast, since the desktop one resolves at the hand-off.
+- **The two new reads' decoder takes a labelled row, and the shipped pair
+  stays as it was,** where the brief recommended all three. The new reads
+  return another type, so they can't be mixed with those on the way out
+  ([triage](../../../triage.md)). `decodeCaptureRef` also refuses a row
+  that isn't exactly three long.
+
+### What differs from the brief
+
+- **7b.8 landed first, so criterion 34 was this slice's to meet.** `main`
+  was merged up the three branches, not rebased onto. An arrival opens the
+  header with 7b.8's sections under it, and an arrival still held or
+  `No capture for this turn` draws none.
+- **`arrive` closes an open capture on both of its paths,** as
+  [C9](../milestone.md#c9--the-probe-tab-its-slot-an-opened-capture-and-the-mount)
+  has it, not only when it starts `resolving`. In place, an older capture
+  on the same branch would have stayed pushed, with its number in the bar,
+  while the lookup ran.
+- **The landing's write and its re-read of the branches share one sequence
+  number.** With a number of its own for the re-read, deleting the
+  landing's `nextSelectionSeq` left every test green on the planning
+  prototype.
+- **A landing can meet a selection that isn't ready:** a story deleted
+  while the arrival is held leaves `none` with the arrival kept. It then
+  consumes the arrival and opens nothing.
+- **A user action gone since the press leads to the newest capture taken for
+  it,** where the brief had none. A turn that fails is reversed with its
+  user action, and its capture stays. Since the lookup lets a task pass
+  first, on Android a press during such a turn looked only once the entry
+  was gone, and gave three reasons that weren't so.
+- **`unanswered` means the branch's last row,** not a user action the next
+  row doesn't answer. A deleted reply and a new Send leave two user
+  actions in a row, and only the last has a capture coming. The first
+  opens the newest capture taken for it.
+- **Only a turn's run counts as live** for the sentence on a capture not
+  written yet. Classifier passes and chapter closes sit in the same map
+  and write none.
+- **What leaving consumes is one hook, `useReleaseOnLeave`,** which reads
+  the route's focus itself and holds its value only while focused, so no
+  caller gates it. The inspector's dead end keeps its own code. The hub's
+  route drops both as it goes, covered or not (`useProbeEndsWithHub`), where
+  the brief had it consume nothing under a cover: a hub popped from under
+  another screen had left `No capture for this turn`, or an arrival still
+  held, for the next hub to act on. The second look
+  tests the focus too: `useCaptureChanges` calls back on every focus
+  tick, a lower hub's included.
+- **`Show all captures` needed an updater C9 doesn't name,**
+  `withAllCapturesShown`, which also puts the filter back at `All`.
+- **A capture's number falls back to the pressed entry's** when no row
+  holds its `target_entry_id`, which a `system` target leaves out. While no
+  reply stands, a capture keyed that way isn't found from the user action;
+  it takes a `system` row landing between the action's write and its run.
+- **`Deep` explains itself:** its hint, or Send's reason while it is
+  disabled, is its tooltip and its accessibility hint. RN-Web drops the
+  hint, so on desktop the tooltip alone carries it. The control is the
+  row, and the box is drawn only, since a live box inside a pressable
+  label toggles twice.
+- **The mouse's Back runs a registered step with no `canGoBack` test,** as
+  ← does, and five routes' comments that said only Android's Back ran it
+  were reworded.
+- **Back from a Story Settings the activation link pushed** is two presses
+  on a phone, Story Settings' own tab list first, and one on desktop.
+  Neither prompts.
+- **Criteria read otherwise than written:** 7's last case goes the other
+  way, since the hub's route drops an arrival after a blur too; 13 mocks the
+  navigate hook,
+  since React Compiler makes the real one's function stable; 17 tests the
+  constant's two files from two test files; 25 already passed; 27's first
+  search is `dev/probe-captures|armDeepCapture|peekCaptureMode`, since
+  `probe-captures` also names an actions file; and the E2E command is
+  `pnpm build:web && pnpm electron:compile && pnpm test:e2e -- probe-ways-in.spec`,
+  the filter being a pattern over absolute paths and the worktree named
+  after the slice.
+- **Two stories for the activation link, not three** (criterion 22, and
+  the milestone's Definition of done, which says "stories for the three
+  cases"). The panel draws the open story and the last opened alike; which
+  one is chosen is `activation-story.test.ts`'s and the tab panel's test's.
+
+### Accepted on purpose
+
+- The sentence that a capture isn't written yet can be untrue until its
+  run ends: when that capture's write failed, or the probe was switched on
+  after the pass began.
+- On phone the hub's tab picker and story row show over the empty pane
+  while an arrival is held, and go as it lands.
+- A press dropped while a branch switch holds the reader says nothing.
+- At the bottom of the stack a registered Back step that would leave leads
+  nowhere, as ← does.
+- A web popover doesn't hold the mouse's Back, though canon's bullet names
+  it, and a press outside one, or outside a dismissable dialog, closes it
+  and goes back ([triage](../../../triage.md)).
+
+### Provisional, pending the developer
+
+- **On a phone a reply's token count has a line of its own under the
+  icons,** in a commit of its own. Kept by the developer, 2026-12-28
+  (R27). The probe action is the sixth on a reply that can still end a
+  chapter, and with reasoning on it too it left the count 6 px at 360 px
+  wide. The alternative: leave the head as it is and file it (`main` has
+  the milder form already: with five actions the count is 38 px wide on a
+  360 px phone, 5 to 6 lines).
+- **Below 360 px a card with six actions closes its head up,** also in a
+  commit of its own, which reverts alone. Kept by the developer,
+  2026-12-28 (R27). The actions stand edge to edge, so do the brain and
+  the globe, and the book is left out, by a CSS width rule. On a 320 px
+  phone, at comfortable density and with reasoning, the probe action, the
+  sixth, had put the pencil over the whole globe; now 4 px lie between
+  them. From 360 px nothing changes. The cost: the brain moves 24 px left
+  as such a reply commits, and as its chapter closes it moves back and the
+  globe goes 32 px right (24 without reasoning). The alternative: leave it
+  and file it. Five actions still cover the globe's edge at 320 px
+  ([triage](../../../triage.md)).
+- **An Android activity recreation drops `No capture for this turn`.** A
+  change of font scale is one. Left, and filed in
+  [triage](../../../triage.md). Kept by the developer, 2026-12-28 (R27). A
+  recreation is neither a leave nor a cover, so canon stays as it is. The
+  alternative: an app-wide signal for a root teardown.
+
+### Decided by the coordinator during the run
+
+- Two quick Back presses can pop two screens: filed in
+  [triage](../../../triage.md), with Slice 7c.1 as its place.
+- The activation link may pop a reader that holds unsent text: kept, and
+  [parked.md](../../../../parked.md) names it where it takes up drafts.
+- A file shared from a phone leaves a copy in the app's cache:
+  [Privacy](../../../../observability.md#privacy) says so, and removing it
+  is in [triage](../../../triage.md).
+
+### The device check
+
+The slot's emulator, API 36, a debug client, 2026-12-28; no time here says
+anything about a phone. The walk ran on a dev bundle, before 7b.8's sections
+were on this branch, when an opened capture was its header alone. The 30
+Back presses and the press's figures come from minified bundles of the code
+as shipped.
+
+- **The action** on a reply and on its user action from before the fork,
+  pressed by touch through the WebView, opened the user action's capture,
+  on `main`. During a run it stayed live on the new user action, opened
+  that turn's capture with no dialog, and the run went on.
+- **Hardware Back** stepped capture, list, reader.
+- **Back pressed as the hub opens,** by real touches 0.2 to 0.8 s after the
+  press, 30 times: the reader or, once the answer had landed, the list, and
+  the hub opened next showed the list of the reader's branch. Runs with the
+  lookup held had shown the arrival still held as the popped hub unmounted.
+- **A turn with no capture** showed `No capture for this turn`, with no
+  tab picker or story row above it, its body whole at font scale 1.0 and
+  1.3; the top bar's `g` is cut, which is already in
+  [triage](../../../triage.md).
+- **A capture not written yet** showed its sentence, then the capture by
+  itself about 2.4 s later, with no press.
+- **`Export`** opened the share sheet, and Back closed it with no toast.
+  The file's contents weren't read.
+- **The activation link** opened the story's Memory tab.
+- **No `Deep`** showed in the composer, before, during or after a turn.
+- **A reply with six actions** kept the count on its own line, and its
+  first line of text stayed at the same place in the card from streaming to
+  committed.
+- **A load test** ran with minified bundles. In the reader the action adds
+  nothing over the limits to landing, streaming or scrolling. The press ran
+  as one block of up to 665 ms, with nothing drawn before its end, against
+  a limit of about 500, so the lookup now lets one task pass first. Its
+  longest block since, as medians of a first and a later press: 392 and
+  451 ms during a turn, and 396 and 340 ms on a branch of 7,935 entries,
+  where the answer comes about 70 ms later. 3 of 15 presses during a turn
+  still pass 500 ms, up to 596. That block is the hub's own render and its
+  list's reads, which opening it as its menu item does costs too (median
+  479, longest 528, in the same state). The list's jump of about 135 px
+  after a reply commits is on `main` too: it comes with `Updating memory…`
+  going ([triage](../../../triage.md)).
+- **The empty pane** shows now. By film: none on a light capture, 0.11 s
+  during a turn, 0.26 s on the long branch, and 0.58 s at most (there, a
+  turn just sent), under its limit of a second. The hub's first frame came
+  0.4 to 0.9 s after the press, the reader standing until then.
+
+Not covered: a physical phone, TalkBack, a release build, and the packaged
+desktop app beyond the E2E suite.
+
+### For later slices
+
+- **7b.10:** `open` is `ProbeOpenCapture | ProbeOpenMissing`, so `simulate`
+  goes on the first alone. `ProbeLanding` is a type of its own and carries
+  none, and every opener goes through `withCaptureOpen`, so an arrival at
+  a capture left in simulate lands on inspect. `DEEP_CAPTURE_OFFERED` is
+  true in `.ts` and false in `.native.ts`, so a line that points at `Deep`
+  can ask it. `Export` sits before `Delete` in `CaptureActionRow`.
+- **A hub tab that reads as it mounts should yield a task first**
+  (`nextTask`, `components/diagnostics/probe/next-task.ts`), then checks
+  that it is still wanted. Native reads are synchronous, so one begun in
+  the mount holds the hub's first frame until it ends.
+- **A value to drop as a tab goes away,** and not under a cover:
+  `useReleaseOnLeave(held, release)`
+  (`components/diagnostics/use-release-on-leave.ts`). It keeps the value of
+  a hub popped from under another screen, so what the next hub must not
+  find also goes with the hub's route, in `useProbeEndsWithHub`
+  (`components/diagnostics/probe/use-probe-arrival.ts`).
+- **Showing the probe's list with every capture:** `withAllCapturesShown`.
+- **A screen with a Back step of its own** hands it to
+  `useMasterDetailBack`, which now serves the mouse as well as Android.
+- **Saving any JSON file:** `saveJsonFile` from `@/lib/avts`. One share is
+  open at a time app-wide on native, so a second save joins the first, and
+  its own file isn't shared.
+- **Tests of the deep request** reset with `__resetCaptureMode()`, which
+  `resetAllStores` can't reach.
+- **E2E:** `seedLightCapture(dbPath, branchId, replyId)` writes a capture
+  before launch in the current format; `e2e/harness/mouse.ts` presses the
+  mouse's Back and Forward; `e2e/harness/downloads.ts` catches a download.

@@ -4,7 +4,7 @@ import { createStore } from 'zustand/vanilla'
 import type { DbCtx } from '@/lib/db'
 import { guardSubscribers } from '@/lib/diagnostics'
 
-import { applyArrival } from './diagnostics-hub-arrival'
+import { applyArrival, failInProbe, landInProbe } from './diagnostics-hub-arrival'
 import {
   nextSelectionSeq,
   noteSelection,
@@ -24,6 +24,7 @@ import {
   type CallLogSlot,
   type DeltaLogSlot,
   type LogsSlot,
+  type ProbeOpenMissing,
   type ProbeSlot,
   type TurnsSlot,
 } from './diagnostics-hub-slots'
@@ -38,13 +39,17 @@ export type HubSelection =
   | { status: 'resolving'; storyId: null; branchId: string }
   | { status: 'ready'; storyId: string; branchId: string; branches: readonly BranchRow[] }
 
-/** Delta forms carry both focus fields or neither; the inspector's user-edit form has no run. */
+/**
+ * Delta forms carry both focus fields or neither; the inspector's user-edit form has no run. The
+ * probe's number is the pressed entry's: an entry rolled back meanwhile has no row to read it from.
+ */
 export type HubArrival =
   | { tab: 'calls' | 'logs'; actionId: string; focusEntryId?: string }
   | { tab: 'deltas'; actionId: string; focusBranchId?: never; focusDeltaId?: never }
   | { tab: 'deltas'; actionId: string; focusBranchId: string; focusDeltaId: string }
   | { tab: 'turns'; actionId: string; focusBranchId?: never; focusDeltaId?: never }
   | { tab: 'turns'; actionId?: never; focusBranchId: string; focusDeltaId: string }
+  | { tab: 'probe'; branchId: string; entryId: string; entryNumber: number }
 
 /** An arrival held for its tab's body; Call log and Logs apply theirs in `arrive` itself. */
 export type PendingArrival =
@@ -55,6 +60,13 @@ export type PendingArrival =
         // No resident capture (a null target), or a branch whose story can't be read.
         | { targetBranchId: string | null; resolution: 'aged-out' }
       ))
+  // Never aged out: a story that can't be read holds none.
+  | (Extract<HubArrival, { tab: 'probe' }> & { resolution: 'resolving' | 'ready' })
+
+/** What a probe arrival's lookup found. */
+export type ProbeLanding =
+  | { kind: 'capture'; branchId: string; captureId: string; entryNumber: number }
+  | ProbeOpenMissing
 
 export type HubSlots = {
   probe: ProbeSlot
@@ -106,8 +118,8 @@ const store = createStore<HubState>()(() => HUB_INITIAL_STATE)
 // an effect it unmounts the app.
 guardSubscribers(store)
 
-// Not in the selection's own writes: one of them is an inspector arrival's. `resolving` closes
-// nothing, since a param that finds nothing puts the capture's branch back.
+// A turn with no capture goes too. Not in the selection's own writes: an arrival moves it from
+// another file. `resolving` closes nothing, since a param that finds nothing puts the branch back.
 function closeCaptureLeftBehind(selection: HubSelection): void {
   const { open } = store.getState().slots.probe
   if (open === null || selection.status === 'resolving') return
@@ -177,6 +189,15 @@ export const diagnosticsHubStore = {
   consumeArrival: (held: PendingArrival): void => {
     store.setState((state) => (state.arrival === held ? { arrival: null } : state))
   },
+  /** Never rejects. Lands only while `held` is still the held arrival. */
+  landProbeArrival: (
+    held: Extract<PendingArrival, { tab: 'probe' }>,
+    landing: ProbeLanding,
+    db: DbCtx['db'],
+  ): Promise<void> => landInProbe(store, held, landing, db),
+  /** Consumes `held` and shows the list, in one write; nothing for another arrival. */
+  failProbeArrival: (held: Extract<PendingArrival, { tab: 'probe' }>): void =>
+    failInProbe(store, held),
   /** Never rejects; resolves once its read has landed or been dropped. Drops a held arrival. */
   selectFromParam: (param: HubParam, db: DbCtx['db']): Promise<void> =>
     param.kind === 'branch'

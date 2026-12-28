@@ -7,8 +7,10 @@ import {
   diagnosticsHubStore,
   withCaptureOpen,
   withListShown,
+  withNoCapture,
   type BranchRow,
-  type ProbeOpen,
+  type ProbeOpenCapture,
+  type ProbeOpenMissing,
 } from '@/lib/stores'
 
 import { ProbeTab } from './probe-tab'
@@ -52,6 +54,12 @@ vi.mock('react-native', () => ({
   },
 }))
 vi.mock('./use-standing-replies', () => ({ useStandingRefresh: () => {} }))
+const useProbeArrival = vi.hoisted(() => vi.fn<() => boolean>())
+vi.mock('./use-probe-arrival', () => ({ useProbeArrival }))
+const useMissingCapture = vi.hoisted(() =>
+  vi.fn<(missing: ProbeOpenMissing | null, storyId: string | null) => void>(),
+)
+vi.mock('./use-missing-capture', () => ({ useMissingCapture }))
 let mounts = 0
 vi.mock('./probe-list-pane', () => ({
   ProbeListPane: ({ storyId, branchId }: { storyId: string; branchId: string }) => {
@@ -60,7 +68,14 @@ vi.mock('./probe-list-pane', () => ({
   },
 }))
 vi.mock('./opened-capture', () => ({
-  OpenedCapture: ({ open }: { open: ProbeOpen }) => <p data-testid="opened">{open.captureId}</p>,
+  OpenedCapture: ({ open }: { open: ProbeOpenCapture }) => (
+    <p data-testid="opened">{open.captureId}</p>
+  ),
+}))
+vi.mock('./no-capture', () => ({
+  NoCapture: ({ missing }: { missing: ProbeOpenMissing }) => (
+    <p data-testid="missing">{missing.entryId}</p>
+  ),
 }))
 
 const branch = (id: string): BranchRow & { storyId: string } => ({
@@ -92,10 +107,24 @@ function listShown() {
   }
 }
 const opened = () => screen.queryByTestId('opened')?.textContent ?? null
+const missing = () => screen.queryByTestId('missing')?.textContent ?? null
+const missOn = (branchId: string) =>
+  act(() =>
+    diagnosticsHubStore.setSlot('probe', (slot) =>
+      withNoCapture(slot, {
+        branchId,
+        entryId: 'entry_47',
+        entryNumber: 47,
+        unanswered: false,
+      }),
+    ),
+  )
 
 beforeEach(async () => {
   mounts = 0
   platform.OS = 'web'
+  useProbeArrival.mockReset().mockReturnValue(false)
+  useMissingCapture.mockReset()
   diagnosticsHubStore.__setReads(
     createHubStoryReads({
       stories: [{ id: 's1', currentBranchId: 'br_main' }],
@@ -171,5 +200,71 @@ describe('ProbeTab', () => {
     openOn('br_fork')
     expect(opened()).toBeNull()
     expect(listShown()).toMatchObject({ drawn: true, ios: true, android: true })
+  })
+
+  it('draws nothing over a hidden list while an arrival is held, whatever is open', () => {
+    useProbeArrival.mockReturnValue(true)
+    const { container, rerender } = render(<ProbeTab />)
+    openOn('br_main')
+    expect(opened()).toBeNull()
+    expect(container.textContent).toBe('s1 br_main, mount 1')
+    expect(listShown()).toEqual({
+      list: 's1 br_main, mount 1',
+      drawn: false,
+      laidOut: true,
+      ios: false,
+      android: false,
+    })
+
+    useProbeArrival.mockReturnValue(false)
+    act(() => diagnosticsHubStore.setSlot('probe', withListShown))
+    rerender(<ProbeTab />)
+    expect(listShown()).toMatchObject({ list: 's1 br_main, mount 1', drawn: true })
+  })
+
+  // The shell mounts the tab at `none` for a held arrival alone.
+  it('takes an arrival with no story selected, and draws nothing', () => {
+    act(() => diagnosticsHubStore.reset())
+    const { container } = render(<ProbeTab />)
+    expect(useProbeArrival).toHaveBeenCalled()
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('shows a turn with no capture over the list, on its own branch alone', () => {
+    render(<ProbeTab />)
+    missOn('br_main')
+    expect(missing()).toBe('entry_47')
+    expect(opened()).toBeNull()
+    expect(listShown()).toEqual({
+      list: 's1 br_main, mount 1',
+      drawn: false,
+      laidOut: true,
+      ios: false,
+      android: false,
+    })
+
+    missOn('br_fork')
+    expect(missing()).toBeNull()
+    expect(listShown()).toMatchObject({ drawn: true, ios: true, android: true })
+  })
+
+  it('hands on the missing state of the selected branch alone, with its story', () => {
+    render(<ProbeTab />)
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, 's1')
+
+    missOn('br_main')
+    const standing = diagnosticsHubStore.getHub().slots.probe.open
+    expect(useMissingCapture).toHaveBeenLastCalledWith(standing, 's1')
+    // By identity: a late answer is checked against the very state it was asked for.
+    expect(useMissingCapture.mock.lastCall?.[0]).toBe(standing)
+
+    missOn('br_fork')
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, 's1')
+    openOn('br_main')
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, 's1')
+
+    // The hook still runs with nothing selected.
+    act(() => diagnosticsHubStore.reset())
+    expect(useMissingCapture).toHaveBeenLastCalledWith(null, null)
   })
 })

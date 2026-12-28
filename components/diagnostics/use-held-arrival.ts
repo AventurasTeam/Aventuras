@@ -3,8 +3,7 @@ import { diagnosticsHubStore, type HubTabId, type PendingArrival } from '@/lib/s
 
 /**
  * The arrival held for `tab`, null unless this hub's route is focused, so only one hub applies it.
- * Takes any tab id to keep hook order. Null for `calls` and `logs`, whose arrivals apply at once,
- * and for `probe`, which has none yet (M7b).
+ * Takes any tab id to keep hook order. Null for `calls` and `logs`, whose arrivals apply at once.
  */
 export function useHeldArrival<T extends HubTabId>(
   tab: T,

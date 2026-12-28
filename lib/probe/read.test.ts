@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CAPTURE_VERSION, type DbCtx, type ProbeCapturePayload } from '@/lib/db'
+import { CAPTURE_VERSION, type DbCtx, type ProbeCapturePayload, type RowQuery } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
 import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
@@ -13,6 +13,7 @@ import { CaptureDecodeError, compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import {
   branchCapturesQuery,
+  captureByActionQuery,
   captureExistsQuery,
   captureQuery,
   capturesForStoryQuery,
@@ -20,12 +21,16 @@ import {
   decodeCapture,
   decodeCaptureColumns,
   decodeCaptureListRow,
+  decodeCaptureRef,
   decodeCaptures,
   decodeStoryCaptureTotals,
   deleteCaptureOp,
+  latestCaptureForEntryQuery,
   readCaptureSummary,
   storyCaptureTotalsQuery,
   type CaptureColumns,
+  type CaptureRef,
+  type CaptureRefRow,
   type StoryCaptureTotals,
 } from './read'
 import { assertRankerParams } from './validate'
@@ -824,5 +829,159 @@ describe('captureExistsQuery', () => {
     expect(await exists('br_a', 'pc_1')).toBe(true)
     expect(await exists('br_b', 'pc_1')).toBe(false)
     expect(await exists('br_a', 'pc_2')).toBe(false)
+  })
+})
+
+async function refOf(sqlite: DatabaseSync, { sql, params }: RowQuery): Promise<CaptureRef | null> {
+  const rows: readonly (readonly unknown[])[] = await queryAllOf(sqlite)(sql, params)
+  expect(rows.length).toBeLessThanOrEqual(1)
+  const row = rows.at(0)
+  return row === undefined ? null : decodeCaptureRef(row as CaptureRefRow)
+}
+
+describe('captureByActionQuery', () => {
+  // The caller asks by its story, so a fork's reader reaches the capture its parent holds.
+  it("finds the capture on whichever of the story's branches took it", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      {
+        id: 'pc_parent',
+        branchId: 'br_a',
+        actionId: 'act_47',
+        targetEntryId: 'ent_46',
+        capturedAt: 1000,
+      },
+      { id: 'pc_fork', branchId: 'br_b', actionId: 'act_49', capturedAt: 2000 },
+    )
+
+    expect(await refOf(sqlite, captureByActionQuery('st_1', 'act_47'))).toEqual({
+      branchId: 'br_a',
+      id: 'pc_parent',
+      targetEntryId: 'ent_46',
+    })
+    expect(await refOf(sqlite, captureByActionQuery('st_1', 'act_none'))).toBeNull()
+  })
+
+  // data-model.md → Story duplicate. br_c is st_2's, as a duplicate's branch is.
+  it("finds nothing for a duplicated story, whose log repeats its source's action ids", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1', branchId: 'br_a', actionId: 'act_47' })
+
+    expect(await refOf(sqlite, captureByActionQuery('st_2', 'act_47'))).toBeNull()
+    expect(await refOf(sqlite, captureByActionQuery('st_1', 'act_47'))).toMatchObject({
+      id: 'pc_1',
+    })
+  })
+
+  // The winning id is on the branch the index reads second, so scan order can't stand in for it.
+  it('gives the newest, a tie by id', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_a', branchId: 'br_a', capturedAt: 2000 },
+      { id: 'pc_old', branchId: 'br_a', capturedAt: 1000 },
+      { id: 'pc_b', branchId: 'br_b', capturedAt: 2000 },
+    )
+
+    expect(await refOf(sqlite, captureByActionQuery('st_1', 'act_1'))).toMatchObject({
+      id: 'pc_b',
+    })
+  })
+})
+
+describe('latestCaptureForEntryQuery', () => {
+  it("gives the newest of the entry's takes, on its own branch alone", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_new', targetEntryId: 'ent_46', actionId: 'act_2', capturedAt: 2000 },
+      { id: 'pc_old', targetEntryId: 'ent_46', actionId: 'act_1', capturedAt: 1000 },
+      { id: 'pc_later', targetEntryId: 'ent_48', actionId: 'act_3', capturedAt: 4000 },
+      { id: 'pc_fork', branchId: 'br_b', targetEntryId: 'ent_46', capturedAt: 3000 },
+    )
+
+    expect(await refOf(sqlite, latestCaptureForEntryQuery('br_a', 'ent_46'))).toEqual({
+      branchId: 'br_a',
+      id: 'pc_new',
+      targetEntryId: 'ent_46',
+    })
+    expect(await refOf(sqlite, latestCaptureForEntryQuery('br_b', 'ent_46'))).toMatchObject({
+      branchId: 'br_b',
+      id: 'pc_fork',
+    })
+    expect(await refOf(sqlite, latestCaptureForEntryQuery('br_a', 'ent_none'))).toBeNull()
+  })
+
+  it('settles takes of one time by id', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(
+      runInTransaction,
+      { id: 'pc_a', targetEntryId: 'ent_46', capturedAt: 2000 },
+      { id: 'pc_b', targetEntryId: 'ent_46', capturedAt: 2000 },
+    )
+
+    expect(await refOf(sqlite, latestCaptureForEntryQuery('br_a', 'ent_46'))).toMatchObject({
+      id: 'pc_b',
+    })
+  })
+})
+
+describe.each([
+  { read: 'by its action', query: () => captureByActionQuery('st_1', 'act_47') },
+  { read: 'by its entry', query: () => latestCaptureForEntryQuery('br_a', 'ent_46') },
+])('a capture looked up $read', ({ query }) => {
+  it.each([
+    ["isn't JSON", `'not json'`],
+    ['is of another version', `json_set(summary, '$.capture_version', ${CAPTURE_VERSION - 1})`],
+  ])('is found when its summary %s', async (_label, summary) => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, {
+      id: 'pc_1',
+      actionId: 'act_47',
+      targetEntryId: 'ent_46',
+    })
+    sqlite.exec(`UPDATE probe_captures SET summary = ${summary}`)
+
+    expect(await refOf(sqlite, query())).toEqual({
+      branchId: 'br_a',
+      id: 'pc_1',
+      targetEntryId: 'ent_46',
+    })
+  })
+
+  it('costs no read of its payload or its summary', () => {
+    const { sql } = query()
+
+    expect(sql).not.toContain('payload')
+    expect(sql).not.toContain('summary')
+    expect(sql).not.toContain('*')
+  })
+})
+
+describe('decodeCaptureRef', () => {
+  // Its parameter's type rules them out; a cast at a call site wouldn't.
+  it("refuses the list's row and captureQuery's", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1', branchId: 'br_a' })
+
+    for (const { sql, params } of [branchCapturesQuery('br_a'), captureQuery('br_a', 'pc_1')]) {
+      const [row] = await queryAllOf(sqlite)(sql, params)
+      expect(() => decodeCaptureRef(row as unknown as CaptureRefRow)).toThrow(/capture ref row/)
+    }
+  })
+
+  it('refuses a longer row, though it starts with three strings', () => {
+    const row = ['br_a', 'pc_1', 'ent_1', 'act_1']
+
+    expect(() => decodeCaptureRef(row as unknown as CaptureRefRow)).toThrow(/capture ref row/)
+  })
+
+  it.each([
+    ['branch', [1, 'pc_1', 'ent_1']],
+    ['id', ['br_a', null, 'ent_1']],
+    ['target entry', ['br_a', 'pc_1', 1000]],
+  ])('refuses a row whose %s is no string', (_label, row) => {
+    expect(() => decodeCaptureRef(row as unknown as CaptureRefRow)).toThrow(/capture ref row/)
   })
 })

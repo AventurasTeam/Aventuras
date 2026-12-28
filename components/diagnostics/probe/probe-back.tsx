@@ -26,7 +26,7 @@ function ProbeSubtitle(): ReactElement | null {
   )
 }
 
-/** The opened capture, pushed at every tier. */
+/** What stands open, a capture or a turn with none, pushed at every tier. */
 export const probeBack: NonNullable<HubTabEntry['back']> = {
   isPushed,
   stepBack: () => diagnosticsHubStore.setSlot('probe', withListShown),

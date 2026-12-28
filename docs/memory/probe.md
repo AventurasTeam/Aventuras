@@ -357,7 +357,7 @@ re-tune `λ_div` (MMR diversity) — see
 [Simulatable parameters](#simulatable-parameters). Asked for with the
 reader's Deep checkbox **before the turn is sent**; can't be retrofitted
 onto a light capture. The Android app doesn't offer the checkbox until
-the write has been measured on a phone
+writing and opening a deep capture have been measured on a phone
 ([`memory-probe.md → From reader-composer`](../ui/screens/memory-probe/memory-probe.md#from-reader-composer)).
 
 The request belongs to the branch it was made on and is spent by one
@@ -509,9 +509,10 @@ and 38 % to open one with its vectors rebuilt. Rebuilding them is about
 The write is synchronous, on the JS thread, and runs before the
 capture's transaction opens, so the turn waits on it. Deep mode is
 per-capture opt-in, asked for one turn at a time with the reader's
-checkbox, which the Android app doesn't offer until the write has been
-measured on a phone. The lever left, if it ever needs to be cheaper, is
-storing vectors only for rows that survive the pre-filter.
+checkbox, which the Android app doesn't offer until the write and the
+opening have been measured on a phone. The lever left, if it ever needs
+to be cheaper, is storing vectors only for rows that survive the
+pre-filter.
 
 **Opening a capture** is priced by the same bench: it decodes each
 capture it wrote, in the parts `decodeCapture` runs and as the one call.
@@ -863,7 +864,9 @@ decoupled failure taxonomy (`CaptureFailureReason` in
 
 A failed turn is reversed with its user action, so a failed capture's
 `target_entry_id` normally names an entry that is gone. The capture list
-is the way to it.
+is the way to it, and the reader's
+[probe action](../ui/screens/memory-probe/memory-probe.md#from-reader-composer)
+when it was pressed while the turn ran.
 
 The payload body contains whatever partial state was reached:
 

@@ -152,6 +152,7 @@ import {
 import { useDeepRequest } from '@/components/reader/use-deep-request'
 import { useEmptyAfterRowsSignal } from '@/components/reader/use-empty-after-rows-signal'
 import { useLiveRollbackCounts } from '@/components/reader/use-live-rollback-counts'
+import { useOpenProbe } from '@/components/reader/use-open-probe'
 import { useReaderDispatch } from '@/components/reader/use-reader-dispatch'
 import { useReaderEntryJump } from '@/components/reader/use-reader-entry-jump'
 import { useReaderSlice } from '@/components/reader/use-reader-slice'
@@ -2052,6 +2053,7 @@ function ReaderComposerBody({
       chapterOverlaysStore.openCloseModal({ branchId, endEntryId: entryId }),
     [branchId],
   )
+  const handleOpenProbe = useOpenProbe({ branchId, guard: guardEdit })
 
   const placeholder = readerPlaceholder({
     hydrationSucceeded,
@@ -2076,6 +2078,7 @@ function ReaderComposerBody({
     stampedReversalsHeld: rerunRunning,
     turnStartReason: leadMissingReason,
     jumpButtonEnabled,
+    probeActions: affordances.action,
     systemFixLabel: fixAction?.label,
     cutOffFixLabel: cutOffFix?.label,
     onNearTop: slice.requestNearTop,
@@ -2094,6 +2097,7 @@ function ReaderComposerBody({
     onRegenerate: handleRequestRegenerate,
     onCloseChapterHere: handleCloseChapterHere,
     onBranch,
+    onOpenProbe: handleOpenProbe,
     // Undefined for a held pass entry: its branch can't run a pass.
     onRetrySystemEntry: retrySystemEntry != null ? handleRetrySystemEntry : undefined,
     onDismissSystemEntry: handleDismissSystemEntry,

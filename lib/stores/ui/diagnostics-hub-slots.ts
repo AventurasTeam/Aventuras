@@ -147,12 +147,25 @@ export type ProbeView = {
   expanded: readonly string[]
 }
 
-export type ProbeOpen = {
+export type ProbeOpenCapture = {
   kind: 'capture'
   branchId: string
   captureId: string
   entryNumber: number
 }
+
+/** `No capture for this turn`. */
+export type ProbeOpenMissing = {
+  kind: 'missing'
+  branchId: string
+  entryId: string
+  /** The pressed entry's own number. */
+  entryNumber: number
+  /** The pressed entry is a user action that is the branch's last row. */
+  unanswered: boolean
+}
+
+export type ProbeOpen = ProbeOpenCapture | ProbeOpenMissing
 
 export type ProbeSlot = {
   filter: ProbeFilter
@@ -284,6 +297,12 @@ export function withCaptureOpen(
   }
 }
 
+/** Opens `No capture for this turn`; the filter, the sort and the view stay. */
+export function withNoCapture(slot: ProbeSlot, pressed: Omit<ProbeOpenMissing, 'kind'>): ProbeSlot {
+  const { branchId, entryId, entryNumber, unanswered } = pressed
+  return { ...slot, open: { kind: 'missing', branchId, entryId, entryNumber, unanswered } }
+}
+
 /** Closes the capture by its id: a late answer about one never closes another opened since. */
 export function withCaptureClosed(slot: ProbeSlot, captureId: string): ProbeSlot {
   const { open } = slot
@@ -293,4 +312,10 @@ export function withCaptureClosed(slot: ProbeSlot, captureId: string): ProbeSlot
 
 export function withListShown(slot: ProbeSlot): ProbeSlot {
   return slot.open === null ? slot : { ...slot, open: null }
+}
+
+/** Shows the list with the filter back at `all`. */
+export function withAllCapturesShown(slot: ProbeSlot): ProbeSlot {
+  const listed = withListShown(slot)
+  return listed.filter === 'all' ? listed : { ...listed, filter: 'all' }
 }

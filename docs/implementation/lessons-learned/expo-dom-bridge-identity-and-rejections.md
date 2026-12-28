@@ -1,7 +1,7 @@
 # The expo-dom bridge keeps neither identity nor rejections
 
 A `'use dom'` component looks like a normal React child, but its props
-and callbacks cross a bridge. Three things a caller would assume stop being
+and callbacks cross a bridge. Four things a caller would assume stop being
 true there, and none fails loudly.
 
 **Identity.** Every prop crosses as a fresh JSON copy
@@ -23,6 +23,12 @@ through `JSON.stringify` in `emit`
 (`node_modules/expo/src/dom/marshal.tsx:12-17`),
 so an `undefined` argument arrives at the host as `null`.
 
+**The platform.** Expo bundles the document with `platform: 'web'`
+(`exportDomComponents.js`, `DomComponentsMiddleware.js` in `@expo/cli`), so
+inside it Metro picks the `.ts` file over its `.native.ts` sibling, on
+Android too. `DEEP_CAPTURE_OFFERED` (`lib/probe`), false in its native
+file, would read true there.
+
 ## How to apply
 
 - Don't reason about memoization across the bridge from the web build.
@@ -35,6 +41,10 @@ so an `undefined` argument arrives at the host as `null`.
   `handleSetWindow` in `app/reader-composer/[branchId].tsx` hands the
   bridge's value through `pushSetWindow` to `setWindowHref`
   (`components/reader/set-window.ts`), which tests `modelRef != null`.
+- Read a constant or module split into `.ts` and `.native.ts` in the host,
+  and hand the document the answer as a prop if it needs one.
+  `probeAffordances` is called in `app/reader-composer/[branchId].tsx` for
+  this reason, never in the reader's document.
 - This was read from the expo source. What the identity loss costs on a
   grown window was then measured on a device
   ([Slice 5.3's measure](../milestones/05-chapters-chapter-close/slices/03-reader-chapters.md#android-measure)),

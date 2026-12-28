@@ -180,6 +180,8 @@
     "regenerate": "Regenerate",
     "branchFromHere": "Branch from here",
     "flipEra": "Flip era",
+    "openProbe": "Open this turn's capture",
+    "openProbeFailed": "Couldn't open this turn's capture.",
     "closeChapterHere": "Close chapter here",
     "deleteEntry": "Delete entry",
     "editNoticeSceneHere": "This doesn't change the scene details recorded for this entry. Update them separately if the rewrite changes who was present.",

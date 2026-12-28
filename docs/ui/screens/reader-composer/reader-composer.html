@@ -643,6 +643,9 @@
     aside.right { display: none; }
     /* surface the phone chip strip below the top-bar */
     .phone-chip-strip { display: flex; }
+    /* the token count takes its own line under the meta line's icons, clear of the entry actions */
+    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
+    .bubble-meta .tok-display { flex-basis: 100%; }
     /* peek head shows ← back instead of × on phone — sheets dismiss via handle
        / backdrop, so the head's left-side back navigates within the sheet
        (return to rail row-list state) rather than dismissing. Desktop × stays. */
@@ -1167,6 +1170,7 @@
             <span class="entry-action" title="Edit">&#x270E;</span>
             <span class="entry-action" title="Regenerate this reply">&#x21BB;</span>
             <span class="entry-action" title="Branch from this entry">&#x2387;</span>
+            <span class="entry-action probe" title="Open this turn's capture in the Diagnostics Hub (visible only when probe mode is on)">&#128270;</span>
             <span class="entry-action" title="Close chapter here — opens the close modal with this reply picked as the end (a reply in the open region only)">&#8258;</span>
             <span class="entry-action danger" title="Delete (rollback to before this entry)">&times;</span>
           </div>

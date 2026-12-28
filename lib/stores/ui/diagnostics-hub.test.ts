@@ -42,6 +42,7 @@ import {
   withCaptureClosed,
   withCaptureOpen,
   withListShown,
+  withNoCapture,
   type CallLogSlot,
   type DeltaLogSlot,
   type HubArrival,
@@ -51,6 +52,7 @@ import {
   type HubState,
   type LogsSlot,
   type PendingArrival,
+  type ProbeLanding,
   type ProbeOpen,
   type ProbeSlot,
   type TurnsSlot,
@@ -1386,7 +1388,7 @@ describe('arrive', () => {
       const before = selection()
       const updates = recordUpdates()
 
-      // Another story's branch, which only the inspector's arrival moves to.
+      // Another story's branch, which an inspector's or a probe's arrival would move to.
       void diagnosticsHubStore.arrive(
         { tab: 'deltas', actionId: 'act_1', focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
         db,
@@ -2000,5 +2002,353 @@ describe("the probe's open capture, as the selection moves", () => {
 
     expect(selection()).toMatchObject({ status: 'ready', storyId: 's1', branchId: 'br_main' })
     expectProbe(OPEN)
+  })
+})
+
+/** A press on reply #47 of the fork, whose turn was taken on `br_main` before the fork. */
+const PRESS = {
+  tab: 'probe',
+  branchId: 'br_fork',
+  entryId: 'entry_47',
+  entryNumber: 47,
+} as const satisfies HubArrival
+
+/** What its lookup finds: the parent's capture, numbered by its own user action. */
+const ON_PARENT = {
+  kind: 'capture',
+  branchId: 'br_main',
+  captureId: 'pc_1',
+  entryNumber: 46,
+} as const satisfies ProbeLanding
+
+const NOTHING_FOUND = {
+  kind: 'missing',
+  branchId: 'br_fork',
+  entryId: 'entry_47',
+  entryNumber: 47,
+  unanswered: false,
+} as const satisfies ProbeLanding
+
+function heldProbeArrival() {
+  const arrival = heldArrival()
+  if (arrival.tab !== 'probe') throw new Error(`the arrival held is for ${arrival.tab}`)
+  return arrival
+}
+
+describe('a probe arrival', () => {
+  const S1_BRANCHES = ['br_main', 'br_fork']
+
+  let db: TestDb
+
+  beforeEach(async () => {
+    db = await seedStories()
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+  })
+
+  /** Presses on the fork's reply, and gives the arrival then held. */
+  function press() {
+    void diagnosticsHubStore.arrive(PRESS, db)
+    return heldProbeArrival()
+  }
+
+  const openNow = () => hub().slots.probe.open
+
+  function expectOnParent(branchIds: readonly string[]): void {
+    expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', branchIds))
+    expect(openNow()).toStrictEqual(ON_PARENT)
+    expect(hub().arrival).toBeNull()
+  }
+
+  // A hub that gains the focus on a ready selection re-reads it, and writes its branch back.
+  describe("landing over a hub's refresh", () => {
+    it('keeps the capture open on its branch when the refresh lands last', async () => {
+      const arrival = press()
+      const held = holdRead('readStoryBranches', 's1')
+      const refresh = diagnosticsHubStore.refreshSelection(db)
+      await held.reached
+      // Only the refresh stays held: the landing reads too.
+      diagnosticsHubStore.__setReads()
+
+      await diagnosticsHubStore.landProbeArrival(arrival, ON_PARENT, db)
+      held.resolve()
+      await refresh
+
+      expectOnParent(S1_BRANCHES)
+    })
+
+    it('ends the same when the refresh lands first', async () => {
+      const arrival = press()
+      const held = holdRead('readStoryBranches', 's1')
+      const refresh = diagnosticsHubStore.refreshSelection(db)
+      await held.reached
+      diagnosticsHubStore.__setReads()
+      held.resolve()
+      await refresh
+      expect(selection()).toMatchObject({ status: 'ready', branchId: 'br_fork' })
+      expect(hub().arrival).toBe(arrival)
+
+      await diagnosticsHubStore.landProbeArrival(arrival, ON_PARENT, db)
+
+      expectOnParent(S1_BRANCHES)
+    })
+
+    // The refresh the landing supersedes would have brought it.
+    it("re-reads the story's branches, so a fork made since is among them", async () => {
+      const arrival = press()
+      await forkSince(db)
+
+      await diagnosticsHubStore.landProbeArrival(arrival, ON_PARENT, db)
+
+      expectOnParent([...S1_BRANCHES, 'br_new'])
+    })
+  })
+
+  describe('landing for the arrival it was made for alone', () => {
+    it("changes nothing once a second press replaced it, and the second's lands", async () => {
+      const first = press()
+      const second = press()
+      // The same entry twice: only the object tells them apart.
+      expect(second).toStrictEqual(first)
+      expect(second).not.toBe(first)
+      const before = hub()
+
+      await diagnosticsHubStore.landProbeArrival(first, { ...ON_PARENT, captureId: 'pc_old' }, db)
+      expect(hub()).toBe(before)
+
+      await diagnosticsHubStore.landProbeArrival(second, ON_PARENT, db)
+      expectOnParent(S1_BRANCHES)
+    })
+
+    it.each<[string, (db: TestDb) => Promise<void> | void]>([
+      ['a pick of a branch', () => diagnosticsHubStore.pickBranch('br_main')],
+      ['a pick of a story', (db) => diagnosticsHubStore.pickStory('s2', db)],
+      [
+        'a param',
+        (db) => diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's1' }, db),
+      ],
+      ['openTab to another tab', () => diagnosticsHubStore.openTab('calls')],
+      ['reset()', () => diagnosticsHubStore.reset()],
+    ])('has no effect after %s', async (_, change) => {
+      const arrival = press()
+      await change(db)
+      const settled = hub()
+      const seq = currentSelectionSeq()
+
+      await diagnosticsHubStore.landProbeArrival(arrival, ON_PARENT, db)
+
+      expect(hub()).toBe(settled)
+      // Nor does it drop a read some later change has out.
+      expect(currentSelectionSeq()).toBe(seq)
+    })
+  })
+
+  describe('moving to the branch it names', () => {
+    it('moves in place within the ready story, in one update and with no read', () => {
+      const before = selection()
+      const reads = spiedReads()
+      const seq = currentSelectionSeq()
+      const updates = recordUpdates()
+
+      void diagnosticsHubStore.arrive(PRESS, db)
+
+      expect(hub().activeTab).toBe('probe')
+      expect(selection()).toStrictEqual({ ...before, branchId: 'br_fork' })
+      expect(hub().arrival).toStrictEqual({ ...PRESS, resolution: 'ready' })
+      expect(updates).toHaveLength(1)
+      expect(currentSelectionSeq()).toBe(seq + 1)
+      expect(reads.readStoryBranches).not.toHaveBeenCalled()
+      expect(reads.readBranchStoryId).not.toHaveBeenCalled()
+    })
+
+    it("moves to another story's branch through resolving, then ready, in one update each", async () => {
+      const elsewhere = { ...PRESS, branchId: 'br_b2' }
+      const updates = recordUpdates()
+
+      const pending = diagnosticsHubStore.arrive(elsewhere, db)
+
+      expect(hub().activeTab).toBe('probe')
+      expect(selection()).toStrictEqual({ status: 'resolving', storyId: null, branchId: 'br_b2' })
+      expect(hub().arrival).toStrictEqual({ ...elsewhere, resolution: 'resolving' })
+      expect(updates).toHaveLength(1)
+
+      await pending
+
+      expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+      expect(hub().arrival).toStrictEqual({ ...elsewhere, resolution: 'ready' })
+      expect(updates).toHaveLength(2)
+    })
+
+    // A hub left before its first body mounts consumes it here.
+    it('stays gone when consumed while resolving, and the move still ends ready', async () => {
+      const pending = diagnosticsHubStore.arrive({ ...PRESS, branchId: 'br_b2' }, db)
+      diagnosticsHubStore.consumeArrival(heldProbeArrival())
+
+      await pending
+
+      expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+      expect(hub().arrival).toBeNull()
+    })
+
+    // In place nothing else would: the old capture's branch is the one selected.
+    it('clears a capture left open on that very branch, in the same update', () => {
+      diagnosticsHubStore.setSlot('probe', () => USED_PROBE)
+      const updates = recordUpdates()
+
+      void diagnosticsHubStore.arrive({ ...PRESS, branchId: 'br_main' }, db)
+
+      expect(updates).toHaveLength(1)
+      expect(hub().slots.probe).toStrictEqual({ ...USED_PROBE, open: null })
+    })
+
+    it.each<[string, HubReads['readBranchStoryId'], string, object]>([
+      [
+        "can't be read",
+        () => Promise.reject(new Error('disk gone')),
+        'app.hub_selection_read_failed',
+        { step: 'arrival', branchId: 'br_b2', error: 'disk gone' },
+      ],
+      [
+        'is gone',
+        () => Promise.resolve(null),
+        'app.hub_selection_not_found',
+        { step: 'arrival', branchId: 'br_b2' },
+      ],
+    ])(
+      'goes back to the earlier pick, on its list and with nothing held, when the story %s',
+      async (_, readBranchStoryId, kind, fields) => {
+        diagnosticsHubStore.setSlot('probe', () => USED_PROBE)
+        const before = selection()
+        const warn = vi.spyOn(logger, 'warn')
+        diagnosticsHubStore.__setReads({ ...REAL_HUB_READS, readBranchStoryId })
+
+        const pending = diagnosticsHubStore.arrive({ ...PRESS, branchId: 'br_b2' }, db)
+        expect(selection().status).toBe('resolving')
+        expect(openNow()).toBeNull()
+        await pending
+
+        expect(selection()).toBe(before)
+        expect(hub().slots.probe).toStrictEqual({ ...USED_PROBE, open: null })
+        expect(hub().arrival).toBeNull()
+        expect(warn).toHaveBeenCalledExactlyOnceWith(kind, fields)
+      },
+    )
+  })
+
+  describe('landing what the lookup found', () => {
+    it('moves, opens the capture on the default view and lets go of the arrival at once', async () => {
+      const arrival = press()
+      diagnosticsHubStore.setSlot('probe', () => ({ ...USED_PROBE, open: null }))
+      const updates = recordUpdates()
+
+      const pending = diagnosticsHubStore.landProbeArrival(arrival, ON_PARENT, db)
+
+      expect(updates).toHaveLength(1)
+      expectOnParent(S1_BRANCHES)
+      expect(hub().slots.probe).toStrictEqual({
+        ...USED_PROBE,
+        open: ON_PARENT,
+        view: PROBE_VIEW_DEFAULTS,
+      })
+
+      await pending
+
+      expect(updates).toHaveLength(2)
+      expectOnParent(S1_BRANCHES)
+    })
+
+    it("says a turn has none on the entry's own branch, by the pressed number", async () => {
+      const arrival = press()
+
+      await diagnosticsHubStore.landProbeArrival(arrival, NOTHING_FOUND, db)
+
+      expect(shape(selection())).toStrictEqual(ready('s1', 'br_fork', S1_BRANCHES))
+      expect(openNow()).toStrictEqual(NOTHING_FOUND)
+      expect(hub().arrival).toBeNull()
+    })
+
+    it('only lets go of the arrival once the selected story is gone', async () => {
+      const arrival = press()
+      await db.delete(branches).where(eq(branches.storyId, 's1'))
+      await db.delete(stories).where(eq(stories.id, 's1'))
+      await diagnosticsHubStore.refreshSelection(db)
+      const before = hub()
+      expect(before.selection).toStrictEqual({ status: 'none' })
+      expect(before.arrival).toBe(arrival)
+
+      await diagnosticsHubStore.landProbeArrival(arrival, ON_PARENT, db)
+
+      expect(hub()).toStrictEqual({ ...before, arrival: null })
+    })
+
+    it("ends on a branch that exists, on its list, when the capture's own is gone", async () => {
+      const arrival = press()
+      await db.delete(branches).where(eq(branches.id, 'br_fork'))
+
+      await expect(
+        diagnosticsHubStore.landProbeArrival(arrival, { ...ON_PARENT, branchId: 'br_fork' }, db),
+      ).resolves.toBeUndefined()
+
+      expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', ['br_main']))
+      expect(openNow()).toBeNull()
+      expect(hub().arrival).toBeNull()
+    })
+
+    it('opens a capture on a branch the list held lacks', async () => {
+      const arrival = press()
+      await forkSince(db)
+      const onNew = { ...ON_PARENT, branchId: 'br_new' }
+
+      await diagnosticsHubStore.landProbeArrival(arrival, onNew, db)
+
+      expect(shape(selection())).toStrictEqual(ready('s1', 'br_new', [...S1_BRANCHES, 'br_new']))
+      expect(openNow()).toStrictEqual(onNew)
+    })
+
+    it('keeps the landing when its re-read fails, and says so', async () => {
+      const arrival = press()
+      const warn = vi.spyOn(logger, 'warn')
+      failStoryBranches()
+
+      await diagnosticsHubStore.landProbeArrival(arrival, ON_PARENT, db)
+
+      expectOnParent(S1_BRANCHES)
+      expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
+        step: 'arrival',
+        storyId: 's1',
+        branchId: 'br_main',
+        error: 'disk gone',
+      })
+    })
+  })
+
+  describe('failing its lookup', () => {
+    // Opened after the press, which clears whatever stood before it.
+    it.each<[string, (slot: ProbeSlot) => ProbeSlot]>([
+      ['a capture', (slot) => withCaptureOpen(slot, { ...CAPTURE, branchId: 'br_fork' })],
+      ['an older turn with none', (slot) => withNoCapture(slot, NOTHING_FOUND)],
+    ])('shows the list in place of %s, and lets go of the arrival, at once', (_, leaveOpen) => {
+      const arrival = press()
+      diagnosticsHubStore.setSlot('probe', leaveOpen)
+      expect(openNow()).not.toBeNull()
+      const updates = recordUpdates()
+
+      diagnosticsHubStore.failProbeArrival(arrival)
+
+      expect(updates).toHaveLength(1)
+      expect(openNow()).toBeNull()
+      expect(hub().arrival).toBeNull()
+      expect(selection()).toMatchObject({ status: 'ready', branchId: 'br_fork' })
+    })
+
+    it('changes nothing once a second press replaced it', () => {
+      const first = press()
+      press()
+      diagnosticsHubStore.setSlot('probe', (slot) => withNoCapture(slot, NOTHING_FOUND))
+      const before = hub()
+
+      diagnosticsHubStore.failProbeArrival(first)
+
+      expect(hub()).toBe(before)
+    })
   })
 })

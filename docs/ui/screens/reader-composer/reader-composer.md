@@ -458,7 +458,8 @@ intercepts:
 - every link out of the reader: the Actions menu's Go-to, ⛭ Story
   Settings, the chapter popover's `Manage chapters →`, the peek
   drawer's and Browse chip's links, the status pill's Memory, and a
-  system entry's or cut-off notice's fix;
+  system entry's or cut-off notice's fix (an entry's probe action waits
+  instead, with the rest of its cluster: Edit-mode focus, below);
 - a press on a review-window row, after the window closes;
 - `Close chapter…`, from the chapter popover or the Actions menu, since
   the close reads the chapter's stored prose: Save lets it read the new
@@ -727,11 +728,16 @@ per-entry. Format:
 
 `📚  [🧠]  [🌐]  <prompt-tok> → <reply-tok> (+<reasoning-tok> reasoning)`
 
+That is the parts' order. Where each one sits at a given tier is the card's:
+[EntryCard → Per-kind structure](../../patterns/entry-card.md#per-kind-structure).
+
 - **Narrative glyph** (📚 placeholder, finalized in visual identity).
   Replaces a text "AI reply" label so the meta row stays compact at
   narrow widths and doesn't compete with the per-entry action cluster
   for horizontal space. Symbolizes the narrative voice / narrator
-  rather than the AI provider.
+  rather than the AI provider. Left out below 360 px on a card with six
+  actions, which would otherwise cover the globe
+  ([EntryCard → Per-kind structure](../../patterns/entry-card.md#per-kind-structure)).
 - **Brain icon** (🧠 placeholder). Clickable — toggles an italic,
   muted, left-bordered reasoning body expansion **above** the content
   (chronological order: think, then speak). Absent when the provider

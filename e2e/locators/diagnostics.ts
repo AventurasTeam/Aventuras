@@ -197,4 +197,32 @@ export const diagnostics = {
       name: knownCopy('diagnostics:probe.capture.delete.confirm'),
       exact: true,
     }),
+  // The top bar's title, a pushed detail's entry included. A hub covered on the stack keeps its own.
+  hubTitle: (page: Page): Locator =>
+    page.getByTestId('diagnostics-hub-title').filter({ visible: true }),
+  captureHeader: (page: Page): Locator =>
+    page.getByTestId('diagnostics-capture-header').filter({ visible: true }),
+  noCapture: (page: Page): Locator =>
+    page
+      .getByText(knownCopy('diagnostics:probe.noCapture.title'), { exact: true })
+      .filter({ visible: true }),
+  showAllCaptures: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('diagnostics:probe.noCapture.showAll'),
+      exact: true,
+    }),
+  // The header's own: its confirm's button has the same name. Drawn once the payload is unpacked.
+  exportCapture: (page: Page): Locator =>
+    diagnostics.captureHeader(page).getByRole('button', {
+      name: knownCopy('diagnostics:probe.capture.header.export'),
+      exact: true,
+    }),
+  confirmExportCapture: (page: Page): Locator =>
+    page
+      .getByRole('alertdialog')
+      .filter({ hasText: knownCopy('diagnostics:probe.capture.export.title') })
+      .getByRole('button', {
+        name: knownCopy('diagnostics:probe.capture.export.confirm'),
+        exact: true,
+      }),
 }

@@ -8,7 +8,7 @@ import {
   diagnosticsHubStore,
   withCaptureOpen,
   withListShown,
-  type ProbeOpen,
+  type ProbeOpenCapture,
   type ProbeView,
 } from '@/lib/stores'
 
@@ -58,7 +58,7 @@ vi.mock('./sections', () => ({
 const useOpenedCapture = vi.hoisted(() => vi.fn())
 vi.mock('./use-opened-capture', () => ({ useOpenedCapture }))
 
-const OPEN: ProbeOpen = {
+const OPEN: ProbeOpenCapture = {
   kind: 'capture',
   branchId: 'br_main',
   captureId: 'pc_1',
@@ -122,7 +122,7 @@ describe('OpenedCapture', () => {
   })
 
   // A box kept for another capture would hand its sections the last one's scroll.
-  it.each<[string, Pick<ProbeOpen, 'branchId' | 'captureId'>, boolean]>([
+  it.each<[string, Pick<ProbeOpenCapture, 'branchId' | 'captureId'>, boolean]>([
     ['keeps its box as the same capture lands', { branchId: 'br_main', captureId: 'pc_1' }, true],
     ['draws a new box for another id', { branchId: 'br_main', captureId: 'pc_2' }, false],
     [
@@ -145,7 +145,7 @@ describe('OpenedCapture', () => {
 
 const LORE: ProbeView = { section: 'lore', rowFilter: 'seated', expanded: ['floor:items'] }
 const QUERIES: ProbeView = { section: 'queries', rowFilter: 'all', expanded: ['scan'] }
-const openInSlot = (capture: Omit<ProbeOpen, 'kind'>) =>
+const openInSlot = (capture: Omit<ProbeOpenCapture, 'kind'>) =>
   diagnosticsHubStore.setSlot('probe', (slot) => withCaptureOpen(slot, capture))
 const slotNow = () => diagnosticsHubStore.getHub().slots.probe
 

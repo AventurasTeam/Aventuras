@@ -19,6 +19,7 @@ import { lintNarrativeText } from '@/lib/spellcheck'
 
 import { DeepCheck } from './deep-check'
 import { SpellcheckTextarea } from './spellcheck-textarea'
+import type { DeepRequestControl } from './use-deep-request'
 
 type Lint = Awaited<ReturnType<typeof lintNarrativeText>>[number]
 
@@ -29,14 +30,12 @@ type ComposerProps = {
   /** No story to draft against (unhydrated / failed): the whole composer is inert. */
   disabled?: boolean
   /**
-   * The reader's edit gate is held. Only Send is refused — the draft and the
-   * mode are local state until send, so nothing the user types races the
-   * pipeline (principles.md → Edit restrictions gates *mutations*, and a draft
-   * is not one).
+   * The reader's edit gate is held. Only Send and the `deep` box are refused: the draft and the
+   * mode are local state until send (principles.md → What's not gated).
    */
   sendBlocked?: boolean
   /**
-   * Reason line under the composer when `disabled`; the Send hint either way. Wins over
+   * Reason line under the composer when `disabled`; Send's and `deep`'s either way. Wins over
    * `leadMissingReason`.
    */
   disabledReason?: string
@@ -46,7 +45,7 @@ type ComposerProps = {
    */
   leadMissingReason?: string
   /** The deep request's box; absent draws none. */
-  deep?: { requested: boolean; onChange: (next: boolean) => void }
+  deep?: DeepRequestControl
   onSend: (rawText: string, mode: ComposerMode) => void
   onCancel: () => void
 }

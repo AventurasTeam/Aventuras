@@ -5,7 +5,12 @@ import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/lib/i18n'
 import type { StoredCapture } from '@/lib/probe'
-import { diagnosticsHubStore, type ProbeOpen, type ProbeSlot, type ProbeView } from '@/lib/stores'
+import {
+  diagnosticsHubStore,
+  type ProbeOpenCapture,
+  type ProbeSlot,
+  type ProbeView,
+} from '@/lib/stores'
 
 import { CaptureHeader } from './capture-header'
 import { ReadFailed } from './read-failed'
@@ -21,14 +26,14 @@ function Unreadable({ sentence }: { sentence: string }): ReactElement {
 }
 
 /** A press can land once another capture is open, whose view isn't this one's to write. */
-function withViewOf(slot: ProbeSlot, of: ProbeOpen, view: ProbeView): ProbeSlot {
+function withViewOf(slot: ProbeSlot, of: ProbeOpenCapture, view: ProbeView): ProbeSlot {
   const { open } = slot
   if (open?.kind !== 'capture') return slot
   if (open.branchId !== of.branchId || open.captureId !== of.captureId) return slot
   return { ...slot, view }
 }
 
-function ReadyCapture({ open, capture }: { open: ProbeOpen; capture: StoredCapture }) {
+function ReadyCapture({ open, capture }: { open: ProbeOpenCapture; capture: StoredCapture }) {
   const view = diagnosticsHubStore.useHub((state) => state.slots.probe.view)
   return (
     <CaptureSections
@@ -45,7 +50,7 @@ function CaptureBody({
   open,
   read,
 }: {
-  open: ProbeOpen
+  open: ProbeOpenCapture
   read: OpenedCaptureRead
 }): ReactElement | null {
   switch (read.status) {
@@ -69,7 +74,7 @@ function CaptureBody({
 }
 
 /** The capture the slot names, in the list's place. */
-export function OpenedCapture({ open }: { open: ProbeOpen }): ReactElement {
+export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElement {
   const { branchId, captureId } = open
   const read = useOpenedCapture({ branchId, captureId })
   const captureKey = `${branchId}:${captureId}`

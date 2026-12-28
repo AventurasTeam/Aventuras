@@ -120,7 +120,7 @@
       },
       "export": {
         "title": "Export this capture?",
-        "description": "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, and the text of the rows that were ranked. Read it before you share it.",
+        "description": "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, the text of the rows that were ranked, and, if retrieval failed, its error. Read it before you share it.",
         "confirm": "Export",
         "failed": "Couldn't export the capture."
       },
@@ -141,6 +141,12 @@
         "export": "Export",
         "delete": "Delete"
       }
+    },
+    "noCapture": {
+      "title": "No capture for this turn",
+      "reasons": "The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.",
+      "notYet": "This turn's capture isn't written yet.",
+      "showAll": "Show all captures"
     },
     "sections": {
       "entityKinds": {

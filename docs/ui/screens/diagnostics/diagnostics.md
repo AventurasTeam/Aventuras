@@ -31,7 +31,9 @@ back to a hub already on the open story's stack (with no story open,
 to any), and otherwise opens a new one over the current screen, so it
 never asks to leave the story
 ([Stack-aware Return](../../principles.md#stack-aware-return)). The
-hub's own menu omits it.
+hub's own menu omits it. Links that lead to one tab open the hub the same
+way: the memory probe's, from a reader entry and from Story Settings
+([Entry points](../memory-probe/memory-probe.md#entry-points)).
 
 ## Story selector
 
@@ -53,7 +55,10 @@ Opened from an in-story screen, the hub selects that screen's story
 and branch: the reader, World, Plot and Chapter Timeline hand it
 their branch, and Story Settings its story, for which the hub selects
 the current branch, or keeps the branch it already holds for that
-story. Opened from out-of-story chrome (App Settings, Story List),
+story. A reader entry's probe action selects the branch its capture was
+taken on, which a fork can make another one
+([Cross-tab nav substrate](#cross-tab-nav-substrate)).
+Opened from out-of-story chrome (App Settings, Story List),
 the selector keeps the pick it already holds, and prompts only when
 it holds none: the story-anchored tabs show an inline "Pick a story"
 empty state until a story is picked. The pick is hub view state, kept
@@ -1812,13 +1817,15 @@ and, optionally, the row to focus: `focusEntryId` for Tabs 3 and 4
 example), and composite `(focusBranchId, focusDeltaId)` for Tab 5
 (driving branch-segment nudge, auto-scroll, and transient highlight
 on the exact `(branchId, id)` copy — see
-[Tab 5 → Cross-tab nav](#cross-tab-nav-delta-log)). One form has no
-`actionId`: a user edit's arrival into the per-turn inspector belongs
-to no run, and names the delta by that composite alone.
+[Tab 5 → Cross-tab nav](#cross-tab-nav-delta-log)). Two forms have no
+`actionId`. A user edit's arrival into the per-turn inspector belongs
+to no run, and names the delta by that composite alone. The reader's
+arrival into the memory probe names a branch and an entry, with the
+entry's number.
 
 Into Tabs 3 and 4 an arrival applies at once: the Turn tag, the
 nudges and the focus land in the tab's state in the same update that
-switches the tab. Into Tabs 2 and 5 it is held until the tab's body
+switches the tab. Into Tabs 1, 2 and 5 it is held until the tab's body
 consumes it, and an arrival into the per-turn inspector also moves
 the story selection to the run's or the delta's branch (an aged-out
 run has none, and leaves the selection). A newer arrival replaces an
@@ -1828,6 +1835,19 @@ row's focus; a hub covered by another screen leaves both for when it
 is focused again. A covered hub rests altogether: it hears no captured
 call, log line, run or write, its timeline and pulsing dots stand still,
 and it catches up as it shows again.
+
+Into Tab 1 the arrival comes from the reader, whose
+[probe action](../memory-probe/memory-probe.md#from-reader-composer) asks
+for the capture behind a turn. It is held, and moves the story selection
+twice: to the entry's branch at the press, and to the capture's branch
+once the tab has looked the capture up, which is another one for a turn
+from before a fork. That second move, what the tab then opens and the
+arrival's end are one update. Until then the tab's body is empty, with no
+loading line of its own. A capture left open earlier closes at the press,
+so nothing older stands as the answer: not while the lookup runs, nor when
+it fails and the branch's list shows. Leaving the tab or the hub drops an
+arrival that hasn't landed, or the next hub would open on a turn asked
+about earlier; a screen opened over the hub drops nothing.
 
 Per-tab filter and view state (active filter chips, expand state,
 selected row) **persist as long as master is on** — they live in the
@@ -1878,10 +1898,11 @@ open the Raw JSON viewer. Memory probe's is in
 [its own doc](../memory-probe/memory-probe.md#mobile-expression).
 
 **A pushed detail hides the hub's own rows on phone.** While the active
-tab holds one (the inspector's detail, an open capture), the tab picker
-and the story row are hidden, and Back brings them back with the tab's
-list. The detail's own header names what is open; two more rows above it
-would leave little of a phone's height for the content.
+tab holds one (the inspector's detail, an open capture,
+`No capture for this turn`), the tab picker and the story row are hidden,
+and Back brings them back with the tab's list. The top bar or the detail's
+own header names what is open; two more rows above the detail would leave
+little of a phone's height for the content.
 
 Story selector strip on phone collapses to a single-row affordance
 showing only the active story name with a tap-to-switch picker;

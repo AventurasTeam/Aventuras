@@ -66,6 +66,12 @@ An open capture belongs to the selected branch: when the selected story
 or branch changes, whatever changed it, the capture closes and the new
 selection's list shows. The filter and the sort stay.
 
+[`No capture for this turn`](#from-reader-composer) is a pushed state too,
+at every tier: the top bar reads the entry pressed in the reader, and one
+Back shows the list of that entry's branch. A change of the selected
+story or branch clears it too, as it closes a capture, and so does leaving
+the tab or the hub. A screen opened over the hub doesn't.
+
 **The tab writes nothing to the story.** Its only writes are deleting
 captures, so nothing here waits for a running turn.
 
@@ -783,10 +789,21 @@ standing reply: the one that reply's own run wrote. That holds across
 branches, so a turn from before a fork opens the parent branch's capture,
 and the hub's selection moves to that branch. While the reply is still
 being written it opens the newest capture taken for that user action.
+The capture is titled by its own entry, the user action it answers,
+whichever half was pressed.
 
 With no such capture the tab says **No capture for this turn**, "The
 probe was off when it ran, its capture was replaced at the cap or
-deleted, or it failed to save", with `Show all captures`.
+deleted, or it failed to save", with `Show all captures`, which shows the
+list under `All`. The turn's own story and branch are selected, and the
+top bar names the pressed entry ([Surfaces](#surfaces)).
+
+The newest user action, while no reply answers it, can be pressed before
+its capture exists. While its turn runs, the state says "This turn's
+capture isn't written yet." in place of the three reasons, and opens the
+capture by itself once it is written. That holds for a turn that fails
+too: its user action is gone then, and its capture is titled by that
+entry's number all the same.
 
 **Deep.** A small `Deep` checkbox beside Send, shown under the same two
 switches, captures the next turn in
@@ -796,15 +813,16 @@ a successful retrieval is saved: a turn whose retrieval fails leaves it
 ticked for the next try. A regenerate counts as the next turn.
 
 It is disabled whenever Send is held, and gives Send's reason: whatever
-holds the generation gate (a turn, a memory update, a chapter close), a
-story still loading, an embedder swap that isn't finished. An empty
-draft or a missing lead doesn't disable it, since the request outlives
-both. While `Cancel` stands in Send's place the box stays drawn.
+holds the generation gate (a turn, a memory update, a chapter close), or
+an embedder swap that isn't finished. While the story is still loading it
+isn't drawn yet. An empty draft or a missing lead doesn't disable it,
+since the request outlives both. While `Cancel` stands in Send's place
+the box stays drawn.
 
 A deep capture holds up the turn while it is written, about 0.03 s on
 desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
-On an Android phone that cost isn't measured yet, and until it is the
-Android app doesn't offer the checkbox.
+On an Android phone neither that nor what opening one costs is measured
+yet, and until both are the Android app doesn't offer the checkbox.
 
 ### From Story Settings · Memory · Probe
 
@@ -922,10 +940,12 @@ Exported capture is a JSON file:
 ```
 
 It includes prose (the keyword scan text, which holds the latest entries
-word for word, display fields, query texts, summary extracts), and the
-confirm says so: "It holds prose from the turn: the latest entries' text,
-the queries, and the text of the rows that were ranked. Read it before
-you share it."
+word for word, display fields, query texts, summary extracts) and, for a
+failed retrieval, the error's text, which can name a local path or a
+provider's address. The confirm says so, in one text for every capture:
+"It holds prose from the turn: the latest entries' text, the queries, the
+text of the rows that were ranked, and, if retrieval failed, its error.
+Read it before you share it."
 
 Import is not in v1 — the export shape is for sharing /
 support / archiving, not for re-running on a different machine.

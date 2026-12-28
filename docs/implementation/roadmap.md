@@ -699,7 +699,10 @@ own.
   and the Chapter Timeline card's take the gate reason only as a bare
   `accessibilityHint`, with no `ReasonTooltip`, so on web it reaches
   neither a tooltip nor the accessibility tree. Widened from triage
-  2026-11-07, raised by Slice 5.7's doc review. Four more controls
+  2026-11-07, raised by Slice 5.7's doc review. The reader's `Deep` box
+  (`components/reader/deep-check.tsx`) loses more than a reason: what it is
+  for is a hint too, so while it is live a screen reader on desktop hears
+  the one word (Slice 7b.9's review, 2026-12-28). Four more controls
   hand-roll a web `title` behind a conditional wrapper, which remounts
   the control as the reason appears, and give native no reason at all:
   the toolbar's search `Input` (`components/compounds/toolbar.tsx`),

@@ -69,6 +69,7 @@ type EntryCardProps = {
   onRegen?: () => void // ai only
   onBranch?: () => void // ai, opening
   onFlipEra?: () => void // user, ai, opening — host hides when eras: null
+  onOpenProbe?: () => void // user, ai; the host passes it only while the probe is on, and a run doesn't hold it
   onCloseChapterHere?: () => void // ai_reply in the open region only; the host decides, not the card
 
   // ai_reply only — the prose ended early (see Cut-off notice):
@@ -119,27 +120,38 @@ Two structural choices:
 
 ## Per-kind structure
 
-| Slot                       | user_action                      | ai_reply                                                  | opening                                | system                                                              | streaming                            |
-| -------------------------- | -------------------------------- | --------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------- | ------------------------------------ |
-| Top line                   | `You` badge                      | meta line (glyph, brain, globe, tokens)                   | meta line                              | `System` with warn glyph                                            | meta line (brain pulses, trailing …) |
-| Reasoning body             | —                                | conditional (`reasoning` set, expanded)                   | conditional                            | —                                                                   | live-streaming on `streamingPhase`   |
-| World-state panel          | —                                | conditional (expanded)                                    | conditional                            | —                                                                   | —                                    |
-| Token panel                | —                                | conditional (sections set, expanded)                      | —                                      | —                                                                   | —                                    |
-| Content                    | prose (or textarea if `editing`) | prose                                                     | prose                                  | error description with inline buttons (`fixAction`, retry, dismiss) | partial prose tokens                 |
-| Held-text quote            | —                                | —                                                         | —                                      | conditional (`heldText` set), above the buttons                     | —                                    |
-| Details disclosure         | —                                | —                                                         | —                                      | conditional (`detail` set), under the buttons                       | —                                    |
-| Cut-off notice             | —                                | conditional (`cutOff` set)                                | —                                      | —                                                                   | —                                    |
-| Action cluster (top-right) | edit, `[flip era]`, delete       | edit, regen, branch, `[flip era]`, `[close here]`, delete | edit, branch, `[flip era]` (no delete) | — (uses inline buttons)                                             | —                                    |
-| World-time footer          | shown                            | shown                                                     | shown                                  | hidden                                                              | hidden                               |
-| Bubble styling             | `bg-bg-sunken border-border`     | `bg-bg-raised border-border`                              | same as ai_reply                       | `bg-bg-base border-warning`                                         | same as ai_reply                     |
+| Slot                       | user_action                           | ai_reply                                                             | opening                                | system                                                              | streaming                            |
+| -------------------------- | ------------------------------------- | -------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------- | ------------------------------------ |
+| Top line                   | `You` badge                           | meta line (glyph, brain, globe, tokens)                              | meta line                              | `System` with warn glyph                                            | meta line (brain pulses, trailing …) |
+| Reasoning body             | —                                     | conditional (`reasoning` set, expanded)                              | conditional                            | —                                                                   | live-streaming on `streamingPhase`   |
+| World-state panel          | —                                     | conditional (expanded)                                               | conditional                            | —                                                                   | —                                    |
+| Token panel                | —                                     | conditional (sections set, expanded)                                 | —                                      | —                                                                   | —                                    |
+| Content                    | prose (or textarea if `editing`)      | prose                                                                | prose                                  | error description with inline buttons (`fixAction`, retry, dismiss) | partial prose tokens                 |
+| Held-text quote            | —                                     | —                                                                    | —                                      | conditional (`heldText` set), above the buttons                     | —                                    |
+| Details disclosure         | —                                     | —                                                                    | —                                      | conditional (`detail` set), under the buttons                       | —                                    |
+| Cut-off notice             | —                                     | conditional (`cutOff` set)                                           | —                                      | —                                                                   | —                                    |
+| Action cluster (top-right) | edit, `[flip era]`, `[probe]`, delete | edit, regen, branch, `[flip era]`, `[probe]`, `[close here]`, delete | edit, branch, `[flip era]` (no delete) | — (uses inline buttons)                                             | —                                    |
+| World-time footer          | shown                                 | shown                                                                | shown                                  | hidden                                                              | hidden                               |
+| Bubble styling             | `bg-bg-sunken border-border`          | `bg-bg-raised border-border`                                         | same as ai_reply                       | `bg-bg-base border-warning`                                         | same as ai_reply                     |
 
 Streaming is deliberately not visually distinguished: the swap to
 the committed `ai_reply` row should not re-frame the card.
+
+On phone the meta line's token count takes a line of its own under the
+icons, clear of the action cluster, on `ai_reply`, `opening` and
+`streaming` alike; a card with no count draws no such line, and the head
+keeps one height as a reply streams, commits and has its chapter closed.
 
 `opening` renders identically to `ai_reply` for visual treatment;
 the discriminator only affects available actions. See
 [data-model.md → Opening entry](../../data-model.md#opening-entry)
 for the underlying invariant.
+
+Below 360 px a card with six actions closes its head up: the actions
+stand edge to edge, so do the brain and the globe, and the glyph is left
+out. Six actions would otherwise cover the globe there, and the glyph is
+the one icon in the line that does nothing. A card with fewer actions, or
+with none, keeps its glyph and its gaps.
 
 ## Reasoning expansion
 
@@ -928,13 +940,13 @@ No new mechanism.
 
 Per-kind action sets:
 
-| Kind        | edit | regen | branch | flip-era    | close here  | delete            |
-| ----------- | ---- | ----- | ------ | ----------- | ----------- | ----------------- |
-| user_action | yes  | —     | —      | conditional | —           | yes               |
-| ai_reply    | yes  | yes   | yes    | conditional | conditional | yes               |
-| opening     | yes  | —     | yes    | conditional | —           | no (block-delete) |
-| system      | —    | —     | —      | —           | —           | —                 |
-| streaming   | —    | —     | —      | —           | —           | —                 |
+| Kind        | edit | regen | branch | flip-era    | probe       | close here  | delete            |
+| ----------- | ---- | ----- | ------ | ----------- | ----------- | ----------- | ----------------- |
+| user_action | yes  | —     | —      | conditional | conditional | —           | yes               |
+| ai_reply    | yes  | yes   | yes    | conditional | conditional | conditional | yes               |
+| opening     | yes  | —     | yes    | conditional | —           | —           | no (block-delete) |
+| system      | —    | —     | —      | —           | —           | —           | —                 |
+| streaming   | —    | —     | —      | —           | —           | —           | —                 |
 
 A `system` entry carries its buttons inline in its content, with no
 top-right cluster; a `streaming` entry has no actions (cancel via the
@@ -952,9 +964,20 @@ one copy. It sits before delete as `Close chapter here`
 [`iconography.md → Per-entry actions`](../foundations/iconography.md#per-entry-actions))
 and opens the
 [chapter-close modal](../screens/chapter-timeline/chapter-timeline.md#chapter-close-modal)
-with the entry picked as the end. The head's right padding grows with
-the number of actions shown, so its text clears the cluster at phone
-width however many render.
+with the entry picked as the end. The right padding of the head line
+beside the cluster grows with the number of actions shown, to keep the
+cluster's room clear.
+
+`probe` is conditional on the probe being on: the host passes
+`onOpenProbe` only while the app's diagnostics gate and the story's own
+switch both are, so the action is hidden, not greyed, otherwise. The card
+shows it on a `user_action` and an `ai_reply` alone, since the opening
+answers no turn. It sits before `Close chapter here` as `Open this turn's
+capture` (`ScanSearch`, per
+[`iconography.md → Per-entry actions`](../foundations/iconography.md#per-entry-actions))
+and opens the
+[memory probe](../screens/memory-probe/memory-probe.md#from-reader-composer)
+on the capture behind the turn.
 
 Position: absolute top-right of bubble; opacity 0.55 default,
 1.0 on hover or focus per the
@@ -974,6 +997,12 @@ delete live while only a pass or a close holds the gate, and the
 pencil live on the head turn's entries alone: the tail and, when the
 tail answers one, its `user_action`. An edit off the head turn
 interrupts nothing, so it waits like any other edit.
+
+**The probe action has a hold of its own.** No run holds it, a turn
+included: while a reply streams, its user action's card is the only place
+to press. An editor open on another entry holds it with the rest of the
+cluster
+([Inline edit session](../screens/reader-composer/reader-composer.md#inline-edit-session)).
 
 **When the branch can't start a turn.** A branch that needs a lead and
 has none takes no turn
@@ -1032,7 +1061,9 @@ without its route, at phone width, its route live while a run is in
 flight, shown in edit mode, absent on every kind but `ai_reply`),
 `Close chapter here` (shown with a handler and absent without one,
 disabled with its reason under the gate, the head clear of the cluster
-at phone width).
+at phone width), the probe action (its place on a reply and on a user
+action, absent on every other kind, live while a run holds the rest,
+held by edit focus, six actions clear of the head at phone width).
 Belongs in
 `Patterns/Reader composer/EntryCard` when component
 implementation begins.

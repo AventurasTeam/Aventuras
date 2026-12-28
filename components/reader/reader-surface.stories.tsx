@@ -117,6 +117,7 @@ const noopHandlers = {
   onRegenerate: async () => {},
   onCloseChapterHere: async () => {},
   onBranch: async () => {},
+  onOpenProbe: async () => {},
   onRetrySystemEntry: async () => {},
   onDismissSystemEntry: async () => {},
   onCopySystemText: async () => {},
@@ -215,6 +216,7 @@ const meta = {
     editingRow: null,
     editGate: 'open',
     jumpButtonEnabled: true,
+    probeActions: false,
     ...noopHandlers,
     ...sceneWiring,
   },
@@ -287,6 +289,123 @@ export const PhoneRequestsHostOverlay: Story = {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   },
 }
+
+const HEAD_META = { ...BASE_META, reasoning: 'She counts the doors.' }
+
+const SIX_ACTIONS = [
+  'editEntry',
+  'regenerate',
+  'branchFromHere',
+  'openProbe',
+  'closeChapterHere',
+  'deleteEntry',
+] as const
+type HeadButton = 'showReasoning' | 'showState' | (typeof SIX_ACTIONS)[number]
+const headButton = (key: HeadButton) => t(`reader:entryCard.${key}`)
+
+// The width of each head's book, in reading order.
+function headGlyphs(): number[] {
+  return screen.getAllByRole('button', { name: headButton('showReasoning') }).map((brain) => {
+    // IconAction draws the button in a wrapper of its own.
+    const glyph = brain.parentElement?.parentElement?.querySelector(':scope > svg')
+    if (glyph == null) throw new Error('no glyph in the head')
+    return glyph.getBoundingClientRect().width
+  })
+}
+
+// Its centre and the middle of each edge: where a finger lands on the button and on nothing over it.
+function takesAPress(button: HTMLElement): boolean {
+  const { left, right, top, bottom } = button.getBoundingClientRect()
+  const x = (left + right) / 2
+  const y = (top + bottom) / 2
+  const points = [
+    [x, y],
+    [left + 1, y],
+    [right - 1, y],
+    [x, top + 1],
+    [x, bottom - 1],
+  ] as const
+  return points.every(([px, py]) => button.contains(document.elementFromPoint(px, py)))
+}
+
+// In the reader and not on a bare card: the scrollbar's gutter takes 10 px of the head's room.
+function sixActionsLeaveTheHeadFree(
+  width: number,
+  { glyph, ...gaps }: { glyph: number; betweenIcons: number; betweenActions: number },
+): Story {
+  const phone = `phone${width}`
+  return {
+    // Comfortable's 28 px buttons make the widest head.
+    globals: { viewport: { value: phone }, density: 'comfortable' },
+    parameters: {
+      layout: 'fullscreen',
+      viewport: {
+        options: {
+          [phone]: {
+            name: phone,
+            styles: { width: `${width}px`, height: '844px' },
+            type: 'mobile',
+          },
+        },
+      },
+    },
+    // Past the meta decorator's border, which narrows the reader by 2 px.
+    decorators: [
+      (Story) => (
+        <div style={{ position: 'fixed', inset: 0 }}>
+          <Story />
+        </div>
+      ),
+    ],
+    args: {
+      probeActions: true,
+      closeHereEntryIds: { open: true },
+      rows: ['closed', 'open'].map((id, i) =>
+        entry({ id, kind: 'ai_reply', content: `${id}.`, position: i + 1, metadata: HEAD_META }),
+      ),
+      streaming: { ...live('The third door stands open.'), reasoning: HEAD_META.reasoning },
+    },
+    beforeEach: () => () => document.documentElement.style.removeProperty('--reader-font-scale'),
+    play: async () => {
+      const button = (key: HeadButton) => rowButton('open', headButton(key))
+      const box = (key: HeadButton) => button(key).getBoundingClientRect()
+      await waitFor(() => expect(box('editEntry').width).toBe(28))
+      expect(window.innerWidth).toBe(width)
+      const scroller = scrollerOf('open')
+      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(10)
+
+      // Default and largest reader font: the icons' sizes don't follow it.
+      for (const [scale, prose] of [
+        ['1', '18px'],
+        ['1.4', '25.2px'],
+      ] as const) {
+        document.documentElement.style.setProperty('--reader-font-scale', scale)
+        expect(getComputedStyle(within(entryRow('open')).getByText('open.')).fontSize).toBe(prose)
+
+        for (const key of ['showReasoning', 'showState', ...SIX_ACTIONS] as const) {
+          expect(box(key).width).toBe(28)
+          expect(takesAPress(button(key)), key).toBe(true)
+        }
+        expect({
+          betweenIcons: box('showState').left - box('showReasoning').right,
+          betweenActions: box('regenerate').left - box('editEntry').right,
+        }).toEqual(gaps)
+        // Its neighbours, a closed chapter's reply and a streaming one, keep the book.
+        expect(headGlyphs()).toEqual([16, glyph, 16])
+      }
+    },
+  }
+}
+
+const CLOSED_UP = { glyph: 0, betweenIcons: 0, betweenActions: 0 }
+const SPACED = { glyph: 16, betweenIcons: 8, betweenActions: 2 }
+
+/** Below 360 px a reply with six actions closes its head up, so none of them covers the globe. */
+export const SixActionsLeaveTheHeadFreeAt320 = sixActionsLeaveTheHeadFree(320, CLOSED_UP)
+export const SixActionsLeaveTheHeadFreeAt340 = sixActionsLeaveTheHeadFree(340, CLOSED_UP)
+export const SixActionsLeaveTheHeadFreeAt359 = sixActionsLeaveTheHeadFree(359, CLOSED_UP)
+export const SixActionsLeaveTheHeadFreeAt360 = sixActionsLeaveTheHeadFree(360, SPACED)
+export const SixActionsLeaveTheHeadFreeAt390 = sixActionsLeaveTheHeadFree(390, SPACED)
 
 /**
  * `Save & regenerate` is a compose seam the compound layer cannot reach: the
@@ -423,7 +542,7 @@ export const PassInFlightHeadTurnLive: Story = {
   },
 }
 
-/** A closed gate holds every row control, the head turn's included. */
+/** A closed gate holds every row control but the probe action, the head turn's included. */
 export const ClosedGateHoldsEveryRow: Story = {
   args: { ...PASS_IN_FLIGHT_ARGS, editGate: 'closed' },
   play: async () => {
@@ -1654,6 +1773,74 @@ export const BreakAfterGrowthBelowDoesNotPin: Story = {
   },
 }
 
+const LONG_REPLY = Array.from(
+  { length: 12 },
+  (_, i) => `Paragraph ${i + 1}. ${REPLY_TEXT.repeat(4)}`,
+).join('\n\n')
+
+// A phone reader partway through the last reply, its head above the viewport, as the reply streams,
+// commits with its count, and then has its chapter closed (a cluster of six actions, then of five).
+function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
+  const reply = entry({
+    id: 'reply',
+    kind: 'ai_reply',
+    content: LONG_REPLY,
+    position: OVERFLOW_ROWS.length + 1,
+    metadata: {
+      ...BASE_META,
+      ...(reasoning === '' ? {} : { reasoning }),
+      tokens: { prompt: 10_688, completion: 356, reasoning: 1_284 },
+      promptSections: { instructions: 1_830, history: 6_140 },
+    },
+  })
+  const committed = { rows: [...OVERFLOW_ROWS, reply], streaming: null, tailEntryId: 'reply' }
+  return {
+    globals: { viewport: { value: 'phone390' } },
+    parameters: { layout: 'fullscreen' },
+    args: {
+      rows: OVERFLOW_ROWS,
+      probeActions: true,
+      streaming: { content: LONG_REPLY, reasoning, tokens: { reply: 356, reasoning: 1_284 } },
+    },
+    render: (args) => (
+      <BreakStepsHarness
+        {...args}
+        steps={[
+          { ...committed, closeHereEntryIds: { reply: true } },
+          { ...committed, chapterBreaks: { reply: { number: 2 } } },
+        ]}
+      />
+    ),
+    play: async () => {
+      const scroller = readerScroller()
+      await settleLanding(scroller)
+      await scrollToDistance(scroller, 300)
+      const lineTop = () => screen.getByText(/^Paragraph 9\./).getBoundingClientRect().top
+      const before = lineTop()
+      expect(window.innerWidth).toBe(390)
+
+      await pressNextStep(scroller)
+      expect(rowButton('reply', t('reader:entryCard.openProbe'))).toBeInTheDocument()
+      expect(rowButton('reply', t('reader:entryCard.closeChapterHere'))).toBeInTheDocument()
+      expect(entryRow('reply').getBoundingClientRect().top).toBeLessThan(
+        scroller.getBoundingClientRect().top - 100,
+      )
+      expect(lineTop()).toBe(before)
+
+      await pressNextStep(scroller)
+      expect(
+        screen.queryByRole('button', { name: t('reader:entryCard.closeChapterHere') }),
+      ).not.toBeInTheDocument()
+      expect(lineTop()).toBe(before)
+    },
+  }
+}
+
+/** The count lands with the reply's row: nothing a phone reader is reading moves. */
+export const PhoneCommitHoldsTheReadingLine = phoneReplyHoldsTheReadingLine('She counts the doors.')
+/** With no reasoning the streaming head holds no icon button, and is as tall all the same. */
+export const PhoneCommitHoldsTheReadingLineWithoutReasoning = phoneReplyHoldsTheReadingLine('')
+
 export const OlderBoundaryShimmer: Story = {
   args: { hasOlder: true },
 }
@@ -2120,6 +2307,20 @@ export const CutOffNoticeWithoutFixLabel: Story = {
 const LANDING_GAP_PX = 12
 const JUMP_TARGET = 'o3'
 const contentReads = { count: 0 }
+
+// A row whose prose counts its reads: only a render of its card reads it.
+function countingReads(row: StoryEntry): StoryEntry {
+  const counted = { ...row }
+  Object.defineProperty(counted, 'content', {
+    enumerable: true,
+    get: () => {
+      contentReads.count += 1
+      return row.content
+    },
+  })
+  return counted
+}
+
 const GROWN_CONTENT = Array.from({ length: 8 }, () => REPLY_TEXT.repeat(6)).join('\n\n')
 const PARTIAL_ROWS = OVERFLOW_ROWS.slice(7)
 
@@ -3429,17 +3630,7 @@ export const JumpWaitsOutAHiddenReader: Story = {
 export const JumpHighlightSkipsTheRowMemo: Story = {
   render: (args) => <JumpHarness {...args} />,
   args: {
-    rows: OVERFLOW_ROWS.map((row) => {
-      const counted = { ...row }
-      Object.defineProperty(counted, 'content', {
-        enumerable: true,
-        get: () => {
-          contentReads.count += 1
-          return row.content
-        },
-      })
-      return counted
-    }),
+    rows: OVERFLOW_ROWS.map(countingReads),
   },
   play: async () => {
     const scroller = scrollerOf('o1')
@@ -3449,6 +3640,28 @@ export const JumpHighlightSkipsTheRowMemo: Story = {
     press('Jump')
     await landedOn(JUMP_TARGET, scroller)
     await waitFor(() => expect(entryRow(JUMP_TARGET)).toHaveAttribute('data-landed'))
+    await nextFrame()
+    expect(contentReads.count).toBe(before)
+  },
+}
+
+/** The row's memo holds with the probe on: a stream chunk re-renders the live card alone. */
+export const ProbeActionKeepsTheRowMemoWhileStreaming: Story = {
+  render: (args) => <JumpHarness {...args} />,
+  args: { probeActions: true, rows: OVERFLOW_ROWS.map(countingReads) },
+  play: async () => {
+    const scroller = scrollerOf('o1')
+    await settleLanding(scroller)
+    expect(rowButton('o2', t('reader:entryCard.openProbe'))).toBeVisible()
+    press('Next chunk')
+    await screen.findByText(REPLY_TEXT)
+    await frames(2)
+    const before = contentReads.count
+    expect(before).toBeGreaterThan(0)
+    const height = scroller.scrollHeight
+    press('Next chunk')
+    // The live card took the chunk, so the surface did render.
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(height))
     await nextFrame()
     expect(contentReads.count).toBe(before)
   },
@@ -4447,6 +4660,34 @@ export const CloseChapterHereWaitsOnTheGate: Story = {
     expect(
       screen.queryByRole('button', { name: t('reader:entryCard.closeChapterHere') }),
     ).not.toBeInTheDocument()
+  },
+}
+
+// memory-probe.md → From reader-composer: hidden, not greyed, unless both gates are on.
+
+const OPEN_PROBE = t('reader:entryCard.openProbe')
+
+/** With the host's flag every row of a turn shows it, and a press names the row. */
+export const ProbeActionCallsHostWithTheRow: Story = {
+  args: { probeActions: true, onOpenProbe: fn(async () => {}) },
+  play: async ({ args }) => {
+    await userEvent.click(await waitFor(() => rowButton('e3', OPEN_PROBE)))
+    await waitFor(() => expect(args.onOpenProbe).toHaveBeenLastCalledWith('e3'))
+    await userEvent.click(rowButton('e2', OPEN_PROBE))
+    await waitFor(() => expect(args.onOpenProbe).toHaveBeenLastCalledWith('e2'))
+    expect(args.onOpenProbe).toHaveBeenCalledTimes(2)
+    // e2 to e5; the opening answers no turn.
+    expect(screen.getAllByRole('button', { name: OPEN_PROBE })).toHaveLength(4)
+    expect(within(entryRow('e1')).queryByRole('button', { name: OPEN_PROBE })).toBeNull()
+  },
+}
+
+/** Without the flag no row shows it, whatever callback the host passes. */
+export const ProbeActionHiddenWithoutTheFlag: Story = {
+  args: { probeActions: false, onOpenProbe: fn(async () => {}) },
+  play: async () => {
+    await waitFor(() => expect(rowButton('e3', t('reader:entryCard.regenerate'))).toBeVisible())
+    expect(screen.queryByRole('button', { name: OPEN_PROBE })).toBeNull()
   },
 }
 

@@ -1114,6 +1114,17 @@ with `cp`; never `git stash`):
   screen copy repeats it.
 - **What Slice 7b.8 shipped that this doc doesn't know yet** (its slice
   review, 2026-12-28). The plan takes these in:
+  - **The capture's `tokens_used` and `type_budget` can be null, and their
+    type says `number`** (`lib/db/probe-capture-types.ts`). A capture
+    written under a bad budget holds null there, and the compiler lets
+    `180 - tokens_used` count it as 0. So this slice's first commit types
+    both `number | null` (the developer, 2026-12-28): about 15 lines by
+    reading, tests included, and no stored byte changes. Every view that
+    draws either figure already reads it through `storedFigure`
+    (`figure.ts`), whose parameter widens with them. The sum in
+    `buildCaptureSummary` (`lib/probe/summary.ts`) then has to skip a null.
+    `rankedTypes` (`ranked.ts`) only compares the budget with 0, which
+    holds for null.
   - **A refused type in `Selected`.** `seats` falls back to the captured
     rows and figures for a type left out of it, and `TypeSeats` can't say
     "refused". So a refused type that is left out shows its captured seats

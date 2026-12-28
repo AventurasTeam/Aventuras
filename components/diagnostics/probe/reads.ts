@@ -1,12 +1,17 @@
 import { queryRows, type RowQuery } from '@/lib/db'
 import {
   branchCapturesQuery,
+  captureByActionQuery,
   captureExistsQuery,
   captureQuery,
   decodeCaptureListRow,
+  decodeCaptureRef,
   decodeStoryCaptureTotals,
+  latestCaptureForEntryQuery,
   storyCaptureTotalsQuery,
   type CaptureColumns,
+  type CaptureRef,
+  type CaptureRefRow,
   type StoryCaptureTotals,
 } from '@/lib/probe'
 
@@ -16,9 +21,18 @@ export type ProbeReads = {
   /** The raw `captureQuery` row, for `decodeCaptureColumns` and `decodeCapture`; null if none. */
   capture: (branchId: string, id: string) => Promise<readonly unknown[] | null>
   exists: (branchId: string, id: string) => Promise<boolean>
+  /** The newest capture any of the story's branches took under the action; null if none. */
+  byAction: (storyId: string, actionId: string) => Promise<CaptureRef | null>
+  /** The newest capture on the branch keyed to the entry; null if none. */
+  latestForEntry: (branchId: string, entryId: string) => Promise<CaptureRef | null>
 }
 
 const run = ({ sql, params }: RowQuery): Promise<unknown[][]> => queryRows(sql, params)
+
+async function refFrom(query: RowQuery): Promise<CaptureRef | null> {
+  const row: readonly unknown[] | undefined = (await run(query)).at(0)
+  return row === undefined ? null : decodeCaptureRef(row as CaptureRefRow)
+}
 
 const DATABASE_READS: ProbeReads = {
   list: async (branchId) =>
@@ -26,6 +40,8 @@ const DATABASE_READS: ProbeReads = {
   totals: async (storyId) => decodeStoryCaptureTotals(await run(storyCaptureTotalsQuery(storyId))),
   capture: async (branchId, id) => (await run(captureQuery(branchId, id))).at(0) ?? null,
   exists: async (branchId, id) => (await run(captureExistsQuery(branchId, id))).length > 0,
+  byAction: (storyId, actionId) => refFrom(captureByActionQuery(storyId, actionId)),
+  latestForEntry: (branchId, entryId) => refFrom(latestCaptureForEntryQuery(branchId, entryId)),
 }
 
 function noStandIn(read: keyof ProbeReads): () => Promise<never> {
@@ -40,6 +56,8 @@ export const probeReads: Readonly<ProbeReads> = {
   totals: (storyId) => current.totals(storyId),
   capture: (branchId, id) => current.capture(branchId, id),
   exists: (branchId, id) => current.exists(branchId, id),
+  byAction: (storyId, actionId) => current.byAction(storyId, actionId),
+  latestForEntry: (branchId, entryId) => current.latestForEntry(branchId, entryId),
 }
 
 /** Stories and tests only; no argument restores the database reads. */
@@ -52,6 +70,8 @@ export function __setProbeReads(reads?: Partial<ProbeReads>): void {
           totals: noStandIn('totals'),
           capture: noStandIn('capture'),
           exists: noStandIn('exists'),
+          byAction: noStandIn('byAction'),
+          latestForEntry: noStandIn('latestForEntry'),
           ...reads,
         }
 }

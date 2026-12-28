@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { goToReader, openStory, openWorld } from '../flows/navigation'
 import { currentBranchId, queryApp } from '../harness/db'
+import { captureDownloads, downloads } from '../harness/downloads'
 import { t } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
@@ -61,33 +62,11 @@ const HAPPENING_FILE = JSON.stringify({
   },
 })
 
-type Download = { path: string; state: string }
-type DownloadSpy = typeof globalThis & { e2eDownloads?: Download[] }
-
 type EntityFile = {
   format: unknown
   formatVersion: unknown
   exportedAt: unknown
   entity: Record<string, unknown> & { state: Record<string, unknown> }
-}
-
-// Without a will-download handler Electron raises a native Save dialog nothing here can drive.
-async function captureDownloads(app: LaunchedApp, dir: string): Promise<void> {
-  await app.app.evaluate(({ session }, saveDir) => {
-    const spy = globalThis as DownloadSpy
-    spy.e2eDownloads = []
-    session.defaultSession.on('will-download', (_event, item) => {
-      const path = `${saveDir}/${item.getFilename()}`
-      item.setSavePath(path)
-      item.once('done', (_done, state) => {
-        spy.e2eDownloads?.push({ path, state })
-      })
-    })
-  }, dir)
-}
-
-function downloads(app: LaunchedApp): Promise<Download[] | undefined> {
-  return app.app.evaluate(() => (globalThis as DownloadSpy).e2eDownloads)
 }
 
 // Off the Xvfb display this is the developer's clipboard, so the caller restores what it returns.

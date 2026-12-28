@@ -21,6 +21,8 @@ import { appSettings } from '../locators/settings'
 // principles.md → Stack-aware Return and Affordance loci: mid-turn the hub opens above the story
 // with no dialog. The mock holds the narrative stream open, so the turn is provably in flight.
 const HERO_TITLE = 'The Veilstone Courier'
+// By name: the branch ends on a `system` row, so its last position isn't a reply's.
+const LAST_REPLY = 'entry_hero_0071'
 const ACTION = 'E2E-HUB-U1 I hold the lantern up to the gate.'
 const REPLY = 'E2E-HUB-R1 the gate swings inward on wet hinges.'
 // Its lead is seeded stale, so App Settings' Embedding models tab lists it.
@@ -69,6 +71,11 @@ test.describe('the Diagnostics Hub over a running story', () => {
     await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
     const branch = await currentBranchId(page, 'story_hero')
     const branchLabel = await branchName(page, branch)
+
+    // Diagnostics is on and this story's Probe switch off: neither way into the probe shows.
+    await expect(reader.branchFrom(page, LAST_REPLY)).toBeVisible()
+    await expect(reader.openProbe(reader.row(page, LAST_REPLY))).toHaveCount(0)
+    await expect(reader.deep(page)).toHaveCount(0)
 
     mock.setNarrative(REPLY)
     mock.holdNextNarrative()

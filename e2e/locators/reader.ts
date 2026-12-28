@@ -75,6 +75,9 @@ export const reader = {
   // told by `aria-disabled`.
   deep: (page: Page): Locator =>
     page.getByRole('checkbox', { name: t('reader:deep.label'), exact: true }),
+  // Ticked and held in one look: two checks could each pass at a different point of the turn.
+  deepHeldTicked: (page: Page): Locator =>
+    reader.deep(page).and(page.getByRole('checkbox', { checked: true, disabled: true })),
 
   // Composer mode dropdown (web: Radix Select). The trigger carries the "Mode"
   // label; each option renders the mode label + its hint.
@@ -119,6 +122,9 @@ export const reader = {
     reader
       .row(page, entryId)
       .getByRole('button', { name: t('reader:entryCard.branchFromHere'), exact: true }),
+  // Live through a run, so a run's reason is never its name; an editor open on another entry's is.
+  openProbe: (row: Locator): Locator =>
+    row.getByRole('button', { name: t('reader:entryCard.openProbe'), exact: true }),
   // The cascade confirm's "Discard and regenerate" also matches a substring
   // `name` query for "Regenerate"; the row scope — not exact:true — is what
   // excludes it, since that button portals outside `[data-entry-row]`.

@@ -120,7 +120,8 @@ slice plans when relevant.
 - [The expo-dom bridge keeps neither identity nor rejections](./expo-dom-bridge-identity-and-rejections.md)
   — props are fresh JSON per emission and callbacks new proxies, so a memo
   misses on native; a host rejection dies silently in the WebView; an
-  `undefined` argument arrives as `null`.
+  `undefined` argument arrives as `null`; the document bundles as web, so
+  a `.native.ts` file is never the one it reads.
 - [Time a WebView from inside it](./webview-timing-needs-the-document.md)
   — the host's `injectJavaScript` returns at once, so a host-side timing
   passes on a frozen screen; the two `performance.now()` clocks don't

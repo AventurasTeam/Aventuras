@@ -9,14 +9,14 @@ import { useStoryLeaveGuard } from './use-story-leave-guard'
 import { useUnsavedChangesGuard } from './use-unsaved-changes-guard'
 
 type Prevented = (event: { data: { action: unknown } }) => void
-type Route = { key: string; name: string }
+type Route = { key: string; name: string; params?: object }
 
 // React Navigation's beforeRemove: every listener runs on one event, and a replayed action
 // carries the route as visited, so it reaches no listener again (useOnPreventRemove.tsx).
 const nav = vi.hoisted(() => ({
   listeners: new Map<object, { prevent: boolean; onPrevented: Prevented }>(),
   dispatch: vi.fn<(action: unknown) => void>(),
-  routes: [] as { key: string; name: string }[],
+  routes: [] as { key: string; name: string; params?: object }[],
 }))
 
 vi.mock('@react-navigation/native', async () => {
@@ -124,6 +124,23 @@ describe('the unsaved guard and story-leave on one route', () => {
 
     act(() => surface.leaves[0]())
 
+    expect(nav.dispatch).toHaveBeenCalledWith(BACK)
+  })
+
+  it('replays the pop with no story-leave when a screen of the running story stays beneath', () => {
+    nav.routes = [
+      { key: 'home', name: 'index' },
+      { key: 'below', name: 'reader-composer/[branchId]', params: { branchId: 'br_1' } },
+      { key: 'reader', name: 'world/[branchId]', params: { branchId: 'br_1' } },
+    ]
+    generationStore.startRun(inFlightRun())
+    const surface: Surface = { storyLeave: null, leaves: [] }
+    render(<ScreenGuards dirty surface={surface} />)
+    act(() => pop())
+
+    act(() => surface.leaves[0]())
+
+    expect(surface.storyLeave?.props.open).toBe(false)
     expect(nav.dispatch).toHaveBeenCalledWith(BACK)
   })
 

@@ -1,4 +1,4 @@
-import type { CaptureColumns, CapturePointer, StoryCaptureTotals } from '@/lib/probe'
+import type { CaptureColumns, CapturePointer, CaptureRef, StoryCaptureTotals } from '@/lib/probe'
 
 import type { ProbeReads } from '../probe/reads'
 
@@ -12,6 +12,13 @@ function pointerOf(row: CaptureColumns | undefined): CapturePointer | null {
   if (row === undefined || row.summary.state !== 'readable') return null
   const { chapter_number, entry_number } = row.summary.summary
   return { chapterNumber: chapter_number, entryNumber: entry_number }
+}
+
+function newestRef(rows: readonly CaptureColumns[]): CaptureRef | null {
+  const newest = [...rows].sort(newestFirst).at(0)
+  if (newest === undefined) return null
+  const { branchId, id, targetEntryId } = newest
+  return { branchId, id, targetEntryId }
 }
 
 function totalsOf(rows: readonly CaptureColumns[]): StoryCaptureTotals {
@@ -53,7 +60,7 @@ export function createProbeStoryReads(initial: readonly CaptureColumns[]): {
   let rows = initial
   const raw = new Map<string, readonly unknown[] | null>()
   const failing = new Set<keyof ProbeReads>()
-  const calls = { list: 0, totals: 0, capture: 0, exists: 0 }
+  const calls = { list: 0, totals: 0, capture: 0, exists: 0, byAction: 0, latestForEntry: 0 }
 
   const answer = async <T>(read: keyof ProbeReads, from: () => T): Promise<T> => {
     calls[read] += 1
@@ -85,6 +92,15 @@ export function createProbeStoryReads(initial: readonly CaptureColumns[]): {
         }),
       exists: (branchId, id) =>
         answer('exists', () => listed(branchId, id) || raw.get(id)?.[1] === branchId),
+      // Both look among the cards: a raw row without one is never found.
+      byAction: (_storyId, actionId) =>
+        answer('byAction', () => newestRef(rows.filter((row) => row.actionId === actionId))),
+      latestForEntry: (branchId, entryId) =>
+        answer('latestForEntry', () =>
+          newestRef(
+            rows.filter((row) => row.branchId === branchId && row.targetEntryId === entryId),
+          ),
+        ),
     },
     setRows,
     addRow: (row) => {

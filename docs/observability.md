@@ -659,7 +659,12 @@ convention, and the expectation that subsystems route through
   counts; before a first one the badge and the status line show none and
   Story Settings says they couldn't be counted; a branch with no cards
   shows the list's failed state; a read of either that the next refresh
-  superseded logs nothing), `probe_capture_damaged` (error, `use-opened-capture.ts`:
+  superseded logs nothing), `probe_arrival_failed` (error,
+  `use-probe-arrival.ts`: the lookup behind the reader's probe action
+  rejected, with `branchId`, `entryId` and `error`; the list of the
+  entry's branch shows. `use-missing-capture.ts` logs the same kind when a
+  later look for a capture not written yet rejects, which changes nothing
+  on screen), `probe_capture_damaged` (error, `use-opened-capture.ts`:
   an opened capture's payload couldn't be unpacked, or is refused by the
   shape guard, or holds ranker values out of range, or is of another format
   version under a damaged summary, or is missing from its row, with
@@ -819,7 +824,13 @@ convention, and the expectation that subsystems route through
   reader's own load reports the failure) and `branch_create_threw`
   (error: a step threw that the others don't catch, with `branchId`,
   `entryId` and `error`; the hold ends, and the modal shows the failed
-  line, or closes once the fork has committed). The
+  line, or closes once the fork has committed). The probe action's host
+  (`components/reader/use-open-probe.ts`) logs two: `open_probe_failed`
+  (error: opening the hub on the entry's turn threw, with `branchId`,
+  `entryId` and `error`; the user sees
+  `Couldn't open this turn's capture.`) and `open_probe_entry_missing`
+  (warn: the pressed entry is no longer in the reader's store, so nothing
+  opens, with `branchId` and `entryId`). The
   rail and the peek add three outside `runAction`:
   `rail_pref_write_failed` (`components/reader/rail/use-rail-collapse.ts`
   — a rail collapse-preference write that rejected),
@@ -1560,7 +1571,8 @@ importing `lib/stores`. The guarded `__DEV__` force-on is
 from the barrel), which the `isEnabled` thunk calls. Every UI/runtime
 consumer of the master gate
 (App Settings · Diagnostics, the global Actions menu's `Open Diagnostics Hub`
-entry, Story Settings · Memory → Probe, and `captureProbe()`) reads the
+entry, the hub itself, Story Settings · Memory → Probe, the reader's probe
+action and `Deep` box, and `captureProbe()`) reads the
 same **effective gate** (`__DEV__ || app_settings.diagnostics.enabled`)
 rather than the raw stored column, so dev builds never show capture off
 or hide the hub while sinks are running. React UI reads it through
