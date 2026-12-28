@@ -115,7 +115,7 @@ type TableRowProps<R> = {
   onRowPress: (row: R) => void
 }
 
-/** Memoized: every scroll event renders the table, and a row is sixteen texts. */
+/** Memoized: a scroll renders the table at each new row, and a row is sixteen texts. */
 const TableRow = memo(function TableRow<R>({
   row,
   index,

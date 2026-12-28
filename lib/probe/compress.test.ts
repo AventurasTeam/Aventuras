@@ -1,3 +1,5 @@
+import { gunzipSync as nodeGunzipSync } from 'node:zlib'
+
 import { gunzipSync, gzipSync } from 'fflate'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,6 +12,7 @@ import {
   compressPayload,
   decompressPayload,
 } from './compress'
+import { vectorToBase64 } from './vector-codec'
 
 // Capture-shaped rather than a toy object: gzip's ~18-byte header exceeds the
 // gain on a short string (a 109-byte payload deflates to 111), so a tiny fixture
@@ -154,6 +157,36 @@ const capturePayload = (): ProbeCapturePayload => ({
   failure_detail: null,
 })
 
+// Rows of 384 numbers that share no pattern, as an embedder's do: base64 of them hardly packs.
+const deepPayload = (): ProbeCapturePayload => {
+  const light = capturePayload()
+  const vectorOf = (row: number): string =>
+    vectorToBase64(Float32Array.from({ length: 384 }, (_, i) => Math.sin(row * 384 + i + 1)))
+  return {
+    ...light,
+    capture_mode: 'deep',
+    pools: {
+      ...light.pools,
+      happenings: light.pools.happenings.map((row, i) => ({ ...row, vector: vectorOf(i) })),
+    },
+  }
+}
+
+const jsonBytesOf = (payload: ProbeCapturePayload): Uint8Array =>
+  new TextEncoder().encode(JSON.stringify(payload))
+
+/** A deep payload whose JSON is this many bytes, brought there by its scan text. */
+const deepPayloadOfBytes = (length: number): ProbeCapturePayload => {
+  const full = deepPayload()
+  const payload = {
+    ...full,
+    pools: { ...full.pools, happenings: full.pools.happenings.slice(0, 5) },
+    scan_text: '',
+  }
+  const missing = length - jsonBytesOf(payload).byteLength
+  return { ...payload, scan_text: 'x'.repeat(missing) }
+}
+
 const decodeError = (bytes: Uint8Array): CaptureDecodeError => {
   try {
     decompressPayload(bytes)
@@ -181,9 +214,40 @@ describe('compressPayload', () => {
     const payload = capturePayload()
     const jsonBytes = new TextEncoder().encode(JSON.stringify(payload)).length
 
-    // ~0.08 measured; 0.2 allows fflate/zlib drift yet fails a no-op. Light on purpose: deep is
-    // mostly base64 of random bytes, which gzip can only shrink by its unused quarter.
+    // ~0.08 measured; 0.2 allows fflate/zlib drift yet fails a no-op. Light on purpose: a deep
+    // one is stored uncompressed.
     expect(compressPayload(payload).byteLength / jsonBytes).toBeLessThan(0.2)
+  })
+
+  it('stores a deep payload at about its unpacked size', () => {
+    const payload = deepPayload()
+    const bytes = compressPayload(payload)
+    const ratio = bytes.byteLength / jsonBytesOf(payload).byteLength
+
+    expect(ratio).toBeGreaterThan(0.99)
+    expect(ratio).toBeLessThan(1.01)
+    expect(decompressPayload(bytes)).toEqual(payload)
+  })
+
+  // A stored block holds 65,535 bytes at most, so these fill a last one, or just miss it.
+  it.each([65_534, 65_535, 65_536, 131_070])(
+    'stores a deep payload of %i bytes as gzip a strict decoder opens',
+    (length) => {
+      const payload = deepPayloadOfBytes(length)
+      expect(jsonBytesOf(payload)).toHaveLength(length)
+      const bytes = compressPayload(payload)
+
+      expect(JSON.parse(nodeGunzipSync(bytes).toString('utf8'))).toEqual(payload)
+      expect(decompressPayload(bytes)).toEqual(payload)
+    },
+  )
+
+  it('opens a deep payload that was stored compressed', () => {
+    const json = jsonBytesOf(deepPayload())
+    const compressed = gzipSync(json)
+
+    expect(compressed.byteLength / json.byteLength).toBeLessThan(0.9)
+    expect(decompressPayload(compressed)).toEqual(deepPayload())
   })
 
   it("round-trips a row's vector as the string it is", () => {
@@ -294,6 +358,22 @@ describe('compressPayload', () => {
       ...capturePayload(),
       entry_number: 13,
     })
+    expect(decodeError(bytes).cause).toEqual(CHECKSUM_FAULT)
+  })
+
+  it('refuses a deep payload with a byte changed inside a vector', () => {
+    const payload = deepPayload()
+    const vector = payload.pools.happenings[0].vector ?? ''
+    const bytes = compressPayload(payload)
+    const start = new TextDecoder('latin1').decode(bytes).indexOf(vector)
+    expect(start).toBeGreaterThan(0)
+    // Another base64 character, so nothing but the checksum can tell.
+    const at = start + vector.length / 2
+    bytes[at] = bytes[at] === 0x41 ? 0x42 : 0x41
+
+    const read = JSON.parse(new TextDecoder().decode(gunzipSync(bytes))) as ProbeCapturePayload
+    expect(read.pools.happenings[0].vector).toHaveLength(2048)
+    expect(read.pools.happenings[0].vector).not.toBe(vector)
     expect(decodeError(bytes).cause).toEqual(CHECKSUM_FAULT)
   })
 

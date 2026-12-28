@@ -71,7 +71,7 @@ export const CAPTURE_ROWS: {
     captureMode: 'deep',
     actionId: 'act_a91c03f7-6d2b-4e15-8a47-0c5b9e7d3f12',
     targetEntryId: 'entry_44',
-    storedSize: 3_900_000,
+    storedSize: 5_700_000,
     summary: readableSummary({
       entry_number: 44,
       action_excerpt: 'I ask Kael who else has read the diary.',

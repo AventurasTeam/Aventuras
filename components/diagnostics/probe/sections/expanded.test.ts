@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
+
 import { floorKey, isExpanded, keywordKey, SCAN_KEY, toggleExpanded } from './expanded'
-import { INITIAL_PROBE_VIEW, type ProbeView } from './view-types'
 
 // `settings` is no section's: a view beside them keeps its own open state in the same list.
 const VIEW: ProbeView = Object.freeze({
@@ -52,7 +53,7 @@ describe('toggleExpanded', () => {
   })
 
   it('starts from nothing open', () => {
-    expect(INITIAL_PROBE_VIEW).toEqual({ section: 'selected', rowFilter: 'all', expanded: [] })
-    expect(isExpanded(INITIAL_PROBE_VIEW, SCAN_KEY)).toBe(false)
+    expect(PROBE_VIEW_DEFAULTS).toEqual({ section: 'selected', rowFilter: 'all', expanded: [] })
+    expect(isExpanded(PROBE_VIEW_DEFAULTS, SCAN_KEY)).toBe(false)
   })
 })

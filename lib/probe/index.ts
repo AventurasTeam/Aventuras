@@ -53,7 +53,7 @@ export {
 export type { QueryRedundancyClass, RedundancyInvalidReason } from './redundancy'
 export { replayType } from './replay'
 export type { ReplayOptions } from './replay'
-export { buildCaptureSummary, captureSummarySchema } from './summary'
+export { buildCaptureSummary, captureSummarySchema, skippedForBudgetOf } from './summary'
 export type { CaptureSummary } from './summary'
 export { simulateCapture, SimulationRefusedError } from './simulate'
 export type {

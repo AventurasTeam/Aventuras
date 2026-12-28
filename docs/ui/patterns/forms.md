@@ -47,7 +47,8 @@ Used by:
 All branches]` as a semantic two-option pick; dropdown-mode
   "Time range" with preset windows in the Toolbar.Sort slot)
 - [Memory probe](../screens/memory-probe/memory-probe.md)
-  (Select primitive — the capture list's sort)
+  (Select primitive — the capture list's sort, and an open capture's
+  sections on tablet and phone)
 - [Story list](../screens/story-list/story-list.md#duplicate-a-story)
   (Input for the Duplicate dialog's name; Select primitive in explicit
   dropdown mode for its branch pick, with an all-branches option)

@@ -75,7 +75,7 @@ function capture(entryNumber: number, over: Partial<CaptureColumns> = {}): Captu
     failureReason: null,
     actionId: `act_run${entryNumber}`,
     targetEntryId: `entry_${entryNumber}`,
-    storedSize: 15_000,
+    storedSize: over.captureMode === 'deep' ? 5_700_000 : 15_000,
     summary: readableSummary({ entry_number: entryNumber }),
     ...over,
   })
@@ -362,7 +362,7 @@ export const TheFilterAndTheSortDriveTheList: Story = {
   beforeEach: () =>
     installProbe([
       capture(46, { storedSize: 10_000 }),
-      capture(44, { storedSize: 30_000, captureMode: 'deep' }),
+      capture(44, { captureMode: 'deep' }),
       capture(42, { storedSize: 20_000 }),
     ]),
   play: async () => {
