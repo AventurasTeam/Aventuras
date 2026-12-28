@@ -9,7 +9,7 @@ import type { CaptureFailureStage, ProbeCapturePayload } from '@/lib/db'
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
 import { CaptureSections } from './index'
-import { pause, PHONE, WAIT } from '../../stories/tab-plays'
+import { button, expectPressed, pause, PHONE, WAIT } from '../../stories/tab-plays'
 import { buildFixtureCapture, storedCaptureOf } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 
@@ -67,13 +67,10 @@ export default meta
 type Story = StoryObj<typeof Host>
 
 const tab = (name: string) => screen.getByRole('tab', { name })
-const chip = (name: string) => screen.getByRole('button', { name })
 const group = () => screen.getByRole('button', { name: GROUP })
 const sectionBody = () => screen.getByTestId('capture-section-body')
 const notice = () => screen.getByTestId('probe-failed-notice')
 
-const expectChip = (name: string, pressed: boolean) =>
-  waitFor(() => expect(chip(name)).toHaveAttribute('aria-pressed', String(pressed)), WAIT)
 const expectGroup = (open: boolean) =>
   waitFor(() => expect(group()).toHaveAttribute('aria-expanded', String(open)), WAIT)
 
@@ -165,11 +162,11 @@ export const FrozenOnATable: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     await expectDrawn('Lore')
-    await userEvent.click(chip('Seated'))
+    await userEvent.click(button('Seated'))
     expect(sent()).toEqual([{ section: 'lore', rowFilter: 'seated', expanded: [] }])
     await pause(100)
-    expect(chip('All')).toHaveAttribute('aria-pressed', 'true')
-    expect(chip('Seated')).toHaveAttribute('aria-pressed', 'false')
+    expect(button('All')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('Seated')).toHaveAttribute('aria-pressed', 'false')
   },
 }
 
@@ -182,15 +179,15 @@ export const AnotherSectionAndBack: Story = {
     await expectGroup(true)
 
     await openSection('Lore')
-    await userEvent.click(chip('Seated'))
-    await expectChip('Seated', true)
+    await userEvent.click(button('Seated'))
+    await expectPressed('Seated', true)
     await openSection('Happenings')
-    await expectChip('Seated', true)
+    await expectPressed('Seated', true)
 
     await openSection('Selected')
     await expectGroup(true)
     await openSection('Lore')
-    await expectChip('Seated', true)
+    await expectPressed('Seated', true)
 
     // Every change went out whole.
     for (const view of sent()) {
@@ -220,8 +217,8 @@ export const KeepsAKeyItDoesNotKnow: Story = {
 
     await openSection('Lore')
     expect(sent().at(-1)?.expanded).toEqual(['settings'])
-    await userEvent.click(chip('Dropped'))
-    await expectChip('Dropped', true)
+    await userEvent.click(button('Dropped'))
+    await expectPressed('Dropped', true)
     expect(sent().at(-1)?.expanded).toEqual(['settings'])
     expect(sent().length).toBeGreaterThanOrEqual(4)
   },
@@ -599,7 +596,7 @@ export const ChaptersRankedOverNothingOnNoBudget: Story = {
     expect(await screen.findByText('There was nothing to rank.', undefined, WAIT)).toBeVisible()
     expect(screen.queryByText(NEVER_RANKED)).toBeNull()
     expect(screen.getByText(/^pool 0 → kept 0 → above threshold 0 → seated 0/)).toBeVisible()
-    expect(chip('Seated')).toBeVisible()
+    expect(button('Seated')).toBeVisible()
 
     await openSection('Entities')
     expect(await screen.findByText(NEVER_RANKED, undefined, WAIT)).toBeVisible()
