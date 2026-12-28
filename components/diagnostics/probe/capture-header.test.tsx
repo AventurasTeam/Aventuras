@@ -628,4 +628,11 @@ describe("the header's action row", () => {
     press('Simulate')
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }))
   })
+
+  it('takes no focus as Back leaves a step that a press started', async () => {
+    await renderInSlot(decodedRead())
+    press('Simulate')
+    act(leaveStep)
+    expect(document.activeElement).toBe(document.body)
+  })
 })
