@@ -101,6 +101,11 @@ function renderOpened({ focused = true, client = createQueryClient() } = {}) {
   }
 }
 
+function payloadOf({ result }: { result: { current: OpenedCaptureRead } }) {
+  if (result.current.status !== 'ready') throw new Error('the capture is not ready')
+  return result.current.capture.payload
+}
+
 beforeEach(() => {
   onDecode.mockReset()
   capture.mockReset()
@@ -299,6 +304,28 @@ describe('the capture it reads', () => {
     unmount()
     await settle()
     expect(client.getQueryCache().getAll()).toHaveLength(0)
+  })
+
+  // A hub pushed over another opens the same capture in its own body.
+  it('hands a second body the same payload, and reads again once both have gone', async () => {
+    const client = createQueryClient()
+    const first = renderOpened({ client })
+    await first.expectStatus('ready')
+    const payload = payloadOf(first)
+
+    const second = renderOpened({ client })
+    await settle()
+    expect(capture).toHaveBeenCalledTimes(1)
+    expect(payloadOf(second)).toBe(payload)
+    expect(payloadOf(first)).toBe(payload)
+
+    first.unmount()
+    second.unmount()
+    await settle()
+    const next = renderOpened({ client })
+    await next.expectStatus('ready')
+    expect(capture).toHaveBeenCalledTimes(2)
+    expect(payloadOf(next)).not.toBe(payload)
   })
 })
 
