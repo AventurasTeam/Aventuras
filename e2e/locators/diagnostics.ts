@@ -165,16 +165,24 @@ export const diagnostics = {
         exact: true,
       })
       .getByRole('tab', { name: knownCopy(`diagnostics:probe.sections.strip.${id}`), exact: true }),
-  // A row the ranker seated: its name, then what it is. Its group is the heading's parent.
-  captureRetrievedRow: (page: Page, name: string): Locator =>
-    page
+  // A row the ranker seated: its name, then what it is, or the name alone for a happening. Its
+  // group is the heading's parent.
+  captureRetrievedRow: (page: Page, name: string): Locator => {
+    const group = page
       .getByRole('heading', {
         name: knownCopy('diagnostics:probe.sections.selected.headings.retrieved'),
         exact: true,
       })
       .locator('..')
-      .getByText(new RegExp(`^${escapeRegExp(name)}(?: — .+)?$`))
-      .filter({ visible: true }),
+    const row = copyPattern('diagnostics:probe.sections.selected.row', {
+      fixed: { name },
+      texts: ['what'],
+    })
+    return group
+      .getByText(row)
+      .or(group.getByText(name, { exact: true }))
+      .filter({ visible: true })
+  },
   deleteCapture: (page: Page): Locator =>
     page.getByRole('button', {
       name: knownCopy('diagnostics:probe.capture.header.delete'),
