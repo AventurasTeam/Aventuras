@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CaptureFailureStage, ProbeCapturePayload } from '@/lib/db'
+import type { RetrievalType } from '@/lib/retrieval'
 
 import { rankedTypes } from './ranked'
-import { buildFixtureCapture } from '../fixtures/build-capture'
+import { buildFixtureCapture, type CaptureBuildOptions } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 
 const ALL_FIVE = ['entities', 'lore', 'happenings', 'threads', 'chapters']
+const RANKED_TOGETHER: readonly RetrievalType[] = ['entities', 'lore', 'happenings', 'threads']
 const NO_BUDGET = { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 }
 
 /** Every pool empty and every budget 0, but for those named. */
@@ -16,7 +18,7 @@ const failedOverNothing = (
     afterRanking = false,
     budgets = {},
     pools = {},
-  }: { afterRanking?: boolean; budgets?: object; pools?: object } = {},
+  }: { afterRanking?: boolean } & Pick<CaptureBuildOptions, 'budgets' | 'pools'> = {},
 ) =>
   buildFixtureCapture({
     pools,
@@ -57,7 +59,7 @@ describe('rankedTypes', () => {
   })
 
   // The four are stored together, so one figure proves them all.
-  describe.each(['entities', 'lore', 'happenings', 'threads'])('counts all five by %s', (type) => {
+  describe.each(RANKED_TOGETHER)('counts all five by %s', (type) => {
     it('with a budget over an empty pool', () => {
       const payload = failedOverNothing('rank_all', {
         afterRanking: true,
