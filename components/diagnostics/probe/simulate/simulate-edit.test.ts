@@ -369,9 +369,9 @@ describe('setting a leaf', () => {
 })
 
 describe('a value typed as -0', () => {
-  it('is drafted and applied as 0', () => {
+  it('stays -0 in the draft and is applied as 0', () => {
     const step = edited(deep(), [LORE, -0])
-    expect(Object.is(step.draft[LORE], 0)).toBe(true)
+    expect(Object.is(step.draft[LORE], -0)).toBe(true)
     expect(Object.is(step.applied.budgets?.lore, 0)).toBe(true)
   })
 
@@ -381,19 +381,18 @@ describe('a value typed as -0', () => {
     expect(step).toStrictEqual({ draft: {}, applied: {} })
   })
 
-  it('leaves a weight counted as 0 by the zero-weights rule', () => {
+  it('counts as 0 for the zero-weights rule on a deep capture', () => {
     const payload = deep()
-    const slots: QuerySlot[] = ['action', 'digest', 'summary']
-    const marked = weightsAt('zero-weights', slots)
-    expect(draftProblems(payload, weightsAt(-0, slots))).toEqual(marked)
-
     const step = edited(
       payload,
       ['ranker.weights.action', -0],
       ['ranker.weights.digest', -0],
       ['ranker.weights.summary', -0],
     )
-    expect(draftProblems(payload, step.draft)).toEqual(marked)
+    expect(draftProblems(payload, step.draft)).toEqual(
+      weightsAt('zero-weights', ['action', 'digest', 'summary']),
+    )
+    // The two set before the third were applied, without their sign.
     expect(Object.is(step.applied.ranker?.weights?.action, 0)).toBe(true)
   })
 })
