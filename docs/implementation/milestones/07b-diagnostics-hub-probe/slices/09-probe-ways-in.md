@@ -494,7 +494,7 @@ the leave guard with the false prompt (criterion 26).
   `{ version: 1, id, branch_id, captured_at, payload }`, built from the
   open `StoredCapture` by one pure function in `lib/probe`, so a capture
   evicted while it is open still exports. The payload goes out as it is
-  stored, a deep one's vectors as numbers or as
+  stored, a deep one's vectors as
   [7b.8's base64](./08-probe-inspect.md#first-tasks-the-format-c5),
   never as the typed arrays a replay builds from them: `JSON.stringify`
   writes one of those as an object with a key per number.
@@ -622,7 +622,7 @@ the leave guard with the false prompt (criterion 26).
 ### The deep capture's cost on Android, pending
 
 `Deep` stays hidden on native until a physical phone has measured both
-halves of a deep capture: building and compressing it, which the turn
+halves of a deep capture: building and packing it, which the turn
 waits on, and opening it. Neither blocks this slice. This slice writes
 the procedure, once, for the manual pass after Milestone 7c closes. It
 is recorded in `.impl-plans/M7-manual-checks.md` in the main checkout,
@@ -634,7 +634,7 @@ The entry says:
    ([Measuring on a release build](../../../../dev-environment.md#measuring-on-a-release-build))
    from `main` with 7b.8 merged, `DEEP_CAPTURE_OFFERED` flipped to true
    in its `.native.ts` file, and two temporary timing marks: round the
-   payload build and compress in `writeProbeCapture`, and round
+   payload build and packing in `writeProbeCapture`, and round
    `decodeCapture` where the tab opens a capture.
 2. On the long seeded story, turn on diagnostics in App Settings and the
    Probe switch in Story Settings by hand: a release build has no forced
@@ -690,11 +690,12 @@ The entry says:
   what leaving does. `memory-probe.md` → Surfaces and From
   reader-composer, with its wireframe: `No capture for this turn` is a
   pushed state, and what Back does from it.
-- **Export:** `observability.md` → Privacy, whose "Outstanding concern"
-  has every JSON export as a parked future (`:1720`): a probe capture's
-  ships, behind a confirm that says what it holds; the ring buffers' stays
-  parked. Its Subsystem emission inventory gains this slice's log kinds:
-  the failed lookup, the failed export and a throwing request listener.
+- **Export:** [`observability.md` → Privacy](../../../../observability.md#privacy),
+  whose "Outstanding concern" has every JSON export as a parked future: a
+  probe capture's ships, behind a confirm that says what it holds; the ring
+  buffers' stays parked. Its Subsystem emission inventory gains this slice's
+  log kinds: the failed lookup, the failed export and a throwing request
+  listener.
 - **`docs/ui/component-inventory.md`:** `DiagnosticsSettingsPanel` ("no
   link yet", `:190`), `EntryCard`, and rows for the new components.
 - **`docs/implementation/triage.md`:** the two entries above, and in "The
@@ -1101,9 +1102,9 @@ reader's action and the fourth arrival, with the E2E spec.
   functions the `mode.ts` rewrite removes, so its removal rides with the
   rewrite; the reader's press prompts on one stack until the leave guard
   is fixed, so the guard is beneath it; and the E2E spec needs all three
-  parts. The second waited for 7b.8's format change: an export is indented
-  by two spaces, which vectors as number arrays would turn into a line
-  per number.
+  parts. The second waited for 7b.8's format change, to base64 vectors: an
+  export is indented by two spaces, which gave number arrays a line per
+  number.
 - **The export's confirm also names the latest entries' text (D2).** The
   brief took canon's sentence, which listed the queries and the ranked
   rows. A payload holds `scan_text` too, the latest entries' prose word
@@ -1145,8 +1146,10 @@ reader's action and the fourth arrival, with the E2E spec.
 - **The export** is `probe-capture-<entry>-<short id>.json`, the short id
   being the first 8 characters after `pc_`, indented by two spaces, a deep
   one's vectors as stored. Its confirm names no size, against the brief's
-  recommendation: with 7b.8's encoding a deep export is 3 to 5.5 MB, not
-  18, and the header above it shows the stored size. The save shows no
+  recommendation: a deep capture's JSON, before the indent, is now about
+  5.7 MB for 1,190 rows at 768 dimensions, not 18, and grows with the rows
+  and the dimension (about 20 MB at 3,072 dimensions, 10 MB for 2,190 rows
+  at 768). The header above it shows the stored size. The save shows no
   success toast, since the desktop one resolves at the hand-off.
 - **The two new reads' decoder takes a labelled row, and the shipped pair
   stays as it was,** where the brief recommended all three. The new reads
@@ -1225,10 +1228,11 @@ reader's action and the fourth arrival, with the E2E spec.
 ### Provisional, pending the developer
 
 - **On a phone a reply's token count has a line of its own under the
-  icons** (commit `da96f7520`). The probe action is the sixth on a reply
-  that can still end a chapter, and with reasoning on it too it left the
-  count 6 px at 360 px wide. The commit reverts alone. The alternative:
-  leave the head as it was.
+  icons,** in a commit of its own, which reverts alone. The probe action is
+  the sixth on a reply that can still end a chapter, and with reasoning on
+  it too it left the count 6 px at 360 px wide. The alternative: leave the
+  head as it is and file it (`main` has the milder form already: with five
+  actions the count is 38 px wide on a 360 px phone, 5 to 6 lines).
 - **An Android activity recreation drops `No capture for this turn`.** A
   change of font scale is one. Left, and filed in
   [triage](../../../triage.md). A recreation is neither a leave nor a
@@ -1268,7 +1272,9 @@ Its times say nothing about a phone.
   presses made at rest; in one during a turn, only the capture's number,
   branch and `Delete`, with the full header 0.08 s later.
 - **A turn with no capture** showed `No capture for this turn`, with no
-  tab picker or story row above it, whole at font scale 1.0 and 1.3.
+  tab picker or story row above it, its body whole at font scale 1.0 and
+  1.3; the top bar's `g` is cut, which is already in
+  [triage](../../../triage.md).
 - **A capture not written yet** showed its sentence, then the capture by
   itself about 2.4 s later, with no press.
 - **`Export`** opened the share sheet, and Back closed it with no toast.

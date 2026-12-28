@@ -1308,7 +1308,9 @@ carries its side of those pairs.
     sentences in that paragraph. The same pair meets in
     `memory-probe.md`'s deep-capture cost (`:635`, in a passage 7b.9
     rewrites and whose figure is 7b.8's), in `observability.md`
-    (`:1720`, 7b.9's export; `:1742`, 7b.8's figure), in `lib/probe`'s
+    ([Privacy](../../../observability.md#privacy), 7b.9's export;
+    [Performance budget](../../../observability.md#performance-budget),
+    7b.8's figure), in `lib/probe`'s
     barrel and `read.test.ts`, in `diagnostics.json` (7b.9's export keys
     sit in `probe.capture`), in the component inventory and the
     wireframe, and in 7b.7's opened capture and its stories: 7b.8 writes
