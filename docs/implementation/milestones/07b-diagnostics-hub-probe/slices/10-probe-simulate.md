@@ -220,14 +220,14 @@ C9 doesn't pin are the plan's to change.
 
 - **Measure `simulateCapture` before the panel is built.** A deep edit
   re-ranks all five types on the JS thread, whatever leaf it touched
-  (`lib/probe/simulate.ts:515-522`): it rebuilds a `Float32Array` for
+  (`lib/probe/simulate.ts:519-526`): it rebuilds a `Float32Array` for
   every pool row (`lib/probe/replay.ts:60-69`, `:129-135`), then takes
   the cosine of every pair of kept rows.
 - **The edit timed is a diversity edit.** It changes no score before the
   pre-filter's cut (`lib/retrieval/mmr.ts:29`), so it lifts no row over
   it and refuses nothing, and it pays every cosine. A weight edit moves
   every blend: over a pool past the cut it almost surely lifts a cut row,
-  that type comes back refused (`simulate.ts:408-419`), and a refused
+  that type comes back refused (`simulate.ts:412-423`), and a refused
   type never reaches the cosines (`lib/retrieval/ranker.ts:283-284`), so
   its median would leave out most of the work. A timing counts only once
   the bench has asserted that all five types came back `simulated`.
@@ -478,7 +478,7 @@ C9 doesn't pin are the plan's to change.
   by the filter, the tint and the diff line, so the three can't disagree:
   newly seated; newly dropped; or changed, when its result changed or its
   shown score did. `scoreMoved` can't serve: it compares five score parts
-  exactly (`simulate.ts:205-211`, `:250`), so one diversity edit would
+  exactly (`simulate.ts:205-211`, `:254`), so one diversity edit would
   list every ranked row, each showing the score it had. What a diversity
   edit marks is an [open question](#open-questions).
 - **Tints (R12):** the success fill at the repo's 12 % for newly seated,
@@ -537,7 +537,7 @@ C9 doesn't pin are the plan's to change.
     cascade reaches it: canon's sentence;
   - Happenings with Chapters simulated: canon's sentence;
   - Happenings with Chapters refused: the engine marks it because no
-    simulated chapter set exists (`simulate.ts:479-484`), so the sentence
+    simulated chapter set exists (`simulate.ts:483-488`), so the sentence
     can't claim the selection changed. It says which chapters would be
     selected isn't known, and that this result uses the captured ones;
   - a refused type alone: canon's sentence, and on Chapters its ending
@@ -576,7 +576,7 @@ C9 doesn't pin are the plan's to change.
   Above threshold counts the simulated rows. The rows with no fresh
   embedding stay the capture's.
 - **A type can use more than its budget.** Keyword seats keep their place
-  when the budget falls below them (`simulate.ts:376-381`, `:400`), so
+  when the budget falls below them (`simulate.ts:380-385`, `:404`), so
   the line can read "17 of 1 tokens". It is shown as it is, never
   clamped.
 - **`Selected`** lists what the simulated prompt would hold: the
