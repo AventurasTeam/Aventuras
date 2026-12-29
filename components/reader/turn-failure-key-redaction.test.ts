@@ -20,6 +20,7 @@ import { currentStoryStore, entriesStore, hydrateAppSettings, rehydrateStories }
 import { describeTurnFailure, toSystemFailureMeta } from './system-entry-actions'
 
 vi.mock('expo-router', () => ({ useRouter: () => ({}) }))
+vi.mock('@/hooks/use-surface-navigate', () => ({ useSurfaceNavigate: () => () => {} }))
 
 const KEY = 'sk-made-up-4f9a2c7e1b'
 const BRANCH = { storyId: 's1', branchId: 'b1' }
