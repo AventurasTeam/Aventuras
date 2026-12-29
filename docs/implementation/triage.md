@@ -44,17 +44,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (`http://ollama:11434` with the key `ollama`), or by ruling the stated
   limit enough.
 
-- **A model's license tag can point the attested text at another
-  repo.** `fetchStandardLicenseText`
-  (`lib/embedder/download/model-card.ts`) puts the card's `license` tag
-  into the license dataset's URL unescaped, so
-  `license: ../../../../../../acme/repo/raw/main/mit` fetches that repo's
-  file and the install dialog shows it as the model's standard license.
-  Hugging Face's own card validator refuses such a tag, so no such model
-  is known. Older than Slice 7b.1, whose review reproduced it with a
-  stubbed fetch (2026-12-23). **Settled by** treating a tag that isn't a
-  plain slug as having no standard text.
-
 - **A closed stderr can turn a line main prints into a crash dialog.**
   When desktop main's stderr is a pipe whose reader has gone, a
   `console` call doesn't throw: the `EPIPE` arrives later as an uncaught
