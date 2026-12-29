@@ -940,12 +940,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-25). **Settled by** pointing both at the shared one, which
   grows that fallback, or saying why they stay.
 
-- **Every lint run prints two `import/no-duplicates` warnings.**
-  `lib/stores/__tests__/public-api.typecheck.ts` imports `@/lib/stores`
-  twice, as a type-only namespace and by name. Found in Slice 7b.5
-  (2026-12-25). **Settled by** one import, or a disable that says why
-  there are two.
-
 - **World's and Plot's History can page from rows a refresh has already
   replaced.** Two races in `components/history/use-history-chunks.ts`,
   both proved in a unit test at Slice 7b.5's review (2026-12-25). The
@@ -1710,12 +1704,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [another reason](lessons-learned/expo-dom-bridge-identity-and-rejections.md).
   Counted at Slice 7b.9's load test (2026-12-28), on `main` too. **Settled
   by** a stable callback.
-
-- **`lib/stores/__tests__/public-api.typecheck.ts` lints with two
-  `import/no-duplicates` warnings,** at lines 9 and 29: it imports
-  `@/lib/stores` once as a type namespace and once by name. On `main` too.
-  Found at Slice 7b.9's final review (2026-12-28). **Settled by** an
-  exemption for that file, since it needs both imports.
 
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
