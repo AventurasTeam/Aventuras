@@ -1397,18 +1397,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** changing the sentence or the links, and a floor for accent as
   text.
 
-- **A file shared from a phone stays in the app's cache.** `saveJsonFile`'s
-  native side (`lib/avts/save-file.native.ts`) writes the file to `Paths.cache`,
-  opens the share sheet and never removes it, and nothing else in the app clears
-  that directory. So a probe capture's export leaves the story text it holds
-  there after the sheet closes, shared or not, until the system or the user
-  clears the cache; deleting the capture or the story doesn't touch the copy.
-  Every `.avts` export has done the same since before the probe's.
-  [Privacy](../observability.md#privacy) says so. Read, not run. Found at
-  Slice 7b.9 (2026-12-28). **Settled by** removing the file once the share sheet
-  closes, after checking on a device that the receiving app has read it by then,
-  and taking the sentence out of Privacy.
-
 - **The two decoders of a capture's row pass for each other.**
   `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
   both take `readonly unknown[]` and return `CaptureColumns`, over queries

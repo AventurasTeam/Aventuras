@@ -1,4 +1,7 @@
-import { File, Paths } from 'expo-file-system'
+import { Directory, File, Paths } from 'expo-file-system'
+
+import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import type { JsonFile } from './envelope'
 
@@ -18,13 +21,36 @@ export function saveJsonFile(file: JsonFile): Promise<void> {
   return pendingShare
 }
 
+/** Removes the last shared file, unless its share is still pending. Never throws. */
+export function clearSharedFiles(): void {
+  if (pendingShare === undefined) emptyShareFolder()
+}
+
+// A folder of its own, so emptying it touches nothing else in the cache.
+function shareFolder(): Directory {
+  return new Directory(Paths.cache, 'shared')
+}
+
+// Not as the sheet closes: that says nothing of whether the receiving app has read the file yet.
+function emptyShareFolder(): void {
+  try {
+    const folder = shareFolder()
+    if (folder.exists) folder.delete()
+  } catch (error) {
+    logger.warn('app.shared_files_clear_failed', { error: messageOf(error) })
+  }
+}
+
 async function share(file: JsonFile): Promise<void> {
   // Loaded on demand: a dev client built before expo-sharing fails here, not at module load.
   const Sharing = await import('expo-sharing')
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('saveJsonFile: sharing is not available on this device')
   }
-  const target = new File(Paths.cache, file.fileName)
+  emptyShareFolder()
+  const folder = shareFolder()
+  folder.create({ intermediates: true, idempotent: true })
+  const target = new File(folder, file.fileName)
   target.create({ overwrite: true })
   target.write(file.contents)
   await Sharing.shareAsync(target.uri, { ...SHARE_OPTIONS, dialogTitle: file.fileName })

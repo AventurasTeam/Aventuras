@@ -1,5 +1,8 @@
 import type { JsonFile } from './envelope'
 
+/** A download leaves no file of the app's own behind; native keeps the last shared one. */
+export function clearSharedFiles(): void {}
+
 /**
  * Resolves at the download hand-off: a cancelled or failed write never rejects, so a failed desktop
  * save goes unreported (the main-process fix is docs/implementation/roadmap.md → M9.4).

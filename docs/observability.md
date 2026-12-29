@@ -512,7 +512,10 @@ convention, and the expectation that subsystems route through
   `clipboard_copy_failed` (a copy whose write threw) and
   `clipboard_unavailable` (warn, a copy on web with no Clipboard API),
   both from `lib/clipboard`; the user sees the copy-failed toast after
-  either. `providers_landing_dropped` (warn,
+  either. `shared_files_clear_failed` (warn,
+  `lib/avts/save-file.native.ts`: the last file shared from a phone
+  couldn't be removed from the app's cache, with `error`).
+  `providers_landing_dropped` (warn,
   `components/app-settings/providers-panel.tsx`: a Providers landing
   stopped short, its section, row or `+ Add custom model id` not
   mounted in time or its row gone after a refresh, with `cause`
@@ -1794,7 +1797,9 @@ The in-memory-only stance changes the privacy profile materially.
 - **A file shared from a phone** (a capture's export, or any `.avts`
   file) also leaves a copy in the app's own cache, which stays after
   the share, whatever becomes of the capture or the story, until the
-  system or the user clears it. Other apps can't read it there.
+  next share or the next start of the app. It isn't removed as the share
+  sheet closes, since the receiving app may not have read it by then.
+  Other apps can't read it there.
 
 **A probe capture's export** saves its payload whole, story text
 included, to a file of the user's

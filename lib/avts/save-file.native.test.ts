@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { logger as Logger } from '@/lib/diagnostics'
+
 import type { JsonFile } from './envelope'
 // Separate from save-file.test.ts: eslint resolves `./save-file` and `./save-file.native`
 // to one module, so import/no-duplicates would merge an import of both into the web one.
-import type { saveJsonFile as SaveJsonFile } from './save-file.native'
+import type {
+  clearSharedFiles as ClearSharedFiles,
+  saveJsonFile as SaveJsonFile,
+} from './save-file.native'
 
 const harness = vi.hoisted(() => ({
   calls: [] as string[],
@@ -12,6 +17,9 @@ const harness = vi.hoisted(() => ({
   availabilityChecks: 0,
   shareError: undefined as Error | undefined,
   heldShare: undefined as PromiseWithResolvers<void> | undefined,
+  /** The folder's files, or null while it doesn't exist. */
+  folder: null as string[] | null,
+  deleteError: undefined as Error | undefined,
 }))
 
 vi.mock('expo-file-system', () => {
@@ -21,13 +29,35 @@ vi.mock('expo-file-system', () => {
       this.uri = `${directory.uri}/${name}`
     }
     create(options?: { overwrite?: boolean }) {
+      if (harness.folder === null) throw new Error(`no folder for ${this.uri}`)
+      harness.folder.push(this.uri)
       harness.calls.push(`create ${this.uri} overwrite=${String(options?.overwrite)}`)
     }
     write(content: string) {
       harness.calls.push(`write ${this.uri} ${content}`)
     }
   }
-  return { File, Paths: { cache: { uri: 'file:///cache' } } }
+  class Directory {
+    readonly uri: string
+    constructor(parent: { uri: string }, name: string) {
+      this.uri = `${parent.uri}/${name}`
+      if (this.uri !== 'file:///cache/shared') throw new Error(`not the share folder: ${this.uri}`)
+    }
+    get exists() {
+      return harness.folder !== null
+    }
+    create(options?: { idempotent?: boolean }) {
+      if (harness.folder !== null && options?.idempotent !== true) throw new Error('exists')
+      harness.folder ??= []
+    }
+    delete() {
+      if (harness.folder === null) throw new Error('does not exist')
+      if (harness.deleteError != null) throw harness.deleteError
+      harness.folder = null
+      harness.calls.push(`delete ${this.uri}`)
+    }
+  }
+  return { File, Directory, Paths: { cache: { uri: 'file:///cache' } } }
 })
 
 const sharingMock = vi.hoisted(() => () => ({
@@ -50,7 +80,7 @@ const FILE: JsonFile = {
   contents: '{"format":"aventuras-entity"}',
 }
 
-const SHARE = 'share file:///cache/character-kael.avts'
+const SHARE = 'share file:///cache/shared/character-kael.avts'
 
 const CAPTURE_FILE: JsonFile = {
   fileName: 'probe-capture-46-3f9a2c11.json',
@@ -65,6 +95,8 @@ function holdShare(): PromiseWithResolvers<void> {
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 let saveJsonFile: typeof SaveJsonFile
+let clearSharedFiles: typeof ClearSharedFiles
+let logger: typeof Logger
 
 beforeEach(async () => {
   harness.calls.length = 0
@@ -73,23 +105,28 @@ beforeEach(async () => {
   harness.availabilityChecks = 0
   harness.shareError = undefined
   harness.heldShare = undefined
+  harness.folder = null
+  harness.deleteError = undefined
   // A fresh module per test: a share one test leaves pending would be joined by the next.
   vi.resetModules()
-  ;({ saveJsonFile } = await import('./save-file.native'))
+  ;({ saveJsonFile, clearSharedFiles } = await import('./save-file.native'))
+  // The one the fresh module logs through.
+  ;({ logger } = await import('@/lib/diagnostics'))
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   // Restores the mock the module-missing case replaces; vi.doUnmock would load the real one.
   vi.doMock('expo-sharing', sharingMock)
 })
 
 describe('saveJsonFile (native)', () => {
-  it('writes the export under the cache directory, then shares that file', async () => {
+  it('writes the export to the share folder, then shares that file', async () => {
     await saveJsonFile(FILE)
     expect(harness.calls).toEqual([
-      'create file:///cache/character-kael.avts overwrite=true',
-      'write file:///cache/character-kael.avts {"format":"aventuras-entity"}',
-      'share file:///cache/character-kael.avts',
+      'create file:///cache/shared/character-kael.avts overwrite=true',
+      'write file:///cache/shared/character-kael.avts {"format":"aventuras-entity"}',
+      SHARE,
     ])
     expect(harness.shareOptions).toEqual({
       mimeType: 'application/json',
@@ -102,6 +139,34 @@ describe('saveJsonFile (native)', () => {
     harness.available = false
     await expect(saveJsonFile(FILE)).rejects.toThrow('sharing is not available')
     expect(harness.calls).toEqual([])
+  })
+
+  it('empties the share folder of the last file before it writes the next', async () => {
+    await saveJsonFile(CAPTURE_FILE)
+    harness.calls.length = 0
+
+    await saveJsonFile(FILE)
+
+    expect(harness.calls).toEqual([
+      'delete file:///cache/shared',
+      'create file:///cache/shared/character-kael.avts overwrite=true',
+      'write file:///cache/shared/character-kael.avts {"format":"aventuras-entity"}',
+      SHARE,
+    ])
+    expect(harness.folder).toEqual(['file:///cache/shared/character-kael.avts'])
+  })
+
+  it('shares all the same when the folder cannot be emptied, and logs it', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    await saveJsonFile(CAPTURE_FILE)
+    harness.deleteError = new Error('EBUSY')
+
+    await saveJsonFile(FILE)
+
+    expect(harness.calls.at(-1)).toBe(SHARE)
+    expect(warn).toHaveBeenCalledExactlyOnceWith('app.shared_files_clear_failed', {
+      error: 'EBUSY',
+    })
   })
 
   it('rejects when the share sheet fails', async () => {
@@ -126,8 +191,8 @@ describe('saveJsonFile (native)', () => {
     await nextTurn()
     expect(harness.availabilityChecks).toBe(1)
     expect(harness.calls).toEqual([
-      'create file:///cache/character-kael.avts overwrite=true',
-      'write file:///cache/character-kael.avts {"format":"aventuras-entity"}',
+      'create file:///cache/shared/character-kael.avts overwrite=true',
+      'write file:///cache/shared/character-kael.avts {"format":"aventuras-entity"}',
       SHARE,
     ])
     expect(joinedSettled).toBe(false)
@@ -151,8 +216,8 @@ describe('saveJsonFile (native)', () => {
     share.resolve()
     await Promise.all([avts, json])
     expect(harness.calls).toEqual([
-      'create file:///cache/character-kael.avts overwrite=true',
-      'write file:///cache/character-kael.avts {"format":"aventuras-entity"}',
+      'create file:///cache/shared/character-kael.avts overwrite=true',
+      'write file:///cache/shared/character-kael.avts {"format":"aventuras-entity"}',
       SHARE,
     ])
   })
@@ -195,5 +260,44 @@ describe('saveJsonFile (native)', () => {
       cause: { message: 'Cannot find native module' },
     })
     expect(harness.calls).toEqual([])
+  })
+})
+
+describe('clearSharedFiles (native)', () => {
+  it('removes the last shared file', async () => {
+    await saveJsonFile(FILE)
+    clearSharedFiles()
+    expect(harness.folder).toBeNull()
+  })
+
+  it('does nothing when nothing was shared', () => {
+    clearSharedFiles()
+    expect(harness.calls).toEqual([])
+  })
+
+  // The app's root can mount again while the chooser is up, over the file it is offering.
+  it('leaves the file of a share that is pending', async () => {
+    const share = holdShare()
+    const pending = saveJsonFile(FILE)
+    await vi.waitFor(() => expect(harness.calls).toContain(SHARE))
+
+    clearSharedFiles()
+    expect(harness.folder).toEqual(['file:///cache/shared/character-kael.avts'])
+
+    share.resolve()
+    await pending
+    clearSharedFiles()
+    expect(harness.folder).toBeNull()
+  })
+
+  it('logs a failure and never throws', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    await saveJsonFile(FILE)
+    harness.deleteError = new Error('EBUSY')
+
+    expect(() => clearSharedFiles()).not.toThrow()
+    expect(warn).toHaveBeenCalledExactlyOnceWith('app.shared_files_clear_failed', {
+      error: 'EBUSY',
+    })
   })
 })
