@@ -218,7 +218,7 @@ async function expectNoResultFor(matched: boolean): Promise<void> {
   await expect(queryButton('Captured matches') !== null).toBe(matched)
 }
 
-/** Three places for each marked type: its tab, the diff line, and a notice over its table. */
+/** Three places for each marked type: its tab or option, the diff line, its section's notice. */
 async function expectSaidInThreePlaces(name: CaseName): Promise<void> {
   const inexact: Inexact = CASES[name]
   const { marks, matched = [], restExact = true } = inexact

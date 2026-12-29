@@ -1,6 +1,5 @@
 import { t } from '@/lib/i18n'
 
-/** Stands where a figure is missing. */
 const MISSING = '–'
 
 /**

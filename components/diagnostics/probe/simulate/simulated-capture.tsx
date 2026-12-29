@@ -36,9 +36,8 @@ const typeOfBudget = (field: RefusedField): RetrievalType =>
   field.slice(BUDGET_PATH.length) as RetrievalType
 
 /**
- * The budget a refused capture's notice names: the first the capture holds no usable value for and
- * the draft hasn't mended. With none, null where another bad value holds the result back, and
- * undefined (what was named stands) where no bad value has been said yet, or none is left.
+ * The refusal notice's budget: the first unusable as captured and still unmended. Else null where
+ * another bad value holds the result back, and undefined to leave the named one standing.
  */
 function budgetToMend(
   payload: ProbeCapturePayload,
@@ -114,9 +113,8 @@ function StepValues({
 }
 
 /**
- * A decoded capture's body, in inspect and under a step: one component for both, so the sections
- * never remount between them. `OpenedCapture` runs `useSimulation` for it, whose outcome is null in
- * inspect and on a covered hub.
+ * A decoded capture's body, inspect and step alike: one component, so the sections never remount
+ * between them. `outcome` is `useSimulation`'s, null in inspect and on a covered hub.
  */
 export function SimulatedCapture({
   open,
@@ -160,7 +158,7 @@ export function SimulatedCapture({
   if (shown?.kind === 'damaged') {
     return <UnreadableCapture sentence={t('diagnostics:probe.capture.unreadable.damaged')} />
   }
-  // With no result, only in the notice's place, over the captured rows.
+  // With no result, drawn only for a refusal that names no budget, in that notice's place.
   const lined = reading ?? (refused !== null && named === null ? NOTHING_COMPARED : null)
   const diff =
     lined === null

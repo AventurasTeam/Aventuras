@@ -51,8 +51,7 @@ const PANEL_COLUMN: ViewStyle = { width: PANEL_WIDTH }
 type TypeProps = ComponentProps<typeof TypeSection>
 type Compared = Pick<TypeProps, 'data'> & { compare: NonNullable<TypeProps['compare']> }
 
-// No row is marked, and the table keeps simulate's heights and widths, so a first result moves
-// nothing.
+// Marks no row, but keeps simulate's row heights and widths, so a first result moves nothing.
 const UNCOMPARED: Compared = { compare: { change: () => null } }
 
 function comparedWith(

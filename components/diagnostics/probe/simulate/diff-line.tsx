@@ -43,7 +43,6 @@ function saidCounts({ seated, dropped, changed }: DiffCounts): Said {
   }
 }
 
-/** Empty where no type is of that kind. */
 function saidTypes(kind: 'approximate' | 'refused', types: readonly RetrievalType[]): string[] {
   if (types.length === 0) return []
   const names = types.map((type) => typeLabel(type)).join(', ')

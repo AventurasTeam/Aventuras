@@ -219,10 +219,9 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
 }
 
 /**
- * A result can seat hundreds of new rows, whose mount would block for most of a second: React draws
- * them in slices while the last result stands, whole. Only an edit's result waits, and only behind
- * one of its own run: over inspect, the captured values, a later step or another capture, the last
- * result's seats would be false.
+ * Mounting hundreds of new rows can block most of a second, so React draws them in slices while the
+ * last result stands. Only an edit's result waits, within one run: over inspect, captured values, a
+ * later step or another capture, the old seats would be false.
  */
 function useDrawnSeats({
   payload,

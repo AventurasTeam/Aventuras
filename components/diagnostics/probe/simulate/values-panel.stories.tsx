@@ -113,7 +113,6 @@ const marked = () =>
 const restoreOf = (name: string) =>
   screen.queryByRole('button', { name: new RegExp(`^Back to the captured .*: ${name}$`) })
 
-/** The nearest box round `element` whose content is taller than it is. */
 function overflowing(element: HTMLElement): HTMLElement {
   for (let at = element.parentElement; at !== null; at = at.parentElement) {
     if (at.scrollHeight > at.clientHeight) return at

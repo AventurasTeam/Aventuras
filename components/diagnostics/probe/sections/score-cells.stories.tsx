@@ -455,7 +455,7 @@ const toneFills = (row: HTMLElement) =>
     .filter(({ opacity }) => opacity === '0.12')
     .map(({ backgroundColor }) => backgroundColor)
 
-/** The tint says it to the eye alone, and not to every eye. */
+/** A tint is for the eye, and not every eye: the word and the row's name say it too. */
 export const AChangedRowSaysSo: Story = {
   globals: { theme: 'default-light' },
   render: () => <ComparedTable />,

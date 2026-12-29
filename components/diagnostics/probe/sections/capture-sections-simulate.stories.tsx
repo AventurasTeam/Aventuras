@@ -465,14 +465,14 @@ export const NoResultToCompare: Story = {
     await expectPressed(CHANGES_ONLY, true)
     expect(listed(table)).toBe(SIM_CASES.nullBudget.payload().pools.lore.length)
     expect(within(table).queryByText(/^(NEW|DROPPED|CHANGED|was )/)).toBeNull()
-    // The first result won't move the rows it repairs.
+    // Two lines high already, so a repaired value's first result shifts no row.
     expect(box(bodyRows(table)[0]!).height).toBe(44)
     expect(screen.queryByRole('tab', { name: /approximate|can't simulate/ })).toBeNull()
     expect(valuesColumn()).toBeVisible()
   },
 }
 
-// Only a cell reads a row's similarities, so a read is a row being drawn.
+// After the re-ranks only a cell reads `sims` here, so a later read is a row being drawn.
 function withCountedCells(payload: ProbeCapturePayload): ProbeCapturePayload {
   const entities = payload.pools.entities.map((row) =>
     Object.defineProperty({ ...row }, 'sims', {

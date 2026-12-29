@@ -125,7 +125,7 @@ export const ALoweredBudgetDropsTwoRows = over(SIM_CASES.dropTwo, async () => {
   await openSection('selected')
   const sent = await within(sectionBody()).findByRole('heading', { name: 'Always sent' }, WAIT)
   await expect(sent).toBeVisible()
-  // Every section drew the result from an object that throws when it is changed.
+  // Every section drew the result over a payload that throws when it is changed.
   await expect(Object.isFrozen(payloadOnScreen().pools.entities[0])).toBe(true)
 })
 
@@ -212,7 +212,6 @@ export const AScoreThatShowsNoMoveDrawsNone = over(UNSHOWN_MOVES, async () => {
     const rows = await rowsUnder(type)
     await expect(rows.filter((row) => moved.includes(nameIn(row))).length).toBeGreaterThan(0)
     for (const row of rows) {
-      // A bare score: no arrow and no earlier one.
       await expect(cellText(row, 'score')).toMatch(/^-?\d+\.\d\d$/)
       await expect(toneOf(row)).toBeNull()
     }
@@ -315,7 +314,7 @@ export const NothingListedBeforeAnEdit = over(SIM_CASES.dropTwo, async () => {
   await expect(new Set(Object.values(nothingListed())).size).toBe(4)
 })
 
-/** A minimum a millionth higher passes no row's score. */
+/** A minimum a millionth higher crosses no row's score. */
 export const NothingListedUnderAnEditThatMovesNothing = over(SIM_CASES.dropTwo, async () => {
   await openSection('entities')
   await enterSimulate()
@@ -387,7 +386,6 @@ export const RevivedFollowsTheResult = over(SIM_CASES.thresholdRevives, async ()
   })
 })
 
-/** The first rows of a type's table as they read, once it has drawn. */
 const firstRows = async (type: RetrievalType) => (await rowsUnder(type)).slice(0, 5)
 const textsOf = (rows: readonly HTMLElement[]) => rows.map((row) => row.textContent)
 

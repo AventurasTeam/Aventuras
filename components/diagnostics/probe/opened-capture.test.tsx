@@ -276,7 +276,6 @@ const STEP: ProbeSimulation = {
 const enterStep = (captureId = 'pc_1') =>
   diagnosticsHubStore.setSlot('probe', (slot) => withSimulateEntered(slot, captureId))
 const leaveStep = () => diagnosticsHubStore.setSlot('probe', withSimulateLeft)
-/** The slot's capture under a step with one edit. */
 function openWithStep(captureId = 'pc_1'): void {
   openInSlot({ ...OPEN, captureId })
   enterStep(captureId)

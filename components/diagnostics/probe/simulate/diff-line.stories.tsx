@@ -222,7 +222,7 @@ export const AnItemLongerThanTheLineWrapsInside: Story = {
   play: async () => {
     const item = 'Approximate: Entities, Lore, Happenings, Threads, Chapter summaries'
     const rows = new Set<number>()
-    // Past where the item fits, in a wider font too, and just short of it where the item does and its
+    // The range passes the item's full fit, wider fonts too, and the widths where it fits but its
     // separator doesn't.
     for (let width = 320; width <= 720; width += 4) {
       screen.getByTestId('phone').style.width = `${width}px`

@@ -26,7 +26,7 @@ const TWO_DROPS: DiffCounts = { seated: 0, dropped: 2, changed: 0 }
 
 type HostProps = {
   compared?: boolean
-  /** What an entities budget stands for. */
+  /** The counts shown once the entities budget is edited. */
   counts?: DiffCounts
 }
 

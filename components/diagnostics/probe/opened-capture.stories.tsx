@@ -1556,7 +1556,7 @@ export const PhoneSaysABadValueWithTheSheetClosed: Story = {
 const cellReads = { count: 0 }
 let countedClient = createQueryClient()
 
-/** `pc_1` as its read gives it, but counting: only a cell reads a row's similarities. */
+/** `pc_1` as its read gives it, counting each read of a row's `sims`: a cell's, or a re-rank's. */
 function countedRead(): OpenedCaptureRead {
   const raw = rawRow()
   const capture = decodeCapture(raw)
@@ -1699,7 +1699,7 @@ export const UseCurrentBudgetsFillsTheStorysFive: Story = {
     await waitForTier('desktop', WAIT)
     await enterSimulate()
     await expect(opened()).toHaveTextContent('Tick Deep beside Send before the next turn.')
-    // Its buttons are the same under any result.
+    // Queries has the same buttons under any result, so each new one later is a restore.
     await openSection('Queries')
     const before = new Set(within(opened()).getAllByRole('button'))
     await userEvent.click(button('Use current budgets'))

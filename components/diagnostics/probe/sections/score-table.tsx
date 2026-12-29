@@ -223,8 +223,7 @@ export function ScoreTable<R>({
     const index = key === null ? -1 : indexOf(key)
     return index < 0 ? [] : [index]
   })
-  // The offset to land on when the cover lifts: a hidden scroller takes none, and the browser
-  // restores its old one.
+  // Offset owed once uncovered: a hidden scroller takes none, and the browser restores the old one.
   const placeOwed = useRef<number | null>(null)
   const getItemKey = useCallback((index: number) => rowKey(rows[index]!), [rows, rowKey])
   const virtualizer = useVirtualizer<HTMLDivElement, Element>({

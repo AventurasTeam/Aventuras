@@ -64,7 +64,7 @@ const groupHeading = (group: LeafGroup): string =>
 
 function rangeOf({ integer, min, max }: LeafSpec): string {
   if (integer) return t('diagnostics:probe.simulate.bounds.wholeNumber')
-  // The smallest step above 0: its digits would say nothing.
+  // EPSILON stands for "above 0": its digits would say nothing.
   if (min === Number.EPSILON) return t('diagnostics:probe.simulate.bounds.aboveZero', { max })
   return t('diagnostics:probe.simulate.bounds.between', { min, max })
 }
@@ -110,8 +110,8 @@ function ValueRow({
   const label = leafLabel(leaf)
   const name = t('diagnostics:probe.simulate.panel.inputName', { group: groupLabel(group), label })
   const restore = () => {
-    // The button goes with its press, and on web its focus would fall to the page. On native a
-    // focused field raises the keyboard.
+    // The press unmounts the button, dropping web focus to the page. Web only: on native a focused
+    // field raises the keyboard.
     if (Platform.OS === 'web') field.current?.focus()
     onRestore(leaf)
   }
@@ -139,8 +139,8 @@ function ValueRow({
           // touch.md → Touch-target floor: a compact field is 40 px.
           className={cn('ml-2 w-20 shrink-0', phone && 'min-h-touch')}
         />
-        {/* Always there, so the input stays put as `↶` comes. The row's height: Android cuts a hit
-            slop off at its parent's edge. */}
+        {/* Always there, so the input stays put as `↶` comes. Full row height: Android clips a hit
+            slop at its parent's edge. */}
         <View className="w-9 shrink-0 items-center justify-center self-stretch">
           {edited ? (
             <IconAction
@@ -164,9 +164,8 @@ function ValueRow({
 }
 
 /**
- * What a simulation runs under, each value on the captured one until it is edited. It scrolls
- * itself, and takes all it shows as props: on phone it is in a Sheet's portal, past the
- * navigation context.
+ * The values a simulation runs under, captured until edited. Scrolls itself and takes all it shows
+ * as props: on phone it sits in a Sheet's portal, outside the navigation context.
  */
 export function ValuesPanel({
   mode,
