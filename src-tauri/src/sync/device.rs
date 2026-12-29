@@ -412,21 +412,22 @@ mod tests {
         .fetch_all(pool)
         .await
         .unwrap();
-        let triggers: BTreeSet<String> =
-            sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+        // Looked up by table: a trigger keeps its name when its table is renamed. The name still has
+        // to match, since some tables have triggers that are nothing to do with sync.
+        let triggers: Vec<(String, String)> =
+            sqlx::query_as("SELECT tbl_name, name FROM sqlite_master WHERE type = 'trigger'")
                 .fetch_all(pool)
                 .await
-                .unwrap()
-                .into_iter()
-                .collect();
+                .unwrap();
+        let counts = |table: &str, suffix: &str| {
+            triggers.iter().any(|(on, name)| {
+                on == table && name.starts_with("sync_edit_") && name.ends_with(suffix)
+            })
+        };
         rows.iter()
             .map(|r| r.get::<String, _>("name"))
             .filter(|t| !NOT_COUNTED.contains(&t.as_str()))
-            .filter(|t| {
-                !["ins", "upd", "del"]
-                    .iter()
-                    .all(|op| triggers.contains(&format!("sync_edit_{t}_{op}")))
-            })
+            .filter(|t| !["_ins", "_upd", "_del"].iter().all(|op| counts(t, op)))
             .collect()
     }
 
