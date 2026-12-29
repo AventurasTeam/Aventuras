@@ -151,8 +151,8 @@ pane renders one run or the whole turn depending on selection.
 ```
 ┌─ Outcome [completed][aborted][failed] ──┬─ entry #47 · 14:02:18 · 3 runs ──────────┐
 │ ▾ entry #47 · 14:02:18          3 runs  │                                          │
-│    [●] per-turn      8.4s  → entry #47  │  Timeline                                │
-│    [●] classifier    1.2s  #44–47       │  [gantt bars — all runs on one axis]     │
+│    [●] per-turn      8.40s → entry #47  │  Timeline                                │
+│    [●] classifier    1.20s #44–47       │  [gantt bars — all runs on one axis]     │
 │    [●] chapter close 412s  ch. 3        │                                          │
 │ ▸ entry #46 · 14:01:34   ● ●    2 runs  │  Calls (5)                               │
 │ ▸ entry #45 · 13:58:02   ○      1 run   │  ▾ 14:02:18  POST api…  200  0.34s    ↗  │
@@ -211,7 +211,7 @@ expandable to its **run children**. Default **collapsed**.
   - **Kind** — `per-turn` / `classifier` / `chapter close` /
     `summary regen` / `suggestions` / `translation retry`, from the
     capture's `kind`.
-  - **Duration** — `8.4s`, or `——` for in-flight.
+  - **Duration** — `8.40s`, or `——` for in-flight.
   - **Summary** — for `failed` / `aborted`, the first line of the
     `outcomeReason`, truncated (muted italic); the detail pane shows all
     of it ([Detail-pane composition](#detail-pane-composition-per-turn-inspector)).
@@ -329,8 +329,8 @@ metadata intact), so recent runs' outputs stay inspectable in Calls.
 A thin header strip shows the selection's identity always:
 
 ```
-entry #47 · 14:02:18 · 3 runs                              (turn-scope)
-chapter close · 92b07e · failed · ch. 3 · 14:01:34 · 2.1s  (run-scope)
+entry #47 · 14:02:18 · 3 runs                               (turn-scope)
+chapter close · 92b07e · failed · ch. 3 · 14:01:34 · 2.10s  (run-scope)
 ```
 
 Turn-scope: anchor entry, time, run-count. Run-scope: kind, `actionId`
@@ -349,10 +349,10 @@ run.
 Gantt-style horizontal bars positioned by `phaseEvents`:
 
 ```
-0ms             1.1s                      2.1s
-pre        ▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░    88ms
-retrieval  ░▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   462ms
-narrative  ░░░░░▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░   798ms
+0.00s           1.05s                    2.10s
+pre        ▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0.09s
+retrieval  ░▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0.46s
+narrative  ░░░░░▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░   0.80s
 ```
 
 - **One bar per phase enter/exit pair.** Retried phases render as
