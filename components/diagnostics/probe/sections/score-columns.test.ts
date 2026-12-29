@@ -514,12 +514,25 @@ describe('a result compared with the capture', () => {
   })
 
   // "score 0.21, was 197" would say the rank as the row's earlier score.
-  it('shows the earlier rank of a row the edit cuts, and leaves it out of the name', () => {
+  it('shows the earlier rank of a row the edit cuts, and names it as a rank when spoken', () => {
     const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
     const { cells, marks, label } = overResult(payload(), edit, 'happenings', 'hp_gen_160')
     expect(cells).toEqual(['cut before ranking', '0.21', ''])
     expect(marks).toEqual({ result: { line: 'CHANGED' }, score: null, rank: { line: 'was 197' } })
-    expect(label).toBe('Harbour event 161, cut before ranking, changed, score 0.21')
+    expect(label).toBe('Harbour event 161, cut before ranking, changed, score 0.21, was rank 197')
+  })
+
+  it('says no earlier rank of a row cut on both sides', () => {
+    const row = compared({
+      final_score: 0.12,
+      mmr_score: null,
+      mmr_rank: null,
+      selected: false,
+      drop_reason: 'pre_filtered',
+    })
+    expect(rowLabelOf(comparing(null))(row)).toBe(
+      'The ledger traded, cut before ranking, score 0.12',
+    )
   })
 
   it('says a changed score in the word and in the score it was', () => {

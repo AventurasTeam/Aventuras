@@ -376,6 +376,10 @@ export const AnEditRanksARowTheCaptureCut = over(SIM_CASES.liftedUnderTheMinimum
   await expect(cellText(lifted, 'rank')).toBe('162')
   await expect(cellText(cut, 'result')).toBe('cut before rankingCHANGED')
   await expect(cellText(cut, 'rank').trim()).toBe('was 197')
+  // Its row label is all Android reads out.
+  await expect(within(cut).getByRole('button')).toHaveAccessibleName(
+    'Harbour event 161, cut before ranking, changed, score 0.21, was rank 197',
+  )
   // On the second line, level with the word, though nothing stands on the first.
   await expect(box(within(cut).getByText('was 197')).top).toBeCloseTo(
     box(within(cut).getByText('CHANGED')).top,

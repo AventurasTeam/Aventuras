@@ -128,8 +128,8 @@ function capturedProblem({ leaf, group }: LeafSpec, params: Params): LeafProblem
   return value < 0 ? 'range' : null
 }
 
-// This turn's query weights if all are 0, else none. All-0 ties every blend, which past the
-// pre-filter's cut lifts cut rows and reads as another refusal.
+// This turn's query weights if all are 0, else none. At 0 every blend is 0 and only a keyword match
+// gives a row a score: there is nothing to rank by.
 function zeroWeights(
   { capture_mode, params, queries }: ProbeCapturePayload,
   draft: Draft,
