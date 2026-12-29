@@ -56,6 +56,20 @@ export const EmptySource: Story = {
   render: () => <ControlledAutocomplete placeholder="Type anything…" />,
 }
 
+/** A part ending in a capital sigma lowercases to the final form, unlike the same letter inside a name. */
+export const FindsAPartEndingInACapitalSigma: Story = {
+  render: () => (
+    <ControlledAutocomplete sourceList={['ΟΔΟΣΕΙΟ', 'Reiwa']} placeholder="Category…" />
+  ),
+  play: async ({ canvas }) => {
+    const input = await canvas.findByPlaceholderText('Category…')
+    await userEvent.click(input)
+    await userEvent.type(input, 'ΟΔΟΣ')
+    await expect(await screen.findByRole('option', { name: 'ΟΔΟΣΕΙΟ' })).toBeVisible()
+    await expect(screen.queryByRole('option', { name: 'Reiwa' })).toBeNull()
+  },
+}
+
 /**
  * `casingNormalization: 'canonical'` (default) — typing "reiwa"
  * commits as "Reiwa" against the canonical source list, with no tail row.

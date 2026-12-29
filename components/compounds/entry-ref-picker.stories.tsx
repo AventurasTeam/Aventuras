@@ -249,6 +249,30 @@ export const ExcerptSearchIsCaseInsensitive: Story = {
   },
 }
 
+// A part ending in a capital sigma lowercases to the final form, unlike the same letter inside a word.
+export const FindsAPartEndingInACapitalSigma: Story = {
+  args: {
+    entries: [
+      {
+        id: 'e_2',
+        position: 2,
+        kind: 'ai_reply',
+        chapterId: null,
+        excerpt: 'Past the ΟΔΟΣΕΙΟ gate.',
+      },
+      { id: 'e_1', position: 1, kind: 'user_action', chapterId: null, excerpt: 'Nothing here.' },
+    ],
+  },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await userEvent.type(await screen.findByRole('combobox'), 'ΟΔΟΣ')
+    await waitFor(async () => {
+      await expect(screen.getAllByRole('option')).toHaveLength(1)
+    })
+    await expect(screen.getByRole('option', { name: /entry #2/ })).toBeVisible()
+  },
+}
+
 export const NoEntriesAvailable: Story = {
   args: { entries: [] },
   play: async () => {

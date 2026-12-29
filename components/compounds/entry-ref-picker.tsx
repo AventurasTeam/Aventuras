@@ -10,7 +10,7 @@ import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { formatEntryRef, indexEntryRefs, type EntryRef } from '@/lib/entry-refs'
 import { t } from '@/lib/i18n'
-import { normalizeTerm } from '@/lib/keyword-terms'
+import { searchTerm } from '@/lib/keyword-terms'
 
 import { PickerField } from './picker-field'
 
@@ -43,7 +43,7 @@ function parseQuery(raw: string): QueryMode {
   if (trimmed === '') return { kind: 'all' }
   if (trimmed.startsWith('#')) return { kind: 'position', digits: trimmed.slice(1).trimStart() }
   if (/^\d+$/.test(trimmed)) return { kind: 'positionOrExcerpt', digits: trimmed }
-  return { kind: 'excerpt', needle: normalizeTerm(trimmed) }
+  return { kind: 'excerpt', needle: searchTerm(trimmed) }
 }
 
 // Exact match first, then shorter strings, then newest for ties — `#12` over hundreds of entries
@@ -75,7 +75,7 @@ function matchAndSort(indexed: readonly IndexedEntry[], mode: QueryMode): EntryR
     .sort(comparePositionMatches(digits))
   if (mode.kind === 'position') return positionMatches
   const positionIds = new Set(positionMatches.map((e) => e.id))
-  const needle = normalizeTerm(digits)
+  const needle = searchTerm(digits)
   const excerptOnly = indexed
     .filter((i) => !positionIds.has(i.entry.id) && i.normalizedExcerpt.includes(needle))
     .map((i) => i.entry)
@@ -112,7 +112,7 @@ export function EntryRefPicker({
   const indexedEntries = useMemo<IndexedEntry[]>(
     () =>
       hasOpened
-        ? entries.map((entry) => ({ entry, normalizedExcerpt: normalizeTerm(entry.excerpt) }))
+        ? entries.map((entry) => ({ entry, normalizedExcerpt: searchTerm(entry.excerpt) }))
         : [],
     [hasOpened, entries],
   )

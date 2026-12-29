@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, inArray, lt, or, sql, type SQL } from 'drizzle-
 
 import { PAYLOAD_META_PREFIX } from '@/lib/actions'
 import { deltas, RETRIEVAL_BUMP_TABLE, RETRIEVAL_COUNT, type DbCtx, type Delta } from '@/lib/db'
+import { searchTerm } from '@/lib/keyword-terms'
 
 import {
   HISTORY_OPS,
@@ -10,7 +11,6 @@ import {
   pathsMatchingLabel,
   removalSummaryTerm,
   removalTargetLabel,
-  searchText,
   startsAWord,
   summaryFieldTerms,
   type HistoryTable,
@@ -147,14 +147,14 @@ function summarySearchCondition(scope: Scope, fields: readonly string[]): SQL {
 }
 
 function namedEnds(ends: LinkEnds, term: string): ReadonlySet<string> {
-  const needle = searchText(term)
+  const needle = searchTerm(term)
   return new Set(Object.keys(ends.names).filter((id) => startsAWord(ends.names[id], needle)))
 }
 
 // world.md → History tab: a link row's target line is its link label and its other end's name.
 function targetLineCondition(ends: LinkEnds, term: string): SQL | null {
   const tables = new Set(linkLabelsMatching(term))
-  const needle = searchText(term)
+  const needle = searchTerm(term)
   const named = namedEnds(ends, term)
   const removal = removalSummaryTerm(term)
   const removedNamed = removal?.kind === 'named' ? namedEnds(ends, removal.name) : new Set<string>()

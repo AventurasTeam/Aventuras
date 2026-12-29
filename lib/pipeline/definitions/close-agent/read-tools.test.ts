@@ -251,6 +251,19 @@ describe('search_world', () => {
     expect(ids.nameOfId(FERRYHOUSE)).toBe('Ferryhouse')
   })
 
+  // A part ending in a capital sigma lowercases to the final form, unlike the same letter inside.
+  it.each([
+    ['a part of a name', { name: 'ΟΔΟΣΕΙΟ' }],
+    ['a part of a keyword', { name: 'Gate', keywords: ['ΟΔΟΣΕΙΟ'] }],
+  ])('finds a row by a part that ends in a capital sigma: %s', async (_case, row) => {
+    const gate = rowId('loc', 70)
+    await db.insert(entities).values(entity(gate, 'location', row.name, row))
+
+    const { out } = await search('ΟΔΟΣ')
+
+    expect(matchedIds(out)).toEqual([gate])
+  })
+
   it('keeps word boundaries: a name inside a longer word is no match', async () => {
     const { out } = await search('a miracle cure')
 

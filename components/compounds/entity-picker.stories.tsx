@@ -233,6 +233,23 @@ export const SearchFilters: Story = {
   },
 }
 
+// A part ending in a capital sigma lowercases to the final form, unlike the same letter inside a name.
+export const FindsAPartEndingInACapitalSigma: Story = {
+  args: {
+    kinds: ['location'],
+    entities: [entity('loc_gate', 'location', 'ΟΔΟΣΕΙΟ'), entity('loc_hall', 'location', 'Hall')],
+  },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await screen.findAllByRole('option')
+    await userEvent.type(screen.getByPlaceholderText(t('picker.entitySearch')), 'ΟΔΟΣ')
+    await waitFor(async () => {
+      await expect(screen.getAllByRole('option')).toHaveLength(1)
+    })
+    await expect(screen.getByRole('option', { name: /ΟΔΟΣΕΙΟ/ })).toBeVisible()
+  },
+}
+
 // The current value opens scrolled into view, not at the top of a long list.
 export const OpensScrolledToValue: Story = {
   args: { kinds: ['character'], entities: MANY_CHARACTERS, initialValue: 'char_50' },

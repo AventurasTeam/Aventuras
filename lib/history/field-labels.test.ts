@@ -13,6 +13,7 @@ import {
   happeningInvolvements,
 } from '@/lib/db'
 import { i18n } from '@/lib/i18n'
+import { searchTerm } from '@/lib/keyword-terms'
 
 import {
   fieldPathLabel,
@@ -23,7 +24,6 @@ import {
   pathsMatchingLabel,
   removalSummaryTerm,
   removalTargetLabel,
-  searchText,
   startsAWord,
   summaryFieldTerms,
   type DiagnosticsTable,
@@ -261,11 +261,11 @@ describe('fieldPathsMatching', () => {
   })
 })
 
-describe('searchText', () => {
+describe('startsAWord', () => {
   it('finds a name by a part ending in a capital sigma, and in either Unicode form', () => {
-    expect(startsAWord('Entity · ΟΔΥΣΣΕΥΣ', searchText('ΟΔΥΣ'))).toBe(true)
-    expect(startsAWord('Eldra\u0301', searchText('Eldr\u00e1'))).toBe(true)
-    expect(startsAWord('Eldr\u00e1', searchText('ELDRA\u0301'))).toBe(true)
+    expect(startsAWord('Entity · ΟΔΥΣΣΕΥΣ', searchTerm('ΟΔΥΣ'))).toBe(true)
+    expect(startsAWord('Eldra\u0301', searchTerm('Eldr\u00e1'))).toBe(true)
+    expect(startsAWord('Eldr\u00e1', searchTerm('ELDRA\u0301'))).toBe(true)
   })
 })
 

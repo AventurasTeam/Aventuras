@@ -5,7 +5,7 @@ import type { PrecedenceTable } from '@/lib/actions/types'
 import { entities, happenings, lore, threads, type Entity } from '@/lib/db'
 import { SUBSTITUTABLE_PREFIXES } from '@/lib/ids'
 import { isJsonObject } from '@/lib/json-object'
-import { normalizeTerm } from '@/lib/keyword-terms'
+import { searchTerm } from '@/lib/keyword-terms'
 import { compareId } from '@/lib/list-modules'
 import { matchTerms } from '@/lib/retrieval'
 import { excerpt, oneLine } from '@/lib/text'
@@ -233,17 +233,12 @@ const searchWorldSchema = readToolSchema({
 
 // 0 an exact name or keyword; 1 a name, 2 a keyword, whole in the query or holding it whole;
 // 3, 4 the query inside one, not whole. Lower ranks first, so the cap cuts the weakest first.
-function rankOf(
-  query: string,
-  needle: string,
-  name: string,
-  keywords: readonly string[],
-): Rank | undefined {
-  const term = normalizeTerm(name)
+function rankOf(needle: string, name: string, keywords: readonly string[]): Rank | undefined {
+  const term = searchTerm(name)
   const holdsQuery = (text: string): boolean => matchTerms(text, [needle]).length > 0
   if (term === needle || keywords.includes(needle)) return 0
-  if (matchTerms(query, [term]).length > 0 || holdsQuery(term)) return 1
-  if (matchTerms(query, keywords).length > 0 || keywords.some(holdsQuery)) return 2
+  if (matchTerms(needle, [term]).length > 0 || holdsQuery(term)) return 1
+  if (matchTerms(needle, keywords).length > 0 || keywords.some(holdsQuery)) return 2
   if (term.includes(needle)) return 3
   if (keywords.some((keyword) => keyword.includes(needle))) return 4
   return undefined
@@ -253,7 +248,7 @@ async function searchWorld(
   { query }: z.output<typeof searchWorldSchema>,
   ctx: ToolContext,
 ): Promise<ReadAnswer> {
-  const needle = normalizeTerm(query)
+  const needle = searchTerm(query)
   if (needle === '')
     return {
       output: { matches: [], note: 'The query is empty: search by a name, an alias or a keyword.' },
@@ -273,7 +268,7 @@ async function searchWorld(
     .from(entities)
     .where(eq(entities.branchId, ctx.branchId))
   for (const row of entityRows) {
-    const rank = rankOf(query, needle, row.name, strings(row.keywords).map(normalizeTerm))
+    const rank = rankOf(needle, row.name, strings(row.keywords).map(searchTerm))
     if (rank === undefined) continue
     found.push({
       id: row.id,
@@ -289,7 +284,7 @@ async function searchWorld(
     .from(happenings)
     .where(eq(happenings.branchId, ctx.branchId))
   for (const row of happeningRows) {
-    const rank = rankOf(query, needle, row.title, [])
+    const rank = rankOf(needle, row.title, [])
     if (rank === undefined) continue
     found.push({
       id: row.id,

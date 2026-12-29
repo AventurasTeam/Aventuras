@@ -6,6 +6,7 @@ import {
   type Section,
 } from '@/components/ui/searchable-overlay-list'
 import { Text } from '@/components/ui/text'
+import { searchTerm } from '@/lib/keyword-terms'
 import { cn } from '@/lib/utils'
 
 type AutocompleteProps = {
@@ -110,8 +111,9 @@ export function Autocomplete({
       // An exact match ranks first, same case before any case, so Enter on a whole entry commits
       // it rather than a longer one containing it. The sort is stable: source order within a rank.
       const rank = (s: string) => (s === trimmed ? 0 : s.toLowerCase() === lc ? 1 : 2)
+      const needle = searchTerm(trimmed)
       suggestions = sourceList
-        .filter((s) => s.toLowerCase().includes(lc))
+        .filter((s) => searchTerm(s).includes(needle))
         .sort((a, b) => rank(a) - rank(b))
     }
     // as-typed counts only a same-case entry as a match, so re-casing one is a deliberate pick.

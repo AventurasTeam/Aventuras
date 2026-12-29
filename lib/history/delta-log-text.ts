@@ -1,7 +1,9 @@
+import { searchTerm } from '@/lib/keyword-terms'
+
 import type { DeltaLogTarget, DeltaLogTextMatch } from './delta-log-query'
 import { deltaTableLabel } from './delta-target-names'
 import type { DeltaNameMap } from './delta-target-rows'
-import { fieldPathsMatching, searchText, type DiffTable } from './field-labels'
+import { fieldPathsMatching, type DiffTable } from './field-labels'
 import { DIFF_TABLES } from './prose-fields'
 
 /**
@@ -12,9 +14,9 @@ export function matchDeltaLogText(
   text: string,
   maps: ReadonlyMap<string, DeltaNameMap>,
 ): DeltaLogTextMatch | null {
-  const needle = searchText(text)
+  const needle = searchTerm(text)
   if (needle === '') return null
-  const holds = (name: string) => searchText(name).includes(needle)
+  const holds = (name: string) => searchTerm(name).includes(needle)
 
   const tables = DIFF_TABLES.filter((table) => holds(deltaTableLabel(table)))
   const targets: DeltaLogTarget[] = []

@@ -9,9 +9,9 @@ export function normalizeTerm(s: string): string {
 }
 
 /**
- * A row's text or a typed search as a substring search compares them: `normalizeTerm`, with a
- * word's last sigma (`ς`) read as any other, or a name's part ending in a capital one finds
- * nothing. Never a stored or a retrieval key.
+ * The one fold for a search: a row's text or the typed words as a substring match compares them.
+ * `normalizeTerm`, with a word's last sigma (`ς`) read as any other, or a name's part ending in a
+ * capital one finds nothing. Never a stored or a retrieval key.
  */
 export function searchTerm(s: string): string {
   return normalizeTerm(s).replaceAll('ς', 'σ')
