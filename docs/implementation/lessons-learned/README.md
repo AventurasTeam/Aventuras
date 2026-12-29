@@ -169,9 +169,10 @@ slice plans when relevant.
   conditional one remounts what it wraps (a TextInput's focus, every
   row's buttons per turn).
 - [Controlled TextInput in a portal loses the caret](./portal-controlled-textinput-caret.md)
-  — the portal delivers `value` one commit late and RN's sync
-  effect rewrites native text; route fields through
-  `Input` / `Textarea`, never raw controlled TextInput in overlays.
+  — the portal delivers `value` one or more commits late, so pushing it
+  rewrites newer keys; route fields through `Input` / `Textarea`, never
+  raw controlled TextInput in overlays, and set `value` in the change
+  handler itself.
 - [A Radix Slottable layer spreads a style array](./radix-slottable-style-array.md)
   — `AlertDialogContent` merges through an extra slot, so a style
   array becomes indexed keys the DOM rejects; pass

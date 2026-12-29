@@ -38,54 +38,83 @@ restore loses one position.
 - Controlled round-trip through the portal — **cause**: the same
   field uncontrolled is correct.
 
+## The second fault: a late value over newer keys
+
+Holding `value` back from RN and pushing it only where it differed from
+the native text cured the caret and left the late commit itself. On a
+slow device a second key lands before the first one's `value` is through
+the portal. That older `value` then differs from the native text and was
+pushed over it, with a current event count and the caret at the end, so
+native took it. The keys that followed built on the older text: letters
+went missing, a word typed into the middle ended up at the end, and
+`131072` was saved as `12`.
+
+How wide the window is depends on the portal. `@gorhom/portal` hands on
+through a reducer, at default priority, so its commit is a later task
+that a key can precede. `@rn-primitives/portal` hands on through a
+store, which React renders before it lets the next task in; there it
+takes a Popover inside a Sheet, or a key handled at default priority.
+
 ## The fix
 
 `components/ui/controlled-text-sync.native.ts` (consumed by `Input`
 and `Textarea`): never hand `value` to the native TextInput. Pass a
-frozen `defaultValue`, track the native text and event count from
-`onChange`, and push imperatively — the same `setTextAndSelection`
-command RN's own `clear()` uses — only when `value` diverges from
-the last native text: clear buttons, resets, programmatic fills.
+frozen `defaultValue`, keep the native text and event count from
+`onChange`, and push the host's `value` with `setTextAndSelection`, the
+command RN's own `clear()` uses, only where it differs **and the last key
+is answered**.
+
+While a key is unanswered, `value` is older than the host's own state,
+which has every key already. So nothing in it is worth pushing, and no
+text has to be compared to tell an echo from a write. The answer is
+marked by a transition started in the change handler: React renders one
+only when nothing more urgent is left, and it runs pending effects before
+it decides, so every portal on the way has handed its children on by
+then. After that commit the two agree, or the host meant the difference:
+a clear button, a reset, a filled-in suggestion, a key it refused.
+
+A Sheet that is closing never answers. gorhom drops every update from the
+moment a dismissal starts, while the field stays mounted and focused, so
+`Sheet` says so through `LayerExitContext`
+(`components/ui/layer-exit.ts`) and the sync leaves such a field alone.
+
 Web keeps the plain controlled passthrough
 (`controlled-text-sync.ts`); React DOM applies controlled values
 synchronously. That doesn't make a bottom Sheet's portal synchronous:
 `@gorhom/portal` has no web variant, and a field in one on web is
 untested.
 
-Verified on device: caret holds on backspace + insert mid-string in
-a gorhom sheet (`app/dev/sheet.tsx` probes), while the bare
-controlled TextInput next to it still faults; SearchableOverlayList's
-clear X (the divergence-push path) empties the field with focus
-retained and typing resumes cleanly.
-
 ## Contract and known limits
 
-- While the field is focused and being typed in, **native text is
-  authoritative**: a `value` that arrives before the next key cannot
-  revert a keystroke. A later one can, as below. A consumer that
-  transforms text in `onChangeText` (uppercase, filtering) will still
-  sync, but the caret jumps to the end on each divergence — no such
-  consumer exists today.
-- A programmatic write racing an in-flight keystroke event can be
-  dropped by native's event-count guard (state stays consistent; the
-  write is lost). The window is one event round-trip.
-- The late commit can still undo a key. If a second key lands before the
-  first one's `value` has come through the portal, that older `value`
-  differs from the native text and is pushed over it. Sent as key events
-  back to back, `abcdef` ended as `bcdef` in 2 of 30 tries in a Sheet.
-  A field whose state is held inside the Sheet, Dialog or Popover doesn't
-  meet it.
+- **A host sets `value` in the change handler itself.** One that sets it
+  later, after a timer, a promise or in its own transition, reads as
+  refusing the key, and the key is taken back.
+- **A host that changes or refuses a key wins** once typing rests, in no
+  layer too: the field shows what the host holds. The caret stays where
+  native keeps it, in proportion on Android and counted from the end on
+  iOS. A push at rest puts it at the end.
+- **A write that a later key overtakes is lost in the host**, not in the
+  sync: that key's event carries the text from before the write, and the
+  host takes it. The window is one trip through the portal, or one event
+  round-trip where there is none.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
   [Input adornment DOM identity](./input-adornment-dom-identity.md).
+- `act` flushes a transition together with everything else, and Testing
+  Library's `fireEvent` runs in it, so a test of this window has to leave
+  both out (`controlled-text-sync.native.test.tsx`).
 
 ## How to apply
 
+A layer that keeps a field mounted while it hands nothing on provides
+`LayerExitContext`, as `Sheet` does.
+
 A field that keeps its own text and rewrites it from its `value`, as
-`NumberInput` does, meets the late commit whatever the sync does: inside
-a Sheet, Dialog or Popover it has to read that `value` inside the portal,
-from a store or a component that is itself a child of it (`StepValues` in
+`NumberInput` does, meets the late commit whatever the sync does. It
+keeps every digit, but two portals deep the text can come back respelled,
+`0,5` as `0.5`. Inside a layer, read that `value` inside the portal, from
+a store or a component that is itself a child of it (`StepValues` in
 `components/diagnostics/probe/simulate/simulated-capture.tsx`).
 
 Text fields must route through `Input` / `Textarea` — never a raw
