@@ -15,6 +15,7 @@ import {
 import { entriesStore, generationStore } from '@/lib/stores'
 
 import { expectRan, makeHarness, resetSingletons } from './harness'
+import { captureOf } from './turn-capture'
 
 const NOOP_ENTITY = 'char_00000000-0000-4000-8000-0000000000aa'
 
@@ -150,8 +151,7 @@ describe('orchestrator hardening', () => {
     const [pr] = await db.select().from(pipelineRuns).where(eq(pipelineRuns.runId, result.runId))
     expect(pr.outcome).toBe('failed')
     expect(pr.finishedAt).not.toBeNull()
-    const turn = getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === result.actionId)
-    expect(turn?.endedAt).toBeDefined() // turn finalized
+    expect(captureOf(result.actionId)?.endedAt).toBeDefined() // turn finalized
     expect(generationStore.getTxState().runs.size).toBe(0) // active run released
   })
 

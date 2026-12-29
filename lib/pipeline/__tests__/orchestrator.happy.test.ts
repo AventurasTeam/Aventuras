@@ -15,6 +15,7 @@ import {
 import { generationStore } from '@/lib/stores'
 
 import { expectRan, makeHarness, resetSingletons } from './harness'
+import { captureOf } from './turn-capture'
 
 const base = { affordance: 'invisible', gateBehavior: 'hard-gate', concurrencyPolicy: {} } as const
 
@@ -74,7 +75,7 @@ describe('orchestrator happy path', () => {
     ).toBe(1)
 
     const snap = getDiagnosticsSnapshot()
-    const turn = snap.turnCaptures.find((t) => t.actionId === result.actionId)
+    const turn = captureOf(result.actionId)
     expect(turn?.outcome).toBe('completed')
     expect(turn?.endedAt).toBeDefined()
     expect(snap.logEntries.some((e) => e.kind === 'pipeline.run_complete')).toBe(true)
