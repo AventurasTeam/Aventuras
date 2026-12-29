@@ -274,41 +274,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **World's and Plot's History can page from rows a refresh has already
-  replaced.** Two races in `components/history/use-history-chunks.ts`,
-  both proved in a unit test at Slice 7b.5's review (2026-12-25). The
-  delta log's copy had both and holds them in tests
-  (`components/diagnostics/delta-log/use-delta-log-pages.ts`: the applied
-  rows go into a ref as they are set, and `loadMore` reads that ref).
-  **Settled by** the same there, or by one paging core under both hooks,
-  which are the same design written twice:
-  - `loadMore` reads the rendered cursor. With 50 of 200 rows loaded, a
-    refresh lands with one new row and `Load older` is pressed before the
-    render's effects have run: a row is skipped, or with one undone row a
-    row shows twice and stays. The window was 17 to 70 ms by the rows
-    loaded, on a dev build. A mouse press or Enter on desktop never fell
-    in it, since pressing flushes the effects first; a click with no
-    press did, and by reading so does a touch on Android, not tried.
-  - `appliedRef` is written from an effect, so a first page that lands
-    between a refresh's commit and its effects isn't seen as loaded. A
-    `Load older` then skips a row, and a refresh that fails clears the
-    list. The window is about 0.5 ms, after a change of sort, filter or
-    search as a run settles.
-
-- **World's and Plot's History drop their oldest loaded row on a new
-  delta.** Under `Newest first` a refresh reads as many rows as are
-  loaded (`components/history/use-history-chunks.ts`), so each new delta
-  pushes the oldest one out. It happens every time, proved through the
-  real tab at Slice 7b.5's review (2026-12-25): load all 100 rows, scroll
-  to the end, let a run or a save write to that row. After one delta the
-  last row goes and the rest move down by a row; after five, all five in
-  view are gone; and `Load older` appears where nothing older was hidden.
-  `use-history-chunks.test.tsx` ("refreshes in place when the version
-  changes") pins the fault, so a fix changes it. The delta log reads down
-  to its last loaded row (`readDownTo` in `use-delta-log-pages.ts`).
-  **Settled by** the same rule there: this cursor is a log position
-  alone, so a lower bound on the query is enough.
-
 - **The Delta log's `Retry` leaves the tab's badge unread.** After a first
   read that failed, `Retry` brings back the rows but not the badge, which
   waits for the next write or focus

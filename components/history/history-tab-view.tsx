@@ -10,11 +10,11 @@ import { Text } from '@/components/ui/text'
 import { HISTORY_OPS, type HistoryOp, type HistoryRowView, type HistorySort } from '@/lib/history'
 import { t } from '@/lib/i18n'
 
-import type { HistoryStatus } from './use-history-chunks'
+import type { PagedStatus } from './use-paged-rows'
 
 export type HistoryTabViewProps = {
   rows: readonly HistoryRowView[]
-  status: HistoryStatus
+  status: PagedStatus
   hasMore: boolean
   /** A search or op filter is applied to `rows`, so an empty list reads as "no match". */
   filtered: boolean

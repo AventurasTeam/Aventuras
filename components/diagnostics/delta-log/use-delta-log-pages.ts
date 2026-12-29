@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
+import {
+  usePagedRows,
+  type PagedReads,
+  type PagedStatus,
+} from '@/components/history/use-paged-rows'
 import type { Delta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
@@ -33,22 +38,15 @@ export type DeltaLogRequest = {
 
 export type DeltaLogPages = {
   readonly rows: readonly Delta[]
-  readonly status: 'loading' | 'ready' | 'loading-more' | 'failed'
+  readonly status: PagedStatus
   readonly hasMore: boolean
   readonly loadMore: () => void
   readonly retry: () => void
 }
 
-/** One reading of a request: a retry, or the request coming back after null, is another. */
-type Run = { readonly request: DeltaLogRequest; readonly attempt: number }
-
 type LoadedRows = Pick<DeltaLogPages, 'rows'> & { readonly next: DeltaLogCursor | null }
 
-type PagesState = LoadedRows & Pick<DeltaLogPages, 'status'>
-
-type Applied = PagesState & { readonly for: Run }
-
-const LOADING: PagesState = { rows: [], status: 'loading', next: null }
+const NO_ROWS: readonly Delta[] = []
 
 const MAX_READS_TO_ROW = 3
 
@@ -135,141 +133,40 @@ function logFailure(
   })
 }
 
-/**
- * patterns/lists.md → Load-older, over the delta log. New `request`: reads from the top. New
- * `version`: re-reads down to the last loaded row, so the rows grow with the writes above it, swaps
- * them in, then runs a queued `loadMore`. Null: loading.
- */
+/** The delta log's rows, paged by `usePagedRows`. A new `mapsFor` refreshes them in place. */
 export function useDeltaLogPages({
   request,
-  version,
   mapsFor,
   through,
 }: {
   request: DeltaLogRequest | null
-  version: number
   mapsFor: DeltaNameMaps
   /** The first read of a request goes down to this row. */
   through: DeltaLogCursor | null
 }): DeltaLogPages {
-  const [applied, setApplied] = useState<Applied | null>(null)
-  const [attempt, setAttempt] = useState(0)
-  const generation = useRef(0)
-  // A refresh replaces the rows, so a loadMore meanwhile would append to stale ones: it waits.
-  const refreshing = useRef(false)
-  const queuedMore = useRef(false)
-  const run = useMemo<Run | null>(
-    () => (request === null ? null : { request, attempt }),
-    [request, attempt],
-  )
-  // A superseded read can still land between the new run's commit and the effect cleanup that
-  // orphans it, so rows carry the run they were read for and show only under it.
-  const state: PagesState = run !== null && applied?.for === run ? applied : LOADING
-  // Written with the state, not from an effect: a read can land between a refresh's commit and its
-  // effects, and the refresh must see those rows as loaded.
-  const latest = useRef<Applied | null>(null)
-  const apply = useCallback((step: (current: Applied | null) => Applied | null) => {
-    latest.current = step(latest.current)
-    setApplied(latest.current)
-  }, [])
   // Taken as a first read starts: the list clears its focus later, and that must read nothing.
   const throughRef = useRef(through)
   useEffect(() => {
     throughRef.current = through
   }, [through])
-
-  const more = useCallback(
-    (from: Run, cursor: DeltaLogCursor, maps: DeltaNameMaps) => {
-      const mine = generation.current
-      apply((current) => current && { ...current, status: 'loading-more' })
-      readPage(from.request, maps, cursor).then(
-        (page) => {
-          if (generation.current !== mine) return
-          apply(
-            (current) =>
-              current && {
-                ...current,
-                rows: [...current.rows, ...page.rows],
-                next: page.next,
-                status: 'ready',
-              },
-          )
-        },
-        (error: unknown) => {
-          if (generation.current !== mine) return
-          logFailure('app.delta_log_load_more_failed', from.request, error)
-          apply((current) => current && { ...current, status: 'ready' })
-          toast.error(t('diagnostics:deltas.loadOlderFailed'))
-        },
-      )
-    },
-    [apply],
+  const reads = useMemo<PagedReads<DeltaLogRequest, LoadedRows, DeltaLogCursor>>(
+    () => ({
+      first: (from) =>
+        throughRef.current === null
+          ? readPage(from, mapsFor, null)
+          : readDownTo(from, mapsFor, throughRef.current, { past: DELTA_LOG_PAGE_SIZE }),
+      again: (from, held) => readAgain(from, mapsFor, held),
+      more: (from, cursor) => readPage(from, mapsFor, cursor),
+      append: (held, { rows, next }) => ({ rows: [...held.rows, ...rows], next }),
+      onFailed: (read, from, error) => {
+        const more = read === 'more'
+        const kind = more ? 'app.delta_log_load_more_failed' : 'app.delta_log_load_failed'
+        logFailure(kind, from, error)
+        if (more) toast.error(t('diagnostics:deltas.loadOlderFailed'))
+      },
+    }),
+    [mapsFor],
   )
-
-  useEffect(() => {
-    if (run === null) return
-    const mine = ++generation.current
-    // The same run, so only `version` moved: the rows stay up until the new ones replace them.
-    const kept = latest.current?.for === run ? latest.current : null
-    const refresh = kept !== null && kept.status !== 'failed'
-    // The cleanup orphaned any loadMore in flight; under a refresh it runs again once it lands.
-    queuedMore.current = refresh && kept.status === 'loading-more'
-    refreshing.current = refresh
-    const settle = (next: DeltaLogCursor | null) => {
-      refreshing.current = false
-      const queued = queuedMore.current
-      queuedMore.current = false
-      if (queued && next !== null) more(run, next, mapsFor)
-    }
-    const target = throughRef.current
-    const first = refresh
-      ? readAgain(run.request, mapsFor, kept)
-      : target === null
-        ? readPage(run.request, mapsFor, null)
-        : readDownTo(run.request, mapsFor, target, { past: DELTA_LOG_PAGE_SIZE })
-    first.then(
-      (page) => {
-        if (generation.current !== mine) return
-        apply(() => ({ for: run, rows: page.rows, next: page.next, status: 'ready' }))
-        settle(page.next)
-      },
-      (error: unknown) => {
-        if (generation.current !== mine) return
-        logFailure('app.delta_log_load_failed', run.request, error)
-        apply(() =>
-          refresh
-            ? { ...kept, status: 'ready' }
-            : { for: run, rows: [], next: null, status: 'failed' },
-        )
-        settle(refresh ? kept.next : null)
-      },
-    )
-    // Unmount and every new read orphan whatever is still in flight.
-    return () => {
-      generation.current += 1
-    }
-  }, [run, version, mapsFor, more, apply])
-
-  const loadMore = useCallback(() => {
-    // Not the rendered state: a press can come after a read lands and before its rows render.
-    const now = latest.current
-    if (run === null || now?.for !== run || now.next === null) return
-    if (refreshing.current) {
-      queuedMore.current = true
-      apply((current) => current && { ...current, status: 'loading-more' })
-      return
-    }
-    if (now.status !== 'ready') return
-    more(run, now.next, mapsFor)
-  }, [run, mapsFor, more, apply])
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), [])
-
-  return {
-    rows: state.rows,
-    status: state.status,
-    hasMore: state.next !== null,
-    loadMore,
-    retry,
-  }
+  const { loaded, ...paging } = usePagedRows(request, reads)
+  return { rows: loaded?.rows ?? NO_ROWS, ...paging }
 }

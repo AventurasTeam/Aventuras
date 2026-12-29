@@ -113,10 +113,11 @@ describe('useHistoryChunks', () => {
     expect(refreshed).not.toBe(first)
   })
 
-  it('refreshes in place when the version changes, keeping the loaded rows until the refetch lands', async () => {
+  it('refreshes in place when the version changes, down to the last loaded row', async () => {
     const { load, calls } = manualLoader()
     const { hook } = setup(load)
     await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0].query.through).toBeUndefined()
     await act(async () => calls[0].resolve(chunk([row(4), row(3)], 3)))
     act(() => hook.result.current.loadMore())
     await act(async () => calls[1].resolve(chunk([row(2)], null)))
@@ -125,35 +126,32 @@ describe('useHistoryChunks', () => {
     expect(hook.result.current.status).toBe('ready')
     expect(positions(hook.result.current.rows)).toEqual([4, 3, 2])
     await waitFor(() => expect(calls).toHaveLength(3))
-    expect(calls[2].query).toEqual(expect.objectContaining({ cursor: null, limit: 50 }))
+    expect(calls[2].query).toMatchObject({ cursor: null, through: 2 })
 
-    await act(async () => calls[2].resolve(chunk([row(5), row(4), row(3)], 3)))
-    expect(positions(hook.result.current.rows)).toEqual([5, 4, 3])
-    expect(hook.result.current.hasMore).toBe(true)
+    await act(async () => calls[2].resolve(chunk([row(5), row(4), row(3), row(2)], null)))
+    expect(positions(hook.result.current.rows)).toEqual([5, 4, 3, 2])
+    expect(hook.result.current.hasMore).toBe(false)
   })
 
-  it('refetches every loaded row on a version change once more than a chunk is loaded', async () => {
-    const { load, calls } = manualLoader()
+  it('keeps the oldest loaded row through a refresh', async () => {
+    let log = Array.from({ length: 100 }, (_, i) => row(100 - i))
+    const load = vi.fn<HistoryLoader>(async ({ cursor, through, limit = 50 }) => {
+      const left = log.filter((r) => cursor === null || r.delta.logPosition < cursor)
+      const down = left.filter((r) => through != null && r.delta.logPosition >= through).length
+      const rows = left.slice(0, Math.max(limit, down))
+      return chunk(rows, rows.length < left.length ? positions(rows).at(-1)! : null)
+    })
     const { hook } = setup(load)
-    await waitFor(() => expect(calls).toHaveLength(1))
-    const firstPage = Array.from({ length: 50 }, (_, i) => row(100 - i))
-    await act(async () => calls[0].resolve(chunk(firstPage, 51)))
-    act(() => hook.result.current.loadMore())
-    await waitFor(() => expect(calls).toHaveLength(2))
-    expect(calls[1].query).toEqual(expect.objectContaining({ cursor: 51 }))
-    await act(async () =>
-      calls[1].resolve(
-        chunk(
-          Array.from({ length: 10 }, (_, i) => row(50 - i)),
-          null,
-        ),
-      ),
-    )
-    expect(hook.result.current.rows).toHaveLength(60)
+    await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+    await act(async () => hook.result.current.loadMore())
+    expect(positions(hook.result.current.rows).at(-1)).toBe(1)
 
+    log = [row(101), ...log]
     hook.rerender({ search: '', version: {} })
-    await waitFor(() => expect(calls).toHaveLength(3))
-    expect(calls[2].query).toEqual(expect.objectContaining({ cursor: null, limit: 60 }))
+    await waitFor(() => expect(positions(hook.result.current.rows)[0]).toBe(101))
+    expect(hook.result.current.rows).toHaveLength(101)
+    expect(positions(hook.result.current.rows).at(-1)).toBe(1)
+    expect(hook.result.current.hasMore).toBe(false)
   })
 
   it('keeps the shown rows when a version refresh fails, and logs it', async () => {
@@ -192,20 +190,70 @@ describe('useHistoryChunks', () => {
     expect(hook.result.current.status).toBe('ready')
   })
 
-  it('reruns a loadMore that a version refresh orphaned, after the refresh lands', async () => {
+  it('lets a loadMore in flight land, then refreshes down to its last row', async () => {
     const { load, calls } = manualLoader()
     const { hook } = setup(load)
     await waitFor(() => expect(calls).toHaveLength(1))
     await act(async () => calls[0].resolve(chunk([row(4), row(3)], 3)))
     act(() => hook.result.current.loadMore())
+    hook.rerender({ search: '', version: {} })
+    await act(async () => {})
     expect(calls).toHaveLength(2)
 
+    await act(async () => calls[1].resolve(chunk([row(2)], 2)))
+    expect(positions(hook.result.current.rows)).toEqual([4, 3, 2])
+    expect(calls).toHaveLength(3)
+    expect(calls[2].query).toMatchObject({ cursor: null, through: 2 })
+  })
+
+  it('pages on from the last row of a refresh whose rows have not rendered yet', async () => {
+    const { load, calls } = manualLoader()
+    const { hook } = setup(load)
+    await waitFor(() => expect(calls).toHaveLength(1))
+    await act(async () => calls[0].resolve(chunk([row(4), row(3)], 3)))
     hook.rerender({ search: '', version: {} })
+    await waitFor(() => expect(calls).toHaveLength(2))
+
+    // Nothing renders until the act ends, so the press comes from the last render's button.
+    await act(async () => {
+      calls[1].resolve(chunk([row(6), row(5)], 5))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(positions(hook.result.current.rows)).toEqual([4, 3])
+      hook.result.current.loadMore()
+    })
     await waitFor(() => expect(calls).toHaveLength(3))
-    await act(async () => calls[1].resolve(chunk([row(2)], null)))
-    await act(async () => calls[2].resolve(chunk([row(5), row(4)], 4)))
-    expect(calls).toHaveLength(4)
-    expect(calls[3].query).toEqual(expect.objectContaining({ cursor: 4 }))
+    expect(calls[2].query.cursor).toBe(5)
+  })
+
+  it('keeps a first chunk that lands inside a refresh commit when that refresh fails', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const { load, calls } = manualLoader()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <HistoryLoaderProvider value={load}>{children}</HistoryLoaderProvider>
+    )
+    let setVersion: (version: number) => void = () => {}
+    const hook = renderHook(
+      () => {
+        const [version, set] = useState(0)
+        setVersion = set
+        // Settles the first read inside the refresh's commit, before its passive effects run.
+        useLayoutEffect(() => {
+          if (version === 1) calls[0].resolve(chunk([row(4), row(3)], 3))
+        }, [version])
+        return useHistoryChunks(
+          { branchId: 'b1', targetTable: 'entities', targetId: 'char_1', sort: 'newest' },
+          version,
+        )
+      },
+      { wrapper },
+    )
+    await waitFor(() => expect(calls).toHaveLength(1))
+    // From a timer, so React renders it at default priority and defers the passive effects.
+    setTimeout(() => setVersion(1), 0)
+    await waitFor(() => expect(calls).toHaveLength(2))
+    await act(async () => calls[1].reject(new Error('busy')))
+    expect(positions(hook.result.current.rows)).toEqual([4, 3])
+    expect(hook.result.current.status).toBe('ready')
   })
 
   it('runs a queued loadMore from the kept rows when the refresh fails', async () => {

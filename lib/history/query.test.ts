@@ -224,6 +224,31 @@ describe('loadHistoryChunk', () => {
     expect(second.nextCursor).toBeNull()
   })
 
+  // Positions 1 to 6 under a limit of 2.
+  it.each([
+    { sort: 'newest', through: 3, rows: [6, 5, 4, 3], next: 3 },
+    { sort: 'newest', through: 1, rows: [6, 5, 4, 3, 2, 1], next: null },
+    { sort: 'newest', through: 6, rows: [6, 5], next: 5 },
+    { sort: 'newest', through: 4, cursor: 6, rows: [5, 4], next: 4 },
+    { sort: 'oldest', through: 4, rows: [1, 2, 3, 4], next: 4 },
+    { sort: 'oldest', through: 6, rows: [1, 2, 3, 4, 5, 6], next: null },
+    { sort: 'oldest', through: 1, rows: [1, 2], next: 2 },
+  ] as const)(
+    'reads down to position $through, a chunk at least, sorted $sort: $rows',
+    async ({ rows, next, ...query }) => {
+      const read = await loadHistoryChunk(db, { ...base, limit: 2, ...query })
+      expect(read.rows.map((row) => row.delta.logPosition)).toEqual(rows)
+      expect(read.nextCursor).toBe(next)
+    },
+  )
+
+  it('reads down to a position whose own row is gone', async () => {
+    await db.delete(deltas).where(eq(deltas.logPosition, 3))
+    const read = await loadHistoryChunk(db, { ...base, limit: 2, through: 3 })
+    expect(read.rows.map((row) => row.delta.logPosition)).toEqual([6, 5, 4])
+    expect(read.nextCursor).toBe(4)
+  })
+
   it('reuses the link-end scan it is given, so a link row removed since stays out', async () => {
     const scan = memoizedLinkEndScan()
     await loadHistoryChunk(db, base, scan)

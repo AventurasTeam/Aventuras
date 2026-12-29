@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, or, sql, type SQL } from 'drizzle-orm'
 
 import { PAYLOAD_META_PREFIX } from '@/lib/actions'
 import { deltas, RETRIEVAL_BUMP_TABLE, RETRIEVAL_COUNT, type DbCtx, type Delta } from '@/lib/db'
@@ -39,6 +39,8 @@ export type HistoryQuery = {
   /** The previous chunk's `nextCursor`; null for the first chunk. */
   cursor: number | null
   limit?: number
+  /** Reads down to this log position at least, however many rows that takes. */
+  through?: number
 }
 
 export type HistoryChunk = {
@@ -204,6 +206,32 @@ function viaOf(query: HistoryQuery, ends: LinkEnds): (delta: Delta) => HistoryVi
   }
 }
 
+// Bounded by `through` itself: read by a count, a write since would push the last row out.
+async function readPage(
+  db: DbCtx['db'],
+  where: readonly SQL[],
+  { sort, through }: HistoryQuery,
+  limit: number,
+): Promise<{ page: Delta[]; more: boolean }> {
+  const newest = sort === 'newest'
+  const select = (...bounds: SQL[]) =>
+    db
+      .select()
+      .from(deltas)
+      .where(and(...where, ...bounds))
+      .orderBy(newest ? desc(deltas.logPosition) : asc(deltas.logPosition))
+  const position = deltas.logPosition
+  const upTo =
+    through == null
+      ? []
+      : ((await select(newest ? gte(position, through) : lte(position, through))) as Delta[])
+  const past =
+    through == null ? select() : select(newest ? lt(position, through) : gt(position, through))
+  const missing = Math.max(0, limit - upTo.length)
+  const rest = (await past.limit(missing + 1)) as Delta[]
+  return { page: [...upTo, ...rest.slice(0, missing)], more: rest.length > missing }
+}
+
 /**
  * One chunk of a row's delta log and its link rows', paged in sort order. `scan` lets a caller
  * reuse one link-end scan across chunks (`memoizedLinkEndScan`).
@@ -241,17 +269,11 @@ export async function loadHistoryChunk(
         ? lt(deltas.logPosition, query.cursor)
         : gt(deltas.logPosition, query.cursor),
     )
-  const rows = (await db
-    .select()
-    .from(deltas)
-    .where(and(...where))
-    .orderBy(query.sort === 'newest' ? desc(deltas.logPosition) : asc(deltas.logPosition))
-    .limit(limit + 1)) as Delta[]
-  const page = rows.slice(0, limit)
+  const { page, more } = await readPage(db, where, query, limit)
   const via = viaOf(query, ends)
   return {
     rows: page.map((delta) => ({ delta, via: via(delta) })),
-    nextCursor: rows.length > limit ? (page.at(-1)?.logPosition ?? null) : null,
+    nextCursor: more ? (page.at(-1)?.logPosition ?? null) : null,
     names: ends.names,
   }
 }

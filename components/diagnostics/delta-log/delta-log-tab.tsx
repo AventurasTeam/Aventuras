@@ -183,7 +183,6 @@ export function DeltaLogTab(): ReactElement | null {
   )
   const pages = useDeltaLogPages({
     request,
-    version,
     mapsFor,
     through: focus === null ? null : cursorOf(focus.row),
   })

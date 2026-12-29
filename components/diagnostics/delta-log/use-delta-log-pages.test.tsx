@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Delta } from '@/lib/db'
@@ -115,10 +115,18 @@ const NO_MAPS: DeltaNameMaps = async () => new Map()
 
 type Props = { request: DeltaLogRequest | null; version: number; through?: DeltaLogCursor | null }
 
+/** A new set of maps per version, as `useDeltaNameMaps` gives. */
+const mapsAt =
+  (_version: number, mapsFor: DeltaNameMaps): DeltaNameMaps =>
+  (branchIds) =>
+    mapsFor(branchIds)
+
 function setup(props: Partial<Props> = {}, mapsFor: DeltaNameMaps = NO_MAPS) {
   return renderHook(
-    ({ request, version, through = null }: Props) =>
-      useDeltaLogPages({ request, version, mapsFor, through }),
+    ({ request, version, through = null }: Props) => {
+      const maps = useMemo(() => mapsAt(version, mapsFor), [version])
+      return useDeltaLogPages({ request, mapsFor: maps, through })
+    },
     { initialProps: { request: requestOf(), version: 0, ...props } },
   )
 }
@@ -573,55 +581,20 @@ describe('useDeltaLogPages', () => {
       expect(hook.result.current.status).toBe('ready')
     })
 
-    it('runs a loadMore it overtook again, dropping the page read before it', async () => {
+    it('waits for a loadMore in flight, then reads down to the last row of it', async () => {
       const { calls, hook, request } = await openOn(page([delta(4), delta(3)], true))
       act(() => hook.result.current.loadMore())
       await waitFor(() => expect(calls).toHaveLength(2))
 
       hook.rerender({ request, version: 1 })
-      await waitFor(() => expect(calls).toHaveLength(3))
+      await flush()
+      expect(calls).toHaveLength(2)
       await act(async () => calls[1].resolve(page([delta(2)])))
-      expect(positions(hook.result.current)).toEqual([4, 3])
-      await act(async () => calls[2].resolve(page([delta(5), delta(4)], true)))
-      await waitFor(() => expect(calls).toHaveLength(4))
-      expect(calls[3].query.cursor?.id).toBe('d_4')
-      await act(async () => calls[3].resolve(page([delta(3)])))
-      expect(positions(hook.result.current)).toEqual([5, 4, 3])
-    })
-
-    it('pages on from its own last row for a press before its rows render', async () => {
-      const { calls, hook, request } = await openOn(page([delta(4), delta(3)], true))
-      hook.rerender({ request, version: 1 })
-      await waitFor(() => expect(calls).toHaveLength(2))
-
-      // Nothing renders until the act ends, so the press comes from the last render's button.
-      await act(async () => {
-        calls[1].resolve(page([delta(6), delta(5)], true))
-        await new Promise((resolve) => setTimeout(resolve, 0))
-        expect(positions(hook.result.current)).toEqual([4, 3])
-        hook.result.current.loadMore()
-      })
-
+      expect(positions(hook.result.current)).toEqual([4, 3, 2])
       await waitFor(() => expect(calls).toHaveLength(3))
-      expect(calls[2].query.cursor?.id).toBe('d_5')
-      await act(async () => calls[2].resolve(page([delta(4), delta(3)])))
-      expect(positions(hook.result.current)).toEqual([6, 5, 4, 3])
-    })
-
-    it('hands a queued loadMore on to the refresh that overtakes it', async () => {
-      const { calls, hook, request } = await openOn(page([delta(4), delta(3)], true))
-      hook.rerender({ request, version: 1 })
-      await waitFor(() => expect(calls).toHaveLength(2))
-      act(() => hook.result.current.loadMore())
-      hook.rerender({ request, version: 2 })
-      await waitFor(() => expect(calls).toHaveLength(3))
-
-      await act(async () => calls[1].resolve(page([delta(5), delta(4)], true)))
-      expect(positions(hook.result.current)).toEqual([4, 3])
-      expect(calls).toHaveLength(3)
-      await act(async () => calls[2].resolve(page([delta(6), delta(5)], true)))
-      await waitFor(() => expect(calls).toHaveLength(4))
-      expect(calls[3].query.cursor?.id).toBe('d_5')
+      expect(calls[2].query.cursor).toBeNull()
+      await act(async () => calls[2].resolve(page([delta(5), delta(4), delta(3), delta(2)])))
+      expect(positions(hook.result.current)).toEqual([5, 4, 3, 2])
     })
 
     it('keeps the rows when it fails, logs it, and still runs a queued loadMore', async () => {
@@ -643,7 +616,7 @@ describe('useDeltaLogPages', () => {
       expect(calls[2].query.cursor?.id).toBe('d_3')
     })
 
-    it('starts a first read over when it overtakes one, sized to the row as before', async () => {
+    it('waits for a first read in flight, which still goes down to the row', async () => {
       const calls = manualPages({ countThrough: async () => 250 })
       const request = requestOf()
       const through = cursorOf(delta(751))
@@ -651,55 +624,13 @@ describe('useDeltaLogPages', () => {
       await waitFor(() => expect(calls).toHaveLength(1))
 
       hook.rerender({ request, version: 1, through })
-      await waitFor(() => expect(calls).toHaveLength(2))
-      expect(calls.map(({ query }) => query.limit)).toEqual([300, 300])
-      await act(async () => calls[0].resolve(page([delta(751)])))
-      expect(hook.result.current.status).toBe('loading')
-      await act(async () => calls[1].resolve(page([delta(752), delta(751)])))
+      await flush()
+      expect(calls.map(({ query }) => query.limit)).toEqual([300])
+      await act(async () => calls[0].resolve(page([delta(752), delta(751)])))
       expect(positions(hook.result.current)).toEqual([752, 751])
-    })
-
-    describe('whose commit the first page lands in, before its effects', () => {
-      async function landInCommit() {
-        const calls = manualPages()
-        const request = requestOf()
-        let setVersion: (version: number) => void = () => {}
-        const hook = renderHook(() => {
-          const [version, set] = useState(0)
-          setVersion = set
-          useLayoutEffect(() => {
-            if (version === 1) calls[0].resolve(page([delta(4), delta(3)], true))
-          }, [version])
-          return useDeltaLogPages({ request, version, mapsFor: NO_MAPS, through: null })
-        })
-        await waitFor(() => expect(calls).toHaveLength(1))
-        // From a timer, so React renders it at default priority and defers the passive effects.
-        setTimeout(() => setVersion(1), 0)
-        await waitFor(() => expect(calls).toHaveLength(2))
-        await waitFor(() => expect(positions(hook.result.current)).toEqual([4, 3]))
-        return { calls, hook }
-      }
-
-      it('still holds a loadMore back until it lands', async () => {
-        const { calls, hook } = await landInCommit()
-        act(() => hook.result.current.loadMore())
-        await flush()
-        expect(calls).toHaveLength(2)
-
-        await act(async () => calls[1].resolve(page([delta(5), delta(4)], true)))
-        await waitFor(() => expect(calls).toHaveLength(3))
-        expect(calls[2].query.cursor?.id).toBe('d_4')
-        await act(async () => calls[2].resolve(page([delta(3)])))
-        expect(positions(hook.result.current)).toEqual([5, 4, 3])
-      })
-
-      it('still keeps the rows when it fails', async () => {
-        vi.spyOn(logger, 'error').mockImplementation(() => {})
-        const { calls, hook } = await landInCommit()
-        await act(async () => calls[1].reject(new Error('busy')))
-        expect(positions(hook.result.current)).toEqual([4, 3])
-        expect(hook.result.current).toMatchObject({ status: 'ready', hasMore: true })
-      })
+      await waitFor(() => expect(calls).toHaveLength(2))
+      await act(async () => calls[1].resolve(page([delta(753), delta(752), delta(751)])))
+      expect(positions(hook.result.current)).toEqual([753, 752, 751])
     })
   })
 
@@ -785,7 +716,7 @@ describe('useDeltaLogPages', () => {
       const hook = renderHook(() => {
         const [request, set] = useState(first)
         setRequest = set
-        const pages = useDeltaLogPages({ request, version: 0, mapsFor: NO_MAPS, through: null })
+        const pages = useDeltaLogPages({ request, mapsFor: NO_MAPS, through: null })
         shown.push({ request, status: pages.status })
         // Settles the old read inside the new request's commit, before its passive effects run.
         useLayoutEffect(() => {
