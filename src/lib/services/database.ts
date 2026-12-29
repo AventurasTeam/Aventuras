@@ -394,7 +394,7 @@ class DatabaseService {
         // `undefined` and `NaN` both serialize to JSON null on the way over, where the
         // command can no longer tell them from a deliberate NULL and writes one. Caught
         // here, while the caller's mistake is still visible as one.
-        params: (params ?? []).map((param) => {
+        params: params.map((param) => {
           if (param === undefined || (typeof param === 'number' && Number.isNaN(param))) {
             throw new Error(`transaction parameter is ${String(param)}: ${sql}`)
           }
