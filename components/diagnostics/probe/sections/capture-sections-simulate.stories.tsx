@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState, type ReactElement } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { ScrollView, View, type ViewStyle } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -15,6 +15,7 @@ import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 import { CaptureSections } from './capture-sections'
 import type { SectionsSimulation } from './index'
 import { box } from '../../stories/row-frame'
+import { bodyRows, listed, tableOf } from '../../stories/simulate-plays'
 import { button, expectPressed, pause, PHONE, queryButton, WAIT } from '../../stories/tab-plays'
 import { storedCaptureOf } from '../fixtures/build-capture'
 import { SIM_CASES } from '../fixtures/simulate-cases'
@@ -29,13 +30,6 @@ const FILL: ViewStyle = { flex: 1 }
 const STRIP = 'Capture section'
 const CHANGES_ONLY = 'Changes only'
 const ENTER = 'Enter simulate'
-const NAMES: Readonly<Record<RetrievalType, string>> = {
-  entities: 'Entities',
-  lore: 'Lore',
-  happenings: 'Happenings',
-  threads: 'Threads',
-  chapters: 'Chapter summaries',
-}
 
 // The one case left out is damage, which never reaches the sections.
 type CaseName = Exclude<keyof typeof SIM_CASES, 'rowWithoutCost'>
@@ -80,6 +74,8 @@ type HostProps = {
   height?: number
   /** False as on phone, where the panel is in a Sheet. */
   beside?: boolean
+  /** The panel handed over, in place of the stand-in. */
+  panel?: ReactNode
   /** Opens on inspect, with a button that hands the simulation over. */
   fromInspect?: boolean
 }
@@ -92,6 +88,7 @@ function Host({
   width,
   height = HOST_HEIGHT,
   beside = true,
+  panel: handed,
   fromInspect = false,
 }: HostProps): ReactElement {
   const [capture] = useState(() => storedCaptureOf(SIM_CASES[sim].payload()))
@@ -106,7 +103,8 @@ function Host({
     rowFilter: 'changes',
     ...initial,
   })
-  const panel = beside ? <PanelStandIn /> : undefined
+  const standIn = beside ? <PanelStandIn /> : undefined
+  const panel = handed === undefined ? standIn : handed
   return (
     // min-h-screen: a phone's overlays size against the story root.
     <View className="min-h-screen bg-bg-base">
@@ -154,20 +152,6 @@ function scrollerOf(element: HTMLElement): HTMLElement {
     if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at
   }
   throw new Error('Nothing round it scrolls')
-}
-
-const bodyRows = (table: HTMLElement): HTMLElement[] =>
-  within(table)
-    .getAllByRole('row')
-    .filter((row) => within(row).queryByRole('rowheader') !== null)
-
-/** How many rows are listed, mounted or not: the count takes in the header row. */
-const listed = (table: HTMLElement) => Number(table.getAttribute('aria-rowcount')) - 1
-
-async function tableOf(type: RetrievalType, { empty = false } = {}): Promise<HTMLElement> {
-  const table = await screen.findByRole('table', { name: `${NAMES[type]}: scored rows` }, WAIT)
-  if (!empty) await waitFor(() => expect(bodyRows(table).length).toBeGreaterThan(0), WAIT)
-  return table
 }
 
 /** A column of its own width at the section's right, both under a strip as wide as the two. */
@@ -243,6 +227,17 @@ export const NoColumnWithoutAPanel: Story = {
   args: { beside: false },
   play: async () => {
     await waitForTier('phone', WAIT)
+    await tableOf('entities')
+    expect(screen.queryByTestId('capture-values-column')).toBeNull()
+    expect(box(sectionBody()).width).toBe(box(screen.getByTestId('host-box')).width)
+  },
+}
+
+/** A panel of `null` draws nothing, so it gets no column. */
+export const NoColumnForANullPanel: Story = {
+  args: { panel: null },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
     await tableOf('entities')
     expect(screen.queryByTestId('capture-values-column')).toBeNull()
     expect(box(sectionBody()).width).toBe(box(screen.getByTestId('host-box')).width)

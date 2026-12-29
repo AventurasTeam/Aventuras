@@ -13,6 +13,7 @@ import { storedFigure } from './figure'
 import { matchesOfType } from './funnel'
 import { rankedTypes } from './ranked'
 import { orderRows, rowKeysOf, rowsOf, shown, type ScoreRow } from './score-rows'
+import type { SimulatedOutcome } from '../simulate/outcome'
 
 export type FloorRowView = {
   key: string
@@ -43,10 +44,19 @@ export type RetrievedWhat =
   | { kind: 'chapter'; number: number }
   | { kind: 'happening' }
 
-export type RetrievedType = {
+/** The simulator gave it no result. */
+type RefusedType = {
   type: RetrievalType
-  /** The simulator gave it no result: no rows, no keyword tokens, and both figures null. */
-  refused: boolean
+  refused: true
+  tokensUsed: null
+  budget: null
+  keywordTokens: 0
+  rows: readonly []
+}
+
+type SeatedType = {
+  type: RetrievalType
+  refused: false
   /** Can be null, as `budget` can, where the capture was written under a bad budget. */
   tokensUsed: number | null
   budget: number | null
@@ -55,6 +65,8 @@ export type RetrievedType = {
   /** Seated by the ranker, in rank order; a keyword match is not among them. */
   rows: readonly { key: string; name: string; what: RetrievedWhat; tokens: number }[]
 }
+
+export type RetrievedType = RefusedType | SeatedType
 
 export type SelectedModel = {
   /** Null, as `retrieved` is, when a type's figure is: a sum never leaves one out. */
@@ -83,6 +95,20 @@ export type TypeSeats = {
 
 /** `'refused'`: the simulator gave this type no result. */
 export type SeatsOf = TypeSeats | 'refused'
+
+function seatsOfType({ result }: SimulatedOutcome, type: RetrievalType): SeatsOf {
+  const under = result.types[type]
+  return under.status === 'refused' ? 'refused' : under
+}
+
+// Every type by name: one left out would show its captured seats as the result.
+export const seatsUnder = (outcome: SimulatedOutcome): Record<RetrievalType, SeatsOf> => ({
+  entities: seatsOfType(outcome, 'entities'),
+  lore: seatsOfType(outcome, 'lore'),
+  happenings: seatsOfType(outcome, 'happenings'),
+  threads: seatsOfType(outcome, 'threads'),
+  chapters: seatsOfType(outcome, 'chapters'),
+})
 
 type OpenGroup = Extract<FloorGroup, { rows: readonly FloorRowView[] }>
 

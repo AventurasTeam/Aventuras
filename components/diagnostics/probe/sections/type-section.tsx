@@ -48,7 +48,6 @@ import {
 } from './table-minimum'
 import { typeLabel } from './type-label'
 import { useRowSheet } from '../../row-disclosure'
-import type { RowChange } from '../simulate/row-change'
 
 export type TypeSectionData = {
   rows: readonly ScoreRow[]
@@ -69,7 +68,7 @@ type TypeSectionProps = {
    * `data` is a result compared with the capture: marks, tints and 44 px rows. The same object as
    * `ColumnContext.compare`; keep its identity until the result changes.
    */
-  compare?: { change: (row: ScoreRow) => RowChange | null }
+  compare?: ColumnContext['compare']
   /** In place of the funnel line, the filters and the table; the keyword matches stay under it. */
   refused?: ReactNode
   /**

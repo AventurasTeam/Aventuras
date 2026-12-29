@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n'
+import type { UnfaithfulReason } from '@/lib/probe'
 
 import type { RowChange } from './row-change'
 import { baseRowFilters, type RowFilterOption, type ScoreRow } from '../sections/score-rows'
@@ -8,7 +9,16 @@ export type EmptyChanges =
   | { kind: 'no-edit' }
   | { kind: 'bad-value' }
   | { kind: 'no-change' }
-  | { kind: 'approximate'; reason: 'keyword-seats' | 'chapter-boost' }
+  | { kind: 'approximate'; reason: UnfaithfulReason }
+
+function approximateText(reason: UnfaithfulReason): string {
+  switch (reason) {
+    case 'keyword-seats':
+      return t('diagnostics:probe.simulate.empty.approximate.keywordSeats')
+    case 'chapter-boost':
+      return t('diagnostics:probe.simulate.empty.approximate.chapterBoost')
+  }
+}
 
 function emptyTextOf(empty: EmptyChanges): string {
   switch (empty.kind) {
@@ -19,9 +29,7 @@ function emptyTextOf(empty: EmptyChanges): string {
     case 'no-change':
       return t('diagnostics:probe.simulate.empty.noChange')
     case 'approximate':
-      return empty.reason === 'keyword-seats'
-        ? t('diagnostics:probe.simulate.empty.approximate.keywordSeats')
-        : t('diagnostics:probe.simulate.empty.approximate.chapterBoost')
+      return approximateText(empty.reason)
   }
 }
 

@@ -15,13 +15,13 @@ import { FailedNotice } from './failed-notice'
 import { QueriesSection } from './queries-section'
 import { rankedTypes } from './ranked'
 import { sectionTabElementId, SectionStrip } from './section-strip'
-import type { SeatsOf } from './selected-model'
+import { seatsUnder } from './selected-model'
 import { SelectedSection } from './selected-section'
 import { TypeSection } from './type-section'
 import { ProbeNotice } from '../probe-notice'
 import { sectionMarks, type Exactness, type TypeExactness } from '../simulate/exactness'
 import type { SimulatedOutcome } from '../simulate/outcome'
-import { rowChanges } from '../simulate/row-change'
+import { minimumsOf, rowChanges } from '../simulate/row-change'
 import { simulateRowFilters, type EmptyChanges } from '../simulate/row-filters'
 
 export const PANEL_WIDTH = 288
@@ -64,10 +64,7 @@ function comparedWith(
   const under = outcome.result.types[type]
   if (under.status === 'refused') return UNCOMPARED
   const { ranker } = outcome
-  const change = rowChanges(under.rows, {
-    captured: payload.params.ranker.minScoreThreshold,
-    simulated: ranker.minScoreThreshold,
-  })
+  const change = rowChanges(under.rows, minimumsOf(payload, ranker))
   return { data: { rows: under.rows, funnel: under.funnel, ranker }, compare: { change } }
 }
 
@@ -82,20 +79,6 @@ function emptyChanges(
     ? { kind: 'approximate', reason: under.reason }
     : { kind: 'no-change' }
 }
-
-function seatsOf({ result }: SimulatedOutcome, type: RetrievalType): SeatsOf {
-  const under = result.types[type]
-  return under.status === 'refused' ? 'refused' : under
-}
-
-// Every type by name: one left out would show its captured seats as the result.
-const seatsUnder = (outcome: SimulatedOutcome): Record<RetrievalType, SeatsOf> => ({
-  entities: seatsOf(outcome, 'entities'),
-  lore: seatsOf(outcome, 'lore'),
-  happenings: seatsOf(outcome, 'happenings'),
-  threads: seatsOf(outcome, 'threads'),
-  chapters: seatsOf(outcome, 'chapters'),
-})
 
 function InexactNotice({
   exact: { kind, sentence },
@@ -230,6 +213,7 @@ export function CaptureSections({
   simulation,
 }: CaptureSectionsProps): ReactElement {
   const tier = useTier()
+  const panel = simulation?.panel ?? null
   // Per mount: two hubs can be on the stack.
   const panelId = useId()
   // Not `TabsContent`, whose `Tabs` root would have to come and go with the tier, remounting the
@@ -269,14 +253,14 @@ export function CaptureSections({
             simulation={simulation}
           />
         </View>
-        {simulation?.panel === undefined ? null : (
+        {panel === null ? null : (
           // A bounded box, not a scroller: the panel brings its own, as on phone it must.
           <View
             testID="capture-values-column"
             className="min-h-0 shrink-0 overflow-hidden border-l border-border"
             style={PANEL_COLUMN}
           >
-            {simulation.panel}
+            {panel}
           </View>
         )}
       </View>
