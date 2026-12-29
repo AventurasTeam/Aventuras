@@ -209,7 +209,7 @@ export const ThreeSegmentsLongFirst: Story = {
 }
 
 const inShellTitle: Decorator = (Story) => (
-  <TextClassContext.Provider value="text-fg-primary !leading-none translate-y-[0.08em]">
+  <TextClassContext.Provider value="text-fg-primary !leading-[20px] translate-y-[0.08em]">
     <Story />
   </TextClassContext.Provider>
 )

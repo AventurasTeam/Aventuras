@@ -213,7 +213,8 @@ export function ScreenShell({
         >
           {leftSlot}
           <View className="min-w-0 flex-1 flex-row items-center gap-3">
-            <TextClassContext.Provider value="text-fg-primary !leading-none translate-y-[0.08em]">
+            {/* 16 px text on a 16 px line is shorter than the font: Android cuts the descenders. */}
+            <TextClassContext.Provider value="text-fg-primary !leading-[20px] translate-y-[0.08em]">
               {/* Grows without inline extras, so a title's % max-width resolves against the bar. */}
               <View
                 className={cn(

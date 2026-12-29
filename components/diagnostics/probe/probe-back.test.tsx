@@ -203,7 +203,6 @@ describe('the subtitle', () => {
     // One line that shrinks, so it never overruns the top bar's actions.
     expect(line.dataset.lines).toBe('1')
     expect(line.classList).toContain('shrink')
-    expect(line.classList).toContain('!leading-[20px]')
 
     act(() => probeBack.stepBack())
     expect(container.innerHTML).toBe('')

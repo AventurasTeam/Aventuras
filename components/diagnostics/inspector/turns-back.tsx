@@ -53,8 +53,7 @@ function useSubtitle(): string {
 function TurnsSubtitle(): ReactElement {
   const subtitle = useSubtitle()
   return (
-    // The shell's `leading-none` is shorter than the font, and one line clips what hangs out of it.
-    <Text numberOfLines={1} className="shrink !leading-[20px]">
+    <Text numberOfLines={1} className="shrink">
       {`${subtitle}${LABEL_SLACK}`}
     </Text>
   )

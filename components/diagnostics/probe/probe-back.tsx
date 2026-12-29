@@ -25,8 +25,7 @@ function ProbeSubtitle(): ReactElement | null {
   )
   if (entryNumber === null) return null
   return (
-    // The shell's `leading-none` is shorter than the font, and one line clips what hangs out of it.
-    <Text numberOfLines={1} className="shrink !leading-[20px]">
+    <Text numberOfLines={1} className="shrink">
       {`${formatEntryRef(entryNumber)}${LABEL_SLACK}`}
     </Text>
   )

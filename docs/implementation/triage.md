@@ -439,15 +439,6 @@ slice-planning gate forces its resolution before that slice is planned.
   pass at 360 dp, 2026-12-27). **Settled by** sizing the Sheet by its rows'
   height, or each host passing `sheetSize`.
 
-- **A top bar title's "g" is cut off on Android.** "Diagnostics" and
-  "App Settings" lose the bottom of the descender. The shared bar sets
-  `!leading-none` on its title (`components/shells/screen-shell.tsx`),
-  the likely cause, not tested. Found at Slice 7b.4's Android check
-  (2026-12-24). Slice 7b.6 met the same cut in the pushed subtitle on web
-  and gave that a line height of its own; the prefix before it and the
-  plain titles still have it. **Settled by** a line height with room for
-  the descender.
-
 - **The model picker's provider list may not scroll by touch on phone.**
   `ProviderInlinePicker`
   (`components/compounds/provider-model-picker.tsx:385`) scrolls its
