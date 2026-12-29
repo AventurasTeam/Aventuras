@@ -193,7 +193,9 @@
       "error": {
         "memoryIncomplete_one": "Memory incomplete — {{count}} row pending",
         "memoryIncomplete_other": "Memory incomplete — {{count}} rows pending",
-        "swapPaused": "Embedder switch paused — waiting on you"
+        "memoryIncompleteShort": "Memory incomplete",
+        "swapPaused": "Embedder switch paused — waiting on you",
+        "swapPausedShort": "Switch paused"
       },
       "cancelGeneration": "Cancel generation",
       "cancelChapterClose": "Cancel chapter close",

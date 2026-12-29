@@ -38,8 +38,8 @@ hidden` (see [Priority resolution](#priority-resolution)). The
 - **Tier-aware reshape** — phone collapses the active variant to
   icon-only per
   [`mobile/touch.md → Status pill on phone`](../foundations/mobile/touch.md#status-pill-on-phone)
-  while keeping the error variant's text (the error copy is the
-  action prompt itself).
+  and the error variant to a short text (the error copy is the action
+  prompt itself).
 
 ## Compound API
 
@@ -142,10 +142,12 @@ The compound owns phase → copy and error → copy:
 | `regenerating-summary`   | `regenerating summary…`                                                          |
 | `refreshing-suggestions` | `refreshing suggestions…`                                                        |
 
-| Error code          | Label                                          |
-| ------------------- | ---------------------------------------------- |
-| `memory-incomplete` | `Memory incomplete — {{count}} row(s) pending` |
-| `swap-paused`       | `Embedder switch paused — waiting on you`      |
+| Error code          | Label                                          | On phone            |
+| ------------------- | ---------------------------------------------- | ------------------- |
+| `memory-incomplete` | `Memory incomplete — {{count}} row(s) pending` | `Memory incomplete` |
+| `swap-paused`       | `Embedder switch paused — waiting on you`      | `Switch paused`     |
+
+The accessible name is the whole label at every tier.
 
 `memory-incomplete` is pluralised (`_one` / `_other`), so the count is
 `{{count}}` rather than a named field.
@@ -215,8 +217,8 @@ open state.
 ## Error variant
 
 ```tsx
-<Tag tone="warning" onPress={() => onErrorTap(error.code)}>
-  {errorCopy[error.code]}
+<Tag tone="warning" accessibilityLabel={full} onPress={() => onErrorTap(error.code)}>
+  {isPhone ? short : full}
 </Tag>
 ```
 
@@ -238,10 +240,15 @@ Uses `useTier()` from `hooks/use-tier.ts`.
 - **Phone — active variant** — leading spinner only, no children
   label. Tap opens the same Popover content. Pill width is
   icon-sized; phone chrome can't fit the text label.
-- **Phone — error variant** — keeps its text. Error copy is the
-  action prompt itself; collapsing it to an icon loses meaning.
-  Acceptable width because the error pill is sticky and phone
-  chrome accommodates short error sentences.
+- **Phone — error variant** — keeps a text, the short one. Error copy
+  is the action prompt itself; collapsing it to an icon loses meaning.
+  The whole sentence would leave the title no room on a 360 px phone
+  and push Actions off the bar.
+
+The pill's slot is the one part of the top bar's right cluster that
+shrinks. A label the bar has no room for, in a longer language or at a
+large font scale, stays on one line and ends in an ellipsis; the icon
+actions beside it keep their size and place.
 
 Same Popover primitive on every tier — `touch.md` mandates "Popover,
 not Sheet" because the content is tiny (single Cancel button) and

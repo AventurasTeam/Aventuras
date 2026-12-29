@@ -1,5 +1,6 @@
 import { useRef, type ComponentRef } from 'react'
 
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
@@ -76,14 +77,19 @@ function phaseCopy(phase: GenerationPhase, beforeTurn: boolean): string {
   }
 }
 
-function errorCopy(error: ErrorState): string {
+// `short` is a phone's label, whose bar has no room for the sentence.
+function errorCopy(error: ErrorState): { full: string; short: string } {
   switch (error.code) {
     case 'memory-incomplete':
-      return t('chrome.generationStatusPill.error.memoryIncomplete', {
-        count: error.pendingRows,
-      })
+      return {
+        full: t('chrome.generationStatusPill.error.memoryIncomplete', { count: error.pendingRows }),
+        short: t('chrome.generationStatusPill.error.memoryIncompleteShort'),
+      }
     case 'swap-paused':
-      return t('chrome.generationStatusPill.error.swapPaused')
+      return {
+        full: t('chrome.generationStatusPill.error.swapPaused'),
+        short: t('chrome.generationStatusPill.error.swapPausedShort'),
+      }
   }
 }
 
@@ -112,12 +118,11 @@ export function GenerationStatusPill({
   onCancel,
   onErrorTap,
 }: GenerationStatusPillProps) {
-  const tier = useTier()
+  const isPhone = useTier() === 'phone'
   const triggerRef = useRef<ComponentRef<typeof PopoverTrigger>>(null)
 
   // Priority: blocking phase > error state > background phase > hidden.
   if (activePhase != null && (PHASE_APPEARANCE[activePhase].blocking || error == null)) {
-    const isPhone = tier === 'phone'
     const appearance = PHASE_APPEARANCE[activePhase]
     const phase = phaseCopy(activePhase, beforeTurn)
     const tag = (
@@ -157,9 +162,18 @@ export function GenerationStatusPill({
   }
 
   if (error != null) {
+    const { full, short } = errorCopy(error)
     return (
-      <Tag tone="warning" onPress={() => onErrorTap(error.code)}>
-        {errorCopy(error)}
+      <Tag
+        tone="warning"
+        accessibilityLabel={full}
+        className="min-w-0 shrink"
+        onPress={() => onErrorTap(error.code)}
+      >
+        {/* Its own Text, not a string label: one line that ends in an ellipsis as the bar runs out. */}
+        <Text size="xs" numberOfLines={1} className="shrink">
+          {`${isPhone ? short : full}${LABEL_SLACK}`}
+        </Text>
       </Tag>
     )
   }

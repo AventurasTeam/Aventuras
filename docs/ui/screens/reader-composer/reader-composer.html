@@ -120,6 +120,7 @@
   .gen-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s infinite; }
   .gen-status.error { border-color: #b45309; background: #b45309; color: #fff; }
   .gen-status.error .dot { background: var(--warn); animation: none; }
+  #gen-label-short { display: none; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(74,168,136,0.5);} 70% { box-shadow: 0 0 0 5px rgba(74,168,136,0);} 100% { box-shadow: 0 0 0 0 rgba(74,168,136,0);} }
 
   /* cancel popover anchored to the active status pill — see principles.md → Edit restrictions */
@@ -622,7 +623,8 @@
      Phone tier (< 640 px) collapses chrome per the foundations
      contract: chapter / time / branch chips migrate from the
      top-bar to a phone-only chip strip below; rail force-
-     collapsed to edge strip; gen-pill text label hidden.
+     collapsed to edge strip; gen-pill text label hidden, or short on
+     a sticky error.
      Tablet (640-1023 px) inherits desktop chrome verbatim.
      ========================================================= */
 
@@ -634,8 +636,9 @@
     .crumb-time { display: none; }
     #branch-chip { display: none; }
     .crumb-primary { max-width: none; flex: 1; }
-    /* gen-pill becomes icon-only */
+    /* gen-pill becomes icon-only while a run is active; a sticky error keeps a short text */
     #gen-label { display: none; }
+    .gen-status.error #gen-label-short { display: inline; }
     /* rail not present in-place on phone — accessed via the Browse chip in the
        phone chip strip below the top-bar. No right-edge strip; Browse is
        bottom-anchored visually (chip in strip, sheet from bottom) so trigger
@@ -943,6 +946,7 @@
     <div class="gen-status" id="gen-pill" title="Click to cancel">
       <span class="dot"></span>
       <span id="gen-label">generating narrative&hellip;</span>
+      <span id="gen-label-short"></span>
       <div class="gen-cancel-popover" id="gen-cancel-popover">
         <button class="gen-cancel-action" id="gen-cancel-action">Cancel generation</button>
       </div>
@@ -1785,6 +1789,7 @@
   // gen state → status pill + streaming entry + composer send/cancel + memory-run banner
   const genStatus = document.getElementById('gen-pill');
   const genLabel = document.getElementById('gen-label');
+  const genLabelShort = document.getElementById('gen-label-short');
   const streamingEntry = document.getElementById('streaming-entry');
   const composer = document.getElementById('composer');
   const sendBtn = document.getElementById('send-btn');
@@ -1809,7 +1814,13 @@
     'error-stale': 'Memory incomplete — 12 rows pending',
   };
 
-  const errorStates = new Set(['error-swap-paused', 'error-stale']);
+  // A sticky error's label on phone; the accessible name stays the whole one.
+  const errorShortLabels = {
+    'error-swap-paused': 'Switch paused',
+    'error-stale': 'Memory incomplete',
+  };
+
+  const errorStates = new Set(Object.keys(errorShortLabels));
 
   // No v1 phase is non-blocking: updating-memory and chapter-close hold the gate like the
   // rest, keep the accent fill and the slot, and own the cancel; the banner shows beside them
@@ -1901,6 +1912,7 @@
       genStatus.classList.add('visible');
       genStatus.classList.toggle('error', isError);
       genLabel.textContent = label;
+      genLabelShort.textContent = errorShortLabels[state] ?? '';
 
       if (isError) {
         // Error state: sticky pill, error-tinted, no streaming, composer stays normal.

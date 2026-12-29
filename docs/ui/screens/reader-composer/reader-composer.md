@@ -1093,8 +1093,9 @@ dismissed by the next turn:
 
 - **Embedding staleness** in this story (per
   [`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui)).
-  Pill copy: `Memory incomplete — N rows pending`. Tap → routes to
-  Story Settings · Memory's resolution panel. The copy names the state
+  Pill copy: `Memory incomplete — N rows pending`, or
+  `Memory incomplete` on phone. Tap → routes to Story Settings ·
+  Memory's resolution panel. The copy names the state
   rather than a cause: the trigger is a non-zero stale-row count, which
   an available embedder also produces (a cancelled swap re-flags every
   row).
@@ -2173,8 +2174,9 @@ specifics below.
 - **Branch chip popover** binds to **Sheet (short, bottom)** on
   phone; primitive specced in
   [branch-navigator → Mobile expression](./branch-navigator/branch-navigator.md#mobile-expression).
-- **Status pill on phone** is icon-only (the desktop label
-  `reasoning…` doesn't fit narrow chrome). Tap reveals current
+- **Status pill on phone** is icon-only while a run is active (the
+  desktop label `reasoning…` doesn't fit narrow chrome), and a sticky
+  error's text is short. Tap reveals current
   phase plus cancel in a Popover anchored to the pill per
   [touch.md → Status pill on phone](../../foundations/mobile/touch.md#status-pill-on-phone).
   Same cancel-pipeline flow as desktop.

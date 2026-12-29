@@ -1239,26 +1239,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.7 (2026-12-27).
   **Settled by** ignoring a width of 0 there.
 
-- **The `Memory incomplete` pill crowds the title out of a narrow phone's
-  top bar.** On the emulator at 360 dp,
-  `Memory incomplete — 27 rows pending` leaves the reader's story title no
-  more than `…`, and cuts Story Settings' breadcrumb to `/ Story ..`, which
-  is gone at font scale 1.3. The pill
-  (`components/compounds/generation-status-pill.tsx`) keeps an error's text
-  on phone on purpose
-  ([generation-status-pill.md](../ui/patterns/generation-status-pill.md)),
-  taking it for a short sentence. Seen at Slice 7b.7's emulator pass
-  (2026-12-27), not that slice's. At 320 dp the reader's Actions button goes
-  too, pushed off the screen's right edge by `29 rows pending`, so its menu
-  can't be opened while the pill shows; at 360 dp it is there. By reading,
-  the same cause: the bar's right cluster
-  (`components/shells/screen-shell.tsx:133-167`) doesn't shrink, so once the
-  title has given all its width the cluster runs past the edge, Actions
-  last. Seen at Slice 7b.9's emulator check (2026-12-28), not compared with
-  `main`; that slice changes neither the bar nor the pill. **Settled by** a
-  shorter text on phone. Ruling the title's loss fine would still leave the
-  button lost at 320 dp.
-
 - **The probe tab doesn't fit a very short window.** Neither its empty
   states nor its loading line scrolls, and at desktop width a hub 250 px high
   cuts the loading line off, one 200 px high the empty state too. At phone

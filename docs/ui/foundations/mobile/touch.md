@@ -216,8 +216,9 @@ width.
 
 ## Status pill on phone
 
-Status pill is icon-only on phone (text label `reasoning…` doesn't
-fit in icon-only chrome).
+An active status pill is icon-only on phone (text label `reasoning…`
+doesn't fit in icon-only chrome). A sticky error keeps a short text
+([`generation-status-pill.md → Tier-aware render`](../../patterns/generation-status-pill.md#tier-aware-render)).
 
 - **Tap on pill (when active)** reveals current phase plus cancel
   button in a Popover anchored to the pill. Same content as
