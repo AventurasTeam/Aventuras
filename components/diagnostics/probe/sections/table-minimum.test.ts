@@ -80,4 +80,35 @@ describe('useLaidOut', () => {
     })
     expect(result.current.laidOut).toEqual({ section: 259, funnel: 36 })
   })
+
+  it.each([
+    ['keeps the height of a part grown by 1, which rounding can do', 37, 36],
+    ['takes the height of a part grown by more, which it cannot', 37.1, 37.1],
+  ])('%s', (_what, grown, kept) => {
+    const { result } = renderHook(() => useLaidOut())
+    act(() => result.current.measure('funnel')(laidOutAt(36)))
+    act(() => result.current.measure('funnel')(laidOutAt(grown)))
+    expect(result.current.laidOut).toEqual({ funnel: kept })
+  })
+
+  // A 360 x 640 phone at 2.625 px a dp, two frames running: a pixel taken by the notice moves the
+  // parts under it, and Yoga rounds their edges anew.
+  it('settles on one minimum over heights that differ by where the parts stand', () => {
+    const { result } = renderHook(() => useLaidOut())
+    const frame = (funnel: number, filters: number) => {
+      act(() => {
+        result.current.measure('section')(laidOutAt(239.238))
+        result.current.measure('funnel')(laidOutAt(funnel))
+        result.current.measure('matches')(laidOutAt(46.095))
+        result.current.measure('filters')(laidOutAt(filters))
+      })
+      return tableMinimum(result.current.laidOut, NOTICED_CLOSED, WANTED)
+    }
+    expect(frame(32, 36.19)).toBeCloseTo(64.953, 3)
+    // The lower ones stand, which leave the notice nothing and not a sliver.
+    expect(frame(31.619, 35.81)).toBeCloseTo(65.714, 3)
+    expect(frame(32, 36.19)).toBeCloseTo(65.714, 3)
+    // A line more in the funnel is no rounding.
+    expect(frame(48, 36.19)).toBeCloseTo(49.333, 3)
+  })
 })

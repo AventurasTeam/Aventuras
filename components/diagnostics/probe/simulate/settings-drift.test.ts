@@ -34,7 +34,6 @@ function moved(value: unknown): unknown {
   return value === 'boost' ? 'inject' : 'boost'
 }
 
-/** `params` with the one value at `path` changed. */
 function withMoved(params: Params, path: string): Params {
   const copy = structuredClone(params)
   const keys = path.split('.')
@@ -244,6 +243,11 @@ describe('settingsDrift', () => {
         current: '1800',
       },
     ])
+  })
+
+  it('reads a capture without a model as the empty one, not as a change', () => {
+    const captured: Captured = { ...CAPTURED, embedding_model_id: null }
+    expect(settingsDrift(captured, { ...NOW, embedding_model_id: '' }).rows).toEqual([])
   })
 
   it('has a word for no model', () => {

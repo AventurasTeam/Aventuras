@@ -92,12 +92,14 @@ export function leavesFor(mode: ProbeCapturePayload['capture_mode']): readonly L
   return mode === 'deep' ? PANEL_LEAVES : LIGHT_LEAVES
 }
 
+/** A leaf is its own dotted path under `params`; a group missing on the way throws. */
+export function valueAt(params: Partial<Params>, leaf: string): unknown {
+  return leaf.split('.').reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], params)
+}
+
 /** Null for a captured budget that isn't a number. */
 export function capturedValue(params: Params, leaf: PanelLeaf): number | null {
-  // A leaf is its own dotted path under `params`.
-  const value = leaf
-    .split('.')
-    .reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], params)
+  const value = valueAt(params, leaf)
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 

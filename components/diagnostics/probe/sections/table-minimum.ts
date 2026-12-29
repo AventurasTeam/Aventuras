@@ -33,6 +33,9 @@ export function tableMinimum(
   return Math.max(0, Math.min(wanted, left))
 }
 
+/** The most a part's height differs by where it stands: a screen pixel, never more than 1. */
+const ROUNDING = 1
+
 /** The heights `tableMinimum` reads, and the `onLayout` that takes each. */
 export function useLaidOut(): {
   laidOut: LaidOut
@@ -43,7 +46,13 @@ export function useLaidOut(): {
     const { height } = event.nativeEvent.layout
     // A covered screen is laid out 0 px high: the last heights stand.
     if (height === 0) return
-    setLaidOut((last) => (last[part] === height ? last : { ...last, [part]: height }))
+    setLaidOut((last) => {
+      const kept = last[part]
+      // The minimum moves the parts, which rounds their heights anew: taken both ways, two heights
+      // answer each other without end. The lower leaves the notice nothing, and not a sliver.
+      const same = kept !== undefined && height >= kept && height - kept <= ROUNDING
+      return same ? last : { ...last, [part]: height }
+    })
   }
   return { laidOut, measure }
 }

@@ -24,9 +24,8 @@ const HERO_STORY = 'story_hero'
 const HERO_BRANCH = 'br_hero_main'
 const HERO_TITLE = 'The Veilstone Courier'
 
-// As in retrieval.spec.ts, on top of the seed's "The alley ambush": this string is the first query,
-// and a happening gets a seat only over the ranker's lowest score. No E2E marker: it would be noise
-// in the embedded query.
+// As in retrieval.spec.ts: this is the first query, worded after the seed's "The alley ambush" so a
+// happening clears the lowest score. No E2E marker, which would be noise in the embedded query.
 const ACTION = 'Ask Mira what really happened during the alley ambush.'
 const REPLY_MARKER = 'E2E-SIMULATE-R1'
 const REPLY = `${REPLY_MARKER} the amulet answers, warm against the rib.`

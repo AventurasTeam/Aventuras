@@ -56,7 +56,6 @@ function threeChanged(payload: ProbeCapturePayload): StorySettings {
 // No space or hyphen, so it can only wrap by breaking.
 const LONG_MODEL = 'accounts/fireworks/models/qwen3embedding8binstructmultilingualq4'
 
-/** The story's thirteen and its model. */
 function allOfTheStorysChanged(payload: ProbeCapturePayload): StorySettings {
   const captured = settingsAsCaptured(payload)
   const { entities, lore, happenings, threads, chapters } = captured.retrievalBudgets
@@ -88,7 +87,7 @@ const light: Build = () => CAPTURES.light()
 const underAnOlderRanker: Build = () =>
   buildFixtureCapture({ pools: { lore: 3 }, ranker: { tauRevive: 0.88 } })
 
-// One more, or half of a fraction: each stays in the range a capture is read with.
+// One more, half for a fraction, 0.5 for a 0: each stays in the range a capture is read with.
 const moved = <T,>(value: T): T => {
   if (typeof value !== 'number') {
     const under = Object.entries(value as object).map(([key, leaf]) => [key, moved(leaf)])
@@ -162,7 +161,6 @@ const rowsOf = (table: HTMLElement) => within(table).getAllByRole('row')
 const cellsIn = (row: HTMLElement) => Array.from(row.children) as HTMLElement[]
 const cellsOf = (row: HTMLElement) => cellsIn(row).map((cell) => cell.textContent)
 
-/** The nearest box around `element` that scrolls up and down. */
 function scrollerOf(element: HTMLElement): HTMLElement {
   for (let el = element.parentElement; el !== null; el = el.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el
@@ -170,7 +168,6 @@ function scrollerOf(element: HTMLElement): HTMLElement {
   throw new Error('Nothing around the row scrolls')
 }
 
-/** All three columns inside the table and the table inside the screen, nothing pushed aside. */
 async function expectThreeColumnsFit(table: HTMLElement): Promise<void> {
   const bounds = box(table)
   await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
@@ -215,7 +212,6 @@ function brokenWords(table: HTMLElement): { word: string; fits: boolean }[] {
     })
 }
 
-/** Scrolls to the last row and holds the heading to its place and its columns. */
 async function expectHeadingStandsStill(table: HTMLElement): Promise<void> {
   const [heading, ...rows] = rowsOf(table)
   const rowScroller = scrollerOf(rows[0]!)
@@ -327,7 +323,7 @@ const drawsNoLine = (build: Build, settings: (payload: ProbeCapturePayload) => u
   },
 })
 
-/** Over the very settings the first story counts three of. */
+/** Three settings differ here too, so no line is the failure's doing. */
 export const NoneOnAFailedCapture = drawsNoLine(() => CAPTURES.failedAt('knn'), threeChanged)
 export const NoneWithNothingChanged = drawsNoLine(light, settingsAsCaptured)
 
@@ -375,7 +371,6 @@ const allFortyFit = (width: number): Story => ({
 export const APhoneShowsAllThreeColumns = allFortyFit(360)
 export const ANarrowPhoneShowsAllThreeColumns = allFortyFit(320)
 
-/** The chevron keeps its 16 px beside words that take a second line. */
 export const ALabelThatWrapsKeepsTheChevron: Story = {
   ...phoneOf(320),
   args: { build: underAnOlderRanker },
@@ -405,6 +400,9 @@ export const ALongTableScrollsInsideItself: Story = {
     await expect(rows).toHaveLength(41)
     await expect(box(table).height).toBeLessThanOrEqual(192)
     await expect(cellsIn(rows[1]!).map((cell) => box(cell).width)).toEqual([240, 160, 160])
+    const rowScroller = scrollerOf(rows[1]!)
+    // Any wider, and the row rules and the scrollbar would run past the columns.
+    await expect(box(table).width).toBe(560 + rowScroller.offsetWidth - rowScroller.clientWidth)
     await expectThreeColumnsFit(table)
     await expectHeadingStandsStill(table)
   },

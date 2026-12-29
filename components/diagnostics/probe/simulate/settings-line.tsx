@@ -16,8 +16,8 @@ export const SETTINGS_KEY = 'settings'
 
 const TEST_ID = 'probe-settings-line'
 
-// The header doesn't scroll and one app update can move many values: past about seven rows the
-// rows scroll, or they would take the sections' room and hide their own end.
+// The header doesn't scroll and one app update can move many values: past this height the rows
+// scroll, or they would take the sections' room and hide their own end.
 const CAPPED: ViewStyle = { maxHeight: 192 }
 const ROWS_STYLE: ViewStyle = { flexGrow: 0 }
 // The headings stand outside the scroller, so a scrollbar that takes room has to take it from both.

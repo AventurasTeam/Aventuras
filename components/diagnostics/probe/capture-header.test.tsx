@@ -31,7 +31,7 @@ import { captureRowOf } from './fixtures/build-capture'
 import { settingsAsCaptured } from './fixtures/captured-settings'
 import { CAPTURES } from './fixtures/captures'
 import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
-import type { SettingsDrift } from './simulate/settings-drift'
+import type { SettingsLineProps } from './simulate/settings-line'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
@@ -108,15 +108,7 @@ vi.mock('./sections', async () => {
 // Its own stories cover it. Which values it is handed, and when, is under test here.
 vi.mock('./simulate/settings-line', () => ({
   SETTINGS_KEY: 'settings',
-  SettingsLine: ({
-    drift,
-    open,
-    onToggle,
-  }: {
-    drift: SettingsDrift
-    open: boolean
-    onToggle: () => void
-  }) => (
+  SettingsLine: ({ drift, open, onToggle }: SettingsLineProps) => (
     <button aria-expanded={open} onClick={onToggle}>
       {`Settings line: ${[
         ...drift.rows.map(({ key }) => key),
@@ -630,8 +622,24 @@ describe("the header's action row", () => {
     const simulate = screen.getByRole('button', { name: 'Simulate' })
     expect(simulate.getAttribute('aria-disabled')).toBe('true')
     expect(simulate.title).toBe('A failed capture has no complete ranking to re-run')
+    expect(screen.queryByText('A failed capture has no complete ranking to re-run')).toBeNull()
     press('Simulate')
     expect(stepNow()).toBeNull()
+  })
+
+  // In a column with its button, a sentence that wide pushes the other two off the button's line.
+  it('says why on native under the three buttons of the row, not in with `Simulate`', async () => {
+    platform.os = 'android'
+    tier.now = 'phone'
+    await renderInSlot(failedPassRead())
+    const row = screen.getByRole('button', { name: 'Simulate' }).parentElement
+    const drawn = Array.from(row?.children ?? [], (part) => [part.tagName, part.textContent])
+    expect(drawn).toEqual([
+      ['BUTTON', 'Simulate'],
+      ['BUTTON', 'Export'],
+      ['BUTTON', 'Delete'],
+      ['SPAN', 'A failed capture has no complete ranking to re-run'],
+    ])
   })
 
   it("opens the selected story's Story Settings, and the values", async () => {
