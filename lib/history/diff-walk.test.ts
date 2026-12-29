@@ -276,7 +276,7 @@ const deleteFire: PipelineAction = {
 
 const awareOfFire = (
   writer: DeltaSource,
-  fields: { source?: string; retrievalCount?: number } = {},
+  fields: { source?: string; decayResistance?: number; retrievalCount?: number } = {},
 ): PipelineAction => ({
   kind: 'upsertHappeningAwareness',
   source: writer,
@@ -453,6 +453,38 @@ describe('walkTarget', () => {
     const result = await walkTarget(t.db, [update])
 
     expect(result.entries.get(update.id)).toEqual(RIVAL)
+  })
+
+  it('seeds from the newer of two deletes holding one row, as a reversal reads it', async () => {
+    const holder = (id: string, logPosition: number, kind: string): NewDelta => ({
+      id,
+      branchId: 'b1',
+      entryId: null,
+      actionId: `act_${id}`,
+      logPosition,
+      source: 'user_edit',
+      targetTable: 'entities',
+      targetId: `char_${id}`,
+      op: 'delete',
+      undoPayload: { id: `char_${id}`, relationships: [{ id: 'rel_ghost', kind }] },
+      createdAt: logPosition,
+    })
+    await t.db
+      .insert(deltas)
+      .values([
+        ghostUpdate('character_relationships', 'rel_ghost', { kind: 'friend' }),
+        holder('dl_newer', 1002, 'lover'),
+        holder('dl_older', 1001, 'rival'),
+      ])
+    const update = await onlyUpdate('act_ghost')
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual({
+      old: { kind: 'friend' },
+      new: { kind: 'lover' },
+      names: {},
+    })
   })
 
   it('rejects a target with no row, no head delete and no held copy', async () => {
@@ -780,28 +812,8 @@ describe('walkTarget', () => {
 
   it('steps back through retrieval bumps between two listed awareness updates and lists no bump', async () => {
     await t.db.insert(entities).values(entity('char_aria', 'Aria'))
-    await t.db.insert(happenings).values({
-      id: 'hap_fire',
-      branchId: 'b1',
-      title: 'The keep burns',
-      createdAt: 1,
-      updatedAt: 1,
-    })
-    const aware = (
-      writer: DeltaSource,
-      fields: { source?: string; decayResistance?: number; retrievalCount?: number },
-    ): PipelineAction => ({
-      kind: 'upsertHappeningAwareness',
-      source: writer,
-      payload: {
-        branchId: 'b1',
-        characterId: 'char_aria',
-        happeningId: 'hap_fire',
-        proseEntryId: null,
-        ...fields,
-      },
-    })
-    await act('act_0', aware('periodic_classifier', {}))
+    await t.db.insert(happenings).values(FIRE)
+    await act('act_0', awareOfFire('periodic_classifier'))
     const awarenessId = (await only('act_0')).targetId
     const bump = (priorCount: number): PipelineAction => ({
       kind: 'bumpAwarenessRetrieval',
@@ -809,10 +821,10 @@ describe('walkTarget', () => {
       payload: { branchId: 'b1', id: awarenessId, priorCount },
     })
     // A close's merge is the writer that may set the count, so both listed updates carry one.
-    await act('act_1', aware('chapter_close', { source: 'overheard', retrievalCount: 3 }))
+    await act('act_1', awareOfFire('chapter_close', { source: 'overheard', retrievalCount: 3 }))
     await act('act_b1', bump(3))
     await act('act_b2', bump(4))
-    await act('act_2', aware('chapter_close', { decayResistance: 0.8, retrievalCount: 9 }))
+    await act('act_2', awareOfFire('chapter_close', { decayResistance: 0.8, retrievalCount: 9 }))
     const first = await onlyUpdate('act_1')
     const second = await onlyUpdate('act_2')
     const bumps = [await only('act_b1'), await only('act_b2')]

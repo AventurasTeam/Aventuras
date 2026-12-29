@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { lookup } from './__tests__/lookup'
 import { diffProse, type ProseContext, type ProseTarget } from './diff-prose'
 import type { DiffCacheEntry } from './diff-walk'
 import type { DiffTable } from './field-labels'
@@ -27,6 +28,12 @@ const contextOf = (
   table: Exclude<DiffTable, 'character_relationships'>,
   over: Partial<Lookups> = {},
 ): ProseContext => ({ table, side: null, ...NO_LOOKUPS, ...over })
+
+// A context that keeps each path its `onMistyped` hears.
+function reporting(table: Exclude<DiffTable, 'character_relationships'>) {
+  const reported: string[] = []
+  return { reported, context: contextOf(table, { onMistyped: (path) => reported.push(path) }) }
+}
 
 const relationshipContext = (
   side: 'a' | 'b' | null,
@@ -448,11 +455,6 @@ describe('diffProse — no wording falls back to the field-name summary', () => 
 })
 
 describe('diffProse — a value of the wrong type', () => {
-  function reporting(table: Exclude<DiffTable, 'character_relationships'>) {
-    const reported: string[] = []
-    return { reported, context: contextOf(table, { onMistyped: (path) => reported.push(path) }) }
-  }
-
   it('returns null and reports its path, though a clause beside it renders', () => {
     const { reported, context } = reporting('entities')
     expect(
@@ -878,11 +880,6 @@ describe('diffProse — quantities', () => {
     ).toBeNull()
   })
 })
-
-const lookup =
-  (map: Readonly<Record<string, string>>) =>
-  (id: string): string | null =>
-    Object.hasOwn(map, id) ? map[id] : null
 
 const WORLD = contextOf('entities', {
   liveName: lookup({
@@ -1439,11 +1436,6 @@ describe('diffProse — structured blobs', () => {
     source: 'piggyback',
   })
   const MAX_OUTPUT = { cause: 'max-output', outputTokens: 512, limit: 512 }
-
-  function reporting(table: 'story_entries' | 'chapters') {
-    const reported: string[] = []
-    return { reported, context: contextOf(table, { onMistyped: (path) => reported.push(path) }) }
-  }
 
   it('reads a blob absent before as recorded, and one absent after as none', () => {
     expect(

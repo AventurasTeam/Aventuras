@@ -331,13 +331,6 @@ slice-planning gate forces its resolution before that slice is planned.
   between them. Found in Slice 7b.3 (2026-12-23). **Settled by** wording
   the claim to what NFC gives, or cutting by grapheme.
 
-- **The diff walk's order of held copies is untested.** `heldCopy`
-  (`lib/history/diff-walk.ts`) takes the latest delete that holds a
-  cascade-removed row; reversing that order fails no test. No way is
-  known for two surviving deletes to hold one row. Found at Slice 7b.3's
-  review (2026-12-23), and older. **Settled by** a test over two
-  hand-written deletes, or dropping the sort.
-
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
