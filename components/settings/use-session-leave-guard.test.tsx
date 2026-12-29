@@ -14,7 +14,10 @@ const navigation = vi.hoisted(() => ({
   remove: (_event: RemoveEvent): void => {},
 }))
 vi.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ dispatch: navigation.dispatch }),
+  useNavigation: () => ({
+    dispatch: navigation.dispatch,
+    getState: () => ({ routes: [{ key: 'route' }] }),
+  }),
   useRoute: () => ({ key: 'route' }),
   usePreventRemove: (prevented: boolean, remove: (event: RemoveEvent) => void) => {
     navigation.prevented = prevented
