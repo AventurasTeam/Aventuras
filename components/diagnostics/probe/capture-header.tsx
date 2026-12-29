@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
-import { ReasonButton } from '@/components/compounds/reason-button'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
 import { Tag } from '@/components/ui/tag'
@@ -248,7 +247,7 @@ export function CaptureHeaderView({
           // Keyed: a button never turns into another, whose label Android would go on speaking.
           <Fragment key="inspect">
             {simulate === null ? null : (
-              <ReasonButton
+              <Button
                 ref={simulateRef}
                 size="sm"
                 disabled={simulate.disabledReason !== null}
@@ -261,7 +260,7 @@ export function CaptureHeaderView({
                 className={actionClass}
               >
                 <Text>{`${t('diagnostics:probe.simulate.header.simulate')}${LABEL_SLACK}`}</Text>
-              </ReasonButton>
+              </Button>
             )}
             {onExport === null ? null : (
               <Button variant="secondary" size="sm" onPress={onExport} className={actionClass}>
@@ -279,6 +278,13 @@ export function CaptureHeaderView({
                 {`${t('diagnostics:probe.capture.header.delete')}${LABEL_SLACK}`}
               </Text>
             </Button>
+            {/* Not `ReasonButton`: in a column with `Simulate` the sentence pushes the others off its
+                line. On web it is the tooltip. */}
+            {Platform.OS === 'web' || simulate?.disabledReason == null ? null : (
+              <Text size="xs" variant="muted" className="w-full">
+                {simulate.disabledReason}
+              </Text>
+            )}
           </Fragment>
         ) : (
           <Fragment key="simulate">

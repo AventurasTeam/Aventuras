@@ -255,6 +255,35 @@ slice-planning gate forces its resolution before that slice is planned.
     `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
     users without the score table's Sheet.
 
+- **Escape doesn't close a bottom Sheet while one of its text fields has
+  the focus, on web.** `components/ui/sheet.tsx` listens for it on
+  `document` in the bubble phase, and an RN-Web `TextInput` stops the
+  keydown
+  ([lesson](lessons-learned/rnweb-textinput-stops-keydown.md)). It holds
+  for every bottom Sheet with a field in a narrow desktop window: the
+  searchable list, the color picker, add provider, and the probe's values
+  panel. Tapping outside still closes them. Raised by CodeRabbit on
+  Slice 7b.10 (2026-12-29). **Settled by** hearing Escape from inside a
+  field while a Select or Popover open in the Sheet still closes alone: a
+  capture-phase listener runs before that layer can mark the press as
+  handled.
+
+- **Fast typing in a Sheet's text field can lose a character, on
+  Android.** A key that lands before the last one's `value` has come
+  through the Sheet's portal is followed by that older `value`, and
+  `useControlledTextSync` (`components/ui/controlled-text-sync.native.ts`)
+  pushes it over the newer text. In the sheet probe of `app/dev/sheet.tsx`,
+  seven deletes and `abcdef` as back-to-back key events ended as `bcdef`
+  in 2 of 30 tries on an emulator; the cause was read from the code, not
+  traced. It needs a field whose state is held outside the Sheet: the
+  phone's searchable lists (`components/ui/searchable-overlay-list.tsx`)
+  and the wizard's AI assist (`components/wizard/ai-assist.tsx`) hold
+  theirs there, and neither was tried. A `NumberInput` in a Sheet has the
+  same fault of its own; the probe's values panel was the only one and is
+  fixed. Found at Slice 7b.10 (2026-12-29), older than it. **Settled by**
+  a sync that doesn't push a `value` the field itself reported earlier,
+  or by holding those two fields' state inside their Sheet.
+
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
   is mounted again, by the phone's Sheet reopening or a switch of the

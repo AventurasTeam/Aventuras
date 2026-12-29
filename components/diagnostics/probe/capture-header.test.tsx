@@ -626,6 +626,21 @@ describe("the header's action row", () => {
     expect(stepNow()).toBeNull()
   })
 
+  // In a column with its button, a sentence that wide pushes the other two off the button's line.
+  it('says why on native under the three buttons of the row, not in with `Simulate`', async () => {
+    platform.os = 'android'
+    tier.now = 'phone'
+    await renderInSlot(failedPassRead())
+    const row = screen.getByRole('button', { name: 'Simulate' }).parentElement
+    const drawn = Array.from(row?.children ?? [], (part) => [part.tagName, part.textContent])
+    expect(drawn).toEqual([
+      ['BUTTON', 'Simulate'],
+      ['BUTTON', 'Export'],
+      ['BUTTON', 'Delete'],
+      ['SPAN', 'A failed capture has no complete ranking to re-run'],
+    ])
+  })
+
   it("opens the selected story's Story Settings, and the values", async () => {
     tier.now = 'phone'
     const onOpenValues = vi.fn<() => void>()
