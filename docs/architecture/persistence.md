@@ -34,6 +34,8 @@ The database, the native layer that moves bytes around it, and the settings blob
   or `pack_id` column must give it the triggers or add it to the exclusion list in `sync/device.rs`,
   whose test fails otherwise. See [sync.md](sync.md) and
   [the decision](../decisions/2026-11-27-automatic-writes-dont-count.md).
+- **Table names**: see
+  [uniform-schema-prefixes](../decisions/2026-12-29-uniform-schema-prefixes.md).
 - **Never `BEGIN` from the frontend**: `tauri-plugin-sql` runs every `execute()` on an arbitrary
   connection from an `sqlx` pool, and exposes no way to pin one (`Pool::connect` in the plugin's
   `wrapper.rs` takes no options). A `BEGIN` therefore opens a transaction that the following
