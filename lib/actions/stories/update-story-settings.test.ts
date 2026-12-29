@@ -448,6 +448,64 @@ describe('updateStorySettings', () => {
     },
   )
 
+  /** `db`, whose second select, the store's re-read, starts only once `other` has settled. */
+  function rereadAfter<T extends object>(db: T, other: () => Promise<unknown>, fails: boolean): T {
+    let selects = 0
+    return new Proxy(db, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop) as unknown
+        if (typeof value !== 'function') return value
+        if (prop !== 'select') return value.bind(target) as unknown
+        const select = value.bind(target) as (columns: unknown) => {
+          from: (table: unknown) => PromiseLike<unknown>
+        }
+        return (columns: unknown) => {
+          selects += 1
+          if (selects !== 2) return select(columns)
+          return {
+            from: async (table: unknown) => {
+              await other()
+              if (fails) throw new Error('read failed')
+              return select(columns).from(table)
+            },
+          }
+        }
+      },
+    })
+  }
+
+  // The other save commits, and publishes, between this one's read-back and its last re-read.
+  it.each([
+    ['lands', false],
+    ['fails', true],
+  ])('keeps what another save wrote meanwhile when its own re-read %s', async (_how, fails) => {
+    const { db, runInTransaction, settings } = await seed()
+    await rehydrateStories(db)
+    currentStoryStore.set({
+      storyId: 'story_1',
+      branchId: 'branch_1',
+      definition: STORY_DEFINITION,
+      settings,
+    })
+    const other = () =>
+      updateStorySettings('story_1', { classifierCadence: 9 }, { db, runInTransaction }, 98)
+
+    const save = updateStorySettings(
+      'story_1',
+      { suggestionCount: 2 },
+      { db: rereadAfter(db, other, fails), runInTransaction },
+      99,
+    )
+    if (fails) await expect(save).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+    else expect((await save).status).toBe('ok')
+
+    const both = { suggestionCount: 2, classifierCadence: 9 }
+    const [row] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(row.settings).toMatchObject(both)
+    expect(storiesStore.getStories().rows[0]?.settings).toMatchObject(both)
+    expect(currentStoryStore.getCurrentStory()?.settings).toMatchObject(both)
+  })
+
   it("drops a key the saved row no longer has when the store's re-read fails", async () => {
     const { db, runInTransaction, settings } = await seed()
     const held = { ...settings, embedding_swap_target: 'gone-model' }

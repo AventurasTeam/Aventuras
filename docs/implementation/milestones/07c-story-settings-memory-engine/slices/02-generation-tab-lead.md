@@ -204,13 +204,13 @@ summary differ, canon wins.
   them. `embedding_upgrade_declined` stays writable: the upgrade prompt
   writes it through `updateStorySettings`
   (`lib/actions/stories/embedding-upgrade.ts:17`).
-- **The action.** `saveStorySettingsSession` (`:103-125`), for a patch
+- **The action.** `saveStorySettingsSession` (`:112-134`), for a patch
   whose `definition` has a defined key:
   1. Drops `undefined` values and runs `assertKnownDefinitionKeys` on
      the rest before any read, so an unknown key throws with nothing
      written, as `savedKeys` does (`:55-66`).
   2. Reads `status` and `current_branch_id` in one select, beside the
-     column patch's draft check (`:109-117`). A draft story is
+     column patch's draft check (`:118-126`). A draft story is
      `{ status: 'rejected', reason: 'draft story' }`; a story with no
      current branch throws.
   3. Takes `withBranchLeadLock(currentBranchId, …)` (exported from
@@ -224,10 +224,10 @@ summary differ, canon wins.
      value the schema refuses throws before any write (a section bug,
      never user input).
   5. Runs the needs-a-lead check (next section), then the existing gate
-     check (`update-story-settings.ts:119`), then hands the write to
-     `trackUserWrite` in that same tick, as today (`:122-124`), so a run
+     check (`update-story-settings.ts:128`), then hands the write to
+     `trackUserWrite` in that same tick, as today (`:131-133`), so a run
      reserved right after waits for it before its pre-flight. The write
-     is `commitSession`'s one `runInTransaction` (`:135`), holding the
+     is `commitSession`'s one `runInTransaction` (`:144`), holding the
      settings ops, the column ops and `setDefinitionKeysOps(…)` for the
      changed keys. Nothing awaits between the gate check and the write.
      The lock is held until `commitSession` settles, its read-back
@@ -236,16 +236,18 @@ summary differ, canon wins.
   definition read, no change to its order.
 - **The read-back.** After the write the action reads `settings` and
   `definition` together. The settings parse and its corrupt path stay
-  as they are (`:144-155`). When the save carried a definition, the
+  as they are (`:153-164`). When the save carried a definition, the
   read-back definition is parsed with `storyDefinitionSchema`; a failure
   throws after `rehydrateStories`, with no copy of its own, since the
   merged value was parsed before the write and this can't be reached
   from the app.
 - **The open story.** When the open story is this one
-  (`publishToOpenStory`, `:76-80`), its patch carries the parsed
+  (`publishToOpenStory`, `:85-89`), its patch carries the parsed
   `definition` beside `settings`, only when the save wrote a definition.
+  Like them it comes from the row `rehydrateStories` just re-read, not
+  from the read-back: a newer save can land between the two.
   A save whose re-read failed hands both over too, as it hands the
-  settings today (`publishUnread`, `:82-87`). A run reads
+  settings today (`publishUnread`, `:91-96`). A run reads
   `open.definition` (`lib/pipeline/definitions/generation-context.ts:388`),
   so the next turn uses the saved one with no reload.
 - **The rejection union** (`update-story-settings.ts:45-47`) becomes
