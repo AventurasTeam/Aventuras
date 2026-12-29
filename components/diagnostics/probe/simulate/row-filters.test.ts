@@ -51,13 +51,17 @@ describe('Changes only', () => {
     [
       'with no edit yet',
       { kind: 'no-edit' },
-      'Nothing has been edited yet. Change a value to see what moves.',
+      'Nothing is edited. Change a value to see what moves.',
     ],
-    ['with no edit but a bad one', { kind: 'bad-value' }, "No result yet: a value can't be used."],
+    [
+      'with no edit but a bad one',
+      { kind: 'bad-value' },
+      "No result to show: a value can't be used.",
+    ],
     [
       'under an edit that moves nothing here',
       { kind: 'no-change' },
-      'The edit changes nothing in this type.',
+      'The edit changes no seat, result or score in this type.',
     ],
     [
       'over captured keyword seats',

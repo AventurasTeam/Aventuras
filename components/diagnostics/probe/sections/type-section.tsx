@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { PixelRatio, ScrollView, View, type ViewStyle } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
@@ -92,18 +99,24 @@ function wantedTableHeight(): number {
   return rowHeightOf(false, scale) + 2 * rowHeightOf(true, scale)
 }
 
-type MatchesProps = Pick<RankedProps, 'payload' | 'type' | 'view' | 'onViewChange'>
+type MatchesProps = Pick<RankedProps, 'payload' | 'type' | 'view' | 'onViewChange'> &
+  Pick<ComponentProps<typeof KeywordMatchesBlock>, 'inCapture'>
 type Matches = { block: ReactElement; open: boolean }
 
 /** Null for a type with no keyword match, which draws no block. */
-function matchesIn({ payload, type, view, onViewChange }: MatchesProps): Matches | null {
+function matchesIn({ payload, type, view, onViewChange, inCapture }: MatchesProps): Matches | null {
   if (type !== 'entities' && type !== 'lore') return null
   const lines = keywordMatchLines(payload, type)
   if (lines.length === 0) return null
   const key = keywordKey(type)
   const open = isExpanded(view, key)
   const toggle = () => onViewChange(toggleExpanded(view, key))
-  return { open, block: <KeywordMatchesBlock lines={lines} open={open} onToggle={toggle} /> }
+  return {
+    open,
+    block: (
+      <KeywordMatchesBlock lines={lines} inCapture={inCapture} open={open} onToggle={toggle} />
+    ),
+  }
 }
 
 type SectionPartsProps = Record<'funnel' | 'filters' | 'table', ReactElement> & {
@@ -301,6 +314,6 @@ export function TypeSection({ capture, refused, ...props }: TypeSectionProps): R
       </NoTable>
     )
   }
-  if (refused !== undefined) return <NoTable notice={refused} {...ofType} />
+  if (refused !== undefined) return <NoTable notice={refused} {...ofType} inCapture />
   return <RankedType payload={payload} {...props} />
 }

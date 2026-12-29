@@ -1459,8 +1459,8 @@ export const AHubTabSwitchKeepsTheEdits: Story = {
 
 /** Its text is gone with the tab: the field is empty, still marked, over the last good result. */
 const BAD_BEFORE_A_RESULT = "A value can't be used. These are the captured values."
-const BAD_OVER_A_RESULT = "A value can't be used, so this is the last result."
-const NO_RESULT_YET = "No result yet: a value can't be used."
+const BAD_OVER_A_RESULT = "A value can't be used, so this is an earlier result."
+const NO_RESULT = "No result to show: a value can't be used."
 
 export const AnUnreadableValueOutlivesAHubTabSwitch: Story = {
   play: async () => {
@@ -1514,11 +1514,11 @@ export const ABadFirstEditIsSaidUntilItsResult: Story = {
     await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
     await waitFor(() => expect(diffLine()).toHaveTextContent(BAD_BEFORE_A_RESULT), WAIT)
     await expect(diffLine()).toHaveAccessibleName(BAD_BEFORE_A_RESULT)
-    await expect(within(opened()).getByText(NO_RESULT_YET)).toBeVisible()
+    await expect(within(opened()).getByText(NO_RESULT)).toBeVisible()
 
     await typeEntitiesBudget('1')
     await waitFor(() => expect(dropped()).toBe(true), WAIT)
-    await expect(within(opened()).queryByText(NO_RESULT_YET)).toBeNull()
+    await expect(within(opened()).queryByText(NO_RESULT)).toBeNull()
     const said = announced()
     await expect(said).toHaveLength(2)
     await expect(said[0]).toBe(BAD_BEFORE_A_RESULT)

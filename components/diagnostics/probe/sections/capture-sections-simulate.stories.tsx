@@ -436,9 +436,9 @@ export const NothingEditedYet: Story = {
 }
 
 /** It denies no edit: one was typed, and has no result. */
-export const NoResultYetOverABadValue: Story = {
+export const NoResultOverABadValue: Story = {
   args: { edit: {}, badValue: true },
-  play: emptyWordingPlay('entities', () => "No result yet: a value can't be used."),
+  play: emptyWordingPlay('entities', () => "No result to show: a value can't be used."),
 }
 
 /** An edit that restates the captured minimum is applied and moves no row. */

@@ -111,7 +111,7 @@ export const CountsWithTypesThatArentExact: Story = {
   },
 }
 
-/** The counts stand, said to be the last ones, and the types keep their names. */
+/** The counts stand, said to be of an earlier result, and the types keep their names. */
 export const ABadValueOverAResult: Story = {
   args: {
     badValue: true,
@@ -121,8 +121,8 @@ export const ABadValueOverAResult: Story = {
   },
   play: async () => {
     await expectCounted(
-      "+1 seated · −2 dropped · 1,300 changed · Approximate: Lore · Can't simulate: Happenings · A value can't be used, so this is the last result.",
-      "1 newly seated, 2 newly dropped, 1,300 changed. Approximate: Lore. Can't simulate: Happenings. A value can't be used, so this is the last result.",
+      "+1 seated · −2 dropped · 1,300 changed · Approximate: Lore · Can't simulate: Happenings · A value can't be used, so this is an earlier result.",
+      "1 newly seated, 2 newly dropped, 1,300 changed. Approximate: Lore. Can't simulate: Happenings. A value can't be used, so this is an earlier result.",
     )
   },
 }
@@ -164,7 +164,7 @@ export const ABadValueOverAResultFitsAPhone = badValueInAPhone(
     approximate: ['lore'],
     refused: ['happenings'],
   },
-  "A value can't be used, so this is the last result.",
+  "A value can't be used, so this is an earlier result.",
 )
 
 export const EveryTypeRefused: Story = {
