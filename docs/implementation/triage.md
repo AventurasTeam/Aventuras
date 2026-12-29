@@ -1084,20 +1084,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [`color.md`](../ui/foundations/color.md) with it, or stronger fills in
   that theme.
 
-- **A post-commit listener that throws an unprintable value stops the
-  rest.** `logRewritten` (`lib/actions/delta/post-commit-hook.ts`) logs a
-  listener's throw with `String(e)`, which itself throws on a
-  null-prototype value, so the throw escapes `logRewritten` and the
-  remaining listeners never run, where
-  [the emission inventory](../observability.md#subsystem-emission-inventory)
-  has them go on. It escapes into a reversal that has already committed,
-  too (`lib/actions/delta/reverse-replay.ts`): that is then reported as
-  failed and the stores never hear of it. The pipeline bus has the same
-  line for its subscribers (`lib/pipeline/runtime/event-bus.ts`). Found in
-  Slice 7b.7 (2026-12-27), by reading; the hook's half reproduced in a
-  test. No shipped listener is known to throw one. **Settled by** `messageOf`
-  from `@/lib/thrown` in both, as `lib/probe/changes.ts` has.
-
 - **A link inside a sentence has no touch-target rule.**
   [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
   names rows, form inputs, `Chip` and `IconAction`. A link drawn as a

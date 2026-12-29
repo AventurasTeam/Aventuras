@@ -1,5 +1,5 @@
 import type { Delta } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { createSignal, logger } from '@/lib/diagnostics'
 import { messageOf } from '@/lib/thrown'
 
 import type { DiffCacheEntry, DiffWalk, UpdateDelta, WalkResult } from './diff-walk'
@@ -90,8 +90,10 @@ export function createDiffCache({
   const generations = new Map<string, number>()
   // Weak, so a dropped entry goes once no host holds it, and answers `isCurrent` until then.
   const insertedIn = new WeakMap<DiffCacheEntry, number>()
-  // One entry per registration, so a function registered twice unregisters one at a time.
-  const registrations = new Set<{ readonly listener: (branchId: string) => void }>()
+  const evictions = createSignal<[branchId: string]>(
+    'history.evict_listener_failed',
+    (branchId) => ({ branchId }),
+  )
   let queued: Waiting[] = []
 
   const generationOf = (branchId: string): number => generations.get(branchId) ?? 0
@@ -204,22 +206,10 @@ export function createDiffCache({
       dropBranch(inFlight, branchId)
       dropBranch(failures, branchId)
       generations.set(branchId, generationOf(branchId) + 1)
-      for (const { listener } of [...registrations]) {
-        try {
-          listener(branchId)
-        } catch (error) {
-          logger.error('history.evict_listener_failed', { branchId, error: messageOf(error) })
-        }
-      }
+      evictions.raise(branchId)
     },
 
-    onEvict(listener) {
-      const registration = { listener }
-      registrations.add(registration)
-      return () => {
-        registrations.delete(registration)
-      }
-    },
+    onEvict: evictions.on,
 
     isCurrent: (branchId, entry) => insertedIn.get(entry) === generationOf(branchId),
   }

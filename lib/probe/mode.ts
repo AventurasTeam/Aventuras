@@ -1,5 +1,4 @@
-import { logger } from '@/lib/diagnostics'
-import { messageOf } from '@/lib/thrown'
+import { createSignal } from '@/lib/diagnostics'
 
 type CaptureMode = 'light' | 'deep'
 
@@ -14,26 +13,14 @@ export type CaptureReservation = {
 
 const requestByBranch = new Map<string, DeepRequest>()
 
-// One entry per registration, so a function registered twice unregisters one at a time.
-const registrations = new Set<{ readonly listener: () => void }>()
-
-// Never throws, since a commit runs inside a turn: a listener's throw is logged, the next runs.
-function raise(): void {
-  // A copy: a listener may subscribe or unsubscribe as it runs.
-  for (const { listener } of [...registrations]) {
-    try {
-      listener()
-    } catch (error) {
-      logger.error('memory.probe_deep_listener_failed', { error: messageOf(error) })
-    }
-  }
-}
+// A raise never throws, which a commit inside a turn relies on.
+const requestsChanged = createSignal('memory.probe_deep_listener_failed')
 
 /** Asks for a deep capture of the branch's next turn, or withdraws the request. */
 export function setDeepRequested(branchId: string, requested: boolean): void {
   if (requested) requestByBranch.set(branchId, { branchId })
   else if (!requestByBranch.delete(branchId)) return
-  raise()
+  requestsChanged.raise()
 }
 
 export function isDeepRequested(branchId: string): boolean {
@@ -41,13 +28,7 @@ export function isDeepRequested(branchId: string): boolean {
 }
 
 /** Raised after a request, a withdrawal and a commit. Returns the unsubscribe. */
-export function onDeepRequestsChanged(listener: () => void): () => void {
-  const registration = { listener }
-  registrations.add(registration)
-  return () => {
-    registrations.delete(registration)
-  }
-}
+export const onDeepRequestsChanged = requestsChanged.on
 
 /** The mode one capture on the branch writes, with the request that set it. Spends nothing. */
 export function reserveCaptureMode(branchId: string): CaptureReservation {
@@ -62,11 +43,11 @@ export function reserveCaptureMode(branchId: string): CaptureReservation {
 export function commitCaptureMode({ request }: CaptureReservation): void {
   if (request === null || requestByBranch.get(request.branchId) !== request) return
   requestByBranch.delete(request.branchId)
-  raise()
+  requestsChanged.raise()
 }
 
 /** Tests and stories only: drops every request and listener. */
 export function __resetCaptureMode(): void {
   requestByBranch.clear()
-  registrations.clear()
+  requestsChanged.reset()
 }

@@ -126,45 +126,6 @@ describe('onDeepRequestsChanged', () => {
     expect(heard).not.toHaveBeenCalled()
   })
 
-  it('calls a function registered twice twice, until both registrations unsubscribe', () => {
-    const listener = vi.fn()
-    const first = onDeepRequestsChanged(listener)
-    const second = onDeepRequestsChanged(listener)
-
-    setDeepRequested(MAIN, true)
-    expect(listener).toHaveBeenCalledTimes(2)
-    first()
-    setDeepRequested(MAIN, false)
-    expect(listener).toHaveBeenCalledTimes(3)
-    second()
-    setDeepRequested(MAIN, true)
-    expect(listener).toHaveBeenCalledTimes(3)
-  })
-
-  it('calls every listener once in a raise where one unsubscribes itself and another', () => {
-    const calls: string[] = []
-    const offs: (() => void)[] = []
-    offs.push(
-      onDeepRequestsChanged(() => {
-        calls.push('first')
-        for (const off of offs) off()
-      }),
-    )
-    offs.push(
-      onDeepRequestsChanged(() => {
-        calls.push('second')
-      }),
-    )
-    onDeepRequestsChanged(() => {
-      calls.push('third')
-    })
-
-    setDeepRequested(MAIN, true)
-    expect(calls).toEqual(['first', 'second', 'third'])
-    setDeepRequested(MAIN, false)
-    expect(calls).toEqual(['first', 'second', 'third', 'third'])
-  })
-
   it('logs a listener that throws once, calls the next, and the commit still spends the request', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     setDeepRequested(MAIN, true)

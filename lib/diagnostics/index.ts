@@ -16,6 +16,7 @@ export {
 export { holdGatedLogs, logger, makeLogger } from './core/logger'
 export { ingestMainLog } from './core/ingest-main-log'
 export { guardSubscribers } from './core/guard-subscribers'
+export { createSignal } from './core/signal'
 export type { Logger } from './core/logger'
 export {
   clearBuffers,
