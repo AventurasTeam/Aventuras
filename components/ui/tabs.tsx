@@ -15,7 +15,7 @@ function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.L
   return (
     <TabsPrimitive.List
       className={cn(
-        'flex-row items-end gap-4 border-b border-border',
+        'flex-row items-stretch gap-4 border-b border-border',
         Platform.select({ web: 'inline-flex w-full' }),
         className,
       )}

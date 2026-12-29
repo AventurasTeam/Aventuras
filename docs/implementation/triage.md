@@ -387,13 +387,6 @@ slice-planning gate forces its resolution before that slice is planned.
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
   `collapsable={false}` on each, as the hub's chip and badge do.
 
-- **An unbadged tab label sits 1 px lower than a badged one.** On
-  desktop a badge makes its tab 2 px taller, and `TabsList` aligns tabs
-  at the bottom (`items-end`, `components/ui/tabs.tsx:18`), so the label
-  centred in the taller tab sits higher: 47 px against 48 px from the
-  top, measured in the hub strip's story. Found in Slice 7b.4
-  (2026-12-23). **Settled by** a common tab height, or leaving it.
-
 - **A toast's buttons show no keyboard focus.** Its action and its
   dismiss × (`components/ui/toast.tsx:157`, `:174`) sit inside a filled
   tone and draw their ring in `--focus-ring`: in default-light that is
