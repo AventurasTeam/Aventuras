@@ -438,7 +438,7 @@ mod tests {
         run_migrations(&pool, 0, i64::MAX).await;
         assert_eq!(uncovered_tables(&pool).await, BTreeSet::new());
 
-        exec(&pool, "DROP TRIGGER sync_edit_chapters_del").await;
+        exec(&pool, "DROP TRIGGER sync_edit_story_chapters_del").await;
         assert_eq!(
             uncovered_tables(&pool).await,
             BTreeSet::from(["story_chapters".to_string()])

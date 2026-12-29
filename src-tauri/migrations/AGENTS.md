@@ -8,8 +8,7 @@ it covers.
 
 - Migrations only go up. Don’t design, test or review for an older build opening a newer database.
   [no-downgrades](../../docs/decisions/2026-12-04-no-downgrades.md)
-- Prefix a table with its area: `story_`, `vault_`, `pack_` or `sync_`. App-wide tables get no
-  prefix.
+- Prefix schema objects uniformly: tables and views by area, everything else by kind.
   [uniform-schema-prefixes](../../docs/decisions/2026-12-29-uniform-schema-prefixes.md)
 
 <!-- END GENERATED: decisions -->
