@@ -16,6 +16,8 @@ import storySettings from '@/locales/en/story-settings.json'
 import wizard from '@/locales/en/wizard.json'
 import world from '@/locales/en/world.json'
 
+import { addIntlFormats } from './intl-formats'
+
 const resources = {
   en: {
     chapters,
@@ -50,6 +52,7 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
   react: { useSuspense: false },
 })
+addIntlFormats(i18n)
 
 export const t = i18n.t.bind(i18n)
 

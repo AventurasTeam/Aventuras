@@ -230,17 +230,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
   inside a sentence, and one shared part that draws it by that rule.
 
-- **Every date shown keeps its own date formatters.** i18next caches a
-  formatter under its options, and the options hold the date itself, so
-  each distinct date adds one for each date part of its string, and none is
-  ever released. It affects `relativeTimeLabel`
-  (`lib/i18n/relative-time.ts`) and the capture dates
-  (`components/diagnostics/format.ts`). One costs about 31 µs and 30 KB on
-  desktop Node, and 100 capture dates 15 to 22 ms on the emulator. Found in
-  Slice 7b.7 (2026-12-27). **Settled by** formatters of our own, kept by
-  locale and options, or `cacheInBuiltFormats: false` if building one each
-  time is cheap enough.
-
 - **The run chip has two small faults on Android.** Found in Slice 7b.7
   (2026-12-27), by reading. **Settled by** each one's own fix:
   - In a phone's Delta log row the 44 px floor is the footer line's, not
