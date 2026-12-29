@@ -35,12 +35,12 @@ import { useAppSettingsTabs } from '@/components/app-settings/use-app-settings-t
 import { useAppSettingsSecondaryLines } from '@/components/app-settings/use-tab-secondary-lines'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { Breadcrumb } from '@/components/compounds/breadcrumb'
+import { useSessionLeaveGuard } from '@/components/settings/use-session-leave-guard'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
 import { useMasterDetailBack } from '@/hooks/use-master-detail-back'
 import { useOverlaySurface } from '@/hooks/use-overlay-surface'
 import { useTier } from '@/hooks/use-tier'
-import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { db, runInTransaction } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
@@ -59,11 +59,12 @@ function AppSettingsSurface() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>()
   const isPhone = useTier() === 'phone'
   const isFocused = useIsFocused()
-  const { snapshot, requestLeave, holdsLeave, pendingLeave } = useAppSettingsSaveSession()
+  const session = useAppSettingsSaveSession()
+  const { snapshot, requestLeave, pendingLeave } = session
   useOverlaySurface(requestLeave)
 
   const isDirty = snapshot.dirtyFields.length > 0
-  useUnsavedChangesGuard(holdsLeave, requestLeave)
+  useSessionLeaveGuard(session)
 
   // The route's own params, decoded once by the path parser: `useLocalSearchParams` decodes again,
   // so a model id holding `%20` would land as a different id.

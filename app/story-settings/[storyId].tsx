@@ -12,6 +12,7 @@ import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { Breadcrumb, type BreadcrumbSegment } from '@/components/compounds/breadcrumb'
 import { StoryStatusPill } from '@/components/compounds/story-status-pill'
 import { readerHref } from '@/components/reader/reader-href'
+import { useSessionLeaveGuard } from '@/components/settings/use-session-leave-guard'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
@@ -50,7 +51,6 @@ import { useOverlaySurface } from '@/hooks/use-overlay-surface'
 import { useStoryLeaveGuard } from '@/hooks/use-story-leave-guard'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { useTier } from '@/hooks/use-tier'
-import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import {
   saveStorySettingsSession,
   storyHasTurns,
@@ -221,7 +221,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   // reader against that story's threshold.
   const chapterProgress = useChapterProgress(storyId)
 
-  useUnsavedChangesGuard(session.holdsLeave, session.requestLeave)
+  useSessionLeaveGuard(session)
 
   const leaveSurface = useCallback(() => router.back(), [router])
 
