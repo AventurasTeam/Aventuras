@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 
-import { LINK_FOCUS_CLASS, LINK_TEXT_CLASS } from '@/components/ui/link-classes'
+import { LINK_WEB_CLASS, LINK_TEXT_CLASS } from '@/components/ui/link-classes'
 import { Text, type TextProps } from '@/components/ui/text'
 import { webEnterProps } from '@/lib/keyboard'
 import { cn } from '@/lib/utils'
@@ -24,7 +24,7 @@ export function InlineLink({ children, onPress, size, className }: InlineLinkPro
       accessibilityRole="link"
       onPress={onPress}
       {...webEnterProps(onPress)}
-      className={cn(LINK_TEXT_CLASS, LINK_FOCUS_CLASS, className)}
+      className={cn(LINK_TEXT_CLASS, LINK_WEB_CLASS, className)}
     >
       {children}
     </Text>

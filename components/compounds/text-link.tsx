@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { Platform, Pressable, type Insets } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
-import { LINK_FOCUS_CLASS, LINK_TEXT_CLASS } from '@/components/ui/link-classes'
+import { LINK_WEB_CLASS, LINK_TEXT_CLASS } from '@/components/ui/link-classes'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { webEnterProps } from '@/lib/keyboard'
@@ -20,8 +20,8 @@ export type TextLinkProps = {
 }
 
 /**
- * A link that is a control of its own, as wide as its text, with the phone tap floor. A link
- * inside a sentence is `InlineLink`.
+ * A link that is a control of its own, with the phone tap floor; the host places it (`self-start`
+ * in a column). A link inside a sentence is `InlineLink`.
  */
 export function TextLink({
   label,
@@ -44,7 +44,7 @@ export function TextLink({
       className={cn(
         // Capped: a label with no break would otherwise size the box past its host.
         'max-w-full',
-        LINK_FOCUS_CLASS,
+        LINK_WEB_CLASS,
         // touch.md → Touch-target floor.
         isPhone && 'min-h-touch justify-center',
         disabled
