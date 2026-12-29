@@ -3,6 +3,7 @@ import { type ReactElement } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { expectFocusRing } from '@/components/ui/focus-ring-probe'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import type { StoryCardData } from '@/lib/stores'
@@ -191,6 +192,15 @@ export const FavoriteTogglesIndependent: StoryT = {
     // Star tap MUST NOT bubble to body open. The reverse is guarded
     // by the absolute-positioned overflow in a separate test.
     expect(args.onOpen).not.toHaveBeenCalled()
+  },
+}
+
+export const FavoriteShowsItsFocus: StoryT = {
+  ...cardCentered,
+  args: { story: baseStory, ...handlers },
+  play: async () => {
+    screen.getByRole('button', { name: t('storyCard.open', { title: baseStory.title }) }).focus()
+    await expectFocusRing(screen.getByRole('button', { name: t('storyCard.favorite') }))
   },
 }
 

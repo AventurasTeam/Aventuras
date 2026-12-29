@@ -52,7 +52,9 @@ function ScopeHelpTrigger({ scope, disabled }: { scope: readonly string[]; disab
           hitSlop={12}
           className={cn(
             'p-1',
-            Platform.select({ web: 'cursor-pointer outline-none' }),
+            Platform.select({
+              web: 'cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+            }),
             disabled && 'opacity-50',
           )}
         >

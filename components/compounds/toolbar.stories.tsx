@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Chip } from '@/components/ui/chip'
+import { expectFocusRing } from '@/components/ui/focus-ring-probe'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
@@ -179,6 +180,14 @@ export const ScopeHelpOpensPopover: Story = {
     expect(
       screen.getByText(t('toolbar.searchScopeFields', { fields: STORY_LIST_SCOPE.join(' · ') })),
     ).toBeInTheDocument()
+  },
+}
+
+export const ScopeHelpShowsItsFocus: Story = {
+  render: () => <FullHarness />,
+  play: async () => {
+    screen.getByPlaceholderText('Search title, description…').focus()
+    await expectFocusRing(screen.getByRole('button', { name: t('toolbar.searchScope') }))
   },
 }
 
