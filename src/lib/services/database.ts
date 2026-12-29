@@ -4390,9 +4390,7 @@ class DatabaseService {
    * second anchor on one entry would be a second assertion about the same fact.
    */
   async setTimeAnchor(anchor: TimeAnchor): Promise<void> {
-    const db = await this.getDb()
-    const { sql, params } = timeAnchorUpsert(anchor)
-    await db.execute(sql, params)
+    await this.runStatement(timeAnchorUpsert(anchor))
   }
 
   async deleteTimeAnchor(entryId: string): Promise<void> {
