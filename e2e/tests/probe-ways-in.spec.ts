@@ -238,15 +238,17 @@ test.describe.serial("the ways into the probe: a turn's action, Deep and Export"
 
       await chrome.back(page).click()
       const card = diagnostics.captureCard(page, entryNumber)
+      const upToMode = copyPattern('diagnostics:probe.list.card.name', {
+        fixed: {
+          entry: t('entryRef', { n: entryNumber }),
+          mode: knownCopy('diagnostics:probe.list.card.mode.deep'),
+        },
+        texts: ['time'],
+      }).source.replace(/\$$/, '')
+      const words = knownCopy('diagnostics:probe.list.card.excerpt', { text: ACTION })
       // Whole, so a card still tagged `Not in the story now` doesn't pass.
       await expect(card).toHaveAccessibleName(
-        copyPattern('diagnostics:probe.list.card.name', {
-          fixed: {
-            entry: t('entryRef', { n: entryNumber }),
-            mode: knownCopy('diagnostics:probe.list.card.mode.deep'),
-          },
-          texts: ['time'],
-        }),
+        new RegExp(`${upToMode}, ${escapeRegExp(words)}$`, 's'),
       )
       await card.click()
       await expectOpened(entryNumber, MAIN)
