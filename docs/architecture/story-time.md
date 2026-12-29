@@ -15,13 +15,13 @@ There is no calendar. Arithmetic goes through total minutes (`toMinutes` / `from
 `stories.time_tracker` is the register. Every other stored time is a copy of it, taken at some
 moment:
 
-| Copy                                          | Taken when                                |
-| --------------------------------------------- | ----------------------------------------- |
-| `metadata.timeStart` on an entry              | the entry is added (`addEntry`)           |
-| `metadata.timeEnd` on a narration             | classification has run, even a failed one |
-| `chapters.start_time` / `end_time`            | the chapter is written                    |
-| `checkpoints.time_tracker_snapshot`           | the checkpoint is taken                   |
-| `world_state_snapshots.time_tracker_snapshot` | the world-state snapshot is taken         |
+| Copy                                                | Taken when                                |
+| --------------------------------------------------- | ----------------------------------------- |
+| `metadata.timeStart` on an entry                    | the entry is added (`addEntry`)           |
+| `metadata.timeEnd` on a narration                   | classification has run, even a failed one |
+| `story_chapters.start_time` / `end_time`            | the chapter is written                    |
+| `story_checkpoints.time_tracker_snapshot`           | the checkpoint is taken                   |
+| `story_world_state_snapshots.time_tracker_snapshot` | the world-state snapshot is taken         |
 
 Classification advances the clock by one of four buckets — none, 15 minutes, 2 hours, 1 day — and a
 failed classification counts as none. A player action is an instant: its start and end are the same
@@ -49,8 +49,8 @@ than the list:
 
 ## Anchors
 
-An anchor (`time_anchors`, one row per entry) is the reader asserting when an entry ended. It is the
-only stored time that is not a copy of the register, and the only one a reconciliation never
+An anchor (`story_time_anchors`, one row per entry) is the reader asserting when an entry ended. It
+is the only stored time that is not a copy of the register, and the only one a reconciliation never
 changes. Anchors are passive: setting one writes nothing else. The dialog refuses a player action,
 which has no ending of its own.
 
@@ -161,7 +161,7 @@ Each opening the step offers carries its own start, and the one belonging to the
 the story, in the order `createStory` picks an opening: generated, written, imported
 (`NarrativeStore.startingTime`).
 
-- **Imported** — a Scenario Vault entry may state one (`scenario_vault.starting_time`), and it
+- **Imported** — a Scenario Vault entry may state one (`vault_scenarios.starting_time`), and it
   applies only to the scenario's first message (`scenarioOpeningStart`, `greetingStart`). The
   imported opening used is the greeting selected on the step, whether or not **Use This Opening**
   was pressed; pressing it moves the start typed beside it to the result. The Vault Assistant reads
@@ -184,9 +184,9 @@ not. A template that does not parse counts as receiving the start.
 
 ## Persistence and transport
 
-- Migration `038_time_anchors.sql` adds `time_anchors`; `039_scenario_starting_time.sql` adds
-  `scenario_vault.starting_time`. The schema guarantees are tested in
-  `src-tauri/src/time_anchors.rs`.
+- `story_time_anchors` comes from migration `038_time_anchors.sql`, and
+  `vault_scenarios.starting_time` from `039_scenario_starting_time.sql`. The schema guarantees are
+  tested in `src-tauri/src/time_anchors.rs`.
 - `.avt` export (v1.10.0) and the sync payload both carry `timeAnchors`, omitted when empty. Import
   maps each anchor through the entry id map, drops one whose entry did not survive, and skips one
   whose time cannot be read rather than failing the import.

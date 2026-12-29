@@ -14,8 +14,8 @@ Turning the feature off writes the closing snapshots described below and nothing
 
 ## What is recorded
 
-`world_state_changes` (migration 040) is append-only. `seq` is the story's write order, assigned in
-the insert itself. Four kinds of row:
+`story_world_state_changes` (migration 040) is append-only. `seq` is the story's write order,
+assigned in the insert itself. Four kinds of row:
 
 - **change** — one write to one character, location, item, story beat or lorebook entry. `entity_id`
   is the row actually written, which on a lightweight branch can be an override or a tombstone.
