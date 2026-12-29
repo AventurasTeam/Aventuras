@@ -105,6 +105,7 @@ function ValueRow({
   onRestore,
 }: ValueRowProps): ReactElement {
   const { leaf, group, integer } = spec
+  const phone = useTier() === 'phone'
   const field = useRef<TextInput>(null)
   const label = leafLabel(leaf)
   const name = t('diagnostics:probe.simulate.panel.inputName', { group: groupLabel(group), label })
@@ -135,7 +136,8 @@ function ValueRow({
           integer={integer}
           invalid={problem !== undefined}
           onChange={(next) => onSet(leaf, next)}
-          className="ml-2 w-20 shrink-0"
+          // touch.md → Touch-target floor: a compact field is 40 px.
+          className={cn('ml-2 w-20 shrink-0', phone && 'min-h-touch')}
         />
         {/* Always there, so the input stays put as `↶` comes. The row's height: Android cuts a hit
             slop off at its parent's edge. */}

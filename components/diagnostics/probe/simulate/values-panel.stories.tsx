@@ -366,3 +366,18 @@ export const PhoneTouchFloor: Story = {
     await expect(box(field('retrievalBudgets.entities')).height).toBeGreaterThanOrEqual(44)
   },
 }
+
+/** Compact, so only the phone floor makes 44 px. */
+export const CompactPhoneTouchFloor: Story = {
+  globals: { ...PHONE, density: 'compact' },
+  args: { draft: { 'retrievalBudgets.entities': 700 } },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    const input = field('retrievalBudgets.entities')
+    // `↶`'s slot: Android cuts its hit slop off at this box.
+    const slot = rowOf(input).lastElementChild!
+    await expect(slot.contains(restoreOf('Budgets, Entities'))).toBe(true)
+    await expect([box(input).height, box(slot).height]).toEqual([44, 44])
+  },
+}
