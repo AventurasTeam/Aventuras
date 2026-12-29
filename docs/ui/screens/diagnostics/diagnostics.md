@@ -1095,7 +1095,9 @@ The tab strip falls back to a Select
   `FlatList`'s `maintainVisibleContentPosition` holds it, and the list's
   mounted rows are made to follow the row at the top of the view, so any
   number of rows can land at once, in a full buffer or below a first
-  item that stays put. On native an
+  item that stays put. On both, a row that closes with its header above
+  the view leaves the row after it in place, so a row pressed below an
+  open one stays under the finger. On native an
   open row, or one an arrival is still scrolling to, holds the list at
   the top too: following would push the row out of the window and
   unmount its Sheet. It follows again once no row is open and the list

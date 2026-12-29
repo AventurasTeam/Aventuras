@@ -67,21 +67,31 @@ function renderScroll({
   )
 }
 
+type Place = { top: number; bottom: number }
+
 type Cells = {
   top: (key: string) => number | undefined
   bottom: (key: string) => number | undefined
-  set: (key: string, top: number, bottom: number) => void
+  set: (key: string, place: Place) => void
   drop: (key: string) => void
+  /** Hears each mounted cell whose height changes, one listener at a time. */
+  onResize: (listener: (was: Place, is: Place) => void) => void
 }
 
 /** Where each mounted cell sits. */
 function createCells(): Cells {
-  const cells = new Map<string, { top: number; bottom: number }>()
+  const cells = new Map<string, Place>()
+  let resized: Parameters<Cells['onResize']>[0] = () => {}
   return {
     top: (key) => cells.get(key)?.top,
     bottom: (key) => cells.get(key)?.bottom,
-    set: (key, top, bottom) => void cells.set(key, { top, bottom }),
+    set: (key, place) => {
+      const was = cells.get(key)
+      cells.set(key, place)
+      if (was && was.bottom - was.top !== place.bottom - place.top) resized(was, place)
+    },
     drop: (key) => void cells.delete(key),
+    onResize: (listener) => void (resized = listener),
   }
 }
 
@@ -107,7 +117,7 @@ function MeasuredCell<T>({
   useLayoutEffect(() => () => cells?.drop(cellKey), [cells, cellKey])
   const report = (event: LayoutChangeEvent) => {
     const { y, height } = event.nativeEvent.layout
-    cells?.set(cellKey, y, y + height)
+    cells?.set(cellKey, { top: y, bottom: y + height })
     onLayout?.(event)
   }
   return <View {...cell} onLayout={report} />
@@ -246,6 +256,19 @@ export function HubRowList<T>({
     )
     return Math.max(0, index)
   }
+  // Android holds the first view on screen by its own top: a tall row that closes to end above the
+  // view would take the rows being read up with it. The row after it is held instead, or, if that
+  // wasn't in view, its own header brought there, as `row-list-anchor.ts` does on web.
+  useLayoutEffect(() => {
+    cells.onResize((was, is) => {
+      const offset = scrollOffset.get()
+      const endsAbove = was.bottom > offset && is.bottom - is.top <= offset - was.top
+      if (!endsAbove || viewHeight === null) return
+      const nextInView = was.bottom < offset + viewHeight
+      const to = nextInView ? offset + is.bottom - was.bottom : is.top
+      listRef.current?.scrollToOffset({ offset: to, animated: false })
+    })
+  }, [cells, scrollOffset, viewHeight])
   const { rows, topIndex, padded } = useDrawnRows(items, keyOf, topIndexOf, anchored)
   const drawn = rows === items
   const latest = useRef({ items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd })

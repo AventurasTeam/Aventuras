@@ -249,9 +249,11 @@ const settle = (ms = 1000) => act(() => vi.advanceTimersByTime(ms))
 /** A list of `count` rows, newest first, in a buffer that drops its oldest past the cap. */
 function mountList(
   count: number,
-  expandedId: string | null = null,
+  initiallyOpen: string | null = null,
   heightOf: (row: string) => number = () => ROW_HEIGHT,
+  openHeight = OPEN_HEIGHT,
 ) {
+  let expandedId = initiallyOpen
   let made = 0
   const make = (rows: number) => Array.from({ length: rows }, () => `row ${++made}`).reverse()
   let items = make(count)
@@ -272,7 +274,7 @@ function mountList(
         items={items}
         keyOf={(row) => row}
         renderRow={(row, expansion) => (
-          <span data-row={row} data-height={expansion?.expanded ? OPEN_HEIGHT : heightOf(row)} />
+          <span data-row={row} data-height={expansion?.expanded ? openHeight : heightOf(row)} />
         )}
         expandedId={expandedId}
         onExpandedChange={() => {}}
@@ -293,6 +295,10 @@ function mountList(
       rerender(list())
     },
     onFocusDone,
+    open(row: string | null) {
+      expandedId = row
+      rerender(list())
+    },
     /** An arrival whose filters let more rows in: they and the focus come in one commit. */
     widenWithFocus(rows: number, index: number) {
       items = items.flatMap((row) => [row, ...make(rows)])
@@ -342,6 +348,12 @@ function rowAtTop(): { row: string | undefined; y: number } {
     row: element.querySelector<HTMLElement>('[data-row]')?.dataset.row,
     y: top - native.offset,
   }
+}
+
+/** How far the row starts from the view's top. */
+function yOf(row: string): number | undefined {
+  const box = native.boxes.find(({ element }) => element.querySelector(`[data-row="${row}"]`))
+  return box && box.top - native.offset
 }
 
 const rowElement = (row: string) => document.querySelector(`[data-row="${row}"]`)
@@ -540,6 +552,40 @@ describe("the native hub row list's render window", () => {
     list.arrive()
     settle()
     expect(commitsOf(() => list.arrive())).toBe(1)
+  })
+
+  // Android holds the row that closes, by its top far above the view.
+  it('keeps a pressed row where it is as the open one above it closes', () => {
+    const list = mountList(80, 'row 60', undefined, 4000)
+    // Row 60 is the 21st: 1200 px down. The view starts 3600 px into it, over its last 400.
+    for (const y of [600, 1200, 2400, 3600, 4800]) scrollTo(y)
+    expect(yOf('row 58')).toBe(460)
+
+    list.open('row 58')
+    settle()
+    expect(yOf('row 58')).toBe(460)
+    expect(blankHeight()).toBe(0)
+
+    // The next one down closes at the view's top, where Android holds it itself.
+    scrollTo(native.offset + 460)
+    list.open('row 57')
+    settle()
+    expect(rowAtTop()).toEqual({ row: 'row 58', y: 0 })
+  })
+
+  it('brings the header of a row that closes around the whole view to its top', () => {
+    const list = mountList(80, 'row 60', undefined, 4000)
+    // Down past it and back: the content ends with the rows measured so far.
+    for (let y = 600; y <= 7200; y += 600) scrollTo(y)
+    scrollTo(2400)
+    // The row mounts again as that act ends, so its place is told in the next.
+    settle()
+    list.open(null)
+    settle()
+    // The rows below it were out of the window, and each settle commits one batch.
+    for (let batch = 0; batch < 20; batch += 1) settle()
+    expect(rowAtTop()).toEqual({ row: 'row 60', y: 0 })
+    expect(blankHeight()).toBe(0)
   })
 
   // A misjudged gap above can send a row out of the window and back for ever, at some offsets only.
