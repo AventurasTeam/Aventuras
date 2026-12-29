@@ -1326,9 +1326,9 @@ On `Aventuras_Slot_1`, an emulator at API 36, with a dev bundle and
 software rendering, on 2026-12-29. Captures were built from the fixtures
 and stored by the writer's own functions; no turn on the device wrote one.
 The pass ran before the three fixes it led to
-([above](#what-differs-from-the-brief)) and before the settings line was
-built. It typed with `adb` key events; the typing fault was then driven
-through the soft keyboard too.
+([above](#what-differs-from-the-brief)); the settings line had a later
+one, on a build with those fixes in. The first typed with `adb` key
+events; the typing fault was then driven through the soft keyboard too.
 
 - **Held:** a tinted row's name cell stays opaque and level with its row
   in a sideways scroll; a budget typed with the keyboard up shows its
@@ -1350,6 +1350,17 @@ through the soft keyboard too.
   row can be scrolled to whole. The notice itself has no height there, so
   its sentence can't be read on that screen, though the section's name and
   the diff line still say `approximate`.
+- **The settings line, open:** at 411, 360 and 320 dp and font scale 1.0
+  and 1.3, with 7 changes and with 40, its three columns fit, no word is
+  cut and a long model id wraps in its column. Each row is one element
+  whose label names the setting and both values. Nothing lays out again
+  at rest on 360 × 640 with it open.
+- **The settings line's price on a short phone:** open at its cap, it
+  leaves a type's section 58 dp on 360 × 640 (206 with one change), which
+  shows the funnel line and no row. At 720 dp tall the filters and the
+  table's header show too, at 800 two rows. Closing it gives the room
+  back. Left so: the header doesn't scroll, and the reader opened it. A
+  later slice could lower the cap on phone.
 - **Not run:** TalkBack and a physical phone, which are on the manual
   list; a release build, since the pass ran on the slot's installed debug
   client; dark themes, whose contrast unit tests compute for every theme.

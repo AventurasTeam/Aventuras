@@ -20,12 +20,10 @@ export type SettingsDrift = {
 
 type Params = ProbeCapturePayload['params']
 
-/** Every value under `T`, as its dotted path. */
+// Every value under `T`, as its dotted path. The recursion stays bare: `& string` on it gives TS2589.
 type LeafPath<T> = {
-  [K in keyof T & string]-?: T[K] extends object ? Under<K, LeafPath<T[K]>> : K
+  [K in keyof T & string]-?: T[K] extends object ? `${K}.${LeafPath<T[K]>}` : K
 }[keyof T & string]
-// Inlining this, leave the recursion bare: `& string` on it never ends (TS2589).
-type Under<K extends string, P> = P extends string ? `${K}.${P}` : never
 
 /** Stands for a captured budget that isn't a number: one taken under a bad setting. */
 const MISSING = '–'

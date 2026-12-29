@@ -13,6 +13,11 @@ export type ShownSimulation = {
   outcome: SimulationOutcome | null
   /** A bad value holds the draft back, so `outcome` is the last result and not the draft's. */
   badValue: boolean
+  /**
+   * `outcome` ran under an edit. Read here and never off the step, whose edit can move in the very
+   * render that draws the last one's result.
+   */
+  edited: boolean
 }
 
 type Taken = { payload: ProbeCapturePayload; applied: SimulationEdit; badValue: boolean }
@@ -62,5 +67,9 @@ export function useSimulation(
     () => (shown === null || ran === null ? null : outcomeOf(shown, ran)),
     [shown, ran],
   )
-  return { outcome, badValue: taken?.badValue ?? false }
+  return {
+    outcome,
+    badValue: taken?.badValue ?? false,
+    edited: ran !== null && Object.keys(ran).length > 0,
+  }
 }

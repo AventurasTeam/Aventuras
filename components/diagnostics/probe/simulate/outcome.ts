@@ -4,12 +4,11 @@ import {
   simulateCapture,
   SimulationRefusedError,
   type SimulationEdit,
-  type SimulationRefusal,
   type SimulationResult,
 } from '@/lib/probe'
-import type { RankerParams, RetrievalType } from '@/lib/retrieval'
+import type { RankerParams } from '@/lib/retrieval'
 
-type BudgetField = `retrievalBudgets.${RetrievalType}`
+import { isBudgetLeaf, type BudgetLeaf } from './simulate-edit'
 
 export type SimulatedOutcome = {
   kind: 'result'
@@ -21,13 +20,8 @@ export type SimulatedOutcome = {
 export type SimulationOutcome =
   | SimulatedOutcome
   /** A captured budget the engine can't take, on a field nobody edited. */
-  | { kind: 'refused'; field: BudgetField }
+  | { kind: 'refused'; field: BudgetLeaf }
   | { kind: 'damaged' }
-
-type RefusedField = Extract<SimulationRefusal, { reason: 'out-of-range' }>['field']
-
-const isBudget = (field: RefusedField): field is BudgetField =>
-  field.startsWith('retrievalBudgets.')
 
 export function outcomeOf(
   payload: ProbeCapturePayload,
@@ -41,7 +35,7 @@ export function outcomeOf(
     // Unlogged: this runs as a component renders.
     if (error instanceof SimulationRefusedError) {
       const { refusal } = error
-      if (refusal.reason === 'out-of-range' && isBudget(refusal.field)) {
+      if (refusal.reason === 'out-of-range' && isBudgetLeaf(refusal.field)) {
         return { kind: 'refused', field: refusal.field }
       }
     }

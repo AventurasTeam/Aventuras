@@ -3,6 +3,7 @@ import type { UnfaithfulReason } from '@/lib/probe'
 import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
 import type { SimulatedOutcome } from './outcome'
+import { inexactTypes } from './row-change'
 import type { SectionMarks } from '../sections/section-strip'
 import { typeLabel } from '../sections/type-label'
 
@@ -62,14 +63,10 @@ function refusedSentence(
 }
 
 /** Each sentence is built from the whole result: one edit can mark and refuse several types. */
-export function exactnessOf({ result }: SimulatedOutcome): Exactness {
-  const refused = RETRIEVAL_TYPES.filter((type) => result.types[type].status === 'refused')
-  const approximate = RETRIEVAL_TYPES.filter((type) => {
-    const simulation = result.types[type]
-    return simulation.status === 'simulated' && !simulation.faithful
-  })
+export function exactnessOf(outcome: SimulatedOutcome): Exactness {
+  const { approximate, refused } = inexactTypes(outcome)
   const read = (type: RetrievalType): TypeExactness => {
-    const simulation = result.types[type]
+    const simulation = outcome.result.types[type]
     if (simulation.status === 'refused') {
       return { kind: 'refused', sentence: refusedSentence(type, refused, approximate) }
     }

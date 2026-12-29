@@ -5,9 +5,8 @@ import type { ProbeCapturePayload } from '@/lib/db'
 import type { NamedLeaf } from './settings-drift'
 
 type PathOf<T> = {
-  [K in keyof T & string]-?: T[K] extends object ? Under<K, PathOf<T[K]>> : K
+  [K in keyof T & string]-?: T[K] extends object ? `${K}.${PathOf<T[K]>}` : K
 }[keyof T & string]
-type Under<K extends string, P> = P extends string ? `${K}.${P}` : never
 
 type CapturedLeaf = PathOf<ProbeCapturePayload['params']>
 type Unnamed = Exclude<CapturedLeaf, NamedLeaf>
