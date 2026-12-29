@@ -88,7 +88,18 @@ describe('useMouseHistoryButtons', () => {
     renderHook(() => useMouseHistoryButtons())
     expect(pressReachesDocument(button)).toBe(false)
     // Focus moving out of a popover closes it too.
+    const overlay = renderHook(() => useRegisteredOverlay(true))
     expect(mouseDown(button)).toBe(true)
+    overlay.unmount()
+    renderHook(() => useInertMouseBack(true))
+    expect(mouseDown(button)).toBe(true)
+  })
+
+  // A tag typed but not entered commits on blur: with the focus kept, the guard would see no edit
+  // to ask about and the tag would be lost.
+  it.each([3, 4])('lets the press of button %s blur a field with nothing up', (button) => {
+    renderHook(() => useMouseHistoryButtons())
+    expect(mouseDown(button)).toBe(false)
   })
 
   it.each([0, 1, 2])('leaves the press of button %s alone', (button) => {

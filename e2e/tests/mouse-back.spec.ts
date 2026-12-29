@@ -285,6 +285,30 @@ test.describe.serial("the mouse's Back and Forward", () => {
     await expect(home.newStory(page)).toBeVisible()
   })
 
+  // The tag commits as the press takes the focus off its field, before the release asks the guard.
+  test('Back asks over a tag typed but not entered', async () => {
+    const page = app.window
+    await openStory(page, await storyTitle(page))
+    await goToWorld(page)
+    await world.categoryTrigger(page).click()
+    await world.categoryOption(page, 'character').click()
+    await world.row(page, 'Kael').click()
+    await world.tab(page, 'settings').click()
+    await world.tagsInput(page).fill(LEFT_DIRTY)
+    await expect(world.tagsInput(page)).toBeFocused()
+    // Nothing is committed yet, so it is the press alone that makes the row dirty.
+    await expect(saveSession.saveBarSave(page)).toHaveCount(0)
+
+    await mouseButton(page, 'back')
+    await expect(saveSession.unsavedDialog(page)).toBeVisible()
+    await saveSession.unsavedDiscard(page).click()
+    await expect(reader.composer(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/reader-composer\//)
+
+    await mouseButton(page, 'back')
+    await expect(home.newStory(page)).toBeVisible()
+  })
+
   test('Back asks once over a dirty App Settings, and one Discard lands on the library', async () => {
     const page = app.window
     const stored = await storedProvider(page, SEEDED_PROVIDER)
