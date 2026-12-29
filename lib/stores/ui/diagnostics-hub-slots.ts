@@ -155,8 +155,8 @@ export type ProbeSimulation = {
    */
   draft: Readonly<Partial<Record<EditedLeaf, number | null>>>
   /**
-   * The last edit whose every value was in range. The tables show it or, while a value is bad, the
-   * last result shown: this one may be a half-typed value that never showed.
+   * The last edit with no bad value (`draftProblems`). The tables show it or, while a value is bad,
+   * the last result shown: this one may be a half-typed value that never showed.
    */
   applied: SimulationEdit
 }

@@ -27,10 +27,13 @@ import {
   chapterlessFixture,
   chapterOrderFixture,
   chapterTailFixture,
+  latchFixture,
+  liftFixture,
   oracleRank,
   passFixture,
   type SimFixture,
 } from './__tests__/sim-fixtures'
+import { replayType } from './replay'
 
 const FIXTURES = await allFixtures()
 const MODES: ('light' | 'deep')[] = ['light', 'deep']
@@ -1434,7 +1437,7 @@ describe('a row promoted out of the pre-filtered tail', () => {
       }
     })
 
-    // Priced at the stored number, a row the edit promotes would seat instead of being refused.
+    // Nothing later would show it: whether a lifted row is refused never hangs on its cost.
     it('a tokens_estimated on a pre-filtered row', () => {
       const tail = deep.pools.happenings.filter((r) => r.mmr_rank === null).map((r) => r.target_id)
       expect(tail).toHaveLength(4)
@@ -1454,6 +1457,147 @@ describe('a row promoted out of the pre-filtered tail', () => {
       expect(String(thrown)).toBe(`Error: capture row hp_0 carries no ${field}`)
       expect(thrown?.constructor).toBe(Error)
     })
+  })
+})
+
+const [LIFT, LATCH] = await Promise.all([liftFixture(), latchFixture()])
+
+describe('a lifted row the walk reads no cost of', () => {
+  const REFUSED = { status: 'refused', reason: 'pre-filtered-row' }
+  const happeningsUnder = (fixture: SimFixture, over: Partial<RankerParams>) => {
+    const params = withParams(fixture, over)
+    const ranked = oracleRank(fixture, 'happenings', { params })
+    const result = simulateCapture(fixture.deep, { ranker: over })
+    return { result, ranked, traceOf: (id: string) => ranked.traces.find((t) => t.id === id) }
+  }
+  const lambdaOf = (happenings: number) => ({
+    lambda: { ...LIFT.inputs.params.lambda, happenings },
+  })
+  // hap_hit passes the last kept row and still falls under the minimum of 0.15.
+  const UNDER: Partial<RankerParams> = { kwBoost: 0.12 }
+
+  it('starts from captures that hold no text or cost for the rows an edit lifts', () => {
+    const cutOf = ({ deep }: SimFixture) =>
+      deep.pools.happenings
+        .filter((r) => r.mmr_rank === null)
+        .map((r) => [r.target_id, r.display_text, r.tokens_estimated])
+    expect(cutOf(LIFT)).toEqual([
+      ['hap_hit', null, null],
+      ['hap_hit_low', null, null],
+      ['hap_old', null, null],
+    ])
+    expect(cutOf(LATCH)).toEqual([['hap_behind', null, null]])
+  })
+
+  it('answers a type whose lifted row falls under the minimum', () => {
+    const { result, ranked } = happeningsUnder(LIFT, UNDER)
+    const sim = simulationOf(result, 'happenings')
+
+    expectAsRanked(sim, LIFT.deep, 'happenings', ranked)
+    expect(sim.faithful).toBe(true)
+    expect(sim.rows.find((r) => r.captured.target_id === 'hap_hit')).toMatchObject({
+      captured: { mmr_rank: null, display_text: null, tokens_estimated: null },
+      simulated: { mmr_rank: 2, drop_reason: 'below_threshold', selected: false },
+      selectionFlip: null,
+      dropReasonChanged: true,
+    })
+    expect(sim.rows.find((r) => r.captured.target_id === 'hap_edge')).toMatchObject({
+      captured: { mmr_rank: 2, drop_reason: 'below_threshold' },
+      simulated: { mmr_rank: null, mmr_score: null, drop_reason: 'pre_filtered' },
+      dropReasonChanged: true,
+    })
+  })
+
+  it('answers it the same whatever price a lifted row is replayed at', () => {
+    const { result } = happeningsUnder(LIFT, UNDER)
+    const sim = simulationOf(result, 'happenings')
+    const edited: ProbeCapturePayload = {
+      ...LIFT.deep,
+      params: { ...LIFT.deep.params, ranker: withParams(LIFT, UNDER) },
+    }
+    for (const price of [0, 1, 1e12]) {
+      const replayed = replayType(edited, 'happenings', { countTokens: () => price })
+      expectAsRanked(sim, LIFT.deep, 'happenings', replayed)
+    }
+  })
+
+  it('refuses a lifted row at the minimum, and answers the same row a hair under it', () => {
+    const score = happeningsUnder(LIFT, UNDER).traceOf('hap_hit')?.mmrScore ?? Number.NaN
+    expect(score).toBeCloseTo(0.135, 5)
+
+    const at = happeningsUnder(LIFT, { ...UNDER, minScoreThreshold: score })
+    expect(at.result.types.happenings).toEqual(REFUSED)
+
+    const under = happeningsUnder(LIFT, { ...UNDER, minScoreThreshold: score + 1e-9 })
+    const sim = simulationOf(under.result, 'happenings')
+    expectAsRanked(sim, LIFT.deep, 'happenings', under.ranked)
+  })
+
+  it('refuses a lifted row under the minimum that its bypass exempts', () => {
+    const { result, traceOf } = happeningsUnder(LIFT, lambdaOf(0.055))
+    expect(traceOf('hap_old')).toMatchObject({ bypassTriggered: true, dropReason: 'not_dropped' })
+    expect(traceOf('hap_old')?.mmrScore).toBeLessThan(0.15)
+    expect(result.types.happenings).toEqual(REFUSED)
+  })
+
+  it.each([
+    ['both over', 0.4, ['hap_hit', 'hap_hit_low'], false],
+    ['one over', 0.49, ['hap_hit'], false],
+    ['neither over', 0.5, [], true],
+  ])('with two rows lifted, %s the minimum', (_label, minScoreThreshold, over, answered) => {
+    const { result, ranked, traceOf } = happeningsUnder(LIFT, { kwBoost: 0.6, minScoreThreshold })
+    const lifted = ['hap_hit', 'hap_hit_low']
+    expect(lifted.map((id) => traceOf(id)?.mmrRank)).toEqual([1, 2])
+    expect(lifted.filter((id) => (traceOf(id)?.mmrScore ?? 0) >= minScoreThreshold)).toEqual(over)
+
+    if (answered)
+      expectAsRanked(simulationOf(result, 'happenings'), LIFT.deep, 'happenings', ranked)
+    else expect(result.types.happenings).toEqual(REFUSED)
+  })
+
+  it('answers a lifted row over the minimum behind a row that fell under it', () => {
+    const { result, ranked, traceOf } = happeningsUnder(LATCH, UNDER)
+    expect(traceOf('hap_arming')).toMatchObject({ mmrRank: 0, dropReason: 'not_dropped' })
+    expect(traceOf('hap_arming')?.mmrScore).toBeLessThan(0.15)
+    expect(traceOf('hap_behind')).toMatchObject({ mmrRank: 1, dropReason: 'below_threshold' })
+    expect(traceOf('hap_behind')?.mmrScore).toBeGreaterThan(0.15)
+
+    expectAsRanked(simulationOf(result, 'happenings'), LATCH.deep, 'happenings', ranked)
+  })
+
+  it('leaves happenings faithful when an answered chapters result keeps its selection', () => {
+    const { result } = happeningsUnder(LIFT, UNDER)
+    const chapters = simulationOf(result, 'chapters')
+    const lifted = chapters.rows.find((r) => r.captured.target_id === 'chap_hit')
+    expect(lifted?.simulated).toMatchObject({ mmr_rank: 2, drop_reason: 'below_threshold' })
+    expectAsRanked(
+      chapters,
+      LIFT.deep,
+      'chapters',
+      oracleRank(LIFT, 'chapters', { params: withParams(LIFT, UNDER) }),
+    )
+    expect(boostView(result)).toEqual(FAITHFUL)
+  })
+
+  it('marks happenings when an answered chapters result drops a selected chapter', () => {
+    const { result } = happeningsUnder(LIFT, { kwBoost: 0.6, minScoreThreshold: 0.5 })
+    const mid = simulationOf(result, 'chapters').rows.find(
+      (r) => r.captured.target_id === 'chap_mid',
+    )
+    expect(mid).toMatchObject({
+      simulated: { drop_reason: 'pre_filtered' },
+      selectionFlip: 'dropped',
+    })
+    expect(boostView(result)).toEqual(MARKED)
+  })
+
+  it('still throws a plain error for a ranked row without its cost', () => {
+    const corrupt = withRow(LIFT.deep, 'happenings', 'hap_edge', { tokens_estimated: null })
+    const thrown = thrownBy(() => simulateCapture(corrupt, { ranker: UNDER }))
+    expect(String(thrown)).toBe(
+      'Error: capture happenings row hap_edge is ranked but carries no tokens_estimated',
+    )
+    expect(thrown?.constructor).toBe(Error)
   })
 })
 

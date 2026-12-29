@@ -10,7 +10,7 @@ import type { RetrievalType } from '@/lib/retrieval'
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
 import { FailedNotice } from './failed-notice'
-import type { SeatsOf, TypeSeats } from './selected-model'
+import { capturedSeats, type SeatsOf, type TypeSeats } from './selected-model'
 import { SelectedSection } from './selected-section'
 import { box, isBefore } from '../../stories/row-frame'
 import { PHONE, TabFrame, WAIT } from '../../stories/tab-plays'
@@ -175,6 +175,7 @@ function Harness({
   capture: () => ProbeCapturePayload
   expanded?: readonly string[]
   passBack?: boolean
+  /** The types whose seats differ from the capture's. */
   seats?: Partial<Record<RetrievalType, SeatsOf>>
   notice?: ReactNode
 }) {
@@ -190,7 +191,7 @@ function Harness({
         payload={payload}
         view={view}
         onViewChange={change}
-        seats={seats}
+        seats={seats === undefined ? undefined : { ...capturedSeats(payload), ...seats }}
         notice={notice}
       />
     </TabFrame>

@@ -16,7 +16,7 @@ export type ScoreExplanation = {
   /** Equals the row's shown `final_score` exactly. */
   finalScore: number
   commonKnowledge: boolean
-  /** Null on a row cut before ranking. */
+  /** Null on a row cut before ranking, by the edit too. */
   diversity: {
     scale: number
     scaled: number
@@ -31,7 +31,7 @@ export type ScoreExplanation = {
   exempted: { tauRevive: number } | null
   /** Below the threshold over a score that isn't: a row ranked before it fell under the minimum. */
   behindOneUnder: boolean
-  /** Null on a row cut before ranking, which was never priced. */
+  /** Null on a row the capture cut before ranking, and so never priced, also under an edit. */
   priced: { text: string; tokens: number } | null
 }
 

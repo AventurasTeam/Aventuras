@@ -8,9 +8,9 @@ Select's and a Popover's is `@rn-primitives/portal`'s.
 Backspace between `u` and `h` in `Buh` deletes the right character
 but parks the caret before `B`; inserting mid-string lands the new
 character one slot early. End-of-string edits are unaffected, and
-web is unaffected, which is why the bug survived desktop testing. A
-bottom Sheet's portal hands a `value` on a commit late on web too; what
-that does to a field there is untested.
+web never showed it, which is why the bug survived desktop testing. A
+bottom Sheet's portal hands a `value` on a commit late on web too; fast
+typing there is untested.
 
 **Why.** RN's `useTextInputStateSynchronization` assumes the
 consumer's `setState` (from `onChangeText`) and its own

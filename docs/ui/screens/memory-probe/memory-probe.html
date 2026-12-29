@@ -512,7 +512,7 @@
   const CHAPTERS_UNKNOWN = { k: 'approx', why: "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters." }
   // Said only when each type it speaks for is exact.
   const REST = "The other types' results are exact."
-  const refusal = (...after) => ({ k: 'no', why: ['The edit could bring in a row that was cut before ranking, and the capture holds no text or token cost for it.', ...after].join(' ') })
+  const refusal = (...after) => ({ k: 'no', why: ['The edit could bring in a row that was cut before ranking, and such a row is stored without its text or token cost.', ...after].join(' ') })
   const also = (...types) => `Also can't be simulated: ${types.map((t) => LABEL[t]).join(', ')}.`
   // What each edit leaves inexact, by type. A sentence is written from the whole result.
   const INEXACT = {
@@ -705,7 +705,7 @@
         <h4>Query weights</h4>${[['User action', 'action'], ['Scene digest', 'digest'], ['Last summary', 'summary'], ['Asked-for queries', 'direct']].map(([l, k]) => row('Query weights', l, P.weights[k], B.weights[k])).join('')}
         <h4>Decay per chapter</h4>${['entities', 'happenings', 'threads'].map((t) => row('Decay per chapter', LABEL[t], P.lambda[t], B.lambda[t])).join('')}
         <h4>Boosts</h4>${row('Boosts', 'Keyword match', P.kw, B.kw)}${row('Boosts', 'Matched chapter', P.chapterBoost, B.chapterBoost)}${row('Boosts', 'Lore priority', P.pinBoost, B.pinBoost)}
-        <h4>Revival and diversity</h4>${row('Revival and diversity', 'Revive from', P.tau, B.tau)}${row('Revival and diversity', 'Diversity', P.div, B.div)}`
+        <h4>Revival and diversity</h4>${row('Revival and diversity', 'Revive from', P.tau, B.tau)}${row('Revival and diversity', 'Diversity (1 = none)', P.div, B.div)}`
         : `<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture.${S.deepbox === 'offered' && !DRIFT[S.drift]?.unread ? ' Tick Deep beside Send before the next turn.' : ''}</p>`}`
   }
   function detail() {
@@ -753,7 +753,7 @@
         ${scoreSteps(type, r, P).map(([label, running]) => tr(label, n2(running))).join('')}${tr('<b>score</b>', `<b>${n2(r.score)}</b>`)}
         ${cut ? '' : tr(`diversity: × ${n2(P.div)}, then a penalty of ${n2(P.div * r.score - r.mmr)}`, r.mmr.toFixed(3)) + tr('against the minimum', P.min.toFixed(3)) + tr('rank', r.rank)}</table>
       <p class="res ${RES[r.res][1]}">${RES[r.res][0]}</p>${r.revived ? `<p class="fine">Exempted from the threshold: its similarity is at least ${n2(P.tau)}.</p>` : ''}
-      ${cut ? '<p class="fine">It was cut before ranking, so it has no rank and no diversity step. It was never priced either: only the rows the pre-filter keeps are, so the capture holds no text or token cost for it.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
+      ${cut ? '<p class="fine">Cut before ranking, so it has no rank and no diversity step. Never priced: only the rows the pre-filter keeps are.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
   }
   // The pressed row, or the one an overlay control names.
   function openedRow() {

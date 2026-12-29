@@ -192,6 +192,13 @@ function earlierRank(row: ScoreRow): string | null {
   return t('diagnostics:probe.simulate.row.was', { value: mmr_rank + 1 })
 }
 
+/** With no rank now to stand after, a bare `was 197` would read as the earlier score. */
+function spokenEarlierRank(row: ScoreRow): string | null {
+  const { mmr_rank: earlier } = row.captured
+  if (earlier === null || shown(row).mmr_rank !== null) return earlierRank(row)
+  return t('diagnostics:probe.simulate.row.label.wasRank', { rank: earlier + 1 })
+}
+
 function scoreMark(row: ScoreRow): CellMark | null {
   const line = earlierScore(row)
   if (line === null) return null
@@ -304,7 +311,7 @@ export function rowLabelOf({ revived, compare }: ColumnContext): (row: ScoreRow)
       mmr_rank === null
         ? null
         : t('diagnostics:probe.simulate.row.label.rank', { rank: mmr_rank + 1 }),
-      compare === undefined ? null : earlierRank(row),
+      compare === undefined ? null : spokenEarlierRank(row),
     ]
     return parts
       .filter((part) => part !== null)

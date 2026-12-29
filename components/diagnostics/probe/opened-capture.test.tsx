@@ -2,9 +2,10 @@
 import { NavigationContext } from '@react-navigation/native'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, type ComponentProps, type ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
+import { logger } from '@/lib/diagnostics'
 import { decodeCapture, decodeCaptureColumns } from '@/lib/probe'
 import {
   diagnosticsHubStore,
@@ -20,6 +21,7 @@ import {
 
 import type { CaptureHeader } from './capture-header'
 import { captureRowOf } from './fixtures/build-capture'
+import { CAPTURES } from './fixtures/captures'
 import { lightCaptureRow } from './fixtures/light-capture'
 import { SIM_CASES, type SimCase } from './fixtures/simulate-cases'
 import { OpenedCapture } from './opened-capture'
@@ -464,6 +466,66 @@ const twoBadBudgets = (): ReadyRead => {
   })
 }
 
+describe('the log line of a simulation that throws', () => {
+  let error: MockInstance<typeof logger.error>
+  beforeEach(() => {
+    error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => error.mockRestore())
+
+  /** A step drawn on `read`, then drawn again, on another view, and covered and shown again. */
+  function drawThroughACover(read: ReadyRead) {
+    openInSlot(OPEN)
+    enterStep()
+    useOpenedCapture.mockReturnValue(read)
+    const { rerender } = render(drawn())
+    rerender(drawn())
+    act(() => diagnosticsHubStore.setSlot('probe', (slot) => ({ ...slot, view: LORE })))
+    rerender(drawn())
+    act(() => navigation.emit('blur'))
+    rerender(drawn())
+    act(() => navigation.emit('focus'))
+    rerender(drawn())
+    return rerender
+  }
+
+  it('names the capture and the fault, once for the result', () => {
+    const rerender = drawThroughACover(readOf(SIM_CASES.rowWithoutCost))
+    expect(pane().textContent).toBe('Unreadable: this capture is damaged')
+    const line = [
+      'app.probe_simulate_failed',
+      {
+        branchId: 'br_main',
+        captureId: 'pc_1',
+        error: expect.stringMatching(
+          /^capture lore row \w+ is ranked but carries no tokens_estimated$/,
+        ),
+      },
+    ]
+    expect(error.mock.calls).toStrictEqual([line])
+
+    // Simulated anew, it is another result.
+    act(leaveStep)
+    rerender(drawn())
+    act(() => enterStep())
+    rerender(drawn())
+    expect(error.mock.calls).toStrictEqual([line, line])
+  })
+
+  it.each<[string, () => ReadyRead, () => HTMLElement]>([
+    ['a result, its diff line shown', soundRead, () => screen.getByTestId('diff-line')],
+    [
+      'a refusal, its notice shown',
+      () => readOf(SIM_CASES.nullBudget),
+      () => screen.getByRole('note'),
+    ],
+  ])('is not written for %s', (_what, read, shown) => {
+    drawThroughACover(read())
+    expect(shown()).toBeTruthy()
+    expect(error).not.toHaveBeenCalled()
+  })
+})
+
 describe('the notice over a refused captured budget', () => {
   type Budget = 'retrievalBudgets.entities' | 'retrievalBudgets.lore'
 
@@ -640,6 +702,27 @@ describe('a value typed into the panel', () => {
     wait(5000)
     expect(shownOutcome()).toBe(mended)
     expect(lined).toMatchObject({ edited: true, badValue: true })
+  })
+
+  it('holds the result back once every query of the turn weighs 0', () => {
+    vi.useFakeTimers()
+    openInSlot(OPEN)
+    enterStep()
+    const read = readOf({ payload: CAPTURES.deep, edit: {} })
+    useOpenedCapture.mockReturnValue(read)
+    const { rerender } = render(drawn())
+    for (const slot of ['action', 'digest', 'summary'] as const) {
+      act(() =>
+        diagnosticsHubStore.setSlot('probe', (probe) =>
+          withSimulation(probe, 'pc_1', (step) =>
+            withLeafSet(step, read.capture.payload, `ranker.weights.${slot}`, 0),
+          ),
+        ),
+      )
+      rerender(drawn())
+    }
+    wait(250)
+    expect(lined).toMatchObject({ edited: false, badValue: true })
   })
 
   // Any other new prop redraws the open section at each keystroke.

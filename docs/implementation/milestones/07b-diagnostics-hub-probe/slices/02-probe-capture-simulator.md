@@ -210,8 +210,9 @@ engine only, and captures what those screens show.
     non-negative number (`lib/probe/replay.ts:80-88`), on either path.
 - **One type refused, the others returned (C5).** A deep edit can lift
   a row the capture pre-filtered into the kept set. Such a row stores no
-  text and no token cost, so `replayType` refuses it
-  (`replay.ts:52-56`), and that refusal stays the mechanism. The
+  text and no token cost, so `replayType` refused it
+  (`replay.ts:52-56`), and that was the mechanism until 7b.10, which
+  refuses a type only when the budget walk reads that cost. The
   simulator doesn't let it end the call: that type's result is a
   refusal naming the reason `pre-filtered-row`, and the other four
   types' results come back as usual. It needs a pool larger than
@@ -219,10 +220,12 @@ engine only, and captures what those screens show.
 - **Only that refusal is caught.** `replayType` throws a plain `Error`
   for a promoted row, and plain errors too for a row with no vector
   (`:103-105`) and a happening with no `common_knowledge` (`:124-126`),
-  which mean a corrupt capture. So the simulator passes its own
-  `countTokens` (`ReplayOptions`, `:49`, called at `:162`) that throws a
-  typed sentinel, and maps only that sentinel to `pre-filtered-row`.
-  Every other throw from the replay propagates out of the call.
+  which mean a corrupt capture. So the simulator passed its own
+  `countTokens` (`ReplayOptions`, `:49`, called at `:162`) that threw a
+  typed sentinel, and mapped only that sentinel to `pre-filtered-row`.
+  Since 7b.10 it hands back an endless cost instead, and the refusal
+  comes after the walk. Every other throw from the replay propagates out
+  of the call.
 - **The light path.** Per type, over the rows with a non-null
   `mmr_rank`, in `mmr_rank` order (never pool order, never score order:
   the second trap), it re-latches the threshold over the stored

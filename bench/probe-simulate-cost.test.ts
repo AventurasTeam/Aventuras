@@ -33,7 +33,7 @@ describe('one edit over the timing mix', () => {
     (mode, dimension, label, edit) => {
       const payload = opened(mode, dimension)
       const { types } = simulateCapture(payload, edit)
-      // A refused type never reaches the cosines, so its time would leave out most of the work.
+      // The figure is what an edit that is answered costs, for all five types.
       expect(RETRIEVAL_TYPES.map((type) => types[type].status)).toEqual([
         'simulated',
         'simulated',

@@ -18,7 +18,7 @@ const CHAPTERS_MOVED =
 const CHAPTERS_UNKNOWN =
   "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters."
 const LIFTED =
-  'The edit could bring in a row that was cut before ranking, and the capture holds no text or token cost for it.'
+  'The edit could bring in a row that was cut before ranking, and such a row is stored without its text or token cost.'
 const HAPPENINGS_KEPT = 'Happenings still uses the captured chapters.'
 const OTHERS_EXACT = "The other types' results are exact."
 

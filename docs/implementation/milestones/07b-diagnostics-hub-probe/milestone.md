@@ -1051,10 +1051,12 @@ Consumers: 7b.7 to 7b.10.
     rebuilds that boost from a stored flag (`replayType`).
 
   A third case gives no result at all. A deep edit can lift a row the
-  capture pre-filtered into the kept set, and such a row stores no
-  text and no token cost, so the replay refuses it. That type's result is then a refusal
-  naming the reason, `pre-filtered-row`, and the other types' results
-  still come back. It needs a pool larger than the pre-filter's cut.
+  capture pre-filtered into the kept set, and such a row stores no text
+  and no token cost, so the simulator refuses the type if its result
+  needs that cost (7b.10 narrowed it from any lifted row). That type's
+  result is then a refusal naming the reason, `pre-filtered-row`, and
+  the other types' results still come back. It needs a pool larger than
+  the pre-filter's cut.
 
   The screen's words for all three are canon's
   ([`memory-probe.md → When a result isn't exact`](../../../ui/screens/memory-probe/memory-probe.md#when-a-result-isnt-exact)).
@@ -2046,8 +2048,8 @@ from "The probe turns on from the interface", are the probe's four.
   vectors are base64 and the replay decodes them, and whether a fixed name
   column stays in step with a virtualized list on Android, settled: in all
   but two rare cases, which the developer accepted; 7b.10, the cost of one edit on a deep
-  capture, which decides whether the panel answers as the user types or
-  after a pause.
+  capture, settled: about 87 ms at 768 dimensions on the desktop, so every
+  capture answers after a 250 ms pause.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves

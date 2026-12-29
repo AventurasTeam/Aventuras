@@ -217,6 +217,25 @@ const TAIL: Readonly<Record<RetrievalType, FixtureRow>> = {
 }
 const LIFT: SimulationEdit = { ranker: { kwBoost: 1 } }
 
+// Generated vectors lie close together, so diversity takes a row of 0.30 far under the minimum.
+const LIFT_A_LITTLE: SimulationEdit = { ranker: { kwBoost: 0.3 } }
+
+const liftedUnderTheMinimum = (): CaptureBuildOptions => ({
+  mode: 'deep',
+  pools: { happenings: PAST_THE_CUT },
+  rows: { ...STILL, happenings: [TAIL.happenings] },
+})
+
+const refusedExemptRow = (): CaptureBuildOptions => ({
+  mode: 'deep',
+  pools: { happenings: PAST_THE_CUT },
+  rows: {
+    ...STILL,
+    // Past the bypass and so old that it scores 0.10 as captured, its keyword match included.
+    happenings: [{ ...TAIL.happenings, sims: even(0.9), chaptersOld: 100 }],
+  },
+})
+
 const refusedOne = (): CaptureBuildOptions => ({
   mode: 'deep',
   pools: { happenings: PAST_THE_CUT },
@@ -337,12 +356,14 @@ export const SIM_CASES: Record<
   | 'overspend'
   | 'scoreMoves'
   | 'rankOnly'
+  | 'liftedUnderTheMinimum'
   | 'refusedOne'
   | 'refusedChapters'
   | 'refusedChaptersAndHappenings'
   | 'refusedEntitiesAndHappenings'
   | 'refusedBesideMovedChapters'
   | 'refusedAll'
+  | 'refusedExemptRow'
   | 'rowWithoutCost',
   SimCase
 > & {
@@ -395,6 +416,7 @@ export const SIM_CASES: Record<
     ranker: { weights: { action: 1 } },
   }),
   rankOnly: caseOf(() => buildFixtureCapture(rankOnly()), { ranker: { lambdaDiv: 1 } }),
+  liftedUnderTheMinimum: caseOf(() => buildFixtureCapture(liftedUnderTheMinimum()), LIFT_A_LITTLE),
   refusedOne: caseOf(() => buildFixtureCapture(refusedOne()), LIFT),
   refusedChapters: caseOf(() => buildFixtureCapture(refusedChapters()), LIFT),
   refusedChaptersAndHappenings: caseOf(
@@ -412,6 +434,7 @@ export const SIM_CASES: Record<
   refusedAll: caseOf(() => buildFixtureCapture(refusedAll()), {
     ranker: { ...LIFT.ranker, lambda: { threads: 0 } },
   }),
+  refusedExemptRow: caseOf(() => buildFixtureCapture(refusedExemptRow()), LIFT_A_LITTLE),
   nullBudget: { ...caseOf(nullBudget, {}), repair: { budgets: { lore: 150 } } },
   rowWithoutCost: caseOf(
     () => buildFixtureCapture({ rows: STILL, patch: withoutCost('lo_still') }),

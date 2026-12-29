@@ -250,6 +250,9 @@ export const diagnostics = {
       }),
       exact: true,
     }),
+  // How many settings differ from the capture's, or that the story's can't be read, which has no role.
+  captureSettingsLine: (page: Page): Locator =>
+    diagnostics.captureHeader(page).getByTestId('probe-settings-line'),
   captureDiffLine: (page: Page): Locator =>
     page.getByTestId('probe-diff-line').filter({ visible: true }),
   // Its rows are virtualized: `aria-rowcount` holds every listed one and the header.

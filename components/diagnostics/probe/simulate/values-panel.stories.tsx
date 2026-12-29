@@ -17,6 +17,7 @@ import {
 } from './simulate-edit'
 import { ValuesPanel } from './values-panel'
 import { box } from '../../stories/row-frame'
+import { expectLabelWhole, valueRowOf } from '../../stories/simulate-plays'
 import { button, PHONE, queryButton, WAIT } from '../../stories/tab-plays'
 import { buildFixtureCapture, storedCaptureOf } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
@@ -50,7 +51,7 @@ const DEEP_NAMES = [
   'Boosts, Matched chapter',
   'Boosts, Lore priority',
   'Revival and diversity, Revive from',
-  'Revival and diversity, Diversity',
+  'Revival and diversity, Diversity (1 = none)',
 ]
 
 const used = fn()
@@ -111,7 +112,9 @@ const namesOf = (inputs: HTMLElement[]) => inputs.map((input) => input.getAttrib
 const marked = () =>
   namesOf(fields().filter((input) => input.getAttribute('aria-invalid') === 'true'))
 const restoreOf = (name: string) =>
-  screen.queryByRole('button', { name: new RegExp(`^Back to the captured .*: ${name}$`) })
+  screen.queryByRole('button', {
+    name: (spoken) => spoken.startsWith('Back to the captured ') && spoken.endsWith(`: ${name}`),
+  })
 
 function overflowing(element: HTMLElement): HTMLElement {
   for (let at = element.parentElement; at !== null; at = at.parentElement) {
@@ -120,10 +123,8 @@ function overflowing(element: HTMLElement): HTMLElement {
   throw new Error('Nothing round it overflows')
 }
 
-/** The row that holds a field and its tint: `NumberInput` wraps the field once, for a tooltip. */
-const rowOf = (input: HTMLElement) => input.parentElement!.parentElement!
 const tintOf = (input: HTMLElement): HTMLElement | null => {
-  const first = rowOf(input).firstElementChild as HTMLElement
+  const first = valueRowOf(input).firstElementChild as HTMLElement
   return first.getAttribute('aria-hidden') === 'true' ? first : null
 }
 
@@ -142,16 +143,27 @@ function themeColour(variable: string): string {
   return color
 }
 
-/** The warning fill at 12% over the whole row, and the label primary over it. */
+/** The warning fill at 12% over the whole row, painted under its field and its primary label. */
 async function expectTinted(input: HTMLElement, label: string): Promise<void> {
   const layer = tintOf(input)
   if (layer === null) throw new Error('The row has no tint')
-  const row = rowOf(input)
+  const row = valueRowOf(input)
   await expect([layer.offsetWidth, layer.offsetHeight]).toEqual([row.clientWidth, row.clientHeight])
   const { backgroundColor, opacity } = getComputedStyle(layer)
   await expect([backgroundColor, opacity]).toEqual([themeColour('--warning'), '0.12'])
-  const { color } = getComputedStyle(within(row).getByText(label))
-  await expect(color).toBe(themeColour('--fg-primary'))
+  const words = within(row).getByText(label)
+  await expect(getComputedStyle(words).color).toBe(themeColour('--fg-primary'))
+  // A point hits what is painted last there, but passes a tint that takes no presses: let it take
+  // them for the look.
+  const { pointerEvents } = layer.style
+  layer.style.pointerEvents = 'auto'
+  const [onField, onLabel] = [input, words].map((element) => {
+    const { left, top, width, height } = box(element)
+    return document.elementFromPoint(left + width / 2, top + height / 2)
+  })
+  layer.style.pointerEvents = pointerEvents
+  await expect(onField).toBe(input)
+  await expect(onLabel).toBe(words)
 }
 
 /** Eighteen inputs in panel order, no two of one name, on the captured values and untouched. */
@@ -186,6 +198,7 @@ export const DeepCapture: Story = {
     await expect(getComputedStyle(overflowing(last)).overflowY).toMatch(/auto|scroll/)
     last.scrollIntoView({ block: 'nearest' })
     await waitFor(() => expect(box(last).bottom).toBeLessThanOrEqual(box(frame()).bottom), WAIT)
+    await expectLabelWhole(last, 'Diversity (1 = none)')
   },
 }
 
@@ -217,7 +230,12 @@ export const ABadValueNamesItsRange: Story = {
       ['ranker.weights.action', '101', 'Query weights, User action', 'From 0 to 100.'],
       ['ranker.kwBoost', '11', 'Boosts, Keyword match', 'From 0 to 10.'],
       ['ranker.chapterBoost', '0.5', 'Boosts, Matched chapter', 'From 1 to 10.'],
-      ['ranker.lambdaDiv', '0', 'Revival and diversity, Diversity', 'Above 0, at most 1.'],
+      [
+        'ranker.lambdaDiv',
+        '0',
+        'Revival and diversity, Diversity (1 = none)',
+        'Above 0, at most 1.',
+      ],
     ]
     for (const [leaf, text, name, range] of cases) {
       const input = field(leaf)
@@ -226,8 +244,8 @@ export const ABadValueNamesItsRange: Story = {
       await expect(getComputedStyle(input).borderTopColor).toBe(themeColour('--danger'))
       const line = screen.getByText(range)
       await expect(getComputedStyle(line).color).toBe(themeColour('--danger-text'))
-      await expect(rowOf(input).contains(line)).toBe(false)
-      await expect(box(line).top).toBeGreaterThanOrEqual(box(rowOf(input)).bottom)
+      await expect(valueRowOf(input).contains(line)).toBe(false)
+      await expect(box(line).top).toBeGreaterThanOrEqual(box(valueRowOf(input)).bottom)
       await userEvent.click(restoreOf(name)!)
       await expect(marked()).toEqual([])
       await expect(screen.queryByText(range)).toBeNull()
@@ -241,6 +259,10 @@ export const AnEmptiedFieldIsMarked: Story = {
     await expect(field('retrievalBudgets.lore')).toHaveValue('')
     await expect(marked()).toEqual(['Budgets, Lore'])
     await expect(screen.getByText(WHOLE_NUMBER)).toBeVisible()
+    // Empty is an edit like any other.
+    await expectTinted(field('retrievalBudgets.lore'), 'Lore')
+    await userEvent.click(restoreOf('Budgets, Lore')!)
+    await waitFor(() => expect(field('retrievalBudgets.lore')).toHaveValue('1800'), WAIT)
   },
 }
 
@@ -386,7 +408,7 @@ export const CompactPhoneTouchFloor: Story = {
     await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
     const input = field('retrievalBudgets.entities')
     // `↶`'s slot: Android cuts its hit slop off at this box.
-    const slot = rowOf(input).lastElementChild!
+    const slot = valueRowOf(input).lastElementChild!
     await expect(slot.contains(restoreOf('Budgets, Entities'))).toBe(true)
     await expect([box(input).height, box(slot).height]).toEqual([44, 44])
   },

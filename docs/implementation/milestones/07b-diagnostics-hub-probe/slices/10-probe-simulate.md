@@ -220,17 +220,18 @@ C9 doesn't pin are the plan's to change.
 
 - **Measure `simulateCapture` before the panel is built.** A deep edit
   re-ranks all five types on the JS thread, whatever leaf it touched
-  (`lib/probe/simulate.ts:519-526`): it rebuilds a `Float32Array` for
+  (`lib/probe/simulate.ts:551`): it rebuilds a `Float32Array` for
   every pool row (`lib/probe/replay.ts:60-69`, `:129-135`), then takes
   the cosine of every pair of kept rows.
 - **The edit timed is a diversity edit.** It changes no score before the
   pre-filter's cut (`lib/retrieval/mmr.ts:29`), so it lifts no row over
   it and refuses nothing, and it pays every cosine. A weight edit moves
   every blend: over a pool past the cut it almost surely lifts a cut row,
-  that type comes back refused (`simulate.ts:412-423`), and a refused
-  type never reaches the cosines (`lib/retrieval/ranker.ts:283-284`), so
-  its median would leave out most of the work. A timing counts only once
-  the bench has asserted that all five types came back `simulated`.
+  and up to the third pull request that type came back refused before it
+  reached the cosines (`lib/retrieval/ranker.ts:283-284`), so its median
+  would leave out most of the work. The fourth ranks to the end first and
+  refuses only for a cost it needs. A timing counts only once the bench
+  has asserted that all five types came back `simulated`.
 - **Over the mix 7b.8 timed:** 1,070 rows, of which the cut keeps 200,
   200, 200, 120 and 60. The capture is synthetic, from
   [7b.8's builder](./08-probe-inspect.md#payload-fixtures-that-load-in-a-browser),
@@ -277,7 +278,10 @@ C9 doesn't pin are the plan's to change.
   type ProbeSimulation = {
     /** What the inputs hold; a leaf absent here shows its captured value. */
     draft: Readonly<Partial<Record<EditedLeaf, number | null>>>
-    /** The last edit whose every value was in range: what the tables show. */
+    /**
+     * The last edit whose every value was in range. While one is bad, the
+     * tables may show an older result.
+     */
     applied: SimulationEdit
   }
   // on open's capture variant
@@ -383,8 +387,10 @@ C9 doesn't pin are the plan's to change.
   keeps while the capture is on screen, and on `applied`, delayed as the
   first task decided. It listens to no capture change: a write or an
   eviction doesn't touch the capture being read. It never logs from
-  render or from an effect
-  ([7b.4's rule](./04-hub-shell-calls-logs.md#for-later-slices)).
+  render; its host logs a failed simulation once, from an effect that
+  doesn't read the diagnostics store.
+  [7b.4's rule](./04-hub-shell-calls-logs.md#for-later-slices) bans only
+  one that depends on it.
 - **A covered hub computes nothing.** Two hubs can be mounted over the
   one slot, and both would re-rank on every edit. The hook reads
   `useIsRouteFocused` (`hooks/use-is-route-focused.ts`) and keeps its
@@ -413,7 +419,7 @@ C9 doesn't pin are the plan's to change.
   | Query weights         | User action, Scene digest, Last summary, Asked-for queries | `ranker.weights.action`, `.digest`, `.summary`, `.direct`       |
   | Decay per chapter     | Entities, Happenings, Threads                              | `ranker.lambda.<type>`                                          |
   | Boosts                | Keyword match, Matched chapter, Lore priority              | `ranker.kwBoost`, `ranker.chapterBoost`, `ranker.pinBoost.lore` |
-  | Revival and diversity | Revive from, Diversity                                     | `ranker.tauRevive`, `ranker.lambdaDiv`                          |
+  | Revival and diversity | Revive from, Diversity (1 = none)                          | `ranker.tauRevive`, `ranker.lambdaDiv`                          |
 
   Type names come from `probe.types` (C9). The leaves the simulator takes
   and canon's list leaves out (decay for lore and chapters, a pin boost
@@ -479,7 +485,7 @@ C9 doesn't pin are the plan's to change.
   by the filter, the tint and the diff line, so the three can't disagree:
   newly seated; newly dropped; or changed, when its result changed or its
   shown score did. `scoreMoved` can't serve: it compares five score parts
-  exactly (`simulate.ts:205-211`, `:254`), so one diversity edit would
+  exactly (`simulate.ts:204-210`, `:253`), so one diversity edit would
   list every ranked row, each showing the score it had. What a diversity
   edit marks is an [open question](#open-questions).
 - **Tints (R12):** the success fill at the repo's 12 % for newly seated,
@@ -540,7 +546,7 @@ C9 doesn't pin are the plan's to change.
     cascade reaches it: canon's sentence;
   - Happenings with Chapters simulated: canon's sentence;
   - Happenings with Chapters refused: the engine marks it because no
-    simulated chapter set exists (`simulate.ts:483-488`), so the sentence
+    simulated chapter set exists (`simulate.ts:476-481`), so the sentence
     can't claim the selection changed. It says which chapters would be
     selected isn't known, and that this result uses the captured ones;
   - a refused type alone: canon's reason, reworded below, and on Chapters
@@ -764,7 +770,9 @@ C9 doesn't pin are the plan's to change.
 - **The simulator:** which edits refuse and which are marked are 7b.2's,
   shipped, and where a stored vector is decoded is 7b.8's. This slice
   changes no behaviour of `simulate.ts` or `replay.ts`, and exports the
-  simulator's merge (amended at planning, 2026-12-28).
+  simulator's merge (amended at planning, 2026-12-28), but for one rule:
+  a type is refused only when its result needs the missing token cost
+  (Q171, 2026-12-29).
 - **Building the table, its surface, columns, widths and virtualization,
   the seven sections, the strip, the row Sheet's body, the `Revived`
   rule, the redundancy lines and their tints (R12's invalid line among
@@ -849,9 +857,10 @@ Unit tests run with `pnpm vitest run --project unit <file>`, stories with
    fixture shows `▲` or `▼` with `was`, and no cell shows two equal
    scores.
 10. `simulate-tab.stories.tsx`, `Changes only` with nothing to show:
-    three different sentences, for no edit, for an edit that moves
-    nothing in this type, and for an approximate type with no change, the
-    last on Happenings and on Lore.
+    four different sentences, for no edit, for a bad value as the first
+    edit (this one in `../sections/capture-sections-simulate.stories.tsx`),
+    for an edit that moves nothing in this type, and for an approximate
+    type with no change, the last on Happenings and on Lore.
 11. `simulate-tab.stories.tsx`: `Seated`, `Dropped` and `Revived` list
     rows by the simulated result after an edit that changes each; after
     `Done` the inspect filters are back, on `All` in every one of the
@@ -1076,12 +1085,11 @@ None open. Planning settled each question this doc carried
 
 ## Implementation notes
 
-Three stacked pull requests: the groundwork, with nothing on screen; the
-result on screen; the settings line with the E2E spec. A fourth, small
-one follows on the same stack (Q171 below), with its own lines after
-these. The work waited for 7b.9 (D1), since landing first would have put
-the rebase on pull requests already in review; so criterion 31 took its
-"has landed" arm.
+Four stacked pull requests: the groundwork, with nothing on screen; the
+result on screen; the settings line with the E2E spec; and a small one
+that narrows what the simulator refuses (Q171 below). The work waited
+for 7b.9 (D1), since landing first would have put the rebase on pull
+requests already in review; so criterion 31 took its "has landed" arm.
 
 ### Developer decisions
 
@@ -1118,14 +1126,18 @@ the rebase on pull requests already in review; so criterion 31 took its
   says it already, covers five of the 40 values.
 - **On a deep capture, an edit under which every query weighs 0 is a bad
   edit (D8).** The weights of the queries the capture holds are marked
-  and the last result stands. Every blend would tie at 0, and over a pool
-  past the cut the tie lifts cut rows, so the type would be refused with
-  a sentence about something else. A light capture re-weighs no query, so
-  it isn't held to this.
+  and the last result stands. The reason recorded with the decision was
+  that the ties over a pool past the cut lift cut rows, so the type would
+  be refused with a sentence about something else. That mostly ended with
+  the fourth pull request: with every other value as the app has it, such
+  rows fall under the minimum. What is left is that every blend is 0 and
+  only a keyword match still scores, so there is nothing to rank by. A
+  light capture re-weighs no query, so it isn't held to this.
 - **The simulator's merge is exported (D9),** as `mergeRankerParams`: the
   table, the revival rule and the Sheet need the values an edit ran
   under, and a copy in the screen could drift from the engine's. No
-  behaviour of `simulate.ts` or `replay.ts` changed.
+  behaviour of `simulate.ts` or `replay.ts` changed, but for the refusal
+  rule of the fourth pull request (Q171 below).
 - **The edits outlive a hub tab switch and leaving the hub (D10),** as
   the hub's other view state does. A switch reads the capture again, and
   until it has decoded the header holds `Done` alone. 7b.7's header there
@@ -1142,7 +1154,20 @@ the rebase on pull requests already in review; so criterion 31 took its
   The keyboard lifts the Sheet over the diff line, and the scrim dims
   what is left of it.
 - **A fourth pull request (Q171: "A"):** `Simulate` refuses a type only
-  when it needs the missing token cost.
+  when it needs the missing token cost. The pre-filter and the diversity
+  step read no cost, and the budget walk tests the minimum and the bypass
+  before it reads one. So each type is ranked to the end, and one is
+  refused only if a row lifted over the cut ends anything but
+  `below threshold`. Such a row is a result like any other, with no text
+  and no cost. A rank can now appear or go under an edit: a row the edit
+  cuts keeps `was 5` under an empty rank, and its spoken name says "was
+  rank 5" (provisional), since "was 5" would read as the earlier score.
+  Over a hand-written story of 41 chapters, embedded with the app's MiniLM
+  and brought to the similarity and pins of a chapter the app's classifier
+  wrote (every pin at 1), 672 single edits that could move Happenings
+  refused it 448 times before and 35 after. The gain falls with a model
+  that finds all texts more alike, down to none; EmbeddingGemma wasn't
+  measured. What still refuses is in [triage](../../../triage.md).
 
 ### Decided during the run
 
@@ -1157,7 +1182,7 @@ The coordinator's. The developer may overrule those marked provisional.
   second line, and "changed" when spoken (provisional).
 - **Sentences were reworded where a check found a case they weren't true
   in** (provisional). The old and new ones are side by side under
-  Decisions pending in #1068.
+  Decisions pending in #1068 and #1071.
 - **A bad value is said on screen** after the same pause, and the phone
   Sheet's heading has no counts before an edit (provisional).
 - **`Selected` follows a new result a moment later,** between two results
@@ -1192,8 +1217,8 @@ D4, D5, D6, D7, D8 and D10 above answer six. The rest:
 - **`Skipped for budget`** counts the simulated rows and the captured
   matches that no pool holds, by 7b.8's rule.
 - **The settings line's number** is the rows it opens to. A ranker value
-  goes by the panel's own name after "App's ranker". Twelve have no input
-  there: decay for lore and chapters takes the panel's group name with
+  goes by the panel's own name after "App's ranker", a weight's and a
+  boost's with its group's name between. Twelve have no input there: decay for lore and chapters takes the panel's group name with
   the type's, and the other ten got strings of their own.
 - **`Use current budgets`** isn't shown when the story's settings can't
   be read.
@@ -1250,11 +1275,11 @@ D4, D5, D6, D7, D8 and D10 above answer six. The rest:
   changed,** a state criterion 24 didn't name, and its table is capped in
   height: up to 40 rows, in a header that doesn't scroll.
 - **Up to the third pull request, an edit to a weight, a decay or a boost
-  over a pool past the cut refuses that type almost every time,** so on a
-  long story the deep inputs mostly answer `✕` for Happenings. It is
-  7b.2's contract as shipped.
-- **Criteria read otherwise than written** (1 and 22 were amended in
-  place): 5 allows 1e-9 and drops absent queries, and its red run sets
+  over a pool past the cut refused that type almost every time,** so on a
+  long story the deep inputs mostly answered `✕` for Happenings. That was
+  7b.2's contract as shipped; the fourth narrows it (Q171 above).
+- **Criteria read otherwise than written** (1, 10 and 22 were amended
+  in place): 5 allows 1e-9 and drops absent queries, and its red run sets
   `1e308` in the test. 12's label case is in `score-columns.test.ts`; the
   native table's test is unedited. 21 tests the tablet in a 640 px frame,
   the tier's floor. 23 adds a leaf to the snapshot's type, since removing
@@ -1286,6 +1311,11 @@ In the app a deep edit takes longer than in Node. On desktop, over 1,200
 rows at 768 dimensions, it blocks 124 to 143 ms at the median, 148 at
 worst. The same `simulateCapture` call takes 115 to 123 ms in Electron
 against 88 in Node, and 85 % of it is the ranker's `cosine`.
+
+Since the fourth pull request an edit that lifts a row costs what any
+deep edit does: it used to stop at the first lifted row of a type. Over
+the same 1,200 rows in Node, a weight edit that refused one type went
+from 69 to 93 ms, one that refused three from 20 to 94.
 
 The screens, the longest block: a keystroke 24 ms at worst on desktop and
 56 on the emulator; an edit of a light capture with 1,250 happenings,

@@ -69,6 +69,8 @@ slice-planning gate forces its resolution before that slice is planned.
     `entry-jump-veil.stories.tsx`, after 195 of 210 files and 3,336
     passing tests. The run before it was green, and the same commit
     passed all 210 files in six chunks on a 24-core machine.
+  - 2026-12-28 and 2026-12-29, CI again (runs 52399080749 and
+    52479970813): the same, after 218 of 237 and 189 of 245 files.
 
   **Revisit trigger.** A browser-project regression that a parallel run
   cannot localise. That is the moment the missing debugging move costs
@@ -264,37 +266,56 @@ slice-planning gate forces its resolution before that slice is planned.
   own correction (`components/diagnostics/row-list-anchor.ts`) landing
   after the scroll: a guess. 180 repeats, each on one core, passed at
   `0e074b484`, and so did the story with the page blocked 60 to 400 ms
-  round the scroll event. None of the 20 other failed CI runs since
-  2026-09-27 whose logs could be read holds it. **Settled by** a second
-  failure to compare, or by the story waiting for the list to rest before
-  it reads the offset, if that is what it is.
+  round the scroll event. None of the 20 other failed CI runs since 2026-09-27 whose
+  logs could be read holds it. The fragile part is the play's middle
+  step, which expects 900 right after the scroll, and not what the story
+  is about, the change of branch. **Settled by** reading the offset once
+  the list has rested, and asserting the change of branch against that.
 
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
   `document` in the bubble phase, and an RN-Web `TextInput` stops the
   keydown
   ([lesson](lessons-learned/rnweb-textinput-stops-keydown.md)). It holds
-  for every bottom Sheet with a field in a narrow desktop window: the
-  searchable list, the color picker, add provider, and the probe's values
-  panel. Tapping outside still closes them. Raised by CodeRabbit on
-  Slice 7b.10 (2026-12-29). **Settled by** hearing Escape from inside a
-  field while a Select or Popover open in the Sheet still closes alone: a
-  capture-phase listener runs before that layer can mark the press as
-  handled.
+  for a bottom Sheet's field that doesn't handle Escape itself, in a narrow
+  desktop window: the color picker, the reader's Browse search, the
+  wizard's AI assist and the probe's values panel, among others (read in
+  the code, not all run). Tapping outside still closes them. Raised by
+  CodeRabbit on Slice 7b.10 (2026-12-29). **Settled by** hearing Escape
+  from inside a field while a Select or Popover open in the Sheet still
+  closes alone: a capture-phase listener runs before that layer can mark
+  the press as handled.
 
-- **Typing fast on Android can silently drop a letter of a person's own
-  text** in a field of a Sheet, Dialog or Popover. Nothing says so: the
-  field just reads without it. **How often, as far as it was run:** 2 of
-  30 bursts on an emulator, in the sheet probe of `app/dev/sheet.tsx`
-  alone, where seven deletes and `abcdef` as back-to-back key events ended
-  as `bcdef`. No real screen was tried for it, and no soft keyboard. A
-  related fault in the probe's values Sheet, before its fix, came up in 23
-  of 60 scripted soft-keyboard bursts at about 36 ms a key, 3 of 30 at
-  50 ms, and in none of 16 tries by key events at 125 ms or slower. Nobody
-  has typed it by hand.
+- **Typing on a slow Android device silently damages what a person writes**
+  in a field of a Sheet, Dialog or Popover, and the damaged text is what is
+  saved. **What happens:** letters or spaces go missing ("A dak tale", "the
+  oldport town"), now and then words change places, a word typed into the
+  middle of a text ends up at its end, and a number can lose or gain
+  digits. A model's context window, six deletes and `131072`, once ended as
+  `12`; `Save` stored 12 tokens, past which that model's narrative calls
+  are refused, and nothing warned.
 
-  **Where, by what a person is doing** (read in the code, not run, and not
-  all of them):
+  **How often** (emulator, taps on Gboard's own keys, 2026-12-29). It hangs
+  on the device's speed: at full speed nothing was lost, and on slow cores
+  (about half the speed) or a crowded machine much was. No phone was
+  measured, so how often a person meets it isn't known. No field of a
+  Dialog or a Popover was run.
+
+  | Field, in a bottom Sheet                                    | Gap between keys | Damaged           |
+  | ----------------------------------------------------------- | ---------------- | ----------------- |
+  | The wizard's AI assist guidance, 32 keys, full speed        | 40, 70 ms        | 0 of 60           |
+  | The same, a crowded machine                                 | 40 to 100 ms     | 26 of 80          |
+  | The same, four slow cores                                   | 40, 70, 100 ms   | 2, 13 and 7 of 25 |
+  | The same, two slow cores                                    | 130, 160 ms      | 6 and 11 of 20    |
+  | A model's context window, full speed; four slow cores       | 90 ms            | 0 of 12; 12 of 25 |
+  | Control: the wizard's `Genre`, in no layer, four slow cores | 40, 70, 100 ms   | 0 of 65           |
+
+  **Where, by what a person is doing** (the first and the last run, the
+  others read in the code, and not all of them):
+  - setting a model's context window, an embedding model's input window or
+    its sizes (`window-editor.tsx`, `input-window-editor.tsx` and
+    `matryoshka-editor.tsx` in `components/app-settings/`, whose draft
+    `useRowEditorWrite` holds outside the Sheet or Popover);
   - naming a new branch (`components/reader/branch-create-modal.tsx`, a
     Dialog);
   - typing the address of an OpenAI-compatible provider
@@ -317,14 +338,15 @@ slice-planning gate forces its resolution before that slice is planned.
     (`components/wizard/ai-assist.tsx`, a Sheet on a phone, a Dialog on a
     tablet).
 
-  **The cause** (read, not traced): a key that lands before the last one's
-  `value` has come through the portal is followed by that older `value`,
-  and `useControlledTextSync`
-  (`components/ui/controlled-text-sync.native.ts`) pushes it over the newer
-  text. It needs a field whose state is held outside the portal, and each
-  hands its children on a commit late: `@gorhom/portal` (a bottom Sheet)
-  and `@rn-primitives/portal` (a Dialog, a Popover) each update their host
-  in an effect. A `NumberInput` in such a place has a fault of its own; the
+  **The cause** (traced): a key that lands before the last one's `value`
+  has come through the portal is followed by that older `value`, and
+  `useControlledTextSync` (`components/ui/controlled-text-sync.native.ts`)
+  pushes it over the newer text, with the caret at its end. The newer one
+  follows 15 to 76 ms later at the median, and a key that lands between is
+  added to the older text. It needs a field whose state is held outside
+  the portal, and each hands its children on a commit late:
+  `@gorhom/portal` (a bottom Sheet) and `@rn-primitives/portal` (a Dialog,
+  a Popover) each update their host in an effect. A `NumberInput` in such a place has a fault of its own; the
   probe's values panel was the only one and is fixed. The comment over
   `useControlledTextSync` still says that native text is authoritative
   while the field is typed in, which this contradicts, and names
@@ -343,8 +365,20 @@ slice-planning gate forces its resolution before that slice is planned.
   table's header, at 800 two rows. With one change it keeps 206 dp at 640.
   Closing the line gives the room back. Measured at Slice 7b.10
   (2026-12-29); the coordinator had ruled the cap. **Settled by** ruling
-  it fine, or by a lower cap on phone: at about 130 dp the heading and
-  some two or three rows show.
+  it fine, or by a lower cap on phone. A cap of 130 dp was tried: seven
+  changes then leave 62 dp more, which at 360 × 640 is the filters and a
+  cut header, still no row, and at 720 one row; three of the seven changes
+  are in sight in place of five, and one to three changes gain nothing.
+
+- **With the keyboard up, the values Sheet hides why its last input is
+  bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light
+  capture's `Lowest score`: the border turns red, and the range line under
+  it is cut off over some 48 dp of empty Sheet. The diff line that says a
+  value can't be used is under the Sheet too, and the Sheet's heading keeps
+  the earlier counts, so nothing in sight says why. One swipe brings the
+  line up. Seen on the emulator at 411 × 914 and 360 × 640 at Slice
+  7b.10's review (2026-12-29). **Settled by** scrolling a bad row's range
+  line into view, or by ruling it fine.
 
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
@@ -354,6 +388,32 @@ slice-planning gate forces its resolution before that slice is planned.
   `String(value)`), so the field is marked though the result stands. Found
   in Slice 7b.10. **Settled by** writing such a value without an exponent
   in `formatNumber`.
+
+- **Undo in a number field can bring back text nobody typed, on web and
+  desktop.** After the app itself rewrites a field, the browser's own undo
+  replays its old steps over the new text. In Story Settings, clear Lore
+  budget with Backspace, type `700`, press Discard, click the field and
+  press Ctrl+Z three times: it holds `18001800`, as an unsaved change. In
+  the probe's values panel `↶` puts the focus back in its field, so Ctrl+Z
+  is a natural next key: 1200, Backspaces, `90`, `↶` and Ctrl+Z three times
+  end as a budget of `12001200`, tinted and simulated. Typing over a
+  selection doesn't do it, and nothing is saved without a Save. The field is
+  `components/compounds/number-input.tsx`, and perhaps every controlled one.
+  Run with real keys in Chromium at Slice 7b.10's review (2026-12-29);
+  Story Settings did the same with `main`'s file. **Settled by** putting
+  the app's own text in through `document.execCommand('insertText')`, which
+  worked on the one case tried (Ctrl+Z then gave `700`, and the next one
+  `1200`), or by ruling it fine.
+
+- **Enter in a `NumberInput` drops the focus to the page, on web.** RN-Web
+  blurs a one-line field on Enter unless the press is prevented
+  (`handleKeyDown` in its `TextInput`), so a person who confirms a value
+  with Enter has the focus on nothing. Tab still goes on to the next field.
+  Every `NumberInput` does it, and every other one-line field that doesn't
+  prevent it. Run by real keys in the probe's values panel at Slice 7b.10's
+  review (2026-12-29), older than it. **Settled by** preventing the default
+  in `NumberInput`'s `onKeyPress`, as
+  `components/reader/branch-rename-input.tsx` does, or by ruling it fine.
 
 - **A deep edit in the probe blocks the desktop app for about an eighth of
   a second.** Every edit of a deep capture, and `Simulate` on one, took
@@ -373,6 +433,64 @@ slice-planning gate forces its resolution before that slice is planned.
   - `mmr.ts` and `vector.ts` prove each vector's length once, not once per
     pair: a diversity edit went from 129 to 91 ms with both changes in.
     It is the ranker every turn runs.
+
+- **A deep edit in the probe still refuses a type whose result needs the
+  cost of a cut row.** A deep capture stores a row cut before ranking
+  without its text or token cost, so `simulateCapture` refuses a type when
+  an edit lifts such a row and it doesn't end `below threshold`. Measured
+  at Slice 7b.10 (2026-12-29) over a hand-written story of 41 chapters,
+  embedded with the app's MiniLM and brought to the similarity and pins of
+  a chapter the app's classifier wrote (every pin at 1): of 672 single
+  edits that could move Happenings, 35 refuse it, and 448 did before the
+  slice narrowed the rule.
+  With a model that finds all texts alike nothing is gained, since nearly
+  every kept row then clears the minimum. EmbeddingGemma wasn't measured:
+  count the kept rows at or above the minimum in one deep capture of a long
+  story on it. Two cases are refused though they need no new field: a row
+  whose keyword match the keyword budget cut has its cost in
+  `keyword_injections`, and under a budget below the type's own overhead
+  any row is too large, whatever it costs. **Settled by** storing the
+  cost of cut rows in a deep capture, a change of its format, at about
+  15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
+  per row, not timed), or by ruling what is left fine.
+
+- **`Simulate` announces nothing when it has no result to show.** On a
+  damaged capture, or over a captured budget the ranker can't use, the
+  focus moves to `Done` and no live region changes: the damaged words
+  (`components/diagnostics/probe/unreadable-capture.tsx`) and the notice
+  (`probe-notice.tsx` beside it) are in none. So a screen reader says
+  "Done", and the person has to read on to learn that there is no result.
+  Once the budget is mended, the first result's line comes with its text
+  already in it, which
+  [stays silent](lessons-learned/android-flattens-live-regions.md) too.
+  Both cases run on web with an observer on every live region, at Slice
+  7b.10's review (2026-12-29); no screen reader was tried. **Settled by**
+  keeping the diff line's region mounted while a step stands, and giving it
+  the notice's or the damage's words.
+
+- **Simulate's types let a few untrue states compile.** None is reachable
+  today; each tightening compiled when tried. Found at Slice 7b.10's review
+  (2026-12-29). Paths are under `components/diagnostics/probe/` unless they
+  start with `lib/`. The three that matter most:
+  - `SectionsSimulation` (`sections/capture-sections.tsx:29-33`) takes
+    `outcome` and `exactness`, and the second follows from the first. A
+    result that refused a type beside `ALL_EXACT` compiles, and its section
+    then shows no `✕` and no notice.
+  - `ProbeSimulation.draft` (`lib/stores/ui/diagnostics-hub-slots.ts:156`)
+    takes all 24 leaves an edit has, while the panel's check covers its 18.
+    A bad value in one of the other six is applied, and a sound capture
+    reads as damaged. `applied` (`:161`) can be written to as well.
+  - `CaptureHeaderView`'s props (`capture-header.tsx:159-172`) let
+    `simulating` stand beside `settings`, which draws the settings line in
+    simulate. `CaptureHeader`'s `onOpenValues` is optional, so a host that
+    forgets it leaves the phone without the panel.
+
+  The rest: `DiffLineProps` wants counts where nothing was compared;
+  `DriftRow.key` is any string; `SimulatedCapture` takes `open` and its own
+  `simulate`; `ValuesPanel` takes `currentBudgets` and
+  `onUseCurrentBudgets`; `LeafSpec.deepOnly` repeats the engine's
+  `needsVectors`; `withSimulateLeft` names no capture. **Settled by**
+  folding each in when its file is next edited, or dropping it.
 
 - **A group row's chevron shrinks beside a label that wraps.** The `Icon`
   in `components/diagnostics/probe/sections/group-row.tsx` has no
@@ -1451,8 +1569,13 @@ slice-planning gate forces its resolution before that slice is planned.
   With the window's content at 960 × 516, a quarter of a 1080p screen, the
   table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
   173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
-  emulated). **Settled by** one scroller around the whole pane at that
-  height, a minimum window height, or ruling it fine.
+  emulated). Simulating takes more: on a phone's 360 × 592, which is
+  360 × 640 less the system bars, a type approximate for its keyword seats
+  has 0 px of table, against 49 in inspect (Slice 7b.10's review,
+  2026-12-29, in Chromium). On the emulator at 360 × 640 and font scale
+  1.3, one with its keyword matches open shows none of its table either,
+  not even the header. **Settled by** one scroller around the whole
+  pane at that height, a minimum window height, or ruling it fine.
 
 - **A Story Settings save whose re-read fails leaves the open story on its
   old settings.** `saveStorySettingsSession`

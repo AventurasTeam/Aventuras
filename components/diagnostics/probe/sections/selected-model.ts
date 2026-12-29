@@ -101,13 +101,28 @@ function seatsOfType({ result }: SimulatedOutcome, type: RetrievalType): SeatsOf
   return under.status === 'refused' ? 'refused' : under
 }
 
-// Every type by name: one left out would show its captured seats as the result.
 export const seatsUnder = (outcome: SimulatedOutcome): Record<RetrievalType, SeatsOf> => ({
   entities: seatsOfType(outcome, 'entities'),
   lore: seatsOfType(outcome, 'lore'),
   happenings: seatsOfType(outcome, 'happenings'),
   threads: seatsOfType(outcome, 'threads'),
   chapters: seatsOfType(outcome, 'chapters'),
+})
+
+const seatsAtCapture = (
+  { pools, funnels }: ProbeCapturePayload,
+  type: RetrievalType,
+): TypeSeats => ({
+  rows: rowsOf(pools[type]),
+  funnel: funnels[type],
+})
+
+export const capturedSeats = (payload: ProbeCapturePayload): Record<RetrievalType, TypeSeats> => ({
+  entities: seatsAtCapture(payload, 'entities'),
+  lore: seatsAtCapture(payload, 'lore'),
+  happenings: seatsAtCapture(payload, 'happenings'),
+  threads: seatsAtCapture(payload, 'threads'),
+  chapters: seatsAtCapture(payload, 'chapters'),
 })
 
 type OpenGroup = Extract<FloorGroup, { rows: readonly FloorRowView[] }>
@@ -242,19 +257,17 @@ function retrievedType(
 }
 
 /**
- * What went into the prompt, in injection order. `seats` stands in for a type's captured rows and
- * funnel; its keyword matches stay the capture's, unless the type was refused.
+ * What went into the prompt, in injection order. `seats` stand in for the captured rows and funnels;
+ * a type's keyword matches stay the capture's, unless it was refused.
  */
 export function selectedModel(
   payload: ProbeCapturePayload,
-  seats: Partial<Record<RetrievalType, SeatsOf>> = {},
+  seats: Readonly<Record<RetrievalType, SeatsOf>> = capturedSeats(payload),
 ): SelectedModel {
-  const seatsOf = (type: RetrievalType): SeatsOf =>
-    seats[type] ?? { rows: rowsOf(payload.pools[type]), funnel: payload.funnels[type] }
   const ranked = rankedTypes(payload)
   const alwaysSent = payload.prompt_buffer_tokens + sumTokens(payload.structural_floor)
   const retrieved = RETRIEVAL_TYPES.reduce<number | null>((total, type) => {
-    const used = tokensUsedBy(seatsOf(type))
+    const used = tokensUsedBy(seats[type])
     return total === null || used === null ? null : total + used
   }, 0)
   return {
@@ -280,7 +293,7 @@ export function selectedModel(
     ),
     // Their declared order is the prompt's (lib/prompts/bundled/memory-blocks.ts).
     types: RETRIEVAL_TYPES.filter((type) => ranked.has(type)).map((type) =>
-      retrievedType(payload, type, seatsOf(type)),
+      retrievedType(payload, type, seats[type]),
     ),
   }
 }

@@ -677,6 +677,11 @@ convention, and the expectation that subsystems route through
   `probe_capture_check_failed` (error, the same file: whether the opened
   capture's row still exists couldn't be read, with the same three fields;
   it stays open),
+  `probe_simulate_failed` (error, `opened-capture.tsx`: re-ranking an
+  opened capture threw, on a row the shape guard doesn't prove or in the
+  ranker itself, with the same three fields, once per failed result; the
+  capture shows as damaged under Simulate, and `Done` leads back to it as
+  it read),
   `probe_capture_delete_failed` (error, `capture-confirms.tsx`: a
   confirmed delete of one capture rejected, with `branchId`, `captureId`
   and `error`), `probe_captures_clear_failed` (error, the same file: a

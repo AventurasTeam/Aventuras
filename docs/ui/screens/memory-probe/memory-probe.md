@@ -562,8 +562,8 @@ the opened keyword matches first, down to their toggle and the top of a
 line, then the notice over the table, a failed capture's or an
 approximate result's, then the table. The funnel line, the filters and a
 closed block of keyword matches keep their height. With all of them
-there, the table still has its header row and at least two rows in a
-section about 330 px high. In a lower one it shrinks too, and its last
+there, at the default text size and from 360 px wide, the table still has
+its header row and at least two rows in a section about 330 px high. In a lower one it shrinks too, and its last
 row can be scrolled to as long as there is room for more than the header
 row. So on a very small phone the notice over a table can shrink to
 nothing. A failed capture's stands whole in `Selected` and `Queries`, and
@@ -716,7 +716,11 @@ A result stands where inspect draws the capture:
   under them, so the line can read `17 of 1 tokens`. It is drawn as it is.
 - **A row's Sheet** works the simulated score step by step, under the
   edited values. It doesn't repeat the captured steps: the row it opens
-  from has the earlier score and rank where they moved.
+  from has the earlier score and rank where they moved. A row the edit
+  brings into the ranking has a rank and a diversity step there, and in
+  place of a text and a cost what a cut row's Sheet says. One the edit
+  pushes out has neither step nor rank, and keeps its captured text and
+  cost.
 - **`Selected`** lists what the simulated prompt would hold, with no mark
   on what joined or left. In place of the rows of a type the capture can't
   simulate it says "Can't be simulated under this edit. Its own section
@@ -741,7 +745,9 @@ marks carries the same comparison:
 - **Result cell:** the simulated result, with a word on a second line when
   the row changed: `NEW` or `DROPPED` when its seat flipped, `CHANGED` for
   any other change.
-- **Rank cell:** `was 5` on a second line when the rank moved.
+- **Rank cell:** `was 5` on a second line when the rank moved. A row the
+  edit cuts before ranking has it under an empty rank; one the edit brings
+  into the ranking had no rank, so it has no `was`.
 - **Row tint:** the success fill at 12 % for a newly seated row, the
   danger fill for a newly dropped one, the warning fill for any other
   change. It covers the fixed name cell too, over the table's own surface,
@@ -752,8 +758,10 @@ marks carries the same comparison:
 
 The words carry the meaning without the colour, and a row's spoken name
 says them too: new, dropped or changed, its earlier score and its earlier
-rank. To hold the second line every row is 44 px high while simulating, at
-any width, so a wide table shows about a third fewer rows than in inspect.
+rank. For a row the edit cuts that is `was rank 5`: with no rank before it,
+`was 5` would read as the earlier score. To hold the second line every
+row is 44 px high while simulating, at any width, so a wide table shows
+about a third fewer rows than in inspect.
 
 **What counts as a change.** A row is newly seated or newly dropped when
 its seat flipped. It is changed when its seat didn't and its result, its
@@ -806,7 +814,9 @@ An empty pool still says there was nothing to rank.
 
 A column beside the open section on desktop and tablet, under the tabs
 and the diff line; a Sheet on phone. The column scrolls on its own and
-stays through a change of section.
+stays through a change of section. It is drawn on the section's right but
+comes before it in the tree, so that on web the keyboard reaches it
+without passing every row.
 
 - **Any capture:** the five budgets and the minimum score.
 - **A deep capture adds:** the four query weights (user action, scene
@@ -822,16 +832,21 @@ stays through a change of section.
 
 Each input stands on its label's line at every width. That leaves the
 [stacked form row](../../patterns/forms.md#form-rows--stacked-on-narrow-container),
-which would make the panel about a third taller. On phone the inputs
-and `↶` are 44 px high at every density, the
+which would make the panel about a third taller. On phone an input, and
+in the native app the area that takes a tap on `↶`, is at least 44 px high
+at every density, the
 [touch floor](../../foundations/mobile/touch.md#touch-target-floor-on-phone).
 
 The weights are relative: the ranker divides by the total of the queries
-present, so editing one never moves another. Each edited value is tinted
-and has a `↶` back to the captured one. `Use current budgets` fills in
-the story's five. It shows only when they differ from the captured ones,
-and not when the story's settings can't be read. The tables answer once
-nothing has changed for 250 ms, so a half-typed budget isn't run.
+present, so editing one never moves another. Diversity runs against its
+name: it is the share a row's own score keeps (`λ_div`), so 1 turns the
+diversity step off and a lower value spreads the picks more.
+
+Each edited value is tinted and has a `↶` back to the captured one.
+`Use current budgets` fills in the story's five. It shows only when they
+differ from the captured ones, and not when the story's settings can't be
+read. The tables answer once nothing has changed for 250 ms, so a
+half-typed budget isn't run.
 
 **Ranges.**
 
@@ -842,14 +857,15 @@ nothing has changed for 250 ms, so a half-typed budget isn't run.
 | A query weight                      | 0 to 100                  |
 | Decay, keyword match, lore priority | 0 to 10                   |
 | Matched chapter                     | 1 to 10                   |
-| Diversity                           | above 0 and at most 1     |
+| Diversity (1 = none)                | above 0 and at most 1     |
 
 A value out of range marks its input. So does an empty field, text that
 isn't a number, and a fraction where a whole number is wanted. Every such
 input is marked at once, each with its range. On a deep capture, when
 every query it has would weigh 0, their weights are marked too, with one
-line that one of them has to be above 0: every row would tie at 0, which
-reads as a fault and not as an answer.
+line that one of them has to be above 0: every row's similarities would
+blend to 0, so only a keyword match would still score and there is nothing
+to rank by.
 
 **While any value is bad** nothing is applied, the good edits beside it
 included: the tables, the marks and the counts keep the result already
@@ -894,9 +910,11 @@ written from the whole result:
     which happenings are boosted. This result uses the captured chapters."
     On Happenings, when Chapters can't be simulated.
 - **Can't simulate** (`✕`) — no result for this type: "The edit could
-  bring in a row that was cut before ranking, and the capture holds no
-  text or token cost for it." The notice stands in place of the funnel
-  line, the filters and the table, with the type's
+  bring in a row that was cut before ranking, and such a row is stored
+  without its text or token cost." A row brought in that ends
+  `below threshold` needs no cost, so it refuses nothing and is listed
+  like any other. The notice stands in place of the funnel line, the
+  filters and the table, with the type's
   [`Captured matches`](#per-type-tabs-entities--lore--happenings--threads--chapter-summaries)
   kept under it. It goes on with what holds of the other types:
   - With others refused too it names them: "Also can't be simulated:
@@ -951,7 +969,12 @@ out.
   counts, on a line of their own under the title: the Sheet's scrim dims
   the line at all times, and with the keyboard up the Sheet rises over it.
   The heading shows none until an edit is applied, and always keeps the
-  line's room, so the inputs don't move as the counts come.
+  line's room, so the inputs don't move as the counts come. While a value
+  is bad it keeps the earlier result's counts, and only the line behind the
+  Sheet says so. The Sheet closes when the window or a foldable leaves
+  phone width, and
+  [stays closed](../../foundations/mobile/collapse.md#state-preservation-on-reflow)
+  after.
 
 ## Entry points
 

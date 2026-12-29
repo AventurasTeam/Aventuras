@@ -12,7 +12,7 @@ import { typeLabel } from '../sections/type-label'
 export type DiffLineProps = {
   /** False until an edit has been applied. */
   edited: boolean
-  /** The draft holds a value the simulator can't take: what stands here isn't its answer. */
+  /** The draft holds a value that can't be used: what stands here isn't its answer. */
   badValue: boolean
   counts: DiffCounts
   approximate: readonly RetrievalType[]

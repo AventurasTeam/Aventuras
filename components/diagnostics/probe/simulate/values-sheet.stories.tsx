@@ -14,6 +14,7 @@ import { ValuesPanel } from './values-panel'
 import { ValuesSheet } from './values-sheet'
 import { box } from '../../stories/row-frame'
 import { sheetAtRest } from '../../stories/sheet-at-rest'
+import { expectLabelWhole } from '../../stories/simulate-plays'
 import { button, expectNoDialog, expectScrollsIntoView, PHONE, WAIT } from '../../stories/tab-plays'
 import { CAPTURES } from '../fixtures/captures'
 
@@ -122,6 +123,8 @@ export const ThePanelScrollsInside: Story = {
     // The heading, and the counts in it, stay.
     await expect(box(heading).top).toBe(top)
     await expect(box(last).top).toBeGreaterThanOrEqual(box(heading).bottom)
+    await expect(window.innerWidth).toBe(320)
+    await expectLabelWhole(last, 'Diversity (1 = none)')
   },
 }
 

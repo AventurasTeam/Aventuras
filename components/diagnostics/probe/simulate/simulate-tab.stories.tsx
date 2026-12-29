@@ -10,6 +10,7 @@ import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 import { SIMULATE_PAUSE_MS } from './use-simulation'
 import { HubView } from '../../hub-view'
 import { box } from '../../stories/row-frame'
+import { sheetAtRest } from '../../stories/sheet-at-rest'
 import {
   announcementsOf,
   bodyRows,
@@ -49,7 +50,9 @@ import {
 } from '../../stories/simulate-plays'
 import {
   button,
+  expectNoDialog,
   expectPressed,
+  expectShown,
   findButton,
   pause,
   queryButton,
@@ -347,6 +350,55 @@ export const NothingListedOnLoreUnderTheOthersBudget = over(
   },
 )
 
+/** Opens a row's Sheet, and closes it once `read` has read it. */
+async function inRowSheet(row: HTMLElement, read: (sheet: HTMLElement) => Promise<void>) {
+  const name = nameIn(row)
+  await userEvent.click(within(row).getByRole('button'))
+  await expectShown(() => screen.getByRole('dialog', { name }))
+  await sheetAtRest()
+  await read(screen.getByRole('dialog', { name }))
+  await userEvent.keyboard('{Escape}')
+  await expectNoDialog()
+}
+
+/** One row is ranked that the capture cut, and one cut that it ranked: neither has all its figures. */
+export const AnEditRanksARowTheCaptureCut = over(SIM_CASES.liftedUnderTheMinimum, async () => {
+  await openSection('happenings')
+  await enterSimulate()
+  await typeEdit(SIM_CASES.liftedUnderTheMinimum.edit)
+  await expectCounts([0, 0, 2])
+  const table = await tableOf('happenings')
+  await waitFor(() => expect(listed(table)).toBe(2), WAIT)
+  const [lifted, cut] = bodyRows(table) as [HTMLElement, HTMLElement]
+  await expect([nameIn(lifted), nameIn(cut)]).toEqual(['The oldest vow', 'Harbour event 161'])
+  await expect([toneOf(lifted), toneOf(cut)]).toEqual(['warning', 'warning'])
+  await expect(cellText(lifted, 'result')).toBe('below thresholdCHANGED')
+  await expect(cellText(lifted, 'rank')).toBe('162')
+  await expect(cellText(cut, 'result')).toBe('cut before rankingCHANGED')
+  await expect(cellText(cut, 'rank').trim()).toBe('was 197')
+  // Its row label is all Android reads out.
+  await expect(within(cut).getByRole('button')).toHaveAccessibleName(
+    'Harbour event 161, cut before ranking, changed, score 0.21, was rank 197',
+  )
+  // On the second line, level with the word, though nothing stands on the first.
+  await expect(box(within(cut).getByText('was 197')).top).toBeCloseTo(
+    box(within(cut).getByText('CHANGED')).top,
+    0,
+  )
+
+  await inRowSheet(lifted, async (sheet) => {
+    const never = 'Never priced: only the rows the pre-filter keeps are.'
+    await expect(within(sheet).getByText(never)).toBeVisible()
+    await expect(within(sheet).getByText('162')).toBeVisible()
+    await expect(within(sheet).queryByText(/token/)).toBeNull()
+  })
+  await inRowSheet(bodyRows(table)[1]!, async (sheet) => {
+    const unranked = 'Cut before ranking, so it has no rank and no diversity step.'
+    await expect(within(sheet).getByText(unranked)).toBeVisible()
+    await expect(within(sheet).getByText(/^41 tokens/)).toBeVisible()
+  })
+})
+
 /** What a filter lists, as its count and the names drawn. */
 async function under(filter: string, type: RetrievalType) {
   await userEvent.click(button(filter))
@@ -462,6 +514,30 @@ async function walkThePanelsColumn(): Promise<void> {
 export const DesktopPanelIsAColumn = over(SIM_CASES.dropTwo, walkThePanelsColumn)
 export const TabletPanelIsAColumn: Story = {
   ...over(SIM_CASES.dropTwo, walkThePanelsColumn, 'tablet'),
+  globals: TABLET,
+  parameters: TABLET_FLOOR,
+}
+
+/** Each of the table's rows is a Tab stop, and the panel at its right comes before them all. */
+async function tabIntoThePanel(): Promise<void> {
+  await openSection('happenings')
+  await enterSimulate()
+  await userEvent.click(button('All'))
+  const table = await tableOf('happenings')
+  await expect(listed(table)).toBeGreaterThan(100)
+  const tabs = strip()
+  const control =
+    tabs === null ? sectionSelect() : within(tabs).getByRole('tab', { selected: true })
+  control.focus()
+  await expect(control).toHaveFocus()
+  await userEvent.tab()
+  await expect(valueInput(ENTITIES)).toHaveFocus()
+  await expect(box(valueInput(ENTITIES)).left).toBeGreaterThanOrEqual(box(table).right)
+}
+
+export const DesktopTabReachesThePanelFirst = over(SIM_CASES.refusedOne, tabIntoThePanel)
+export const TabletTabReachesThePanelFirst: Story = {
+  ...over(SIM_CASES.refusedOne, tabIntoThePanel, 'tablet'),
   globals: TABLET,
   parameters: TABLET_FLOOR,
 }

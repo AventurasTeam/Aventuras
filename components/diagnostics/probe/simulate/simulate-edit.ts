@@ -51,8 +51,8 @@ const BUDGET: LeafRule = {
   min: 0,
   max: Number.MAX_SAFE_INTEGER,
 }
-// The engine takes any finite weight, decay or boost. Near the float limit one scores its rows NaN
-// or 0, and the type reads as a faithful empty selection; these ceilings stay far below that.
+// The engine takes any finite weight, decay or boost: these ceilings are the panel's own. Weights
+// whose sum overflows blend to NaN or 0, and a type can read as a faithful empty selection.
 const WEIGHT: LeafRule = { group: 'weights', deepOnly: true, integer: false, min: 0, max: 100 }
 const DECAY: LeafRule = { group: 'decay', deepOnly: true, integer: false, min: 0, max: 10 }
 const BOOST: LeafRule = { group: 'boosts', deepOnly: true, integer: false, min: 0, max: 10 }
@@ -85,7 +85,7 @@ const LEAF_RULES = {
   'ranker.chapterBoost': { ...BOOST, min: 1 },
   'ranker.pinBoost.lore': BOOST,
   'ranker.tauRevive': REVIVAL,
-  // At 0 every type would select nothing, so the engine's own floor is the smallest step above it.
+  // The engine's own floor, which stands for "above 0": at 0 no row's score would count.
   'ranker.lambdaDiv': { ...REVIVAL, min: Number.EPSILON },
 } satisfies Record<PanelLeaf, LeafRule>
 
@@ -128,8 +128,8 @@ function entryProblem({ integer, min, max }: LeafSpec, value: number | null): Le
   return integer && !Number.isInteger(value) ? 'fraction' : null
 }
 
-// What the engine would refuse, not the panel's bounds: those would mark a value the story uses.
-// Budgets alone: a capture whose ranker values are out of range never decodes.
+// What the engine would refuse, which only a budget can hold: a capture whose ranker values it
+// refuses never decodes. One past the panel's own ceiling is no fault: the turn ran under it.
 function capturedProblem({ leaf, group }: LeafSpec, params: Params): LeafProblem | null {
   if (group !== 'budgets') return null
   const value = capturedValue(params, leaf)
@@ -137,8 +137,8 @@ function capturedProblem({ leaf, group }: LeafSpec, params: Params): LeafProblem
   return value < 0 ? 'range' : null
 }
 
-// This turn's query weights if all are 0, else none. All-0 ties every blend, which past the
-// pre-filter's cut lifts cut rows and reads as another refusal.
+// This turn's query weights if all are 0, else none. At 0 every blend is 0 and only a keyword match
+// gives a row a score: there is nothing to rank by.
 function zeroWeights(
   { capture_mode, params, queries }: ProbeCapturePayload,
   draft: Draft,

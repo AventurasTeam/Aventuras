@@ -1722,10 +1722,17 @@ export const UseCurrentBudgetsFillsTheStorysFive: Story = {
     )
     await expect(stepNow()?.draft).toEqual({ 'retrievalBudgets.lore': 2400 })
 
-    // The story changed under the hub: its five are the captured ones, and its switch is off.
+    // The story's switch goes off under the hub: its budgets are still offered.
+    await storeSettings({
+      probe_mode_active: false,
+      retrievalBudgets: { ...CAPTURED_BUDGETS, lore: 2400 },
+    })
+    await waitFor(() => expect(opened()).not.toHaveTextContent('Tick Deep'), WAIT)
+    await expect(button('Use current budgets')).toBeVisible()
+
+    // Its five are the captured ones.
     await storeSettings({ probe_mode_active: false })
     await waitFor(() => expect(queryButton('Use current budgets')).toBeNull(), WAIT)
-    await expect(opened()).not.toHaveTextContent('Tick Deep')
   },
 }
 
@@ -1777,6 +1784,35 @@ export const ACoveredHubClosesItsValuesSheet: Story = {
     await expect(screen.queryByRole('dialog')).toBeNull()
     // The step stood through it.
     await expect(actions()).toEqual(['Done', 'Values ↑'])
+  },
+}
+
+/** A Sheet closed by the window widening stays shut when it narrows; a press opens one again. */
+export const TheValuesSheetEndsWithTheTier: Story = {
+  globals: PHONE_390,
+  play: async () => {
+    // Storybook's own page can't resize the window.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser === null) return
+    const { innerWidth, innerHeight } = window
+    try {
+      await waitForTier('phone', WAIT)
+      await enterSimulate()
+      await openValues()
+
+      await browser.page.viewport(1200, innerHeight)
+      await waitForTier('desktop', WAIT)
+      await expectNoDialog()
+      await expect(budgetInput('entities')).toBeVisible()
+
+      await browser.page.viewport(innerWidth, innerHeight)
+      await waitForTier('phone', WAIT)
+      await pause(REST_MS)
+      await expect(screen.queryByRole('dialog')).toBeNull()
+      await openValues()
+    } finally {
+      await browser.page.viewport(innerWidth, innerHeight)
+    }
   },
 }
 

@@ -394,7 +394,7 @@
         "keywordSeats": "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that.",
         "chapterBoost": "The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.",
         "chapterBoostUnknown": "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters.",
-        "refused": "The edit could bring in a row that was cut before ranking, and the capture holds no text or token cost for it.",
+        "refused": "The edit could bring in a row that was cut before ranking, and such a row is stored without its text or token cost.",
         "alsoRefused": "Also can't be simulated: {{types}}.",
         "separator": ", ",
         "capturedChapters": "{{happenings}} still uses the captured chapters.",
@@ -420,6 +420,7 @@
           "revived": "revived",
           "score": "score {{score}}",
           "rank": "rank {{rank}}",
+          "wasRank": "was rank {{rank}}",
           "separator": ", "
         }
       },
@@ -497,7 +498,7 @@
               "lore": "Lore priority"
             },
             "tauRevive": "Revive from",
-            "lambdaDiv": "Diversity"
+            "lambdaDiv": "Diversity (1 = none)"
           }
         }
       },

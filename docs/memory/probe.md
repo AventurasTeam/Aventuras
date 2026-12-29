@@ -634,7 +634,8 @@ changes them in code. The probe writes neither.
 
 #### Edits a capture can't answer exactly
 
-The simulator says so per type rather than returning a plausible number:
+The simulator says so per type. The first two keep a result, worked out
+with the captured seats or boost; the third has none:
 
 - **`keyword-seats`** — a budget edit on entities or lore while
   `keyword_injections` holds a row of the edited kind, seated or cut. A
@@ -648,11 +649,20 @@ The simulator says so per type rather than returning a plausible number:
   selection differs from the captured one: the selected chapters decide
   which happenings are boosted.
 - **`pre-filtered-row`** — a deep edit that could lift a row out of the
-  pre-filtered tail. It has no text and no token cost, so that type gets
-  no result at all; the others keep theirs. When the type is chapters,
-  happenings, unless refused too, are marked `chapter-boost`: with no
-  simulated chapter selection, nothing shows that the captured one still
-  holds.
+  pre-filtered tail to where the budget walk reads its cost: at or above
+  `min_score_threshold` with no row under it ranked ahead, or exempt by
+  the bypass. The row is stored without its text or token cost, so that
+  type gets no result at all; the others keep theirs. Some are refused
+  though the capture could answer them: a row whose keyword match the
+  keyword budget cut has its cost in `keyword_injections`, which the
+  simulator doesn't read for it; and under a budget below the type's own
+  `typeOverhead`, 0 say, any row is too large, whatever it costs. A
+  lifted row the threshold drops needs no cost, since the walk tests the
+  threshold and the bypass first: the type is answered exactly, and the
+  row is `below_threshold` with its rank and scores and still no text or
+  cost. When the type is chapters, happenings, unless refused too, are
+  marked `chapter-boost`: with no simulated chapter selection, nothing
+  shows that the captured one still holds.
 
 #### Two traps in re-walking the threshold
 
@@ -733,7 +743,8 @@ itself, nor the cut that decides which of it reaches MMR:
   per-row vectors a light capture does not store. Raising it is out
   of reach even in deep mode: a pre-filtered row carries
   `display_text` and `tokens_estimated` as null, so an admitted row
-  has neither a text to re-price nor a cost to seat against a budget.
+  that clears the threshold has neither a text to re-price nor a cost
+  to seat against a budget.
 
 These are captured-state, not parameter-state. The simulator
 operates on the pool that **was** there. Tuning that affects pool
@@ -808,10 +819,13 @@ since on one line that opens to both values.
 The model is compared by its id, the one thing a capture records about
 it. So a move to another backend or provider under the same id, or a
 changed dimension, goes unreported, and a relabel to a new id that kept
-every vector is reported. When the story's settings can't be read, the
-line says so and lists what changed in the tokenizer and the ranker's
-constants alone: the story's own settings and its model are never counted
-as changed.
+every vector is reported. A change to the ranker's code goes unreported
+too, though a simulation runs today's code, and so does one to a constant
+no capture holds, such as `KNN_K`. A setting that does nothing in its
+mode, the keyword budget share under `Boost` say, still counts. When the
+story's settings can't be read, the line says so and lists what changed
+in the tokenizer and the ranker's constants alone: the story's own
+settings and its model are never counted as changed.
 
 The simulator starts from the captured values too, so an empty edit shows
 no differences. One control fills in the story's current budgets, which

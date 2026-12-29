@@ -422,7 +422,7 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
  */
 export function assertRankerParams(params: RankerParams): void {
   requireObject('params', params)
-  // 0 makes every type select nothing; above 1 inverts the diversity penalty.
+  // At 0 no row's score counts; above 1 the diversity penalty inverts.
   inRange('lambdaDiv', params.lambdaDiv, Number.EPSILON, 1)
   inRange('tauRevive', params.tauRevive, 0, 1)
   inRange('minScoreThreshold', params.minScoreThreshold, 0, 1)

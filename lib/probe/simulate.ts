@@ -9,7 +9,6 @@ import {
   TYPE_OF_KIND,
   walkBudget,
   type QueryWeights,
-  type RankedType,
   type RankerParams,
   type RetrievalType,
   type WalkRow,
@@ -315,7 +314,8 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
     if (row.mmr_rank !== null) {
       ranked.push(row)
     } else if (row.tokens_estimated != null) {
-      // An edit that promotes the row would seat it at this cost instead of refusing.
+      // The capture stores no cost for a cut row, so this one is corrupt. Nothing later would show it:
+      // whether a lifted row is refused never hangs on its cost.
       throw new Error(`${at} is pre-filtered but carries tokens_estimated ${row.tokens_estimated}`)
     }
   }
@@ -404,51 +404,44 @@ function simulateLight(
   return simulation(payload, type, rows, budget, budget - walk.remaining)
 }
 
-// Apart from a plain Error, which here means a corrupt capture and propagates.
-class PromotedRowError extends Error {}
-
-// replayType prices a kept row only when the capture stored no cost for it, and simulateDeep proves
-// that every ranked row stores one, so the row is one the edit lifted out of the pre-filtered tail.
-const refusePromotedRow = (): number => {
-  throw new PromotedRowError('the edit promoted a row the capture pre-filtered')
-}
-
-function replayOrRefuse(copy: ProbeCapturePayload, type: RetrievalType): RankedType | TypeRefusal {
-  try {
-    return replayType(copy, type, { countTokens: refusePromotedRow })
-  } catch (error) {
-    if (error instanceof PromotedRowError) return { status: 'refused', reason: 'pre-filtered-row' }
-    throw error
-  }
-}
+// Stands in for the cost a capture lacks. Over any budget, so it is never spent, and a type whose
+// walk read it is refused: no result holds it.
+const NO_COST = Infinity
 
 function simulateDeep(
   payload: ProbeCapturePayload,
   edited: ProbeCapturePayload,
   type: RetrievalType,
 ): ComputedType | TypeRefusal {
-  // Proved first, or a ranked row that lost its cost would come back as a promoted one.
+  // Proved first, so a row with no stored cost is one the capture cut, never one that lost it.
   rankOrder(payload, type)
-  const replayed = replayOrRefuse(edited, type)
-  if ('status' in replayed) return replayed
+  const replayed = replayType(edited, type, { countTokens: () => NO_COST })
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
-  const rows = payload.pools[type].map((captured) => {
+  const rows: SimulatedRow[] = []
+  for (const captured of payload.pools[type]) {
     const t = traceById.get(captured.target_id)
     if (t === undefined) {
       throw new Error(`replay traced no row for capture ${type} row ${captured.target_id}`)
     }
-    return rowOf(captured, {
-      sim_blend: t.simBlend,
-      recency_factor: t.recencyFactor,
-      kw_boost_value: t.kwBoostValue,
-      bypass_triggered: t.bypassTriggered,
-      final_score: t.finalScore,
-      mmr_score: t.mmrScore,
-      mmr_rank: t.mmrRank,
-      selected: t.selected,
-      drop_reason: t.dropReason,
-    })
-  })
+    // The walk tests the minimum and the bypass before it reads a cost.
+    const lifted = captured.mmr_rank === null && t.mmrRank !== null
+    if (lifted && t.dropReason !== 'below_threshold') {
+      return { status: 'refused', reason: 'pre-filtered-row' }
+    }
+    rows.push(
+      rowOf(captured, {
+        sim_blend: t.simBlend,
+        recency_factor: t.recencyFactor,
+        kw_boost_value: t.kwBoostValue,
+        bypass_triggered: t.bypassTriggered,
+        final_score: t.finalScore,
+        mmr_score: t.mmrScore,
+        mmr_rank: t.mmrRank,
+        selected: t.selected,
+        drop_reason: t.dropReason,
+      }),
+    )
+  }
   return simulation(
     payload,
     type,

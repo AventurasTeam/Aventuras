@@ -23,6 +23,9 @@ export const TONE_CLASS: Readonly<Record<CellTone, string>> = {
   danger: 'text-danger',
 }
 
+// An empty text has no height, and the mark under it would stand on the first line.
+const NO_VALUE = '\u00A0'
+
 /** A value over its mark. The mark is primary on a muted row too: a moved rank gives no tint. */
 function MarkedCell({
   text,
@@ -43,7 +46,7 @@ function MarkedCell({
           </Text>
         )}
         <Text size="xs" numberOfLines={1} className="shrink">
-          {`${text}${LABEL_SLACK}`}
+          {`${text === '' ? NO_VALUE : text}${LABEL_SLACK}`}
         </Text>
       </View>
       <Text size="xs" numberOfLines={1} className="text-fg-primary">

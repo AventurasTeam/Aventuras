@@ -118,6 +118,38 @@ describe('rowChanges', () => {
     expect(idsOf(rows.filter(({ change }) => change !== null))).toEqual([])
   })
 
+  it('marks a row the edit ranks and the one it cuts for it', () => {
+    const rows = marked(compareCase('liftedUnderTheMinimum'))
+    expect(rows.filter(({ change }) => change !== null).map(({ row }) => row)).toMatchObject([
+      { captured: { target_id: 'hp_tail', mmr_rank: null }, simulated: { mmr_rank: 161 } },
+      { captured: { target_id: 'hp_gen_160', mmr_rank: 196 }, simulated: { mmr_rank: null } },
+    ])
+    expect(idsUnder(rows, 'changed')).toEqual(['hp_tail', 'hp_gen_160'])
+    // Its score as shown is the captured one: the result alone makes it a change.
+    const pushed = rows.find(({ row }) => row.captured.target_id === 'hp_gen_160')
+    expect(pushed && shownScoreMoved(pushed.row)).toBe(false)
+  })
+
+  it('marks a seated row the edit cuts as dropped', () => {
+    const payload = buildFixtureCapture({
+      mode: 'deep',
+      ranker: { preFilterTopN: 2 },
+      rows: {
+        happenings: [
+          { id: 'hp_first', name: 'The gate held', sims: [0.9, 0.9, 0.9], commonKnowledge: true },
+          { id: 'hp_pushed', name: 'The bell rang', sims: [0.5, 0.5, 0.5] },
+          { id: 'hp_lifted', name: 'The oath', sims: [0.1, 0.1, 0.1], keywordHit: true },
+        ],
+      },
+    })
+    const rows = marked(compare(payload, { ranker: { kwBoost: 0.45, minScoreThreshold: 0.5 } }))
+    expect(rows.map(({ row, change }) => [row.simulated.drop_reason, change])).toEqual([
+      ['not_dropped', null],
+      ['pre_filtered', 'dropped'],
+      ['below_threshold', 'changed'],
+    ])
+  })
+
   it('marks no row whose rank alone moved', () => {
     const rows = marked(compareCase('rankOnly'))
     const moved = rows.filter((each) => rankMoved(each.row) && sameResult(each))
@@ -248,6 +280,7 @@ describe('diffCounts', () => {
   it.each<[CaseName, number, number, number]>([
     ['scoreMoves', 1, 1, 10],
     ['refusedOne', 1, 0, 0],
+    ['liftedUnderTheMinimum', 0, 0, 2],
     ['thresholdRevives', 0, 0, 1],
   ])('counts %s as %i seated, %i dropped, %i changed', (name, seated, dropped, changed) => {
     const { payload, outcome } = compareCase(name)

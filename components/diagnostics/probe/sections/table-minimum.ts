@@ -33,7 +33,7 @@ export function tableMinimum(
   return Math.max(0, Math.min(wanted, left))
 }
 
-/** The most a part's height differs by where it stands: a screen pixel, never more than 1. */
+/** The most a part's height differs by where it stands: a screen pixel, at density 1 or more. */
 const ROUNDING = 1
 
 /** The heights `tableMinimum` reads, and the `onLayout` that takes each. */

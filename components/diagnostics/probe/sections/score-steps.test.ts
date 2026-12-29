@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ProbeCapturePayload } from '@/lib/db'
-import { simulateCapture } from '@/lib/probe'
+import { mergeRankerParams, simulateCapture, type SimulationEdit } from '@/lib/probe'
 import {
   allFixtures,
   chapterlessFixture,
   chapterOrderFixture,
   chapterTailFixture,
+  latchFixture,
 } from '@/lib/probe/__tests__/sim-fixtures'
 import { RETRIEVAL_TYPES, type RankerParams, type RetrievalType } from '@/lib/retrieval'
 
@@ -14,6 +15,7 @@ import { revivedSet, rowsOf, shown, type ScoreRow } from './score-rows'
 import { explainScore, type ScoreExplanation, type ScoreStep } from './score-steps'
 import { buildFixtureCapture } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
+import { SIM_CASES } from '../fixtures/simulate-cases'
 
 type StepKind = ScoreStep['kind']
 type Explained = { row: ScoreRow; why: ScoreExplanation }
@@ -394,6 +396,51 @@ describe('a simulated row', () => {
       result: 'over_budget',
       exempted: { tauRevive: 0.125 },
     })
+  })
+
+  /** What the Sheet is told of one row under an edit. */
+  const underEdit = (payload: ProbeCapturePayload, over: SimulationEdit['ranker'], id: string) => {
+    const { happenings } = simulateCapture(payload, { ranker: over }).types
+    if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
+    const edited = mergeRankerParams(payload.params.ranker, over)
+    const found = explainAll(happenings.rows, edited).find(
+      ({ row }) => row.captured.target_id === id,
+    )
+    if (found === undefined) throw new Error(`no row ${id}`)
+    return found
+  }
+
+  it('works the score, diversity and rank of a row the edit ranks, with no price', () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const { row, why } = underEdit(payload(), edit.ranker, 'hp_tail')
+    expect(kindsOf(why)).toEqual(['blend', 'keyword'])
+    expect(why.finalScore).toBe(shown(row).final_score)
+    expect(why).toMatchObject({
+      finalScore: 0.3,
+      diversity: { minimum: 0.15, rank: 162 },
+      result: 'below_threshold',
+      behindOneUnder: false,
+      priced: null,
+    })
+  })
+
+  it('says a lifted row over the minimum ranked behind one that fell under it', async () => {
+    const { deep } = await latchFixture()
+    const { why } = underEdit(deep, { kwBoost: 0.12 }, 'hap_behind')
+    expect(why).toMatchObject({
+      result: 'below_threshold',
+      diversity: { rank: 2 },
+      behindOneUnder: true,
+      exempted: null,
+      priced: null,
+    })
+  })
+
+  it("gives a row the edit cuts no diversity step, and keeps the capture's price", () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const { row, why } = underEdit(payload(), edit.ranker, 'hp_gen_160')
+    expect(why).toMatchObject({ diversity: null, result: 'pre_filtered', behindOneUnder: false })
+    expect(why.priced).toEqual({ text: row.captured.display_text, tokens: 41 })
   })
 
   it.each(DEEP)(

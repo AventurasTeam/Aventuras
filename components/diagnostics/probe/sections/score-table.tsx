@@ -104,7 +104,10 @@ function HeaderText({ children }: { children: string }): ReactElement {
   )
 }
 
-/** First in its box, so all that comes after paints over it: a `z-index` would lift it instead. */
+/**
+ * First in its box, so all that comes after paints over it: a `z-index` would lift it instead. An
+ * unpositioned cell would paint under it, so each is `relative`.
+ */
 function ToneLayer({ tone }: { tone: RowTone | null }): ReactElement | null {
   if (tone === null) return null
   return <div aria-hidden className={cn('pointer-events-none', TONE_LAYER_CLASS[tone])} />
