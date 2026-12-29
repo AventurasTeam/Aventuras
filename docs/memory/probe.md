@@ -805,6 +805,14 @@ own constants after an app update. Inspect shows the **captured** values,
 the configuration that produced these scores, and lists what changed
 since on one line that opens to both values.
 
+The model is compared by its id, the one thing a capture records about
+it. So a move to another backend or provider under the same id, or a
+changed dimension, goes unreported, and a relabel to a new id that kept
+every vector is reported. When the story's settings can't be read, the
+line says so and lists what changed in the tokenizer and the ranker's
+constants alone: the story's own settings and its model are never counted
+as changed.
+
 The simulator starts from the captured values too, so an empty edit shows
 no differences. One control fills in the story's current budgets, which
 is how "as captured" is compared with "as configured now".

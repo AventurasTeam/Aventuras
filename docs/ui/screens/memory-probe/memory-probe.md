@@ -24,6 +24,10 @@ Cross-cutting patterns this screen consumes:
   `Not in the story now` tag, on the card and in the header.
 - [`patterns/forms.md → Select primitive`](../../patterns/forms.md#select-primitive)
   — the sort dropdown, and an open capture's sections on tablet and phone.
+  The [values panel](#values-panel) takes its numeric inputs, with their
+  [`aria-invalid` error state](../../patterns/forms.md#error-state-via-aria-invalid),
+  and leaves its
+  [stacked form row](../../patterns/forms.md#form-rows--stacked-on-narrow-container).
 - [`patterns/data.md`](../../patterns/data.md) — `JSONBlock` for the scan
   text and a row's priced text, and the raw JSON viewer's Sheet around a
   row's detail.
@@ -274,9 +278,18 @@ read; when its read fails, a line under the header says so, with
   state once the run has left the buffer.
 - **The settings line** — shown when what the capture ran under differs
   from now. Quiet, and it opens to a table of name, captured value and
-  current value. It compares the five budgets, the buffer settings, the
-  keyword settings, the embedding model, the tokenizer, and the app's own
-  ranker values, which only an app update changes.
+  current value. Its number counts the rows it opens to. A long table
+  scrolls down inside itself under a still heading, and never sideways:
+  its three columns share a phone's width, and a long value wraps in its
+  cell. It compares the five budgets, the buffer settings, the keyword
+  settings, the embedding model by its id, the tokenizer, and the app's
+  own ranker values, which only an app update changes. It belongs to
+  inspect alone: [simulate](#simulate-mode) hides it, since it changes
+  nothing a simulation computes, and it comes back with `Done`, open if
+  it was. When the story's settings can't be read, the line says "This
+  story's settings can't be read", by itself or after the count, and
+  compares the tokenizer and the ranker's values alone
+  ([Param drift](../../../memory/probe.md#param-drift)).
 - **Actions:**
   - **Simulate** — see [Simulate mode](#simulate-mode).
   - **Export** — saves the capture as JSON
@@ -546,15 +559,15 @@ filters stay.
 
 **When a short screen can't hold every part,** they give way in order:
 the opened keyword matches first, down to their toggle and the top of a
-line, then the notice over the table, a failed capture's or an approximate
-result's, then the table. The funnel line, the
-filters and a closed block of keyword matches keep their height. With all
-of them there, the table still has its header row and at least two rows
-in a section about 330 px high. In a lower one it shrinks too, and its
-last row can be scrolled to as long as there is room for more than the
-header row. So on a very small phone the notice over a table can shrink
-to nothing. A failed capture's stands whole in `Selected` and `Queries`,
-and an approximate type is still named on its tab and in the diff line.
+line, then the notice over the table, a failed capture's or an
+approximate result's, then the table. The funnel line, the filters and a
+closed block of keyword matches keep their height. With all of them
+there, the table still has its header row and at least two rows in a
+section about 330 px high. In a lower one it shrinks too, and its last
+row can be scrolled to as long as there is room for more than the header
+row. So on a very small phone the notice over a table can shrink to
+nothing. A failed capture's stands whole in `Selected` and `Queries`, and
+an approximate type is still named on its tab and in the diff line.
 
 **A row press opens its detail** in a Sheet:
 
@@ -754,18 +767,20 @@ what tuners do.
 
 ### Diff line
 
-One plain line of text, always there above the tabs unless a
-[captured budget can't be used](#values-panel): rows newly seated, rows
-newly dropped and rows changed across the whole capture, by the rule
-above, then the types the capture can't fully answer, in words:
+One plain line of text above the tabs: rows newly seated, rows newly
+dropped and rows changed across the whole capture, by the rule above,
+then the types the capture can't fully answer, in words:
 "Approximate: Happenings", "Can't simulate: Chapter summaries". On a
 narrow screen it breaks between these parts, and inside only one longer
-than the line.
+than the line. While a capture is simulated it is always there, unless
+something stands in its place: the notice over a
+[captured budget that can't be used](#values-panel), or the words for a
+capture [found damaged at `Simulate`](#when-a-result-isnt-exact).
 
 With nothing edited, and only then, it reads "No differences. These are
-the captured values." An edit that moves nothing shows its three zeros. A type
-that can't be simulated counts nothing, since it has no rows to compare;
-an approximate one's rows count.
+the captured values." An edit that moves nothing shows its three zeros.
+A type that can't be simulated counts nothing, since it has no rows to
+compare; an approximate one's rows count.
 
 While a [value is bad](#values-panel) the line says that what stands under
 it isn't the answer to it: after the counts and the types, "A value can't
@@ -851,10 +866,11 @@ nothing edited. No earlier result stands then: the tables list every
 captured row, unmarked, the input is marked, and a notice in the diff
 line's place names the budget: "Budgets · Lore: the capture holds no
 budget here that the ranker can use, so there is no result to compare.
-Enter a whole number of 0 or more." On phone, with the panel closed, that
-notice is the only sign. With several such budgets it names one that still
-needs mending. Once each is mended the first result appears, or, while
-another value is bad, the diff line takes the notice's place.
+Enter a whole number of 0 or more." On phone, with the panel closed, the
+only words that say so are that notice's. With several such budgets it
+names one that still needs mending. Once each is mended the first result
+appears, or, while another value is bad, the diff line takes the notice's
+place.
 
 ### When a result isn't exact
 

@@ -88,9 +88,17 @@
   /* detail */
   .d-head { padding: 12px 18px; border-bottom: 1px solid var(--line-soft); }
   .d-head .row { margin-top: 8px; }
-  .drift table { border-collapse: collapse; font-size: 12px; margin-top: 6px; }
-  .drift td, .drift th { padding: 2px 16px 2px 0; text-align: left; font-weight: 400; }
   .drift summary { cursor: pointer; font-size: 12px; color: var(--ink-muted); }
+  .drift.plain { font-size: 12px; color: var(--ink-muted); }
+  /* the rows scroll down under a still heading, never sideways: on phone the columns share the width */
+  .drift .capped { max-width: 560px; max-height: 192px; overflow-y: auto; margin-top: 6px; }
+  .drift table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+  .drift col { width: 160px; }
+  .drift col:first-child { width: 240px; }
+  body[data-vp="phone"] .drift col { width: 30%; }
+  body[data-vp="phone"] .drift col:first-child { width: 40%; }
+  .drift td, .drift th { padding: 4px 8px; text-align: left; vertical-align: top; font-weight: 400; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+  .drift th { position: sticky; top: 0; background: var(--bg-region); color: var(--ink-muted); }
   .d-tabs { display: flex; gap: 16px; padding: 0 18px; border-bottom: 1px solid var(--line-soft); }
   .d-tab { padding: 8px 0; font-size: 12px; color: var(--ink-muted); cursor: pointer; background: none; border: 0; border-bottom: 2px solid transparent; }
   .d-tab.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
@@ -106,13 +114,15 @@
   /* on a type tab the rows scroll alone: the funnel, the filters and the header row stay */
   .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .pane > * { flex-shrink: 0; }
-  .table-wrap { overflow: auto; border: 1px solid var(--line-soft); border-radius: 4px; }
+  .table-wrap { overflow: auto; border: 1px solid var(--line-soft); border-radius: 4px; container-type: inline-size; }
   .pane > .table-wrap { flex: 0 1 auto; min-height: 0; }
   .pane > details { max-height: 33%; overflow: auto; }
   table.score { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
   .score th, .score td { padding: 5px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-soft); }
   .score th { color: var(--ink-muted); font-weight: 400; background: var(--bg); position: sticky; top: 0; z-index: 1; }
   .score .t { text-align: left; font-family: system-ui, sans-serif; font-size: 12px; }
+  /* what stands for the rows wraps in the width on screen, not in the table's */
+  .score .none span { display: block; position: sticky; left: 8px; width: calc(100cqw - 16px); white-space: normal; }
   .score tbody tr { cursor: pointer; background: #fff; }
   .score tr > :first-child { position: sticky; left: 0; background: inherit; }
   .score thead tr > :first-child { z-index: 2; }
@@ -221,7 +231,7 @@
     ['list', 'list state', [['on', 'on'], ['cap', 'at the cap'], ['off', 'off for this story'], ['empty', 'on, none yet'], ['never', 'off, none'], ['branch', 'none on this branch'], ['writes', 'writes failing'], ['writesnone', 'write failed, none yet'], ['loading', 'reading'], ['unread', 'read failed']]],
     ['capture', 'open capture', [['light', 'light'], ['deep', 'deep'], ['failed', 'failed'], ['older', 'older version'], ['damaged', 'damaged'], ['unread', 'read failed'], ['missing', 'none for this turn'], ['notyet', 'not written yet']]],
     ['stage', 'failed at', [['sync', 'embedding sync'], ['knn', 'KNN & pools'], ['happenings_pool', 'happenings pool']]],
-    ['drift', 'settings', [['match', 'as captured'], ['changed', 'changed since']]],
+    ['drift', 'settings', [['match', 'as captured'], ['changed', 'changed since'], ['unread', "story's unreadable"], ['unreadranker', 'unreadable, app updated']]],
     ['entry', 'entry link', [['reader', 'reader beneath'], ['none', 'no reader beneath'], ['gone', 'turn gone']]],
     ['tab', 'tab', [['selected', 'Selected'], ['queries', 'Queries'], ['entities', 'Entities'], ['lore', 'Lore'], ['happenings', 'Happenings'], ['threads', 'Threads'], ['chapters', 'Chapter summaries']]],
     ['q4', 'Q4 line', [['normal', 'normal'], ['small', 'small corpus'], ['range', 'out of range'], ['none', 'none kept']]],
@@ -465,6 +475,21 @@
   }
 
   /* ---------- detail ---------- */
+  // Its number is the rows it opens to. A story whose settings can't be read is said, never counted.
+  const DRIFT = {
+    changed: { rows: [['Retrieval budgets · Lore', '1800', '1600'], ['Keyword retrieval · Mode', 'Boost', 'Inject'], ["App's ranker · Revive from", '0.85', '0.88']] },
+    unread: { rows: [], unread: true },
+    unreadranker: { rows: [["App's ranker · Revive from", '0.85', '0.88']], unread: true },
+  }
+  function settingsLine() {
+    const drift = DRIFT[S.drift]
+    if (!drift) return ''
+    const unread = "This story's settings can't be read", n = drift.rows.length
+    if (!n) return `<div class="drift plain">${unread}</div>`
+    const cells = (tag, texts) => `<tr>${texts.map((x) => `<${tag}>${x}</${tag}>`).join('')}</tr>`
+    return `<details class="drift"><summary>${n} ${n === 1 ? 'setting has' : 'settings have'} changed since this capture${drift.unread ? `. ${unread}.` : ''}</summary>
+      <div class="capped"><table><colgroup><col><col><col></colgroup><thead>${cells('th', ['Setting', 'Captured', 'Now'])}</thead><tbody>${drift.rows.map((r) => cells('td', r)).join('')}</tbody></table></div></details>`
+  }
   function header() {
     const { e, at, kb } = opened(), broken = BROKEN[S.capture]
     // Being read, or a read that failed, leaves the entry's number alone; an older version's summary tells no chapter and no words.
@@ -476,9 +501,7 @@
     return `<div class="d-head">
       <div class="ptr">${told ? '<b>ch. 4 ·</b> ' : ''}${link}${known ? `<span class="meta">main · ${at}</span><span class="tag ${mode}">${mode}</span><span class="meta">${kb}</span>${gone}<span class="tag" title="Open this turn's run in the per-turn inspector">92c41f</span>` : '<span class="meta">main</span>'}</div>
       ${told ? `<div class="said">“${failed() ? 'We go down to the crypt before the lamps are lit.' : 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.'}”</div>` : ''}
-      ${S.drift === 'changed' && !failed() && !broken ? `<details class="drift"><summary>3 settings have changed since this capture</summary><table>
-        <tr><th></th><th>captured</th><th>now</th></tr>
-        <tr><td>Lore budget</td><td>1,800</td><td>1,600</td></tr><tr><td>Keyword matches</td><td>boost</td><td>inject</td></tr><tr><td>App's ranker: revival threshold</td><td>0.85</td><td>0.88</td></tr></table></details>` : ''}
+      ${sim || failed() || broken ? '' : settingsLine()}
       <div class="row">${sim
         ? `${button('Done', 'data-set="mode:inspect"', 'primary')}${again ? '' : `<span class="link">Story Settings · Memory</span>${S.sim === 'damaged' ? '' : button('Values ↑', 'data-set="modal:params"', 'phone-only push')}`}`
         : broken ? button('Delete', 'data-set="modal:delete"', 'danger') : `${button('Simulate', `data-set="mode:simulate" ${failed() ? 'disabled title="A failed capture has no complete ranking to re-run"' : ''}`, 'primary')}${button('Export', 'data-set="modal:export"')}${button('Delete', 'data-set="modal:delete"', 'danger')}`}</div>
@@ -637,7 +660,7 @@
       <div class="row" style="margin-bottom:10px">${chips.map(([k, l]) => `<button class="chip ${F === k ? 'on' : ''}" data-set="type:${k}">${l}</button>`).join('')}</div>
       <div class="table-wrap"><table class="score ${sim ? 'tall' : ''}"><thead><tr>
         <th class="t">Name</th><th class="t">result</th><th>score</th><th>rank</th>${col ? `<th class="t">${col}</th>` : ''}<th>Q1</th><th>Q2</th><th>Q3</th><th>Q4·1</th><th>Q4·2</th><th>blend</th>${hasAge ? '<th>age (ch.)</th><th>decay</th>' : ''}${hasPin ? '<th>pin</th>' : ''}${type === 'threads' ? '' : '<th>keyword</th>'}${type === 'happenings' ? '<th>chapter</th>' : ''}</tr></thead><tbody>
-        ${rows.map((r) => `<tr class="${r.cls || (r.res === 'in' ? '' : 'cut')}" data-set="row:${r.name}">${cells(r)}</tr>`).join('') || `<tr><td class="t" colspan="16">${none}</td></tr>`}
+        ${rows.map((r) => `<tr class="${r.cls || (r.res === 'in' ? '' : 'cut')}" data-set="row:${r.name}">${cells(r)}</tr>`).join('') || `<tr><td class="t none" colspan="16"><span>${none}</span></td></tr>`}
       </tbody></table></div>
       ${F === 'all' && more > 0 && !sim ? `<p class="fine">Wireframe only: the real table gives each of the other ${more.toLocaleString('en')} a row of its own.</p>` : ''}`
   }
