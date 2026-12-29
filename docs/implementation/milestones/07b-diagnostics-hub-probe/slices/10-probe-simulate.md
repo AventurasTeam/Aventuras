@@ -607,8 +607,8 @@ C9 doesn't pin are the plan's to change.
 - **`Simulate`** joins the action row in 7b.7's `capture-header.tsx`,
   first, for a capture that decoded: `Delete` stays an unreadable one's
   only action, as canon has it. On a failed capture it is a disabled
-  `ReasonButton` (`components/compounds/reason-button.tsx`): there is no
-  complete ranking to re-run.
+  `Button` with the reason as its tooltip on web and on a line under the
+  row on native: there is no complete ranking to re-run.
 - **While simulating** the row holds `Done`, a link reading
   `Story Settings · Memory`, and on phone `Values ↑`. `Delete`, and
   7b.9's `Export`, belong to inspect.
@@ -745,8 +745,7 @@ C9 doesn't pin are the plan's to change.
   beside it says of itself. The retrieval tuning entry stays: this slice
   is its instrument, not its work.
 - `docs/ui/component-inventory.md`: rows for the values panel, the diff
-  line and the settings line, and `NumberInput`'s and `ReasonButton`'s
-  new use.
+  line and the settings line, and `NumberInput`'s new use.
 - `docs/implementation/triage.md`, "Small gaps beside the probe and the
   retrieval pass": the bullet that no test holds a budget its keyword
   seats overspend closes with criterion 13.
@@ -1168,9 +1167,10 @@ The coordinator's. The developer may overrule those marked provisional.
   result it keeps showing the old one, under counts that are already new,
   until about 0.9 s after the last key. With no edit left, as after `↶`
   on the last one, the captured rows show at once, in one blocking
-  render: about 1.5 ms a row on the emulator, by this slice's timing, not
-  retimed since. After more than 5 s of typing without a 250 ms gap React
-  draws `Selected` in one block, 863 ms (977 at worst) on the emulator.
+  render: about 1.5 to 1.7 ms a row on the emulator, by this slice's
+  timings, not retimed since. After more than 5 s of typing without a
+  250 ms gap React draws `Selected` in one block, 863 ms (977 at worst)
+  on the emulator.
 - **A deep edit's cost on desktop is left,** with a
   [triage](../../../triage.md) entry.
 - **A typed `-0` is taken as 0.**
@@ -1216,6 +1216,24 @@ D4, D5, D6, D7, D8 and D10 above answer six. The rest:
   `FailedNotice` for a component of its own, since a plain notice can't
   shrink over a table.
 - **The diff line is one plain line,** with no band of coloured counts.
+- **The panel reads its step from the store itself,** not from a prop: a
+  prop crosses the Sheet's portal a commit late, and digits typed fast
+  turned into another number, which was applied (`1500` as `11500`).
+  Through the emulator's soft keyboard 23 of 60 tries went wrong before,
+  and none of 60 after.
+- **`useLaidOut`, 7b.8's, keeps the lower of two heights a rounding
+  apart.** A part's height differs by a pixel with where it stands, the
+  heights set the table's minimum, and the minimum moved the parts, so
+  the screen never stopped laying out. `main` had it too, for a failed
+  capture with its keyword matches closed, 360 dp wide and 560 to 624 dp
+  high. On this branch it reached 688 dp, and an approximate type with
+  its matches open showed it too.
+- **A failed capture's `Simulate` is a plain `Button`, not a
+  `ReasonButton`,** which put the reason in a column with it and pushed
+  `Export` and `Delete` off their line. The reason is the tooltip on web
+  and a line under the row on native.
+- **The gap round each `·` in the diff line is left** 1.5 dp wider on its
+  right on Android.
 - **A capture found damaged at `Simulate` keeps the settings link** beside
   `Done`.
 - **The light capture's line names `Deep` only where the box can be
@@ -1275,15 +1293,50 @@ The screens, the longest block: a keystroke 24 ms at worst on desktop and
 `Selected` with 481 more rows at once went from 828 to 168 ms (medians)
 on the emulator with the deferral, and is right about 0.1 s later for it.
 The emulator ran a non-dev bundle on a desktop processor, so none of its
-figures says how fast a phone is.
+figures says how fast a phone is. The screens were timed before the typing
+fix under [What differs from the brief](#what-differs-from-the-brief).
+
+### The device check
+
+On `Aventuras_Slot_1`, an emulator at API 36, with a dev bundle and
+software rendering, on 2026-12-29. Captures were built from the fixtures
+and stored by the writer's own functions; no turn on the device wrote one.
+The pass ran before the three fixes it led to
+([above](#what-differs-from-the-brief)) and before the settings line was
+built. It typed with `adb` key events; the typing fault was then driven
+through the soft keyboard too.
+
+- **Held:** a tinted row's name cell stays opaque and level with its row
+  in a sideways scroll; a budget typed with the keyboard up shows its
+  counts in the Sheet's heading; hardware Back closes the keyboard, then
+  the Sheet, then returns to inspect, then to the list; the light
+  capture's line doesn't name `Deep`. Nothing is cut at font scale 1.0 or
+  1.3 in the two-line cells, the diff line, the notices or the Sheet's
+  counts.
+- **The values Sheet (M5):** the last of six and of eighteen inputs is
+  reached by touch. On 360 × 640 with the keyboard up it shows one input
+  row at a time.
+- **A large font (M4):** at 1.3 on 360 dp the name (96 dp) and the result
+  are whole, and the score needs a sideways scroll, as D11 accepted.
+- **`Selected` on an applied edit (M6),** timed on the same emulator with
+  a non-dev bundle: 481 more rows at once blocked 168 ms (207 at worst),
+  an ordinary budget edit 60 ms (63 at worst).
+- **A short phone (M7):** on 360 × 640 under an approximate notice, the
+  header and the diff line take 204 dp and 1.7 table rows show; the last
+  row can be scrolled to whole. The notice itself has no height there, so
+  its sentence can't be read on that screen, though the section's name and
+  the diff line still say `approximate`.
+- **Not run:** TalkBack and a physical phone, which are on the manual
+  list; a release build, since the pass ran on the slot's installed debug
+  client; dark themes, whose contrast unit tests compute for every theme.
 
 ### Pending for the manual pass
 
 Not blocking, and listed for the pass after Milestone 7c closes: the
-values Sheet with the keyboard up and the tinted table on a physical
-phone, with TalkBack once; a desktop screen reader as the diff line
-changes; and one pass over a real story's captures on the desktop. A deep
-edit on a phone belongs to the `Deep` procedure, 7b.9's.
+values Sheet with the keyboard up, fast typing in it, and the tinted
+table on a physical phone, with TalkBack once; a desktop screen reader as
+the diff line changes; and one pass over a real story's captures on the
+desktop. A deep edit on a phone belongs to the `Deep` procedure, 7b.9's.
 
 ### For later slices
 
@@ -1316,5 +1369,10 @@ edit on a phone belongs to the `Deep` procedure, 7b.9's.
   capture's two ids, and a caller keys its setter on those, never on the
   whole `open`, which holds the draft: a new setter at each key redraws
   all of `Selected`.
+- **A control in a Sheet or a Dialog whose value lives in a store** reads
+  it from the store there, not through a prop. The portal hands a prop on
+  a commit late, and a field that rewrites its text from its `value`, as
+  `NumberInput` does, then writes an older key over newer text
+  ([lesson](../../../lessons-learned/portal-controlled-textinput-caret.md)).
 - **A new ranker constant or a new captured setting** fails to compile in
   `settings-drift.ts` until it has a name and a current value.

@@ -790,7 +790,7 @@
       if (value === 'simulate') { S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (closed()) S.capture = 'light' }
     }
     if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (DEEP_EDITS.includes(value)) S.capture = 'deep'; else if (closed()) S.capture = 'light'; S.tab = { budget: 'entities', still: 'lore', threshold: 'entities', decay: 'entities', firstbad: 'entities', range: 'entities', seats: 'entities', cascade: 'lore', boost: 'happenings', refused: 'happenings', pair: 'entities', mixed: 'happenings', nochapters: 'happenings', nothing: 'selected', badbudget: 'lore' }[value] || S.tab; if (['damaged', 'reread'].includes(value)) S.modal = 'none' }
-    if (key === 'deepbox') { S.mode = 'simulate'; S.capture = 'light'; if (from !== 'simulate') S.type = 'changed'; if (['damaged', 'reread'].includes(S.sim)) S.sim = 'none' }
+    if (key === 'deepbox') { S.mode = 'simulate'; S.capture = 'light'; if (from !== 'simulate') S.type = 'changed'; if (['damaged', 'reread'].includes(S.sim)) S.sim = 'none'; if (DRIFT[S.drift]?.unread) S.drift = 'match' }
     if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value] || MISSING[value]) S.mode = 'inspect'; if (value === 'failed') { S.keys = 'none'; S.pool = 'full' } }
     if (key === 'list') S.mode = 'list'
     if (key === 'all') { S.mode = 'list'; S.filter = 'all' }
