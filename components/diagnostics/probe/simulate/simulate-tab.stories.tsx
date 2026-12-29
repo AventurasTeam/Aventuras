@@ -518,6 +518,30 @@ export const TabletPanelIsAColumn: Story = {
   parameters: TABLET_FLOOR,
 }
 
+/** Each of the table's rows is a Tab stop, and the panel at its right comes before them all. */
+async function tabIntoThePanel(): Promise<void> {
+  await openSection('happenings')
+  await enterSimulate()
+  await userEvent.click(button('All'))
+  const table = await tableOf('happenings')
+  await expect(listed(table)).toBeGreaterThan(100)
+  const tabs = strip()
+  const control =
+    tabs === null ? sectionSelect() : within(tabs).getByRole('tab', { selected: true })
+  control.focus()
+  await expect(control).toHaveFocus()
+  await userEvent.tab()
+  await expect(valueInput(ENTITIES)).toHaveFocus()
+  await expect(box(valueInput(ENTITIES)).left).toBeGreaterThanOrEqual(box(table).right)
+}
+
+export const DesktopTabReachesThePanelFirst = over(SIM_CASES.refusedOne, tabIntoThePanel)
+export const TabletTabReachesThePanelFirst: Story = {
+  ...over(SIM_CASES.refusedOne, tabIntoThePanel, 'tablet'),
+  globals: TABLET,
+  parameters: TABLET_FLOOR,
+}
+
 /** The heading's counts answer where the value is typed, and closing the Sheet keeps the edit. */
 export const PhonePanelIsASheet: Story = {
   ...over(

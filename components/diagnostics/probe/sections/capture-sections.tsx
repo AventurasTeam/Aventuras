@@ -237,7 +237,19 @@ export function CaptureSections({
         />
       </View>
       {/* There in inspect too: added with the panel, it would remount the section. */}
-      <View className="min-h-0 flex-1 flex-row">
+      <View className="min-h-0 flex-1 flex-row-reverse">
+        {/* First in the tree, drawn on the right: Tab reaches it before the table's rows, each a stop.
+            Null keeps its slot, or the section would remount as it comes and goes. */}
+        {panel === null ? null : (
+          // A bounded box, not a scroller: the panel brings its own, as on phone it must.
+          <View
+            testID="capture-values-column"
+            className="min-h-0 shrink-0 overflow-hidden border-l border-border"
+            style={PANEL_COLUMN}
+          >
+            {panel}
+          </View>
+        )}
         <View
           testID="capture-section-body"
           className="min-w-0 flex-1 overflow-hidden"
@@ -252,16 +264,6 @@ export function CaptureSections({
             simulation={simulation}
           />
         </View>
-        {panel === null ? null : (
-          // A bounded box, not a scroller: the panel brings its own, as on phone it must.
-          <View
-            testID="capture-values-column"
-            className="min-h-0 shrink-0 overflow-hidden border-l border-border"
-            style={PANEL_COLUMN}
-          >
-            {panel}
-          </View>
-        )}
       </View>
     </View>
   )

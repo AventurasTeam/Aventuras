@@ -161,6 +161,8 @@ async function expectPanelBeside(): Promise<void> {
   const band = box(stripBand())
   const body = box(sectionBody())
   expect(column.width).toBe(288)
+  const { borderLeftWidth, borderRightWidth } = getComputedStyle(valuesColumn())
+  expect([borderLeftWidth, borderRightWidth]).toEqual(['1px', '0px'])
   expect(column.left).toBeCloseTo(body.right, 0)
   expect(column.right).toBeCloseTo(frame.right, 0)
   expect([column.top, column.bottom]).toEqual([body.top, body.bottom])
