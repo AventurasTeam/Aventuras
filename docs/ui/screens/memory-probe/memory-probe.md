@@ -482,7 +482,9 @@ cut by the keyword budget, with its tokens, its priority and the terms
 that matched. Opened, it takes at most a third of the section and scrolls
 inside itself. No table row stands for a seated match, so this is where
 `seated 5 (1 by keyword)` over four seated rows explains itself, and
-where a cut match that no pool holds can be read.
+where a cut match that no pool holds can be read. Under a type that
+[can't be simulated](#when-a-result-isnt-exact) it is called
+`Captured matches`, since its counts are the capture's.
 
 **Filters:** `All` (default), `Seated`, `Dropped` (every row that isn't
 seated) and `Revived`: the rows the
@@ -544,13 +546,15 @@ filters stay.
 
 **When a short screen can't hold every part,** they give way in order:
 the opened keyword matches first, down to their toggle and the top of a
-line, then a failed capture's notice, then the table. The funnel line, the
+line, then the notice over the table, a failed capture's or an approximate
+result's, then the table. The funnel line, the
 filters and a closed block of keyword matches keep their height. With all
 of them there, the table still has its header row and at least two rows
 in a section about 330 px high. In a lower one it shrinks too, and its
 last row can be scrolled to as long as there is room for more than the
 header row. So on a very small phone the notice over a table can shrink
-to nothing; it stands whole in `Selected` and `Queries`.
+to nothing. A failed capture's stands whole in `Selected` and `Queries`,
+and an approximate type is still named on its tab and in the diff line.
 
 **A row press opens its detail** in a Sheet:
 
@@ -648,30 +652,68 @@ this tab prices each floor and retrieved row as captured.
 
 ## Simulate mode
 
-`Simulate` keeps the capture's header and tabs, shows the re-ranked
-result in the same tables, and adds a panel of values:
+`Simulate` keeps the capture's tabs, shows the re-ranked result in the
+same tables, and adds a panel of values:
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
 │ ch. 4 · entry #46 → · main · 22 Dec 14:22:07 · light · 97 KB · 92c41f │
+│ "Aria reaches for the locked drawer, hesitates, and looks…"           │
 │ [Done]   Story Settings · Memory                                      │
 ├───────────────────────────────────────────────────────────────────────┤
-│ +0 seated · −2 dropped · 0 score changes                              │ ← diff line
-├───────────────────────────────────────────────────────────────────────┤
+│ +0 seated · −2 dropped · 0 changed                                    │ ← diff line
 │ Selected │ Queries │ Entities │ Lore │ Happenings │ …                 │
 ├──────────────────────────────────────────────────────┬────────────────┤
 │ [Changes only] [All] [Seated] …                      │ Budgets        │
 │                                                      │ Entities [700]↶│
-│ Name     result                 score  rank          │ Lore    [1800] │
+│ Name        result           score   rank            │ Lore    [1800] │
 │ ──────────────────────────────────────────           │ …              │
-│ Maelis   over budget DROPPED     0.47    3           │ Threshold      │
-│ The crypt over budget DROPPED    0.40    4           │ Lowest  [0.15] │
+│ Maelis      over budget       0.47      3            │ Threshold      │
+│             DROPPED                                  │ Lowest  [0.15] │
+│ The crypt   over budget       0.40      4            │                │
+│             DROPPED                                  │                │
 └──────────────────────────────────────────────────────┴────────────────┘
 ```
 
-It opens on the captured values, so it starts with no differences. `Done`
-returns to inspect and discards the edits, as Back does; nothing is
-saved.
+It opens on the captured values, so it starts with no differences and
+with `Changes only` picked. The edits are the hub's own view state, as a
+filter is: they stay through a switch of the hub's tab and after leaving
+the hub, and none is ever saved to the story. `Done` returns to inspect
+and discards them, as Back does. So does whatever closes the capture or
+moves the hub's selection, and opening a capture, this one included,
+always lands on inspect with no edits. Leaving turns `Changes only` into
+`All`, since inspect has no such filter, and keeps any other filter.
+
+The header keeps its pointer line and the action's first words. The
+settings line isn't shown: what changed since the capture changes nothing
+here, where a run takes the captured values and the edits. The row of
+actions holds `Done`, a link to Story Settings · Memory and, on phone,
+`Values ↑`; `Export` and `Delete` belong to inspect. When the hub comes
+back to a capture left in simulate, the row holds `Done` alone until the
+capture has been read again, or when that read fails. One found
+unreadable then drops the edits and shows
+[its own state](#capture-cards), with `Delete`.
+
+A result stands where inspect draws the capture:
+
+- **The score tables** list the simulated rows in their new order, marked
+  as below. The funnel line reads the simulated figures against the edited
+  budget. A type can use more than its budget here, though a capture never
+  does: keyword matches keep their seats when an edit puts the budget
+  under them, so the line can read `17 of 1 tokens`. It is drawn as it is.
+- **A row's Sheet** works the simulated score step by step, under the
+  edited values. It doesn't repeat the captured steps: the row it opens
+  from has the earlier score and rank where they moved.
+- **`Selected`** lists what the simulated prompt would hold, with no mark
+  on what joined or left. In place of the rows of a type the capture can't
+  simulate it says "Can't be simulated under this edit. Its own section
+  says why.", and that type's seated keyword matches leave the
+  `Keyword matches` list with it. The type's figures and both totals draw
+  as `–`, spoken "not simulated": a sum never leaves a type out. The rows,
+  figures and totals can follow a new result a moment later, always
+  together, so that seating hundreds of rows doesn't hold up typing.
+  `Done` puts the captured ones back at once.
+- **`Queries`** doesn't change: no value here moves a similarity.
 
 ### Why single-table-with-diffs and not side-by-side
 
@@ -680,30 +722,76 @@ Two parallel tables (captured | simulated) don't fit: a score table runs
 container before any column gets readable padding. One table with inline
 marks carries the same comparison:
 
-- **Score cell:** the simulated value with `▲` or `▼`, and a faint
-  `was X.XX` when it changed.
-- **Result cell:** the new result, plus `NEW` or `DROPPED` when the row's
-  seat flipped.
-- **Row tint:** green for newly seated (`diff-add`), red for newly
-  dropped (`diff-rem`), yellow for a score or result change that didn't
-  flip the seat (`diff-mod`).
+- **Score cell:** the simulated score with `▲` or `▼`, and `was 0.91` on a
+  second line, when the two scores differ as shown. A change too small to
+  show gets neither.
+- **Result cell:** the simulated result, with a word on a second line when
+  the row changed: `NEW` or `DROPPED` when its seat flipped, `CHANGED` for
+  any other change.
+- **Rank cell:** `was 5` on a second line when the rank moved.
+- **Row tint:** the success fill at 12 % for a newly seated row, the
+  danger fill for a newly dropped one, the warning fill for any other
+  change. It covers the fixed name cell too, over the table's own surface,
+  so nothing shows through as the cells scroll. A tinted row is in primary
+  text throughout ([contrast](../../foundations/color.md#contrast-targets)):
+  its result has no colour of its own, it is never muted, and `was` is
+  primary text at the table's size, not faint.
+
+The words carry the meaning without the colour, and a row's spoken name
+says them too: new, dropped or changed, its earlier score and its earlier
+rank. To hold the second line every row is 44 px high while simulating, at
+any width, so a wide table shows about a third fewer rows than in inspect.
+
+**What counts as a change.** A row is newly seated or newly dropped when
+its seat flipped. It is changed when its seat didn't and its result, its
+score as shown, or its `rev.` mark did. The tint, the word, `Changes only`
+and the diff line all read this one rule. A moved rank is marked and not
+counted: one row that falls far moves every row it passes, and counting
+those would bury the few that matter.
 
 What's lost is scanning two unchanged values side by side, which isn't
 what tuners do.
 
 ### Diff line
 
-Always visible above the tabs: rows newly seated, rows newly dropped and
-score changes across the whole capture, then any type the capture can't
-fully answer. With no edit it reads "No differences. These are the
+One plain line of text, always there above the tabs unless a
+[captured budget can't be used](#values-panel): rows newly seated, rows
+newly dropped and rows changed across the whole capture, by the rule
+above, then the types the capture can't fully answer, in words:
+"Approximate: Happenings", "Can't simulate: Chapter summaries". On a
+narrow screen it breaks between these parts, and inside only one longer
+than the line.
+
+With nothing edited, and only then, it reads "No differences. These are
+the captured values." An edit that moves nothing shows its three zeros. A type
+that can't be simulated counts nothing, since it has no rows to compare;
+an approximate one's rows count.
+
+While a [value is bad](#values-panel) the line says that what stands under
+it isn't the answer to it: after the counts and the types, "A value can't
+be used, so this is an earlier result.", or with no edit applied yet, in
+place of the no-edit sentence, "A value can't be used. These are the
 captured values."
 
 `Changes only` is the default filter while simulating: a single edit
-moves a handful of rows out of hundreds.
+moves a handful of rows out of hundreds. With nothing to list it says why,
+and never as a filter without a match:
+
+- "Nothing is edited. Change a value to see what moves."
+- "No result to show: a value can't be used.", when a bad value is the
+  first edit.
+- "The edit changes no seat, result or score in this type."
+- In an approximate type, "No ranked row changed, but this result still
+  uses the captured chapters." on Happenings; on Entities and Lore it ends
+  in "the captured keyword seats."
+
+An empty pool still says there was nothing to rank.
 
 ### Values panel
 
-A column beside the table on desktop and tablet, a Sheet on phone.
+A column beside the open section on desktop and tablet, under the tabs
+and the diff line; a Sheet on phone. The column scrolls on its own and
+stays through a change of section.
 
 - **Any capture:** the five budgets and the minimum score.
 - **A deep capture adds:** the four query weights (user action, scene
@@ -711,24 +799,74 @@ A column beside the table on desktop and tablet, a Sheet on phone.
   happenings, threads), the keyword, matched-chapter and lore-priority
   boosts, the similarity that revives a row, and diversity.
 - **On a light capture** one line stands in for those: "Weights, decay,
-  boosts, revival and diversity need a deep capture. Tick Deep beside Send
-  before the next turn." The panel draws no disabled inputs.
+  boosts, revival and diversity need a deep capture." Where the box can be
+  ticked, which takes an app that
+  [offers `Deep`](#from-reader-composer) and this story's probe switched
+  on, it adds "Tick Deep beside Send before the next turn." The panel
+  draws no disabled inputs.
+
+Each input stands on its label's line at every width. That leaves the
+[stacked form row](../../patterns/forms.md#form-rows--stacked-on-narrow-container),
+which would make the panel about a third taller. On phone the inputs
+and `↶` are 44 px high at every density, the
+[touch floor](../../foundations/mobile/touch.md#touch-target-floor-on-phone).
 
 The weights are relative: the ranker divides by the total of the queries
 present, so editing one never moves another. Each edited value is tinted
 and has a `↶` back to the captured one. `Use current budgets` fills in
-the story's five and shows only when they differ from the captured ones.
+the story's five. It shows only when they differ from the captured ones,
+and not when the story's settings can't be read. The tables answer once
+nothing has changed for 250 ms, so a half-typed budget isn't run.
 
-A value out of range marks its input and leaves the last result standing.
+**Ranges.**
+
+| Value                               | Takes                     |
+| ----------------------------------- | ------------------------- |
+| A budget                            | a whole number, 0 or more |
+| Lowest score, revive from           | 0 to 1                    |
+| A query weight                      | 0 to 100                  |
+| Decay, keyword match, lore priority | 0 to 10                   |
+| Matched chapter                     | 1 to 10                   |
+| Diversity                           | above 0 and at most 1     |
+
+A value out of range marks its input. So does an empty field, text that
+isn't a number, and a fraction where a whole number is wanted. Every such
+input is marked at once, each with its range. On a deep capture, when
+every query it has would weigh 0, their weights are marked too, with one
+line that one of them has to be above 0: every row would tie at 0, which
+reads as a fault and not as an answer.
+
+**While any value is bad** nothing is applied, the good edits beside it
+included: the tables, the marks and the counts keep the result already
+shown. The [diff line](#diff-line) says so after the same 250 ms, and not
+on the keystroke. Once every value is good the pause starts again, and the
+sentence goes with the next result. After a switch of the hub's tab with a
+value still bad, the tables open on the last edit whose every value was in
+range.
+
+**A captured value is marked only when the ranker would refuse it,** never
+for the panel's own ranges. In a stored capture that is a budget that
+isn't a number or is below 0, and it refuses the very first result, with
+nothing edited. No earlier result stands then: the tables list every
+captured row, unmarked, the input is marked, and a notice in the diff
+line's place names the budget: "Budgets · Lore: the capture holds no
+budget here that the ranker can use, so there is no result to compare.
+Enter a whole number of 0 or more." On phone, with the panel closed, that
+notice is the only sign. With several such budgets it names one that still
+needs mending. Once each is mended the first result appears, or, while
+another value is bad, the diff line takes the notice's place.
 
 ### When a result isn't exact
 
 A capture can't answer every edit
 ([`memory/probe.md → Simulatable parameters`](../../../memory/probe.md#simulatable-parameters)).
-The affected type says so on its tab, in the diff line and in a notice
-above its table:
+The affected type says so on its tab, in the diff line and in a notice,
+which opens with "Approximate." or "Can't simulate." in heavier type. One
+edit can mark several types and refuse several, so each sentence is
+written from the whole result:
 
-- **Approximate** (`≈`) — the result is shown, with the reason:
+- **Approximate** (`≈`) — the result is shown, with the reason above its
+  table:
   - "This turn had keyword matches. How many of them get a seat depends on
     the budget, and the capture can't recompute that." A budget edit on a
     type with keyword matches; the other of entities and lore too, when
@@ -736,11 +874,31 @@ above its table:
   - "The edit changes which chapters are selected, and those decide which
     happenings are boosted. This result still uses the captured chapters."
     On Happenings.
-- **Can't simulate** (`✕`) — no result for this type: "The edit brings in
-  a row that was cut before ranking, and the capture holds no text or
-  token cost for it. The other types are unaffected." On Chapters the last
-  sentence is "Happenings still uses the captured chapters. The other types
-  are unaffected.", and Happenings shows as approximate for that reason.
+  - "Which chapters this edit would select isn't known, and those decide
+    which happenings are boosted. This result uses the captured chapters."
+    On Happenings, when Chapters can't be simulated.
+- **Can't simulate** (`✕`) — no result for this type: "The edit could
+  bring in a row that was cut before ranking, and the capture holds no
+  text or token cost for it." The notice stands in place of the funnel
+  line, the filters and the table, with the type's
+  [`Captured matches`](#per-type-tabs-entities--lore--happenings--threads--chapter-summaries)
+  kept under it. It goes on with what holds of the other types:
+  - With others refused too it names them: "Also can't be simulated:
+    Happenings."
+  - With Chapters refused and Happenings not: "Happenings still uses the
+    captured chapters.", and Happenings shows as approximate for that
+    reason.
+  - "The other types' results are exact.", of the types these two
+    sentences leave. It isn't said when none is left, or when one of them
+    is approximate.
+
+**Damage that shows only here.** A row the unpack doesn't prove can still
+fail a simulation. The words are the damaged capture's, "Unreadable: this
+capture is damaged", under the header, in place of the diff line, the tabs
+and the panel, with no partial result. This isn't the
+[unreadable card's](#capture-cards) state: `Done` and the link to Story
+Settings · Memory stay, without `Values ↑`, and `Done` leads back to an
+inspect that reads as it did.
 
 ### Nothing here changes the story
 
@@ -772,8 +930,12 @@ out.
   words.
 - **Score tables** scroll sideways inside their own container and never
   reflow into cards. Name, result and score fit without scrolling.
-- **Simulate** — the values panel moves into a Sheet, about 65 % tall,
-  opened by `Values ↑` in the header.
+- **Simulate** — the values panel moves into a Sheet, 60 % tall, opened by
+  `Values ↑` in the header. Its heading repeats the diff line's three
+  counts, on a line of their own under the title: the Sheet's scrim dims
+  the line at all times, and with the keyboard up the Sheet rises over it.
+  The heading shows none until an edit is applied, and always keeps the
+  line's room, so the inputs don't move as the counts come.
 
 ## Entry points
 
