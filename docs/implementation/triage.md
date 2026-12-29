@@ -331,13 +331,6 @@ slice-planning gate forces its resolution before that slice is planned.
   between them. Found in Slice 7b.3 (2026-12-23). **Settled by** wording
   the claim to what NFC gives, or cutting by grapheme.
 
-- **`TagInput`'s `maxTagLength` cuts on raw text and in UTF-16 units.**
-  The typed draft is cut before it is cleaned, so doubled spaces use up
-  the cap, and a cut can split a surrogate pair. Only the dev route sets
-  the prop (`app/dev/tag-input.tsx`), and both are older than Slice 7b.3,
-  which found them (2026-12-23). **Settled by** cutting the cleaned text
-  by code point when a screen first needs the prop, or dropping the prop.
-
 - **The diff walk's order of held copies is untested.** `heldCopy`
   (`lib/history/diff-walk.ts`) takes the latest delete that holds a
   cascade-removed row; reversing that order fails no test. No way is

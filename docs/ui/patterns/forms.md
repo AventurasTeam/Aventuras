@@ -854,7 +854,6 @@ type TagInputProps = {
   inputClassName?: string
 
   maxCount?: number // total tags ceiling, default unlimited
-  maxTagLength?: number // per-tag char cap, default unlimited
 }
 ```
 
@@ -908,10 +907,7 @@ everywhere
 ([`parked.md → Unicode case folding for names and terms`](../../parked.md#unicode-case-folding-for-names-and-terms)).
 
 **Caps.** `maxCount` reached → input visually disabled, commits
-become noops (chip × still works). `maxTagLength` → underlying
-TextInput's `maxLength` prop; paste-split pieces over the cap are
-truncated after cleaning, and a cut that ends on a space drops that
-space.
+become noops (chip × still works). A tag's own length has no cap.
 
 ### Cross-tier shape
 
@@ -958,9 +954,8 @@ truncate-with-ellipsis on the chip if needed.
 Live demos for: empty array (placeholder visible), populated array
 (chip-row alongside appended input), commit-on-Enter / -comma /
 -blur, paste-with-commas split, backspace-removes-last (web),
-maxCount disabled state, maxTagLength truncation. Belongs in the
-same `Patterns/Form controls/` tree as Select and Autocomplete
-when component implementation begins.
+maxCount disabled state. Belongs in the same `Patterns/Form controls/`
+tree as Select and Autocomplete when component implementation begins.
 
 ### What this defers
 

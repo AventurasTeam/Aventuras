@@ -73,20 +73,6 @@ export default function TagInputDevRoute() {
         </View>
 
         <View className="gap-3">
-          <Heading level={2}>Per-tag length cap (maxTagLength = 12)</Heading>
-          <Text size="sm" variant="muted">
-            Typing past 12 chars is blocked via TextInput&apos;s `maxLength`. Paste-split pieces
-            longer than 12 chars get truncated.
-          </Text>
-          <TagInput
-            value={[]}
-            onChange={(next) => log(`length-capped: ${JSON.stringify(next)}`)}
-            placeholder="Try 'pneumonoultramicroscopic'…"
-            maxTagLength={12}
-          />
-        </View>
-
-        <View className="gap-3">
           <Heading level={2}>Edit-restrictions gate</Heading>
           <View className="flex-row items-center gap-3">
             <Button

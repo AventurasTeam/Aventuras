@@ -149,10 +149,6 @@ export const MaxCountReached: Story = {
   ),
 }
 
-export const MaxTagLength: Story = {
-  render: () => <Harness placeholder="Type a long tag — capped at 12 chars" maxTagLength={12} />,
-}
-
 export const CommitOnEnter: Story = {
   render: () => <Harness placeholder="Add tags…" />,
   play: async () => {
