@@ -58,7 +58,7 @@ export async function saveStoryDraft(
   existingStoryId?: string,
 ): Promise<{ storyId: string }> {
   const storyId = existingStoryId ?? generateId('story')
-  const title = state.definition.title || 'Untitled story'
+  const title = state.definition.title.trim() || 'Untitled story'
   const description =
     state.definition.description.trim().length > 0 ? state.definition.description : null
   const definition: StoryDefinition = {

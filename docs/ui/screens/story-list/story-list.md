@@ -215,7 +215,8 @@ user.
 - Inline `Draft` badge next to the title (same pattern as `Archived`,
   yellow tint).
 - Title reads `Untitled story` (muted) if the wizard's `title` field
-  is empty at save-as-draft time. User can rename when they resume.
+  is blank at save-as-draft time, spaces included. User can rename when
+  they resume.
 - Genre overline reads "Genre not set" (muted) if
   `definition.genre.label` is empty.
 - Meta line shows "draft · 0 entries".
