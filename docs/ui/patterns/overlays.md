@@ -1,8 +1,7 @@
 # Overlay primitives
 
-Sheet and Popover — the two transient floating-overlay primitives
-shipped in phase 2 Group A of Storybook bring-up. Sister to
-[`forms.md`](./forms.md) (Select consumes both) and to
+Sheet and Popover — the two transient floating-overlay primitives.
+Sister to [`forms.md`](./forms.md) (Select consumes both) and to
 [`calendar-picker.md`](./calendar-picker.md) (calendar-picker
 consumes both via Select), and
 [`alert-dialog.md`](./alert-dialog.md) (the consent-gate
@@ -25,7 +24,7 @@ slot reshape policy, and Storybook story shapes.
 
 Used by:
 
-- [Select primitive](./forms.md#select-primitive) (Group B): Sheet
+- [Select primitive](./forms.md#select-primitive): Sheet
   hosts the dropdown render mode on phone via the
   `@rn-primitives/select` Root context bridge (see
   [Select implementation contract](./forms.md#select--implementation-contract)).
@@ -108,9 +107,8 @@ primitive; consumers like the calendar-picker compound use
   (open / close, focus trap, scrim, dismiss-on-outside, scroll
   lock); Sheet layers slide-in presentation, drag-to-dismiss
   gesture handling, and the drag-handle visual on top.
-- **Popover** ← [`@rn-primitives/popover`](https://www.npmjs.com/package/@rn-primitives/popover)
-  (added during phase 2 Group A implementation). Popover provides
-  anchor positioning, collision detection, lifecycle, and
+- **Popover** ← [`@rn-primitives/popover`](https://www.npmjs.com/package/@rn-primitives/popover).
+  Popover provides anchor positioning, collision detection, lifecycle, and
   outside-click dismiss; the primitive layers token reshape and
   motion-driven enter / exit on top.
 

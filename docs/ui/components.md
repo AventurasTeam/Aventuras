@@ -328,8 +328,7 @@ Indicative shapes by primitive:
 - Skeleton → Default · Sizes.
 - Spinner → Default · Sizes · ThemeMatrix.
 
-Patterns get the same treatment when they reach Storybook in
-phase 3.
+Patterns get the same treatment.
 
 ### Density coverage
 
@@ -383,13 +382,12 @@ What stays untested deliberately:
   context-providing wrappers — visible in Storybook the moment a
   consumer uses them.
 
-Existing Vitest scope (in [`lib/`](../../lib/)) matches the
-third-category boundary: theme registry shape, color contrast
-math, CSS generator output, theme-hook state machine, themes-audit
-logic. No tests in
-[`components/ui/`](../../components/ui/) at the close of phase 1
-because Button and Text are mostly thin wrappers; phase 2's
-overlay primitives expect the same. Tests land when an
+Existing Vitest scope matches the third-category boundary. In
+[`lib/`](../../lib/): theme registry shape, color contrast math,
+CSS generator output, theme-hook state machine, themes-audit
+logic. In [`components/ui/`](../../components/ui/): the runtime
+logic a primitive owns, such as Textarea's height envelope, the
+slider's text parsing and the hit slops. Tests land when an
 Aventuras-runtime fragment emerges that warrants one (Button's
 spinner-color resolution is a candidate to backfill if it ever
 breaks).

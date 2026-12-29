@@ -107,7 +107,7 @@ The contract describes the **mechanism**; implementation picks
 the platform glue.
 
 **Implementation-validation findings (2026-05-03).** NativeWind 4's
-runtime theme-swap was characterized empirically during the phase 1
+runtime theme-swap was characterized empirically during the
 foundations bring-up. Findings:
 
 - **Web (Storybook + Electron).** `data-theme="<id>"` attribute on

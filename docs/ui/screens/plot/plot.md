@@ -385,8 +385,8 @@ inherit unchanged.
   [`principles.md → Master-detail sub-header`](../../principles.md#master-detail-sub-header).
 - **Threads / Happenings segment toggle** sits at the top of the
   list pane and uses the Select primitive's segment render mode at
-  every tier — 2-cell stretch via `flex: 1 1 0` per the
-  Group A wizard fix. Drives both list-pane content and detail-pane
+  every tier — two cells of equal width, stretched via
+  `flex: 1 1 0`. Drives both list-pane content and detail-pane
   tab composition; switching with a dirty detail fires the
   navigate-away guard.
 - **Detail-pane tab navigation reroutes on narrow widths.** Threads

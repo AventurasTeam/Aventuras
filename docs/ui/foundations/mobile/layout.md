@@ -22,7 +22,7 @@ This file is session 3 of the mobile-foundations multi-session pass
   `peek drawer` becomes a named usage of Sheet rather than its
   own primitive; the pre-foundations `bottom drawer` term in
   `branch-navigator.md` was reconciled to Sheet (bottom, short)
-  vocabulary in Group B (session 7) — same primitive, foundations
+  vocabulary in session 7 — same primitive, foundations
   vocabulary.
 - **Decision tree for picking a primitive** keys on the
   user-intent question: focus-demanding vs browse-and-pick vs
@@ -256,7 +256,7 @@ binds to one primitive:
 | Time-chip popover                | Popover             | Popover                   | Tiny content                                               |
 | World-time edit (per-entry)      | Popover             | Sheet (short)             | TierTupleInput; multi-field form earns Sheet on phone      |
 | Actions menu (`⚲`)               | Popover             | Sheet (short)             | Edge-clipping risk on phone → Sheet                        |
-| Branch chip popover (`⎇`)        | Popover             | Sheet (short)             | Was "bottom drawer" pre-foundations; reconciled in Group B |
+| Branch chip popover (`⎇`)        | Popover             | Sheet (short)             | Was "bottom drawer" pre-foundations; now reconciled        |
 | Branch creation                  | Modal               | Modal                     | Pre-foundations: "creation modal is unchanged on mobile"   |
 | Rollback confirm                 | Modal               | Modal                     | Pre-foundations: "modal renders identically on mobile"     |
 | Chapter close review window      | Modal               | Sheet (tall)              | Long scrolling list; the head stays pinned                 |
@@ -289,7 +289,7 @@ Existing project terms are preserved where they're load-bearing:
 - **`bottom drawer`** — was used in
   [`branch-navigator.md`](../../screens/reader-composer/branch-navigator/branch-navigator.md#mobile-expression)
   pre-foundations; reconciled to "Sheet (bottom, short)" in
-  Group B (session 7) — same primitive, foundations vocabulary.
+  session 7 — same primitive, foundations vocabulary.
 - **`right-anchored drawer`** — used in
   [`../../patterns/data.md`](../../patterns/data.md) for the raw
   JSON viewer — refers to the same primitive as a right-anchored

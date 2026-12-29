@@ -140,8 +140,8 @@ relevant session:
   `--control-h-xs` / `-sm` / `-md` / `-lg` plus padding-driven
   `--row-py-xs` / `-sm` / `-md` / `-lg` and matching `--row-px-*`).
   Each token carries three variants keyed off active density
-  (`compact` / `regular` / `comfortable`); locked at session 4
-  cut, reinstated by Phase 2 Group B Select work — see
+  (`compact` / `regular` / `comfortable`); cut at session 4,
+  then reinstated — see
   [`spacing.md → Component-internal sizing tokens — density-aware`](./spacing.md#component-internal-sizing-tokens--density-aware).
 - **Radii** (`--radius-sm`, `--radius-md`, `--radius-lg`,
   `--radius-full`). Locked at session 4 — see

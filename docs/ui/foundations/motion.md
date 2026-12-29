@@ -148,29 +148,28 @@ at app boot and on subsequent changes; transform-based animations
 multiply their duration by this constant.
 
 Color-token + structural-slot runtime parity was characterized
-during phase 1 foundations bring-up — see
+when the foundations were brought up — see
 [`theming.md → Switching mechanism`](./theming.md#switching-mechanism)
 for the recorded findings.
 
 ### NativeWind `transition-*` on native
 
 The foundations explorer's MotionSamples section gates
-`transition-*` + `transform` animations to web only on phase 1
+`transition-*` + `transform` animations to web only
 because the combination triggered a `Maximum call stack` error on
 Android during bring-up — likely an interaction between dynamic
 class names and the NativeWind runtime fallback path, not narrowed
 precisely. Animations there are static (a colored bar with no
 movement) on native.
 
-**Animation-API decision settled** (phase 2 Groups A + F):
-component-internal animations use **reanimated directly**
+**Animation-API decision settled**: component-internal animations
+use **reanimated directly**
 (`useSharedValue` + `useAnimatedStyle` + `withRepeat` /
 `withTiming`) rather than depending on NativeWind transitions on
-native. Sheet's slide-in (Group A) and Skeleton's pulse (Group F)
-both ship via
+native. Sheet's slide-in and Skeleton's pulse both ship via
 [`NativeOnlyAnimatedView`](../../../components/ui/native-only-animated-view.tsx)
 with web/native branches that emit CSS keyframes on web and
-reanimated worklets on native. Spinner (Group F) uses a similar
+reanimated worklets on native. Spinner uses a similar
 per-platform dispatch (CSS `animate-spin` on web, RN
 `<ActivityIndicator>` on native).
 

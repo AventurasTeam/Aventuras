@@ -286,12 +286,12 @@ contract clause.
   (touch grammar).
 - **Per-screen retrofits** of the existing wireframes (reader,
   world, plot, etc.) to render the responsive collapse — session 7.
-  Groups A / B / C have landed; the per-screen wireframes for those
-  surfaces now carry their own viewport toggle and container-query
-  reflow. The [collapse.html demo](./collapse.html) remains useful
-  as the foundations-level reference, and applies to Group D's
-  surfaces (story-settings, app-settings, vault calendars,
-  prompt-pack editor) until those retrofits land.
+  They have landed, so those wireframes carry their own viewport
+  toggle and container-query reflow. The
+  [collapse.html demo](./collapse.html) remains useful as the
+  foundations-level reference, and applies to the one surface of
+  that pass still to come, the post-v1
+  [prompt-pack editor](../../../parked.md#prompt-pack-editor-desktop-spec--mobile-retrofit).
 - **Open-sheet auto-dismiss on reflow** is implementation
   guidance, not a contract clause — session 7 picks the exact
   behavior.
