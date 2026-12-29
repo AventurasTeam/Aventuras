@@ -772,8 +772,8 @@ dropped and rows changed across the whole capture, by the rule above,
 then the types the capture can't fully answer, in words:
 "Approximate: Happenings", "Can't simulate: Chapter summaries". On a
 narrow screen it breaks between these parts, and inside only one longer
-than the line. While a capture is simulated it is always there, unless
-something stands in its place: the notice over a
+than the line. Once the capture has been read it is there for as long as
+it is simulated, unless something stands in its place: the notice over a
 [captured budget that can't be used](#values-panel), or the words for a
 capture [found damaged at `Simulate`](#when-a-result-isnt-exact).
 

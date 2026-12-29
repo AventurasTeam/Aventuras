@@ -706,7 +706,7 @@
         <h4>Decay per chapter</h4>${['entities', 'happenings', 'threads'].map((t) => row('Decay per chapter', LABEL[t], P.lambda[t], B.lambda[t])).join('')}
         <h4>Boosts</h4>${row('Boosts', 'Keyword match', P.kw, B.kw)}${row('Boosts', 'Matched chapter', P.chapterBoost, B.chapterBoost)}${row('Boosts', 'Lore priority', P.pinBoost, B.pinBoost)}
         <h4>Revival and diversity</h4>${row('Revival and diversity', 'Revive from', P.tau, B.tau)}${row('Revival and diversity', 'Diversity', P.div, B.div)}`
-        : `<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture.${S.deepbox === 'offered' ? ' Tick Deep beside Send before the next turn.' : ''}</p>`}`
+        : `<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture.${S.deepbox === 'offered' && !DRIFT[S.drift]?.unread ? ' Tick Deep beside Send before the next turn.' : ''}</p>`}`
   }
   function detail() {
     const absent = MISSING[S.capture]

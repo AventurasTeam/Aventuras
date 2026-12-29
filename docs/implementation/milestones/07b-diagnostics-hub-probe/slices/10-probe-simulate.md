@@ -433,11 +433,11 @@ C9 doesn't pin are the plan's to change.
   they differ from the captured ones, and reads them from the settings
   line's own source ([below](#the-settings-line)).
 - **On phone** the panel is a bottom Sheet at `medium`, 60 %, that this
-  slice opens from `Values ↑` in the header, so the diff line stays in
-  view above it. The node isn't passed to `CaptureSections` then.
-  Canon's 65 % is no size the Sheet has
-  (`components/ui/sheet.tsx:219-223`). Whether it is open is component
-  state, never the slot's.
+  slice opens from `Values ↑` in the header. The Sheet's scrim dims the
+  diff line, and with the keyboard up the Sheet rises over it, so its
+  heading repeats the three counts. The node isn't passed to
+  `CaptureSections` then. Whether it is open is component state, never
+  the slot's.
 
 ### Results in 7b.8's table
 
@@ -639,8 +639,10 @@ C9 doesn't pin are the plan's to change.
     reader is told;
   - the ranker's 25, against `RANKER_DEFAULTS`
     (`lib/retrieval/constants.ts:11-26`): only an app update moves them.
-    Six have no input in the panel to take a name from: the pre-filter's
-    cut and the five row overheads ([Open questions](#open-questions)).
+    Twelve have no input in the panel to take a name from: decay for lore
+    and chapters, the pin boost for the four types but lore, the
+    pre-filter's cut and the five row overheads
+    ([Open questions](#open-questions)).
 
   It is a record over every leaf of the snapshot's type, so a tunable
   added later fails to compile instead of never being compared.
@@ -649,8 +651,8 @@ C9 doesn't pin are the plan's to change.
   story, since the hub picks any story. The hub loads the rows as it
   mounts (`app/diagnostics/index.tsx:37-39`) and a save refreshes them
   (`lib/actions/stories/update-story-settings.ts:134`). The row is raw
-  JSON behind a cast, so it is parsed by `storySettingsPanelData`
-  (`components/story-settings/panel-data.ts:48-75`): an older row that
+  JSON behind a cast, so it is parsed by `storySettingsSchema`, in
+  `useStorySettings` (`probe/use-story-settings.ts`): an older row that
   lacks a buffer key then reads its default, not as a change.
 - **One hook makes that read** and serves the line and
   `Use current budgets`, so the two can't disagree. It takes the story
@@ -1089,12 +1091,13 @@ the rebase on pull requests already in review; so criterion 31 took its
   50, so a pause. An emulator's absolute time doesn't count, `Deep` is
   hidden on Android, and nothing here hangs on the figure.
 - **One timing of the screens on the emulator, beside D2 (Q166: "A").**
-  D2 covers the replay's time, which nobody timed there. The figures are
-  under [What one edit costs](#what-one-edit-costs).
+  D2 covers the replay's time, which this slice didn't time there. The
+  figures are under [What one edit costs](#what-one-edit-costs).
 - **Every capture waits 250 ms after the last edit (D3),** light ones
   too, and so do `↶` and `Use current budgets`, where the brief had a
-  light capture answer as the user types. A half-typed budget (7, 70, 700) is in range and would flash every seated row `DROPPED`. Entering
-  simulate isn't delayed.
+  light capture answer as the user types. A half-typed budget (7,
+  70, 700) is in range and would flash every seated row `DROPPED`.
+  Entering simulate isn't delayed.
 - **A moved rank is shown and not counted (D4),** against the brief's
   recommendation. The rank cell shows `was 5`. A row counts as changed
   when its seat, its result, its shown score or its revival mark changed.
@@ -1159,12 +1162,15 @@ The coordinator's. The developer may overrule those marked provisional.
 - **A bad value is said on screen** after the same pause, and the phone
   Sheet's heading has no counts before an edit (provisional).
 - **`Selected` follows a new result a moment later,** between two results
-  of one step, through `useDeferredValue` on its seats (provisional).
-  With no edit left, as after `↶` on the last one, the captured rows show
-  at once, in one blocking render: about 1.5 ms a row on the emulator, by
-  the cost pass's figure, not timed since. After more than 5 s of typing
-  without a 250 ms gap React draws `Selected` in one block, 863 ms (977
-  at worst) on the emulator.
+  of one step, through `useDeferredValue` on its seats (provisional). The
+  price, on the emulator: with 481 more rows at once it is right about
+  0.1 s later (931 against 828 ms), and typing on after that result
+  leaves the old one in it, under counts that are already new, until
+  about 0.9 s after the last key. With no edit left, as after `↶` on the
+  last one, the captured rows show at once, in one blocking render: about
+  1.5 ms a row on the emulator, by this slice's timing, not retimed
+  since. After more than 5 s of typing without a 250 ms gap React draws
+  `Selected` in one block, 863 ms (977 at worst) on the emulator.
 - **A deep edit's cost on desktop is left,** with a
   [triage](../../../triage.md) entry.
 - **A typed `-0` is taken as 0.**
@@ -1267,8 +1273,9 @@ The screens, the longest block: a keystroke 24 ms at worst on desktop and
 56 on the emulator; an edit of a light capture with 1,250 happenings,
 36 ms at worst on desktop and 50 to 260 (medians) on the emulator.
 `Selected` with 481 more rows at once went from 828 to 168 ms (medians)
-on the emulator with the deferral. The emulator ran a non-dev bundle on a
-desktop processor, so none of its figures says how fast a phone is.
+on the emulator with the deferral, and is right about 0.1 s later for it.
+The emulator ran a non-dev bundle on a desktop processor, so none of its
+figures says how fast a phone is.
 
 ### Pending for the manual pass
 
