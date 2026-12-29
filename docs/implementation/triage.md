@@ -36,22 +36,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
-- **Three `electron/` test files leave their temp folders behind.**
-  `electron/embedder/downloads.test.ts` (`freshDir`, `embedder-dl-*`),
-  `electron/embedder/paths.test.ts` (`freshRoot`, `embedders-root-*`)
-  and `electron/bundle-path.test.ts` (its `beforeAll`,
-  `aventuras-bundle-path-*`) make folders under the system temp
-  directory, and none removes them afterwards: `downloads.test.ts`'s
-  `afterEach` releases held writes and closes its server, and its
-  `rmSync` calls are steps inside cases. On one machine on 2026-12-27,
-  after ten days: 84,738, 16,794 and 814 folders in that order, about
-  1.1 GB, in a `/tmp` that lives in RAM. Found at Slice 7b.1's review
-  (2026-12-23) for `bundle-path.test.ts`, the other two during Slice
-  7b.9 (2026-12-27). **Settled by** recording each folder and removing
-  it in an `afterEach`, as `electron/embedder/last-test.test.ts:27-37`
-  does; `bundle-path.test.ts`, whose one folder comes from its
-  `beforeAll`, needs an `afterAll`.
-
 - **A raw key in a valid URL's path stays readable in the call log.**
   `beginCall` stores a URL that parses through `redactUrl` alone
   (`safeRedactUrl`, `lib/diagnostics/sinks/http-call-sink.ts`), which
