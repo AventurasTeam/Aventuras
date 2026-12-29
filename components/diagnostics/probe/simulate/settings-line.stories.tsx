@@ -42,7 +42,6 @@ function OpenHeader({ build }: { build: Build }): ReactElement {
 const loadStory = (settings: unknown) =>
   rehydrateStories(storiesDb([{ id: 'story_tower', title: 'The Tower of Aria', settings }]))
 
-/** One from each of three groups. */
 function threeChanged(payload: ProbeCapturePayload): StorySettings {
   const captured = settingsAsCaptured(payload)
   return {
