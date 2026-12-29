@@ -2,6 +2,7 @@ import { useRef, type ReactElement } from 'react'
 import { Platform, View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
+import { TextLink } from '@/components/compounds/text-link'
 import { ProbeFailureText, type ProbeFailure } from '@/components/embedder/probe-failure-text'
 import { Button } from '@/components/ui/button'
 import { focusOnWeb } from '@/components/ui/focus-hand-off'
@@ -15,7 +16,6 @@ import { cn } from '@/lib/utils'
 
 import type { EmbedderChoice, EmbedderProbeFailure, Step4Refusal } from './onboarding-machine'
 import { StepHeading } from './step-heading'
-import { StepLink } from './step-link'
 
 export type EmbedderStepProps = {
   value: EmbedderChoice
@@ -177,10 +177,11 @@ export function EmbedderStep({
         ) : null}
       </View>
 
-      <StepLink
+      <TextLink
         label={t('onboarding:embedder.advancedSetup')}
         onPress={onAdvancedSetup}
         disabled={disabled}
+        className="self-start"
       />
     </View>
   )

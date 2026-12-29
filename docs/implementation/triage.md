@@ -222,19 +222,3 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-28), not compared with `main`; that slice doesn't change the
   composer's height on Android. **Settled by** the strip, the composer or
   both giving way while an entry is edited.
-
-- **The App Settings link to a story's Probe switch lets an unbroken title
-  run off the pane.** A story title of 81 characters with no break passes the
-  right edge on tablet and phone; one with spaces wraps. Seen in a story at
-  Slice 7b.9 (2026-12-27, `ProbeStoryLink`,
-  `components/compounds/diagnostics-settings-panel.tsx`). **Settled by** letting
-  the link's text break anywhere.
-
-- **The App Settings link to a story's Probe switch copies two links, and
-  its blank-title fallback a third time.** `ProbeStoryLink`
-  (`components/compounds/diagnostics-settings-panel.tsx`) repeats
-  `ExternalLink` (`about-settings-panel.tsx`) and
-  `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
-  padding, hover and a disabled state. The fallback has one helper now.
-  Found at Slice 7b.9's final review (2026-12-28). **Settled by** one
-  text-link compound.

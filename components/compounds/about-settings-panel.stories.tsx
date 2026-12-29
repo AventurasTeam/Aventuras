@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { t } from '@/lib/i18n'
 
@@ -46,6 +46,12 @@ export const DesktopWithOsVersion: Story = {
       ),
     ).toBeInTheDocument()
 
+    for (const name of [REPOSITORY, t('settings:about.licenceName')]) {
+      const label = getComputedStyle(within(screen.getByRole('link', { name })).getByText(name))
+      // default-light's --fg-primary.
+      await expect(label.color).toBe('rgb(10, 10, 10)')
+      await expect(label.textDecorationLine).toBe('underline')
+    }
     await userEvent.click(screen.getByRole('link', { name: REPOSITORY }))
     await waitFor(() => expect(args.onOpenUrl).toHaveBeenCalledWith(REPOSITORY))
     await userEvent.click(screen.getByRole('link', { name: t('settings:about.licenceName') }))

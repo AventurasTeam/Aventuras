@@ -110,6 +110,10 @@ export const LinksToItsStory: Story = {
   },
   play: async ({ args, canvasElement }) => {
     await expect(within(canvasElement).getByText(t('settings:diagnostics.probeBody'))).toBeVisible()
+    const label = getComputedStyle(within(probeLink()).getByText(/Veilstone|Story Settings/))
+    // default-light's --fg-primary.
+    await expect(label.color).toBe('rgb(10, 10, 10)')
+    await expect(label.textDecorationLine).toBe('underline')
     await userEvent.click(probeLink())
     await waitFor(() => expect(args.probeStory?.onOpen).toHaveBeenCalledTimes(1))
     probeLink().focus()
@@ -123,6 +127,23 @@ export const LinksToItsStoryPhone: Story = {
   args: LinksToItsStory.args,
   play: async () => {
     await waitFor(() => expect(getComputedStyle(probeLink()).minHeight).toBe(TOUCH_FLOOR))
+  },
+}
+
+/** A title with no break wraps inside the pane. */
+export const UnbrokenTitleStaysInThePane: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  args: {
+    ...LinksToItsStory.args,
+    probeStory: { title: `${'Unbroken'.repeat(10)}y`, onOpen: fn() },
+  },
+  play: async () => {
+    const link = screen.getByRole('link')
+    const pane = link.parentElement!
+    await expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(
+      pane.getBoundingClientRect().right,
+    )
+    await expect(link.scrollWidth).toBeLessThanOrEqual(link.clientWidth)
   },
 }
 

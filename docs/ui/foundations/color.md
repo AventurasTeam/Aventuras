@@ -232,8 +232,10 @@ Per-surface recipe — each rule names exactly which token swaps:
 - **List rows.** `bg: transparent → --bg-raised`. Text unchanged.
 - **Inputs (not focused).** `border: --border → --border-strong`.
   Background unchanged.
-- **Inline links.** Underline appears (text-decoration). Color
-  unchanged — no `--link-hover` slot.
+- **Links.** Underlined at rest, in `--fg-primary`: touch has no
+  hover, and colour alone doesn't mark a link. A link that is a
+  control of its own hovers with `--tint-hover` behind it, and its
+  colour stays — no `--link-hover` slot.
 - **Disabled controls.** No hover effect.
 
 ### Active / pressed state
