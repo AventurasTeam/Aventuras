@@ -265,7 +265,7 @@ wrap beneath as a single chip-flow row.
 
 ```
 [search……………………………………………………………………………………………]
-[filter chips wrap…]                [Sort: Last opened ▾]
+[filter chips wrap…] [Sort: Last opened ▾]
 ```
 
 ### Mechanism
