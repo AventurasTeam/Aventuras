@@ -134,8 +134,9 @@ function ValueRow({
           integer={integer}
           invalid={problem !== undefined}
           onChange={(next) => onSet(leaf, next)}
+          // `relative`: web paints an unpositioned field under the tint.
           // touch.md → Touch-target floor: a compact field is 40 px.
-          className={cn('ml-2 w-20 shrink-0', phone && 'min-h-touch')}
+          className={cn('relative ml-2 w-20 shrink-0', phone && 'min-h-touch')}
         />
         {/* Always there, so the input stays put as `↶` comes. Full row height: Android clips a hit
             slop at its parent's edge. */}

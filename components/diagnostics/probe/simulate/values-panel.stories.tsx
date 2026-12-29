@@ -143,7 +143,7 @@ function themeColour(variable: string): string {
   return color
 }
 
-/** The warning fill at 12% over the whole row, and the label primary over it. */
+/** The warning fill at 12% over the whole row, painted under its field and its primary label. */
 async function expectTinted(input: HTMLElement, label: string): Promise<void> {
   const layer = tintOf(input)
   if (layer === null) throw new Error('The row has no tint')
@@ -151,8 +151,18 @@ async function expectTinted(input: HTMLElement, label: string): Promise<void> {
   await expect([layer.offsetWidth, layer.offsetHeight]).toEqual([row.clientWidth, row.clientHeight])
   const { backgroundColor, opacity } = getComputedStyle(layer)
   await expect([backgroundColor, opacity]).toEqual([themeColour('--warning'), '0.12'])
-  const { color } = getComputedStyle(within(row).getByText(label))
-  await expect(color).toBe(themeColour('--fg-primary'))
+  const words = within(row).getByText(label)
+  await expect(getComputedStyle(words).color).toBe(themeColour('--fg-primary'))
+  // A point hits what is painted last there, but passes a tint that takes no presses: let it take
+  // them. RN-Web's own rule for them is `!important`.
+  layer.style.setProperty('pointer-events', 'auto', 'important')
+  const [onField, onLabel] = [input, words].map((element) => {
+    const { left, top, width, height } = box(element)
+    return document.elementFromPoint(left + width / 2, top + height / 2)
+  })
+  layer.style.removeProperty('pointer-events')
+  await expect(onField).toBe(input)
+  await expect(onLabel).toBe(words)
 }
 
 /** Eighteen inputs in panel order, no two of one name, on the captured values and untouched. */
@@ -248,6 +258,10 @@ export const AnEmptiedFieldIsMarked: Story = {
     await expect(field('retrievalBudgets.lore')).toHaveValue('')
     await expect(marked()).toEqual(['Budgets, Lore'])
     await expect(screen.getByText(WHOLE_NUMBER)).toBeVisible()
+    // Empty is an edit like any other.
+    await expectTinted(field('retrievalBudgets.lore'), 'Lore')
+    await userEvent.click(restoreOf('Budgets, Lore')!)
+    await waitFor(() => expect(field('retrievalBudgets.lore')).toHaveValue('1800'), WAIT)
   },
 }
 
