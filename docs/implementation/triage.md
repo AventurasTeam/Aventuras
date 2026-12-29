@@ -255,6 +255,33 @@ slice-planning gate forces its resolution before that slice is planned.
     `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
     users without the score table's Sheet.
 
+- **A very small value reopens marked bad in the probe's values panel.**
+  `0.0000001` typed as a decay is in range and is applied. Once the field
+  is mounted again, by the phone's Sheet reopening or a switch of the
+  hub's tab, it shows `1e-7`, which `NumberInput` can't read back
+  (`formatNumber` in `components/compounds/number-input.tsx` writes
+  `String(value)`), so the field is marked though the result stands. Found
+  in Slice 7b.10. **Settled by** writing such a value without an exponent
+  in `formatNumber`.
+
+- **A deep edit in the probe blocks the desktop app for about an eighth of
+  a second.** Every edit of a deep capture, and `Simulate` on one, took
+  124 to 143 ms at the median in Electron and 148 at most, on a capture of
+  1,200 rows at 768 dimensions; the bench reads about 87 in Node. 85 % of
+  it is the ranker's `cosine` (`lib/retrieval/vector.ts`), which `mmrRank`
+  calls for about 69,000 pairs. The 250 ms pause was taken for this cost,
+  and typing loses nothing: a key pressed meanwhile waits for that one
+  result. Measured at Slice 7b.10 (2026-12-29) and left there by the
+  coordinator. **Settled by** ruling it fine, or by one or both of two
+  changes, each tried:
+  - An edit that needs no vectors, such as a budget, takes the light path
+    in `simulateCapture`: 9 to 21 ms. A capture with a damaged vector is
+    then called damaged only at the first edit of a weight, a decay or a
+    boost, and not at `Simulate`.
+  - `mmr.ts` and `vector.ts` prove each vector's length once, not once per
+    pair: a diversity edit went from 129 to 91 ms with both changes in.
+    It is the ranker every turn runs.
+
 - **The score table cuts one result label in DejaVu Sans,** the default
   sans on some Linux systems. `too large for the budget` measures 143.8 px
   there, and the `result` column (152 px, `WIDTHS` in
