@@ -422,10 +422,13 @@ Implementation shape:
   satisfied independently by each primitive's portal returning
   null on close. A future Sheet refactor could extract the
   gesture+animation pattern into a shared portal-less shell.
-- **Native scroll wrap.** Reusables baseline ships scroll-free on
-  native (Viewport is a Fragment); reshape wraps it in
-  `<ScrollView>` with viewport-fraction max-height. Web inherits
-  baseline `max-h-52` + ScrollUpButton / ScrollDownButton.
+- **Popover height.** On web and native alike the list takes the room
+  between its trigger and the window's edge, on the roomier side, and
+  scrolls past that. Web reads it from Radix
+  (`--radix-select-content-available-height`) and marks the hidden rows
+  with ScrollUpButton / ScrollDownButton; on native, where the reusables
+  baseline ships scroll-free (Viewport is a Fragment), the reshape
+  measures it and wraps the rows in a `<ScrollView>`.
 - **Virtualization** lives inside Autocomplete via
   `@tanstack/react-virtual` (web) + `FlatList` (native phone
   Sheet). The dropdown stays virtualized regardless of source-list

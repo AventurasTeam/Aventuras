@@ -36,10 +36,10 @@ const SHORT_OPTIONS: SelectOption[] = [
   { value: 'three', label: 'Three' },
 ]
 
-const LONG_OPTIONS: SelectOption[] = Array.from({ length: 8 }, (_, i) => ({
-  value: `opt-${i + 1}`,
-  label: `Option ${i + 1}`,
-}))
+const numbered = (length: number): SelectOption[] =>
+  Array.from({ length }, (_, i) => ({ value: `opt-${i + 1}`, label: `Option ${i + 1}` }))
+
+const LONG_OPTIONS: SelectOption[] = numbered(8)
 
 const RADIO_OPTIONS: SelectOption[] = [
   {
@@ -222,6 +222,40 @@ export const PhoneTouchFloor: Story = {
       expect(middle(within(row).getByText(label))).toBeCloseTo(middle(row), 0)
       expect(middle(row.firstElementChild!)).toBeCloseTo(middle(row), 0)
     }
+  },
+}
+
+/** The list takes the room beside its trigger: eight rows need no scroll, forty stop at the edge. */
+export const DropdownTakesTheRoomThereIs: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="w-72 gap-4 p-4">
+      <Stateful initial="opt-1" mode="dropdown" label="Eight" options={LONG_OPTIONS} />
+      <Stateful initial="opt-1" mode="dropdown" label="Forty" options={numbered(40)} />
+    </View>
+  ),
+  play: async () => {
+    const open = async (name: string) => {
+      await userEvent.click(screen.getByRole('button', { name }))
+      const list = await screen.findByRole('listbox')
+      await waitFor(() => expect(list).toBeVisible())
+      return { list, rows: list.querySelector('[data-radix-select-viewport]')! }
+    }
+    const box = (element: Element) => element.getBoundingClientRect()
+
+    const eight = await open('Eight')
+    expect(eight.rows.scrollHeight).toBeLessThanOrEqual(eight.rows.clientHeight)
+    for (const option of within(eight.list).getAllByRole('option')) {
+      expect(box(option).top).toBeGreaterThanOrEqual(box(eight.list).top)
+      expect(box(option).bottom).toBeLessThanOrEqual(box(eight.list).bottom)
+    }
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+
+    const forty = await open('Forty')
+    expect(forty.rows.scrollHeight).toBeGreaterThan(forty.rows.clientHeight)
+    expect(box(forty.list).top).toBeGreaterThanOrEqual(0)
+    expect(box(forty.list).bottom).toBeLessThanOrEqual(window.innerHeight)
   },
 }
 

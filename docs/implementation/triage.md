@@ -725,17 +725,6 @@ slice-planning gate forces its resolution before that slice is planned.
   would prove nothing. Measured in Slice 7b.8 (2026-12-27). **Settled
   by** `min-h-screen` on the roots, as `row-sheet.stories.tsx` has.
 
-- **On web an open `Select` shows four options and a bit, whatever room
-  there is.** `components/ui/select.tsx` caps the web list at `max-h-52`.
-  The probe's section Select has seven options: at tablet and phone width
-  it shows four, with hundreds of px free under it, and the scroll arrow
-  cuts the lower part of the fourth's text. Since Slice 7b.10 marks a
-  section, the mark's words can be on an option out of sight. Native works
-  its height out from the window. Seen in Slice 7b.8's pictures
-  (2026-12-27). **Settled by** a cap from the room there is, as Radix's
-  `--radix-select-content-available-height` gives it, and an arrow that
-  covers no text.
-
 - **The shared `Disclosure` has no focus ring of its own.**
   `components/compounds/disclosure.tsx` leaves keyboard focus to the
   browser's outline, where [`color.md`](../ui/foundations/color.md#focus)

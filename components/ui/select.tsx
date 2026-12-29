@@ -257,9 +257,9 @@ function PopoverContent({
   className?: string
   portalHost?: string
 }) {
-  // Web stretches the popover to the trigger via --radix-select-trigger-width
-  // and clamps height via max-h-52; native has no equivalent so we derive both
-  // from the measured trigger + window + insets. avoidCollisions in the native
+  // Radix gives web the trigger's width and the room beside it as CSS variables;
+  // native has no equivalent so we derive both from the measured trigger +
+  // window + insets. avoidCollisions in the native
   // primitive only clamps the top against screen bounds, leaving content to
   // overflow without scrolling — drive maxHeight ourselves so the inner
   // ScrollView clamps and actually scrolls.
@@ -308,7 +308,7 @@ function PopoverContent({
                 className={cn(
                   'relative z-[100] min-w-[8rem] rounded-md border border-border bg-bg-overlay',
                   Platform.select({
-                    web: 'max-h-52 animate-fade-in overflow-y-auto overflow-x-hidden',
+                    web: 'max-h-[var(--radix-select-content-available-height)] animate-fade-in overflow-y-auto overflow-x-hidden',
                     native: 'p-1',
                   }),
                   className,
@@ -804,13 +804,7 @@ function DropdownBranch({
           <Value placeholder={placeholder} />
         )}
       </Trigger>
-      <Content
-        sheetSize={resolvedSheetSize}
-        label={label}
-        className={
-          renderRow != null ? (Platform.select({ web: 'max-h-96' }) ?? undefined) : undefined
-        }
-      >
+      <Content sheetSize={resolvedSheetSize} label={label}>
         {groupOptions(options).map((group) => (
           <Group key={group.name ?? '__ungrouped__'}>
             {group.name != null ? <Label>{group.name}</Label> : null}
