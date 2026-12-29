@@ -33,7 +33,7 @@ const INEXACT_CASES = [
   'refusedEntitiesAndHappenings',
   'refusedAll',
 ] as const
-type CaseName = (typeof INEXACT_CASES)[number] | 'dropTwo'
+type CaseName = (typeof INEXACT_CASES)[number] | 'dropTwo' | 'refusedBesideMovedChapters'
 
 function outcomeFrom(payload: ProbeCapturePayload, edit: SimulationEdit): SimulatedOutcome {
   const outcome = outcomeOf(payload, edit)
@@ -187,26 +187,7 @@ describe('exactnessOf', () => {
   })
 
   it('claims no other exact result beside a moved chapter selection', () => {
-    // 95 to 110 tokens each: the captured budget seats both, 150 the first alone.
-    const chapter = (id: string, name: string, chapterNumber: number, similarity: number) => ({
-      id,
-      name,
-      chapterNumber,
-      sims: even(similarity),
-      text: wordsOf(90),
-    })
-    const payload = buildFixtureCapture({
-      mode: 'deep',
-      pools: { entities: PAST_THE_CUT },
-      rows: {
-        entities: [tail('en_tail', 'The first harbourmaster')],
-        chapters: [
-          chapter('ch_first', 'The first flood', 1, 0.8),
-          chapter('ch_second', 'The long siege', 2, 0.6),
-        ],
-      },
-    })
-    const outcome = outcomeFrom(payload, { ranker: { kwBoost: 1 }, budgets: { chapters: 150 } })
+    const outcome = outcomeFor('refusedBesideMovedChapters')
     expect(answers(outcome)).toEqual({
       entities: 'refused',
       lore: 'exact',

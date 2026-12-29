@@ -53,8 +53,6 @@ import {
   WAIT,
 } from '../../stories/tab-plays'
 import { HUB_TABS } from '../../tabs'
-import { buildFixtureCapture } from '../fixtures/build-capture'
-import { even, wordsOf } from '../fixtures/captures'
 import { SIM_CASES, type SimCase } from '../fixtures/simulate-cases'
 import { typeLabel } from '../sections/type-label'
 
@@ -81,34 +79,6 @@ type Inexact = SimCase & {
   matched?: readonly RetrievalType[]
   /** False where a refused type's notice may not call the other results exact. */
   restExact?: boolean
-}
-
-// 95 to 110 tokens each: the captured budget seats both, 150 the first alone.
-const chapter = (id: string, name: string, chapterNumber: number, similarity: number) => ({
-  id,
-  name,
-  chapterNumber,
-  sims: even(similarity),
-  text: wordsOf(90),
-})
-
-/** One deep edit lifts a cut entity and drops a chapter. */
-const movedBesideARefusal: SimCase = {
-  payload: () =>
-    buildFixtureCapture({
-      mode: 'deep',
-      pools: { entities: 229 },
-      rows: {
-        entities: [
-          { id: 'en_tail', name: 'The first harbourmaster', sims: even(0), keywordHit: true },
-        ],
-        chapters: [
-          chapter('ch_first', 'The first flood', 1, 0.8),
-          chapter('ch_second', 'The long siege', 2, 0.6),
-        ],
-      },
-    }),
-  edit: { ranker: { kwBoost: 1 }, budgets: { chapters: 150 } },
 }
 
 const CASES = {
@@ -154,7 +124,7 @@ const CASES = {
     matched: ['entities'],
   },
   refusedBesideMovedChapters: {
-    ...movedBesideARefusal,
+    ...SIM_CASES.refusedBesideMovedChapters,
     marks: { entities: 'refused', happenings: 'approximate' },
     line: "Approximate: Happenings. Can't simulate: Entities",
     restExact: false,
