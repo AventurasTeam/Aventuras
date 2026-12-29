@@ -126,7 +126,7 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
   useDropUnreadableStep(open, read, focused)
   const payload = read.status === 'ready' ? read.capture.payload : null
   const held = payload !== null && simulate !== null && holdsBadValue(payload, simulate)
-  const { outcome, badValue } = useSimulation(payload, simulate?.applied ?? null, held)
+  const simulation = useSimulation(payload, simulate?.applied ?? null, held)
   const captureKey = `${branchId}:${captureId}`
 
   const simulatedKey = simulate !== null && payload !== null ? captureKey : null
@@ -144,15 +144,16 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
         open={open}
         read={read}
         // Damage leaves no panel to open.
-        onOpenValues={outcome?.kind === 'damaged' ? undefined : () => setValuesOpen(true)}
+        onOpenValues={
+          simulation.outcome?.kind === 'damaged' ? undefined : () => setValuesOpen(true)
+        }
       />
       {/* Never a scroller: the sections scroll inside it, their table virtualized. */}
       <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">
         <CaptureBody
           open={open}
           read={read}
-          outcome={outcome}
-          badValue={badValue}
+          {...simulation}
           valuesOpen={values.open}
           onValuesOpenChange={setValuesOpen}
         />

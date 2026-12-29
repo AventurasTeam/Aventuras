@@ -54,7 +54,7 @@ afterEach(() => {
 /** The hook under a route that another screen can cover. */
 function renderSimulation(initialProps: Props) {
   const navigation = stubNavigation(true)
-  const drawn: ShownSimulation[] = []
+  const drawn: Pick<ShownSimulation, 'outcome' | 'badValue'>[] = []
   const { result, rerender, unmount } = renderHook(
     (props: Props) => {
       const shown = useSimulation(props.payload, props.applied, props.held ?? false)

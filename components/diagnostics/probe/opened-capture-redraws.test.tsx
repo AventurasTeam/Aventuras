@@ -414,6 +414,42 @@ describe('`Selected`, whose new rows React may draw late', () => {
     expect(selected()).toEqual(CAPTURED)
   })
 
+  describe("a value changed in the render that draws the last change's result", () => {
+    const shown = () => ({
+      rows: selected(),
+      calledCaptured: screen.queryByText('These are the captured values.') !== null,
+    })
+    const twoCut = { rows: TWO_CUT, calledCaptured: false }
+    const captured = { rows: CAPTURED, calledCaptured: true }
+    const setAsResultLands = (value: number) =>
+      act(() => {
+        pause()
+        set('retrievalBudgets.entities', value)
+      })
+
+    it("never calls an edit's rows the captured values as it is put back", () => {
+      act(() => simulate())
+      act(() => set('retrievalBudgets.entities', 260))
+      setAsResultLands(1200)
+      expect(shown()).toEqual(twoCut)
+      act(() => vi.advanceTimersByTime(249))
+      expect(shown()).toEqual(twoCut)
+      act(() => vi.advanceTimersByTime(1))
+      expect(shown()).toEqual(captured)
+    })
+
+    it("never takes the captured rows for an edit's as one is made", () => {
+      simulateTwoCut()
+      act(() => set('retrievalBudgets.entities', 1200))
+      setAsResultLands(260)
+      expect(shown()).toEqual(captured)
+      act(() => vi.advanceTimersByTime(249))
+      expect(shown()).toEqual(captured)
+      act(() => vi.advanceTimersByTime(1))
+      expect(shown()).toEqual(twoCut)
+    })
+  })
+
   it("shows a step's first result at once, entered and edited by the hub on top", () => {
     act(() => navigation.emit('blur'))
     act(() => simulate())

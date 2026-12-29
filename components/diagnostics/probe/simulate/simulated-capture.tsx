@@ -130,6 +130,7 @@ export function SimulatedCapture({
   step,
   outcome,
   badValue,
+  edited,
   capture,
   view,
   onViewChange,
@@ -150,12 +151,6 @@ export function SimulatedCapture({
   const shown = step === null ? null : outcome
   // Once a result: the counts walk every row of all five types.
   const reading = useMemo(() => readingOf(payload, shown), [payload, shown])
-  // The edit the outcome ran under: the step's is ahead of it by the pause, and "no differences"
-  // would stand over rows still marked.
-  const applied = step?.applied ?? null
-  const [ran, setRan] = useState({ outcome: shown, applied })
-  if (ran.outcome !== shown) setRan({ outcome: shown, applied })
-  const edited = ran.applied !== null && Object.keys(ran.applied).length > 0
 
   const refused = shown?.kind === 'refused' ? shown.field : null
   const toMend =
