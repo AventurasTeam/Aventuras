@@ -16,20 +16,24 @@ export function reclaimLostFocus(card: View | null): void {
   if (active === null || active === document.body) focusOnWeb(card)
 }
 
-// Focusable only while it holds the focus: with a `tabIndex` that stays, a click beside the region's
-// controls would focus the region, and the arrow keys would stop scrolling the list inside it.
+// Focusable only until the focus moves on or a press lands in it: a click beside the controls of a
+// focusable region focuses the region, and Page Down then scrolls nothing inside it.
 function lendFocus(region: HTMLElement): void {
   const release = () => {
-    // The window's own blur: the region still has the focus there.
-    if (document.activeElement === region) return
-    region.removeEventListener('blur', release)
+    region.removeEventListener('blur', onBlur)
+    region.removeEventListener('pointerdown', release, true)
     region.removeAttribute('tabindex')
   }
-  region.addEventListener('blur', release)
+  const onBlur = () => {
+    // The window's own blur leaves the region the focus.
+    if (document.activeElement !== region) release()
+  }
+  region.addEventListener('blur', onBlur)
+  region.addEventListener('pointerdown', release, true)
   region.tabIndex = -1
   region.focus({ preventScroll: true })
   // A hidden region takes no focus, and so never blurs.
-  release()
+  if (document.activeElement !== region) release()
 }
 
 /**

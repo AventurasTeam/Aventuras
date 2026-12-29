@@ -117,6 +117,15 @@ describe('useReclaimLostFocus', () => {
     expect(region.hasAttribute('tabindex')).toBe(false)
   })
 
+  // Still focusable, it would keep the focus through the press, and Page Down would scroll nothing.
+  it('lets go at a press inside it', async () => {
+    const { region, button, focus, change } = show('list', 'open')
+    focus('open')
+    await change('capture', 'done')
+    act(() => void button('done').dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    expect(region.hasAttribute('tabindex')).toBe(false)
+  })
+
   it("keeps it through the window's own blur", async () => {
     const { region, focus, change } = show('list', 'open')
     focus('open')

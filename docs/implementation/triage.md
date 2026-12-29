@@ -790,24 +790,6 @@ slice-planning gate forces its resolution before that slice is planned.
   first Back only steps the push back (played in a harness at the slice's
   review).
 
-- **A jump between hub tabs drops the keyboard focus.** The pressed chip,
-  `↗` or button unmounts with its tab, and the arrival opens or selects
-  its row without focusing it, so on desktop the focus is on the page,
-  though the next Tab goes on from there. Noted in Slice 7b.4, still so
-  in Slice 7b.6 (2026-12-26). In Slice 7b.7 (2026-12-27) the probe tab
-  gained the case: opening a capture hides the card that was pressed, and
-  Back takes the capture's own controls away. A `Delete` on an unreadable
-  card takes its own button away with the card. Story Settings has one with no
-  jump: `Clear all captures` disables as the count reaches 0, and the focus
-  falls to the page
-  ([lesson](lessons-learned/rnweb-disabled-under-focus-blurs.md)), seen in a
-  story (2026-12-27). In Slice 7b.9 (2026-12-28, stories): `Show all captures`
-  goes with the state it leaves, and the next Tab starts at the top bar; and
-  "This turn's capture isn't written yet." turns into the capture with no press,
-  which drops a focus on that button and tells a screen reader nothing.
-  **Settled by** focusing the arrived row, and a stable
-  container for the button, or ruling them fine.
-
 - **Catppuccin-latte's state fills are faint as marks.** The outcome dots
   and the gantt's bars in the per-turn inspector take the fills, as
   `color.md` has `bg-` do, and in this theme an aborted run's dot stands
