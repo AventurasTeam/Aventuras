@@ -25,13 +25,18 @@ export function pickKeys<T extends object>(
 
 /**
  * A section's draft that holds only what was edited, so another screen's save of the story shows
- * through, and a Save of `edits` doesn't write its old values back. Pass a stable `stored`.
+ * through, and a Save of `edits` doesn't write its old values back. Pass a stable `stored`. An
+ * edit is dropped once it is `same` as what is stored, which judges the draft as typed: by what it
+ * would save, a trailing space would vanish under the caret.
  */
-export function useHeldEdits<T extends object>(stored: T): HeldEdits<T> {
+export function useHeldEdits<T extends object>(
+  stored: T,
+  same: (edit: T[keyof T] | undefined, stored: T[keyof T]) => boolean = deepEqual,
+): HeldEdits<T> {
   const { saving } = useStorySettingsSaveSession()
   const [edits, setEdits] = useState<Partial<T>>({})
   const held = Object.keys(edits) as (keyof T)[]
-  const unsaved = held.filter((key) => !deepEqual(edits[key], stored[key]))
+  const unsaved = held.filter((key) => !same(edits[key], stored[key]))
   // Held through a save: a value put back while the write is out is an edit once it lands.
   if (!saving && unsaved.length < held.length) setEdits(pickKeys(edits, unsaved))
   const draft = useMemo(() => ({ ...stored, ...edits }), [stored, edits])

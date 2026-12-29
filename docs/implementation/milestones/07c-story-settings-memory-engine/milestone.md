@@ -238,8 +238,9 @@ Settings shares).
 - **A save that lands with a stale store keeps the drafts,** as today.
   `resetOnStaleStore`, which App Settings sets, stays off unless 7c.1's
   [Open question](./slices/01-story-settings-per-tab-saves.md#open-questions)
-  turns it on: such a save now hands its settings to the story's row, so
-  a reset would no longer bring the old ones back.
+  turns it on: such a save now hands its settings to the story's row, and
+  a section writes only the fields it holds, so a reset would no longer
+  write the old values over the save.
   The core's per-tab check skips a section such a save left dirty.
 - **On phone the bar sits on the tab's own pane,** and the collapse to
   the tab list is guarded. The shell puts the bar below both panes on
@@ -254,7 +255,10 @@ Settings shares).
   narrowed past the phone breakpoint, or a folded device, would show the
   tab list over a dirty tab with no bar.
 - **Panels stay mounted.** A clean tab's draft is its stored values, so
-  nothing is lost, and the embedder block keeps its state.
+  nothing is lost, and the embedder block keeps its state. A section on
+  the settings keys holds a field only once it is edited
+  (`components/story-settings/use-held-edits.ts`), so another screen's
+  save shows through a clean tab and isn't written back.
 - **What a section may assume.** A section on one tab reads stored
   values for everything another tab owns. 7c.8's headroom line reads
   the Memory tab's draft, the stored `definition` and the stored
@@ -264,7 +268,7 @@ Settings shares).
   does today (`[storyId].tsx:335`), and 7c.3's `entry #n` links and
   7c.8's `Set window` do the same. The Models panel's `Set window` on an
   override row is the same push, written inline
-  (`components/story-settings/models-panel.tsx:271-278`). The shared
+  (`components/story-settings/models-panel.tsx:264-271`). The shared
   form is `useSetWindowPush()` in
   `components/story-settings/set-window.ts`, which returns a function
   taking one reference, a provider id and a model id together, as the

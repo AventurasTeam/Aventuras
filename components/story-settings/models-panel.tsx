@@ -27,6 +27,7 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { modelConfigOf, STORY_OVERRIDE_TARGETS, type StoryOverrideTarget } from '@/lib/ai'
 import type { StoryAgentId, StorySettings } from '@/lib/db'
+import { deepEqual } from '@/lib/deep-equal'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -46,6 +47,7 @@ import {
   type OverrideRows,
 } from './models-panel-state'
 import { useStorySettingsSaveSession, useStorySettingsSection } from './save-session'
+import { useHeldEdits } from './use-held-edits'
 
 type ModelsPanelProps = {
   settings: StorySettings
@@ -76,16 +78,9 @@ function chainText(chain: ChainDescription): string {
     : t('storySettings:models.appDefault', { model: chain.modelId, profile: chain.profileName })
 }
 
-function withRow(rows: OverrideRows, target: StoryOverrideTarget, row: OverrideRow): OverrideRows {
-  const next = { ...rows }
-  next[target] = row
-  return next
-}
-
-function withoutRow(rows: OverrideRows, target: StoryOverrideTarget): OverrideRows {
-  const next = { ...rows }
-  delete next[target]
-  return next
+// Not the baseline: a row held through a save whose re-read failed keeps the one it was edited over.
+function sameRowDraft(a: OverrideRow | undefined, b: OverrideRow | undefined): boolean {
+  return deepEqual(a?.draft, b?.draft)
 }
 
 function withTarget(open: OpenRows, target: StoryOverrideTarget): OpenRows {
@@ -212,7 +207,9 @@ export function ModelsPanel({
   const profiles = appSettingsStore.useAppSettings((s) => s.profiles)
   const assignments = appSettingsStore.useAppSettings((s) => s.assignments)
 
-  const [rows, setRows] = useState<OverrideRows>(() => rowsOf(settings.models))
+  const stored = useMemo(() => rowsOf(settings.models), [settings.models])
+  // A cleared row is held as undefined, over the override that is stored.
+  const { draft: rows, edit, reset } = useHeldEdits<OverrideRows>(stored, sameRowDraft)
   // `Add override` rows before a model is picked; not in the patch — an override needs a model.
   const [pending, setPending] = useState<StoryAgentId[]>([])
   // Keyed by slot: a row made this session opens, and a row's entry goes with its override.
@@ -235,7 +232,7 @@ export function ModelsPanel({
     // broke a row reads as moved, so its draft isn't reset away.
     getPatch: () => (patch.ok ? { models: patch.models } : {}),
     reset: () => {
-      setRows(rowsOf(settings.models))
+      reset()
       setPending([])
       setOpenRows(NO_OPEN_ROWS)
     },
@@ -247,23 +244,19 @@ export function ModelsPanel({
     const model = next.model
     if (model === null) return
     if (rows[target] !== undefined) {
-      setRows((prev) => {
+      edit((prev) => {
         const current = prev[target]
-        return current === undefined
-          ? prev
-          : withRow(prev, target, { ...current, draft: { ...next, model } })
+        return current === undefined ? {} : { [target]: { ...current, draft: { ...next, model } } }
       })
       return
     }
-    setRows((prev) =>
-      withRow(prev, target, overrideRowFromPick(target, model, prev[target], config)),
-    )
+    edit((prev) => ({ [target]: overrideRowFromPick(target, model, prev[target], config) }))
     setOpenRows((prev) => withTarget(prev, target))
     setPending((prev) => prev.filter((agent) => agent !== target))
   }
 
   const clearRow = (target: StoryOverrideTarget) => {
-    setRows((prev) => withoutRow(prev, target))
+    edit(() => ({ [target]: undefined }))
     setOpenRows((prev) => withoutTarget(prev, target))
     setPending((prev) => prev.filter((agent) => agent !== target))
   }

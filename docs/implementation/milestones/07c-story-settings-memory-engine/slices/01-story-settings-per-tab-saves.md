@@ -158,17 +158,14 @@ and this summary differ, canon wins.
 - **A stale-store save keeps the drafts, as today.** When a save lands
   but the store re-read fails, the session keeps the drafts dirty and
   still releases a queued switch, unless an edit landed while the write
-  was out (`save-session-core.tsx:469-486`). App
-  Settings' `resetOnStaleStore` stays off here: its sections hold a
-  draft only once edited and write only what changed, as the Memory
-  knobs and Authoring aids do
-  (`components/story-settings/use-held-edits.ts`), while Models copies
-  the stored values into state (`models-panel.tsx:215`). A reset from a
-  stale store no longer
-  brings the old settings back: a save whose re-read fails hands what it
-  wrote to the story's row
-  (`lib/actions/stories/update-story-settings.ts`). Whether to turn the
-  reset on is in [Open questions](#open-questions).
+  was out (`save-session-core.tsx:469-486`). Today that leaves
+  About alone dirty: such a save hands the settings it wrote to the
+  story's row (`lib/actions/stories/update-story-settings.ts`), and the
+  settings sections hold a field only while it differs from the row
+  (`components/story-settings/use-held-edits.ts`, `probe-section.tsx`),
+  so they read clean by themselves. About's columns still read old
+  there. App Settings' `resetOnStaleStore` stays off here; whether to
+  turn it on is in [Open questions](#open-questions).
 - **The per-tab check lets such a section through.** A released switch
   leaves the saved tab dirty behind the shown one, so the next tab to
   turn dirty would throw. The core marks the sections a stale-store save
@@ -538,7 +535,7 @@ on the list with no bar, and the list's five rows.
   `useSetWindowPush()` in `components/story-settings/set-window.ts`,
   goes through the session's leave request as C1's link-out rule has
   it. Slice 7c.8 builds it and points the Models panel's inline push
-  (`models-panel.tsx:271-278`) at it.
+  (`models-panel.tsx:264-271`) at it.
 - The override form, the row landing inside the Models panel, the slot's
   parser and its link builder. This slice changes only when the slot is
   handed over.
@@ -831,11 +828,14 @@ tab }`, changing Story Settings' exported snapshot type with this
 - **Whether Story Settings resets on a stale store, as App Settings
   does.** `resetOnStaleStore` stayed off because a reset re-read the old
   settings, and the next Save wrote them over the save that had landed.
-  The row now takes what such a save wrote, so for the settings keys that
-  reason is gone; About's columns still read old there until the next
-  re-read. Turned on, the marked sections, `singleDirtyTab`'s exception
-  for them and the clause this slice adds to story-settings.md all fall
-  away. Not decided: this slice's planning rules it.
+  Both halves are gone (2026-12-29): the row takes what such a save
+  wrote, and a section writes only the fields it holds. What is left is
+  About, whose columns read old in the row until the next re-read: a
+  reset would show the old title, clean, over the saved one, as App
+  Settings' does over its own stale store. Turned on, the marked
+  sections, `singleDirtyTab`'s exception for them and the clause this
+  slice adds to story-settings.md all fall away. Not decided: this
+  slice's planning rules it.
 
 ## Implementation notes
 
