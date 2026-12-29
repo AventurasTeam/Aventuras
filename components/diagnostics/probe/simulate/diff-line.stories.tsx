@@ -27,9 +27,45 @@ type Story = StoryObj<typeof DiffLine>
 
 const line = () => screen.getByTestId('probe-diff-line')
 
+/** What it draws, a non-breaking space read as a space. */
+const drawnWords = () => line().textContent?.replaceAll('\u00A0', ' ')
+
+/** How many rows of the line `words` are drawn over. */
+function rowsOver(words: string): number {
+  const start = drawnWords()?.indexOf(words) ?? -1
+  if (start < 0) throw new Error(`The line doesn't draw "${words}"`)
+  const tops = new Set<number>()
+  const texts = document.createTreeWalker(line(), NodeFilter.SHOW_TEXT)
+  let at = 0
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+    const length = text.textContent!.length
+    const [from, to] = [start - at, start + words.length - at].map((end) =>
+      Math.min(Math.max(end, 0), length),
+    )
+    at += length
+    if (from === to) continue
+    const range = document.createRange()
+    range.setStart(text, from!)
+    range.setEnd(text, to!)
+    for (const { top } of Array.from(range.getClientRects())) tops.add(Math.round(top))
+  }
+  return tops.size
+}
+
+/** No word is broken, cut or past the line's padding. */
+function expectNoWordCut(): void {
+  for (const word of drawnWords()!.split(' ')) expect([word, rowsOver(word)]).toEqual([word, 1])
+  const inside = box(line()).right - parseFloat(getComputedStyle(line()).paddingRight)
+  for (const text of Array.from(line().children)) {
+    expect(box(text).right).toBeLessThanOrEqual(inside + 0.5)
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth)
+    expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight)
+  }
+}
+
 /** What it draws and what it says, whole, so never beside the no-edit sentence. */
 async function expectCounted(drawn: string, spoken: string): Promise<void> {
-  await expect(line().textContent).toBe(drawn)
+  await expect(drawnWords()).toBe(drawn)
   await expect(line()).toHaveAccessibleName(spoken)
   await expect(screen.queryByText(NO_DIFFERENCES, { exact: false })).toBeNull()
 }
@@ -74,6 +110,58 @@ export const EveryTypeRefused: Story = {
       `+0 seated · −0 dropped · 0 changed · Can't simulate: ${types}`,
       `0 newly seated, 0 newly dropped, 0 changed. Can't simulate: ${types}`,
     )
+  },
+}
+
+/** A break falls between two items, each with the separator after it, at any phone's width. */
+export const WrapsWholeItems: Story = {
+  args: {
+    counts: { seated: 1, dropped: 2, changed: 1300 },
+    approximate: ['lore'],
+    refused: ['happenings'],
+  },
+  render: (args) => (
+    <View testID="phone">
+      <DiffLine {...args} />
+    </View>
+  ),
+  play: async () => {
+    const heights = new Set<number>()
+    for (let width = 320; width <= 440; width += 4) {
+      screen.getByTestId('phone').style.width = `${width}px`
+      for (const item of [
+        '+1 seated ·',
+        '−2 dropped ·',
+        '1,300 changed ·',
+        'Approximate: Lore ·',
+        "Can't simulate: Happenings",
+      ]) {
+        expect([width, item, rowsOver(item)]).toEqual([width, item, 1])
+      }
+      expectNoWordCut()
+      heights.add(box(line()).height)
+    }
+    // It did wrap, or no break was seen.
+    await expect(heights.size).toBeGreaterThan(1)
+  },
+}
+
+/** An item longer than the line breaks at its spaces, and its separator never starts a row. */
+export const AnItemLongerThanTheLineWrapsInside: Story = {
+  args: { approximate: RETRIEVAL_TYPES, refused: RETRIEVAL_TYPES },
+  render: (args) => (
+    <View testID="phone">
+      <DiffLine {...args} />
+    </View>
+  ),
+  play: async () => {
+    for (let width = 320; width <= 400; width += 2) {
+      screen.getByTestId('phone').style.width = `${width}px`
+      const item = 'Approximate: Entities, Lore, Happenings, Threads, Chapter summaries'
+      expect([width, rowsOver(item)]).toEqual([width, 2])
+      expect([width, rowsOver('summaries ·')]).toEqual([width, 1])
+      expectNoWordCut()
+    }
   },
 }
 

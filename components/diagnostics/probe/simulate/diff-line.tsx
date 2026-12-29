@@ -20,17 +20,19 @@ export type DiffLineProps = {
 }
 
 /** Spoken apart from what is drawn: a screen reader would make "−2 dropped" a negative number. */
-type Said = { drawn: string; spoken: string }
+type Said = { items: string[]; spoken: string }
 
 const SEPARATOR = ' · '
+// Tied to the word before it, or it could start a row alone.
+const TIED_SEPARATOR = '\u00A0· '
 
 function saidCounts({ seated, dropped, changed }: DiffCounts): Said {
   return {
-    drawn: [
+    items: [
       t('diagnostics:probe.simulate.diff.seated', { count: seated }),
       t('diagnostics:probe.simulate.diff.dropped', { count: dropped }),
       t('diagnostics:probe.simulate.diff.changed', { count: changed }),
-    ].join(SEPARATOR),
+    ],
     spoken: [
       t('diagnostics:probe.simulate.diff.label.seated', { count: seated }),
       t('diagnostics:probe.simulate.diff.label.dropped', { count: dropped }),
@@ -49,17 +51,17 @@ function saidTypes(kind: 'approximate' | 'refused', types: readonly RetrievalTyp
 function saidWhole({ edited, counts, approximate, refused }: DiffLineProps): Said {
   if (!edited) {
     const none = t('diagnostics:probe.simulate.diff.none')
-    return { drawn: none, spoken: none }
+    return { items: [none], spoken: none }
   }
-  const { drawn, spoken } = saidCounts(counts)
+  const { items, spoken } = saidCounts(counts)
   const inexact = [...saidTypes('approximate', approximate), ...saidTypes('refused', refused)]
-  return { drawn: [drawn, ...inexact].join(SEPARATOR), spoken: [spoken, ...inexact].join('. ') }
+  return { items: [...items, ...inexact], spoken: [spoken, ...inexact].join('. ') }
 }
 
 /** What an edit changed over the whole capture, and which types it can't answer exactly. */
 export function DiffLine(props: DiffLineProps): ReactElement {
   const { counts, compact = false } = props
-  const { drawn, spoken } = compact ? saidCounts(counts) : saidWhole(props)
+  const { items, spoken } = compact ? saidCounts(counts) : saidWhole(props)
   return (
     // Kept by Fabric, or Android has no node to announce from
     // (lessons-learned/android-flattens-live-regions.md).
@@ -71,11 +73,20 @@ export function DiffLine(props: DiffLineProps): ReactElement {
       aria-live={compact ? 'off' : 'polite'}
       aria-label={spoken}
       testID="probe-diff-line"
-      className={compact ? 'min-w-0 shrink' : 'px-3 pt-2'}
+      className={compact ? 'min-w-0 shrink' : 'flex-row flex-wrap px-3 pt-2'}
     >
-      <Text size={compact ? 'xs' : 'sm'} numberOfLines={compact ? 1 : undefined}>
-        {`${drawn}${LABEL_SLACK}`}
-      </Text>
+      {compact ? (
+        <Text size="xs" numberOfLines={1}>
+          {`${items.join(SEPARATOR)}${LABEL_SLACK}`}
+        </Text>
+      ) : (
+        // A text each, so the line breaks between two items and inside only one longer than itself.
+        items.map((item, index) => (
+          <Text key={index} size="sm" className="max-w-full shrink">
+            {`${item}${index < items.length - 1 ? TIED_SEPARATOR : ''}${LABEL_SLACK}`}
+          </Text>
+        ))
+      )}
     </View>
   )
 }
