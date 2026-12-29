@@ -1102,6 +1102,13 @@ the catalog fetch and `Test` record that case. Android's whatwg-fetch
 `Request` refuses neither a URL nor a header value, so there neither
 fails at the build.
 
+**A row's response headers are the provider's alone.** On desktop,
+Electron main replaces every `access-control-*` header of a response
+and sets the app's content security policy before the renderer reads
+it ([Desktop transport](./tech-stack.md#5-vercel-ai-sdk)), so the
+capture leaves those names out; the caller's response keeps them.
+Android rewrites nothing, so there a provider's own are captured.
+
 #### Pairing
 
 The `id` returned by `beginCall` is the handle. The HTTP wrapper

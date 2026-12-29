@@ -121,6 +121,23 @@ describe('createFetchWithCapture over the native transport', () => {
     )
   })
 
+  // No main process rewrites a reply here, so the provider sent whatever arrives.
+  it('keeps the CORS and security-policy headers of a reply in the capture', async () => {
+    const headers = {
+      'access-control-allow-origin': 'https://app.example',
+      'content-security-policy': "default-src 'none'",
+      'content-type': 'application/json',
+    }
+    expoFetch.mockResolvedValueOnce(new NodeResponse('{}', { headers }))
+
+    await createFetchWithCapture({ source: 'unit-test' })(CHAT_URL)
+
+    expect(sink.completeCall).toHaveBeenCalledExactlyOnceWith(
+      'call-1',
+      expect.objectContaining({ responseHeaders: headers }),
+    )
+  })
+
   describe('when a non-streamed reply cannot be cloned', () => {
     it('parses an embedding reply in full, and logs the body it read', async () => {
       const reply =

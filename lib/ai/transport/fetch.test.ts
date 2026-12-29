@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
+import { appResponseHeaders } from '@/electron/response-headers'
 import { boundedSignal } from '@/lib/abort'
 
 import { createFetchWithCapture } from './fetch'
@@ -72,6 +73,35 @@ describe('createFetchWithCapture', () => {
     })
     expect(await response.text()).toBe('{"ok":true}')
     expect(sink.failCall).not.toHaveBeenCalled()
+  })
+
+  it('leaves out of the capture every header Electron main sets, and hands them on', async () => {
+    const { responseHeaders } = appResponseHeaders(
+      { method: 'GET', statusCode: 200 },
+      "script-src 'self'",
+    )
+    const setByMain = Object.entries(responseHeaders).map(([name, values]): [string, string] => [
+      name,
+      values.join(', '),
+    ])
+    expect(setByMain.length).toBeGreaterThan(1)
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('{"ok":true}', {
+        headers: [['content-type', 'application/json'], ['x-request-id', 'req-1'], ...setByMain],
+      }),
+    )
+
+    const response = await createFetchWithCapture({ source: 'unit-test', fetchImpl })(
+      'https://example.test/v1/chat',
+    )
+
+    expect(sink.completeCall).toHaveBeenCalledExactlyOnceWith(
+      'call-1',
+      expect.objectContaining({
+        responseHeaders: { 'content-type': 'application/json', 'x-request-id': 'req-1' },
+      }),
+    )
+    for (const [name, value] of setByMain) expect(response.headers.get(name)).toBe(value)
   })
 
   it('captures request metadata and body from Request input', async () => {

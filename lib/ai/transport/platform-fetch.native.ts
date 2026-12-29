@@ -22,3 +22,8 @@ export function platformFetch(
     ...(body !== undefined ? { body } : {}),
   }) as unknown as Promise<Response>
 }
+
+/** Always false: nothing rewrites a reply on native, so its every header is the provider's. */
+export function isAppSetResponseHeader(_name: string): boolean {
+  return false
+}

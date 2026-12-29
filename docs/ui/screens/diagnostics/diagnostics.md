@@ -851,8 +851,9 @@ as its text.
   redaction, request body). Response section reads `Waiting for
 response…` muted line.
 - **Completed**: request section + `─── Response ───` divider +
-  response section (status, response headers with redaction,
-  duration, response body).
+  response section (status, response headers with redaction and, on
+  desktop, without the ones the app itself sets, duration, response
+  body).
 - **Not captured (`bodyCaptured: false`)**: a streamed call on mobile
   ([`observability.md → Streaming`](../../../observability.md#streaming)).
   Renders as completed, the duration reading `0.42s (to headers)`, with

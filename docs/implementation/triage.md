@@ -756,16 +756,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7b.4's review (2026-12-24). **Settled by** a second line
   for the chip, or a cap on how far these cells grow.
 
-- **A call's response headers include ones the app set.** On desktop
-  Electron main puts the app's own `content-security-policy` and four
-  `access-control-*` headers on every response
-  (`appResponseHeaders`, `electron/response-headers.ts`), dropping the
-  provider's own `access-control-*`, before the renderer reads them. An
-  open row in the Call log lists them as the provider's, which can
-  mislead someone debugging one. Found at Slice 7b.4's desktop check
-  (2026-12-24). **Settled by** leaving them out of the capture on
-  desktop, or a note beside the headers.
-
 - **A long log kind breaks inside a word.** In the Logs row's fixed kind
   column (`KIND_COLUMN_CLASS`, `components/diagnostics/logs/log-row.tsx`)
   the second line starts wherever the width ends:
