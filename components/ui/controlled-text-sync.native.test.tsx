@@ -240,11 +240,15 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
     expect(native.rewrites).toEqual([])
   })
 
-  it('keeps keys that go back over an earlier text', async () => {
+  it.each([
+    ['ab<', 'a'],
+    ['abc<<b', 'ab'],
+    ['ab<<ac<b', 'ab'],
+  ])('keeps keys that go back over an earlier text, %s', async (keys, typed) => {
     const { native, host } = await mountField(Layer)
-    typeFast(native, 'ab<<ac<b')
+    typeFast(native, keys)
     await rest()
-    expect([native.text, host.text]).toEqual(['ab', 'ab'])
+    expect([native.text, host.text]).toEqual([typed, typed])
     expect(native.rewrites).toEqual([])
   })
 
@@ -350,6 +354,18 @@ describe.each(LAYERS)('a field in %s on a screen that streams', (_, Layer) => {
     typeFast(native, 'b')
     await rest()
     expect([native.text, host.text]).toEqual(['b', 'b'])
+  })
+})
+
+describe.each(LAYERS)('keys React takes together in %s on a screen that streams', (_, Layer) => {
+  it('are all answered by the echo of the last, so a clear comes through', async () => {
+    const { native, host } = await mountField(Layer, { beside: <BusyScreen /> })
+    deliver(native.key('f'), native.key('o'), native.key('o'))
+    await rest()
+    expect([native.text, host.text]).toEqual(['foo', 'foo'])
+    flushSync(() => host.set(''))
+    await rest()
+    expect([native.text, host.text]).toEqual(['', ''])
   })
 })
 

@@ -97,14 +97,12 @@ export async function rest(): Promise<void> {
   for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** A screen that streams: its next update always waits when React picks work, so no transition runs. */
+/** A screen that streams without a gap: its next update is always queued ahead of a transition. */
 export function BusyScreen(): ReactNode {
   const [chunk, setChunk] = useState(0)
   useLayoutEffect(() => {
-    const stream = setInterval(() => setChunk((n) => n + 1), 1)
-    return () => clearInterval(stream)
-  }, [])
-  const until = performance.now() + 8
-  while (performance.now() < until);
+    const next = setImmediate(() => setChunk((n) => n + 1))
+    return () => clearImmediate(next)
+  }, [chunk])
   return <span>{chunk}</span>
 }

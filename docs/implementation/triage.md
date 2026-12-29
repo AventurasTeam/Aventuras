@@ -299,13 +299,15 @@ slice-planning gate forces its resolution before that slice is planned.
   fix it was found beside (2026-12-29). **Settled by** submitting the text
   the field holds, from the event or a ref the change handler sets.
 
-- **A stray `-` or letter empties a calendar origin's year.** In the
-  wizard's Calendar step type `-` after `1990`: the field goes blank, and
-  the year with it. `components/wizard/tier-tuple-input.tsx` stores what
-  `Number()` makes of the text, `NaN` here, and shows that as empty. On web
-  and Android, before and after the sync fix it was found beside
-  (2026-12-29). **Settled by** dropping what isn't a digit, as the lore
-  row's priority does, or by keeping the text and marking it.
+- **A stray `-` or letter empties a calendar field.** In the wizard's
+  Calendar step, or the reader's world-time editor, type `-` after `1990`:
+  the field goes blank, and the year with it.
+  `components/wizard/tier-tuple-input.tsx` stores what `Number()` makes of
+  the text, `NaN` here, and shows that as empty. On web and Android, before
+  and after the sync fix it was found beside (2026-12-29); in the editor's
+  Sheet on web a digit typed within the next frame now goes with it.
+  **Settled by** dropping what isn't a digit, as the lore row's priority
+  does, or by keeping the text and marking it.
 
 - **The probe's open settings table leaves a phone little room for a
   type's rows.** It opens in a header that doesn't scroll, up to 192 dp

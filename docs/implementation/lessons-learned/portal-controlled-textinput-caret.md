@@ -114,7 +114,8 @@ its caret, composition and undo steps stand. Any other field is handed
 - **A write that a later key overtakes is lost in the host**, not in the
   sync: that key's event carries the text from before the write, and the
   host takes it. The window is one trip through the portal, or one event
-  round-trip where there is none.
+  round-trip where there is none. If the keys typed meanwhile end in the
+  written text, the field shows the text between for a commit.
 - **Never keep the event.** React Native's renderer empties it after the
   handlers and uses the same object for the next one, so a kept event
   throws on `nativeEvent.eventCount` and can't tell two keys apart. A
@@ -123,9 +124,10 @@ its caret, composition and undo steps stand. Any other field is handed
   a Popover or Dialog opened from a Sheet isn't told that the Sheet is
   closing under it. No screen has one.
 - While a transition is kept waiting, by updates without a gap or by one
-  that suspends elsewhere, a refused key stays in the field, and a write
-  behind it is lost if another key follows. The app has no `Suspense`
-  boundary of its own, and no field on the reader refuses keys.
+  that suspends elsewhere, a key without an echo of its own keeps a write
+  back, and the next key undoes that write. Such a key was refused, or its
+  text was `value` already: `a`, `ab`, `a` within one render. The app has
+  no `Suspense` boundary of its own.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
