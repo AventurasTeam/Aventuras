@@ -614,13 +614,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **The JSON viewer's phone stories never paint its body.** The harness
-  roots in `components/compounds/json-viewer.stories.tsx` have no full
-  height, which the phone Sheet sizes against, so it draws about 139 px
-  tall. The stories check the header alone, and a check of the body there
-  would prove nothing. Measured in Slice 7b.8 (2026-12-27). **Settled
-  by** `min-h-screen` on the roots, as `row-sheet.stories.tsx` has.
-
 - **Opening a capture draws it in a covered hub too.** Two hubs can stand
   on the stack over the one probe slot, and the lower one follows what the
   upper one opens, `Selected` included, in the same commit: 7,747

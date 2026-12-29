@@ -23,7 +23,8 @@ type HarnessProps = WithoutOpenState<JSONViewerProps> & { initialOpen?: boolean 
 function JSONViewerHarness({ initialOpen = false, ...args }: HarnessProps) {
   const [open, setOpen] = useState(initialOpen)
   return (
-    <View className="items-start gap-3 p-6">
+    // min-h-screen: the phone Sheet sizes against the story root.
+    <View className="min-h-screen items-start gap-3 p-6">
       <Button onPress={() => setOpen(true)}>
         <Text>View raw JSON</Text>
       </Button>
@@ -323,13 +324,34 @@ export const CloseAutoFocusReachesTheHost: Story = {
   },
 }
 
+/** The phone Sheet's body: the scroll view takes what the header and the hint leave of it. */
+export const BodyFillsThePhoneSheet: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <JSONViewerHarness name="Mira (character)" data={ENTITY_SHAPE} initialOpen />,
+  play: async () => {
+    const dialog = await screen.findByRole('dialog', {}, { timeout: 5000 })
+    const json = within(dialog).getByText(/"id": "ent_01HXYZ"/)
+    const scroller = scrollerAround(json)
+    // Once the Sheet has slid in: painted, and nothing over it.
+    await waitFor(
+      () => {
+        const { left, top, height } = scroller.getBoundingClientRect()
+        expect(height).toBeGreaterThan(300)
+        expect(top + height).toBeLessThanOrEqual(window.innerHeight)
+        expect(json.contains(document.elementFromPoint(left + 4, top + height - 4))).toBe(true)
+      },
+      { timeout: 5000 },
+    )
+  },
+}
+
 const recordOpenChange = fn()
 const headerActionPress = fn()
 
 function HeaderActionHarness() {
   const [open, setOpen] = useState(true)
   return (
-    <View className="items-start gap-3 p-6">
+    <View className="min-h-screen items-start gap-3 p-6">
       <TierMark />
       <Button onPress={() => setOpen(true)}>
         <Text>Reopen</Text>
