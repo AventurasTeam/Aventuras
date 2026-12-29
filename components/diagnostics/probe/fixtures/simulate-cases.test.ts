@@ -4,6 +4,7 @@ import type { DropReason } from '@/lib/db'
 import {
   decodeCapture,
   mergeRankerParams,
+  replayType,
   simulateCapture,
   SimulationRefusedError,
   type SimulatedRow,
@@ -85,6 +86,14 @@ const EXPECTED: Record<Answering, Expected> = {
     ],
   },
   rankOnly: { mode: 'deep', marks: {}, moved: [] },
+  liftedUnderTheMinimum: {
+    mode: 'deep',
+    marks: {},
+    moved: [
+      ['hp_tail', null, 'below_threshold'],
+      ['hp_gen_160', null, 'pre_filtered'],
+    ],
+  },
   refusedOne: {
     mode: 'deep',
     marks: { happenings: 'refused' },
@@ -110,6 +119,7 @@ const EXPECTED: Record<Answering, Expected> = {
     marks: { entities: 'refused', happenings: 'chapter-boost' },
     moved: [['ch_second', 'dropped', 'over_budget']],
   },
+  refusedExemptRow: { mode: 'deep', marks: { happenings: 'refused' }, moved: [] },
   refusedAll: {
     mode: 'deep',
     marks: {
@@ -316,6 +326,42 @@ describe('the scores', () => {
       ...rowsUnder('rankOnly', type),
     ]))
       expect(simulated.final_score, captured.target_id).toBe(captured.final_score)
+  })
+})
+
+describe('the rows an edit moves over the pre-filter', () => {
+  it('liftedUnderTheMinimum ranks a cut row and cuts a ranked one', () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const { pools, funnels, params } = payload()
+    expect(funnels.happenings).toMatchObject({ pool_size: 230, pre_filtered_size: 200 })
+    expect(pools.happenings.find((row) => row.target_id === 'hp_tail')).toMatchObject({
+      mmr_rank: null,
+      display_text: null,
+      tokens_estimated: null,
+    })
+    const at = (id: string) =>
+      rowsUnder('liftedUnderTheMinimum', 'happenings').find((row) => row.captured.target_id === id)
+        ?.simulated
+    expect(at('hp_tail')?.mmr_rank).toBe(161)
+    expect(at('hp_tail')?.mmr_score).toBeLessThan(params.ranker.minScoreThreshold)
+    expect(at('hp_gen_160')).toMatchObject({ mmr_rank: null, mmr_score: null })
+    expect(edit).toEqual({ ranker: { kwBoost: 0.3 } })
+  })
+
+  it('refusedExemptRow lifts the same row under the minimum, past the bypass', () => {
+    const { payload, edit } = SIM_CASES.refusedExemptRow
+    const { params, pools } = payload()
+    const ranker = mergeRankerParams(params.ranker, edit.ranker)
+    const { traces } = replayType({ ...payload(), params: { ...params, ranker } }, 'happenings', {
+      countTokens: () => 1,
+    })
+    const cut = new Set(
+      pools.happenings.filter((row) => row.mmr_rank === null).map((row) => row.target_id),
+    )
+    const lifted = traces.filter((row) => row.mmrRank !== null && cut.has(row.id))
+    expect(lifted.map((row) => row.id)).toEqual(['hp_tail'])
+    expect(lifted[0].bypassTriggered).toBe(true)
+    expect(lifted[0].mmrScore).toBeLessThan(ranker.minScoreThreshold)
   })
 })
 
