@@ -820,6 +820,27 @@ export const ARowSavedOverAStaleStoreFollowsTheStoryAgain: Story = {
   },
 }
 
+// Retyped with other spacing it saves the same, so the slot reads clean: kept, it would turn into an
+// edit once the other screen saves, and undo that.
+export const RetypedCustomJsonGivesWayToAnotherScreensSave: Story = {
+  render: (args) => <RowHarness {...args} />,
+  beforeEach: () =>
+    storedRow.set(settings({ narrative: { ...FAST_REF, customJson: { top_k: 1 } } })),
+  play: async () => {
+    await expandSettings('narrative')
+    const customJson = await openCustomJson('narrative')
+    await replaceCustomJson(customJson, '{"top_k":1 }')
+    storedRow.set(settings({ ...storedRow.get().models, classifier: FAST_REF }))
+    await rowOf('classifier')
+    expect(customJson).toHaveValue('{"top_k":1 }')
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+
+    storedRow.set(settings({ narrative: { ...FAST_REF, customJson: { top_k: 2 } } }))
+    await waitFor(() => expect(customJson).toHaveValue('{\n  "top_k": 2\n}'), WAIT)
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+  },
+}
+
 export const OverrideProviderMissing: Story = {
   args: { settings: settings({ classifier: { providerId: 'gone', modelId: 'x', timeout: 45 } }) },
   play: async () => {

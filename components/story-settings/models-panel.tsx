@@ -42,12 +42,12 @@ import {
   overrideSummary,
   rowsDirtyTargets,
   rowsOf,
+  savesSameRow,
   type ChainDescription,
-  type OverrideRow,
   type OverrideRows,
 } from './models-panel-state'
 import { useStorySettingsSaveSession, useStorySettingsSection } from './save-session'
-import { useHeldEdits } from './use-held-edits'
+import { useHeldEdits, type HeldEditsRules } from './use-held-edits'
 
 type ModelsPanelProps = {
   settings: StorySettings
@@ -78,9 +78,11 @@ function chainText(chain: ChainDescription): string {
     : t('storySettings:models.appDefault', { model: chain.modelId, profile: chain.profileName })
 }
 
-// Not the baseline: a row held through a save whose re-read failed keeps the one it was edited over.
-function sameRowDraft(a: OverrideRow | undefined, b: OverrideRow | undefined): boolean {
-  return deepEqual(a?.draft, b?.draft)
+const ROW_RULES: HeldEditsRules<OverrideRows> = {
+  // Not the baseline: a row held through a save whose re-read failed keeps the one it was edited over.
+  same: (edit, stored) => deepEqual(edit?.draft, stored?.draft),
+  // Custom JSON as typed can differ from the stored text and hold the same value.
+  savesSame: (target, edits, stored) => savesSameRow(target, edits[target], stored[target]),
 }
 
 function withTarget(open: OpenRows, target: StoryOverrideTarget): OpenRows {
@@ -209,7 +211,7 @@ export function ModelsPanel({
 
   const stored = useMemo(() => rowsOf(settings.models), [settings.models])
   // A cleared row is held as undefined, over the override that is stored.
-  const { draft: rows, edit, reset } = useHeldEdits<OverrideRows>(stored, sameRowDraft)
+  const { draft: rows, edit, reset } = useHeldEdits(stored, ROW_RULES)
   // `Add override` rows before a model is picked; not in the patch — an override needs a model.
   const [pending, setPending] = useState<StoryAgentId[]>([])
   // Keyed by slot: a row made this session opens, and a row's entry goes with its override.

@@ -258,7 +258,9 @@ Settings shares).
   nothing is lost, and the embedder block keeps its state. A section on
   the settings keys holds a field only once it is edited
   (`components/story-settings/use-held-edits.ts`), so another screen's
-  save shows through a clean tab and isn't written back.
+  save shows through a clean tab and isn't written back. An edit that
+  would save what is stored, a space typed after a label, reads clean,
+  so it gives way to that save too.
 - **What a section may assume.** A section on one tab reads stored
   values for everything another tab owns. 7c.8's headroom line reads
   the Memory tab's draft, the stored `definition` and the stored
@@ -268,7 +270,7 @@ Settings shares).
   does today (`[storyId].tsx:334`), and 7c.3's `entry #n` links and
   7c.8's `Set window` do the same. The Models panel's `Set window` on an
   override row is the same push, written inline
-  (`components/story-settings/models-panel.tsx:264-271`). The shared
+  (`components/story-settings/models-panel.tsx:266-273`). The shared
   form is `useSetWindowPush()` in
   `components/story-settings/set-window.ts`, which returns a function
   taking one reference, a provider id and a model id together, as the
@@ -378,7 +380,7 @@ contributes a settings patch and a column patch and nothing else
 - **One tab, two sections.** The Generation panel owns the definition
   draft and hands its `mode` to the Composer controls as a prop, where
   Authoring aids reads the stored one today
-  (`components/story-settings/authoring-aids-panel.tsx:156-158`); that
+  (`components/story-settings/authoring-aids-panel.tsx:166-168`); that
   panel's `definition` prop becomes `mode`. No session API crosses
   sections. The core orders a tab's sections by `rank`, then by id;
   7c.2 gives the definition section the rank that puts it first.
@@ -542,13 +544,13 @@ suggestion categories have no writer, and the lore cap is a constant.
 - **The Composer controls are one component for two hosts.** Story
   Defaults has no story and no mode, and Authoring aids is bound to
   Story Settings' session and gates on the story's mode
-  (`authoring-aids-panel.tsx:137-150,156-187`). 7c.9 lifts the four
+  (`authoring-aids-panel.tsx:147-160,166-197`). 7c.9 lifts the four
   Composer controls into `ComposerControls`
   (`components/story-settings/composer-controls.tsx`), which takes
   `value`, `onChange`, an optional `mode`, and `disabled` with its
   reason. `mode` is a story mode or one of the two problems Authoring
   aids reports today, a missing definition and an unrecognized mode
-  (`authoring-aids-panel.tsx:156-172`). With no mode nothing is gated
+  (`authoring-aids-panel.tsx:166-182`). With no mode nothing is gated
   on it, and the wrap POV control shows first person when no default is
   stored. Its copy says the default reaches new adventure stories only:
   a creative story always starts in third person

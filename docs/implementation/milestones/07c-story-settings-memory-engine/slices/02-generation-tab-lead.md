@@ -531,7 +531,7 @@ behind a wrapper that holds its contribution and its merge
 ### Authoring aids reads the draft mode (C2, C4)
 
 - `AuthoringAidsPanel`'s `definition: StoryDefinition | null` prop
-  (`authoring-aids-panel.tsx:72-78`) becomes
+  (`authoring-aids-panel.tsx:82-88`) becomes
   `mode: StoryMode | ComposerModeProblem`, where
   `ComposerModeProblem = 'missing' | 'unrecognized'`. The Generation
   panel passes the draft mode for `ok` and `'missing'` for `missing`.
@@ -539,10 +539,10 @@ behind a wrapper that holds its contribution and its merge
   `isStoryMode` accepts it, and `'unrecognized'` only when it doesn't,
   so a definition broken elsewhere (a missing `genre`) gates the
   composer controls on its mode as today
-  (`authoring-aids-panel.tsx:156-158`). The composer modes gate, wrap
-  POV's inert rule and `Reset to mode defaults` (`:156-187`) read it,
+  (`authoring-aids-panel.tsx:166-168`). The composer modes gate, wrap
+  POV's inert rule and `Reset to mode defaults` (`:166-197`) read it,
   with their existing missing and unrecognised copies. The panel's
-  `action_layer.unrecognized_story_mode` log (`:160-163`) names the raw
+  `action_layer.unrecognized_story_mode` log (`:170-173`) names the raw
   mode, which the new prop doesn't carry: planning moves it beside the
   parse, or drops the raw value from it.
 - **If 7c.9 has not landed,** this slice declares and exports

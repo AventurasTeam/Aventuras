@@ -293,8 +293,8 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
 - **`ComposerControls`**, in
   `components/story-settings/composer-controls.tsx`, holds the four
   controls lifted out of `AuthoringAidsPanel`
-  (`components/story-settings/authoring-aids-panel.tsx:237-293`, gated
-  at `:165-176`): composer modes, wrap POV, suggestions and suggestions
+  (`components/story-settings/authoring-aids-panel.tsx:247-303`, gated
+  at `:175-186`): composer modes, wrap POV, suggestions and suggestions
   per turn, with their test ids and copy keys unchanged. Props:
   - `value: ComposerPrefs`, where `ComposerPrefs` is
     `Pick<StorySettings, 'composerModesEnabled' | 'composerWrapPov' | 'suggestionsEnabled' | 'suggestionCount'>`,
@@ -302,14 +302,14 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
   - `onChange: (next: ComposerPrefs) => void`;
   - `mode?: StoryMode | ComposerModeProblem`, where
     `ComposerModeProblem` is `'missing' | 'unrecognized'`, today's two
-    problem copies (`authoring-aids-panel.tsx:156-172`), declared and
+    problem copies (`authoring-aids-panel.tsx:166-182`), declared and
     exported here; if Slice 7c.2 landed first, it moves here from
     `authoring-aids-panel.tsx`, where 7c.2 declared it, and its
     importers follow;
   - `disabled?: boolean` and `disabledReason?: string`, the host's run
     gate.
 - **The gates move with the controls.** `modesGateHint` and
-  `wrapPovInert` (`:167-176`) become the component's. With `mode`
+  `wrapPovInert` (`:177-186`) become the component's. With `mode`
   absent nothing gates on mode: the modes switch is live and wrap POV
   is inert only while modes and suggestions are both off. `creative`
   and the two problems gate as today. With `mode` absent, wrap POV's
@@ -796,7 +796,7 @@ new):
 
 - **Whether the default palette dims with the default suggestions
   switch off.** Story Settings dims its editor
-  (`authoring-aids-panel.tsx:306`), but a default palette still seeds a
+  (`authoring-aids-panel.tsx:316`), but a default palette still seeds a
   story that turns suggestions on later, and canon's Story Defaults
   section names no gate. Recommended: not dimmed. Developer, at
   planning.

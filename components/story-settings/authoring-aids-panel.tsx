@@ -66,6 +66,16 @@ function aidsDraftOf(settings: StorySettings): AidsDraft {
   }
 }
 
+// A label's outer spaces aren't saved, so the palette alone can differ as typed and save the same.
+function savesSame(key: keyof AidsDraft, edits: Partial<AidsDraft>, stored: AidsDraft): boolean {
+  if (key !== 'suggestionCategories') return edits[key] === stored[key]
+  const palette = edits.suggestionCategories
+  return (
+    palette !== undefined &&
+    sameStoredCategories(toStored(palette), toStored(stored.suggestionCategories))
+  )
+}
+
 /** Story palettes must keep one category; an empty one stops emission entirely. */
 const MIN_CATEGORIES = 1
 
@@ -84,7 +94,7 @@ export function AuthoringAidsPanel({
   disabledReason,
 }: AuthoringAidsPanelProps) {
   const stored = useMemo(() => aidsDraftOf(settings), [settings])
-  const { draft, edits, edit, reset } = useHeldEdits(stored)
+  const { draft, edits, edit, reset } = useHeldEdits(stored, { savesSame })
   const {
     composerModesEnabled: modesEnabled,
     composerWrapPov: wrapPov,

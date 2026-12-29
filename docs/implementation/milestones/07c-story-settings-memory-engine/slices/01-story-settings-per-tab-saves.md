@@ -536,7 +536,7 @@ on the list with no bar, and the list's five rows.
   `useSetWindowPush()` in `components/story-settings/set-window.ts`,
   goes through the session's leave request as C1's link-out rule has
   it. Slice 7c.8 builds it and points the Models panel's inline push
-  (`models-panel.tsx:264-271`) at it.
+  (`models-panel.tsx:266-273`) at it.
 - The override form, the row landing inside the Models panel, the slot's
   parser and its link builder. This slice changes only when the slot is
   handed over.
