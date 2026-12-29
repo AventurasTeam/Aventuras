@@ -638,12 +638,6 @@ slice-planning gate forces its resolution before that slice is planned.
   limiting the root's transition to native, after a look at the web
   accordions that have it, and correcting line 81.
 
-- **The latte `Tag` pairs pass contrast, though canon says not.**
-  `docs/ui/patterns/chips.md:189` says catppuccin-latte's `success` and
-  `warning` pairs don't clear 4.5:1. Computed from the theme registry
-  (`lib/themes/core/registry.ts`) they are 4.91:1 and 6.27:1. Found in
-  Slice 7b.4 (2026-12-23). **Settled by** dropping the sentence.
-
 - **The E2E harness keeps its own namespace list.** `NAMESPACES`
   (`e2e/harness/i18n.ts:18`) is a hand-kept copy of the app's `ns` list
   (`lib/i18n/i18n.ts`), and nothing checks that they match:
