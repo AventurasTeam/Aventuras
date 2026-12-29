@@ -202,9 +202,9 @@ When the editor lands post-v1 it needs both:
   feature gap — graceful banner, tier-aware toolbar, partial
   hide?
 
-Surfaced during Group D mobile retrofit
+Surfaced during the mobile retrofit of the settings surfaces
 ([exploration record](./explorations/2026-05-02-mobile-group-d-settings.md)).
-The other three Group D surfaces (story-settings, app-settings,
+The other three surfaces of that pass (story-settings, app-settings,
 vault calendars) landed; this one was always pending its desktop
 design and is now confirmed post-v1 in scope.
 
