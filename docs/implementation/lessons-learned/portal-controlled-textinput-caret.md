@@ -1,12 +1,16 @@
 # Controlled TextInput inside a portal loses the caret on Android
 
-A controlled `TextInput` rendered inside `@rn-primitives/dialog`'s
-portal — which means every Sheet, Select, and popover form — walks
-the caret one position left on any mid-string edit on Android.
+A controlled `TextInput` rendered inside a portal — which means every
+Sheet, Select, and popover form — walks the caret one position left on
+any mid-string edit on Android. A bottom Sheet's portal is
+`@gorhom/portal`'s; a Dialog's (a right-anchored Sheet is one), a
+Select's and a Popover's is `@rn-primitives/portal`'s.
 Backspace between `u` and `h` in `Buh` deletes the right character
 but parks the caret before `B`; inserting mid-string lands the new
 character one slot early. End-of-string edits are unaffected, and
-web is unaffected, which is why the bug survived desktop testing.
+web is unaffected, which is why the bug survived desktop testing. A
+bottom Sheet's portal hands a `value` on a commit late on web too; what
+that does to a field there is untested.
 
 **Why.** RN's `useTextInputStateSynchronization` assumes the
 consumer's `setState` (from `onChangeText`) and its own
@@ -44,7 +48,9 @@ command RN's own `clear()` uses — only when `value` diverges from
 the last native text: clear buttons, resets, programmatic fills.
 Web keeps the plain controlled passthrough
 (`controlled-text-sync.ts`); React DOM applies controlled values
-synchronously.
+synchronously. That doesn't make a bottom Sheet's portal synchronous:
+`@gorhom/portal` has no web variant, and a field in one on web is
+untested.
 
 Verified on device: caret holds on backspace + insert mid-string in
 a gorhom sheet (`app/dev/sheet.tsx` probes), while the bare

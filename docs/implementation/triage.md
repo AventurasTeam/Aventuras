@@ -273,10 +273,11 @@ slice-planning gate forces its resolution before that slice is planned.
   field just reads without it. **How often, as far as it was run:** 2 of
   30 bursts on an emulator, in the sheet probe of `app/dev/sheet.tsx`
   alone, where seven deletes and `abcdef` as back-to-back key events ended
-  as `bcdef`. No real screen was tried for it, and no soft keyboard. By
-  hand it may be worse: a related fault in the probe's values Sheet, before
-  its fix, came up in 23 of 60 soft-keyboard tries against 8 of 30 by key
-  events.
+  as `bcdef`. No real screen was tried for it, and no soft keyboard. A
+  related fault in the probe's values Sheet, before its fix, came up in 23
+  of 60 scripted soft-keyboard bursts at about 36 ms a key, 3 of 30 at
+  50 ms, and in none of 16 tries by key events at 125 ms or slower. Nobody
+  has typed it by hand.
 
   **Where, by what a person is doing** (read in the code, not run, and not
   all of them):
@@ -292,6 +293,9 @@ slice-planning gate forces its resolution before that slice is planned.
     (`components/ui/searchable-overlay-list.tsx`, whose query
     `useSearchableList` holds outside). The model picker's own custom-id
     field keeps its text inside, so it isn't one;
+  - searching the reader's Browse Sheet on a phone (a bottom Sheet; its
+    search text lives in `readerRailStore`, which
+    `components/reader/rail/reader-browse-chip.tsx` reads outside it);
   - typing a new category for lore, a thread or a happening, on a phone
     (`components/ui/autocomplete.tsx`, a Sheet there; on a tablet its list
     draws inline);
@@ -303,16 +307,18 @@ slice-planning gate forces its resolution before that slice is planned.
   `value` has come through the portal is followed by that older `value`,
   and `useControlledTextSync`
   (`components/ui/controlled-text-sync.native.ts`) pushes it over the newer
-  text. It needs a field whose state is held outside the portal; all three
-  hand their children on a commit late, since `@rn-primitives/portal`
-  updates its host in an effect. A `NumberInput` in such a place has a
-  fault of its own; the probe's values panel was the only one and is fixed.
-  The comment over `useControlledTextSync` still says that native text is
-  authoritative while the field is typed in, which this contradicts. Found
-  at Slice 7b.10 (2026-12-29), older than it. **Settled by** a sync that
-  doesn't push a `value` the field itself reported earlier, or by holding
-  the state of every such field inside its portal; either way that comment
-  is corrected.
+  text. It needs a field whose state is held outside the portal, and each
+  hands its children on a commit late: `@gorhom/portal` (a bottom Sheet)
+  and `@rn-primitives/portal` (a Dialog, a Popover) each update their host
+  in an effect. A `NumberInput` in such a place has a fault of its own; the
+  probe's values panel was the only one and is fixed. The comment over
+  `useControlledTextSync` still says that native text is authoritative
+  while the field is typed in, which this contradicts, and names
+  `@rn-primitives/dialog`'s portal for every Sheet, where a bottom Sheet's
+  is gorhom's. Found at Slice 7b.10 (2026-12-29), older than it. **Settled
+  by** a sync that doesn't push a `value` the field itself reported
+  earlier, or by holding the state of every such field inside its portal;
+  either way that comment is corrected.
 
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
