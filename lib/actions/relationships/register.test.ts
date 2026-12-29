@@ -7,11 +7,17 @@ import {
   deltas,
   entities,
   stories,
+  translations,
   type CharacterRelationship,
   type NewEntity,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { characterRelationshipsStore, entriesStore, undoRedoStore } from '@/lib/stores'
+import {
+  characterRelationshipsStore,
+  entriesStore,
+  translationsStore,
+  undoRedoStore,
+} from '@/lib/stores'
 
 import { registerCharacterRelationships } from './register'
 import { applyDeltaAction, applyDeltaActionGroup } from '../delta/apply-delta-action'
@@ -21,6 +27,7 @@ import { USER_EDITED_SINCE_PROSE } from '../delta/user-precedence'
 import { registerEntities } from '../entities/register'
 import { registerStoryEntries } from '../story-entries/register'
 import { redoLastAction, undoLastAction } from '../story-entries/undo'
+import { registerTranslations } from '../translations/register'
 import type { PipelineAction } from '../types'
 
 async function setup() {
@@ -783,7 +790,7 @@ describe('branch scope', () => {
       status: 'ok',
       logPosition: 1,
     })
-    expect(await undoOf(db, 'act_u')).toEqual(lastView)
+    expect(await undoOf(db, 'act_u')).toEqual({ ...lastView, translations: [] })
     expect(await pairOn(db, 'br_2')).toBeUndefined()
     expect(await pairOn(db, 'br_1')).toEqual(SIBLING)
 
@@ -822,12 +829,93 @@ describe('branch scope', () => {
       payload: { branchId: 'br_2', id: 'rel_1' },
     }
     expect(await onFork(ctx, remove, 'act_d')).toEqual({ status: 'ok', logPosition: 1 })
-    expect(await undoOf(db, 'act_d')).toEqual(WRITTEN)
+    expect(await undoOf(db, 'act_d')).toEqual({ ...WRITTEN, translations: [] })
     expect(await pairOn(db, 'br_2')).toBeUndefined()
     expect(await pairOn(db, 'br_1')).toEqual(SIBLING)
 
     expect(await reverseReplayDeltas('act_d', ctx)).toBe(1)
     expect(await pairOn(db, 'br_2')).toEqual(WRITTEN)
     expect(await pairOn(db, 'br_1')).toEqual(SIBLING)
+  })
+})
+
+describe("a relationship's translations", () => {
+  it.each<[string, PipelineAction]>([
+    [
+      'the delete action',
+      {
+        kind: 'deleteCharacterRelationship',
+        source: 'user_edit',
+        payload: { branchId: 'br_1', id: 'rel_1' },
+      },
+    ],
+    [
+      "a clear of the pair's last view",
+      {
+        kind: 'upsertCharacterRelationship',
+        source: 'ai_classifier',
+        payload: {
+          branchId: 'br_1',
+          subjectId: 'char_aria',
+          objectId: 'char_kael',
+          kind: null,
+          proseEntryId: null,
+        },
+      },
+    ],
+  ])('go with the pair on %s, and come back and go again with it', async (_case, remove) => {
+    const { db, ctx } = await setup()
+    registerTranslations()
+    entriesStore.hydrate('br_1', [])
+    undoRedoStore.__reset()
+    await db.insert(characterRelationships).values({
+      id: 'rel_1',
+      branchId: 'br_1',
+      aId: 'char_aria',
+      bId: 'char_kael',
+      kind: 'brother',
+      inverseKind: null,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    const rows = [
+      ['tr_rel', 'character_relationship', 'rel_1'],
+      ['tr_other', 'entity', 'char_aria'],
+    ] as const
+    await db.insert(translations).values(
+      rows.map(([id, targetKind, targetId]) => ({
+        id,
+        branchId: 'br_1',
+        targetKind,
+        targetId,
+        field: 'kind',
+        language: 'es',
+        translatedText: 'hermano',
+        createdAt: 1,
+        updatedAt: 1,
+      })),
+    )
+    translationsStore.__reset()
+    translationsStore.hydrate('br_1', await db.select().from(translations))
+    const inTable = async () =>
+      (await db.select({ id: translations.id }).from(translations)).map((row) => row.id).sort()
+    const inStore = () =>
+      ['tr_other', 'tr_rel'].filter((id) => translationsStore.getById('br_1', id) !== undefined)
+
+    expect(
+      await applyDeltaAction({ action: remove, actionId: 'act_d', branchId: 'br_1' }, ctx),
+    ).toMatchObject({ status: 'ok' })
+    expect(await inTable()).toEqual(['tr_other'])
+    expect(inStore()).toEqual(['tr_other'])
+
+    await undoLastAction('br_1', ctx)
+    expect(await inTable()).toEqual(['tr_other', 'tr_rel'])
+    expect(inStore()).toEqual(['tr_other', 'tr_rel'])
+
+    await redoLastAction('br_1', ctx)
+    expect(await pairRow(db, 'char_aria', 'char_kael')).toHaveLength(0)
+    expect(await inTable()).toEqual(['tr_other'])
+    expect(inStore()).toEqual(['tr_other'])
+    entriesStore.__reset()
   })
 })

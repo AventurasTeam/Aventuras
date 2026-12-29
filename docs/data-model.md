@@ -1321,6 +1321,9 @@ the [translations](#translation) table — `target_kind =
 'character_relationship'`, `field` is either `'kind'` or
 `'inverse_kind'`. The polymorphic-target pattern needs no
 relationship-specific schema additions on the translations side.
+Deleting a relationship row, by the user or by the clear of its last
+view, deletes its translations with it; the delete's undo payload holds
+them, so an undo puts them back.
 
 **Delta-log participation.** Every write (INSERT/UPDATE/DELETE)
 produces a delta under the entry's `action_id`; supports CTRL-Z

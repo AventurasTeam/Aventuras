@@ -536,6 +536,42 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
     expect(left).toEqual([{ actionId: 'act_close' }])
   })
 
+  it('prunes the writes of a translation captured by a relationship delete it skips', async () => {
+    await passAction('act_rel')({
+      kind: 'upsertCharacterRelationship',
+      source: 'user_edit',
+      payload: {
+        branchId: 'b1',
+        subjectId: 'char_lead',
+        objectId: 'char_x',
+        kind: 'rival',
+        inverseKind: null,
+      },
+    })
+    const [rel] = await ctx.db.select().from(characterRelationships)
+    await passAction('act_tr')({
+      kind: 'createTranslation',
+      source: 'user_edit',
+      payload: { entry: translation('tr_1', 'character_relationship', rel.id) },
+    })
+    await passAction('act_drop_rel')({
+      kind: 'deleteCharacterRelationship',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: rel.id },
+    })
+    await passAction('act_drop_x')({
+      kind: 'deleteEntity',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'char_x' },
+    })
+
+    await undoOnly('act_drop_rel')
+
+    expect(await ctx.db.select().from(translations)).toEqual([])
+    const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
+    expect(left).toEqual([{ actionId: 'act_drop_x' }])
+  })
+
   it('refuses a CTRL-Z that would prune a skipped link, whose writes redo cannot restore', async () => {
     await ctx.db
       .insert(happenings)
