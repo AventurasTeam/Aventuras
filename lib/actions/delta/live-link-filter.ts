@@ -38,9 +38,14 @@ const size = (children: Children) => children.reduce((n, child) => n + child.row
 /**
  * Drops a deleted or captured row naming a row that is dead once the plan has run, cascading to
  * captured rows naming those. Liveness: the row's oldest delta in the plan (a create removes it, a
- * delete restores it), else this undo's own restores, else the DB.
+ * delete restores it), else this undo's own restores or `restored` (those of the walk's newer
+ * undos, a captured row among them), else the DB.
  */
-export async function liveLinkFilter(rows: readonly Delta[], ctx: DbCtx): Promise<LiveLinkFilter> {
+export async function liveLinkFilter(
+  rows: readonly Delta[],
+  ctx: DbCtx,
+  restored: (ref: LiveRef) => boolean = () => false,
+): Promise<LiveLinkFilter> {
   const fate = new Map<string, Delta>()
   for (const delta of rows) {
     if (delta.op === 'update' || !isRefTable(delta.targetTable)) continue
@@ -94,7 +99,7 @@ export async function liveLinkFilter(rows: readonly Delta[], ctx: DbCtx): Promis
     const key = refKey(ref.table, branchId, ref.id)
     const last = fate.get(key)
     if (last) return last.op === 'delete'
-    return restoredHere.has(heldKey(ref.table, ref.id)) || live.has(key)
+    return restoredHere.has(heldKey(ref.table, ref.id)) || restored(ref) || live.has(key)
   }
 
   return {

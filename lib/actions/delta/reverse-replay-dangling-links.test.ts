@@ -333,6 +333,56 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
     ])
   })
 
+  it.each<[string, string[], { id: string }[]]>([
+    ['restores a translation of a relationship another delete puts back', [], [{ id: 'tr_1' }]],
+    ['skips a translation of a captured relationship the filter drops', ['char_lead'], []],
+  ])('%s', async (_case, removed, translated) => {
+    await passAction('act_rel')({
+      kind: 'upsertCharacterRelationship',
+      source: 'user_edit',
+      payload: {
+        branchId: 'b1',
+        subjectId: 'char_lead',
+        objectId: 'char_x',
+        kind: 'rival',
+        inverseKind: null,
+      },
+    })
+    const [rel] = await ctx.db.select().from(characterRelationships)
+    await passAction('act_tr')({
+      kind: 'createTranslation',
+      source: 'user_edit',
+      payload: { entry: translation('tr_1', 'character_relationship', rel.id) },
+    })
+    await passAction('act_drop_tr')({
+      kind: 'deleteTranslation',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'tr_1' },
+    })
+    await passAction('act_drop_x')({
+      kind: 'deleteEntity',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'char_x' },
+    })
+    // The relationship's other end goes by a delete the reversal spares.
+    for (const id of removed)
+      await passAction('act_other')({
+        kind: 'deleteEntity',
+        source: 'user_edit',
+        payload: { branchId: 'b1', id },
+      })
+
+    const target = (
+      (await ctx.db.select().from(deltas).orderBy(desc(deltas.logPosition))) as Delta[]
+    ).filter((d) => d.actionId === 'act_drop_x' || d.actionId === 'act_drop_tr')
+    await reverseAndPruneDeltaRows(await selectReversalSet(ctx, { branchId: 'b1', target }), ctx, {
+      keepRedoExact: false,
+    })
+
+    expect(await ctx.db.select({ id: translations.id }).from(translations)).toEqual(translated)
+    expect(await ctx.db.select().from(characterRelationships)).toHaveLength(translated.length)
+  })
+
   it('restores a link naming a row an earlier-reversed delete in the same plan restores', async () => {
     await ctx.db
       .insert(happenings)

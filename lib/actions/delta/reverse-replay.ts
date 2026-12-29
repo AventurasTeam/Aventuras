@@ -874,7 +874,11 @@ async function buildUndoOps(
     survivors: new Map(),
   }
   const listVecTables = vecTableLister(ctx)
-  const liveLinks = await liveLinkFilter(set.rows, ctx)
+  const liveLinks = await liveLinkFilter(
+    set.rows,
+    ctx,
+    ({ table, id }) => walk.rowStates.get(rowKey(table, writeBranchId, id))?.presence === 'live',
+  )
 
   const transient = transientRows(set.rows)
   for (const delta of set.rows) {
