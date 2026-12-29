@@ -347,14 +347,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7b.4's review (2026-12-24). **Settled by** a second line
   for the chip, or a cap on how far these cells grow.
 
-- **A long log kind breaks inside a word.** In the Logs row's fixed kind
-  column (`KIND_COLUMN_CLASS`, `components/diagnostics/logs/log-row.tsx`)
-  the second line starts wherever the width ends:
-  `classifier.suggestions_parse_fa` / `iled`. Canon asks for the wrap and
-  doesn't say where it falls. Found at Slice 7b.4's desktop check
-  (2026-12-24). **Settled by** a break opportunity after each `.` and
-  `_`.
-
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
   (`components/ui/chip.tsx`), as

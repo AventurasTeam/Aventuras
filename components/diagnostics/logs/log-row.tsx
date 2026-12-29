@@ -2,6 +2,7 @@ import { useMemo, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
+import { breakable, WORD_BREAK } from '@/components/ui/breakable'
 import { JSONBlock } from '@/components/ui/json-block'
 import { formatJSON } from '@/components/ui/json-block-format'
 import { Text } from '@/components/ui/text'
@@ -76,8 +77,9 @@ function KindText({
       <RowText variant="muted" className="font-mono font-normal">
         {`${subsystemOf(kind)}.`}
       </RowText>
+      {WORD_BREAK}
       <Text size="xs" className="font-mono font-normal text-fg-primary">
-        {eventNameOf(kind)}
+        {breakable(eventNameOf(kind))}
       </Text>
     </Text>
   )

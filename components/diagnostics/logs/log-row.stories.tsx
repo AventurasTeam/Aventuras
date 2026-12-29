@@ -56,6 +56,10 @@ const SHEET_TITLE = `Log fields · provider.reply_cut_off · ${CLOCK}`
 const LONG_EVENT = 'regenerate_follow_up_sweep_rejected'
 const LONG_KIND = `action_layer.${LONG_EVENT}` as const
 
+// 35 characters, and its break by width alone would fall in `failed`.
+const PARSE_EVENT = 'suggestions_parse_failed'
+const PARSE_KIND = `classifier.${PARSE_EVENT}` as const
+
 type HarnessProps = {
   showActionChip?: boolean
   rowAction?: RowActionProps
@@ -435,6 +439,61 @@ async function expectAlignedColumns(density: string, chipInset: number) {
   return chips
 }
 
+/** An element's text as its lines draw it, read a character at a time. */
+function drawnLines(element: HTMLElement): string[] {
+  const lines = new Map<number, string>()
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+    for (const [index, character] of [...text.textContent!].entries()) {
+      const range = document.createRange()
+      range.setStart(text, index)
+      range.setEnd(text, index + 1)
+      const top = Math.round(range.getBoundingClientRect().top)
+      lines.set(top, (lines.get(top) ?? '') + character)
+    }
+  }
+  return [...lines.values()]
+}
+
+const seedLongKinds = () =>
+  atTime(T0, () => {
+    logger.warn(LONG_KIND, { a: 1 })
+    logger.warn(PARSE_KIND, { a: 1 })
+  })
+
+/** A kind too long for its column breaks after a `.` or a `_`, and its text stays as it is. */
+export const LongKindBreaksAtASeparator: Story = {
+  beforeEach: seedLongKinds,
+  play: async () => {
+    const rows = await logRows(2)
+    for (const [index, [kind, event]] of [
+      [LONG_KIND, LONG_EVENT],
+      [PARSE_KIND, PARSE_EVENT],
+    ].entries()) {
+      const text = kindOf(rows[index]!, event!)
+      const lines = drawnLines(text)
+      await expect(lines).toHaveLength(2)
+      await expect(lines[0]).toMatch(/[._]$/)
+      await expect(lines.join('')).toBe(kind)
+      await expect(text.textContent).toBe(kind)
+      await expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight)
+    }
+  },
+}
+
+/** The same across a phone's row, where only the longest kinds need a second line. */
+export const PhoneLongKindBreaksAtASeparator: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  beforeEach: seedLongKinds,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const [long] = await logRows(2)
+    const lines = drawnLines(kindOf(long!, LONG_EVENT))
+    await expect(lines).toHaveLength(2)
+    await expect(lines[0]).toMatch(/[._]$/)
+  },
+}
+
 /** Columns line up and rows keep one height, whatever level, kind and chip each row has. */
 export const ColumnsAlignAcrossRows: Story = {
   globals: { density: 'compact' },
@@ -482,6 +541,10 @@ export const NarrowPaneShrinksTheKind: Story = {
       await expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth)
       await expect(box(row).width).toBe(460)
     }
+    // The prefix is a line's end too, once the first word of the event no longer fits beside it.
+    const lines = drawnLines(kindOf(rows[3]!, LONG_EVENT))
+    await expect(lines[0]).toBe('action_layer.')
+    for (const line of lines.slice(0, -1)) await expect(line).toMatch(/[._]$/)
   },
 }
 

@@ -1131,7 +1131,8 @@ Visual treatment:
 - **Kind** — `ui-monospace`. Sub-namespace prefix (`classifier.`)
   renders muted, except on an open row; suffix (`delta_clamped`)
   renders at `--fg-primary`. Conveys the namespace/event split
-  visually. A long kind wraps to a second line rather than clipping.
+  visually. A long kind wraps to a second line rather than clipping,
+  breaking after a `.` or a `_`, on phone too.
 - **Fields preview** — `ui-monospace`, `--fg-muted` (except on an
   open row): the `fields` object as one line of JSON, in its own key
   order, truncated with ellipsis at column width. Past 300 characters
