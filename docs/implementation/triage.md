@@ -1614,20 +1614,6 @@ slice-planning gate forces its resolution before that slice is planned.
   composer's height on Android. **Settled by** the strip, the composer or
   both giving way while an entry is edited.
 
-- **A phone reply's token count takes taps over the first line of its text.**
-  The count has a line of its own on a phone, and its toggle reaches the 44 px
-  tap floor by lying over the top 12 px of the reply's first line, as wide as
-  the count is (`COUNT_LINE_CLASS`, `components/compounds/entry-card.tsx`). On
-  the emulator, with real touches: a tap there opens the token panel, a swipe
-  begun there scrolls as anywhere, and a long press there selects nothing,
-  while one lower on the same line selects its word. Chromium also hands the
-  toggle taps on the prose just below, down to about 20 px (2 to 8 on `main`,
-  whose toggle has no floor), and a rich reply that begins with a `<summary>`
-  loses the top of it. Found at Slice 7b.9, measured at its review
-  (2026-12-28). **Settled by** ruling it fine, a 32 px toggle that stops at the
-  text (under [the floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)),
-  or a taller count line, at 12 px more on every reply's head.
-
 - **`No capture for this turn` can give three reasons that aren't so.** In a
   duplicated story: a copy keeps the Probe switch and its replies' action ids
   and starts with no captures, so a turn from before the copy says that the

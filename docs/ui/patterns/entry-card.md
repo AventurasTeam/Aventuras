@@ -8,8 +8,8 @@ body, in-place edit, and a muted world-time footer.
 Sister patterns:
 
 - [`icon-actions.md`](./icon-actions.md) — the per-entry action
-  cluster (top-right, opacity 0.55 → 1.0 on hover) follows this
-  pattern.
+  cluster (top-right, in a receded colour that brightens on hover)
+  follows this pattern.
 - [`save-sessions.md`](./save-sessions.md) — host-level save bar
   for the in-place edit flow; EntryCard exposes
   `onCommitEdit / onCancelEdit` for the host to bind.
@@ -507,7 +507,8 @@ theirs; it has no icon of its own. It is pressable only when the entry
 has `promptSections` or `classifierCall`, and plain text otherwise:
 unlike the globe's, nothing sits behind this tap on an entry without
 sections. Its spoken label names the prompt, reply and reasoning counts
-and says it opens the breakdown.
+and says it opens the breakdown. On phone its tap area is 44 px high and
+lies over the top 12 px of the text below it, for the count's width.
 
 **State:** internal `tokensExpanded: boolean`, default `false`, no
 external override, as the other two. The panel opens under the
@@ -997,10 +998,10 @@ and opens the
 [memory probe](../screens/memory-probe/memory-probe.md#from-reader-composer)
 on the capture behind the turn.
 
-Position: absolute top-right of bubble; opacity 0.55 default,
-1.0 on hover or focus per the
-[icon-actions pattern](./icon-actions.md). Cluster gap and
-density-aware sizing inherit from icon-actions.
+Position: absolute top-right of bubble. The icons recede by colour, not
+by opacity, and brighten on hover or focus
+([icon-actions → Visibility](./icon-actions.md#visibility--always-rendered-color-tiered-brighten-on-hover)).
+Cluster gap and density-aware sizing inherit from icon-actions.
 
 **During a pass or a close.** Head reversals pass through either
 ([`principles.md → Edit restrictions during in-flight generation`](../principles.md#edit-restrictions-during-in-flight-generation)),
