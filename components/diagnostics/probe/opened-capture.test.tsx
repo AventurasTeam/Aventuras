@@ -100,7 +100,7 @@ let sheet: ComponentProps<typeof ValuesSheet> | null = null
 vi.mock('./simulate/values-sheet', () => ({
   ValuesSheet: (props: ComponentProps<typeof ValuesSheet>) => {
     sheet = props
-    return null
+    return <div data-testid="values-sheet" />
   },
 }))
 vi.mock('./simulate/values-panel', () => ({ ValuesPanel: () => null }))
@@ -786,6 +786,24 @@ describe('the values Sheet', () => {
       expect(headed?.open.captureId).toBe(captureId)
       expect(sheet?.open).toBe(false)
     }
+  })
+
+  it('is gone once an edit finds the capture damaged', () => {
+    vi.useFakeTimers()
+    const redraw = drawOpen()
+    expect(screen.queryByTestId('values-sheet')).not.toBeNull()
+    act(() =>
+      diagnosticsHubStore.setSlot('probe', (slot) =>
+        withSimulation(slot, 'pc_1', (step) => ({
+          ...step,
+          applied: { ranker: { minScoreThreshold: Number.NaN } },
+        })),
+      ),
+    )
+    redraw()
+    act(() => vi.advanceTimersByTime(250))
+    expect(pane().textContent).toBe('Unreadable: this capture is damaged')
+    expect(screen.queryByTestId('values-sheet')).toBeNull()
   })
 
   it('is closed when the same capture is simulated again', () => {
