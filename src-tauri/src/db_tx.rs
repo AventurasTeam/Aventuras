@@ -30,7 +30,6 @@ static TX_LOCK: Mutex<()> = Mutex::const_new(());
 #[derive(Deserialize)]
 pub struct TxStatement {
     sql: String,
-    #[serde(default)]
     params: Vec<serde_json::Value>,
 }
 
