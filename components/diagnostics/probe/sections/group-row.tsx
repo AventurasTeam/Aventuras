@@ -71,7 +71,7 @@ export function GroupRow({
       {onToggle === undefined ? (
         <NoChevron />
       ) : (
-        <Icon as={open ? ChevronDown : ChevronRight} size="sm" className="text-fg-muted" />
+        <Icon as={open ? ChevronDown : ChevronRight} size="sm" className="shrink-0 text-fg-muted" />
       )}
       <Text size="sm" className="min-w-0 shrink">
         {`${label}${LABEL_SLACK}`}

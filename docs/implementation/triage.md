@@ -169,13 +169,6 @@ slice-planning gate forces its resolution before that slice is planned.
   15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
   per row, not timed), or by ruling what is left fine.
 
-- **A group row's chevron shrinks beside a label that wraps.** The `Icon`
-  in `components/diagnostics/probe/sections/group-row.tsx` has no
-  `shrink-0`. At 320 px, `Held and loose items (2 held · 1 loose)` takes
-  two lines and its chevron draws 15.3 px wide instead of 16; a longer
-  label took it to 12. Measured in Storybook in Slice 7b.10
-  (2026-12-29). **Settled by** `shrink-0` on that icon.
-
 - **The score table cuts one result label in DejaVu Sans,** the default
   sans on some Linux systems. `too large for the budget` measures 143.8 px
   there, and the `result` column (152 px, `WIDTHS` in
