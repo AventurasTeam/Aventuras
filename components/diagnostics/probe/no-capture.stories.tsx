@@ -163,7 +163,7 @@ const SHOW_ALL = 'Show all captures'
 const title = () => screen.getByTestId('diagnostics-hub-title')
 const body = () => screen.getByTestId('diagnostics-hub-body')
 const list = () => screen.getByTestId('diagnostics-capture-list')
-const cards = () => screen.queryAllByRole('button', { name: /entry #\d+/ })
+const cards = () => screen.queryAllByRole('button', { name: /^entry #\d+/ })
 const expectReasons = () => waitFor(() => expect(body()).toHaveTextContent(REASONS), WAIT)
 
 async function expectNotYet(): Promise<void> {

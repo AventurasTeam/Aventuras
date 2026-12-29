@@ -196,10 +196,11 @@ const probeTab = (count: number) =>
   screen.findByRole('tab', { name: new RegExp(`^Memory probe\\s+${count}$`) }, WAIT)
 
 /** The readable cards on screen, top to bottom: each is one button named by its entry. */
-const cards = () => screen.queryAllByRole('button', { name: /entry #\d+/ })
-const entryOf = (card: HTMLElement) => /entry #\d+/.exec(card.getAttribute('aria-label') ?? '')?.[0]
+const cards = () => screen.queryAllByRole('button', { name: /^entry #\d+/ })
+const entryOf = (card: HTMLElement) =>
+  /^entry #\d+/.exec(card.getAttribute('aria-label') ?? '')?.[0]
 const cardOf = (entryNumber: number) =>
-  screen.getByRole('button', { name: new RegExp(`entry #${entryNumber}\\b`) })
+  screen.getByRole('button', { name: new RegExp(`^entry #${entryNumber}\\b`) })
 const expectCards = (entries: readonly number[]) =>
   waitFor(
     () => expect(cards().map(entryOf)).toEqual(entries.map((entry) => `entry #${entry}`)),

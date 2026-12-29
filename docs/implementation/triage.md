@@ -902,22 +902,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **The probe's list says little to a screen reader.** Found at Slice 7b.7's
-  review (2026-12-27), in stories; TalkBack wasn't tried. **Settled by** each
-  one's own fix:
-  - The hub's other lists have a list role, items and "n of m" on web
-    (`components/diagnostics/row-list.tsx`), and the Logs' and Call log's
-    chips stand in a named group. The probe's cards are loose buttons, and its
-    three filter chips have no group
-    (`components/diagnostics/probe/probe-list-pane.tsx`,
-    `capture-filter-row.tsx`). On native the scroller holds its place by its
-    direct children, so a wrapper around the cards is for web alone.
-  - A card's name is its entry, time and mode, and its tag or failure. It
-    leaves out the action's first words, which
-    [the card](../ui/screens/memory-probe/memory-probe.md#capture-cards) shows
-    because an entry's number alone can't say which turn it was
-    (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
-
 - **A `Disclosure`'s summary isn't spoken.** Its toggle row
   (`components/compounds/disclosure.tsx`) is named by `label` alone, so
   a screen reader doesn't hear `summary`: the endpoint and the batch

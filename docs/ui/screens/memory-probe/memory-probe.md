@@ -165,8 +165,9 @@ Each card has:
   one. The seconds tell a failed take from a retry within the minute.
 - **The action's first words,** ending in `…` when they were cut. Entry
   numbers are reused after a rollback, so the number alone can't say which
-  turn this was. Two takes of one action share its words; the time and the
-  tag below tell those apart.
+  turn this was, and the card's accessible name holds the words too. Two
+  takes of one action share them; the time and the tag below tell those
+  apart.
 - **Counts:** rows seated per type, in fixed order (entities, lore,
   happenings, threads, chapter summaries).
 - **Budget line:** tokens used of the five budgets' total, and the rows
