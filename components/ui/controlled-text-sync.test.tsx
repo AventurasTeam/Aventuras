@@ -2,18 +2,30 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { useLayoutEffect, useState } from 'react'
 // @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   inSheet,
-  LAYERS,
+  inNoLayer,
+  inSheetsThreeDeep,
   PortalHosts,
   rest,
   sheetLeaving,
   type Layer,
 } from './__tests__/late-portals'
 import { Input } from './input'
+
+// Web's Dialog, Select list and Popover are Radix's, over React's own portal.
+const inRadix: Layer = ({ children }) => createPortal(children, document.body)
+
+const LAYERS: [string, Layer][] = [
+  ['a bottom Sheet', inSheet],
+  ['three Sheets, one from another', inSheetsThreeDeep],
+  ['a Popover opened from a Sheet', ({ children }) => inSheet({ children: inRadix({ children }) })],
+  ['a Dialog', inRadix],
+  ['no layer', inNoLayer],
+]
 
 type Host = { text: string; set: (text: string) => void }
 
@@ -110,6 +122,35 @@ describe.each(LAYERS)('a web field in %s whose text is held outside it', (_, Lay
     typeFast(field, '1a234')
     await rest()
     expect([field.value, host.text]).toEqual(['123', '123'])
+  })
+})
+
+describe('a web field elsewhere', () => {
+  it.each([
+    ['a Dialog', inRadix],
+    ['no layer', inNoLayer],
+  ])('takes a refused key back before it is drawn, in %s', async (_, Layer) => {
+    const { field } = await mountField(Layer, { accept: (typed) => typed.replace(/\D/g, '') })
+    typeFast(field, '1x')
+    expect(field.value).toBe('1')
+  })
+
+  it('keeps the text of a field nobody holds, and leaves it uncontrolled', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(
+      <PortalHosts>
+        {inSheet({ children: <Input aria-label="field" defaultValue="to" /> })}
+      </PortalHosts>,
+    )
+    await rest()
+    const field = screen.getByLabelText<HTMLInputElement>('field')
+    expect(field.value).toBe('to')
+    field.setSelectionRange(2, 2)
+    typeFast(field, 'wn')
+    await rest()
+    expect(field.value).toBe('town')
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 })
 

@@ -92,10 +92,11 @@ moment a dismissal starts, while the field stays mounted and focused, so
 (`components/ui/layer-exit.ts`) and the sync leaves such a field alone.
 
 **Web** (`controlled-text-sync.ts`) keeps a controlled field, since React
-DOM writes `value` back after every key. It hands React DOM the field's
-own text until the same transition, and the host's `value` from then on.
-So nothing is written into the element while keys are under way, and its
-caret, composition and undo steps stand.
+DOM writes `value` back after every key. In a bottom Sheet, told by its
+`LayerExitContext`, it hands React DOM the field's own text until the same
+transition, and the host's `value` from then on. So nothing is written
+into the element while keys are under way, and its caret, composition and
+undo steps stand. Any other field is handed `value` as it comes.
 
 ## Contract and known limits
 
@@ -106,9 +107,9 @@ caret, composition and undo steps stand.
   layer too: the field shows what the host holds. The caret stays where
   native keeps it, in proportion on Android and counted from the end on
   iOS; web puts it at the end. A push at rest puts it at the end.
-- **On web a refused key shows for a frame or two** before it goes (lore
-  priority, a calendar origin). It showed for none while React DOM wrote
-  `value` back at once.
+- **In a bottom Sheet on web a refused key shows for a frame or two**
+  before it goes, and takes a key typed meanwhile with it. No host that
+  refuses keys has a field there. Elsewhere it goes before it is drawn.
 - **A write that a later key overtakes is lost in the host**, not in the
   sync: that key's event carries the text from before the write, and the
   host takes it. The window is one trip through the portal, or one event
