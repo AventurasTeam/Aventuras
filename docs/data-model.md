@@ -3331,9 +3331,10 @@ pre-flight or runtime config-failure surfaced in the reader per
 the delta log entirely: a direct insert into `story_entries` with no
 corresponding `deltas` row. It exists only as
 the **branch-tail singleton** (at most one per branch, always the last
-entry) and is removed on resolution (user dismiss or config repair) or
-cleared at the next main (per-turn) pipeline run. Carrying no delta, it is
-invisible to rollback and CTRL-Z.
+entry, so placed after any entry a redo could still restore) and is
+removed on resolution (user dismiss or config repair) or cleared at the
+next main (per-turn) pipeline run. Carrying no delta, it is invisible to
+rollback and CTRL-Z.
 
 **`log_position` assignment.** Computed at insert time inside the
 same SQLite transaction as the delta row:

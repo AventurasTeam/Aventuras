@@ -29,6 +29,8 @@ export const undoRedoStore = {
   pushRedoGroup: (group: RedoGroup): void =>
     setStack(group.branchId, [...(stackOf(group.branchId) ?? []), group]),
   peekRedoGroup: (branchId: string): RedoGroup | undefined => stackOf(branchId)?.at(-1),
+  /** Every group on the branch's stack, newest last. */
+  redoGroups: (branchId: string): readonly RedoGroup[] => stackOf(branchId) ?? [],
   popRedoGroup: (branchId: string): RedoGroup | undefined => {
     const stack = stackOf(branchId)
     const top = stack?.at(-1)

@@ -1,11 +1,13 @@
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { branches, stories, storyEntries, type SystemFailureMeta } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { entriesStore } from '@/lib/stores'
+import { entriesStore, undoRedoStore } from '@/lib/stores'
 
 import { clearSystemEntry, raiseSystemEntry, writeSystemEntry } from './system-entry'
+import { redoLastAction, undoLastAction } from './undo'
+import { applyDeltaAction } from '../delta/apply-delta-action'
 
 let ctx: {
   db: Awaited<ReturnType<typeof createTestDb>>['db']
@@ -25,6 +27,7 @@ beforeEach(async () => {
 afterEach(() => {
   ctx = undefined as never
   entriesStore.__reset()
+  undoRedoStore.__reset()
 })
 
 const systemRows = () => ctx.db.select().from(storyEntries).where(eq(storyEntries.kind, 'system'))
@@ -233,6 +236,57 @@ describe('raiseSystemEntry', () => {
     expect(heldIds('b1')).not.toContain(standing)
     const [row] = await ctx.db.select().from(storyEntries).where(eq(storyEntries.id, id))
     expect(entriesStore.getById('b1', id)).toEqual(row)
+  })
+
+  // A close whose pre-flight fails raises its card with no delta, so the redo stack stands.
+  it('stays last when a redo restores the turns undone before it', async () => {
+    const land = async (id: string, position: number, kind: 'user_action' | 'ai_reply') =>
+      applyDeltaAction(
+        {
+          action: {
+            kind: 'createStoryEntry',
+            source: 'user_edit',
+            payload: {
+              entry: { id, branchId: 'b1', position, kind, content: id, createdAt: position },
+            },
+          },
+          actionId: `act_${id}`,
+          branchId: 'b1',
+        },
+        ctx,
+      )
+    await hydrateAll()
+    expect(await land('r1', 3, 'ai_reply')).toMatchObject({ status: 'ok' })
+    expect(await land('u2', 4, 'user_action')).toMatchObject({ status: 'ok' })
+    expect(await undoLastAction('b1', ctx)).toEqual({ status: 'ok' })
+    expect(await undoLastAction('b1', ctx)).toEqual({ status: 'ok' })
+    const inOrder = async () =>
+      (
+        await ctx.db
+          .select({ id: storyEntries.id, position: storyEntries.position })
+          .from(storyEntries)
+          .where(eq(storyEntries.branchId, 'b1'))
+          .orderBy(asc(storyEntries.position))
+      ).map(({ id, position }) => [id, position])
+    expect(await inOrder()).toEqual([
+      ['e1', 1],
+      ['e2', 2],
+    ])
+
+    const card = await raiseSystemEntry(
+      { branchId: 'b1', content: 'close failed', failure: CLOSE_FAILURE },
+      ctx,
+    )
+    expect(await redoLastAction('b1', ctx)).toEqual({ status: 'ok' })
+    expect(await redoLastAction('b1', ctx)).toEqual({ status: 'ok' })
+
+    expect(await inOrder()).toEqual([
+      ['e1', 1],
+      ['e2', 2],
+      ['r1', 3],
+      ['u2', 4],
+      [card, 5],
+    ])
   })
 
   it('leaves the store alone when it holds another branch', async () => {
