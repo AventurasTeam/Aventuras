@@ -9,7 +9,7 @@ import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
 import { exactnessOf } from './exactness'
 import { HubView } from '../../hub-view'
-import { box, parkPointer } from '../../stories/row-frame'
+import { box } from '../../stories/row-frame'
 import {
   applyInSlot,
   bodyRows,
@@ -187,7 +187,6 @@ const TONE = { approximate: 'warning', refused: 'danger' } as const
 /** By its glyph and its fill: the warning is a triangle, the danger a ring. */
 async function expectToned(words: HTMLElement, tone: 'warning' | 'danger'): Promise<void> {
   const notice = words.closest<HTMLElement>('.rounded-md.border')!
-  await parkPointer()
   await expect(toneOf(notice)).toBe(tone)
   const glyph = notice.querySelector('svg')!
   await expect(glyph.querySelector('circle') !== null).toBe(tone === 'danger')
@@ -231,8 +230,9 @@ async function expectNamedInTheLine({ marks, line }: Inexact): Promise<void> {
       diffLine().textContent?.includes(typeLabel(type)),
     )
     expect(drawn).toEqual(RETRIEVAL_TYPES.filter((type) => marks[type] !== undefined))
-    const [counts, ...named] = diffLine().getAttribute('aria-label')!.split('. ')
     // The counts stand beside the names, also as zeros.
+    expect(lineCounts()).toHaveLength(3)
+    const [counts, ...named] = diffLine().getAttribute('aria-label')!.split('. ')
     expect(counts).toMatch(/^\d+ newly seated, \d+ newly dropped, \d+ changed$/)
     expect(named.join('. ')).toBe(line)
   }, WAIT)
