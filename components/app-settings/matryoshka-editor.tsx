@@ -209,7 +209,7 @@ function MatryoshkaChip({
         <View
           testID="matryoshka-badge-warning"
           aria-hidden
-          className="absolute bottom-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-warning"
+          className="absolute bottom-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-warning-mark"
         />
       ) : null}
     </Pressable>

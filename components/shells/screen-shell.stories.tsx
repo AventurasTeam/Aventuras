@@ -573,10 +573,29 @@ export const ChapterProgressTones: Story = {
   ),
   play: async () => {
     const fills = await screen.findAllByTestId('chapter-progress-fill')
-    expect(fills[0]).toHaveClass('bg-success')
-    expect(fills[1]).toHaveClass('bg-warning')
-    expect(fills[2]).toHaveClass('bg-danger')
+    expect(fills[0]).toHaveClass('bg-success-mark')
+    expect(fills[1]).toHaveClass('bg-warning-mark')
+    expect(fills[2]).toHaveClass('bg-danger-mark')
     expect(new Set(fills.map((fill) => getComputedStyle(fill).backgroundColor)).size).toBe(3)
+  },
+}
+
+/** Latte's own success and warning fills are 2.17:1 and 1.70:1 on the track. */
+export const ChapterProgressTonesInLatte: Story = {
+  ...ChapterProgressTones,
+  globals: { theme: 'catppuccin-latte' },
+  play: async () => {
+    const fills = await screen.findAllByTestId('chapter-progress-fill')
+    await waitFor(
+      () =>
+        expect(fills.map((fill) => getComputedStyle(fill).backgroundColor)).toEqual([
+          'rgb(40, 101, 27)',
+          'rgb(124, 79, 16)',
+          'rgb(177, 13, 48)',
+        ]),
+      { timeout: 5000 },
+    )
+    expect(getComputedStyle(fills[0]!.parentElement!).backgroundColor).toBe('rgb(204, 208, 218)')
   },
 }
 

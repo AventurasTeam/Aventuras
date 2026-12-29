@@ -316,11 +316,11 @@ export const ListDisabled: Story = {
 const STATUS_OPTIONS: MultiSelectOption[] = [
   {
     value: '2xx',
-    leading: <View testID="leading-2xx" className="size-2 rounded-full bg-success" />,
+    leading: <View testID="leading-2xx" className="size-2 rounded-full bg-success-mark" />,
   },
   {
     value: '4xx',
-    leading: <View testID="leading-4xx" className="size-2 rounded-full bg-warning" />,
+    leading: <View testID="leading-4xx" className="size-2 rounded-full bg-warning-mark" />,
   },
   {
     value: '5xx',
@@ -330,7 +330,7 @@ const STATUS_OPTIONS: MultiSelectOption[] = [
         testID="leading-5xx"
         role="img"
         aria-label="Server error"
-        className="size-2 rounded-full bg-danger"
+        className="size-2 rounded-full bg-danger-mark"
       />
     ),
   },

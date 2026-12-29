@@ -60,6 +60,8 @@ state across pills and tints, while text has to read on a surface. So
 `-text` equals its fill unless the fill fails AA as text, and then it
 moves only as far as it takes. `text-warning` and its siblings resolve
 to the `-text` slot, and `bg-`, `border-` and `fill-` to the fill.
+`bg-warning-mark` and its siblings paint a mark with no label on it in
+the `-text` slot too ([Non-text contrast](#non-text-contrast-wcag-1411)).
 
 **Borders (2).**
 
@@ -143,10 +145,11 @@ tuning. The audit utility reports both rungs separately.
 
 ### Non-text contrast (WCAG 1.4.11)
 
-| Pair                                                          | Target | Notes                                                        |
-| ------------------------------------------------------------- | ------ | ------------------------------------------------------------ |
-| `--focus-ring` × `--bg-base` / `--bg-raised` / `--bg-overlay` | 3:1    | keyboard focus across every surface a control can land on    |
-| `--accent` × `--bg-base`                                      | 3:1    | accent as button bg, perceivable as a control against canvas |
+| Pair                                                                                                  | Target | Notes                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `--focus-ring` × `--bg-base` / `--bg-raised` / `--bg-overlay`                                         | 3:1    | keyboard focus across every surface a control can land on                                                                           |
+| `--accent` × `--bg-base`                                                                              | 3:1    | accent as button bg, perceivable as a control against canvas                                                                        |
+| a state's mark with no label on it (a dot, a bar, a stripe, a progress fill) × the surface it sits on | 3:1    | marks take the `-text` slot through `bg-<state>-mark`, which the text pairs above hold to 4.5:1; the fills are for labels and tints |
 
 The focus-ring × accent pair is **not** in the audit set — the
 locked focus recipe (below) renders rings with positive

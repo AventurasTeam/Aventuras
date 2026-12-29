@@ -32,10 +32,10 @@ const SCROLL_CONTENT: ViewStyle = {
 }
 
 const BAR_CLASS: Readonly<Record<GanttBar['state'], string>> = {
-  done: 'bg-info',
-  truncated: 'bg-info',
+  done: 'bg-info-mark',
+  truncated: 'bg-info-mark',
   open: 'bg-fg-muted',
-  failed: 'bg-danger',
+  failed: 'bg-danger-mark',
 }
 
 function barLabel(phase: string, bar: GanttBar): string {

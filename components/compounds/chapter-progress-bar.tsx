@@ -5,9 +5,9 @@ import { chapterProgressTone, type ChapterProgressTone } from '@/lib/chapters'
 import { cn } from '@/lib/utils'
 
 const TONE_FILL: Record<ChapterProgressTone, string> = {
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
+  success: 'bg-success-mark',
+  warning: 'bg-warning-mark',
+  danger: 'bg-danger-mark',
 }
 
 /** 0–100; a NaN reads 0. */

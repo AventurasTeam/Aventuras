@@ -16,6 +16,13 @@ module.exports = {
         danger: { DEFAULT: 'var(--danger-text)' },
         info: { DEFAULT: 'var(--info-text)' },
       },
+      // A state's mark with no label on it: a fill needn't stand 3:1 off a surface either.
+      backgroundColor: {
+        success: { mark: 'var(--success-text)' },
+        warning: { mark: 'var(--warning-text)' },
+        danger: { mark: 'var(--danger-text)' },
+        info: { mark: 'var(--info-text)' },
+      },
       colors: {
         bg: {
           base: 'var(--bg-base)',

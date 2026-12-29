@@ -166,7 +166,7 @@ async function expectContents() {
 
   await expect(screen.getByText('chapter progress · 8,420 / 24,000 tok')).toBeVisible()
   const fill = screen.getByTestId('chapter-progress-fill')
-  await expect(fill).toHaveClass('bg-success')
+  await expect(fill).toHaveClass('bg-success-mark')
   const track = fill.parentElement?.getBoundingClientRect().width ?? Number.NaN
   expect(fill.getBoundingClientRect().width / track).toBeCloseTo(0.35, 1)
 

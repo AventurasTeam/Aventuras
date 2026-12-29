@@ -69,7 +69,7 @@ const closeButton = () => screen.getByRole('button', { name: t('chapters:inProgr
 async function expectProgress(tone: ChapterProgressTone, percent: number) {
   await expect(await screen.findByText(COUNTS)).toBeVisible()
   const fill = screen.getByTestId('chapter-progress-fill')
-  await expect(fill).toHaveClass(`bg-${tone}`)
+  await expect(fill).toHaveClass(`bg-${tone}-mark`)
   // The bar has no default height; a dropped className collapses it to 0 px.
   expect(fill.getBoundingClientRect().height).toBeGreaterThan(0)
   // The track is bg-bg-sunken; a card of the same colour would hide it.

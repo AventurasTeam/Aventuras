@@ -478,17 +478,6 @@ slice-planning gate forces its resolution before that slice is planned.
   first Back only steps the push back (played in a harness at the slice's
   review).
 
-- **Catppuccin-latte's state fills are faint as marks.** The outcome dots
-  and the gantt's bars in the per-turn inspector take the fills, as
-  `color.md` has `bg-` do, and in this theme an aborted run's dot stands
-  at 2.31:1 on the canvas and 1.70:1 on the selected row, a completed
-  one's at 2.96 and 2.17, and a finished bar at 1.81 on its track. Every
-  other theme clears 3:1. Computed at Slice 7b.6's review (2026-12-26).
-  The Call log's status marks use the same map. **Settled by** the
-  `-text` colours for marks this small, a line in
-  [`color.md`](../ui/foundations/color.md) with it, or stronger fills in
-  that theme.
-
 - **A link inside a sentence has no touch-target rule.**
   [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
   names rows, form inputs, `Chip` and `IconAction`. A link drawn as a

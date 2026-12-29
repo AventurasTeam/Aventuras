@@ -34,6 +34,9 @@ export const SingleDirtyField: Story = {
     onSave: fn(),
     onDiscard: fn(),
   },
+  play: async () => {
+    await expect(screen.getByRole('status').firstElementChild).toHaveClass('bg-warning-mark')
+  },
 }
 
 /**

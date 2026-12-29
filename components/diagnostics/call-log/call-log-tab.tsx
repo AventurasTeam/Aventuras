@@ -47,10 +47,10 @@ const STATE_TONE: Record<CallState, ChipTone> = {
 
 const TONE_DOT_CLASS: Record<ChipTone, string> = {
   neutral: 'bg-fg-muted',
-  success: 'bg-success',
-  info: 'bg-info',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
+  success: 'bg-success-mark',
+  info: 'bg-info-mark',
+  warning: 'bg-warning-mark',
+  danger: 'bg-danger-mark',
 }
 
 const NO_EXPANSION_CHANGE = (): void => {}
