@@ -125,7 +125,7 @@ test.describe.serial('Peek drawer', () => {
   })
 
   // Ahead of the short windows below, which lower the minimum height.
-  test('the window keeps a phone-width minimum, and a height that shows a list', async () => {
+  test("the window's minimum is 360 × 480", async () => {
     const minimum = await app.app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].getMinimumSize(),
     )
