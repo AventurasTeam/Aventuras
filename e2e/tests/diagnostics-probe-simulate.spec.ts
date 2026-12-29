@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { expect, test } from '@playwright/test'
 
 import { passProbe } from '../flows/classifier-pass'
@@ -77,18 +79,31 @@ test.describe('simulate over a captured turn', () => {
     )
   }
 
+  /** Whole contents, in a shape whose diff names the row that changed. */
   async function stored() {
     const page = app.window
+    const deltas = await queryApp(
+      page,
+      `SELECT * FROM deltas WHERE branch_id = ? ORDER BY log_position`,
+      [HERO_BRANCH],
+    )
+    const captures = await queryApp(
+      page,
+      `SELECT hex(payload), branch_id, id, target_entry_id, action_id, captured_at, capture_mode,
+              embedding_model_id, failure_reason, summary
+       FROM probe_captures ORDER BY branch_id, id`,
+    )
     return {
       story: await queryApp(page, `SELECT * FROM stories WHERE id = ?`, [HERO_STORY]),
-      log: await queryApp(
-        page,
-        `SELECT count(*), MAX(log_position) FROM deltas WHERE branch_id = ?`,
-        [HERO_BRANCH],
-      ),
-      captures: await queryApp(
-        page,
-        `SELECT branch_id, id, summary, length(payload) FROM probe_captures ORDER BY branch_id, id`,
+      // A line each: the undo payload is too far from the id for a diff to show both.
+      deltas: deltas.map((row) => JSON.stringify(row)),
+      captures: captures.map(([, ...columns]) => columns),
+      payloads: Object.fromEntries(
+        captures.map(([hex, branchId, id]) => {
+          const bytes = Buffer.from(String(hex), 'hex')
+          const sha256 = createHash('sha256').update(bytes).digest('hex')
+          return [`${String(branchId)}/${String(id)}`, { bytes: bytes.length, sha256 }]
+        }),
       ),
     }
   }
@@ -147,10 +162,10 @@ test.describe('simulate over a captured turn', () => {
     const before = await stored()
     // Two empty reads would be equal.
     expect(before.story).toHaveLength(1)
-    expect(Number(before.log[0]![0])).toBeGreaterThan(0)
-    expect(Number(before.log[0]![1])).toBeGreaterThan(0)
+    expect(before.deltas.length).toBeGreaterThan(0)
     expect(before.captures).toHaveLength(1)
-    expect(Number(before.captures[0]![3])).toBeGreaterThan(0)
+    const [payload] = Object.values(before.payloads)
+    expect(payload!.bytes).toBeGreaterThan(0)
 
     // From `Simulate` to every seated happening dropped, `All` listed.
     async function dropEveryHappening(): Promise<void> {
