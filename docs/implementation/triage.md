@@ -292,8 +292,8 @@ slice-planning gate forces its resolution before that slice is planned.
   oldport town"), now and then words change places, a word typed into the
   middle of a text ends up at its end, and a number can lose or gain
   digits. A model's context window, six deletes and `131072`, once ended as
-  `12`; `Save` stored 12 tokens, past which every call to that model is
-  refused, and nothing warned.
+  `12`; `Save` stored 12 tokens, past which that model's narrative calls
+  are refused, and nothing warned.
 
   **How often** (emulator, taps on Gboard's own keys, 2026-12-29). It hangs
   on the device's speed: at full speed nothing was lost, and on slow cores
@@ -365,8 +365,10 @@ slice-planning gate forces its resolution before that slice is planned.
   table's header, at 800 two rows. With one change it keeps 206 dp at 640.
   Closing the line gives the room back. Measured at Slice 7b.10
   (2026-12-29); the coordinator had ruled the cap. **Settled by** ruling
-  it fine, or by a lower cap on phone: at about 130 dp the heading and
-  some two or three rows show.
+  it fine, or by a lower cap on phone. A cap of 130 dp was tried: seven
+  changes then leave 62 dp more, which at 360 × 640 is the filters and a
+  cut header, still no row, and at 720 one row; three of the seven changes
+  are in sight in place of five, and one to three changes gain nothing.
 
 - **With the keyboard up, the values Sheet hides why its last input is
   bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light
