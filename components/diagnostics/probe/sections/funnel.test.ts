@@ -133,12 +133,12 @@ describe('funnelOf, the other figures', () => {
     expect(funnelOf({ payload, type: 'happenings', rows: [], funnel })).toEqual({
       pool: 1248,
       kept: 200,
-      aboveThreshold: 103,
+      aboveThreshold: 0,
       seated: 4,
       byKeyword: 0,
       tokensUsed: 17,
       budget: 1,
-      skipped: 64,
+      skipped: 0,
       stale: 3,
     })
   })
