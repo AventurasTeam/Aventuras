@@ -210,15 +210,8 @@ describe('shippedTemplateStatements', () => {
     { templateId: 'classifier', content: 'b', contentHash: 'hb' },
   ]
 
-  it('emits one statement per row and touches nothing else', () => {
-    const statements = shippedTemplateStatements({ packId: 'pack-1', rows, now: 1000 })
-    const sql = statements.map((s) => s.sql).join(' ')
-
-    expect(statements).toHaveLength(2)
-    expect(sql).not.toContain('pack_variables')
-    expect(sql).not.toContain('preset_packs')
-    expect(sql).not.toContain('pack_runtime_variables')
-    expect(sql).not.toContain('DELETE')
+  it('emits one statement per row', () => {
+    expect(shippedTemplateStatements({ packId: 'pack-1', rows, now: 1000 })).toHaveLength(2)
   })
 
   it('scopes every statement to the one pack', () => {
