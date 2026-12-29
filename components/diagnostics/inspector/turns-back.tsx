@@ -63,9 +63,14 @@ function TurnsSubtitle(): ReactElement {
   )
 }
 
-/** The phone's pushed detail; the two-pane forms never push. */
+/**
+ * The phone's pushed detail; the two-pane forms never push. With no story picked the shell draws over
+ * the tab, so only an arrival's state, which keeps the tab drawn, counts as pushed.
+ */
 export const turnsBack: NonNullable<HubTabEntry['back']> = {
-  isPushed: (state) => state.slots.turns.detailPushed,
+  isPushed: (state) =>
+    state.slots.turns.detailPushed &&
+    (state.selection.status === 'ready' || state.arrival?.tab === 'turns'),
   stepBack: () => pressTurns(stepBack),
   Subtitle: TurnsSubtitle,
 }

@@ -207,18 +207,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **A story deleted under the inspector's pushed detail hides the phone's
-  pickers.** The hub's refresh drops the selection, so the shell shows
-  "Pick a story" and unmounts the tab, whose pushed detail stays in its
-  slot: the tab picker and the story row stay hidden until Back
-  (`HubView`, `components/diagnostics/hub-view.tsx`). Found planning Slice
-  7b.6 (2026-12-25), by reading. **Settled by** the shell showing its rows
-  whenever no story is picked, or a tab's `isPushed` reading the selection
-  too. Only the second also covers a window widened to two panes
-  meanwhile, whose title reads `Diagnostics · nothing selected` and whose
-  first Back only steps the push back (played in a harness at the slice's
-  review).
-
 - **A link inside a sentence has no touch-target rule.**
   [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
   names rows, form inputs, `Chip` and `IconAction`. A link drawn as a

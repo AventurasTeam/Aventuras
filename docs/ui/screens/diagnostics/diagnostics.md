@@ -717,7 +717,10 @@ handled by progressive push:
   while the buffer still holds the run. A selection that ages out under
   the pushed detail leaves it pushed, with the note, and the sub-title
   reads `nothing selected`. A selection the picked branch doesn't hold is
-  no detail to show: the push steps back to the tree.
+  no detail to show: the push steps back to the tree. With no story
+  picked, or one being read, only an arrival's state is pushed, so a
+  story deleted under a detail leaves the tab picker and the story row
+  up.
 - Only the phone form pushes. A window that widens to two panes steps
   the detail back, and shows it beside the tree.
 - Detail sub-sections: gantt scrolls horizontally when needed; Calls /
