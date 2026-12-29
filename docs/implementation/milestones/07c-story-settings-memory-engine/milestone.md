@@ -77,7 +77,9 @@ The classifier's status block shows only what is stored (R5). A batch
 of smaller ones is R6. Each changes canon; all but R6.6 and one part of R1,
 both 7c.8's own, landed by 2026-12-04 ([C9](#c9--canon)).
 
-Milestone 7 has shipped, and these docs read its code.
+Milestone 7 has shipped, and these docs read its code. Their line
+numbers date from when each was written, and the code keeps moving:
+find the place by the name beside the number.
 [Milestone 7b](../07b-diagnostics-hub-probe/milestone.md) is built
 beside this one, so its contracts are read on paper.
 [C8](#c8--shared-files) lists every file two slices edit.

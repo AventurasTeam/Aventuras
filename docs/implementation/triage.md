@@ -488,17 +488,6 @@ slice-planning gate forces its resolution before that slice is planned.
   changes the text the crash-recovery screen shows (its story expects
   "Failed query"), or at the database boundary.
 
-- **Line references that Slice 7b.2 moved, in slices not built yet.** Its
-  code shifted lines that these docs cite: 7c.1
-  (`lib/db/index.ts:180`), 7c.4 and 7c.8
-  (`generation-context.test.ts:239`), and 7c.8 and Milestone 7c
-  (`lib/retrieval/run.ts`, `source-rows.ts` and
-  `per-turn-retrieval.ts`, about 30 lines on in the first, one in the
-  second and about 120 in the third). Found at Slice 7b.2's review
-  (2026-12-23).
-  **Settled by** each slice's planning, which reads the cited code anyway:
-  replace the number with the symbol's name.
-
 - **Change prose: two unresolved refs read alike.** Two different chapter
   ids the host can't resolve read
   `Chapter: Unknown chapter → Unknown chapter`, and two entry ids the
