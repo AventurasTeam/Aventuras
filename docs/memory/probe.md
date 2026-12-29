@@ -656,12 +656,12 @@ The simulator says so per type rather than returning a plausible number:
   keyword budget cut has its cost in `keyword_injections`, which the
   simulator doesn't read for it; and under a budget below the type's own
   `typeOverhead`, 0 say, any row is too large, whatever it costs. A
-  lifted row the threshold drops needs no cost, since the walk tests the threshold and the bypass first:
-  the type is answered exactly, and the row is `below_threshold` with its
-  rank and scores and still no text or cost. When the type is chapters,
-  happenings, unless refused too, are marked `chapter-boost`: with no
-  simulated chapter selection, nothing shows that the captured one still
-  holds.
+  lifted row the threshold drops needs no cost, since the walk tests the
+  threshold and the bypass first: the type is answered exactly, and the
+  row is `below_threshold` with its rank and scores and still no text or
+  cost. When the type is chapters, happenings, unless refused too, are
+  marked `chapter-boost`: with no simulated chapter selection, nothing
+  shows that the captured one still holds.
 
 #### Two traps in re-walking the threshold
 

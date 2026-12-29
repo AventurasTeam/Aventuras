@@ -363,10 +363,10 @@ slice-planning gate forces its resolution before that slice is planned.
   story on it. Two cases are refused though they need no new field: a row
   whose keyword match the keyword budget cut has its cost in
   `keyword_injections`, and under a budget below the type's own overhead
-  any row is too large, whatever it costs. **Settled by** storing the cost of cut rows in a deep
-  capture, a change of its format, at about 15 to 20 ms a capture for 300
-  rows (worked out from the ranker's cost per row, not timed), or by ruling
-  what is left fine.
+  any row is too large, whatever it costs. **Settled by** storing the
+  cost of cut rows in a deep capture, a change of its format, at about
+  15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
+  per row, not timed), or by ruling what is left fine.
 
 - **A group row's chevron shrinks beside a label that wraps.** The `Icon`
   in `components/diagnostics/probe/sections/group-row.tsx` has no

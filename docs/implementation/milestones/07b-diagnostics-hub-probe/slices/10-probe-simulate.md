@@ -1159,9 +1159,9 @@ requests already in review; so criterion 31 took its "has landed" arm.
   Over a hand-written story of 41 chapters, embedded with the app's MiniLM
   and brought to the similarity and pins of a chapter the app's classifier
   wrote (every pin at 1), 672 single edits that could move Happenings
-  refused it 448 times before and 35 after. The gain falls with a model that finds all texts more
-  alike, down to none; EmbeddingGemma wasn't measured. What still refuses
-  is in [triage](../../../triage.md).
+  refused it 448 times before and 35 after. The gain falls with a model
+  that finds all texts more alike, down to none; EmbeddingGemma wasn't
+  measured. What still refuses is in [triage](../../../triage.md).
 
 ### Decided during the run
 
