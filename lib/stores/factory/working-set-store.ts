@@ -2,6 +2,7 @@ import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
 import type { StorePatch } from '@/lib/actions'
+import { guardSubscribers } from '@/lib/diagnostics'
 
 type Selector<Row, T> = (rows: ReadonlyMap<string, Row>) => T
 
@@ -39,6 +40,8 @@ function rowsOf<Row extends { id: string }>(
 
 export function createWorkingSetStore<Row extends { id: string }>(): WorkingSetStore<Row> {
   const store = createStore<State<Row>>()(() => ({ rows: new Map(), loadedBranch: null }))
+  // A reversal patches several stores once its commit has landed: a throw out of one skips the rest.
+  guardSubscribers(store)
 
   const patch = (branchId: string, p: StorePatch) => {
     const s = store.getState()

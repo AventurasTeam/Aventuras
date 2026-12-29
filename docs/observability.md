@@ -96,14 +96,15 @@ Each sink no-ops at function entry when the master gate is off.
 No middleware. No bus subscription.
 
 A subscriber's fault never reaches the code that writes. Zustand runs
-a store's subscribers inside the write, the hub's React ones included,
-so `guardSubscribers` (`lib/diagnostics/core/guard-subscribers.ts`)
-catches what each one throws, for `diagnosticsStore` and the hub's
-view-state store alike: the write stands, the subscribers after it
-still hear of it, and the one that threw misses that update. The fault
-goes to `console.error`, not `logger`, which writes to a guarded store.
-It's reported once a burst, per store: a fault within a second of that
-store's last one isn't reported.
+a store's subscribers inside the write, React's included, so
+`guardSubscribers` (`lib/diagnostics/core/guard-subscribers.ts`)
+catches what each one throws, for `diagnosticsStore`, the hub's
+view-state store and every branch working-set store
+(`createWorkingSetStore`) alike: the write stands, the subscribers
+after it still hear of it, and the one that threw misses that update.
+The fault goes to `console.error`, not `logger`, which writes to a
+guarded store. It's reported once a burst, per store: a fault within a
+second of that store's last one isn't reported.
 
 ### Lifecycle
 

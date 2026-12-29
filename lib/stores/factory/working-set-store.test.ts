@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useLayoutEffect } from 'react'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+
+import { allowSubscriberFaults } from '@/lib/diagnostics/__tests__/subscriber-faults'
 
 import { createWorkingSetStore, type WorkingSetStore } from './working-set-store'
 
@@ -264,5 +267,55 @@ describe('createWorkingSetStore', () => {
     store.insertMany('br_1', [{ id: 'x_9', name: 'late' }])
     expect(listener).toHaveBeenCalledTimes(4)
     expect(store.getRows('br_1').has('x_9')).toBe(true)
+  })
+
+  describe('a subscriber that throws', () => {
+    function expectFaults() {
+      allowSubscriberFaults()
+      const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+      onTestFinished(() => report.mockRestore())
+      return report
+    }
+
+    it("keeps a subscriber's throw from the patch and from the next subscriber", () => {
+      const report = expectFaults()
+      const store = createWorkingSetStore<Row>()
+      store.hydrate('br_1', [{ id: 'x_1', name: 'a' }])
+      const boom = new Error('subscriber boom')
+      store.subscribe(() => {
+        throw boom
+      })
+      const heard: (string | undefined)[] = []
+      store.subscribe(() => heard.push(store.getById('br_1', 'x_1')?.name))
+
+      expect(() =>
+        store.patch('br_1', { op: 'update', id: 'x_1', columns: { name: 'a2' } }),
+      ).not.toThrow()
+
+      expect(heard).toEqual(['a2'])
+      expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(String), boom)
+    })
+
+    it("keeps React's update-depth error from a patch made as a screen renders", () => {
+      const report = expectFaults()
+      // Past the 50 nested updates React allows.
+      const patches = 80
+      const store = createWorkingSetStore<Row>()
+      store.hydrate('br_1', [])
+      const usePatchesAsItRenders = () => {
+        const count = store.useRows('br_1', (rows) => rows.size)
+        useLayoutEffect(() => {
+          const id = `x_${count}`
+          if (count < patches) store.patch('br_1', { op: 'create', id, row: { id, name: id } })
+        }, [count])
+      }
+
+      expect(() => renderHook(usePatchesAsItRenders)).not.toThrow()
+
+      expect(report).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ message: expect.stringContaining('Maximum update depth') }),
+      )
+    })
   })
 })

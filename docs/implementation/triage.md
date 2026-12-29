@@ -752,18 +752,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-24). **Settled by** a break opportunity after each `.` and
   `_`.
 
-- **A delta-patched store's subscriber may be able to throw.**
-  [A store sync that fails after a committed reversal](../parked.md#a-store-sync-that-fails-after-a-committed-reversal-leaves-stores-stale)
-  is parked as unreachable because no patched store has such a
-  subscriber. Those stores have React subscribers through `useStore`
-  (`lib/stores/factory/working-set-store.ts:76`), and React's
-  "Maximum update depth exceeded" can come out of the `setState` that
-  notifies one, as it did from the diagnostics store, so what the entry
-  waits for looks met. Inferred from the shared mechanism, not
-  reproduced. Found in Slice 7b.4 (2026-12-24). **Settled by** taking the
-  parked entry up: its resync, or `guardSubscribers`
-  (`lib/diagnostics/core/guard-subscribers.ts`) on those stores.
-
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
   (`components/ui/chip.tsx`), as
