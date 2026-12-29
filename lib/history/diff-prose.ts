@@ -8,7 +8,7 @@ import {
 import { INJECTION_MODES, THREAD_STATUSES, type EntryMetadata } from '@/lib/db'
 import { deepEqual } from '@/lib/deep-equal'
 import { t } from '@/lib/i18n'
-import { isJsonObject } from '@/lib/json-object'
+import { isJsonObject, isStringArray } from '@/lib/json-object'
 import { cleanTerm } from '@/lib/keyword-terms'
 import { ENTITY_STATUSES } from '@/lib/world'
 
@@ -239,13 +239,10 @@ function flagChange({ path, old, new: next }: At): Change {
   return changed(flagText(before), flagText(after))
 }
 
-const isTermList = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string')
-
 // An absent list is [], as world.md → Change prose compares it.
 function listOf(value: unknown): readonly string[] | undefined {
   if (value == null) return []
-  return isTermList(value) ? value : undefined
+  return isStringArray(value) ? value : undefined
 }
 
 function cutTerm(key: string): string {
