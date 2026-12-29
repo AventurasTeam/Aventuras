@@ -5,7 +5,7 @@ import { INJECTION_MODES, type Lore, type NewLore } from '@/lib/db'
 import { dedupeTerms } from '@/lib/keyword-terms'
 import { blankToNull } from '@/lib/text'
 
-import { cleanList, sameList } from './draft-text'
+import { editedTags, sameList } from './draft-text'
 import { prioritySchema } from './entity-draft'
 import { WORLD_ISSUE } from './issues'
 
@@ -65,8 +65,8 @@ function lorePatch(row: Lore, draft: LoreDraft): LorePatch {
   // Deduped under normalizeTerm: padding and repeats aren't edits, but a re-cased term is.
   const keywords = dedupeTerms(draft.keywords)
   if (!sameList(keywords, dedupeTerms(row.keywords))) patch.keywords = keywords
-  const tags = cleanList(draft.tags)
-  if (!sameList(tags, cleanList(row.tags))) patch.tags = tags
+  const tags = editedTags(draft.tags, row.tags)
+  if (tags !== null) patch.tags = tags
   return patch
 }
 
@@ -92,7 +92,7 @@ export function loreActions({ branchId, row, draft, id, now }: LoreActionArgs): 
       injectionMode: draft.injectionMode,
       priority: draft.priority,
       keywords: dedupeTerms(draft.keywords),
-      tags: cleanList(draft.tags),
+      tags: dedupeTerms(draft.tags),
       embeddingStale: 1,
       createdAt: now,
       updatedAt: now,

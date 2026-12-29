@@ -1,14 +1,11 @@
 import type { Entity } from '@/lib/db'
 import { cleanTerm, dedupeTerms, normalizeTerm } from '@/lib/keyword-terms'
 
-import { cleanList } from './draft-text'
-
 type TermSide = Pick<Entity, 'name' | 'tags' | 'keywords'>
 
 export type MergeDeselections = {
-  /** Tags the user dropped, matched by `cleanTerm`. */
+  /** Tags and keywords the user dropped, matched by `normalizeTerm`. */
   deselectedTags: readonly string[]
-  /** Keywords the user dropped, matched by `normalizeTerm`. */
   deselectedKeywords: readonly string[]
 }
 
@@ -23,12 +20,11 @@ function union(
   own: readonly string[],
   other: readonly string[],
   deselected: readonly string[],
-  keyOf: (term: string) => string,
 ): string[] {
-  const ownKeys = new Set(own.map(keyOf))
-  const dropped = new Set(deselected.map(keyOf))
-  const kept = (term: string) => !dropped.has(keyOf(term))
-  const added = other.filter((term) => !ownKeys.has(keyOf(term)) && kept(term)).sort()
+  const ownKeys = new Set(own.map(normalizeTerm))
+  const dropped = new Set(deselected.map(normalizeTerm))
+  const kept = (term: string) => !dropped.has(normalizeTerm(term))
+  const added = other.filter((term) => !ownKeys.has(normalizeTerm(term)) && kept(term)).sort()
   return [...own.filter(kept), ...added]
 }
 
@@ -54,7 +50,7 @@ export function addedNameKeyword(
  * it": a legacy spelling alone is no change.
  */
 export function mergeBaselineTerms(canonical: Pick<Entity, 'tags' | 'keywords'>): MergedTerms {
-  return { tags: cleanList(canonical.tags), keywords: dedupeTerms(canonical.keywords) }
+  return { tags: dedupeTerms(canonical.tags), keywords: dedupeTerms(canonical.keywords) }
 }
 
 /**
@@ -70,12 +66,11 @@ export function mergedTerms(
   const name = addedNameKeyword(rows, choices.nameFromOther)
   const otherKeywords = dedupeTerms(other.keywords)
   return {
-    tags: union(own.tags, cleanList(other.tags), choices.deselectedTags, cleanTerm),
+    tags: union(own.tags, dedupeTerms(other.tags), choices.deselectedTags),
     keywords: union(
       own.keywords,
       name == null ? otherKeywords : [...otherKeywords, name],
       choices.deselectedKeywords,
-      normalizeTerm,
     ),
   }
 }

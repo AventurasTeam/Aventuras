@@ -463,7 +463,9 @@ Same fields for every kind:
   this is inert until keyword injection is on and overfull. See
   [`memory/retrieval.md → Keyword injection budget`](../../../memory/retrieval.md#keyword-injection-budget).
 - `tags` (chip row with `+ add`): edit destination for the tags
-  surfaced read-only on Overview.
+  surfaced read-only on Overview. One tag per term whatever its case, as
+  `keywords`; a pair stored before that rule stays until this row's tags
+  are next edited.
 
 Rationale for separating these fields from Identity lives in
 [`patterns/entity.md → Why Settings is a separate tab`](../../patterns/entity.md#why-settings-is-a-separate-tab).
@@ -1140,7 +1142,8 @@ Four fields, top-down:
   emits keywords at chapter close. Distinct from `tags` — tags label,
   keywords retrieve.
 - **`tags`** (chip row with `+ add`): edit destination for tags
-  surfaced read-only on glance / search. Same shape as entity tags.
+  surfaced read-only on glance / search. Same shape and rule as entity
+  tags.
 
 What's not on lore Settings:
 
@@ -1430,11 +1433,11 @@ Field-level rules:
   `retired_reason`, `injection_mode`, `priority`) — radio per row
   when divergent.
 - **`keywords[]`** — union by default with a per-keyword deselect,
-  same shape as tags. Keywords compare by the classifier's term
-  normalization, so a case variant is the same keyword, shown in the
+  same shape as tags. Both lists compare by the classifier's term
+  normalization, so a case variant is the same term, shown in the
   canonical's spelling when both rows hold it. Renders only when the
-  two keyword sets differ under that rule; otherwise the merge keeps
-  the canonical's own list as it is. Union rather than canonical-side
+  two sets differ under that rule; otherwise the merge keeps the
+  canonical's own list as it is. Union rather than canonical-side
   because keywords drive retrieval matching, so dropping the losing
   side's aliases would narrow what the merged entity can be found by.
   When the two names differ (a partial pair), the name the merge

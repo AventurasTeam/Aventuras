@@ -1836,17 +1836,24 @@ the short ID of the ids already on `old`/`new` (which adds no
 `DiffCacheEntry` fields or DB queries; see
 [`world.md → Look-alikes`](./ui/screens/world/world.md#look-alikes--change-prose)).
 On the write side, term-list producers (`dedupeTerms`; `newTerms`, which
-keyword appends go through; World UI drafts via `cleanList`; merge term
-unions; the classifier; chapter close; the wizard's finish; and the
-`.avts` import, through World's create path) normalize stored spellings
-with `cleanTerm(s) = oneLine(s).normalize('NFC')`. `cleanList` drops
-blanks and repeats of one cleaned string, keeping the first;
-`dedupeTerms` drops blanks and keeps one spelling, the first, per
-normalized term, and `newTerms` does the same for the terms a list
-lacks. `entities/register.ts` keeps `termLists` `match: 'exact'` for
-`traits`, `drives`, and `agenda` so historical reverse-replay semantics
-stay unchanged. A write that cleans a term stored in an older spelling
-counts as that write's change to the term, as any respelling does
+keyword appends go through; World UI drafts; merge term unions; the
+classifier; chapter close; the wizard's finish; and the `.avts` import,
+through World's create path) normalize stored spellings with
+`cleanTerm(s) = oneLine(s).normalize('NFC')`. Entity and lore `tags` and
+`keywords` go through `dedupeTerms`, which drops blanks and keeps one
+spelling, the first, per normalized term, as a reversal matches them;
+`newTerms` does the same for the terms a list lacks. Traits, drives and
+agenda go through `cleanList`, which drops blanks and repeats of one
+cleaned string, keeping the first, so two that differ in case stay two.
+A row stored with two tags that differ only in case keeps both until its
+tags are next edited, dropping one of the two included, or a merge
+changes the list: a save writes only what the user edited, so saving
+another field leaves them. An undo of that write doesn't bring the
+second back, since a reversal sees one term. `entities/register.ts`
+keeps `termLists` `match: 'exact'` for `traits`, `drives`, and `agenda`
+so historical reverse-replay semantics stay unchanged. A write that
+cleans a term stored in an older spelling counts as that write's change
+to the term, as any respelling does
 ([Reverse-replay](./generation-pipeline.md#reverse-replay)).
 
 Some writes change a row and log no delta: a reversal's ref clear (a

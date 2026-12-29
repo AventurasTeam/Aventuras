@@ -1929,7 +1929,7 @@ describe('finishWizard — clean term lists', () => {
     expect(loreEntry.tags).toEqual(['salt trade', 'caf\u00e9 culture'])
   })
 
-  it('stores a twin pair once, and keeps a case-only pair apart', async () => {
+  it('stores a twin pair once, a case-only pair too among tags but not other lists', async () => {
     const db = await commitTerms(
       [
         {
@@ -1949,7 +1949,7 @@ describe('finishWizard — clean term lists', () => {
 
     const rows = await db.select().from(entities)
     const lead = rows.find((r) => r.id === LEAD_ID)
-    expect(lead?.tags).toEqual(['sea born', 'Captain', 'captain'])
+    expect(lead?.tags).toEqual(['sea born', 'Captain'])
     expect(lead?.state).toMatchObject({
       traits: ['former soldier', 'scarred', 'Brave', 'brave'],
       drives: ['caf\u00e9 regular', 'Revenge', 'revenge'],
@@ -1958,7 +1958,7 @@ describe('finishWizard — clean term lists', () => {
       agenda: ['keep the wells', 'Tax the ferry', 'tax the ferry'],
     })
     const [loreEntry] = await db.select().from(lore)
-    expect(loreEntry.tags).toEqual(['salt trade', 'Myth', 'myth'])
+    expect(loreEntry.tags).toEqual(['salt trade', 'Myth'])
   })
 
   it('leaves the agenda key absent when every agenda item is blank', async () => {

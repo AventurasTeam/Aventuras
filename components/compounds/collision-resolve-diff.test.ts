@@ -129,11 +129,15 @@ describe('computeDivergence', () => {
       expect(computeDivergence(a, b).tags).toBeNull()
     })
 
-    it('keeps tags exact: a case variant tag diverges', () => {
+    it("treats a case variant as the same tag, shown in A's spelling", () => {
       const a = baseEntity({ tags: ['Hero'] })
-      const b = baseEntity({ id: 'ent_b', tags: ['hero'] })
-      const diff = computeDivergence(a, b)
-      expect(diff.tags).toEqual({ onlyInA: ['Hero'], onlyInB: ['hero'], both: [] })
+      expect(computeDivergence(a, baseEntity({ id: 'ent_b', tags: ['hero'] })).tags).toBeNull()
+      const b = baseEntity({ id: 'ent_b', tags: ['hero', 'Guard', 'guard'] })
+      expect(computeDivergence(a, b).tags).toEqual({
+        onlyInA: [],
+        onlyInB: ['Guard'],
+        both: ['Hero'],
+      })
     })
 
     it('sorts each partition alphabetically', () => {

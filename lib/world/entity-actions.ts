@@ -14,7 +14,7 @@ import { blankToNull } from '@/lib/text'
 
 import { brokenFlags, withFlagClears } from './collision-flags'
 import { pairSideOf, type PairSide } from './collision-pair'
-import { cleanList, sameList } from './draft-text'
+import { cleanList, editedTags, sameList } from './draft-text'
 import {
   heldItems,
   stackableKey,
@@ -128,8 +128,8 @@ function columnPatch(row: Entity, draft: EntityBaseDraft): ColumnPatch {
     draft.status === 'retired' ? blankToNull(row.retiredReason ?? '') : (row.retiredReason ?? null)
   if (retiredReason !== storedReason) patch.retiredReason = retiredReason
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode
-  const tags = cleanList(draft.tags)
-  if (!sameList(tags, cleanList(row.tags))) patch.tags = tags
+  const tags = editedTags(draft.tags, row.tags)
+  if (tags !== null) patch.tags = tags
   const keywords = dedupeTerms(draft.keywords)
   if (!sameList(keywords, dedupeTerms(row.keywords))) patch.keywords = keywords
   if (draft.priority !== row.priority) patch.priority = draft.priority
@@ -354,7 +354,7 @@ export function entityActions(args: EntityActionArgs): PipelineAction[] {
       status: draft.status,
       retiredReason: retiredReasonFor(draft.status, draft.retiredReason),
       injectionMode: draft.injectionMode,
-      tags: cleanList(draft.tags),
+      tags: dedupeTerms(draft.tags),
       keywords: dedupeTerms(draft.keywords),
       priority: draft.priority,
       state: state ?? emptyEntityState(args.kind),

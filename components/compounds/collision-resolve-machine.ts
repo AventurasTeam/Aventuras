@@ -11,8 +11,8 @@ export type MergeState = {
   canonicalId: string
   /** Fields the merged row takes from the non-canonical; every other one keeps the canonical's. */
   fromOther: ReadonlySet<ScalarField>
+  /** `normalizeTerm` keys: a chip's spelling follows the canonical, the deselect follows the term. */
   deselectedTags: string[]
-  /** `normalizeTerm` keys: a chip's spelling follows the canonical, the deselect follows the keyword. */
   deselectedKeywords: string[]
 }
 
@@ -34,6 +34,11 @@ export function initMergeState(defaultCanonicalId: string): MergeState {
   }
 }
 
+function toggled(keys: readonly string[], term: string): string[] {
+  const key = normalizeTerm(term)
+  return keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]
+}
+
 export function mergeReducer(state: MergeState, action: MergeAction): MergeState {
   switch (action.type) {
     case 'pick-canonical': {
@@ -47,23 +52,10 @@ export function mergeReducer(state: MergeState, action: MergeAction): MergeState
       return { ...state, fromOther }
     }
     case 'toggle-tag': {
-      const has = state.deselectedTags.includes(action.tag)
-      return {
-        ...state,
-        deselectedTags: has
-          ? state.deselectedTags.filter((t) => t !== action.tag)
-          : [...state.deselectedTags, action.tag],
-      }
+      return { ...state, deselectedTags: toggled(state.deselectedTags, action.tag) }
     }
     case 'toggle-keyword': {
-      const key = normalizeTerm(action.keyword)
-      const has = state.deselectedKeywords.includes(key)
-      return {
-        ...state,
-        deselectedKeywords: has
-          ? state.deselectedKeywords.filter((k) => k !== key)
-          : [...state.deselectedKeywords, key],
-      }
+      return { ...state, deselectedKeywords: toggled(state.deselectedKeywords, action.keyword) }
     }
     case 'reset': {
       return initMergeState(action.defaultCanonicalId)
@@ -77,12 +69,15 @@ export function mergeResolution(
   diff: DiffPayload,
   chips: MergeChips,
 ): MergeResolution {
-  const keywordKeys = new Set(chips.keywords.map(normalizeTerm))
+  const shown = (keys: readonly string[], terms: readonly string[]) => {
+    const shownKeys = new Set(terms.map(normalizeTerm))
+    return keys.filter((key) => shownKeys.has(key))
+  }
   return {
     mode: 'merge',
     canonicalId: state.canonicalId,
     fromOther: diff.divergentScalars.filter((field) => state.fromOther.has(field)),
-    deselectedTags: state.deselectedTags.filter((tag) => chips.tags.includes(tag)),
-    deselectedKeywords: state.deselectedKeywords.filter((key) => keywordKeys.has(key)),
+    deselectedTags: shown(state.deselectedTags, chips.tags),
+    deselectedKeywords: shown(state.deselectedKeywords, chips.keywords),
   }
 }

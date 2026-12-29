@@ -256,17 +256,6 @@ slice-planning gate forces its resolution before that slice is planned.
   - `e2e/harness/db.ts` reads the latest capture with two near-identical
     queries.
 
-- **A tag that differs from another only in case can't be undone.** A save
-  and a merge compare tags exactly, so `Brave` beside `brave` is two tags,
-  while a reversal matches tags by normalized term (`termLists` in
-  `lib/actions/entities/register.ts` and `lib/actions/lore/register.ts`)
-  and sees one. Merge a row tagged `brave` into one tagged `Brave` and undo
-  it, and the surviving row keeps both; delete one of the two in World and
-  undo, and it stays gone. `TagInput` refuses a case twin, so a merge or an
-  import is the way in. Found at Slice 7b.3's review (2026-12-23), and
-  older. **Settled by** giving tags one rule: the merge and the saves
-  de-duplicate them by normalized term, or a reversal matches them exactly.
-
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
