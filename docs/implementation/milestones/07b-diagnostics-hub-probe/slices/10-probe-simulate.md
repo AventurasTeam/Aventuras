@@ -1217,8 +1217,8 @@ D4, D5, D6, D7, D8 and D10 above answer six. The rest:
 - **`Skipped for budget`** counts the simulated rows and the captured
   matches that no pool holds, by 7b.8's rule.
 - **The settings line's number** is the rows it opens to. A ranker value
-  goes by the panel's own name after "App's ranker". Twelve have no input
-  there: decay for lore and chapters takes the panel's group name with
+  goes by the panel's own name after "App's ranker", a weight's and a
+  boost's with its group's name between. Twelve have no input there: decay for lore and chapters takes the panel's group name with
   the type's, and the other ten got strings of their own.
 - **`Use current budgets`** isn't shown when the story's settings can't
   be read.
@@ -1278,8 +1278,8 @@ D4, D5, D6, D7, D8 and D10 above answer six. The rest:
   over a pool past the cut refused that type almost every time,** so on a
   long story the deep inputs mostly answered `✕` for Happenings. That was
   7b.2's contract as shipped; the fourth narrows it (Q171 above).
-- **Criteria read otherwise than written** (1 and 22 were amended in
-  place): 5 allows 1e-9 and drops absent queries, and its red run sets
+- **Criteria read otherwise than written** (1, 10 and 22 were amended
+  in place): 5 allows 1e-9 and drops absent queries, and its red run sets
   `1e308` in the test. 12's label case is in `score-columns.test.ts`; the
   native table's test is unedited. 21 tests the tablet in a 640 px frame,
   the tier's floor. 23 adds a leaf to the snapshot's type, since removing

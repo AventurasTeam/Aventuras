@@ -670,17 +670,18 @@ convention, and the expectation that subsystems route through
   version under a damaged summary, or is missing from its row, with
   `branchId`, `captureId`, `error` and, when the thrown error has one, its
   `cause`'s message, once each time it is opened; the capture shows as
-  damaged, with its `Delete`), `probe_simulate_failed` (error,
-  `opened-capture.tsx`: re-ranking an opened capture threw, on a row the
-  shape guard doesn't prove or in the ranker itself, with `branchId`,
-  `captureId` and `error`, once per failed result; the capture shows as
-  damaged under Simulate, and `Done` leads back to it as it read),
+  damaged, with its `Delete`),
   `probe_capture_read_failed` (error, the same file: the read of the
   opened capture itself rejected, with `branchId`, `captureId` and
   `error`; a line with Retry shows, and nothing closes),
   `probe_capture_check_failed` (error, the same file: whether the opened
   capture's row still exists couldn't be read, with the same three fields;
   it stays open),
+  `probe_simulate_failed` (error, `opened-capture.tsx`: re-ranking an
+  opened capture threw, on a row the shape guard doesn't prove or in the
+  ranker itself, with the same three fields, once per failed result; the
+  capture shows as damaged under Simulate, and `Done` leads back to it as
+  it read),
   `probe_capture_delete_failed` (error, `capture-confirms.tsx`: a
   confirmed delete of one capture rejected, with `branchId`, `captureId`
   and `error`), `probe_captures_clear_failed` (error, the same file: a
