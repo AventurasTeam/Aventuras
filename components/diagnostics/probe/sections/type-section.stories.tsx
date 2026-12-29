@@ -1139,9 +1139,9 @@ export const ARefusedTypeKeepsItsKeywordMatches: Story = {
   ),
   play: async () => {
     const notice = await screen.findByText(NOTICE, {}, WAIT)
-    const block = button('Keyword matches in the capture')
+    const block = button('Captured matches')
     // Whose seats they are: the refused edit seated none.
-    await expect(block).toHaveTextContent(/^Keyword matches in the capture1 seated · 2 cut$/)
+    await expect(block).toHaveTextContent(/^Captured matches1 seated · 2 cut$/)
     await expect(box(notice).bottom).toBeLessThanOrEqual(box(block).top)
     // No chip beside it, no funnel line and no table.
     await expect(within(section()).getAllByRole('button')).toHaveLength(1)

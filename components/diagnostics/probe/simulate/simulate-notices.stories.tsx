@@ -245,7 +245,7 @@ async function expectNoResultFor(matched: boolean): Promise<void> {
     await expect(queryButton(filter)).toBeNull()
   }
   await expect(queryButton('Keyword matches')).toBeNull()
-  await expect(queryButton('Keyword matches in the capture') !== null).toBe(matched)
+  await expect(queryButton('Captured matches') !== null).toBe(matched)
 }
 
 /** Three places for each marked type: its tab, the diff line, and a notice over its table. */
@@ -280,7 +280,7 @@ async function expectSaidInThreePlaces(name: CaseName): Promise<void> {
       const table = await tableOf(type, { empty: true })
       await expect(box(notice).top).toBeLessThan(box(table).top)
       await expect(within(sectionBody()).getByText(/^pool \d/)).toBeVisible()
-      await expect(queryButton('Keyword matches in the capture')).toBeNull()
+      await expect(queryButton('Captured matches')).toBeNull()
     }
   }
   // An unmarked type keeps quiet.

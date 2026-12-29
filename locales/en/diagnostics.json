@@ -206,7 +206,7 @@
       },
       "keyword": {
         "title": "Keyword matches",
-        "titleInCapture": "Keyword matches in the capture",
+        "titleInCapture": "Captured matches",
         "seatedCount": "{{n, number}} seated",
         "cutCount": "{{n, number}} cut",
         "seated": "seated",
