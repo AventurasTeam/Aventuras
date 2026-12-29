@@ -68,9 +68,8 @@ The same child-table triggers set `stories.updated_at`, for every story, and `pa
 Setting either is not an edit: neither column is in a root trigger's list.
 
 A new table with a `story_id` or `pack_id` column must get the triggers or join the exclusion list
-in `sync/device.rs`. A test there reads the schema and fails on anything else, because a missing
-trigger shows no error: edits go uncounted and the item reads as in sync. The test migrates only up
-to 045, so a table added by a later migration is not checked until that pin moves.
+in `sync/device.rs`. A test there runs every migration, reads the schema and fails on anything else,
+because a missing trigger shows no error: edits go uncounted and the item reads as in sync.
 
 An edit that is reverted still reads as moved. That costs a question, never data.
 
