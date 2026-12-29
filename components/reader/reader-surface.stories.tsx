@@ -1778,9 +1778,16 @@ const LONG_REPLY = Array.from(
   (_, i) => `Paragraph ${i + 1}. ${REPLY_TEXT.repeat(4)}`,
 ).join('\n\n')
 
-// A phone reader partway through the last reply, its head above the viewport, as the reply streams,
+const PHONE_390 = { width: 390, globals: { viewport: { value: 'phone390' } } }
+// Storybook's own size for a story that names no viewport.
+const DESKTOP = { width: 1200, globals: {} }
+
+// A reader partway through the last reply, its head above the viewport, as the reply streams,
 // commits with its count, and then has its chapter closed (a cluster of six actions, then of five).
-function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
+function replyHoldsTheReadingLine(
+  reasoning: string,
+  { width, globals }: typeof PHONE_390 | typeof DESKTOP,
+): Story {
   const reply = entry({
     id: 'reply',
     kind: 'ai_reply',
@@ -1795,7 +1802,7 @@ function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
   })
   const committed = { rows: [...OVERFLOW_ROWS, reply], streaming: null, tailEntryId: 'reply' }
   return {
-    globals: { viewport: { value: 'phone390' } },
+    globals,
     parameters: { layout: 'fullscreen' },
     args: {
       rows: OVERFLOW_ROWS,
@@ -1814,10 +1821,10 @@ function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
     play: async () => {
       const scroller = readerScroller()
       await settleLanding(scroller)
-      await scrollToDistance(scroller, 300)
+      await scrollToDistance(scroller, 200)
       const lineTop = () => screen.getByText(/^Paragraph 9\./).getBoundingClientRect().top
       const before = lineTop()
-      expect(window.innerWidth).toBe(390)
+      expect(window.innerWidth).toBe(width)
 
       await pressNextStep(scroller)
       expect(rowButton('reply', t('reader:entryCard.openProbe'))).toBeInTheDocument()
@@ -1837,9 +1844,19 @@ function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
 }
 
 /** The count lands with the reply's row: nothing a phone reader is reading moves. */
-export const PhoneCommitHoldsTheReadingLine = phoneReplyHoldsTheReadingLine('She counts the doors.')
+export const PhoneCommitHoldsTheReadingLine = replyHoldsTheReadingLine(
+  'She counts the doors.',
+  PHONE_390,
+)
 /** With no reasoning the streaming head holds no icon button, and is as tall all the same. */
-export const PhoneCommitHoldsTheReadingLineWithoutReasoning = phoneReplyHoldsTheReadingLine('')
+export const PhoneCommitHoldsTheReadingLineWithoutReasoning = replyHoldsTheReadingLine(
+  '',
+  PHONE_390,
+)
+export const DesktopCommitHoldsTheReadingLineWithoutReasoning = replyHoldsTheReadingLine(
+  '',
+  DESKTOP,
+)
 
 export const OlderBoundaryShimmer: Story = {
   args: { hasOlder: true },

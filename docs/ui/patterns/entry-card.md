@@ -137,10 +137,11 @@ Two structural choices:
 Streaming is deliberately not visually distinguished: the swap to
 the committed `ai_reply` row should not re-frame the card.
 
-On phone the meta line's token count takes a line of its own under the
-icons, clear of the action cluster, on `ai_reply`, `opening` and
-`streaming` alike; a card with no count draws no such line, and the head
-keeps one height as a reply streams, commits and has its chapter closed.
+The meta line is one icon action high at every width, whatever it holds,
+so the head keeps one height as a reply streams, commits and has its
+chapter closed. On phone its token count takes a line of its own under
+the icons, clear of the action cluster, on `ai_reply`, `opening` and
+`streaming` alike; a card with no count draws no such line.
 
 `opening` renders identically to `ai_reply` for visual treatment;
 the discriminator only affects available actions. See
@@ -965,8 +966,8 @@ one copy. It sits before delete as `Close chapter here`
 and opens the
 [chapter-close modal](../screens/chapter-timeline/chapter-timeline.md#chapter-close-modal)
 with the entry picked as the end. The right padding of the head line
-beside the cluster grows with the number of actions shown, to keep the
-cluster's room clear.
+beside the cluster grows with the number of actions shown, through the
+seven a reply can have, to keep the cluster's room clear.
 
 `probe` is conditional on the probe being on: the host passes
 `onOpenProbe` only while the app's diagnostics gate and the story's own

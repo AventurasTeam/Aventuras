@@ -3616,20 +3616,21 @@ export const FiveActionsPhoneClearHead: StoryT = {
 }
 
 /**
- * The clearance grows with the actions: pr-28 fits four, pr-36 five, pr-44 six. The tier keeps the
+ * The clearance grows with the actions, through the seven a reply can show. The tier keeps the
  * count beside the icons, and the width makes it need the room.
  */
 export const HeadClearanceFollowsTheActionCount: StoryT = {
   ...PHONE_390,
   render: () => (
     <View className="gap-4">
-      {[4, 5, 6].map((actions) => (
+      {[4, 5, 6, 7].map((actions) => (
         <View key={actions} testID={`actions-${actions}`}>
           <EntryCard
             {...baseProps}
             {...aiEntry}
             tier="tablet"
-            onFlipEra={actions === 6 ? fn() : undefined}
+            onFlipEra={actions >= 6 ? fn() : undefined}
+            onOpenProbe={actions === 7 ? fn() : undefined}
             onCloseChapterHere={actions >= 5 ? fn() : undefined}
           />
         </View>
@@ -3637,7 +3638,7 @@ export const HeadClearanceFollowsTheActionCount: StoryT = {
     </View>
   ),
   play: async () => {
-    for (const actions of [4, 5, 6]) {
+    for (const actions of [4, 5, 6, 7]) {
       const card = within(await screen.findByTestId(`actions-${actions}`))
       const edit = card.getByRole('button', { name: t('reader:entryCard.editEntry') })
       await waitFor(() => expect(edit.getBoundingClientRect().width).toBe(28))
@@ -3652,8 +3653,7 @@ export const HeadClearanceFollowsTheActionCount: StoryT = {
 
 const OPEN_PROBE = t('reader:entryCard.openProbe')
 
-// Without flip era, which the reader never passes: with it a reply shows seven actions, one more
-// than the head's clearance fits.
+// Without flip era, which the reader never passes.
 const probeProps = { ...baseProps, onFlipEra: undefined, onOpenProbe: fn() }
 
 function expectInOrder(...names: string[]) {
@@ -4007,7 +4007,7 @@ function countBesideTheIcons(tier: 'tablet' | 'desktop'): StoryT {
       }
       expect(headHeights()).toEqual({
         streaming: 53,
-        'streaming-no-reasoning': 41,
+        'streaming-no-reasoning': 53,
         committed: 53,
         closed: 53,
         'plain-count': 53,

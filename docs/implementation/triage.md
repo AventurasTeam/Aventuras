@@ -1566,15 +1566,6 @@ slice-planning gate forces its resolution before that slice is planned.
   passes no `onFlipEra`. Found at Slice 7b.9 (2026-12-28). **Settled by**
   whoever wires flip era widening it.
 
-- **A reply without reasoning grows as it commits.** The streaming card's head
-  has no globe, so its line is the glyph and the count, shorter than the
-  committed card's icon action wherever nothing sets the line's height. Measured
-  above phone width in stories at Slice 7b.9 (2026-12-28): at comfortable density
-  the head goes from 41 to 53 px, against the head's own comment that a commit
-  never changes the layout (`components/compounds/entry-card.tsx:1224`). Older
-  than that slice. **Settled by** a floor of one icon action on the head line at
-  every width that lacks one.
-
 - **On Android a card's action keeps its grey pressed square after a touch.**
   Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the
   globe stays tinted with its panel closed again. By reading, not checked: the
