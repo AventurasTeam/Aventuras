@@ -192,4 +192,10 @@ describe('mmrRank over a damaged vector', () => {
     // In a pool of two each row meets the other once.
     expect(() => mmrRank([sound[0], { ...sound[1], vector }], 0.75)).toThrow(VectorInvariantError)
   })
+
+  it('ranks a lone row whatever its vector, as it meets no other', () => {
+    const [only] = mmrRank([{ id: 'only', score: 0.6, vector: Float32Array.from([2, 2]) }], 0.75)
+    expect(only).toMatchObject({ id: 'only' })
+    expect(only.mmrScore).toBeCloseTo(0.45)
+  })
 })

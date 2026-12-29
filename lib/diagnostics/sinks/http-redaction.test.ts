@@ -539,12 +539,60 @@ describe('redactStoredUrl', () => {
     )
   })
 
+  // Its first slash ends the authority, so the parser takes the key's own start for the host.
+  it.each([
+    ['https://sk-abc/defghi0123@gw.test/v1', 'sk-abc/defghi0123', 'https://***@gw.test/v1'],
+    ['https://sk-abc?defghi0123@gw.test/v1', 'sk-abc?defghi0123', 'https://***@gw.test/v1'],
+    ['https://me:12/secret0123@gw.test/v1', '12/secret0123', 'https://me:***@gw.test/v1'],
+  ])('hides a key that runs through the host of a URL that parses: %s', (url, key, stored) => {
+    registerKeys(key)
+    expect(() => new URL(url)).not.toThrow()
+    expect(redactStoredUrl(url)).toBe(stored)
+  })
+
+  it('hides a key through the host beside another key that is part of it', () => {
+    registerKeys('gateway', 'way/defghi0123')
+    expect(redactStoredUrl('https://gateway/defghi0123/v1')).toBe('https://gate***/v1')
+  })
+
   // Its first slash ends the authority, so what stands for a host there is the key's own start.
   it('hides a key that runs through what would be the host of a URL that fails to parse', () => {
     registerKeys('sk-abc/def-0123456789')
     const url = 'https://user:sk-abc/def-0123456789@gw.test/v1'
     expect(() => new URL(url)).toThrow(TypeError)
     expect(redactStoredUrl(url)).toBe('https://user:***@gw.test/v1')
+  })
+})
+
+describe('a key written percent-encoded', () => {
+  const KEY = 'ab/cd+ef==0{1}'
+
+  it.each([
+    ['every reserved character', 'ab%2Fcd%2Bef%3D%3D0%7B1%7D'],
+    ['lower-case hex digits', 'ab%2fcd%2bef%3d%3d0%7b1%7d'],
+    ['only what a parser escapes in a path', 'ab/cd+ef==0%7B1%7D'],
+    ['a letter too', '%61b/cd+ef==0{1}'],
+  ])('is hidden in a path, a longer query value, a header and a text: %s', (_label, written) => {
+    registerKeys(KEY)
+    expect(redactStoredUrl(`https://gw.test/${written}/v1?auth=Bearer%20${written}`)).toBe(
+      'https://gw.test/***/v1?auth=Bearer%20***',
+    )
+    expect(redactResponseHeaders({ location: `/next?key=${written}` })).toEqual({
+      location: '/next?key=***',
+    })
+    expect(redactSecretsInText(`refused ${written} at the gate`)).toBe('refused *** at the gate')
+  })
+
+  it('is hidden whatever it holds: an astral letter, a lone surrogate, a percent sign', () => {
+    registerKeys('kéy-😀-0123', 'lone-\ud800-0123', '100%-sure-0123')
+    expect(redactSecretsInText(`a k%C3%A9y-%F0%9F%98%80-0123 b`)).toBe('a *** b')
+    expect(redactSecretsInText(`a lone-\ud800-0123 b`)).toBe('a *** b')
+    expect(redactSecretsInText('a 100%25-sure-0123 b, 100%-sure-0123 c')).toBe('a *** b, *** c')
+  })
+
+  it('stays under six characters as it stays raw', () => {
+    registerKeys('a/b')
+    expect(redactSecretsInText('x a%2Fb y')).toBe('x a%2Fb y')
   })
 })
 

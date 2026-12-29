@@ -104,7 +104,10 @@ view-state store and every branch working-set store
 after it still hear of it, and the one that threw misses that update.
 The fault goes to `console.error`, not `logger`, which writes to a
 guarded store. It's reported once a burst, per store: a fault within a
-second of that store's last one isn't reported.
+second of that store's last one isn't reported. The guard also swallows
+React's "Maximum update depth exceeded", its stop for a loop, so a layout
+effect that writes a guarded store it reads never ends. Nothing shipped
+does: every write to a branch store follows an await.
 
 ### Lifecycle
 
@@ -1267,11 +1270,12 @@ header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
 response's `set-cookie` aside. The same approach extends to the stored
 URL (`redactStoredUrl`): parse it, exact-match each query parameter
-value and userinfo part, redact in place, then run the substring pass
-over everything but the host. The host is left alone because `ollama` is
-a usual local key and a usual host name, and a key is never a host; a
-URL the parser refuses has no host to trust, so there the pass takes the
-whole text. `failCall` stores the error's message through
+value and userinfo part, redact in place, then run the substring pass,
+which leaves a match alone only when it lies wholly inside the host. The
+host is spared because `ollama` is a usual local key and a usual host
+name, and a key is never a host; a key with a slash in it can start
+where the parser sees one, and is hidden. A URL the parser refuses has
+no host to trust, so there the pass takes the whole text. `failCall` stores the error's message through
 `redactSecretsInText`, so a transport rejection that quotes the request
 URL keeps Google's `?key=` out of the row. It stores the error's `name`
 as `errorName` only when the thrown value is an `Error` whose `name` is
@@ -1344,7 +1348,7 @@ text wherever that goes: log lines, the reader, and what a story saves
   user typed it into, or an error event inside a 200 stream;
 - a response's `set-cookie`;
 - a URL's host, were a key ever typed there;
-- the short and encoded forms [Privacy](#privacy) lists.
+- the short and JSON-escaped forms [Privacy](#privacy) lists.
 
 Any of these can put a key on the hub's screen, and so in a screenshot.
 
@@ -1730,8 +1734,8 @@ The in-memory-only stance changes the privacy profile materially.
   pass the error's `.stack` / `.message` through `redactSecretsInText`
   (`lib/diagnostics/sinks/http-redaction.ts`). State the true claim
   plainly, because it reframes the section: **the substring pass
-  redacts any configured key of 6+ characters found verbatim anywhere
-  in the text, which covers every hosted-provider key shape (OpenAI,
+  redacts any configured key of 6+ characters found anywhere in the
+  text, raw or percent-encoded, which covers every hosted-provider key shape (OpenAI,
   Anthropic, Google, ... all run 30-130+ chars); a shorter key — as
   local `openai-compatible` servers conventionally use (`ollama`,
   `sk-1234`, `lm-studio`, `token-abc123`) — is redacted only when it
@@ -1771,13 +1775,12 @@ The in-memory-only stance changes the privacy profile materially.
   stacked frame suffix) leaves that occurrence unredacted by this
   pass; a 6+ character key still falls through to the substring pass
   in that case, but a shorter one reaches the store as-is. Also
-  unprotected either way: a secret present only percent-encoded
-  outside an `http(s)://` URL's query and userinfo, or JSON-escaped,
-  since nothing else is decoded before matching —
-  `decodeURIComponent` or `JSON.parse` recovers the raw value from
-  what's stored. A redacted URL comes back in the parser's form, so a
-  second copy of a key in it is percent-encoded, and missed, when the
-  key holds a character a URL escapes (`<`, `{`, a non-ASCII letter). A
+  unprotected either way: a secret present only JSON-escaped, since
+  nothing is unescaped before matching — `JSON.parse` recovers the raw
+  value from what's stored. The substring pass matches a key with any of
+  its characters percent-encoded, in either letter case, so an encoded
+  key is missed only under 6 characters, and only outside an
+  `http(s)://` URL's query and userinfo. A
   URL **fragment** (`#access_token=…`, the OAuth
   implicit-grant shape) isn't structurally parsed at all, though a 6+
   character fragment secret still falls to the substring pass.
