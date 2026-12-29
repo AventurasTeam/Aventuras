@@ -1238,8 +1238,8 @@ D4, D5, D6, D7, D8 and D10 above answer six. The rest:
 - **The panel reads its step from the store itself,** not from a prop: a
   prop crosses the Sheet's portal a commit late, and digits typed fast
   turned into another number, which was applied (`1500` as `11500`).
-  Through the emulator's soft keyboard 23 of 60 tries went wrong before,
-  and none of 60 after.
+  Through the emulator's soft keyboard, by scripted taps about 36 ms
+  apart, 23 of 60 tries went wrong before, and none of 60 after.
 - **`useLaidOut`, 7b.8's, keeps the lower of two heights a rounding
   apart.** A part's height differs by a pixel with where it stands, the
   heights set the table's minimum, and the minimum moved the parts, so
@@ -1334,9 +1334,9 @@ through the soft keyboard too.
   in a sideways scroll; a budget typed with the keyboard up shows its
   counts in the Sheet's heading; hardware Back closes the keyboard, then
   the Sheet, then returns to inspect, then to the list; the light
-  capture's line doesn't name `Deep`. Nothing is cut at font scale 1.0 or
-  1.3 in the two-line cells, the diff line, the notices or the Sheet's
-  counts.
+  capture's line doesn't name `Deep`. Nothing is cut in the two-line
+  cells at font scale 1.0 or 1.3, nor at 1.3 on 360 dp in the diff line, a
+  refused type's notice or the Sheet's counts.
 - **The values Sheet (M5):** the last of six and of eighteen inputs is
   reached by touch. On 360 × 640 with the keyboard up it shows one input
   row at a time.
@@ -1393,10 +1393,12 @@ desktop. A deep edit on a phone belongs to the `Deep` procedure, 7b.9's.
   capture's two ids, and a caller keys its setter on those, never on the
   whole `open`, which holds the draft: a new setter at each key redraws
   all of `Selected`.
-- **A control in a Sheet or a Dialog whose value lives in a store** reads
-  it from the store there, not through a prop. On native the portal hands
-  a prop on a commit late, and a field that rewrites its text from its
-  `value`, as `NumberInput` does, then writes an older key over newer text
+- **A control in a Sheet, Dialog or Popover whose value lives in a
+  store** reads it from the store there, not through a prop. A bottom
+  Sheet's portal on every platform, and a Dialog's or Popover's on native,
+  hands a prop on a commit late, and a field that rewrites its text from
+  its `value`, as `NumberInput` does, then writes an older key over
+  newer text
   ([lesson](../../../lessons-learned/portal-controlled-textinput-caret.md)).
 - **A new ranker constant or a new captured setting** fails to compile in
   `settings-drift.ts` until it has a name and a current value.
