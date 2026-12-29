@@ -105,7 +105,6 @@ const THIS_YEAR = new Date(new Date().getFullYear(), 11, 22, 14, 22, 7).getTime(
 // Before any read a play makes, which the tag needs; its date carries the year.
 const IN_2025 = new Date(2025, 11, 22, 14, 22, 7).getTime()
 
-// Two of `captureQuery`'s columns.
 /** A deep capture's at 768 dimensions. */
 const DEEP_SIZE = 5_700_000
 

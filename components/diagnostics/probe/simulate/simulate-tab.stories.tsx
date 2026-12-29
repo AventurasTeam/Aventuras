@@ -42,6 +42,7 @@ import {
   strip,
   TABLET,
   TABLET_FLOOR,
+  spokenStatus,
   tableOf,
   toneOf,
   typeEdit,
@@ -553,6 +554,10 @@ export const PhonePanelIsASheet: Story = {
       const sheet = await openValues()
       await typeEdit(SIM_CASES.dropTwo.edit)
       await expectCounts([0, 2, 0], () => within(sheet).getByTestId('probe-diff-line'))
+      // The region behind the open Sheet is what announces an edit made in it.
+      await expect(spokenStatus()).toHaveAccessibleName(
+        '0 newly seated, 2 newly dropped, 0 changed',
+      )
       await closeValues()
 
       await expectCounts([0, 2, 0])

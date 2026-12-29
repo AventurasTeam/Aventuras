@@ -126,8 +126,8 @@ export const sectionBody = () => screen.getByTestId('capture-section-body')
 /** The line above the sections: on phone the values Sheet's heading repeats it. */
 export const diffLine = () => within(opened()).getByTestId('probe-diff-line')
 export const queryDiffLine = () => within(opened()).queryByTestId('probe-diff-line')
-/** What speaks for the line, or for what stands in its place. Behind the open Sheet it has no role. */
-export const spokenStatus = () => within(opened()).getByRole('status', { hidden: true })
+/** What speaks for the line, or for what stands in its place. */
+export const spokenStatus = () => within(opened()).getByRole('status')
 export const strip = () => screen.queryByRole('tablist', { name: 'Capture section' })
 export const sectionSelect = () => screen.getByRole('button', { name: 'Capture section' })
 /** What scrolls in the open section, whose content is longer than its box. */
