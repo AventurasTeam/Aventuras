@@ -31,7 +31,12 @@ export function HubSelectorStripView({
       mode="dropdown"
       size="sm"
       label={t('diagnostics:selector.story')}
-      placeholder={t('diagnostics:selector.pickStory')}
+      placeholder={
+        stories.length > 0
+          ? t('diagnostics:selector.pickStory')
+          : t('diagnostics:selector.noStories')
+      }
+      disabled={stories.length === 0}
       options={stories.map((story) => ({ value: story.id, label: story.title }))}
       value={storyId ?? undefined}
       onValueChange={onPickStory}

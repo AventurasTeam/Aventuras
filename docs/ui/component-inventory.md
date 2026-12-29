@@ -80,8 +80,8 @@ tone. Spec: [chips.md → Chip](./patterns/chips.md#chip--square-toggleable).
 
 A `MultiSelect` option takes a `leading` mark, such as a severity dot,
 drawn before its label in its row, on web and in the phone Sheet.
-With no options the trigger reads `all`, and `Clear all` is disabled
-whenever nothing is selected.
+With no options the trigger reads `all` and is disabled, and
+`Clear all` is disabled whenever nothing is selected.
 Spec:
 [multi-select.md → Compound API](./patterns/multi-select.md#compound-api-informative-finalize-at-component-implementation).
 

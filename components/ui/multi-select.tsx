@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { Icon } from '@/components/ui/icon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { ContextScrollView } from '@/components/ui/scroll-component'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
@@ -37,9 +38,9 @@ type MultiSelectProps = {
   selected: ReadonlySet<string> | readonly string[]
   /** Fired on every toggle, Select-all, and Clear-all. Emits an array in source order. */
   onChange: (next: string[]) => void
-  /** Whole-control disable. */
+  /** Whole-control disable. With no options it is disabled as well: there is nothing to pick. */
   disabled?: boolean
-  /** Title-tooltip when disabled (parity with Input / Select). */
+  /** Why `disabled` is set: a web tooltip over the trigger and its accessibility hint. */
   disabledReason?: string
   /** Class override for the trigger (consumer customization, e.g. de-emphasis on `all`). */
   triggerClassName?: string
@@ -59,10 +60,12 @@ export function MultiSelect({
   options,
   selected,
   onChange,
-  disabled,
+  disabled: disabledByHost,
   disabledReason,
   triggerClassName,
 }: MultiSelectProps) {
+  const disabled = disabledByHost === true || options.length === 0
+  const reason = disabledByHost === true ? disabledReason : undefined
   const [open, setOpen] = useState(false)
   const labelId = useId()
   const tier = useTier()
@@ -98,7 +101,7 @@ export function MultiSelect({
       onToggle={handleToggle}
       // Not `false`: the trigger blocks OPENING while disabled, but an overlay already
       // open when the prop flips would keep its rows and bulk actions live.
-      disabled={disabled === true}
+      disabled={disabled}
       insideSheet={usesSheet}
       scroll={usesSheet ? 'sheet' : 'bounded'}
     />
@@ -126,19 +129,17 @@ export function MultiSelect({
     triggerClassName,
   )
 
-  const webTitle = Platform.OS === 'web' ? { title: disabled ? disabledReason : undefined } : null
-
   if (usesSheet) {
     return (
       <>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${prefix}: ${stateLabel}`}
-          accessibilityState={{ expanded: open, disabled: !!disabled }}
+          accessibilityState={{ expanded: open, disabled }}
+          accessibilityHint={reason}
           disabled={disabled}
           onPress={() => setOpen(true)}
           hitSlop={hitSlop}
-          {...webTitle}
           className={triggerClass}
         >
           {triggerInner}
@@ -153,32 +154,34 @@ export function MultiSelect({
   }
 
   return (
-    <Popover onOpenChange={setOpen} ariaLabelledBy={labelId}>
-      <PopoverTrigger asChild disabled={disabled}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${prefix}: ${stateLabel}`}
-          accessibilityState={{ expanded: open, disabled: !!disabled }}
-          hitSlop={hitSlop}
-          {...webTitle}
-          className={triggerClass}
+    <ReasonTooltip reason={reason}>
+      <Popover onOpenChange={setOpen} ariaLabelledBy={labelId}>
+        <PopoverTrigger asChild disabled={disabled}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${prefix}: ${stateLabel}`}
+            accessibilityState={{ expanded: open, disabled }}
+            accessibilityHint={reason}
+            hitSlop={hitSlop}
+            className={triggerClass}
+          >
+            {triggerInner}
+          </Pressable>
+        </PopoverTrigger>
+        <PopoverContent
+          accessibilityRole="dialog"
+          className={cn(
+            'p-0',
+            // Web: match trigger width via radix's exposed CSS variable so the
+            // popover never looks narrower than its trigger. Native equivalent
+            // applied via inline style below.
+            Platform.select({ web: 'min-w-[var(--radix-popover-trigger-width)]' }),
+          )}
         >
-          {triggerInner}
-        </Pressable>
-      </PopoverTrigger>
-      <PopoverContent
-        accessibilityRole="dialog"
-        className={cn(
-          'p-0',
-          // Web: match trigger width via radix's exposed CSS variable so the
-          // popover never looks narrower than its trigger. Native equivalent
-          // applied via inline style below.
-          Platform.select({ web: 'min-w-[var(--radix-popover-trigger-width)]' }),
-        )}
-      >
-        <NativeWidthSync>{overlay}</NativeWidthSync>
-      </PopoverContent>
-    </Popover>
+          <NativeWidthSync>{overlay}</NativeWidthSync>
+        </PopoverContent>
+      </Popover>
+    </ReasonTooltip>
   )
 }
 

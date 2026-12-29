@@ -70,7 +70,8 @@ Caret on the right.
 `<state>` auto-computes from the selection vs the option set:
 
 - `all` — every option selected. An empty option list also reads `all`:
-  nothing is filtered out.
+  nothing is filtered out. Its trigger is disabled, since there is
+  nothing to open.
 - `none` — zero of one or more options selected.
 - `N of M` — partial selection (e.g., `4 of 8`).
 
@@ -127,7 +128,7 @@ Two text-link buttons, both rendered always, **disabled-when-moot**:
 
 The disabled-when-moot rule doubles as state visualization:
 both buttons enabled = mixed selection state; one enabled = at
-an extreme; neither = no options.
+an extreme.
 
 Other affordances considered and ruled out for v1:
 
@@ -231,8 +232,9 @@ Props (sketch):
 - `onChange: (next: string[]) => void` — fires on every toggle and
   on Select-all / Clear-all activations.
 - `disabled?: boolean` — whole-control disable.
-- `disabledReason?: string` — title-tooltip parity with other
-  gated controls (consistent with Input / Select).
+- `disabledReason?: string` — a web tooltip over the trigger and, on
+  native, its accessibility hint, as other gated controls have
+  (consistent with Input / Select).
 - `triggerClassName?: string` — class override for the trigger
   (consumer customization for the `all` state, etc.).
 

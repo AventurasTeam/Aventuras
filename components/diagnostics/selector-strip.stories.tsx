@@ -123,6 +123,15 @@ export const PickingAStorySelectsItsCurrentBranch: Story = {
   },
 }
 
+/** With no story to pick, the picker says so and doesn't open. */
+export const NoStoriesToPick: Story = {
+  args: { stories: [] },
+  play: async () => {
+    expect(storyTrigger()).toHaveTextContent('No stories yet')
+    expect(storyTrigger()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
 /** Criterion 15: a branch pick moves the ready selection, with no read. */
 export const PickingABranchMovesTheSelection: Story = {
   play: async () => {

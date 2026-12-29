@@ -46,8 +46,9 @@ Story  [The Tower of Aria ▾]   Branch  [main ▾]
 ```
 
 Single source of truth for "which story are we inspecting"; the
-three story-anchored tabs subscribe to it. App-global tabs ignore
-the selector and don't show it. It sits under the tabs, not above
+three story-anchored tabs subscribe to it. With no story to pick, its
+Story picker is disabled and reads "No stories yet". App-global tabs
+ignore the selector and don't show it. It sits under the tabs, not above
 them, so a switch between a story-anchored tab and an app-global one
 never moves the tab strip.
 

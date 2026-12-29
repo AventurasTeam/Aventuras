@@ -15,10 +15,11 @@ import {
 } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { escapeRegExp } from '@/lib/regexp'
-import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
+import { diagnosticsHubStore, rehydrateStories, storiesStore, type HubTabId } from '@/lib/stores'
 
 import { HubView } from './hub-view'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from './stories/hub-story-reads'
+import { storiesDb } from './stories/stories-db'
 import { HubTabBadge } from './tab-badge'
 import { HUB_TABS, type HubTabEntry } from './tabs'
 
@@ -395,6 +396,14 @@ export const TabletPushedKeepsTheRows: Story = {
 /** Criterion 14, phone: the story row shows on story-anchored tabs only, with no branch picker. */
 export const PhoneSelectorRowOnAnchoredTabsOnly: Story = {
   globals: PHONE,
+  beforeEach: async () => {
+    await rehydrateStories(
+      storiesDb([
+        { id: 'story_tower', title: 'The Tower of Aria', currentBranchId: 'br_tower_main' },
+      ]),
+    )
+    return () => storiesStore.__reset()
+  },
   play: async () => {
     await waitForTier('phone')
     expect(storyRow()).toHaveTextContent(PICK_A_STORY)

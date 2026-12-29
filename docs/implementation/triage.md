@@ -276,15 +276,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** giving the button a line of its own, off the edge, or
   leaving it.
 
-- **A `MultiSelect` with no options still opens.** Its trigger reads
-  `all`, and a press opens a small popover (a Sheet on phone) holding
-  `Select all` and `Clear all`, both disabled, and no rows. The Call
-  log's Source filter does this until a call with a source is in the
-  buffer. The hub's Story picker, a `Select`, opens an empty list the
-  same way while no story has a current branch. Found in Slice 7b.4
-  (2026-12-24). **Settled by** not opening either, or a line saying
-  there is nothing to pick.
-
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
   transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas.

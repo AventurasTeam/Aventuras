@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
@@ -59,5 +59,35 @@ describe("the MultiSelect trigger's tap target", () => {
 
     expect(press.props?.accessibilityLabel).toBe('State: none')
     expect(press.props?.hitSlop).toEqual({ top: 6, bottom: 6, left: 4, right: 4 })
+  })
+})
+
+describe.each(['phone', 'tablet'] as const)('the MultiSelect trigger on a %s', (tier) => {
+  const draw = (props: Partial<ComponentProps<typeof MultiSelect>>) => {
+    layout.tier = tier
+    render(
+      <MultiSelect
+        prefix="State"
+        options={[{ value: 'failed' }]}
+        selected={[]}
+        onChange={() => {}}
+        disabledReason="Capture is off"
+        {...props}
+      />,
+    )
+    return press.props
+  }
+
+  it('speaks why it is disabled, as a hint', () => {
+    expect(draw({ disabled: true })?.accessibilityHint).toBe('Capture is off')
+  })
+
+  it('has no hint while it is live', () => {
+    expect(draw({})?.accessibilityHint).toBeUndefined()
+  })
+
+  it('is disabled with nothing to pick', () => {
+    expect(draw({})?.accessibilityState).toMatchObject({ disabled: false })
+    expect(draw({ options: [] })?.accessibilityState).toMatchObject({ disabled: true })
   })
 })

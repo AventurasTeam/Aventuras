@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { themes } from '@/lib/themes'
 
@@ -37,11 +37,13 @@ function Stateful({
   options = OPTIONS,
   prefix = 'Subsystem',
   disabled,
+  disabledReason,
 }: {
   initial: string[]
   options?: MultiSelectOption[]
   prefix?: string
   disabled?: boolean
+  disabledReason?: string
 }) {
   const [selected, setSelected] = useState<string[]>(initial)
   return (
@@ -51,6 +53,7 @@ function Stateful({
       selected={selected}
       onChange={setSelected}
       disabled={disabled}
+      disabledReason={disabledReason}
     />
   )
 }
@@ -79,7 +82,7 @@ export const None: Story = {
   ),
 }
 
-/** No options: nothing is filtered out, and neither bulk action has anything to change. */
+/** No options: nothing is filtered out, and there is nothing to open. */
 export const NoOptions: Story = {
   render: () => (
     <View className="w-72 p-4">
@@ -87,19 +90,31 @@ export const NoOptions: Story = {
     </View>
   ),
   play: async () => {
-    await userEvent.click(screen.getByRole('button', { name: 'Subsystem: all' }))
-    expect(await screen.findByRole('button', { name: 'Select all' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Clear all' })).toBeDisabled()
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    const trigger = screen.getByRole('button', { name: 'Subsystem: all' })
+    expect(trigger).toBeDisabled()
+    expect(getComputedStyle(trigger).opacity).toBe('0.5')
+    // Not userEvent, which refuses a target the pointer can't reach.
+    await fireEvent.click(trigger)
+    // An opened one mounts in the same task; the wait gives a late one its chance.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(screen.queryByRole('dialog')).toBeNull()
   },
 }
 
+/** A disabled trigger says why on hover; an enabled one has nothing to explain. */
 export const Disabled: Story = {
   render: () => (
-    <View className="w-72 p-4">
-      <Stateful initial={['classifier']} disabled />
+    <View className="w-72 gap-4 p-4">
+      <Stateful initial={['classifier']} disabled disabledReason="Capture is off" />
+      <Stateful prefix="Live" initial={['classifier']} disabledReason="Capture is off" />
     </View>
   ),
+  play: async () => {
+    const reasonOver = (name: RegExp) =>
+      screen.getByRole('button', { name }).closest('[title]')?.getAttribute('title')
+    expect(reasonOver(/^Subsystem:/)).toBe('Capture is off')
+    expect(reasonOver(/^Live:/)).toBeUndefined()
+  },
 }
 
 // The trigger refuses to OPEN while disabled, so the only way to reach an open overlay
