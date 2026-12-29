@@ -22,7 +22,10 @@ const nav = vi.hoisted(() => ({
 vi.mock('@react-navigation/native', async () => {
   const { useRef: useHookRef } = await import('react')
   return {
-    useNavigation: () => ({ dispatch: nav.dispatch }),
+    useNavigation: () => ({
+      dispatch: nav.dispatch,
+      getState: () => ({ routes: nav.routes }),
+    }),
     useIsFocused: () => true,
     useRoute: () => ({ key: 'reader' }),
     useNavigationState: (select: (state: { routes: Route[] }) => unknown) =>

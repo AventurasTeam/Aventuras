@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { goToChapterTimeline, goToPlot, goToWorld, openStory } from '../flows/navigation'
 import { chapterByTitle, currentBranchId, queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
-import { mouseButton } from '../harness/mouse'
+import { mouseButton, mouseButtonTwice } from '../harness/mouse'
 import { suppressNativeUnloadDialogRace } from '../harness/reload'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
 import { storedProvider } from '../harness/stored-settings'
@@ -254,6 +254,29 @@ test.describe.serial("the mouse's Back and Forward", () => {
     await expect(reader.composer(page)).toBeVisible()
     expect(await chapterTitle(page, branchId, chapter.id)).toBe(CHAPTER)
     // Two pops would share the one dialog, and the second would go past the reader.
+    await expect(home.newStory(page)).toBeHidden()
+    await expect(reader.composer(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/reader-composer\//)
+
+    await mouseButton(page, 'back')
+    await expect(home.newStory(page)).toBeVisible()
+  })
+
+  // Both presses land before the dialog is up, so each queues a leave and the one answer runs both.
+  test('two Backs at once over a dirty World row, and one Discard, stop at the reader', async () => {
+    const page = app.window
+    await openStory(page, await storyTitle(page))
+    await goToWorld(page)
+    await world.categoryTrigger(page).click()
+    await world.categoryOption(page, 'character').click()
+    await world.row(page, 'Kael').click()
+    await world.description(page).fill(LEFT_DIRTY)
+    await expect(saveSession.saveBarSave(page)).toBeVisible()
+
+    await mouseButtonTwice(page, 'back')
+    await expect(saveSession.unsavedDialog(page)).toBeVisible()
+    await saveSession.unsavedDiscard(page).click()
+    await expect(saveSession.unsavedDialog(page)).toHaveCount(0)
     await expect(home.newStory(page)).toBeHidden()
     await expect(reader.composer(page)).toBeVisible()
     await expect(page).toHaveURL(/\/reader-composer\//)

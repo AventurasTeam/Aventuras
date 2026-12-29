@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useUnsavedChangesGuard } from './use-unsaved-changes-guard'
 
 const navigation = vi.hoisted(() => ({
   callback: null as null | ((event: { data: { action: unknown } }) => void),
-  dispatch: vi.fn(),
+  dispatch: vi.fn<(action: unknown) => void>(),
   preventRemove: false,
+  routes: [] as { key: string }[],
 }))
 
 vi.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ dispatch: navigation.dispatch }),
+  useNavigation: () => ({
+    dispatch: navigation.dispatch,
+    getState: () => ({ routes: navigation.routes }),
+  }),
   useRoute: () => ({ key: 'route' }),
   usePreventRemove: (
     preventRemove: boolean,
@@ -61,6 +65,10 @@ function Guard({ dirty, requestLeave }: { dirty: boolean; requestLeave: (p: () =
   return null
 }
 
+beforeEach(() => {
+  navigation.routes = [{ key: 'beneath' }, { key: 'route' }]
+})
+
 afterEach(() => {
   cleanup()
   delete window.native
@@ -84,6 +92,23 @@ describe('useUnsavedChangesGuard', () => {
 
     act(() => requestLeave.mock.calls[0]![0]())
     expect(navigation.dispatch).toHaveBeenCalledWith(action)
+  })
+
+  // Two quick Backs queue two pops, and a replayed one names no route: it takes whatever is on top.
+  it('drops a second queued pop once the first has taken its route off the stack', () => {
+    navigation.dispatch.mockImplementation(() => {
+      navigation.routes = navigation.routes.slice(0, -1)
+    })
+    const leaves: (() => void)[] = []
+    render(<Guard dirty requestLeave={(proceed) => leaves.push(proceed)} />)
+    const action = { type: 'GO_BACK' }
+    act(() => navigation.callback?.({ data: { action } }))
+    act(() => navigation.callback?.({ data: { action } }))
+    expect(leaves).toHaveLength(2)
+
+    act(() => leaves.forEach((proceed) => proceed()))
+    expect(navigation.dispatch).toHaveBeenCalledTimes(1)
+    expect(navigation.routes).toEqual([{ key: 'beneath' }])
   })
 
   it('does not prevent navigator removal while the surface is clean', () => {

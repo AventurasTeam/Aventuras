@@ -378,25 +378,6 @@ slice-planning gate forces its resolution before that slice is planned.
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
 
-- **Two Back presses very close together pop two screens.** On World,
-  Plot and Story Settings with an unsaved change, one dialog opens, and
-  Discard or Save then lands two screens back: on the library, not the
-  reader. Cancel is safe. With real mouse events on Linux it happened
-  in 18 of 18 tries at 0 ms apart, 2 of 18 at 15 ms and 0 of 72 at 20 to
-  80 ms, so a worn switch may reach it where a hand doesn't. Text typed
-  in the reader's composer goes with the reader (read, not run). Each
-  press queues a leave and the answer runs them all
-  (`components/settings/save-session-core.tsx:330`,
-  `hooks/use-row-save-session.ts:299`). Those three routes call
-  `router.back()` and ask as the pop is held, so the dialog comes late;
-  App Settings and Chapter Timeline ask first, and there only two
-  presses in one script task do it. Found walking the five routes in
-  Slice 7b.9 (2026-12-27), and present before it. **Settled by** a session
-  that answers a repeated leave once, while a window close and a Back
-  can still both wait, or by the three routes asking before they pop.
-  Slice 7c.1, which reworks Story Settings' save session, is the natural
-  place.
-
 - **The `Accordion` root animates layout on web too.**
   `components/ui/accordion.tsx:30` runs its `LinearTransition` on every
   platform, while `:49` limits the item's to native and

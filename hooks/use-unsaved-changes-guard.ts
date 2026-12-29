@@ -117,7 +117,13 @@ export function useUnsavedChangesGuard(dirty: boolean, requestLeave: LeaveReques
 
   // Asks before the story-leave confirm: a pop it releases runs that check before replaying.
   usePreventRemove(dirty, ({ data }) => {
-    requestLeaveRef.current(() => storyLeavePop(routeKey)(() => navigation.dispatch(data.action)))
+    requestLeaveRef.current(() => {
+      // A replayed pop names no route, so one released after another took this screen off the
+      // stack would take the screen beneath too.
+      const routes = navigation.getState()?.routes
+      if (routes?.some((route) => route.key === routeKey) === false) return
+      storyLeavePop(routeKey)(() => navigation.dispatch(data.action))
+    })
   })
   useEffect(() => (dirty ? armUnsavedPop(routeKey) : undefined), [dirty, routeKey])
 
