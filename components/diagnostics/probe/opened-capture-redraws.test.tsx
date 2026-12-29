@@ -1,25 +1,33 @@
 // @vitest-environment jsdom
+import { NavigationContext } from '@react-navigation/native'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { Profiler, type ReactNode } from 'react'
+// @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
+import { flushSync } from 'react-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { StoredCapture } from '@/lib/probe'
 import {
   diagnosticsHubStore,
   withCaptureOpen,
   withSimulateEntered,
+  withSimulateLeft,
   withSimulation,
+  type ProbeSimulation,
 } from '@/lib/stores'
 
 import { storedCaptureOf } from './fixtures/build-capture'
 import { CAPTURES } from './fixtures/captures'
+import { SIM_CASES } from './fixtures/simulate-cases'
 import { OpenedCapture } from './opened-capture'
-import { withLeafSet } from './simulate/simulate-edit'
+import { withLeafSet, type PanelLeaf } from './simulate/simulate-edit'
 import type { OpenedCaptureRead } from './use-opened-capture'
+import { stubNavigation } from '../stories/stub-navigation'
 
 const drawn = vi.hoisted(() => ({ rows: vi.fn<(label: string) => void>() }))
 
 // The chrome ships JSX or Flow the unit bundler can't load, and what is under test is how often
-// `Selected` draws its rows.
+// `Selected` draws its rows, and which.
 vi.mock('@react-navigation/native', async () => {
   const { createContext } = await import('react')
   return { NavigationContext: createContext<unknown>(undefined) }
@@ -31,7 +39,9 @@ vi.mock('@/components/ui/heading', () => ({
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
-vi.mock('@/components/ui/empty-state', () => ({ EmptyState: () => null }))
+vi.mock('@/components/ui/empty-state', () => ({
+  EmptyState: ({ title }: { title: string }) => <p>{title}</p>,
+}))
 vi.mock('../row-disclosure', () => ({ useRowSheet: (open: boolean) => ({ open }) }))
 vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
 vi.mock('./read-failed', () => ({ ReadFailed: () => null }))
@@ -54,11 +64,16 @@ vi.mock('./sections/capped-notice', () => ({ CappedNotice: () => null }))
 vi.mock('./sections/group-row', () => ({
   GroupRow: ({ label, children }: { label: string; children?: ReactNode }) => {
     drawn.rows(label)
-    return <div>{children}</div>
+    return (
+      <div>
+        <p>{label}</p>
+        {children}
+      </div>
+    )
   },
-  RowStandIn: () => null,
+  RowStandIn: ({ children }: { children: string }) => <p>{children}</p>,
 }))
-const useOpenedCapture = vi.hoisted(() => vi.fn<() => OpenedCaptureRead>())
+const useOpenedCapture = vi.hoisted(() => vi.fn<(at: { captureId: string }) => OpenedCaptureRead>())
 vi.mock('./use-opened-capture', () => ({ useOpenedCapture }))
 
 afterEach(() => {
@@ -105,4 +120,267 @@ it('draws no row of `Selected` again as a value is typed or said to be bad, unti
   type(1)
   act(() => vi.advanceTimersByTime(250))
   expect(drawn.rows).toHaveBeenCalled()
+})
+
+describe('`Selected`, whose new rows React may draw late', () => {
+  const { setSlot } = diagnosticsHubStore
+  const navigation = stubNavigation(true)
+  let captures: Record<string, StoredCapture>
+  let frames: string[][] = []
+
+  /** `Selected`'s totals, then each type's heading over its rows. */
+  function selected(): string[] {
+    const body = screen.queryByTestId('capture-section-body')
+    const lines = Array.from(
+      body?.querySelectorAll('h4, span, p') ?? [],
+      (line: Element) => line.textContent ?? '',
+    )
+    return [...lines.slice(0, 2), ...lines.slice(lines.indexOf('Retrieved, in prompt order') + 1)]
+  }
+
+  /**
+   * What stands after each change, before React may go on with a redraw that can wait: that is held
+   * until `act` returns. `frames` then has every commit up to rest.
+   */
+  function heldAfter(...changes: (() => void)[]): string[][] {
+    frames = []
+    const held: string[][] = []
+    act(() => {
+      for (const change of changes) {
+        flushSync(change)
+        held.push(selected())
+      }
+    })
+    return held
+  }
+
+  const open = (captureId: string) =>
+    setSlot('probe', (slot) =>
+      withCaptureOpen(slot, { branchId: 'br_main', captureId, entryNumber: 46 }),
+    )
+  const simulate = (captureId = 'pc_1') =>
+    setSlot('probe', (slot) => withSimulateEntered(slot, captureId))
+  const done = () => setSlot('probe', withSimulateLeft)
+  const stepTo = (update: (step: ProbeSimulation) => ProbeSimulation, captureId = 'pc_1') =>
+    setSlot('probe', (slot) => withSimulation(slot, captureId, update))
+  const set = (leaf: PanelLeaf, value: number, captureId = 'pc_1') =>
+    stepTo((step) => withLeafSet(step, captures[captureId]!.payload, leaf, value), captureId)
+  const pause = () => vi.advanceTimersByTime(250)
+  /** A step whose result cuts Entities to two rows, drawn and at rest. */
+  function simulateTwoCut(): void {
+    act(() => simulate())
+    act(() => set('retrievalBudgets.entities', 260))
+    act(pause)
+    expect(selected()).toEqual(TWO_CUT)
+  }
+
+  const OTHER_TYPES = [
+    'Lore · 21 of 1,800',
+    'The tide ledgers — priority 0',
+    'Happenings · 27 of 1,500',
+    'Linde’s vow',
+    'Threads · 23 of 400',
+    'Who sent the letter — pending',
+    'Chapter summaries · 19 of 600',
+    'The drowned archive — chapter 2',
+  ]
+  const CAPTURED = [
+    '531 tokens of memory',
+    '14 always sent · 517 retrieved',
+    'Entities · 427 of 1,200',
+    'Odo — character · active',
+    'Brina — character · active',
+    'Cass — character · active',
+    'Dorrit — character · active',
+    ...OTHER_TYPES,
+  ]
+  const TWO_CUT = [
+    '318 tokens of memory',
+    '14 always sent · 304 retrieved',
+    'Entities · 214 of 260',
+    'Odo — character · active',
+    'Brina — character · active',
+    ...OTHER_TYPES,
+  ]
+  const THREE_CUT = [
+    '211 tokens of memory',
+    '14 always sent · 197 retrieved',
+    'Entities · 107 of 150',
+    'Odo — character · active',
+    ...OTHER_TYPES,
+  ]
+  const OTHER_CAPTURES_TYPES = [
+    'Lore · 38 of 1,800',
+    'The river rights — priority 29',
+    'Harbour bells — priority 0',
+    'Happenings · 114 of 300',
+    'The ledger traded',
+    'The locksmith paid',
+    'The archive sealed',
+    'The oath at the well',
+    'The bridge fell',
+    'Threads · 21 of 400',
+    'The second seal — pending',
+    'Chapter summaries · 19 of 600',
+    'The sealed archive — chapter 3',
+  ]
+  const OTHER_CAPTURE = [
+    '326 tokens of memory',
+    '52 always sent · 274 retrieved',
+    'Entities · 82 of 1,200',
+    'Maren — character · active',
+    'The gallery — location · staged',
+    'The salt map — item · active',
+    ...OTHER_CAPTURES_TYPES,
+  ]
+  const OTHER_CAPTURE_CUT = [
+    '244 tokens of memory',
+    '52 always sent · 192 retrieved',
+    'Entities · 0 of 0',
+    'Nothing seated',
+    ...OTHER_CAPTURES_TYPES,
+  ]
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    navigation.reset(true)
+    captures = {
+      pc_1: storedCaptureOf(SIM_CASES.dropTwo.payload()),
+      pc_2: storedCaptureOf(CAPTURES.scored()),
+    }
+    useOpenedCapture.mockImplementation(
+      ({ captureId }) => ({ status: 'ready', capture: captures[captureId] }) as OpenedCaptureRead,
+    )
+    open('pc_1')
+    render(
+      <NavigationContext.Provider value={navigation.value as never}>
+        <Profiler id="hub" onRender={() => frames.push(selected())}>
+          <Opened />
+        </Profiler>
+      </NavigationContext.Provider>,
+    )
+    expect(selected()).toEqual(CAPTURED)
+  })
+
+  it('keeps a result whole until the next of its step is whole', () => {
+    simulateTwoCut()
+    act(() => set('retrievalBudgets.entities', 150))
+    drawn.rows.mockClear()
+    // Not even the old rows are drawn again in the render that blocks.
+    const rowsYet = () => expect(drawn.rows).not.toHaveBeenCalled()
+    expect(heldAfter(pause, rowsYet)).toEqual([TWO_CUT, TWO_CUT])
+    expect(frames).toEqual([TWO_CUT, THREE_CUT])
+  })
+
+  it('changes rows, figures and both totals in one commit where a type is refused', () => {
+    captures.pc_1 = storedCaptureOf(SIM_CASES.refusedOne.payload())
+    act(() => simulate())
+    act(() => set('ranker.kwBoost', 1))
+    heldAfter(pause)
+    const drawnThen = frames.map((frame) => {
+      const happenings = frame.findIndex((line) => line.startsWith('Happenings'))
+      const threads = frame.findIndex((line) => line.startsWith('Threads'))
+      return {
+        above: frame.slice(0, happenings + 1),
+        // Generated rows, too many to name.
+        happenings: threads - happenings - 1,
+      }
+    })
+    expect(drawnThen).toEqual([
+      {
+        above: [
+          '1,598 tokens of memory',
+          '14 always sent · 1,584 retrieved',
+          'Entities · 27 of 1,200',
+          'Vael — character · active',
+          'Lore · 21 of 1,800',
+          'The tide ledgers — priority 0',
+          'Happenings · 1,494 of 1,500',
+        ],
+        happenings: 39,
+      },
+      {
+        above: [
+          '– tokens of memory',
+          '14 always sent · – retrieved',
+          'Entities · 54 of 1,200',
+          'The locksmith — character · active',
+          'Vael — character · active',
+          'Lore · 21 of 1,800',
+          'The tide ledgers — priority 0',
+          'Happenings · – of –',
+        ],
+        happenings: 1,
+      },
+    ])
+    expect(selected()).toContain("Can't be simulated under this edit. Its own section says why.")
+  })
+
+  it('shows the captured rows the moment `Done` is pressed', () => {
+    simulateTwoCut()
+    expect(heldAfter(done)).toEqual([CAPTURED])
+    expect(selected()).toEqual(CAPTURED)
+  })
+
+  it('drops a result not drawn yet at `Done`', () => {
+    simulateTwoCut()
+    act(() => set('retrievalBudgets.entities', 150))
+    expect(heldAfter(pause, done)).toEqual([TWO_CUT, CAPTURED])
+    expect(frames).not.toContainEqual(THREE_CUT)
+    expect(selected()).toEqual(CAPTURED)
+  })
+
+  it("never shows the last step's result in a step entered before `Done` has settled", () => {
+    simulateTwoCut()
+    act(() => set('retrievalBudgets.entities', 150))
+    expect(heldAfter(pause, done, () => simulate())).toEqual([TWO_CUT, CAPTURED, CAPTURED])
+    expect(frames).not.toContainEqual(THREE_CUT)
+    expect(selected()).toEqual(CAPTURED)
+  })
+
+  it("shows a step's first result at once, entered and edited by the hub on top", () => {
+    act(() => navigation.emit('blur'))
+    act(() => simulate())
+    act(() => set('retrievalBudgets.entities', 260))
+    expect(selected()).toEqual(CAPTURED)
+    expect(heldAfter(() => navigation.emit('focus'))).toEqual([TWO_CUT])
+  })
+
+  it('shows another capture at once, over a result not drawn yet', () => {
+    simulateTwoCut()
+    act(() => set('retrievalBudgets.entities', 150))
+    expect(heldAfter(pause, () => open('pc_2'))).toEqual([TWO_CUT, OTHER_CAPTURE])
+    expect(frames).not.toContainEqual(THREE_CUT)
+    expect(selected()).toEqual(OTHER_CAPTURE)
+  })
+
+  it('shows another capture, and its result, at once where the hub on top opened it', () => {
+    simulateTwoCut()
+    act(() => navigation.emit('blur'))
+    expect(
+      heldAfter(
+        () => open('pc_2'),
+        () => simulate('pc_2'),
+        () => set('retrievalBudgets.entities', 0, 'pc_2'),
+        () => navigation.emit('focus'),
+      ),
+    ).toEqual([OTHER_CAPTURE, OTHER_CAPTURE, OTHER_CAPTURE, OTHER_CAPTURE_CUT])
+  })
+
+  it('shows a payload read anew under the same id at once, with its own result', () => {
+    simulateTwoCut()
+    captures.pc_1 = captures.pc_2!
+    expect(heldAfter(() => set('retrievalBudgets.entities', 0))).toEqual([OTHER_CAPTURE_CUT])
+  })
+
+  // No edit the panel offers gets here from a result: its bounds hold these back.
+  it.each<[string, ProbeSimulation['applied'], string[]]>([
+    ['refused whole, over the captured rows', { budgets: { entities: -1 } }, CAPTURED],
+    ['damaged, with no section left', { ranker: { minScoreThreshold: Number.NaN } }, []],
+  ])('gives way at once to an edit %s', (_what, applied, lines) => {
+    simulateTwoCut()
+    act(() => stepTo((step) => ({ ...step, applied })))
+    expect(heldAfter(pause)).toEqual([lines])
+    expect(selected()).toEqual(lines)
+  })
 })

@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import { useDeferredValue, useMemo, type ReactElement, type ReactNode } from 'react'
 import { ScrollView, View, type ViewStyle } from 'react-native'
 
 import { Heading } from '@/components/ui/heading'
@@ -216,6 +216,20 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
   )
 }
 
+/**
+ * A result can seat hundreds of new rows, whose mount would block for most of a second: React draws
+ * them in slices while the last result stands, whole. Only between results of one run: over inspect,
+ * a later step or another capture, the last result's seats would be false.
+ */
+function useDrawnSeats({ payload, seats }: Pick<SelectedSectionProps, 'payload' | 'seats'>) {
+  const simulating = seats !== undefined
+  // An object, not its values: a step left and entered again has the same two.
+  const run = useMemo(() => ({ payload, simulating }), [payload, simulating])
+  const latest = useMemo(() => ({ run, seats }), [run, seats])
+  const deferred = useDeferredValue(latest)
+  return deferred.run === run ? deferred.seats : seats
+}
+
 /** What went into the prompt, in injection order, each part with its token cost. */
 export function SelectedSection({
   payload,
@@ -224,7 +238,7 @@ export function SelectedSection({
   seats,
   notice,
 }: SelectedSectionProps): ReactElement {
-  const model = selectedModel(payload, seats)
+  const model = selectedModel(payload, useDrawnSeats({ payload, seats }))
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       {/* The gap is this box's: a notice that draws nothing leaves none. */}
