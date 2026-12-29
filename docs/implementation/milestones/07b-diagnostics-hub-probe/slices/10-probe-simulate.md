@@ -1123,10 +1123,10 @@ requests already in review; so criterion 31 took its "has landed" arm.
   and the last result stands. The reason recorded with the decision was
   that the ties over a pool past the cut lift cut rows, so the type would
   be refused with a sentence about something else. That mostly ended with
-  the fourth pull request: at the app's own minimum such rows fall under
-  it. What is left is that every blend is 0 and only a keyword match still
-  scores, so there is nothing to rank by. A light capture re-weighs no
-  query, so it isn't held to this.
+  the fourth pull request: with every other value as the app has it, such
+  rows fall under the minimum. What is left is that every blend is 0 and
+  only a keyword match still scores, so there is nothing to rank by. A
+  light capture re-weighs no query, so it isn't held to this.
 - **The simulator's merge is exported (D9),** as `mergeRankerParams`: the
   table, the revival rule and the Sheet need the values an edit ran
   under, and a copy in the screen could drift from the engine's. No
@@ -1157,9 +1157,9 @@ requests already in review; so criterion 31 took its "has landed" arm.
   cuts keeps `was 5` under an empty rank, and its spoken name says "was
   rank 5" (provisional), since "was 5" would read as the earlier score.
   Over a hand-written story of 41 chapters, embedded with the app's MiniLM
-  and brought to the similarity of a chapter the app's classifier wrote,
-  672 single edits that could move Happenings refused it 448 times before
-  and 35 after. The gain falls with a model that finds all texts more
+  and brought to the similarity and pins of a chapter the app's classifier
+  wrote (every pin at 1), 672 single edits that could move Happenings
+  refused it 448 times before and 35 after. The gain falls with a model that finds all texts more
   alike, down to none; EmbeddingGemma wasn't measured. What still refuses
   is in [triage](../../../triage.md).
 

@@ -651,11 +651,12 @@ The simulator says so per type rather than returning a plausible number:
   pre-filtered tail to where the budget walk reads its cost: at or above
   `min_score_threshold` with no row under it ranked ahead, or exempt by
   the bypass. The row is stored without its text or token cost, so that
-  type gets no result at all; the others keep theirs. One case is refused
-  though the capture could answer it: a row whose keyword match the
+  type gets no result at all; the others keep theirs. Some are refused
+  though the capture could answer them: a row whose keyword match the
   keyword budget cut has its cost in `keyword_injections`, which the
-  simulator doesn't read for it. A lifted row the threshold drops
-  needs no cost, since the walk tests the threshold and the bypass first:
+  simulator doesn't read for it; and under a budget below the type's own
+  `typeOverhead`, 0 say, any row is too large, whatever it costs. A
+  lifted row the threshold drops needs no cost, since the walk tests the threshold and the bypass first:
   the type is answered exactly, and the row is `below_threshold` with its
   rank and scores and still no text or cost. When the type is chapters,
   happenings, unless refused too, are marked `chapter-boost`: with no

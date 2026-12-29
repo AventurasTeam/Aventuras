@@ -328,15 +328,17 @@ slice-planning gate forces its resolution before that slice is planned.
   without its text or token cost, so `simulateCapture` refuses a type when
   an edit lifts such a row and it doesn't end `below threshold`. Measured
   at Slice 7b.10 (2026-12-29) over a hand-written story of 41 chapters,
-  embedded with the app's MiniLM and brought to the similarity of a chapter
-  the app's classifier wrote: of 672 single edits that could move
-  Happenings, 35 refuse it, and 448 did before the slice narrowed the rule.
+  embedded with the app's MiniLM and brought to the similarity and pins of
+  a chapter the app's classifier wrote (every pin at 1): of 672 single
+  edits that could move Happenings, 35 refuse it, and 448 did before the
+  slice narrowed the rule.
   With a model that finds all texts alike nothing is gained, since nearly
   every kept row then clears the minimum. EmbeddingGemma wasn't measured:
   count the kept rows at or above the minimum in one deep capture of a long
-  story on it. One case needs no new field: a row whose keyword match the
-  keyword budget cut has its cost in `keyword_injections`, and is refused
-  all the same. **Settled by** storing the cost of cut rows in a deep
+  story on it. Two cases are refused though they need no new field: a row
+  whose keyword match the keyword budget cut has its cost in
+  `keyword_injections`, and under a budget below the type's own overhead
+  any row is too large, whatever it costs. **Settled by** storing the cost of cut rows in a deep
   capture, a change of its format, at about 15 to 20 ms a capture for 300
   rows (worked out from the ranker's cost per row, not timed), or by ruling
   what is left fine.
