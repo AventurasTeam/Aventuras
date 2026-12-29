@@ -26,7 +26,7 @@ export function useRowSessionGuard(): RowSessionGuard {
     [session],
   )
   const dirty = session?.dirty ?? false
-  useUnsavedChangesGuard(dirty, guard)
+  useUnsavedChangesGuard(session?.holdsLeave ?? false, guard)
   const navigateGuarded = useCallback(
     (path: string) => guard(() => surfaceNavigate(path)),
     [guard, surfaceNavigate],

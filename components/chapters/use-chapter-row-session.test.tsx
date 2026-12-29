@@ -123,12 +123,14 @@ describe('useChapterRowSession', () => {
     const { hook, onSession } = setup(OK)
     expect(onSession).toHaveBeenLastCalledWith({
       dirty: false,
+      holdsLeave: false,
       requestLeave: hook.result.current.requestLeave,
     })
     editTitle(hook, 'The Keep Falls')
     await waitFor(() =>
       expect(onSession).toHaveBeenLastCalledWith({
         dirty: true,
+        holdsLeave: true,
         requestLeave: hook.result.current.requestLeave,
       }),
     )
@@ -148,6 +150,7 @@ describe('useChapterRowSession', () => {
     })
     expect(onSession).toHaveBeenLastCalledWith({
       dirty: false,
+      holdsLeave: false,
       requestLeave: hook.result.current.requestLeave,
     })
     const proceed = vi.fn()

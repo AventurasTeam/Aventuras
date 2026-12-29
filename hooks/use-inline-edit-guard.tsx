@@ -121,7 +121,7 @@ export function useInlineEditGuard({
   )
 
   useEffect(() => {
-    onSession({ dirty: armed, requestLeave })
+    onSession({ dirty: armed, holdsLeave: armed, requestLeave })
     return () => onSession(null)
   }, [onSession, armed, requestLeave])
 

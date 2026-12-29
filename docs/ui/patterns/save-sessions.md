@@ -236,18 +236,18 @@ row-click intent; a settings surface wires route changes; both
 wire the window-close intent), but the user-visible UX is
 identical. No surface gets to skip the guard while dirty.
 
-**A leave asked for while a settings Save is out waits for its end.**
-The write can land under a field changed again meanwhile, one put back on
-its stored value included: that reads clean until the store shows the
-written one, and is an edit again after it. With such an edit the leave
+**A leave asked for while a settings or a row Save is out waits for its
+end.** The write can land under a field changed again meanwhile, one put
+back on its stored value included: that reads clean until the store shows
+the written one, and is an edit again after it. With such an edit the leave
 stays behind the guard's modal; without one it goes, whether the write
 landed or failed with nothing left to save. A change that saves the same,
-a space typed after a name, is no edit. When the write lands but the store
-can't be re-read, the screen can't tell the two apart, so any field changed
-meanwhile keeps the leave. Over one that reads clean the modal's Save would
-write nothing: it disables and says the screen is out of date, as for an
-[invalid draft](#invalid-draft), and Discard and Cancel remain. Another
-leave asked for while the modal is up waits with the first.
+a space typed after a name, is no edit. When a settings write lands but its
+store can't be re-read, the screen can't tell the two apart, so any field
+changed meanwhile keeps the leave. Over one that reads clean the modal's
+Save would write nothing: it disables and says the screen is out of date,
+as for an [invalid draft](#invalid-draft), and Discard and Cancel remain.
+Another leave asked for while the modal is up waits with the first.
 
 **A Save may ask one question before it writes.** A row session whose
 Save has a consequence the user must agree to (a place's retire or

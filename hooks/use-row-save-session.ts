@@ -89,7 +89,10 @@ export type RowSaveSession<Draft extends FieldValues> = {
   saveError: string | null
   save: () => Promise<RowSaveOutcome>
   discard: () => void
-  /** Runs `proceed` now while clean; otherwise queues it behind Save / Discard / Cancel. */
+  /**
+   * Runs `proceed` now while clean with no save out; otherwise queues it, until that save ends or
+   * behind Save / Discard / Cancel.
+   */
   requestLeave: (proceed: () => void) => void
   pendingLeave: boolean
   resolveLeave: (outcome: 'save' | 'discard' | 'cancel') => void
@@ -100,7 +103,12 @@ export type RowSaveSession<Draft extends FieldValues> = {
 }
 
 /** What a surface needs from a row session to route its transitions (row switch, `←`, GO TO). */
-export type RowSessionHandle = { dirty: boolean; requestLeave: (proceed: () => void) => void }
+export type RowSessionHandle = {
+  dirty: boolean
+  /** Dirty, or a save is out: what the surface's navigation guard arms on. */
+  holdsLeave: boolean
+  requestLeave: (proceed: () => void) => void
+}
 
 type Attempt = { outcome: RowSaveOutcome; clean: boolean }
 
@@ -205,6 +213,8 @@ export function useRowSaveSession<Draft extends FieldValues>({
   }, [])
   // Callbacks decide on refs: state renders late, and Cmd-S can race the dialog's Save.
   const busyRef = useRef(false)
+  // The fields the save that is out changes, as it writes them; null with none out.
+  const writingRef = useRef<Readonly<Record<string, unknown>> | null>(null)
   // Oldest first: a window close and a back can both be outstanding.
   const intentsRef = useRef<(() => void)[]>([])
   const appliedRef = useRef({ rowKey, values })
@@ -261,6 +271,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
       // A question about the previous row's draft has nothing left to answer, unless its confirmed
       // write is still running: that clears it once it settles.
       if (!busyRef.current) setPendingConfirm(null)
+      writingRef.current = null
       form.reset(values)
       return
     }
@@ -271,8 +282,11 @@ export function useRowSaveSession<Draft extends FieldValues>({
     const current: Record<string, unknown> = form.getValues()
     const touched: Record<string, unknown> = form.formState.dirtyFields
     const merged: Record<string, unknown> = { ...values }
+    const writing = writingRef.current ?? {}
     for (const field of Object.keys(current)) {
-      if (hasDirty(touched[field])) merged[field] = current[field]
+      // Put back on its old value while a save writes another, a field reads untouched.
+      const putBack = Object.hasOwn(writing, field) && !sameValue(current[field], writing[field])
+      if (putBack || hasDirty(touched[field])) merged[field] = current[field]
     }
     const hadIssues = Object.keys(errorsRef.current).length > 0
     // Two resets rebase the draft on the refreshed row, so a patch matching the draft reads clean.
@@ -332,6 +346,10 @@ export function useRowSaveSession<Draft extends FieldValues>({
         setSaveError(null)
         const ask = confirmed ? null : (confirmBeforeCommit?.(draft) ?? null)
         if (ask != null) return { status: 'confirm', ask }
+        const stored: Record<string, unknown> = appliedRef.current.values
+        writingRef.current = Object.fromEntries(
+          Object.entries(draft).filter(([field, value]) => !sameValue(value, stored[field])),
+        )
         const result = await commit(draft)
         return result.status === 'ok' ? { status: 'ok', draft } : result
       } catch (error) {
@@ -372,7 +390,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
     async (confirmed: boolean): Promise<Attempt> => {
       const { rowKey: key, values: valuesAtStart } = appliedRef.current
       const written = await write(confirmed)
-      if (written.status === 'invalid') return { outcome: written, clean: false }
+      if (written.status === 'invalid') {
+        return { outcome: written, clean: !hasDirty(dirtyRef.current) }
+      }
       if (written.status === 'confirm') {
         // Not across a row switch: the question would be about a draft the form no longer holds.
         if (appliedRef.current.rowKey === key) {
@@ -390,7 +410,8 @@ export function useRowSaveSession<Draft extends FieldValues>({
       }
       if (written.status === 'rejected') {
         setSaveError(written.reason)
-        return { outcome, clean: false }
+        // Nothing was written, so a draft put back on the stored values has nothing left to ask.
+        return { outcome, clean: !hasDirty(dirtyRef.current) }
       }
       return { outcome, clean: rebase(written.draft, valuesAtStart) }
     },
@@ -415,6 +436,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
         result = await attempt(confirmed)
       } finally {
         busyRef.current = false
+        writingRef.current = null
         setSaving(false)
       }
       // A leave waits for a clean session, not just a landed write.
@@ -452,7 +474,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
   )
 
   const requestLeave = useCallback((proceed: () => void) => {
-    if (!hasDirty(dirtyRef.current)) {
+    // A save that is out holds a leave to its end: a value put back on the stored one reads clean
+    // while another is being written.
+    if (!busyRef.current && !hasDirty(dirtyRef.current)) {
       proceed()
       return
     }
@@ -485,6 +509,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
     .filter((field) => hasDirty(dirtyByField[field]))
     .map((field) => fieldLabel(field))
   const dirty = dirtyFields.length > 0
+  const holdsLeave = dirty || saving
   const issue = firstIssue(errors) ?? (dirty ? draftIssue : null)
 
   // Undoing every edit leaves the edited fields' issues behind; a clean draft shows none.
@@ -494,9 +519,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
 
   useEffect(() => {
     if (onSession == null) return
-    onSession({ dirty, requestLeave })
+    onSession({ dirty, holdsLeave, requestLeave })
     return () => onSession(null)
-  }, [onSession, dirty, requestLeave])
+  }, [onSession, dirty, holdsLeave, requestLeave])
 
   return {
     form,

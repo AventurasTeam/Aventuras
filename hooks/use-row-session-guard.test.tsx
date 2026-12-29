@@ -19,8 +19,12 @@ vi.mock('./use-unsaved-changes-guard', () => ({
   },
 }))
 
-function handle(dirty: boolean) {
-  return { dirty, requestLeave: vi.fn<(proceed: () => void) => void>() } satisfies RowSessionHandle
+function handle(dirty: boolean, holdsLeave = dirty) {
+  return {
+    dirty,
+    holdsLeave,
+    requestLeave: vi.fn<(proceed: () => void) => void>(),
+  } satisfies RowSessionHandle
 }
 
 describe('useRowSessionGuard', () => {
@@ -51,6 +55,13 @@ describe('useRowSessionGuard', () => {
     result.current.guard(proceed)
     expect(proceed).not.toHaveBeenCalled()
     expect(dirtyHandle.requestLeave).toHaveBeenCalledWith(proceed)
+  })
+
+  it('arms the window guard while a clean session holds its leaves for a save', () => {
+    const { result } = renderHook(() => useRowSessionGuard())
+    act(() => result.current.onSession(handle(false, true)))
+    expect(result.current.dirty).toBe(false)
+    expect(stubs.armedWith.at(-1)).toBe(true)
   })
 
   it('follows a handle that turns clean', () => {
