@@ -246,7 +246,8 @@ a space typed after a name, is no edit. When the write lands but the store
 can't be re-read, the screen can't tell the two apart, so any field changed
 meanwhile keeps the leave. Over one that reads clean the modal's Save would
 write nothing: it disables and says the screen is out of date, as for an
-[invalid draft](#invalid-draft), and Discard and Cancel remain.
+[invalid draft](#invalid-draft), and Discard and Cancel remain. Another
+leave asked for while the modal is up waits with the first.
 
 **A Save may ask one question before it writes.** A row session whose
 Save has a consequence the user must agree to (a place's retire or
