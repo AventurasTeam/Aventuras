@@ -856,17 +856,13 @@ slice-planning gate forces its resolution before that slice is planned.
     earlier pick: if the param's branch is gone, the selection falls to
     the story's current branch.
 
-- **Two small helpers are copied around.** Found at Slice 7b.4's review
-  (2026-12-24). **Settled by** one shared copy of each:
-  - `stubNavigation`, which drives a route's focus in a test, is in
-    `components/diagnostics/stories/stub-navigation.ts` and again in
-    `hooks/use-is-route-focused.test.tsx`,
-    `components/compounds/row-detail-frame.stories.tsx` and
-    `components/diagnostics/row-list.native.test.tsx`.
-  - `sameMembers`, which compares two selections in any order, is in
-    `components/diagnostics/tab-model.ts` and again in
-    `lib/actions/story-entries/scene-fields.ts` and
-    `components/compounds/scene-edit-form.tsx`.
+- **A route-focus stub for tests is copied around.** `stubNavigation`,
+  which drives a route's focus in a test, is in
+  `components/diagnostics/stories/stub-navigation.ts` and again in
+  `hooks/use-is-route-focused.test.tsx`,
+  `components/compounds/row-detail-frame.stories.tsx` and
+  `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
+  review (2026-12-24). **Settled by** one shared copy.
 
 - **World's and Plot's History can page from rows a refresh has already
   replaced.** Two races in `components/history/use-history-chunks.ts`,
@@ -1302,13 +1298,9 @@ slice-planning gate forces its resolution before that slice is planned.
   With the window's content at 960 × 516, a quarter of a 1080p screen, the
   table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
   173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
-  emulated). Simulating takes more: on a phone's 360 × 592, which is
-  360 × 640 less the system bars, a type approximate for its keyword seats
-  has 0 px of table, against 49 in inspect (Slice 7b.10's review,
-  2026-12-29, in Chromium). On the emulator at 360 × 640 and font scale
-  1.3, one with its keyword matches open shows none of its table either,
-  not even the header. **Settled by** one scroller around the whole
-  pane at that height, a minimum window height, or ruling it fine.
+  emulated). A short phone's table is Milestone 9.5's
+  ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
+  **Settled by** a minimum window height.
 
 - **A Story Settings save whose re-read fails leaves the open story on its
   old settings.** `saveStorySettingsSession`

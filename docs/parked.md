@@ -4588,6 +4588,10 @@ leftover `data-density` on `<body>`); of three full serial runs a day
 later (`edce17b8`, 96 files) one failed, in `Trigger Opens Overlay`
 (`preset-browser.stories.tsx`), a story that has also failed once each
 in two parallel runs (2026-10-07 and 2026-10-25) and passes alone.
+`Diagnostics On` passed all three. No cause is confirmed: an overlay that
+doesn't open points to leftover pointer-events or portal state, not to
+`data-density`, which every file sets for itself in
+`.storybook/preview.tsx`.
 Since 2026-12-20 a nested `ThemeProvider` and `DensityProvider` hand
 `data-theme`, `.dark` and `data-density` back on unmount, so a serial
 run may behave differently now; none was tried since. **Settled by** a

@@ -669,10 +669,10 @@ the mock reads for its catalog, `Test` and the onboarding wizard's key
 check. `serveModelCatalog(models)` serves the same list with no key
 check, so `GET …/key` stays `404`: the list an OpenAI-compatible
 provider reads, since the shape parses as an OpenAI-compatible list
-too. NanoGPT's key check, `GET /personalized/v1/models`, stays `404`
-after either one, so a `nanogpt` provider's `Test` fails at the mock
-until a spec adds that route. Neither is pushed to `requests`, which
-holds chat calls. Once a spec has opted in either way, a refresh of the
+too. Neither is pushed to `requests`, which holds chat calls. NanoGPT's
+key check, `GET /personalized/v1/models`, stays `404` after either one,
+so a `nanogpt` provider's `Test` fails at the mock until the harness
+serves that route. Once a spec has opted in either way, a refresh of the
 fixture's provider on the same mock lists the served models and drops
 `seed/narrative`, with its flags, unless the served list holds it.
 

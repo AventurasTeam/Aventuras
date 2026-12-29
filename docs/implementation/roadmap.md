@@ -513,10 +513,10 @@ each names.
   writes today are collision-free). Milestone 7c removes the `calendar`
   rail entry from Story Settings meanwhile; this slice brings it back.
 - **M8.3 — A flip-era action gives a reply seven actions, which don't fit
-  a narrow phone.** `EntryCard` counts the head's clearance for seven, and
-  below 360 px it closes the head up, but at comfortable density seven
-  actions cover the globe in a reader under 344 px even so (under 388
-  without closing up). Unreachable until the reader passes `onFlipEra`.
+  a narrow phone.** `EntryCard`'s head clearance stops at six, and below
+  360 px it closes the head up, but at comfortable density seven actions
+  cover the globe in a reader under 344 px even so (under 388 without
+  closing up). Unreachable until the reader passes `onFlipEra`.
   The slice decides what gives. Found at Slice 7b.9 (2026-12-28); worked
   out in the 2026-12-29 triage pass.
 - **M7.2 — The era-name input must snap a typed variant at Flip.**
@@ -1535,8 +1535,7 @@ own.
   Slice 7b.10 and its review (2026-12-29). **Settled by** the section
   scrolling whole below a height, the table keeping its first rows. That
   nests a virtualized list in a scroller, so it needs a device at
-  360 × 640, font scale 1.0 and 1.3. Desktop windows got a minimum height
-  instead. Routed from triage 2026-12-29.
+  360 × 640, font scale 1.0 and 1.3. Routed from triage 2026-12-29.
 - **M9.5 — The reader's text jumps for some frames as `Updating memory…`
   goes, on Android.** The banner takes 52 dp above the reader's native
   view (136 px on the emulator). When it leaves, the view grows at once,

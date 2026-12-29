@@ -84,11 +84,12 @@ side-by-side comparison looks identical when one uses opacity and
 the other uses color. The two muting axes cancel.
 
 Color-tiered muting (three slots: `--fg-primary` /
-`--fg-secondary` / `--fg-muted`) sidesteps this. Tiers compose cleanly with `:hover` / `:group-hover` modifiers, give a
-genuine three-step visual hierarchy, and degrade gracefully on
-touch where hover is absent — disabled remains visibly different
-from enabled because the color slot differs, not because the
-hover state can't fire.
+`--fg-secondary` / `--fg-muted`) sidesteps this. Tiers compose
+cleanly with `:hover` / `:group-hover` modifiers, give a genuine
+three-step visual hierarchy, and degrade gracefully on touch where
+hover is absent — disabled remains visibly different from enabled
+because the color slot differs, not because the hover state can't
+fire.
 
 ## Glyph vocabulary
 
