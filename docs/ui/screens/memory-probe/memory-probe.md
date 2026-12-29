@@ -785,8 +785,10 @@ than the line. Once the capture has been read it is there for as long as
 it is simulated, unless something stands in its place: the notice over a
 [captured budget that can't be used](#values-panel), or the words for a
 capture [found damaged at `Simulate`](#when-a-result-isnt-exact). A
-screen reader hears whichever of the three stands there, as it comes and
-as it changes.
+screen reader hears whichever of the three stands there, as it comes
+under an open capture and as it changes. What already stands there as
+the capture is drawn, on a return to one left in simulate, isn't
+announced.
 
 With nothing edited, and only then, it reads "No differences. These are
 the captured values." An edit that moves nothing shows its three zeros.
