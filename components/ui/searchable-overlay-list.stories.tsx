@@ -668,6 +668,44 @@ export const KeepsClearOfTheWindowEdge: Story = {
   },
 }
 
+/**
+ * Low on the screen the list opens upwards. A search cuts it to a row, which moves it under the
+ * trigger; cleared, it takes the larger room again, as at the opening.
+ */
+export const KeepsItsRoomOnceASearchIsCleared: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen items-center justify-end pb-44">
+      <TierMark />
+      <InOverlayDemo />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop')
+    const trigger = screen.getByRole('button', { name: 'Pick a country' })
+    await userEvent.click(trigger)
+    const list = await screen.findByRole('dialog', { name: 'Country picker' })
+    await screen.findByRole('option', { name: /France/ })
+    const opensUpwards = () => {
+      const box = list.getBoundingClientRect()
+      const at = trigger.getBoundingClientRect()
+      expect(at.top - box.bottom).toBeCloseTo(4, 0)
+      expect(box.height).toBeCloseTo(480, 0)
+    }
+    await waitFor(opensUpwards, LIST_WAIT)
+
+    const search = screen.getByRole('combobox')
+    await userEvent.type(search, 'fra')
+    await waitFor(() => {
+      const box = list.getBoundingClientRect()
+      expect(box.top - trigger.getBoundingClientRect().bottom).toBeCloseTo(4, 0)
+    }, LIST_WAIT)
+
+    await userEvent.clear(search)
+    await waitFor(opensUpwards, LIST_WAIT)
+  },
+}
+
 /** With no `renderEmpty`, the list's own empty state reads in the UI language. */
 export const DefaultEmptyInAppliedLanguage: Story = {
   render: () => <InOverlayDemo empty />,

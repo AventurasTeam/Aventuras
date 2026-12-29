@@ -50,7 +50,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
-import { PopoverEdgeContent } from '@/components/ui/popover-edge-content'
+import { POPOVER_EDGE_GAP_PX, PopoverEdgeContent } from '@/components/ui/popover-edge-content'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { swallowKeyRepeats } from '@/components/ui/swallow-key-repeats'
@@ -183,12 +183,18 @@ const ROW_BASE = 'w-full flex-row items-center active:bg-tint-press'
 const ROW_DESKTOP = 'min-h-control-md px-row-x-md py-row-y-md'
 const ROW_PHONE = 'min-h-control-lg px-row-x-md py-row-y-md'
 
-// Web caps it to the room Radix finds too, less the edge content's margin. The fallback stands
-// until Radix has placed the content and set the variable.
+const OVERLAY_MAX_HEIGHT_PX = 480
+const TRIGGER_GAP_PX = 4
+
+// On web, the larger of the rooms under and over the trigger, less the edge content's margin. Radix
+// gives only the room on the side the list stands on: capped to that, a list that a search moved to
+// the small side would never leave it. The fallbacks hold until Radix has placed the content.
+const PLACED_SIDE_ROOM = 'var(--radix-popover-content-available-height, 100vh)'
+const OTHER_SIDE_ROOM = `100vh - var(--radix-popover-trigger-height, 0px) - ${2 * TRIGGER_GAP_PX}px - ${PLACED_SIDE_ROOM}`
 const OVERLAY_MAX_HEIGHT =
   Platform.OS === 'web'
-    ? ('min(480px, calc(var(--radix-popover-content-available-height, 100vh) - 8px))' as unknown as number)
-    : 480
+    ? (`min(${OVERLAY_MAX_HEIGHT_PX}px, max(${PLACED_SIDE_ROOM}, ${OTHER_SIDE_ROOM}) - ${POPOVER_EDGE_GAP_PX}px)` as unknown as number)
+    : OVERLAY_MAX_HEIGHT_PX
 
 const STATIC_STYLES = {
   flex1: { flex: 1 } as ViewStyle,
@@ -1682,7 +1688,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
   const content = (
     <PopoverEdgeContent
       align="start"
-      sideOffset={4}
+      sideOffset={TRIGGER_GAP_PX}
       role="dialog"
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
