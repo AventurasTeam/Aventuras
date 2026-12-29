@@ -19,15 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **`Clear model cache` did not take on Android.** In Slice 7.12's
-  Android check (2026-12-17, the slot's AVD, debug APK) a
-  `Clear model cache` tap left the pulled device database with the
-  provider's `cachedModels` still holding `embeddingDim 768`, so the
-  implementer emptied them by editing the database. Unexplained: a
-  missed tap, a failed write, or a rewrite after the clear. Not
-  reproduced. **Settled by** repeating the tap on a device and reading
-  the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
-
 - **A deep probe replay loses keyword hits on a capture taken with
   `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
   `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
