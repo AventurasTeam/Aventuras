@@ -24,10 +24,10 @@ type Params = ProbeCapturePayload['params']
 type LeafPath<T> = {
   [K in keyof T & string]-?: T[K] extends object ? Under<K, LeafPath<T[K]>> : K
 }[keyof T & string]
-// Apart, so the recursion waits for a concrete T: inline in the template it never ends (TS2589).
+// Inlining this, leave the recursion bare: `& string` on it never ends (TS2589).
 type Under<K extends string, P> = P extends string ? `${K}.${P}` : never
 
-/** Stands where a value isn't a number: a budget stored under a bad setting. */
+/** Stands for a captured budget that isn't a number: one taken under a bad setting. */
 const MISSING = '–'
 
 const joined = (...parts: string[]): string => parts.join(' · ')

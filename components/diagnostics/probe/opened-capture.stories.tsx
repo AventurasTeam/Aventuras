@@ -1785,7 +1785,6 @@ const settingsToggle = () => within(settingsLine()!).getByRole('button')
 const expectSettingsOpen = (open: boolean) =>
   waitFor(() => expect(settingsToggle()).toHaveAttribute('aria-expanded', String(open)), WAIT)
 
-/** The story as the light capture found it, but for one budget. */
 async function loadOneChangedBudget(): Promise<() => void> {
   const captured = settingsAsCaptured(lightCapturePayload())
   const retrievalBudgets = { ...captured.retrievalBudgets, threads: 350 }

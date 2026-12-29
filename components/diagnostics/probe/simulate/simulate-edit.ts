@@ -92,7 +92,7 @@ export function leavesFor(mode: ProbeCapturePayload['capture_mode']): readonly L
   return mode === 'deep' ? PANEL_LEAVES : LIGHT_LEAVES
 }
 
-/** A leaf is its own dotted path under `params`, whose every group on the way must be there. */
+/** A leaf is its own dotted path under `params`; a group missing on the way throws. */
 export function valueAt(params: Partial<Params>, leaf: string): unknown {
   return leaf.split('.').reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], params)
 }

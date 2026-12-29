@@ -34,7 +34,6 @@ function moved(value: unknown): unknown {
   return value === 'boost' ? 'inject' : 'boost'
 }
 
-/** `params` with the one value at `path` changed. */
 function withMoved(params: Params, path: string): Params {
   const copy = structuredClone(params)
   const keys = path.split('.')

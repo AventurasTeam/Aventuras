@@ -331,7 +331,7 @@ function leaveSimulate(): void {
   diagnosticsHubStore.setSlot('probe', withSimulateLeft)
 }
 
-/** Null where the capture can have no line; one with nothing to say draws nothing by itself. */
+/** A drift with nothing to say isn't null here: `SettingsLine` draws nothing for it. */
 function useSettingsLine(
   storyId: string,
   { branchId, captureId, simulate }: ProbeOpenCapture,
