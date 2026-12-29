@@ -368,6 +368,20 @@ slice-planning gate forces its resolution before that slice is planned.
   it fine, or by a lower cap on phone: at about 130 dp the heading and
   some two or three rows show.
 
+- **On a display below density 1 a short probe section may lay out without
+  end.** `useLaidOut`
+  (`components/diagnostics/probe/sections/table-minimum.ts`) takes two
+  heights within 1 dp as the same, the most that rounding moves a part at
+  density 1 or more. Below it a pixel is over 1 dp (1.18 at 0.85), and in
+  a model of Yoga's rounding 203 of 1,600 layouts still answered each other
+  without end there, none at 1 or more. It would take a 160 dpi tablet at
+  its smallest display size and a section under about 330 dp, on a failed
+  capture or an approximate type. Not seen on a device. Found at Slice
+  7b.10's review (2026-12-29); the loop is Slice 7b.8's. **Settled by**
+  ruling it out of reach, or by a limit of one pixel and a little more
+  below density 1: the bare pixel left 70 of the 203, since Yoga's edges
+  are 32-bit floats.
+
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
   is mounted again, by the phone's Sheet reopening or a switch of the
