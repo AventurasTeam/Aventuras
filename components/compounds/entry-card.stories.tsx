@@ -425,7 +425,7 @@ export const CutOffNoticeContentFilter: StoryT = {
   },
 }
 
-/** Editing hides the brain, the reasoning and the action cluster, not the notice. */
+/** Editing hides the head's toggles, their panels and the action cluster, not the notice. */
 export const CutOffNoticeWhileEditing: StoryT = {
   ...wrap,
   args: {
@@ -4022,6 +4022,33 @@ function countBesideTheIcons(tier: 'tablet' | 'desktop'): StoryT {
 /** Above phone the count stays beside the icons. */
 export const TabletCountSitsBesideTheIcons = countBesideTheIcons('tablet')
 export const DesktopCountSitsBesideTheIcons = countBesideTheIcons('desktop')
+
+// The panels a head's toggles open wait for the editor to close, so a toggle would do nothing.
+function editingLeavesNoToggles(tier: 'phone' | 'desktop'): StoryT {
+  return {
+    ...wrap,
+    globals: tier === 'phone' ? { viewport: { value: 'phone390' } } : {},
+    args: {
+      ...replyHeadArgs,
+      tier,
+      editing: true,
+      onContentChange: fn(),
+      onCommitEdit: fn(),
+      onCancelEdit: fn(),
+    },
+    play: async () => {
+      expect(await screen.findByText(LONG_COUNT)).toBeVisible()
+      const names = screen
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label') ?? b.textContent)
+      expect(names).toEqual([t('cancel'), t('save')])
+    },
+  }
+}
+
+/** While its text is edited a reply's head has the count as plain text and no toggle. */
+export const EditModeHeadHasNoToggles = editingLeavesNoToggles('desktop')
+export const EditModeHeadHasNoTogglesOnPhone = editingLeavesNoToggles('phone')
 
 const hitAt = (el: Element, edge: 'top' | 'bottom') => {
   const rect = el.getBoundingClientRect()

@@ -1177,7 +1177,7 @@ export function EntryCard({
       <TokenText
         meta={meta}
         replyEstimate={replyEstimate}
-        pressable={hasBreakdown}
+        pressable={hasBreakdown && !editing}
         expanded={tokensExpanded}
         onToggle={() => setTokensExpanded((v) => !v)}
       />
@@ -1213,7 +1213,7 @@ export function EntryCard({
           // exchanges slot contents, never the layout, but for a glyph the actions leave no room.
           <>
             {head.glyph ? <Icon as={Book} size="sm" className="shrink-0 text-fg-muted" /> : null}
-            {hasReasoning ? (
+            {hasReasoning && !editing ? (
               kind === 'streaming' && streamingPhase === 'reasoning' ? (
                 <Pulsing>
                   <IconAction
@@ -1238,7 +1238,7 @@ export function EntryCard({
                 />
               )
             ) : null}
-            {hasState ? (
+            {hasState && !editing ? (
               <IconAction
                 icon={Globe}
                 label={t(
