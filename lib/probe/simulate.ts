@@ -314,7 +314,8 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
     if (row.mmr_rank !== null) {
       ranked.push(row)
     } else if (row.tokens_estimated != null) {
-      // An edit that promotes the row would seat it at this cost instead of refusing.
+      // The capture stores no cost for a cut row, so this one is corrupt. Nothing later would show it:
+      // whether a lifted row is refused never hangs on its cost.
       throw new Error(`${at} is pre-filtered but carries tokens_estimated ${row.tokens_estimated}`)
     }
   }
