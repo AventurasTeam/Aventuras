@@ -16,6 +16,7 @@ import {
   listTableNames,
   partitionByStoredVector,
   queryRows,
+  readableJsonText,
   runInTransaction,
   sameEmbeddingTarget,
   staleRowsQuery,
@@ -546,18 +547,12 @@ function defaultCtx(): DbCtx {
   return { db, runInTransaction }
 }
 
-// Read as text past the column's JSON mapper, which throws on a malformed blob: json_valid nulls it
-// in SQL, so it reaches the schema check below as no settings.
-const readableSettingsText = sql<
-  string | null
->`CASE WHEN json_valid(${stories.settings}) THEN ${stories.settings} END`
-
 // A missing row and a Zod-rejected row are one answer: no settings blob to swap.
 // They are not one diagnosis — SwapStoryMissingError downstream cannot tell them
 // apart, so the rejected blob says so here or nothing does.
 async function readStorySettings(storyId: string, ctx: DbCtx): Promise<StorySettings | null> {
   const [row] = await ctx.db
-    .select({ settings: readableSettingsText })
+    .select({ settings: readableJsonText(stories.settings) })
     .from(stories)
     .where(eq(stories.id, storyId))
   if (!row) return null

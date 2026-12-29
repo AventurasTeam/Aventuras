@@ -3,6 +3,7 @@ import { asc, desc, sql } from 'drizzle-orm'
 import {
   branches,
   db,
+  readableJsonText,
   runInTransaction,
   stories,
   storySettingsSchema,
@@ -55,12 +56,6 @@ type StoryRead = {
 
 const defaultCtx = (): DbCtx => ({ db, runInTransaction })
 
-// Read as text, past the column's JSON mapper: json_valid nulls a malformed blob in SQL,
-// which reads as no settings, so one bad blob never fails every remove.
-const settingsText = sql<
-  string | null
->`CASE WHEN json_valid(${stories.settings}) THEN ${stories.settings} END`
-
 const UNREADABLE: StoredSettings = { parsed: false, carriedLocalModelId: null }
 
 function readStoredSettings(text: string | null): StoredSettings {
@@ -96,7 +91,7 @@ async function readStories(ctx: DbCtx): Promise<StoryRead[]> {
       storyId: stories.id,
       title: stories.title,
       status: stories.status,
-      settings: settingsText,
+      settings: readableJsonText(stories.settings),
     })
     .from(stories)
     .orderBy(

@@ -1,10 +1,10 @@
-import { eq, sql, type SQL } from 'drizzle-orm'
-import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { eq } from 'drizzle-orm'
 
 import {
   branches,
   buildStorySettings,
   flagBranchesEmbeddingStaleOps,
+  readableJson,
   runProviderGuardedBatch,
   setSettingsKeysOps,
   stories,
@@ -75,14 +75,6 @@ function lockedEmbedding(settings: unknown): {
   }
 }
 
-// json_valid first: the column's JSON mapper throws on a malformed blob, the very blob a repair is
-// for; NULL reads as none, so the repair rebuilds it.
-function readableJson<T>(column: AnySQLiteColumn): SQL<T | null> {
-  return sql`CASE WHEN json_valid(${column}) THEN ${column} END`.mapWith(
-    (text: string): T | null => JSON.parse(text) as T,
-  )
-}
-
 export async function resetStorySettings(
   storyId: string,
   ctx: DbCtx,
@@ -92,7 +84,7 @@ export async function resetStorySettings(
     .select({
       id: stories.id,
       definition: readableJson<StoryDefinition>(stories.definition),
-      settings: readableJson<unknown>(stories.settings),
+      settings: readableJson(stories.settings),
     })
     .from(stories)
     .where(eq(stories.id, storyId))

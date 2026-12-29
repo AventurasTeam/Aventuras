@@ -868,14 +868,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `lib/actions/story-entries/scene-fields.ts` and
     `components/compounds/scene-edit-form.tsx`.
 
-- **Two private `readableJson` variants stand beside the shared one.**
-  `lib/db/readable-json.ts` holds the `json_valid` guard, and
-  `lib/actions/stories/reset-settings.ts` and
-  `lib/stores/stories/stories.ts` each keep one of their own, the second
-  taking a `malformed` fallback the shared one lacks. Found in Slice 7b.5
-  (2026-12-25). **Settled by** pointing both at the shared one, which
-  grows that fallback, or saying why they stay.
-
 - **World's and Plot's History can page from rows a refresh has already
   replaced.** Two races in `components/history/use-history-chunks.ts`,
   both proved in a unit test at Slice 7b.5's review (2026-12-25). The
