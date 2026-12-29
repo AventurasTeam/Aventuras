@@ -1371,20 +1371,6 @@ slice-planning gate forces its resolution before that slice is planned.
     21 times in a plain turn
     (`components/diagnostics/probe/use-story-probe-switch.ts`).
 
-- **`Not in the story now` can be wrong for a moment after a fork.** The tag
-  asks every branch the hub knows of, and the hub reads the list of branches
-  again only as it shows. Open the probe tab, leave the hub, fork at a turn in
-  the reader, undo that turn on the branch it came from and return: until the
-  list lands, the turn's capture reads as gone although the fork holds its
-  reply. That was 5 to 30 ms in a test, and it lasts until the next refresh if
-  reading the branches fails (`app.hub_selection_read_failed`). The rule is
-  `components/diagnostics/probe/standing.ts`, its branches
-  `use-standing-replies.ts`. The same rule takes a reply for gone when its
-  create delta is missing: nothing shipped removes one, but a compaction of
-  the delta log, or an import without it, would. Found at Slice 7b.7's review
-  (2026-12-27). **Settled by** holding the tag back while the branches are
-  being read again or couldn't be.
-
 - **A capture whose summary is damaged leaves nothing in Logs.**
   `readCaptureSummary` (`lib/probe/read.ts`) turns bad JSON, a missing version
   and a refused shape into one value and drops the reason. The card says
