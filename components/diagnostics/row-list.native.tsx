@@ -24,7 +24,7 @@ import {
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
-import { followTopThreshold } from './follow-top'
+import { FOLLOW_TOP_DP, followTopThreshold } from './follow-top'
 import { ListRow, type HubRowListProps } from './row-list-shared'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
@@ -32,6 +32,9 @@ export type { HubRowListProps, RowExpansion } from './row-list-shared'
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
 // to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
+// Android anchors a list again a frame or so after drawing it. Between VirtualizedList's own window
+// updates, every 50 ms from there: rows that share a render with one don't shift the window.
+const REATTACH_MS = 80
 // Two viewports either side: the default 21 would mount well over a hundred rows.
 const OVERSCAN_VIEWS = 2
 const WINDOW_SIZE = 1 + 2 * OVERSCAN_VIEWS
@@ -210,6 +213,30 @@ function useDrawnRows<T>(
   return drawn
 }
 
+/**
+ * `items` as they last were while the list was attached. Detached, Android anchors nothing, so what
+ * lands under another screen waits until it does again, and the rows in view keep their place. With
+ * no place to keep, `atTop`, it comes in as the list shows.
+ */
+function useAttachedItems<T>(
+  items: readonly T[],
+  routeFocused: boolean,
+  atTop: () => boolean,
+): readonly T[] {
+  // Compiled, `atTop` would keep its first answer: what it reads changes with no render.
+  'use no memo'
+  const [attached, setAttached] = useState(routeFocused)
+  if (attached !== routeFocused && (!routeFocused || atTop())) setAttached(routeFocused)
+  useEffect(() => {
+    if (!routeFocused) return
+    const timer = setTimeout(() => setAttached(true), REATTACH_MS)
+    return () => clearTimeout(timer)
+  }, [routeFocused])
+  const [held, setHeld] = useState(items)
+  if (attached && held !== items) setHeld(items)
+  return attached ? items : held
+}
+
 /** Fills its parent, which gives it a bounded height. Rows keep their place for inserts above. */
 export function HubRowList<T>({
   items,
@@ -223,6 +250,15 @@ export function HubRowList<T>({
 }: HubRowListProps<T>): ReactElement {
   const listRef = useRef<FlatList<T | typeof PAD>>(null)
   const routeFocused = useIsRouteFocused()
+  const [scrollOffset] = useState(createScrollOffset)
+  // FlatList unmounts a row that newer ones push out of its window, taking a phone's Sheet with it,
+  // so the list stays by the open row, and by the one an arrival is about to open.
+  const holding = items.some((item) => {
+    const key = keyOf(item)
+    return key === expandedId || key === focusId
+  })
+  const atTop = () => !holding && scrollOffset.get() <= FOLLOW_TOP_DP
+  const attachedItems = useAttachedItems(items, routeFocused, atTop)
   const [viewHeight, setViewHeight] = useState<number | null>(null)
   const [contentHeight, setContentHeight] = useState(0)
   const laidOut = viewHeight !== null
@@ -230,7 +266,8 @@ export function HubRowList<T>({
   // Once it fits, its first rows stay rendered: unanchored, an insert pushes the last row past the
   // render window until its next update, so an open row's Sheet would go and come back.
   const [hasFit, setHasFit] = useState(false)
-  const fits = laidOut && contentHeight > 0 && !scrolls && items.length <= INITIAL_ROWS_SHORT
+  const fits =
+    laidOut && contentHeight > 0 && !scrolls && attachedItems.length <= INITIAL_ROWS_SHORT
   if (!hasFit && fits) setHasFit(true)
   // FlatList keeps its first rows mounted however far down it is, and sizes the gap below them from
   // an average height. A row leaving the window can then move the content, the anchoring moves it
@@ -240,14 +277,13 @@ export function HubRowList<T>({
   const scrollEnd = laidOut ? Math.max(0, contentHeight - viewHeight) : 0
   const [cells] = useState(createCells)
   // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that can't
-  // scroll sends none, nor does one detached under another screen, nor one shown again by the very
-  // commit that brings the rows it missed: so it anchors from the commit after.
+  // scroll sends none, nor does one detached under another screen, nor one told to anchor by the very
+  // commit that brings the rows: so it anchors from the commit after.
   const anchors = scrolls && routeFocused
   const [anchorsSince, setAnchorsSince] = useState(anchors)
   useLayoutEffect(() => setAnchorsSince(anchors), [anchors])
   const anchored = anchors && anchorsSince
 
-  const [scrollOffset] = useState(createScrollOffset)
   const topIndexOf = (shown: readonly T[]) => {
     // In whole pixels, as Android picks its own anchor.
     const offset = PixelRatio.getPixelSizeForLayoutSize(scrollOffset.get())
@@ -269,7 +305,7 @@ export function HubRowList<T>({
       listRef.current?.scrollToOffset({ offset: to, animated: false })
     })
   }, [cells, scrollOffset, viewHeight])
-  const { rows, topIndex, padded } = useDrawnRows(items, keyOf, topIndexOf, anchored)
+  const { rows, topIndex, padded } = useDrawnRows(attachedItems, keyOf, topIndexOf, anchored)
   const drawn = rows === items
   const latest = useRef({ items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd })
   useLayoutEffect(() => {
@@ -280,13 +316,6 @@ export function HubRowList<T>({
   const aimShort = useRef(0)
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
-
-  // FlatList unmounts a row that newer ones push out of its window, taking a phone's Sheet with it,
-  // so the list stays by the open row, and by the one an arrival is about to open.
-  const holding = items.some((item) => {
-    const key = keyOf(item)
-    return key === expandedId || key === focusId
-  })
 
   const data: readonly (T | typeof PAD)[] = padded ? [...rows, PAD] : rows
 

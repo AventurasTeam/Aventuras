@@ -245,6 +245,11 @@ vi.mock('@react-navigation/native', async () => {
 type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
 
 const settle = (ms = 1000) => act(() => vi.advanceTimersByTime(ms))
+/** A render per frame, and one ahead of the first: an act renders once for all the timers it runs. */
+const settleByFrame = (ms = 400) => {
+  settle(1)
+  for (let at = 0; at < ms; at += FRAME_MS) settle(FRAME_MS)
+}
 
 /** A list of `count` rows, newest first, in a buffer that drops its oldest past the cap. */
 function mountList(
@@ -667,20 +672,79 @@ describe("the native hub row list's render window", () => {
       const list = mountList(count)
       for (let to = 0; to < y; to += 600) scrollTo(to)
       scrollTo(y)
+      const before = rowAtTop()
 
       list.cover(true)
       settle()
       list.uncoverWith(200)
       settle()
+      if (y > 0) expect(rowAtTop()).toEqual(before)
       expect(blankHeight()).toBe(0)
 
-      const before = rowAtTop()
       list.arrive(40)
       settle()
       if (y > 0) expect(rowAtTop()).toEqual(before)
       expect(blankHeight()).toBe(0)
     },
   )
+
+  it('keeps the rows in view through what lands under another screen, one cover after another', () => {
+    const list = mountList(200)
+    for (const y of [600, 1200, 1500]) scrollTo(y)
+    const before = rowAtTop()
+
+    for (let cover = 0; cover < 2; cover += 1) {
+      list.cover(true)
+      for (let row = 0; row < 40; row += 1) {
+        list.arrive()
+        settle(50)
+      }
+      list.cover(false)
+      settleByFrame()
+      expect(rowAtTop()).toEqual(before)
+      // Under all that landed, or the rows never came in.
+      expect(native.offset).toBe(1500 + 40 * (cover + 1) * ROW_HEIGHT)
+      expect(blankHeight()).toBe(0)
+    }
+    list.arrive()
+    settle()
+    expect(rowAtTop()).toEqual(before)
+  })
+
+  it('shows what landed under another screen at once in a list left at its top', () => {
+    const list = mountList(200)
+    list.cover(true)
+    list.arrive(40)
+    settle()
+    list.cover(false)
+    expect(rowAtTop()).toEqual({ row: 'row 240', y: 0 })
+    settleByFrame()
+    expect(rowAtTop()).toEqual({ row: 'row 240', y: 0 })
+  })
+
+  it('keeps a row open at the top mounted through what lands under another screen', () => {
+    const list = mountList(200, 'row 200')
+    const mounted = rowElement('row 200')
+    list.cover(true)
+    list.arrive(200)
+    settle()
+    list.cover(false)
+    settleByFrame()
+    expect(rowElement('row 200')).toBe(mounted)
+  })
+
+  it('lands on a row that came in under another screen with its focus', () => {
+    const list = mountList(200)
+    scrollTo(600)
+    list.cover(true)
+    const row = list.widenWithFocus(1, 1)
+    settle()
+    expect(list.onFocusDone).not.toHaveBeenCalled()
+    list.cover(false)
+    settleByFrame(1000)
+    expect(list.onFocusDone).toHaveBeenCalledTimes(1)
+    expect(rowAtTop()).toEqual({ row, y: 0 })
+  })
 })
 
 type Range = { first: number; last: number }

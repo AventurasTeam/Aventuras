@@ -531,9 +531,7 @@ The selected run (or, at turn-scope, any child) may be in-flight
 - **Calls / Logs / Deltas** — rows append live at their section's top,
   and the rows in view keep their place, however many land at once: on
   native, those that landed under an open Sheet come in as one update
-  when it closes. Rows that landed while another screen covered the hub
-  are the exception on native
-  ([Implementation notes (Call log)](#implementation-notes-call-log)).
+  when it closes.
 - **Child row** — neutral pulsing dot; the outcome dot fades in over
   ~200ms on resolve (uuid identity preserved). A turn whose per-turn run
   completed but whose classifier is still running shows a completed
@@ -1103,8 +1101,10 @@ The tab strip falls back to a Select
   unmount its Sheet. It follows again once no row is open and the list
   is back at the top. Web follows at the top with a row open, since that
   row stays mounted. Rows that landed while another screen covered the
-  hub come in as it shows, and there a scrolled native list loses its
-  place by as many: Android anchors no list it isn't drawing.
+  hub come in as it shows, and the row in view keeps its place through
+  those too. Android anchors no list it isn't drawing, so a native list
+  that is scrolled, or holds a row open, takes them a few frames after it
+  shows.
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
