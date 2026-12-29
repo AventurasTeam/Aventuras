@@ -141,17 +141,67 @@ describe('settingsDrift', () => {
     expect(rows[0].captured).not.toBe(rows[0].current)
   })
 
-  it('names all forty values apart, each from a locale key', () => {
+  // Literal, and each beside its key: a name under the wrong setting misleads as much as a false row.
+  it('gives each of the forty values its own name', () => {
     const everything: Captured = {
       params: PATHS.reduce(withMoved, CAPTURED.params),
       embedding_model_id: 'another/model',
       tokenizer: { encoding: 'cl100k_base', version: '0' },
     }
-    const names = settingsDrift(everything, NOW).rows.map(({ name }) => name)
-    expect(names).toHaveLength(40)
-    expect(new Set(names).size).toBe(40)
-    // i18next hands back the key itself where it finds no string.
-    for (const name of names) expect(name).not.toMatch(/probe\.|memory\./)
+    const { rows } = settingsDrift(everything, NOW)
+    expect(rows.map(({ key, name }) => [key, name])).toEqual([
+      ['retrievalBudgets.entities', 'Retrieval budgets · Entities'],
+      ['retrievalBudgets.lore', 'Retrieval budgets · Lore'],
+      ['retrievalBudgets.happenings', 'Retrieval budgets · Happenings'],
+      ['retrievalBudgets.threads', 'Retrieval budgets · Threads'],
+      ['retrievalBudgets.chapters', 'Retrieval budgets · Chapter summaries'],
+      ['fullChapterInBuffer', 'Full chapter in buffer'],
+      ['partialChapterBuffer', 'Partial chapter buffer'],
+      ['protectedBuffer', 'Protected buffer'],
+      ['keywordRetrieval.mode', 'Keyword retrieval · Mode'],
+      ['keywordRetrieval.budgetShare', 'Keyword retrieval · Budget share'],
+      ['keywordRetrieval.scanEntries', 'Keyword retrieval · Scan depth'],
+      ['keywordRetrieval.cascade', 'Keyword retrieval · Cascade'],
+      ['keywordRetrieval.cascadeMaxDepth', 'Keyword retrieval · Max cascade depth'],
+      ['model', 'Embedding model'],
+      ['tokenizer', 'Tokenizer'],
+      ['ranker.minScoreThreshold', "App's ranker · Lowest score"],
+      ['ranker.weights.action', "App's ranker · Query weights · User action"],
+      ['ranker.weights.digest', "App's ranker · Query weights · Scene digest"],
+      ['ranker.weights.summary', "App's ranker · Query weights · Last summary"],
+      ['ranker.weights.direct', "App's ranker · Query weights · Asked-for queries"],
+      ['ranker.lambda.entities', "App's ranker · Decay per chapter · Entities"],
+      ['ranker.lambda.lore', "App's ranker · Decay per chapter · Lore"],
+      ['ranker.lambda.happenings', "App's ranker · Decay per chapter · Happenings"],
+      ['ranker.lambda.threads', "App's ranker · Decay per chapter · Threads"],
+      ['ranker.lambda.chapters', "App's ranker · Decay per chapter · Chapter summaries"],
+      ['ranker.kwBoost', "App's ranker · Keyword match"],
+      ['ranker.chapterBoost', "App's ranker · Matched chapter"],
+      ['ranker.pinBoost.lore', "App's ranker · Lore priority"],
+      ['ranker.pinBoost.entities', "App's ranker · pin boost · Entities"],
+      ['ranker.pinBoost.happenings', "App's ranker · pin boost · Happenings"],
+      ['ranker.pinBoost.threads', "App's ranker · pin boost · Threads"],
+      ['ranker.pinBoost.chapters', "App's ranker · pin boost · Chapter summaries"],
+      ['ranker.tauRevive', "App's ranker · Revive from"],
+      ['ranker.lambdaDiv', "App's ranker · Diversity"],
+      ['ranker.preFilterTopN', "App's ranker · rows ranked per type, at most"],
+      ['ranker.typeOverhead.entities', "App's ranker · tokens a row's markup adds · Entities"],
+      ['ranker.typeOverhead.lore', "App's ranker · tokens a row's markup adds · Lore"],
+      ['ranker.typeOverhead.happenings', "App's ranker · tokens a row's markup adds · Happenings"],
+      ['ranker.typeOverhead.threads', "App's ranker · tokens a row's markup adds · Threads"],
+      [
+        'ranker.typeOverhead.chapters',
+        "App's ranker · tokens a row's markup adds · Chapter summaries",
+      ],
+    ])
+  })
+
+  it.each([
+    ['version', { ...TOKENIZER_IDENTITY, version: '0' }],
+    ['encoding', { ...TOKENIZER_IDENTITY, encoding: 'cl100k_base' }],
+  ])('reports a tokenizer whose %s alone differs', (_half, tokenizer) => {
+    const { rows } = settingsDrift({ ...CAPTURED, tokenizer }, NOW)
+    expect(rows.map(({ key }) => key)).toEqual(['tokenizer'])
   })
 
   it('reads an older row without the buffer keys as their defaults, not as changes', async () => {
