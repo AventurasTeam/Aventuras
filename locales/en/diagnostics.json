@@ -31,6 +31,7 @@
       "failed": "The captures couldn't be read",
       "retry": "Retry",
       "filter": {
+        "label": "Show",
         "all": "All",
         "failed": "Failed",
         "deep": "Deep"

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
-import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { waitForTier } from '@/hooks/tier-probe'
 import { diagnosticsHubStore, type ProbeFilter, type ProbeSort } from '@/lib/stores'
@@ -138,6 +138,15 @@ export const PhoneStacks: Story = {
     await expect(box(first[0]!).width).toBe(144)
     await expect(first[0]!).toHaveTextContent('main')
     await expect(box(button(CLEAR)).height).toBeGreaterThanOrEqual(44)
+  },
+}
+
+/** The three filters are one named group, as the other tabs' are, with no words drawn for it. */
+export const TheFiltersStandInANamedGroup: Story = {
+  play: async () => {
+    const group = screen.getByRole('group', { name: 'Show' })
+    await expect(within(group).getAllByRole('button')).toEqual(chips())
+    await expect(group).toHaveTextContent(/^All\W*Failed\W*Deep\W*$/)
   },
 }
 

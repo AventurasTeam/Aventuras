@@ -39,11 +39,19 @@ export function CaptureFilterRow({
   clearDisabled: boolean
 }): ReactElement {
   const phone = useTier() === 'phone'
-  const chips = PROBE_FILTERS.map((id) => (
-    <Chip key={id} selected={filter === id} onPress={() => onFilter(id)}>
-      {`${t(`diagnostics:probe.list.filter.${id}`)}${LABEL_SLACK}`}
-    </Chip>
-  ))
+  const chips = (
+    <View
+      role="group"
+      aria-label={t('diagnostics:probe.list.filter.label')}
+      className={cn(LINE_CLASS, 'shrink')}
+    >
+      {PROBE_FILTERS.map((id) => (
+        <Chip key={id} selected={filter === id} onPress={() => onFilter(id)}>
+          {`${t(`diagnostics:probe.list.filter.${id}`)}${LABEL_SLACK}`}
+        </Chip>
+      ))}
+    </View>
+  )
   const sortSelect = (
     <Toolbar.Sort
       label={t('diagnostics:probe.list.sort.label')}
