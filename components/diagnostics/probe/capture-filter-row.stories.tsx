@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { waitForTier } from '@/hooks/tier-probe'
+import { viewportSettled, waitForTier } from '@/hooks/tier-probe'
 import { diagnosticsHubStore, type ProbeFilter, type ProbeSort } from '@/lib/stores'
 
 import { CaptureFilterRow } from './capture-filter-row'
@@ -164,6 +164,14 @@ export const PhoneSharesItsFirstLine: Story = {
     const caret = first[1]!.querySelector('svg')!
     await expect(box(caret).right).toBeLessThan(box(first[1]!).right)
     await expect(first[1]!).toHaveAccessibleName('Sort: Newest')
+
+    // Its list isn't held to that width: each order stays on one line, in the window.
+    await viewportSettled()
+    await userEvent.click(first[1]!)
+    const list = await screen.findByRole('listbox', {}, WAIT)
+    const lineOf = (order: string) => box(within(list).getByText(order)).height
+    await expect(lineOf('Skipped for budget')).toBe(lineOf('Size'))
+    await expect(box(list).right).toBeLessThanOrEqual(window.innerWidth)
   },
 }
 

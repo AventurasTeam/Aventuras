@@ -148,8 +148,8 @@ function ToolbarSort({ value, onChange, options, label, disabled, className }: T
             </Text>
           ) : null}
           <View className="min-w-0 shrink">
-            {/* Every option, unseen, holds the widest one's width, so a pick resizes neither the
-                trigger nor the popover that takes its width. */}
+            {/* Every option, unseen, holds the widest one's width, so a pick doesn't resize the
+                trigger. */}
             <View aria-hidden className="h-0 overflow-hidden">
               {options.map((option) => (
                 <Text key={option.value} size="sm" numberOfLines={1}>

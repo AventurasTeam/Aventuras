@@ -275,7 +275,7 @@ function PopoverContent({
   className?: string
   portalHost?: string
 }) {
-  // Radix gives web the trigger's width and the room beside it as CSS variables;
+  // Radix gives web the trigger's width and the room round it as CSS variables;
   // native has no equivalent so we derive both from the measured trigger +
   // window + insets. avoidCollisions in the native
   // primitive only clamps the top against screen bounds, leaving content to
@@ -325,8 +325,9 @@ function PopoverContent({
                 style={contentStyle}
                 className={cn(
                   'relative z-[100] min-w-[8rem] rounded-md border border-border bg-bg-overlay',
+                  // At least the trigger's width; past 24rem and the window's edges a row wraps.
                   Platform.select({
-                    web: 'max-h-[var(--radix-select-content-available-height)] animate-fade-in overflow-y-auto overflow-x-hidden',
+                    web: 'max-h-[var(--radix-select-content-available-height)] min-w-[max(8rem,var(--radix-select-trigger-width))] max-w-[min(24rem,var(--radix-select-content-available-width))] animate-fade-in overflow-y-auto overflow-x-hidden',
                     native: 'p-1',
                   }),
                   className,
@@ -342,9 +343,7 @@ function PopoverContent({
                     position === 'popper' &&
                       cn(
                         'w-full',
-                        Platform.select({
-                          web: 'h-[var(--radix-select-trigger-height)] w-[var(--radix-select-trigger-width)]',
-                        }),
+                        Platform.select({ web: 'h-[var(--radix-select-trigger-height)]' }),
                       ),
                   )}
                 >
@@ -433,7 +432,8 @@ function Item({
               <Icon as={Check} size="md" className="shrink-0" />
             </SelectBase.ItemIndicator>
           </View>
-          <SelectBase.ItemText className="select-none text-base text-fg-primary" />
+          {/* min-w-0: a word longer than the list breaks instead of running out of it. */}
+          <SelectBase.ItemText className="min-w-0 select-none text-base text-fg-primary" />
         </>
       )}
       {children as ReactNode}

@@ -12,7 +12,7 @@ import { useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { expect, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
-import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { TierMark, viewportSettled, waitForTier } from '@/hooks/tier-probe'
 import { themes } from '@/lib/themes'
 
 import { Button } from './button'
@@ -23,12 +23,25 @@ import { Text } from './text'
 const meta: Meta<typeof Select> = {
   title: 'Primitives/Select',
   component: Select,
-  parameters: { layout: 'centered' },
+  parameters: {
+    layout: 'centered',
+    viewport: {
+      options: {
+        phone360: {
+          name: 'Phone 360',
+          styles: { width: '360px', height: '640px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
   tags: ['autodocs'],
 }
 
 export default meta
 type Story = StoryObj<typeof Select>
+
+const PHONE_360 = { viewport: { value: 'phone360' } }
 
 const SHORT_OPTIONS: SelectOption[] = [
   { value: 'one', label: 'One' },
@@ -256,6 +269,107 @@ export const DropdownTakesTheRoomThereIs: Story = {
     expect(forty.rows.scrollHeight).toBeGreaterThan(forty.rows.clientHeight)
     expect(box(forty.list).top).toBeGreaterThanOrEqual(0)
     expect(box(forty.list).bottom).toBeLessThanOrEqual(window.innerHeight)
+  },
+}
+
+const openList = async (name: string) => {
+  const trigger = screen.getByRole('button', { name })
+  await userEvent.click(trigger)
+  const list = await screen.findByRole('listbox')
+  await waitFor(() => expect(list).toBeVisible())
+  return { trigger: trigger.getBoundingClientRect(), list }
+}
+const closeList = async () => {
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+}
+/** Each row's text, which must lie inside the list, and the list inside the window. */
+const textBoxesOf = (list: HTMLElement, options: SelectOption[]) => {
+  const outer = list.getBoundingClientRect()
+  expect(outer.left).toBeGreaterThanOrEqual(0)
+  expect(outer.right).toBeLessThanOrEqual(window.innerWidth)
+  return options.map(({ label }) => {
+    const text = within(list).getByText(label)
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth)
+    const box = text.getBoundingClientRect()
+    expect(box.right).toBeLessThanOrEqual(outer.right)
+    return box
+  })
+}
+
+const SORT_OPTIONS: SelectOption[] = [
+  { value: 'size', label: 'Size' },
+  { value: 'skipped', label: 'Skipped for budget' },
+]
+const WORDY_OPTIONS: SelectOption[] = [
+  { value: 'size', label: 'Size' },
+  ...NAME_OPTIONS,
+  { value: 'word', label: 'A'.repeat(80) },
+]
+
+/** A narrow trigger's list is as wide as its rows ask, at either edge of a phone-sized window. */
+export const NarrowTriggerKeepsItsRowsWhole: Story = {
+  parameters: { layout: 'fullscreen' },
+  globals: PHONE_360,
+  render: () => (
+    <View className="gap-4 p-3" style={{ height: 620 }}>
+      <View className="w-28">
+        <Stateful initial="size" mode="dropdown" label="Left" options={SORT_OPTIONS} />
+      </View>
+      <View className="w-28">
+        <Stateful initial="size" mode="dropdown" label="Wordy" options={WORDY_OPTIONS} />
+      </View>
+      <Stateful initial="size" mode="dropdown" label="Wide" options={SORT_OPTIONS} />
+      <View className="ml-auto mt-auto w-28">
+        <Stateful initial="size" mode="dropdown" label="Corner" options={SORT_OPTIONS} />
+      </View>
+    </View>
+  ),
+  play: async () => {
+    await viewportSettled()
+    for (const name of ['Left', 'Corner']) {
+      const { trigger, list } = await openList(name)
+      expect(list.getBoundingClientRect().width).toBeGreaterThan(trigger.width)
+      const [size, skipped] = textBoxesOf(list, SORT_OPTIONS)
+      expect(skipped!.height).toBe(size!.height)
+      await closeList()
+    }
+
+    // A label the window can't hold wraps, one long word included.
+    const wordy = await openList('Wordy')
+    const [line, , name, word] = textBoxesOf(wordy.list, WORDY_OPTIONS)
+    expect(name!.height).toBeGreaterThan(line!.height)
+    expect(word!.height).toBeGreaterThan(line!.height)
+    await closeList()
+
+    const wide = await openList('Wide')
+    expect(wide.list.getBoundingClientRect().width).toBeCloseTo(wide.trigger.width, 0)
+  },
+}
+
+/** In a wide window a long label wraps at 24rem, and a trigger past that keeps its own width. */
+export const LongRowsWrapAtAReadableWidth: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="items-start gap-4 p-4">
+      <View className="w-28">
+        <Stateful initial="size" mode="dropdown" label="Narrow" options={WORDY_OPTIONS} />
+      </View>
+      <View style={{ width: 600 }}>
+        <Stateful initial="size" mode="dropdown" label="Wide" options={WORDY_OPTIONS} />
+      </View>
+    </View>
+  ),
+  play: async () => {
+    await viewportSettled()
+    const narrow = await openList('Narrow')
+    expect(narrow.list.getBoundingClientRect().width).toBeCloseTo(384, 0)
+    textBoxesOf(narrow.list, WORDY_OPTIONS)
+    await closeList()
+
+    const wide = await openList('Wide')
+    expect(wide.list.getBoundingClientRect().width).toBeCloseTo(600, 0)
+    textBoxesOf(wide.list, WORDY_OPTIONS)
   },
 }
 

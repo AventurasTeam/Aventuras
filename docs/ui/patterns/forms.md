@@ -430,6 +430,10 @@ Implementation shape:
   with ScrollUpButton / ScrollDownButton; on native, where the reusables
   baseline ships scroll-free (Viewport is a Fragment), the reshape
   measures it and wraps the rows in a `<ScrollView>`.
+- **Popover width.** On web the list is at least as wide as its trigger.
+  A longer row widens it, up to 24rem and the window's edges, and wraps
+  past that; a trigger wider than 24rem keeps the list at its own width.
+  On a native tablet the list takes the trigger's width.
 - **Virtualization** lives inside Autocomplete via
   `@tanstack/react-virtual` (web) + `FlatList` (native phone
   Sheet). The dropdown stays virtualized regardless of source-list

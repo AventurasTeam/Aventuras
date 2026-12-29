@@ -18,3 +18,13 @@ export function TierMark() {
 export async function waitForTier(tier: Tier, options?: { timeout?: number }): Promise<void> {
   await waitFor(() => expect(screen.getByTestId('tier')).toHaveTextContent(tier), options)
 }
+
+/**
+ * Resolves once the `resize` of a story's own viewport change has fired, which it does before a
+ * frame's callbacks. Radix closes an open Select on one, so a play waits before it opens a list.
+ */
+export async function viewportSettled(): Promise<void> {
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+  await nextFrame()
+  await nextFrame()
+}
