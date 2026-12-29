@@ -283,9 +283,10 @@ summary differ, canon wins.
   narration is clean, so its reason is ignored
   (`components/settings/save-session-snapshot.ts:81-83`).
 - **A refused save is never silent: the route toasts it.** The bar and
-  the leave dialog render only published section reasons
-  (`save-session-chrome.tsx:17-24,38-48,62-69`), and every caller drops
-  the save's outcome (`:49`; `save-session-core.tsx:557,578`). So when the
+  the leave dialog render only published section reasons, the dialog a
+  stale screen's too
+  (`save-session-chrome.tsx:17-24,38-48,62-71`), and every caller drops
+  the save's outcome (`:49`; `save-session-core.tsx:578,599`). So when the
   section published nothing (its read pending or failed) and the
   action refuses, only a toast can say why. The mapping lives in
   `components/story-settings/save-rejection.ts`:
@@ -333,19 +334,19 @@ behind a wrapper that holds its contribution and its merge
   Both `SectionRegistration`s and `SectionDirtyState` gain
   `confirmNote?: string`, compared in `upsertSection`
   (`save-session-snapshot.ts:96-115`) and in the publish effect's
-  dependencies (`save-session-core.tsx:676-690`); `SaveSessionSnapshot`
+  dependencies (`save-session-core.tsx:701-715`); `SaveSessionSnapshot`
   gains `confirmNotes: readonly string[]`, the dirty sections' notes in
   the same order. `DefinitionalChangeDialog`
   (`components/story-settings/definitional-change-dialog.tsx:25-78`)
   gains `notes?: readonly string[]`, rendered after the bullets inside
   the description, and `StorySettingsConfirmDialog`
-  (`save-session-chrome.tsx:77-88`) passes `snapshot.confirmNotes`.
+  (`save-session-chrome.tsx:79-90`) passes `snapshot.confirmNotes`.
 - **The invalid error.** `StorySettingsInvalidSaveError(message)`,
   exported from the wrapper and recognised by its `classifyCommitError`
   (`save-session.tsx:69-73`). The core already turns one kind of commit
   error into `invalid`, with no `onSaveFailed`, no reset and a waiting
   leave still queued: `stale-reference`
-  (`save-session-core.tsx:405-435`), which App Settings uses. It returns
+  (`save-session-core.tsx:424-454`), which App Settings uses. It returns
   the reason the sections publish, or none, and logs
   `action_layer.story_settings_save_blocked` with its cause. This refusal
   is a kind of its own, `refused`, that takes the same path and logs
@@ -367,7 +368,7 @@ behind a wrapper that holds its contribution and its merge
   itself (criterion 48). 7c.1 doesn't edit this file.
 - `AboutPanel` keeps its `definition: StoryDefinition | null` prop; the
   route passes the `ok` arm's value, else null (its accent fallback,
-  `about-panel.tsx:71-72`).
+  `about-panel.tsx:83-84`).
 - The Generation panel renders each state (below). `missing` and
   `corrupt` mount no definition section, so no definition patch can be
   built over them; the action's refusal is the backstop.
@@ -440,8 +441,8 @@ behind a wrapper that holds its contribution and its merge
   `definitionPatch(draft, baseline)`, and `leadSaveRefusal`, which
   returns whether the draft's save would be refused for want of a lead
   from the stored definition, the draft and the lead read. The section
-  keeps a baseline it resets on Reset, as `AboutPanel` does
-  (`about-panel.tsx:50-69`).
+  keeps a baseline it resets on Reset, and moves under an edit made
+  while its save is out, as `AboutPanel` does (`about-panel.tsx:51-81`).
 - **Mode and narration** are `Select` segments: `Adventure | Creative`,
   `1st | 2nd | 3rd`.
 - **Genre and tone** each render a preset picker, a label input and the

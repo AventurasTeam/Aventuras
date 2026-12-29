@@ -446,7 +446,7 @@ owns the estimate's lifecycle.
   `openSetWindow` (`components/reader/set-window.ts:71-81`) with the
   link `settingsWindowEditHref` builds for the ref, Story Settings'
   session's `requestLeave`
-  (`components/settings/save-session-core.tsx:525-534`) as the guard and
+  (`components/settings/save-session-core.tsx:546-555`) as the guard and
   `router.push` as the open. Clean, it pushes at once; dirty, the
   Unsaved changes dialog decides. `openSetWindow` never throws at its
   caller: it logs `reader.set_window_failed` and toasts. The fields it
@@ -458,7 +458,7 @@ owns the estimate's lifecycle.
 - **Shared with the Models tab's override row**, which pushes the same
   link inline: `setWindowFor(target)` in
   `components/story-settings/models-panel.tsx:266-273`, handed to the
-  form as `onSetWindow` (`:360`). This slice moves that push into
+  form as `onSetWindow` (`:353`). This slice moves that push into
   `useSetWindowPush` and hands the row the function it returns.
   `setWindowFor` goes, and with it the panel's `useRouter`,
   `useStorySettingsSaveSession`, `openSetWindow` and

@@ -106,6 +106,11 @@ export type SaveSessionApi<TTab extends string> = {
   /** An edit is unsaved or a save is out: what a surface's navigation guard arms on. */
   holdsLeave: boolean
   pendingLeave: boolean
+  /**
+   * The waiting leave is over an edit no Save can write: made while a save was out whose store
+   * re-read failed, it reads clean beside the old value. Discard and Cancel alone answer it.
+   */
+  unsavableLeave: boolean
   resolveLeave: (outcome: 'save' | 'discard' | 'cancel') => void
   pendingConfirmation: boolean
   resolveConfirmation: (outcome: 'save' | 'cancel') => void
@@ -166,6 +171,10 @@ type SessionState<TTab extends string> = {
   committing: boolean
   /** The definitional-change confirmation is up: a save parked behind it, then its commit. */
   confirming: boolean
+  /** A save landed under an edit: once the sections republish, the waiting leave goes or stays. */
+  deciding: boolean
+  /** The last save that landed couldn't re-read the store. */
+  storeStale: boolean
   /**
    * Waiting leave intents, oldest first. A list: a window close and a back-navigation can both
    * be outstanding, and dropping one strands it — main keeps holding a close nobody confirms.
@@ -187,7 +196,7 @@ function dirtyIds(sections: readonly SectionDirtyState<string>[]): Set<string> {
 // A save that is out holds a leave too, until its end: a draft put back on the stored value reads
 // clean while another value is being written.
 function mustHoldLeave(state: SessionState<string>): boolean {
-  return state.committing || dirtyIds(state.sections).size > 0
+  return state.committing || state.deciding || dirtyIds(state.sections).size > 0
 }
 
 export function createSaveSession<TTab extends string, TContribution, TPayload>(
@@ -205,6 +214,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     sections: [],
     committing: false,
     confirming: false,
+    deciding: false,
+    storeStale: false,
     intents: [],
   }
 
@@ -337,6 +348,13 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
       }
     }, [update])
 
+    // After the sections' own effects, so a draft put back over the written value has published.
+    useEffect(() => {
+      if (!state.deciding || !stateRef.current.deciding) return
+      update((prev) => ({ ...prev, deciding: false }))
+      if (dirtyIds(stateRef.current.sections).size === 0) settleIntents()
+    }, [state.deciding, settleIntents, update])
+
     // `confirmed` is the user's consent; only `resolveConfirmation` passes true.
     const commit = useCallback(
       async (confirmed: boolean): Promise<SaveOutcome> => {
@@ -347,9 +365,10 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // Clean sections are skipped: every panel stays mounted, so reading all would write a
         // never-visited tab's mount-time values over whatever changed them since.
         const dirty = dirtyIds(stateRef.current.sections)
-        // Nothing to write: the session is clean, so a waiting leave is already satisfied.
+        // Nothing to write: the session is clean, so a waiting leave is already satisfied, unless
+        // it is an `unsavableLeave`.
         if (dirty.size === 0) {
-          settleIntents()
+          if (!stateRef.current.storeStale) settleIntents()
           return { status: 'noop' }
         }
 
@@ -377,7 +396,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // The outcome of a save whose drafts need no check after it.
         let ended: SaveOutcome | null = null
 
-        update((prev) => ({ ...prev, committing: true }))
+        update((prev) => ({ ...prev, committing: true, deciding: false }))
         try {
           // One merged write, not a commit per section: a failure part-way through
           // N writes would strand the earlier ones with no undo.
@@ -448,7 +467,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // Written: nothing below may report a save failure, and each step is isolated so one
         // can't strand the rest. A section whose draft didn't move re-derives from the store.
         const persisted = new Set<string>()
-        // Unsaved even where it reads clean: a draft put back on the old value does until the
+        // Maybe unsaved where it reads clean: a draft put back on the old value does until the
         // store shows the written one. Live registrations only, so an unmounted one holds nothing.
         const moved = new Set<string>()
         for (const [id, entry] of callbacksRef.current.entries()) {
@@ -478,10 +497,12 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
           }
         }
         // Any save satisfies a waiting leave (the back arrow stays live mid-commit), but not over
-        // an edit that landed mid-write: it is unsaved, and proceeding would drop it.
+        // an edit that landed mid-write: it is unsaved, and proceeding would drop it. A current
+        // store tells which edits those are; over a stale one, every draft that moved counts.
         const edited =
           moved.size > 0 ||
           [...dirtyIds(stateRef.current.sections)].some((id) => !persisted.has(id))
+        update((prev) => ({ ...prev, storeStale, deciding: edited && !storeStale }))
         if (!edited) settleIntents()
         return { status: 'committed', stillDirty: edited || keepsDrafts, storeStale }
       },
@@ -583,6 +604,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     )
 
     const holdsLeave = mustHoldLeave(state)
+    const pendingLeave = state.intents.length > 0
+    const unsavableLeave = pendingLeave && state.storeStale && !holdsLeave
     const api = useMemo<SaveSessionApi<TTab>>(
       () => ({
         snapshot,
@@ -592,7 +615,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         discardOwner,
         requestLeave,
         holdsLeave,
-        pendingLeave: state.intents.length > 0,
+        pendingLeave,
+        unsavableLeave,
         resolveLeave,
         pendingConfirmation: state.confirming,
         resolveConfirmation,
@@ -601,7 +625,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         snapshot,
         state.committing,
         state.confirming,
-        state.intents,
+        pendingLeave,
+        unsavableLeave,
         save,
         discard,
         discardOwner,

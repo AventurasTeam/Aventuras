@@ -147,7 +147,7 @@ and this summary differ, canon wins.
   does. The `getColumnPatch` channel and the `confirm` outcome are
   there.
 - **The per-tab rule is the core's `singleDirtyTab`**
-  (`save-session-core.tsx:75-76,214-231,259-266`): a second dirty tab
+  (`save-session-core.tsx:75-76,225-242,270-277`): a second dirty tab
   throws in dev and logs
   `action_layer.story_settings_cross_tab_dirty` in production. App
   Settings turns it on
@@ -158,7 +158,7 @@ and this summary differ, canon wins.
 - **A stale-store save keeps the drafts, as today.** When a save lands
   but the store re-read fails, the session keeps the drafts dirty and
   still releases a queued switch, unless an edit landed while the write
-  was out (`save-session-core.tsx:469-486`). Today that leaves
+  was out (`save-session-core.tsx:488-507`). Today that leaves
   About alone dirty: such a save hands the settings it wrote to the
   story's row (`lib/actions/stories/update-story-settings.ts`), and the
   settings sections hold a field only while it differs from the row
@@ -234,7 +234,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 - **Otherwise it asks the session.** It calls the leave request with a
   proceed that runs `selectTab(id, slot)`. The session runs that proceed
   at once when it is clean and no save is out
-  (`components/settings/save-session-core.tsx:525-534`), so the entry
+  (`components/settings/save-session-core.tsx:546-555`), so the entry
   knows the switch was deferred when its proceed hasn't run by the time
   the leave request returns. Then, at once, it writes `tab` back to
   `activeTab` and `slot` empty.
@@ -261,9 +261,9 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   rather than pushing, so a switch adds no history entry.
 - **Only what the guard released calls it:** the switch a leave request
   queued, and the pin below. A queued switch runs in the same tick as
-  Discard or as a save's end (`save-session-core.tsx:469-485,550-553`,
-  and the unreadable settle at `:440-446`), before the
-  sections have published clean from their effects (`:676-690`). Sent
+  Discard or as a save's end (`save-session-core.tsx:488-506,571-574`,
+  and the unreadable settle at `:459-465`), before the
+  sections have published clean from their effects (`:701-715`). Sent
   back through the guard it would raise the prompt a second time over a
   clean session.
 - The route calls `selectTab` nowhere itself.
@@ -378,7 +378,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 - **The run gate is unchanged.** Every field and Save disable while a run
   is in flight (`[storyId].tsx:209-215`); the prompt's Save disables
   with the gate's reason and Discard and Cancel stay live
-  (`components/story-settings/save-session-chrome.tsx:60-75`). A tab
+  (`components/story-settings/save-session-chrome.tsx:60-77`). A tab
   change during a run is allowed, as today, and raises the prompt when
   dirty.
 

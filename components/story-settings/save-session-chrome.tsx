@@ -59,14 +59,16 @@ export function StorySettingsSaveBar({
  */
 function StorySettingsLeaveDialog({ blocked = false, disabledReason }: DialogGateProps) {
   const session = useStorySettingsSaveSession()
-  const invalidReason = qualifiedReason(session.snapshot)
+  const reason = session.unsavableLeave
+    ? t('unsavedChanges.screenStale')
+    : qualifiedReason(session.snapshot)
   return (
     <UnsavedChangesDialog
       open={session.pendingLeave && !session.pendingConfirmation}
       saving={session.saving}
-      saveDisabled={blocked || invalidReason != null}
-      saveDisabledReason={blocked ? disabledReason : invalidReason}
-      reason={invalidReason ?? (blocked ? disabledReason : undefined)}
+      saveDisabled={blocked || reason != null}
+      saveDisabledReason={blocked ? disabledReason : reason}
+      reason={reason ?? (blocked ? disabledReason : undefined)}
       onSave={() => session.resolveLeave('save')}
       onDiscard={() => session.resolveLeave('discard')}
       onCancel={() => session.resolveLeave('cancel')}

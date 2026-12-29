@@ -5,7 +5,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { type StorySettingsSessionPatch } from '@/lib/actions'
+import { StorySettingsStaleStoreError, type StorySettingsSessionPatch } from '@/lib/actions'
 import type { StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
@@ -39,7 +39,9 @@ function FixtureSection() {
     invalidReason: state.invalidReason,
     flaggedFields: state.flagged ? flaggedFieldsFor(['composerWrapPov']) : undefined,
     getPatch: (): Partial<StorySettings> =>
-      state.invalidReason != null ? { suggestionCategories: [] } : { suggestionCount: 5 },
+      state.invalidReason != null
+        ? { suggestionCategories: [] }
+        : { suggestionCount: state.dirtyFields.length > 0 ? 5 : 3 },
     reset: () => setState({ dirtyFields: [] }),
   })
   return (
@@ -50,6 +52,9 @@ function FixtureSection() {
         onPress={() => setState({ dirtyFields: ['suggestion count'] })}
       >
         <Text>Make dirty</Text>
+      </Button>
+      <Button variant="secondary" size="sm" onPress={() => setState({ dirtyFields: [] })}>
+        <Text>Put back</Text>
       </Button>
       <Button
         variant="secondary"
@@ -333,6 +338,43 @@ export const InvalidStillLetsCancelProceed: Story = {
     expect(args.onCommit).not.toHaveBeenCalled()
     // Still dirty and still invalid — cancel didn't touch the draft.
     expect(screen.getByLabelText(DUP_LABELS_ON_TAB)).toBeInTheDocument()
+  },
+}
+
+const staleSave: { fail: () => void } = { fail: () => {} }
+
+// The write landed over the value put back, but the screen still shows the old one: that reads
+// clean, so a Save would write nothing and leave.
+export const StaleStoreLeavesDiscardAndCancel: Story = {
+  args: {
+    onCommit: fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          staleSave.fail = () => reject(new StorySettingsStaleStoreError())
+        }),
+    ),
+    onProceed: fn(),
+  },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByRole('button', { name: 'Make dirty' }))
+    const bar = await screen.findByTestId('save-bar')
+    await userEvent.click(within(bar).getByRole('button', { name: /^Save/ }))
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Put back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Request leave' }))
+    const dialog = await screen.findByRole('alertdialog')
+    staleSave.fail()
+
+    expect(await within(dialog).findByText(t('unsavedChanges.screenStale'))).toBeVisible()
+    const discard = within(dialog).getByRole('button', { name: 'Discard' })
+    await waitFor(() => expect(discard).toBeEnabled())
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.keyboard('{Control>}s{/Control}')
+    expect(args.onProceed).not.toHaveBeenCalled()
+
+    await userEvent.click(discard)
+    await waitFor(() => expect(args.onProceed).toHaveBeenCalledTimes(1))
+    expect(args.onCommit).toHaveBeenCalledTimes(1)
   },
 }
 

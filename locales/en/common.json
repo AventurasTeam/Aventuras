@@ -478,7 +478,8 @@
     "title": "Unsaved changes",
     "body": "You have unsaved changes on this screen. Save them, discard them, or stay here.",
     "discard": "Discard",
-    "save": "Save"
+    "save": "Save",
+    "screenStale": "This screen is out of date, so the last change can't be saved from here."
   },
   "storyLeave": {
     "title": "Generation in flight",

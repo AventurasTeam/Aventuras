@@ -240,8 +240,13 @@ identical. No surface gets to skip the guard while dirty.
 The write can land under a field changed again meanwhile, one put back on
 its stored value included: that reads clean until the store shows the
 written one, and is an edit again after it. With such an edit the leave
-stays behind the guard's modal, a stale store included; without one it
-goes, whether the write landed or failed with nothing left to save.
+stays behind the guard's modal; without one it goes, whether the write
+landed or failed with nothing left to save. A change that saves the same,
+a space typed after a name, is no edit. When the write lands but the store
+can't be re-read, the screen can't tell the two apart, so any field changed
+meanwhile keeps the leave. Over one that reads clean the modal's Save would
+write nothing: it disables and says the screen is out of date, as for an
+[invalid draft](#invalid-draft), and Discard and Cancel remain.
 
 **A Save may ask one question before it writes.** A row session whose
 Save has a consequence the user must agree to (a place's retire or

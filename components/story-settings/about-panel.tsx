@@ -24,7 +24,8 @@ import {
   validateAbout,
   type AboutProblem,
 } from './about-draft'
-import { useStorySettingsSection } from './save-session'
+import { useStorySettingsSaveSession, useStorySettingsSection } from './save-session'
+import { pickKeys } from './use-held-edits'
 
 const INVALID_KEY = {
   'draft-story': 'storySettings:about.invalid.draftStory',
@@ -51,6 +52,17 @@ export function AboutPanel({
   // patch after the store refresh, where a live diff is empty and skips the reset.
   const [baseline, setBaseline] = useState(() => toAboutDraft(story))
   const [draft, setDraft] = useState(() => toAboutDraft(story))
+  const { saving } = useStorySettingsSaveSession()
+  const [seen, setSeen] = useState(story)
+  // What a save brought goes under an edit made while it was out: else a column put back on its old
+  // value reads clean over the new one.
+  if (seen !== story) {
+    setSeen(story)
+    const stored = toAboutDraft(story)
+    const brought = aboutDirtyKeys(stored, toAboutDraft(seen))
+    const moved = aboutDirtyKeys(draft, stored).some((key) => brought.includes(key))
+    if (saving && moved) setBaseline((prev) => ({ ...prev, ...pickKeys(stored, brought) }))
+  }
 
   const dirtyKeys = aboutDirtyKeys(draft, baseline)
   const problem = validateAbout(draft, baseline)

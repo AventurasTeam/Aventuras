@@ -535,45 +535,57 @@ describe('createSaveSession — the after-commit check', () => {
   })
 
   /**
-   * A save out with its draft changed to `mid` meanwhile, and a leave asked for after that. A draft
-   * put back on the stored value publishes clean, as a mounted section's would.
+   * A save out with its draft changed to `mid` meanwhile, and a leave asked for after that. The
+   * section publishes as a mounted one would: clean while its trimmed draft is what `store` holds.
    */
-  async function editMidWrite(mid: 'old' | 'newer', surface?: Surface) {
+  async function editMidWrite(mid: 'old' | 'newer' | 'new ', surface?: Surface) {
     const store = { value: 'old' }
     const draft = { current: 'new' }
     const card = liveDiffSection(store, draft, true)
     const commit = heldCommit()
     const session = mountSession([card], { onCommit: commit.onCommit, surface })
+    const republish = () =>
+      session.rerender([
+        { ...card, dirtyFields: draft.current.trim() === store.value ? [] : ['value'] },
+      ])
     let saving: Promise<SaveOutcome> | undefined
     await act(async () => {
       saving = session.api().save()
     })
     draft.current = mid
-    if (mid === store.value) session.rerender([{ ...card, dirtyFields: [] }])
+    republish()
     const proceed = vi.fn()
     act(() => session.api().requestLeave(proceed))
-    const land = async (settle: () => void): Promise<SaveOutcome | undefined> => {
+    /** `after` runs once the save has ended, before React has rendered that. */
+    const land = async (
+      settle: () => void,
+      after?: () => void,
+    ): Promise<SaveOutcome | undefined> => {
       let outcome: SaveOutcome | undefined
       await act(async () => {
         settle()
         outcome = await saving
+        after?.()
       })
       return outcome
     }
-    return { session, store, card, commit, proceed, land }
+    /** The write lands and the store shows it, as the real stores do before the commit resolves. */
+    const written = () => {
+      store.value = 'new'
+      republish()
+      commit.resolve()
+    }
+    return { session, store, draft, card, commit, proceed, land, republish, written }
   }
 
   // Put back on the old value, the draft reads clean until the store shows the written one.
   it.each(['newer', 'old'] as const)(
     'keeps a leave queued when the draft moved to "%s" while the commit ran',
     async (mid) => {
-      const { session, store, card, commit, proceed, land } = await editMidWrite(mid)
+      const { session, card, proceed, land, written } = await editMidWrite(mid)
       expect(proceed).not.toHaveBeenCalled()
 
-      const outcome = await land(() => {
-        store.value = 'new'
-        commit.resolve()
-      })
+      const outcome = await land(written)
 
       expect(outcome).toEqual({ status: 'committed', stillDirty: true, storeStale: false })
       expect(card.reset).not.toHaveBeenCalled()
@@ -581,6 +593,57 @@ describe('createSaveSession — the after-commit check', () => {
       expect(session.api().pendingLeave).toBe(true)
     },
   )
+
+  it('lets the leave go when the draft that moved reads clean over the written value', async () => {
+    const { session, card, proceed, land, written } = await editMidWrite('new ')
+    expect(proceed).not.toHaveBeenCalled()
+
+    await land(written)
+
+    expect(session.api().snapshot.dirtyFields).toEqual([])
+    expect(card.reset).not.toHaveBeenCalled()
+    expect(proceed).toHaveBeenCalledOnce()
+    expect(session.api().pendingLeave).toBe(false)
+    expect(session.api().holdsLeave).toBe(false)
+  })
+
+  it('decides a leave by what the sections publish over the written value, however late', async () => {
+    const { session, store, commit, proceed, land, republish } = await editMidWrite('old')
+    const late = vi.fn()
+
+    await land(commit.resolve, () => {
+      expect(session.api().snapshot.dirtyFields).toEqual([])
+      session.api().requestLeave(late)
+      store.value = 'new'
+      republish()
+    })
+
+    expect(session.api().snapshot.dirtyFields).toEqual(['value'])
+    expect(session.api().pendingLeave).toBe(true)
+    expect(proceed).not.toHaveBeenCalled()
+    expect(late).not.toHaveBeenCalled()
+  })
+
+  it('leaves the decision to a Save asked for before it was made', async () => {
+    const { session, draft, commit, proceed, land, republish, written } =
+      await editMidWrite('newer')
+    let second: Promise<SaveOutcome> | undefined
+    await land(written, () => {
+      second = session.api().save()
+      draft.current = 'new'
+      republish()
+    })
+
+    expect(session.api().saving).toBe(true)
+    expect(session.api().snapshot.dirtyFields).toEqual([])
+    expect(proceed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      commit.resolve()
+      await second
+    })
+    expect(commit.onCommit).toHaveBeenLastCalledWith('value=newer')
+  })
 
   describe.each([
     ['kept drafts', false],
@@ -602,6 +665,62 @@ describe('createSaveSession — the after-commit check', () => {
         expect(session.api().pendingLeave).toBe(true)
       },
     )
+  })
+
+  it('leaves a draft put back over a stale store to Discard and Cancel: Save writes nothing', async () => {
+    const { session, card, commit, proceed, land } = await editMidWrite('old')
+    expect(session.api().unsavableLeave).toBe(false)
+    await land(() => commit.reject(new StaleStoreError()))
+    expect(session.api().unsavableLeave).toBe(true)
+
+    await act(async () => session.api().resolveLeave('save'))
+    expect(commit.onCommit).toHaveBeenCalledOnce()
+    expect(proceed).not.toHaveBeenCalled()
+    expect(session.api().pendingLeave).toBe(true)
+
+    act(() => session.api().resolveLeave('discard'))
+    expect(card.reset).toHaveBeenCalledOnce()
+    expect(proceed).toHaveBeenCalledOnce()
+    expect(session.api().unsavableLeave).toBe(false)
+  })
+
+  it('has Save answer that leave again once a re-read store shows the draft as an edit', async () => {
+    const { session, store, commit, proceed, land, republish } = await editMidWrite('old')
+    await land(() => commit.reject(new StaleStoreError()))
+
+    store.value = 'new'
+    republish()
+    expect(session.api().unsavableLeave).toBe(false)
+
+    commit.onCommit.mockResolvedValueOnce(undefined)
+    await act(async () => session.api().resolveLeave('save'))
+    expect(commit.onCommit).toHaveBeenLastCalledWith('value=old')
+    expect(proceed).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a leave over a draft it cannot read after the save, though it reads clean', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const { session, card, commit, proceed, land } = await editMidWrite('old')
+    const unreadable = new Error('draft is malformed')
+    session.rerender([
+      {
+        ...card,
+        dirtyFields: [],
+        getDraftSnapshot: () => {
+          throw unreadable
+        },
+      },
+    ])
+
+    await land(() => commit.reject(new StaleStoreError()))
+
+    expect(error).toHaveBeenCalledWith('action_layer.test_surface_reset_check_failed', {
+      sectionId: 'card',
+      error: 'draft is malformed',
+    })
+    expect(card.reset).not.toHaveBeenCalled()
+    expect(proceed).not.toHaveBeenCalled()
+    expect(session.api().pendingLeave).toBe(true)
   })
 
   it('lets the leave go when the write fails under a draft put back on the stored value', async () => {
