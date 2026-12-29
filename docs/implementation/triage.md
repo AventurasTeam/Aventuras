@@ -971,17 +971,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-28). **Settled by** drawing no sections in a hub that
   hasn't had the focus with that capture, or leaving it.
 
-- **The probe's drawn total is smaller than one of its cards.** `4.6 MB`
-  for 47 captures stands over a deep card of 5.7 MB, and `9.6 MB` for 100
-  is too small as well. It was off before deep captures were stored
-  uncompressed. The places: `memory-probe.md` (the list's drawing and its
-  `On` line), `memory-probe.html` (the status lines and the clear
-  confirm), `story-settings.html`, and the stories and tests that draw the
-  same line (`status-line.stories.tsx`, `probe-tab.stories.tsx`,
-  `capture-confirms.test.tsx`, `probe-section.stories.tsx`). Found in
-  Slice 7b.8 (2026-12-28). **Settled by** one total that holds the cards
-  drawn, in all of them.
-
 - **A held Space flips a `MultiSelect` row on every repeat.** `OptionRow`'s Space
   handler (`components/ui/multi-select.tsx:395`) has no `event.repeat` guard, so
   each auto-repeat toggles the option again and where it ends depends on how

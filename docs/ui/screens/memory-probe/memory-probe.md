@@ -87,7 +87,7 @@ captures, so nothing here waits for a running turn.
 │ Memory probe (12) │ Per-turn inspector │ Call log │ …                           │
 │ Story [Aria's Descent ▾]   Branch [main ▾]                                      │
 ├─────────────────────────────────────────────────────────────────────────────────┤
-│ Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB                      │ ← status line
+│ Probe on · 47 of 100 captures · 12 on this branch · 14 MB                       │ ← status line
 │ [All] [Failed] [Deep]   Sort [Newest ▾]                    [Clear all captures] │ ← filter row
 ├─────────────────────────────────────────────────────────────────────────────────┤
 │  ┌───────────────────────────────────────────────────────────────────────────┐  │
@@ -112,7 +112,7 @@ its top; further down, the cards in view keep their place.
 
 ### Status line
 
-- **On:** `Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB`.
+- **On:** `Probe on · 47 of 100 captures · 12 on this branch · 14 MB`.
   The cap and the size are the story's, across its branches; the size is
   what the captures take on disk.
 - **At the cap** it adds `each new capture replaces the oldest`.
