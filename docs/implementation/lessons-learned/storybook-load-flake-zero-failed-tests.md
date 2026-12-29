@@ -64,9 +64,15 @@ diagnosis traced it to Chromium refusing a burst of requests
 pass on a quiet machine: 8 of 11 whole-project runs aborted, and
 capping the sessions did not help (default 1 of 3 aborted,
 `--maxWorkers=4` 5 of 5, `--maxWorkers=3` 2 of 3). The same files in
-six chunks of about 33 all ran. CI's 4-vCPU runner, at three sessions,
-stays green. The cause is unresolved
+six chunks of about 33 all ran. The cause is unresolved
 ([parked](../../parked.md#the-storybook-project-aborts-on-many-core-machines)).
+
+CI's 4-vCPU runner, at three sessions, stayed green until the same week
+and has since lost three runs to a near relative: `Browser connection
+was closed while running tests`, with no failed test and the last files
+never run (195 of 210 files had passed on 2026-12-25, 218 of 237 on
+2026-12-28, 189 of 245 on 2026-12-29). Runs 51813085628, 52399080749
+and 52479970813.
 
 ## How to apply
 
