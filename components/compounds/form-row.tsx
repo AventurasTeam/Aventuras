@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { View, type LayoutChangeEvent } from 'react-native'
 
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -51,13 +51,18 @@ export function FormRow({
   const labelColumnPx =
     containerWidth != null && containerWidth >= 1024 ? WIDE_LABEL_COLUMN_PX : NARROW_LABEL_COLUMN_PX
 
+  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
+    // A covered screen is laid out 0 px wide: the last width stands.
+    if (nativeEvent.layout.width > 0) setContainerWidth(nativeEvent.layout.width)
+  }
+
   const requiredMark = required ? <Text className="text-danger"> *</Text> : null
 
   return (
     // No `w-full`: RN's default `alignItems: 'stretch'` already fills a column
     // parent, so it bought nothing there and made the row unusable in a
     // `flex-row` — 100 % width with RN's `flexShrink: 0` starves every sibling.
-    <View className={className} onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}>
+    <View className={className} onLayout={onLayout}>
       {stacked ? (
         // The hint reads before the control (what to type); the error reads
         // after it (why what you typed was rejected), matching the 2-col

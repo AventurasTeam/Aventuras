@@ -241,3 +241,36 @@ export const ThemeMatrix: Story = {
     </View>
   ),
 }
+
+const REST_MS = 150
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** A screen covering the toolbar lays it out 0 px wide, which says nothing about its width. */
+export const HiddenAndShownKeepsItsLayout: Story = {
+  render: () => (
+    <View testID="frame">
+      <FullHarness />
+    </View>
+  ),
+  play: async () => {
+    const input = screen.getByPlaceholderText('Search title, description…')
+    const oneLine = () => {
+      const field = input.getBoundingClientRect()
+      const chip = screen.getByText('Archived').getBoundingClientRect()
+      expect(chip.left).toBeGreaterThan(field.right)
+      expect(chip.top).toBeLessThan(field.bottom)
+    }
+    await waitFor(oneLine)
+    const frame = screen.getByTestId('frame')
+
+    frame.style.display = 'none'
+    await pause(REST_MS)
+    // A change of layout remounts the search.
+    await expect(input.isConnected).toBe(true)
+
+    frame.style.display = ''
+    await pause(REST_MS)
+    await expect(input.isConnected).toBe(true)
+    oneLine()
+  },
+}

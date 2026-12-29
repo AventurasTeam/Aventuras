@@ -68,6 +68,10 @@ landed:
 - The production cost of a measure-first `FormRow` (a blank first
   frame everywhere) was weighed against this and rejected; the rule
   lives in the story, not the component.
+- A component that picks its layout from its own width ignores a width
+  of 0. Web lays a covered screen, or a settings tab that isn't shown,
+  out at 0 px, and read as narrow it remounted every `FormRow` control
+  and every `Toolbar` search on the way out and again on the way back.
 
 Related: [code-conventions → Testing discipline](../../code-conventions.md#testing-discipline)
 for the viewport-global rule this extends.

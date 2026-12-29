@@ -1,6 +1,6 @@
 import { Info, Search as SearchIcon } from 'lucide-react-native'
 import { Children, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native'
 
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
@@ -179,6 +179,10 @@ function ToolbarRoot({ className, children, narrow }: ToolbarProps) {
   const isNarrow =
     narrow ??
     (containerWidth != null ? containerWidth < NARROW_THRESHOLD_PX : initialTier !== 'desktop')
+  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
+    // A covered screen is laid out 0 px wide: the last width stands.
+    if (nativeEvent.layout.width > 0) setContainerWidth(nativeEvent.layout.width)
+  }
 
   let searchSlot: ReactNode = null
   let chipsSlot: ReactElement<{ children?: ReactNode }> | null = null
@@ -195,10 +199,7 @@ function ToolbarRoot({ className, children, narrow }: ToolbarProps) {
   })
 
   return (
-    <View
-      className={cn('w-full', className)}
-      onLayout={narrow == null ? (e) => setContainerWidth(e.nativeEvent.layout.width) : undefined}
-    >
+    <View className={cn('w-full', className)} onLayout={narrow == null ? onLayout : undefined}>
       {isNarrow ? (
         <View className="gap-2">
           {searchSlot}

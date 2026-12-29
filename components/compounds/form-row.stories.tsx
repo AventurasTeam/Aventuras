@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import { expect, screen } from 'storybook/test'
+import { expect, screen, waitFor } from 'storybook/test'
 
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
@@ -212,5 +212,38 @@ export const StackedHintSitsAboveTheControl: Story = {
     const hint = screen.getByText('We never share it.')
     const input = screen.getByPlaceholderText('…')
     expect(hint.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  },
+}
+
+const REST_MS = 150
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** A screen covering the row lays it out 0 px wide, which says nothing about its width. */
+export const HiddenAndShownKeepsItsControl: Story = {
+  render: () => (
+    <View testID="frame" style={{ width: 720 }} className="rounded-md bg-bg-base p-4">
+      <FormRow label="Display name" hint="Shown on entries you author.">
+        <ControlledInput placeholder="Type a name…" />
+      </FormRow>
+    </View>
+  ),
+  play: async () => {
+    const input = screen.getByPlaceholderText('Type a name…')
+    const beside = () =>
+      expect(screen.getByText('Display name').getBoundingClientRect().right).toBeLessThan(
+        input.getBoundingClientRect().left,
+      )
+    await waitFor(beside)
+    const frame = screen.getByTestId('frame')
+
+    frame.style.display = 'none'
+    await pause(REST_MS)
+    // A change of layout remounts the control.
+    await expect(input.isConnected).toBe(true)
+
+    frame.style.display = ''
+    await pause(REST_MS)
+    await expect(input.isConnected).toBe(true)
+    beside()
   },
 }

@@ -1187,18 +1187,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-27), whose plan kept the shared list's files closed.
   **Settled by** one helper for both when either is next edited.
 
-- **Back to a long form screen moves its scroll up.** On desktop, Story
-  Settings · Memory left at its bottom through `Open probe →` came back
-  176 px higher (`scrollTop` 1278, then 1102), so the Probe section the
-  user left is mostly out of view. For one frame as the screen shows again
-  its form rows are laid out taller, and the browser moves the scroll as
-  they settle. The Actions menu's hub row does the same. The likely cause,
-  read and not traced: `FormRow` (`components/compounds/form-row.tsx`)
-  measures a width of 0 while the screen is `display: none`, reads it as
-  narrow and stacks its label over its control until it measures again.
-  Found in Slice 7b.7 (2026-12-27).
-  **Settled by** ignoring a width of 0 there.
-
 - **The probe tab doesn't fit a very short window.** Neither its empty
   states nor its loading line scrolls, and at desktop width a hub 250 px high
   cuts the loading line off, one 200 px high the empty state too. At phone
