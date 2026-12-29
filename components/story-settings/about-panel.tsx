@@ -22,6 +22,7 @@ import {
   aboutDirtyKeys,
   toAboutDraft,
   validateAbout,
+  type AboutKey,
   type AboutProblem,
 } from './about-draft'
 import { useStorySettingsSaveSession, useStorySettingsSection } from './save-session'
@@ -53,18 +54,18 @@ export function AboutPanel({
   const [baseline, setBaseline] = useState(() => toAboutDraft(story))
   const [draft, setDraft] = useState(() => toAboutDraft(story))
   const { saving } = useStorySettingsSaveSession()
-  const [seen, setSeen] = useState(story)
-  // What a save brought goes under an edit made while it was out: else a column put back on its old
-  // value reads clean over the new one.
-  if (seen !== story) {
-    setSeen(story)
-    const stored = toAboutDraft(story)
-    const brought = aboutDirtyKeys(stored, toAboutDraft(seen))
-    const moved = aboutDirtyKeys(draft, stored).some((key) => brought.includes(key))
-    if (saving && moved) setBaseline((prev) => ({ ...prev, ...pickKeys(stored, brought) }))
+  const dirtyKeys = aboutDirtyKeys(draft, baseline)
+  // The columns the save that is out writes; null with none out.
+  const [writing, setWriting] = useState<readonly AboutKey[] | null>(null)
+  if (saving !== (writing !== null)) setWriting(saving ? dirtyKeys : null)
+  // What it wrote goes under an edit made to one meanwhile: else a column put back on its old value
+  // reads clean over the new one. Any other column is another screen's, and no edit here.
+  const stored = toAboutDraft(story)
+  const written = writing?.filter((key) => aboutDirtyKeys(stored, baseline).includes(key)) ?? []
+  if (written.some((key) => aboutDirtyKeys(draft, stored).includes(key))) {
+    setBaseline((prev) => ({ ...prev, ...pickKeys(stored, written) }))
   }
 
-  const dirtyKeys = aboutDirtyKeys(draft, baseline)
   const problem = validateAbout(draft, baseline)
 
   useStorySettingsSection({

@@ -22,7 +22,12 @@ vi.mock('@react-navigation/native', () => ({
   },
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+class StaleStoreError extends Error {}
 
 const { SaveSessionProvider, useSaveSession, useSection } = createSaveSession<
   'only',
@@ -34,10 +39,11 @@ const { SaveSessionProvider, useSaveSession, useSection } = createSaveSession<
   logPrefix: 'action_layer.test_surface',
   tabOrder: () => 0,
   merge: (parts) => parts.map((part) => part.contribution).join('|'),
-  classifyError: () => 'failed',
+  classifyError: (error) => (error instanceof StaleStoreError ? 'stale-store' : 'failed'),
 })
 
-it('holds a Back over a draft put back while its save is out, until that ends', async () => {
+/** A guarded route whose save is out, its one field put back on the stored value meanwhile. */
+function putBackMidSave() {
   const gate = Promise.withResolvers<void>()
   const held: { session: SaveSessionApi<'only'> | null; type: (draft: string) => void } = {
     session: null,
@@ -74,17 +80,40 @@ it('holds a Back over a draft put back while its save is out, until that ends', 
   })
   act(() => held.type('old'))
   expect(held.session!.snapshot.dirtyFields).toEqual([])
+  return {
+    session: () => held.session!,
+    goBack: (action: unknown) => act(() => navigation.remove({ data: { action } })),
+    fail: (error: Error) =>
+      act(async () => {
+        gate.reject(error)
+        await saving
+      }),
+  }
+}
+
+it('holds a Back over a draft put back while its save is out, until that ends', async () => {
+  const route = putBackMidSave()
   expect(navigation.prevented).toBe(true)
 
   const back = { type: 'GO_BACK' }
-  act(() => navigation.remove({ data: { action: back } }))
-  expect(held.session!.pendingLeave).toBe(true)
+  route.goBack(back)
+  expect(route.session().pendingLeave).toBe(true)
   expect(navigation.dispatch).not.toHaveBeenCalled()
 
-  await act(async () => {
-    gate.reject(new Error('disk full'))
-    await saving
-  })
+  await route.fail(new Error('disk full'))
   expect(navigation.dispatch).toHaveBeenCalledExactlyOnceWith(back)
   expect(navigation.prevented).toBe(false)
+})
+
+// The session reads clean there, and the dialog is still up: a second leave would go past it.
+it('stays armed while the dialog over a stale store waits for its answer', async () => {
+  const route = putBackMidSave()
+  route.goBack({ type: 'GO_BACK' })
+  await route.fail(new StaleStoreError())
+  expect(route.session().unsavableLeave).toBe(true)
+  expect(navigation.prevented).toBe(true)
+
+  act(() => route.session().resolveLeave('cancel'))
+  expect(navigation.prevented).toBe(false)
+  expect(navigation.dispatch).not.toHaveBeenCalled()
 })

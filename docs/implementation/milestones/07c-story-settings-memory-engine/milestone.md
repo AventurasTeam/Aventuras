@@ -183,15 +183,15 @@ a draft survives a tab switch
 (`components/shells/settings-shell.tsx:107-113`), the route
 selects a tab with no guard (`app/story-settings/[storyId].tsx:167-173`),
 and a save merges every dirty section into one write
-(`components/settings/save-session-core.tsx:400-423`, the core App
+(`components/settings/save-session-core.tsx:406-429`, the core App
 Settings shares).
 
 - **One tab is dirty at a time (R1).** A change of tab while the
   session is dirty goes through the session's leave request, which
   raises Save, Discard or Cancel and runs the change once the session is
-  clean (`save-session-core.tsx:546-581`). The guard needs no change in
+  clean (`save-session-core.tsx:552-587`). The guard needs no change in
   the core: a commit already merges only dirty sections
-  (`:367,404-405`), and with one tab dirty those are the tab's own. The
+  (`:373,410-411`), and with one tab dirty those are the tab's own. The
   core's `singleDirtyTab` checks the rule, throwing in dev on a second
   dirty tab; App Settings turns it on, and 7c.1 turns it on for Story
   Settings.
@@ -208,12 +208,12 @@ Settings shares).
   the route's existing select. The tab the shell shows stays
   `activeTab`; other slices read it under that name. A
   queued switch runs in the same tick as Discard or as a save's end
-  (`save-session-core.tsx:488-506,571-574`), before the sections have
+  (`save-session-core.tsx:494-512,577-580`), before the sections have
   published clean, so sent back through the guard it would raise the
   prompt a second time over a clean session.
 - **A parameter that arrives while dirty is deferred, not held.** The
   session tells nobody when a queued leave is cancelled
-  (`save-session-core.tsx:565-570,591-596`), so the route can't restore a
+  (`save-session-core.tsx:571-576,597-602`), so the route can't restore a
   parameter on Cancel. Instead, when a switch is deferred the route
   sets `tab` back to the shown tab at once, and the queued switch sets
   it forward when it runs. The sync runs in an effect, after the
@@ -307,11 +307,11 @@ contributes a settings patch and a column patch and nothing else
   (`:25-45`). `StorySettingsSessionPatch` gains `definition?`.
 - **The definition is written with the rest.**
   `saveStorySettingsSession`
-  (`lib/actions/stories/update-story-settings.ts:103-170`) writes the
+  (`lib/actions/stories/update-story-settings.ts:112-184`) writes the
   definition keys in the transaction that writes settings and columns
   and refuses unknown keys as it does for settings. It parses the
   definition it reads back, then patches the open story's `definition`
-  beside its `settings` (`:76-80`). A run reads the open story's
+  beside its `settings` (`:85-89`). A run reads the open story's
   definition (`lib/pipeline/definitions/generation-context.ts:388`), so
   without that patch the next turn would use the old one.
 - **A missing or unreadable definition is a state, not a crash.** The
@@ -346,7 +346,7 @@ contributes a settings patch and a column patch and nothing else
   current branch before taking the lock, reads the stored definition
   and the lead inside it, and keeps its gate check after those reads,
   with the write tracked from that same tick
-  (`update-story-settings.ts:118-124`), so a run reserved right after
+  (`update-story-settings.ts:127-133`), so a run reserved right after
   waits for it. It takes no other lock, so the lock's order rule holds.
   A save with no definition takes no lock.
 - **One read of the branch's lead, refreshed by every writer.** A
@@ -370,7 +370,7 @@ contributes a settings patch and a column patch and nothing else
   toast (`[storyId].tsx:79,97-98`). The new reason is its own member
   and the route maps it to the lead copy. The shared core already turns
   one kind of commit error into `invalid`, App Settings' stale reference
-  (`save-session-core.tsx:424-454`); 7c.2 adds an error class and a
+  (`save-session-core.tsx:430-460`); 7c.2 adds an error class and a
   commit-error kind of its own, `refused`, on the same path with its own
   log cause, so the session reports the refusal as neither `rejected`
   nor a stale reference. The bar shows only a section's own published reason, and

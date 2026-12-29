@@ -446,7 +446,7 @@ owns the estimate's lifecycle.
   `openSetWindow` (`components/reader/set-window.ts:71-81`) with the
   link `settingsWindowEditHref` builds for the ref, Story Settings'
   session's `requestLeave`
-  (`components/settings/save-session-core.tsx:546-555`) as the guard and
+  (`components/settings/save-session-core.tsx:552-561`) as the guard and
   `router.push` as the open. Clean, it pushes at once; dirty, the
   Unsaved changes dialog decides. `openSetWindow` never throws at its
   caller: it logs `reader.set_window_failed` and toasts. The fields it

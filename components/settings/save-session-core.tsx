@@ -103,7 +103,7 @@ export type SaveSessionApi<TTab extends string> = {
   discardOwner: (owner: string) => void
   /** Runs `proceed` now, or queues it while `holdsLeave`. */
   requestLeave: (proceed: () => void) => void
-  /** An edit is unsaved or a save is out: what a surface's navigation guard arms on. */
+  /** An edit is unsaved, a save is out or a leave waits: what a surface's navigation guard arms on. */
   holdsLeave: boolean
   pendingLeave: boolean
   /**
@@ -194,9 +194,15 @@ function dirtyIds(sections: readonly SectionDirtyState<string>[]): Set<string> {
 }
 
 // A save that is out holds a leave too, until its end: a draft put back on the stored value reads
-// clean while another value is being written.
+// clean while another value is being written. So does a leave that waits, since its dialog can stay
+// up over a session that reads clean, and a second leave would go past it.
 function mustHoldLeave(state: SessionState<string>): boolean {
-  return state.committing || state.deciding || dirtyIds(state.sections).size > 0
+  return (
+    state.committing ||
+    state.deciding ||
+    state.intents.length > 0 ||
+    dirtyIds(state.sections).size > 0
+  )
 }
 
 export function createSaveSession<TTab extends string, TContribution, TPayload>(
@@ -605,7 +611,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
 
     const holdsLeave = mustHoldLeave(state)
     const pendingLeave = state.intents.length > 0
-    const unsavableLeave = pendingLeave && state.storeStale && !holdsLeave
+    const unsavableLeave =
+      pendingLeave && state.storeStale && !state.committing && snapshot.dirtyFields.length === 0
     const api = useMemo<SaveSessionApi<TTab>>(
       () => ({
         snapshot,

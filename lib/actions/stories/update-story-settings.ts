@@ -73,6 +73,15 @@ async function readStoredSettings(storyId: string, ctx: DbCtx) {
   return row
 }
 
+/** The settings the stores hold for the story: its row's, and the open story's. */
+function heldSettings(storyId: string): readonly (StorySettings | null | undefined)[] {
+  const open = currentStoryStore.getCurrentStory()
+  return [
+    storiesStore.getStories().rows.find((row) => row.id === storyId)?.settings,
+    open?.storyId === storyId ? open.settings : undefined,
+  ]
+}
+
 /** Hands settings known to be on disk to the open story: its runs read them from there. */
 function publishToOpenStory(storyId: string, next: (held: StorySettings) => StorySettings): void {
   const open = currentStoryStore.getCurrentStory()
@@ -154,6 +163,7 @@ async function commitSession(
     throw new StorySettingsUnreadableError({ cause: stored.error })
   }
   const settings = stored.data
+  const heldAtRead = heldSettings(storyId)
 
   // `rehydrateStories` swallows its own failure, so an unchecked call reports a clean save over a
   // store whose row still shows pre-save columns.
@@ -162,10 +172,14 @@ async function commitSession(
   // save set, and `attemptOpenStory` stays short-circuited on it.
   storiesStore.clearOpenFailure(storyId, 'settings-corrupt')
   if (!refreshed) {
-    publishUnread(storyId, () => settings)
+    // A copy replaced since the read-back may hold a newer save: it takes this one's keys alone.
+    publishUnread(storyId, (held) => (heldAtRead.includes(held) ? settings : { ...held, ...saved }))
     throw new StorySettingsStaleStoreError()
   }
-  publishToOpenStory(storyId, () => settings)
+  // The row as just re-read: a newer save can have landed since the read-back.
+  const [reread] = heldSettings(storyId)
+  const latest = storySettingsSchema.safeParse(reread)
+  publishToOpenStory(storyId, () => (latest.success ? latest.data : settings))
   return { status: 'ok', settings }
 }
 

@@ -684,6 +684,40 @@ describe('createSaveSession — the after-commit check', () => {
     expect(session.api().unsavableLeave).toBe(false)
   })
 
+  it('holds another leave while that one waits for its answer', async () => {
+    const { session, commit, proceed, land } = await editMidWrite('old')
+    await land(() => commit.reject(new StaleStoreError()))
+    expect(session.api().unsavableLeave).toBe(true)
+    expect(session.api().holdsLeave).toBe(true)
+
+    const second = vi.fn()
+    act(() => session.api().requestLeave(second))
+    expect(second).not.toHaveBeenCalled()
+
+    act(() => session.api().resolveLeave('discard'))
+    expect(proceed).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledOnce()
+    expect(session.api().holdsLeave).toBe(false)
+  })
+
+  it('holds another leave behind one whose edit the store has caught up with', async () => {
+    const card = section('card', 'alpha')
+    const session = mountSession([card])
+    const first = vi.fn()
+    const second = vi.fn()
+    act(() => session.api().requestLeave(first))
+    session.rerender([{ ...card, dirtyFields: [] }])
+    act(() => session.api().requestLeave(second))
+    expect(first).not.toHaveBeenCalled()
+    expect(second).not.toHaveBeenCalled()
+
+    await act(async () => session.api().resolveLeave('save'))
+    expect(session.onCommit).not.toHaveBeenCalled()
+    expect(first).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledOnce()
+    expect(session.api().holdsLeave).toBe(false)
+  })
+
   it('has Save answer that leave again once a re-read store shows the draft as an edit', async () => {
     const { session, store, commit, proceed, land, republish } = await editMidWrite('old')
     await land(() => commit.reject(new StaleStoreError()))
