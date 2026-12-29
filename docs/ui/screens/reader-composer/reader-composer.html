@@ -572,6 +572,11 @@
   /* the draft and the mode picker stay live through every gate (principles.md -> What's not gated);
      a turn refuses only Send, regen and Deep */
   .composer.generating .regen-btn { opacity: 0.45; pointer-events: none; }
+  /* an embedder switch disables the whole composer, the draft and the mode picker too, and a line
+     under it says why (principles.md -> Composer mode) */
+  .composer-reason { display: none; font-size: 11px; color: var(--ink-muted); }
+  .composer.disabled .composer-reason { display: block; }
+  .composer.disabled .composer-input, .composer.disabled .mode-picker, .composer.disabled .regen-btn { opacity: 0.45; pointer-events: none; }
   /* Deep capture of the next turn: only while the probe is on at app + story level. */
   .deep-check { display: none; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-muted); cursor: pointer; }
   body[data-probe="on"] .deep-check { display: inline-flex; }
@@ -1314,6 +1319,7 @@
             <div class="cancel-btn hidden" id="cancel-btn">&times; Cancel</div>
           </div>
         </div>
+        <div class="composer-reason" id="composer-reason"></div>
       </div>
     </div>
   </main>
@@ -1900,6 +1906,14 @@
     deepCheck.title = reason ?? deepHint;
   }
 
+  // The one gate that holds the draft too: a switch refuses the turn the user would write.
+  const SWITCH_HOLDS = 'Unavailable while the embedder switch finishes.';
+  const composerReason = document.getElementById('composer-reason');
+  function setComposerDisabled(reason) {
+    composer.classList.toggle('disabled', reason != null);
+    composerReason.textContent = reason ?? '';
+  }
+
   function setGenState(state) {
     genState = state;
     // A turn running means Send already ran the deferred work ahead of it.
@@ -1907,7 +1921,9 @@
     const label = genPhaseLabels[state];
     const isError = errorStates.has(state);
     const memoryRun = memoryRuns[state];
-    setSendWaiting(memoryRun ? memoryRun.sendWaits : null);
+    const switchHolds = state === 'error-swap-paused' ? SWITCH_HOLDS : null;
+    setComposerDisabled(switchHolds);
+    setSendWaiting(switchHolds ?? memoryRun?.sendWaits ?? null);
     if (label) {
       genStatus.classList.add('visible');
       genStatus.classList.toggle('error', isError);
@@ -1915,7 +1931,8 @@
       genLabelShort.textContent = errorShortLabels[state] ?? '';
 
       if (isError) {
-        // Error state: sticky pill, error-tinted, no streaming, composer stays normal.
+        // Error state: sticky pill, error-tinted, no streaming. The composer stays live, but for
+        // a paused embedder switch, which disables it whole.
         // Tap routes to Settings (here we just open the cancel popover with a Settings action).
         streamingEntry.classList.remove('visible');
         composer.classList.remove('generating');
@@ -1986,7 +2003,7 @@
       'before-turn': memoryRuns['updating-memory'],
       'before-turn-close': memoryRuns['chapter-close'],
     }[state] ?? memoryRun;
-    setDeepHeld(waitsOn ? waitsOn.sendWaits : turnStates.has(state) ? 'Generation is in flight. Cancel to edit.' : null);
+    setDeepHeld(switchHolds ?? (waitsOn ? waitsOn.sendWaits : turnStates.has(state) ? 'Generation is in flight. Cancel to edit.' : null));
     document.querySelectorAll('[data-gen]').forEach(b => {
       b.classList.toggle('active', b.dataset.gen === state);
     });

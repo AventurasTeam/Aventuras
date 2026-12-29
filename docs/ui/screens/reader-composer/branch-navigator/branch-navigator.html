@@ -524,7 +524,7 @@
       : '<strong>' + onlyCount + ' entries</strong> exist only on this branch.';
     const deleteLine = document.getElementById('delete-line');
     deleteLine.textContent = confirmState === 'blocked'
-      ? 'Unavailable while generating.'
+      ? 'Generation is in flight. Cancel to edit.'
       : confirmState === 'failed' ? "Couldn't delete the branch." : '';
     deleteLine.classList.toggle('show', confirmState === 'blocked' || confirmState === 'failed');
     document.getElementById('delete-cancel').disabled = confirmState === 'pending';

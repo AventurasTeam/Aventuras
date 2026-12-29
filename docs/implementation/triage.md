@@ -1469,13 +1469,6 @@ slice-planning gate forces its resolution before that slice is planned.
   closes, after checking on a device that the receiving app has read it by then,
   and taking the sentence out of Privacy.
 
-- **The reader's wireframe leaves the composer live in a paused embedder
-  swap.** `reader-composer.html`'s `error-swap-paused` state keeps Send live,
-  and `Deep` with it, while the app disables the whole composer for as long as a
-  swap is pending (`app/reader-composer/[branchId].tsx:2260`, `swapPending`).
-  Seen by running the wireframe at Slice 7b.9 (2026-12-28). **Settled by** the
-  state holding the composer as the app does.
-
 - **The two decoders of a capture's row pass for each other.**
   `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
   both take `readonly unknown[]` and return `CaptureColumns`, over queries
@@ -1486,15 +1479,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a labelled tuple per query as its decoder's parameter,
   tried at that review: three files, and eight type errors to settle, six
   of them in tests.
-
-- **The branch navigator wireframe's delete confirm gives a reason of its
-  own.** Its blocked line reads "Unavailable while generating."
-  (`docs/ui/screens/reader-composer/branch-navigator/branch-navigator.html:527`),
-  where the app gives the generation gate's reason
-  (`components/reader/use-branch-delete-confirm.ts:41-45`), such as
-  "Generation is in flight. Cancel to edit." Found at Slice 7b.9
-  (2026-12-28). **Settled by** the state giving the gate's reason, as the
-  app does.
 
 - **On Android a card's action keeps its grey pressed square after a touch.**
   Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the

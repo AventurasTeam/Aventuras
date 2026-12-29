@@ -544,9 +544,9 @@ function ReaderComposerBody({
 
   const swapTarget = openForBranch?.settings.embedding_swap_target
   const { swapRunning, swapPaused } = useSwapState(storyId, swapTarget)
-  // Composing is fine mid-swap; submitting is not. submitTurn refuses either way
-  // (a swap owns the vec tables), so gate here rather than let the user write a
-  // turn and take a failure entry for it.
+  // Disables the whole composer, draft included: submitTurn refuses mid-swap either way (a swap
+  // owns the vec tables), so gate here rather than let the user write a turn and take a failure
+  // entry for it.
   const swapPending = swapRunning || swapPaused
 
   // While Send's turn is pending with no run registered, the pending Send keeps the pill.
