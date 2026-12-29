@@ -10,8 +10,10 @@ import {
   latestCaptureForEntryQuery,
   storyCaptureTotalsQuery,
   type CaptureColumns,
+  type CaptureListRow,
   type CaptureRef,
   type CaptureRefRow,
+  type CaptureRow,
   type StoryCaptureTotals,
 } from '@/lib/probe'
 
@@ -19,7 +21,7 @@ export type ProbeReads = {
   list: (branchId: string) => Promise<CaptureColumns[]>
   totals: (storyId: string) => Promise<StoryCaptureTotals>
   /** The raw `captureQuery` row, for `decodeCaptureColumns` and `decodeCapture`; null if none. */
-  capture: (branchId: string, id: string) => Promise<readonly unknown[] | null>
+  capture: (branchId: string, id: string) => Promise<CaptureRow | null>
   exists: (branchId: string, id: string) => Promise<boolean>
   /** The newest capture any of the story's branches took under the action; null if none. */
   byAction: (storyId: string, actionId: string) => Promise<CaptureRef | null>
@@ -29,16 +31,24 @@ export type ProbeReads = {
 
 const run = ({ sql, params }: RowQuery): Promise<unknown[][]> => queryRows(sql, params)
 
-async function refFrom(query: RowQuery): Promise<CaptureRef | null> {
+/** The first row, as `Row`: the one its query's columns make. */
+async function firstRow<Row extends readonly unknown[]>(query: RowQuery): Promise<Row | null> {
   const row: readonly unknown[] | undefined = (await run(query)).at(0)
-  return row === undefined ? null : decodeCaptureRef(row as CaptureRefRow)
+  return row === undefined ? null : (row as Row)
+}
+
+async function refFrom(query: RowQuery): Promise<CaptureRef | null> {
+  const row = await firstRow<CaptureRefRow>(query)
+  return row === null ? null : decodeCaptureRef(row)
 }
 
 const DATABASE_READS: ProbeReads = {
   list: async (branchId) =>
-    (await run(branchCapturesQuery(branchId))).map((row) => decodeCaptureListRow(row)),
+    (await run(branchCapturesQuery(branchId))).map((row: readonly unknown[]) =>
+      decodeCaptureListRow(row as CaptureListRow),
+    ),
   totals: async (storyId) => decodeStoryCaptureTotals(await run(storyCaptureTotalsQuery(storyId))),
-  capture: async (branchId, id) => (await run(captureQuery(branchId, id))).at(0) ?? null,
+  capture: (branchId, id) => firstRow<CaptureRow>(captureQuery(branchId, id)),
   exists: async (branchId, id) => (await run(captureExistsQuery(branchId, id))).length > 0,
   byAction: (storyId, actionId) => refFrom(captureByActionQuery(storyId, actionId)),
   latestForEntry: (branchId, entryId) => refFrom(latestCaptureForEntryQuery(branchId, entryId)),

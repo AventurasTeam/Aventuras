@@ -45,6 +45,33 @@ export type CaptureRef = { branchId: string; id: string; targetEntryId: string }
 
 export type CaptureRefRow = readonly [branchId: unknown, id: unknown, targetEntryId: unknown]
 
+/** A `branchCapturesQuery` row: its values, in the query's order. */
+export type CaptureListRow = readonly [
+  id: unknown,
+  branchId: unknown,
+  capturedAt: unknown,
+  captureMode: unknown,
+  failureReason: unknown,
+  actionId: unknown,
+  targetEntryId: unknown,
+  storedSize: unknown,
+  summary: unknown,
+]
+
+/** A `captureQuery` row: its values, in the query's order. */
+export type CaptureRow = readonly [
+  id: unknown,
+  branchId: unknown,
+  capturedAt: unknown,
+  captureMode: unknown,
+  failureReason: unknown,
+  storedSize: unknown,
+  payload: unknown,
+  summary: unknown,
+  actionId: unknown,
+  targetEntryId: unknown,
+]
+
 export type StoryCaptureTotals = {
   count: number
   storedBytes: number
@@ -84,22 +111,23 @@ function logTokenizerDrift(id: string, payload: ProbeCapturePayload): void {
 }
 
 /**
- * `row` must be a positional value-array matching captureQuery's first seven
- * columns: id, branch_id, captured_at, capture_mode, failure_reason,
- * stored_size, payload. An object-row caller must normalize to that shape
- * first (see lib/db/runtime/exec.ts). The one place a stored capture
- * re-enters the ranker's world, so the shape and params guards run here.
+ * The one place a stored capture re-enters the ranker's world, so the shape
+ * and params guards run here.
  */
-export function decodeCapture(row: readonly unknown[]): StoredCapture {
-  const [id, branchId, capturedAt, captureMode, failureReason, storedSize, payloadBytes] = row as [
-    string,
-    string,
-    number,
-    ProbeCapturePayload['capture_mode'],
-    CaptureFailureReason | null,
-    number,
-    Uint8Array,
-  ]
+export function decodeCapture(row: CaptureRow): StoredCapture {
+  const [id, branchId, capturedAt, captureMode, failureReason, storedSize, payloadBytes] =
+    row as readonly [
+      string,
+      string,
+      number,
+      ProbeCapturePayload['capture_mode'],
+      CaptureFailureReason | null,
+      number,
+      Uint8Array,
+      unknown,
+      unknown,
+      unknown,
+    ]
   const decoded = decompressPayload(payloadBytes)
   // First of the three guards: a stale capture reports as stale, not as a missing
   // field or as the malformed ranker params a since-renamed tunable leaves it holding.
@@ -147,7 +175,7 @@ export function branchCapturesQuery(branchId: string): RowQuery {
   )
 }
 
-export function decodeCaptureListRow(row: readonly unknown[]): CaptureColumns {
+export function decodeCaptureListRow(row: CaptureListRow): CaptureColumns {
   const [
     id,
     branchId,
@@ -158,7 +186,7 @@ export function decodeCaptureListRow(row: readonly unknown[]): CaptureColumns {
     targetEntryId,
     storedSize,
     summary,
-  ] = row as [
+  ] = row as readonly [
     string,
     string,
     number,
@@ -227,10 +255,7 @@ export function decodeStoryCaptureTotals(
   return { count, storedBytes, byBranch, oldest: pointerOf(oldest), newest: pointerOf(newest) }
 }
 
-/**
- * One capture: the seven columns `decodeCapture` reads, in its order, then the three
- * `decodeCaptureColumns` adds.
- */
+/** One capture, for `decodeCapture` and `decodeCaptureColumns`. */
 export function captureQuery(branchId: string, id: string): RowQuery {
   return rowQuery(
     `SELECT id, branch_id, captured_at, capture_mode, failure_reason,
@@ -241,8 +266,7 @@ export function captureQuery(branchId: string, id: string): RowQuery {
   )
 }
 
-/** For a `captureQuery` row; `decodeCapture` reads the same row's first seven positions. */
-export function decodeCaptureColumns(row: readonly unknown[]): CaptureColumns {
+export function decodeCaptureColumns(row: CaptureRow): CaptureColumns {
   const [
     id,
     branchId,
@@ -254,7 +278,7 @@ export function decodeCaptureColumns(row: readonly unknown[]): CaptureColumns {
     summary,
     actionId,
     targetEntryId,
-  ] = row as [
+  ] = row as readonly [
     string,
     string,
     number,

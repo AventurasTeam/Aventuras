@@ -43,9 +43,11 @@ export {
 } from './read'
 export type {
   CaptureColumns,
+  CaptureListRow,
   CapturePointer,
   CaptureRef,
   CaptureRefRow,
+  CaptureRow,
   CaptureSummaryRead,
   StoredCapture,
   StoryCaptureTotals,

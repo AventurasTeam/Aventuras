@@ -36,9 +36,9 @@ import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 import { loadChapterRanges } from '@/lib/retrieval/source-rows'
 import { NO_ENTITY_VIEWS } from '@/lib/world'
 
-import { captureQuery, decodeCapture } from '../read'
+import { decodeCapture } from '../read'
 import { writeProbeCapture } from '../writer'
-import { captureInput, queryStack, seededDb, settings, successCapture } from './fixtures'
+import { captureInput, queryStack, seededDb, settings, storedRow, successCapture } from './fixtures'
 
 export type RankInputs = {
   params: RankerParams
@@ -233,10 +233,7 @@ async function captureBoth(
       throw new Error(`fixture ${name}: the ${mode} capture was ${written}`)
   }
   const payloadOf = async (id: string): Promise<ProbeCapturePayload> => {
-    const q = captureQuery('br_a', id)
-    const [row] = await queryAllOf(seeded.sqlite)(q.sql, q.params)
-    if (row === undefined) throw new Error(`fixture ${name}: capture ${id} was not stored`)
-    return decodeCapture(row).payload
+    return decodeCapture(await storedRow(seeded.sqlite, 'br_a', id)).payload
   }
   return { light: await payloadOf(ids.light), deep: await payloadOf(ids.deep) }
 }

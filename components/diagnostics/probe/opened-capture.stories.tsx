@@ -27,6 +27,7 @@ import {
   compressPayload,
   decodeCapture,
   decodeCaptureColumns,
+  type CaptureRow,
 } from '@/lib/probe'
 import {
   currentStoryStore,
@@ -105,8 +106,6 @@ const THIS_YEAR = new Date(new Date().getFullYear(), 11, 22, 14, 22, 7).getTime(
 const IN_2025 = new Date(2025, 11, 22, 14, 22, 7).getTime()
 
 // Two of `captureQuery`'s columns.
-const CAPTURE_MODE_AT = 3
-const STORED_SIZE_AT = 5
 /** A deep capture's at 768 dimensions. */
 const DEEP_SIZE = 5_700_000
 
@@ -118,7 +117,7 @@ function rawRow(
   over: Parameters<typeof captureRowOf>[1] = {},
   build: () => ProbeCapturePayload = lightCapturePayload,
   storedSize = 97_000,
-): readonly unknown[] {
+): CaptureRow {
   const payload: ProbeCapturePayload = {
     ...build(),
     action_id: ACTION_ID,
@@ -127,7 +126,7 @@ function rawRow(
     chapter_number: 4,
     action_excerpt: WORDS,
   }
-  const row = captureRowOf(payload, {
+  const [id, branchId, capturedAt, mode, failure, , ...rest] = captureRowOf(payload, {
     id: 'pc_1',
     branchId: 'br_main',
     capturedAt: THIS_YEAR,
@@ -137,7 +136,7 @@ function rawRow(
     payload: compressPayload(payload),
     ...over,
   })
-  return row.map((value, index) => (index === STORED_SIZE_AT ? storedSize : value))
+  return [id, branchId, capturedAt, mode, failure, storedSize, ...rest]
 }
 
 const entry = (
@@ -163,7 +162,7 @@ const UNDONE: Boundaries = { br_main: [entry(1, 'opening', null)] }
 let reads = createProbeStoryReads([])
 
 /** Serves `raw` as the open capture, with a card in the list behind it. */
-function install(raw: readonly unknown[], boundaries: Boundaries = STANDS): void {
+function install(raw: CaptureRow, boundaries: Boundaries = STANDS): void {
   reads = createProbeStoryReads([decodeCaptureColumns(raw)])
   reads.setCapture('pc_1', raw)
   __setProbeReads(reads.reads)
@@ -314,8 +313,8 @@ export const TheEntryAsTextIsNoFainterThanItsLine: Story = {
 export const ADeepCapturesModeIsToned: Story = {
   beforeEach: () => {
     // The header takes the mode from the row's own column.
-    const row = rawRow({}, lightCapturePayload, DEEP_SIZE)
-    install(row.map((value, index) => (index === CAPTURE_MODE_AT ? 'deep' : value)))
+    const [id, branchId, capturedAt, , ...rest] = rawRow({}, lightCapturePayload, DEEP_SIZE)
+    install([id, branchId, capturedAt, 'deep', ...rest])
   },
   play: async () => {
     await waitForTier('desktop', WAIT)
@@ -1396,12 +1395,12 @@ export const TheLinkReturnsToStorySettingsOnMemory: Story = {
   },
 }
 
-let answerRead: (raw: readonly unknown[]) => void = () => {}
+let answerRead: (raw: CaptureRow) => void = () => {}
 
 /** A step waits under `Done` for its capture, and goes when that turns out damaged. */
 export const AStepWaitsForItsReadAndGoesWithTheDamage: Story = {
   beforeEach: () => {
-    const held = new Promise<readonly unknown[]>((resolve) => {
+    const held = new Promise<CaptureRow>((resolve) => {
       answerRead = resolve
     })
     __setProbeReads({ ...reads.reads, capture: () => held })

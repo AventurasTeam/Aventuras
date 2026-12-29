@@ -13,6 +13,7 @@ import {
   compressPayload,
   decodeCapture,
   decodeCaptureColumns,
+  type CaptureRow,
 } from '@/lib/probe'
 import {
   diagnosticsHubStore,
@@ -171,10 +172,9 @@ vi.mock('@/lib/actions', async (importOriginal) => ({
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const WORDS = 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.'
 const CAPTURED_AT = new Date(2026, 11, 22, 14, 22, 7).getTime()
-const STORED_SIZE_AT = 5
 
 /** `pc_1` as `captureQuery` gives it: entry #46 of chapter 4, 97 KB. */
-function rawRow(damagedSummary?: string, words: string = WORDS): readonly unknown[] {
+function rawRow(damagedSummary?: string, words: string = WORDS): CaptureRow {
   const payload: ProbeCapturePayload = {
     ...lightCapturePayload(),
     action_id: ACTION_ID,
@@ -183,7 +183,7 @@ function rawRow(damagedSummary?: string, words: string = WORDS): readonly unknow
     chapter_number: 4,
     action_excerpt: words,
   }
-  const row = lightCaptureRow({
+  const [id, branchId, capturedAt, mode, failure, , ...rest] = lightCaptureRow({
     id: 'pc_1',
     branchId: 'br_main',
     capturedAt: CAPTURED_AT,
@@ -192,10 +192,10 @@ function rawRow(damagedSummary?: string, words: string = WORDS): readonly unknow
     summary: damagedSummary ?? JSON.stringify(buildCaptureSummary(payload)),
     payload: compressPayload(payload),
   })
-  return row.map((value, index) => (index === STORED_SIZE_AT ? 97_000 : value))
+  return [id, branchId, capturedAt, mode, failure, 97_000, ...rest]
 }
 
-const readyRead = (row: readonly unknown[]): OpenedCaptureRead => ({
+const readyRead = (row: CaptureRow): OpenedCaptureRead => ({
   status: 'ready',
   columns: decodeCaptureColumns(row),
   capture: decodeCapture(row),

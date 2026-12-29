@@ -486,17 +486,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** changing the sentence or the links, and a floor for accent as
   text.
 
-- **The two decoders of a capture's row pass for each other.**
-  `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
-  both take `readonly unknown[]` and return `CaptureColumns`, over queries
-  whose columns come in different orders. Fed each other's rows they
-  compile, throw nothing and give a sound capture as damaged. Both callers
-  are right today, and Slice 7b.9's own reads take a labelled row
-  (`CaptureRefRow`). Found at Slice 7b.7's review (2026-12-27).
-  **Settled by** a labelled tuple per query as its decoder's parameter,
-  tried at that review: three files, and eight type errors to settle, six
-  of them in tests.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the

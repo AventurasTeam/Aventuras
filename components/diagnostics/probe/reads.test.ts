@@ -14,6 +14,7 @@ import { captureInput, seededDb } from '@/lib/probe/__tests__/fixtures'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 
 import { CAPTURE_ROWS } from './fixtures/capture-rows'
+import { lightCaptureRow } from './fixtures/light-capture'
 import { __setProbeReads, probeReads } from './reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 
@@ -187,7 +188,7 @@ describe('createProbeStoryReads', () => {
   it('serves the raw row it is handed, and names what is missing for a card with none', async () => {
     const { reads, setCapture } = createProbeStoryReads([CAPTURE_ROWS.default])
     const { branchId, id } = CAPTURE_ROWS.default
-    const raw: readonly unknown[] = [id, branchId]
+    const raw = lightCaptureRow({ id, branchId })
 
     await expect(reads.capture(branchId, id)).rejects.toThrow('setCapture')
     await expect(reads.capture(branchId, 'pc_gone')).resolves.toBeNull()
@@ -200,7 +201,7 @@ describe('createProbeStoryReads', () => {
 
   it('lets a raw row stand without a card, until it is deleted or cleared', async () => {
     const { reads, setCapture, setRows, deleteRow } = createProbeStoryReads([])
-    const raw: readonly unknown[] = ['pc_alone', 'br_main']
+    const raw = lightCaptureRow({ id: 'pc_alone', branchId: 'br_main' })
 
     setCapture('pc_alone', raw)
     await expect(reads.exists('br_main', 'pc_alone')).resolves.toBe(true)
