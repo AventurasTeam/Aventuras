@@ -409,23 +409,20 @@ Implementation shape:
   reshaped over [`@rn-primitives/select`](https://www.npmjs.com/package/@rn-primitives/select)
   per [`components.md` reshape rules](../components.md#sourcing--react-native-reusables-as-baseline).
 - **Phone-tier Sheet bridge.** `SelectPrimitive.Content` dispatches
-  on `useTier()`: phone renders sheet-style chrome (bottom-anchored
-  panel with drag handle visual, scrim, slide-in animation) inside
-  `SelectBase.Portal` + `SelectBase.Overlay`, with
+  on `useTier()`. Native phone draws gorhom's inline `BottomSheet`
+  inside `SelectBase.Portal`, with
   `SelectBase.Content disablePositioningStyle` overriding the
   baseline anchor-positioning math. The phone branch can't reuse
-  our `<Sheet>` primitive directly because Sheet's portal bridges
-  Dialog's RootContext, not Select's; items inside would throw
-  "compound components rendered outside the Select component".
-  Tablet / desktop renders the rn-primitives select Portal /
-  Overlay / Content (anchored popover, reusables baseline).
-  Phone Sheet dismisses via tap-outside (Overlay), back-press,
-  and drag-down — the gesture pattern is duplicated locally
-  rather than shared with Sheet because the unmount-safety
-  property each pattern relies on (fresh dragOffset per open) is
-  satisfied independently by each primitive's portal returning
-  null on close. A future Sheet refactor could extract the
-  gesture+animation pattern into a shared portal-less shell.
+  our `<Sheet>` primitive: that is gorhom's `BottomSheetModal`, open by
+  Dialog's RootContext, and it portals once more, past Select's
+  context, so items inside would throw "compound components rendered
+  outside the Select component". The two share their parts instead: the
+  background, the handle and `useSheetDismissal`, which is the scrim
+  with its tap and the drag-down. Android back closes it by
+  `SelectBase.Content`'s own handler. The portal mounts it fresh on
+  each open. Tablet, desktop and web at every width draw the
+  rn-primitives select Portal / Overlay / Content (anchored popover,
+  reusables baseline).
 - **Popover height.** On web and native alike the list takes the room
   between its trigger and the window's edge, on the roomier side, and
   scrolls past that. Web reads it from Radix
