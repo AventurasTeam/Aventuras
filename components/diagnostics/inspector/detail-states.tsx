@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 
 import { shortActionId } from '../format'
 import { leaveDeadEnd } from './press-turns'
+import { useRunHeld } from './use-branch-turns'
 
 export function NoSelection({ agedOut }: { agedOut: boolean }): ReactElement {
   return (
@@ -26,9 +27,17 @@ export function NoSelection({ agedOut }: { agedOut: boolean }): ReactElement {
   )
 }
 
-/** An arrival whose run was evicted: only the other tabs can still hold what it did. */
+/**
+ * An arrival whose run can't be shown: evicted, so only the other tabs can still hold what it did, or
+ * still held though its branch couldn't be opened.
+ */
 export function RunAgedOut({ actionId }: { actionId: string }): ReactElement {
   const phone = useTier() === 'phone'
+  const held = useRunHeld(actionId)
+  const id = { id: shortActionId(actionId) }
+  const title = held
+    ? t('diagnostics:turns.agedOut.unopenedTitle', id)
+    : t('diagnostics:turns.agedOut.title', id)
   const sources: readonly { label: string; arrival: HubArrival }[] = [
     { label: t('diagnostics:turns.agedOut.openCalls'), arrival: { tab: 'calls', actionId } },
     { label: t('diagnostics:turns.agedOut.openLogs'), arrival: { tab: 'logs', actionId } },
@@ -37,7 +46,7 @@ export function RunAgedOut({ actionId }: { actionId: string }): ReactElement {
   return (
     <View className="flex-1 items-center justify-center gap-4 py-6">
       <EmptyState
-        title={`${t('diagnostics:turns.agedOut.title', { id: shortActionId(actionId) })}${LABEL_SLACK}`}
+        title={`${title}${LABEL_SLACK}`}
         subtext={`${t('diagnostics:turns.agedOut.body')}${LABEL_SLACK}`}
         className="py-0"
       />

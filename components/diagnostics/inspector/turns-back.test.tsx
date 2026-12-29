@@ -181,6 +181,14 @@ describe('the subtitle', () => {
     await expectSubtitle('turn 0dd5ee aged out')
   })
 
+  it('names a run whose capture is still held as not shown, not aged out', async () => {
+    // Its branch is gone, so nothing can open it, though the buffer still holds it.
+    recordRun(storyRun({ actionId: 'act_7777beef', branchId: 'br_gone', startedAt: NOON }))
+    await diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_7777beef' }, HUB_STORY_DB)
+    expect(diagnosticsHubStore.getHub().arrival).toMatchObject({ resolution: 'aged-out' })
+    await expectSubtitle('turn 7777be not shown')
+  })
+
   it("keeps to the selection while a run's arrival is pending, not while an edit's is", async () => {
     diagnosticsHubStore.setSlot('turns', (current) => pushTurn(current, 'br_main:entry_47'))
     await diagnosticsHubStore.arrive({ tab: 'turns', actionId: PASS.actionId }, HUB_STORY_DB)

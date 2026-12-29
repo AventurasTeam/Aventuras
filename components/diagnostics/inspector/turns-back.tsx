@@ -10,7 +10,7 @@ import { scopeOf, type TurnsScope } from './group-turns'
 import { pressTurns } from './press-turns'
 import { runKindLabel, turnLabel } from './run-labels'
 import { stepBack } from './turns-slot'
-import { useBranchTurns } from './use-branch-turns'
+import { useBranchTurns, useRunHeld } from './use-branch-turns'
 import { useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
 import { shortActionId } from '../format'
 import type { HubTabEntry } from '../tabs'
@@ -30,6 +30,7 @@ function useSubtitle(): string {
   const selection = diagnosticsHubStore.useHub((state) => state.slots.turns.selection)
   const held = useHeldArrival('turns')
   const read = useTurnBoundaries(branchId)
+  const runHeld = useRunHeld(held?.actionId ?? null)
   // It names no run, and the top bar can't tell when the body's reads end.
   if (held !== null && held.actionId === undefined) return t('diagnostics:turns.unplaced.subtitle')
   // Only a user edit's plan reads the last two.
@@ -44,7 +45,10 @@ function useSubtitle(): string {
           edit: { status: 'loading' },
         })
   if (plan?.kind === 'run-aged-out') {
-    return t('diagnostics:turns.subtitle.agedOutRun', { id: shortActionId(plan.actionId) })
+    const id = { id: shortActionId(plan.actionId) }
+    return runHeld
+      ? t('diagnostics:turns.subtitle.unopenedRun', id)
+      : t('diagnostics:turns.subtitle.agedOutRun', id)
   }
   const scope = scopeOf(turns, selection)
   return scope === null ? t('diagnostics:turns.subtitle.none') : scopeName(scope, read)

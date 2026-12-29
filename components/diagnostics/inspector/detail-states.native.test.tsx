@@ -3,8 +3,11 @@ import { cleanup, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { __resetDiagnosticsGate, clearBuffers, configureDiagnosticsGate } from '@/lib/diagnostics'
+
 import { EditUnplaced, NoSelection, RunAgedOut } from './detail-states'
 import { storyDelta } from '../stories/delta-fixtures'
+import { recordRun, storyRun } from '../stories/turn-fixtures'
 
 // Platform reports Android, so each piece of copy and each button label gets the hair space.
 // Text and Button render as span and button, so each label is one node and the View is a div.
@@ -32,9 +35,18 @@ vi.mock('@/components/ui/button', () => ({
   Button: ({ children }: { children: ReactNode }) => <button>{children}</button>,
 }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'desktop' }))
+// The real package reaches react-native's Flow source, which the unit bundler can't parse.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
 vi.mock('./press-turns', () => ({ leaveDeadEnd: () => {} }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  clearBuffers()
+  __resetDiagnosticsGate()
+})
 
 /** The text of every span in document order, slack included. */
 const spanTexts = (container: HTMLElement) =>
@@ -61,6 +73,17 @@ describe('the pane states on native', () => {
       'Open Logs\u200A',
       'Open Delta log\u200A',
     ])
+  })
+
+  it('says a run still in the buffer could not be shown, not that it aged out', () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+    recordRun(storyRun({ actionId: 'act_3f9a2c11', branchId: 'br_gone', startedAt: 1 }))
+
+    const { container } = render(<RunAgedOut actionId="act_3f9a2c11" />)
+
+    expect(spanTexts(container)[0]).toBe(
+      "Turn 3f9a2c can't be shown here: its branch couldn't be opened.\u200A",
+    )
   })
 
   it("gives the unplaced edit's title and button a hair of slack", () => {

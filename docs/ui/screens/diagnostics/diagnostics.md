@@ -575,6 +575,11 @@ still exist. Open the source tab to inspect them.
 [Open Call log]   [Open Logs]   [Open Delta log]
 ```
 
+In the other cases the buffer may still hold the run's capture. While it
+does the run hasn't aged out, and the title says instead `Turn 92b07e
+can't be shown here: its branch couldn't be opened.` The rest of the
+state is the same.
+
 The state takes the detail pane, with the tree beside it still in use
 and its selected row still marked; on phone it is pushed as a detail is,
 and with no story picked it fills the tab. It stands until the next
@@ -707,7 +712,8 @@ handled by progressive push:
   below it where the row is too narrow.
 - An arrival pushes what it opens, its aged-out state included
   ([Cross-tab nav](#cross-tab-nav-per-turn-inspector)); the sub-title
-  then reads `turn <short id> aged out`. A selection that ages out under
+  then reads `turn <short id> aged out`, or `turn <short id> not shown`
+  while the buffer still holds the run. A selection that ages out under
   the pushed detail leaves it pushed, with the note, and the sub-title
   reads `nothing selected`. A selection the picked branch doesn't hold is
   no detail to show: the push steps back to the tree.

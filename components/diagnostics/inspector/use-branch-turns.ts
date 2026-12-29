@@ -11,6 +11,11 @@ export function pickedBranchId({ selection }: HubState): string | null {
   return selection.status === 'ready' ? selection.branchId : null
 }
 
+/** Whether the buffer still holds the run's capture, whichever branch it ran on. */
+export function useRunHeld(actionId: string | null): boolean {
+  return useHubDiagnostics((state) => state.turnCaptures.some((run) => run.actionId === actionId))
+}
+
 /** The picked branch's turns; `branchId` null and no turns without a ready selection. */
 export function useBranchTurns(): { branchId: string | null; turns: readonly Turn[] } {
   const branchId = diagnosticsHubStore.useHub(pickedBranchId)

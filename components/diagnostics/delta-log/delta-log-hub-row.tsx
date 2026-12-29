@@ -76,8 +76,7 @@ export function DeltaLogHubRow({
             <View
               className={cn(
                 'flex-row flex-wrap items-center gap-x-2 gap-y-1',
-                // Android clips the chip's hit slop to this line. `content-center`, since a
-                // wrapping line otherwise sits at the floor's top.
+                // `content-center`, since a wrapping line otherwise sits at the floor's top.
                 phone ? 'min-h-touch content-center' : 'pt-1',
               )}
             >
