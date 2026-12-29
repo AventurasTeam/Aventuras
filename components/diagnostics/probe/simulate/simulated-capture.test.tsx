@@ -5,9 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type { ProbeCapturePayload } from '@/lib/db'
 import type { SimulationEdit } from '@/lib/probe'
-import { diagnosticsHubStore, withCaptureOpen, withSimulateEntered } from '@/lib/stores'
+import {
+  diagnosticsHubStore,
+  withCaptureOpen,
+  withSimulateEntered,
+  withSimulation,
+} from '@/lib/stores'
 
-import type { PanelLeaf } from './simulate-edit'
+import { withLeafSet, type PanelLeaf } from './simulate-edit'
 import { SimulatedCapture } from './simulated-capture'
 import { useSimulation } from './use-simulation'
 import { storedCaptureOf } from '../fixtures/build-capture'
@@ -61,6 +66,17 @@ afterEach(() => {
 const openNow = () => {
   const { open } = diagnosticsHubStore.getHub().slots.probe
   return open?.kind === 'capture' ? open : null
+}
+
+const drawLate = () => act(() => late.splice(0).forEach((draw) => draw()))
+
+/** Opens a capture in the slot, in simulate. */
+function enter(captureId: string): void {
+  const { setSlot } = diagnosticsHubStore
+  setSlot('probe', (slot) =>
+    withCaptureOpen(slot, { branchId: 'br_main', captureId, entryNumber: 46 }),
+  )
+  setSlot('probe', (slot) => withSimulateEntered(slot, captureId))
 }
 
 function Simulated({ payload }: { payload: ProbeCapturePayload }) {
@@ -125,14 +141,10 @@ it.each<Burst>([
 ])(
   'keeps every key of $keys in $leaf, each typed before the Sheet has drawn the last',
   ({ leaf, payload, keys, left, applied, ran }) => {
-    const { setSlot } = diagnosticsHubStore
-    setSlot('probe', (slot) =>
-      withCaptureOpen(slot, { branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 }),
-    )
-    setSlot('probe', (slot) => withSimulateEntered(slot, 'pc_1'))
+    enter('pc_1')
     render(<Simulated payload={payload()} />)
     const field = screen.getByTestId<HTMLInputElement>(`probe-value-${leaf}`)
-    act(() => late.splice(0).forEach((draw) => draw()))
+    drawLate()
 
     let typed = field.value
     for (const key of keys) {
@@ -144,8 +156,33 @@ it.each<Burst>([
       act(() => waiting.forEach((draw) => draw()))
       expect(field.value).toBe(typed)
     }
-    act(() => late.splice(0).forEach((draw) => draw()))
+    drawLate()
     expect(field.value).toBe(left)
     expect(applied(openNow()?.simulate?.applied)).toBe(ran)
   },
 )
+
+it("never shows another capture's value in a panel the Sheet has yet to replace", () => {
+  const payload = CAPTURES.light()
+  const set = (captureId: string, value: number) =>
+    diagnosticsHubStore.setSlot('probe', (slot) =>
+      withSimulation(slot, captureId, (step) =>
+        withLeafSet(step, payload, 'retrievalBudgets.entities', value),
+      ),
+    )
+  enter('pc_1')
+  render(<Simulated payload={payload} />)
+  act(() => set('pc_1', 1500))
+  drawLate()
+  const entities = () =>
+    screen.getByTestId<HTMLInputElement>('probe-value-retrievalBudgets.entities').value
+  expect(entities()).toBe('1500')
+
+  act(() => {
+    enter('pc_2')
+    set('pc_2', 700)
+  })
+  expect(entities()).toBe('1500')
+  drawLate()
+  expect(entities()).toBe('700')
+})

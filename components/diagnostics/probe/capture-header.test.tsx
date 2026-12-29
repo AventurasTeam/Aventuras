@@ -596,6 +596,7 @@ describe("the header's action row", () => {
     const simulate = screen.getByRole('button', { name: 'Simulate' })
     expect(simulate.getAttribute('aria-disabled')).toBe('true')
     expect(simulate.title).toBe('A failed capture has no complete ranking to re-run')
+    expect(screen.queryByText('A failed capture has no complete ranking to re-run')).toBeNull()
     press('Simulate')
     expect(stepNow()).toBeNull()
   })

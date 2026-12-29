@@ -81,6 +81,16 @@ describe('useLaidOut', () => {
     expect(result.current.laidOut).toEqual({ section: 259, funnel: 36 })
   })
 
+  it.each([
+    ['keeps the height of a part grown by 1, which rounding can do', 37, 36],
+    ['takes the height of a part grown by more, which it cannot', 37.1, 37.1],
+  ])('%s', (_what, grown, kept) => {
+    const { result } = renderHook(() => useLaidOut())
+    act(() => result.current.measure('funnel')(laidOutAt(36)))
+    act(() => result.current.measure('funnel')(laidOutAt(grown)))
+    expect(result.current.laidOut).toEqual({ funnel: kept })
+  })
+
   // A 360 x 640 phone at 2.625 px a dp, two frames running: a pixel taken by the notice moves the
   // parts under it, and Yoga rounds their edges anew.
   it('settles on one minimum over heights that differ by where the parts stand', () => {
