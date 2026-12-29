@@ -10,7 +10,7 @@ import {
   type InstalledModelInfo,
   type StoryEmbedderHealth,
 } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { shownStoryTitle, t } from '@/lib/i18n'
 
 export type EmbeddingStatusListProps = {
   /** Every non-draft story from the one-pass read; null until it lands. */
@@ -104,7 +104,7 @@ function StatusRow({
   installedFailed: boolean
   onOpenStory: (storyId: string) => void
 }) {
-  const title = row.title.trim() === '' ? t('settings:embedding.remove.untitled') : row.title
+  const title = shownStoryTitle(row.title)
   const label = row.settings === null ? null : storyEmbedderModelLabel(row.settings)
   const headline =
     row.staleTotal === 0

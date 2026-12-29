@@ -4,7 +4,7 @@ import type {
   LocalModelUser,
   RemoveLocalModelRefusal,
 } from '@/lib/embedder-swap'
-import { t } from '@/lib/i18n'
+import { shownStoryTitle, t } from '@/lib/i18n'
 
 // model-management.md → Removal: up to three titles, then `+<K> more`.
 const MAX_TITLES = 3
@@ -14,10 +14,6 @@ const ACTIVITY_KEY = {
   'updating-memory': 'settings:embedding.remove.activity.updatingMemory',
   're-indexing': 'settings:embedding.remove.activity.reindexing',
 } as const satisfies Record<LocalModelActivity, string>
-
-function shownTitle(title: string): string {
-  return title.trim().length > 0 ? title : t('settings:embedding.remove.untitled')
-}
 
 function capped(entries: readonly string[]): string {
   const rest = entries.length - MAX_TITLES
@@ -29,7 +25,7 @@ function capped(entries: readonly string[]): string {
 
 function storyActivity(story: BusyLocalModelUser): string {
   return t('settings:embedding.remove.storyActivity', {
-    title: shownTitle(story.title),
+    title: shownStoryTitle(story.title),
     activity: t(ACTIVITY_KEY[story.activity]),
   })
 }
@@ -38,7 +34,7 @@ function storyActivity(story: BusyLocalModelUser): string {
 export function formatUsersList(users: readonly LocalModelUser[]): string {
   return capped(
     users.map((user) =>
-      t('settings:embedding.remove.quotedTitle', { title: shownTitle(user.title) }),
+      t('settings:embedding.remove.quotedTitle', { title: shownStoryTitle(user.title) }),
     ),
   )
 }
@@ -52,7 +48,7 @@ export function formatRemoveRefusal(modelLabel: string, refusal: RemoveLocalMode
     const [story] = refusal.stories
     return t('settings:embedding.remove.inUseStory', {
       model: modelLabel,
-      title: shownTitle(story.title),
+      title: shownStoryTitle(story.title),
       activity: t(ACTIVITY_KEY[story.activity]),
     })
   }

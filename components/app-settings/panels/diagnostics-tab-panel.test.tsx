@@ -272,7 +272,7 @@ describe("DiagnosticsTabPanel's link to a story", () => {
   it.each(['', '   '])('reads a blank title (%j) as untitled, and opens it', async (title) => {
     await seedStories([{ ...TOWER, title }])
     show()
-    expect(screen.getByRole('link').textContent).toBe(t('settings:embedding.remove.untitled'))
+    expect(screen.getByRole('link').textContent).toBe(t('untitledStory'))
     fireEvent.click(screen.getByRole('link'))
     expect(surfaceNavigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_tower?tab=memory',
