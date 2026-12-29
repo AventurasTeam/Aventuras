@@ -59,7 +59,7 @@ takes a Popover inside a Sheet, or a key handled at default priority.
 
 `components/ui/controlled-text-sync.native.ts` (consumed by `Input`
 and `Textarea`): never hand `value` to the native TextInput. Pass a
-frozen `defaultValue`, keep the native text and event count from
+frozen `defaultValue`, copy the native text and event count out of
 `onChange`, and push the host's `value` with `setTextAndSelection`, the
 command RN's own `clear()` uses, only where it differs **and the last key
 is answered**.
@@ -97,6 +97,15 @@ untested.
   sync: that key's event carries the text from before the write, and the
   host takes it. The window is one trip through the portal, or one event
   round-trip where there is none.
+- **Never keep the event.** React Native's renderer empties it after the
+  handlers and uses the same object for the next one, so a kept event
+  throws on `nativeEvent.eventCount` and can't tell two keys apart. A
+  react-dom test doesn't show it unless its field does the same.
+- `LayerExitContext` doesn't cross `@rn-primitives/portal`, so a field in
+  a Popover or Dialog opened from a Sheet isn't told that the Sheet is
+  closing under it. No screen has one.
+- A transition that suspends elsewhere holds every push back until the
+  next key. The app has no `Suspense` boundary of its own.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
@@ -112,8 +121,8 @@ A layer that keeps a field mounted while it hands nothing on provides
 
 A field that keeps its own text and rewrites it from its `value`, as
 `NumberInput` does, meets the late commit whatever the sync does. It
-keeps every digit, but two portals deep the text can come back respelled,
-`0,5` as `0.5`. Inside a layer, read that `value` inside the portal, from
+keeps every digit, but the text can come back respelled: `1,25` typed
+fast as `1.25`. Inside a layer, read that `value` inside the portal, from
 a store or a component that is itself a child of it (`StepValues` in
 `components/diagnostics/probe/simulate/simulated-capture.tsx`).
 

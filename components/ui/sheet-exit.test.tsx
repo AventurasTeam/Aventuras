@@ -86,4 +86,13 @@ describe('a bottom Sheet’s word to the fields in it', () => {
     act(() => modal.props?.onDismiss())
     expect(leaving?.current).toBe(false)
   })
+
+  // gorhom keeps the modal up through an exit of its own then.
+  it('says so when its host unmounts it open', async () => {
+    const { unmount } = render(sheet(true))
+    await tick()
+    expect(leaving?.current).toBe(false)
+    unmount()
+    expect(leaving?.current).toBe(true)
+  })
 })

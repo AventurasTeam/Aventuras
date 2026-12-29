@@ -29,18 +29,18 @@ const textInputCommands = codegenNativeCommands<TextInputCommands>({
   supportedCommands: ['setTextAndSelection'],
 })
 
+/** One change the field reported; each is an object of its own, and compared as one. */
+type Key = { eventCount: number }
+const NO_KEY: Key = { eventCount: 0 }
+
 // setTextAndSelection's "leave the caret to the field".
 const KEEP_CARET = -1
 
-// Never give `value` to the native TextInput. A portal hands its children on from an effect, so a
-// host outside it answers a key one or more commits late, and RN would write that older `value`
-// over what the field holds by then. The field's own text stands instead, and `value` is pushed
-// over it only once the last key is answered. Until then `value` is older than the host's own
-// state, which has every key already; after that the two agree or the host meant it: a clear, a
-// reset, a fill, a key it refused.
-// A host sets `value` in the change handler itself: one that waits (a timer, a promise, its own
-// transition) would read as refusing the key.
-// Full bisect: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
+// `value` can be older than the field's own text: a host outside a portal answers a key commits
+// late. So RN never gets it, and it is pushed only once the last key is answered: a difference by
+// then is the host's word (a clear, a fill, a refused key). A host must set `value` in the change
+// handler itself; one that waits reads as refusing the key.
+// Traces and limits: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
 export function useControlledTextSync({
   value,
   defaultValue,
@@ -49,33 +49,34 @@ export function useControlledTextSync({
   const hostRef = useRef<TextInput | null>(null)
   const [initialText] = useState(() => value ?? defaultValue)
   const nativeTextRef = useRef(initialText ?? '')
-  const lastChangeRef = useRef<ChangeEvent | null>(null)
-  const settledChangeRef = useRef<ChangeEvent | null>(null)
-  const [answeredChange, setAnsweredChange] = useState<ChangeEvent | null>(null)
+  const lastKeyRef = useRef(NO_KEY)
+  const settledKeyRef = useRef(NO_KEY)
+  const [answeredKey, setAnsweredKey] = useState(NO_KEY)
   const layerLeaving = useContext(LayerExitContext)
 
   const handleChange = (event: ChangeEvent) => {
+    // React Native empties the event after its handlers and uses it again: copy, never keep it.
+    const key: Key = { eventCount: event.nativeEvent.eventCount }
     nativeTextRef.current = event.nativeEvent.text
-    lastChangeRef.current = event
-    // React renders a transition only when nothing more urgent is left, the effects of every
-    // portal on the way included: by then the answer has arrived, or there is none.
-    startTransition(() => setAnsweredChange(event))
+    lastKeyRef.current = key
+    // A transition renders once nothing more urgent is left, every portal's effect included: the
+    // answer has arrived by then, or there is none.
+    startTransition(() => setAnsweredKey(key))
     onChange?.(event)
   }
 
   useLayoutEffect(() => {
-    if (answeredChange !== lastChangeRef.current) return
-    const typing = settledChangeRef.current !== answeredChange
-    settledChangeRef.current = answeredChange
+    if (answeredKey !== lastKeyRef.current) return
+    const typing = settledKeyRef.current !== answeredKey
+    settledKeyRef.current = answeredKey
     if (typeof value !== 'string' || value === nativeTextRef.current) return
     if (layerLeaving?.current === true) return
     nativeTextRef.current = value
     const host = hostRef.current
     if (host == null) return
-    const eventCount = answeredChange?.nativeEvent.eventCount ?? 0
     const caret = typing ? KEEP_CARET : value.length
-    textInputCommands.setTextAndSelection(host, eventCount, value, caret, caret)
-  }, [value, answeredChange, layerLeaving])
+    textInputCommands.setTextAndSelection(host, answeredKey.eventCount, value, caret, caret)
+  }, [value, answeredKey, layerLeaving])
 
   return { hostRef, fieldProps: { defaultValue: initialText, onChange: handleChange } }
 }

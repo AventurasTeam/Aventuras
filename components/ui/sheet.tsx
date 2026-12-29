@@ -341,8 +341,10 @@ function BottomSheetContent({
   const isMountedRef = useRef(true)
   useEffect(() => {
     isMountedRef.current = true
+    isDismissingRef.current = false
     return () => {
       isMountedRef.current = false
+      isDismissingRef.current = true
     }
   }, [])
 

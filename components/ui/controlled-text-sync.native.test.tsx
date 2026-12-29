@@ -1,26 +1,23 @@
 // @vitest-environment jsdom
 import { cleanup, render, renderHook, screen } from '@testing-library/react'
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useReducer,
-  useState,
-  type Dispatch,
-  type ReactNode,
-  type RefObject,
-} from 'react'
+import { useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 // @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
 import { flushSync } from 'react-dom'
 import type { TextInput } from 'react-native'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { create } from 'zustand'
 
 import { NumberInput } from '@/components/compounds/number-input'
 
+import {
+  inNoLayer,
+  inSheet,
+  LAYERS,
+  PortalHosts,
+  rest,
+  sheetLeaving,
+  type Layer,
+} from './__tests__/late-portals'
 import { Input } from './input'
-import { LayerExitContext } from './layer-exit'
 import { Textarea } from './textarea'
 
 const commands = vi.hoisted(() => ({ setTextAndSelection: vi.fn(), built: [] as string[][] }))
@@ -43,6 +40,9 @@ vi.mock('@/lib/density', async (importOriginal) => ({
 const { useControlledTextSync } = await import('./controlled-text-sync.native')
 
 type SyncChange = NonNullable<ReturnType<typeof useControlledTextSync>['fieldProps']['onChange']>
+
+// React Native's renderer has one event object, empties it after the handlers and uses it again.
+const pooledEvent: { nativeEvent: object | null } = { nativeEvent: null }
 
 /** Android's text field: its text changes at once, and JS hears of it by event (ReactEditText). */
 class NativeField {
@@ -73,7 +73,11 @@ class NativeField {
     this.caret = this.caret > to ? this.caret + text.length - (to - from) : from + text.length
     this.eventCount += 1
     const nativeEvent = { text: this.text, eventCount: this.eventCount }
-    return () => this.onChange({ nativeEvent } as Parameters<SyncChange>[0])
+    return () => {
+      pooledEvent.nativeEvent = nativeEvent
+      this.onChange(pooledEvent as Parameters<SyncChange>[0])
+      pooledEvent.nativeEvent = null
+    }
   }
 
   setTextAndSelection(eventCount: number, text: string, start: number, end: number): void {
@@ -87,47 +91,8 @@ class NativeField {
   }
 }
 
-// The two portals as their libraries write them: each hands its children on from a passive effect,
-// @gorhom/portal (a bottom Sheet) through a reducer, @rn-primitives/portal (a Dialog, a Popover)
-// through a store.
-const SheetPortalContext = createContext<Dispatch<ReactNode>>(() => {})
-
-function SheetPortalProvider({ children }: { children: ReactNode }) {
-  const [portaled, dispatch] = useReducer((_: ReactNode, next: ReactNode) => next, null)
-  return (
-    <SheetPortalContext.Provider value={dispatch}>
-      {children}
-      {portaled}
-    </SheetPortalContext.Provider>
-  )
-}
-
-// Once its exit starts, gorhom's modal drops what it is handed (`handlePortalRender`).
-const sheetLeaving = { current: false }
-
-function SheetPortal({ children }: { children: ReactNode }) {
-  const dispatch = useContext(SheetPortalContext)
-  useEffect(() => {
-    if (!sheetLeaving.current) dispatch(children)
-  }, [dispatch, children])
-  return null
-}
-
-const useDialogPortal = create<{ portaled: ReactNode }>(() => ({ portaled: null }))
-
-function DialogPortalHost() {
-  return useDialogPortal((state) => state.portaled)
-}
-
-function DialogPortal({ children }: { children: ReactNode }) {
-  useEffect(() => useDialogPortal.setState({ portaled: children }), [children])
-  useEffect(() => () => useDialogPortal.setState({ portaled: null }), [])
-  return null
-}
-
 type FieldHost = { value: unknown; setValue: (value: string | number | null) => void }
 type Host = { text: string; set: (text: string) => void }
-type Layer = (props: { children: ReactNode }) => ReactNode
 
 function Field({
   native,
@@ -149,19 +114,6 @@ function Field({
   })
   return null
 }
-
-const inSheet: Layer = ({ children }) => (
-  <SheetPortal>
-    <LayerExitContext.Provider value={sheetLeaving}>{children}</LayerExitContext.Provider>
-  </SheetPortal>
-)
-const inDialog: Layer = ({ children }) => <DialogPortal>{children}</DialogPortal>
-const inPopoverOfSheet: Layer = ({ children }) => (
-  <SheetPortal>
-    <DialogPortal>{children}</DialogPortal>
-  </SheetPortal>
-)
-const inNoLayer: Layer = ({ children }) => children
 
 /** A field in `Layer` whose text is held outside it; `accept` is what the host makes of a key. */
 async function mountField(
@@ -194,10 +146,9 @@ async function mountField(
     )
   }
   render(
-    <SheetPortalProvider>
+    <PortalHosts>
       <Consumer />
-      <DialogPortalHost />
-    </SheetPortalProvider>,
+    </PortalHosts>,
   )
   await rest()
   const leave = () => {
@@ -224,9 +175,7 @@ function typeFast(native: NativeField, text: string) {
   for (const char of text) deliver(char === '<' ? native.backspace() : native.key(char))
 }
 
-async function rest() {
-  for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setTimeout(resolve, 0))
-}
+const nextTask = () => new Promise((resolve) => setImmediate(resolve))
 
 beforeAll(() => {
   // React's own scheduling is what these tests are about, and `act` replaces it.
@@ -259,17 +208,21 @@ describe('useControlledTextSync on native', () => {
   })
 })
 
-const LAYERS: [string, Layer][] = [
-  ['a bottom Sheet', inSheet],
-  ['a Dialog', inDialog],
-  ['a Popover opened from a Sheet', inPopoverOfSheet],
-  ['no layer', inNoLayer],
-]
-
 describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) => {
   it('keeps every key of a fast typist, and writes nothing over them', async () => {
     const { native, host } = await mountField(Layer)
     typeFast(native, 'old port')
+    await rest()
+    expect([native.text, host.text]).toEqual(['old port', 'old port'])
+    expect(native.rewrites).toEqual([])
+  })
+
+  it('keeps keys React Native hands on at default priority, as during a scroll', async () => {
+    const { native, host } = await mountField(Layer)
+    for (const char of 'old port') {
+      native.key(char)()
+      await nextTask()
+    }
     await rest()
     expect([native.text, host.text]).toEqual(['old port', 'old port'])
     expect(native.rewrites).toEqual([])
@@ -439,9 +392,9 @@ describe.each([
       return <Layer>{field({ value, setValue })}</Layer>
     }
     render(
-      <SheetPortalProvider>
+      <PortalHosts>
         <Consumer />
-      </SheetPortalProvider>,
+      </PortalHosts>,
     )
     await rest()
     const element = screen.getByLabelText<HTMLInputElement>('field')
