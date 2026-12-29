@@ -47,6 +47,12 @@ name then answers the question wherever it shows up: in a query, a migration or 
 
 ## Pros and Cons of the Options
 
+### Leave the names as they are, and only name new tables better
+
+- Good, because there's no migration to run and no code to change.
+- Bad, because the confusing names stay for good, and they annoy whoever reads the schema every
+  time. Better names on new tables would only make the old ones stand out more.
+
 ### One attached database file per area
 
 - Bad, because foreign keys and triggers can't cross files, so deleting a story couldn't cascade and
