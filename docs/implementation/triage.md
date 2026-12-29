@@ -597,14 +597,6 @@ slice-planning gate forces its resolution before that slice is planned.
   limiting the root's transition to native, after a look at the web
   accordions that have it, and correcting line 81.
 
-- **The E2E harness keeps its own namespace list.** `NAMESPACES`
-  (`e2e/harness/i18n.ts:18`) is a hand-kept copy of the app's `ns` list
-  (`lib/i18n/i18n.ts`), and nothing checks that they match:
-  `i18n.test.ts` asks for `diagnostics` alone. A locator on a missing
-  namespace looks for the key itself, unless it goes through
-  `knownCopy`, which throws for one. Found in Slice 7b.4 (2026-12-23).
-  **Settled by** a test comparing the two lists, or one shared list.
-
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
