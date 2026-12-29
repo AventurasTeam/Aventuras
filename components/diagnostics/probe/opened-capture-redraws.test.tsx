@@ -480,7 +480,7 @@ describe('`Selected`, whose new rows React may draw late', () => {
         () => set('retrievalBudgets.entities', 0, 'pc_2'),
         () => navigation.emit('focus'),
       ),
-    ).toEqual([OTHER_CAPTURE, OTHER_CAPTURE, OTHER_CAPTURE, OTHER_CAPTURE_CUT])
+    ).toEqual([[], [], [], OTHER_CAPTURE_CUT])
   })
 
   it('shows a payload read anew under the same id at once, with its own result', () => {

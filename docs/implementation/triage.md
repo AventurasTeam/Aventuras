@@ -473,17 +473,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **Opening a capture draws it in a covered hub too.** Two hubs can stand
-  on the stack over the one probe slot, and the lower one follows what the
-  upper one opens, `Selected` included, in the same commit: 7,747
-  component mounts against 3,869, and for a deep capture on a desktop a
-  longest block of 100 ms against 79 (`ReadyCapture`,
-  `components/diagnostics/probe/opened-capture.tsx`). It takes a hub, a
-  reader pushed over it and the hub again. By reckoning, a first opening
-  on the Android emulator would pass 500 ms. Measured in Slice 7b.8's
-  review (2026-12-28). **Settled by** drawing no sections in a hub that
-  hasn't had the focus with that capture, or leaving it.
-
 - **Accent links don't follow `color.md`'s hover rule.**
   [Hover](../ui/foundations/color.md#hover) says an inline link's underline
   appears on hover and its colour stays. About's links, App Settings' probe

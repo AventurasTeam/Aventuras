@@ -435,13 +435,30 @@ describe('a step on the opened capture', () => {
     const second = readOf(SIM_CASES.dropTwo)
     useOpenedCapture.mockReturnValue(second)
     rerender(drawn())
-    expect(handed?.capture).toBe(second.capture)
-    expect(handed?.simulation).toBeUndefined()
+    expect(screen.queryByTestId('sections')).toBeNull()
 
     act(() => navigation.emit('focus'))
+    expect(handed?.capture).toBe(second.capture)
     const entities = handed?.simulation?.outcome?.result.types.entities
     if (entities?.status !== 'simulated') throw new Error('Entities has no result')
     expect(entities.rows[0]?.captured).toBe(second.capture.payload.pools.entities[0])
+  })
+
+  // Two hubs draw one slot, and the one below would lay out a table nobody sees.
+  it('draws no sections for a capture opened while covered, and draws them as the focus returns', () => {
+    openInSlot(OPEN)
+    navigation.reset(false)
+    useOpenedCapture.mockReturnValue(soundRead())
+    render(drawn())
+    expect(headed?.open.captureId).toBe('pc_1')
+    expect(screen.queryByTestId('sections')).toBeNull()
+
+    act(() => navigation.emit('focus'))
+    expect(screen.queryByTestId('sections')).not.toBeNull()
+
+    act(() => navigation.emit('blur'))
+    expect(screen.queryByTestId('sections')).not.toBeNull()
+    expect(sectionMounts).toBe(1)
   })
 
   it('says a simulation found damage, and offers no values for it', () => {
