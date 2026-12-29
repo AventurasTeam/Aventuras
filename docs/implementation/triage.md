@@ -320,6 +320,18 @@ slice-planning gate forces its resolution before that slice is planned.
   earlier, or by holding the state of every such field inside its portal;
   either way that comment is corrected.
 
+- **The probe's open settings table leaves a phone little room for a
+  type's rows.** It opens in a header that doesn't scroll, up to 192 dp
+  (`CAPPED` in
+  `components/diagnostics/probe/simulate/settings-line.tsx`). With seven
+  or more changes on a 360 dp wide emulator, a type's section keeps 58 dp
+  at 640 dp tall, its funnel line and no row; at 720 its filters and the
+  table's header, at 800 two rows. With one change it keeps 206 dp at 640.
+  Closing the line gives the room back. Measured at Slice 7b.10
+  (2026-12-29); the coordinator had ruled the cap. **Settled by** ruling
+  it fine, or by a lower cap on phone: at about 130 dp the heading and
+  some two or three rows show.
+
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
   is mounted again, by the phone's Sheet reopening or a switch of the
