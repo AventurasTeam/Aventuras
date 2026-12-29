@@ -1034,6 +1034,34 @@ describe('useRowSaveSession', () => {
     expect(proceed).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the leave waiting when the save proves invalid over a draft still dirty', async () => {
+    const hook = setup()
+    act(() => hook.result.current.form.setValue('title', '', { shouldDirty: true }))
+    const proceed = vi.fn()
+    act(() => hook.result.current.requestLeave(proceed))
+    let outcome: RowSaveOutcome | undefined
+    await act(async () => {
+      outcome = await hook.result.current.save()
+    })
+    expect(outcome).toEqual({ status: 'invalid', reason: 'text:titleRequired' })
+    expect(proceed).not.toHaveBeenCalled()
+    expect(hook.result.current.pendingLeave).toBe(true)
+  })
+
+  // Two rows: the first moves the field off what the save wrote, and only then would a save still
+  // counted as out keep it.
+  it('follows every store row that comes after a save has ended', async () => {
+    const hook = setup()
+    act(() => hook.result.current.form.setValue('note', 'edited', { shouldDirty: true }))
+    await act(async () => {
+      await hook.result.current.save()
+    })
+    hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet', note: 'undone' } })
+    hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet', note: 'again' } })
+    expect(hook.result.current.form.getValues('note')).toBe('again')
+    expect(hook.result.current.dirty).toBe(false)
+  })
+
   it('follows every store row a save outlasts in a field that save left alone', async () => {
     const { hook, settle } = await savingOverAPutBackNote()
     hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet (once)', note: 'edited' } })
