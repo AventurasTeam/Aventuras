@@ -1051,10 +1051,12 @@ Consumers: 7b.7 to 7b.10.
     rebuilds that boost from a stored flag (`replayType`).
 
   A third case gives no result at all. A deep edit can lift a row the
-  capture pre-filtered into the kept set, and such a row stores no
-  text and no token cost, so the replay refuses it. That type's result is then a refusal
-  naming the reason, `pre-filtered-row`, and the other types' results
-  still come back. It needs a pool larger than the pre-filter's cut.
+  capture pre-filtered into the kept set, and such a row stores no text
+  and no token cost, so the simulator refuses the type if its result
+  needs that cost (7b.10 narrowed it from any lifted row). That type's
+  result is then a refusal naming the reason, `pre-filtered-row`, and
+  the other types' results still come back. It needs a pool larger than
+  the pre-filter's cut.
 
   The screen's words for all three are canon's
   ([`memory-probe.md → When a result isn't exact`](../../../ui/screens/memory-probe/memory-probe.md#when-a-result-isnt-exact)).

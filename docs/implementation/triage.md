@@ -323,20 +323,23 @@ slice-planning gate forces its resolution before that slice is planned.
     pair: a diversity edit went from 129 to 91 ms with both changes in.
     It is the ranker every turn runs.
 
-- **A deep edit in the probe refuses a type when a row it lifts would
-  need its token cost.** A deep capture stores neither text nor cost for a
-  row cut before ranking, so `simulateCapture` answers a type only where
-  every lifted row ends under the minimum. One at or above it, or exempt
-  by its bypass, still refuses the type. On a capture of 1,200 rows at 768
-  dimensions, one weight, decay or boost at a time, by 10 % and by half or
-  double, 30 of 200 type results were refused before that rule and 30
-  after it: its made-up vectors are nearly unrelated, so diversity takes
-  nothing off a lifted row, and each of the 30 lifts one over the minimum.
-  With the same rows given a pairwise cosine of 0.5 it is 22 of the 30,
-  with 0.6 it is 16. No real story was measured. Found in Slice 7b.10
-  (2026-12-29).
-  **Settled by** storing the cost of cut rows in a deep capture, a change
-  of its format, or by ruling the share left over a real story fine.
+- **A deep edit in the probe still refuses a type whose result needs the
+  cost of a cut row.** A deep capture stores a row cut before ranking
+  without its text or token cost, so `simulateCapture` refuses a type when
+  an edit lifts such a row and it doesn't end `below threshold`. Measured
+  at Slice 7b.10 (2026-12-29) over a hand-written story of 41 chapters,
+  embedded with the app's MiniLM and brought to the similarity of a chapter
+  the app's classifier wrote: of 672 single edits that could move
+  Happenings, 35 refuse it, and 448 did before the slice narrowed the rule.
+  With a model that finds all texts alike nothing is gained, since nearly
+  every kept row then clears the minimum. EmbeddingGemma wasn't measured:
+  count the kept rows at or above the minimum in one deep capture of a long
+  story on it. One case needs no new field: a row whose keyword match the
+  keyword budget cut has its cost in `keyword_injections`, and is refused
+  all the same. **Settled by** storing the cost of cut rows in a deep
+  capture, a change of its format, at about 15 to 20 ms a capture for 300
+  rows (worked out from the ranker's cost per row, not timed), or by ruling
+  what is left fine.
 
 - **A group row's chevron shrinks beside a label that wraps.** The `Icon`
   in `components/diagnostics/probe/sections/group-row.tsx` has no

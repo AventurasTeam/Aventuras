@@ -512,7 +512,7 @@
   const CHAPTERS_UNKNOWN = { k: 'approx', why: "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters." }
   // Said only when each type it speaks for is exact.
   const REST = "The other types' results are exact."
-  const refusal = (...after) => ({ k: 'no', why: ['The edit could bring in a row that was cut before ranking, and the capture holds no text or token cost for it.', ...after].join(' ') })
+  const refusal = (...after) => ({ k: 'no', why: ['The edit could bring in a row that was cut before ranking, and such a row is stored without its text or token cost.', ...after].join(' ') })
   const also = (...types) => `Also can't be simulated: ${types.map((t) => LABEL[t]).join(', ')}.`
   // What each edit leaves inexact, by type. A sentence is written from the whole result.
   const INEXACT = {

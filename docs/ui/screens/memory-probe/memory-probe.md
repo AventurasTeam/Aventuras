@@ -758,8 +758,8 @@ marks carries the same comparison:
 
 The words carry the meaning without the colour, and a row's spoken name
 says them too: new, dropped or changed, its earlier score and its earlier
-rank. A row with no rank now leaves the earlier one out of the name, where
-it would follow the score and read as one. To hold the second line every
+rank. For a row the edit cuts that is `was rank 5`: with no rank before it,
+`was 5` would read as the earlier score. To hold the second line every
 row is 44 px high while simulating, at any width, so a wide table shows
 about a third fewer rows than in inspect.
 
@@ -856,8 +856,9 @@ A value out of range marks its input. So does an empty field, text that
 isn't a number, and a fraction where a whole number is wanted. Every such
 input is marked at once, each with its range. On a deep capture, when
 every query it has would weigh 0, their weights are marked too, with one
-line that one of them has to be above 0: every row would tie at 0, which
-reads as a fault and not as an answer.
+line that one of them has to be above 0: every row's similarities would
+blend to 0, so only a keyword match would still score and there is nothing
+to rank by.
 
 **While any value is bad** nothing is applied, the good edits beside it
 included: the tables, the marks and the counts keep the result already
@@ -902,8 +903,8 @@ written from the whole result:
     which happenings are boosted. This result uses the captured chapters."
     On Happenings, when Chapters can't be simulated.
 - **Can't simulate** (`✕`) — no result for this type: "The edit could
-  bring in a row that was cut before ranking, and the capture holds no
-  text or token cost for it." A row brought in that ends
+  bring in a row that was cut before ranking, and such a row is stored
+  without its text or token cost." A row brought in that ends
   `below threshold` needs no cost, so it refuses nothing and is listed
   like any other. The notice stands in place of the funnel line, the
   filters and the table, with the type's

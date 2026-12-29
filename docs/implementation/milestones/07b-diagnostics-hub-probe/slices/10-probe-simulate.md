@@ -1079,12 +1079,11 @@ None open. Planning settled each question this doc carried
 
 ## Implementation notes
 
-Three stacked pull requests: the groundwork, with nothing on screen; the
-result on screen; the settings line with the E2E spec. A fourth, small
-one follows on the same stack (Q171 below), with its own lines after
-these. The work waited for 7b.9 (D1), since landing first would have put
-the rebase on pull requests already in review; so criterion 31 took its
-"has landed" arm.
+Four stacked pull requests: the groundwork, with nothing on screen; the
+result on screen; the settings line with the E2E spec; and a small one
+that narrows what the simulator refuses (Q171 below). The work waited
+for 7b.9 (D1), since landing first would have put the rebase on pull
+requests already in review; so criterion 31 took its "has landed" arm.
 
 ### Developer decisions
 
@@ -1121,10 +1120,13 @@ the rebase on pull requests already in review; so criterion 31 took its
   says it already, covers five of the 40 values.
 - **On a deep capture, an edit under which every query weighs 0 is a bad
   edit (D8).** The weights of the queries the capture holds are marked
-  and the last result stands. Every blend would tie at 0, and over a pool
-  past the cut the tie lifts cut rows, so the type would be refused with
-  a sentence about something else. A light capture re-weighs no query, so
-  it isn't held to this.
+  and the last result stands. The reason recorded with the decision was
+  that the ties over a pool past the cut lift cut rows, so the type would
+  be refused with a sentence about something else. That mostly ended with
+  the fourth pull request: at the app's own minimum such rows fall under
+  it. What is left is that every blend is 0 and only a keyword match still
+  scores, so there is nothing to rank by. A light capture re-weighs no
+  query, so it isn't held to this.
 - **The simulator's merge is exported (D9),** as `mergeRankerParams`: the
   table, the revival rule and the Sheet need the values an edit ran
   under, and a copy in the screen could drift from the engine's. No
@@ -1152,9 +1154,14 @@ the rebase on pull requests already in review; so criterion 31 took its
   refused only if a row lifted over the cut ends anything but
   `below threshold`. Such a row is a result like any other, with no text
   and no cost. A rank can now appear or go under an edit: a row the edit
-  cuts keeps `was 5` under an empty rank and leaves it out of its spoken
-  name, where it would read as the earlier score. What still refuses is in
-  [triage](../../../triage.md).
+  cuts keeps `was 5` under an empty rank, and its spoken name says "was
+  rank 5" (provisional), since "was 5" would read as the earlier score.
+  Over a hand-written story of 41 chapters, embedded with the app's MiniLM
+  and brought to the similarity of a chapter the app's classifier wrote,
+  672 single edits that could move Happenings refused it 448 times before
+  and 35 after. The gain falls with a model that finds all texts more
+  alike, down to none; EmbeddingGemma wasn't measured. What still refuses
+  is in [triage](../../../triage.md).
 
 ### Decided during the run
 
@@ -1262,9 +1269,9 @@ D4, D5, D6, D7, D8 and D10 above answer six. The rest:
   changed,** a state criterion 24 didn't name, and its table is capped in
   height: up to 40 rows, in a header that doesn't scroll.
 - **Up to the third pull request, an edit to a weight, a decay or a boost
-  over a pool past the cut refuses that type almost every time,** so on a
-  long story the deep inputs mostly answer `✕` for Happenings. It is
-  7b.2's contract as shipped.
+  over a pool past the cut refused that type almost every time,** so on a
+  long story the deep inputs mostly answered `✕` for Happenings. That was
+  7b.2's contract as shipped; the fourth narrows it (Q171 above).
 - **Criteria read otherwise than written** (1 and 22 were amended in
   place): 5 allows 1e-9 and drops absent queries, and its red run sets
   `1e308` in the test. 12's label case is in `score-columns.test.ts`; the
