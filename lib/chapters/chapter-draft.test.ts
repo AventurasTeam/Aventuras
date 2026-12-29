@@ -99,6 +99,24 @@ describe('chapterActions', () => {
     )
   })
 
+  it.each<[string, string[], string[], string[]]>([
+    ['a case twin', ['Iron pact', 'iron pact'], ['Iron pact'], ['Iron pact']],
+    ['a spacing twin', ['iron pact', 'iron  pact'], ['iron  pact'], ['iron pact']],
+    ['an exact repeat', ['Keep', 'Keep'], ['Keep'], ['Keep']],
+  ])('writes the list left after %s is dropped', (_case, stored, left, written) => {
+    const row: ChapterDraftRow = { ...ROW, keywords: stored }
+    expect(actionsFor({ ...chapterDraftFrom(row), keywords: left }, row)).toMatchObject([
+      { payload: { patch: { keywords: written } } },
+    ])
+  })
+
+  it('leaves stored twins when the Save edits another field', () => {
+    const row: ChapterDraftRow = { ...ROW, keywords: ['Iron pact', 'iron pact'] }
+    const [action] = actionsFor({ ...chapterDraftFrom(row), title: 'The Gate' }, row)
+    expect(action).toMatchObject({ payload: { patch: { title: 'The Gate' } } })
+    expect(action).not.toHaveProperty('payload.patch.keywords')
+  })
+
   it('saves padded, repeated keywords trimmed, with the first spelling kept', () => {
     expect(
       actionsFor({ ...chapterDraftFrom(ROW), keywords: ['  Amulet ', 'amulet', 'Keep'] }),

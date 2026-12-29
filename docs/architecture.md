@@ -1851,7 +1851,9 @@ lists) keeps both until a save edits that list or a merge changes it.
 World's save compares a list with the stored one term by term, each
 through `cleanTerm` and unfolded, so dropping one of the two is an edit,
 and writes only what the user edited, so saving another field leaves
-them. An undo doesn't bring the dropped one back where a reversal sees
+them. A chapter's Save treats its keywords the same way
+([chapter timeline](./ui/screens/chapter-timeline/chapter-timeline.md)).
+An undo doesn't bring the dropped one back where a reversal sees
 one term: any such pair in tags or keywords, and an exact repeat in the
 other lists. `entities/register.ts`
 keeps `termLists` `match: 'exact'` for `traits`, `drives`, and `agenda`
