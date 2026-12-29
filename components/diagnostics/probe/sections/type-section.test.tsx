@@ -155,6 +155,11 @@ it('hands the table the same columns until what they are built from changes', ()
   expect(edited.columns).not.toBe(first.columns)
   expect(edited.name).not.toBe(first.name)
   expect(edited.rowLabel).not.toBe(first.rowLabel)
+
+  // A new `resetKey` scrolls the rows back to the top, which a new result must not do.
+  const ranker = { ...handed.ranker, minScoreThreshold: 0.9 }
+  rerender(section(VIEW, { ...handed, rows: handed.rows.slice(1), ranker }))
+  expect(lastProps().resetKey).toBe(first.resetKey)
 })
 
 it('hands a compared table its tones, and keeps its columns through a press', () => {
@@ -199,6 +204,19 @@ it('hands a compared table its tones, and keeps its columns through a press', ()
   expect(lastProps().tallRows).toBe(false)
   expect(lastProps().tone?.(marked) ?? null).toBeNull()
   expect(lastProps().muted?.(marked)).toBe(true)
+})
+
+it('says of an empty pool that there was nothing to rank, in a comparison too', () => {
+  render(
+    <TypeSection
+      capture={storedCaptureOf(CAPTURES.firstTurn())}
+      type="lore"
+      view={{ ...VIEW, section: 'lore' }}
+      onViewChange={ignore}
+      compare={{ change: () => null }}
+    />,
+  )
+  expect(screen.getByText('There was nothing to rank.')).toBeDefined()
 })
 
 it('ends each content-sized text in the slack Android needs', () => {

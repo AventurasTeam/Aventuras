@@ -731,6 +731,8 @@ export const DrawsTheDataItIsHanded: Story = {
     const table = await tableOf('happenings')
     await expect(resultIn(rowNamed(table, 'The ledger traded'))).toBe('too large for the budget')
     await expect(section()).toHaveTextContent('0 of 0 tokens')
+    // The capture's own rows skip two.
+    await expect(section()).toHaveTextContent('7 skipped for budget')
     const boosted = rowNamed(table, 'The archive sealed')
     await expect(cellUnder(table, 'chapter', boosted)).toBe('× 1.75')
     const dialog = await openByName('happenings', 'The archive sealed')
@@ -757,6 +759,10 @@ export const RevivedFollowsTheHandedMinimum: Story = {
   play: async () => {
     const table = await tableOf('happenings')
     await expect(bodyRows(table).filter(isMarked)).toEqual([])
+    const dialog = await openByName('happenings', 'The first promise')
+    await expect(within(dialog).queryByText(/^Exempted from the threshold/)).toBeNull()
+    await userEvent.click(button(CLOSE))
+    await expectNoDialog()
     await userEvent.click(button('Revived'))
     await expectListed(table, 0)
   },
