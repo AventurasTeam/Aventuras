@@ -260,7 +260,8 @@ Settings shares).
   (`components/story-settings/use-held-edits.ts`), so another screen's
   save shows through a clean tab and isn't written back. An edit that
   would save what is stored, a space typed after a label, reads clean,
-  so it gives way to that save too.
+  so it gives way to that save too. About keeps a baseline instead, and
+  a column with no edit follows the store the same way.
 - **What a section may assume.** A section on one tab reads stored
   values for everything another tab owns. 7c.8's headroom line reads
   the Memory tab's draft, the stored `definition` and the stored

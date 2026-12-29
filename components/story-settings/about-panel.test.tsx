@@ -173,12 +173,48 @@ describe('About beside another screen of the story', () => {
     session.startSave()
     session.type('about-title', 'Old')
     session.storeElsewhere({ description: 'Three couriers.' })
+    expect(field('about-description').value).toBe('Three couriers.')
     await session.land()
     expect(session.dirtyFields()).toEqual(['title'])
+    expect(field('about-description').value).toBe('Three couriers.')
 
     await act(() => session.api().save())
     expect(session.onCommit).toHaveBeenLastCalledWith({ columns: { title: 'Old' } })
     expect(session.disk.current).toMatchObject({ title: 'Old', description: 'Three couriers.' })
+  })
+
+  it('shows a column that screen saves beside its own edit of another', () => {
+    const session = mountPanel()
+    session.type('about-title', 'New')
+    session.storeElsewhere({ description: 'Three couriers.' })
+
+    expect(field('about-description').value).toBe('Three couriers.')
+    expect(field('about-title').value).toBe('New')
+    expect(session.dirtyFields()).toEqual(['title'])
+
+    act(() => session.api().discard())
+    expect(field('about-title').value).toBe('Old')
+  })
+
+  it('keeps its own edit of a column that screen saves too', () => {
+    const session = mountPanel()
+    session.type('about-description', 'Two couriers.')
+    session.storeElsewhere({ description: 'Three couriers.' })
+
+    expect(field('about-description').value).toBe('Two couriers.')
+    expect(session.dirtyFields()).toEqual(['description'])
+  })
+
+  // The space alone saves as the stored title, so the column reads clean.
+  it('keeps a space typed after the title until that screen saves the title', () => {
+    const session = mountPanel()
+    session.type('about-title', 'Old ')
+    session.storeElsewhere({ description: 'Three couriers.' })
+    expect(field('about-title').value).toBe('Old ')
+
+    session.storeElsewhere({ title: 'Theirs' })
+    expect(field('about-title').value).toBe('Theirs')
+    expect(session.dirtyFields()).toEqual([])
   })
 
   it("leaves a column that screen saved out of its own save's write and of its edits", async () => {

@@ -58,12 +58,19 @@ export function AboutPanel({
   // The columns the save that is out writes; null with none out.
   const [writing, setWriting] = useState<readonly AboutKey[] | null>(null)
   if (saving !== (writing !== null)) setWriting(saving ? dirtyKeys : null)
-  // What it wrote goes under an edit made to one meanwhile: else a column put back on its old value
-  // reads clean over the new one. Any other column is another screen's, and no edit here.
   const stored = toAboutDraft(story)
-  const written = writing?.filter((key) => aboutDirtyKeys(stored, baseline).includes(key)) ?? []
+  const changed = aboutDirtyKeys(stored, baseline)
+  // What it wrote goes under an edit made to one meanwhile: else a column put back on its old value
+  // reads clean over the new one.
+  const written = changed.filter((key) => writing?.includes(key))
   if (written.some((key) => aboutDirtyKeys(draft, stored).includes(key))) {
     setBaseline((prev) => ({ ...prev, ...pickKeys(stored, written) }))
+  }
+  // A column with no edit follows the store, which another screen of the story can change.
+  const untouched = changed.filter((key) => !dirtyKeys.includes(key) && !writing?.includes(key))
+  if (untouched.length > 0) {
+    setBaseline((prev) => ({ ...prev, ...pickKeys(stored, untouched) }))
+    setDraft((prev) => ({ ...prev, ...pickKeys(stored, untouched) }))
   }
 
   const problem = validateAbout(draft, baseline)

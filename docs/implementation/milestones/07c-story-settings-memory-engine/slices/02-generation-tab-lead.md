@@ -374,7 +374,7 @@ behind a wrapper that holds its contribution and its merge
   itself (criterion 48). 7c.1 doesn't edit this file.
 - `AboutPanel` keeps its `definition: StoryDefinition | null` prop; the
   route passes the `ok` arm's value, else null (its accent fallback,
-  `about-panel.tsx:84-85`).
+  `about-panel.tsx:91-92`).
 - The Generation panel renders each state (below). `missing` and
   `corrupt` mount no definition section, so no definition patch can be
   built over them; the action's refusal is the backstop.
@@ -448,8 +448,9 @@ behind a wrapper that holds its contribution and its merge
   returns whether the draft's save would be refused for want of a lead
   from the stored definition, the draft and the lead read. The section
   keeps a baseline it resets on Reset. Under an edit made while its save
-  is out, the baseline of the fields that save writes, and of no other,
-  moves to what landed, as `AboutPanel`'s does (`about-panel.tsx:52-82`).
+  is out, the baseline of the fields that save writes moves to what
+  landed. A field with no edit follows the store, draft and baseline
+  both, as `AboutPanel`'s does (`about-panel.tsx:52-89`).
 - **Mode and narration** are `Select` segments: `Adventure | Creative`,
   `1st | 2nd | 3rd`.
 - **Genre and tone** each render a preset picker, a label input and the
