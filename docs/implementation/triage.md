@@ -378,34 +378,6 @@ slice-planning gate forces its resolution before that slice is planned.
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
 
-- **The mouse's Back gets past an open popover, and past a dialog its
-  press closes.** `useMouseHistoryButtons` asks whether an overlay is
-  up at the button's release (`mouseup`).
-  `components/ui/popover.tsx` never calls `useRegisteredOverlay`, as the
-  dialogs, the sheet, the dropdown `Select` and the searchable list do,
-  so Back runs on the screen behind an open popover: the reader's
-  chapter popover, the branch navigator, App Settings' row editors. And
-  Radix closes a popover, or a dismissable `Dialog`
-  (`components/ui/dialog.tsx`), on the `pointerdown` of a press outside
-  it, this button's included, so by the release nothing is registered:
-  the one press closes the surface and goes back.
-  [principles.md → Stack-aware Return](../ui/principles.md#stack-aware-return)
-  has Back do nothing while a dialog, sheet or popover is up. An
-  `AlertDialog` stays open on an outside press, and
-  `e2e/tests/mouse-back.spec.ts` covers only that kind. Found planning
-  Slice 7b.9 and widened at its review (2026-12-27), which ran the real
-  hook with Radix in jsdom: Back ran for a press outside a popover,
-  registered or not, and on a registered dialog's overlay, and did not
-  for a press inside a registered popover. Run in the app at that slice's
-  closing review (2026-12-28), the same on `main`: one press closes the
-  overlay and goes back over the Actions menu, World's category `Select` and
-  Plot's `+` menu, pressed inside or outside, and over Plot's import dialog
-  pressed outside. Unsaved work still asks. **Settled by**
-  registering the popover, which covers a press inside it and keeps the Actions
-  menu shut while one is open, and, for a press outside, reading whether an
-  overlay was up at the button's press (`pointerdown`, before Radix closes it)
-  and applying that at its release. Or by changing the sentence.
-
 - **Two Back presses very close together pop two screens.** On World,
   Plot and Story Settings with an unsaved change, one dialog opens, and
   Discard or Save then lands two screens back: on the library, not the

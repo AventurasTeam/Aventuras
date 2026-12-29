@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { waitForTier } from '@/hooks/tier-probe'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { isMouseBackInert } from '@/hooks/use-inert-mouse-back'
 import { useTier } from '@/hooks/use-tier'
 import { __withTestUiLanguage } from '@/lib/i18n'
 
@@ -74,9 +75,11 @@ type Story = StoryObj<typeof SearchableOverlayList>
 function InOverlayDemo({
   withFooter = false,
   empty = false,
+  suppressOverlayRegistration,
 }: {
   withFooter?: boolean
   empty?: boolean
+  suppressOverlayRegistration?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Country | null>(null)
@@ -88,6 +91,7 @@ function InOverlayDemo({
         searchPlacement="in-overlay"
         ariaLabel="Country picker"
         searchPlaceholder="Search countries…"
+        suppressOverlayRegistration={suppressOverlayRegistration}
         sections={sections}
         onQueryChange={setQuery}
         renderTrigger={(p) => (
@@ -593,6 +597,46 @@ export const TabSkipsRows: Story = {
     await screen.findByRole('option', { name: /France/ })
     await userEvent.tab()
     expect(document.activeElement?.closest('[role="option"]')).toBeNull()
+  },
+}
+
+async function holdsTheMouseBackWhileOpen() {
+  expect(isMouseBackInert()).toBe(false)
+  const trigger = screen.getByRole('button', { name: 'Pick a country' })
+  await userEvent.click(trigger)
+  await screen.findByRole('option', { name: /France/ }, LIST_WAIT)
+  await waitFor(() => expect(isMouseBackInert()).toBe(true))
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), LIST_WAIT)
+  await waitFor(() => expect(isMouseBackInert()).toBe(false))
+}
+
+function UnregisteredDemo() {
+  return (
+    <View>
+      <InOverlayDemo suppressOverlayRegistration />
+      <TierMark />
+    </View>
+  )
+}
+
+/**
+ * A list that registers no overlay, as the Actions menu's doesn't, still holds the mouse's Back
+ * (principles.md → Stack-aware Return).
+ */
+export const HoldsTheMouseBackWhileOpen: Story = {
+  render: () => <UnregisteredDemo />,
+  play: async () => {
+    await waitForTier('desktop')
+    await holdsTheMouseBackWhileOpen()
+  },
+}
+export const HoldsTheMouseBackWhileOpenPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <UnregisteredDemo />,
+  play: async () => {
+    await waitForTier('phone')
+    await holdsTheMouseBackWhileOpen()
   },
 }
 

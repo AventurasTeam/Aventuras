@@ -8,7 +8,9 @@ import { suppressNativeUnloadDialogRace } from '../harness/reload'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
 import { storedProvider } from '../harness/stored-settings'
 import { setWindowWidth } from '../harness/window'
+import { branchNavigator } from '../locators/branch-navigator'
 import { chapterTimeline } from '../locators/chapter-timeline'
+import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { plot } from '../locators/plot'
 import { reader } from '../locators/reader'
@@ -88,6 +90,22 @@ async function chapterTitle(page: Page, branchId: string, chapterId: string): Pr
   return title as string
 }
 
+/** Opens a surface, presses Back over it, then closes it with Esc: still up, on the same screen. */
+async function expectBackHeldBy(
+  page: Page,
+  surface: Locator,
+  open: () => Promise<void>,
+): Promise<void> {
+  const url = page.url()
+  await open()
+  await expect(surface).toBeVisible()
+  await mouseButton(page, 'back')
+  await expect(surface).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(surface).toHaveCount(0)
+  expect(page.url()).toBe(url)
+}
+
 /** Narrows the window to the phone tier for `body`; a detail open at full width stays open. */
 async function atPhoneWidth(app: LaunchedApp, body: () => Promise<void>): Promise<void> {
   const page = app.window
@@ -152,6 +170,30 @@ test.describe.serial("the mouse's Back and Forward", () => {
   })
 
   // From here each case starts and ends on the library, so `-g` can run one alone.
+
+  test('Back does nothing while a popover, the Actions menu or a dialog is open', async () => {
+    const page = app.window
+    await openStory(page, await storyTitle(page))
+    // `mouseButton` presses at the window's corner, outside every one of these.
+    await expectBackHeldBy(page, branchNavigator.navigator(page), () =>
+      branchNavigator.anyChip(page).click(),
+    )
+    await expectBackHeldBy(page, chrome.actionsSearch(page), () =>
+      chrome.actionsTrigger(page).click(),
+    )
+
+    await goToPlot(page)
+    await expectBackHeldBy(page, plot.importDialog(page, 'thread'), async () => {
+      await plot.addTrigger(page, 'thread').click()
+      await plot.addMenuFromJson(page).click()
+    })
+
+    await mouseButton(page, 'back')
+    await expect(page).toHaveURL(/\/reader-composer\//)
+    await expect(reader.composer(page)).toBeVisible()
+    await mouseButton(page, 'back')
+    await expect(home.newStory(page)).toBeVisible()
+  })
 
   test("at phone width, Back steps App Settings' open tab back to the list, then leaves", async () => {
     const page = app.window

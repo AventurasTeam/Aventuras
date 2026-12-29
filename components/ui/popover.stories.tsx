@@ -3,6 +3,8 @@ import { useRef, useState, type ComponentRef } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { isMouseBackInert } from '@/hooks/use-inert-mouse-back'
+
 import { Button } from './button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog'
 import { expectFocusHeld } from './focus-held-probe'
@@ -253,6 +255,31 @@ export const TallContentScrollsInsideItsBox: Story = {
       ),
     )
     expect(box.scrollTop).toBeGreaterThan(0)
+  },
+}
+
+/** principles.md → Stack-aware Return: the mouse's Back does nothing while a popover is up. */
+export const HoldsTheMouseBackWhileOpen: Story = {
+  render: () => (
+    <Popover ariaLabel="Held popover">
+      <PopoverTrigger asChild>
+        <Button>
+          <Text>Open popover</Text>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <Text>Anchored</Text>
+      </PopoverContent>
+    </Popover>
+  ),
+  play: async () => {
+    expect(isMouseBackInert()).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Open popover' }))
+    await screen.findByRole('dialog', { name: 'Held popover' })
+    await waitFor(() => expect(isMouseBackInert()).toBe(true))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Held popover' })).toBeNull())
+    await waitFor(() => expect(isMouseBackInert()).toBe(false))
   },
 }
 

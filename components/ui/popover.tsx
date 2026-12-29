@@ -22,6 +22,7 @@ import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { TextClassContext } from '@/components/ui/text'
+import { useInertMouseBack } from '@/hooks/use-inert-mouse-back'
 import { cn } from '@/lib/utils'
 
 type PopoverRole = 'dialog' | 'menu'
@@ -133,6 +134,10 @@ function PopoverContent({
 }: PopoverContentProps) {
   const { ariaLabel, ariaLabelledBy, ariaDescribedBy, onOpenAutoFocus, onCloseAutoFocus, setRole } =
     usePopoverA11y()
+  const { open } = PopoverPrimitive.useRootContext()
+
+  // Not registered as a blocking overlay: a popover leaves Ctrl+K, Ctrl+S and undo live.
+  useInertMouseBack(Platform.OS === 'web' && open)
 
   useEffect(() => {
     setRole(accessibilityRole)

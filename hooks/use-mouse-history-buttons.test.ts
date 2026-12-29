@@ -32,6 +32,21 @@ function mouseUp(button: number): boolean {
   return event.defaultPrevented
 }
 
+// A press a surface hears here closes it (Radix's outside press), before the mouseup decides.
+function pressReachesDocument(button: number): boolean {
+  const heard = vi.fn()
+  document.addEventListener('pointerdown', heard)
+  document.body.dispatchEvent(new MouseEvent('pointerdown', { button, bubbles: true }))
+  document.removeEventListener('pointerdown', heard)
+  return heard.mock.calls.length > 0
+}
+
+function mouseDown(button: number): boolean {
+  const event = new MouseEvent('mousedown', { button, bubbles: true, cancelable: true })
+  document.body.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 beforeEach(() => {
   platform.os = 'web'
   router.back.mockClear()
@@ -69,6 +84,19 @@ describe('useMouseHistoryButtons', () => {
     expect(mouseUp(button)).toBe(false)
   })
 
+  it.each([3, 4])('keeps the press of button %s from closing what is open', (button) => {
+    renderHook(() => useMouseHistoryButtons())
+    expect(pressReachesDocument(button)).toBe(false)
+    // Focus moving out of a popover closes it too.
+    expect(mouseDown(button)).toBe(true)
+  })
+
+  it.each([0, 1, 2])('leaves the press of button %s alone', (button) => {
+    renderHook(() => useMouseHistoryButtons())
+    expect(pressReachesDocument(button)).toBe(true)
+    expect(mouseDown(button)).toBe(false)
+  })
+
   it('goes back nowhere while an overlay is up, and again once it closes', () => {
     renderHook(() => useMouseHistoryButtons())
     const overlay = renderHook(({ open }) => useRegisteredOverlay(open), {
@@ -92,6 +120,8 @@ describe('useMouseHistoryButtons', () => {
     platform.os = 'android'
     renderHook(() => useMouseHistoryButtons())
     expect(mouseUp(3)).toBe(false)
+    expect(pressReachesDocument(3)).toBe(true)
+    expect(mouseDown(3)).toBe(false)
     expect(router.back).not.toHaveBeenCalled()
   })
 

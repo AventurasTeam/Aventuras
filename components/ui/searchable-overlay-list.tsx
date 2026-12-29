@@ -56,6 +56,7 @@ import { swallowKeyRepeats } from '@/components/ui/swallow-key-repeats'
 import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useHeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
+import { useInertMouseBack } from '@/hooks/use-inert-mouse-back'
 import { useTier } from '@/hooks/use-tier'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -1441,6 +1442,8 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
   // The phone Sheet registers itself. The web popover isn't modal, but it holds a choice its
   // surface hasn't taken yet, so the surface's hotkeys wait it out.
   useRegisteredOverlay(Platform.OS === 'web' && !isPhone && open && !suppressOverlayRegistration)
+  // Registered or not, an open list holds the mouse's Back.
+  useInertMouseBack(Platform.OS === 'web' && open)
 
   const list = useSearchableList(props)
   const selectedRowIdsSet = useSelectedSet(props.selectedRowIds)
