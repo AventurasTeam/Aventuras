@@ -1722,10 +1722,17 @@ export const UseCurrentBudgetsFillsTheStorysFive: Story = {
     )
     await expect(stepNow()?.draft).toEqual({ 'retrievalBudgets.lore': 2400 })
 
-    // The story changed under the hub: its five are the captured ones, and its switch is off.
+    // The story's switch goes off under the hub: its budgets are still offered.
+    await storeSettings({
+      probe_mode_active: false,
+      retrievalBudgets: { ...CAPTURED_BUDGETS, lore: 2400 },
+    })
+    await waitFor(() => expect(opened()).not.toHaveTextContent('Tick Deep'), WAIT)
+    await expect(button('Use current budgets')).toBeVisible()
+
+    // Its five are the captured ones.
     await storeSettings({ probe_mode_active: false })
     await waitFor(() => expect(queryButton('Use current budgets')).toBeNull(), WAIT)
-    await expect(opened()).not.toHaveTextContent('Tick Deep')
   },
 }
 

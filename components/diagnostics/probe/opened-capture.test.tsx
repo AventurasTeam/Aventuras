@@ -21,6 +21,7 @@ import {
 
 import type { CaptureHeader } from './capture-header'
 import { captureRowOf } from './fixtures/build-capture'
+import { CAPTURES } from './fixtures/captures'
 import { lightCaptureRow } from './fixtures/light-capture'
 import { SIM_CASES, type SimCase } from './fixtures/simulate-cases'
 import { OpenedCapture } from './opened-capture'
@@ -701,6 +702,27 @@ describe('a value typed into the panel', () => {
     wait(5000)
     expect(shownOutcome()).toBe(mended)
     expect(lined).toMatchObject({ edited: true, badValue: true })
+  })
+
+  it('holds the result back once every query of the turn weighs 0', () => {
+    vi.useFakeTimers()
+    openInSlot(OPEN)
+    enterStep()
+    const read = readOf({ payload: CAPTURES.deep, edit: {} })
+    useOpenedCapture.mockReturnValue(read)
+    const { rerender } = render(drawn())
+    for (const slot of ['action', 'digest', 'summary'] as const) {
+      act(() =>
+        diagnosticsHubStore.setSlot('probe', (probe) =>
+          withSimulation(probe, 'pc_1', (step) =>
+            withLeafSet(step, read.capture.payload, `ranker.weights.${slot}`, 0),
+          ),
+        ),
+      )
+      rerender(drawn())
+    }
+    wait(250)
+    expect(lined).toMatchObject({ edited: false, badValue: true })
   })
 
   // Any other new prop redraws the open section at each keystroke.
