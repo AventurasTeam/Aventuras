@@ -647,7 +647,7 @@ The simulator says so per type rather than returning a plausible number:
 - **`chapter-boost`** — on happenings, whenever the simulated chapter
   selection differs from the captured one: the selected chapters decide
   which happenings are boosted.
-- **`pre-filtered-row`** — a deep edit that lifts a row out of the
+- **`pre-filtered-row`** — a deep edit that could lift a row out of the
   pre-filtered tail. It has no text and no token cost, so that type gets
   no result at all; the others keep theirs. When the type is chapters,
   happenings, unless refused too, are marked `chapter-boost`: with no
