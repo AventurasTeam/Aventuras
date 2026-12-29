@@ -8,7 +8,7 @@ import {
 } from '@/lib/stores'
 
 // The list reads its window later than a nudge does: a row about to leave it counts as outside.
-export const WINDOW_SLACK_MS = 10_000
+const WINDOW_SLACK_MS = 10_000
 
 // The store notifies its readers of any new slot, so a patch that changes nothing returns the old.
 function patched(slot: DeltaLogSlot, patch: Partial<DeltaLogSlot>): DeltaLogSlot {
@@ -34,7 +34,7 @@ export function withDeltaShown(
   selectedBranchId: string,
   nowMs: number,
 ): DeltaLogSlot {
-  const floor = deltaTimeFloor(slot.timeRange, nowMs)
+  const floor = deltaTimeFloor(slot.timeRange, nowMs + WINDOW_SLACK_MS)
   return patched(slot, {
     scope: row.branchId === selectedBranchId ? slot.scope : 'all',
     sources: including(slot.sources, row.source, deltas.source.enumValues),
@@ -50,15 +50,12 @@ export function withDeltaShown(
 export function nudgeDeltaLog(
   slot: DeltaLogSlot,
   actionId: string,
-  focus: DeltaLogFocus | null,
-  selectedBranchId: string | null,
+  found: { focus: DeltaLogFocus; selectedBranchId: string } | null,
   nowMs: number,
 ): DeltaLogSlot {
   const shown =
-    focus !== null && selectedBranchId !== null
-      ? withDeltaShown(slot, focus.row, selectedBranchId, nowMs)
-      : slot
-  return patched(shown, { actionId, focus })
+    found === null ? slot : withDeltaShown(slot, found.focus.row, found.selectedBranchId, nowMs)
+  return patched(shown, { actionId, focus: found?.focus ?? null })
 }
 
 /** The scope and the Turn tag stay. */

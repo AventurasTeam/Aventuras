@@ -207,21 +207,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **Five types in the Delta log are looser than its design.** By
-  [Type design](../code-conventions.md#type-design), and no caller is
-  wrong today. Found at Slice 7b.5's review (2026-12-25). **Settled by**
-  tightening each when its file is next open:
-  - `nudgeDeltaLog` (`delta-log-slot.ts`) takes a focus with no selected
-    branch and stores it without its nudges: one argument for the pair.
-  - Both callers of `withDeltaShown` there add `WINDOW_SLACK_MS` to a
-    parameter named `nowMs`: add it inside.
-  - `useDeltaLogPages` takes `version` beside `mapsFor`, which already
-    changes with it.
-  - `NAMING_COLUMNS` (`lib/history/delta-target-names.ts`) lists plain
-    strings, not each table's columns.
-  - `loadDeltaLogPage` and `readTurnDeltas` (`delta-log-query.ts`) return
-    arrays a caller could sort in place.
-
 - **Relative times don't tick.** "2m ago" is worked out when the rows are
   built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
   `components/history/history-tab.tsx`), so on a screen left open it

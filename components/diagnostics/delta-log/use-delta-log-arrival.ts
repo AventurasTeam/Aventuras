@@ -5,7 +5,7 @@ import { matchDeltaLogText } from '@/lib/history'
 import { diagnosticsHubStore, type DeltaLogFocus, type PendingArrival } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
-import { nudgeDeltaLog, WINDOW_SLACK_MS } from './delta-log-slot'
+import { nudgeDeltaLog } from './delta-log-slot'
 import { deltaLogReads } from './reads'
 import type { DeltaNameMaps } from './use-delta-name-maps'
 import { useHeldArrival } from '../use-held-arrival'
@@ -55,9 +55,11 @@ async function applyArrival(
   const selectedBranchId = found === null ? null : selectedBeside(found.row.branchId)
   diagnosticsHubStore.setSlot('deltas', (slot) => {
     // Typing drops a focus, and this one was tested against the text the reads started with.
-    const focus = selectedBranchId !== null && slot.search === search ? found : null
-    const readBy = Date.now() + WINDOW_SLACK_MS
-    return nudgeDeltaLog(slot, held.actionId, focus, selectedBranchId, readBy)
+    const shown =
+      found !== null && selectedBranchId !== null && slot.search === search
+        ? { focus: found, selectedBranchId }
+        : null
+    return nudgeDeltaLog(slot, held.actionId, shown, Date.now())
   })
   diagnosticsHubStore.consumeArrival(held)
 }

@@ -38,6 +38,9 @@ function focusOn(over: Partial<Delta> = {}, hiddenBy: string | null = null): Del
   return { row: row(over), hiddenBy }
 }
 
+/** A focus as an arrival passes it, beside the branch selected then. */
+const onMain = (focus: DeltaLogFocus) => ({ focus, selectedBranchId: 'br_main' })
+
 const shown = (over: Partial<DeltaLogSlot>, delta: Partial<Delta> = {}) =>
   withDeltaShown(slot(over), row(delta), 'br_main', NOW)
 
@@ -103,9 +106,11 @@ describe('withDeltaShown', () => {
     expect(shown({ tables: null }, { targetTable: 'widgets' }).tables).toBeNull()
   })
 
-  it("goes to all time for a row before the window's floor, and keeps it for one on the floor", () => {
-    expect(shown({ timeRange: '5m' }, { createdAt: 99_700_000 }).timeRange).toBe('5m')
-    expect(shown({ timeRange: '5m' }, { createdAt: 99_699_999 }).timeRange).toBe('all')
+  it('goes to all time for a row outside the window, or within 10 s of leaving it', () => {
+    expect(shown({ timeRange: '5m' }, { createdAt: 99_710_000 }).timeRange).toBe('5m')
+    expect(shown({ timeRange: '5m' }, { createdAt: 99_709_999 }).timeRange).toBe('all')
+    // 5 s from leaving: inside as read now, gone by the time the list reads.
+    expect(shown({ timeRange: '5m' }, { createdAt: 99_705_000 }).timeRange).toBe('all')
   })
 
   it('keeps the text, the Turn tag and the focus through every nudge at once', () => {
@@ -141,14 +146,13 @@ describe('nudgeDeltaLog', () => {
       focus: focusOn(),
     })
     const broad = { ...given, actionId: 'act_new', focus: null }
-    expect(nudgeDeltaLog(given, 'act_new', null, 'br_main', NOW)).toStrictEqual(broad)
-    expect(nudgeDeltaLog(given, 'act_new', null, null, NOW)).toStrictEqual(broad)
+    expect(nudgeDeltaLog(given, 'act_new', null, NOW)).toStrictEqual(broad)
   })
 
   it('takes the focus with its tag and nudges, a row the text hides included', () => {
     const focus = focusOn({ branchId: 'br_fork' }, 'Oss')
     const given = slot({ search: 'Oss', sources: ['lore_agent'], focus: focusOn({ id: 'd_0' }) })
-    expect(nudgeDeltaLog(given, 'act_1', focus, 'br_main', NOW)).toStrictEqual({
+    expect(nudgeDeltaLog(given, 'act_1', onMain(focus), NOW)).toStrictEqual({
       scope: 'all',
       search: 'Oss',
       sources: ['lore_agent', 'user_edit'],
@@ -161,28 +165,18 @@ describe('nudgeDeltaLog', () => {
 
   it("reads the selected branch and the window for a focus row's nudges", () => {
     const given = slot({ timeRange: '5m' })
-    const onFloor = focusOn({ createdAt: 99_700_000 })
-    const before = focusOn({ createdAt: 99_699_999 })
-    expect(nudgeDeltaLog(given, 'act_1', onFloor, 'br_main', NOW)).toMatchObject({
+    const inside = onMain(focusOn({ createdAt: 99_710_000 }))
+    const leaving = onMain(focusOn({ createdAt: 99_705_000 }))
+    expect(nudgeDeltaLog(given, 'act_1', inside, NOW)).toMatchObject({
       scope: 'branch',
       timeRange: '5m',
     })
-    expect(nudgeDeltaLog(given, 'act_1', before, 'br_main', NOW).timeRange).toBe('all')
+    expect(nudgeDeltaLog(given, 'act_1', leaving, NOW).timeRange).toBe('all')
   })
 
   it('returns the slot it was given for a broad arrival under the tag it already has', () => {
     const given = slot({ actionId: 'act_1' })
-    expect(nudgeDeltaLog(given, 'act_1', null, 'br_main', NOW)).toBe(given)
-  })
-
-  it('takes a focus with no selected branch and moves no filter for it', () => {
-    const focus = focusOn({ branchId: 'br_fork', createdAt: 1 })
-    const given = slot({ sources: ['lore_agent'], tables: ['lore'], timeRange: '5m' })
-    expect(nudgeDeltaLog(given, 'act_1', focus, null, NOW)).toStrictEqual({
-      ...given,
-      actionId: 'act_1',
-      focus,
-    })
+    expect(nudgeDeltaLog(given, 'act_1', null, NOW)).toBe(given)
   })
 })
 

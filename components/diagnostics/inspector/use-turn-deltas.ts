@@ -46,7 +46,7 @@ function ofSameTurn([, heldKind, held]: TurnDeltasKey, [, kind, next]: TurnDelta
   return held.branchId === next.branchId && next.actionIds.some((id) => held.actionIds.includes(id))
 }
 
-async function readDeltas(query: TurnDeltasQuery, signal: AbortSignal): Promise<Delta[]> {
+async function readDeltas(query: TurnDeltasQuery, signal: AbortSignal): Promise<readonly Delta[]> {
   const read = await attempt(() => deltaLogReads.turnDeltas(query))
   if (read.ok) return read.value
   if (!signal.aborted) {
@@ -73,7 +73,7 @@ export function useTurnDeltas(scope: TurnsScope, read: BoundariesRead | null): T
     queryFn:
       query === null
         ? skipToken
-        : stamped<Delta[], TurnDeltasKey>((signal) => readDeltas(query, signal)),
+        : stamped<readonly Delta[], TurnDeltasKey>((signal) => readDeltas(query, signal)),
     // A cached read heard no write while another tab showed.
     staleTime: 0,
     // A run that joins the turn, or a span that ends, moves the key under the same rows.
