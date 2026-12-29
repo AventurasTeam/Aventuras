@@ -38,6 +38,17 @@ function compatible(llm: MockLlm) {
   }
 }
 
+function nanoGpt(llm: MockLlm) {
+  return {
+    id: 'prov_nanogpt',
+    type: 'nanogpt' as const,
+    displayName: 'NanoGPT',
+    apiKey: 'sk-mock',
+    endpoint: llm.url,
+    favoriteModelIds: [],
+  }
+}
+
 // readOpenAiRow: no context_length (local servers publish the trained max); tool calling from
 // supported_parameters' `tools`.
 const LISTED_COMPATIBLE = [{ id: 'mock/narrator', toolCalling: true }, { id: 'mock/plain' }]
@@ -173,4 +184,17 @@ describe('startMockLlm — the opt-in OpenAI-compatible model list', () => {
 
     expect((await fetch(`${llm.url}/key`)).status).toBe(200)
   })
+})
+
+describe("startMockLlm — NanoGPT's key check", () => {
+  it.each(['serveOpenRouterCatalog', 'serveModelCatalog'] as const)(
+    'stays 404 after %s, so its Test fails rather than passing with any key',
+    async (optIn) => {
+      const llm = await started()
+      llm[optIn](MODELS)
+
+      expect(await fetchModelCatalog(nanoGpt(llm))).toHaveLength(MODELS.length)
+      expect(await testProvider(nanoGpt(llm))).toEqual({ ok: false, kind: 'http', status: 404 })
+    },
+  )
 })

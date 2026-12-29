@@ -28,14 +28,6 @@ slice-planning gate forces its resolution before that slice is planned.
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **The mock's `/models` route answers NanoGPT's key check.**
-  `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
-  `/models`, NanoGPT's key-check route `/personalized/v1/models`
-  included, so a NanoGPT `Test` at the mock always passes its key
-  check. No spec hits it today. Found at Slice 7.13's harness work
-  (2026-12-18). **Settled by** the first spec that drives NanoGPT
-  through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
-
 - **A raw key in a valid URL's path stays readable in the call log.**
   `beginCall` stores a URL that parses through `redactUrl` alone
   (`safeRedactUrl`, `lib/diagnostics/sinks/http-call-sink.ts`), which
