@@ -99,9 +99,12 @@ on, so switching to another row closes it.
 
 The drawer / Sheet body content (pretty-printed JSON + Copy
 button at top-right) is the reusable shape; the drawer chrome
-(header, footer hint) wraps it. The same content block also lands
-inline as the expanded body of accordion-style row expansion —
-notably [Diagnostics Logs row-expand on tablet+](../screens/diagnostics/diagnostics.md#row-expansion--tablet)
+(header, footer hint) wraps it. Copy sits on a line of its own above
+the text, which takes the block's full width, at every tier.
+
+The same content block also lands inline as the expanded body of
+accordion-style row expansion — notably
+[Diagnostics Logs row-expand on tablet+](../screens/diagnostics/diagnostics.md#row-expansion--tablet)
 — without the drawer wrapper.
 
 Inline use renders the JSON content directly within the host row's

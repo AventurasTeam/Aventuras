@@ -264,18 +264,6 @@ slice-planning gate forces its resolution before that slice is planned.
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
   `collapsable={false}` on each, as the hub's chip and badge do.
 
-- **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
-  on its text (64 px on web) stops every line short of the button, which
-  covers only the first ones; in a phone Sheet that is a sizeable share
-  of the width. Inside the JSON viewer on web the button also sits flush
-  with the scroller's edge, which clips the right 2 px of its focus
-  ring. On Android at font scale 1.3 the column is too narrow: it stays
-  56 dp while the button grows to 59.4, so `Copy` covers up to 3.8 dp of
-  the text beside it (seen on the probe's scan text, measured in Slice
-  7b.8, 2026-12-28). Found in Slice 7b.4 and its review (2026-12-24).
-  **Settled by** giving the button a line of its own, off the edge, or
-  leaving it.
-
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
   transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas.
@@ -634,14 +622,6 @@ slice-planning gate forces its resolution before that slice is planned.
   emulated). A short phone's table is Milestone 9.5's
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
-
-- **A one-line `JSONBlock`'s `Copy` hangs under what follows it on tablet
-  and desktop.** `components/ui/json-block.tsx` makes room for the button
-  on phone alone. Elsewhere the button starts 12 px down a 40 px block,
-  so what follows paints over its lower part: in the call log and the
-  logs 31 of its 40 px take a tap (31 of 36 on desktop). Measured in
-  Chromium in Slice 7b.8 (2026-12-27). **Settled by** a block at every
-  tier that holds the button.
 
 - **The JSON viewer's phone stories never paint its body.** The harness
   roots in `components/compounds/json-viewer.stories.tsx` have no full

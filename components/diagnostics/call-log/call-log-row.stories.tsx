@@ -268,7 +268,9 @@ async function expectCopies(row: HTMLElement, blocks: [string, RegExp][]): Promi
   for (const [index, [name, content]] of blocks.entries()) {
     const button = within(row).getByRole('button', { name })
     await expect(button).toContainElement(copies[index]!)
-    await expect(button.closest('.absolute')!.nextElementSibling).toHaveTextContent(content)
+    const text = within(row).getByText(content)
+    await expect(text.parentElement).toContainElement(button)
+    await expect(box(button).bottom).toBeLessThanOrEqual(box(text).top)
   }
 }
 

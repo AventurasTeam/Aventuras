@@ -6,7 +6,6 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { copyText } from '@/lib/clipboard'
 import { t } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 
 import { formatJSON } from './json-block-format'
 
@@ -32,10 +31,9 @@ export function JSONBlock({ data, text, copyLabel, className }: JSONBlockProps) 
   const isPhone = useTier() === 'phone'
 
   return (
-    // Copy is out of flow: a one-line block needs its 12 px inset and the 44 px floor under it,
-    // or whatever follows takes the button's lower part.
-    <View className={cn('relative', isPhone && 'min-h-[56px]', className)}>
-      <View className="absolute right-0 top-3 z-10">
+    <View className={className}>
+      {/* The right inset is the button's focus ring, which a scroller at this edge would clip. */}
+      <View className="items-end pb-1 pr-0.5 pt-3">
         <Button
           variant="secondary"
           size="sm"
@@ -46,7 +44,7 @@ export function JSONBlock({ data, text, copyLabel, className }: JSONBlockProps) 
           <Text>{t('common:clipboard.copy')}</Text>
         </Button>
       </View>
-      <Text className="py-3 pr-16 font-mono text-xs text-fg-secondary">{formatted}</Text>
+      <Text className="pb-3 font-mono text-xs text-fg-secondary">{formatted}</Text>
     </View>
   )
 }
