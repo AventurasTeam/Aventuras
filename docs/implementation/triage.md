@@ -338,15 +338,6 @@ slice-planning gate forces its resolution before that slice is planned.
   - A row is opened and closed and the reader scrolls up: the list lands
     26 px off.
 
-- **A phone call row's duration slides under its run chip at very large
-  text.** With Android's font size at 1.8 on a 360 px phone, or 1.5 at
-  320 px, the first line's cells (`PhoneCallRow`,
-  `components/diagnostics/call-log/call-log-row.tsx`) grow under the chip
-  that lies over the line's end. Simulated in Chromium; at 1.3 on the
-  emulator nothing comes near it. The Sheet still shows the duration.
-  Found at Slice 7b.4's review (2026-12-24). **Settled by** a second line
-  for the chip, or a cap on how far these cells grow.
-
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
   (`components/ui/chip.tsx`), as
@@ -483,15 +474,6 @@ slice-planning gate forces its resolution before that slice is planned.
   and no store change; or the store ends the arrival a third way, with a
   `resolution` of its own beside `ready` and `aged-out`, which changes
   C2 and `PendingArrival`.
-
-- **A two-line call row's duration can slip under its run chip in the
-  narrowest tablet window.** At 640 px the per-turn inspector's pane is
-  300 px, 20 px under the 320 px phone the row was sized for
-  (`PhoneCallRow`, `components/diagnostics/call-log/call-log-row.tsx`). By
-  adding up its cells the overlap is about 5 px at regular density, up to
-  a window of about 645 px, and 13 px at comfortable, up to about 653 px.
-  Found planning Slice 7b.6 (2026-12-25). **Settled by** the same fix as
-  the row's overlap at very large text, above.
 
 - **A story deleted under the inspector's pushed detail hides the phone's
   pickers.** The hub's refresh drops the selection, so the shell shows

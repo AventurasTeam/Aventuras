@@ -29,6 +29,7 @@ import {
   box,
   centre,
   chevronTurn,
+  expectCellsClearTheChip,
   expectCentredInChip,
   expectHoverTint,
   expectOneLineAtFontScale,
@@ -38,6 +39,7 @@ import {
   isBefore,
   OPEN_ROW_DARK,
   OPEN_ROW_LIGHT,
+  scaleTexts,
   spread,
 } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
@@ -1056,6 +1058,65 @@ export const PhoneRowFrameComfortable: Story = {
   beforeEach: seedPhoneRows,
   play: async () => {
     await expectPhoneRows('comfortable')
+  },
+}
+
+/** `seedPhoneRows`' two rows: the one with the wide chip and cells wraps, the other needs none. */
+async function expectCellsWrapUnderTheChip(): Promise<void> {
+  const [failed, noRun] = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+  const parts = [
+    {
+      row: failed!,
+      method: 'DELETE',
+      status: 'Failed',
+      duration: '<0.01s',
+      run: `Turn ${WIDE_ID}`,
+      lines: 2,
+    },
+    { row: noRun!, method: 'POST', status: '200', duration: '1.84s', run: 'No turn', lines: 1 },
+  ]
+  for (const { row, method, status, duration, run, lines } of parts) {
+    const find = within(row)
+    const taken = await expectCellsClearTheChip(
+      row,
+      [
+        find.getByText(CLOCK),
+        find.getByText(method),
+        stateMark(row, status),
+        find.getByText(duration),
+      ],
+      find.getByLabelText(run),
+      find.getByText(MESSAGES_URL),
+    )
+    await expect(taken).toBe(lines)
+    const room = rowTrigger(row).querySelector('[aria-hidden="true"]')!
+    await expect(getComputedStyle(room).opacity).toBe('0')
+    await expect(rowTrigger(row)).toHaveAccessibleName(
+      `${CLOCK} ${method} ${status} ${duration} ${MESSAGES_URL}`,
+    )
+  }
+}
+
+/** The inspector's pane at its narrowest, at the widest density: the duration takes a second line. */
+export const StackedRowInTheNarrowestPane: Story = {
+  globals: { viewport: { value: 'tablet' }, density: 'comfortable' },
+  args: { stacked: true, paneWidth: 300 },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'comfortable'), WAIT)
+    await expectCellsWrapUnderTheChip()
+  },
+}
+
+/** A 360 px phone near Android's largest font size, where the chip grows with its row's text. */
+export const LargestTextOnPhone: Story = {
+  globals: { viewport: { value: 'phone390' }, density: 'regular' },
+  args: { paneWidth: 360 },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'regular'), WAIT)
+    for (const row of await screen.findAllByTestId(CALL_ROW, {}, WAIT)) scaleTexts(row, 1.8)
+    await expectCellsWrapUnderTheChip()
   },
 }
 

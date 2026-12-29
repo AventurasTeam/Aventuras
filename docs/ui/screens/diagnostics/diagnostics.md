@@ -923,7 +923,9 @@ https://api.anthropic.com/v1/messages
 
 Top line: time, method, status slot, duration, and the actionId chip
 at the row's right end. Bottom line: URL (full, scheme and query
-included, no truncate), spanning the whole row under the chip. A
+included, no truncate), spanning the whole row under the chip. Cells
+that don't fit beside the chip, at a large font size or in a narrow
+pane, take a line of their own between the two, never under the chip. A
 not-captured row's duration is muted as on desktop: time to headers,
 named `time to headers`.
 

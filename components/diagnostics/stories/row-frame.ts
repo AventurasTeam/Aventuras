@@ -10,6 +10,11 @@ export function centre(element: Element): number {
   return left + width / 2
 }
 
+function centreY(element: Element): number {
+  const { top, height } = box(element)
+  return top + height / 2
+}
+
 export const isBefore = (first: Node, second: Node) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
@@ -270,6 +275,40 @@ export async function expectOneLineAtFontScale(
     await expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth)
     await expect(box(cell).right).toBeLessThanOrEqual(box(cells[index + 1] ?? end).left)
   }
+}
+
+/** Every text of a row at a larger font size, its chips' and its hidden ones included. */
+export function scaleTexts(row: HTMLElement, scale: number): void {
+  const leaves = Array.from(row.querySelectorAll<HTMLElement>('*')).filter((element) =>
+    Array.from(element.childNodes).some((node) => node.nodeType === Node.TEXT_NODE),
+  )
+  const sizes = leaves.map((leaf) => {
+    const { fontSize, lineHeight } = getComputedStyle(leaf)
+    return [parseFloat(fontSize) * scale, parseFloat(lineHeight) * scale] as const
+  })
+  for (const [index, leaf] of leaves.entries()) {
+    leaf.style.fontSize = `${sizes[index]![0]}px`
+    leaf.style.lineHeight = `${sizes[index]![1]}px`
+  }
+}
+
+/** Cells with no room beside the chip go to a line under it, whole; the count of lines they take. */
+export async function expectCellsClearTheChip(
+  row: HTMLElement,
+  cells: HTMLElement[],
+  chip: HTMLElement,
+  secondLine: HTMLElement,
+): Promise<number> {
+  await expect(box(chip).right).toBeLessThanOrEqual(box(row).right)
+  for (const cell of cells) {
+    const { left, right, top, bottom } = box(cell)
+    await expect(right <= box(chip).left || top >= box(chip).bottom).toBe(true)
+    await expect(left).toBeGreaterThanOrEqual(box(row).left)
+    await expect(right).toBeLessThanOrEqual(box(row).right)
+    await expect(textLines(cell)).toBeLessThanOrEqual(1)
+    await expect(bottom).toBeLessThanOrEqual(box(secondLine).top)
+  }
+  return new Set(cells.map((cell) => Math.round(centreY(cell)))).size
 }
 
 type PhoneFrame = {

@@ -179,7 +179,7 @@ function PhoneCallRow({
       onPress={() => onExpandedChange(true)}
       firstLine={
         <>
-          {/* Sized to clear the chip on the narrowest phone, 320 px, at the widest density. */}
+          {/* On one line beside the chip on the narrowest phone, 320 px, at the widest density. */}
           <RowText variant="muted" className={TIME_CLASS}>
             {formatClock(call.startedAt)}
           </RowText>

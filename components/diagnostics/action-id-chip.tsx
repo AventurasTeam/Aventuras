@@ -26,6 +26,38 @@ const PRESS_CLASS = cn(
   }),
 )
 
+const EMPTY_CLASS =
+  'h-control-xs shrink-0 flex-row items-center justify-center rounded-sm border border-dashed border-border-strong px-row-x-sm'
+
+function EmptyMark(): ReactElement {
+  return <RowText variant="muted">{EMPTY_MARK}</RowText>
+}
+
+function RunChip({ actionId }: { actionId: string }): ReactElement {
+  return (
+    <Chip tone="info">
+      <Text size="xs" className="font-mono">
+        {shortActionId(actionId)}
+      </Text>
+    </Chip>
+  )
+}
+
+/** The chip's own size at any density and font size, for a line it lies over: not seen or read. */
+export function ActionIdChipRoom({ actionId }: { actionId?: string }): ReactElement {
+  return (
+    <View aria-hidden className="shrink-0 opacity-0">
+      {actionId === undefined ? (
+        <View className={EMPTY_CLASS}>
+          <EmptyMark />
+        </View>
+      ) : (
+        <RunChip actionId={actionId} />
+      )}
+    </View>
+  )
+}
+
 /**
  * A row's run id: an info chip (short id, named by the full one), or a dashed, never-pressable
  * placeholder. `onPress` makes a plain button: a pressable Chip announces itself as a toggle.
@@ -39,20 +71,14 @@ export function ActionIdChip({ actionId, onPress, hint }: ActionIdChipProps): Re
         accessible
         role="img"
         accessibilityLabel={t('diagnostics:parts.actionId.none')}
-        className="h-control-xs shrink-0 flex-row items-center justify-center rounded-sm border border-dashed border-border-strong px-row-x-sm"
+        className={EMPTY_CLASS}
       >
-        <RowText variant="muted">{EMPTY_MARK}</RowText>
+        <EmptyMark />
       </View>
     )
   }
   const label = t('diagnostics:parts.actionId.label', { id: actionId })
-  const chip = (
-    <Chip tone="info">
-      <Text size="xs" className="font-mono">
-        {shortActionId(actionId)}
-      </Text>
-    </Chip>
-  )
+  const chip = <RunChip actionId={actionId} />
   if (onPress === undefined) {
     return (
       <View accessible role="img" accessibilityLabel={label} className="shrink-0">
