@@ -30,8 +30,7 @@ export function useControlledTextSync({
   const handleChange: ControlledTextSyncArgs['onChange'] = (event) => {
     const { text } = event.nativeEvent
     setAwaited((texts) => [...texts, text])
-    // A transition renders once nothing more urgent is left, every portal's effect included. React
-    // replays a later key over it.
+    // Renders once nothing more urgent is left, every portal's effect included; a later key stays.
     startTransition(() => setAwaited((texts) => (layerLeaving.current ? texts : NONE)))
     onChange?.(event)
   }
