@@ -7,56 +7,22 @@
 
 #[cfg(test)]
 mod tests {
-    use sqlx::sqlite::SqlitePoolOptions;
+    use crate::test_db::{memory_pool, run_migrations};
     use sqlx::{Row, SqlitePool};
 
-    /// A throwaway database carrying the anchors table and the two parents it references.
-    ///
-    /// Foreign keys are enabled explicitly, as `database.ts` does on every connection: SQLite
-    /// leaves them off by default, and without them the cascade under test never fires.
+    /// The current schema, holding a story with two entries.
     async fn test_pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .unwrap();
-
-        sqlx::query("PRAGMA foreign_keys = ON")
-            .execute(&pool)
-            .await
-            .unwrap();
-
-        sqlx::query("CREATE TABLE stories (id TEXT PRIMARY KEY)")
-            .execute(&pool)
-            .await
-            .unwrap();
-        sqlx::query(
-            "CREATE TABLE story_entries (
-                id TEXT PRIMARY KEY,
-                story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE
-            )",
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, i64::MAX).await;
+        sqlx::raw_sql(
+            "INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s1', 'S', 0, 0);
+             INSERT INTO story_entries (id, story_id, type, content, position, created_at) VALUES
+               ('e1', 's1', 'narration', '', 0, 0),
+               ('e2', 's1', 'narration', '', 1, 0);",
         )
         .execute(&pool)
         .await
         .unwrap();
-
-        // The migration runs as one script, the way the plugin runs it -- splitting it here
-        // would have to reproduce SQLite's comment handling, and the prose contains a
-        // semicolon.
-        sqlx::raw_sql(include_str!("../migrations/038_time_anchors.sql"))
-            .execute(&pool)
-            .await
-            .unwrap();
-
-        sqlx::query("INSERT INTO stories (id) VALUES ('s1')")
-            .execute(&pool)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO story_entries (id, story_id) VALUES ('e1', 's1'), ('e2', 's1')")
-            .execute(&pool)
-            .await
-            .unwrap();
-
         pool
     }
 
