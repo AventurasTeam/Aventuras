@@ -50,6 +50,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
+import { PopoverEdgeContent } from '@/components/ui/popover-edge-content'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { swallowKeyRepeats } from '@/components/ui/swallow-key-repeats'
@@ -182,10 +183,17 @@ const ROW_BASE = 'w-full flex-row items-center active:bg-tint-press'
 const ROW_DESKTOP = 'min-h-control-md px-row-x-md py-row-y-md'
 const ROW_PHONE = 'min-h-control-lg px-row-x-md py-row-y-md'
 
+// Web caps it to the room Radix finds too, less the edge content's margin. The fallback stands
+// until Radix has placed the content and set the variable.
+const OVERLAY_MAX_HEIGHT =
+  Platform.OS === 'web'
+    ? ('min(480px, calc(var(--radix-popover-content-available-height, 100vh) - 8px))' as unknown as number)
+    : 480
+
 const STATIC_STYLES = {
   flex1: { flex: 1 } as ViewStyle,
   overlayChrome: {
-    maxHeight: 480,
+    maxHeight: OVERLAY_MAX_HEIGHT,
     overflow: 'hidden' as const,
   } satisfies ViewStyle,
   // Native inline popover for Shape1Inline: absolute positioning relative to
@@ -211,7 +219,7 @@ const STATIC_STYLES = {
 // measured at open time.
 function matchTriggerWidthStyle(floorPx: number, measuredTriggerPx: number): ViewStyle {
   return {
-    maxHeight: 480,
+    maxHeight: OVERLAY_MAX_HEIGHT,
     overflow: 'hidden',
     minWidth:
       Platform.OS === 'web'
@@ -1672,7 +1680,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     ? matchTriggerWidthStyle(props.overlayMinWidth ?? 240, measuredTriggerWidth)
     : STATIC_STYLES.overlayChrome
   const content = (
-    <PopoverPrimitive.Content
+    <PopoverEdgeContent
       align="start"
       sideOffset={4}
       role="dialog"
@@ -1691,7 +1699,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     >
       <FocusOrigin />
       {body}
-    </PopoverPrimitive.Content>
+    </PopoverEdgeContent>
   )
   return (
     <PopoverPrimitive.Root onOpenChange={setOpen}>

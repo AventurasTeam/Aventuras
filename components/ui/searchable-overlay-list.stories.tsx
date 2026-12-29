@@ -640,6 +640,34 @@ export const HoldsTheMouseBackWhileOpenPhone: Story = {
   },
 }
 
+/** Neither side holds the whole list here: it is capped to the room, 8 px short of the window. */
+export const KeepsClearOfTheWindowEdge: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen items-end justify-center">
+      <TierMark />
+      <InOverlayDemo />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop')
+    const trigger = screen.getByRole('button', { name: 'Pick a country' })
+    await userEvent.click(trigger)
+    const list = await screen.findByRole('dialog', { name: 'Country picker' })
+    await screen.findByRole('option', { name: /France/ })
+    await waitFor(() => {
+      const box = list.getBoundingClientRect()
+      expect(window.innerWidth - box.right).toBeCloseTo(8, 0)
+      expect(box.top).toBeGreaterThanOrEqual(8)
+      expect(window.innerHeight - box.bottom).toBeGreaterThanOrEqual(8)
+      // Room enough on one side for a list worth scrolling, still 4 px off the trigger.
+      expect(box.height).toBeGreaterThan(300)
+      const at = trigger.getBoundingClientRect()
+      expect(Math.max(box.top - at.bottom, at.top - box.bottom)).toBeCloseTo(4, 0)
+    }, LIST_WAIT)
+  },
+}
+
 /** With no `renderEmpty`, the list's own empty state reads in the UI language. */
 export const DefaultEmptyInAppliedLanguage: Story = {
   render: () => <InOverlayDemo empty />,

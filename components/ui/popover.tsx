@@ -21,6 +21,7 @@ import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
+import { POPOVER_EDGE_GAP_PX, PopoverEdgeContent } from '@/components/ui/popover-edge-content'
 import { TextClassContext } from '@/components/ui/text'
 import { useInertMouseBack } from '@/hooks/use-inert-mouse-back'
 import { cn } from '@/lib/utils'
@@ -119,8 +120,6 @@ type PopoverContentProps = Omit<
   dismissable?: boolean
 }
 
-const POPOVER_EDGE_GAP_PX = 8
-
 function PopoverContent({
   className,
   align = 'center',
@@ -202,10 +201,11 @@ function PopoverContent({
                 className={cn(
                   'z-50 w-72 rounded-md border border-border bg-bg-overlay p-4 outline-none',
                   // Web fade-in — native uses reanimated FadeIn. Radix's available height caps it,
-                  // as nativeMaxHeight does on native: Electron sets no minimum window height.
+                  // less the edge content's margin, as nativeMaxHeight does on native: Electron
+                  // sets no minimum window height.
                   // Content taller than the cap scrolls rather than spilling past the border.
                   Platform.select({
-                    web: 'max-h-[var(--radix-popover-content-available-height)] animate-fade-in overflow-y-auto',
+                    web: 'max-h-[calc(var(--radix-popover-content-available-height)-8px)] animate-fade-in overflow-y-auto',
                   }),
                   className,
                 )}
@@ -257,7 +257,7 @@ function NativeAwareContent(props: ComponentProps<typeof PopoverPrimitive.Conten
   }, [nativeMaxHeight, props.style])
 
   return (
-    <PopoverPrimitive.Content
+    <PopoverEdgeContent
       {...props}
       side={Platform.OS !== 'web' ? (flipUp ? 'top' : 'bottom') : props.side}
       style={mergedStyle}

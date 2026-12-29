@@ -414,13 +414,6 @@ slice-planning gate forces its resolution before that slice is planned.
   does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
   the same ring per severity.
 
-- **A web popover can end flush against the window's edge.**
-  `PopoverContent` (`components/ui/popover.tsx`) has no collision
-  padding, Radix's default is 0, and the web `Content` of
-  `@rn-primitives/popover` passes no `collisionPadding` on, so a caller
-  can't add one. Found in Slice 7b.4 (2026-12-24). **Settled by** getting
-  a padding through to Radix, or a margin of our own.
-
 - **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
   on its text (64 px on web) stops every line short of the button, which
   covers only the first ones; in a phone Sheet that is a sizeable share

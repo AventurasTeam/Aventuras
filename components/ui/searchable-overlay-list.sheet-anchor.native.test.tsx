@@ -122,6 +122,7 @@ vi.mock('@rn-primitives/portal', () => ({ Portal: null }))
 vi.mock('@rn-primitives/slot', () => ({ Slot: null }))
 vi.mock('lucide-react-native', () => ({ Check: null, Search: null, X: null }))
 vi.mock('react-native-gesture-handler', () => ({ ScrollView: null }))
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: null }))
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 
