@@ -910,22 +910,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **Opening the hub again reads the probe tab's data twice.** The route bumps
-  the focus tick in an effect of its own (`app/diagnostics/index.tsx`), which
-  runs after its tab's hooks have mounted and sent their reads. They take the
-  tick for a return to the hub, cancel and read again
-  (`components/diagnostics/probe/use-capture-changes.ts`,
-  `components/diagnostics/delta-log/use-delta-log-refresh.ts`). It takes a hub
-  that opens on a story it still holds, so every opening after the first. On a
-  story of six branches that is 2 list reads, 2 totals reads and 12 branch
-  reads in place of 1, 1 and 6, and the loading line stays a little longer.
-  The six branch reads block the emulator's JS thread for 138 ms, so there is
-  presumably a second such block, not measured. The Delta log and the per-turn
-  inspector share the second hook, so they should do the same. Counted in a
-  test at Slice 7b.7's review (2026-12-27). **Settled by** hooks that ignore
-  the tick of the opening they mounted in, or by the route: Slice 7b.4's doc
-  has the first focus bump the tick, so that contract would change with it.
-
 - **The probe tab does a little work a turn doesn't need.** Counted in a test
   over a real turn, 100 captures and six branches, at Slice 7b.7's review
   (2026-12-27); nothing shows on screen. **Settled by** each one's own fix,

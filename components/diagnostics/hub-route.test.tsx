@@ -153,8 +153,8 @@ const SETTINGS_LINK = '/settings?tab=diagnostics'
 
 const setParams = vi.fn<(params: HubRouteParams) => void>()
 
-function mountHub(routes: StackRoute[] = [LIBRARY, HUB]) {
-  const { value, emit } = stubNavigation(true)
+function mountHub(routes: StackRoute[] = [LIBRARY, HUB], { focused = true } = {}) {
+  const { value, emit } = stubNavigation(focused)
   const navigation: StubNavigation = {
     ...value,
     getState: () => ({ routes, index: routes.length - 1 }),
@@ -210,13 +210,25 @@ describe('DiagnosticsHubRoute', () => {
     expect(rehydrateStories).toHaveBeenCalledWith(db)
   })
 
-  it('advances the focus tick each time it gains the focus', () => {
+  // The tabs read as they mount: a tick on opening would make each of them read twice.
+  it('advances the focus tick each time it shows again, and not as it opens', () => {
     const { cover, uncover } = mountHub()
+    expect(focusTick()).toBe(0)
+    cover()
+    expect(focusTick()).toBe(0)
+    uncover()
     expect(focusTick()).toBe(1)
     cover()
-    expect(focusTick()).toBe(1)
     uncover()
     expect(focusTick()).toBe(2)
+  })
+
+  // Android recreates the whole stack at once, a hub beneath another screen with it.
+  it('advances the focus tick at the first focus of a hub that mounted covered', () => {
+    const { uncover } = mountHub([LIBRARY, HUB, APP_SETTINGS], { focused: false })
+    expect(focusTick()).toBe(0)
+    uncover()
+    expect(focusTick()).toBe(1)
   })
 
   it("re-reads the pick each time it gains the focus, through the app's database", () => {
