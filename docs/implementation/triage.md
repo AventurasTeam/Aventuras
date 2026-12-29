@@ -257,12 +257,10 @@ slice-planning gate forces its resolution before that slice is planned.
 
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
-  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas.
-  The `MultiSelect` option rows (`components/ui/multi-select.tsx`)
-  follow it on `--bg-overlay`, also `#ffffff`, so their hover changes
-  nothing, while `ListRow` and the hub rows hover with `--tint-hover`.
-  Found in Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
-  `--tint-hover`, and the option rows moving to it.
+  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas,
+  while `ListRow` and the hub rows hover with `--tint-hover`. Found in
+  Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
+  `--tint-hover`.
 
 - **Muted text on a pressed row falls below its floor.** Under
   `--tint-press` over the canvas, `--fg-muted` is under `color.md`'s 3:1
