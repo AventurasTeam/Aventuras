@@ -48,6 +48,7 @@ import type {
   RuntimeEntityType,
   EnumOption,
 } from '#lib/services/packs/types.ts'
+import { statement, type DbStatement } from './dbStatement'
 import { hashContent, packTemplateHashes } from '#lib/services/packs/hash.ts'
 import { timeAnchorUpsert } from '#lib/services/storyTime/index.ts'
 import {
@@ -94,15 +95,6 @@ const IN_PROGRESS_IMAGES = "status IN ('pending', 'generating')"
 /** SET clause for an unfinished row, with one `?` for the reason: a row still holding pixels reverts to `complete`. */
 const SETTLE_UNFINISHED_IMAGE = `status = CASE WHEN image_data <> '' THEN 'complete' ELSE 'failed' END,
    error_message = CASE WHEN image_data <> '' THEN NULL ELSE ? END`
-
-export interface DbStatement {
-  sql: string
-  params: unknown[]
-}
-
-function statement(sql: string, params: unknown[]): DbStatement {
-  return { sql, params }
-}
 
 /** `branch_id` matching one of `branchIds`, `null` being the main branch; null for none. */
 function branchClause(branchIds: (string | null)[]): { sql: string; params: string[] } | null {

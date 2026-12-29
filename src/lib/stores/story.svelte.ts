@@ -26,7 +26,8 @@ import type {
   WorldStateMark,
   WorldStateRecord,
 } from '#lib/types/index.ts'
-import { database, type DbStatement } from '#lib/services/database.ts'
+import { database } from '#lib/services/database.ts'
+import type { DbStatement } from '#lib/services/dbStatement.ts'
 import { errMessage } from '#lib/utils/error.ts'
 import {
   changeRecord,

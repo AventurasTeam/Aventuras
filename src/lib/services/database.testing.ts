@@ -8,7 +8,8 @@ import type {
   StoryEntry,
   WorldStateRecord,
 } from '#lib/types/index.ts'
-import type { CreateStoryInput, DbStatement } from './database'
+import type { CreateStoryInput } from './database'
+import type { DbStatement } from './dbStatement'
 
 /**
  * Real SQLite for tests of what a query does, standing in for both Tauri modules `database.ts`
