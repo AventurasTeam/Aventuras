@@ -40,52 +40,13 @@ slice-planning gate forces its resolution before that slice is planned.
   ranker's constants become tunable
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
-- **Small gaps beside the probe and the retrieval pass.** Found at Slice
-  7b.2's reviews (2026-12-23), the last three at Slice 7b.8's
-  (2026-12-28); none is a defect a user meets today.
-  **Settled by** folding each in when its file is next edited, or dropping
-  it:
-  - `classifyEmbedderFailure` (`lib/retrieval/sync.ts`) reads a thrown
-    value with `String(error)`, so a thrown plain object is captured and
-    logged as `[object Object]`. `messageOf` (`lib/thrown.ts`) spells it
-    out.
-  - `docs/observability.md`'s emission inventory leaves out seven
-    `retrieval.*` kinds: `capture_skipped`, `status_refresh_failed`,
-    `status_sink_failed`, `type_seated_nothing`, `candidate_too_large`,
-    `bump_dispatch` and `duplicate_entry_positions`. Its Settings fields bullet for `enabled` says
-    every sink is a no-op when it is off, which a development build
-    contradicts; a later paragraph has it right.
-  - The simulator still trusts one row's nulled `sims` value. A null is
-    also what a query with no vector leaves, on every row of the pool, so
-    a deep replay blends that row over its other queries, selects
-    differently and says so nowhere. Only a writer bug can store such a
-    row, since a read checks the blob's checksum. Closing it takes
-    comparing a row's nulls with its pool's.
-  - The type of a pool row lets its outcome fields disagree: `selected`,
-    `drop_reason`, `mmr_rank`, `mmr_score`, `tokens_estimated` and
-    `display_text` move together in the ranker and not in
-    `CaptureCandidate` (`lib/db/probe-capture-types.ts`), and
-    `pools[type]` isn't tied to its row kind.
-  - `runRetrieval`'s `onRowsSynced` catch (`lib/retrieval/run.ts`) reads
-    a thrown value with `String(error)`, which can itself throw and then
-    replaces the embed failure it guards. The app's own sink catches
-    first. In the same file, `RetrievalFailure.staleCount`'s comment
-    names a dirty-set read that fails as a null case; that read throws
-    instead.
-  - `docs/memory/retrieval.md`, under the chapter-match boost's "What it
-    costs", prices admission against "a ~108ms pass". It says that figure
-    is from the pre-fix bench fixture and to read the share, but the share
-    was never taken again: the budget table's total is ~136ms since.
-  - The unpacker believes the length a gzip states of itself
-    (`decompressPayload`, `lib/probe/compress.ts`): fflate allocates that
-    much. A blob cut to an empty 18-byte gzip that names 1 to 2 GB freezes
-    the app for 2 to 4 s before it reads as damaged. Only a damaged file
-    holds one. Refusing a length over 1,032 times the blob's, which is
-    deflate's ceiling, closes it (tried).
-  - Two comments are out of date: `vitest.config.ts` says the benches
-    assert nothing, which `bench/probe-capture-cost.test.ts` does, and
-    `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
-    users without the score table's Sheet.
+- **The simulator trusts one row's nulled `sims` value.** A null is also
+  what a query with no vector leaves, on every row of the pool, so a deep
+  replay blends that row over its other queries, selects differently and
+  says so nowhere (`lib/probe/simulate.ts`). Only a writer bug can store
+  such a row, since a read checks the blob's checksum. Found at Slice
+  7b.8's review (2026-12-28). **Settled by** comparing a row's nulls with
+  its pool's.
 
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
@@ -1305,10 +1266,8 @@ slice-planning gate forces its resolution before that slice is planned.
 - **Two small shapes of the probe are written twice.** `NoCapture`
   (`components/diagnostics/probe/no-capture.tsx`) repeats the layout of
   `read-failed.tsx`: `EmptyState`, a button with the phone's floor, a scroller.
-  And `lib/probe/mode.ts` keeps the same registry of listeners as `changes.ts`,
-  each logging a throw under a kind of its own. No fault in either. Found at
-  Slice 7b.9's review (2026-12-28). **Settled by** one component, and one
-  registry that takes the log kind.
+  The second shape, a listener registry, has one home now. Found at Slice
+  7b.9's review (2026-12-28). **Settled by** one component.
 
 - **The App Settings link to a story's Probe switch copies two links, and
   its blank-title fallback a third time.** `ProbeStoryLink`
