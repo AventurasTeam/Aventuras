@@ -154,13 +154,14 @@ async function expectTinted(input: HTMLElement, label: string): Promise<void> {
   const words = within(row).getByText(label)
   await expect(getComputedStyle(words).color).toBe(themeColour('--fg-primary'))
   // A point hits what is painted last there, but passes a tint that takes no presses: let it take
-  // them. RN-Web's own rule for them is `!important`.
-  layer.style.setProperty('pointer-events', 'auto', 'important')
+  // them for the look.
+  const { pointerEvents } = layer.style
+  layer.style.pointerEvents = 'auto'
   const [onField, onLabel] = [input, words].map((element) => {
     const { left, top, width, height } = box(element)
     return document.elementFromPoint(left + width / 2, top + height / 2)
   })
-  layer.style.removeProperty('pointer-events')
+  layer.style.pointerEvents = pointerEvents
   await expect(onField).toBe(input)
   await expect(onLabel).toBe(words)
 }
