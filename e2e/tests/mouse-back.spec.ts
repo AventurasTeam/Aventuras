@@ -270,6 +270,7 @@ test.describe.serial("the mouse's Back and Forward", () => {
     await world.categoryTrigger(page).click()
     await world.categoryOption(page, 'character').click()
     await world.row(page, 'Kael').click()
+    await world.tab(page, 'identity').click()
     await world.description(page).fill(LEFT_DIRTY)
     await expect(saveSession.saveBarSave(page)).toBeVisible()
 
