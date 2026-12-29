@@ -299,9 +299,9 @@ turn` is held in the slot (C9), not as a held arrival as the
     returns `out-of-range` on a field nobody touched.
   - The simulator takes fractional budgets; a story's are whole.
   - Simulate opens with no edit and `Changes only` as its filter, so
-    every table starts empty. That state has three wordings: no edit
-    yet, an edit that changes nothing in this type, and an approximate
-    type with no change.
+    every table starts empty. An empty list has four wordings: no edit
+    yet, a bad value as the first edit, an edit that changes nothing in
+    this type, and an approximate type with no change.
   - A refused empty edit has no earlier result to leave standing: the
     tables show the captured rows, the named input is marked, and an
     edit to it repairs it. That holds for a budget whose value is bad. A

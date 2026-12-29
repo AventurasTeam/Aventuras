@@ -227,7 +227,7 @@ Unlike [parked-until-signal](./parked.md#parked-until-signal) items,
 these will be done; they wait because tuning earlier tunes against
 systems still changing. Their instruments land first: the per-turn
 token breakdown (landed) and the [memory probe](./memory/probe.md)
-(M7.5).
+(landed).
 
 - **Play-check entity state in prompts.** Entity state reaches every
   generation prompt

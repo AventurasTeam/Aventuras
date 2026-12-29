@@ -277,7 +277,8 @@ slice-planning gate forces its resolution before that slice is planned.
   - An edit that needs no vectors, such as a budget, takes the light path
     in `simulateCapture`: 9 to 21 ms. A capture with a damaged vector is
     then called damaged only at the first edit of a weight, a decay or a
-    boost, and not at `Simulate`.
+    boost, and not at `Simulate`. As tried it fails 56 unit tests, most
+    over the mode's label and over captures altered by hand.
   - `mmr.ts` and `vector.ts` prove each vector's length once, not once per
     pair: a diversity edit went from 129 to 91 ms with both changes in.
     It is the ranker every turn runs.
@@ -1521,7 +1522,7 @@ slice-planning gate forces its resolution before that slice is planned.
   there is.** `components/ui/select.tsx` caps the web list at `max-h-52`.
   The probe's section Select has seven options: at tablet and phone width
   it shows four, with hundreds of px free under it, and the scroll arrow
-  cuts the lower part of the fourth's text. Once Slice 7b.10 marks a
+  cuts the lower part of the fourth's text. Since Slice 7b.10 marks a
   section, the mark's words can be on an option out of sight. Native works
   its height out from the window. Seen in Slice 7b.8's pictures
   (2026-12-27). **Settled by** a cap from the room there is, as Radix's
