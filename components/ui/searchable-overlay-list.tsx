@@ -1819,7 +1819,9 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
   // EXTERNAL commit, when the consumer's valueLabel changes from a pick. The earlier
   // "reset to valueLabel on blur" actively undid the user's edits when they backspaced
   // and clicked away; preserving typed text is the standard combobox UX.
-  useEffect(() => {
+  // A layout effect: a key that landed before a passive one would be written away by the text
+  // from before it, since a consumer that takes each key as its value changes valueLabel too.
+  useLayoutEffect(() => {
     // Intentionally only watching valueLabel: typing / clearing updates query directly
     // via setQuery and must not re-trigger this sync. setQuery itself is stable (useCallback
     // with [onQueryChange] which is the consumer's stable setter).
