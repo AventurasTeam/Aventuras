@@ -144,6 +144,8 @@ test.describe('simulate over a captured turn', () => {
       await page.waitForURL(/\/diagnostics/)
       await diagnostics.captureCard(page, capture.entry_number).click()
       await expect(diagnostics.simulateButton(page)).toBeVisible()
+      // `Simulate` comes with the read capture, as this line would: nobody changed a setting.
+      await expect(diagnostics.captureSettingsLine(page)).toHaveCount(0)
 
       await diagnostics.captureSection(page, 'happenings').click()
       await expect(diagnostics.captureRowFilter(page, 'all')).toHaveAttribute(
