@@ -12,7 +12,7 @@ import { HubView } from '../../hub-view'
 import { box } from '../../stories/row-frame'
 import { sheetAtRest } from '../../stories/sheet-at-rest'
 import {
-  announcementsOf,
+  announcements,
   bodyRows,
   cellText,
   CHANGES,
@@ -253,7 +253,7 @@ export const AnEmptiedBudgetKeepsTheResultShown = over(SIM_CASES.dropTwo, async 
   const drawn = () => bodyRows(table).map((row) => row.textContent)
   const before = drawn()
   await expect(diffLine()).toHaveTextContent('No differences. These are the captured values.')
-  const announced = announcementsOf(diffLine())
+  const announced = announcements()
 
   // From 1200 through 120, 12 and 1, each a budget the panel would apply, each inside the pause.
   await userEvent.click(valueInput(ENTITIES))

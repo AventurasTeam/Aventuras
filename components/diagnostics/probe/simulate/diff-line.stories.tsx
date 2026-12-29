@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState, type ReactElement } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 
-import { DiffLine } from './diff-line'
+import { DiffCountsLine, DiffLine } from './diff-line'
+import { SimulateStatus } from './simulate-status'
 import { box } from '../../stories/row-frame'
 import { button, WAIT } from '../../stories/tab-plays'
 
@@ -20,12 +21,15 @@ const meta: Meta<typeof DiffLine> = {
   component: DiffLine,
   parameters: { layout: 'padded' },
   args: { edited: true, badValue: false, counts: NOTHING, approximate: [], refused: [] },
+  // In its region, which speaks for it.
+  render: (diff) => <SimulateStatus says={{ kind: 'diff', diff }} />,
 }
 
 export default meta
 type Story = StoryObj<typeof DiffLine>
 
 const line = () => screen.getByTestId('probe-diff-line')
+const region = () => screen.getByRole('status')
 
 /** What it draws, a non-breaking space read as a space. */
 const drawnWords = () => line().textContent?.replaceAll('\u00A0', ' ')
@@ -64,9 +68,9 @@ function expectNoWordCut(): void {
 }
 
 /** What it draws and what it says, whole, so never beside the no-edit sentence. */
-async function expectCounted(drawn: string, spoken: string): Promise<void> {
+async function expectCounted(drawn: string, spoken: string, by = region): Promise<void> {
   await expect(drawnWords()).toBe(drawn)
-  await expect(line()).toHaveAccessibleName(spoken)
+  await expect(by()).toHaveAccessibleName(spoken)
   await expect(screen.queryByText(NO_DIFFERENCES, { exact: false })).toBeNull()
 }
 
@@ -74,7 +78,7 @@ export const NoEditYet: Story = {
   args: { edited: false },
   play: async () => {
     await expect(line().textContent).toBe(NO_DIFFERENCES)
-    await expect(line()).toHaveAccessibleName(NO_DIFFERENCES)
+    await expect(region()).toHaveAccessibleName(NO_DIFFERENCES)
   },
 }
 
@@ -236,27 +240,21 @@ export const AnItemLongerThanTheLineWrapsInside: Story = {
 
 /** The counts alone, whatever else the result has to say, on one line of a phone's Sheet. */
 export const Compact: Story = {
-  args: {
-    compact: true,
-    badValue: true,
-    counts: { seated: 1, dropped: 1, changed: 1 },
-    approximate: ['lore'],
-    refused: ['happenings'],
-  },
-  render: (args) => (
+  args: { counts: { seated: 1, dropped: 1, changed: 1 } },
+  render: ({ counts }) => (
     <View style={{ width: 120 }}>
-      <DiffLine {...args} />
+      <DiffCountsLine counts={counts} />
     </View>
   ),
   play: async () => {
     await expectCounted(
       '+1 seated · −1 dropped · 1 changed',
       '1 newly seated, 1 newly dropped, 1 changed',
+      line,
     )
-    const text = within(line()).getByText(/seated/)
-    await expect(box(text).height).toBeCloseTo(parseFloat(getComputedStyle(text).lineHeight), 0)
+    await expect(box(line()).height).toBeCloseTo(parseFloat(getComputedStyle(line()).lineHeight), 0)
     // The whole line stands behind the Sheet and is the one that announces.
-    await expect(line()).toHaveAttribute('aria-live', 'off')
+    await expect(screen.queryByRole('status')).toBeNull()
   },
 }
 
@@ -267,12 +265,17 @@ function Edited(): ReactElement {
       <Button onPress={() => setEdited(true)}>
         <Text>{EDIT}</Text>
       </Button>
-      <DiffLine
-        edited={edited}
-        badValue={false}
-        counts={edited ? { seated: 0, dropped: 2, changed: 0 } : NOTHING}
-        approximate={[]}
-        refused={[]}
+      <SimulateStatus
+        says={{
+          kind: 'diff',
+          diff: {
+            edited,
+            badValue: false,
+            counts: edited ? { seated: 0, dropped: 2, changed: 0 } : NOTHING,
+            approximate: [],
+            refused: [],
+          },
+        }}
       />
     </View>
   )
@@ -282,13 +285,13 @@ function Edited(): ReactElement {
 export const AnnouncesAChange: Story = {
   render: () => <Edited />,
   play: async () => {
-    const region = screen.getByRole('status', { name: NO_DIFFERENCES })
-    await expect(region).toHaveAttribute('aria-live', 'polite')
+    const before = screen.getByRole('status', { name: NO_DIFFERENCES })
+    await expect(before).toHaveAttribute('aria-live', 'polite')
     await userEvent.click(button(EDIT))
     await waitFor(
-      () => expect(region).toHaveAccessibleName('0 newly seated, 2 newly dropped, 0 changed'),
+      () => expect(before).toHaveAccessibleName('0 newly seated, 2 newly dropped, 0 changed'),
       WAIT,
     )
-    await expect(screen.getByRole('status')).toBe(region)
+    await expect(region()).toBe(before)
   },
 }

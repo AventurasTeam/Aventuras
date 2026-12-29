@@ -94,6 +94,7 @@ vi.mock('./simulate/diff-line', () => ({
     lined = props
     return <div data-testid="diff-line" />
   },
+  spokenDiff: () => '',
 }))
 let sheet: ComponentProps<typeof ValuesSheet> | null = null
 vi.mock('./simulate/values-sheet', () => ({
@@ -319,7 +320,7 @@ describe('a step on the opened capture', () => {
     render(drawn())
     const sections = screen.getByTestId('sections')
     expect(sections.parentElement).toBe(pane().lastElementChild)
-    expect(screen.getByTestId('diff-line').nextElementSibling).toBe(sections)
+    expect(screen.getByTestId('diff-line').parentElement?.nextElementSibling).toBe(sections)
     expect(lined?.edited).toBe(true)
     expect(handed?.capture).toBe(read.capture)
     expect(handed?.view).toEqual({ section: 'selected', rowFilter: 'changes', expanded: [] })
@@ -350,7 +351,7 @@ describe('a step on the opened capture', () => {
     act(leaveStep)
     rerender(drawn())
     expect(handed?.simulation).toBeUndefined()
-    expect(sections.previousElementSibling).toBeNull()
+    expect(sections.previousElementSibling?.childElementCount).toBe(0)
     expect(screen.getByTestId('sections')).toBe(sections)
     expect(sectionMounts).toBe(1)
   })

@@ -126,6 +126,8 @@ export const sectionBody = () => screen.getByTestId('capture-section-body')
 /** The line above the sections: on phone the values Sheet's heading repeats it. */
 export const diffLine = () => within(opened()).getByTestId('probe-diff-line')
 export const queryDiffLine = () => within(opened()).queryByTestId('probe-diff-line')
+/** What speaks for the line, or for what stands in its place. Behind the open Sheet it has no role. */
+export const spokenStatus = () => within(opened()).getByRole('status', { hidden: true })
 export const strip = () => screen.queryByRole('tablist', { name: 'Capture section' })
 export const sectionSelect = () => screen.getByRole('button', { name: 'Capture section' })
 /** What scrolls in the open section, whose content is longer than its box. */
@@ -190,14 +192,18 @@ export const lineCounts = (line: HTMLElement = diffLine()): number[] =>
 export const expectCounts = (counts: readonly number[], line: () => HTMLElement = diffLine) =>
   waitFor(() => expect(lineCounts(line())).toEqual(counts), WAIT)
 
-/** Every sentence the diff line takes after this call, in turn. */
-export function announcementsOf(line: HTMLElement): () => string[] {
+/** Every sentence spoken over the sections after this call, in turn. */
+export function announcements(): () => string[] {
+  const region = spokenStatus()
   const records: MutationRecord[] = []
   const observer = new MutationObserver((more) => records.push(...more))
-  observer.observe(line, { attributeFilter: ['aria-label'], attributeOldValue: true })
+  observer.observe(region, { attributeFilter: ['aria-label'], attributeOldValue: true })
   return () => {
     records.push(...observer.takeRecords())
-    const values = [...records.map((record) => record.oldValue!), line.getAttribute('aria-label')!]
+    const values = [
+      ...records.map((record) => record.oldValue!),
+      region.getAttribute('aria-label')!,
+    ]
     return values.slice(1)
   }
 }

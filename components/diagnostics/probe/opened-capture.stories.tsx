@@ -53,7 +53,7 @@ import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stor
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { box } from '../stories/row-frame'
 import { sheetAtRest } from '../stories/sheet-at-rest'
-import { announcementsOf, closeValues, openValues } from '../stories/simulate-plays'
+import { announcements, closeValues, openValues, spokenStatus } from '../stories/simulate-plays'
 import { storiesDb } from '../stories/stories-db'
 import { stubNavigation } from '../stories/stub-navigation'
 import {
@@ -1506,17 +1506,17 @@ export const ABadFirstEditIsSaidUntilItsResult: Story = {
     await openSection('Entities')
     await waitFor(() => expect(diffLine()).toHaveTextContent(NO_DIFFERENCES), WAIT)
     const table = await screen.findByRole('table', { name: 'Entities: scored rows' }, WAIT)
-    const announced = announcementsOf(diffLine()!)
+    const announced = announcements()
     const dropped = () => table.textContent?.includes('DROPPED') === true
     // At each change of the line, whether its result's rows were up with it.
     const withRows: boolean[] = []
     const observer = new MutationObserver(() => withRows.push(dropped()))
-    observer.observe(diffLine()!, { attributeFilter: ['aria-label'] })
+    observer.observe(spokenStatus(), { attributeFilter: ['aria-label'] })
 
     await userEvent.type(budgetInput('entities')!, 'x')
     await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
     await waitFor(() => expect(diffLine()).toHaveTextContent(BAD_BEFORE_A_RESULT), WAIT)
-    await expect(diffLine()).toHaveAccessibleName(BAD_BEFORE_A_RESULT)
+    await expect(spokenStatus()).toHaveAccessibleName(BAD_BEFORE_A_RESULT)
     await expect(within(opened()).getByText(NO_RESULT)).toBeVisible()
 
     await typeEntitiesBudget('1')
@@ -1543,7 +1543,7 @@ export const PhoneSaysABadValueWithTheSheetClosed: Story = {
     await expect(budgetInput('entities')).toBeNull()
     await waitFor(() => expect(diffLine()).toHaveTextContent(BAD_BEFORE_A_RESULT), WAIT)
     await expect(diffLine()).toBeVisible()
-    const announced = announcementsOf(diffLine()!)
+    const announced = announcements()
 
     // The heading counts, and has nothing to count.
     await expect(within(await openValues()).queryByTestId('probe-diff-line')).toBeNull()

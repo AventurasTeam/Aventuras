@@ -54,10 +54,13 @@ vi.mock('./simulate/diff-line', () => ({
       {edited ? null : <p>These are the captured values.</p>}
     </div>
   ),
+  spokenDiff: () => '',
 }))
 vi.mock('./simulate/values-sheet', () => ({ ValuesSheet: () => null }))
 vi.mock('./simulate/values-panel', () => ({
-  ValuesPanel: ({ draft }: { draft: object }) => <output>{Object.keys(draft).join()}</output>,
+  ValuesPanel: ({ draft }: { draft: object }) => (
+    <p data-testid="edited">{Object.keys(draft).join()}</p>
+  ),
 }))
 vi.mock('./sections/section-strip', () => ({
   SectionStrip: () => null,
@@ -116,7 +119,7 @@ it('draws no row of `Selected` again as a value is typed or said to be bad, unti
   drawn.rows.mockClear()
   type(1)
   // The panel did hear it.
-  expect(screen.getByRole('status').textContent).toBe('retrievalBudgets.entities')
+  expect(screen.getByTestId('edited').textContent).toBe('retrievalBudgets.entities')
   type(Number.NaN)
   expect(screen.queryByText('bad value')).toBeNull()
   act(() => vi.advanceTimersByTime(5000))

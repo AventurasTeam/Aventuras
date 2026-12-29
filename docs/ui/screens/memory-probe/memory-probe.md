@@ -784,7 +784,9 @@ narrow screen it breaks between these parts, and inside only one longer
 than the line. Once the capture has been read it is there for as long as
 it is simulated, unless something stands in its place: the notice over a
 [captured budget that can't be used](#values-panel), or the words for a
-capture [found damaged at `Simulate`](#when-a-result-isnt-exact).
+capture [found damaged at `Simulate`](#when-a-result-isnt-exact). A
+screen reader hears whichever of the three stands there, as it comes and
+as it changes.
 
 With nothing edited, and only then, it reads "No differences. These are
 the captured values." An edit that moves nothing shows its three zeros.

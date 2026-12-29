@@ -1,9 +1,7 @@
 import { useMemo, useState, type ReactElement } from 'react'
-import { View } from 'react-native'
 
 import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
-import { t } from '@/lib/i18n'
 import { DEEP_CAPTURE_OFFERED, type StoredCapture } from '@/lib/probe'
 import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 import {
@@ -14,25 +12,22 @@ import {
   type ProbeView,
 } from '@/lib/stores'
 
-import { DiffLine, type DiffLineProps } from './diff-line'
+import type { DiffLineProps } from './diff-line'
 import type { SimulationOutcome } from './outcome'
 import { diffCounts, inexactTypes } from './row-change'
 import {
   draftProblems,
   isBudgetLeaf,
-  typeOfBudget,
   withBudgetsFilled,
   withLeafRestored,
   withLeafSet,
   type BudgetLeaf,
 } from './simulate-edit'
+import { SimulateStatus, type SimulateSays } from './simulate-status'
 import type { ShownSimulation } from './use-simulation'
 import { ValuesPanel } from './values-panel'
 import { ValuesSheet } from './values-sheet'
-import { ProbeNotice } from '../probe-notice'
 import { CaptureSections } from '../sections'
-import { typeLabel } from '../sections/type-label'
-import { UnreadableCapture } from '../unreadable-capture'
 import { useStorySettings } from '../use-story-settings'
 
 /**
@@ -67,6 +62,17 @@ function readingOf(payload: ProbeCapturePayload, outcome: SimulationOutcome | nu
     counts: diffCounts(payload, outcome),
     ...inexactTypes(outcome),
   }
+}
+
+/** `named`: the budget the notice names, which outlives its refusal. */
+function saysOf(
+  shown: SimulationOutcome | null,
+  diff: DiffLineProps | null,
+  named: BudgetLeaf | null,
+): SimulateSays | null {
+  if (shown?.kind === 'damaged') return { kind: 'damaged' }
+  if (diff !== null) return { kind: 'diff', diff }
+  return shown?.kind === 'refused' && named !== null ? { kind: 'bad-budget', leaf: named } : null
 }
 
 /** The panel over the slot's step. Stores alone, no context: on phone it is in a Sheet's portal. */
@@ -158,9 +164,6 @@ export function SimulatedCapture({
   const [named, setNamed] = useState<BudgetLeaf | null>(refused)
   if (toMend !== undefined && toMend !== named) setNamed(toMend)
 
-  if (shown?.kind === 'damaged') {
-    return <UnreadableCapture sentence={t('diagnostics:probe.capture.unreadable.damaged')} />
-  }
   // With no result, drawn only for a refusal that names no budget, in that notice's place.
   const lined = reading ?? (refused !== null && named === null ? NOTHING_COMPARED : null)
   const diff =
@@ -173,40 +176,31 @@ export function SimulatedCapture({
           approximate: lined.approximate,
           refused: lined.refused,
         }
+  const damaged = shown?.kind === 'damaged'
   const panel =
-    step === null || shown === null ? null : (
+    step === null || shown === null || damaged ? null : (
       <StepValues captureId={open.captureId} payload={payload} step={step} />
     )
   return (
-    // Each child keeps its slot, null where it draws nothing: one that came or went ahead of the
-    // sections would remount them, and lose their scroll.
     <>
-      {diff === null ? null : <DiffLine {...diff} />}
-      {refused !== null && named !== null ? (
-        // The inset the line in its place has of its own.
-        <View className="px-3 pt-2">
-          <ProbeNotice tone="warning">
-            {t('diagnostics:probe.simulate.badBudget', {
-              type: typeLabel(typeOfBudget(named)),
-            })}
-          </ProbeNotice>
-        </View>
-      ) : null}
-      <CaptureSections
-        capture={capture}
-        view={view}
-        onViewChange={onViewChange}
-        simulation={
-          shown === null
-            ? undefined
-            : {
-                outcome: reading?.outcome ?? null,
-                edited,
-                badValue,
-                panel: phone ? undefined : panel,
-              }
-        }
-      />
+      <SimulateStatus says={saysOf(shown, diff, named)} />
+      {damaged ? null : (
+        <CaptureSections
+          capture={capture}
+          view={view}
+          onViewChange={onViewChange}
+          simulation={
+            shown === null
+              ? undefined
+              : {
+                  outcome: reading?.outcome ?? null,
+                  edited,
+                  badValue,
+                  panel: phone ? undefined : panel,
+                }
+          }
+        />
+      )}
       {phone && panel !== null ? (
         <ValuesSheet open={valuesOpen} onOpenChange={onValuesOpenChange} diff={diff}>
           {panel}

@@ -179,20 +179,6 @@ slice-planning gate forces its resolution before that slice is planned.
   15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
   per row, not timed), or by ruling what is left fine.
 
-- **`Simulate` announces nothing when it has no result to show.** On a
-  damaged capture, or over a captured budget the ranker can't use, the
-  focus moves to `Done` and no live region changes: the damaged words
-  (`components/diagnostics/probe/unreadable-capture.tsx`) and the notice
-  (`probe-notice.tsx` beside it) are in none. So a screen reader says
-  "Done", and the person has to read on to learn that there is no result.
-  Once the budget is mended, the first result's line comes with its text
-  already in it, which
-  [stays silent](lessons-learned/android-flattens-live-regions.md) too.
-  Both cases run on web with an observer on every live region, at Slice
-  7b.10's review (2026-12-29); no screen reader was tried. **Settled by**
-  keeping the diff line's region mounted while a step stands, and giving it
-  the notice's or the damage's words.
-
 - **A group row's chevron shrinks beside a label that wraps.** The `Icon`
   in `components/diagnostics/probe/sections/group-row.tsx` has no
   `shrink-0`. At 320 px, `Held and loose items (2 held · 1 loose)` takes
