@@ -80,6 +80,22 @@ export const NestedObject: Story = {
   ),
 }
 
+/** An embedder's reply: its vector wraps as one line, not a number to a line. */
+export const NumberArray: Story = {
+  render: () => (
+    <View className="w-96 p-4">
+      <JSONBlock
+        data={{ index: 0, embedding: Array.from({ length: 48 }, (_, i) => (i - 24) / 128) }}
+      />
+    </View>
+  ),
+  play: async () => {
+    const shown = screen.getByText(/"embedding"/)
+    await expect(shown.textContent!.split('\n')).toHaveLength(4)
+    await expect(shown.scrollWidth).toBeLessThanOrEqual(shown.clientWidth)
+  },
+}
+
 export const CircularReference: Story = {
   render: () => {
     const circular: { self?: unknown; name: string } = { name: 'circular' }

@@ -37,7 +37,7 @@ type JSONViewerProps = {
 ) &
   (
     | {
-        /** Object to pretty-print. Stringified with `JSON.stringify(_, null, 2)`. */
+        /** Object to pretty-print, as `JSONBlock` does. */
         data: unknown
         children?: never
       }

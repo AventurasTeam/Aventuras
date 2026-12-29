@@ -367,15 +367,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** a hover and press that leave the label alone, or ruling both too
   brief for the floor.
 
-- **A provider embedder's reply opens as one very tall text.** The AI SDK
-  asks for `encoding_format: float`, and `JSONBlock` prints each number
-  on a line of its own, so a reply for up to 96 texts
-  (`MAX_EMBED_BATCH_ROWS`, `lib/ai/embedding.ts`) is one text node of 0.4
-  to 2.4 million px. Opening one of 3.1 MB in the Call log took 785 ms in
-  desktop Chromium; Android wasn't tried. Found at Slice 7b.4's review
-  (2026-12-24). **Settled by** printing an array of numbers on one line,
-  or capping what a block draws while Copy keeps the whole.
-
 - **Call log and Logs show no date.** Rows from different days, or from
   the hour a clock change repeats, read the same `HH:MM:SS`, which canon
   asks for, and neither the expansion nor the Sheet says the day. It
