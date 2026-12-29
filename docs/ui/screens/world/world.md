@@ -915,8 +915,11 @@ Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
 #### Long text — change prose
 
 In code points, both sides with whitespace collapsed and NFC-normalized
-(`oneLine(s).normalize('NFC')`, so combining marks never split across
-window cuts; also reused by colliding term-list items above):
+(`oneLine(s).normalize('NFC')`; also reused by colliding term-list items
+above). NFC leaves a combining mark with no composed form as a code
+point of its own, so a cut that would part one from its letter, a term's
+head cut included, moves: a start back to the letter, an end past the
+marks, over 40 characters if need be.
 
 1. When both sides are 40 characters or fewer, both show whole.
 2. Otherwise both start at one index: the earliest word start from 16

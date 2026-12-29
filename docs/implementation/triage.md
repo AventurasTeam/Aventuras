@@ -323,14 +323,6 @@ slice-planning gate forces its resolution before that slice is planned.
   older. **Settled by** giving tags one rule: the merge and the saves
   de-duplicate them by normalized term, or a reversal matches them exactly.
 
-- **"Combining marks never split" is too strong.**
-  [Long text](../ui/screens/world/world.md#long-text--change-prose) says
-  the window cut never splits a combining mark, because both sides are
-  NFC. NFC composes only marks that have a precomposed form, so a base
-  letter with any other mark is still two code points and a cut can fall
-  between them. Found in Slice 7b.3 (2026-12-23). **Settled by** wording
-  the claim to what NFC gives, or cutting by grapheme.
-
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the

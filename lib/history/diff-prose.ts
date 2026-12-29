@@ -126,19 +126,32 @@ function labelOf(path: string, entry: DiffCacheEntry, context: ProseContext): st
   return fieldPathLabel(context.table, path, null, viewersOf(entry, context))
 }
 
+// NFC leaves a mark with no composed form a code point of its own, so every cut steps over marks.
+const MARK = /^\p{M}$/u
+const isMark = (char: string | undefined) => char !== undefined && MARK.test(char)
+
+function pastMarks(chars: readonly string[], at: number): number {
+  let end = at
+  while (isMark(chars[end])) end++
+  return end
+}
+
 const isWordStart = (chars: readonly string[], at: number) => at === 0 || chars[at - 1] === ' '
 
 function windowStart(chars: readonly string[], diff: number): number {
-  const lead = Math.max(0, diff - LONG_TEXT_LEAD)
+  let lead = Math.max(0, diff - LONG_TEXT_LEAD)
   for (let at = lead; at <= diff; at++) if (isWordStart(chars, at)) return at
+  while (lead > 0 && isMark(chars[lead])) lead--
   return lead
 }
 
 function cutSide(chars: readonly string[], start: number, diff: number): string {
   let end = chars.length
-  if (end - start > LONG_TEXT_MAX) {
-    end = start + LONG_TEXT_MAX
-    for (let at = start + LONG_TEXT_MAX; at > diff; at--) {
+  // A start moved back over many marks can leave the difference past the window.
+  const limit = Math.max(start + LONG_TEXT_MAX, diff + 1)
+  if (end > limit) {
+    end = pastMarks(chars, limit)
+    for (let at = limit; at > diff; at--) {
       if (chars[at] === ' ') {
         end = at
         break
@@ -157,7 +170,7 @@ function commonPrefixLength(a: readonly string[], b: readonly string[]): number 
 }
 
 // world.md → Long text, in code points of text `cleanTerm` composed, so no cut splits a surrogate
-// pair or a mark NFC composes.
+// pair.
 function cutLongText(before: string, after: string): [string, string] {
   const a = Array.from(before)
   const b = Array.from(after)
@@ -248,8 +261,9 @@ function listOf(value: unknown): readonly string[] | undefined {
 function cutTerm(key: string): string {
   const chars = Array.from(key)
   if (chars.length <= LONG_TEXT_MAX) return key
-  const head = chars.slice(0, LONG_TEXT_MAX).join('')
-  const wordEnd = chars[LONG_TEXT_MAX] === ' ' ? head.length : head.lastIndexOf(' ')
+  const end = pastMarks(chars, LONG_TEXT_MAX)
+  const head = chars.slice(0, end).join('')
+  const wordEnd = chars[end] === ' ' ? head.length : head.lastIndexOf(' ')
   return `${wordEnd > 0 ? head.slice(0, wordEnd) : head}${ellipsis()}`
 }
 

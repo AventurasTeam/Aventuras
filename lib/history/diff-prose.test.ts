@@ -2114,6 +2114,48 @@ describe('diffProse — identical sides', () => {
     ).toBe(`Traits: added "${'a'.repeat(39)}\u00e9…"`)
   })
 
+  // No composed form exists for x with a circumflex, so NFC leaves the mark a code point of its own.
+  it('keeps an uncomposed mark with its letter where a window ends', () => {
+    expect(
+      diffProse(
+        entryOf({ body: 'z' }, { body: `${'a'.repeat(39)}x\u0302${'b'.repeat(9)}` }),
+        contextOf('lore'),
+      ),
+    ).toBe(`Body: "z" → "${'a'.repeat(39)}x\u0302…"`)
+  })
+
+  it('keeps an uncomposed mark with its letter where a window starts', () => {
+    const lead = `${'a'.repeat(20)}x\u0302${'b'.repeat(15)}`
+    expect(
+      diffProse(
+        entryOf({ body: lead + 'C'.repeat(30) }, { body: lead + 'D'.repeat(30) }),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      `Body: "…x\u0302${'b'.repeat(15)}${'C'.repeat(23)}…" → "…x\u0302${'b'.repeat(15)}${'D'.repeat(23)}…"`,
+    )
+  })
+
+  it.each([
+    ['on a letter', 'aaaaax', '…x'],
+    ['with no letter before them', '', ''],
+  ])('still ends past the difference beyond a run of marks %s', (_case, before, shown) => {
+    const marks = '\u0302'.repeat(45)
+    const side = (letter: string) => before + marks + letter.repeat(9)
+    expect(diffProse(entryOf({ body: side('C') }, { body: side('D') }), contextOf('lore'))).toBe(
+      `Body: "${shown}${marks}C…" → "${shown}${marks}D…"`,
+    )
+  })
+
+  it('keeps an uncomposed mark with its letter in a cut term', () => {
+    expect(
+      diffProse(
+        entryOf({ tags: [] }, { tags: [`${'a'.repeat(39)}x\u0302${'b'.repeat(9)}`] }),
+        ENTITIES,
+      ),
+    ).toBe(`Tags: added "${'a'.repeat(39)}x\u0302…"`)
+  })
+
   it('matches ref ids exactly, with no display-key rule', () => {
     expect(
       diffProse(
