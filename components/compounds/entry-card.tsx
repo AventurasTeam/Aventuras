@@ -1358,7 +1358,7 @@ export function EntryCard({
           <NarrativeContent text={content} />
           {heldText != null ? <HeldTextQuote text={heldText} onCopy={onCopy} tier={tier} /> : null}
           {(fixAction != null || onRetry != null || onDismiss != null) && (
-            <View className="flex-row gap-2">
+            <View className="flex-row flex-wrap gap-2">
               {fixAction != null ? (
                 <Button
                   variant="secondary"

@@ -2031,6 +2031,29 @@ export const EmbedderFailure: Story = {
   },
 }
 
+/** A fix, Retry and Dismiss don't fit one line on a phone: the row wraps inside the card. */
+export const EmbedderFailureWrapsOnAPhone: Story = {
+  ...readerIn(360),
+  args: EmbedderFailure.args,
+  play: async () => {
+    const names = [t('reader:systemEntry.switchEmbedder'), /Retry/, /Dismiss/]
+    const row = within(entryRow('e6'))
+    const buttons = await waitFor(() => names.map((name) => row.getByRole('button', { name })))
+    expect(window.innerWidth).toBe(360)
+    const scroller = scrollerOf('e6')
+    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+    const card = entryRow('e6').querySelector('.reader-entry-card')
+    if (card == null) throw new Error('no card')
+    for (const button of buttons) {
+      // Inside the card's own padding, and clear of the tap area of `Details` under the row.
+      expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+        card.getBoundingClientRect().right - 17,
+      )
+      expect(takesAPress(button)).toBe(true)
+    }
+  },
+}
+
 // Composed through the helpers the host writes the entry with, so each bubble shows real copy.
 const HELD_PASS = describePassFailure({ held: true })
 // A Send refused on a held branch always leaves its text on the entry; a failed pass leaves it

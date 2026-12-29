@@ -1239,14 +1239,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.7 (2026-12-27).
   **Settled by** ignoring a width of 0 there.
 
-- **The reader's embedder-failure card overflows a narrow phone.** On the
-  emulator at 360 dp its action row, `Switch embedder`, `Retry` and
-  `Dismiss`, is wider than the card (`components/compounds/entry-card.tsx`):
-  `Dismiss` runs past the card's edge and is cut at the screen's, and a
-  horizontal scrollbar shows over the suggestions. Seen at Slice 7b.7's
-  emulator pass (2026-12-27), not that slice's. **Settled by** letting the
-  action row wrap.
-
 - **The `Memory incomplete` pill crowds the title out of a narrow phone's
   top bar.** On the emulator at 360 dp,
   `Memory incomplete — 27 rows pending` leaves the reader's story title no

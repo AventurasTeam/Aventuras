@@ -474,8 +474,10 @@ export const CutOffNoticeActionWhileDisabled: StoryT = {
   },
 }
 
+// A card in a 360 px reader: less the scrollbar's 10 px gutter and the row's 28 px either side.
+const PHONE_CARD_PX = 360 - 10 - 2 * 28
 const phoneWidthDecorator = (Story: () => ReactElement) => (
-  <View testID="phone-frame" style={{ width: 360 }}>
+  <View testID="phone-frame" style={{ width: PHONE_CARD_PX }}>
     <Story />
   </View>
 )
@@ -502,7 +504,7 @@ export const CutOffNoticePhoneWidth: StoryT = {
     const textRect = text.getBoundingClientRect()
     const glyphRect = glyph.getBoundingClientRect()
     const lineHeight = parseFloat(getComputedStyle(text).lineHeight)
-    // The sentence is long enough to wrap at 360px.
+    // The sentence is long enough to wrap at a phone card's width.
     expect(textRect.height).toBeGreaterThan(lineHeight * 1.5)
     expect(glyphRect.left).toBeLessThan(textRect.left)
     expect(Math.abs(glyphRect.top - textRect.top)).toBeLessThan(lineHeight)
@@ -1373,7 +1375,10 @@ function expectPhoneTapZone(button: HTMLElement) {
   expect(button.contains(document.elementFromPoint(x, rect.bottom - 1))).toBe(true)
 }
 
-/** At phone width: the toggles take the 44 px tap floor, open or closed, and a long URL wraps. */
+/**
+ * At phone width: the toggles take the 44 px tap floor, open or closed, and a long URL and a row of
+ * three buttons wrap.
+ */
 export const SystemPhoneWidth: StoryT = {
   decorators: [phoneWidthDecorator],
   args: {
@@ -1383,6 +1388,7 @@ export const SystemPhoneWidth: StoryT = {
     heldText: HELD_LONG,
     detail: LONG_DETAIL,
     onCopy: fn(),
+    fixAction: { label: t('reader:systemEntry.switchEmbedder'), onPress: fn() },
     onRetry: fn(),
     onDismiss: fn(),
   },

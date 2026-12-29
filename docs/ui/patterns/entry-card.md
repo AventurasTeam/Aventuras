@@ -790,8 +790,9 @@ inside the trailing block leaves the prose whole and shows no notice
 A `system` entry is a pipeline failure or notice
 ([`reader-composer.md → Transient pipeline failures`](../screens/reader-composer/reader-composer.md#transient-pipeline-failures--system-entries-in-chat)),
 and its card stacks, top to bottom: the description, the held-text
-quote, the buttons, the Details disclosure. Nothing below the buttons
-can push them down, so opening the detail never moves them.
+quote, the buttons, the Details disclosure. The buttons wrap where a
+narrow card can't hold them on one line. Nothing below them can push
+them down, so opening the detail never moves them.
 
 **Held-text quote.** When the entry keeps the turn's text
 (`metadata.systemFailure.submission`, passed as `heldText` when its
