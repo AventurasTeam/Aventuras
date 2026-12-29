@@ -42,8 +42,8 @@ shadcn-style pattern; the project's stack note in
 
 ## Color slots
 
-V1 contract — final inventory locked at session 2; **25 slots
-total.** Per-slot purpose, contrast targets, state treatments, and
+V1 contract — **31 slots total.** Per-slot purpose, contrast
+targets, state treatments, and
 the accent-derivation algorithm live in [`color.md`](./color.md);
 the inventory below is the slot list at a glance.
 
@@ -66,8 +66,9 @@ the inventory below is the slot list at a glance.
   [`theming.md → Accent override (opt-in)`](./theming.md#accent-override-opt-in)
   and
   [`color.md → Accent-derivation algorithm`](./color.md#accent-derivation-algorithm).
-- **Semantic states (8).** `--success`, `--warning`, `--danger`,
-  `--info`, each with its own `-fg` pair for text-on-state.
+- **Semantic states (12).** `--success`, `--warning`, `--danger`,
+  `--info`, each with its own `-fg` pair for text-on-state and a
+  `-text` slot for the state's colour as text or an icon on a surface.
 - **Borders (2).** `--border` (default), `--border-strong`
   (emphasis; hover, focus surrounds, table heads).
 - **Focus (1).** `--focus-ring` — keyboard-focus indicator. Own
@@ -92,6 +93,9 @@ the inventory below is the slot list at a glance.
   states (fresh + fading) render from this single slot — fading
   is the same color at 0.5 alpha. Spec in
   [`color.md → Recently-classified slot`](./color.md#recently-classified-slot).
+- **State-layer tints (2).** `--tint-hover`, `--tint-press` —
+  translucent layers of `--fg-primary` a neutral surface takes under
+  hover and press.
 
 The inventory is **extensible.** Future patterns may add their
 own slots under the same convention (`--<pattern>-<role>`);

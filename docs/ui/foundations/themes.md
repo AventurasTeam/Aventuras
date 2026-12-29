@@ -67,7 +67,7 @@ Per [`theming.md → Translation of theme names`](./theming.md#translation-of-th
 
 ## Authoring conventions
 
-Every theme module declares the 25 color slots from
+Every theme module declares the 31 color slots from
 [`color.md → Final slot inventory`](./color.md#final-slot-inventory)
 plus optional font-family overrides. Values render as CSS custom
 properties at the document root (web / Electron) and via
@@ -76,7 +76,9 @@ NativeWind 4 runtime context (Expo native).
 ### Common slot recipes
 
 A theme's block below lists a `-text` slot only where it differs from
-its fill ([`color.md → Final slot inventory`](./color.md#final-slot-inventory)).
+its fill, and never the two tints, which are its `--fg-primary` at the
+mode's alphas
+([`color.md → Final slot inventory`](./color.md#final-slot-inventory)).
 
 - **Disabled pair.** `--bg-disabled` neutralizes `--bg-raised`
   toward `--bg-base`; `--fg-disabled` desaturates `--fg-muted`
@@ -622,7 +624,7 @@ The gallery is intentionally bounded for v1. Adding a new
 curated theme post-launch follows the same shape:
 
 1. Author the TS module under `lib/themes/<id>/<id>.ts` declaring
-   the 25 color slots + optional fonts + theme metadata. Type-check
+   the 31 color slots + optional fonts + theme metadata. Type-check
    guarantees every slot is provided.
 2. Run `pnpm themes:audit` (per
    [`color.md → Theme audit utility`](./color.md#theme-audit-utility))

@@ -14,7 +14,7 @@ inventory and contrast targets this file commits.
 
 ## Final slot inventory
 
-V1 contract — **25 slots total.** Every theme module provides every
+V1 contract — **31 slots total.** Every theme module provides every
 slot or fails to compile (per the `Record<ColorToken, string>` type
 guarantee in [`theming.md → Theme data shape`](./theming.md#theme-data-shape)).
 
@@ -100,6 +100,13 @@ to the `-text` slot, and `bg-`, `border-` and `fill-` to the fill.
   [`../patterns/entity.md → Recently-classified row accent`](../patterns/entity.md#recently-classified-row-accent)).
   The fading-tier renders the same value at reduced alpha; spec in
   [Recently-classified slot](#recently-classified-slot) below.
+
+**State-layer tints (2).**
+
+- `--tint-hover` / `--tint-press` — translucent layers a neutral
+  surface takes under hover and press: the theme's `--fg-primary` at
+  12% and 20% in light themes, 8% and 14% in dark ones, so they darken
+  a light surface and lighten a dark one.
 
 The contract is **extensible.** Future patterns may add their own
 slots under the same convention (`--<pattern>-<role>`); foundations

@@ -39,7 +39,7 @@ status + exploration-record link.
 - [`theming.html`](./theming.html) — interactive demo: live theme
   swap across the curated 10-theme gallery (per
   [`themes.md`](./themes.md)).
-- [`color.md`](./color.md) — color contract: 25-slot inventory,
+- [`color.md`](./color.md) — color contract: 31-slot inventory,
   per-pair WCAG contrast targets, focus / disabled / hover state
   recipes, accent-derivation algorithm, recently-classified
   pattern slot, dev-only `pnpm themes:audit` utility.
