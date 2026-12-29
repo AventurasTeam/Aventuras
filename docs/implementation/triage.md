@@ -387,15 +387,6 @@ slice-planning gate forces its resolution before that slice is planned.
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
   `collapsable={false}` on each, as the hub's chip and badge do.
 
-- **A toast's buttons show no keyboard focus.** Its action and its
-  dismiss × (`components/ui/toast.tsx:157`, `:174`) sit inside a filled
-  tone and draw their ring in `--focus-ring`: in default-light that is
-  1.03:1 to 1.15:1 against the four fills.
-  [`color.md → Focus`](../ui/foundations/color.md#focus) has such a
-  control take the ring in the tone's label colour, as a filled `Tag`'s ×
-  does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
-  the same ring per severity.
-
 - **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
   on its text (64 px on web) stops every line short of the button, which
   covers only the first ones; in a phone Sheet that is a sizeable share

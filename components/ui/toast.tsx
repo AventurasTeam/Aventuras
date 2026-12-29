@@ -58,6 +58,14 @@ const FG_BY_SEVERITY: Record<ToastSeverity, string> = {
   warning: 'text-warning-fg',
 }
 
+// color.md → Focus: on a filled tone `--focus-ring` often equals the fill.
+const RING_BY_SEVERITY: Record<ToastSeverity, string> = {
+  success: 'focus-visible:ring-success-fg',
+  error: 'focus-visible:ring-danger-fg',
+  info: 'focus-visible:ring-info-fg',
+  warning: 'focus-visible:ring-warning-fg',
+}
+
 // Dismiss fires at 50% of the toast's height or 50px of upward drag, whichever
 // is smaller — so short toasts dismiss on a proportionally shorter swipe.
 const DRAG_DISMISS_THRESHOLD_PX = 50
@@ -117,6 +125,9 @@ function Toast({ item }: ToastProps) {
   const SeverityIcon = ICON_BY_SEVERITY[item.severity]
   const bg = BG_BY_SEVERITY[item.severity]
   const fg = FG_BY_SEVERITY[item.severity]
+  const buttonFocus = Platform.select({
+    web: cn('cursor-pointer outline-none focus-visible:ring-2', RING_BY_SEVERITY[item.severity]),
+  })
 
   const inner = (
     <NativeOnlyAnimatedView
@@ -151,12 +162,7 @@ function Toast({ item }: ToastProps) {
               dismiss()
             }}
             hitSlop={8}
-            className={cn(
-              'shrink-0 rounded-md px-2 py-1',
-              Platform.select({
-                web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
-              }),
-            )}
+            className={cn('shrink-0 rounded-md px-2 py-1', buttonFocus)}
           >
             <Text size="sm" className={cn('font-medium', fg)}>
               {item.action.label}
@@ -168,12 +174,7 @@ function Toast({ item }: ToastProps) {
           aria-label={t('toast.dismiss')}
           onPress={dismiss}
           hitSlop={8}
-          className={cn(
-            'shrink-0 rounded-full p-1',
-            Platform.select({
-              web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
-            }),
-          )}
+          className={cn('shrink-0 rounded-full p-1', buttonFocus)}
         >
           <Icon as={X} size="sm" className={fg} />
         </Pressable>
