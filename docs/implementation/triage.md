@@ -286,19 +286,36 @@ slice-planning gate forces its resolution before that slice is planned.
   closes alone: a capture-phase listener runs before that layer can mark
   the press as handled.
 
-- **Typing fast on Android can silently drop a letter of a person's own
-  text** in a field of a Sheet, Dialog or Popover. Nothing says so: the
-  field just reads without it. **How often, as far as it was run:** 2 of
-  30 bursts on an emulator, in the sheet probe of `app/dev/sheet.tsx`
-  alone, where seven deletes and `abcdef` as back-to-back key events ended
-  as `bcdef`. No real screen was tried for it, and no soft keyboard. A
-  related fault in the probe's values Sheet, before its fix, came up in 23
-  of 60 scripted soft-keyboard bursts at about 36 ms a key, 3 of 30 at
-  50 ms, and in none of 16 tries by key events at 125 ms or slower. Nobody
-  has typed it by hand.
+- **Typing on a slow Android device silently damages what a person writes**
+  in a field of a Sheet, Dialog or Popover, and the damaged text is what is
+  saved. **What happens:** letters or spaces go missing ("A dak tale", "the
+  oldport town"), now and then words change places, a word typed into the
+  middle of a text ends up at its end, and a number can lose or gain
+  digits. A model's context window, six deletes and `131072`, once ended as
+  `12`; `Save` stored 12 tokens, past which every call to that model is
+  refused, and nothing warned.
 
-  **Where, by what a person is doing** (read in the code, not run, and not
-  all of them):
+  **How often** (emulator, taps on Gboard's own keys, 2026-12-29). It hangs
+  on the device's speed: at full speed nothing was lost, and on slow cores
+  (about half the speed) or a crowded machine much was. No phone was
+  measured, so how often a person meets it isn't known. No field of a
+  Dialog or a Popover was run.
+
+  | Field, in a bottom Sheet                                    | Gap between keys | Damaged           |
+  | ----------------------------------------------------------- | ---------------- | ----------------- |
+  | The wizard's AI assist guidance, 32 keys, full speed        | 40, 70 ms        | 0 of 60           |
+  | The same, a crowded machine                                 | 40 to 100 ms     | 26 of 80          |
+  | The same, four slow cores                                   | 40, 70, 100 ms   | 2, 13 and 7 of 25 |
+  | The same, two slow cores                                    | 130, 160 ms      | 6 and 11 of 20    |
+  | A model's context window, full speed; four slow cores       | 90 ms            | 0 of 12; 12 of 25 |
+  | Control: the wizard's `Genre`, in no layer, four slow cores | 40, 70, 100 ms   | 0 of 65           |
+
+  **Where, by what a person is doing** (the first and the last run, the
+  others read in the code, and not all of them):
+  - setting a model's context window, an embedding model's input window or
+    its sizes (`window-editor.tsx`, `input-window-editor.tsx` and
+    `matryoshka-editor.tsx` in `components/app-settings/`, whose draft
+    `useRowEditorWrite` holds outside the Sheet or Popover);
   - naming a new branch (`components/reader/branch-create-modal.tsx`, a
     Dialog);
   - typing the address of an OpenAI-compatible provider
@@ -321,14 +338,15 @@ slice-planning gate forces its resolution before that slice is planned.
     (`components/wizard/ai-assist.tsx`, a Sheet on a phone, a Dialog on a
     tablet).
 
-  **The cause** (read, not traced): a key that lands before the last one's
-  `value` has come through the portal is followed by that older `value`,
-  and `useControlledTextSync`
-  (`components/ui/controlled-text-sync.native.ts`) pushes it over the newer
-  text. It needs a field whose state is held outside the portal, and each
-  hands its children on a commit late: `@gorhom/portal` (a bottom Sheet)
-  and `@rn-primitives/portal` (a Dialog, a Popover) each update their host
-  in an effect. A `NumberInput` in such a place has a fault of its own; the
+  **The cause** (traced): a key that lands before the last one's `value`
+  has come through the portal is followed by that older `value`, and
+  `useControlledTextSync` (`components/ui/controlled-text-sync.native.ts`)
+  pushes it over the newer text, with the caret at its end. The newer one
+  follows 15 to 76 ms later at the median, and a key that lands between is
+  added to the older text. It needs a field whose state is held outside
+  the portal, and each hands its children on a commit late:
+  `@gorhom/portal` (a bottom Sheet) and `@rn-primitives/portal` (a Dialog,
+  a Popover) each update their host in an effect. A `NumberInput` in such a place has a fault of its own; the
   probe's values panel was the only one and is fixed. The comment over
   `useControlledTextSync` still says that native text is authoritative
   while the field is typed in, which this contradicts, and names
