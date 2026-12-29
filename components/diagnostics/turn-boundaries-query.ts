@@ -1,5 +1,6 @@
 import { queryOptions, skipToken } from '@tanstack/react-query'
 
+import type { PipelineAction } from '@/lib/actions'
 import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { attempt, messageOf } from '@/lib/thrown'
@@ -15,6 +16,11 @@ export type BoundariesRead = {
 
 export function boundariesKey(branchId: string | null): readonly (string | null)[] {
   return ['turn-boundaries', branchId]
+}
+
+/** Whether a run's write can change a boundary: the reply it creates alone does. */
+export function changesBoundaries({ kind }: PipelineAction): boolean {
+  return kind === 'createStoryEntry'
 }
 
 // Logged in the shared fetch, not per reader; a read the next refresh supersedes stays quiet.

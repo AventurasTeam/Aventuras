@@ -910,23 +910,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **The probe tab does a little work a turn doesn't need.** Counted in a test
-  over a real turn, 100 captures and six branches, at Slice 7b.7's review
-  (2026-12-27); nothing shows on screen. **Settled by** each one's own fix,
-  or ruling them fine:
-  - The tag's six branch reads run after every settled burst of writes: three
-    times in a plain turn, eight in one that closes a chapter. Only entries
-    and their creates can change the answer, so 12 of 18 reads, and 42 of 48,
-    find nothing new
-    (`components/diagnostics/probe/use-standing-replies.ts`). The fix: refresh
-    on writes to entries alone, which the delta events would have to say.
-  - A hub covered by the reader still renders its list pane three or four
-    times a turn, reading nothing: the live runs are read from the generation
-    store whether the hub shows or not (the same file).
-  - The story's whole settings are parsed at every render of the list pane,
-    21 times in a plain turn
-    (`components/diagnostics/probe/use-story-probe-switch.ts`).
-
 - **A capture whose summary is damaged leaves nothing in Logs.**
   `readCaptureSummary` (`lib/probe/read.ts`) turns bad JSON, a missing version
   and a refused shape into one value and drops the reason. The card says

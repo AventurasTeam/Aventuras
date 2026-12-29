@@ -9,6 +9,7 @@ import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook
 import { watchDownloads } from '@/components/compounds/download-probe'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
+import type { PipelineAction } from '@/lib/actions'
 import { createQueryClient } from '@/lib/cache'
 import {
   CAPTURE_VERSION,
@@ -432,7 +433,8 @@ export const ARewriteTagsTheOpenCapture: Story = {
 
     asked.length = 0
     Object.assign(live, REGENERATED)
-    pipelineEventBus.emit({ type: 'delta_group_emitted', actions: [], entryId: 'entry_47' })
+    const action = { kind: 'createStoryEntry' } as PipelineAction
+    pipelineEventBus.emit({ type: 'delta_emitted', action, entryId: 'entry_47' })
     await expectPointer(TAG)
     await pause(REST_MS)
     await expect([...asked].sort()).toEqual(['br_fork', 'br_main'])

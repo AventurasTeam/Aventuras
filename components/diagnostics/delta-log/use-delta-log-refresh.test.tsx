@@ -31,12 +31,18 @@ afterEach(() => {
   diagnosticsHubStore.reset()
 })
 
-function emitDelta(): void {
-  pipelineEventBus.emit({ type: 'delta_emitted', action: {} as PipelineAction })
+const actionOf = (kind: PipelineAction['kind']) => ({ kind }) as PipelineAction
+
+function emitDelta(kind: PipelineAction['kind'] = 'updateEntity'): void {
+  pipelineEventBus.emit({ type: 'delta_emitted', action: actionOf(kind) })
 }
 
-function emitGroup(): void {
-  pipelineEventBus.emit({ type: 'delta_group_emitted', actions: [], entryId: 'e_1' })
+function emitGroup(...kinds: PipelineAction['kind'][]): void {
+  pipelineEventBus.emit({
+    type: 'delta_group_emitted',
+    actions: kinds.map(actionOf),
+    entryId: 'e_1',
+  })
 }
 
 function emitRunEnd(): void {
@@ -61,7 +67,7 @@ function advance(ms: number): void {
 }
 
 /** The hook in a hub that another screen can cover. */
-function renderUnderRoute(options?: { onRunEnd?: boolean }) {
+function renderUnderRoute(options?: Parameters<typeof useDeltaLogRefresh>[1]) {
   let focused = true
   const listeners = new Map<string, () => void>()
   const navigation = {
@@ -271,6 +277,62 @@ describe('useDeltaLogRefresh with onRunEnd', () => {
     unmount()
     emitRunEnd()
     advance(1_000)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useDeltaLogRefresh with wants', () => {
+  const wantsReplies = ({ kind }: PipelineAction) => kind === 'createStoryEntry'
+
+  function renderFiltered() {
+    const onRefresh = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(onRefresh, { onRunEnd: true, wants: wantsReplies }))
+    return onRefresh
+  }
+
+  it.each<[string, () => void]>([
+    ['a delta it does not want', () => emitDelta('updateEntity')],
+    ['a group with none it wants', () => emitGroup('updateEntity', 'createHappening')],
+  ])('does not hear %s', (_, trigger) => {
+    const onRefresh = renderFiltered()
+
+    trigger()
+    advance(1_000)
+
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  // The first write can come before the read that decides what is wanted has landed.
+  it('keeps a pending refresh as what it wants changes, and goes by the last render', () => {
+    const onRefresh = vi.fn<() => void>()
+    const { rerender } = renderHook(({ wants }) => useDeltaLogRefresh(onRefresh, { wants }), {
+      initialProps: { wants: undefined } as { wants?: typeof wantsReplies },
+    })
+
+    emitDelta('updateEntity')
+    advance(100)
+    rerender({ wants: wantsReplies })
+    advance(50)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+
+    emitDelta('updateEntity')
+    advance(1_000)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  // A rewritten log, a run's end and a return name no action, so none of them can be left out.
+  it.each<[string, () => void]>([
+    ['a delta it wants', () => emitDelta('createStoryEntry')],
+    ['a group with one it wants', () => emitGroup('updateEntity', 'createStoryEntry')],
+    ["a branch's rewritten log", () => logRewritten('br_main')],
+    ["a run's end", emitRunEnd],
+    ['the hub regaining the focus', regainFocus],
+  ])('hears %s', (_, trigger) => {
+    const onRefresh = renderFiltered()
+
+    trigger()
+    advance(150)
+
     expect(onRefresh).toHaveBeenCalledTimes(1)
   })
 })
