@@ -129,6 +129,12 @@ const RUNTIME_VAR_ENTITY_TABLES = [
   'story_beats',
 ] as const satisfies readonly TableName[]
 
+const VAULT_TABLES: Record<VaultType, TableName> = {
+  character: 'character_vault',
+  lorebook: 'lorebook_vault',
+  scenario: 'scenario_vault',
+}
+
 /** Must match the partial index in migration 047, or SQLite scans the table instead. */
 const IN_PROGRESS_IMAGES = "status IN ('pending', 'generating')"
 
@@ -3706,13 +3712,7 @@ class DatabaseService {
     newName: string,
   ): Promise<void> {
     const db = await this.getDb()
-    let table = ''
-
-    if (type === 'character') table = 'character_vault'
-    else if (type === 'lorebook') table = 'lorebook_vault'
-    else if (type === 'scenario') table = 'scenario_vault'
-
-    if (!table) return
+    const table = VAULT_TABLES[type]
 
     // We have to read all rows that might contain the tag, update JSON, and write back
     // A simple REPLACE string might be dangerous if tag name is a substring of another tag
@@ -3741,13 +3741,7 @@ class DatabaseService {
   // Helper to remove a tag from all vault items
   private async removeTagFromVaultItems(type: VaultType, tagName: string): Promise<void> {
     const db = await this.getDb()
-    let table = ''
-
-    if (type === 'character') table = 'character_vault'
-    else if (type === 'lorebook') table = 'lorebook_vault'
-    else if (type === 'scenario') table = 'scenario_vault'
-
-    if (!table) return
+    const table = VAULT_TABLES[type]
 
     const rows = await db.select<{ id: string; tags: string }[]>(
       `SELECT id, tags FROM ${table} WHERE tags LIKE ?`,
