@@ -827,7 +827,8 @@ the field-name summary.
   side collapse (if nothing survives, the list counts as one that still
   reads the same, under **Equality** above).
   Non-colliding terms over 40 code points are
-  cut at a word end with `…`; whenever a respelled pair's head-cut
+  cut at a word end with `…`, and one whose marks carry the cut to its
+  end shows whole, with none; whenever a respelled pair's head-cut
   strings match, both sides upgrade to
   [Long text](#long-text--change-prose)'s diff-centered window, and
   whenever two or more items across `added ∪ removed` share the same

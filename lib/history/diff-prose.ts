@@ -267,7 +267,9 @@ function cutTerm(key: string): string {
   const end = pastMarks(chars, LONG_TEXT_MAX)
   const head = chars.slice(0, end).join('')
   const wordEnd = chars[end] === ' ' ? head.length : head.lastIndexOf(' ')
-  return `${wordEnd > 0 ? head.slice(0, wordEnd) : head}${ellipsis()}`
+  const cut = wordEnd > 0 ? head.slice(0, wordEnd) : head
+  // Marks can carry the head to the term's end, leaving nothing off.
+  return cut === key ? key : `${cut}${ellipsis()}`
 }
 
 type ListDiff = {

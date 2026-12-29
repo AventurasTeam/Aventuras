@@ -2262,6 +2262,26 @@ describe('diffProse — identical sides', () => {
     ).toBe('Traits: removed "loyal friend"')
   })
 
+  // 41 code points, the last a mark on the 40th: nothing is left to cut off.
+  it.each([
+    ['an emoji with its variation selector', `${'a'.repeat(39)}\u2764\uFE0F`],
+    ['a letter with an uncomposed mark', `${'a'.repeat(39)}x\u0302`],
+  ])(
+    'shows a term whole, with no ellipsis, where its cut leaves nothing off: %s',
+    (_case, term) => {
+      expect(diffProse(entryOf({ tags: [] }, { tags: [term] }), ENTITIES)).toBe(
+        `Tags: added "${term}"`,
+      )
+    },
+  )
+
+  it('still cuts such a term at its last space', () => {
+    const term = `${'a'.repeat(30)} ${'b'.repeat(8)}x\u0302`
+    expect(diffProse(entryOf({ tags: [] }, { tags: [term] }), ENTITIES)).toBe(
+      `Tags: added "${'a'.repeat(30)}\u2026"`,
+    )
+  })
+
   it('composes a term before it cuts it, so the cut keeps a combining mark', () => {
     expect(
       diffProse(
