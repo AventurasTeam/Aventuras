@@ -238,8 +238,8 @@ export function CaptureSections({
       </View>
       {/* There in inspect too: added with the panel, it would remount the section. */}
       <View className="min-h-0 flex-1 flex-row-reverse">
-        {/* First in the tree, drawn on the right: Tab reaches it before the table's rows, each a stop.
-            Null keeps its slot, or the section would remount as it comes and goes. */}
+        {/* First in the tree, drawn on the right: on web Tab reaches it before the table's rows, each a
+            stop. Null keeps its slot, or the section would remount as it comes and goes. */}
         {panel === null ? null : (
           // A bounded box, not a scroller: the panel brings its own, as on phone it must.
           <View

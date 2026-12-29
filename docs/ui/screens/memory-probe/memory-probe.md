@@ -815,8 +815,8 @@ An empty pool still says there was nothing to rank.
 A column beside the open section on desktop and tablet, under the tabs
 and the diff line; a Sheet on phone. The column scrolls on its own and
 stays through a change of section. It is drawn on the section's right but
-comes before it in the tree, so that the keyboard reaches it without
-passing every row.
+comes before it in the tree, so that on web the keyboard reaches it
+without passing every row.
 
 - **Any capture:** the five budgets and the minimum score.
 - **A deep capture adds:** the four query weights (user action, scene
