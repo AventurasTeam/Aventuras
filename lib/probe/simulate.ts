@@ -408,15 +408,16 @@ function simulateLight(
 // walk read it is refused: no result holds it.
 const NO_COST = Infinity
 
-// A query scores its whole pool or none of it, and the blend skips a null: a row that lost one
-// would re-rank to a plausible place.
+// A query has a vector for the whole pass or none of it, and the blend skips a null: a row that
+// lost one would re-rank to a plausible place.
 function proveSims(payload: ProbeCapturePayload, type: RetrievalType): void {
-  const pool = payload.pools[type]
+  const rows = RETRIEVAL_TYPES.flatMap((t) => payload.pools[t])
   payload.queries.forEach((_, query) => {
-    const lacking = pool.filter((row) => row.sims[query] === null)
-    if (lacking.length === 0 || lacking.length === pool.length) return
+    if (rows.every((row) => row.sims[query] === null)) return
+    const lacking = payload.pools[type].find((row) => row.sims[query] === null)
+    if (lacking === undefined) return
     throw new Error(
-      `capture ${type} row ${lacking[0].target_id} lacks a similarity its pool has for query ${query}`,
+      `capture ${type} row ${lacking.target_id} lacks a similarity the capture has for query ${query}`,
     )
   })
 }

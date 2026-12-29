@@ -908,41 +908,78 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
 })
 
 // The blend skips a null, so a row that lost one similarity would re-rank to a plausible place.
-describe('a deep capture whose row lost a similarity its pool has', () => {
+describe('a deep capture whose row lost a similarity the capture has', () => {
   const lossesOf = ({ deep }: SimFixture) =>
     RETRIEVAL_TYPES.flatMap((type) =>
-      deep.pools[type].length < 2
-        ? []
-        : deep.pools[type].flatMap((row) =>
-            row.sims.flatMap((sim, query) => (sim === null ? [] : [{ type, row, query }])),
-          ),
+      deep.pools[type].flatMap((row) =>
+        row.sims.flatMap((sim, query) => (sim === null ? [] : [{ type, row, query }])),
+      ),
     )
+  const nulled = (row: CaptureCandidate, query: number) =>
+    row.sims.map((sim, i) => (i === query ? null : sim))
+  const lacks = (type: RetrievalType, row: CaptureCandidate, query: number) =>
+    `capture ${type} row ${row.target_id} lacks a similarity the capture has for query ${query}`
 
   it.each(FIXTURES)('throws a plain Error naming the row, in $name', (fixture) => {
     const losses = lossesOf(fixture)
     expect(losses.length).toBeGreaterThan(0)
     for (const { type, row, query } of losses) {
-      const sims = row.sims.map((sim, i) => (i === query ? null : sim))
+      const sims = nulled(row, query)
       const thrown = thrownBy(() =>
         simulateCapture(withRow(fixture.deep, type, row.target_id, { sims }), {}),
       )
-      expect(String(thrown)).toBe(
-        `Error: capture ${type} row ${row.target_id} lacks a similarity its pool has for query ${query}`,
-      )
+      expect(String(thrown)).toBe(`Error: ${lacks(type, row, query)}`)
       expect(thrown?.constructor).toBe(Error)
     }
   })
 
-  it('names the first row without one where a single row has it', () => {
+  it.each(['pass-boost', 'pass-inject', 'pre-filtered', 'chapter-boost'])(
+    'throws on a pool that lost a whole query, in %s',
+    (name) => {
+      const { deep } = fixtureNamed(FIXTURES, name)
+      const losses = RETRIEVAL_TYPES.flatMap((type) => {
+        const first = deep.pools[type][0]
+        if (first === undefined) return []
+        return first.sims.flatMap((sim, query) => (sim === null ? [] : [{ type, first, query }]))
+      })
+      expect(losses.length).toBeGreaterThan(0)
+      for (const { type, first, query } of losses) {
+        const pool = deep.pools[type].map((row) => ({ ...row, sims: nulled(row, query) }))
+        const lost = { ...deep, pools: { ...deep.pools, [type]: pool } }
+        expect(() => simulateCapture(lost, {})).toThrow(lacks(type, first, query))
+      }
+    },
+  )
+
+  // One chapter or one thread is what a young story has.
+  it('names the only row of its pool', () => {
+    const { deep } = fixtureNamed(FIXTURES, 'pass-boost')
+    const only = deep.pools.threads.find((row) => row.mmr_rank === 0)!
+    const young = {
+      ...deep,
+      pools: { ...deep.pools, threads: [only] },
+      funnels: {
+        ...deep.funnels,
+        threads: { ...deep.funnels.threads, pool_size: 1, pre_filtered_size: 1 },
+      },
+    }
+    expect(() => simulateCapture(young, {})).not.toThrow()
+
+    const lost = withRow(young, 'threads', only.target_id, { sims: nulled(only, 0) })
+    expect(() => simulateCapture(lost, {})).toThrow(lacks('threads', only, 0))
+  })
+
+  it('holds every pool to a query one row has a value for', () => {
     const { deep } = fixtureNamed(FIXTURES, 'pass-boost')
     const query = deep.queries.findIndex((q) => q.text === '')
-    const [first, second] = deep.pools.happenings
-    expect([first.sims[query], second.sims[query]]).toEqual([null, null])
-    const sims = second.sims.map((sim, i) => (i === query ? 0.5 : sim))
+    const [chapter] = deep.pools.chapters
+    const [, happening] = deep.pools.happenings
+    expect([chapter.sims[query], happening.sims[query]]).toEqual([null, null])
+    const sims = happening.sims.map((sim, i) => (i === query ? 0.5 : sim))
 
     expect(() =>
-      simulateCapture(withRow(deep, 'happenings', second.target_id, { sims }), {}),
-    ).toThrow(`row ${first.target_id} lacks a similarity its pool has for query ${query}`)
+      simulateCapture(withRow(deep, 'happenings', happening.target_id, { sims }), {}),
+    ).toThrow(lacks('chapters', chapter, query))
   })
 })
 
