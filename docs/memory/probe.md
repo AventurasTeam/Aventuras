@@ -648,8 +648,13 @@ The simulator says so per type rather than returning a plausible number:
   selection differs from the captured one: the selected chapters decide
   which happenings are boosted.
 - **`pre-filtered-row`** — a deep edit that could lift a row out of the
-  pre-filtered tail. It has no text and no token cost, so that type gets
-  no result at all; the others keep theirs. When the type is chapters,
+  pre-filtered tail to where the budget walk reads its cost: at or above
+  `min_score_threshold` with no row under it ranked ahead, or exempt by
+  the bypass. It has no text and no token cost, so that type gets no
+  result at all; the others keep theirs. A lifted row the threshold drops
+  needs no cost, since the walk tests the threshold and the bypass first:
+  the type is answered exactly, and the row is `below_threshold` with its
+  rank and scores and still no text or cost. When the type is chapters,
   happenings, unless refused too, are marked `chapter-boost`: with no
   simulated chapter selection, nothing shows that the captured one still
   holds.
@@ -733,7 +738,8 @@ itself, nor the cut that decides which of it reaches MMR:
   per-row vectors a light capture does not store. Raising it is out
   of reach even in deep mode: a pre-filtered row carries
   `display_text` and `tokens_estimated` as null, so an admitted row
-  has neither a text to re-price nor a cost to seat against a budget.
+  that clears the threshold has neither a text to re-price nor a cost
+  to seat against a budget.
 
 These are captured-state, not parameter-state. The simulator
 operates on the pool that **was** there. Tuning that affects pool

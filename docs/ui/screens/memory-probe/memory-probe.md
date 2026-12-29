@@ -716,7 +716,11 @@ A result stands where inspect draws the capture:
   under them, so the line can read `17 of 1 tokens`. It is drawn as it is.
 - **A row's Sheet** works the simulated score step by step, under the
   edited values. It doesn't repeat the captured steps: the row it opens
-  from has the earlier score and rank where they moved.
+  from has the earlier score and rank where they moved. A row the edit
+  brings into the ranking has a rank and a diversity step there, and in
+  place of a text and a cost what a cut row's Sheet says. One the edit
+  pushes out has neither step nor rank, and keeps its captured text and
+  cost.
 - **`Selected`** lists what the simulated prompt would hold, with no mark
   on what joined or left. In place of the rows of a type the capture can't
   simulate it says "Can't be simulated under this edit. Its own section
@@ -741,7 +745,9 @@ marks carries the same comparison:
 - **Result cell:** the simulated result, with a word on a second line when
   the row changed: `NEW` or `DROPPED` when its seat flipped, `CHANGED` for
   any other change.
-- **Rank cell:** `was 5` on a second line when the rank moved.
+- **Rank cell:** `was 5` on a second line when the rank moved. A row the
+  edit cuts before ranking has it under an empty rank; one the edit brings
+  into the ranking had no rank, so it has no `was`.
 - **Row tint:** the success fill at 12 % for a newly seated row, the
   danger fill for a newly dropped one, the warning fill for any other
   change. It covers the fixed name cell too, over the table's own surface,
@@ -752,8 +758,10 @@ marks carries the same comparison:
 
 The words carry the meaning without the colour, and a row's spoken name
 says them too: new, dropped or changed, its earlier score and its earlier
-rank. To hold the second line every row is 44 px high while simulating, at
-any width, so a wide table shows about a third fewer rows than in inspect.
+rank. A row with no rank now leaves the earlier one out of the name, where
+it would follow the score and read as one. To hold the second line every
+row is 44 px high while simulating, at any width, so a wide table shows
+about a third fewer rows than in inspect.
 
 **What counts as a change.** A row is newly seated or newly dropped when
 its seat flipped. It is changed when its seat didn't and its result, its
@@ -895,8 +903,10 @@ written from the whole result:
     On Happenings, when Chapters can't be simulated.
 - **Can't simulate** (`✕`) — no result for this type: "The edit could
   bring in a row that was cut before ranking, and the capture holds no
-  text or token cost for it." The notice stands in place of the funnel
-  line, the filters and the table, with the type's
+  text or token cost for it." A row brought in that ends
+  `below threshold` needs no cost, so it refuses nothing and is listed
+  like any other. The notice stands in place of the funnel line, the
+  filters and the table, with the type's
   [`Captured matches`](#per-type-tabs-entities--lore--happenings--threads--chapter-summaries)
   kept under it. It goes on with what holds of the other types:
   - With others refused too it names them: "Also can't be simulated:

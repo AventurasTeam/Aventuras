@@ -283,6 +283,21 @@ slice-planning gate forces its resolution before that slice is planned.
     pair: a diversity edit went from 129 to 91 ms with both changes in.
     It is the ranker every turn runs.
 
+- **A deep edit in the probe refuses a type when a row it lifts would
+  need its token cost.** A deep capture stores neither text nor cost for a
+  row cut before ranking, so `simulateCapture` answers a type only where
+  every lifted row ends under the minimum. One at or above it, or exempt
+  by its bypass, still refuses the type. On a capture of 1,200 rows at 768
+  dimensions, one weight, decay or boost at a time, by 10 % and by half or
+  double, 30 of 200 type results were refused before that rule and 30
+  after it: its made-up vectors are nearly unrelated, so diversity takes
+  nothing off a lifted row, and each of the 30 lifts one over the minimum.
+  With the same rows given a pairwise cosine of 0.5 it is 22 of the 30,
+  with 0.6 it is 16. No real story was measured. Found in Slice 7b.10
+  (2026-12-29).
+  **Settled by** storing the cost of cut rows in a deep capture, a change
+  of its format, or by ruling the share left over a real story fine.
+
 - **A group row's chevron shrinks beside a label that wraps.** The `Icon`
   in `components/diagnostics/probe/sections/group-row.tsx` has no
   `shrink-0`. At 320 px, `Held and loose items (2 held · 1 loose)` takes

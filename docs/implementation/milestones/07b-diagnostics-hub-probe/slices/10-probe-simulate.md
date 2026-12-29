@@ -227,10 +227,11 @@ C9 doesn't pin are the plan's to change.
   pre-filter's cut (`lib/retrieval/mmr.ts:29`), so it lifts no row over
   it and refuses nothing, and it pays every cosine. A weight edit moves
   every blend: over a pool past the cut it almost surely lifts a cut row,
-  that type comes back refused (`simulate.ts:412-423`), and a refused
-  type never reaches the cosines (`lib/retrieval/ranker.ts:283-284`), so
-  its median would leave out most of the work. A timing counts only once
-  the bench has asserted that all five types came back `simulated`.
+  and up to the third pull request that type came back refused before it
+  reached the cosines (`lib/retrieval/ranker.ts:283-284`), so its median
+  would leave out most of the work. The fourth ranks to the end first and
+  refuses only for a cost it needs. A timing counts only once the bench
+  has asserted that all five types came back `simulated`.
 - **Over the mix 7b.8 timed:** 1,070 rows, of which the cut keeps 200,
   200, 200, 120 and 60. The capture is synthetic, from
   [7b.8's builder](./08-probe-inspect.md#payload-fixtures-that-load-in-a-browser),
@@ -763,7 +764,9 @@ C9 doesn't pin are the plan's to change.
 - **The simulator:** which edits refuse and which are marked are 7b.2's,
   shipped, and where a stored vector is decoded is 7b.8's. This slice
   changes no behaviour of `simulate.ts` or `replay.ts`, and exports the
-  simulator's merge (amended at planning, 2026-12-28).
+  simulator's merge (amended at planning, 2026-12-28), but for one rule:
+  a type is refused only when its result needs the missing token cost
+  (Q171, 2026-12-29).
 - **Building the table, its surface, columns, widths and virtualization,
   the seven sections, the strip, the row Sheet's body, the `Revived`
   rule, the redundancy lines and their tints (R12's invalid line among
@@ -1123,7 +1126,8 @@ the rebase on pull requests already in review; so criterion 31 took its
 - **The simulator's merge is exported (D9),** as `mergeRankerParams`: the
   table, the revival rule and the Sheet need the values an edit ran
   under, and a copy in the screen could drift from the engine's. No
-  behaviour of `simulate.ts` or `replay.ts` changed.
+  behaviour of `simulate.ts` or `replay.ts` changed, but for the refusal
+  rule of the fourth pull request (Q171 below).
 - **The edits outlive a hub tab switch and leaving the hub (D10),** as
   the hub's other view state does. A switch reads the capture again, and
   until it has decoded the header holds `Done` alone. 7b.7's header there
@@ -1140,7 +1144,15 @@ the rebase on pull requests already in review; so criterion 31 took its
   The keyboard lifts the Sheet over the diff line, and the scrim dims
   what is left of it.
 - **A fourth pull request (Q171: "A"):** `Simulate` refuses a type only
-  when it needs the missing token cost.
+  when it needs the missing token cost. The pre-filter and the diversity
+  step read no cost, and the budget walk tests the minimum and the bypass
+  before it reads one. So each type is ranked to the end, and one is
+  refused only if a row lifted over the cut ends anything but
+  `below threshold`. Such a row is a result like any other, with no text
+  and no cost. A rank can now appear or go under an edit: a row the edit
+  cuts keeps `was 5` under an empty rank and leaves it out of its spoken
+  name, where it would read as the earlier score. What still refuses is in
+  [triage](../../../triage.md).
 
 ### Decided during the run
 
@@ -1262,6 +1274,11 @@ In the app a deep edit takes longer than in Node. On desktop, over 1,200
 rows at 768 dimensions, it blocks 124 to 143 ms at the median, 148 at
 worst. The same `simulateCapture` call takes 115 to 123 ms in Electron
 against 88 in Node, and 85 % of it is the ranker's `cosine`.
+
+Since the fourth pull request an edit that lifts a row costs what any
+deep edit does: it used to stop at the first lifted row of a type. Over
+the same 1,200 rows in Node, a weight edit that refused one type went
+from 69 to 93 ms, one that refused three from 20 to 94.
 
 The screens, the longest block: a keystroke 24 ms at worst on desktop and
 56 on the emulator; an edit of a light capture with 1,250 happenings,
