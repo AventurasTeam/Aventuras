@@ -15,7 +15,6 @@ import {
 } from '@/lib/stores'
 
 import { DiffLine, type DiffLineProps } from './diff-line'
-import { ALL_EXACT, exactnessOf } from './exactness'
 import type { SimulationOutcome } from './outcome'
 import { diffCounts, inexactTypes } from './row-change'
 import {
@@ -65,7 +64,6 @@ function readingOf(payload: ProbeCapturePayload, outcome: SimulationOutcome | nu
   if (outcome?.kind !== 'result') return null
   return {
     outcome,
-    exactness: exactnessOf(outcome),
     counts: diffCounts(payload, outcome),
     ...inexactTypes(outcome),
   }
@@ -109,15 +107,15 @@ function StepValues({
       params={payload.params}
       draft={draft}
       problems={draftProblems(payload, draft)}
-      currentBudgets={currentBudgets}
       // The reader shows the box under both switches, so with either off it can't be ticked.
       deepOffered={DEEP_CAPTURE_OFFERED && settings !== null && settings.probe_mode_active}
       onSet={(leaf, value) => change((step) => withLeafSet(step, payload, leaf, value))}
       onRestore={(leaf) => change((step) => withLeafRestored(step, payload, leaf))}
-      onUseCurrentBudgets={() => {
-        if (currentBudgets === null) return
-        change((step) => withBudgetsFilled(step, payload, currentBudgets))
-      }}
+      onUseCurrentBudgets={
+        currentBudgets === null
+          ? null
+          : () => change((step) => withBudgetsFilled(step, payload, currentBudgets))
+      }
     />
   )
 }
@@ -129,7 +127,6 @@ function StepValues({
  */
 export function SimulatedCapture({
   open,
-  step,
   outcome,
   badValue,
   edited,
@@ -140,8 +137,6 @@ export function SimulatedCapture({
   onValuesOpenChange,
 }: {
   open: ProbeOpenCapture
-  /** Null in inspect: the sections draw with no `simulation`. */
-  step: ProbeSimulation | null
   capture: StoredCapture
   view: ProbeView
   onViewChange: (view: ProbeView) => void
@@ -149,6 +144,8 @@ export function SimulatedCapture({
   onValuesOpenChange: (open: boolean) => void
 } & ShownSimulation): ReactElement {
   const { payload } = capture
+  // Null in inspect: the sections draw with no `simulation`.
+  const step = open.simulate
   const phone = useTier() === 'phone'
   const shown = step === null ? null : outcome
   // Once a result: the counts walk every row of all five types.
@@ -204,7 +201,6 @@ export function SimulatedCapture({
             ? undefined
             : {
                 outcome: reading?.outcome ?? null,
-                exactness: reading?.exactness ?? ALL_EXACT,
                 edited,
                 badValue,
                 panel: phone ? undefined : panel,

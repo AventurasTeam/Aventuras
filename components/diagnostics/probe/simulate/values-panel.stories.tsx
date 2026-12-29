@@ -6,15 +6,9 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload } from '@/lib/db'
 import type { RetrievalType } from '@/lib/retrieval'
-import { EMPTY_SIMULATION, type ProbeSimulation } from '@/lib/stores'
+import { EMPTY_SIMULATION, type PanelLeaf, type ProbeSimulation } from '@/lib/stores'
 
-import {
-  draftProblems,
-  withBudgetsFilled,
-  withLeafRestored,
-  withLeafSet,
-  type PanelLeaf,
-} from './simulate-edit'
+import { draftProblems, withBudgetsFilled, withLeafRestored, withLeafSet } from './simulate-edit'
 import { ValuesPanel } from './values-panel'
 import { box } from '../../stories/row-frame'
 import { expectLabelWhole, valueRowOf } from '../../stories/simulate-plays'
@@ -77,15 +71,17 @@ function Harness({ build, draft = {}, current, deepOffered = true }: HarnessProp
           params={payload.params}
           draft={step.draft}
           problems={draftProblems(payload, step.draft)}
-          currentBudgets={current ?? null}
           deepOffered={deepOffered}
           onSet={(leaf, value) => setStep((held) => withLeafSet(held, payload, leaf, value))}
           onRestore={(leaf) => setStep((held) => withLeafRestored(held, payload, leaf))}
-          onUseCurrentBudgets={() => {
-            used()
-            if (current === undefined) return
-            setStep((held) => withBudgetsFilled(held, payload, current))
-          }}
+          onUseCurrentBudgets={
+            current === undefined
+              ? null
+              : () => {
+                  used()
+                  setStep((held) => withBudgetsFilled(held, payload, current))
+                }
+          }
         />
       </View>
     </View>

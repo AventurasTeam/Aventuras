@@ -18,7 +18,7 @@ import { bodyRows, listed, tableOf } from '../../stories/simulate-plays'
 import { button, expectPressed, pause, PHONE, queryButton, WAIT } from '../../stories/tab-plays'
 import { storedCaptureOf } from '../fixtures/build-capture'
 import { SIM_CASES } from '../fixtures/simulate-cases'
-import { ALL_EXACT, exactnessOf } from '../simulate/exactness'
+import { exactnessOf } from '../simulate/exactness'
 import { outcomeOf, type SimulatedOutcome } from '../simulate/outcome'
 
 const TABLET = { viewport: { value: 'tablet' } }
@@ -32,17 +32,17 @@ const ENTER = 'Enter simulate'
 
 // The one case left out is damage, which never reaches the sections.
 type CaseName = Exclude<keyof typeof SIM_CASES, 'rowWithoutCost'>
-type Simulated = Pick<SectionsSimulation, 'outcome' | 'exactness' | 'edited' | 'badValue'>
+type Simulated = Pick<SectionsSimulation, 'outcome' | 'edited' | 'badValue'>
 
 /** What the host hands over for an edit: a result, or no result where the capture refuses it. */
 function simulatedOver(payload: ProbeCapturePayload, edit: SimulationEdit): Simulated {
   const outcome = outcomeOf(payload, edit)
   if (outcome.kind === 'damaged') throw new Error('The case is damaged')
   if (outcome.kind === 'refused') {
-    return { outcome: null, exactness: ALL_EXACT, edited: false, badValue: true }
+    return { outcome: null, edited: false, badValue: true }
   }
   const edited = Object.keys(edit).length > 0
-  return { outcome, exactness: exactnessOf(outcome), edited, badValue: false }
+  return { outcome, edited, badValue: false }
 }
 
 function resultOf(sim: CaseName): SimulatedOutcome {

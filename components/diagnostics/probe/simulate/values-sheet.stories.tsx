@@ -67,11 +67,10 @@ function Host({ compared = true, counts = TWO_DROPS }: HostProps): ReactElement 
           params={payload.params}
           draft={step.draft}
           problems={draftProblems(payload, step.draft)}
-          currentBudgets={null}
           deepOffered={false}
           onSet={(leaf, value) => setStep((held) => withLeafSet(held, payload, leaf, value))}
           onRestore={(leaf) => setStep((held) => withLeafRestored(held, payload, leaf))}
-          onUseCurrentBudgets={() => {}}
+          onUseCurrentBudgets={null}
         />
       </ValuesSheet>
     </View>

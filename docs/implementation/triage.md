@@ -193,30 +193,6 @@ slice-planning gate forces its resolution before that slice is planned.
   keeping the diff line's region mounted while a step stands, and giving it
   the notice's or the damage's words.
 
-- **Simulate's types let a few untrue states compile.** None is reachable
-  today; each tightening compiled when tried. Found at Slice 7b.10's review
-  (2026-12-29). Paths are under `components/diagnostics/probe/` unless they
-  start with `lib/`. The three that matter most:
-  - `SectionsSimulation` (`sections/capture-sections.tsx:29-33`) takes
-    `outcome` and `exactness`, and the second follows from the first. A
-    result that refused a type beside `ALL_EXACT` compiles, and its section
-    then shows no `✕` and no notice.
-  - `ProbeSimulation.draft` (`lib/stores/ui/diagnostics-hub-slots.ts:156`)
-    takes all 24 leaves an edit has, while the panel's check covers its 18.
-    A bad value in one of the other six is applied, and a sound capture
-    reads as damaged. `applied` (`:161`) can be written to as well.
-  - `CaptureHeaderView`'s props (`capture-header.tsx:159-172`) let
-    `simulating` stand beside `settings`, which draws the settings line in
-    simulate. `CaptureHeader`'s `onOpenValues` is optional, so a host that
-    forgets it leaves the phone without the panel.
-
-  The rest: `DiffLineProps` wants counts where nothing was compared;
-  `DriftRow.key` is any string; `SimulatedCapture` takes `open` and its own
-  `simulate`; `ValuesPanel` takes `currentBudgets` and
-  `onUseCurrentBudgets`; `LeafSpec.deepOnly` repeats the engine's
-  `needsVectors`; `withSimulateLeft` names no capture. **Settled by**
-  folding each in when its file is next edited, or dropping it.
-
 - **A group row's chevron shrinks beside a label that wraps.** The `Icon`
   in `components/diagnostics/probe/sections/group-row.tsx` has no
   `shrink-0`. At 320 px, `Held and loose items (2 held · 1 loose)` takes

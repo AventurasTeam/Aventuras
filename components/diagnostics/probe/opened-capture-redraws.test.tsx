@@ -13,6 +13,7 @@ import {
   withSimulateEntered,
   withSimulateLeft,
   withSimulation,
+  type PanelLeaf,
   type ProbeSimulation,
 } from '@/lib/stores'
 
@@ -20,7 +21,7 @@ import { storedCaptureOf } from './fixtures/build-capture'
 import { CAPTURES } from './fixtures/captures'
 import { SIM_CASES } from './fixtures/simulate-cases'
 import { OpenedCapture } from './opened-capture'
-import { withLeafSet, type PanelLeaf } from './simulate/simulate-edit'
+import { withLeafSet } from './simulate/simulate-edit'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { stubNavigation } from '../stories/stub-navigation'
 

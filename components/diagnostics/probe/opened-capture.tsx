@@ -90,7 +90,6 @@ function ReadyCapture({
   return (
     <SimulatedCapture
       open={open}
-      step={open.simulate}
       capture={capture}
       view={view}
       onViewChange={onViewChange}
@@ -153,9 +152,7 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
         open={open}
         read={read}
         // Damage leaves no panel to open.
-        onOpenValues={
-          simulation.outcome?.kind === 'damaged' ? undefined : () => setValuesOpen(true)
-        }
+        onOpenValues={simulation.outcome?.kind === 'damaged' ? null : () => setValuesOpen(true)}
       />
       {/* Never a scroller: the sections scroll inside it, their table virtualized. */}
       <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">

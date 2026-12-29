@@ -1,25 +1,12 @@
 import type { ProbeCapturePayload } from '@/lib/db'
-import type { EditedLeaf, SimulationEdit } from '@/lib/probe'
+import { needsVectors, type SimulationEdit } from '@/lib/probe'
 import { QUERY_SLOT_OF_SOURCE, RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
-import type { ProbeSimulation } from '@/lib/stores'
+import type { PanelLeaf, ProbeSimulation } from '@/lib/stores'
 
 type Params = ProbeCapturePayload['params']
 type Draft = ProbeSimulation['draft']
 
 export type BudgetLeaf = `retrievalBudgets.${RetrievalType}`
-
-export type PanelLeaf = Extract<
-  EditedLeaf,
-  | BudgetLeaf
-  | 'ranker.minScoreThreshold'
-  | `ranker.weights.${'action' | 'digest' | 'summary' | 'direct'}`
-  | `ranker.lambda.${'entities' | 'happenings' | 'threads'}`
-  | 'ranker.kwBoost'
-  | 'ranker.chapterBoost'
-  | 'ranker.pinBoost.lore'
-  | 'ranker.tauRevive'
-  | 'ranker.lambdaDiv'
->
 
 const BUDGET_PATH = 'retrievalBudgets.'
 
@@ -33,8 +20,6 @@ export type LeafGroup = 'budgets' | 'threshold' | 'weights' | 'decay' | 'boosts'
 export type LeafSpec = {
   leaf: PanelLeaf
   group: LeafGroup
-  /** Offered on a deep capture alone. */
-  deepOnly: boolean
   /** A whole number. */
   integer: boolean
   min: number
@@ -46,17 +31,16 @@ type LeafRule = Omit<LeafSpec, 'leaf'>
 // Any whole number a story can hold: past a safe integer the tokens used lose count.
 const BUDGET: LeafRule = {
   group: 'budgets',
-  deepOnly: false,
   integer: true,
   min: 0,
   max: Number.MAX_SAFE_INTEGER,
 }
 // The engine takes any finite weight, decay or boost: these ceilings are the panel's own. Weights
 // whose sum overflows blend to NaN or 0, and a type can read as a faithful empty selection.
-const WEIGHT: LeafRule = { group: 'weights', deepOnly: true, integer: false, min: 0, max: 100 }
-const DECAY: LeafRule = { group: 'decay', deepOnly: true, integer: false, min: 0, max: 10 }
-const BOOST: LeafRule = { group: 'boosts', deepOnly: true, integer: false, min: 0, max: 10 }
-const REVIVAL: LeafRule = { group: 'revival', deepOnly: true, integer: false, min: 0, max: 1 }
+const WEIGHT: LeafRule = { group: 'weights', integer: false, min: 0, max: 100 }
+const DECAY: LeafRule = { group: 'decay', integer: false, min: 0, max: 10 }
+const BOOST: LeafRule = { group: 'boosts', integer: false, min: 0, max: 10 }
+const REVIVAL: LeafRule = { group: 'revival', integer: false, min: 0, max: 1 }
 
 // A record, so a leaf left out, or one the simulator doesn't know, fails to compile. Its key order
 // is the panel's.
@@ -66,13 +50,7 @@ const LEAF_RULES = {
   'retrievalBudgets.happenings': BUDGET,
   'retrievalBudgets.threads': BUDGET,
   'retrievalBudgets.chapters': BUDGET,
-  'ranker.minScoreThreshold': {
-    group: 'threshold',
-    deepOnly: false,
-    integer: false,
-    min: 0,
-    max: 1,
-  },
+  'ranker.minScoreThreshold': { group: 'threshold', integer: false, min: 0, max: 1 },
   'ranker.weights.action': WEIGHT,
   'ranker.weights.digest': WEIGHT,
   'ranker.weights.summary': WEIGHT,
@@ -94,7 +72,7 @@ export const PANEL_LEAVES: readonly LeafSpec[] = (Object.keys(LEAF_RULES) as Pan
   (leaf) => ({ leaf, ...LEAF_RULES[leaf] }),
 )
 
-const LIGHT_LEAVES: readonly LeafSpec[] = PANEL_LEAVES.filter(({ deepOnly }) => !deepOnly)
+const LIGHT_LEAVES: readonly LeafSpec[] = PANEL_LEAVES.filter(({ leaf }) => !needsVectors(leaf))
 
 /** Six on a light capture, eighteen on a deep one. */
 export function leavesFor(mode: ProbeCapturePayload['capture_mode']): readonly LeafSpec[] {
@@ -194,7 +172,7 @@ function withValues(
   payload: ProbeCapturePayload,
   values: readonly LeafValue[],
 ): ProbeSimulation {
-  const draft: Partial<Record<EditedLeaf, number | null>> = { ...step.draft }
+  const draft: Partial<Record<PanelLeaf, number | null>> = { ...step.draft }
   let moved = false
   for (const [leaf, value] of values) {
     // `Object.is` for both: a -0 over a captured 0 stays drafted, and NaN equals itself.

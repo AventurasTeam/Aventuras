@@ -230,7 +230,7 @@ function renderInHub(ui: ReactNode) {
 
 function renderHeader(): void {
   openInSlot('pc_1')
-  renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow())} />)
+  renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow())} onOpenValues={null} />)
 }
 
 const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
@@ -356,12 +356,14 @@ describe('CaptureHeader', () => {
     const stored = `Aria waits.\n${'a'.repeat(108)}`
     const read = readyRead(rawRow(undefined, stored))
     expect(headerFields(OPEN, read).excerpt).toBe(stored)
-    renderInHub(<CaptureHeader open={OPEN} read={read} />)
+    renderInHub(<CaptureHeader open={OPEN} read={read} onOpenValues={null} />)
     expect(screen.getByText(`“Aria waits. ${'a'.repeat(108)}…”`)).toBeTruthy()
   })
 
   it('draws no excerpt line for words that are only space', () => {
-    renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow(undefined, ' \n '))} />)
+    renderInHub(
+      <CaptureHeader open={OPEN} read={readyRead(rawRow(undefined, ' \n '))} onOpenValues={null} />,
+    )
     expect(screen.queryByText(/“/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
   })
@@ -418,7 +420,9 @@ describe('CaptureHeader', () => {
     const tab = (opened: boolean) => (
       <>
         <List />
-        {opened ? <CaptureHeader open={OPEN} read={readyRead(rawRow())} /> : null}
+        {opened ? (
+          <CaptureHeader open={OPEN} read={readyRead(rawRow())} onOpenValues={null} />
+        ) : null}
       </>
     )
     const { rerender } = renderInHub(tab(false))
@@ -464,7 +468,7 @@ describe('CaptureHeader', () => {
     ],
     ['is damaged', () => ({ status: 'damaged', columns: decodeCaptureColumns(rawRow()) })],
   ])('offers no Export while the capture %s', (_state, read) => {
-    renderInHub(<CaptureHeader open={OPEN} read={read()} />)
+    renderInHub(<CaptureHeader open={OPEN} read={read()} onOpenValues={null} />)
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
   })
@@ -542,7 +546,7 @@ function SlotHeader({
   onOpenValues,
 }: {
   read: OpenedCaptureRead
-  onOpenValues?: () => void
+  onOpenValues: (() => void) | null
 }) {
   const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
   return open?.kind === 'capture' ? (
@@ -552,7 +556,10 @@ function SlotHeader({
 
 async function renderInSlot(
   read: OpenedCaptureRead,
-  { step = false, onOpenValues }: { step?: boolean; onOpenValues?: () => void } = {},
+  {
+    step = false,
+    onOpenValues = null,
+  }: { step?: boolean; onOpenValues?: (() => void) | null } = {},
 ): Promise<void> {
   await pickStory()
   openInSlot('pc_1')
@@ -734,7 +741,7 @@ describe('the settings line', () => {
     await pickStory()
     await rehydrateStories(storiesDb([{ id: 'story_tower', title: 'The Tower of Aria', settings }]))
     openInSlot('pc_1')
-    renderInHub(<CaptureHeader open={open} read={read} />)
+    renderInHub(<CaptureHeader open={open} read={read} onOpenValues={null} />)
   }
 
   it.each<[string, () => unknown, string]>([

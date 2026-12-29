@@ -1,13 +1,13 @@
 import type { ProbeCapturePayload, StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { RANKER_DEFAULTS, TOKENIZER_IDENTITY, type RetrievalType } from '@/lib/retrieval'
+import type { PanelLeaf } from '@/lib/stores'
 
-import { valueAt, type PanelLeaf } from './simulate-edit'
+import { valueAt } from './simulate-edit'
 import { typeLabel } from '../sections/type-label'
 
 export type DriftRow = {
-  /** The leaf's path, `model` or `tokenizer`: stable, for keys and tests. */
-  key: string
+  key: NamedLeaf | 'model' | 'tokenizer'
   name: string
   captured: string
   current: string

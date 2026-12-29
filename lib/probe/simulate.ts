@@ -19,16 +19,16 @@ import { assertRankerParams, RankerParamsError } from './validate'
 
 /** Overrides merged per leaf over the captured params; an undefined leaf keeps the captured value. */
 export type SimulationEdit = {
-  budgets?: Partial<Record<RetrievalType, number>>
-  ranker?: {
-    weights?: Partial<QueryWeights>
-    lambda?: Partial<Record<RetrievalType, number>>
-    pinBoost?: Partial<Record<RetrievalType, number>>
-    lambdaDiv?: number
-    kwBoost?: number
-    tauRevive?: number
-    minScoreThreshold?: number
-    chapterBoost?: number
+  readonly budgets?: Readonly<Partial<Record<RetrievalType, number>>>
+  readonly ranker?: {
+    readonly weights?: Readonly<Partial<QueryWeights>>
+    readonly lambda?: Readonly<Partial<Record<RetrievalType, number>>>
+    readonly pinBoost?: Readonly<Partial<Record<RetrievalType, number>>>
+    readonly lambdaDiv?: number
+    readonly kwBoost?: number
+    readonly tauRevive?: number
+    readonly minScoreThreshold?: number
+    readonly chapterBoost?: number
   }
 }
 
@@ -163,8 +163,8 @@ function editedLeaves(payload: ProbeCapturePayload, edit: SimulationEdit): Set<E
   return edited
 }
 
-// Every ranker leaf but the threshold moves MMR's pick order, which needs deep's vectors.
-const needsVectors = (leaf: EditedLeaf): leaf is DeepOnlyLeaf =>
+/** Every ranker leaf but the threshold moves MMR's pick order, which needs deep's vectors. */
+export const needsVectors = (leaf: EditedLeaf): leaf is DeepOnlyLeaf =>
   leaf.startsWith('ranker.') && leaf !== 'ranker.minScoreThreshold'
 
 function refuseUnsimulatable(

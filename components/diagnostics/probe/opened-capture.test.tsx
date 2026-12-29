@@ -450,7 +450,7 @@ describe('a step on the opened capture', () => {
     expect(pane().textContent).toBe('Unreadable: this capture is damaged')
     expect(screen.queryByTestId('sections')).toBeNull()
     expect(screen.queryByTestId('diff-line')).toBeNull()
-    expect(headed?.onOpenValues).toBeUndefined()
+    expect(headed?.onOpenValues).toBeNull()
     // The capture itself was read well enough to open: the step isn't dropped.
     expect(openNow().simulate).toEqual(STEP)
   })
@@ -623,8 +623,7 @@ describe('the notice over a refused captured budget', () => {
     const draft = { 'retrievalBudgets.lore': 150, 'retrievalBudgets.entities': null }
     const body = (badValue: boolean) => (
       <SimulatedCapture
-        open={OPEN}
-        step={{ draft, applied: {} }}
+        open={{ ...OPEN, simulate: { draft, applied: {} } }}
         outcome={{ kind: 'refused', field: 'retrievalBudgets.lore' }}
         badValue={badValue}
         edited={false}
@@ -735,7 +734,6 @@ describe('a value typed into the panel', () => {
     expect(handed?.view).toBe(before.view)
     expect(handed?.onViewChange).toBe(before.onViewChange)
     expect(handed?.simulation?.outcome).toBe(before.simulation?.outcome)
-    expect(handed?.simulation?.exactness).toBe(before.simulation?.exactness)
     expect(handed?.simulation?.edited).toBe(false)
     expect(handed?.simulation?.badValue).toBe(false)
   })

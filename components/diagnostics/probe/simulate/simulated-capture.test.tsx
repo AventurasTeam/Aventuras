@@ -10,9 +10,10 @@ import {
   withCaptureOpen,
   withSimulateEntered,
   withSimulation,
+  type PanelLeaf,
 } from '@/lib/stores'
 
-import { withLeafSet, type PanelLeaf } from './simulate-edit'
+import { withLeafSet } from './simulate-edit'
 import { SimulatedCapture } from './simulated-capture'
 import { useSimulation } from './use-simulation'
 import { storedCaptureOf } from '../fixtures/build-capture'
@@ -89,7 +90,6 @@ function Simulated({ payload }: { payload: ProbeCapturePayload }) {
   return (
     <SimulatedCapture
       open={open}
-      step={open.simulate}
       capture={capture}
       view={diagnosticsHubStore.getHub().slots.probe.view}
       onViewChange={() => {}}

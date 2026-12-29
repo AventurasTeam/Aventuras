@@ -13,8 +13,7 @@ import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import type { RetrievalType } from '@/lib/retrieval'
-import type { ProbeSimulation } from '@/lib/stores'
+import type { PanelLeaf, ProbeSimulation } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import {
@@ -26,7 +25,6 @@ import {
   type LeafGroup,
   type LeafProblem,
   type LeafSpec,
-  type PanelLeaf,
 } from './simulate-edit'
 import { typeLabel } from '../sections/type-label'
 
@@ -36,13 +34,12 @@ export type ValuesPanelProps = {
   params: ProbeCapturePayload['params']
   draft: ProbeSimulation['draft']
   problems: Partial<Record<PanelLeaf, LeafProblem>>
-  /** The story's five, when they differ from the captured ones and can be read; else null. */
-  currentBudgets: Readonly<Record<RetrievalType, number>> | null
   /** Whether the light capture's line names `Deep`. */
   deepOffered: boolean
   onSet: (leaf: PanelLeaf, value: number | null) => void
   onRestore: (leaf: PanelLeaf) => void
-  onUseCurrentBudgets: () => void
+  /** Null unless the story's five can be read and differ from the captured ones. */
+  onUseCurrentBudgets: (() => void) | null
 }
 
 // A style, not a class: NativeWind never registered gorhom's scroll view, the Sheet's.
@@ -171,7 +168,6 @@ export function ValuesPanel({
   params,
   draft,
   problems,
-  currentBudgets,
   deepOffered,
   onSet,
   onRestore,
@@ -185,7 +181,7 @@ export function ValuesPanel({
         <Text size="sm" variant="secondary">
           {t('diagnostics:probe.simulate.panel.advice')}
         </Text>
-        {currentBudgets === null ? null : (
+        {onUseCurrentBudgets === null ? null : (
           <Button
             variant="secondary"
             size="sm"
