@@ -278,14 +278,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found planning Slice 7b.3 (2026-12-23). **Settled by** ruling whether
   the viewer labels take the short id.
 
-- **`TagInput` can give two chips one React key.** It keys each chip by
-  its text (`key={tag}` in `components/compounds/tag-input.tsx`), so a
-  list stored before Slice 7b.3 that holds one term twice renders two
-  chips under one key until a save changes the list: with no other change
-  the save compares two cleaned lists and writes nothing. New input and
-  saves can't store a repeat. Found planning Slice 7b.3 (2026-12-23).
-  **Settled by** a key that adds the chip's position.
-
 - **Change prose: names that only look alike take no short id.** The
   namesake rule matches the base label exactly, and names are stored
   trimmed, not cleaned. So a row named "Iron Pact" and one with two spaces

@@ -293,6 +293,37 @@ describe('resolveCastImports', () => {
     expect(char.kind === 'character' && char.visual.hair.length).toBe(500)
   })
 
+  it("cleans a suggestion's lists before the cap", () => {
+    const wants = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, i) => `${prefix}-${i}`)
+    const [char, fac] = importRows(
+      [
+        {
+          kind: 'character',
+          name: 'Kael',
+          description: '',
+          status: 'active',
+          traits: ['brave', 'brave', '', 'quick  wit', ...wants('trait', 9)],
+          drives: [' revenge', 'revenge ', ...wants('drive', 9)],
+        },
+        {
+          kind: 'faction',
+          name: 'Iron Pact',
+          description: '',
+          status: 'active',
+          agenda: ['expand', '  ', 'expand', ...wants('goal', 9)],
+        },
+      ],
+      [],
+      mintId,
+    )
+    expect(char).toMatchObject({
+      traits: ['brave', 'quick wit', ...wants('trait', 6)],
+      drives: ['revenge', ...wants('drive', 5)],
+    })
+    expect(fac).toMatchObject({ agenda: ['expand', ...wants('goal', 3)] })
+  })
+
   it('clamps faction agenda to its wizard soft cap and strings to degradation bounds', () => {
     const [fac, loc, item] = importRows(
       [

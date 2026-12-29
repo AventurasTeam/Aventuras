@@ -283,6 +283,17 @@ export const RemoveViaChipX: Story = {
   },
 }
 
+// A list stored before saves cleaned it can hold one term twice. Under one React key the removed
+// chip would stay on screen.
+export const RemovesOneOfTwoAlikeChips: Story = {
+  render: () => <Harness initial={['brave', 'tall', 'brave']} placeholder="Add tags…" />,
+  play: async ({ canvas }) => {
+    expect(chipTexts()).toEqual(['brave', 'tall', 'brave'])
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Remove' })[0]!)
+    await waitFor(() => expect(chipTexts()).toEqual(['tall', 'brave']))
+  },
+}
+
 export const BackspaceOnEmptyRemovesLast: Story = {
   render: () => <Harness initial={['sci-fi', 'fantasy']} placeholder="Add tags…" />,
   play: async () => {

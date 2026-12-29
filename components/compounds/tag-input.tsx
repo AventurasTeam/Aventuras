@@ -56,18 +56,12 @@ export function TagInput({
   const atCap = maxCount != null && value.length >= maxCount
   const inputEditable = !disabled && !atCap
 
-  // Commit the currently-typed value if non-empty + non-dupe.
-  // Always clears `typed` afterward — even on dedupe-rejection.
+  // Clears `typed` even when nothing commits (a blank, a dupe).
   // A disabled input keeps focus and still gets keys (RN-Web's readOnly doesn't stop
   // keydown), so it changes nothing here and in handleKeyPress; the typed text waits.
   const commitTyped = useCallback(() => {
     if (disabled) return
-    const trimmed = typed.trim()
-    if (!trimmed) {
-      if (typed !== '') setTyped('')
-      return
-    }
-    const next = commitOne(value, trimmed, maxCount, maxTagLength)
+    const next = commitOne(value, typed, maxCount, maxTagLength)
     if (next !== null) onChange(next)
     setTyped('')
   }, [disabled, typed, value, onChange, maxCount, maxTagLength])
@@ -150,7 +144,7 @@ export function TagInput({
   const wrapper = (
     <View className={wrapperClasses}>
       {value.map((tag, idx) => (
-        <Tag key={tag} removable onRemove={() => removeAt(idx)} disabled={disabled}>
+        <Tag key={`${idx}:${tag}`} removable onRemove={() => removeAt(idx)} disabled={disabled}>
           {tag}
         </Tag>
       ))}
