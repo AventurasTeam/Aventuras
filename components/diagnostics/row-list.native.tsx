@@ -12,6 +12,7 @@ import {
 import {
   FlatList,
   PixelRatio,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -149,8 +150,9 @@ function MeasuredCell<T>({
 }
 
 /**
- * Keeps a held list just off its top. Exactly at the edge of its first row, Android's rounding can
- * anchor to the spacer a burst of inserts leaves above it, which never moves: the view goes blank.
+ * Keeps a held list just off its top, on Android alone. Exactly at the edge of its first row, its
+ * rounding can anchor to the spacer a burst of inserts leaves above it, which never moves: the view
+ * goes blank.
  */
 function useStandOffTop<T>(
   listRef: RefObject<FlatList<T> | null>,
@@ -162,7 +164,7 @@ function useStandOffTop<T>(
   const offset = useRef(0)
   const dragging = useRef(false)
   const step = useCallback(() => {
-    if (!held || dragging.current || offset.current > 0) return
+    if (Platform.OS !== 'android' || !held || dragging.current || offset.current > 0) return
     listRef.current?.scrollToOffset({ offset: 1, animated: false })
   }, [held, listRef])
   useEffect(() => {

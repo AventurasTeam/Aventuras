@@ -679,6 +679,17 @@ describe('the native hub row list', () => {
       expect(flatList.scrollToOffset.mock.calls).toEqual([OFF_THE_TOP])
     })
 
+    // A bounce past the top sends offsets below 0, and only Android's rounding needs the step.
+    it('leaves a held list on iOS alone, a bounce past its top included', () => {
+      platform.OS = 'ios'
+      renderList({ expandedId: 'b', onExpandedChange: vi.fn() })
+      layOut()
+      scrollTo(-30)
+      scrollTo(0)
+
+      expect(flatList.scrollToOffset).not.toHaveBeenCalled()
+    })
+
     it('leaves a list that follows at the top', () => {
       renderList({ expandedId: null, onExpandedChange: vi.fn() })
       layOut()

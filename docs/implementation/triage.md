@@ -187,41 +187,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
 
-- **The native `HubRowList` has scroll faults.** All in
-  `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
-  Android check and review (2026-12-24). **Settled by** each one's own
-  fix:
-  - On a tablet, pressing a row below an open one whose header is off
-    screen closes that row and throws the pressed header up by the
-    closing body's height: 4,729 px on the emulator before an open row
-    held the list, and with that hold still from 460 to −1000 dp in a
-    model. The fix: one scroll owner, as web's `row-list-anchor.ts` is.
-  - At the very top the list stops following when rows land faster than
-    its glide back: on the emulator 20 log lines 50 ms apart left the
-    view 19 rows down, where it then stays. Each landing moves the view
-    down by its height and Android glides it back, so a few in a row pass
-    the 96 dp the follow reaches (`FOLLOW_TOP_DP`). Lines in one update
-    keep the top. Found at Slice 7b.6's review (2026-12-26). The fix:
-    follow for as long as the reader hasn't scrolled, not by distance.
-  - Rows that land while another screen covers the hub cost a scrolled
-    list its place by as many once it shows: on the emulator, 40 log
-    lines landed under App Settings, and the view came back on lines 40
-    newer. So it was before that review too. Android anchors no list it
-    has detached, and React Native's window would freeze over one it
-    shifted. Seen at Slice 7b.6's review (2026-12-26). The fix: hold the
-    missed rows for a few frames after the hub shows, until Android
-    anchors again, or scroll to the row that was at the top.
-  - On iOS, the step that keeps a held list off its top
-    (`useStandOffTop`) would cut a bounce short, since an overscroll's
-    offsets are negative. Read from source; iOS is deferred. The fix:
-    step on Android alone, whose rounding it works around.
-  - A long arrival visibly steps down to its row: to a row 250 deep, with
-    300 rows loaded, it took about 6 s, with blank frames in between (the
-    emulator, 2026-12-25, in Slice 7b.5). The per-turn inspector's `↗` on
-    a Deltas row sends such arrivals, and Slice 7b.6 shipped it as it is
-    (ruled 2026-12-25): only a long run's writes, mainly a chapter
-    close's, reach that depth. The fix: not chosen.
-
 - **The web `HubRowList` can lose its place in two rare ways.** Both in
   `components/diagnostics/row-list-anchor.ts`, within one scroll with no
   150 ms pause. Found at Slice 7b.4's review (2026-12-24), in Chromium.
