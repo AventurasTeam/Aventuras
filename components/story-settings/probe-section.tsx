@@ -11,6 +11,7 @@ import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
 import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
 import { Heading } from '@/components/ui/heading'
+import { InlineLink } from '@/components/ui/inline-link'
 import { Text } from '@/components/ui/text'
 import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
@@ -18,7 +19,6 @@ import { useTier } from '@/hooks/use-tier'
 import type { StorySettings } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
 import { byteSizeLabel, t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import type { CapturePointer, StoryCaptureTotals } from '@/lib/probe'
 import { diagnosticsHubStore, withListShown } from '@/lib/stores'
 
@@ -55,15 +55,9 @@ function GateOffHint({ onOpenSettings }: { onOpenSettings: () => void }): ReactE
     <View className="px-row-x-md">
       <Text size="sm" variant="muted">
         {before}
-        <Text
-          size="sm"
-          className="text-fg-primary underline"
-          accessibilityRole="link"
-          onPress={onOpenSettings}
-          {...webEnterProps(onOpenSettings)}
-        >
+        <InlineLink size="sm" onPress={onOpenSettings}>
           {t('storySettings:memory.probe.gateOff.link')}
-        </Text>
+        </InlineLink>
         {after}
       </Text>
     </View>

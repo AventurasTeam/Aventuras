@@ -234,8 +234,9 @@ Per-surface recipe — each rule names exactly which token swaps:
   Background unchanged.
 - **Links.** Underlined at rest, in `--fg-primary`: touch has no
   hover, and colour alone doesn't mark a link. A link that is a
-  control of its own hovers with `--tint-hover` behind it, and its
-  colour stays — no `--link-hover` slot.
+  control of its own hovers with `--tint-hover` behind it; one inside a
+  sentence changes nothing but the pointer. Neither changes colour, so
+  there is no `--link-hover` slot.
 - **Disabled controls.** No hover effect.
 
 ### Active / pressed state

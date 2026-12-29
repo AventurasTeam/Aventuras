@@ -1,8 +1,8 @@
 import type { ReactElement } from 'react'
 
+import { InlineLink } from '@/components/ui/inline-link'
 import { Text } from '@/components/ui/text'
 import { byteSizeLabel, t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import { CAPTURE_CAP, type StoryCaptureTotals } from '@/lib/probe'
 
 import type { ProbeSwitch } from './use-story-probe-switch'
@@ -53,15 +53,9 @@ export function StatusLine({
       {probe === 'off' ? (
         <>
           {SEPARATOR}
-          <Text
-            size="xs"
-            accessibilityRole="link"
-            onPress={onOpenStorySettings}
-            {...webEnterProps(onOpenStorySettings)}
-            className="text-fg-primary underline"
-          >
+          <InlineLink size="xs" onPress={onOpenStorySettings}>
             {t('diagnostics:probe.list.status.storySettings')}
-          </Text>
+          </InlineLink>
         </>
       ) : null}
     </Text>

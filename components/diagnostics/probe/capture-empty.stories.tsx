@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent } from 'storybook/test'
 
+import { expectFocusRing } from '@/components/ui/focus-ring-probe'
 import { i18n } from '@/lib/i18n'
 
 import { CaptureEmpty } from './capture-empty'
@@ -44,6 +45,7 @@ export const NoneWithTheProbeOff: Story = {
     )
     await expect(screen.queryByRole('button')).toBeNull()
     const link = screen.getByRole('link', { name: 'Story Settings · Memory' })
+    await expectFocusRing(link)
     await userEvent.click(link)
     await expect(args.onOpenStorySettings).toHaveBeenCalledTimes(1)
     link.focus()

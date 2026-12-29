@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent } from 'storybook/test'
 
+import { expectFocusRing } from '@/components/ui/focus-ring-probe'
 import { Text } from '@/components/ui/text'
 import type { StoryCaptureTotals } from '@/lib/probe'
 
@@ -83,6 +84,7 @@ export const Off: Story = {
     await expect(frame().textContent).toBe(
       'Probe off for this story · 47 captures kept · 12 on this branch · 4.6 MB · Story Settings · Memory',
     )
+    await expectFocusRing(link('Story Settings · Memory'))
     await userEvent.click(link('Story Settings · Memory'))
     await expect(args.onOpenStorySettings).toHaveBeenCalledTimes(1)
     link('Story Settings · Memory').focus()
@@ -160,6 +162,7 @@ export const ThreeFailedWrites: Story = {
     await expect(frame().textContent).toBe(
       "The last 3 captures couldn't be saved. The Logs tab has the errors.",
     )
+    await expectFocusRing(link('Logs'))
     await userEvent.click(link('Logs'))
     await expect(openLogs).toHaveBeenCalledTimes(1)
     link('Logs').focus()

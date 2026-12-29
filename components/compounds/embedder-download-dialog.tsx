@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { InlineLink } from '@/components/ui/inline-link'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
@@ -51,7 +52,6 @@ import {
   type ResolvedHfModel,
 } from '@/lib/embedder'
 import { byteSizeLabel, t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import { appSettingsStore } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
 import { messageOf } from '@/lib/thrown'
@@ -466,15 +466,9 @@ function LicenseBody({
           {licenseLink ? (
             <>
               {' '}
-              <Text
-                size="sm"
-                className="text-accent underline"
-                accessibilityRole="link"
-                onPress={() => openExternalUrl(licenseLink)}
-                {...webEnterProps(() => openExternalUrl(licenseLink))}
-              >
+              <InlineLink size="sm" onPress={() => openExternalUrl(licenseLink)}>
                 {t('embedder:license.viewTerms')}
-              </Text>
+              </InlineLink>
             </>
           ) : null}
         </Text>

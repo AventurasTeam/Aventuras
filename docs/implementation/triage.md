@@ -175,29 +175,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **A link inside a sentence has no touch-target rule.**
-  [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
-  names rows, form inputs, `Chip` and `IconAction`. A link drawn as a
-  nested `Text` can reach the 44 px floor by neither `hitSlop` nor a
-  minimum height: it is a span of its paragraph, and its target is the
-  line it sits on. The app has five. Slice 7b.7 added four and shipped
-  them so: `Story Settings · Memory` in the probe tab's status line
-  (`components/diagnostics/probe/status-line.tsx`) and in its probe-off
-  empty state (`capture-empty.tsx`), `Logs` in its failed-write line
-  (`failed-writes-line.tsx`), and `App Settings · Diagnostics` in Story
-  Settings' gate-off hint (`components/story-settings/probe-section.tsx`).
-  On the emulator at 360 dp their lines are 14, 21, 18 and 18 dp high in
-  that order, and each took its first tap. The last wraps there: a screen
-  reader gets the whole link, but its rectangle covers the first line
-  alone, `App`, though a tap on the second lands too. With the keyboard the
-  four show the browser's own focus outline, 1 px, where
-  [`color.md`](../ui/foundations/color.md) gives every focus the 2 px ring
-  (measured on three of them in stories). The fifth is older:
-  `View license terms` in the embedder download dialog
-  (`components/compounds/embedder-download-dialog.tsx`). Found planning
-  Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
-  inside a sentence, and one shared part that draws it by that rule.
-
 - **Accent links don't follow `color.md`'s hover rule.**
   [Hover](../ui/foundations/color.md#hover) says an inline link's underline
   appears on hover and its colour stays. About's links, App Settings' probe

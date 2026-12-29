@@ -203,7 +203,9 @@ export const GateOffKeepsTheStorysValue: Story = {
       'Diagnostics capture is off in App Settings.',
     )
     await expect(frame()).toHaveTextContent(GATE_OFF_HINT)
-    await userEvent.click(screen.getByRole('link', { name: 'App Settings · Diagnostics' }))
+    const hintLink = screen.getByRole('link', { name: 'App Settings · Diagnostics' })
+    await expect(hintLink).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-focus-ring')
+    await userEvent.click(hintLink)
     await expect(openSettings).toHaveBeenCalledTimes(1)
 
     await expect(screen.queryByRole('button', { name: 'Open probe →' })).toBeNull()

@@ -36,7 +36,7 @@ Generic, single-purpose, reusable. Live in `components/ui/`.
 
 Accordion, AlertDialog, Autocomplete, Avatar, Button, Checkbox,
 Chip, ColorPicker, Dialog, EmptyState, Heading, Icon, IconAction, InlineEditableName,
-Input, JSONBlock, MultiSelect, Popover, SearchableOverlayList, Select, Sheet,
+InlineLink, Input, JSONBlock, MultiSelect, Popover, SearchableOverlayList, Select, Sheet,
 Skeleton, Slider, Spinner, Stepper, Switch, SwitchVisual, Tabs, Tag, Textarea, Text,
 Toast. Plus the `NativeOnlyAnimatedView` and `ReasonTooltip` utility
 wrappers.
