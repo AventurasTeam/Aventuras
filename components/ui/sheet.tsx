@@ -317,6 +317,7 @@ function BottomSheetContent({
   const isDismissHeldRef = useRef(false)
   // gorhom drops a present() sent while its dismiss animates, then unmounts the modal through
   // the onDismiss captured when the close began. A reopen waits for that exit, then presents.
+  // The fields read it too, as `LayerExitContext`: from then on gorhom hands them nothing new.
   const isDismissingRef = useRef(false)
   const [reopenCount, setReopenCount] = useState(0)
   const dismissSheet = useCallback(() => {
@@ -501,7 +502,6 @@ function BottomSheetContent({
     >
       <TextClassContext.Provider value="text-fg-primary">
         <FocusOrigin />
-        {/* gorhom drops every update once a dismissal starts, while the fields stay focused. */}
         <LayerExitContext.Provider value={isDismissingRef}>
           {/* Swap Input's underlying TextInput with gorhom's keyboard-aware variant
               so focusing an Input inside a sheet triggers gorhom's translate-up

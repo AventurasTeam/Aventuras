@@ -1,7 +1,9 @@
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
+  useId,
   useReducer,
   type Dispatch,
   type ReactNode,
@@ -12,14 +14,20 @@ import { LayerExitContext } from '../layer-exit'
 
 // As their libraries write them: each hands its children on from a passive effect, @gorhom/portal
 // (a bottom Sheet) through a reducer, @rn-primitives/portal (a Dialog, a Popover) through a store.
-const SheetPortalContext = createContext<Dispatch<ReactNode>>(() => {})
+type Portaled = ReadonlyMap<string, ReactNode>
+const SheetPortalContext = createContext<Dispatch<[string, ReactNode]>>(() => {})
 
 function SheetPortalProvider({ children }: { children: ReactNode }) {
-  const [portaled, dispatch] = useReducer((_: ReactNode, next: ReactNode) => next, null)
+  const [portaled, dispatch] = useReducer(
+    (all: Portaled, [name, node]: [string, ReactNode]): Portaled => new Map(all).set(name, node),
+    new Map(),
+  )
   return (
     <SheetPortalContext.Provider value={dispatch}>
       {children}
-      {portaled}
+      {[...portaled].map(([name, node]) => (
+        <Fragment key={name}>{node}</Fragment>
+      ))}
     </SheetPortalContext.Provider>
   )
 }
@@ -29,9 +37,10 @@ export const sheetLeaving = { current: false }
 
 function SheetPortal({ children }: { children: ReactNode }) {
   const dispatch = useContext(SheetPortalContext)
+  const name = useId()
   useEffect(() => {
-    if (!sheetLeaving.current) dispatch(children)
-  }, [dispatch, children])
+    if (!sheetLeaving.current) dispatch([name, children])
+  }, [dispatch, name, children])
   return null
 }
 
@@ -69,12 +78,15 @@ const inPopoverOfSheet: Layer = ({ children }) => (
     <DialogPortal>{children}</DialogPortal>
   </SheetPortal>
 )
+export const inSheetsThreeDeep: Layer = ({ children }) =>
+  inSheet({ children: inSheet({ children: inSheet({ children }) }) })
 export const inNoLayer: Layer = ({ children }) => children
 
 export const LAYERS: [string, Layer][] = [
   ['a bottom Sheet', inSheet],
   ['a Dialog', inDialog],
   ['a Popover opened from a Sheet', inPopoverOfSheet],
+  ['three Sheets, one from another', inSheetsThreeDeep],
   ['no layer', inNoLayer],
 ]
 

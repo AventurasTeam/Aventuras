@@ -286,6 +286,27 @@ slice-planning gate forces its resolution before that slice is planned.
   closes alone: a capture-phase listener runs before that layer can mark
   the press as handled.
 
+- **Enter pressed right after the last key can save without that key,** in
+  a bottom Sheet whose field submits on Enter and whose text is held
+  outside it: a model's context window
+  (`components/app-settings/window-editor.tsx`), and by reading the input
+  window and Matryoshka editors beside it. The submit handler closes over
+  the text of the last render, and a key's text reaches the field's side of
+  the portal a commit later. In headless Chromium `1310722` and Enter saved
+  `131072` in 6 of 6 tries with no gap, 4 of 6 at 10 ms with the CPU slowed
+  six times, never from 30 ms up. A slow Android phone needs 15 to 76 ms for
+  that commit, so it is likelier there; not run on one. Older than the sync
+  fix it was found beside (2026-12-29). **Settled by** submitting the text
+  the field holds, from the event or a ref the change handler sets.
+
+- **A stray `-` or letter empties a calendar origin's year.** In the
+  wizard's Calendar step type `-` after `1990`: the field goes blank, and
+  the year with it. `components/wizard/tier-tuple-input.tsx` stores what
+  `Number()` makes of the text, `NaN` here, and shows that as empty. On web
+  and Android, before and after the sync fix it was found beside
+  (2026-12-29). **Settled by** dropping what isn't a digit, as the lore
+  row's priority does, or by keeping the text and marking it.
+
 - **The probe's open settings table leaves a phone little room for a
   type's rows.** It opens in a header that doesn't scroll, up to 192 dp
   (`CAPPED` in

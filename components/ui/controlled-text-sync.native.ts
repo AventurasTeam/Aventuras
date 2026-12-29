@@ -29,9 +29,8 @@ const textInputCommands = codegenNativeCommands<TextInputCommands>({
   supportedCommands: ['setTextAndSelection'],
 })
 
-/** One change the field reported; each is an object of its own, and compared as one. */
-type Key = { eventCount: number }
-const NO_KEY: Key = { eventCount: 0 }
+/** A text the field reported to its host. */
+type Key = { text: string }
 
 // setTextAndSelection's "leave the caret to the field".
 const KEEP_CARET = -1
@@ -49,34 +48,43 @@ export function useControlledTextSync({
   const hostRef = useRef<TextInput | null>(null)
   const [initialText] = useState(() => value ?? defaultValue)
   const nativeTextRef = useRef(initialText ?? '')
-  const lastKeyRef = useRef(NO_KEY)
-  const settledKeyRef = useRef(NO_KEY)
-  const [answeredKey, setAnsweredKey] = useState(NO_KEY)
+  const eventCountRef = useRef(0)
+  // Oldest first; a key leaves once it is answered.
+  const awaitedRef = useRef<Key[]>([])
+  const [passedKey, setPassedKey] = useState<Key | null>(null)
   const layerLeaving = useContext(LayerExitContext)
 
   const handleChange = (event: ChangeEvent) => {
     // React Native empties the event after its handlers and uses it again: copy, never keep it.
-    const key: Key = { eventCount: event.nativeEvent.eventCount }
-    nativeTextRef.current = event.nativeEvent.text
-    lastKeyRef.current = key
+    const key: Key = { text: event.nativeEvent.text }
+    nativeTextRef.current = key.text
+    eventCountRef.current = event.nativeEvent.eventCount
+    awaitedRef.current.push(key)
     // A transition renders once nothing more urgent is left, every portal's effect included: the
     // answer has arrived by then, or there is none.
-    startTransition(() => setAnsweredKey(key))
+    startTransition(() => setPassedKey(key))
     onChange?.(event)
   }
 
+  // An echo is an answer too: a screen that streams can keep the transition waiting.
   useLayoutEffect(() => {
-    if (answeredKey !== lastKeyRef.current) return
-    const typing = settledKeyRef.current !== answeredKey
-    settledKeyRef.current = answeredKey
+    const awaited = awaitedRef.current
+    awaited.splice(0, awaited.findIndex((key) => key.text === value) + 1)
+  }, [value])
+
+  useLayoutEffect(() => {
+    const awaited = awaitedRef.current
+    const typing = awaited.length > 0
+    awaited.splice(0, awaited.findIndex((key) => key === passedKey) + 1)
+    if (awaited.length > 0) return
     if (typeof value !== 'string' || value === nativeTextRef.current) return
     if (layerLeaving?.current === true) return
     nativeTextRef.current = value
     const host = hostRef.current
     if (host == null) return
     const caret = typing ? KEEP_CARET : value.length
-    textInputCommands.setTextAndSelection(host, answeredKey.eventCount, value, caret, caret)
-  }, [value, answeredKey, layerLeaving])
+    textInputCommands.setTextAndSelection(host, eventCountRef.current, value, caret, caret)
+  }, [value, passedKey, layerLeaving])
 
   return { hostRef, fieldProps: { defaultValue: initialText, onChange: handleChange } }
 }

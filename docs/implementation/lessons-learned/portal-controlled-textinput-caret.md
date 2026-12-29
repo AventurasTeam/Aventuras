@@ -70,13 +70,21 @@ command RN's own `clear()` uses, only where it differs **and the last key
 is answered**.
 
 While a key is unanswered, `value` is older than the host's own state,
-which has every key already. So nothing in it is worth pushing, and no
-text has to be compared to tell an echo from a write. The answer is
-marked by a transition started in the change handler: React renders one
-only when nothing more urgent is left, and it runs pending effects before
-it decides, so every portal on the way has handed its children on by
-then. After that commit the two agree, or the host meant the difference:
-a clear button, a reset, a filled-in suggestion, a key it refused.
+which has every key already. So nothing in it is worth pushing, whatever
+it says. Two things answer a key:
+
+- **The host's echo of it.** That is the usual one, and the sooner.
+- **A transition started in the change handler,** for a key the host
+  refused, or whose echo leaves `value` as it was. React renders one only when
+  nothing more urgent is left, and it runs pending effects before it
+  decides, so every portal on the way has handed its children on by then.
+  A timer can't say that: over three portals it fires too early. But a
+  screen that updates without a gap, as a streaming reply may on a slow
+  phone, keeps a transition waiting, which is why the echo counts too.
+
+Once the last key is answered the two agree, or the host meant the
+difference: a clear button, a reset, a filled-in suggestion, a refused
+key.
 
 A Sheet that is closing never answers. gorhom drops every update from the
 moment a dismissal starts, while the field stays mounted and focused, so
@@ -112,15 +120,19 @@ caret, composition and undo steps stand.
 - `LayerExitContext` doesn't cross `@rn-primitives/portal`, so a field in
   a Popover or Dialog opened from a Sheet isn't told that the Sheet is
   closing under it. No screen has one.
-- A transition that suspends elsewhere holds every push back until the
-  next key. The app has no `Suspense` boundary of its own.
+- While a transition is kept waiting, by updates without a gap or by one
+  that suspends elsewhere, a refused key stays in the field, and a write
+  behind it is lost if another key follows. The app has no `Suspense`
+  boundary of its own, and no field on the reader refuses keys.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
   [Input adornment DOM identity](./input-adornment-dom-identity.md).
 - `act` flushes a transition together with everything else, and Testing
   Library's `fireEvent` runs in it, so a test of this window has to leave
-  both out (`controlled-text-sync.native.test.tsx`).
+  both out (`controlled-text-sync.native.test.tsx`). A second `render` is
+  a React root with a queue of its own, so a busy screen has to share the
+  field's.
 
 ## How to apply
 
@@ -137,8 +149,8 @@ a store or a component that is itself a child of it (`StepValues` in
 Text fields must route through `Input` / `Textarea` — never a raw
 controlled `TextInput` — anywhere a portal is or may be in the
 ancestry (sheets, selects, dialogs, popovers). `TagInput` still
-holds a raw controlled `TextInput`; it currently mounts only on
-plain screens (wizard step-world), and must adopt
+holds a raw controlled `TextInput`; it mounts only on plain screens (the
+wizard, World, Story Settings, a chapter's card), and must adopt
 `useControlledTextSync` before it is ever placed inside an overlay.
 
 Related: [rn-primitives' native Portal drops custom contexts](./rn-primitives-portal-context.md)

@@ -121,7 +121,8 @@ async function mountField(
   {
     text = '',
     accept = (typed) => typed,
-  }: { text?: string; accept?: (typed: string) => string } = {},
+    beside,
+  }: { text?: string; accept?: (typed: string) => string; beside?: ReactNode } = {},
 ) {
   let native = new NativeField(text)
   let setMount: (mount: number) => void = () => {}
@@ -148,6 +149,7 @@ async function mountField(
   render(
     <PortalHosts>
       <Consumer />
+      {beside}
     </PortalHosts>,
   )
   await rest()
@@ -163,7 +165,7 @@ async function mountField(
   return { native, host, leave, remount }
 }
 
-/** React Native renders a key's update before the next event, as a discrete one. */
+/** A key as a discrete event: its update renders before anything else runs. */
 function deliver(...events: (() => void)[]) {
   flushSync(() => {
     for (const event of events) event()
@@ -217,7 +219,7 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
     expect(native.rewrites).toEqual([])
   })
 
-  it('keeps keys React Native hands on at default priority, as during a scroll', async () => {
+  it('keeps keys React Native hands on at default priority', async () => {
     const { native, host } = await mountField(Layer)
     for (const char of 'old port') {
       native.key(char)()
@@ -332,6 +334,33 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
     typeFast(native, 'x')
     await rest()
     expect([native.text, host.text, native.caret]).toEqual(['123456', '123456', 2])
+  })
+})
+
+/** A screen that streams: its next update always waits when React picks work, so no transition runs. */
+function BusyScreen() {
+  const [chunk, setChunk] = useState(0)
+  useLayoutEffect(() => {
+    const stream = setInterval(() => setChunk((n) => n + 1), 1)
+    return () => clearInterval(stream)
+  }, [])
+  const until = performance.now() + 8
+  while (performance.now() < until);
+  return <span>{chunk}</span>
+}
+
+describe.each(LAYERS)('a field in %s on a screen that streams', (_, Layer) => {
+  it('takes a clear at once, and the next key builds on it', async () => {
+    const { native, host } = await mountField(Layer, { beside: <BusyScreen /> })
+    typeFast(native, 'foo')
+    await rest()
+    expect([native.text, host.text, native.rewrites]).toEqual(['foo', 'foo', []])
+    flushSync(() => host.set(''))
+    await rest()
+    expect([native.text, host.text]).toEqual(['', ''])
+    typeFast(native, 'b')
+    await rest()
+    expect([native.text, host.text]).toEqual(['b', 'b'])
   })
 })
 
