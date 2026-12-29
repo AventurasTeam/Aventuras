@@ -1831,10 +1831,10 @@ and a failed one fails the walk. The renderer names a ref from its
 host's live names first (World's and Plot's working set; for the
 Diagnostics Hub, a read of the row's own branch in the database, since
 its rows span branches), marks one those names lack `(deleted)` when
-the row renders, and disambiguates colliding namesake refs within a
-clause using the short ID already present on `old`/`new` (the
-disambiguation adds no `DiffCacheEntry` fields or DB queries; see
-[`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
+the row renders, and tells refs that read alike within a clause apart by
+the short ID of the ids already on `old`/`new` (which adds no
+`DiffCacheEntry` fields or DB queries; see
+[`world.md → Look-alikes`](./ui/screens/world/world.md#look-alikes--change-prose)).
 On the write side, term-list producers (`dedupeTerms`; `newTerms`, which
 keyword appends go through; World UI drafts via `cleanList`; merge term
 unions; the classifier; chapter close; the wizard's finish; and the

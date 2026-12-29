@@ -879,6 +879,24 @@ describe('diffProse — quantities', () => {
       ),
     ).toBeNull()
   })
+
+  it('reads one name in two spellings as one, counts summed', () => {
+    const quantities = (old: Record<string, unknown>, next: Record<string, unknown>) =>
+      diffProse(
+        entryOf({ state: { stackables: old } }, { state: { ...KAEL_STATE, stackables: next } }),
+        ENTITIES,
+      )
+    expect(quantities({ 'gold  coin': 5, 'gold coin': 2 }, { 'gold coin': 9 })).toBe(
+      'Quantities: gold coin 7 → 9',
+    )
+    // The old partial holds changed keys alone, so the other spelling's count stood on both sides.
+    expect(quantities({ 'gold  coin': 5 }, { 'gold coin': 2, arrows: 12 })).toBe(
+      'Quantities: gold coin 7 → 2',
+    )
+    expect(
+      quantities({ 'cafe\u0301 token': null }, { 'caf\u00e9 token': 1, 'cafe\u0301 token': 3 }),
+    ).toBe('Quantities: caf\u00e9 token 1 → 4')
+  })
 })
 
 const WORLD = contextOf('entities', {
@@ -1012,6 +1030,15 @@ describe('diffProse — entry refs', () => {
       ),
     ).toBe('Occurred at: Unknown entry → entry #12')
   })
+
+  it('tells two unknown entries apart', () => {
+    expect(
+      diffProse(
+        entryOf({ resolvedAtEntryId: 'ent_aaaa' }, { resolvedAtEntryId: 'ent_bbbb' }),
+        contextOf('threads', { entryLabel: ENTRY_LABELS }),
+      ),
+    ).toBe('Resolved at: Unknown entry (#aaaa) → Unknown entry (#bbbb)')
+  })
 })
 
 describe('diffProse — last seen', () => {
@@ -1081,6 +1108,18 @@ describe('diffProse — last seen', () => {
         WORLD,
       ),
     ).toBe('Last seen: entry #40 at The Tavern → entry #47 at The Tavern')
+  })
+
+  it('tells two unknown entries apart', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { lastSeenAt: { entryId: 'ent_aaaa', locationId: null, worldTime: 1 } } },
+          { state: { lastSeenAt: { entryId: 'ent_bbbb', locationId: null, worldTime: 2 } } },
+        ),
+        WORLD,
+      ),
+    ).toBe('Last seen: Unknown entry (#aaaa) → Unknown entry (#bbbb)')
   })
 
   it('renders nothing for a change to world time alone', () => {
@@ -1315,6 +1354,15 @@ describe('diffProse — chapter refs', () => {
     expect(diffProse(entry, contextOf('story_entries', { chapterLabel: () => '' }))).toBe(
       'Chapter: none → Unknown chapter',
     )
+  })
+
+  it('tells two unknown chapters apart', () => {
+    expect(
+      diffProse(
+        entryOf({ chapterId: 'chap_aaaa' }, { chapterId: 'chap_bbbb' }),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Chapter: Unknown chapter (#aaaa) → Unknown chapter (#bbbb)')
   })
 
   it('renders nothing for an unchanged chapter', () => {
@@ -1960,6 +2008,21 @@ describe('diffProse — a sideless relationship', () => {
     ).toBe('Aria the Bold\'s view: "rival" → "ally"; Kael the Grey\'s view: "wary" → "fond"')
   })
 
+  it('tells namesake ends apart, one view changed or both', () => {
+    const namesakes = relationshipContext(null, {
+      liveName: lookup({ char_aria: 'Kael', char_kael: 'Kael' }),
+    })
+    expect(
+      diffProse(
+        pairEntry({ kind: 'rival', inverseKind: 'wary' }, { kind: 'ally', inverseKind: 'fond' }),
+        namesakes,
+      ),
+    ).toBe('Kael (#aria)\'s view: "rival" → "ally"; Kael (#kael)\'s view: "wary" → "fond"')
+    expect(diffProse(pairEntry({ inverseKind: 'wary' }, { inverseKind: 'fond' }), namesakes)).toBe(
+      'Kael (#kael)\'s view: "wary" → "fond"',
+    )
+  })
+
   it('reads the fallbacks for an entry that carries no pair', () => {
     expect(
       diffProse(entryOf(KIND.old, KIND.new, { char_aria: 'Aria' }), relationshipContext(null)),
@@ -1996,6 +2059,86 @@ describe('diffProse — identical sides', () => {
         ENTITIES,
       ),
     ).toBeNull()
+  })
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, string]>([
+    [
+      'free text',
+      { description: 'A  ranger.', priority: 0 },
+      { description: 'A ranger.', priority: 5 },
+      'Description: updated; Priority: 0 → 5',
+    ],
+    [
+      'free text in NFD form',
+      { name: 'Eldra\u0301', priority: 0 },
+      { name: 'Eldr\u00e1', priority: 5 },
+      'Name: updated; Priority: 0 → 5',
+    ],
+    [
+      'a normalized list',
+      { priority: 0, tags: ['iron  pact'] },
+      { priority: 5, tags: ['iron pact'] },
+      'Priority: 0 → 5; Tags: updated',
+    ],
+    [
+      'an exact list',
+      { priority: 0, state: { traits: ['former  soldier'] } },
+      { priority: 5, state: { ...KAEL_STATE, traits: ['former soldier'] } },
+      'Priority: 0 → 5; Traits: updated',
+    ],
+    [
+      'quantities',
+      { priority: 0, state: { stackables: { 'gold  coin': 5, 'gold coin': null } } },
+      { priority: 5, state: { ...KAEL_STATE, stackables: { 'gold coin': 5 } } },
+      'Priority: 0 → 5; Quantities: updated',
+    ],
+  ])('names a respaced field beside another clause: %s', (_case, old, next, prose) => {
+    expect(diffProse(entryOf(old, next), ENTITIES)).toBe(prose)
+  })
+
+  it('names the content of an entry split into paragraphs beside its token count', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { content: 'One two. Three four.', contentTokens: 11 },
+          { content: 'One two.\n\nThree four.', contentTokens: 12 },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Content: updated; Tokens: 11 → 12')
+  })
+
+  it('renders nothing for respaced fields alone, however many', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { description: 'A  ranger.', tags: ['iron  pact'] },
+          { description: 'A ranger.', tags: ['iron pact'] },
+        ),
+        ENTITIES,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf(
+          { state: { stackables: { 'gold  coin': 5, 'gold coin': null } } },
+          { state: { ...KAEL_STATE, stackables: { 'gold coin': 5 } } },
+        ),
+        ENTITIES,
+      ),
+    ).toBeNull()
+  })
+
+  it('names no field restated beside another clause, nor a reordered list or an emptied blank', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { description: 'A  ranger.', tags: ['b', 'a'], retiredReason: ' ', priority: 0 },
+          { description: 'A  ranger.', tags: ['a', 'b'], retiredReason: null, priority: 5 },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Priority: 0 → 5')
   })
 
   it('composes long free text before it cuts, so no window splits a combining mark', () => {
@@ -2675,6 +2818,53 @@ describe('diffProse — namesake refs', () => {
     ).toBe('Last seen: entry #40 at The Tavern (#a1b2) → entry #47 at The Tavern (#c3d4)')
   })
 
+  it('tells names apart that differ in spacing or Unicode form', () => {
+    expect(
+      diffProse(faction(PACT_A, PACT_B), live({ [PACT_A]: 'Iron Pact', [PACT_B]: 'Iron  Pact' })),
+    ).toBe('Faction: Iron Pact (#a1b2) → Iron  Pact (#c3d4)')
+    expect(
+      diffProse(faction(PACT_A, PACT_B), live({ [PACT_A]: 'Eldr\u00e1', [PACT_B]: 'Eldra\u0301' })),
+    ).toBe('Faction: Eldr\u00e1 (#a1b2) → Eldra\u0301 (#c3d4)')
+  })
+
+  it('gives a row named like a stand-in word its id, the stand-in none', () => {
+    const parent = (from: Record<string, unknown>, name: string) =>
+      diffProse(
+        entryOf({ state: from }, { state: { parent_location_id: 'loc_aaaa', unplaced: false } }),
+        live({ loc_aaaa: name }),
+      )
+    expect(parent({ parent_location_id: null, unplaced: true }, 'Unknown')).toBe(
+      'Parent location: Unknown → Unknown (#aaaa)',
+    )
+    expect(parent({ parent_location_id: null }, 'Top level')).toBe(
+      'Parent location: Top level → Top level (#aaaa)',
+    )
+    expect(diffProse(faction('', PACT_A), live({ [PACT_A]: 'none' }))).toBe(
+      'Faction: none → none (#a1b2)',
+    )
+    expect(
+      diffProse(faction(PACT_A, ''), live({ [PACT_A]: 'Iron Pact' })),
+      'and a cleared field stays apart from a faction named none',
+    ).toBe('Faction: Iron Pact → none')
+  })
+
+  it("tells an item named with another's short id from the item it names", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { inventory: ['item_a1b2', 'item_c3d4'] } },
+          { state: { ...KAEL_STATE, inventory: ['item_e5f6'] } },
+        ),
+        live({
+          ...named('Silver coin', 'item_a1b2', 'item_c3d4'),
+          item_e5f6: 'Silver coin (#a1b2)',
+        }),
+      ),
+    ).toBe(
+      'Carried: added Silver coin (#a1b2) (#e5f6), removed Silver coin (#a1b2), Silver coin (#c3d4)',
+    )
+  })
+
   it('compares names within one clause, not across the row', () => {
     expect(
       diffProse(
@@ -2981,6 +3171,36 @@ describe('diffProse — no two sides read alike', () => {
         { state: { lastSeenAt: { entryId: 'ent_40', locationId: 'loc_t3b4', worldTime: 5 } } },
       ),
       renders: true,
+    },
+    {
+      name: 'two unknown entries as the entry last seen',
+      context: onEntities,
+      entry: entryOf(
+        { state: { lastSeenAt: { entryId: 'ent_u1v2', locationId: 'loc_t1a2', worldTime: 5 } } },
+        { state: { lastSeenAt: { entryId: 'ent_w3x4', locationId: 'loc_t1a2', worldTime: 5 } } },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two unknown entries in an entry ref',
+      context: corpusContext('happenings'),
+      entry: entryOf({ occurredAtEntryId: 'ent_u1v2' }, { occurredAtEntryId: 'ent_w3x4' }),
+      renders: true,
+    },
+    {
+      name: 'two unknown chapters',
+      context: corpusContext('story_entries'),
+      entry: entryOf({ chapterId: 'chap_u1v2' }, { chapterId: 'chap_w3x4' }),
+      renders: true,
+    },
+    {
+      name: 'a quantity in two spellings folded into one',
+      context: onEntities,
+      entry: entryOf(
+        { state: { stackables: { 'gold  coin': 5, 'gold coin': 2 } } },
+        { state: { stackables: { 'gold coin': 7 } } },
+      ),
+      renders: false,
     },
     {
       name: 'an era flip moved within one coarse calendar label',

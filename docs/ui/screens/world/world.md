@@ -767,7 +767,11 @@ with its whitespace collapsed and NFC-normalized
 (`oneLine(s).normalize('NFC')`), a list compares as a set (with
 display-equivalent whitespace/NFC-only pairs suppressed below),
 `worldTime` compares raw numeric seconds, and `structured` JSON blobs
-compare by canonical deep JSON equality. A reversal can leave a
+compare by canonical deep JSON equality. Free text, a term list or
+quantities stored apart that still read the same, in spacing or Unicode
+form alone, read `<Label>: updated` beside another clause, so a changed
+field never goes unsaid; with no other clause the row shows the
+field-name summary, which names them. A reversal can leave a
 surviving delta restating its field
 ([Reverse-replay](../../../generation-pipeline.md#reverse-replay)).
 When no clause renders, or a path has no wording, the whole row shows
@@ -817,7 +821,8 @@ the field-name summary.
   whose old and new display keys match is dropped, an added item whose
   display key the old list shows, or a removed item whose display key
   the new list shows, is dropped, and duplicate display keys within one
-  side collapse (if nothing survives, the clause renders nothing).
+  side collapse (if nothing survives, the list counts as one that still
+  reads the same, under **Equality** above).
   Non-colliding terms over 40 code points are
   cut at a word end with `…`; whenever a respelled pair's head-cut
   strings match, both sides upgrade to
@@ -834,8 +839,10 @@ the field-name summary.
 - **`stackables`** takes its keys from the old partial, except when
   the whole column was absent before, its old `null`: then every key
   of the new record is an addition. A key reads `none` on a side that
-  doesn't hold it; one whose two counts match renders nothing. The
-  quantity's name isn't quoted.
+  doesn't hold it; one whose two counts match renders nothing. Keys that
+  read the same (`cleanTerm`) are one name with its counts summed on each
+  side, a key the partial leaves out counting on both, as a chapter close
+  folds them: `gold coin 7 → 9`. The quantity's name isn't quoted.
 - **`lastSeenAt`** reads `none` on a null side. Its entry and its place
   compare and show, `entry #40` alone when the place is null; its world
   time does neither, so a change to world time alone renders nothing.
@@ -855,17 +862,8 @@ the field-name summary.
   A merge re-points every ref to its deleted loser onto a namesake
   ([Merge](#merge)).
   The mark is read when the row renders, not when its name was found.
-  Whenever two or more distinct row IDs rendered within the same clause
-  (`rowRef`, `refList`, `placement`, `collision`, or `lastSeenAt`)
-  produce the same base label — two live namesakes, two deleted
-  namesakes, or two `Unknown row` refs — every ID in that colliding
-  label group appends a short-ID disambiguator (`Iron Pact (#a1b2) →
-Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
-#c3d4)`): take the substring after the first `_` in `id` if present
-  (else full `id`), strip hyphens, and pick the shortest prefix length
-  from `4, 6, 8, …` (falling back to full `id` if tails collide across
-  prefixes) that makes every ID in the group unique. Live vs `(deleted)`
-  labels already differ and need no suffix.
+  Names that read alike take a short id
+  ([Look-alikes](#look-alikes--change-prose)).
   A character's or item's null location reads
   `none`: an item's null means held or unplaced
   ([ItemState shape](../../../data-model.md#itemstate-shape)).
@@ -874,10 +872,12 @@ Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
   the index has read, while it re-reads and after a failed read, it can
   lack the newest entries, so a row whose prose names an entry it
   doesn't hold shows the field-name summary instead; a row whose
-  entries it holds keeps its prose.
+  entries it holds keeps its prose. Two unknown entries in one clause
+  are [told apart](#look-alikes--change-prose).
 - **A chapter ref** reads `Chapter <seq>` (via `chapters:label`, or
   `Chapter <seq> · <title>` when titled) from the row's branch, else
-  `Unknown chapter` (`history:unknownChapter`). While the branch's
+  `Unknown chapter` (`history:unknownChapter`), two of them
+  [told apart](#look-alikes--change-prose). While the branch's
   chapters are loading, a row naming an unloaded chapter keeps the
   field-name summary until loaded.
 - **World time** compares raw numeric seconds (`>= 0`) and formats via
@@ -908,9 +908,44 @@ Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
   then `entry.names` via `entry.pairIds`, reading `{{name}}'s view`
   (`history:field.namedView`) for `kind` (`a`) and `inverseKind` (`b`),
   falling back to `Character A's view` (`history:field.viewA`) and
-  `Character B's view` (`history:field.viewB`) when unnamed. World and
+  `Character B's view` (`history:field.viewB`) when unnamed. Two names
+  that read alike are [told apart](#look-alikes--change-prose). World and
   Plot History tabs keep passing `side: 'a' | 'b'` (`Your view` /
   `Their view`), enforced by function overloads.
+
+#### Look-alikes — change prose
+
+No two things a clause names read the same, judged as a reader sees
+them: whitespace collapsed and NFC (`cleanTerm`). Case is a difference a
+reader sees.
+
+- **A thing with an id**, a row, an entry or a chapter, takes a short id
+  after its name when its label reads like another's in the clause: two
+  live namesakes, two deleted ones, names that differ only in spacing,
+  two `Unknown row`, `Unknown entry` or `Unknown chapter`. A name
+  someone gave that reads like a word standing where a name would
+  (`none`, `Unknown row`, `Top level`, `Unknown`) takes it even alone.
+  The check repeats until no two labels match, since a name can end in
+  another row's short id. A live and a `(deleted)` label already differ.
+- **The short id** is the substring after the first `_` in `id` if
+  present (else the full `id`), hyphens stripped, cut to the shortest
+  length from `4, 6, 8, …` that makes every id in the group unique (the
+  full `id`s if tails collide across prefixes).
+- **A sideless relationship's two ends** compare with each other
+  whichever views changed, and with the fallbacks `Character A's view`
+  and `Character B's view`, in the prose and in the field-name summary.
+  The target line keeps the bare names, which the hub's filter matches.
+- **A thing without an id** can't be told apart, so quantities that read
+  the same are summed under one name, and a world time falls back to
+  seconds.
+
+```
+Faction: Iron Pact (#a1b2) → Iron Pact (#c3d4)
+Faction: Iron Pact (deleted, #a1b2) → Iron Pact (deleted, #c3d4)
+Chapter: Unknown chapter (#a1b2) → Unknown chapter (#c3d4)
+Parent location: Unknown → Unknown (#a1b2)
+Kael (#a1b2)'s view: "rival" → "ally"; Kael (#c3d4)'s view: "wary" → "fond"
+```
 
 #### Long text — change prose
 

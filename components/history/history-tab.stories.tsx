@@ -662,6 +662,34 @@ export const ProseRelationshipSideB: Story = proseStory({
   entities: [KAEL, entity('char_aria', 'character', 'Aria')],
 })
 
+/** Look-alikes: a place named as the word beside it takes its id; a respaced field reads updated. */
+export const ProseLookAlikes: Story = proseStory({
+  targetTable: 'entities',
+  targetId: 'loc_alley',
+  row: own(
+    delta('entities', 'loc_alley', {
+      description: 'A narrow  alley.',
+      state: { parent_location_id: null, unplaced: true },
+    }),
+  ),
+  entry: {
+    old: {
+      description: 'A narrow  alley.',
+      state: { parent_location_id: null, unplaced: true },
+    },
+    new: {
+      description: 'A narrow alley.',
+      state: { parent_location_id: 'loc_7c1f0a2e' },
+    },
+    names: { loc_7c1f0a2e: 'Unknown' },
+  },
+  prose: 'Description: updated; Parent location: Unknown → Unknown (#7c1f)',
+  entities: [
+    entity('loc_alley', 'location', 'The Alley'),
+    entity('loc_7c1f0a2e', 'location', 'Unknown'),
+  ],
+})
+
 const VOICE_ROWS = oneRow(kaelUpdate({ state: { voice: 'low' } }))
 
 const pendingPopulate = fn((_delta: Delta) => new Promise<DiffOutcome>(() => {}))

@@ -34,6 +34,7 @@ import {
 import { readNamingRows, type DeltaTargetRef } from './delta-target-rows'
 import type { RelationshipViewers } from './field-labels'
 import { inJsonList } from './link-ends'
+import { tellViewersApart } from './tell-apart'
 
 /** The ids some rows of one branch refer to. */
 export type DeltaRefIds = {
@@ -72,7 +73,12 @@ function entityName(rows: NamingRows, id: unknown): string | null {
 function viewersOf(rows: NamingRows, relationshipId: string): RelationshipViewers | null {
   const found = rows.get(targetKey('character_relationships', relationshipId))
   if (found === undefined) return null
-  return { a: entityName(rows, found.row.aId), b: entityName(rows, found.row.bId) }
+  const { aId, bId } = found.row
+  // An end without an id has no name either, so its id goes unread.
+  return tellViewersApart([String(aId), String(bId)], {
+    a: entityName(rows, aId),
+    b: entityName(rows, bId),
+  })
 }
 
 async function targetAnswers(
