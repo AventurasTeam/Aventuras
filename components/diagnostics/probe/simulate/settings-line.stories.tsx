@@ -14,7 +14,7 @@ import { createDeltaLogStoryReads } from '../../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB } from '../../stories/hub-story-reads'
 import { box } from '../../stories/row-frame'
 import { storiesDb } from '../../stories/stories-db'
-import { expectScrollsIntoView, PHONE, resetHub, WAIT } from '../../stories/tab-plays'
+import { expectScrollsIntoView, resetHub, WAIT } from '../../stories/tab-plays'
 import { CaptureHeader } from '../capture-header'
 import { buildFixtureCapture, captureRowOf } from '../fixtures/build-capture'
 import { settingsAsCaptured } from '../fixtures/captured-settings'
@@ -53,6 +53,9 @@ function threeChanged(payload: ProbeCapturePayload): StorySettings {
   }
 }
 
+// No space or hyphen, so it can only wrap by breaking.
+const LONG_MODEL = 'accounts/fireworks/models/qwen3embedding8binstructmultilingualq4'
+
 /** The story's thirteen and its model. */
 function allOfTheStorysChanged(payload: ProbeCapturePayload): StorySettings {
   const captured = settingsAsCaptured(payload)
@@ -76,7 +79,7 @@ function allOfTheStorysChanged(payload: ProbeCapturePayload): StorySettings {
       cascade: !captured.keywordRetrieval.cascade,
       cascadeMaxDepth: captured.keywordRetrieval.cascadeMaxDepth + 1,
     },
-    embedding_model_id: 'another/model',
+    embedding_model_id: LONG_MODEL,
   }
 }
 
@@ -84,6 +87,26 @@ const light: Build = () => CAPTURES.light()
 /** Taken before an app update moved the ranker's revival threshold. */
 const underAnOlderRanker: Build = () =>
   buildFixtureCapture({ pools: { lore: 3 }, ranker: { tauRevive: 0.88 } })
+
+// One more, or half of a fraction: each stays in the range a capture is read with.
+const moved = <T,>(value: T): T => {
+  if (typeof value !== 'number') {
+    const under = Object.entries(value as object).map(([key, leaf]) => [key, moved(leaf)])
+    return Object.fromEntries(under) as T
+  }
+  if (value === 0) return 0.5 as T
+  return (value >= 1 ? value + 1 : value / 2) as T
+}
+
+/** Under another tokenizer and another of each of the app's values: the longest names. */
+const underAnotherApp: Build = () => {
+  const payload = light()
+  return {
+    ...payload,
+    tokenizer: { ...payload.tokenizer, version: 'before' },
+    params: { ...payload.params, ranker: moved(payload.params.ranker) },
+  }
+}
 
 const meta: Meta<typeof OpenHeader> = {
   title: 'Compounds/Diagnostics/Probe/SettingsLine',
@@ -136,14 +159,82 @@ async function openTable(): Promise<HTMLElement> {
 }
 
 const rowsOf = (table: HTMLElement) => within(table).getAllByRole('row')
-const cellsOf = (row: HTMLElement) => Array.from(row.children, (cell) => cell.textContent)
+const cellsIn = (row: HTMLElement) => Array.from(row.children) as HTMLElement[]
+const cellsOf = (row: HTMLElement) => cellsIn(row).map((cell) => cell.textContent)
 
-/** The nearest box around `element` that scrolls along `axis`. */
-function scrollerOf(element: HTMLElement, axis: 'overflowX' | 'overflowY'): HTMLElement {
+/** The nearest box around `element` that scrolls up and down. */
+function scrollerOf(element: HTMLElement): HTMLElement {
   for (let el = element.parentElement; el !== null; el = el.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(el)[axis])) return el
+    if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el
   }
-  throw new Error(`Nothing around the table scrolls by ${axis}`)
+  throw new Error('Nothing around the row scrolls')
+}
+
+/** All three columns inside the table and the table inside the screen, nothing pushed aside. */
+async function expectThreeColumnsFit(table: HTMLElement): Promise<void> {
+  const bounds = box(table)
+  await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
+  for (const row of rowsOf(table)) {
+    const cells = cellsIn(row).map(box)
+    await expect(cells).toHaveLength(3)
+    let edge = bounds.left
+    for (const cell of cells) {
+      await expect(cell.width).toBeGreaterThan(0)
+      await expect(cell.left).toBeGreaterThanOrEqual(edge - 0.5)
+      edge = cell.right
+    }
+    await expect(edge).toBeLessThanOrEqual(bounds.right + 0.5)
+  }
+  for (const element of [table, ...Array.from(table.querySelectorAll('*'))]) {
+    await expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth)
+  }
+}
+
+/** Words a line break runs through, and whether each could have stood whole on a line of its own. */
+function brokenWords(table: HTMLElement): { word: string; fits: boolean }[] {
+  return rowsOf(table)
+    .flatMap(cellsIn)
+    .flatMap((cell) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(cell)
+      const line = cell.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+      const broken: { word: string; fits: boolean }[] = []
+      for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+        // Chromium breaks no line after a slash, so a model's id is one word to it.
+        for (const match of text.textContent!.matchAll(/[^\s·-]+/g)) {
+          const range = document.createRange()
+          range.setStart(text, match.index)
+          range.setEnd(text, match.index + match[0].length)
+          const parts = Array.from(range.getClientRects())
+          if (parts.length < 2) continue
+          const width = parts.reduce((sum, part) => sum + part.width, 0)
+          broken.push({ word: match[0], fits: width <= line })
+        }
+      }
+      return broken
+    })
+}
+
+/** Scrolls to the last row and holds the heading to its place and its columns. */
+async function expectHeadingStandsStill(table: HTMLElement): Promise<void> {
+  const [heading, ...rows] = rowsOf(table)
+  const rowScroller = scrollerOf(rows[0]!)
+  await expect(rowScroller).not.toContainElement(heading!)
+  await expect(rowScroller.scrollHeight).toBeGreaterThan(rowScroller.clientHeight)
+  const place = box(heading!).top
+
+  await expectScrollsIntoView(rows.at(-1)!)
+  await expect(rowScroller.scrollTop).toBeGreaterThan(0)
+  await expect(box(heading!).top).toBe(place)
+  await expect(box(heading!).bottom).toBeLessThanOrEqual(box(rowScroller).top + 0.5)
+  // The rows' scrollbar takes room, which the headings have to give up too.
+  await expect(rowScroller.clientWidth).toBeLessThan(rowScroller.offsetWidth)
+  const lefts = (row: HTMLElement) => cellsIn(row).map((cell) => Math.round(box(cell).left))
+  for (const row of rows) {
+    await expect(lefts(row)).toEqual(lefts(heading!))
+    // Each row's rule is its own width.
+    await expect(box(row).width).toBe(box(heading!).width)
+  }
 }
 
 export const ClosedWithItsCount: Story = {
@@ -176,6 +267,10 @@ export const OpensToBothValues: Story = {
     await expect(rows).toEqual(
       drifted.map(({ name, captured, current }) => [name, captured, current]),
     )
+    const [headRow, firstRow] = rowsOf(table)
+    await expect(within(headRow!).getAllByRole('columnheader')).toHaveLength(3)
+    await expect(within(firstRow!).getAllByRole('rowheader')).toHaveLength(1)
+    await expect(within(firstRow!).getAllByRole('cell')).toHaveLength(2)
 
     await userEvent.click(await findToggle())
     await waitFor(() => expect(screen.queryByRole('table')).toBeNull(), WAIT)
@@ -236,39 +331,81 @@ const drawsNoLine = (build: Build, settings: (payload: ProbeCapturePayload) => u
 export const NoneOnAFailedCapture = drawsNoLine(() => CAPTURES.failedAt('knn'), threeChanged)
 export const NoneWithNothingChanged = drawsNoLine(light, settingsAsCaptured)
 
-/** A phone narrower than the table: it scrolls by itself, and the header stays as wide as it was. */
-export const OnANarrowPhoneTheTableScrollsAlone: Story = {
-  globals: PHONE,
+const phoneOf = (width: number): Pick<Story, 'parameters' | 'globals'> => ({
+  parameters: {
+    viewport: {
+      options: {
+        [`phone${width}`]: {
+          name: `Phone ${width}`,
+          styles: { width: `${width}px`, height: '640px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: `phone${width}` } },
+})
+
+/** Forty rows, the longest names and a model id with nowhere to break, all in the width there is. */
+const allFortyFit = (width: number): Story => ({
+  ...phoneOf(width),
+  args: { build: underAnotherApp },
   beforeEach: async () => {
-    await loadStory(threeChanged(light()))
+    await loadStory(allOfTheStorysChanged(underAnotherApp()))
   },
   play: async () => {
     await waitForTier('phone', WAIT)
+    await expect(window.innerWidth).toBe(width)
     await expect(box(await findToggle()).height).toBeGreaterThanOrEqual(44)
     const table = await openTable()
-    const sideways = scrollerOf(table, 'overflowX')
-    await expect(sideways.scrollWidth).toBeGreaterThan(sideways.clientWidth)
+    await expect(rowsOf(table)).toHaveLength(41)
+    await expectThreeColumnsFit(table)
     for (const fits of [await header(), document.documentElement]) {
       await expect(fits.scrollWidth).toBeLessThanOrEqual(fits.clientWidth)
     }
+    const broken = brokenWords(table)
+    await expect(broken.filter(({ fits }) => fits)).toEqual([])
+    await expect(broken.map(({ word }) => word)).toContain(LONG_MODEL)
 
-    sideways.scrollLeft = sideways.scrollWidth
-    const last = within(table).getByRole('columnheader', { name: 'Now' })
-    await expect(box(last).right).toBeLessThanOrEqual(box(sideways).right + 1)
+    await expect(box(table).height).toBeLessThanOrEqual(192)
+    await expectHeadingStandsStill(table)
+  },
+})
+
+export const APhoneShowsAllThreeColumns = allFortyFit(360)
+export const ANarrowPhoneShowsAllThreeColumns = allFortyFit(320)
+
+/** The chevron keeps its 16 px beside words that take a second line. */
+export const ALabelThatWrapsKeepsTheChevron: Story = {
+  ...phoneOf(320),
+  args: { build: underAnOlderRanker },
+  beforeEach: async () => {
+    await loadStory(null)
+  },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const toggle = await findToggle()
+    const words = within(toggle).getByText(UNREADABLE, { exact: false })
+    await expect(box(words).height).toBeGreaterThan(20)
+    await expect(toggle.querySelector('svg')!.getBoundingClientRect().width).toBe(16)
   },
 }
 
-/** The header doesn't scroll, so a long table has to, or its end could never be read. */
+/** The header doesn't scroll, so a long table's rows have to, or its end could never be read. */
 export const ALongTableScrollsInsideItself: Story = {
   beforeEach: async () => {
-    await loadStory(allOfTheStorysChanged(light()))
+    await loadStory(allOfTheStorysChanged(underAnotherApp()))
   },
+  args: { build: underAnotherApp },
   play: async () => {
     await waitForTier('desktop', WAIT)
-    await expect(await findLine()).toHaveTextContent('14 settings have changed since this capture')
-    const rows = rowsOf(await openTable())
-    await expect(rows).toHaveLength(15)
-    await expect(box(scrollerOf(rows[0]!, 'overflowY')).height).toBeLessThanOrEqual(192)
-    await expectScrollsIntoView(rows.at(-1)!)
+    await expect(await findLine()).toHaveTextContent('40 settings have changed since this capture')
+    const table = await openTable()
+    const rows = rowsOf(table)
+    await expect(rows).toHaveLength(41)
+    await expect(box(table).height).toBeLessThanOrEqual(192)
+    await expect(cellsIn(rows[1]!).map((cell) => box(cell).width)).toEqual([240, 160, 160])
+    await expectThreeColumnsFit(table)
+    await expectHeadingStandsStill(table)
   },
 }

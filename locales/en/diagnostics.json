@@ -528,6 +528,7 @@
           "captured": "Captured",
           "current": "Now"
         },
+        "rowLabel": "{{name}}: captured {{captured}}, now {{current}}",
         "names": {
           "ranker": "App's ranker",
           "model": "Embedding model",

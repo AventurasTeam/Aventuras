@@ -26,8 +26,8 @@ import { withViewOf } from './capture-view'
 import { excerptLabel } from './excerpt-label'
 import { ExportCaptureConfirm } from './export-capture-confirm'
 import { isExpanded, toggleExpanded } from './sections'
-import { settingsDrift, type SettingsDrift } from './simulate/settings-drift'
-import { SETTINGS_KEY, SettingsLine } from './simulate/settings-line'
+import { settingsDrift } from './simulate/settings-drift'
+import { SETTINGS_KEY, SettingsLine, type SettingsLineProps } from './simulate/settings-line'
 import { entryStands, notInStoryNow } from './standing'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
@@ -50,8 +50,6 @@ export type CaptureHeaderFields = {
   actionId: string | null
   targetEntryId: string | null
 }
-
-type SettingsLineProps = { drift: SettingsDrift; open: boolean; onToggle: () => void }
 
 /** The summary's, or the payload's where the summary is damaged; null where neither can say. */
 function storedWords(
