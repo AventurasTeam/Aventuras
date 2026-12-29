@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const { tag } = vi.hoisted(() => ({
   tag:
     (name: string) =>
-    (...args: unknown[]) => ({ sql: name, params: args }),
+    (...args: unknown[]) => ({ call: name, args }),
 }))
 
 vi.mock('./database', () => ({
@@ -36,9 +36,9 @@ vi.mock('./database', () => ({
     addEntryStatement: tag('addEntry'),
     clearTombstoneStatement: tag('clearTombstone'),
     worldStateRecordStatement: tag('record'),
-    deleteWorldStateRecordsStatements: (ids: string[]) => [{ sql: 'deleteRecords', params: [ids] }],
+    deleteWorldStateRecordsStatements: (ids: string[]) => [{ call: 'deleteRecords', args: [ids] }],
     deleteWorldStateSnapshotsStatements: (ids: string[]) => [
-      { sql: 'deleteSnapshots', params: [ids] },
+      { call: 'deleteSnapshots', args: [ids] },
     ],
   },
 }))
@@ -48,7 +48,7 @@ import { database } from './database'
 import { fromWorldStateDelta, planChapterLoreRevert } from './stateTracking'
 import type { StoryEntry, WorldStateDelta, WorldStateRecord } from '#lib/types/index.ts'
 
-function statements(): { sql: string; params: unknown[] }[] {
+function statements(): { call: string; args: unknown[] }[] {
   return vi.mocked(database.transaction).mock.calls[0][0] as never
 }
 
@@ -130,17 +130,17 @@ describe('RollbackService', () => {
     expect(summary.entriesWithRecords).toBe(1)
     expect(database.transaction).toHaveBeenCalledTimes(1)
     const sql = statements()
-    expect(sql).toContainEqual({ sql: 'deleteCharacter', params: ['c-new'] })
+    expect(sql).toContainEqual({ call: 'deleteCharacter', args: ['c-new'] })
     expect(sql).toContainEqual({
-      sql: 'updateCharacter',
-      params: ['c-old', expect.objectContaining({ relationship: 'ally' })],
+      call: 'updateCharacter',
+      args: ['c-old', expect.objectContaining({ relationship: 'ally' })],
     })
-    expect(sql).toContainEqual({ sql: 'updateLocation', params: ['loc-1', { current: true }] })
+    expect(sql).toContainEqual({ call: 'updateLocation', args: ['loc-1', { current: true }] })
     expect(sql).toContainEqual({
-      sql: 'updateLocation',
-      params: ['loc-2', expect.objectContaining({ current: false })],
+      call: 'updateLocation',
+      args: ['loc-2', expect.objectContaining({ current: false })],
     })
-    expect(sql).toContainEqual({ sql: 'clearTimeTracker', params: ['story-1'] })
+    expect(sql).toContainEqual({ call: 'clearTimeTracker', args: ['story-1'] })
   })
 
   it('undoes change records, the lorebook included', async () => {
@@ -168,8 +168,8 @@ describe('RollbackService', () => {
       input({ entries: [before, entry], records, fromPosition: 6 }),
     )
     expect(statements()).toEqual([
-      { sql: 'updateEntry', params: ['lore', { description: 'earlier' }] },
-      { sql: 'saveTimeTracker', params: ['story-1', day(2)] },
+      { call: 'updateEntry', args: ['lore', { description: 'earlier' }] },
+      { call: 'saveTimeTracker', args: ['story-1', day(2)] },
     ])
   })
 
@@ -197,16 +197,16 @@ describe('RollbackService', () => {
         keep: { manual: true, tidy: false },
       }),
     )
-    const recorded = statements().filter((s) => s.sql === 'record')
+    const recorded = statements().filter((s) => s.call === 'record')
     expect(recorded).toEqual([
       {
-        sql: 'record',
-        params: [expect.objectContaining({ entryId: 'e4', origin: 'manual', entityId: 'lore' })],
+        call: 'record',
+        args: [expect.objectContaining({ entryId: 'e4', origin: 'manual', entityId: 'lore' })],
       },
     ])
-    expect((recorded[0].params[0] as WorldStateRecord).id).not.toBe('m1')
+    expect((recorded[0].args[0] as WorldStateRecord).id).not.toBe('m1')
     // A new write: it takes the revert's time, so no older full state counts it as included.
-    expect((recorded[0].params[0] as WorldStateRecord).createdAt).toBeGreaterThan(9)
+    expect((recorded[0].args[0] as WorldStateRecord).createdAt).toBeGreaterThan(9)
   })
 
   it('writes nothing and cleans nothing up when the transaction fails', async () => {
@@ -294,14 +294,14 @@ describe('undoing a chapter lore', () => {
       loreState(lore('made'), lore('kept', { description: 'kept now' })),
     )
 
-    expect(sql).toContainEqual({ sql: 'deleteEntry', params: ['made'] })
-    expect(sql).toContainEqual({ sql: 'updateEntry', params: ['kept', { description: 'earlier' }] })
+    expect(sql).toContainEqual({ call: 'deleteEntry', args: ['made'] })
+    expect(sql).toContainEqual({ call: 'updateEntry', args: ['kept', { description: 'earlier' }] })
     // The undone records leave the history, and the snapshots since that hold them go too.
-    expect(sql.filter((x: { sql: string }) => x.sql === 'record')).toEqual([])
-    expect(sql).toContainEqual({ sql: 'deleteRecords', params: [records.map((r) => r.id)] })
-    expect(sql).toContainEqual({ sql: 'deleteSnapshots', params: [['snap']] })
+    expect(sql.filter((x: { call: string }) => x.call === 'record')).toEqual([])
+    expect(sql).toContainEqual({ call: 'deleteRecords', args: [records.map((r) => r.id)] })
+    expect(sql).toContainEqual({ call: 'deleteSnapshots', args: [['snap']] })
     // A checkpoint holding the undone lore stays, but no past checkpoint is rebuilt from it.
-    expect(sql).toContainEqual({ sql: 'deleteRecords', params: [['cp-mark']] })
+    expect(sql).toContainEqual({ call: 'deleteRecords', args: [['cp-mark']] })
   })
 
   it('takes a later hand edit out of the history with the chapter, so it is not listed again', () => {
@@ -325,7 +325,7 @@ describe('undoing a chapter lore', () => {
     ]
     const { revert, sql } = undo(records, loreState(lore('kept', { description: 'edited' })))
     expect(revert.reverted.map((r) => r.id)).toEqual(records.map((r) => r.id))
-    expect(sql).toContainEqual({ sql: 'deleteRecords', params: [records.map((r) => r.id)] })
+    expect(sql).toContainEqual({ call: 'deleteRecords', args: [records.map((r) => r.id)] })
 
     // A chapter cut again over the same entries: only its own lore is offered.
     const again = [
