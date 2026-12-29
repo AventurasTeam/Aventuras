@@ -11,6 +11,7 @@ import { SIMULATE_PAUSE_MS } from './use-simulation'
 import { HubView } from '../../hub-view'
 import { box } from '../../stories/row-frame'
 import {
+  announcementsOf,
   bodyRows,
   cellText,
   CHANGES,
@@ -241,18 +242,6 @@ export const ADiversityEditMovesRanksAlone = over(SIM_CASES.rankOnly, async () =
 const ENTITIES: EditedLeaf = 'retrievalBudgets.entities'
 const LOWEST: EditedLeaf = 'ranker.minScoreThreshold'
 
-/** Every sentence the diff line takes after this call, in turn. */
-function announcementsOf(line: HTMLElement): () => string[] {
-  const records: MutationRecord[] = []
-  const observer = new MutationObserver((more) => records.push(...more))
-  observer.observe(line, { attributeFilter: ['aria-label'], attributeOldValue: true })
-  return () => {
-    records.push(...observer.takeRecords())
-    const values = [...records.map((record) => record.oldValue!), line.getAttribute('aria-label')!]
-    return values.slice(1)
-  }
-}
-
 /** What a field holds on the way to a number is no result to show, and emptied it holds none. */
 export const AnEmptiedBudgetKeepsTheResultShown = over(SIM_CASES.dropTwo, async () => {
   await openSection('entities')
@@ -271,12 +260,14 @@ export const AnEmptiedBudgetKeepsTheResultShown = over(SIM_CASES.dropTwo, async 
   await expect(valueInput(ENTITIES)).toHaveValue('')
   await expect(valueInput(ENTITIES)).toHaveAttribute('aria-invalid', 'true')
   await expect(screen.getByText('A whole number, 0 or more.')).toBeVisible()
-  await expect(announced()).toEqual([])
+  const held = "A value can't be used. These are the captured values."
+  await expect(announced()).toEqual([held])
   await expect(drawn()).toEqual(before)
 
   await userEvent.keyboard('260')
   await expectCounts([0, 2, 0])
-  await expect(announced()).toEqual(['0 newly seated, 2 newly dropped, 0 changed'])
+  // Straight from one to the other: the sentence went as its result came.
+  await expect(announced()).toEqual([held, '0 newly seated, 2 newly dropped, 0 changed'])
 })
 
 /** The 0 that "-0" reads as must not come back into the field, where ".5" would then end it. */

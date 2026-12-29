@@ -19,6 +19,7 @@ import { ALL_EXACT, exactnessOf } from './exactness'
 import type { SimulationOutcome } from './outcome'
 import { diffCounts, inexactTypes } from './row-change'
 import { draftProblems, withBudgetsFilled, withLeafRestored, withLeafSet } from './simulate-edit'
+import type { ShownSimulation } from './use-simulation'
 import { ValuesPanel } from './values-panel'
 import { ValuesSheet } from './values-sheet'
 import { ProbeNotice } from '../probe-notice'
@@ -98,12 +99,14 @@ function StepValues({
 
 /**
  * A decoded capture's body, in inspect and under a step: one component for both, so the sections
- * never remount between them.
+ * never remount between them. `OpenedCapture` runs `useSimulation` for it, whose outcome is null in
+ * inspect and on a covered hub.
  */
 export function SimulatedCapture({
   open,
   step,
   outcome,
+  badValue,
   capture,
   view,
   onViewChange,
@@ -113,14 +116,12 @@ export function SimulatedCapture({
   open: ProbeOpenCapture
   /** Null in inspect: the sections draw with no `simulation`. */
   step: ProbeSimulation | null
-  /** `useSimulation`'s answer, run by `OpenedCapture`. Null in inspect, and on a covered hub. */
-  outcome: SimulationOutcome | null
   capture: StoredCapture
   view: ProbeView
   onViewChange: (view: ProbeView) => void
   valuesOpen: boolean
   onValuesOpenChange: (open: boolean) => void
-}): ReactElement {
+} & ShownSimulation): ReactElement {
   const { payload } = capture
   const phone = useTier() === 'phone'
   const shown = step === null ? null : outcome
@@ -141,6 +142,7 @@ export function SimulatedCapture({
       ? null
       : {
           edited,
+          badValue,
           counts: reading.counts,
           approximate: reading.approximate,
           refused: reading.refused,
@@ -175,6 +177,7 @@ export function SimulatedCapture({
                 outcome: reading?.outcome ?? null,
                 exactness: reading?.exactness ?? ALL_EXACT,
                 edited,
+                badValue,
                 panel: phone ? undefined : panel,
               }
         }

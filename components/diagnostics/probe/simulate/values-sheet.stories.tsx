@@ -53,6 +53,7 @@ function Host({ compared = true, counts = TWO_DROPS }: HostProps): ReactElement 
           compared
             ? {
                 edited,
+                badValue: false,
                 counts: edited ? counts : NO_COUNTS,
                 approximate: [],
                 refused: [],
@@ -142,7 +143,7 @@ export const TheHeadingCountsTheEdit: Story = {
   },
 }
 
-/** Where the Sheet, its heading and all under it are drawn, down to a fraction of a pixel. */
+/** Where the Sheet, its heading and all under it are drawn. */
 const placesIn = (sheet: HTMLElement): number[][] =>
   [
     sheet,
@@ -165,7 +166,11 @@ const countsComeInPlace = (width: number): Story => ({
 
     await retype(entities(sheet), '700')
     await waitFor(() => expect(queryCounts(sheet)).toBeVisible(), WAIT)
-    await expect(placesIn(sheet)).toEqual(before)
+    // Half a pixel: the slide in leaves the resting Sheet's own height a 64th off.
+    const moved = placesIn(sheet).map((place, index) =>
+      Math.max(...place.map((at, side) => Math.abs(at - before[index]![side]!))),
+    )
+    await expect(moved.filter((by) => by > 0.5)).toEqual([])
 
     const counts = within(queryCounts(sheet)!).getByText('+888 seated · −888 dropped · 888 changed')
     await expect(counts.scrollWidth).toBeLessThanOrEqual(counts.clientWidth)

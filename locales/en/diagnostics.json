@@ -427,6 +427,7 @@
       },
       "empty": {
         "noEdit": "Nothing has been edited yet. Change a value to see what moves.",
+        "badValue": "No result yet: a value can't be used.",
         "noChange": "The edit changes nothing in this type.",
         "approximate": {
           "keywordSeats": "No ranked row changed, but this result still uses the captured keyword seats.",
@@ -439,6 +440,8 @@
       },
       "diff": {
         "none": "No differences. These are the captured values.",
+        "noneBadValue": "A value can't be used. These are the captured values.",
+        "badValue": "A value can't be used, so this is the last result.",
         "seated_one": "+{{count, number}} seated",
         "seated_other": "+{{count, number}} seated",
         "dropped_one": "−{{count, number}} dropped",

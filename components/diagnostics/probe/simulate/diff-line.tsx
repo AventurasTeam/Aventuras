@@ -12,6 +12,8 @@ import { typeLabel } from '../sections/type-label'
 export type DiffLineProps = {
   /** False until an edit has been applied. */
   edited: boolean
+  /** The draft holds a value the simulator can't take: what stands here isn't its answer. */
+  badValue: boolean
   counts: DiffCounts
   approximate: readonly RetrievalType[]
   refused: readonly RetrievalType[]
@@ -48,17 +50,26 @@ function saidTypes(kind: 'approximate' | 'refused', types: readonly RetrievalTyp
   return [t(`diagnostics:probe.simulate.diff.${kind}`, { types: names })]
 }
 
-function saidWhole({ edited, counts, approximate, refused }: DiffLineProps): Said {
+function saidWhole({ edited, badValue, counts, approximate, refused }: DiffLineProps): Said {
   if (!edited) {
-    const none = t('diagnostics:probe.simulate.diff.none')
+    const none = badValue
+      ? t('diagnostics:probe.simulate.diff.noneBadValue')
+      : t('diagnostics:probe.simulate.diff.none')
     return { items: [none], spoken: none }
   }
   const { items, spoken } = saidCounts(counts)
-  const inexact = [...saidTypes('approximate', approximate), ...saidTypes('refused', refused)]
-  return { items: [...items, ...inexact], spoken: [spoken, ...inexact].join('. ') }
+  const more = [
+    ...saidTypes('approximate', approximate),
+    ...saidTypes('refused', refused),
+    ...(badValue ? [t('diagnostics:probe.simulate.diff.badValue')] : []),
+  ]
+  return { items: [...items, ...more], spoken: [spoken, ...more].join('. ') }
 }
 
-/** What an edit changed over the whole capture, and which types it can't answer exactly. */
+/**
+ * What an edit changed over the whole capture, which types it can't answer exactly, and whether a
+ * bad value holds the answer to a newer one.
+ */
 export function DiffLine(props: DiffLineProps): ReactElement {
   const { counts, compact = false } = props
   const { items, spoken } = compact ? saidCounts(counts) : saidWhole(props)

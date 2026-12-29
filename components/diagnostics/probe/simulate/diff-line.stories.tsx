@@ -19,7 +19,7 @@ const meta: Meta<typeof DiffLine> = {
   title: 'Compounds/Diagnostics/Probe/DiffLine',
   component: DiffLine,
   parameters: { layout: 'padded' },
-  args: { edited: true, counts: NOTHING, approximate: [], refused: [] },
+  args: { edited: true, badValue: false, counts: NOTHING, approximate: [], refused: [] },
 }
 
 export default meta
@@ -78,6 +78,15 @@ export const NoEditYet: Story = {
   },
 }
 
+/** The input can be out of sight, so the line says it, and doesn't deny an edit was typed. */
+export const ABadValueBeforeAnyResult: Story = {
+  args: { edited: false, badValue: true },
+  play: async () => {
+    const words = "A value can't be used. These are the captured values."
+    await expectCounted(words, words)
+  },
+}
+
 /** An edit that moves nothing is still an edit: three zeros, not the captured values' sentence. */
 export const AnEditThatMovesNothing: Story = {
   play: async () => {
@@ -101,6 +110,62 @@ export const CountsWithTypesThatArentExact: Story = {
     )
   },
 }
+
+/** The counts stand, said to be the last ones, and the types keep their names. */
+export const ABadValueOverAResult: Story = {
+  args: {
+    badValue: true,
+    counts: { seated: 1, dropped: 2, changed: 1300 },
+    approximate: ['lore'],
+    refused: ['happenings'],
+  },
+  play: async () => {
+    await expectCounted(
+      "+1 seated · −2 dropped · 1,300 changed · Approximate: Lore · Can't simulate: Happenings · A value can't be used, so this is the last result.",
+      "1 newly seated, 2 newly dropped, 1,300 changed. Approximate: Lore. Can't simulate: Happenings. A value can't be used, so this is the last result.",
+    )
+  },
+}
+
+/** As Android scales it: the text and its line's height, in a width that stays. */
+function scaleTexts(scale: number): void {
+  for (const text of Array.from(line().children) as HTMLElement[]) {
+    text.style.fontSize = `${14 * scale}px`
+    text.style.lineHeight = `${20 * scale}px`
+  }
+}
+
+const badValueInAPhone = (args: Story['args'], sentence: string): Story => ({
+  args: { ...args, badValue: true },
+  render: (props) => (
+    <View testID="phone">
+      <DiffLine {...props} />
+    </View>
+  ),
+  play: async () => {
+    for (const scale of [1, 1.3, 2]) {
+      scaleTexts(scale)
+      for (const width of [320, 344, 360, 390]) {
+        screen.getByTestId('phone').style.width = `${width}px`
+        expect(rowsOver(sentence)).toBeGreaterThan(0)
+        expectNoWordCut()
+      }
+    }
+  },
+})
+
+export const ABadValueFitsAPhone = badValueInAPhone(
+  { edited: false },
+  "A value can't be used. These are the captured values.",
+)
+export const ABadValueOverAResultFitsAPhone = badValueInAPhone(
+  {
+    counts: { seated: 100, dropped: 200, changed: 1300 },
+    approximate: ['lore'],
+    refused: ['happenings'],
+  },
+  "A value can't be used, so this is the last result.",
+)
 
 export const EveryTypeRefused: Story = {
   args: { refused: RETRIEVAL_TYPES },
@@ -172,6 +237,7 @@ export const AnItemLongerThanTheLineWrapsInside: Story = {
 export const Compact: Story = {
   args: {
     compact: true,
+    badValue: true,
     counts: { seated: 1, dropped: 2, changed: 3 },
     approximate: ['lore'],
     refused: ['happenings'],
@@ -202,6 +268,7 @@ function Edited(): ReactElement {
       </Button>
       <DiffLine
         edited={edited}
+        badValue={false}
         counts={edited ? { seated: 0, dropped: 2, changed: 0 } : NOTHING}
         approximate={[]}
         refused={[]}

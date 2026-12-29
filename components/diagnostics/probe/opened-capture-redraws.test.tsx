@@ -36,7 +36,9 @@ vi.mock('../row-disclosure', () => ({ useRowSheet: (open: boolean) => ({ open })
 vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
 vi.mock('./read-failed', () => ({ ReadFailed: () => null }))
 vi.mock('./probe-notice', () => ({ ProbeNotice: () => null }))
-vi.mock('./simulate/diff-line', () => ({ DiffLine: () => null }))
+vi.mock('./simulate/diff-line', () => ({
+  DiffLine: ({ badValue }: { badValue: boolean }) => <p>{badValue ? 'bad value' : 'sound'}</p>,
+}))
 vi.mock('./simulate/values-sheet', () => ({ ValuesSheet: () => null }))
 vi.mock('./simulate/values-panel', () => ({
   ValuesPanel: ({ draft }: { draft: object }) => <output>{Object.keys(draft).join()}</output>,
@@ -70,7 +72,7 @@ function Opened() {
   return open?.kind === 'capture' ? <OpenedCapture open={open} /> : null
 }
 
-it('draws no row of `Selected` again as a value is typed, until the result changes', () => {
+it('draws no row of `Selected` again as a value is typed or said to be bad, until the result changes', () => {
   vi.useFakeTimers()
   const capture = storedCaptureOf(CAPTURES.light())
   useOpenedCapture.mockReturnValue({ status: 'ready', capture } as OpenedCaptureRead)
@@ -95,7 +97,9 @@ it('draws no row of `Selected` again as a value is typed, until the result chang
   // The panel did hear it.
   expect(screen.getByRole('status').textContent).toBe('retrievalBudgets.entities')
   type(Number.NaN)
+  expect(screen.queryByText('bad value')).toBeNull()
   act(() => vi.advanceTimersByTime(5000))
+  expect(screen.getByText('bad value')).toBeTruthy()
   expect(drawn.rows).not.toHaveBeenCalled()
 
   type(1)

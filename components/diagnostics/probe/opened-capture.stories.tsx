@@ -51,6 +51,7 @@ import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stor
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { box } from '../stories/row-frame'
 import { sheetAtRest } from '../stories/sheet-at-rest'
+import { announcementsOf, closeValues, openValues } from '../stories/simulate-plays'
 import { storiesDb } from '../stories/stories-db'
 import { stubNavigation } from '../stories/stub-navigation'
 import {
@@ -1457,6 +1458,10 @@ export const AHubTabSwitchKeepsTheEdits: Story = {
 }
 
 /** Its text is gone with the tab: the field is empty, still marked, over the last good result. */
+const BAD_BEFORE_A_RESULT = "A value can't be used. These are the captured values."
+const BAD_OVER_A_RESULT = "A value can't be used, so this is the last result."
+const NO_RESULT_YET = "No result yet: a value can't be used."
+
 export const AnUnreadableValueOutlivesAHubTabSwitch: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
@@ -1470,11 +1475,14 @@ export const AnUnreadableValueOutlivesAHubTabSwitch: Story = {
     await userEvent.type(budgetInput('entities')!, 'x')
     await expect(budgetInput('entities')).toHaveValue('1x')
     await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(diffLine()).toHaveTextContent(BAD_OVER_A_RESULT), WAIT)
+    const over = diffLine()!.textContent
+    await expect(over?.startsWith(line!)).toBe(true)
 
     await userEvent.click(hubTab(/^Logs/))
     await waitFor(() => expect(screen.queryByTestId('diagnostics-opened-capture')).toBeNull(), WAIT)
     await userEvent.click(hubTab(/^Memory probe/))
-    await waitFor(() => expect(diffLine()?.textContent).toBe(line), WAIT)
+    await waitFor(() => expect(diffLine()?.textContent).toBe(over), WAIT)
     await expect((await tableOf('Entities')).textContent).toBe(rows)
     await expect(budgetInput('entities')).toHaveValue('')
     await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
@@ -1484,6 +1492,64 @@ export const AnUnreadableValueOutlivesAHubTabSwitch: Story = {
     await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'false')
     await waitFor(() => expect(diffLine()).toHaveTextContent(NO_DIFFERENCES), WAIT)
     await expect(stepNow()).toEqual({ draft: {}, applied: {} })
+  },
+}
+
+/** The one sentence for a bad value: it goes as the mended one's result comes, never before. */
+export const ABadFirstEditIsSaidUntilItsResult: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await enterSimulate()
+    await openSection('Entities')
+    await waitFor(() => expect(diffLine()).toHaveTextContent(NO_DIFFERENCES), WAIT)
+    const table = await screen.findByRole('table', { name: 'Entities: scored rows' }, WAIT)
+    const announced = announcementsOf(diffLine()!)
+    const dropped = () => table.textContent?.includes('DROPPED') === true
+    // At each change of the line, whether its result's rows were up with it.
+    const withRows: boolean[] = []
+    const observer = new MutationObserver(() => withRows.push(dropped()))
+    observer.observe(diffLine()!, { attributeFilter: ['aria-label'] })
+
+    await userEvent.type(budgetInput('entities')!, 'x')
+    await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(diffLine()).toHaveTextContent(BAD_BEFORE_A_RESULT), WAIT)
+    await expect(diffLine()).toHaveAccessibleName(BAD_BEFORE_A_RESULT)
+    await expect(within(opened()).getByText(NO_RESULT_YET)).toBeVisible()
+
+    await typeEntitiesBudget('1')
+    await waitFor(() => expect(dropped()).toBe(true), WAIT)
+    await expect(within(opened()).queryByText(NO_RESULT_YET)).toBeNull()
+    const said = announced()
+    await expect(said).toHaveLength(2)
+    await expect(said[0]).toBe(BAD_BEFORE_A_RESULT)
+    await expect(said[1]).toMatch(/^0 newly seated, \d+ newly dropped, \d+ changed$/)
+    await expect(withRows).toEqual([false, true])
+    observer.disconnect()
+  },
+}
+
+/** Behind the closed Sheet the input's own mark can't be seen: the line is the only sign. */
+export const PhoneSaysABadValueWithTheSheetClosed: Story = {
+  globals: PHONE_390,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await enterSimulate()
+    await openValues()
+    await userEvent.type(budgetInput('entities')!, 'x')
+    await closeValues()
+    await expect(budgetInput('entities')).toBeNull()
+    await waitFor(() => expect(diffLine()).toHaveTextContent(BAD_BEFORE_A_RESULT), WAIT)
+    await expect(diffLine()).toBeVisible()
+    const announced = announcementsOf(diffLine()!)
+
+    // The heading counts, and has nothing to count.
+    await expect(within(await openValues()).queryByTestId('probe-diff-line')).toBeNull()
+    await typeEntitiesBudget('1')
+    await closeValues()
+    await waitFor(() => expect(diffLine()).not.toHaveTextContent(BAD_BEFORE_A_RESULT), WAIT)
+    await expect(announced()).toEqual([
+      expect.stringMatching(/^0 newly seated, \d+ newly dropped, \d+ changed$/),
+    ])
   },
 }
 
@@ -1538,6 +1604,7 @@ export const TypingAValueRedrawsNoCell: Story = {
     // Bad from its first key on, so no result can come of it.
     await userEvent.type(budgetInput('entities')!, 'xyz')
     await expect(budgetInput('entities')).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(diffLine()).toHaveTextContent(BAD_BEFORE_A_RESULT), WAIT)
     await pause(REST_MS)
     await expect(cellReads.count).toBe(drawn)
 

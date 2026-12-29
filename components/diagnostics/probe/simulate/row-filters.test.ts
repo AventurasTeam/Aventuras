@@ -53,6 +53,7 @@ describe('Changes only', () => {
       { kind: 'no-edit' },
       'Nothing has been edited yet. Change a value to see what moves.',
     ],
+    ['with no edit but a bad one', { kind: 'bad-value' }, "No result yet: a value can't be used."],
     [
       'under an edit that moves nothing here',
       { kind: 'no-change' },

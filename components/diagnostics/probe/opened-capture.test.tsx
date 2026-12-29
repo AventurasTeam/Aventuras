@@ -530,20 +530,23 @@ describe('a value typed into the panel', () => {
     expect(openNow().simulate?.applied).toEqual({ budgets: { entities: 6 } })
     wait(5000)
     expect(shownOutcome()).toBe(captured)
-    expect(lined?.edited).toBe(false)
+    expect(lined).toMatchObject({ edited: false, badValue: true })
+    expect(handed?.simulation).toMatchObject({ edited: false, badValue: true })
 
     type(900)
     wait(249)
     expect(shownOutcome()).toBe(captured)
+    expect(lined?.badValue).toBe(true)
     wait(1)
     const mended = shownOutcome()
     expect(mended?.result.types.entities).toMatchObject({ funnel: { type_budget: 900 } })
-    expect(lined?.edited).toBe(true)
+    expect(lined).toMatchObject({ edited: true, badValue: false })
+    expect(handed?.simulation).toMatchObject({ edited: true, badValue: false })
 
     type(90, 9, null)
     wait(5000)
     expect(shownOutcome()).toBe(mended)
-    expect(lined?.edited).toBe(true)
+    expect(lined).toMatchObject({ edited: true, badValue: true })
   })
 
   // Any other new prop redraws the open section at each keystroke.
@@ -558,6 +561,7 @@ describe('a value typed into the panel', () => {
     expect(handed?.simulation?.outcome).toBe(before.simulation?.outcome)
     expect(handed?.simulation?.exactness).toBe(before.simulation?.exactness)
     expect(handed?.simulation?.edited).toBe(false)
+    expect(handed?.simulation?.badValue).toBe(false)
   })
 })
 

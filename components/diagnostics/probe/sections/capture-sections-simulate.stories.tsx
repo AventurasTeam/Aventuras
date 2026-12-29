@@ -39,14 +39,17 @@ const NAMES: Readonly<Record<RetrievalType, string>> = {
 
 // The one case left out is damage, which never reaches the sections.
 type CaseName = Exclude<keyof typeof SIM_CASES, 'rowWithoutCost'>
-type Simulated = Pick<SectionsSimulation, 'outcome' | 'exactness' | 'edited'>
+type Simulated = Pick<SectionsSimulation, 'outcome' | 'exactness' | 'edited' | 'badValue'>
 
 /** What the host hands over for an edit: a result, or no result where the capture refuses it. */
 function simulatedOver(payload: ProbeCapturePayload, edit: SimulationEdit): Simulated {
   const outcome = outcomeOf(payload, edit)
   if (outcome.kind === 'damaged') throw new Error('The case is damaged')
-  if (outcome.kind === 'refused') return { outcome: null, exactness: ALL_EXACT, edited: false }
-  return { outcome, exactness: exactnessOf(outcome), edited: Object.keys(edit).length > 0 }
+  if (outcome.kind === 'refused') {
+    return { outcome: null, exactness: ALL_EXACT, edited: false, badValue: true }
+  }
+  const edited = Object.keys(edit).length > 0
+  return { outcome, exactness: exactnessOf(outcome), edited, badValue: false }
 }
 
 function resultOf(sim: CaseName): SimulatedOutcome {
@@ -70,6 +73,8 @@ type HostProps = {
   sim: CaseName
   /** Default: the case's own. */
   edit?: SimulationEdit
+  /** The draft holds a value that can't be used. */
+  badValue?: boolean
   initial?: Partial<ProbeView>
   width?: number
   height?: number
@@ -82,6 +87,7 @@ type HostProps = {
 function Host({
   sim,
   edit = SIM_CASES[sim].edit,
+  badValue,
   initial,
   width,
   height = HOST_HEIGHT,
@@ -89,7 +95,10 @@ function Host({
   fromInspect = false,
 }: HostProps): ReactElement {
   const [capture] = useState(() => storedCaptureOf(SIM_CASES[sim].payload()))
-  const [simulated] = useState(() => simulatedOver(capture.payload, edit))
+  const [simulated] = useState(() => {
+    const over = simulatedOver(capture.payload, edit)
+    return { ...over, badValue: badValue ?? over.badValue }
+  })
   const [simulating, setSimulating] = useState(!fromInspect)
   const [view, setView] = useState<ProbeView>({
     ...PROBE_VIEW_DEFAULTS,
@@ -426,10 +435,22 @@ export const NothingEditedYet: Story = {
   play: emptyWordingPlay('entities', () => t('diagnostics:probe.simulate.empty.noEdit')),
 }
 
+/** It denies no edit: one was typed, and has no result. */
+export const NoResultYetOverABadValue: Story = {
+  args: { edit: {}, badValue: true },
+  play: emptyWordingPlay('entities', () => "No result yet: a value can't be used."),
+}
+
 /** An edit that restates the captured minimum is applied and moves no row. */
 export const AnEditThatMovesNothing: Story = {
   args: { edit: { ranker: { minScoreThreshold: RANKER_DEFAULTS.minScoreThreshold } } },
   play: emptyWordingPlay('entities', () => t('diagnostics:probe.simulate.empty.noChange')),
+}
+
+/** Beside a bad value the last result's own words stand. */
+export const ABadValueAfterAnEditThatMovesNothing: Story = {
+  args: { ...AnEditThatMovesNothing.args, badValue: true },
+  play: AnEditThatMovesNothing.play,
 }
 
 /** The chapters moved and the happenings kept their captured boost, so none of these rows did. */

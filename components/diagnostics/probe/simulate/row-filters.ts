@@ -6,6 +6,7 @@ import { baseRowFilters, type RowFilterOption, type ScoreRow } from '../sections
 /** Why `Changes only` has nothing to list. */
 export type EmptyChanges =
   | { kind: 'no-edit' }
+  | { kind: 'bad-value' }
   | { kind: 'no-change' }
   | { kind: 'approximate'; reason: 'keyword-seats' | 'chapter-boost' }
 
@@ -13,6 +14,8 @@ function emptyTextOf(empty: EmptyChanges): string {
   switch (empty.kind) {
     case 'no-edit':
       return t('diagnostics:probe.simulate.empty.noEdit')
+    case 'bad-value':
+      return t('diagnostics:probe.simulate.empty.badValue')
     case 'no-change':
       return t('diagnostics:probe.simulate.empty.noChange')
     case 'approximate':

@@ -190,6 +190,18 @@ export const lineCounts = (line: HTMLElement = diffLine()): number[] =>
 export const expectCounts = (counts: readonly number[], line: () => HTMLElement = diffLine) =>
   waitFor(() => expect(lineCounts(line())).toEqual(counts), WAIT)
 
+/** Every sentence the diff line takes after this call, in turn. */
+export function announcementsOf(line: HTMLElement): () => string[] {
+  const records: MutationRecord[] = []
+  const observer = new MutationObserver((more) => records.push(...more))
+  observer.observe(line, { attributeFilter: ['aria-label'], attributeOldValue: true })
+  return () => {
+    records.push(...observer.takeRecords())
+    const values = [...records.map((record) => record.oldValue!), line.getAttribute('aria-label')!]
+    return values.slice(1)
+  }
+}
+
 /** The result a case's edit gives, from the engine and not from the screen. */
 export function resultOf({ payload, edit }: SimCase): SimulatedOutcome {
   const outcome = outcomeOf(payload(), edit)

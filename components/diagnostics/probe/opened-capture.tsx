@@ -16,10 +16,9 @@ import {
 
 import { CaptureHeader } from './capture-header'
 import { ReadFailed } from './read-failed'
-import type { SimulationOutcome } from './simulate/outcome'
 import { draftProblems } from './simulate/simulate-edit'
 import { SimulatedCapture } from './simulate/simulated-capture'
-import { useSimulation } from './simulate/use-simulation'
+import { useSimulation, type ShownSimulation } from './simulate/use-simulation'
 import { UnreadableCapture } from './unreadable-capture'
 import { useOpenedCapture, type OpenedCaptureRead } from './use-opened-capture'
 import { useRowSheet } from '../row-disclosure'
@@ -60,8 +59,7 @@ function useDropUnreadableStep(
 const holdsBadValue = (payload: ProbeCapturePayload, { draft }: ProbeSimulation): boolean =>
   Object.keys(draftProblems(payload, draft)).length > 0
 
-type BodyState = {
-  outcome: SimulationOutcome | null
+type BodyState = ShownSimulation & {
   /** The phone's values Sheet, which the header opens and the body draws. */
   valuesOpen: boolean
   onValuesOpenChange: (open: boolean) => void
@@ -128,7 +126,7 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
   useDropUnreadableStep(open, read, focused)
   const payload = read.status === 'ready' ? read.capture.payload : null
   const held = payload !== null && simulate !== null && holdsBadValue(payload, simulate)
-  const outcome = useSimulation(payload, simulate?.applied ?? null, held)
+  const { outcome, badValue } = useSimulation(payload, simulate?.applied ?? null, held)
   const captureKey = `${branchId}:${captureId}`
 
   const simulatedKey = simulate !== null && payload !== null ? captureKey : null
@@ -154,6 +152,7 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
           open={open}
           read={read}
           outcome={outcome}
+          badValue={badValue}
           valuesOpen={values.open}
           onValuesOpenChange={setValuesOpen}
         />

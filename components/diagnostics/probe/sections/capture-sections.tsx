@@ -31,8 +31,10 @@ export type SectionsSimulation = {
   outcome: SimulatedOutcome | null
   /** `ALL_EXACT` while `outcome` is null. */
   exactness: Exactness
-  /** False until an edit has been applied: picks the first of the three empty wordings. */
+  /** False until an edit has been applied: picks the empty table's wording, with `badValue`. */
   edited: boolean
+  /** The draft holds a value that can't be used, so `outcome` isn't its result. */
+  badValue: boolean
   /** The values panel, on desktop and tablet. Absent on phone. */
   panel?: ReactNode
 }
@@ -72,9 +74,9 @@ function comparedWith(
 function emptyChanges(
   type: RetrievalType,
   outcome: SimulatedOutcome | null,
-  edited: boolean,
+  { edited, badValue }: Pick<SectionsSimulation, 'edited' | 'badValue'>,
 ): EmptyChanges {
-  if (outcome === null || !edited) return { kind: 'no-edit' }
+  if (outcome === null || !edited) return { kind: badValue ? 'bad-value' : 'no-edit' }
   const under = outcome.result.types[type]
   return under.status === 'simulated' && !under.faithful
     ? { kind: 'approximate', reason: under.reason }
@@ -138,6 +140,7 @@ function OpenType({
   const simulating = simulation !== undefined
   const outcome = simulation?.outcome ?? null
   const edited = simulation?.edited ?? false
+  const badValue = simulation?.badValue ?? false
   // On the outcome alone: the panel is a new node at each keystroke, and a new `compare` redraws
   // every row.
   const compared = useMemo(
@@ -148,8 +151,11 @@ function OpenType({
     () =>
       compared === undefined
         ? undefined
-        : simulateRowFilters(compared.compare.change, emptyChanges(type, outcome, edited)),
-    [compared, type, outcome, edited],
+        : simulateRowFilters(
+            compared.compare.change,
+            emptyChanges(type, outcome, { edited, badValue }),
+          ),
+    [compared, type, outcome, edited, badValue],
   )
   const exact = simulation?.exactness[type]
   return (
