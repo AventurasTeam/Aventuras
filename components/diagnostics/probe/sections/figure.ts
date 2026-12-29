@@ -4,8 +4,8 @@ import { t } from '@/lib/i18n'
 const MISSING = '–'
 
 /**
- * A funnel's `tokens_used` or `type_budget`, null where a bad budget left none: the figure is NaN
- * on a payload never stored, and null on a stored one.
+ * A funnel's `tokens_used` or `type_budget`, null where a bad budget left none: the figure is not
+ * finite on a payload never stored, and null on a stored one.
  */
 export function storedFigure(figure: number | null): number | null {
   return Number.isFinite(figure) ? figure : null

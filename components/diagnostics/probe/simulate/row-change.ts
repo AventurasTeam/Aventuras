@@ -20,7 +20,10 @@ export function shownScoreMoved(row: ScoreRow): boolean {
   )
 }
 
-/** One per type and result. Null: no change, or the row has no simulated half. */
+/**
+ * One per type and result: hand it the type's whole list, and ask it about those same row objects.
+ * Null: no change, or the row has no simulated half.
+ */
 export function rowChanges(
   rows: readonly ScoreRow[],
   minimum: { captured: number; simulated: number },

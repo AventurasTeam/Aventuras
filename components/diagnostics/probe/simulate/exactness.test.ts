@@ -48,6 +48,20 @@ const outcomeFor = (name: CaseName): SimulatedOutcome =>
 const PAST_THE_CUT = 229
 const tail = (id: string, name: string) => ({ id, name, sims: even(0), keywordHit: true })
 
+const LORE_MATCH = {
+  mode: 'inject',
+  matches: [
+    {
+      type: 'lore',
+      id: 'lo_match',
+      name: 'The river rights',
+      terms: ['accord'],
+      priority: 60,
+      text: wordsOf(40),
+    },
+  ],
+} as const
+
 /** How the simulator answered each type, before any sentence is built. */
 const answers = ({ result }: SimulatedOutcome) =>
   Object.fromEntries(
@@ -206,19 +220,7 @@ describe('exactnessOf', () => {
       mode: 'deep',
       pools: { happenings: PAST_THE_CUT },
       rows: { happenings: [tail('hp_tail', 'The oldest vow')] },
-      keyword: {
-        mode: 'inject',
-        matches: [
-          {
-            type: 'lore',
-            id: 'lo_match',
-            name: 'The river rights',
-            terms: ['accord'],
-            priority: 60,
-            text: wordsOf(40),
-          },
-        ],
-      },
+      keyword: LORE_MATCH,
     })
     const outcome = outcomeFrom(payload, { ranker: { kwBoost: 1 }, budgets: { lore: 340 } })
     expect(answers(outcome)).toEqual({
@@ -232,6 +234,31 @@ describe('exactnessOf', () => {
     const exactness = exactnessOf(outcome)
     expect(sentences(exactness, 'refused')).toEqual({ happenings: LIFTED })
     expect(sentences(exactness, 'approximate')).toEqual({ lore: KEYWORD_SEATS })
+  })
+
+  // Happenings has its own line here, and Lore is among the rest.
+  it('claims no other exact result beside keyword seats and a refused Chapters', () => {
+    const payload = buildFixtureCapture({
+      mode: 'deep',
+      pools: { chapters: PAST_THE_CUT },
+      rows: { chapters: [{ ...tail('ch_tail', 'Before the wall'), chapterNumber: 230 }] },
+      keyword: LORE_MATCH,
+    })
+    const outcome = outcomeFrom(payload, { ranker: { kwBoost: 1 }, budgets: { lore: 340 } })
+    expect(answers(outcome)).toEqual({
+      entities: 'exact',
+      lore: 'keyword-seats',
+      happenings: 'chapter-boost',
+      threads: 'exact',
+      chapters: 'refused',
+    })
+
+    const exactness = exactnessOf(outcome)
+    expect(sentences(exactness, 'refused')).toEqual({ chapters: `${LIFTED} ${HAPPENINGS_KEPT}` })
+    expect(sentences(exactness, 'approximate')).toEqual({
+      lore: KEYWORD_SEATS,
+      happenings: CHAPTERS_UNKNOWN,
+    })
   })
 
   it('calls a rest of one type exact', () => {

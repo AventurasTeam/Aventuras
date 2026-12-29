@@ -220,7 +220,7 @@ function mergeLeaves<K extends string>(
   return merged
 }
 
-/** The ranker values an edit runs under: each leaf the edit's, else the captured one. */
+/** The ranker values an edit runs under: each leaf the capture holds, as edited or as captured. */
 export function mergeRankerParams(
   captured: RankerParams,
   edit: SimulationEdit['ranker'] = {},
