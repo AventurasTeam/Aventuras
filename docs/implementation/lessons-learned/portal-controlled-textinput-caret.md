@@ -62,12 +62,23 @@ retained and typing resumes cleanly.
 - A programmatic write racing an in-flight keystroke event can be
   dropped by native's event-count guard (state stays consistent; the
   write is lost). The window is one event round-trip.
+- The late commit can still undo a key. If a second key lands before the
+  first one's `value` has come through the portal, that older `value`
+  differs from the native text and is pushed over it. Sent as key events
+  back to back, `abcdef` ended as `bcdef` in 2 of 30 tries in a Sheet.
+  Whoever holds the state inside the Sheet doesn't meet it.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
   [Input adornment DOM identity](./input-adornment-dom-identity.md).
 
 ## How to apply
+
+A field that keeps its own text and rewrites it from its `value`, as
+`NumberInput` does, meets the late commit whatever the sync does: inside
+a Sheet it has to read that `value` inside the portal, from a store or a
+component that is itself a child of the Sheet (`StepValues` in
+`components/diagnostics/probe/simulate/simulated-capture.tsx`).
 
 Text fields must route through `Input` / `Textarea` — never a raw
 controlled `TextInput` — anywhere a portal is or may be in the
