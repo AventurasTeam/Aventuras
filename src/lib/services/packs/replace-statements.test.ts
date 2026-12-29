@@ -112,15 +112,17 @@ describe('packReplacementStatements', () => {
 
   it('updates the pack row and clears its children without deleting the pack', () => {
     const statements = packReplacementStatements({ ...base, packData: pack() })
-    const sql = statements.map((s) => s.sql).join('\n')
 
-    expect(sql).toContain('UPDATE preset_packs')
-    expect(sql).toContain('DELETE FROM pack_templates')
-    expect(sql).toContain('DELETE FROM pack_variables')
-    expect(sql).not.toContain('DELETE FROM preset_packs')
-    // Deleting the pack row would cascade these away and strand every entity value keyed to
-    // them; the file carries no runtime variables to put back.
-    expect(sql).not.toContain('pack_runtime_variables')
+    // Never a delete of the pack row: that fails if a story uses the pack, and otherwise takes its
+    // runtime variables with it, which the file has none of to put back.
+    expect(
+      statements.map((s) => s.sql.match(/^(UPDATE|DELETE FROM|INSERT INTO) \w+/)?.[0]),
+    ).toEqual([
+      'UPDATE preset_packs',
+      'DELETE FROM pack_templates',
+      'DELETE FROM pack_variables',
+      'INSERT INTO pack_templates',
+    ])
   })
 
   it('leaves the pack name alone', () => {
