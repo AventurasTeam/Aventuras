@@ -635,14 +635,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **A `Disclosure`'s summary isn't spoken.** Its toggle row
-  (`components/compounds/disclosure.tsx`) is named by `label` alone, so
-  a screen reader doesn't hear `summary`: the endpoint and the batch
-  limit in `provider-card.tsx`, the summary in `model-settings-form.tsx`,
-  and the probe's `never embedded` and `1 seated · 1 cut`. Found in Slice
-  7b.8 (2026-12-27), by reading. **Settled by** putting the summary in
-  the row's accessible name.
-
 - **A one-line `JSONBlock`'s `Copy` hangs under what follows it on tablet
   and desktop.** `components/ui/json-block.tsx` makes room for the button
   on phone alone. Elsewhere the button starts 12 px down a 40 px block,
@@ -657,20 +649,6 @@ slice-planning gate forces its resolution before that slice is planned.
   tall. The stories check the header alone, and a check of the body there
   would prove nothing. Measured in Slice 7b.8 (2026-12-27). **Settled
   by** `min-h-screen` on the roots, as `row-sheet.stories.tsx` has.
-
-- **The shared `Disclosure` has no focus ring of its own.**
-  `components/compounds/disclosure.tsx` leaves keyboard focus to the
-  browser's outline, where [`color.md`](../ui/foundations/color.md#focus)
-  gives every focus a 2 px ring in `--focus-ring`. Seen on the probe's
-  `Keyword matches` in Slice 7b.8's pictures (2026-12-27): in Default Light
-  a black outline, in Default Dark none that can be seen. Chromium draws it
-  `rgb(16, 16, 16)` on a surface of `rgb(14, 15, 16)`, over the block's
-  border, so the border goes as the focus comes. The rest is by reading:
-  the probe's `Keyword scan text`, a provider card's three blocks and the
-  model settings form's custom JSON are the same component, and nothing in
-  the app sets a `color-scheme`, which would give the outline a light
-  colour. **Settled by** the ring's classes on the toggle row, inset, since
-  the probe's block sits in a scroller that would clip an outer one.
 
 - **Opening a capture draws it in a covered hub too.** Two hubs can stand
   on the stack over the one probe slot, and the lower one follows what the

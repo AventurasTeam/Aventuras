@@ -1,7 +1,8 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import type { ReactElement, ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
+import { useId, type ReactElement, type ReactNode } from 'react'
+import { Platform, Pressable, View } from 'react-native'
 
+import { describedBy } from '@/components/ui/accessible-description'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
@@ -23,16 +24,26 @@ export function Disclosure({
   isPhone: boolean
   children: ReactNode
 }): ReactElement {
+  const summaryId = useId()
   return (
     <View className="rounded-md border border-border">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
+        // The name replaces the row's text. The summary can change under it, so it is the description.
+        {...describedBy(summary !== undefined ? [summaryId] : [], summary ?? '')}
         aria-expanded={open}
         onPress={onToggle}
         className={cn(
           'flex-row items-center gap-2 px-3 py-2',
           isPhone ? 'min-h-touch' : 'min-h-control-md',
+          // Inset, on the box's own corners: a scroller clips a ring outside its rows.
+          Platform.select({
+            web: cn(
+              'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
+              open && 'rounded-b-none',
+            ),
+          }),
         )}
       >
         <Icon as={open ? ChevronDown : ChevronRight} size="sm" className="text-fg-muted" />
@@ -40,7 +51,13 @@ export function Disclosure({
           {label}
         </Text>
         {summary !== undefined ? (
-          <Text size="xs" variant="muted" numberOfLines={1} className="flex-1 font-mono">
+          <Text
+            nativeID={summaryId}
+            size="xs"
+            variant="muted"
+            numberOfLines={1}
+            className="flex-1 font-mono"
+          >
             {summary}
           </Text>
         ) : null}

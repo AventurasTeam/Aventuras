@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
+import { expectInsetFocusRing } from '@/components/ui/focus-ring-probe'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { PROBE_VIEW_DEFAULTS } from '@/lib/stores'
 
@@ -117,11 +118,26 @@ function wordsOf(element: Element): DOMRect[] {
   return drawn
 }
 
+/** The count is the toggle's description: in its name, it would rename the toggle as it changes. */
 export const ClosedWithItsSummary: Story = {
   play: async () => {
-    await expect(await findToggle()).toHaveAttribute('aria-expanded', 'false')
+    const toggle = await findToggle()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle).toHaveAccessibleDescription('2 seated · 1 cut')
     await expect(screen.getByText('2 seated · 1 cut')).toBeVisible()
     await expect(screen.queryByText('The Raven Gate')).toBeNull()
+  },
+}
+
+export const ShowsKeyboardFocus: Story = {
+  play: async () => {
+    const toggle = await findToggle()
+    await expectInsetFocusRing(toggle)
+    // The box's corners: square ones would cross its border.
+    await expect(getComputedStyle(toggle).borderBottomLeftRadius).not.toBe('0px')
+    await userEvent.click(toggle)
+    await waitFor(() => expect(getComputedStyle(toggle).borderBottomLeftRadius).toBe('0px'), WAIT)
+    await expect(getComputedStyle(toggle).borderTopLeftRadius).not.toBe('0px')
   },
 }
 
