@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 
 import { FilterEmptyState } from './filter-empty-state'
 import { hubTabElementId, HubTabStrip } from './hub-tab-strip'
-import { HubSelectorStrip } from './selector-strip'
+import { HubSelectorStrip, useHasPickableStory } from './selector-strip'
 import { activeTabOf, pushedBackOf, type HubTabEntry } from './tabs'
 import { useHeldArrival } from './use-held-arrival'
 
@@ -70,14 +70,24 @@ function LoadingLine() {
   )
 }
 
-// C2: the shell draws the only loading line and the only "Pick a story"; no tab body draws either.
+// In the words of the Story picker above it.
+function NoStoryPicked() {
+  const hasStory = useHasPickableStory()
+  return (
+    <EmptyState
+      title={hasStory ? t('diagnostics:hub.pickStory') : t('diagnostics:selector.noStories')}
+    />
+  )
+}
+
+// C2: the shell draws the only loading line and the only prompt for a story; no tab body draws either.
 function HubBody({ entry }: { entry: HubTabEntry }) {
   const status = diagnosticsHubStore.useHub((state) => state.selection.status)
   const held = useHeldArrival(entry.id)
   const Body = entry.Body
   if (entry.storyAnchored && status === 'resolving') return <LoadingLine />
   if (entry.storyAnchored && status === 'none' && held == null) {
-    return <EmptyState title={t('diagnostics:hub.pickStory')} />
+    return <NoStoryPicked />
   }
   return <Body />
 }

@@ -14,7 +14,7 @@ import {
 } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { pipelineEventBus } from '@/lib/pipeline'
-import { diagnosticsHubStore } from '@/lib/stores'
+import { diagnosticsHubStore, rehydrateStories, storiesStore } from '@/lib/stores'
 
 import { __setDeltaLogReads } from '../delta-log/reads'
 import { HubView } from '../hub-view'
@@ -25,6 +25,7 @@ import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { sheetAtRest } from '../stories/sheet-at-rest'
+import { storiesDb } from '../stories/stories-db'
 import {
   button,
   expectNoDialog,
@@ -175,9 +176,16 @@ const meta: Meta<typeof HubView> = {
     // The strip's own badges read too.
     __setProbeReads(createProbeStoryReads([]).reads)
     diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
+    // Without a story to pick, the hub says so in place of the prompt for one.
+    await rehydrateStories(
+      storiesDb([{ id: 'story_tower', title: 'The Tower of Aria', currentBranchId: 'br_main' }]),
+    )
     await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
     diagnosticsHubStore.openTab('turns')
-    return resetHub
+    return () => {
+      resetHub()
+      storiesStore.__reset()
+    }
   },
 }
 

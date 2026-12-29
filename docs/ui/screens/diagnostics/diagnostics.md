@@ -47,7 +47,8 @@ Story  [The Tower of Aria ▾]   Branch  [main ▾]
 
 Single source of truth for "which story are we inspecting"; the
 three story-anchored tabs subscribe to it. With no story to pick, its
-Story picker is disabled and reads "No stories yet". App-global tabs
+Story picker is disabled and reads "No stories yet", and so does the
+tab's body, in place of "Pick a story". App-global tabs
 ignore the selector and don't show it. It sits under the tabs, not above
 them, so a switch between a story-anchored tab and an app-global one
 never moves the tab strip.
@@ -646,7 +647,7 @@ Tab 3 / Tab 4 ambient-signal rule).
 
 - **No story selected** — hub-level rule; the
   [story selector strip](#story-selector) shows the "Pick a story"
-  empty state.
+  empty state, or "No stories yet" with none to pick.
 - **No turn on the picked branch**: "No turns captured on this branch
   yet — trigger a turn to start." The outcome chips stay above it, as
   they do above the next one.
@@ -1883,7 +1884,8 @@ in-memory ring-buffer wipe semantics from
   state is reached by direct route navigation, or by turning the
   switch off in an App Settings above the hub and going back to it.
 - **No story picked, or one still being read** — the shell's own lines,
-  "Pick a story" and `Loading the story…`
+  "Pick a story" ("No stories yet" with none to pick) and
+  `Loading the story…`
   ([Story selector](#story-selector)).
 - **Master ON + buffers empty** — each tab's own copy, in its Empty
   states: [Per-turn inspector](#empty-states-per-turn-inspector),
