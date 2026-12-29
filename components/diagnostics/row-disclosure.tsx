@@ -189,8 +189,8 @@ export function PhoneRow({
 }
 
 /**
- * A row's Sheet: a two-line call or log row's, and a delta row's viewer at every tier. `mounted`
- * holds from the first open on, so a close still animates out; a row never opened has none.
+ * Keeps a Sheet `mounted` from its first open on, so a close still animates out, and closes it when
+ * the hub is covered. One never opened isn't mounted.
  */
 export function useRowSheet(
   expanded: boolean,

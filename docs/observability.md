@@ -46,9 +46,9 @@ Three storage modes coexist:
   tomorrow with edited params).
 - **In-memory, story-anchored** — per-run diagnostic data keyed
   by `actionId`, grouped into turns by `anchorEntryId` (see
-  [`turnCaptureSink`](#turncapturesink)). Phase-event trace and
-  cross-references to HTTP call IDs and log entry IDs from the
-  same actionId. Cap ~100 captures most-recent, FIFO.
+  [`turnCaptureSink`](#turncapturesink)). Phase-event trace and run
+  summary; calls and log entries join on the same `actionId`. Cap 100,
+  the oldest finalized capture evicted first.
 - **In-memory, app-anchored** — HTTP call log (500-row cap, with
   oldest request/response bodies evicted past the retained-body byte
   ceiling — 50 MiB desktop/web, 20 MiB native) and structured log
@@ -78,7 +78,7 @@ The existing event bus (per
 emits production events for state-flow consumers. This design
 deliberately does NOT route diagnostics through it. Subsystems
 already know they're doing something diagnostic-worthy; a direct
-`httpCallSink.record(...)` or `logger.warn(...)` call is no
+`httpCallSink.beginCall(...)` or `logger.warn(...)` call is no
 heavier than emitting a bus event and clearer about intent. The
 event bus stays focused on production state-flow; diagnostics is
 a parallel concern with no coupling.
@@ -90,7 +90,7 @@ singletons living in the renderer's `diagnosticsStore` module:
 
 - `logger` — for free-form structured emissions.
 - `httpCallSink` — for HTTP request/response capture.
-- `turnCaptureSink` — for per-turn phase events + classifier output.
+- `turnCaptureSink` — for a run's phase events, summary and outcome.
 
 Each sink no-ops at function entry when the master gate is off.
 No middleware. No bus subscription.
@@ -110,10 +110,14 @@ second of that store's last one isn't reported.
 
 - **Master toggle on** — sinks active. Ring buffers fill as
   subsystems emit. UI subscribes and renders live.
-- **Master toggle off** — all sinks no-op. The three in-memory
-  ring buffers **clear immediately**. "Off means off." Persisted
-  `probe_captures` are NOT wiped (memory probe's existing rule —
-  explicit "Clear all captures" is the only path).
+- **Master toggle off** — in a production build, all sinks no-op but
+  for the `ALWAYS_RECORDED` kinds
+  ([Console mirroring](#console-mirroring)); a dev build captures
+  whatever the stored toggle says
+  ([Store ownership and gate wiring](#store-ownership-and-gate-wiring)).
+  The three in-memory ring buffers **clear immediately**. "Off means
+  off." Persisted `probe_captures` are NOT wiped (memory probe's
+  existing rule — explicit "Clear all captures" is the only path).
 - **App quit** — in-memory buffers vaporize. Probe_captures
   persist (existing behavior).
 
@@ -1563,10 +1567,13 @@ Under `app_settings.diagnostics.*` (inside the existing JSON, not
 promoted to columns — matches placement pattern for every other
 debug toggle):
 
-- **`enabled: boolean`** — master toggle. Default `false`. When
-  off: every sink and memory probe captures no-op, and console
-  mirroring is off — with one narrow store-write exception, see
-  Console mirroring above.
+- **`enabled: boolean`** — master toggle. Default `false`. When off,
+  in a production build: every sink and memory probe captures no-op,
+  and console mirroring is off, with one exception, the
+  `ALWAYS_RECORDED` kinds, which write their store entry and their
+  console line ([Console mirroring](#console-mirroring)). A dev build
+  captures whatever it says
+  ([Store ownership and gate wiring](#store-ownership-and-gate-wiring)).
 - **`debug_level_enabled: boolean`** — secondary. Default
   `false`. Only meaningful when master is on. When off,
   `logger.debug(...)` no-ops; warn and error still flow.
@@ -1578,7 +1585,7 @@ for that story.
 ### Store ownership and gate wiring
 
 The two toggles are **app config**, so their in-memory home is the
-appSettings store (`lib/stores/domain/app-settings`), which mirrors
+appSettings store (`lib/stores/app-settings`), which mirrors
 `app_settings.diagnostics` alongside the rest of the row.
 `lib/diagnostics` does **not** own them — it owns only the ephemeral
 ring buffers. This is deliberate: `lib/diagnostics` is
@@ -1861,10 +1868,11 @@ in the Call log also scans the held calls' URLs and request bodies
 again on each write, so that cost grows with the buffer.
 
 **Master gate OFF → all sinks no-op at function entry**, except the
-`ALWAYS_RECORDED` kinds' store write (Console mirroring, above). A
-rejection loop (e.g. inside a poll) could in principle push a steady
-stream through this path — each push the same copy, bounded by the
-same 500-entry cap as everything else, just not gate-suppressed.
+`ALWAYS_RECORDED` kinds, which write their store entry and their
+console line ([Console mirroring](#console-mirroring)). A rejection
+loop (e.g. inside a poll) could in principle push a steady stream
+through this path — each push the same copy, bounded by the same
+500-entry cap as everything else, just not gate-suppressed.
 
 ## Memory ceiling
 

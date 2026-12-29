@@ -44,19 +44,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (`http://ollama:11434` with the key `ollama`), or by ruling the stated
   limit enough.
 
-- **Five older lines in `observability.md` don't match the code.** Found
-  at Slice 7b.1's review (2026-12-23). **Settled by** correcting each:
-  - Substrate says captures cross-reference call and log ids and evict
-    FIFO; "No explicit cross-slice linking" and Eviction say otherwise.
-  - "Why not event-bus-driven" names `httpCallSink.record(...)`, which
-    doesn't exist.
-  - Ingress says `turnCaptureSink` holds classifier output.
-  - Store ownership names `lib/stores/domain/app-settings`; the path is
-    `lib/stores/app-settings`.
-  - Gating model and Performance budget call the `ALWAYS_RECORDED`
-    bypass a store write; Console mirroring says it covers the console
-    too.
-
 - **A deep probe replay loses keyword hits on a capture taken with
   `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
   `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured

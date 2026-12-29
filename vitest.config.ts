@@ -96,10 +96,11 @@ export default defineConfig({
         },
       },
       {
-        // Cost harnesses, not tests: they assert nothing and take minutes.
+        // Cost harnesses, not tests: they take minutes, and what they assert is their fixture,
+        // never a time.
         // Lives in its own project so `--project unit` never picks it up, and
         // outside lib/ so no unit include pattern can start matching it.
-        // Run with `pnpm bench:retrieval` when a change moves the pass's cost.
+        // Run the one a change touches with `pnpm bench:<name>`.
         extends: true,
         resolve: { alias: { '@': path.resolve(dirname, '.') } },
         test: {

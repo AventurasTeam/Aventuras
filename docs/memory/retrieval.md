@@ -2144,12 +2144,13 @@ because an admitted row carries no KNN match row and so needs its
 vector fetched by id — and `id` is a vec0 metadata column with no
 push-down, so that fetch scans the branch partition. Measured at dim
 384: seating five of sixty chapters admits ~480 happenings on top of a
-~290-row KNN pool, and the whole mechanism costs ~24ms of a ~108ms pass
-at 6000 happenings, against ~5ms at 1200 — figures from the pre-fix
-bench fixture, so read the share rather than the milliseconds
-([Per-turn cost budget](#per-turn-cost-budget)). It cost ~44ms before
-tokenization moved past the pre-filter: the admitted rows land beyond
-rank 200 and are no longer priced. Two consequences worth holding:
+~290-row KNN pool, and the whole mechanism costs ~24ms of the pass's
+~108ms at 6000 happenings, against ~5ms at 1200. All of these are under
+the pre-fix bench fixture; the share of today's ~136ms total
+([Per-turn cost budget](#per-turn-cost-budget)) was not taken again. It
+cost ~44ms before tokenization moved past the pre-filter: the admitted
+rows land beyond rank 200 and are no longer priced. Two consequences
+worth holding:
 
 - **Issue the by-id fetch once.** Its cost tracks partition size and is
   near-flat in the id count, so splitting the admitted set into chunks
