@@ -26,6 +26,7 @@ import { OpenedCapture } from './opened-capture'
 import type { CaptureSections } from './sections'
 import type { DiffLine } from './simulate/diff-line'
 import { withLeafSet } from './simulate/simulate-edit'
+import { SimulatedCapture } from './simulate/simulated-capture'
 import type { ValuesSheet } from './simulate/values-sheet'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { stubNavigation } from '../stories/stub-navigation'
@@ -465,34 +466,126 @@ const twoBadBudgets = (): ReadyRead => {
 }
 
 describe('the notice over a refused captured budget', () => {
-  it('names one still bad, once the first is mended, until there is a result', () => {
+  type Budget = 'retrievalBudgets.entities' | 'retrievalBudgets.lore'
+
+  /** A step drawn on `read`, with what types into its budgets. */
+  function drawRefused(read: ReadyRead) {
     vi.useFakeTimers()
     openInSlot(OPEN)
     enterStep()
-    const read = twoBadBudgets()
     useOpenedCapture.mockReturnValue(read)
     const { rerender } = render(drawn())
-    const mend = (leaf: 'retrievalBudgets.entities' | 'retrievalBudgets.lore') => {
+    return (leaf: Budget, value: number) => {
       act(() =>
         diagnosticsHubStore.setSlot('probe', (slot) =>
           withSimulation(slot, 'pc_1', (step) =>
-            withLeafSet(step, read.capture.payload, leaf, 150),
+            withLeafSet(step, read.capture.payload, leaf, value),
           ),
         ),
       )
       rerender(drawn())
     }
-    expect(screen.getByRole('note').textContent).toMatch(/^Budgets · Entities: /)
+  }
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+  /** The budget the notice names, or null where the diff line stands in its place. */
+  const named = () => {
+    const words = screen.queryByRole('note')?.textContent
+    expect(screen.queryByTestId('diff-line') === null).toBe(words !== undefined)
+    return words === undefined
+      ? null
+      : /^Budgets · (\w+): the capture holds no budget/.exec(words)?.[1]
+  }
+  const expectCapturedValuesOverABadOne = () => {
+    expect(named()).toBeNull()
+    expect(lined).toMatchObject({ edited: false, badValue: true })
+    // No result: the sections draw the captured rows, unmarked.
+    expect(handed?.simulation).toMatchObject({ outcome: null, edited: false, badValue: true })
+  }
 
-    mend('retrievalBudgets.entities')
-    act(() => vi.advanceTimersByTime(5000))
-    expect(screen.getByRole('note').textContent).toMatch(/^Budgets · Lore: /)
+  it('names the next one once the first is mended, and keeps it until there is a result', () => {
+    const type = drawRefused(twoBadBudgets())
+    expect(named()).toBe('Entities')
 
-    mend('retrievalBudgets.lore')
-    expect(screen.getByRole('note')).toBeTruthy()
-    act(() => vi.advanceTimersByTime(250))
-    expect(screen.queryByRole('note')).toBeNull()
-    expect(screen.getByTestId('diff-line')).toBeTruthy()
+    type('retrievalBudgets.entities', 150)
+    expect(named()).toBe('Lore')
+    wait(5000)
+    expect(named()).toBe('Lore')
+
+    type('retrievalBudgets.lore', 150)
+    wait(249)
+    expect(named()).toBe('Lore')
+    wait(1)
+    expect(named()).toBeNull()
+    expect(lined).toMatchObject({ edited: true, badValue: false })
+  })
+
+  it('names the one budget until its first result, then goes with it', () => {
+    const type = drawRefused(readOf(SIM_CASES.nullBudget))
+    type('retrievalBudgets.lore', 150)
+    wait(249)
+    expect(named()).toBe('Lore')
+    expect(handed?.simulation?.outcome).toBeNull()
+    wait(1)
+    expect(named()).toBeNull()
+    expect(handed?.simulation?.outcome).toBeTruthy()
+  })
+
+  // Entities comes first in the panel, and the capture holds a sound budget for it.
+  it('never names a budget the capture holds soundly, whatever is typed into it', () => {
+    const type = drawRefused(readOf(SIM_CASES.nullBudget))
+    type('retrievalBudgets.entities', Number.NaN)
+    expect(named()).toBe('Lore')
+    wait(5000)
+    expect(named()).toBe('Lore')
+  })
+
+  it('gives way to the diff line once another bad value alone holds the result back', () => {
+    const type = drawRefused(readOf(SIM_CASES.nullBudget))
+    type('retrievalBudgets.entities', Number.NaN)
+    wait(250)
+    type('retrievalBudgets.lore', 150)
+    expectCapturedValuesOverABadOne()
+    wait(5000)
+    expectCapturedValuesOverABadOne()
+
+    // Its result on the way, the notice doesn't come back for the length of the pause.
+    type('retrievalBudgets.entities', 700)
+    wait(249)
+    expectCapturedValuesOverABadOne()
+    wait(1)
+    expect(lined).toMatchObject({ edited: true, badValue: false })
+  })
+
+  // `useSimulation` flags a refusal from the start, so only the body alone can be handed this.
+  it('stays over another bad value that has not held the result back past the pause', () => {
+    const { capture } = readOf(SIM_CASES.nullBudget)
+    const draft = { 'retrievalBudgets.lore': 150, 'retrievalBudgets.entities': null }
+    const body = (badValue: boolean) => (
+      <SimulatedCapture
+        open={OPEN}
+        step={{ draft, applied: {} }}
+        outcome={{ kind: 'refused', field: 'retrievalBudgets.lore' }}
+        badValue={badValue}
+        capture={capture}
+        view={LORE}
+        onViewChange={() => {}}
+        valuesOpen={false}
+        onValuesOpenChange={() => {}}
+      />
+    )
+    const { rerender } = render(body(false))
+    expect(named()).toBe('Lore')
+    rerender(body(true))
+    expectCapturedValuesOverABadOne()
+  })
+
+  it('comes back when the mended budget is spoilt again', () => {
+    const type = drawRefused(readOf(SIM_CASES.nullBudget))
+    type('retrievalBudgets.entities', Number.NaN)
+    type('retrievalBudgets.lore', 150)
+    expect(named()).toBeNull()
+    type('retrievalBudgets.lore', -1)
+    expect(named()).toBe('Lore')
   })
 })
 

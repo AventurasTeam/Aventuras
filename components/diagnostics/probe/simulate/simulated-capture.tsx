@@ -14,7 +14,7 @@ import {
   type ProbeView,
 } from '@/lib/stores'
 
-import { DiffLine } from './diff-line'
+import { DiffLine, type DiffLineProps } from './diff-line'
 import { ALL_EXACT, exactnessOf } from './exactness'
 import type { SimulationOutcome } from './outcome'
 import { diffCounts, inexactTypes } from './row-change'
@@ -35,13 +35,29 @@ const isBudget = (leaf: string): leaf is RefusedField => leaf.startsWith(BUDGET_
 const typeOfBudget = (field: RefusedField): RetrievalType =>
   field.slice(BUDGET_PATH.length) as RetrievalType
 
-/** The simulator names the first bad budget alone, and keeps naming it once it is mended. */
+/**
+ * The budget a refused capture's notice names: the first the capture holds no usable value for and
+ * the draft hasn't mended. Null where another bad value alone holds the result back, undefined where
+ * nothing does and it is on its way.
+ */
 function budgetToMend(
   payload: ProbeCapturePayload,
-  draft: ProbeSimulation['draft'],
-  refused: RefusedField,
-): RefusedField {
-  return Object.keys(draftProblems(payload, draft)).find(isBudget) ?? refused
+  { draft }: ProbeSimulation,
+  badValue: boolean,
+): RefusedField | null | undefined {
+  const problems = draftProblems(payload, draft)
+  const captured = draftProblems(payload, {})
+  const unmended = Object.keys(problems)
+    .filter(isBudget)
+    .find((leaf) => captured[leaf] !== undefined)
+  if (unmended !== undefined) return unmended
+  return badValue && Object.keys(problems).length > 0 ? null : undefined
+}
+
+const NOTHING_COMPARED: Pick<DiffLineProps, 'counts' | 'approximate' | 'refused'> = {
+  counts: { seated: 0, dropped: 0, changed: 0 },
+  approximate: [],
+  refused: [],
 }
 
 /** What a result says beyond its rows; null where there is no result. */
@@ -134,18 +150,27 @@ export function SimulatedCapture({
   if (ran.outcome !== shown) setRan({ outcome: shown, applied })
   const edited = ran.applied !== null && Object.keys(ran.applied).length > 0
 
+  const refused = shown?.kind === 'refused' ? shown.field : null
+  const toMend =
+    step === null || refused === null ? undefined : budgetToMend(payload, step, badValue)
+  // Kept while a result is on its way: the notice would go or come back for the pause alone.
+  const [named, setNamed] = useState<RefusedField | null>(refused)
+  if (toMend !== undefined && toMend !== named) setNamed(toMend)
+
   if (shown?.kind === 'damaged') {
     return <UnreadableCapture sentence={t('diagnostics:probe.capture.unreadable.damaged')} />
   }
+  // With no result, only in the notice's place, over the captured rows.
+  const lined = reading ?? (refused !== null && named === null ? NOTHING_COMPARED : null)
   const diff =
-    reading === null
+    lined === null
       ? null
       : {
           edited,
           badValue,
-          counts: reading.counts,
-          approximate: reading.approximate,
-          refused: reading.refused,
+          counts: lined.counts,
+          approximate: lined.approximate,
+          refused: lined.refused,
         }
   const panel =
     step === null || shown === null ? null : (
@@ -156,12 +181,12 @@ export function SimulatedCapture({
     // sections would remount them, and lose their scroll.
     <>
       {diff === null ? null : <DiffLine {...diff} />}
-      {step !== null && shown?.kind === 'refused' ? (
+      {refused !== null && named !== null ? (
         // The inset the line in its place has of its own.
         <View className="px-3 pt-2">
           <ProbeNotice tone="warning">
             {t('diagnostics:probe.simulate.badBudget', {
-              type: typeLabel(typeOfBudget(budgetToMend(payload, step.draft, shown.field))),
+              type: typeLabel(typeOfBudget(named)),
             })}
           </ProbeNotice>
         </View>
