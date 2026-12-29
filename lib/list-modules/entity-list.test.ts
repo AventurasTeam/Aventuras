@@ -89,6 +89,11 @@ describe('matchesEntitySearch', () => {
     expect(matchesEntitySearch(row, '')).toBe(true)
   })
 
+  it('finds a name by a part ending in a capital sigma', () => {
+    const row = makeEntity({ id: 'char_1', kind: 'character', name: 'ΟΔΥΣΣΕΥΣ' })
+    expect(matchesEntitySearch(row, 'ΟΔΥΣ')).toBe(true)
+  })
+
   it('does not match a term absent from name, description, tags, retired_reason and state', () => {
     const kael = makeEntity({
       id: 'char_1',

@@ -104,6 +104,11 @@ describe('selectStoryCards', () => {
     expect(ids(rows, Q({ search }))).toEqual([id])
   })
 
+  it('finds a title by a part ending in a capital sigma', () => {
+    const rows = [row({ id: 'odyssey', title: 'ΟΔΥΣΣΕΥΣ' }), row({ id: 'miss', title: 'Cozy' })]
+    expect(ids(rows, Q({ search: 'ΟΔΥΣ' }))).toEqual(['odyssey'])
+  })
+
   it.each(['', '   '])('returns every row for the blank search %j', (search) => {
     const rows = [row({ id: 'ironclad' }), row({ id: 'cozy' })]
     expect(ids(rows, Q({ search }))).toEqual(['ironclad', 'cozy'])

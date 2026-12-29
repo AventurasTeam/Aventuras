@@ -19,6 +19,11 @@ describe('lore list', () => {
     expect(matchesLoreSearch(row, 'syndicate')).toBe(false)
   })
 
+  it('finds a title by a part ending in a capital sigma', () => {
+    const row = makeLore({ id: 'lore_1', title: 'ΟΔΥΣΣΕΥΣ' })
+    expect(matchesLoreSearch(row, 'ΟΔΥΣ')).toBe(true)
+  })
+
   it('sorts by priority desc then title', () => {
     const rows = [
       makeLore({ id: 'b', title: 'Beta', priority: 5 }),

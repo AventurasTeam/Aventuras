@@ -646,15 +646,6 @@ slice-planning gate forces its resolution before that slice is planned.
   - `loadDeltaLogPage` and `readTurnDeltas` (`delta-log-query.ts`) return
     arrays a caller could sort in place.
 
-- **A search misses a name by a part that ends in a capital sigma.**
-  `searchText` (`lib/history/field-labels.ts`) lower-cases with
-  `toLocaleLowerCase`, which turns a word's last `Σ` into `ς` and any
-  other into `σ`: typing `ΟΔΥΣ` doesn't find `ΟΔΥΣΣΕΥΣ`, though the whole
-  name does. No other character of the basic plane does this. World's and
-  Plot's History and the Delta log share it. Found at Slice 7b.5's review
-  (2026-12-25); older than the slice. **Settled by** folding `ς` to `σ`
-  in `searchText`.
-
 - **Two reversals can leave duplicates without an error.** Both shown
   through the delta actions in a test database, neither tried in the
   app. A rollback past the user's delete of an involvement restores it

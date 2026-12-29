@@ -49,6 +49,13 @@ describe('matchDeltaLogText', () => {
     ])
   })
 
+  it('finds a name by a part ending in a capital sigma', () => {
+    const odysseus = { table: 'entities', id: 'char_odysseus', name: 'Entity · ΟΔΥΣΣΕΥΣ' } as const
+    expect(matchDeltaLogText('ΔΥΣ', new Map([['b1', [odysseus]]]))?.targets).toEqual([
+      { branchId: 'b1', table: 'entities', id: 'char_odysseus' },
+    ])
+  })
+
   it("takes a table whose word holds the text whole, listing none of its rows' ids", () => {
     const match = matchDeltaLogText('entit', maps)
     expect(match?.tables).toEqual(['entities'])

@@ -7,10 +7,9 @@ import {
   type ItemState,
   type LocationState,
 } from '@/lib/db'
-import { normalizeTerm } from '@/lib/keyword-terms'
 
 import { collate, compareAge } from './collate'
-import { textIncludes } from './search-text'
+import { fieldsMatch } from './search-text'
 import {
   ENTITY_TIERS,
   type EntityFilter,
@@ -81,9 +80,7 @@ function entitySearchFields(entity: Entity): (string | null | undefined)[] {
 }
 
 export function matchesEntitySearch(entity: Entity, search: string): boolean {
-  const needle = normalizeTerm(search)
-  if (needle === '') return true
-  return entitySearchFields(entity).some((field) => textIncludes(field, needle))
+  return fieldsMatch(entitySearchFields(entity), search)
 }
 
 export function entityTier(entity: Entity): EntityTier {

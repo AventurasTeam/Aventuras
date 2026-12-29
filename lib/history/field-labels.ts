@@ -1,6 +1,7 @@
 import type { PipelineAction } from '@/lib/actions'
 import { RETRIEVAL_COUNT, type Delta, type EntryMetadata } from '@/lib/db'
 import { t } from '@/lib/i18n'
+import { cleanTerm } from '@/lib/keyword-terms'
 import { escapeRegExp } from '@/lib/regexp'
 import { oneLine } from '@/lib/text'
 
@@ -387,8 +388,11 @@ export type RemovalSummaryTerm =
   | { kind: 'unknown' }
   | { kind: 'named'; name: string }
 
-/** `text` as a search compares it: trimmed, lower-cased, each whitespace run one space. */
-export const searchText = (text: string) => oneLine(text).toLocaleLowerCase()
+/**
+ * `text` as a search compares it: cleaned (`cleanTerm`) and lower-cased, a word's last sigma (`ς`)
+ * read as any other, or a name's part ending in a capital one finds nothing.
+ */
+export const searchText = (text: string) => cleanTerm(text).toLocaleLowerCase().replaceAll('ς', 'σ')
 
 /**
  * Whether `needle`, as `searchText` gives it, begins at a word of `text` and may run across

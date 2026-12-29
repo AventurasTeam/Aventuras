@@ -62,6 +62,13 @@ describe('queryThreads', () => {
       't_pend',
     ])
   })
+
+  it('finds a title by a part ending in a capital sigma', () => {
+    const rows = [...ROWS, thread('t_greek', 'active', 'ΟΔΥΣΣΕΥΣ')]
+    expect(queryThreads(rows, { search: 'ΟΔΥΣ', filter: 'all' }).map((r) => r.id)).toEqual([
+      't_greek',
+    ])
+  })
 })
 
 describe('groupThreadsByTier', () => {

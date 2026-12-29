@@ -1,8 +1,7 @@
 import type { Lore } from '@/lib/db'
-import { normalizeTerm } from '@/lib/keyword-terms'
 
 import { collate, compareAge } from './collate'
-import { textIncludes } from './search-text'
+import { fieldsMatch } from './search-text'
 import type { ScopeField } from './types'
 
 type LoreScopeKey = 'title' | 'body' | 'category' | 'tags'
@@ -18,9 +17,10 @@ const LORE_FIELDS: readonly ScopeField<Lore, LoreScopeKey>[] = [
 export const LORE_SEARCH_SCOPE: readonly LoreScopeKey[] = LORE_FIELDS.map((f) => f.key)
 
 export function matchesLoreSearch(lore: Lore, search: string): boolean {
-  const needle = normalizeTerm(search)
-  if (needle === '') return true
-  return LORE_FIELDS.flatMap((f) => f.values(lore)).some((field) => textIncludes(field, needle))
+  return fieldsMatch(
+    LORE_FIELDS.flatMap((f) => f.values(lore)),
+    search,
+  )
 }
 
 // world.md → List sort — lore.

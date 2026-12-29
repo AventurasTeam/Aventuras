@@ -1,10 +1,9 @@
 import type { Happening } from '@/lib/db'
 import type { EntryIndex } from '@/lib/entry-refs'
-import { normalizeTerm } from '@/lib/keyword-terms'
 
 import { collate, compareId } from './collate'
 import type { PlotListSignals } from './plot'
-import { textIncludes } from './search-text'
+import { fieldsMatch } from './search-text'
 import type { ListGrouping, ListQuery, ScopeField } from './types'
 
 export const HAPPENING_FILTERS = [
@@ -58,9 +57,10 @@ export const HAPPENING_SEARCH_SCOPE: readonly HappeningScopeKey[] = HAPPENING_FI
 )
 
 export function matchesHappeningSearch(row: Happening, search: string): boolean {
-  const needle = normalizeTerm(search)
-  if (needle === '') return true
-  return HAPPENING_FIELDS.flatMap((f) => f.values(row)).some((field) => textIncludes(field, needle))
+  return fieldsMatch(
+    HAPPENING_FIELDS.flatMap((f) => f.values(row)),
+    search,
+  )
 }
 
 function matchesHappeningFilter(

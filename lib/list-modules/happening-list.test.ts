@@ -130,6 +130,13 @@ describe('queryHappenings', () => {
       queryHappenings(ROWS, { search: 'omen', filter: 'all' }, WITH_CHAPTERS).map((r) => r.id),
     ).toEqual(['h_e1'])
   })
+
+  it('finds a title by a part ending in a capital sigma', () => {
+    const rows = [...ROWS, happening('h_greek', 'ΟΔΥΣΣΕΥΣ')]
+    expect(
+      queryHappenings(rows, { search: 'ΟΔΥΣ', filter: 'all' }, WITH_CHAPTERS).map((r) => r.id),
+    ).toEqual(['h_greek'])
+  })
 })
 
 describe('groupHappeningsByBucket', () => {

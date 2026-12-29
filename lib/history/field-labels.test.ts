@@ -23,6 +23,8 @@ import {
   pathsMatchingLabel,
   removalSummaryTerm,
   removalTargetLabel,
+  searchText,
+  startsAWord,
   summaryFieldTerms,
   type DiagnosticsTable,
 } from './field-labels'
@@ -256,6 +258,14 @@ describe('fieldPathsMatching', () => {
   it('finds nothing for a blank text or one no field holds', () => {
     expect(fieldPathsMatching('entities', ' ')).toEqual([])
     expect(fieldPathsMatching('lore', '%')).toEqual([])
+  })
+})
+
+describe('searchText', () => {
+  it('finds a name by a part ending in a capital sigma, and in either Unicode form', () => {
+    expect(startsAWord('Entity · ΟΔΥΣΣΕΥΣ', searchText('ΟΔΥΣ'))).toBe(true)
+    expect(startsAWord('Eldra\u0301', searchText('Eldr\u00e1'))).toBe(true)
+    expect(startsAWord('Eldr\u00e1', searchText('ELDRA\u0301'))).toBe(true)
   })
 })
 
