@@ -3501,6 +3501,12 @@ length rather than story length, which is why it does not compound the way
 fine-grained deep-rollback for storage. Gzipping `undo_payload` is cheap
 but makes raw-DB debugging painful. Revisit only if storage becomes a
 real concern — current ceiling (~5MB deltas per large story) is fine.
+Whatever a compaction collapses, it keeps each entry's create delta
+with its own `action_id` and `log_position`: the memory probe finds a
+reply's capture by the first
+([`memory/probe.md → What gets captured — light mode (default)`](./memory/probe.md#what-gets-captured--light-mode-default)), and
+a turn's span in the log starts at the second
+([`diagnostics.md → Cross-tab nav`](./ui/screens/diagnostics/diagnostics.md#cross-tab-nav-per-turn-inspector)).
 
 **User-facing undo (CTRL-Z) is built on top of the delta log.** Every
 delta carries an `action_id` that groups it with other deltas produced
