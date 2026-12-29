@@ -62,6 +62,14 @@ const revivedIds = (rows: readonly ScoreRow[], minimum: number): string[] =>
 const sameResult = ({ row }: Marked): boolean =>
   row.captured.drop_reason === row.simulated.drop_reason
 
+/** One happening close to every query: diversity alone takes it over or under the minimum. */
+const loneAt = (lambdaDiv: number): ProbeCapturePayload =>
+  buildFixtureCapture({
+    mode: 'deep',
+    ranker: { lambdaDiv },
+    rows: { happenings: [{ id: 'hp_lone', name: 'The drawer opened', sims: [0.95, 0.95, 0.95] }] },
+  })
+
 describe('rowChanges', () => {
   it('marks a row the edit seats', () => {
     const rows = marked(compareCase('raiseOne'))
@@ -141,13 +149,7 @@ describe('rowChanges', () => {
     ['the result alone', 0.75, 0.1],
     ['the capture alone', 0.1, 0.75],
   ])('marks a row revived in %s', (_label, captured, edited) => {
-    const payload = buildFixtureCapture({
-      mode: 'deep',
-      ranker: { lambdaDiv: captured },
-      rows: {
-        happenings: [{ id: 'hp_lone', name: 'The drawer opened', sims: [0.95, 0.95, 0.95] }],
-      },
-    })
+    const payload = loneAt(captured)
     const [lone, ...others] = marked(compare(payload, { ranker: { lambdaDiv: edited } }))
     expect(others).toEqual([])
     expect(lone.row.captured.drop_reason).toBe('not_dropped')
@@ -155,6 +157,14 @@ describe('rowChanges', () => {
     expect(shownScoreMoved(lone.row)).toBe(false)
     expect(rankMoved(lone.row)).toBe(false)
     expect(lone.change).toBe('changed')
+  })
+
+  // Under its own minimum on each side the row is revived on neither.
+  it('reads each side under its own minimum', () => {
+    const { payload, outcome } = compare(loneAt(0.75), {
+      ranker: { lambdaDiv: 0.1, minScoreThreshold: 0.05 },
+    })
+    expect(diffCounts(payload, outcome)).toEqual({ seated: 0, dropped: 0, changed: 0 })
   })
 
   it("marks none of the capture's own rows", () => {
@@ -198,6 +208,15 @@ describe('diffCounts', () => {
     const seated = payload.pools.entities.filter((row) => row.selected)
     expect(seated.length).toBeGreaterThan(0)
     expect(diffCounts(payload, outcome).dropped).toBe(seated.length)
+  })
+
+  it('counts the types past a refused one', () => {
+    const { payload, outcome } = compare(SIM_CASES.refusedOne.payload(), {
+      ranker: { kwBoost: 1 },
+      budgets: { threads: 1 },
+    })
+    expect(inexactTypes(outcome).refused).toEqual(['happenings'])
+    expect(diffCounts(payload, outcome)).toEqual({ seated: 1, dropped: 1, changed: 0 })
   })
 
   it('counts nothing with every type refused', () => {

@@ -246,11 +246,16 @@ describe('the revived rows', () => {
   it('scoreMoves revives a row whose seat and shown score stay', () => {
     const { params, pools } = SIM_CASES.scoreMoves.payload()
     const minimum = params.ranker.minScoreThreshold
-    const rows = rowsUnder('scoreMoves', 'happenings')
-    expect(revivedIds(rowsOf(pools.happenings), minimum)).toEqual([])
-    expect(revivedIds(rows, minimum)).toEqual(['hp_oath'])
+    const captured = RETRIEVAL_TYPES.flatMap((type) => revivedIds(rowsOf(pools[type]), minimum))
+    const simulated = RETRIEVAL_TYPES.flatMap((type) =>
+      revivedIds(rowsUnder('scoreMoves', type), minimum),
+    )
+    expect(captured).toEqual([])
+    expect(simulated).toEqual(['hp_oath'])
 
-    const oath = rows.find((row) => row.captured.target_id === 'hp_oath')
+    const oath = rowsUnder('scoreMoves', 'happenings').find(
+      (row) => row.captured.target_id === 'hp_oath',
+    )
     expect(oath).toMatchObject({
       captured: { mmr_rank: 2, drop_reason: 'not_dropped' },
       simulated: { mmr_rank: 3, drop_reason: 'not_dropped' },

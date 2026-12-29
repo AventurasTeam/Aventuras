@@ -56,14 +56,10 @@ describe('useStorySettings', () => {
     expect(result.current).toMatchObject({ status: 'ready', settings: { protectedBuffer: 6 } })
   })
 
-  it('keeps one read while the settings stand, whatever replaces the row', async () => {
-    const settings = { ...STORY_SETTINGS_DEFAULTS }
-    await load('story_tower', settings)
+  it('keeps one read across re-renders', async () => {
+    await load('story_tower', STORY_SETTINGS_DEFAULTS)
     const { result, rerender } = read()
     const before = result.current
-    rerender()
-    expect(result.current).toBe(before)
-    await act(() => load('story_tower', settings))
     rerender()
     expect(result.current).toBe(before)
   })

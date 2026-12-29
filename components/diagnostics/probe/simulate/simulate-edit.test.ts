@@ -110,6 +110,13 @@ describe('what an input shows', () => {
     const { params } = SIM_CASES.nullBudget.payload()
     expect(capturedValue(params, LORE)).toBeNull()
   })
+
+  // Storage turns a NaN into null: only a payload never stored still holds one.
+  it('is nothing for a captured budget still NaN, never stored', () => {
+    const { params } = buildFixtureCapture({ budgets: { lore: Number.NaN } })
+    expect(params.retrievalBudgets.lore).toBeNaN()
+    expect(capturedValue(params, LORE)).toBeNull()
+  })
 })
 
 type Range = {

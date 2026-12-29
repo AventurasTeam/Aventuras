@@ -9,6 +9,7 @@ describe('storedFigure', () => {
     ['a negative budget', -5, -5],
     ['the null a bad budget is stored as', null, null],
     ['the NaN it was written from', Number.NaN, null],
+    ['an infinite budget', Number.POSITIVE_INFINITY, null],
   ])('reads %s', (_label, stored, figure) => {
     expect(storedFigure(stored)).toBe(figure)
   })
