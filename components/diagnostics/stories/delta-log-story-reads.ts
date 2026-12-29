@@ -83,6 +83,7 @@ export function createDeltaLogStoryReads(
     if (failing) throw new Error('the story database is closed')
     return read()
   }
+  const boundariesOf = (branchId: string) => boundaries[branchId] ?? []
   const nameOf = (table: string, id: string) => names[id] ?? `${table} · ${id}`
   const labelled = (ids: readonly string[]) => new Map(ids.map((id) => [id, names[id] ?? null]))
   const matching = (scope: DeltaLogScope, filters: DeltaLogFilters) => {
@@ -142,7 +143,14 @@ export function createDeltaLogStoryReads(
         chapterLabels: labelled(refs.chapters),
         clock: null,
       })),
-    turnBoundaries: (branchId) => answer(() => [...(boundaries[branchId] ?? [])]),
+    turnBoundaries: (branchId) => answer(() => [...boundariesOf(branchId)]),
+    turnAt: (branchId, entryId) =>
+      answer(() => {
+        const index = boundariesOf(branchId).findIndex((row) => row.entryId === entryId)
+        return index === -1 ? [] : boundariesOf(branchId).slice(index, index + 2)
+      }),
+    entryPosition: (branchId, entryId) =>
+      answer(() => boundariesOf(branchId).find((row) => row.entryId === entryId)?.position ?? null),
     turnDeltas: ({ branchId, actionIds, userEdits }) =>
       answer(() =>
         rows

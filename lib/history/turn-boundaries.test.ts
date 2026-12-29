@@ -15,7 +15,12 @@ import { plannedQueries } from '@/lib/db/__tests__/query-plans'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { cloneBranch } from '@/lib/db/__tests__/two-branch'
 
-import { readTurnBoundaries, type TurnBoundary } from './turn-boundaries'
+import {
+  readEntryPosition,
+  readTurnAt,
+  readTurnBoundaries,
+  type TurnBoundary,
+} from './turn-boundaries'
 
 const MAIN = 'br_main'
 const FORK = 'br_fork'
@@ -146,5 +151,59 @@ describe('readTurnBoundaries', () => {
     expect(plan).toContain('deltas USING INDEX deltas_chain_idx (branch_id=? AND target_id=?')
     expect(plan).not.toContain('SCAN')
     expect(plan).not.toContain('TEMP B-TREE')
+  })
+})
+
+describe('readTurnAt', () => {
+  it('gives an entry and the next one, over a system entry between them', async () => {
+    expect(await readTurnAt(db, MAIN, 'entry_3')).toEqual([
+      boundary('entry_3', 3, 'ai_reply', 2, 'act_2'),
+      boundary('entry_5', 5, 'user_action', 6, 'act_6'),
+    ])
+  })
+
+  it.each([MAIN, FORK])(
+    "gives the same two as all of the branch's rows, on %s",
+    async (branchId) => {
+      const all = await readTurnBoundaries(db, branchId)
+
+      for (const [index, { entryId }] of all.entries()) {
+        expect(await readTurnAt(db, branchId, entryId)).toEqual(all.slice(index, index + 2))
+      }
+    },
+  )
+
+  it.each([
+    ['a system entry', 'entry_4'],
+    ["another branch's entry", 'entry_f4'],
+    ['an entry that is gone', 'entry_9'],
+  ])('is empty for %s', async (_what, entryId) => {
+    expect(await readTurnAt(db, MAIN, entryId)).toEqual([])
+  })
+
+  it('reads no more of the branch than the entries it gives', async () => {
+    const queries = await plannedQueries(sqlite, (planned) => readTurnAt(planned, MAIN, 'entry_3'))
+
+    expect(queries).toHaveLength(1)
+    const plan = queries[0].plan.join('\n')
+    expect(plan).toContain('story_entries_position_idx (branch_id=? AND position>?)')
+    expect(plan).toContain('deltas USING INDEX deltas_chain_idx (branch_id=? AND target_id=?')
+    expect(plan).not.toContain('SCAN')
+    expect(plan).not.toContain('TEMP B-TREE')
+  })
+})
+
+describe('readEntryPosition', () => {
+  it("is the entry's own on its branch", async () => {
+    expect(await readEntryPosition(db, MAIN, 'entry_5')).toBe(5)
+    expect(await readEntryPosition(db, FORK, 'entry_f4')).toBe(4)
+  })
+
+  it.each([
+    ['a system entry', 'entry_4'],
+    ["another branch's entry", 'entry_f4'],
+    ['an entry that is gone', 'entry_9'],
+  ])('is null for %s', async (_what, entryId) => {
+    expect(await readEntryPosition(db, MAIN, entryId)).toBeNull()
   })
 })

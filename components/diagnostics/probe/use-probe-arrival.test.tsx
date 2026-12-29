@@ -25,6 +25,7 @@ import { probeBack } from './probe-back'
 import { ProbeTab } from './probe-tab'
 import { __setProbeReads, type ProbeReads } from './reads'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { stubNavigation } from '../stories/stub-navigation'
 
@@ -110,20 +111,21 @@ const OF_49: CaptureRef = { branchId: 'br_fork', id: 'pc_48', targetEntryId: 'en
 const GARBAGE = new Uint8Array([1, 2, 3])
 const OLDER_SUMMARY = JSON.stringify({ capture_version: CAPTURE_VERSION - 1 })
 
-const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
+const logReads = createDeltaLogStoryReads([], {}, { br_fork: ROWS }).reads
+const turnAt = vi.fn<DeltaLogReads['turnAt']>()
 const byAction = vi.fn<ProbeReads['byAction']>()
 const latestForEntry = vi.fn<ProbeReads['latestForEntry']>()
 const capture = vi.fn<ProbeReads['capture']>()
 let reads = createHubStoryReads(FIXTURE)
 
 beforeEach(async () => {
-  turnBoundaries.mockReset().mockResolvedValue(ROWS)
+  turnAt.mockReset().mockImplementation(logReads.turnAt)
   byAction
     .mockReset()
     .mockImplementation(async (_storyId, actionId) => (actionId === 'act_run46' ? OF_47 : OF_49))
   latestForEntry.mockReset().mockResolvedValue(null)
   capture.mockReset().mockImplementation(async (branchId, id) => lightCaptureRow({ id, branchId }))
-  __setDeltaLogReads({ turnBoundaries })
+  __setDeltaLogReads({ turnAt, entryPosition: logReads.entryPosition })
   __setProbeReads({ byAction, latestForEntry, capture, exists: async () => true })
   reads = createHubStoryReads(FIXTURE)
   diagnosticsHubStore.__setReads(reads)
@@ -214,7 +216,7 @@ describe('an arrival that lands', () => {
       entryNumber: 46,
     })
     expect(hub().selection).toMatchObject({ status: 'ready', branchId: 'br_main' })
-    expect(turnBoundaries.mock.calls).toEqual([['br_fork']])
+    expect(turnAt.mock.calls).toEqual([['br_fork', 'entry_47']])
     expect(byAction.mock.calls).toEqual([['story_tower', 'act_run46']])
     await waitFor(() => expect(pane(tab)).toEqual({ list: false, opened: 'ready' }))
   })
@@ -232,7 +234,7 @@ describe('an arrival that lands', () => {
     })
     await settle()
     expect(held()).toMatchObject({ resolution: 'resolving' })
-    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(turnAt).not.toHaveBeenCalled()
 
     await act(async () => {
       release()
@@ -331,13 +333,13 @@ describe('the task that mounts the tab', () => {
     await press(47)
     const tab = renderTab()
     await endTask()
-    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(turnAt).not.toHaveBeenCalled()
     expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'ready' })
     expect(pane(tab)).toEqual({ list: false, opened: null })
     expect(tab.container.textContent).toBe('the list')
 
     await nextTask()
-    expect(turnBoundaries.mock.calls).toEqual([['br_fork']])
+    expect(turnAt.mock.calls).toEqual([['br_fork', 'entry_47']])
     expect(open()).toMatchObject({ captureId: 'pc_46' })
   })
 
@@ -348,7 +350,7 @@ describe('the task that mounts the tab', () => {
     tab.unmount()
     expect(held()).toBeNull()
     await nextTask()
-    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(turnAt).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -357,9 +359,9 @@ describe('the task that mounts the tab', () => {
     await press(47)
     renderTab()
     await press(49)
-    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(turnAt).not.toHaveBeenCalled()
     await nextTask()
-    expect(turnBoundaries).toHaveBeenCalledTimes(1)
+    expect(turnAt).toHaveBeenCalledTimes(1)
     expect(byAction.mock.calls).toEqual([['story_tower', 'act_run48']])
     expect(open()).toMatchObject({ captureId: 'pc_48' })
     expect(error).not.toHaveBeenCalled()
@@ -371,12 +373,12 @@ describe('the task that mounts the tab', () => {
     renderTab(navigation)
     act(() => navigation.emit('blur'))
     await nextTask()
-    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(turnAt).not.toHaveBeenCalled()
     expect(held()).toMatchObject({ entryId: 'entry_47', resolution: 'ready' })
 
     act(() => navigation.emit('focus'))
     await nextTask()
-    expect(turnBoundaries).toHaveBeenCalledTimes(1)
+    expect(turnAt).toHaveBeenCalledTimes(1)
     expect(open()).toMatchObject({ captureId: 'pc_46' })
   })
 })
@@ -396,7 +398,7 @@ describe('two hubs in the stack', () => {
     await press(47)
     const upper = renderTab()
     await settle()
-    expect(turnBoundaries).toHaveBeenCalledTimes(1)
+    expect(turnAt).toHaveBeenCalledTimes(1)
     expect(byAction).toHaveBeenCalledTimes(1)
 
     lower.unmount()
@@ -479,8 +481,8 @@ describe('an arrival that finds nothing to look in', () => {
     ],
   ])('shows the list, in one write over %s, when a read fails', async (_what, older) => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
-    const boundaries = Promise.withResolvers<TurnBoundary[]>()
-    turnBoundaries.mockReturnValueOnce(boundaries.promise)
+    const turn = Promise.withResolvers<TurnBoundary[]>()
+    turnAt.mockReturnValueOnce(turn.promise)
     const tab = renderTab()
     await press(47)
     await settle()
@@ -489,7 +491,7 @@ describe('an arrival that finds nothing to look in', () => {
     expect(pane(tab)).toEqual({ list: false, opened: null })
 
     const writes = recordWrites()
-    await act(async () => boundaries.reject(new Error('the database is busy')))
+    await act(async () => turn.reject(new Error('the database is busy')))
     await settle()
     expect(writes.map(({ arrival, slots }) => [arrival, slots.probe.open])).toEqual([[null, null]])
     expect(error.mock.calls).toEqual([
@@ -515,7 +517,7 @@ describe('an arrival that finds nothing to look in', () => {
     act(() => navigation.emit('focus'))
     expect(held()).toBeNull()
     await settle()
-    expect(turnBoundaries).not.toHaveBeenCalled()
+    expect(turnAt).not.toHaveBeenCalled()
     expect(open()).toBeNull()
   })
 })

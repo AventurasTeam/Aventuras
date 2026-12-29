@@ -24,7 +24,11 @@ vi.mock('@react-navigation/native', async () => {
   return { NavigationContext: createContext<unknown>(undefined) }
 })
 
-const database = vi.hoisted(() => ({ readTurnBoundaries: vi.fn() }))
+const database = vi.hoisted(() => ({
+  readTurnBoundaries: vi.fn(),
+  readTurnAt: vi.fn(),
+  readEntryPosition: vi.fn(),
+}))
 vi.mock('@/lib/history', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   ...database,
@@ -104,6 +108,17 @@ describe('deltaLogReads.turnBoundaries', () => {
     await expect(deltaLogReads.turnBoundaries('br_main')).rejects.toThrow(
       'deltaLogReads.turnBoundaries has no stand-in',
     )
+  })
+
+  it("reads one entry's turn and position from the app database", async () => {
+    database.readTurnAt.mockResolvedValue([REPLY])
+    database.readEntryPosition.mockResolvedValue(3)
+
+    await expect(deltaLogReads.turnAt('br_main', 'entry_3')).resolves.toEqual([REPLY])
+    await expect(deltaLogReads.entryPosition('br_main', 'entry_3')).resolves.toBe(3)
+
+    expect(database.readTurnAt).toHaveBeenCalledExactlyOnceWith(db, 'br_main', 'entry_3')
+    expect(database.readEntryPosition).toHaveBeenCalledExactlyOnceWith(db, 'br_main', 'entry_3')
   })
 
   it("answers a story's from the record it was given, as it stands at the read", async () => {

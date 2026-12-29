@@ -17,7 +17,7 @@ function questOfReply({ createActionId }: TurnBoundary): CaptureQuest {
   return createActionId === null ? NONE : { by: 'action', actionId: createActionId }
 }
 
-/** How to find the capture behind an entry; `rows` are its branch's, by position. */
+/** How to find the capture behind an entry; `rows` are its branch's from it to the next at least. */
 export function captureQuestFor(rows: readonly TurnBoundary[], entryId: string): CaptureQuest {
   const index = rows.findIndex((row) => row.entryId === entryId)
   // A turn that fails takes its user action along and leaves its capture.
@@ -25,23 +25,12 @@ export function captureQuestFor(rows: readonly TurnBoundary[], entryId: string):
   const pressed = rows[index]
   if (pressed.kind === 'ai_reply') return questOfReply(pressed)
   if (pressed.kind === 'opening') return NONE
+  // The next row is its reply only while every delete takes all that is below it.
   const next = rows.at(index + 1)
   // Never the action's own create: a regenerate keeps it, naming the take that was discarded.
   if (next?.kind === 'ai_reply') return questOfReply(next)
   // A run writes one capture, for the branch's tail: an earlier action has none on the way.
   return { by: 'entry', entryId, unanswered: next === undefined }
-}
-
-/**
- * The number of the user action a capture answers. `pressedNumber` stands in for a target the rows
- * leave out: a capture is keyed to the branch's tail, which can be a `system` entry.
- */
-export function captureNumberOf(
-  rows: readonly TurnBoundary[],
-  targetEntryId: string,
-  pressedNumber: number,
-): number {
-  return rows.find((row) => row.entryId === targetEntryId)?.position ?? pressedNumber
 }
 
 export type PressedEntry = {
@@ -68,18 +57,19 @@ async function findCapture(
 /** Rejects when a read does. */
 export async function lookUpEntryCapture(pressed: PressedEntry): Promise<ProbeLanding> {
   const { branchId, entryId, entryNumber } = pressed
-  // Not the tab's cached rows: they can predate the turn that was pressed.
-  const rows = await deltaLogReads.turnBoundaries(branchId)
-  const quest = captureQuestFor(rows, entryId)
+  // Not from the tab's cached rows: they can predate the turn that was pressed.
+  const quest = captureQuestFor(await deltaLogReads.turnAt(branchId, entryId), entryId)
   const found = await findCapture(pressed, quest)
   if (found === null) {
     const unanswered = quest.by === 'entry' && quest.unanswered
     return { kind: 'missing', branchId, entryId, entryNumber, unanswered }
   }
+  // None for a `system` target, which has no number: a capture is keyed to the branch's tail.
+  const answered = await deltaLogReads.entryPosition(branchId, found.targetEntryId)
   return {
     kind: 'capture',
     branchId: found.branchId,
     captureId: found.id,
-    entryNumber: captureNumberOf(rows, found.targetEntryId, entryNumber),
+    entryNumber: answered ?? entryNumber,
   }
 }

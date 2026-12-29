@@ -1060,24 +1060,6 @@ slice-planning gate forces its resolution before that slice is planned.
   this is likely the hover tint. **Settled by** the tint applying only to a
   pointer that can hover, checked on a device.
 
-- **A press on the reader's probe action reads every entry of its branch
-  twice on Android.** The press's lookup needs two or three rows and reads
-  the whole branch (`components/diagnostics/probe/entry-capture.ts`, through
-  `readTurnBoundaries`), about 27 ms per 1,000 entries on the emulator. In
-  the same press the probe's list, hidden behind the arrival, reads every
-  branch of the story (`useStandingFacts`,
-  `components/diagnostics/probe/probe-list-pane.tsx`, Slice 7b.7's). Reads
-  are synchronous there, so nothing is drawn while they run. Found at Slice
-  7b.9's load test (2026-12-28). The lookup now waits until the hub is
-  drawn, but the list's reads still run with the hub's first render: by
-  estimate that block passes 500 ms again near 10,000 entries in a story.
-  **Settled by** a read of the pressed entry's neighbours, and the list
-  reading only once it is shown. The first was tried beside the yield: on a
-  branch of 7,935 entries the answer came at 444 ms in that trial, where the
-  shipped yield alone takes 702 (first press, median). The trial read the
-  positions within 4 of the entry, which a run of `system` entries can
-  defeat; a real one asks for the next entry.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the
@@ -1112,16 +1094,6 @@ slice-planning gate forces its resolution before that slice is planned.
   its action id and is never affected. Forced in a test at Slice 7b.9's review
   (2026-12-28), never seen. **Settled by** ruling it fine, or an order that
   doesn't rest on the clock.
-
-- **A trap for whoever lets one entry be deleted alone.** The probe's lookup
-  takes the row after a user action for its reply (`captureQuestFor`,
-  `components/diagnostics/probe/entry-capture.ts`), which holds while the
-  card's × rolls back everything below. `deleteStoryEntry` is registered and
-  nothing dispatches it: with it, a user action whose reply and next user action
-  are both gone opens the later turn's capture. Run at Slice 7b.9's review
-  (2026-12-28), over 15,000 random stories with no other wrong answer.
-  **Settled by** checking whose reply the row is, in the slice that offers such
-  a delete.
 
 - **The App Settings link to a story's Probe switch lets an unbroken title
   run off the pane.** A story title of 81 characters with no break passes the
