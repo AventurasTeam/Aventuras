@@ -7,8 +7,7 @@ import {
   redactHeaders,
   redactResponseHeaders,
   redactSecretsInText,
-  redactUnparsedUrl,
-  redactUrl,
+  redactStoredUrl,
 } from './http-redaction'
 import { isDiagnosticsEnabled } from '../core/gate'
 import { logger } from '../core/logger'
@@ -51,15 +50,6 @@ function storedResponseBody(status: number, responseBody: unknown): unknown {
   return status >= 400 && typeof responseBody === 'string'
     ? redactSecretsInText(responseBody)
     : snapshotBody(responseBody)
-}
-
-// By hand first: outside an http(s):// span the text pass misses a short or encoded key.
-function safeRedactUrl(url: string): string {
-  try {
-    return redactUrl(url)
-  } catch {
-    return redactSecretsInText(redactUnparsedUrl(url))
-  }
 }
 
 function errorNameOf(error: unknown): string | undefined {
@@ -126,7 +116,7 @@ export const httpCallSink = {
       id,
       startedAt: Date.now(),
       method: args.method,
-      url: safeRedactUrl(args.url),
+      url: redactStoredUrl(args.url),
       requestHeaders: redactHeaders(args.requestHeaders),
       ...(args.requestBody !== undefined ? { requestBody: snapshotBody(args.requestBody) } : {}),
       ...(args.source !== undefined ? { source: args.source } : {}),

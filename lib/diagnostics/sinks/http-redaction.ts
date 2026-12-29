@@ -84,7 +84,7 @@ export function redactHeaderValue(value: string): string {
     if (knownSecrets.has(stripped)) return REDACTED
   }
 
-  return value
+  return redactSecretsInText(value)
 }
 
 function redactNamedHeader(name: string, value: string): string {
@@ -234,4 +234,26 @@ export function redactKnownSecretSubstrings(text: string): string {
 
 export function redactSecretsInText(text: string): string {
   return redactKnownSecretSubstrings(redactUrlsInText(text))
+}
+
+// The scheme with any userinfo, then the host and port. A `\` ends the authority as a `/` does.
+const URL_HOST = /^([a-z][a-z\d+.-]*:\/\/(?:[^/?#\\]*@)?)([^/?#\\]*)/i
+
+/**
+ * A URL as the app stores or logs it: `redactUrl`'s exact matches, then a key of six characters or
+ * more wherever else it stands but the host, as `ollama` is a usual key and a usual host. Never
+ * throws.
+ */
+export function redactStoredUrl(url: string): string {
+  let exact: string
+  try {
+    exact = redactUrl(url)
+  } catch {
+    // By hand first: outside an http(s):// span the text pass misses a short or encoded key. The
+    // host's place too, since here it may hold the start of a key with a slash in it.
+    return redactSecretsInText(redactUnparsedUrl(url))
+  }
+  const [whole = '', beforeHost = '', host = ''] = URL_HOST.exec(exact) ?? []
+  const afterHost = exact.slice(whole.length)
+  return `${redactKnownSecretSubstrings(beforeHost)}${host}${redactKnownSecretSubstrings(afterHost)}`
 }

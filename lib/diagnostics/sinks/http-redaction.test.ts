@@ -9,6 +9,7 @@ import {
   redactKnownSecretSubstrings,
   redactResponseHeaders,
   redactSecretsInText,
+  redactStoredUrl,
   redactUrl,
   redactUrlsInText,
   registerProviderSecrets,
@@ -47,6 +48,29 @@ describe('http redaction', () => {
     expect(redactHeaderValue('Bearer 123')).toBe('***')
     expect(redactHeaderValue('12345')).toBe('12345')
     expect(redactHeaderValue('req-123-abc')).toBe('req-123-abc')
+  })
+
+  it('hides a key a header quotes among other text, keeps set-cookie, and leaves a key under six characters', () => {
+    registerKeys('sk-test-abc', '12345')
+    const headers = {
+      'www-authenticate':
+        'Bearer error="invalid_token", error_description="key sk-test-abc refused"',
+      location: 'https://a.test/sk-test-abc/v1?key=12345',
+      'x-request-id': 'req-12345-abc',
+      'set-cookie': 'session=sk-test-abc; Path=/',
+    }
+    const hidden = {
+      'www-authenticate': 'Bearer error="invalid_token", error_description="key *** refused"',
+      location: 'https://a.test/***/v1?key=***',
+      'x-request-id': 'req-12345-abc',
+    }
+
+    expect(redactResponseHeaders(headers)).toEqual({
+      ...hidden,
+      'set-cookie': 'session=sk-test-abc; Path=/',
+    })
+    // A request sends no set-cookie, so there the name earns no exception.
+    expect(redactHeaders(headers)).toEqual({ ...hidden, 'set-cookie': 'session=***; Path=/' })
   })
 
   it('redacts arbitrary request header names by value', () => {
@@ -469,6 +493,58 @@ describe('http redaction', () => {
     // into the param value and fails exact-match — only the substring pass catches it.
     const text = `Error: url=https://a.test/v1?api_key=${REALISTIC_SECRET};status=401`
     expect(redactSecretsInText(text)).toBe('Error: url=https://a.test/v1?api_key=***;status=401')
+  })
+})
+
+describe('redactStoredUrl', () => {
+  it.each<[string, string, string]>([
+    ['the path', `https://gw.test/${REALISTIC_SECRET}/v1/chat`, 'https://gw.test/***/v1/chat'],
+    [
+      'a query value',
+      `https://gw.test/v1?note=x-${REALISTIC_SECRET}`,
+      'https://gw.test/v1?note=x-***',
+    ],
+    [
+      'a query value behind an encoded prefix',
+      `https://gw.test/v1?auth=Bearer%20${REALISTIC_SECRET}`,
+      'https://gw.test/v1?auth=Bearer%20***',
+    ],
+    ['the fragment', `https://gw.test/v1#t=${REALISTIC_SECRET}`, 'https://gw.test/v1#t=***'],
+    ['userinfo', `https://me:pre-${REALISTIC_SECRET}@gw.test/v1`, 'https://me:pre-***@gw.test/v1'],
+    ['a URL with no host', `/v1/${REALISTIC_SECRET}`, '/v1/***'],
+    [
+      'a path a backslash begins',
+      `https://gw.test\\${REALISTIC_SECRET}/v1`,
+      'https://gw.test\\***/v1',
+    ],
+  ])('hides a key among other text in %s', (_label, url, stored) => {
+    registerKeys(REALISTIC_SECRET)
+    expect(redactStoredUrl(url)).toBe(stored)
+  })
+
+  it.each<[string, string]>([
+    ['http://ollama:11434/ollama/v1?m=ollama', 'http://ollama:11434/***/v1?m=***'],
+    ['http://ollama', 'http://ollama'],
+    ['http://ollama:ollama@ollama.lan/v1', 'http://***:***@ollama.lan/v1'],
+    ['http://me:x-ollama@ollama/v1', 'http://me:x-***@ollama/v1'],
+  ])('keeps a host that reads as the key: %s', (url, stored) => {
+    registerKeys('ollama')
+    expect(redactStoredUrl(url)).toBe(stored)
+  })
+
+  it('hides a key under six characters only as a whole query value or userinfo part', () => {
+    registerKeys('12345')
+    expect(redactStoredUrl('https://12345@a.test/12345/v1?key=12345&n=x12345')).toBe(
+      'https://***@a.test/12345/v1?key=***&n=x12345',
+    )
+  })
+
+  // Its first slash ends the authority, so what stands for a host there is the key's own start.
+  it('hides a key that runs through what would be the host of a URL that fails to parse', () => {
+    registerKeys('sk-abc/def-0123456789')
+    const url = 'https://user:sk-abc/def-0123456789@gw.test/v1'
+    expect(() => new URL(url)).toThrow(TypeError)
+    expect(redactStoredUrl(url)).toBe('https://user:***@gw.test/v1')
   })
 })
 

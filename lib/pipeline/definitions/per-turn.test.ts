@@ -1,6 +1,6 @@
 import { APICallError } from 'ai'
 import { asc, eq } from 'drizzle-orm'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { applyDeltaAction } from '@/lib/actions/delta/apply-delta-action'
 import { reverseAndPruneDeltaRows } from '@/lib/actions/delta/reverse-replay'
@@ -29,7 +29,12 @@ import {
   type StoryEntry,
   type StorySettings,
 } from '@/lib/db'
-import { logger, type Logger } from '@/lib/diagnostics'
+import {
+  __resetHttpCallKnownSecrets,
+  logger,
+  registerProviderSecrets,
+  type Logger,
+} from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import { IdBiMap } from '@/lib/ids'
 import { TEMPLATE_IDS, type RenderedPrompt, type TemplateId } from '@/lib/prompts'
@@ -3842,6 +3847,31 @@ describe('narrative — a stream error', () => {
       expect.objectContaining({ statusCode: 400 }),
     )
     expect(log.warn).not.toHaveBeenCalledWith('provider.context_window', expect.anything())
+  })
+
+  it.each<[string, string, string]>([
+    ['its path', 'http://127.0.0.1:9/sk-stream-0123456789/v1', 'http://127.0.0.1:9/***/v1'],
+    [
+      'a URL that fails to parse',
+      'http://a.test:99999/?k=sk-stream-0123456789',
+      'http://a.test:99999/?k=***',
+    ],
+  ])("logs a stream error's URL with a key in %s hidden", async (_label, url, stored) => {
+    registerProviderSecrets({ apiKey: 'sk-stream-0123456789' })
+    onTestFinished(__resetHttpCallKnownSecrets)
+    const error = new APICallError({
+      message: 'refused',
+      url,
+      requestBodyValues: {},
+      statusCode: 400,
+    })
+
+    const { log } = await runStreamError(error)
+
+    expect(log.error).toHaveBeenCalledWith(
+      'provider.narrative_stream_failed',
+      expect.objectContaining({ statusCode: 400, url: stored }),
+    )
   })
 
   it("names the override beside the hint when the call ran on the story's", async () => {

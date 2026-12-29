@@ -4,7 +4,7 @@ export {
   redactHeaders,
   redactResponseHeaders,
   redactSecretsInText,
-  redactUrl,
+  redactStoredUrl,
   registerProviderSecrets,
 } from './sinks/http-redaction'
 export { httpCallSink } from './sinks/http-call-sink'

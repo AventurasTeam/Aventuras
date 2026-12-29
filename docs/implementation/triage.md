@@ -28,22 +28,6 @@ slice-planning gate forces its resolution before that slice is planned.
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **A raw key in a valid URL's path stays readable in the call log.**
-  `beginCall` stores a URL that parses through `redactUrl` alone
-  (`safeRedactUrl`, `lib/diagnostics/sinks/http-call-sink.ts`), which
-  checks the query, the userinfo and the fragment. So
-  `https://gw.example/<key>/v1` keeps its key in the row's `url`, while
-  the same row's `error`, and a URL that doesn't parse, also get the
-  substring pass and show `***`. `provider.narrative_stream_failed`
-  logs a bare `redactUrl` too (`lib/pipeline/definitions/per-turn.ts`).
-  It takes a user typing the key into the endpoint's path, which the
-  endpoint fields accept. `docs/observability.md`'s "Net effect" states
-  the limit. Older than Slice 7b.1, whose review found it (2026-12-23).
-  **Settled by** running the substring pass on every stored URL, which
-  also blanks a host that equals a short conventional key
-  (`http://ollama:11434` with the key `ollama`), or by ruling the stated
-  limit enough.
-
 - **A deep probe replay loses keyword hits on a capture taken with
   `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
   `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
@@ -338,18 +322,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `TYPE_OF_KIND`.
   - `e2e/harness/db.ts` reads the latest capture with two near-identical
     queries.
-
-- **A refusal's header that quotes the key stays readable in the call
-  log.** `redactHeaderValue` (`lib/diagnostics/sinks/http-redaction.ts`)
-  matches a header's whole value, so a `www-authenticate` whose
-  `error_description` names the refused key is stored as it came, while
-  the same row's body shows `***`. In memory only, while diagnostics are
-  on. Run against the sink at Slice 7b.2's follow-up (2026-12-23); older
-  than the slice. `docs/observability.md`'s "Net effect" states the limit.
-  **Settled by** running `redactSecretsInText` on a refused response's
-  header values, whose six-character floor keeps out the short-key false
-  positives exact matching was chosen for, or by ruling the stated limit
-  enough.
 
 - **Change prose: two unresolved refs read alike.** Two different chapter
   ids the host can't resolve read

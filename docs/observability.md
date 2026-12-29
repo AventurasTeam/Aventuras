@@ -1256,7 +1256,8 @@ function redactHeaderValue(value: string): string {
   // Strip common auth-scheme prefixes ('Bearer ', 'Basic ', 'Token ')
   const stripped = stripAuthPrefix(value)
   if (stripped !== value && knownSecrets.has(stripped)) return '***'
-  return value
+  // A key of 6+ characters among other text (Privacy)
+  return redactSecretsInText(value)
 }
 ```
 
@@ -1264,14 +1265,17 @@ function redactHeaderValue(value: string): string {
 `completeCall` response headers through `redactResponseHeaders`: a
 header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
-response's `set-cookie` aside. Same approach extends to
-URL query strings — parse the URL, exact-match each query
-parameter value, redact in place. `failCall` stores the error's
-message through `redactSecretsInText`, so a transport rejection that
-quotes the request URL keeps Google's `?key=` out of the row. It
-stores the error's `name` as `errorName` only when the thrown value is
-an `Error` whose `name` is a string; a thrown string or plain object
-leaves `errorName` out.
+response's `set-cookie` aside. The same approach extends to the stored
+URL (`redactStoredUrl`): parse it, exact-match each query parameter
+value and userinfo part, redact in place, then run the substring pass
+over everything but the host. The host is left alone because `ollama` is
+a usual local key and a usual host name, and a key is never a host; a
+URL the parser refuses has no host to trust, so there the pass takes the
+whole text. `failCall` stores the error's message through
+`redactSecretsInText`, so a transport rejection that quotes the request
+URL keeps Google's `?key=` out of the row. It stores the error's `name`
+as `errorName` only when the thrown value is an `Error` whose `name` is
+a string; a thrown string or plain object leaves `errorName` out.
 
 **Bodies.** A refusal can quote the key it was sent, so `completeCall`
 stores the text body of a response with status 400 and up through
@@ -1285,13 +1289,16 @@ merged in
 ([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)),
 so a value the user puts there shows in the capture as typed.
 
-**Exact-match (after prefix stripping), not substring.** Local
+**Exact at any length, then by substring from six characters.** Local
 servers (llama.cpp, Ollama, LM Studio) often use throwaway short
-keys like `123` to satisfy the API contract. Substring matching
+keys like `123` to satisfy the API contract. Substring matching those
 would false-positive on any `content-length: 12345`, request ID,
 or timestamp containing those characters and turn the diagnostics
-view into a wall of `'***'`. Exact-match has no false positives at
-any key length.
+view into a wall of `'***'`. So a key of any length is matched against
+a whole value (after prefix stripping), which has no false positives,
+and only one of six characters or more is also hidden among other text,
+as a refusal's `www-authenticate` can quote it
+([Privacy](#privacy) has the reason for six).
 
 **No denylist needed.** Earlier approaches maintained a static
 list of header names to redact (`authorization`, `x-api-key`,
@@ -1335,9 +1342,8 @@ text wherever that goes: log lines, the reader, and what a story saves
 
 - a request body, or a reply under 400, that holds it: custom JSON the
   user typed it into, or an error event inside a 200 stream;
-- a header that quotes it among other text, as a refusal's
-  `www-authenticate` can, and a response's `set-cookie`;
-- a URL's path, when the user typed it into the endpoint's;
+- a response's `set-cookie`;
+- a URL's host, were a key ever typed there;
 - the short and encoded forms [Privacy](#privacy) lists.
 
 Any of these can put a key on the hub's screen, and so in a screenshot.

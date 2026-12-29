@@ -14,7 +14,7 @@ import {
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { inheritedEntryMetadata, storyEntries, type CutOffMark, type EntryMetadata } from '@/lib/db'
-import { redactUrl, type Logger } from '@/lib/diagnostics'
+import { redactStoredUrl, type Logger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import {
   buildPiggybackActions,
@@ -285,11 +285,11 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
     // nothing actionable, and the orchestrator's own pipeline.phase_failed
     // carries neither statusCode nor a URL. No body: httpCallSink already stores
     // it, capped. The URL is redacted — an OpenAI-compatible endpoint can pass
-    // its key as a query param.
+    // its key as a query param or a path segment.
     ctx.log.error('provider.narrative_stream_failed', {
       detail: describeProviderError(streamError),
       ...(APICallError.isInstance(streamError)
-        ? { statusCode: streamError.statusCode, url: redactUrl(streamError.url) }
+        ? { statusCode: streamError.statusCode, url: redactStoredUrl(streamError.url) }
         : {}),
     })
     const hint = call.capabilityHintOf(streamError)
