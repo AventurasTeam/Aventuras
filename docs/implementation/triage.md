@@ -489,14 +489,6 @@ slice-planning gate forces its resolution before that slice is planned.
     list. The window is about 0.5 ms, after a change of sort, filter or
     search as a run settles.
 
-- **A bare dropdown `Select` shows no value on native.** Its default
-  value text is `flex-1` (`Value`, `components/ui/select.tsx`), which by
-  Yoga's rules gets no width in a trigger sized by its content, so one
-  with neither a set width nor a `renderTrigger` reads empty. Computed,
-  not seen on a device. Found in Slice 7b.5 (2026-12-25), where the
-  delta log's phone branch picker takes a set width. **Settled by** a
-  look on a device, then a value that keeps its own width.
-
 - **An `xs` `Select` stands under the phone's touch floor.** Neither its
   dropdown trigger nor its segment (`components/ui/select.tsx`) has a
   `hitSlop`, so at `xs` they are `control-xs` high, under the 44 px floor

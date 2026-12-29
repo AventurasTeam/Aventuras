@@ -56,7 +56,7 @@ function Value({
     <Text
       size="sm"
       variant={empty ? 'muted' : 'default'}
-      className={cn('flex-1', className)}
+      className={cn('flex-auto', className)}
       numberOfLines={1}
     >
       {display}
@@ -744,6 +744,8 @@ function DropdownBranch({
     sheetSize === undefined || sheetSize === 'auto' ? autoSheetSize(options) : sheetSize
   return (
     <Root
+      // Root is a box of its own round the trigger, so the line's width caps it here.
+      className="max-w-full"
       value={selected ? { value: selected.value, label: selected.label } : EMPTY_VALUE}
       onValueChange={(opt) => {
         if (opt) onValueChange(opt.value)

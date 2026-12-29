@@ -95,7 +95,7 @@ export function DeltaLogToolbar(): ReactElement {
             />
           ) : null}
           {phone ? (
-            // Unbounded, the trigger is as wide as its branch name on web and collapses on native.
+            // Unbounded, the trigger is as wide as its branch name.
             <View className="w-36">
               <HubBranchPicker size="xs" />
             </View>

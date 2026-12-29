@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
 
-import { SelectPrimitive } from './select'
+import { Select, SelectPrimitive } from './select'
 
 const keyboard = vi.hoisted(() => ({
   isKeyboardVisible: vi.fn<() => boolean>(),
@@ -23,6 +23,8 @@ vi.mock('@/hooks/use-tier', () => ({ useTier: () => layout.tier }))
 const root = vi.hoisted(() => ({ open: false }))
 // The host the stub's Portal was last asked to render into.
 const portal = vi.hoisted(() => ({ hostName: undefined as string | undefined }))
+// What the closed control was last drawn with.
+const drawn = vi.hoisted(() => ({ root: undefined as Record<string, unknown> | undefined }))
 
 // Stands in for rn-primitives' select, whose native build this project can't load: the Portal
 // renders in place while open, and Overlay and Content keep their style.
@@ -33,17 +35,20 @@ vi.mock('@rn-primitives/select', async () => {
   const RootContext = createContext({ open: false, onOpenChange: (_open: boolean) => {} })
   const part = ({ children }: Props) => createElement(Fragment, null, children)
   return {
-    Root: ({ children }: Props) =>
-      createElement(
+    Root: ({ children, ...props }: Props) => {
+      drawn.root = props
+      return createElement(
         RootContext.Provider,
         { value: { open: root.open, onOpenChange: () => {} } },
         children,
-      ),
+      )
+    },
     useRootContext: () => useContext(RootContext),
     Portal: ({ hostName, children }: Props) => {
       portal.hostName = hostName
       return useContext(RootContext).open ? part({ children }) : null
     },
+    Trigger: part,
     Overlay: ({ style, children }: Props) => createElement(View, { style }, children),
     Content: ({ style, children }: Props) => createElement(View, { style }, children),
     Viewport: part,
@@ -63,6 +68,10 @@ vi.mock('react-native', async (importOriginal) => {
       select: (spec: Record<string, unknown>) =>
         'android' in spec ? spec.android : 'native' in spec ? spec.native : spec.default,
     },
+    // RN Web drops className before the DOM.
+    Text: ({ className, children }: { className?: string; children?: ReactNode }) => (
+      <span className={className}>{children}</span>
+    ),
   }
 })
 vi.mock('@gorhom/bottom-sheet', async () => {
@@ -125,6 +134,8 @@ function layerOf(element: HTMLElement): string | undefined {
 beforeEach(() => {
   layout.tier = 'phone'
   portal.hostName = undefined
+  drawn.root = undefined
+  root.open = false
   keyboard.dismissKeyboard.mockResolvedValue(undefined)
   keyboard.isKeyboardVisible.mockReturnValue(true)
 })
@@ -188,5 +199,26 @@ describe.each<Tier>(['phone', 'tablet'])("a native %s Select's portal", (tier) =
     render(select(true, 'above-sheets'))
 
     expect(portal.hostName).toBe('above-sheets')
+  })
+})
+
+describe("a native dropdown trigger's width", () => {
+  // jsdom lays nothing out. Yoga counts a `flex-1` value as 0 wide while it sizes its trigger, so
+  // a trigger nothing stretches collapses to its padding and caret.
+  it("counts its value's text, up to the line it sits on", () => {
+    render(
+      <Select
+        mode="dropdown"
+        placeholder="Pick a branch"
+        value={undefined}
+        options={[{ value: 'main', label: 'main' }]}
+        onValueChange={() => {}}
+      />,
+    )
+
+    const value = screen.getByText('Pick a branch').className.split(' ')
+    expect(value).toContain('flex-auto')
+    expect(value).not.toContain('flex-1')
+    expect(String(drawn.root?.className).split(' ')).toContain('max-w-full')
   })
 })

@@ -111,6 +111,42 @@ export const SegmentWrapsALongLabel: Story = {
   },
 }
 
+const NAME_OPTIONS: SelectOption[] = [
+  { value: 'short', label: 'The Tower' },
+  {
+    value: 'long',
+    label: 'The winter the river froze and nobody came down from the high pastures',
+  },
+]
+
+/** Unbounded, a trigger is as wide as its value, and a long value is cut at the line's end. */
+export const BareTriggerFitsItsLine: Story = {
+  render: () => (
+    <View className="gap-4 p-4" style={{ width: 360 }}>
+      {NAME_OPTIONS.map(({ value }) => (
+        <View key={value} testID={`line-${value}`} className="flex-row">
+          <Stateful initial={value} mode="dropdown" label={value} options={NAME_OPTIONS} />
+        </View>
+      ))}
+    </View>
+  ),
+  play: async () => {
+    const box = (element: Element) => element.getBoundingClientRect()
+    const trigger = (name: string) => screen.getByRole('button', { name })
+    const text = (name: string, label: string) => within(trigger(name)).getByText(label)
+
+    const short = text('short', NAME_OPTIONS[0]!.label)
+    expect(short.scrollWidth).toBeLessThanOrEqual(short.clientWidth)
+    expect(box(trigger('short')).width).toBeLessThan(box(trigger('long')).width)
+
+    const long = text('long', NAME_OPTIONS[1]!.label)
+    expect(box(trigger('long')).right).toBeLessThanOrEqual(
+      box(screen.getByTestId('line-long')).right,
+    )
+    expect(long.scrollWidth).toBeGreaterThan(long.clientWidth)
+  },
+}
+
 const SCOPE_OPTIONS: SelectOption[] = [
   { value: 'branch', label: 'This branch' },
   { value: 'all', label: 'All branches' },

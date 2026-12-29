@@ -84,7 +84,7 @@ export function CaptureFilterRow({
   return (
     <View className="gap-2 px-3">
       <View className={LINE_CLASS}>
-        {/* Unbounded, the trigger is as wide as its branch name on web and collapses on native. */}
+        {/* Unbounded, the trigger is as wide as its branch name. */}
         <View className="w-36">
           <HubBranchPicker size="xs" />
         </View>
