@@ -336,8 +336,7 @@ describe('the rows an edit moves over the pre-filter', () => {
     expect(funnels.happenings).toMatchObject({ pool_size: 230, pre_filtered_size: 200 })
     expect(pools.happenings.find((row) => row.target_id === 'hp_tail')).toMatchObject({
       mmr_rank: null,
-      display_text: null,
-      tokens_estimated: null,
+      tokens_estimated: 25,
     })
     const at = (id: string) =>
       rowsUnder('liftedUnderTheMinimum', 'happenings').find((row) => row.captured.target_id === id)
@@ -352,9 +351,7 @@ describe('the rows an edit moves over the pre-filter', () => {
     const { payload, edit } = SIM_CASES.refusedExemptRow
     const { params, pools } = payload()
     const ranker = mergeRankerParams(params.ranker, edit.ranker)
-    const { traces } = replayType({ ...payload(), params: { ...params, ranker } }, 'happenings', {
-      countTokens: () => 1,
-    })
+    const { traces } = replayType({ ...payload(), params: { ...params, ranker } }, 'happenings')
     const cut = new Set(
       pools.happenings.filter((row) => row.mmr_rank === null).map((row) => row.target_id),
     )
@@ -378,7 +375,7 @@ describe('the refused cases', () => {
     expect(funnels[type].pool_size).toBeGreaterThan(200)
     expect(pools[type].find((row) => row.target_id.endsWith('_tail'))).toMatchObject({
       drop_reason: 'pre_filtered',
-      tokens_estimated: null,
+      tokens_estimated: expect.any(Number),
     })
   })
 

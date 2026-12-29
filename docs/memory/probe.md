@@ -231,8 +231,10 @@ Per capture:
     live, they would print today's status beside an old turn's scores.
     Lore's priority needs no field (it is `pin_signal` times 100), and a
     happening's age is `chapters_old`.
-  - `display_text` — the exact string the ranker priced. **Null on a
-    pre-filtered row**, which the simulator can never seat.
+  - `display_text` — the exact string the ranker priced. A deep capture
+    holds it on every row, since a simulation can lift any of them into
+    the ranking; a light one holds **null on a pre-filtered row**, which
+    none of its edits can lift.
   - `sims` — per-query cosine similarities, positionally aligned with
     the capture's query list, each **null where that query produced no
     vector**, a state a `0` cannot express. For a row, which queries
@@ -243,6 +245,8 @@ Per capture:
   - `sim_blend` — weighted-avg blend at capture-time weights.
   - `recency_factor`, `pin_signal`, `chapters_old`, `kw_boost_value`,
     `chapter_boost_applied` (bool), `bypass_triggered` (bool).
+    `keyword_hit` (bool) says whether the row had a keyword match at
+    all, which `kw_boost_value` can't under a `kw_boost` of 0.
     `chapters_old` is stored clamped exactly as the decay exponent
     read it, so a `λ` or `pin_signal` replay recomputes the factor
     instead of trying to invert it.
@@ -255,9 +259,12 @@ Per capture:
   - `selected` (bool), `drop_reason` (enum):
     `pre_filtered | below_threshold | over_budget |`
     `candidate_too_large | not_dropped`.
-  - `tokens_estimated` — **null on a pre-filtered row**, because
-    tokenization is deferred past the pre-filter cut (see
+  - `tokens_estimated` — the pass defers tokenization past the
+    pre-filter cut (see
     [`retrieval.md → Token estimation`](./retrieval.md#token-estimation)).
+    A light capture holds **null on a pre-filtered row**; a deep one
+    prices those rows as it is written, with the ranker's own
+    `tokenCost`.
   - `embedding_stale` flag at capture time
     (per [`retrieval.md → Compute lifecycle`](./retrieval.md#compute-lifecycle)).
     Always false: a stale row is left out of the pool and only
@@ -339,12 +346,14 @@ Per capture:
 
 ### Deep mode (per-capture opt-in)
 
-Adds one thing to a light capture: the per-row vector for every
-candidate in the pool, as base64 of its `Float32` bytes
-(`lib/probe/vector-codec.ts`, one codec for every platform). The payload
-keeps the string. Opening a capture decodes no vector; a replay does,
-and refuses by the row's id one that is absent, unreadable or of another
-length than the first row's.
+Adds to a light capture what a replay needs to rank the pool again: on
+every candidate in it the per-row vector, as base64 of its `Float32`
+bytes (`lib/probe/vector-codec.ts`, one codec for every platform), and
+on each one cut before ranking its `display_text` and
+`tokens_estimated`. The payload keeps the vector's string. Opening a
+capture decodes no vector; a replay does, and refuses by the row's id
+one that is absent, unreadable or of another length than the first
+row's.
 
 Candidate vectors alone are sufficient. A replay re-blends the per-row
 `sims` the capture already stores, and MMR needs only
@@ -607,7 +616,8 @@ Adds in a deep capture, where the per-row vectors let MMR re-run:
   every emitted Q4, so editing it moves all of them together.
 - Per-type `λ` decay rates — re-compute `recency_factor` from stored
   `chapters_old`, which every captured candidate carries.
-- `kw_boost` magnitude — re-scale stored `kw_boost_value`.
+- `kw_boost` magnitude — add the new value to each row whose
+  `keyword_hit` is set.
 - `τ_revive` — re-evaluate the bypass branch against stored
   `sim_blend`.
 - `chapter_boost` magnitude — re-apply where stored
@@ -705,7 +715,8 @@ decoded payload is current, and no consumer carries a version branch.
 The shape guard (`assertCaptureShape`) proves a field where a wrong
 value would crash a screen or a simulation, or pass there for a sound
 one. That is every value the sections read: the queries with their order
-and count, each pool row's scores, flags, result and identity, the
+and count, each pool row's scores, flags, result and identity (on a
+deep row its text and token cost too, which can't be null), the
 funnels, the floor, each keyword match's `target_kind` (`entity` or
 `lore`), `target_id`, `display_name`, `seated`, `tokens_estimated`,
 `terms` and `priority`, the scan text and the counts. It is also what an
@@ -743,10 +754,8 @@ itself, nor the cut that decides which of it reaches MMR:
 - `preFilterTopN` — re-slicing the top-N by raw score changes which
   rows reach MMR and so its greedy pick order, which needs the
   per-row vectors a light capture does not store. Raising it is out
-  of reach even in deep mode: a pre-filtered row carries
-  `display_text` and `tokens_estimated` as null, so an admitted row
-  that clears the threshold has neither a text to re-price nor a cost
-  to seat against a budget.
+  of reach in light mode. A deep capture holds what a change would
+  need, but no simulation edit sets it.
 
 These are captured-state, not parameter-state. The simulator
 operates on the pool that **was** there. Tuning that affects pool

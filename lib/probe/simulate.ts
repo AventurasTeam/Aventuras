@@ -303,9 +303,21 @@ function simulation(
   }
 }
 
+function provenCost(row: CaptureCandidate, at: string, where: 'ranked' | 'pre-filtered'): number {
+  const cost = row.tokens_estimated
+  if (typeof cost !== 'number') {
+    throw new Error(`${at} is ${where} but carries no tokens_estimated`)
+  }
+  if (!Number.isFinite(cost) || cost < 0) {
+    throw new Error(`${at} carries tokens_estimated ${cost}, not a finite non-negative cost`)
+  }
+  return cost
+}
+
 // Proved, not trusted: a corrupt capture fails here instead of walking to a plausible selection.
 function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow[] {
   const pool = payload.pools[type]
+  const deep = payload.capture_mode === 'deep'
   const ranked: CaptureCandidate[] = []
   for (const row of pool) {
     const at = `capture ${type} row ${row.target_id}`
@@ -313,9 +325,8 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
     if (typeof row.selected !== 'boolean') throw new Error(`${at} carries no selected flag`)
     if (row.mmr_rank !== null) {
       ranked.push(row)
-    } else if (row.tokens_estimated != null) {
-      // The capture stores no cost for a cut row, so this one is corrupt. Nothing later would show it:
-      // whether a lifted row is refused never hangs on its cost.
+    } else if (!deep && row.tokens_estimated != null) {
+      // A light capture writes none, and no light walk would show this one.
       throw new Error(`${at} is pre-filtered but carries tokens_estimated ${row.tokens_estimated}`)
     }
   }
@@ -334,6 +345,14 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
     if (ids.has(target_id)) throw new Error(`capture ${type} holds ${target_id} twice`)
     ids.add(target_id)
   }
+  // A deep edit can lift a cut row into the walk, which spends its cost.
+  if (deep) {
+    for (const row of pool) {
+      if (row.mmr_rank === null) {
+        provenCost(row, `capture ${type} row ${row.target_id}`, 'pre-filtered')
+      }
+    }
+  }
   const byRank: (ProvenRow | undefined)[] = ranked.map(() => undefined)
   for (const row of ranked) {
     const at = `capture ${type} row ${row.target_id}`
@@ -349,20 +368,12 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
       throw new Error(`${at} is ranked but carries no mmr_score`)
     if (typeof row.bypass_triggered !== 'boolean')
       throw new Error(`${at} is ranked but carries no bypass_triggered`)
-    if (typeof row.tokens_estimated !== 'number') {
-      throw new Error(`${at} is ranked but carries no tokens_estimated`)
-    }
-    if (!Number.isFinite(row.tokens_estimated) || row.tokens_estimated < 0) {
-      throw new Error(
-        `${at} carries tokens_estimated ${row.tokens_estimated}, not a finite non-negative cost`,
-      )
-    }
     byRank[rank] = {
       row,
       walkRow: {
         mmrScore: row.mmr_score,
         bypassTriggered: row.bypass_triggered,
-        tokensEstimated: row.tokens_estimated,
+        tokensEstimated: provenCost(row, at, 'ranked'),
       },
     }
   }
@@ -404,10 +415,6 @@ function simulateLight(
   return simulation(payload, type, rows, budget, budget - walk.remaining)
 }
 
-// Stands in for the cost a capture lacks. Over any budget, so it is never spent, and a type whose
-// walk read it is refused: no result holds it.
-const NO_COST = Infinity
-
 // A query has a vector for the whole pass or none of it, and the blend skips a null: a row that
 // lost one would re-rank to a plausible place.
 function proveSims(payload: ProbeCapturePayload, type: RetrievalType): void {
@@ -427,10 +434,10 @@ function simulateDeep(
   edited: ProbeCapturePayload,
   type: RetrievalType,
 ): ComputedType | TypeRefusal {
-  // Proved first, so a row with no stored cost is one the capture cut, never one that lost it.
+  // Proved first, as a light walk is, or a damaged capture re-ranks to a plausible selection.
   rankOrder(payload, type)
   proveSims(payload, type)
-  const replayed = replayType(edited, type, { countTokens: () => NO_COST })
+  const replayed = replayType(edited, type)
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
   const rows: SimulatedRow[] = []
   for (const captured of payload.pools[type]) {

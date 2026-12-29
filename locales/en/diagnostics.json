@@ -121,7 +121,7 @@
       },
       "export": {
         "title": "Export this capture?",
-        "description": "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, the text of the rows that were ranked, and, if retrieval failed, its error. Read it before you share it.",
+        "description": "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, the text of the rows that were ranked (in a deep capture, of the cut ones too), and, if retrieval failed, its error. Read it before you share it.",
         "confirm": "Export",
         "failed": "Couldn't export the capture."
       },

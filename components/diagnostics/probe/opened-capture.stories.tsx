@@ -1019,7 +1019,7 @@ export const PhoneOneLeftEdge: Story = { globals: PHONE, play: at('phone', share
 // `pc_1`, opened on entry #46.
 const EXPORT_NAME = 'probe-capture-46-1.json'
 const EXPORT_WARNING =
-  "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, the text of the rows that were ranked, and, if retrieval failed, its error. Read it before you share it."
+  "Saves it as a JSON file. It holds prose from the turn: the latest entries' text, the queries, the text of the rows that were ranked (in a deep capture, of the cut ones too), and, if retrieval failed, its error. Read it before you share it."
 
 async function openExportConfirm(): Promise<HTMLElement> {
   await userEvent.click(await findButton('Export'))

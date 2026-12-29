@@ -29,13 +29,13 @@ import {
   chapterOrderFixture,
   chapterTailFixture,
   fixtureNamed,
+  kwOffFixture,
   latchFixture,
   liftFixture,
   oracleRank,
   passFixture,
   type SimFixture,
 } from './__tests__/sim-fixtures'
-import { replayType } from './replay'
 
 const FIXTURES = await allFixtures()
 const MODES: ('light' | 'deep')[] = ['light', 'deep']
@@ -505,6 +505,34 @@ describe('an edit answers as the ranker does over the same pool', () => {
   })
 })
 
+describe('a kwBoost edit over a capture taken at 0', () => {
+  it('answers as the ranker does', async () => {
+    const fixture = await kwOffFixture()
+    expect(fixture.deep.pools.happenings.map((r) => r.kw_boost_value)).toEqual([
+      0, 0, 0, 0, 0, 0, 0, 0,
+    ])
+    const ranked = oracleRank(fixture, 'happenings', {
+      params: withParams(fixture, { kwBoost: 0.4 }),
+    })
+    expect(seatsOf(ranked)).not.toEqual(seatsOf(oracleRank(fixture, 'happenings')))
+
+    const result = simulateCapture(fixture.deep, { ranker: { kwBoost: 0.4 } })
+    const sim = simulationOf(result, 'happenings')
+
+    expectAsRanked(sim, fixture.deep, 'happenings', ranked)
+    expect(sim.rows.map((r) => [r.captured.target_id, r.simulated.kw_boost_value])).toEqual([
+      ['hp_0', 0.4],
+      ['hp_1', 0],
+      ['hp_2', 0.4],
+      ['hp_3', 0],
+      ['hp_4', 0.4],
+      ['hp_5', 0],
+      ['hp_6', 0],
+      ['hp_7', 0.4],
+    ])
+  })
+})
+
 describe('two keyword rows seated in one type', () => {
   const fixture = fixtureNamed(FIXTURES, 'two-seats')
   const { lore } = fixture.inputs.budgets
@@ -861,11 +889,17 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
       }),
       /^Error: capture happenings holds 9 rows, but its funnel counted 8$/,
     ],
+    // A light capture holds no cost for a cut row, and a deep one can't be replayed without it.
     [
-      'a pre-filtered row that carries a tokens_estimated',
-      () => withRow(trimmed, 'happenings', unranked, { tokens_estimated: 0 }),
+      'a pre-filtered row whose tokens_estimated is at odds with its mode',
+      () =>
+        withRow(trimmed, 'happenings', unranked, {
+          tokens_estimated: mode === 'light' ? 0 : null,
+        }),
       new RegExp(
-        `^Error: capture happenings row ${unranked} is pre-filtered but carries tokens_estimated 0$`,
+        `^Error: capture happenings row ${unranked} is pre-filtered but carries ${
+          mode === 'light' ? 'tokens_estimated 0' : 'no tokens_estimated'
+        }$`,
       ),
     ],
     [
@@ -1512,16 +1546,17 @@ describe('a row promoted out of the pre-filtered tail', () => {
       }
     })
 
-    // Nothing later would show it: whether a lifted row is refused never hangs on its cost.
-    it('a tokens_estimated on a pre-filtered row', () => {
+    it.each([
+      ['a null', null, 'is pre-filtered but carries no tokens_estimated'],
+      ['a missing', undefined, 'is pre-filtered but carries no tokens_estimated'],
+      ['a negative', -500, 'carries tokens_estimated -500, not a finite non-negative cost'],
+    ])('%s tokens_estimated on a pre-filtered row', (_label, tokens, fault) => {
       const tail = deep.pools.happenings.filter((r) => r.mmr_rank === null).map((r) => r.target_id)
       expect(tail).toHaveLength(4)
       for (const id of tail) {
-        const corrupt = withRow(deep, 'happenings', id, { tokens_estimated: -500 })
+        const corrupt = withRow(deep, 'happenings', id, { tokens_estimated: tokens })
         const thrown = thrownBy(() => simulateCapture(corrupt, edit))
-        expect(String(thrown)).toBe(
-          `Error: capture happenings row ${id} is pre-filtered but carries tokens_estimated -500`,
-        )
+        expect(String(thrown)).toBe(`Error: capture happenings row ${id} ${fault}`)
         expect(thrown?.constructor).toBe(Error)
       }
     })
@@ -1551,17 +1586,18 @@ describe('a lifted row the walk reads no cost of', () => {
   // hap_hit passes the last kept row and still falls under the minimum of 0.15.
   const UNDER: Partial<RankerParams> = { kwBoost: 0.12 }
 
-  it('starts from captures that hold no text or cost for the rows an edit lifts', () => {
+  it('starts from captures that hold the text and cost of the rows an edit lifts', () => {
     const cutOf = ({ deep }: SimFixture) =>
       deep.pools.happenings
         .filter((r) => r.mmr_rank === null)
         .map((r) => [r.target_id, r.display_text, r.tokens_estimated])
+    const text = 'The guild wrote it down and nobody asked again.'
     expect(cutOf(LIFT)).toEqual([
-      ['hap_hit', null, null],
-      ['hap_hit_low', null, null],
-      ['hap_old', null, null],
+      ['hap_hit', text, 15],
+      ['hap_hit_low', text, 15],
+      ['hap_old', text, 15],
     ])
-    expect(cutOf(LATCH)).toEqual([['hap_behind', null, null]])
+    expect(cutOf(LATCH)).toEqual([['hap_behind', text, 15]])
   })
 
   it('answers a type whose lifted row falls under the minimum', () => {
@@ -1571,7 +1607,7 @@ describe('a lifted row the walk reads no cost of', () => {
     expectAsRanked(sim, LIFT.deep, 'happenings', ranked)
     expect(sim.faithful).toBe(true)
     expect(sim.rows.find((r) => r.captured.target_id === 'hap_hit')).toMatchObject({
-      captured: { mmr_rank: null, display_text: null, tokens_estimated: null },
+      captured: { mmr_rank: null, tokens_estimated: 15 },
       simulated: { mmr_rank: 2, drop_reason: 'below_threshold', selected: false },
       selectionFlip: null,
       dropReasonChanged: true,
@@ -1581,19 +1617,6 @@ describe('a lifted row the walk reads no cost of', () => {
       simulated: { mmr_rank: null, mmr_score: null, drop_reason: 'pre_filtered' },
       dropReasonChanged: true,
     })
-  })
-
-  it('answers it the same whatever price a lifted row is replayed at', () => {
-    const { result } = happeningsUnder(LIFT, UNDER)
-    const sim = simulationOf(result, 'happenings')
-    const edited: ProbeCapturePayload = {
-      ...LIFT.deep,
-      params: { ...LIFT.deep.params, ranker: withParams(LIFT, UNDER) },
-    }
-    for (const price of [0, 1, 1e12]) {
-      const replayed = replayType(edited, 'happenings', { countTokens: () => price })
-      expectAsRanked(sim, LIFT.deep, 'happenings', replayed)
-    }
   })
 
   it('refuses a lifted row at the minimum, and answers the same row a hair under it', () => {
@@ -1913,14 +1936,12 @@ describe('simulateCapture — keyword-seats', () => {
     const ranked = deep.pools.lore.filter((r) => r.mmr_rank !== null)
     const last = ranked.find((r) => r.mmr_rank === ranked.length - 1)
     // Stored as a pre-filtered row, funnel included, under a preFilterTopN that keeps it: the
-    // replay lifts it back out of the tail and can't price it.
+    // replay lifts it back out of the tail.
     const cut = withRow(deep, 'lore', last?.target_id ?? '', {
-      display_text: null,
       mmr_score: null,
       mmr_rank: null,
       selected: false,
       drop_reason: 'pre_filtered',
-      tokens_estimated: null,
     })
     const unpriced: ProbeCapturePayload = {
       ...cut,

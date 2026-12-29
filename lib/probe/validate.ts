@@ -212,6 +212,7 @@ const FLAG_FIELDS = [
   'selected',
   'bypass_triggered',
   'chapter_boost_applied',
+  'keyword_hit',
 ] as const satisfies readonly (keyof CaptureCandidate)[]
 
 /** What the turn was and ran under, which no pool row says. */
@@ -348,8 +349,13 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
       requireString(`${field}.display_name`, display_name)
       assertRowValues(field, candidate)
       assertRowIdentity(field, kind, candidate)
-      // By type alone: a replay decodes it, and names the row whose vector it can't read.
-      if (deep) requireNonEmptyString(`${field}.vector`, candidate.vector)
+      if (deep) {
+        // By type alone: a replay decodes it, and names the row whose vector it can't read.
+        requireNonEmptyString(`${field}.vector`, candidate.vector)
+        // No null here: a replay can lift any row, and seats it at this cost.
+        requireString(`${field}.display_text`, candidate.display_text)
+        requireTokens(`${field}.tokens_estimated`, candidate.tokens_estimated)
+      }
     })
   }
   // All three required-and-nullable, `undefined` refused, not defaulted: replayType reads the

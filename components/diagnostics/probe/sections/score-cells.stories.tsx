@@ -76,6 +76,7 @@ function rowOf(
       pin_signal: 1,
       chapters_old: 120,
       kw_boost_value: 0.1,
+      keyword_hit: true,
       chapter_boost_applied: true,
       bypass_triggered: false,
       final_score: -0.28,

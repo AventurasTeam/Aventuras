@@ -948,6 +948,15 @@ export async function chapterBoostFixture(): Promise<SimFixture> {
   )
 }
 
+/** Keyword hits under a kwBoost of 0, which leaves no score that tells a hit from a miss. */
+export async function kwOffFixture(): Promise<SimFixture> {
+  return craftedFixture(
+    'kw-off',
+    { happenings: SPREAD_HAPPENINGS },
+    { params: { ...RANKER_DEFAULTS, kwBoost: 0 } },
+  )
+}
+
 /** The boost chapters on a budget of 0: none is seated, so no happening is boosted. */
 export async function chapterlessFixture(): Promise<SimFixture> {
   return craftedFixture(

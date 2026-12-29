@@ -285,8 +285,8 @@
       ['The river ambush', '', [0.41, 0.38, 0.35, 0.27, 0.3], 2, 0, 0, 0.38, 210, 1],
       ["Old Hael's warning", '', [0.36, 0.33, 0.31, 0.29, 0.3], 4, 0.1, 0, 0.41, 175, 0],
       ['The boundary dispute', '', [0.29, 0.27, 0.24, 0.22, 0.23], 3, 0, 0, 0.3, 190, 0],
-      ['The market fire', '', [0.12, 0.11, 0.1, 0.09, 0.12], 14, 0, 0, 0, 0, 0, 'cut'],
-      ['The broken seal', '', [0.1, 0.09, 0.11, 0.08, 0.09], 15, 0, 0, 0, 0, 0, 'cut'],
+      ['The market fire', '', [0.12, 0.11, 0.1, 0.09, 0.12], 14, 0, 0, 0, 140, 0, 'cut'],
+      ['The broken seal', '', [0.1, 0.09, 0.11, 0.08, 0.09], 15, 0, 0, 0, 90, 0, 'cut'],
     ],
     threads: [
       ['The betrayal arc', 'pending', [0.62, 0.66, 0.44, 0.39, 0.41], 0, 0, 0, 0, 220],
@@ -753,7 +753,7 @@
         ${scoreSteps(type, r, P).map(([label, running]) => tr(label, n2(running))).join('')}${tr('<b>score</b>', `<b>${n2(r.score)}</b>`)}
         ${cut ? '' : tr(`diversity: × ${n2(P.div)}, then a penalty of ${n2(P.div * r.score - r.mmr)}`, r.mmr.toFixed(3)) + tr('against the minimum', P.min.toFixed(3)) + tr('rank', r.rank)}</table>
       <p class="res ${RES[r.res][1]}">${RES[r.res][0]}</p>${r.revived ? `<p class="fine">Exempted from the threshold: its similarity is at least ${n2(P.tau)}.</p>` : ''}
-      ${cut ? '<p class="fine">Cut before ranking, so it has no rank and no diversity step. Never priced: only the rows the pre-filter keeps are.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
+      ${cut ? '<p class="fine">Cut before ranking, so it has no rank and no diversity step.</p>' : ''}${cut && S.capture !== 'deep' ? '<p class="fine">Never priced: only the rows the pre-filter keeps are.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
   }
   // The pressed row, or the one an overlay control names.
   function openedRow() {
@@ -767,7 +767,7 @@
     switch (S.modal) {
       case 'delete': return box('Delete this capture?', `<p>${S.mode === 'list' ? 'Removes the capture from 21 Dec 12:31:09' : `Removes the capture for entry #${opened().e}`}. The turn itself isn't touched. This can't be undone.</p>`, 'Delete', 'danger')
       case 'clear': return box('Delete all captures for this story?', `<p>Removes all ${S.list === 'cap' ? '100 captures and frees 20 MB' : '47 captures and frees 14 MB'}. This can't be undone.</p><ul><li>Covers every branch of the story</li>${S.list === 'off' ? '' : '<li>The probe stays on</li>'}</ul>`, 'Delete all', 'danger')
-      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, the text of the rows that were ranked, and, if retrieval failed, its error. Read it before you share it.</p>', 'Export', 'primary')
+      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, the text of the rows that were ranked (in a deep capture, of the cut ones too), and, if retrieval failed, its error. Read it before you share it.</p>', 'Export', 'primary')
       // The Sheet's heading repeats the diff line's counts, which it covers. Their line is kept while there are none.
       case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><p class="fine sheet-counts">${applied() ? diffCounts(edited()).join(' · ') : '&nbsp;'}</p><div class="panel">${panel(edited())}</div></div></div>`
       case 'row': case 'revrow': case 'cutrow': return rowSheet(...openedRow())

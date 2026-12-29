@@ -17,6 +17,7 @@ import {
   entityStateLines,
   itemLine,
   lines,
+  tokenCost,
   TOKENIZER_IDENTITY,
   type Candidate,
   type CandidateTrace,
@@ -122,32 +123,38 @@ const identityOf = (c: Candidate): CaptureCandidateIdentity => {
   }
 }
 
+// The pass prices no pre-filtered row. A deep simulation can lift one, so a deep capture does.
 const candidateOf = (
   t: CandidateTrace,
   mode: 'light' | 'deep',
   candidate: Candidate,
-): CaptureCandidate => ({
-  ...identityOf(candidate),
-  target_id: t.id,
-  display_name: t.displayName,
-  display_text: t.renderedText,
-  sims: [...t.sims],
-  sim_blend: t.simBlend,
-  recency_factor: t.recencyFactor,
-  pin_signal: t.pinSignal,
-  chapters_old: t.chaptersOld,
-  kw_boost_value: t.kwBoostValue,
-  chapter_boost_applied: t.chapterBoostApplied,
-  bypass_triggered: t.bypassTriggered,
-  final_score: t.finalScore,
-  mmr_score: t.mmrScore,
-  mmr_rank: t.mmrRank,
-  selected: t.selected,
-  drop_reason: t.dropReason,
-  tokens_estimated: t.tokensEstimated,
-  embedding_stale: t.embeddingStale,
-  ...(mode === 'deep' ? { vector: vectorToBase64(candidate.vector) } : {}),
-})
+  price: (text: string) => number,
+): CaptureCandidate => {
+  const deep = mode === 'deep'
+  return {
+    ...identityOf(candidate),
+    target_id: t.id,
+    display_name: t.displayName,
+    display_text: deep ? candidate.renderedText : t.renderedText,
+    sims: [...t.sims],
+    sim_blend: t.simBlend,
+    recency_factor: t.recencyFactor,
+    pin_signal: t.pinSignal,
+    chapters_old: t.chaptersOld,
+    kw_boost_value: t.kwBoostValue,
+    keyword_hit: candidate.keywordHits.length > 0,
+    chapter_boost_applied: t.chapterBoostApplied,
+    bypass_triggered: t.bypassTriggered,
+    final_score: t.finalScore,
+    mmr_score: t.mmrScore,
+    mmr_rank: t.mmrRank,
+    selected: t.selected,
+    drop_reason: t.dropReason,
+    tokens_estimated: t.tokensEstimated ?? (deep ? price(candidate.renderedText) : null),
+    embedding_stale: t.embeddingStale,
+    ...(deep ? { vector: vectorToBase64(candidate.vector) } : {}),
+  }
+}
 
 const injectionOf = (i: KeywordInjection): CaptureKeywordInjection => ({
   target_kind: i.row.kind,
@@ -160,15 +167,18 @@ const injectionOf = (i: KeywordInjection): CaptureKeywordInjection => ({
 })
 
 const poolOf = (
+  type: RetrievalType,
   bundle: RankedType | undefined,
   mode: 'light' | 'deep',
+  params: RankerParams,
 ): ProbeCapturePayload['pools'][RetrievalType] => {
   if (bundle === undefined) return []
   const traceById = new Map(bundle.traces.map((trace) => [trace.id, trace]))
+  const price = (text: string): number => tokenCost(text, type, { params, countTokens })
   return bundle.pool.map((candidate) => {
     const trace = traceById.get(candidate.id)
     if (trace === undefined) throw new Error(`ranked candidate ${candidate.id} has no trace`)
-    return candidateOf(trace, mode, candidate)
+    return candidateOf(trace, mode, candidate, price)
   })
 }
 
@@ -376,11 +386,11 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     queries: queriesOf(stack, queryRedundancy),
     scan_text: input.scanText,
     pools: {
-      entities: poolOf(bundles.entities, mode),
-      lore: poolOf(bundles.lore, mode),
-      happenings: poolOf(bundles.happenings, mode),
-      threads: poolOf(bundles.threads, mode),
-      chapters: poolOf(bundles.chapters, mode),
+      entities: poolOf('entities', bundles.entities, mode, input.params),
+      lore: poolOf('lore', bundles.lore, mode, input.params),
+      happenings: poolOf('happenings', bundles.happenings, mode, input.params),
+      threads: poolOf('threads', bundles.threads, mode, input.params),
+      chapters: poolOf('chapters', bundles.chapters, mode, input.params),
     },
     funnels: {
       entities: funnelOf(bundles.entities),

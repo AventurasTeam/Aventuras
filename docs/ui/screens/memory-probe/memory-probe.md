@@ -588,8 +588,10 @@ an approximate type is still named on its tab and in the diff line.
   `below threshold` over a score that isn't says it ranked behind one that
   fell under the minimum;
 - the full text the ranker priced, with its token cost. A row cut before
-  ranking has neither, nor a rank or a diversity step, and the Sheet says
-  so: only the rows the pre-filter keeps are priced.
+  ranking has no rank or diversity step, and the Sheet says so. A deep
+  capture holds its text and cost all the same, since a simulation can
+  lift it; a light one holds neither, and the Sheet says that only the
+  rows the pre-filter keeps are priced.
 
 Rows carry no link into World or Plot.
 
@@ -718,10 +720,9 @@ A result stands where inspect draws the capture:
 - **A row's Sheet** works the simulated score step by step, under the
   edited values. It doesn't repeat the captured steps: the row it opens
   from has the earlier score and rank where they moved. A row the edit
-  brings into the ranking has a rank and a diversity step there, and in
-  place of a text and a cost what a cut row's Sheet says. One the edit
-  pushes out has neither step nor rank, and keeps its captured text and
-  cost.
+  brings into the ranking has a rank and a diversity step there, over its
+  captured text and cost. One the edit pushes out has neither step nor
+  rank, and keeps them too.
 - **`Selected`** lists what the simulated prompt would hold, with no mark
   on what joined or left. In place of the rows of a type the capture can't
   simulate it says "Can't be simulated under this edit. Its own section
@@ -1151,12 +1152,14 @@ Exported capture is a JSON file:
 ```
 
 It includes prose (the keyword scan text, which holds the latest entries
-word for word, display fields, query texts, summary extracts) and, for a
+word for word, display fields, query texts, the rows' priced text, in a
+deep capture the cut rows' too) and, for a
 failed retrieval, the error's text, which can name a local path or a
 provider's address. The confirm says so, in one text for every capture:
 "It holds prose from the turn: the latest entries' text, the queries, the
-text of the rows that were ranked, and, if retrieval failed, its error.
-Read it before you share it."
+text of the rows that were ranked (in a deep capture, of the cut ones
+too), and, if retrieval failed, its error. Read it before you share
+it."
 
 Import is not in v1 — the export shape is for sharing /
 support / archiving, not for re-running on a different machine.

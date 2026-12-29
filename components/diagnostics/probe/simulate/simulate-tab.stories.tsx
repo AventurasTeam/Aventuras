@@ -388,10 +388,8 @@ export const AnEditRanksARowTheCaptureCut = over(SIM_CASES.liftedUnderTheMinimum
   )
 
   await inRowSheet(lifted, async (sheet) => {
-    const never = 'Never priced: only the rows the pre-filter keeps are.'
-    await expect(within(sheet).getByText(never)).toBeVisible()
     await expect(within(sheet).getByText('162')).toBeVisible()
-    await expect(within(sheet).queryByText(/token/)).toBeNull()
+    await expect(within(sheet).getByText(/^25 tokens/)).toBeVisible()
   })
   await inRowSheet(bodyRows(table)[1]!, async (sheet) => {
     const unranked = 'Cut before ranking, so it has no rank and no diversity step.'
