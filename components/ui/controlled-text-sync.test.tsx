@@ -66,16 +66,19 @@ async function mountField(
 
 const setText = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
 
-/** Keys at the caret, as a browser enters them, none waiting for what React left for later. */
+/** One key at the caret, `<` a Backspace, as a browser enters it. */
+function key(field: HTMLInputElement, char: string) {
+  const at = field.selectionStart ?? 0
+  const kept = field.value.slice(0, char === '<' ? at - 1 : at) + (char === '<' ? '' : char)
+  setText.call(field, kept + field.value.slice(at))
+  field.setSelectionRange(kept.length, kept.length)
+  // Not `fireEvent`: it runs in `act`, which leaves React nothing to do later.
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** Keys that each land before React gets to anything it left for later. */
 function typeFast(field: HTMLInputElement, typed: string) {
-  for (const char of typed) {
-    const at = field.selectionStart ?? 0
-    const [before, after] = [field.value.slice(0, at), field.value.slice(at)]
-    setText.call(field, before + char + after)
-    field.setSelectionRange(at + 1, at + 1)
-    // Not `fireEvent`: it runs in `act`, which leaves React nothing to do later.
-    flushSync(() => field.dispatchEvent(new Event('input', { bubbles: true })))
-  }
+  for (const char of typed) flushSync(() => key(field, char))
 }
 
 beforeAll(() => {
@@ -93,6 +96,23 @@ describe.each(LAYERS)('a web field in %s whose text is held outside it', (_, Lay
     typeFast(field, 'old port')
     await rest()
     expect([field.value, host.text]).toEqual(['old port', 'old port'])
+  })
+
+  it.each([
+    ['ab<', 'a'],
+    ['abc<<b', 'ab'],
+  ])('shows nothing but what was typed while answers come in, %s', async (keys, typed) => {
+    const { field, host } = await mountField(Layer)
+    typeFast(field, keys)
+    // React DOM writes a controlled field's `value` attribute in every commit that changes it.
+    const written: (string | null)[] = []
+    const later = new MutationObserver((records) => {
+      written.push(...records.map((record) => record.oldValue))
+    })
+    later.observe(field, { attributeFilter: ['value'], attributeOldValue: true })
+    await rest()
+    later.disconnect()
+    expect([field.value, host.text, written]).toEqual([typed, typed, []])
   })
 
   it('keeps a word typed into the middle of the text, caret included', async () => {
@@ -141,6 +161,19 @@ describe.each(LAYERS)('a web field in %s on a screen that streams', (_, Layer) =
     typeFast(field, 'b')
     await rest()
     expect([field.value, host.text]).toEqual(['b', 'b'])
+  })
+})
+
+describe('keys a host refused in a bottom Sheet on a screen that streams', () => {
+  it('are answered by the echo of a later one, so a clear comes through', async () => {
+    const accept = (typed: string) => typed.replace(/\D/g, '')
+    const { field, host } = await mountField(inSheet, { accept, beside: <BusyScreen /> })
+    typeFast(field, '1x<2')
+    await rest()
+    expect([field.value, host.text]).toEqual(['12', '12'])
+    flushSync(() => host.set(''))
+    await rest()
+    expect([field.value, host.text]).toEqual(['', ''])
   })
 })
 

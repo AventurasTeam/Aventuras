@@ -109,8 +109,10 @@ its caret, composition and undo steps stand. Any other field is handed
   native keeps it, in proportion on Android and counted from the end on
   iOS; web puts it at the end. A push at rest puts it at the end.
 - **In a bottom Sheet on web a refused key shows for a frame or two**
-  before it goes, and takes a key typed meanwhile with it. No host that
-  refuses keys has a field there. Elsewhere it goes before it is drawn.
+  before it goes, and takes a key typed meanwhile with it. One host is
+  there: the reader's world-time editor, whose fields
+  (`TierTupleInput`) empty on a stray `-`. Elsewhere on web it goes
+  before it is drawn.
 - **A write that a later key overtakes is lost in the host**, not in the
   sync: that key's event carries the text from before the write, and the
   host takes it. The window is one trip through the portal, or one event
