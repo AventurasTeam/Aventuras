@@ -16,6 +16,7 @@ import {
   type CaptureBuildOptions,
 } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
+import { SIM_CASES } from '../fixtures/simulate-cases'
 
 const figuresOf = (payload: ProbeCapturePayload, type: RetrievalType): FunnelFigures =>
   funnelOf({ payload, type, rows: rowsOf(payload.pools[type]), funnel: payload.funnels[type] })
@@ -132,12 +133,12 @@ describe('funnelOf, the other figures', () => {
     expect(funnelOf({ payload, type: 'happenings', rows: [], funnel })).toEqual({
       pool: 1248,
       kept: 200,
-      aboveThreshold: 0,
+      aboveThreshold: 103,
       seated: 4,
       byKeyword: 0,
       tokensUsed: 17,
       budget: 1,
-      skipped: 0,
+      skipped: 64,
       stale: 3,
     })
   })
@@ -178,6 +179,23 @@ describe('funnelOf, the other figures', () => {
       simulated: { ...row.simulated, mmr_rank: null, drop_reason: 'pre_filtered' as const },
     }))
     expect(funnelOf({ payload, type: 'happenings', rows: unranked, funnel }).aboveThreshold).toBe(0)
+  })
+
+  it('counts a row the edit lifts under the minimum in no figure but the kept', () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const { happenings } = simulateCapture(payload(), edit).types
+    if (happenings.status === 'refused') throw new Error('The edit refused happenings')
+    const { rows, funnel } = happenings
+    const figures = funnelOf({ payload: payload(), type: 'happenings', rows, funnel })
+    expect(figures).toEqual(figuresOf(payload(), 'happenings'))
+    expect(figures).toMatchObject({
+      pool: 230,
+      kept: 200,
+      aboveThreshold: 103,
+      seated: 39,
+      tokensUsed: 1494,
+      skipped: 64,
+    })
   })
 
   it('says how many of the seated came by keyword', () => {

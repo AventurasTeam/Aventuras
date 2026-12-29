@@ -42,7 +42,7 @@ const tokensIn = (rows: readonly { tokens: number }[]) =>
 const REFUSED = { refused: true, rows: [], tokensUsed: null, budget: null, keywordTokens: 0 }
 
 describe("Selected over a result's seats", () => {
-  it.each(['dropTwo', 'overspend', 'scoreMoves'] as const)(
+  it.each(['dropTwo', 'overspend', 'scoreMoves', 'liftedUnderTheMinimum'] as const)(
     'lists what the result seated, in its order and with its tokens: %s',
     (name) => {
       const payload = SIM_CASES[name].payload()
@@ -74,6 +74,19 @@ describe("Selected over a result's seats", () => {
     const left = entryOf(selectedModel(payload(), seats), 'entities').rows
     expect(left).toHaveLength(captured.length - 2)
     expect(captured).toEqual(expect.arrayContaining([...left]))
+  })
+
+  // Its cost isn't known, so one listed would draw a made-up figure.
+  it('lists no row the edit ranks from under the cut, and no other figure than the capture has', () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const { seats } = resultOf(payload(), edit)
+    const model = selectedModel(payload(), seats)
+    const { rows, tokensUsed } = entryOf(model, 'happenings')
+    expect(rows).toHaveLength(39)
+    expect(rows.map((row) => row.name)).not.toContain('The oldest vow')
+    expect(rows.every((row) => row.tokens > 0)).toBe(true)
+    expect([tokensIn(rows), tokensUsed]).toEqual([1494, 1494])
+    expect(model.total).toBe(selectedModel(payload()).total)
   })
 
   it('keeps keyword seats a budget no longer covers', () => {

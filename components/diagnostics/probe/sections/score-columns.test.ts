@@ -452,7 +452,10 @@ describe('a result compared with the capture', () => {
     })
     const row = simulation.rows.find(({ captured }) => captured.target_id === id)
     if (row === undefined) throw new Error(`${type} has no row ${id}`)
-    return { marks: marksOf(ctx, row), label: rowLabelOf(ctx)(row) }
+    const cells = columnSpecs(type, ctx)
+      .slice(0, 3)
+      .map(({ text }) => text(row))
+    return { cells, marks: marksOf(ctx, row), label: rowLabelOf(ctx)(row) }
   }
 
   /** The same row's name with nothing compared. */
@@ -496,6 +499,27 @@ describe('a result compared with the capture', () => {
     const { marks, label } = overResult(payload, edit, 'happenings', id)
     expect(marks).toEqual({ result: { line: 'CHANGED' }, score: null, rank: null })
     expect(label).toBe(after)
+  })
+
+  it('says of a row the edit ranks its rank, and none before it', () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const { cells, marks, label } = overResult(payload(), edit, 'happenings', 'hp_tail')
+    expect(cells).toEqual(['below threshold', '0.30', '162'])
+    expect(marks).toEqual({
+      result: { line: 'CHANGED' },
+      score: { line: 'was 0.10', arrow: '▲' },
+      rank: null,
+    })
+    expect(label).toBe('The oldest vow, below threshold, changed, score 0.30, was 0.10, rank 162')
+  })
+
+  // "score 0.21, was 197" would say the rank as the row's earlier score.
+  it('shows the earlier rank of a row the edit cuts, and leaves it out of the name', () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const { cells, marks, label } = overResult(payload(), edit, 'happenings', 'hp_gen_160')
+    expect(cells).toEqual(['cut before ranking', '0.21', ''])
+    expect(marks).toEqual({ result: { line: 'CHANGED' }, score: null, rank: { line: 'was 197' } })
+    expect(label).toBe('Harbour event 161, cut before ranking, changed, score 0.21')
   })
 
   it('says a changed score in the word and in the score it was', () => {

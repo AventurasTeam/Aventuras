@@ -21,6 +21,7 @@ import {
 } from './score-rows'
 import { buildFixtureCapture } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
+import { SIM_CASES } from '../fixtures/simulate-cases'
 
 const idsOf = (rows: Iterable<ScoreRow>): string[] =>
   Array.from(rows, (row) => row.captured.target_id)
@@ -345,6 +346,20 @@ describe('a simulated row', () => {
       'hp_oldvow',
       'hp_after',
     ])
+  })
+
+  it('takes the band its edited result gives it, over the pre-filter either way', () => {
+    const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
+    const rows = simulatedHappenings(payload(), edit)
+    const ordered = orderRows(rows)
+    const place = (id: string) => ordered.findIndex((row) => row.captured.target_id === id)
+    const firstCut = ordered.findIndex((row) => shown(row).drop_reason === 'pre_filtered')
+    expect(ordered).toHaveLength(230)
+    expect(firstCut).toBe(200)
+    expect(place('hp_tail')).toBe(shown(ordered[place('hp_tail')]).mmr_rank)
+    expect(place('hp_tail')).toBe(161)
+    expect(place('hp_gen_160')).toBe(200)
+    expect(idsOf(revivedSet(rows, minimumOf(payload())))).toEqual([])
   })
 
   it('is revived by a bypass only the edit gave it', () => {

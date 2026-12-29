@@ -287,7 +287,10 @@ export function columnSpecs(type: RetrievalType, ctx: ColumnContext): ColumnSpec
   return [...outcomeColumns(ctx), ...inputColumns(type, ctx)]
 }
 
-/** A row's spoken name: on Android nothing else in the row is read out, so every mark is in it. */
+/**
+ * A row's spoken name: on Android nothing else in the row is read out, so every mark is in it. All
+ * but the earlier rank of a row with none now, which after the score would read as the score's.
+ */
 export function rowLabelOf({ revived, compare }: ColumnContext): (row: ScoreRow) => string {
   return (row) => {
     const { drop_reason, final_score, mmr_rank } = shown(row)
@@ -304,7 +307,7 @@ export function rowLabelOf({ revived, compare }: ColumnContext): (row: ScoreRow)
       mmr_rank === null
         ? null
         : t('diagnostics:probe.simulate.row.label.rank', { rank: mmr_rank + 1 }),
-      compare === undefined ? null : earlierRank(row),
+      compare === undefined || mmr_rank === null ? null : earlierRank(row),
     ]
     return parts
       .filter((part) => part !== null)
