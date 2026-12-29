@@ -114,16 +114,6 @@ slice-planning gate forces its resolution before that slice is planned.
   - `fetch.test.ts` and `timeout-name.test.ts` (`lib/ai/transport/`)
     each fake a fetch that never answers.
 
-- **Two turn tests mock a module that doesn't exist.**
-  `lib/actions/turns/submit-turn.test.ts` and `regenerate-turn.test.ts`
-  mock `'../embedder-swap/engine'`, which from `lib/actions/turns/`
-  resolves to `lib/actions/embedder-swap/engine`; there is no such
-  file, so the mock (`startSwap` resolving `'completed'`) does
-  nothing and both suites pass without it. Found at Slice 7b.2's
-  planning (2026-12-23). **Settled by** pointing the mock at the real
-  module (`@/lib/embedder-swap`'s engine) or deleting it, whichever
-  the suites' swap cases need.
-
 - **A deep probe replay loses keyword hits on a capture taken with
   `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
   `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
