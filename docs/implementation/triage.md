@@ -52,13 +52,6 @@ slice-planning gate forces its resolution before that slice is planned.
   does; `bundle-path.test.ts`, whose one folder comes from its
   `beforeAll`, needs an `afterAll`.
 
-- **Four model-card test titles read "answered NaN".** The status table
-  in `lib/embedder/download/model-card.test.ts` titles its cases with
-  `%i` (`:335`), which takes the row's target column, not its status, so
-  the four titles show `NaN` and the two metadata cases share one name.
-  Found at Slice 7b.1's review (2026-12-23). **Settled by** a title
-  that names the status column (`%s` for each column, or `$status`).
-
 - **A raw key in a valid URL's path stays readable in the call log.**
   `beginCall` stores a URL that parses through `redactUrl` alone
   (`safeRedactUrl`, `lib/diagnostics/sinks/http-call-sink.ts`), which
