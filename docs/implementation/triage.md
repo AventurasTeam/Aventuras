@@ -199,19 +199,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** a hover and press that leave the label alone, or ruling both too
   brief for the floor.
 
-- **The hub's selection has two rare gaps.** Both in
-  `lib/stores/ui/diagnostics-hub-selection.ts` and
-  `components/diagnostics/use-hub-params.ts`. Found at Slice 7b.4's
-  review (2026-12-24), by reading. **Settled by** each one's own fix, or
-  leaving it:
-  - A `branch` or `story` param that finds nothing restores the held pick
-    without re-reading it, so a branch forked since doesn't show until the
-    hub next regains focus. Only a deep link can name a missing one.
-  - A param's in-place read still running when the hub is left and
-    reopened is replaced by the refresh, which no longer knows the
-    earlier pick: if the param's branch is gone, the selection falls to
-    the story's current branch.
-
 - **A route-focus stub for tests is copied around.** `stubNavigation`,
   which drives a route's focus in a test, is in
   `components/diagnostics/stories/stub-navigation.ts` and again in

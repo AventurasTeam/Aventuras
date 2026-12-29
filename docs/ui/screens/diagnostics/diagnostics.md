@@ -75,7 +75,8 @@ re-reads nothing until master is turned on.
 While another story is being read, a story-anchored tab shows
 `Loading the story…` in place of its body. A read that fails, or finds
 no such story or branch, goes back to the earlier pick, or to "Pick a
-story" when there was none.
+story" when there was none. The pick a `story` or `branch` param that
+found nothing falls back to is then re-read, as on opening.
 
 The picker lists the stories that have a current branch. A switch
 applies at once, with no confirmation, since nothing in the hub is

@@ -800,17 +800,45 @@ describe('the selection', () => {
     expect(selection()).toStrictEqual({ status: 'none' })
   })
 
+  // A hub that opened on the param holds a pick nothing has read since it was made.
+  it.each<[string, HubParam]>([
+    ['branch', { kind: 'branch', branchId: 'br_gone' }],
+    ['story', { kind: 'story', storyId: 's_gone' }],
+  ])(
+    "reads the kept pick's branches again for a %s param that resolves to nothing",
+    async (_, param) => {
+      await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+      await forkSince(db)
+
+      await diagnosticsHubStore.selectFromParam(param, db)
+
+      expect(shape(selection())).toStrictEqual(
+        ready('s1', 'br_main', ['br_main', 'br_fork', 'br_new']),
+      )
+    },
+  )
+
+  it('reads nothing more for a pick that finds nothing: the hub read the one it keeps', async () => {
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+    const reads = spiedReads()
+
+    await diagnosticsHubStore.pickStory('s3', db)
+
+    expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', ['br_main', 'br_fork']))
+    expect(reads.readStoryBranches).not.toHaveBeenCalled()
+  })
+
   it('keeps the stored pick for a param that resolves to nothing', async () => {
     await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
     const picked = selection()
     expect(shape(picked)).toStrictEqual(ready('s1', 'br_main', ['br_main', 'br_fork']))
 
     await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_gone' }, db)
-    expect(selection()).toBe(picked)
+    expect(selection()).toStrictEqual(picked)
     await diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's3' }, db)
-    expect(selection()).toBe(picked)
+    expect(selection()).toStrictEqual(picked)
     await diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's_gone' }, db)
-    expect(selection()).toBe(picked)
+    expect(selection()).toStrictEqual(picked)
   })
 
   it.each<[string, (db: TestDb) => Promise<void>, Record<string, string>]>([
@@ -898,11 +926,12 @@ describe('the selection', () => {
     expect(selection().status).toBe('resolving')
 
     await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_gone' }, db)
-    expect(selection()).toBe(picked)
+    const kept = selection()
+    expect(kept).toStrictEqual(picked)
 
     held.resolve()
     await first
-    expect(selection()).toBe(picked)
+    expect(selection()).toBe(kept)
   })
 
   it("moves in place to a branch of the ready story, then re-reads the story's branches", async () => {
