@@ -378,17 +378,6 @@ slice-planning gate forces its resolution before that slice is planned.
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
 
-- **The `Accordion` root animates layout on web too.**
-  `components/ui/accordion.tsx:30` runs its `LinearTransition` on every
-  platform, while `:49` limits the item's to native and
-  [accordion.md:74](../ui/patterns/accordion.md#web-animation) describes
-  the transition for native alone. In a virtual list it squashes the
-  drawn row over its neighbours for about 200 ms on a collapse; outside
-  one nobody has looked. `accordion.md:81` ("applied on web only") also
-  contradicts `:37`. Found in Slice 7b.4 (2026-12-23). **Settled by**
-  limiting the root's transition to native, after a look at the web
-  accordions that have it, and correcting line 81.
-
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the

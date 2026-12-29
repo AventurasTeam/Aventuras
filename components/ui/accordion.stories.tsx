@@ -1,9 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
 import { View } from 'react-native'
+import { expect, screen, userEvent } from 'storybook/test'
 
 import { themes } from '@/lib/themes'
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './accordion'
+import { Button } from './button'
 import { Text } from './text'
 
 const meta: Meta<typeof Accordion> = {
@@ -141,6 +144,64 @@ export const DisabledItem: Story = {
       </Accordion>
     </View>
   ),
+}
+
+const ALL_ITEMS = ['one', 'two', 'three', 'four', 'five', 'six']
+
+function ComingAndGoing() {
+  const [few, setFew] = useState(false)
+  return (
+    <View style={{ width: 480 }} className="gap-3">
+      <Button variant="secondary" onPress={() => setFew((prev) => !prev)}>
+        <Text>Toggle items</Text>
+      </Button>
+      <Accordion type="multiple">
+        {(few ? ALL_ITEMS.slice(0, 2) : ALL_ITEMS).map((item) => (
+          <AccordionItem key={item} value={item}>
+            <AccordionTrigger>
+              <Text>{item}</Text>
+            </AccordionTrigger>
+            <AccordionContent>
+              <Text>Body</Text>
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </View>
+  )
+}
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+
+/** The first row's drawn height, read each frame for longer than a transition runs. */
+async function drawnHeights(): Promise<number[]> {
+  const row = screen.getByRole('button', { name: 'one' })
+  const heights: number[] = []
+  const end = performance.now() + 300
+  while (performance.now() < end) {
+    await nextFrame()
+    heights.push(row.getBoundingClientRect().height)
+  }
+  return heights
+}
+
+/** accordion.md → Web animation: only a section's own open and close moves on web. */
+export const ItemsComeAndGoAtTheirOwnHeight: Story = {
+  render: () => <ComingAndGoing />,
+  play: async () => {
+    const resting = screen.getByRole('button', { name: 'one' }).getBoundingClientRect().height
+    expect(resting).toBeGreaterThan(0)
+    for (const count of [2, 6]) {
+      await userEvent.click(screen.getByRole('button', { name: 'Toggle items' }))
+      const heights = await drawnHeights()
+      expect(
+        screen.getAllByRole('button', { name: /^(one|two|three|four|five|six)$/ }),
+      ).toHaveLength(count)
+      expect(heights.length).toBeGreaterThan(5)
+      expect(Math.max(...heights)).toBeCloseTo(resting, 0)
+      expect(Math.min(...heights)).toBeCloseTo(resting, 0)
+    }
+  },
 }
 
 export const ThemeMatrix: Story = {
