@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react'
-import { PixelRatio, Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
+import { ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
@@ -31,6 +31,7 @@ import { useFailedCaptureWrites } from './use-failed-capture-writes'
 import { useStandingFacts } from './use-standing-replies'
 import { useStoryProbeSwitch, type ProbeSwitch } from './use-story-probe-switch'
 import { useStorySettingsLink } from './use-story-settings-link'
+import { followTopThreshold } from '../follow-top'
 import { formatCaptureTime } from '../format'
 
 /**
@@ -134,16 +135,6 @@ function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[
   return rowsWithin(rows, reached)
 }
 
-// About a card: while the newest is still in view, a new one shows, as in the hub's row list.
-const FOLLOW_TOP_DP = 96
-
-function anchorToFirstInView() {
-  // Android compares it with physical pixels, iOS with points.
-  const autoscrollToTopThreshold =
-    Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
-  return { minIndexForVisible: 0, autoscrollToTopThreshold }
-}
-
 /** Native keeps the cards in view in place as rows change above them; a browser does by itself. */
 function useScrollAnchor(
   arrangement: string,
@@ -155,7 +146,9 @@ function useScrollAnchor(
   useEffect(() => setAnchoredIn(arrangement), [arrangement])
   return {
     maintainVisibleContentPosition:
-      laidOut && anchoredIn === arrangement ? anchorToFirstInView() : undefined,
+      laidOut && anchoredIn === arrangement
+        ? { minIndexForVisible: 0, autoscrollToTopThreshold: followTopThreshold() }
+        : undefined,
     onContentSizeChange: (_, height) => {
       if (height > 0) setLaidOut(true)
     },

@@ -886,14 +886,6 @@ slice-planning gate forces its resolution before that slice is planned.
     last character
     ([lesson](lessons-learned/android-text-subpixel-wrap.md)).
 
-- **The rule that a list follows its top is written twice.** Within 96 dp
-  of the top a native list shows a new row at once, and the threshold is
-  points on iOS and physical pixels on Android: `FOLLOW_TOP_DP` and its
-  conversion stand in `components/diagnostics/row-list.native.tsx` and in
-  `components/diagnostics/probe/probe-list-pane.tsx`. Left by Slice 7b.7
-  (2026-12-27), whose plan kept the shared list's files closed.
-  **Settled by** one helper for both when either is next edited.
-
 - **The probe tab doesn't fit a very short window.** Neither its empty
   states nor its loading line scrolls, and at desktop width a hub 250 px high
   cuts the loading line off, one 200 px high the empty state too. At phone

@@ -12,7 +12,6 @@ import {
 import {
   FlatList,
   PixelRatio,
-  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -25,12 +24,11 @@ import {
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
+import { followTopThreshold } from './follow-top'
 import { ListRow, type HubRowListProps } from './row-list-shared'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
-// Within about a row and a half of the top, the list follows the newest rows as they arrive.
-const FOLLOW_TOP_DP = 96
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
 // to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
@@ -50,10 +48,7 @@ const styles = StyleSheet.create({ list: { flex: 1 } })
 function scrollAnchor(topIndex: number, holding: boolean) {
   // The threshold's key is left out: Android reads one that is present, null included, as a number.
   if (holding) return { minIndexForVisible: topIndex }
-  // Android compares it with physical pixels, iOS with points.
-  const autoscrollToTopThreshold =
-    Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
-  return { minIndexForVisible: topIndex, autoscrollToTopThreshold }
+  return { minIndexForVisible: topIndex, autoscrollToTopThreshold: followTopThreshold() }
 }
 
 /**
