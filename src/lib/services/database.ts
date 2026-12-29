@@ -2767,10 +2767,6 @@ class DatabaseService {
   }
 
   /**
-   * Delete rows by id in a single query (chunked to stay under SQLite's variable limit),
-   * instead of one round-trip per id. `column`/`table` are internal literals, never user input.
-   */
-  /**
    * Remove entries together with the rows that point at them, atomically. Half of this applied
    * leaves a chapter or a checkpoint referencing an entry that is gone - the first makes the
    * next delete fail on the foreign key, the second yields a branch with a dangling fork point.
@@ -2812,6 +2808,10 @@ class DatabaseService {
     ])
   }
 
+  /**
+   * Delete rows by id in a single query (chunked to stay under SQLite's variable limit),
+   * instead of one round-trip per id. `column`/`table` are internal literals, never user input.
+   */
   private async deleteByIds(table: string, ids: string[], column = 'id'): Promise<void> {
     if (ids.length === 0) return
     const db = await this.getDb()
