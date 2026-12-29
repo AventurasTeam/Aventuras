@@ -379,7 +379,7 @@ describe('the Probe switch in the save session', () => {
     const written = new Promise<void>((resolve) => (land = resolve))
     session.onCommit.mockImplementationOnce(async (patch) => {
       await written
-      const ctx = { db: failingFromSelect(db, 2), runInTransaction }
+      const ctx = { db: failingFromSelect(db, 1, 1), runInTransaction }
       await saveStorySettingsSession('story_tower', patch, ctx).finally(() =>
         session.cell.set(storiesStore.getStories().rows[0]!.settings!),
       )

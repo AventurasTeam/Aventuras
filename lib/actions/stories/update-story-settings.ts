@@ -17,6 +17,7 @@ import { currentStoryStore, generationStore, rehydrateStories, storiesStore } fr
 import { messageOf } from '@/lib/thrown'
 
 import { trackUserWrite } from '../delta/apply-delta-action'
+import { withKeyLock } from '../delta/key-lock'
 
 /**
  * The write landed but the store could not be re-read, so every rendered copy
@@ -73,13 +74,8 @@ async function readStoredSettings(storyId: string, ctx: DbCtx) {
   return row
 }
 
-/** The settings the stores hold for the story: its row's, and the open story's. */
-function heldSettings(storyId: string): readonly (StorySettings | null | undefined)[] {
-  const open = currentStoryStore.getCurrentStory()
-  return [
-    storiesStore.getStories().rows.find((row) => row.id === storyId)?.settings,
-    open?.storyId === storyId ? open.settings : undefined,
-  ]
+function heldRow(storyId: string) {
+  return storiesStore.getStories().rows.find((row) => row.id === storyId)
 }
 
 /** Hands settings known to be on disk to the open story: its runs read them from there. */
@@ -90,7 +86,7 @@ function publishToOpenStory(storyId: string, next: (held: StorySettings) => Stor
 
 /** The same with no re-read to refresh the story's row, which then takes them too. */
 function publishUnread(storyId: string, next: (held: StorySettings) => StorySettings): void {
-  const held = storiesStore.getStories().rows.find((row) => row.id === storyId)?.settings
+  const held = heldRow(storyId)?.settings
   if (held) storiesStore.applySettings(storyId, next(held))
   publishToOpenStory(storyId, next)
 }
@@ -124,13 +120,18 @@ export async function saveStorySettingsSession(
     if (!row) throw new Error('Story not found')
     if (row.status === 'draft') return { status: 'rejected', reason: 'draft story' }
   }
-  // No await between this gate and the write, so a run starting mid-read cannot slip past.
+  // No await between this gate and the tracking, so a run starting mid-read cannot slip past.
   if (generationStore.isUserEditBlocked()) {
     return { status: 'rejected', reason: 'generation in flight' }
   }
   // Tracked from the gate, as a delta write is: a run reserved meanwhile settles it before its
-  // pre-flight, so pre-flight reads the settings this save publishes.
-  return trackUserWrite(commitSession(storyId, patch, columnOps, ctx, nowMs))
+  // pre-flight, so pre-flight reads the settings this save publishes. One save of a story at a
+  // time, from its write to its publish, so a slower one never publishes over a newer.
+  return trackUserWrite(
+    withKeyLock(`storySettings:${storyId}`, () =>
+      commitSession(storyId, patch, columnOps, ctx, nowMs),
+    ),
+  )
 }
 
 async function commitSession(
@@ -143,43 +144,39 @@ async function commitSession(
   const saved = savedKeys(patch.settings ?? {})
   await ctx.runInTransaction([...setSettingsKeysOps(storyId, saved, nowMs), ...columnOps])
 
-  const row = await readStoredSettings(storyId, ctx).catch((cause: unknown) => {
-    logger.error('action_layer.story_settings_reread_failed', { storyId, error: messageOf(cause) })
-    publishUnread(storyId, (held) => ({ ...held, ...saved }))
-    throw new StorySettingsStaleStoreError({ cause })
-  })
+  // Published in the tick the row is read: the embedder swap writes and publishes these settings
+  // with no turn among the saves, and a wait between the two would put an older copy over its own.
+  const refreshed = await rehydrateStories(ctx.db)
+  const row = refreshed
+    ? heldRow(storyId)
+    : await readStoredSettings(storyId, ctx).catch((cause: unknown) => {
+        logger.error('action_layer.story_settings_reread_failed', {
+          storyId,
+          error: messageOf(cause),
+        })
+        publishUnread(storyId, (held) => ({ ...held, ...saved }))
+        throw new StorySettingsStaleStoreError({ cause })
+      })
   if (!row) throw new Error('Story not found')
 
   const stored = storySettingsSchema.safeParse(row.settings)
   if (!stored.success) {
-    // The write committed regardless, so the store must not keep pre-save columns.
-    // A failed refresh logs and is deliberately not raised as the stale-store error
-    // below: that copy sends the user to reload, which lands back on the unreadable
-    // blob, where this path's error names the reset that actually repairs it.
-    await rehydrateStories(ctx.db)
-    // Surfaces the repair affordance `resetStorySettings` clears, rather than
-    // dead-ending on a generic save error every retry reproduces.
+    // Not the stale-store error, whether or not the stores were re-read: that copy sends the user
+    // to reload, which lands back on the unreadable blob, where this one names the reset that
+    // repairs it. The flag surfaces the reset, rather than dead-ending on a generic save error
+    // every retry reproduces.
     storiesStore.setOpenFailure({ storyId, kind: 'settings-corrupt' })
     throw new StorySettingsUnreadableError({ cause: stored.error })
   }
   const settings = stored.data
-  const heldAtRead = heldSettings(storyId)
-
-  // `rehydrateStories` swallows its own failure, so an unchecked call reports a clean save over a
-  // store whose row still shows pre-save columns.
-  const refreshed = await rehydrateStories(ctx.db)
   // A save whose own keys repaired the blob leaves the flag an earlier failed
   // save set, and `attemptOpenStory` stays short-circuited on it.
   storiesStore.clearOpenFailure(storyId, 'settings-corrupt')
   if (!refreshed) {
-    // A copy replaced since the read-back may hold a newer save: it takes this one's keys alone.
-    publishUnread(storyId, (held) => (heldAtRead.includes(held) ? settings : { ...held, ...saved }))
+    publishUnread(storyId, () => settings)
     throw new StorySettingsStaleStoreError()
   }
-  // The row as just re-read: a newer save can have landed since the read-back.
-  const [reread] = heldSettings(storyId)
-  const latest = storySettingsSchema.safeParse(reread)
-  publishToOpenStory(storyId, () => (latest.success ? latest.data : settings))
+  publishToOpenStory(storyId, () => settings)
   return { status: 'ok', settings }
 }
 

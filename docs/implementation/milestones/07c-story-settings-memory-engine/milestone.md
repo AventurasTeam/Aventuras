@@ -307,11 +307,11 @@ contributes a settings patch and a column patch and nothing else
   (`:25-45`). `StorySettingsSessionPatch` gains `definition?`.
 - **The definition is written with the rest.**
   `saveStorySettingsSession`
-  (`lib/actions/stories/update-story-settings.ts:112-184`) writes the
+  (`lib/actions/stories/update-story-settings.ts:108-181`) writes the
   definition keys in the transaction that writes settings and columns
   and refuses unknown keys as it does for settings. It parses the
   definition it reads back, then patches the open story's `definition`
-  beside its `settings` (`:85-89`). A run reads the open story's
+  beside its `settings` (`:81-85`). A run reads the open story's
   definition (`lib/pipeline/definitions/generation-context.ts:388`), so
   without that patch the next turn would use the old one.
 - **A missing or unreadable definition is a state, not a crash.** The
@@ -346,9 +346,10 @@ contributes a settings patch and a column patch and nothing else
   current branch before taking the lock, reads the stored definition
   and the lead inside it, and keeps its gate check after those reads,
   with the write tracked from that same tick
-  (`update-story-settings.ts:127-133`), so a run reserved right after
-  waits for it. It takes no other lock, so the lock's order rule holds.
-  A save with no definition takes no lock.
+  (`update-story-settings.ts:123-134`), so a run reserved right after
+  waits for it. Inside the lock it takes its turn among the story's
+  saves, which holds no other, so the lock's order rule holds. A save
+  with no definition takes that turn alone.
 - **One read of the branch's lead, refreshed by every writer.** A
   story that isn't open has its lead and its characters only in the
   database, and a lead write there fires no signal a screen can hear.
