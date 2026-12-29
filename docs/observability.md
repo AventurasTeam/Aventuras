@@ -224,7 +224,8 @@ convention, and the expectation that subsystems route through
   which a sound log never produces),
   `app_settings_reread_failed` (error,
   `lib/stores/app-settings/app-settings.ts`: a settings write's store
-  re-read failed, with `error`; the store keeps what it showed. With no
+  re-read failed, with `error`; the store keeps what it showed, but for
+  [an off-write's flag](#wipe-semantics). With no
   row the write matched nothing, so it throws as not saved; otherwise
   the write landed and the store is stale. Boot's load logs
   `bootstrap.app_settings_hydrate_failed` instead, and reads a missing
@@ -1645,7 +1646,11 @@ same write resets the
 Diagnostics Hub's view state (`diagnosticsHubStore.reset()`, in
 `lib/stores`, which `lib/diagnostics` can't import), so the hub's
 tab, filters, expansion, story pick and any held arrival go with the
-buffers; a write that didn't land touches neither. Keep the action
+buffers; a write that didn't land touches neither. An off-write that
+landed but whose re-read failed turns the store's flag off itself
+(`appSettingsStore.applyDiagnostics`) before it wipes, so the gate
+closes with it: capture and probe captures would otherwise go on until a
+later settings write's re-read. Keep the action
 pure (no `__DEV__` guard inside `setDiagnosticsEnabled` so unit tests
 can exercise buffer clearing directly); in `__DEV__` builds the master
 switch in App Settings · Diagnostics renders checked and locked,

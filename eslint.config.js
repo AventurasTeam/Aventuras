@@ -67,13 +67,19 @@ const EMBEDDING_STATUS_FORGET = [
   },
 ]
 
-// A mirror's one value setter: anywhere else it would show what was never saved.
+// A mirror's value setters: anywhere else one would show what was never saved.
 const SAVED_SETTINGS_MUTATORS = [
   {
     object: 'storiesStore',
     property: 'applySettings',
     message:
       'Only the Story Settings save publishes settings by hand, for a commit whose re-read failed. See docs/code-conventions.md → Syncing a store after a write.',
+  },
+  {
+    object: 'appSettingsStore',
+    property: 'applyDiagnostics',
+    message:
+      'Only setDiagnosticsEnabled publishes its flag by hand, for an off-write whose re-read failed. See docs/observability.md → Wipe semantics.',
   },
 ]
 
@@ -561,7 +567,7 @@ module.exports = defineConfig([
 
   // A settings save hands its own store what it wrote when the re-read after it failed.
   {
-    files: ['lib/actions/stories/update-story-settings.ts'],
+    files: ['lib/actions/stories/update-story-settings.ts', 'lib/actions/settings/diagnostics.ts'],
     rules: {
       'no-restricted-properties': [
         'error',

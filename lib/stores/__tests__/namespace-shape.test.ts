@@ -42,9 +42,10 @@ describe('lib/stores public surface', () => {
     expect(typeof isStoryBusy).toBe('function')
   })
 
-  it('exposes the app-settings read-model selectors', () => {
+  it('exposes the app-settings read-model selectors + the saved-flags mutator', () => {
     expect(typeof appSettingsStore.useAppSettings).toBe('function')
     expect(typeof appSettingsStore.getAppSettings).toBe('function')
+    expect(typeof appSettingsStore.applyDiagnostics).toBe('function')
   })
 
   it('exposes the navigation selectors + mutators', () => {

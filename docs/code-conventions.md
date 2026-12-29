@@ -209,10 +209,12 @@ on a transient read failure (the write already committed; SQLite is
 canonical, and the next hydrate reconciles). A value that something
 goes on acting on doesn't wait for that hydrate: the Story Settings save
 hands the settings it wrote to the open story, where runs read them, and
-to the story's row, through `storiesStore.applySettings`. That mutator
-is a mirror's exception to the no-value-setter rule: it takes only what
-a commit put on disk, and the lint holds it to
-`update-story-settings.ts`. Fallback belongs only to
+to the story's row, through `storiesStore.applySettings`, and turning
+diagnostics off closes the gate through
+`appSettingsStore.applyDiagnostics`. The two mutators are the mirrors'
+exceptions to the no-value-setter rule: they take only what a commit put
+on disk, and the lint holds them to `update-story-settings.ts` and
+`lib/actions/settings/diagnostics.ts`. Fallback belongs only to
 **boot hydration**, for the handful of stores loaded at app start,
 and even there it splits by criticality: state whose loss is harmless
 (a toggle whose safe default is off) may default-and-continue, while

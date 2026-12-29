@@ -31,6 +31,8 @@ type AppSettingsSnapshot = ReadonlyConfig & { diagnostics: AppSettingsDiagnostic
 
 type AppSettingsState = AppSettingsSnapshot & {
   apply: (snapshot: AppSettingsSnapshot) => void
+  /** Flags known to be on disk, after a write whose re-read failed. */
+  applyDiagnostics: (saved: Partial<AppSettingsDiagnostics>) => void
   __reset: () => void
 }
 
@@ -54,6 +56,7 @@ const DEFAULT_SNAPSHOT: AppSettingsSnapshot = {
 const store = createStore<AppSettingsState>()((set) => ({
   ...DEFAULT_SNAPSHOT,
   apply: (snapshot) => set(snapshot),
+  applyDiagnostics: (saved) => set((s) => ({ diagnostics: { ...s.diagnostics, ...saved } })),
   __reset: () => set(DEFAULT_SNAPSHOT),
 }))
 
@@ -157,6 +160,7 @@ export async function rereadAppSettings(read: Read): Promise<WriteRereadResult> 
 export const appSettingsStore = {
   useAppSettings,
   getAppSettings,
+  applyDiagnostics: store.getState().applyDiagnostics,
   __reset: store.getState().__reset,
 }
 

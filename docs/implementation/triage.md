@@ -607,21 +607,6 @@ slice-planning gate forces its resolution before that slice is planned.
   does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
   the same ring per severity.
 
-- **A stale off-write leaves capture and the hub running.** When turning
-  diagnostics off commits but the settings re-read fails
-  (`AppSettingsStaleStoreError`), `setDiagnosticsEnabled`
-  (`lib/actions/settings/diagnostics.ts`) clears the buffers and resets
-  the hub while the store, and so the live gate, still reads on. Capture
-  goes on and a hub link can pick a story again. A later settings write
-  whose re-read succeeds turns the gate off with no second wipe, so
-  turning diagnostics back on shows what was captured and picked in
-  between. The toast asks for a restart, which clears both. Found at
-  Slice 7b.4's review (2026-12-24). **Settled by** wiping both whenever
-  the live gate goes from on to off, which replaces the rule that the
-  off-write wipes
-  ([Wipe semantics](../observability.md#wipe-semantics)), or by ruling
-  the restart enough.
-
 - **A web popover can end flush against the window's edge.**
   `PopoverContent` (`components/ui/popover.tsx`) has no collision
   padding, Radix's default is 0, and the web `Content` of

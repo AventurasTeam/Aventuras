@@ -70,6 +70,24 @@ describe('rereadAppSettings', () => {
   })
 })
 
+describe('appSettingsStore.applyDiagnostics', () => {
+  it('sets the flags it is given and nothing else', async () => {
+    await hydrateAppSettings(async () => ({
+      ...VALID_CONFIG,
+      defaultProviderId: 'prov-seeded',
+      diagnostics: { enabled: true, debug_level_enabled: true },
+    }))
+    const before = appSettingsStore.getAppSettings()
+
+    appSettingsStore.applyDiagnostics({ enabled: false })
+
+    expect(appSettingsStore.getAppSettings()).toEqual({
+      ...before,
+      diagnostics: { enabled: false, debug_level_enabled: true },
+    })
+  })
+})
+
 describe('hydrateAppSettings', () => {
   it('hydrates a valid row including diagnostics and returns ok', async () => {
     const r = await hydrateAppSettings(async () => ({
