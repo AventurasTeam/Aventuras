@@ -71,9 +71,10 @@ function vectorOf(row: CaptureRow): Float32Array {
 export type ReplayOptions = {
   /**
    * Prices a row the captured params pre-filtered and the replayed params
-   * promoted into the kept set. Such a row stores neither its text nor its
-   * cost, so nothing in the capture can price it; the default refuses the run
-   * rather than seating it at bare type-overhead.
+   * promoted into the kept set. Its pool row stores neither text nor cost (a
+   * cut keyword match's cost is in `keyword_injections`, which isn't read for
+   * it); the default refuses the run rather than seating it at bare
+   * type-overhead.
    */
   countTokens?: (text: string) => number
 }

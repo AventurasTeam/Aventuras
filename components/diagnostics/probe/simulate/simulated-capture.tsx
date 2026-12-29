@@ -124,7 +124,8 @@ function StepValues({
 
 /**
  * A decoded capture's body, inspect and step alike: one component, so the sections never remount
- * between them. `outcome` is `useSimulation`'s, null in inspect and on a covered hub.
+ * between them. `outcome` is `useSimulation`'s: null in inspect, and for a step or capture new under a
+ * cover until the hub shows.
  */
 export function SimulatedCapture({
   open,

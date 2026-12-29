@@ -1437,7 +1437,7 @@ describe('a row promoted out of the pre-filtered tail', () => {
       }
     })
 
-    // Priced at the stored number, a row the edit promotes would seat instead of being refused.
+    // Nothing later would show it: whether a lifted row is refused never hangs on its cost.
     it('a tokens_estimated on a pre-filtered row', () => {
       const tail = deep.pools.happenings.filter((r) => r.mmr_rank === null).map((r) => r.target_id)
       expect(tail).toHaveLength(4)
