@@ -565,6 +565,7 @@ describe('the notice over a refused captured budget', () => {
         step={{ draft, applied: {} }}
         outcome={{ kind: 'refused', field: 'retrievalBudgets.lore' }}
         badValue={badValue}
+        edited={false}
         capture={capture}
         view={LORE}
         onViewChange={() => {}}

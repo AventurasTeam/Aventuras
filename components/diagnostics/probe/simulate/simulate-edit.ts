@@ -6,9 +6,11 @@ import type { ProbeSimulation } from '@/lib/stores'
 type Params = ProbeCapturePayload['params']
 type Draft = ProbeSimulation['draft']
 
+export type BudgetLeaf = `retrievalBudgets.${RetrievalType}`
+
 export type PanelLeaf = Extract<
   EditedLeaf,
-  | `retrievalBudgets.${RetrievalType}`
+  | BudgetLeaf
   | 'ranker.minScoreThreshold'
   | `ranker.weights.${'action' | 'digest' | 'summary' | 'direct'}`
   | `ranker.lambda.${'entities' | 'happenings' | 'threads'}`
@@ -18,6 +20,13 @@ export type PanelLeaf = Extract<
   | 'ranker.tauRevive'
   | 'ranker.lambdaDiv'
 >
+
+const BUDGET_PATH = 'retrievalBudgets.'
+
+export const isBudgetLeaf = (leaf: string): leaf is BudgetLeaf => leaf.startsWith(BUDGET_PATH)
+
+export const typeOfBudget = (leaf: BudgetLeaf): RetrievalType =>
+  leaf.slice(BUDGET_PATH.length) as RetrievalType
 
 export type LeafGroup = 'budgets' | 'threshold' | 'weights' | 'decay' | 'boosts' | 'revival'
 
