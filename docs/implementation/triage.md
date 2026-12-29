@@ -306,28 +306,6 @@ slice-planning gate forces its resolution before that slice is planned.
   try with a list taller than the panel, and `ContextScrollView` if it
   sticks.
 
-- **`Toolbar` has three small faults.** All in
-  `components/compounds/toolbar.tsx`, so on the screens that use it. The
-  first two found at Slice 7b.4's Android and desktop checks
-  (2026-12-24), the last in Slice 7b.7 (2026-12-27). **Settled by** each
-  one's own fix:
-  - The search's ⓘ button shows no keyboard focus on web: it has
-    `outline-none` and no ring (`ScopeHelpTrigger`). The fix: the shared
-    focus ring.
-  - Coming back to a covered screen on desktop, a wide toolbar paints its
-    two-line layout for a frame or more, then jumps to one line. The
-    covered screen is `display: none`, so the likely cause, read from the
-    code, is `onLayout` reporting width 0, which reads as narrow. An
-    entity list pane pins `narrow` and is spared, and the delta log's
-    toolbar, which measures itself, already ignores a width of 0. The
-    fix: ignore a width of 0.
-  - `Toolbar.Sort` reserves 5.5rem for its value, which its comment calls
-    the widest label's width. The probe tab's `Skipped for budget` is
-    wider, so its trigger resizes with the choice, and on phone that can
-    drop the sort under the branch picker, onto a third line of the filter
-    row: on web at 360 and 375 px, and on the emulator at 360 dp at font
-    scale 1.3, not at 1.0. The fix: a width from the options' own labels.
-
 - **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
   Android check and review (2026-12-24). **Settled by** each one's own

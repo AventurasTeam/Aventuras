@@ -180,8 +180,9 @@ Props:
 - `disabled?: boolean`
 
 Trigger renders compact: `[Sort: <selected.label> ▾]` if `label`
-provided, else bare `[<selected.label> ▾]`. Hugs content;
-right-aligned at desktop, wraps onto the second row at narrow
+provided, else bare `[<selected.label> ▾]`. Hugs its longest option,
+so a pick never resizes it, and cuts its value on a line too narrow for
+that; right-aligned at desktop, wraps onto the second row at narrow
 tiers.
 
 Phone: opens via Sheet (short) per the existing tier-aware Select

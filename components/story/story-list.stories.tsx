@@ -108,6 +108,6 @@ export const SortLabelInAppliedLanguage: T = {
   beforeEach: () =>
     __withTestUiLanguage('de', { landing: { list: { sortLastOpened: 'Zuletzt geöffnet' } } }),
   play: async () => {
-    expect(await screen.findByText('Zuletzt geöffnet')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Zuletzt geöffnet$/ })).toBeVisible()
   },
 }

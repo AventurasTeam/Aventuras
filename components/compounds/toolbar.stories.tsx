@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Chip } from '@/components/ui/chip'
 import { expectFocusRing } from '@/components/ui/focus-ring-probe'
@@ -166,6 +166,39 @@ export const SortForcesDropdownAtThreeOptions: Story = {
     // trigger. The trigger has the chevron + selected value.
     const trigger = screen.getByRole('button', { name: /Sort: Title/ })
     expect(trigger).toBeInTheDocument()
+  },
+}
+
+const WIDE_SORT_OPTIONS = [...SORT_OPTIONS, { value: 'skipped', label: 'Skipped for budget' }]
+
+/** The trigger is as wide as its longest option, whichever is picked. */
+export const SortKeepsItsWidth: Story = {
+  render: () => {
+    const [sort, setSort] = useState('title')
+    return (
+      <View className="flex-row">
+        <Toolbar.Sort value={sort} onChange={setSort} label="Sort" options={WIDE_SORT_OPTIONS} />
+      </View>
+    )
+  },
+  play: async () => {
+    const trigger = screen.getByRole('button', { name: /^Sort: / })
+    const widthOf = (of: Element | Range) => of.getBoundingClientRect().width
+    const width = widthOf(trigger)
+    const spare: number[] = []
+    for (const { label } of WIDE_SORT_OPTIONS) {
+      await userEvent.click(trigger)
+      await userEvent.click(await screen.findByRole('option', { name: label }))
+      // The options that hold the width are not spoken.
+      await waitFor(() => expect(trigger).toHaveAccessibleName(`Sort: ${label}`))
+      expect(widthOf(trigger)).toBe(width)
+      const value = within(trigger).getAllByText(label).at(-1)!
+      const drawn = document.createRange()
+      drawn.selectNodeContents(value)
+      spare.push(widthOf(value) - widthOf(drawn))
+    }
+    // The longest one fills its room, and none is cut.
+    expect(Math.min(...spare)).toBeCloseTo(0, 0)
   },
 }
 
