@@ -87,10 +87,16 @@ jobs:
       - name: Every shard passed
         run: test "${{ needs.unit.result }}" = success
 
+  # Sharded because an unsharded run kept losing its browser connection late in the
+  # run (docs/implementation/lessons-learned/storybook-load-flake-zero-failed-tests.md).
   test:
-    name: Storybook tests (vitest + playwright)
+    name: Storybook shard ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
 
@@ -117,15 +123,27 @@ jobs:
         run: pnpm exec playwright install chromium
 
       # Cache saves run on main only; see .github/actions/pnpm-install/action.yml.
+      # One shard saves; the other would race it for the same key.
       - name: Save Playwright cache
-        if: github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: matrix.shard == 1 && github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Run story tests
-        run: pnpm exec vitest run --project storybook
+        run: pnpm exec vitest run --project storybook --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # The check the shards report under, so its name holds whatever the shard count.
+  test-result:
+    name: Storybook tests (vitest + playwright)
+    if: always()
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        run: test "${{ needs.test.result }}" = success
 
   # Sharded across runners. Each shard builds its own package: a build job would
   # sit in front of every shard (docs/testing.md → CI).

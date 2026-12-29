@@ -671,10 +671,10 @@ check, so `GET …/key` stays `404`: the list an OpenAI-compatible
 provider reads, since the shape parses as an OpenAI-compatible list
 too. NanoGPT's key check, `GET /personalized/v1/models`, stays `404`
 after either one, so a `nanogpt` provider's `Test` fails at the mock
-until a spec adds that route. Neither is pushed to `requests`, which holds chat calls. Once a
-spec has opted in either way, a refresh of the fixture's provider on
-the same mock lists the served models and drops `seed/narrative`, with
-its flags, unless the served list holds it.
+until a spec adds that route. Neither is pushed to `requests`, which
+holds chat calls. Once a spec has opted in either way, a refresh of the
+fixture's provider on the same mock lists the served models and drops
+`seed/narrative`, with its flags, unless the served list holds it.
 
 **A native provider's calls.** The onboarding wizard's native types
 have no endpoint field, so their calls go to the wire table's base URL
@@ -1072,13 +1072,18 @@ jobs on every PR: `check` (lint, format, types, docs, migrations),
 `unit` and `test` (the vitest `unit` and `storybook` projects, apart so
 they don't compete for one runner's cores), and the packaged E2E.
 
-`unit` and E2E run in shards (`--shard=N/total`), each on its own
-runner, and each reports under one check, `Unit tests (vitest)` and
+`unit`, `test` and E2E run in shards (`--shard=N/total`), each on its
+own runner, and each reports under one check, `Unit tests (vitest)`,
+`Storybook tests (vitest + playwright)` and
 `E2E (Playwright + Electron, packaged)`, which passes only when every
 shard does; the shard count can change without the check's name
-changing. Vitest splits its two shards evenly by file. Playwright
-splits its three by file, in name order, balanced on test count rather
-than time. Each E2E shard:
+changing. Vitest splits `unit` and `test` in two each, evenly by file.
+The stories are split because an unsharded run kept losing its browser
+connection
+([the lesson](./implementation/lessons-learned/storybook-load-flake-zero-failed-tests.md#since-december-2026-the-iframe-error-can-end-the-whole-run)),
+and their shard 1 saves the Playwright browser cache on `main`.
+Playwright splits its three by file, in name order, balanced on test
+count rather than time. Each E2E shard:
 
 1. `pnpm build:web` — export the web bundle.
 2. `pnpm electron:compile` — compile the Electron main.
