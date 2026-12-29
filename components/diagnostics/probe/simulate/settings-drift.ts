@@ -2,7 +2,7 @@ import type { ProbeCapturePayload, StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { RANKER_DEFAULTS, TOKENIZER_IDENTITY, type RetrievalType } from '@/lib/retrieval'
 
-import type { PanelLeaf } from './simulate-edit'
+import { valueAt, type PanelLeaf } from './simulate-edit'
 import { typeLabel } from '../sections/type-label'
 
 export type DriftRow = {
@@ -129,12 +129,6 @@ function paramsNow(story: StorySettings): Params {
     protectedBuffer,
     keywordRetrieval,
   }
-}
-
-function valueAt(params: Partial<Params>, leaf: NamedLeaf): unknown {
-  return leaf
-    .split('.')
-    .reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], params)
 }
 
 function valueText(value: unknown): string {

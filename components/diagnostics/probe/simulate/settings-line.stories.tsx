@@ -405,6 +405,9 @@ export const ALongTableScrollsInsideItself: Story = {
     await expect(rows).toHaveLength(41)
     await expect(box(table).height).toBeLessThanOrEqual(192)
     await expect(cellsIn(rows[1]!).map((cell) => box(cell).width)).toEqual([240, 160, 160])
+    const rowScroller = scrollerOf(rows[1]!)
+    // As wide as its columns, so the row rules and the scrollbar end where they do.
+    await expect(box(table).width).toBe(560 + rowScroller.offsetWidth - rowScroller.clientWidth)
     await expectThreeColumnsFit(table)
     await expectHeadingStandsStill(table)
   },

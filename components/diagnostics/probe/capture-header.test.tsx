@@ -31,7 +31,7 @@ import { captureRowOf } from './fixtures/build-capture'
 import { settingsAsCaptured } from './fixtures/captured-settings'
 import { CAPTURES } from './fixtures/captures'
 import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
-import type { SettingsDrift } from './simulate/settings-drift'
+import type { SettingsLineProps } from './simulate/settings-line'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
@@ -108,15 +108,7 @@ vi.mock('./sections', async () => {
 // Its own stories cover it. Which values it is handed, and when, is under test here.
 vi.mock('./simulate/settings-line', () => ({
   SETTINGS_KEY: 'settings',
-  SettingsLine: ({
-    drift,
-    open,
-    onToggle,
-  }: {
-    drift: SettingsDrift
-    open: boolean
-    onToggle: () => void
-  }) => (
+  SettingsLine: ({ drift, open, onToggle }: SettingsLineProps) => (
     <button aria-expanded={open} onClick={onToggle}>
       {`Settings line: ${[
         ...drift.rows.map(({ key }) => key),

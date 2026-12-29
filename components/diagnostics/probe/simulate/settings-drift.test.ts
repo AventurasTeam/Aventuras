@@ -246,6 +246,11 @@ describe('settingsDrift', () => {
     ])
   })
 
+  it('reads a capture without a model as the empty one, not as a change', () => {
+    const captured: Captured = { ...CAPTURED, embedding_model_id: null }
+    expect(settingsDrift(captured, { ...NOW, embedding_model_id: '' }).rows).toEqual([])
+  })
+
   it('has a word for no model', () => {
     const { rows } = settingsDrift(CAPTURED, { ...NOW, embedding_model_id: '' })
     expect(rows).toEqual([
