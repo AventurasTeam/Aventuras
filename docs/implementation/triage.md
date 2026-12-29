@@ -596,14 +596,6 @@ slice-planning gate forces its resolution before that slice is planned.
   tried at that review: three files, and eight type errors to settle, six
   of them in tests.
 
-- **On Android a card's action keeps its grey pressed square after a touch.**
-  Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the
-  globe stays tinted with its panel closed again. By reading, not checked: the
-  cards are a web document in a WebView, where `components/ui/icon-action.tsx:33`
-  adds `hover:bg-tint-hover`, and a touch can leave `:hover` on what it hit, so
-  this is likely the hover tint. **Settled by** the tint applying only to a
-  pointer that can hover, checked on a device.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the

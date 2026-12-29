@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
-import postcss, { type Declaration, type Rule } from 'postcss'
+import postcss, { type AtRule, type Declaration, type Rule } from 'postcss'
 import tailwindcss, { type Config } from 'tailwindcss'
 import { describe, expect, it } from 'vitest'
 
@@ -36,4 +36,21 @@ describe('state colours', () => {
       ])
     },
   )
+})
+
+describe('hover classes', () => {
+  // touch.md → Hover translation: a tap leaves `:hover` on what it pressed.
+  it('apply only where the pointer can hover, and a press everywhere', async () => {
+    const rules = await rulesOf([
+      'hover:bg-tint-hover',
+      'group-hover:text-fg-primary',
+      'active:bg-tint-press',
+      'bg-tint-hover',
+    ])
+    const media = rules.map(({ parent }) =>
+      parent?.type === 'atrule' ? (parent as AtRule).params : null,
+    )
+    const canHover = '(hover: hover) and (pointer: fine)'
+    expect(media).toEqual([canHover, canHover, null, null])
+  })
 })

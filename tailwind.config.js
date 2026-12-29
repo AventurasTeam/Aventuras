@@ -7,6 +7,8 @@ module.exports = {
     './.storybook/**/*.{js,jsx,ts,tsx}',
   ],
   presets: [require('nativewind/preset')],
+  // touch.md → Hover translation: a touch leaves `:hover` on what it pressed.
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     extend: {
       // Text and icons read a slot of their own: a semantic fill needn't pass as text on a surface.

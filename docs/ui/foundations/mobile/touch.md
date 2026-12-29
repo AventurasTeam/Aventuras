@@ -63,6 +63,11 @@ tap is the control's action (a cell expands onto its category, the
 chevron expands), so the tooltip text opens on a long press instead
 ([reader-composer.md → Collapsed state](../../screens/reader-composer/reader-composer.md#collapsed-state--compact-persistent-dashboard)).
 
+On web the build holds the rule: a `hover:` class applies only where the
+pointer can hover (`hoverOnlyWhenSupported` in `tailwind.config.js`).
+Without it a tap leaves what it pressed hovered, on Android in the
+reader's document, which is a web page there too.
+
 This generalizes the existing scattered "touch has no hover state"
 rules into one place and applies them uniformly. Per-surface docs
 that reference the pattern continue to reference
