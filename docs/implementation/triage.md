@@ -457,22 +457,6 @@ slice-planning gate forces its resolution before that slice is planned.
     last character
     ([lesson](lessons-learned/android-text-subpixel-wrap.md)).
 
-- **The probe tab doesn't fit a very short window.** Neither its empty
-  states nor its loading line scrolls, and at desktop width a hub 250 px high
-  cuts the loading line off, one 200 px high the empty state too. At phone
-  width the list has no height at all in a hub 300 to 380 px high, under the
-  status line and the filter row. The app is locked to portrait on phone, so
-  this mainly means very short desktop windows: Electron sets a minimum width
-  and no height (`electron/main.ts`). Found in Slice 7b.7 (2026-12-27), in
-  stories. An opened capture runs out sooner, since its header stands above
-  the sections: a type's table then shrinks away, and nothing scrolls to it.
-  With the window's content at 960 × 516, a quarter of a 1080p screen, the
-  table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
-  173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
-  emulated). A short phone's table is Milestone 9.5's
-  ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
-  **Settled by** a minimum window height.
-
 - **Accent links don't follow `color.md`'s hover rule.**
   [Hover](../ui/foundations/color.md#hover) says an inline link's underline
   appears on hover and its colour stays. About's links, App Settings' probe

@@ -124,6 +124,14 @@ test.describe.serial('Peek drawer', () => {
     await expect(peek.drawer(page, NEW_LEAD)).toHaveCount(0)
   })
 
+  // Ahead of the short windows below, which lower the minimum height.
+  test('the window keeps a phone-width minimum, and a height that shows a list', async () => {
+    const minimum = await app.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getMinimumSize(),
+    )
+    expect(minimum).toEqual([360, 480])
+  })
+
   test("a staged character's peek disables Set as lead, and Open in World panel reveals its row", async () => {
     const page = app.window
     const sage = await entityId(page, branchId, STAGED_CHARACTER)
@@ -188,13 +196,6 @@ test.describe.serial('Peek drawer', () => {
     await setWindowHeight(app, fullHeight)
     await chrome.back(page).click()
     await page.waitForURL(/\/reader-composer\//)
-  })
-
-  test('the window keeps a phone-width minimum', async () => {
-    const minimum = await app.app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].getMinimumSize(),
-    )
-    expect(minimum[0]).toBe(360)
   })
 
   test("a happening's peek shows its marker and counts, and Open in Plot panel lands it", async () => {

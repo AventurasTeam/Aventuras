@@ -200,6 +200,8 @@ function createWindow(): void {
     // responsive.md's narrowest phone: still inside the phone tier, so phone layouts stay
     // checkable, but no narrower than any device the layouts serve.
     minWidth: 360,
+    // Under about 380 px of page, a list below stacked controls (the probe's) has no height left.
+    minHeight: 480,
     show: false,
     backgroundColor: '#000000',
     autoHideMenuBar: !isDev,
