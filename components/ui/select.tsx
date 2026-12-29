@@ -134,8 +134,13 @@ const SHEET_MAX_WINDOW_SHARE = 0.6
 // host: a Select from a dialog opens over it; a toast shows over the Select (toast.md → Z-index).
 const ABOVE_DIALOG: ViewStyle = { zIndex: 60 }
 
+const SHEET_BORDER_PX = StyleSheet.hairlineWidth
+
 // The heading stays while a list past the cap scrolls under it.
 const STICKY_HEADING = [0]
+
+// Its fill would cover the sheet's side border, which is drawn beneath the content.
+const HEADING_INSET: ViewStyle = { marginHorizontal: SHEET_BORDER_PX }
 
 function PhoneSheetContent({
   className,
@@ -168,7 +173,7 @@ function PhoneSheetContent({
     () => ({
       backgroundColor: theme.colors['--bg-overlay'],
       borderColor: theme.colors['--border-strong'],
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: SHEET_BORDER_PX,
     }),
     [theme],
   )
@@ -236,7 +241,7 @@ function PhoneSheetContent({
                   stickyHeaderIndices={hasHeading ? STICKY_HEADING : undefined}
                 >
                   {hasHeading && (
-                    <View className="bg-bg-overlay px-4 pb-3 pt-4">
+                    <View className="bg-bg-overlay px-4 pb-3 pt-4" style={HEADING_INSET}>
                       <Heading level={2}>{label}</Heading>
                     </View>
                   )}

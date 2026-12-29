@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { View } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
@@ -278,6 +278,16 @@ describe("a native phone Select's sheet height", () => {
     expect(scroll().firstElementChild?.contains(heading)).toBe(true)
     expect(scroll().firstElementChild?.contains(rows)).toBe(false)
     expect(scroll().dataset.sticky).toBe('0')
+  })
+
+  // The sheet's border is the background's, drawn under the content; the heading paints a fill.
+  it('leaves the sheet its side border beside the heading', () => {
+    render(select(true, undefined, 'Category'))
+
+    const border = (drawn.sheet?.backgroundStyle as ViewStyle).borderWidth
+    const { marginLeft, marginRight } = getComputedStyle(scroll().firstElementChild!)
+    expect(border).toBeGreaterThan(0)
+    expect([marginLeft, marginRight]).toEqual([`${border}px`, `${border}px`])
   })
 
   it('pins nothing with no heading', () => {
