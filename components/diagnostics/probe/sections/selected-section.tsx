@@ -26,8 +26,8 @@ type SelectedSectionProps = {
   payload: ProbeCapturePayload
   view: ProbeView
   onViewChange: (view: ProbeView) => void
-  /** A result's rows and funnel for a type, in place of the captured ones. */
-  seats?: Partial<Record<RetrievalType, SeatsOf>>
+  /** A result's, every type's: one left to its captured seats would show them as the result. */
+  seats?: Readonly<Record<RetrievalType, SeatsOf>>
   /** `seats` come of an edit. Only then may the last result stand until they are drawn. */
   edited?: boolean
   /** Drawn first, inside the scroll. */
