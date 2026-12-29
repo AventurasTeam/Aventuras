@@ -432,9 +432,9 @@ owns the estimate's lifecycle.
   null when any fails `KNOB_RULES.budget`. The plain line uses it.
 - **`budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode`** on
   `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`). The panel owns
-  the draft (`:40`), so the route can't build a node from it; the panel
+  the draft (`:43-44`), so the route can't build a node from it; the panel
   calls this with its live draft and passes the result as `summarySlot`,
-  as it passes `embedder` (`:68`).
+  as it passes `embedder` (`:77`).
 - These three names are read by 7c.9 and sit in files 7c.3 also
   edits; they are not renamed after this slice.
 

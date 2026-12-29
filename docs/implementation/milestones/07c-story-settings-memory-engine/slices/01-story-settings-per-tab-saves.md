@@ -345,8 +345,9 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   the session dirty, and pins the tab last shown; on the tab list it
   never does, so a guarded back with Discard or Save leaves the user on
   the list.
-- `isDirty` is the route's own (`[storyId].tsx:222`); the session gains
-  nothing.
+- The hook reads dirtiness from `session.snapshot.dirtyFields`, not from
+  `holdsLeave`, which is true over a clean session too while a save is
+  out. The session gains nothing.
 
 ### Phone: the bar on the tab's pane (C1)
 
@@ -406,7 +407,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   (`[storyId].tsx:315-320`) goes, since every rail tab has a panel; the
   chain ends on the missing-story state, which only a Memory tab with no
   story id could reach. The Advanced branch joins the chain. These edits
-  stay outside the Memory branch (`:299-315`), which 7c.3 and 7c.8 edit.
+  stay outside the Memory branch (`:298-314`), which 7c.3 and 7c.8 edit.
 
 ### The Advanced tab (R6.1)
 
@@ -497,8 +498,8 @@ slice finds is this PR's to fix, except the three sentences on unsaved
 drafts in Retrieval budgets, which are
 [Slice 7c.8](./08-memory-headroom.md)'s. This PR adds one clause to
 [story-settings.md → Save session](../../../../ui/screens/story-settings/story-settings.md#save-session):
-after a stale store the fields keep what was saved, and the tab still
-reads as unsaved until the story is re-read.
+after a stale store the fields keep what was saved, and the About tab
+still reads as unsaved until the story is re-read.
 
 ### What this slice leaves for 7c.2, 7c.3 and 7c.8
 

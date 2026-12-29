@@ -218,7 +218,7 @@ canon wins.
   it renders what Story Defaults needs (7c.9) and reads no store and no
   database. `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`) gains
   the same two optional props and passes them through, as it passes
-  `embedder` (`:27,68`).
+  `embedder` (`:30,77`).
 - **The section's order** is canon's, less `classifierContextEntries`,
   which stays under Prompt context where the code has it
   (`memory-knob-sections.tsx:244-260`; canon edit below): cadence and

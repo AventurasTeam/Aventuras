@@ -560,7 +560,7 @@ slice-planning gate forces its resolution before that slice is planned.
   80 ms, so a worn switch may reach it where a hand doesn't. Text typed
   in the reader's composer goes with the reader (read, not run). Each
   press queues a leave and the answer runs them all
-  (`components/settings/save-session-core.tsx:321`,
+  (`components/settings/save-session-core.tsx:330`,
   `hooks/use-row-save-session.ts:299`). Those three routes call
   `router.back()` and ask as the pop is held, so the dialog comes late;
   App Settings and Chapter Timeline ask first, and there only two
@@ -585,7 +585,7 @@ slice-planning gate forces its resolution before that slice is planned.
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
-  current-branch check) and `components/compounds/entry-card.tsx:490`
+  current-branch check) and `components/compounds/entry-card.tsx:495`
   (the break warning). Read from source, not checked on a device.
   `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
@@ -1264,23 +1264,15 @@ slice-planning gate forces its resolution before that slice is planned.
     because an entry's number alone can't say which turn it was
     (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
 
-- **A second Story Settings screen can undo what the first one saved.** The
-  Memory tab's knobs seed their draft once and compare it with the stored
-  value (`components/story-settings/memory-knobs-panel.tsx`), so when another
-  screen saves one, this one counts as edited, with the old value, and its
-  `Save` writes that back, with every other knob beside it. The Generation
-  tab's authoring aids are written the same way (`authoring-aids-panel.tsx`).
-  Reached by `Edit info` in the story list, then the
-  breadcrumb's story title to the reader, then its `Memory incomplete` pill,
-  which pushes a second Story Settings on top
-  (`app/reader-composer/[branchId].tsx`) where the other links return to the
-  one on the stack (`hooks/use-surface-navigate.ts`). The Probe switch beside
-  the knobs had the same fault and follows the stored value now. While it
-  counts as edited, the screen underneath also holds the leave guards. Found
-  at Slice 7b.7's review (2026-12-27): the switch reproduced in a test, the
-  knobs and the route by reading. **Settled by** drafts that exist only while
-  they differ from what is stored, which Slice 7c.1's one save session per tab
-  expects of a clean tab, and by the pill's link through `useSurfaceNavigate`.
+- **A second Story Settings screen can undo what the first one saved.** No
+  panel does any more: each holds only what was edited. The second screen
+  is still pushed, by the reader's `Memory incomplete` pill
+  (`app/reader-composer/[branchId].tsx`) and the two fix buttons of a
+  failure entry (`components/reader/system-entry-actions.tsx`), where the
+  other links return to the one on the stack
+  (`hooks/use-surface-navigate.ts`). Found at Slice 7b.7's review
+  (2026-12-27), by reading. **Settled by** those three through
+  `useSurfaceNavigate`.
 
 - **A `Disclosure`'s summary isn't spoken.** Its toggle row
   (`components/compounds/disclosure.tsx`) is named by `label` alone, so
@@ -1487,8 +1479,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/compounds/diagnostics-settings-panel.tsx`) repeats
   `ExternalLink` (`about-settings-panel.tsx`) and
   `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
-  padding, hover and a disabled state. The fallback to `Untitled story` in
-  `diagnostics-tab-panel.tsx` is also in `embedding-status-list.tsx` and
-  `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
-  (2026-12-28). **Settled by** one text-link compound, and one helper that
-  names a story.
+  padding, hover and a disabled state. The fallback has one helper now.
+  Found at Slice 7b.9's final review (2026-12-28). **Settled by** one
+  text-link compound.

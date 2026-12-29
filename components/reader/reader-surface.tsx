@@ -452,7 +452,7 @@ export function ReaderSurface({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   // Its own width and not the window's: beside an open rail the two part.
-  const [readerBand, setReaderBand] = useState<ReaderBand>('wide')
+  const [readerBand, setReaderBand] = useState(() => readerBandOf(window.innerWidth))
   const syncReaderBand = useCallback(() => {
     const width = scrollRef.current?.offsetWidth ?? 0
     // A hidden reader measures 0 and keeps the band it had.

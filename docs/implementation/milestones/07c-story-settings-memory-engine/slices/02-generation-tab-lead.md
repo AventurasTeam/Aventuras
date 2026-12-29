@@ -313,12 +313,12 @@ behind a wrapper that holds its contribution and its merge
 (`components/story-settings/save-session.tsx`), as 7c.1 leaves them:
 
 - **The definition channel** is the wrapper's, since the core never
-  reads a contribution. Its `SectionRegistration` (`:119-167`) gains
+  reads a contribution. Its `SectionRegistration` (`:119-169`) gains
   `getDefinitionPatch?: () => Partial<StoryDefinition>`, under
   `getColumnPatch`'s contract: top-level keys, each value replaced
   whole, only the changed keys diffed against the section's own
   baseline, side-effect free (it is read twice). `SectionDraft` (`:47`)
-  and the contribution the hook builds (`:173-182`) carry it, and
+  and the contribution the hook builds (`:175-184`) carry it, and
   `mergeSectionDrafts` (`:50-67`) merges it with a third
   `reportKeyCollision` owner map (`:25-45`), its result gaining
   `definition` when a key is set.
@@ -563,7 +563,7 @@ In `app/story-settings/[storyId].tsx`, after 7c.1 (the lines cited are
 today's; 7c.1 moves tab selection into its tab hook, and the plan maps
 them):
 
-- The Generation branch (`:280-288`) renders `GenerationPanel` with the
+- The Generation branch (`:279-287`) renders `GenerationPanel` with the
   row's `currentBranchId`, the panel data's definition state and story
   status, and `hasTurns`, which the route hands from
   `StorySettingsRoute` (`:102-126`) to `StorySettingsSurface`.

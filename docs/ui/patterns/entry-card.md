@@ -165,9 +165,10 @@ card's width. One function decides how, `entryCardHead`
   clear of the action cluster; a card with no count draws no such line.
 - **Under 360 px the head closes up.** The meta line's icons stand edge
   to edge, and so do the actions, on every card rather than the crowded
-  ones alone: the brain then stays put as a reply commits. From six
-  actions up, which would still cover the globe at 320 px, the glyph goes
-  too. It is the one icon in the line that does nothing.
+  ones alone: with five actions or fewer, the brain then stays put as a
+  reply commits. From six actions up, which would still cover the globe
+  at 320 px, the glyph goes too, the one icon in the line that does
+  nothing.
 
 ## Reasoning expansion
 

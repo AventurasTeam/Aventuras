@@ -191,7 +191,7 @@ Settings shares).
   raises Save, Discard or Cancel and runs the change once the session is
   clean (`save-session-core.tsx:525-560`). The guard needs no change in
   the core: a commit already merges only dirty sections
-  (`:340,374-375`), and with one tab dirty those are the tab's own. The
+  (`:349,385-386`), and with one tab dirty those are the tab's own. The
   core's `singleDirtyTab` checks the rule, throwing in dev on a second
   dirty tab; App Settings turns it on, and 7c.1 turns it on for Story
   Settings.
