@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -13,6 +14,7 @@ import { t } from '@/lib/i18n'
 import { appSettingsStore, generationStore, isUserEditBlocked } from '@/lib/stores'
 
 import { AuthoringAidsPanel } from './authoring-aids-panel'
+import { externalCell } from './external-cell'
 import { StorySettingsSaveSessionProvider } from './save-session'
 import { StorySettingsDialogs, StorySettingsSaveBar } from './save-session-chrome'
 
@@ -85,6 +87,13 @@ function Harness({ settings: storySettings, definition, onCommit, confirmFlagged
       </StorySettingsSaveSessionProvider>
     </View>
   )
+}
+
+/** The story's row, for the stories in which another screen saves it. */
+const row = externalCell(settings())
+
+function RowHarness(props: Omit<HarnessProps, 'settings'>) {
+  return <Harness {...props} settings={useSyncExternalStore(row.subscribe, row.get)} />
 }
 
 const COPY = {
@@ -168,6 +177,7 @@ const meta: Meta<typeof Harness> = {
   beforeEach: () => {
     appSettingsStore.__reset()
     generationStore.__reset()
+    row.set(settings())
   },
 }
 
@@ -482,14 +492,7 @@ export const ComposerModesToggleSavesWithoutAsking: Story = {
     await userEvent.click(within(bar).getByRole('button', { name: /^Save/ }))
 
     await waitFor(() =>
-      expect(args.onCommit).toHaveBeenCalledWith(
-        expect.objectContaining({
-          settings: expect.objectContaining({
-            composerModesEnabled: true,
-            composerWrapPov: 'third',
-          }),
-        }),
-      ),
+      expect(args.onCommit).toHaveBeenCalledWith({ settings: { composerModesEnabled: true } }),
     )
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   },
@@ -694,14 +697,9 @@ export const WrapPovEditSurvivesTurningModesOff: Story = {
     await userEvent.click(screen.getByTestId('confirm-save-anyway'))
 
     await waitFor(() =>
-      expect(args.onCommit).toHaveBeenCalledWith(
-        expect.objectContaining({
-          settings: expect.objectContaining({
-            composerModesEnabled: false,
-            composerWrapPov: 'first',
-          }),
-        }),
-      ),
+      expect(args.onCommit).toHaveBeenCalledWith({
+        settings: { composerModesEnabled: false, composerWrapPov: 'first' },
+      }),
     )
   },
 }
@@ -709,7 +707,7 @@ export const WrapPovEditSurvivesTurningModesOff: Story = {
 // The whole patch, not `objectContaining`: every other commit assertion here pins
 // only the composer keys, so writing the stored suggestion values back in place of
 // the user's edits satisfies all of them while discarding the edits.
-export const SavePinsEverySuggestionKeyItOwns: Story = {
+export const SaveWritesTheSuggestionKeysEdited: Story = {
   args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
   play: async ({ args }) => {
     const label = screen.getByTestId('suggestion-category-label-cat-banter')
@@ -728,9 +726,6 @@ export const SavePinsEverySuggestionKeyItOwns: Story = {
     await waitFor(() =>
       expect(args.onCommit).toHaveBeenCalledWith({
         settings: {
-          composerModesEnabled: true,
-          composerWrapPov: 'third',
-          suggestionsEnabled: true,
           suggestionCount: 4,
           suggestionCategories: [
             {
@@ -761,5 +756,77 @@ export const SavePinsEverySuggestionKeyItOwns: Story = {
         },
       }),
     )
+  },
+}
+
+const RENAMED = CATEGORIES.map((row) =>
+  row.id === 'cat-banter' ? { ...row, label: 'Gossip' } : row,
+)
+
+// A second Story Settings screen of the story can be open under or over this one.
+export const AnotherScreensSaveShowsThrough: Story = {
+  args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
+  render: (args) => <RowHarness {...args} />,
+  play: async () => {
+    expect(screen.getByTestId('suggestion-category-label-cat-banter')).toHaveValue('Banter')
+    row.set(
+      settings({
+        composerModesEnabled: false,
+        composerWrapPov: 'first',
+        suggestionsEnabled: false,
+        suggestionCount: 5,
+        suggestionCategories: RENAMED,
+      }),
+    )
+
+    await waitFor(() => expect(stepperValue()).toBe('5'))
+    expect(screen.getByTestId('suggestion-category-label-cat-banter')).toHaveValue('Gossip')
+    expect(screen.getByRole('switch', { name: COPY.composerModes })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(screen.getByRole('switch', { name: COPY.suggestions })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(screen.getByRole('radio', { name: COPY.wrapFirst })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expectSessionClean()
+  },
+}
+
+export const SaveLeavesWhatAnotherScreenSaved: Story = {
+  args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
+  render: (args) => <RowHarness {...args} />,
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByRole('button', { name: COPY.increment }))
+    const bar = await findSaveBar()
+    row.set(settings({ suggestionCategories: RENAMED }))
+    await waitFor(() =>
+      expect(screen.getByTestId('suggestion-category-label-cat-banter')).toHaveValue('Gossip'),
+    )
+    expect(stepperValue()).toBe('4')
+
+    await userEvent.click(within(bar).getByRole('button', { name: /^Save/ }))
+    await waitFor(() =>
+      expect(args.onCommit).toHaveBeenCalledWith({ settings: { suggestionCount: 4 } }),
+    )
+  },
+}
+
+// The space alone saves as the stored label, so it reads clean; dropping it there would eat it.
+export const LabelKeepsATypedSpace: Story = {
+  args: { settings: settings(), definition: DEFINITION, onCommit: fn(async () => {}) },
+  play: async () => {
+    const label = screen.getByTestId('suggestion-category-label-cat-banter')
+    await userEvent.type(label, ' ')
+    expect(label).toHaveValue('Banter ')
+    expectSessionClean()
+
+    await userEvent.type(label, 'talk')
+    expect(label).toHaveValue('Banter talk')
+    expect(await findSaveBar()).toHaveTextContent(COPY.fieldCategories)
   },
 }

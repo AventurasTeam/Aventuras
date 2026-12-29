@@ -374,7 +374,7 @@ contributes a settings patch and a column patch and nothing else
 - **One tab, two sections.** The Generation panel owns the definition
   draft and hands its `mode` to the Composer controls as a prop, where
   Authoring aids reads the stored one today
-  (`components/story-settings/authoring-aids-panel.tsx:138-140`); that
+  (`components/story-settings/authoring-aids-panel.tsx:156-158`); that
   panel's `definition` prop becomes `mode`. No session API crosses
   sections. The core orders a tab's sections by `rank`, then by id;
   7c.2 gives the definition section the rank that puts it first.
@@ -538,13 +538,13 @@ suggestion categories have no writer, and the lore cap is a constant.
 - **The Composer controls are one component for two hosts.** Story
   Defaults has no story and no mode, and Authoring aids is bound to
   Story Settings' session and gates on the story's mode
-  (`authoring-aids-panel.tsx:110-132,138-168`). 7c.9 lifts the four
+  (`authoring-aids-panel.tsx:137-150,156-187`). 7c.9 lifts the four
   Composer controls into `ComposerControls`
   (`components/story-settings/composer-controls.tsx`), which takes
   `value`, `onChange`, an optional `mode`, and `disabled` with its
   reason. `mode` is a story mode or one of the two problems Authoring
   aids reports today, a missing definition and an unrecognized mode
-  (`authoring-aids-panel.tsx:138-154`). With no mode nothing is gated
+  (`authoring-aids-panel.tsx:156-172`). With no mode nothing is gated
   on it, and the wrap POV control shows first person when no default is
   stored. Its copy says the default reaches new adventure stories only:
   a creative story always starts in third person

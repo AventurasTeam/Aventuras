@@ -1,5 +1,5 @@
 import { MoreVertical } from 'lucide-react-native'
-import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
@@ -42,6 +42,29 @@ import {
   toStored,
   validateDraft,
 } from './suggestion-categories-draft'
+import { pickKeys, useHeldEdits } from './use-held-edits'
+
+type AidsPatch = Pick<
+  StorySettings,
+  | 'composerModesEnabled'
+  | 'composerWrapPov'
+  | 'suggestionsEnabled'
+  | 'suggestionCount'
+  | 'suggestionCategories'
+>
+type AidsDraft = Omit<AidsPatch, 'suggestionCategories'> & {
+  suggestionCategories: ReturnType<typeof toDraft>
+}
+
+function aidsDraftOf(settings: StorySettings): AidsDraft {
+  return {
+    composerModesEnabled: settings.composerModesEnabled,
+    composerWrapPov: settings.composerWrapPov,
+    suggestionsEnabled: settings.suggestionsEnabled,
+    suggestionCount: settings.suggestionCount,
+    suggestionCategories: toDraft(settings.suggestionCategories),
+  }
+}
 
 /** Story palettes must keep one category; an empty one stops emission entirely. */
 const MIN_CATEGORIES = 1
@@ -60,11 +83,15 @@ export function AuthoringAidsPanel({
   disabled = false,
   disabledReason,
 }: AuthoringAidsPanelProps) {
-  const [draft, setDraft] = useState(() => toDraft(settings.suggestionCategories))
-  const [enabled, setEnabled] = useState(settings.suggestionsEnabled)
-  const [count, setCount] = useState(settings.suggestionCount)
-  const [modesEnabled, setModesEnabled] = useState(settings.composerModesEnabled)
-  const [wrapPov, setWrapPov] = useState(settings.composerWrapPov)
+  const stored = useMemo(() => aidsDraftOf(settings), [settings])
+  const { draft, edits, edit, reset } = useHeldEdits(stored)
+  const {
+    composerModesEnabled: modesEnabled,
+    composerWrapPov: wrapPov,
+    suggestionsEnabled: enabled,
+    suggestionCount: count,
+    suggestionCategories: categories,
+  } = draft
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   // rn-primitives' Popover Root is uncontrolled; closing it is the trigger's
@@ -76,9 +103,9 @@ export function AuthoringAidsPanel({
   // Against the normalized baseline, not the raw row: `toDraft` sorts by `order`
   // and `toStored` trims labels, so a row predating either normalization would
   // read as an edit the user never made — and Discard, which re-derives the same
-  // draft, could not clear it. Normalizing lands on the next real save instead.
-  const baseline = toStored(toDraft(settings.suggestionCategories))
-  const categoriesDirty = !sameStoredCategories(toStored(draft), baseline)
+  // draft, could not clear it. Normalizing lands with the next edited palette instead.
+  const baseline = toStored(stored.suggestionCategories)
+  const categoriesDirty = !sameStoredCategories(toStored(categories), baseline)
 
   const wrapPovDirty = wrapPov !== settings.composerWrapPov
 
@@ -101,7 +128,7 @@ export function AuthoringAidsPanel({
 
   // Gated on the categories being dirty: a collision already sitting in stored
   // data must not refuse an unrelated toggle flip the user did author.
-  const validity = validateDraft(draft)
+  const validity = validateDraft(categories)
   const invalidReason =
     categoriesDirty && !validity.ok
       ? t(`storySettings:generation.invalid.${validity.problem}`)
@@ -113,22 +140,13 @@ export function AuthoringAidsPanel({
     dirtyFields,
     invalidReason,
     flaggedFields: wrapPovDirty ? flaggedFieldsFor(['composerWrapPov']) : undefined,
-    getPatch: () => ({
-      composerModesEnabled: modesEnabled,
-      composerWrapPov: wrapPov,
-      suggestionsEnabled: enabled,
-      suggestionCount: count,
-      suggestionCategories: toStored(draft),
-    }),
-    // Reads the `settings` prop directly: the hook writes its callback ref
-    // during render, so this closure is already the post-save one.
-    reset: () => {
-      setDraft(toDraft(settings.suggestionCategories))
-      setEnabled(settings.suggestionsEnabled)
-      setCount(settings.suggestionCount)
-      setModesEnabled(settings.composerModesEnabled)
-      setWrapPov(settings.composerWrapPov)
-    },
+    // The fields held, never a diff vs `settings`: it is re-read after the store refresh.
+    getPatch: () =>
+      pickKeys<AidsPatch>(
+        { ...draft, suggestionCategories: toStored(categories) },
+        Object.keys(edits) as (keyof AidsPatch)[],
+      ),
+    reset,
   })
 
   // Checked, not just typed: `definition` reaches the store as a `$type` cast
@@ -164,7 +182,8 @@ export function AuthoringAidsPanel({
     // Same resolution buildStorySettings uses at creation: an empty app-level
     // palette means "not configured", not "the user wants none".
     const appPalette = appPalettes[mode]
-    setDraft(toDraft(appPalette.length > 0 ? appPalette : DEFAULT_SUGGESTION_CATEGORIES[mode]))
+    const palette = appPalette.length > 0 ? appPalette : DEFAULT_SUGGESTION_CATEGORIES[mode]
+    edit(() => ({ suggestionCategories: toDraft(palette) }))
   }
 
   const confirmDelete = () => {
@@ -172,7 +191,9 @@ export function AuthoringAidsPanel({
     const id = pendingDeleteId
     setPendingDeleteId(null)
     if (id == null) return
-    setDraft((prev) => prev.filter((row) => row.id !== id))
+    edit((prev) => ({
+      suggestionCategories: prev.suggestionCategories.filter((row) => row.id !== id),
+    }))
   }
 
   const dialogOpen = pendingDeleteId != null || resetConfirmOpen
@@ -217,7 +238,7 @@ export function AuthoringAidsPanel({
         label={t('storySettings:generation.composerModes')}
         hint={modesGateHint ?? t('storySettings:generation.composerModesHint')}
         checked={modesEnabled}
-        onCheckedChange={setModesEnabled}
+        onCheckedChange={(composerModesEnabled) => edit(() => ({ composerModesEnabled }))}
         disabled={disabled || modesGateHint != null}
         disabledReason={disabled ? disabledReason : modesGateHint}
       />
@@ -238,7 +259,9 @@ export function AuthoringAidsPanel({
             { value: 'third', label: t('storySettings:generation.wrapPov.third') },
           ]}
           value={wrapPov}
-          onValueChange={(value) => setWrapPov(value === 'first' ? 'first' : 'third')}
+          onValueChange={(value) =>
+            edit(() => ({ composerWrapPov: value === 'first' ? 'first' : 'third' }))
+          }
           disabled={disabled || wrapPovInert}
           disabledReason={disabled ? disabledReason : undefined}
         />
@@ -248,7 +271,7 @@ export function AuthoringAidsPanel({
         label={t('storySettings:generation.suggestions')}
         hint={t('storySettings:generation.suggestionsHint')}
         checked={enabled}
-        onCheckedChange={setEnabled}
+        onCheckedChange={(suggestionsEnabled) => edit(() => ({ suggestionsEnabled }))}
         disabled={disabled}
         disabledReason={disabledReason}
       />
@@ -260,7 +283,7 @@ export function AuthoringAidsPanel({
           value={count}
           min={SUGGESTION_COUNT_MIN}
           max={SUGGESTION_COUNT_MAX}
-          onChange={setCount}
+          onChange={(suggestionCount) => edit(() => ({ suggestionCount }))}
           label={t('storySettings:generation.suggestionCount')}
           decrementLabel={t('storySettings:generation.countDecrement')}
           incrementLabel={t('storySettings:generation.countIncrement')}
@@ -274,8 +297,8 @@ export function AuthoringAidsPanel({
           {t('storySettings:generation.categories')}
         </Text>
         <SuggestionCategoriesEditor
-          categories={draft}
-          onChange={setDraft}
+          categories={categories}
+          onChange={(suggestionCategories) => edit(() => ({ suggestionCategories }))}
           onRequestDelete={setPendingDeleteId}
           minRows={MIN_CATEGORIES}
           swatches={curatedAccentSwatches()}

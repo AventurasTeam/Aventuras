@@ -161,10 +161,10 @@ and this summary differ, canon wins.
   was out (`save-session-core.tsx:469-486`). App
   Settings' `resetOnStaleStore` stays off here: its sections hold a
   draft only once edited and write only what changed, as the Memory
-  knobs do (`components/story-settings/use-held-edits.ts`), while
-  Authoring aids and Models copy the stored values into state
-  (`authoring-aids-panel.tsx:63-67`, `models-panel.tsx:215`) and write
-  their whole slice. A reset from a stale store no longer
+  knobs and Authoring aids do
+  (`components/story-settings/use-held-edits.ts`), while Models copies
+  the stored values into state (`models-panel.tsx:215`). A reset from a
+  stale store no longer
   brings the old settings back: a save whose re-read fails hands what it
   wrote to the story's row
   (`lib/actions/stories/update-story-settings.ts`). Whether to turn the
