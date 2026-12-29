@@ -42,6 +42,7 @@ import { stubNavigation } from '../stories/stub-navigation'
 const WAIT = { timeout: 5000 }
 const LOG_ROW = 'diagnostics-log-row'
 const CLOCK = '14:02:17'
+const DAY_MS = 86_400_000
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 // Far apart in width in a proportional font.
 const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
@@ -226,6 +227,34 @@ export const ExpandsItsFields: Story = {
     await userEvent.click(trigger)
     await waitFor(() => expect(within(row).queryByText(/"cause": "unknown"/)).toBeNull(), WAIT)
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+/** The same clock on two days: closed they read alike, and what each opens says its day. */
+const seedTwoDays = () => {
+  atTime(T0 - DAY_MS, () => logger.warn(LONG_KIND, { a: 1 }))
+  atTime(T0, () => logger.warn(LONG_KIND, { a: 2 }))
+}
+
+async function expectBodyNamesItself(body: HTMLElement, day: string, json: RegExp): Promise<void> {
+  const line = await within(body).findByText(`${LONG_KIND} · ${day} ${CLOCK}`, {}, WAIT)
+  await waitFor(() => expect(line).toBeVisible(), WAIT)
+  await expect(line).toHaveClass('text-fg-muted')
+  await expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth)
+  await expect(box(line).bottom).toBeLessThanOrEqual(box(within(body).getByText(json)).top)
+}
+
+/** The body opens with what the row cuts and leaves out: the kind whole, and the day. */
+export const OpenedRowNamesItsKindAndDay: Story = {
+  beforeEach: seedTwoDays,
+  play: async () => {
+    const [yesterday, today] = await logRows(2)
+    await expect(triggerOf(today!)).toHaveAccessibleName(/^14:02:17 WARN/)
+    await expect(triggerOf(yesterday!)).toHaveAccessibleName(/^14:02:17 WARN/)
+    await userEvent.click(triggerOf(yesterday!))
+    await expectBodyNamesItself(yesterday!, '22 Dec', /"a": 1/)
+    await userEvent.click(triggerOf(today!))
+    await expectBodyNamesItself(today!, '23 Dec', /"a": 2/)
   },
 }
 
@@ -750,6 +779,18 @@ export const PhoneRowShape: Story = {
     await userEvent.tab()
     await expect(press).toHaveFocus()
     await waitFor(() => expect(getComputedStyle(press).boxShadow).toContain('inset'), WAIT)
+  },
+}
+
+/** The Sheet's body opens with the same line. */
+export const PhoneSheetNamesItsKindAndDay: Story = {
+  globals: PHONE,
+  beforeEach: seedTwoDays,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const [yesterday] = await logRows(2)
+    await userEvent.click(triggerOf(yesterday!))
+    await expectBodyNamesItself(await screen.findByRole('dialog', {}, WAIT), '22 Dec', /"a": 1/)
   },
 }
 

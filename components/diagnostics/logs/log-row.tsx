@@ -17,7 +17,7 @@ import {
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { formatClock } from '../format'
+import { formatClock, formatSessionDate } from '../format'
 import {
   PhoneRow,
   RowControls,
@@ -26,7 +26,7 @@ import {
   useRowSheet,
   type RowActionProps,
 } from '../row-disclosure'
-import { RowChip, RowText } from '../row-text'
+import { BodyLine, RowChip, RowText } from '../row-text'
 import { logLevelTone } from './logs-model'
 
 export type LogRowProps = {
@@ -85,9 +85,10 @@ function KindText({
   )
 }
 
-function LogFields({ fields }: { fields: Readonly<Record<string, unknown>> }): ReactElement {
+function LogBody({ entry: { kind, emittedAt, fields } }: { entry: LogEntry }): ReactElement {
   return (
     <View className="gap-1">
+      <BodyLine>{`${kind} · ${formatSessionDate(emittedAt)}`}</BodyLine>
       <JSONBlock data={fields} />
       {Object.keys(fields).length === 0 ? (
         <Text size="xs" variant="muted">
@@ -136,7 +137,7 @@ function WideLogRow({
           trailingAction={trailingAction}
         />
       }
-      content={<LogFields fields={entry.fields} />}
+      content={<LogBody entry={entry} />}
     />
   )
 }
@@ -174,7 +175,7 @@ function PhoneLogRow({
             editHint={false}
             headerAction={sheetAction}
           >
-            <LogFields fields={entry.fields} />
+            <LogBody entry={entry} />
           </JSONViewer>
         ) : null
       }

@@ -359,13 +359,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** a hover and press that leave the label alone, or ruling both too
   brief for the floor.
 
-- **Call log and Logs show no date.** Rows from different days, or from
-  the hour a clock change repeats, read the same `HH:MM:SS`, which canon
-  asks for, and neither the expansion nor the Sheet says the day. It
-  takes an app left open past midnight. Found at Slice 7b.4's review
-  (2026-12-24). **Settled by** the full date in the expansion and the
-  Sheet, or in a tooltip on the time.
-
 - **The hub's selection has two rare gaps.** Both in
   `lib/stores/ui/diagnostics-hub-selection.ts` and
   `components/diagnostics/use-hub-params.ts`. Found at Slice 7b.4's

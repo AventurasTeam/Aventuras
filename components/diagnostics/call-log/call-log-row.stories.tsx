@@ -46,6 +46,7 @@ import { stubNavigation } from '../stories/stub-navigation'
 const WAIT = { timeout: 5000 }
 const CALL_ROW = 'diagnostics-call-row'
 const CLOCK = '14:02:17'
+const DAY_MS = 86_400_000
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages'
 const MODELS_URL = 'https://api.anthropic.com/v1/models?limit=1000'
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
@@ -79,6 +80,7 @@ type BeginOptions = {
   requestBody?: string | null
   /** null: the call belongs to no run. */
   actionId?: string | null
+  startedAt?: number
 }
 
 function beginCall({
@@ -86,8 +88,9 @@ function beginCall({
   url = MESSAGES_URL,
   requestBody = REQUEST_BODY,
   actionId = ACTION_ID,
+  startedAt = T0,
 }: BeginOptions = {}): string {
-  return atTime(T0, () =>
+  return atTime(startedAt, () =>
     httpCallSink.beginCall({
       method,
       url,
@@ -432,6 +435,39 @@ export const ExpansionShowsRequestAndResponse: Story = {
       ['Copy response', /"status": 200/],
       ['Copy response body', /"text": "Hi there"/],
     ])
+  },
+}
+
+async function expectBodyNamesItsDay(body: HTMLElement): Promise<void> {
+  const line = await within(body).findByText(`22 Dec ${CLOCK}`, {}, WAIT)
+  await waitFor(() => expect(line).toBeVisible(), WAIT)
+  await expect(line).toHaveClass('text-fg-muted')
+  const request = within(body).getByText(/"method": "POST"/)
+  await expect(box(line).bottom).toBeLessThanOrEqual(box(request).top)
+}
+
+/** The row says the clock alone, so its body opens with the day. */
+export const OpenedRowNamesItsDay: Story = {
+  beforeEach: () => {
+    beginCall({ startedAt: T0 - DAY_MS })
+  },
+  play: async () => {
+    const row = await callRow()
+    await expect(within(row).getByText(CLOCK)).toBeVisible()
+    await userEvent.click(rowTrigger(row))
+    await expectBodyNamesItsDay(row)
+  },
+}
+
+/** The Sheet's body opens with the same line. */
+export const PhoneSheetNamesItsDay: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  beforeEach: () => {
+    beginCall({ startedAt: T0 - DAY_MS })
+  },
+  play: async () => {
+    await userEvent.click(rowTrigger(await callRow()))
+    await expectBodyNamesItsDay(await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT))
   },
 }
 

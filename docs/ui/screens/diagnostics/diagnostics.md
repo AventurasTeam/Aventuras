@@ -150,7 +150,7 @@ pane renders one run or the whole turn depending on selection.
 #### Two-pane shape (Per-turn inspector)
 
 ```
-┌─ Outcome [completed][aborted][failed] ──┬─ entry #47 · 14:02:18 · 3 runs ──────────┐
+┌─ Outcome [completed][aborted][failed] ──┬─ entry #47 · 23 Dec 14:02:18 · 3 runs ───┐
 │ ▾ entry #47 · 14:02:18          3 runs  │                                          │
 │    [●] per-turn      8.40s → entry #47  │  Timeline                                │
 │    [●] classifier    1.20s #44–47       │  [gantt bars — all runs on one axis]     │
@@ -330,10 +330,11 @@ metadata intact), so recent runs' outputs stay inspectable in Calls.
 A thin header strip shows the selection's identity always:
 
 ```
-entry #47 · 14:02:18 · 3 runs                               (turn-scope)
-chapter close · 92b07e · failed · ch. 3 · 14:01:34 · 2.10s  (run-scope)
+entry #47 · 23 Dec 14:02:18 · 3 runs                               (turn-scope)
+chapter close · 92b07e · failed · ch. 3 · 23 Dec 14:01:34 · 2.10s  (run-scope)
 ```
 
+The time carries its date, which the tree's rows leave out.
 Turn-scope: anchor entry, time, run-count. Run-scope: kind, `actionId`
 (monospace), outcome badge (severity-coded
 [Tag](../../patterns/chips.md#tag--pill-labeled-content)), formatted
@@ -841,7 +842,9 @@ takes its open Sheet with it.
 
 #### Row expansion — tablet+ (Call log)
 
-One row opens at a time. The expanded body renders
+One row opens at a time. The expanded body's first line is the call's
+start with its date, muted (`23 Dec 14:02:17`), since the row says the
+clock alone. Under it the body renders
 [`JSONBlock`](../../patterns/data.md#json-content-block--inline-use)s,
 each with its own Copy, that adapt per state. A body holding a JSON
 object or array shows as parsed, so a repeated key or an integer past
@@ -1155,13 +1158,15 @@ per-entry; multi-open creates dense vertical noise on a list that
 may carry hundreds of rows. The open row looks as
 [on the Call log](#open-row-call-log-and-logs).
 
-Expanded body renders a `JSONBlock` containing the full `fields`
-JSON:
+Expanded body opens with a muted line, the whole kind and the time with
+its date, since a narrow row cuts the kind and no row shows the day.
+Under it, a `JSONBlock` containing the full `fields` JSON:
 
 ```
 ┌────────────────────────────────────────────────────┐
 │ [▾] 14:02:17  WARN  …                              │
 ├────────────────────────────────────────────────────┤
+│ provider.reply_cut_off · 23 Dec 14:02:17           │
 │                                          [📋 Copy] │
 │ {                                                  │
 │   "cause": "unknown",                              │

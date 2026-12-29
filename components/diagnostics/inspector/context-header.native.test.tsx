@@ -104,7 +104,7 @@ describe('the context header on native', () => {
       '·',
       'ch. 3\u200A',
       '·',
-      '14:02:17\u200A',
+      '23 Dec 14:02:17\u200A',
       '·',
       '2.10s\u200A',
     ])
@@ -123,7 +123,7 @@ describe('the context header on native', () => {
       '·',
       '→ entry #47\u200A',
       '·',
-      '14:02:17\u200A',
+      '23 Dec 14:02:17\u200A',
       '·',
       '2.10s\u200A',
     ])
@@ -136,7 +136,7 @@ describe('the context header on native', () => {
     expect(spanTexts(container)).toEqual([
       'entry #47\u200A',
       '·',
-      '14:02:17\u200A',
+      '23 Dec 14:02:17\u200A',
       '·',
       '1 run\u200A',
     ])

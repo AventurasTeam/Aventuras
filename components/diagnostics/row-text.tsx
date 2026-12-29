@@ -1,5 +1,6 @@
 import { useContext, type ReactElement } from 'react'
 
+import { breakable } from '@/components/ui/breakable'
 import { Chip, type ChipTone } from '@/components/ui/chip'
 import { Text, TextClassContext, type TextProps } from '@/components/ui/text'
 
@@ -13,6 +14,15 @@ export function RowText({
 }: Omit<TextProps, 'variant'> & { variant: 'muted' | 'secondary' }): ReactElement {
   const headerClass = useContext(TextClassContext)
   return <Text size="xs" variant={headerClass === undefined ? variant : undefined} {...props} />
+}
+
+/** The first line of an opened body: what the row above it cuts or leaves out. */
+export function BodyLine({ children }: { children: string }): ReactElement {
+  return (
+    <Text size="xs" variant="muted" className="pt-3 font-mono font-normal">
+      {breakable(children)}
+    </Text>
+  )
 }
 
 /** A static chip whose label, when the chip is outlined, follows the header as `RowText` does. */

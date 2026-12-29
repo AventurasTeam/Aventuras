@@ -127,12 +127,12 @@ export const TurnScopeHeader: Story = {
   ),
   play: async () => {
     const [known, unread, removed] = await headers()
-    await expect(known).toHaveTextContent(/^entry #47·14:02:17·3 runs$/)
+    await expect(known).toHaveTextContent(/^entry #47·23 Dec 14:02:17·3 runs$/)
     await expect(within(known!).getByText('entry #47')).toHaveClass('text-fg-primary')
     // Not read yet, and gone since: muted, since neither names an entry to go to.
-    await expect(unread).toHaveTextContent(/^entry …·14:02:17·1 run$/)
+    await expect(unread).toHaveTextContent(/^entry …·23 Dec 14:02:17·1 run$/)
     await expect(within(unread!).getByText('entry …')).toHaveClass('text-fg-muted')
-    await expect(removed).toHaveTextContent(/^entry \(removed\)·14:02:17·1 run$/)
+    await expect(removed).toHaveTextContent(/^entry \(removed\)·23 Dec 14:02:17·1 run$/)
     await expect(within(removed!).getByText('entry (removed)')).toHaveClass('text-fg-muted')
     await expect(within(removed!).getByText('entry (removed)')).toHaveClass('italic')
   },
@@ -149,15 +149,21 @@ export const RunScopeHeader: Story = {
   ),
   play: async () => {
     const [close, pass, reply] = await headers()
-    await expect(close).toHaveTextContent(/^chapter close·c4d50e·failed·ch\. 3·14:02:23·2\.10s$/)
+    await expect(close).toHaveTextContent(
+      /^chapter close·c4d50e·failed·ch\. 3·23 Dec 14:02:23·2\.10s$/,
+    )
     await expect(outcomeTag(close!, 'failed')).toHaveClass('bg-danger')
     await expect(within(close!).getByText('c4d50e')).toHaveClass('font-mono')
-    await expect(within(close!).getByText('14:02:23')).toHaveClass('font-mono')
+    await expect(within(close!).getByText('23 Dec 14:02:23')).toHaveClass('font-mono')
     await expect(within(close!).getByLabelText(`Turn ${CLOSE}`)).toHaveTextContent('c4d50e')
 
-    await expect(pass).toHaveTextContent(/^classifier·b71e04·completed·#44–47·14:02:20·2\.00s$/)
+    await expect(pass).toHaveTextContent(
+      /^classifier·b71e04·completed·#44–47·23 Dec 14:02:20·2\.00s$/,
+    )
     await expect(outcomeTag(pass!, 'completed')).toHaveClass('bg-success')
-    await expect(reply).toHaveTextContent(/^per-turn·3f9a2c·completed·→ entry #47·14:02:17·2\.10s$/)
+    await expect(reply).toHaveTextContent(
+      /^per-turn·3f9a2c·completed·→ entry #47·23 Dec 14:02:17·2\.10s$/,
+    )
   },
 }
 
@@ -171,9 +177,9 @@ export const RunScopeWithNoTarget: Story = {
   ),
   play: async () => {
     const [aborted, live] = await headers()
-    await expect(aborted).toHaveTextContent(/^per-turn·c4d50e·aborted·14:02:17·1\.20s$/)
+    await expect(aborted).toHaveTextContent(/^per-turn·c4d50e·aborted·23 Dec 14:02:17·1\.20s$/)
     await expect(outcomeTag(aborted!, 'aborted')).toHaveClass('bg-warning')
-    await expect(live).toHaveTextContent(/^per-turn·b71e04·in flight·14:02:17·——$/)
+    await expect(live).toHaveTextContent(/^per-turn·b71e04·in flight·23 Dec 14:02:17·——$/)
     await expect(outcomeTag(live!, 'in flight')).toHaveClass('bg-bg-base')
   },
 }
@@ -189,12 +195,14 @@ export const RunScopeWithATargetNotFound: Story = {
   ),
   play: async () => {
     const [unread, removed, known] = await headers()
-    await expect(unread).toHaveTextContent(/^per-turn·3f9a2c·completed·→ entry …·14:02:17·2\.10s$/)
+    await expect(unread).toHaveTextContent(
+      /^per-turn·3f9a2c·completed·→ entry …·23 Dec 14:02:17·2\.10s$/,
+    )
     const pending = within(unread!).getByText('→ entry …')
     await expect(pending).toHaveClass('text-fg-muted')
     await expect(pending).not.toHaveClass('italic')
     await expect(removed).toHaveTextContent(
-      /^per-turn·3f9a2c·completed·→ entry \(removed\)·14:02:17·2\.10s$/,
+      /^per-turn·3f9a2c·completed·→ entry \(removed\)·23 Dec 14:02:17·2\.10s$/,
     )
     await expect(within(removed!).getByText('→ entry (removed)')).toHaveClass(
       'text-fg-muted',
@@ -235,7 +243,7 @@ export const HeaderWraps: Story = {
     const [wide, narrow] = await headers()
     await expect(box(narrow!).height).toBeGreaterThan(box(wide!).height)
     await expect(narrow!.scrollWidth).toBeLessThanOrEqual(narrow!.clientWidth)
-    for (const text of ['chapter close', 'c4d50e', 'failed', 'ch. 3', '14:02:23', '2.10s']) {
+    for (const text of ['chapter close', 'c4d50e', 'failed', 'ch. 3', '23 Dec 14:02:23', '2.10s']) {
       const field = within(narrow!).getByText(text)
       await expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth)
       await expect(box(field).right).toBeLessThanOrEqual(box(narrow!).right)
@@ -247,7 +255,7 @@ export const HeaderWraps: Story = {
 export const HeaderBreaksItsWidestField: Story = {
   render: () => (
     <Frame>
-      <View style={{ width: 110 }}>
+      <View style={{ width: 140 }}>
         <ContextHeader scope={runScope(FAILED_CLOSE)} read={READ} />
       </View>
     </Frame>
@@ -255,17 +263,17 @@ export const HeaderBreaksItsWidestField: Story = {
   play: async () => {
     const [header] = await headers()
     await expect(header!.scrollWidth).toBeLessThanOrEqual(header!.clientWidth)
-    const kind = within(header!).getByText('chapter close')
-    await expect(box(kind).height).toBe(40)
+    const date = within(header!).getByText('23 Dec 14:02:23')
+    await expect(box(date).height).toBe(40)
     const inner = box(header!).right - parseFloat(getComputedStyle(header!).paddingRight)
-    for (const text of ['chapter close', 'c4d50e', 'failed', 'ch. 3', '14:02:23', '2.10s']) {
+    for (const text of ['chapter close', 'c4d50e', 'failed', 'ch. 3', '23 Dec 14:02:23', '2.10s']) {
       const field = within(header!).getByText(text)
       await expect(field.scrollWidth).toBeLessThanOrEqual(field.clientWidth)
       await expect(box(field).right).toBeLessThanOrEqual(inner)
-      if (field !== kind) await expect(box(field).height).toBeLessThanOrEqual(20)
+      if (field !== date) await expect(box(field).height).toBeLessThanOrEqual(20)
     }
     // The dot after the broken text stays on its field's line, inside the header.
-    await expect(box(kind.nextElementSibling!).right).toBeLessThanOrEqual(inner)
+    await expect(box(date.nextElementSibling!).right).toBeLessThanOrEqual(inner)
   },
 }
 

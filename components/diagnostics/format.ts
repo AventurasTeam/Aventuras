@@ -35,6 +35,11 @@ export function formatCaptureDate(ms: number, nowMs: number): string {
     : t('diagnostics:format.captureDateWithYear', parts)
 }
 
+/** The date and clock of what this session captured. No year: the buffers go with the app. */
+export function formatSessionDate(ms: number): string {
+  return formatCaptureDate(ms, ms)
+}
+
 /**
  * Seconds, the hub's one duration form, the step chosen on the rounded value. Above zero and under
  * 10 ms reads `<0.01s`, so a 1 ms phase never reads as none; a negative span reads as zero.

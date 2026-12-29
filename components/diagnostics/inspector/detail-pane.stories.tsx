@@ -212,7 +212,7 @@ export const TurnScope: Story = {
   beforeEach: seedShownTurn,
   play: async () => {
     await findCall('messages')
-    await expect(header()).toHaveTextContent(/^entry #47·14:02:17·2 runs$/)
+    await expect(header()).toHaveTextContent(/^entry #47·23 Dec 14:02:17·2 runs$/)
     await waitFor(
       () => expect(headings()).toEqual(['Timeline', 'Calls (3)', 'Logs (2)', 'Deltas (0)']),
       WAIT,
@@ -246,7 +246,9 @@ export const RunScope: Story = {
   },
   play: async () => {
     await findCall('classify')
-    await expect(header()).toHaveTextContent(/^classifier·b71e04·completed·#44–47·14:02:28·2\.00s$/)
+    await expect(header()).toHaveTextContent(
+      /^classifier·b71e04·completed·#44–47·23 Dec 14:02:28·2\.00s$/,
+    )
     await waitFor(
       () => expect(headings()).toEqual(['Timeline', 'Calls (1)', 'Logs (1)', 'Deltas (0)']),
       WAIT,
@@ -277,7 +279,9 @@ export const FailedRunTheChipsHide: Story = {
   play: async () => {
     const reason = await screen.findByText(/HTTP 500 from the provider/, {}, WAIT)
     await expect(hub().slots.turns.outcomes).not.toContain('failed')
-    await expect(header()).toHaveTextContent(/^chapter close·c4d50e·failed·ch\. 3·14:02:17·2\.10s$/)
+    await expect(header()).toHaveTextContent(
+      /^chapter close·c4d50e·failed·ch\. 3·23 Dec 14:02:17·2\.10s$/,
+    )
     await expect(reason.textContent).toBe('The metadata call failed\nHTTP 500 from the provider')
     await expect(isBefore(reason, screen.getByText('Timeline'))).toBe(true)
     await expect(lineStarts(reason)).toEqual(lineStarts(screen.getByText('Timeline')))

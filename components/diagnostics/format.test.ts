@@ -9,6 +9,7 @@ import {
   formatClock,
   formatDuration,
   formatScore,
+  formatSessionDate,
   shortActionId,
   statusBucket,
 } from './format'
@@ -112,6 +113,11 @@ describe("a capture's time", () => {
     const now = at(...NOW)
     expect(formatCaptureDate(at(2026, DECEMBER, 22, 14, 22, 7), now)).toBe('22 Dec 14:22:07')
     expect(formatCaptureDate(at(2025, DECEMBER, 22, 14, 22, 7), now)).toBe('22 Dec 2025 14:22:07')
+  })
+
+  it("carries its date and never its year for a row of the session's buffers", () => {
+    expect(formatSessionDate(at(2026, DECEMBER, 22, 14, 22, 7))).toBe('22 Dec 14:22:07')
+    expect(formatSessionDate(at(2025, DECEMBER, 31, 23, 59, 59))).toBe('31 Dec 23:59:59')
   })
 
   it.each([

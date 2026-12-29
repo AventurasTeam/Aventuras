@@ -143,6 +143,9 @@
   .json-block .jb-copy:hover { color: var(--ink); border-color: var(--ink-muted); }
   .json-block pre { margin: 0; font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink); white-space: pre; }
 
+  /* The opened body's first line: a log's kind, and either row's time with its date */
+  .jb-line { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink-muted); margin-bottom: 4px; }
+
   /* Phone-tier two-line row */
   .log-row-phone { display: grid; grid-template-columns: auto auto 1fr auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 2px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
   .log-row-phone:hover { background: var(--bg-highlight); }
@@ -662,6 +665,7 @@
           </div>
           <!-- Inline expanded JSON block (gated by hub-expanded mode) -->
           <div class="json-block log-row-target-expansion">
+            <div class="jb-line">classifier.delta_clamped · 23 Dec 14:02:18</div>
             <button class="jb-copy">📋 Copy</button>
             <pre>{
   "originalDelta": -1800,
@@ -682,6 +686,7 @@
             <span class="lr-action" title="Open per-turn inspector">a3f81c</span>
           </div>
           <div class="json-block log-row-arrived-expansion">
+            <div class="jb-line">provider.reply_cut_off · 23 Dec 14:02:17</div>
             <button class="jb-copy">📋 Copy</button>
             <pre>{
   "cause": "unknown",
@@ -970,7 +975,7 @@
               <!-- Context header — turn-scope identity (no own outcome; the runs carry it) -->
               <div class="pt-context-header">
                 <span class="pt-ch-label">entry #46</span>
-                <span class="pt-ch-meta">14:01:34 · 2 runs</span>
+                <span class="pt-ch-meta">23 Dec 14:01:34 · 2 runs</span>
               </div>
 
               <!-- Default detail content (4 flat sections). Hidden in hub-no-selection / hub-aged-out / hub-edit-unplaced modes. -->
@@ -1221,6 +1226,7 @@
               <span class="cr-action">a3f81c</span>
             </div>
             <div class="json-block call-expansion call-row-streamed-expansion">
+              <div class="jb-line">23 Dec 14:02:16</div>
               <div class="jb-block">
                 <button class="jb-copy">📋 Copy</button>
                 <pre>{
@@ -1255,6 +1261,7 @@
               <span class="cr-action">a3f81c</span>
             </div>
             <div class="json-block call-expansion call-row-evicted-expansion">
+              <div class="jb-line">23 Dec 14:02:16</div>
               <div class="jb-block">
                 <button class="jb-copy">📋 Copy</button>
                 <pre>{
