@@ -73,13 +73,4 @@ describe('checkpoint deletion persistence guard', () => {
     expect(mocks.state.checkpointIds.size).toBe(0)
     expect(mocks.state.branchCheckpointIds.size).toBe(0)
   })
-
-  it('keeps batch cleanup tolerant when one in-memory checkpoint is already absent', async () => {
-    mocks.state.checkpointIds.add('present-cp')
-
-    await expect(
-      database.deleteCheckpoints(['present-cp', 'already-missing-cp']),
-    ).resolves.toBeUndefined()
-    expect(mocks.state.checkpointIds.has('present-cp')).toBe(false)
-  })
 })

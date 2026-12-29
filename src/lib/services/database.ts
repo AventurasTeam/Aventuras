@@ -20,8 +20,6 @@ import type {
   CheckpointRecord,
   Branch,
   Entry,
-  EntryType,
-  EntryPreview,
   PersistentRetryState,
   StyleReview,
   TimeTracker,
@@ -581,18 +579,6 @@ class DatabaseService {
     ])
   }
 
-  async getAllSettings(): Promise<Record<string, string>> {
-    const db = await this.getDb()
-    const results = await db.select<{ key: string; value: string }[]>(
-      'SELECT key, value FROM settings',
-    )
-    const settings: Record<string, string> = {}
-    for (const row of results) {
-      settings[row.key] = row.value
-    }
-    return settings
-  }
-
   async vacuumInto(destPath: string): Promise<void> {
     const db = await this.getDb()
     // VACUUM INTO doesn't support parameterized queries in most SQLite wrappers.
@@ -846,35 +832,6 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>('SELECT * FROM story_entries WHERE id = ?', [id])
     return results.length > 0 ? this.mapStoryEntry(results[0]) : null
-  }
-
-  /**
-   * Get the count of story entries without loading them all.
-   * Useful for UI display and pagination calculations.
-   */
-  async getStoryEntryCount(storyId: string): Promise<number> {
-    const db = await this.getDb()
-    const result = await db.select<{ count: number }[]>(
-      'SELECT COUNT(*) as count FROM story_entries WHERE story_id = ?',
-      [storyId],
-    )
-    return result[0]?.count ?? 0
-  }
-
-  /**
-   * Get the most recent story entries (for UI rendering).
-   * More efficient than loading all entries for large stories.
-   */
-  async getRecentStoryEntries(storyId: string, count: number): Promise<StoryEntry[]> {
-    const db = await this.getDb()
-    // Get the last N entries by position
-    const results = await db.select<any[]>(
-      `SELECT * FROM story_entries WHERE story_id = ?
-       ORDER BY position DESC LIMIT ?`,
-      [storyId, count],
-    )
-    // Reverse to get correct chronological order
-    return results.map(this.mapStoryEntry).reverse()
   }
 
   async addStoryEntry(entry: Omit<StoryEntry, 'createdAt'>): Promise<StoryEntry> {
@@ -1228,10 +1185,6 @@ class DatabaseService {
     return statement('DELETE FROM characters WHERE id = ?', [id])
   }
 
-  async deleteCharacter(id: string): Promise<void> {
-    await this.runStatement(this.deleteCharacterStatement(id))
-  }
-
   // Location operations
   async getLocations(storyId: string): Promise<Location[]> {
     const db = await this.getDb()
@@ -1349,10 +1302,6 @@ class DatabaseService {
     return statement('DELETE FROM locations WHERE id = ?', [id])
   }
 
-  async deleteLocation(id: string): Promise<void> {
-    await this.runStatement(this.deleteLocationStatement(id))
-  }
-
   // Item operations
   async getItems(storyId: string): Promise<Item[]> {
     const db = await this.getDb()
@@ -1452,10 +1401,6 @@ class DatabaseService {
 
   deleteItemStatement(id: string): DbStatement {
     return statement('DELETE FROM items WHERE id = ?', [id])
-  }
-
-  async deleteItem(id: string): Promise<void> {
-    await this.runStatement(this.deleteItemStatement(id))
   }
 
   updateStoryBeatStatement(id: string, updates: Partial<StoryBeat>): DbStatement | null {
@@ -1566,10 +1511,6 @@ class DatabaseService {
     return statement('DELETE FROM story_beats WHERE id = ?', [id])
   }
 
-  async deleteStoryBeat(id: string): Promise<void> {
-    await this.runStatement(this.deleteStoryBeatStatement(id))
-  }
-
   // Chapter operations
   async getChapters(storyId: string): Promise<Chapter[]> {
     const db = await this.getDb()
@@ -1594,21 +1535,6 @@ class DatabaseService {
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapChapter)
-  }
-
-  async getChapter(id: string): Promise<Chapter | null> {
-    const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM chapters WHERE id = ?', [id])
-    return results.length > 0 ? this.mapChapter(results[0]) : null
-  }
-
-  async getNextChapterNumber(storyId: string): Promise<number> {
-    const db = await this.getDb()
-    const result = await db.select<{ maxNum: number | null }[]>(
-      'SELECT MAX(number) as maxNum FROM chapters WHERE story_id = ?',
-      [storyId],
-    )
-    return (result[0]?.maxNum ?? 0) + 1
   }
 
   /** `mark: false` leaves its mark to the caller, as an import placing the file's does. */
@@ -1996,35 +1922,6 @@ class DatabaseService {
     await this.insertMarked(insert, markRecord(scope, 'snapshot', snapshot.id))
   }
 
-  async getWorldStateSnapshots(
-    storyId: string,
-    branchId: string | null,
-  ): Promise<WorldStateSnapshot[]> {
-    const db = await this.getDb()
-    const results = await db.select<any[]>(
-      branchId === null
-        ? 'SELECT * FROM world_state_snapshots WHERE story_id = ? AND branch_id IS NULL ORDER BY entry_position ASC'
-        : 'SELECT * FROM world_state_snapshots WHERE story_id = ? AND branch_id = ? ORDER BY entry_position ASC',
-      branchId === null ? [storyId] : [storyId, branchId],
-    )
-    return results.map(this.mapWorldStateSnapshot)
-  }
-
-  async getLatestSnapshotBefore(
-    storyId: string,
-    branchId: string | null,
-    position: number,
-  ): Promise<WorldStateSnapshot | null> {
-    const db = await this.getDb()
-    const results = await db.select<any[]>(
-      branchId === null
-        ? 'SELECT * FROM world_state_snapshots WHERE story_id = ? AND branch_id IS NULL AND entry_position <= ? ORDER BY entry_position DESC LIMIT 1'
-        : 'SELECT * FROM world_state_snapshots WHERE story_id = ? AND branch_id = ? AND entry_position <= ? ORDER BY entry_position DESC LIMIT 1',
-      branchId === null ? [storyId, position] : [storyId, branchId, position],
-    )
-    return results.length > 0 ? this.mapWorldStateSnapshot(results[0]) : null
-  }
-
   async deleteWorldStateSnapshotsAfter(
     storyId: string,
     branchId: string | null,
@@ -2035,16 +1932,6 @@ class DatabaseService {
       'DELETE FROM world_state_snapshots WHERE story_id = ? AND branch_id IS ? AND entry_position > ?',
       [storyId, branchId, position],
     )
-  }
-
-  async deleteWorldStateSnapshotsForBranch(branchId: string): Promise<void> {
-    const db = await this.getDb()
-    await db.execute('DELETE FROM world_state_snapshots WHERE branch_id = ?', [branchId])
-  }
-
-  async deleteWorldStateSnapshotsForStory(storyId: string): Promise<void> {
-    const db = await this.getDb()
-    await db.execute('DELETE FROM world_state_snapshots WHERE story_id = ?', [storyId])
   }
 
   /**
@@ -2421,32 +2308,16 @@ class DatabaseService {
     return statement('UPDATE characters SET deleted = 1 WHERE id = ?', [id])
   }
 
-  async markCharacterDeleted(id: string): Promise<void> {
-    await this.runStatement(this.markCharacterDeletedStatement(id))
-  }
-
   markLocationDeletedStatement(id: string): DbStatement {
     return statement('UPDATE locations SET deleted = 1 WHERE id = ?', [id])
-  }
-
-  async markLocationDeleted(id: string): Promise<void> {
-    await this.runStatement(this.markLocationDeletedStatement(id))
   }
 
   markItemDeletedStatement(id: string): DbStatement {
     return statement('UPDATE items SET deleted = 1 WHERE id = ?', [id])
   }
 
-  async markItemDeleted(id: string): Promise<void> {
-    await this.runStatement(this.markItemDeletedStatement(id))
-  }
-
   markStoryBeatDeletedStatement(id: string): DbStatement {
     return statement('UPDATE story_beats SET deleted = 1 WHERE id = ?', [id])
-  }
-
-  async markStoryBeatDeleted(id: string): Promise<void> {
-    await this.runStatement(this.markStoryBeatDeletedStatement(id))
   }
 
   markEntryDeletedStatement(id: string): DbStatement {
@@ -2459,10 +2330,6 @@ class DatabaseService {
     id: string,
   ): DbStatement {
     return statement(`UPDATE ${table} SET deleted = 0 WHERE id = ?`, [id])
-  }
-
-  async markEntryDeleted(id: string): Promise<void> {
-    await this.runStatement(this.markEntryDeletedStatement(id))
   }
 
   /**
@@ -2560,36 +2427,6 @@ class DatabaseService {
     }
 
     return totalDeleted
-  }
-
-  async getEntriesByType(storyId: string, type: EntryType): Promise<Entry[]> {
-    const db = await this.getDb()
-    const results = await db.select<any[]>(
-      'SELECT * FROM entries WHERE story_id = ? AND type = ? ORDER BY created_at ASC',
-      [storyId, type],
-    )
-    return results.map(this.mapEntry)
-  }
-
-  async getEntryPreviews(storyId: string): Promise<EntryPreview[]> {
-    const db = await this.getDb()
-    const results = await db.select<any[]>(
-      'SELECT id, name, type, description, aliases FROM entries WHERE story_id = ? ORDER BY name ASC',
-      [storyId],
-    )
-    return results.map((row) => ({
-      id: row.id,
-      name: row.name,
-      type: row.type,
-      description: row.description || '',
-      aliases: row.aliases ? uniqueTerms(JSON.parse(row.aliases)) : [],
-    }))
-  }
-
-  async getEntry(id: string): Promise<Entry | null> {
-    const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM entries WHERE id = ?', [id])
-    return results.length > 0 ? this.mapEntry(results[0]) : null
   }
 
   async bulkInsertEntries(entries: Entry[]): Promise<void> {
@@ -2742,38 +2579,8 @@ class DatabaseService {
     return statement(`UPDATE entries SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
-  async updateEntry(id: string, updates: Partial<Entry>): Promise<void> {
-    await this.runStatement(this.updateEntryStatement(id, updates))
-  }
-
   deleteEntryStatement(id: string): DbStatement {
     return statement('DELETE FROM entries WHERE id = ?', [id])
-  }
-
-  async deleteEntry(id: string): Promise<void> {
-    await this.runStatement(this.deleteEntryStatement(id))
-  }
-
-  async mergeEntries(entryIds: string[], mergedEntry: Entry): Promise<void> {
-    // Delete old entries
-    for (const id of entryIds) {
-      await this.deleteEntry(id)
-    }
-
-    // Add merged entry
-    await this.addEntry(mergedEntry)
-  }
-
-  async searchEntries(storyId: string, query: string): Promise<Entry[]> {
-    const db = await this.getDb()
-    const searchPattern = `%${query}%`
-    const results = await db.select<any[]>(
-      `SELECT * FROM entries WHERE story_id = ? AND (
-        name LIKE ? OR description LIKE ? OR aliases LIKE ?
-      ) ORDER BY name ASC`,
-      [storyId, searchPattern, searchPattern, searchPattern],
-    )
-    return results.map(this.mapEntry)
   }
 
   // ===== Embedded Image Operations =====
@@ -2959,16 +2766,6 @@ class DatabaseService {
     return settled
   }
 
-  async deleteEmbeddedImage(id: string): Promise<void> {
-    const db = await this.getDb()
-    await db.execute('DELETE FROM embedded_images WHERE id = ?', [id])
-  }
-
-  async deleteEmbeddedImagesForEntry(entryId: string): Promise<void> {
-    const db = await this.getDb()
-    await db.execute('DELETE FROM embedded_images WHERE entry_id = ?', [entryId])
-  }
-
   /**
    * Delete rows by id in a single query (chunked to stay under SQLite's variable limit),
    * instead of one round-trip per id. `column`/`table` are internal literals, never user input.
@@ -3046,17 +2843,9 @@ class DatabaseService {
     await this.deleteByIds('embedded_images', ids)
   }
 
-  async deleteChapters(ids: string[]): Promise<void> {
-    await this.deleteByIds('chapters', ids)
-  }
-
   /** Removes chapters whose entries are gone, which every device holding the story finds alike. */
   async deleteBrokenChapters(ids: string[]): Promise<void> {
     await this.withoutSyncCounting('chapter repair', deleteInStatements('chapters', 'id', ids))
-  }
-
-  async deleteCheckpoints(ids: string[]): Promise<void> {
-    await this.deleteByIds('checkpoints', ids)
   }
 
   /**
@@ -4481,14 +4270,6 @@ class DatabaseService {
     )
   }
 
-  async deletePackTemplate(packId: string, templateId: string): Promise<void> {
-    const db = await this.getDb()
-    await db.execute('DELETE FROM pack_templates WHERE pack_id = ? AND template_id = ?', [
-      packId,
-      templateId,
-    ])
-  }
-
   // ===== Kept-Separate Operations =====
 
   /**
@@ -4637,15 +4418,6 @@ class DatabaseService {
       [packId],
     )
     return results.map(this.mapPackVariable)
-  }
-
-  async getPackVariable(packId: string, variableName: string): Promise<CustomVariable | null> {
-    const db = await this.getDb()
-    const results = await db.select<any[]>(
-      'SELECT * FROM pack_variables WHERE pack_id = ? AND variable_name = ?',
-      [packId, variableName],
-    )
-    return results.length > 0 ? this.mapPackVariable(results[0]) : null
   }
 
   async createPackVariable(

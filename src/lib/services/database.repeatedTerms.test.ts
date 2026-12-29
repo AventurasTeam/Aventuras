@@ -148,14 +148,6 @@ describe('lorebook terms a row stores with repeats load without them', () => {
     expect(entry.injection).toEqual({ mode: 'keyword', keywords: [], priority: 0 })
   })
 
-  it('entry previews', async () => {
-    mocks.select.mockResolvedValueOnce([entryRow({ aliases: REPEATED })])
-
-    const [preview] = await database.getEntryPreviews('s1')
-
-    expect(preview.aliases).toEqual(CLEAN)
-  })
-
   it('vault lorebook entries', async () => {
     mocks.select.mockResolvedValueOnce([
       {
@@ -367,19 +359,17 @@ describe('lorebook terms are stored without repeats', () => {
     expect(lastCall()[1][10]).toBeUndefined()
   })
 
-  it('updating an entry', async () => {
-    await database.updateEntry('e1', entry())
+  it('updating an entry', () => {
+    const { params } = database.updateEntryStatement('e1', entry())
 
-    const values = lastCall()[1]
-    expect(values).toContain(ALIASES)
-    expect(values).toContain(INJECTION)
+    expect(params).toContain(ALIASES)
+    expect(params).toContain(INJECTION)
   })
 
-  it('updating only the aliases leaves the injection alone', async () => {
-    await database.updateEntry('e1', { aliases: ['Keep', 'keep '] })
+  it('updating only the aliases leaves the injection alone', () => {
+    const { sql, params } = database.updateEntryStatement('e1', { aliases: ['Keep', 'keep '] })
 
-    const [sql, values] = lastCall()
-    expect(values).toContain(ALIASES)
+    expect(params).toContain(ALIASES)
     expect(sql).not.toContain('injection')
   })
 
