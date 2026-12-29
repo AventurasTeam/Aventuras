@@ -860,6 +860,7 @@ describe('a press on a card', () => {
       branchId: 'br_main',
       captureId: 'pc_1',
       entryNumber: 46,
+      simulate: null,
     })
   })
 })

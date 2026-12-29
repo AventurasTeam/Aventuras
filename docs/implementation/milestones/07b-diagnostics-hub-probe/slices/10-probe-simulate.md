@@ -166,8 +166,8 @@ Story Settings · Memory instead.
   [Testing discipline](../../../../code-conventions.md#testing-discipline)
 - [testing.md → Tier 1](../../../../testing.md#tier-1--assert-in-the-database)
   and [Embedder in E2E](../../../../testing.md#embedder-in-e2e)
-- [dev-environment.md → Measuring on a release build](../../../../dev-environment.md#measuring-on-a-release-build),
-  for the first task's run on Hermes
+- [dev-environment.md → Comparing on a slot's emulator](../../../../dev-environment.md#comparing-on-a-slots-emulator),
+  for why the first task times nothing there
 - Lessons, the table and its tints:
   [Wide-table scroll containment](../../../lessons-learned/table-scroll-containment.md#how-to-apply)
   (the values column narrows the table, never the reverse),
@@ -220,14 +220,14 @@ C9 doesn't pin are the plan's to change.
 
 - **Measure `simulateCapture` before the panel is built.** A deep edit
   re-ranks all five types on the JS thread, whatever leaf it touched
-  (`lib/probe/simulate.ts:515-522`): it rebuilds a `Float32Array` for
-  every pool row (`lib/probe/replay.ts:116-129`), then takes the cosine
-  of every pair of kept rows.
+  (`lib/probe/simulate.ts:519-526`): it rebuilds a `Float32Array` for
+  every pool row (`lib/probe/replay.ts:60-69`, `:129-135`), then takes
+  the cosine of every pair of kept rows.
 - **The edit timed is a diversity edit.** It changes no score before the
   pre-filter's cut (`lib/retrieval/mmr.ts:29`), so it lifts no row over
   it and refuses nothing, and it pays every cosine. A weight edit moves
   every blend: over a pool past the cut it almost surely lifts a cut row,
-  that type comes back refused (`simulate.ts:408-419`), and a refused
+  that type comes back refused (`simulate.ts:412-423`), and a refused
   type never reaches the cosines (`lib/retrieval/ranker.ts:283-284`), so
   its median would leave out most of the work. A timing counts only once
   the bench has asserted that all five types came back `simulated`.
@@ -241,34 +241,31 @@ C9 doesn't pin are the plan's to change.
 - **Where it runs.** New `bench/probe-simulate-cost.test.ts`, by a new
   `pnpm bench:simulate`: the median of the diversity edit at dimensions
   384 and 768, and of a budget edit on the light capture of the same
-  pools. Then the same deep edit at 768 on Hermes, on the slot's
-  emulator, from a throwaway development route in a non-dev bundle: a dev
-  bundle's timings don't count. `app/dev/_layout.tsx:5` redirects every
-  route there outside one, so the run lifts that redirect locally. The
-  ways in are closed by the same flag (links are dropped, and App
-  Settings' button to the dev routes is hidden), so the run opens one of
-  those too, as
-  [7b.8's check](./08-probe-inspect.md) does. None of it is merged.
-- **7b.8's choice feeds it.** If the vectors became base64,
-  [7b.8 decodes them in the replay](./08-probe-inspect.md#where-the-vectors-are-decoded),
-  each time it runs, so every deep edit rebuilds them. Its writer timed
-  that at 2 to 3 ms for 384 dimensions and 4.5 to 5.5 ms for 768, on a
-  stand-alone copy on a desktop, against 47 ms and 93 ms for the
-  cosines, which every deep edit pays wherever the vectors are decoded.
-  7b.8's first task checks it on the real functions and keeps the vectors
-  for as long as a capture is open only if the rebuild passes a tenth of
-  a replay; its Implementation notes say which it was. This slice moves
-  no decode. It times one whole edit on the real function as 7b.8 left
-  it.
-- **What it decides.** With that edit at dimension 768 at or under 50 ms
-  on the desktop, the tables answer as the user types. Over that, they
-  answer once typing has paused for 250 ms, through
-  `hooks/use-debounced-value.ts`, and the inputs never wait. A light
-  capture re-ranks nothing and answers as the user types either way.
-- **What to expect.** Over the 50 ms, so a pause. 7b.8's figures above
-  are over this mix. A stand-alone copy run for this doc, both loops with
-  60 kept in place of 120, took about 40 ms for 384 dimensions and 80 ms
-  for 768. Neither copy is the real function.
+  pools. It fails unless all five types came back `simulated` and the
+  funnels keep the counts above.
+- **Not on Hermes** (amended at planning, the developer, 2026-12-28). An
+  emulator's absolute time says nothing about a phone
+  ([dev-environment.md → Comparing on a slot's emulator](../../../../dev-environment.md#comparing-on-a-slots-emulator)),
+  `Deep` is hidden on Android, and nothing here hangs on the figure.
+  Implementation notes cite 7b.8's runs of a deep replay there instead.
+  This ruling is about the replay's time, and the screens around it are
+  timed there once, on a light capture (the developer, 2026-12-28). A
+  physical phone's timing belongs to the manual pass, by 7b.9's
+  procedure.
+- **What it decided** (the same ruling). 7b.8's bench has a deep replay
+  at 768, the same work as a diversity edit, at about 87 ms on the
+  desktop. That is past the 50 ms that would have let the tables answer
+  as the user types. So they answer 250 ms after the last edit, and for
+  every capture: a half-typed budget is in range, and on a light capture
+  it would flash every seated row `DROPPED`. `↶` and `Use current budgets`
+  wait the same pause; entering simulate doesn't. The pause is a timer of
+  `use-simulation.ts`'s own, not `hooks/use-debounced-value.ts`: the shared
+  hook can't answer a step at once, nor drop a waiting edit with its step
+  or its capture. The re-rank holds the JS thread once the pause ends, so
+  typing waits for one edit at most.
+- **The vectors are base64** since 7b.8, and the replay decodes them each
+  time it runs. This slice moves no decode: the bench times one whole
+  edit on the real function.
 
 ### The simulate step in the slot (C9)
 
@@ -327,15 +324,14 @@ C9 doesn't pin are the plan's to change.
 
 - **Only a `capture` that decoded has a step.** Entering does nothing
   while `open` is null or 7b.9's `missing`. A hub opened again on a
-  standing step reads its capture again, and until that read lands, or if
-  it finds the capture unreadable, the header and the body are 7b.7's:
-  the step draws nothing over a capture there is no payload for.
+  standing step reads its capture again. Until that read lands, or if it
+  fails, the body is 7b.7's and the action row holds `Done` alone. A
+  capture it finds unreadable drops the step, and the header is 7b.7's
+  again (amended at planning, 2026-12-28).
 - **Updaters are pure functions of the slot** and return the slot they
   were given when nothing changes: enter, leave, set a leaf, restore a
   leaf, fill the five budgets. A leaf set back to its captured value
   leaves the draft.
-- **A known gap until 7b.9:** the mouse's Back leaves the hub from
-  simulate (R6). The slot keeps the step, so the hub reopens on it.
 
 ### The edit and its bounds
 
@@ -344,12 +340,12 @@ C9 doesn't pin are the plan's to change.
   input its captured value, its bounds and the modes that offer it.
 - **Bounds are the panel's to set.** The engine bounds diversity, revival
   and the minimum score above and nothing else
-  (`lib/probe/validate.ts:229-247`). A finite weight, boost or decay
+  (`lib/probe/validate.ts:423-442`). A finite weight, boost or decay
   large enough to overflow scores a row `NaN` or 0, the row drops as
   below the threshold, and the result reads as a faithful empty selection
   with no error. The ceilings are an
   [open question](#open-questions).
-- **The minimum side follows the engine** (`validate.ts:229-247`):
+- **The minimum side follows the engine** (`validate.ts:423-442`):
   diversity above 0 and at most 1; revival and the minimum score 0 to 1;
   weights, decay, and the keyword and lore-priority boosts at least 0;
   the matched-chapter boost at least 1. A budget follows Story Settings'
@@ -367,7 +363,10 @@ C9 doesn't pin are the plan's to change.
   (`components/compounds/number-input.tsx:7-9`), and the simulator would
   read a `null` as "not edited".
 - **`applied` moves only when every value is in range.** Until then the
-  tables, the diff line and the marks keep the last result.
+  tables, the diff line and the marks keep the last result shown: an edit
+  still waiting out its pause is dropped. A body mounted with a value
+  already bad, as after a hub tab switch, has no result to keep and opens
+  on `applied`, which may be a half-typed value that never showed.
 
 ### The outcome
 
@@ -375,7 +374,7 @@ C9 doesn't pin are the plan's to change.
   the result; a refusal that names an input; or damaged. Anything thrown
   that isn't a `SimulationRefusedError` is damaged: a plain `Error`, a
   `RangeError` or a `TypeError`
-  ([Slice 7b.2](./02-probe-capture-simulator.md#what-differs-from-the-brief)).
+  ([The probe's screen slices](../milestone.md#the-probes-screen-slices)).
   So is a refusal the screen can't act on, `failed-capture` or
   `light-capture-edit`: `Simulate` is disabled for the first and the
   panel offers no such input for the second, so either means a bug, and
@@ -479,7 +478,7 @@ C9 doesn't pin are the plan's to change.
   by the filter, the tint and the diff line, so the three can't disagree:
   newly seated; newly dropped; or changed, when its result changed or its
   shown score did. `scoreMoved` can't serve: it compares five score parts
-  exactly (`simulate.ts:205-211`, `:250`), so one diversity edit would
+  exactly (`simulate.ts:205-211`, `:254`), so one diversity edit would
   list every ranked row, each showing the score it had. What a diversity
   edit marks is an [open question](#open-questions).
 - **Tints (R12):** the success fill at the repo's 12 % for newly seated,
@@ -538,16 +537,27 @@ C9 doesn't pin are the plan's to change.
     cascade reaches it: canon's sentence;
   - Happenings with Chapters simulated: canon's sentence;
   - Happenings with Chapters refused: the engine marks it because no
-    simulated chapter set exists (`simulate.ts:479-484`), so the sentence
+    simulated chapter set exists (`simulate.ts:483-488`), so the sentence
     can't claim the selection changed. It says which chapters would be
     selected isn't known, and that this result uses the captured ones;
-  - a refused type alone: canon's sentence, and on Chapters its ending
-    about Happenings;
-  - a refused type with others refused: it names them, and "The other
-    types are unaffected" covers only the rest. Chapters with Happenings
-    refused too drops "Happenings still uses the captured chapters":
-    there is no Happenings result. Entities, Lore and Happenings can meet
-    the same way when one deep edit lifts a cut row in two pools.
+  - a refused type alone: canon's reason, reworded below, and on Chapters
+    its ending about Happenings;
+  - a refused type with others refused: it names them. Chapters with
+    Happenings refused too drops "Happenings still uses the captured
+    chapters": there is no Happenings result. Entities, Lore and
+    Happenings can meet the same way when one deep edit could lift a cut
+    row in two pools.
+- **What a refused type's notice claims** (provisional, the coordinator,
+  2026-12-28):
+  - its reason says the edit _could_ bring in a row that was cut before
+    ranking, not that it does: the engine refuses when it can't rule that
+    out;
+  - it closes with "The other types' results are exact.", in place of
+    canon's "The other types are unaffected.": the same edit can change a
+    type whose result is still exact;
+  - that sentence covers only the rest, the types neither refused nor
+    named by the Happenings line. It is left out when there is no rest, or
+    when any of them is approximate.
 
 ### An empty edit that refuses, and a damaged capture
 
@@ -577,7 +587,7 @@ C9 doesn't pin are the plan's to change.
   Above threshold counts the simulated rows. The rows with no fresh
   embedding stay the capture's.
 - **A type can use more than its budget.** Keyword seats keep their place
-  when the budget falls below them (`simulate.ts:376-381`, `:400`), so
+  when the budget falls below them (`simulate.ts:380-385`, `:404`), so
   the line can read "17 of 1 tokens". It is shown as it is, never
   clamped.
 - **`Selected`** lists what the simulated prompt would hold: the
@@ -747,7 +757,8 @@ C9 doesn't pin are the plan's to change.
   ([Non-simulatable parameters](../../../../memory/probe.md#non-simulatable-parameters)).
 - **The simulator:** which edits refuse and which are marked are 7b.2's,
   shipped, and where a stored vector is decoded is 7b.8's. This slice
-  edits neither `simulate.ts` nor `replay.ts`.
+  changes no behaviour of `simulate.ts` or `replay.ts`, and exports the
+  simulator's merge (amended at planning, 2026-12-28).
 - **Building the table, its surface, columns, widths and virtualization,
   the seven sections, the strip, the row Sheet's body, the `Revived`
   rule, the redundancy lines and their tints (R12's invalid line among
@@ -779,15 +790,16 @@ Unit tests run with `pnpm vitest run --project unit <file>`, stories with
 
 **The step, the edit and the outcome.**
 
-1. The first task's numbers are in the PR and in Implementation notes.
-   `pnpm bench:simulate` prints the median of a diversity edit at 384 and
-   768 and of a light budget edit, over a capture whose funnels keep 200,
-   200, 200, 120 and 60, and fails unless all five types came back
-   `simulated`. The same deep edit's median at 768 on the slot emulator,
-   from a non-dev bundle, is beside them, and
-   `git diff --stat main -- app/dev` prints nothing. The behaviour the
-   50 ms rule gives (as typed, or after 250 ms) is named, and
-   `use-simulation.test.tsx` pins it with fake timers.
+1. The first task's numbers are in the PR and in Implementation notes,
+   beside 7b.8's Hermes figures. `pnpm bench:simulate` prints the median
+   of a diversity edit at 384 and 768 and of a light budget edit, and
+   fails unless all five types came back `simulated` and the funnels keep
+   200, 200, 200, 120 and 60. No development route is left behind:
+   `git status --porcelain` is empty, and
+   `git diff --stat origin/main...HEAD -- app/dev` prints nothing. The
+   tables answer 250 ms after the last edit, and `use-simulation.test.tsx`
+   pins it with fake timers on a light and on a deep capture. (Amended at
+   planning, 2026-12-28.)
 2. `lib/stores/ui/diagnostics-hub.test.ts`: entering sets an empty
    draft, an empty edit and the `changes` filter, and does nothing with
    `open` null; leaving clears the step, turns `changes` into `all` and
@@ -865,7 +877,9 @@ Unit tests run with `pnpm vitest run --project unit <file>`, stories with
     simulated and with Chapters refused, two different sentences; one
     refused type; Chapters refused alone; Chapters and Happenings
     refused, with no claim about Happenings' result; Entities and
-    Happenings refused, each naming the other. Every sentence resolves to
+    Happenings refused, each naming the other; a refused type beside an
+    approximate one, with no claim that the other results are exact
+    (provisional, the coordinator, 2026-12-28). Every sentence resolves to
     a key in `locales/en/diagnostics.json`.
 16. `simulate-notices.stories.tsx`, a story per notice, light and deep: at
     desktop width the strip shows `≈` or `✕`; at tablet and phone width
@@ -904,9 +918,10 @@ Unit tests run with `pnpm vitest run --project unit <file>`, stories with
     capture, and is absent in both unreadable states; in simulate the row
     holds `Done` and the link and no `Delete`; the link navigates to the
     story's Story Settings on Memory. With a step standing in the slot
-    and the capture's read held open, then answered with a damaged
-    payload, the header and the state are 7b.7's throughout, `Delete`
-    included, with no diff line and no panel.
+    and the capture's read held open, the row is `Done` alone, with no
+    diff line and no panel; answered with a damaged payload, the step is
+    gone and the header and the state are 7b.7's, `Delete` included.
+    (Amended at planning, 2026-12-28.)
 23. `settings-drift.test.ts`: no row for a capture under current
     settings; one row per value that differs, one of each of the six
     groups; a stored row without the three buffer keys reads as the
@@ -1038,7 +1053,7 @@ with `cp`; never `git stash`):
   before 7b.9 only a development route can ask for one.
 - **E2E (desktop).** Criterion 27, on a light capture from a real turn.
   Its name is outside `story-settings-*`, a prefix Slice 7c.1 counts.
-- **Emulator.** Criteria 1, 12 and 28, on the slot's.
+- **Emulator.** Criteria 12 and 28, on the slot's.
 - **Bench.** The first task's file, kept so a later change to the replay
   can be priced again. It asserts that no type was refused, and no time.
 - **Pending, in the manual pass after Milestone 7c closes,** and blocking

@@ -135,6 +135,7 @@ export {
   DELTA_LOG_SLOT_DEFAULTS,
   DELTA_TIME_RANGES,
   deltaTimeFloor,
+  EMPTY_SIMULATION,
   LOG_LEVELS,
   LOGS_SLOT_DEFAULTS,
   PROBE_FILTERS,
@@ -153,6 +154,9 @@ export {
   withListShown,
   withNoCapture,
   withoutPendingFocus,
+  withSimulateEntered,
+  withSimulateLeft,
+  withSimulation,
 } from './ui/diagnostics-hub-slots'
 export type {
   CallLogSlot,
@@ -167,6 +171,7 @@ export type {
   ProbeOpenMissing,
   ProbeRowFilter,
   ProbeSectionId,
+  ProbeSimulation,
   ProbeSlot,
   ProbeSort,
   ProbeView,

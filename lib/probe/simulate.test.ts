@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { CaptureCandidate, ProbeCapturePayload } from '@/lib/db'
 import {
+  mergeRankerParams,
   simulateCapture,
   SimulationRefusedError,
   type SimulatedSeat,
@@ -14,6 +15,7 @@ import {
 } from '@/lib/probe'
 import {
   RETRIEVAL_TYPES,
+  TYPE_OF_KIND,
   type RankedType,
   type RankerParams,
   type RetrievalType,
@@ -44,6 +46,12 @@ function simulationOf(result: SimulationResult, type: RetrievalType): TypeSimula
   const sim = result.types[type]
   if (sim.status !== 'simulated') throw new Error(`${type} came back refused: ${sim.reason}`)
   return sim
+}
+
+function tokensUsedOf(payload: ProbeCapturePayload, type: RetrievalType): number {
+  const { tokens_used } = payload.funnels[type]
+  if (tokens_used === null) throw new Error(`the ${type} funnel holds no tokens used`)
+  return tokens_used
 }
 
 type Faithfulness = true | UnfaithfulReason | 'refused'
@@ -519,6 +527,137 @@ describe('two keyword rows seated in one type', () => {
       expect(sim.rows.map((r) => r.simulated.drop_reason)).toEqual(
         sim.rows.map((r) => reasonOf.get(r.captured.target_id)),
       )
+    })
+  })
+})
+
+describe('mergeRankerParams', () => {
+  type MergeCase = [
+    leaf: string,
+    fixture: string,
+    modes: ('light' | 'deep')[],
+    edit: NonNullable<SimulationEdit['ranker']>,
+    merged: (captured: RankerParams) => RankerParams,
+  ]
+  // Each edit moves a row of its fixture, or the comparison below would hold for any merge.
+  const CASES: MergeCase[] = [
+    [
+      'a weight',
+      'saturated',
+      ['deep'],
+      { weights: { action: 0.9 } },
+      (captured) => ({ ...captured, weights: { ...captured.weights, action: 0.9 } }),
+    ],
+    [
+      'a decay',
+      'saturated',
+      ['deep'],
+      { lambda: { happenings: 0.3 } },
+      (captured) => ({ ...captured, lambda: { ...captured.lambda, happenings: 0.3 } }),
+    ],
+    [
+      'a pin boost',
+      'saturated',
+      ['deep'],
+      { pinBoost: { happenings: 0.8 } },
+      (captured) => ({ ...captured, pinBoost: { ...captured.pinBoost, happenings: 0.8 } }),
+    ],
+    [
+      'lambdaDiv',
+      'saturated',
+      ['deep'],
+      { lambdaDiv: 0.4 },
+      (captured) => ({ ...captured, lambdaDiv: 0.4 }),
+    ],
+    [
+      'kwBoost',
+      'saturated',
+      ['deep'],
+      { kwBoost: 0.4 },
+      (captured) => ({ ...captured, kwBoost: 0.4 }),
+    ],
+    [
+      'tauRevive',
+      'two-trap',
+      ['deep'],
+      { tauRevive: 0.99 },
+      (captured) => ({ ...captured, tauRevive: 0.99 }),
+    ],
+    [
+      'minScoreThreshold',
+      'two-trap',
+      MODES,
+      { minScoreThreshold: 0.04 },
+      (captured) => ({ ...captured, minScoreThreshold: 0.04 }),
+    ],
+    [
+      'chapterBoost',
+      'chapter-boost',
+      ['deep'],
+      { chapterBoost: 2 },
+      (captured) => ({ ...captured, chapterBoost: 2 }),
+    ],
+  ]
+
+  const answerOf = (result: SimulationResult) =>
+    TYPES.map((type) => {
+      const { rows, selection, funnel } = simulationOf(result, type)
+      return { type, rows, selection, funnel }
+    })
+
+  it.each(CASES)(
+    'sets %s and leaves every other value as captured',
+    (_leaf, name, _modes, edit, merged) => {
+      const { ranker } = fixtureNamed(name).deep.params
+      const before = structuredClone(ranker)
+
+      expect(mergeRankerParams(ranker, edit)).toEqual(merged(ranker))
+      expect(merged(ranker)).not.toEqual(ranker)
+      expect(ranker).toEqual(before)
+    },
+  )
+
+  it('gives the captured values back with no edit', () => {
+    const { ranker } = fixtureNamed('saturated').deep.params
+    expect(mergeRankerParams(ranker)).toEqual(ranker)
+    expect(mergeRankerParams(ranker, {})).toEqual(ranker)
+  })
+
+  it.each(CASES)('gives the values an edit of %s runs under', (_leaf, name, modes, edit) => {
+    for (const mode of modes) {
+      const payload = fixtureNamed(name)[mode]
+      const ranker = mergeRankerParams(payload.params.ranker, edit)
+      const rebased: ProbeCapturePayload = { ...payload, params: { ...payload.params, ranker } }
+
+      const answer = answerOf(simulateCapture(payload, { ranker: edit }))
+
+      expect(answerOf(simulateCapture(rebased, {}))).toEqual(answer)
+      expect(answer).not.toEqual(answerOf(simulateCapture(payload, {})))
+    }
+  })
+})
+
+describe('a budget under its keyword seats', () => {
+  const seatTokens = (payload: ProbeCapturePayload, type: RetrievalType): number =>
+    payload.keyword_injections
+      .filter((row) => row.seated && TYPE_OF_KIND[row.target_kind] === type)
+      .reduce((sum, row) => sum + row.tokens_estimated, 0)
+
+  describe.each(MODES)('on a %s capture', (mode) => {
+    it.each([
+      ['pass-inject', 'entities'],
+      ['pass-inject', 'lore'],
+      ['two-seats', 'lore'],
+    ] as const)('reports what the seats of %s %s cost, over the budget', (name, type) => {
+      const payload = fixtureNamed(name)[mode]
+      const spent = seatTokens(payload, type)
+      expect(spent).toBeGreaterThan(1)
+
+      const sim = simulationOf(simulateCapture(payload, { budgets: { [type]: 1 } }), type)
+
+      expect(sim.funnel).toMatchObject({ tokens_used: spent, type_budget: 1 })
+      expect(sim.selection.length).toBeGreaterThan(0)
+      expect(sim.selection.map((seat) => seat.via)).not.toContain('ranked')
     })
   })
 })
@@ -1144,7 +1283,7 @@ describe('an edited budget answers as the ranker does', () => {
   type BudgetOf = (payload: ProbeCapturePayload, type: RetrievalType) => number
   const BUDGETS: [label: string, budgetOf: BudgetOf][] = [
     // One token short of what the type spent, so its last seat no longer fits.
-    ['a lower budget', (payload, type) => Math.max(0, payload.funnels[type].tokens_used - 1)],
+    ['a lower budget', (payload, type) => Math.max(0, tokensUsedOf(payload, type) - 1)],
     // Room for the largest row the budget cut, so a row it cut now fits.
     [
       'a higher budget',
@@ -1644,7 +1783,7 @@ describe('simulateCapture — chapter-boost', () => {
 
     it('marks happenings when a chapters budget edit moves the chapter set', () => {
       // One token short of what chapters spent, so the last chapter seated no longer fits.
-      const budget = Math.max(0, fixture[mode].funnels.chapters.tokens_used - 1)
+      const budget = Math.max(0, tokensUsedOf(fixture[mode], 'chapters') - 1)
       expect(
         sameIds(
           chapterIds(oracleRank(fixture, 'chapters', { budget })),
@@ -1658,7 +1797,7 @@ describe('simulateCapture — chapter-boost', () => {
 
     it('leaves happenings faithful when a chapters budget edit keeps the chapter set', () => {
       // Exactly what chapters spent: a different budget that seats the same two.
-      const budget = fixture[mode].funnels.chapters.tokens_used
+      const budget = tokensUsedOf(fixture[mode], 'chapters')
       expect(budget).not.toBe(fixture[mode].params.retrievalBudgets.chapters)
       expect(chapterIds(oracleRank(fixture, 'chapters', { budget }))).toEqual(['ch_1', 'ch_2'])
       expect(boostView(simulateCapture(fixture[mode], { budgets: { chapters: budget } }))).toEqual(
@@ -1712,8 +1851,8 @@ describe('simulateCapture — chapter-boost', () => {
 
     it('still returns the computed happenings result when marked', () => {
       const payload = fixture[mode]
-      const chapters = payload.funnels.chapters.tokens_used - 1
-      const happenings = payload.funnels.happenings.tokens_used - 1
+      const chapters = tokensUsedOf(payload, 'chapters') - 1
+      const happenings = tokensUsedOf(payload, 'happenings') - 1
       const ranked = oracleRank(fixture, 'happenings', { budget: happenings })
       expect(seatsOf(ranked)).not.toEqual(seatsOf(oracleRank(fixture, 'happenings')))
 

@@ -127,7 +127,7 @@ function entityOf(payload: ProbeCapturePayload, id: string) {
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0)
 const usedOf = (payload: ProbeCapturePayload) =>
-  sum(Object.values(payload.funnels).map((funnel) => funnel.tokens_used))
+  sum(Object.values(payload.funnels).map((funnel) => funnel.tokens_used ?? Number.NaN))
 
 describe('what is always sent', () => {
   it("groups the floor by source in canon's order, not the payload's", () => {
@@ -249,7 +249,7 @@ describe('figures under a bad budget', () => {
       built({
         budgets: { lore },
         patch: (captured) => {
-          const used = (type: keyof typeof captured.funnels, tokens_used: number) => ({
+          const used = (type: keyof typeof captured.funnels, tokens_used: number | null) => ({
             ...captured.funnels[type],
             tokens_used,
           })

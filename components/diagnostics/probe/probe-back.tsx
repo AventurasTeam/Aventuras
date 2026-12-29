@@ -3,7 +3,13 @@ import type { ReactElement } from 'react'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
 import { formatEntryRef } from '@/lib/entry-refs'
-import { diagnosticsHubStore, withListShown, type HubState } from '@/lib/stores'
+import {
+  diagnosticsHubStore,
+  withListShown,
+  withSimulateLeft,
+  type HubState,
+  type ProbeSlot,
+} from '@/lib/stores'
 
 import type { HubTabEntry } from '../tabs'
 
@@ -26,9 +32,15 @@ function ProbeSubtitle(): ReactElement | null {
   )
 }
 
+function withStepBack(slot: ProbeSlot): ProbeSlot {
+  const inspected = withSimulateLeft(slot)
+  // The same slot: no simulate step stood.
+  return inspected === slot ? withListShown(slot) : inspected
+}
+
 /** What stands open, a capture or a turn with none, pushed at every tier. */
 export const probeBack: NonNullable<HubTabEntry['back']> = {
   isPushed,
-  stepBack: () => diagnosticsHubStore.setSlot('probe', withListShown),
+  stepBack: () => diagnosticsHubStore.setSlot('probe', withStepBack),
   Subtitle: ProbeSubtitle,
 }

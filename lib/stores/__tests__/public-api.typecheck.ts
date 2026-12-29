@@ -26,6 +26,8 @@ import {
   type PendingArrival,
   type ProbeLanding,
   type ProbeOpen,
+  type ProbeOpenCapture,
+  type ProbeOpenMissing,
 } from '@/lib/stores'
 
 type PublicApi = typeof StoresIndex
@@ -234,12 +236,18 @@ export function hubUnionPins(): void {
   accepts<HubSelection>({ status: 'resolving', storyId: 's', branchId: null })
 
   const pressed = { branchId: 'br', entryId: 'entry', entryNumber: 47 }
+  const opened = { kind: 'capture', branchId: 'br', captureId: 'pc', entryNumber: 46 } as const
   // @ts-expect-error an open capture names its row
-  accepts<ProbeOpen>({ kind: 'capture', ...pressed })
-  accepts<ProbeOpen>({ kind: 'capture', branchId: 'br', captureId: 'pc', entryNumber: 46 })
+  accepts<ProbeOpen>({ kind: 'capture', ...pressed, simulate: null })
+  // @ts-expect-error and says whether it is in simulate
+  accepts<ProbeOpenCapture>(opened)
+  accepts<ProbeOpenCapture>({ ...opened, simulate: null })
+  accepts<ProbeOpenCapture>({ ...opened, simulate: { draft: {}, applied: {} } })
   // @ts-expect-error a turn with no capture says whether its action is still unanswered
   accepts<ProbeOpen>({ kind: 'missing', ...pressed })
   accepts<ProbeOpen>({ kind: 'missing', ...pressed, unanswered: true })
+  // @ts-expect-error and has nothing to simulate
+  accepts<ProbeOpenMissing>({ kind: 'missing', ...pressed, unanswered: true, simulate: null })
 
   // @ts-expect-error a probe arrival names the entry pressed
   accepts<HubArrival>({ tab: 'probe', branchId: 'br', entryNumber: 47 })

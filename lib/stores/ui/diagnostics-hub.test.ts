@@ -43,6 +43,9 @@ import {
   withCaptureOpen,
   withListShown,
   withNoCapture,
+  withSimulateEntered,
+  withSimulateLeft,
+  withSimulation,
   type CallLogSlot,
   type DeltaLogSlot,
   type HubArrival,
@@ -54,6 +57,8 @@ import {
   type PendingArrival,
   type ProbeLanding,
   type ProbeOpen,
+  type ProbeRowFilter,
+  type ProbeSimulation,
   type ProbeSlot,
   type TurnsSlot,
 } from '@/lib/stores'
@@ -122,7 +127,13 @@ const CAPTURE = { branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 }
 const USED_PROBE: ProbeSlot = {
   filter: 'deep',
   sort: 'tokens',
-  open: { kind: 'capture', branchId: 'br_main', captureId: 'pc_1', entryNumber: 46 },
+  open: {
+    kind: 'capture',
+    branchId: 'br_main',
+    captureId: 'pc_1',
+    entryNumber: 46,
+    simulate: null,
+  },
   view: { section: 'lore', rowFilter: 'dropped', expanded: ['entities'] },
 }
 
@@ -289,7 +300,13 @@ describe("the probe's slot", () => {
     expect(withCaptureOpen(USED_PROBE, next)).toStrictEqual({
       filter: 'deep',
       sort: 'tokens',
-      open: { kind: 'capture', branchId: 'br_fork', captureId: 'pc_2', entryNumber: 48 },
+      open: {
+        kind: 'capture',
+        branchId: 'br_fork',
+        captureId: 'pc_2',
+        entryNumber: 48,
+        simulate: null,
+      },
       view: { section: 'selected', rowFilter: 'all', expanded: [] },
     })
   })
@@ -322,6 +339,137 @@ async function release(...releases: (() => void)[]): Promise<void> {
   for (const run of releases) run()
   await Promise.resolve()
 }
+
+/** Two edits, the second bad: `applied` holds the first alone. */
+const EDITED: ProbeSimulation = {
+  draft: { 'retrievalBudgets.lore': 900, 'ranker.tauRevive': Number.NaN },
+  applied: { budgets: { lore: 900 } },
+}
+
+const SIMULATING: ProbeSlot = {
+  ...USED_PROBE,
+  open: { kind: 'capture', ...CAPTURE, simulate: EDITED },
+  view: { section: 'lore', rowFilter: 'changes', expanded: ['entities'] },
+}
+
+const NO_CAPTURE = {
+  branchId: 'br_main',
+  entryId: 'entry_47',
+  entryNumber: 47,
+  unanswered: false,
+} as const
+
+describe("the probe's simulate step", () => {
+  it('is entered with no edits, on the changed rows, the section and the open groups kept', () => {
+    expect(withSimulateEntered(USED_PROBE, 'pc_1')).toStrictEqual({
+      filter: 'deep',
+      sort: 'tokens',
+      open: {
+        kind: 'capture',
+        branchId: 'br_main',
+        captureId: 'pc_1',
+        entryNumber: 46,
+        simulate: { draft: {}, applied: {} },
+      },
+      view: { section: 'lore', rowFilter: 'changes', expanded: ['entities'] },
+    })
+  })
+
+  it.each<[string, () => ProbeSlot, string]>([
+    ['the list shows', () => ({ ...USED_PROBE, open: null }), 'pc_1'],
+    ['a turn with no capture stands', () => withNoCapture(USED_PROBE, NO_CAPTURE), 'pc_1'],
+    ['another capture is open', () => USED_PROBE, 'pc_2'],
+    ['a step already stands', () => SIMULATING, 'pc_1'],
+  ])('is not entered while %s', (_, slotNow, captureId) => {
+    const slot = slotNow()
+    expect(withSimulateEntered(slot, captureId)).toBe(slot)
+  })
+
+  // Inspect has no `Changes only`; every other filter is in both.
+  it.each<[ProbeRowFilter, ProbeRowFilter]>([
+    ['changes', 'all'],
+    ['seated', 'seated'],
+  ])('is left with its edits gone, the filter from %s to %s, the rest kept', (before, after) => {
+    const slot: ProbeSlot = { ...SIMULATING, view: { ...SIMULATING.view, rowFilter: before } }
+
+    expect(withSimulateLeft(slot)).toStrictEqual({
+      ...USED_PROBE,
+      view: { section: 'lore', rowFilter: after, expanded: ['entities'] },
+    })
+  })
+
+  it.each<[string, () => ProbeSlot]>([
+    ['a capture in inspect', () => USED_PROBE],
+    ['the list', () => ({ ...USED_PROBE, open: null })],
+    ['a turn with no capture', () => withNoCapture(USED_PROBE, NO_CAPTURE)],
+  ])('leaves %s as it was when there is none to leave', (_, slotNow) => {
+    const slot = slotNow()
+    expect(withSimulateLeft(slot)).toBe(slot)
+  })
+
+  it('hands an update the standing step and keeps the one it returns', () => {
+    const update = vi.fn((_step: ProbeSimulation) => EDITED)
+
+    expect(withSimulation(withSimulateEntered(USED_PROBE, 'pc_1'), 'pc_1', update)).toStrictEqual(
+      SIMULATING,
+    )
+    expect(update).toHaveBeenCalledExactlyOnceWith({ draft: {}, applied: {} })
+  })
+
+  it('returns the very slot it was given when an update changes nothing', () => {
+    expect(withSimulation(SIMULATING, 'pc_1', (step) => step)).toBe(SIMULATING)
+  })
+
+  // An input's change can land after Done, or once another capture opened.
+  it.each<[string, () => ProbeSlot, string]>([
+    ['the step was left', () => withSimulateLeft(SIMULATING), 'pc_1'],
+    ['its capture was opened again', () => withCaptureOpen(SIMULATING, CAPTURE), 'pc_1'],
+    ['another capture is in simulate', () => SIMULATING, 'pc_2'],
+    ['the list shows', () => withListShown(SIMULATING), 'pc_1'],
+    ['a turn with no capture stands', () => withNoCapture(SIMULATING, NO_CAPTURE), 'pc_1'],
+  ])('takes no update once %s', (_, slotNow, captureId) => {
+    const slot = slotNow()
+    const update = vi.fn((_step: ProbeSimulation) => EDITED)
+
+    expect(withSimulation(slot, captureId, update)).toBe(slot)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  describe('goes, with its edits,', () => {
+    const IN_INSPECT: ProbeOpen = { kind: 'capture', ...CAPTURE, simulate: null }
+    const openAgain = () =>
+      diagnosticsHubStore.setSlot('probe', (slot) => withCaptureOpen(slot, CAPTURE))
+
+    beforeEach(async () => {
+      const db = await seedStories()
+      await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+      diagnosticsHubStore.setSlot('probe', () => SIMULATING)
+    })
+
+    it.each<[string, () => void, ProbeOpen | null]>([
+      ['as its capture is opened again', openAgain, IN_INSPECT],
+      [
+        'as its capture is closed',
+        () => diagnosticsHubStore.setSlot('probe', (slot) => withCaptureClosed(slot, 'pc_1')),
+        null,
+      ],
+      ['as the list is shown', () => diagnosticsHubStore.setSlot('probe', withListShown), null],
+      ['with a pick of another branch', () => diagnosticsHubStore.pickBranch('br_fork'), null],
+      ['with reset()', () => diagnosticsHubStore.reset(), null],
+    ])('%s, and a capture opened next has none, on every row', (_, change, left) => {
+      change()
+      expect(hub().slots.probe.open).toStrictEqual(left)
+
+      openAgain()
+      expect(hub().slots.probe.open).toStrictEqual(IN_INSPECT)
+      expect(hub().slots.probe.view).toStrictEqual({
+        section: 'selected',
+        rowFilter: 'all',
+        expanded: [],
+      })
+    })
+  })
+})
 
 describe('badge labels', () => {
   it("shows a tab's newest live report, and the earlier one's once the newest is released", async () => {
@@ -1878,6 +2026,7 @@ describe("the probe's open capture, as the selection moves", () => {
     branchId: 'br_main',
     captureId: 'pc_1',
     entryNumber: 46,
+    simulate: null,
   }
   const S1_BRANCHES = ['br_main', 'br_fork']
 
@@ -2055,7 +2204,7 @@ describe('a probe arrival', () => {
 
   function expectOnParent(branchIds: readonly string[]): void {
     expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', branchIds))
-    expect(openNow()).toStrictEqual(ON_PARENT)
+    expect(openNow()).toStrictEqual({ ...ON_PARENT, simulate: null })
     expect(hub().arrival).toBeNull()
   }
 
@@ -2246,7 +2395,7 @@ describe('a probe arrival', () => {
       expectOnParent(S1_BRANCHES)
       expect(hub().slots.probe).toStrictEqual({
         ...USED_PROBE,
-        open: ON_PARENT,
+        open: { ...ON_PARENT, simulate: null },
         view: PROBE_VIEW_DEFAULTS,
       })
 
@@ -2301,7 +2450,7 @@ describe('a probe arrival', () => {
       await diagnosticsHubStore.landProbeArrival(arrival, onNew, db)
 
       expect(shape(selection())).toStrictEqual(ready('s1', 'br_new', [...S1_BRANCHES, 'br_new']))
-      expect(openNow()).toStrictEqual(onNew)
+      expect(openNow()).toStrictEqual({ ...onNew, simulate: null })
     })
 
     it('keeps the landing when its re-read fails, and says so', async () => {

@@ -7,10 +7,13 @@ type Rows = NonNullable<CaptureBuildOptions['rows']>
 // One token a word, and a row adds at most 20: the budgets below leave wider room than that.
 const WORDS =
   'the old bell rings over the town and the river runs past the stone wall at night'.split(' ')
-const wordsOf = (count: number): string =>
+/** A text of `count` tokens. */
+export const wordsOf = (count: number): string =>
   Array.from({ length: count }, (_, i) => WORDS[i % WORDS.length]).join(' ')
 
-const even = (similarity: number): number[] => [similarity, similarity, similarity]
+/** The same similarity to every query, which no weight moves. */
+export const even = (similarity: number, queries = 3): number[] =>
+  Array.from({ length: queries }, () => similarity)
 
 const FLOOR: NonNullable<CaptureBuildOptions['floor']> = [
   { source: 'scene_entity', name: 'Aria', text: 'A cartographer who came back for the letter.' },
