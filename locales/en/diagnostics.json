@@ -430,7 +430,7 @@
         }
       },
       "selected": {
-        "refused": "Can't be simulated under this edit. Its own tab says why.",
+        "refused": "Can't be simulated under this edit. Its own section says why.",
         "notSimulated": "not simulated"
       },
       "diff": {

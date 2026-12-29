@@ -715,7 +715,7 @@ export const ARefusedTypeHasNoFigure: Story = {
     )
     // One line where its rows were, and no other type's touched.
     await expect(
-      screen.getByText("Can't be simulated under this edit. Its own tab says why."),
+      screen.getByText("Can't be simulated under this edit. Its own section says why."),
     ).toBeVisible()
     await expect(screen.queryByText("Linde's vow")).toBeNull()
     await expect(screen.queryByText('Nothing seated')).toBeNull()
