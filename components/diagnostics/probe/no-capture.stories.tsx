@@ -1,21 +1,24 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
 import { configureDiagnosticsGate } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { PER_TURN_KIND } from '@/lib/pipeline'
+import { capturesChanged } from '@/lib/probe'
 import {
   diagnosticsHubStore,
   generationStore,
+  withAllCapturesShown,
   withNoCapture,
   type ProbeOpenMissing,
   type RunState,
 } from '@/lib/stores'
 
-import { CAPTURE_ROWS } from './fixtures/capture-rows'
+import { CAPTURE_ROWS, captureRow, readableSummary } from './fixtures/capture-rows'
+import { lightCaptureRow } from './fixtures/light-capture'
 import { __setProbeReads } from './reads'
 import { __setDeltaLogReads } from '../delta-log/reads'
 import { HubView } from '../hub-view'
@@ -81,6 +84,14 @@ const BOUNDARIES: Readonly<Record<string, readonly TurnBoundary[]>> = {
 }
 /** Both on `main`, neither taken for an entry the stories press. */
 const ROWS = [CAPTURE_ROWS.deep, CAPTURE_ROWS.failed]
+/** The one the unanswered turn's run writes. */
+const LANDED = captureRow({
+  id: 'pc_landed',
+  actionId: 'act_run48',
+  targetEntryId: 'entry_48',
+  summary: readableSummary({ entry_number: 48 }),
+})
+let probe = createProbeStoryReads(ROWS)
 
 type Pressed = Omit<ProbeOpenMissing, 'kind'>
 const ANSWERED: Pressed = {
@@ -241,6 +252,41 @@ export const PhoneNotWrittenYet: Story = {
   globals: PHONE,
   beforeEach: beforeAFirstTakesCapture,
   play: at('phone', walkNotYet),
+}
+
+// The hub's own region, not a toast's: mounted ahead of what it says, or it would say nothing.
+const spoken = () => within(body()).getByRole('status')
+const OPENED = "This turn's capture is open."
+
+/** No press led to it, so a screen reader is told; of the same capture's card, pressed, nothing. */
+export const TheCaptureThatOpensItselfIsAnnounced: Story = {
+  beforeEach: () => {
+    beforeAFirstTakesCapture()
+    probe = createProbeStoryReads(ROWS)
+    const { id, branchId, capturedAt, actionId, targetEntryId } = LANDED
+    probe.setCapture(id, lightCaptureRow({ id, branchId, capturedAt, actionId, targetEntryId }))
+    __setProbeReads(probe.reads)
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectNotYet()
+    const region = spoken()
+    await expect(region).toBeEmptyDOMElement()
+
+    probe.addRow(LANDED)
+    capturesChanged()
+    await waitFor(() => expect(title()).toHaveTextContent('Diagnostics · entry #48'), WAIT)
+    await waitFor(() => expect(region).toHaveTextContent(OPENED), WAIT)
+    await expect(region).toBeInTheDocument()
+    // Said, and not drawn.
+    await expect(getComputedStyle(region).clip).toBe('rect(0px, 0px, 0px, 0px)')
+
+    diagnosticsHubStore.setSlot('probe', withAllCapturesShown)
+    await waitFor(() => expect(region).toBeEmptyDOMElement(), WAIT)
+    await userEvent.click(await screen.findByRole('button', { name: /^entry #48/ }, WAIT))
+    await waitFor(() => expect(title()).toHaveTextContent('Diagnostics · entry #48'), WAIT)
+    await expect(region).toBeEmptyDOMElement()
+  },
 }
 
 /** Another branch's turn, or a pass on this one, writes no capture for this entry. */

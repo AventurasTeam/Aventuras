@@ -100,11 +100,12 @@ const looks = () => turnAt.mock.calls.length
 
 /** The tab's call, over the slot that every mounted hub shares. */
 function renderBody(navigation = stubNavigation(true)) {
-  const { unmount } = renderHook(
-    () => {
-      const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
-      useMissingCapture(open?.kind === 'missing' ? open : null, 'story_tower')
-    },
+  const { result, unmount } = renderHook(
+    () =>
+      useMissingCapture(
+        diagnosticsHubStore.useHub((state) => state.slots.probe.open),
+        'story_tower',
+      ),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
         <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
@@ -114,6 +115,8 @@ function renderBody(navigation = stubNavigation(true)) {
     },
   )
   return {
+    /** Whether the capture that stands is one no press asked for. */
+    turned: () => result.current,
     leave: unmount,
     cover: () => act(() => navigation.emit('blur')),
     // Together, as the hub's route bumps the tick in its focus effect.
@@ -141,6 +144,26 @@ describe('the second look', () => {
     signal()
     await expectOpened()
     expect(latestForEntry).toHaveBeenLastCalledWith('br_main', 'entry_48')
+  })
+
+  it('says so while the capture it opened stands, and not of one a press opens', async () => {
+    const { turned } = renderBody()
+    stand()
+    await settle()
+    expect(turned()).toBe(false)
+    latestForEntry.mockResolvedValue(WRITTEN)
+    signal()
+    await expectOpened()
+    await waitFor(() => expect(turned()).toBe(true))
+
+    // Back, and a press on its card.
+    change(withListShown)
+    expect(turned()).toBe(false)
+    change((current) =>
+      withCaptureOpen(current, { branchId: 'br_main', captureId: 'pc_48', entryNumber: 48 }),
+    )
+    expect(slot().open).toMatchObject(OPENED)
+    expect(turned()).toBe(false)
   })
 
   // On Android the look starts once the failed turn has been reversed, its user action included.

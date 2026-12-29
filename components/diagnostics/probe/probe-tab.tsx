@@ -2,6 +2,8 @@ import { useRef, useState, type ReactElement } from 'react'
 import { Platform, View, type LayoutChangeEvent } from 'react-native'
 
 import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
+import { Text } from '@/components/ui/text'
+import { t } from '@/lib/i18n'
 import { diagnosticsHubStore, type ProbeSlot } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
@@ -26,7 +28,7 @@ export function ProbeTab(): ReactElement | null {
   const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
   const ready = selection.status === 'ready' ? selection : null
   const standing = ready !== null && open?.branchId === ready.branchId ? open : null
-  useMissingCapture(standing?.kind === 'missing' ? standing : null, ready?.storyId ?? null)
+  const turned = useMissingCapture(standing, ready?.storyId ?? null)
   // Kept while covered: phone gives an opened capture the hub's rows too, and a list that grew by
   // them would lose its place at the end.
   const [listHeight, setListHeight] = useState<number>()
@@ -59,6 +61,16 @@ export function ProbeTab(): ReactElement | null {
       </View>
       {here?.kind === 'capture' ? <OpenedCapture open={here} /> : null}
       {here?.kind === 'missing' ? <NoCapture missing={here} /> : null}
+      {/* Always mounted: a live region that mounts with its words says nothing. Not `sr-only` off
+          web, whose margin puts it outside its parent. */}
+      <View
+        role="status"
+        aria-live="polite"
+        collapsable={false}
+        className="absolute h-px w-px overflow-hidden web:sr-only"
+      >
+        {turned ? <Text>{t('diagnostics:probe.noCapture.opened')}</Text> : null}
+      </View>
     </View>
   )
 }

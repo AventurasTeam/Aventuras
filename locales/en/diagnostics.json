@@ -147,6 +147,7 @@
       "title": "No capture for this turn",
       "reasons": "The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.",
       "notYet": "This turn's capture isn't written yet.",
+      "opened": "This turn's capture is open.",
       "showAll": "Show all captures"
     },
     "sections": {
