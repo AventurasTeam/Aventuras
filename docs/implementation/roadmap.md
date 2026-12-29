@@ -1173,8 +1173,9 @@ own.
   the 2026-11-26 triage pass. The probe's values panel
   (`components/diagnostics/probe/simulate/values-panel.tsx`) builds its
   rows by hand beside `FormRow`, and there too the range line under a bad
-  value is neither tied to its input nor announced; the input itself has
-  `aria-invalid`. It sets its own 44 px floor on phone.
+  value is neither tied to its input nor announced. The input itself has
+  `aria-invalid`, on web alone: React Native reads it nowhere, so TalkBack
+  gets no invalid state. It sets its own 44 px floor on phone.
 - **M9.5 — A phone Sheet opened over the reader's inline editor lands
   under its keyboard.** Canon says a sheet opened over an open keyboard
   dismisses it first

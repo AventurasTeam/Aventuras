@@ -359,6 +359,32 @@ slice-planning gate forces its resolution before that slice is planned.
   in Slice 7b.10. **Settled by** writing such a value without an exponent
   in `formatNumber`.
 
+- **Undo in a number field can bring back text nobody typed, on web and
+  desktop.** After the app itself rewrites a field, the browser's own undo
+  replays its old steps over the new text. In Story Settings, clear Lore
+  budget with Backspace, type `700`, press Discard, click the field and
+  press Ctrl+Z three times: it holds `18001800`, as an unsaved change. In
+  the probe's values panel `↶` puts the focus back in its field, so Ctrl+Z
+  is a natural next key: 1200, Backspaces, `90`, `↶` and Ctrl+Z three times
+  end as a budget of `12001200`, tinted and simulated. Typing over a
+  selection doesn't do it, and nothing is saved without a Save. The field is
+  `components/compounds/number-input.tsx`, and perhaps every controlled one.
+  Run with real keys in Chromium at Slice 7b.10's review (2026-12-29);
+  Story Settings did the same with `main`'s file. **Settled by** putting
+  the app's own text in through `document.execCommand('insertText')`, which
+  worked on the one case tried (Ctrl+Z then gave `700`, and the next one
+  `1200`), or by ruling it fine.
+
+- **Enter in a `NumberInput` drops the focus to the page, on web.** RN-Web
+  blurs a one-line field on Enter unless the press is prevented
+  (`handleKeyDown` in its `TextInput`), so a person who confirms a value
+  with Enter has the focus on nothing. Tab still goes on to the next field.
+  Every `NumberInput` does it, and every other one-line field that doesn't
+  prevent it. Run by real keys in the probe's values panel at Slice 7b.10's
+  review (2026-12-29), older than it. **Settled by** preventing the default
+  in `NumberInput`'s `onKeyPress`, as
+  `components/reader/branch-rename-input.tsx` does, or by ruling it fine.
+
 - **A deep edit in the probe blocks the desktop app for about an eighth of
   a second.** Every edit of a deep capture, and `Simulate` on one, took
   124 to 143 ms at the median in Electron and 148 at most, on a capture of
@@ -397,6 +423,44 @@ slice-planning gate forces its resolution before that slice is planned.
   cost of cut rows in a deep capture, a change of its format, at about
   15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
   per row, not timed), or by ruling what is left fine.
+
+- **`Simulate` announces nothing when it has no result to show.** On a
+  damaged capture, or over a captured budget the ranker can't use, the
+  focus moves to `Done` and no live region changes: the damaged words
+  (`components/diagnostics/probe/unreadable-capture.tsx`) and the notice
+  (`probe-notice.tsx` beside it) are in none. So a screen reader says
+  "Done", and the person has to read on to learn that there is no result.
+  Once the budget is mended, the first result's line comes with its text
+  already in it, which
+  [stays silent](lessons-learned/android-flattens-live-regions.md) too.
+  Both cases run on web with an observer on every live region, at Slice
+  7b.10's review (2026-12-29); no screen reader was tried. **Settled by**
+  keeping the diff line's region mounted while a step stands, and giving it
+  the notice's or the damage's words.
+
+- **Simulate's types let a few untrue states compile.** None is reachable
+  today; each tightening compiled when tried. Found at Slice 7b.10's review
+  (2026-12-29). Paths are under `components/diagnostics/probe/` unless they
+  start with `lib/`. The three that matter most:
+  - `SectionsSimulation` (`sections/capture-sections.tsx:29-33`) takes
+    `outcome` and `exactness`, and the second follows from the first. A
+    result that refused a type beside `ALL_EXACT` compiles, and its section
+    then shows no `✕` and no notice.
+  - `ProbeSimulation.draft` (`lib/stores/ui/diagnostics-hub-slots.ts:156`)
+    takes all 24 leaves an edit has, while the panel's check covers its 18.
+    A bad value in one of the other six is applied, and a sound capture
+    reads as damaged. `applied` (`:161`) can be written to as well.
+  - `CaptureHeaderView`'s props (`capture-header.tsx:159-172`) let
+    `simulating` stand beside `settings`, which draws the settings line in
+    simulate. `CaptureHeader`'s `onOpenValues` is optional, so a host that
+    forgets it leaves the phone without the panel.
+
+  The rest: `DiffLineProps` wants counts where nothing was compared;
+  `DriftRow.key` is any string; `SimulatedCapture` takes `open` and its own
+  `simulate`; `ValuesPanel` takes `currentBudgets` and
+  `onUseCurrentBudgets`; `LeafSpec.deepOnly` repeats the engine's
+  `needsVectors`; `withSimulateLeft` names no capture. **Settled by**
+  folding each in when its file is next edited, or dropping it.
 
 - **A group row's chevron shrinks beside a label that wraps.** The `Icon`
   in `components/diagnostics/probe/sections/group-row.tsx` has no
@@ -1475,8 +1539,11 @@ slice-planning gate forces its resolution before that slice is planned.
   With the window's content at 960 × 516, a quarter of a 1080p screen, the
   table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
   173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
-  emulated). **Settled by** one scroller around the whole pane at that
-  height, a minimum window height, or ruling it fine.
+  emulated). Simulating takes more: on a phone's 360 × 592, which is
+  360 × 640 less the system bars, a type approximate for its keyword seats
+  has 0 px of table, against 49 in inspect (Slice 7b.10's review,
+  2026-12-29, in Chromium). **Settled by** one scroller around the whole
+  pane at that height, a minimum window height, or ruling it fine.
 
 - **A Story Settings save whose re-read fails leaves the open story on its
   old settings.** `saveStorySettingsSession`

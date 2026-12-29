@@ -271,7 +271,20 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
   thresholds, `kw_boost`, `τ_revive` and the per-query weights,
   calibrated against the
   [scale-assumed pool sizes](./memory/retrieval.md#scale-assumptions)
-  with the memory probe as the instrument. The per-type budgets
+  with the memory probe as the instrument, within
+  [what a capture can answer](./memory/probe.md#edits-a-capture-cant-answer-exactly).
+
+  Tuning a 41-chapter story with Simulate raised three things to settle
+  before or during that pass. No screen says what an edit costs in tokens:
+  `Selected` shows the new total alone, and the captured one only after
+  `Done`, which drops the edits. Opening another capture drops them too, so
+  an edit tried on several, as the panel advises, is typed again each time.
+  The diff line counts over all five types and nothing says in which tab
+  the rows are; an edit of one query weight marked 617 of about 850 rows
+  changed, so `Changes only` filters little there, though the rows seated
+  and dropped come near its top.
+
+  The per-type budgets
   (`stories.settings.retrievalBudgets`, entities 1200) are
   placeholders, expected to rise severalfold. Entity rows now carry
   their state
