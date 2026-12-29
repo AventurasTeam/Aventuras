@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorldStateRecord } from '#lib/types/index.ts'
 import { database } from './database'
-import { idsIn, testChange, testStory, testStoryEntry } from './database.testing'
+import {
+  idsIn,
+  testBranch,
+  testChange,
+  testChapter,
+  testCheckpoint,
+  testStory,
+  testStoryEntry,
+} from './database.testing'
 
 vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing'))
 vi.mock('@tauri-apps/api/core', () => import('./database.testing'))
@@ -45,5 +53,23 @@ describe('deleting an entry without a rollback', () => {
 
     expect(idsIn('world_state_changes')).toEqual([])
     expect(idsIn('story_entries')).toEqual(['e1'])
+  })
+})
+
+describe('clearing a story for an imported chat', () => {
+  it("drops the main branch's entries with their chapters, checkpoints and records", async () => {
+    await database.addBranch(testBranch({ id: 'b1', forkEntryId: 'e1' }))
+    await database.addStoryEntry(testStoryEntry({ id: 'b1-entry', branchId: 'b1' }))
+    await addRecord(testChange({ id: 'b1-change', entryId: 'b1-entry', branchId: 'b1' }))
+    await addRecord(testChange({ id: 'change', entryId: 'e2' }))
+    await database.addChapter(testChapter({ id: 'ch1', startEntryId: 'e1', endEntryId: 'e2' }))
+    await database.createCheckpoint(testCheckpoint({ id: 'cp1', lastEntryId: 'e2' }))
+
+    await database.clearStoryEntries('s1', ['cp1'])
+
+    expect(idsIn('story_entries')).toEqual(['b1-entry'])
+    expect(idsIn('world_state_changes')).toEqual(['b1-change'])
+    expect(idsIn('chapters')).toEqual([])
+    expect(idsIn('checkpoints')).toEqual([])
   })
 })
