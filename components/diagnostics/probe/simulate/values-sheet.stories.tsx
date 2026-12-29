@@ -8,6 +8,7 @@ import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { EMPTY_SIMULATION, type ProbeSimulation } from '@/lib/stores'
 
+import type { DiffCounts } from './row-change'
 import { draftProblems, withLeafRestored, withLeafSet } from './simulate-edit'
 import { ValuesPanel } from './values-panel'
 import { ValuesSheet } from './values-sheet'
@@ -20,8 +21,17 @@ const OPEN = 'Values ↑'
 
 const openChanges = fn<(open: boolean) => void>()
 
-/** The step outlives the Sheet, as it does in the slot. An entities budget stands for two drops. */
-function Host({ compared = true }: { compared?: boolean }): ReactElement {
+const NO_COUNTS: DiffCounts = { seated: 0, dropped: 0, changed: 0 }
+const TWO_DROPS: DiffCounts = { seated: 0, dropped: 2, changed: 0 }
+
+type HostProps = {
+  compared?: boolean
+  /** What an entities budget stands for. */
+  counts?: DiffCounts
+}
+
+/** The step outlives the Sheet, as it does in the slot. */
+function Host({ compared = true, counts = TWO_DROPS }: HostProps): ReactElement {
   const [payload] = useState(() => CAPTURES.deep())
   const [step, setStep] = useState<ProbeSimulation>(EMPTY_SIMULATION)
   const [open, setOpen] = useState(false)
@@ -43,7 +53,7 @@ function Host({ compared = true }: { compared?: boolean }): ReactElement {
           compared
             ? {
                 edited,
-                counts: { seated: 0, dropped: edited ? 2 : 0, changed: 0 },
+                counts: edited ? counts : NO_COUNTS,
                 approximate: [],
                 refused: [],
               }
@@ -90,6 +100,8 @@ async function openSheet(): Promise<HTMLElement> {
 const entities = (sheet: HTMLElement) =>
   within(sheet).getByTestId('probe-value-retrievalBudgets.entities')
 
+const queryCounts = (sheet: HTMLElement) => within(sheet).queryByTestId('probe-diff-line')
+
 async function retype(input: HTMLElement, text: string): Promise<void> {
   await userEvent.clear(input)
   await userEvent.type(input, text)
@@ -117,13 +129,67 @@ export const ThePanelScrollsInside: Story = {
 export const TheHeadingCountsTheEdit: Story = {
   play: async () => {
     const sheet = await openSheet()
-    const counts = within(sheet).getByTestId('probe-diff-line')
-    await expect(counts.textContent).toBe('+0 seated · −0 dropped · 0 changed')
+    // Three zeros would read as an edit that moved nothing.
+    await expect(queryCounts(sheet)).toBeNull()
     await retype(entities(sheet), '700')
-    await waitFor(() => expect(counts.textContent).toBe('+0 seated · −2 dropped · 0 changed'), WAIT)
+    await waitFor(
+      () => expect(queryCounts(sheet)?.textContent).toBe('+0 seated · −2 dropped · 0 changed'),
+      WAIT,
+    )
+    const counts = queryCounts(sheet)!
     await expect(counts).toBeVisible()
     await expect(box(counts).right).toBeLessThanOrEqual(box(sheet).right)
   },
+}
+
+/** Where the Sheet, its heading and all under it are drawn, down to a fraction of a pixel. */
+const placesIn = (sheet: HTMLElement): number[][] =>
+  [
+    sheet,
+    within(sheet).getByRole('heading', { name: 'Values' }),
+    within(sheet).getByRole('heading', { name: 'Values' }).parentElement!,
+    ...within(sheet).getAllByRole('textbox'),
+  ].map((element) => {
+    const { left, top, width, height } = box(element)
+    return [left, top, width, height]
+  })
+
+const countsComeInPlace = (width: number): Story => ({
+  args: { counts: { seated: 888, dropped: 888, changed: 888 } },
+  play: async () => {
+    const sheet = await openSheet()
+    await expect(window.innerWidth).toBe(width)
+    await expect(queryCounts(sheet)).toBeNull()
+    const before = placesIn(sheet)
+    await expect(before.length).toBeGreaterThan(5)
+
+    await retype(entities(sheet), '700')
+    await waitFor(() => expect(queryCounts(sheet)).toBeVisible(), WAIT)
+    await expect(placesIn(sheet)).toEqual(before)
+
+    const counts = within(queryCounts(sheet)!).getByText('+888 seated · −888 dropped · 888 changed')
+    await expect(counts.scrollWidth).toBeLessThanOrEqual(counts.clientWidth)
+    await expect(box(counts).height).toBeCloseTo(parseFloat(getComputedStyle(counts).lineHeight), 0)
+    await expect(box(counts).right).toBeLessThanOrEqual(before[2]![0]! + before[2]![2]!)
+  },
+})
+
+/** Someone is typing in the field below: the counts come without moving it. */
+export const CountsMoveNothingAt320: Story = countsComeInPlace(320)
+export const CountsMoveNothingAt360: Story = {
+  ...countsComeInPlace(360),
+  parameters: {
+    viewport: {
+      options: {
+        phone360: {
+          name: 'Phone 360',
+          styles: { width: '360px', height: '640px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: 'phone360' } },
 }
 
 export const ClosingKeepsTheEdit: Story = {

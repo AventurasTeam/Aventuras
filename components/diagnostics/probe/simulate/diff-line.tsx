@@ -73,7 +73,7 @@ export function DiffLine(props: DiffLineProps): ReactElement {
       aria-live={compact ? 'off' : 'polite'}
       aria-label={spoken}
       testID="probe-diff-line"
-      className={compact ? 'min-w-0 shrink' : 'flex-row flex-wrap px-3 pt-2'}
+      className={compact ? undefined : 'flex-row flex-wrap px-3 pt-2'}
     >
       {compact ? (
         <Text size="xs" numberOfLines={1}>

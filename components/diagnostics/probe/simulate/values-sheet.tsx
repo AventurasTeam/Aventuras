@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Heading } from '@/components/ui/heading'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 
 import { DiffLine, type DiffLineProps } from './diff-line'
@@ -20,7 +21,7 @@ export function ValuesSheet({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Drawn compact in the heading. Null: no result to compare. */
+  /** Drawn compact in the heading once an edit is applied. Null: no result to compare. */
   diff: Omit<DiffLineProps, 'compact'> | null
   /** The values panel. */
   children: ReactNode
@@ -31,11 +32,19 @@ export function ValuesSheet({
     <Sheet open={open} onOpenChange={onOpenChange} ariaLabel={title}>
       {/* The panel insets itself by 12, as it does in its column. */}
       <SheetContent size="medium" className="px-3">
-        <View className="mx-3 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border pb-3">
+        <View className="mx-3 border-b border-border pb-3">
           <Heading level={2} size="base">
             {`${title}${LABEL_SLACK}`}
           </Heading>
-          {diff === null ? null : <DiffLine {...diff} compact />}
+          {/* Under the title: beside it they'd wrap as they grow. Their line is kept while there are
+              none, or the input being typed in would move as they come. */}
+          {diff?.edited ? (
+            <DiffLine {...diff} compact />
+          ) : (
+            <Text aria-hidden size="xs">
+              {'\u00A0'}
+            </Text>
+          )}
         </View>
         {children}
       </SheetContent>
