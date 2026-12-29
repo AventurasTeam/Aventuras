@@ -1369,10 +1369,11 @@ desktop. A deep edit on a phone belongs to the `Deep` procedure, 7b.9's.
   capture's two ids, and a caller keys its setter on those, never on the
   whole `open`, which holds the draft: a new setter at each key redraws
   all of `Selected`.
-- **A control in a Sheet or a Dialog whose value lives in a store** reads
-  it from the store there, not through a prop. On native the portal hands
-  a prop on a commit late, and a field that rewrites its text from its
-  `value`, as `NumberInput` does, then writes an older key over newer text
+- **A control in a Sheet, Dialog or Popover whose value lives in a
+  store** reads it from the store there, not through a prop. On native the
+  portal hands a prop on a commit late, and a field that rewrites its text
+  from its `value`, as `NumberInput` does, then writes an older key over
+  newer text
   ([lesson](../../../lessons-learned/portal-controlled-textinput-caret.md)).
 - **A new ranker constant or a new captured setting** fails to compile in
   `settings-drift.ts` until it has a name and a current value.

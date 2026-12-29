@@ -67,7 +67,8 @@ retained and typing resumes cleanly.
   first one's `value` has come through the portal, that older `value`
   differs from the native text and is pushed over it. Sent as key events
   back to back, `abcdef` ended as `bcdef` in 2 of 30 tries in a Sheet.
-  A field whose state is held inside the Sheet or Dialog doesn't meet it.
+  A field whose state is held inside the Sheet, Dialog or Popover doesn't
+  meet it.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
@@ -77,8 +78,8 @@ retained and typing resumes cleanly.
 
 A field that keeps its own text and rewrites it from its `value`, as
 `NumberInput` does, meets the late commit whatever the sync does: inside
-a Sheet or Dialog it has to read that `value` inside the portal, from a
-store or a component that is itself a child of it (`StepValues` in
+a Sheet, Dialog or Popover it has to read that `value` inside the portal,
+from a store or a component that is itself a child of it (`StepValues` in
 `components/diagnostics/probe/simulate/simulated-capture.tsx`).
 
 Text fields must route through `Input` / `Textarea` — never a raw
