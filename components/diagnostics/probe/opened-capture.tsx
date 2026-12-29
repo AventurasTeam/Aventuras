@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
+import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { StoredCapture } from '@/lib/probe'
@@ -115,8 +116,10 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
   const simulation = useSimulation(payload, simulate?.applied ?? null, held)
   const captureKey = `${branchId}:${captureId}`
 
-  const simulatedKey = simulate !== null && payload !== null ? captureKey : null
-  // Whose step the values Sheet was opened over: a later step, or another capture's, starts closed.
+  const phone = useTier() === 'phone'
+  const simulatedKey = phone && simulate !== null && payload !== null ? captureKey : null
+  // Whose step the values Sheet was opened over, on phone: a later step, another capture's, or a
+  // return to phone width starts closed.
   const [valuesOver, setValuesOver] = useState<string | null>(null)
   if (valuesOver !== null && valuesOver !== simulatedKey) setValuesOver(null)
   const setValuesOpen = (next: boolean) => setValuesOver(next ? simulatedKey : null)

@@ -1780,6 +1780,35 @@ export const ACoveredHubClosesItsValuesSheet: Story = {
   },
 }
 
+/** A Sheet closed by the window widening stays shut when it narrows; a press opens one again. */
+export const TheValuesSheetEndsWithTheTier: Story = {
+  globals: PHONE_390,
+  play: async () => {
+    // Storybook's own page can't resize the window.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser === null) return
+    const { innerWidth, innerHeight } = window
+    try {
+      await waitForTier('phone', WAIT)
+      await enterSimulate()
+      await openValues()
+
+      await browser.page.viewport(1200, innerHeight)
+      await waitForTier('desktop', WAIT)
+      await expectNoDialog()
+      await expect(budgetInput('entities')).toBeVisible()
+
+      await browser.page.viewport(innerWidth, innerHeight)
+      await waitForTier('phone', WAIT)
+      await pause(REST_MS)
+      await expect(screen.queryByRole('dialog')).toBeNull()
+      await openValues()
+    } finally {
+      await browser.page.viewport(innerWidth, innerHeight)
+    }
+  },
+}
+
 const settingsLine = () => screen.queryByTestId('probe-settings-line')
 const settingsToggle = () => within(settingsLine()!).getByRole('button')
 const expectSettingsOpen = (open: boolean) =>
