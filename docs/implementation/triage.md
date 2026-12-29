@@ -187,17 +187,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
 
-- **The web `HubRowList` can lose its place in two rare ways.** Both in
-  `components/diagnostics/row-list-anchor.ts`, within one scroll with no
-  150 ms pause. Found at Slice 7b.4's review (2026-12-24), in Chromium.
-  **Settled by** each one's own fix, or leaving it:
-  - Rows arrive above, a row in view closes, and the reader scrolls down
-    past it and slightly up: the list ended about five rows short, once
-    in two runs. The close, which isn't owed, is still counted against
-    what is.
-  - A row is opened and closed and the reader scrolls up: the list lands
-    26 px off.
-
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
   (`components/ui/chip.tsx`), as
