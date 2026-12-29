@@ -296,16 +296,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
 
-- **The model picker's provider list may not scroll by touch on phone.**
-  `ProviderInlinePicker`
-  (`components/compounds/provider-model-picker.tsx:385`) scrolls its
-  180 px panel with React Native's plain `ScrollView`, inside the
-  picker's phone Sheet, where such a view may never get the drag
-  ([the lesson](lessons-learned/plain-scrollview-in-sheet.md)). Read from
-  source, not tried. Found in Slice 7b.4 (2026-12-24). **Settled by** a
-  try with a list taller than the panel, and `ContextScrollView` if it
-  sticks.
-
 - **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
   Android check and review (2026-12-24). **Settled by** each one's own

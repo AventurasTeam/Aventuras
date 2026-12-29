@@ -19,13 +19,14 @@ import {
   useSyncExternalStore,
   type Ref,
 } from 'react'
-import { Platform, Pressable, ScrollView, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
+import { ContextScrollView } from '@/components/ui/scroll-component'
 import {
   SearchableOverlayList,
   type Row,
@@ -382,7 +383,7 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
   const listId = useId()
   const selected = providers.find((p) => p.id === value)
   const options = (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <ContextScrollView keyboardShouldPersistTaps="handled">
       {providers.map((p) => {
         const isSelected = p.id === value
         return (
@@ -407,7 +408,7 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
           </Pressable>
         )
       })}
-    </ScrollView>
+    </ContextScrollView>
   )
   return (
     <View className="flex-col">
