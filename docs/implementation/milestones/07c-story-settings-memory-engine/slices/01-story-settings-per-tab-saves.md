@@ -163,9 +163,11 @@ and this summary differ, canon wins.
   Authoring aids and Models copy the stored values into state
   (`memory-knobs-panel.tsx:40`, `authoring-aids-panel.tsx:63-67`,
   `models-panel.tsx:215`) and write their whole slice
-  (`save-session.tsx:129-132`). Reset from a stale store, the next Save
-  of any field on the tab would write the old values over the save that
-  landed.
+  (`save-session.tsx:129-132`). A reset from a stale store no longer
+  brings the old settings back: a save whose re-read fails hands what it
+  wrote to the story's row
+  (`lib/actions/stories/update-story-settings.ts`). Whether to turn the
+  reset on is in [Open questions](#open-questions).
 - **The per-tab check lets such a section through.** A released switch
   leaves the saved tab dirty behind the shown one, so the next tab to
   turn dirty would throw. The core marks the sections a stale-store save
@@ -619,8 +621,8 @@ The route, the session and the shell:
     dirty tab throws again. And with the real `MemoryKnobsPanel` (its
     sections stubbed) over the real action on a test database: after a
     stale-store save of one knob, a Save of another leaves the first
-    one's value in the row, which turning `resetOnStaleStore` on turns
-    red (mutation check). The rest change only at the two tab ids above
+    one's value in the row, whichever way the Open question on
+    `resetOnStaleStore` goes. The rest change only at the two tab ids above
     and where Open questions' session items say so.
 12. The shared shell's stories, with plays at the phone tier: with no tab
     open, a supplied bar is not visible; with a tab open, exactly one bar
@@ -824,6 +826,14 @@ tab }`, changing Story Settings' exported snapshot type with this
   embedder switch), not on a turn. Recommended: show it labelled "Updated", as R6.1 asks;
   a "last played" time would be `last_opened_at`, which the story list
   already shows.
+- **Whether Story Settings resets on a stale store, as App Settings
+  does.** `resetOnStaleStore` stayed off because a reset re-read the old
+  settings, and the next Save wrote them over the save that had landed.
+  The row now takes what such a save wrote, so for the settings keys that
+  reason is gone; About's columns still read old there until the next
+  re-read. Turned on, the marked sections, `singleDirtyTab`'s exception
+  for them and the clause this slice adds to story-settings.md all fall
+  away. Not decided: this slice's planning rules it.
 - **A leave taken during a save can skip the guard after a revert.**
   `requestLeave`'s clean fast path
   (`components/settings/save-session-core.tsx:503-512`) proceeds while a

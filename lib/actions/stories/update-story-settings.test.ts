@@ -9,6 +9,7 @@ import {
   stories,
   storyDefinitionSchema,
 } from '@/lib/db'
+import { failingFromSelect } from '@/lib/db/__tests__/failing-select'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { PER_TURN_KIND, SUGGESTION_REFRESH_KIND } from '@/lib/pipeline'
 import {
@@ -390,31 +391,19 @@ describe('updateStorySettings', () => {
     expect(storiesStore.getStories().openFailures.story_1).toBe('settings-corrupt')
   })
 
-  it('reports a stale store distinctly from a failed save', async () => {
+  // The user must not be told their changes were lost: the write landed, whichever read after it
+  // failed. The action's own read-back is the first select, the store's re-read the second.
+  it.each([
+    ['the read-back of the saved row', 1],
+    ["the store's re-read", 2],
+  ])('reports a stale store, not a failed save, when %s fails', async (_read, failing) => {
     const { db, runInTransaction, settings } = await seed()
-    // The write lands, then rehydrateStories' re-read fails — the user must
-    // not be told their changes were lost. The action's own select is the
-    // first; the store's re-read is the second.
-    let selects = 0
-    const brokenDb = new Proxy(db, {
-      get(target, prop) {
-        const value = Reflect.get(target, prop) as unknown
-        if (prop !== 'select' || typeof value !== 'function') {
-          return typeof value === 'function' ? value.bind(target) : value
-        }
-        return (...args: unknown[]) => {
-          selects += 1
-          if (selects > 1) throw new Error('read failed')
-          return (value as (...a: unknown[]) => unknown).apply(target, args)
-        }
-      },
-    })
 
     await expect(
       updateStorySettings(
         'story_1',
         { suggestionCount: 2 },
-        { db: brokenDb, runInTransaction },
+        { db: failingFromSelect(db, failing), runInTransaction },
         99,
       ),
     ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
@@ -423,6 +412,66 @@ describe('updateStorySettings', () => {
     expect(row.settings?.suggestionCount).toBe(2)
     expect(row.updatedAt).toBe(99)
     expect(settings.suggestionCount).toBe(6)
+  })
+
+  it.each([
+    ['the read-back of the saved row', 1],
+    ["the store's re-read", 2],
+  ])(
+    'hands the saved settings to the open story and its row when %s fails',
+    async (_read, failing) => {
+      const { db, runInTransaction, settings } = await seed()
+      await rehydrateStories(db)
+      currentStoryStore.set({
+        storyId: 'story_1',
+        branchId: 'branch_1',
+        definition: STORY_DEFINITION,
+        settings,
+      })
+      const saved = { ...settings, suggestionsEnabled: true }
+
+      await expect(
+        updateStorySettings(
+          'story_1',
+          { suggestionsEnabled: true },
+          { db: failingFromSelect(db, failing), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+      expect(currentStoryStore.getCurrentStory()).toMatchObject({
+        storyId: 'story_1',
+        branchId: 'branch_1',
+        settings: saved,
+      })
+      expect(storiesStore.getStories().rows[0]?.settings).toEqual(saved)
+    },
+  )
+
+  it("drops a key the saved row no longer has when the store's re-read fails", async () => {
+    const { db, runInTransaction, settings } = await seed()
+    const held = { ...settings, embedding_swap_target: 'gone-model' }
+    await db.update(stories).set({ settings: held }).where(eq(stories.id, 'story_1'))
+    await rehydrateStories(db)
+    await db.update(stories).set({ settings }).where(eq(stories.id, 'story_1'))
+    currentStoryStore.set({
+      storyId: 'story_1',
+      branchId: 'branch_1',
+      definition: STORY_DEFINITION,
+      settings: held,
+    })
+
+    await expect(
+      updateStorySettings(
+        'story_1',
+        { suggestionCount: 2 },
+        { db: failingFromSelect(db, 2), runInTransaction },
+        99,
+      ),
+    ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+    expect(currentStoryStore.getCurrentStory()?.settings.embedding_swap_target).toBeUndefined()
+    expect(storiesStore.getStories().rows[0]?.settings?.embedding_swap_target).toBeUndefined()
   })
 })
 

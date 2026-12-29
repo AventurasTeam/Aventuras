@@ -206,7 +206,13 @@ Failure handling is **not** part of this mechanism — it is a
 per-store, per-context policy, and the mechanism itself carries no
 default-fallback. A post-write re-hydrate **keeps the current store**
 on a transient read failure (the write already committed; SQLite is
-canonical, and the next hydrate reconciles). Fallback belongs only to
+canonical, and the next hydrate reconciles). A value that something
+goes on acting on doesn't wait for that hydrate: the Story Settings save
+hands the settings it wrote to the open story, where runs read them, and
+to the story's row, through `storiesStore.applySettings`. That mutator
+is a mirror's exception to the no-value-setter rule: it takes only what
+a commit put on disk, and the lint holds it to
+`update-story-settings.ts`. Fallback belongs only to
 **boot hydration**, for the handful of stores loaded at app start,
 and even there it splits by criticality: state whose loss is harmless
 (a toggle whose safe default is off) may default-and-continue, while

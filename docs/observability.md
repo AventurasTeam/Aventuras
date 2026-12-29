@@ -229,6 +229,10 @@ convention, and the expectation that subsystems route through
   the write landed and the store is stale. Boot's load logs
   `bootstrap.app_settings_hydrate_failed` instead, and reads a missing
   row as the defaults),
+  `story_settings_reread_failed` (error,
+  `lib/actions/stories/update-story-settings.ts`: a Story Settings save
+  landed and its row couldn't be read back, with `storyId` and `error`;
+  the save reads as a stale store, not as failed),
   `pending_close_check_failed` (warn: a prose reversal could not read
   whether a manual close pick's end entry survived, so the pick is kept
   for the boundary to refuse),

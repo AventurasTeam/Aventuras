@@ -236,9 +236,10 @@ Settings shares).
   `slot` parameter empty, so a slot can't outlive the switch it came
   with and doesn't come back as a second arrival.
 - **A save that lands with a stale store keeps the drafts,** as today.
-  `resetOnStaleStore`, which App Settings sets, stays off: Story
-  Settings' sections write their whole slice, so a draft reset to the
-  stale store would write the old values over the save at the next one.
+  `resetOnStaleStore`, which App Settings sets, stays off unless 7c.1's
+  [Open question](./slices/01-story-settings-per-tab-saves.md#open-questions)
+  turns it on: such a save now hands its settings to the story's row, so
+  a reset would no longer bring the old ones back.
   The core's per-tab check skips a section such a save left dirty.
 - **On phone the bar sits on the tab's own pane,** and the collapse to
   the tab list is guarded. The shell puts the bar below both panes on
@@ -1168,7 +1169,8 @@ regenerated on top of the other. Slice 7b.5 added none.
     three.
   - **A stale-store save keeps Story Settings' drafts** (C1, 7c.1). Ruled
     a reset first, as App Settings' does, and reversed the same day: the
-    review ran it, and the next Save undid the one that had landed.
+    review ran it, and the next Save undid the one that had landed. That
+    no longer happens (2026-12-29), so 7c.1's planning rules it again.
 - **Unaudited.** The contract audit ran its two rechecks and stopped,
   as planned. Nothing rechecked the second recheck's four suggestions,
   applied after it: the lead query keyed on the settle counter with a

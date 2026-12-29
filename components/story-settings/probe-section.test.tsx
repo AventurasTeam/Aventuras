@@ -12,15 +12,24 @@ import { captureRow, readableSummary } from '@/components/diagnostics/probe/fixt
 import { __setProbeReads } from '@/components/diagnostics/probe/reads'
 import { createProbeStoryReads } from '@/components/diagnostics/stories/probe-story-reads'
 import { stubNavigation } from '@/components/diagnostics/stories/stub-navigation'
-import type { StorySettingsSessionPatch } from '@/lib/actions'
+import { saveStorySettingsSession, type StorySettingsSessionPatch } from '@/lib/actions'
 import { createQueryClient } from '@/lib/cache'
-import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  stories,
+  STORY_SETTINGS_DEFAULTS,
+  type StorySettings,
+} from '@/lib/db'
+import { failingFromSelect } from '@/lib/db/__tests__/failing-select'
+import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { i18n } from '@/lib/i18n'
 import { __resetCaptureChanges, __setFailedCaptureWrites, capturesChanged } from '@/lib/probe'
 import {
   appSettingsStore,
   diagnosticsHubStore,
   hydrateAppSettings,
+  rehydrateStories,
+  storiesStore,
   withCaptureOpen,
   withNoCapture,
 } from '@/lib/stores'
@@ -230,6 +239,7 @@ function mountSection({ stored = false, beside, ...initial }: MountOptions = {})
   )
   const view = render(tree(initial))
   return {
+    cell,
     onCommit,
     api: () => held.current!,
     dirtyFields: () => held.current!.snapshot.dirtyFields,
@@ -345,6 +355,44 @@ describe('the Probe switch in the save session', () => {
     await act(async () => {
       land()
       await saved
+    })
+
+    expect(isOn()).toBe(false)
+    expect(session.dirtyFields()).toEqual(['probe'])
+  })
+
+  // Through the real action: what its stale save leaves in the story's row is what `stored` reads.
+  it('keeps a flip back pressed while a save whose re-read fails is out', async () => {
+    onTestFinished(() => storiesStore.__reset())
+    const { db, runInTransaction } = await createTestDb()
+    await db.insert(stories).values({
+      id: 'story_tower',
+      title: 'The tower',
+      status: 'active',
+      settings: STORY_SETTINGS_DEFAULTS,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await rehydrateStories(db)
+    const session = mountSection()
+    let land: () => void = () => {}
+    const written = new Promise<void>((resolve) => (land = resolve))
+    session.onCommit.mockImplementationOnce(async (patch) => {
+      await written
+      const ctx = { db: failingFromSelect(db, 2), runInTransaction }
+      await saveStorySettingsSession('story_tower', patch, ctx).finally(() =>
+        session.cell.set(storiesStore.getStories().rows[0]!.settings!),
+      )
+    })
+    fireEvent.click(probeSwitch())
+    let saved: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saved = session.api().save()
+    })
+    fireEvent.click(probeSwitch())
+    await act(async () => {
+      land()
+      expect(await saved).toMatchObject({ status: 'committed', storeStale: true })
     })
 
     expect(isOn()).toBe(false)
