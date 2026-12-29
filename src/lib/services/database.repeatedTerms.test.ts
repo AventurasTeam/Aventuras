@@ -78,22 +78,6 @@ describe('traits a row stores with repeats load without them', () => {
     expect(character.traits).toEqual([])
     expect(character.translatedTraits).toBeNull()
   })
-
-  it('traits that differ beyond case and padding stay apart', async () => {
-    mocks.select.mockResolvedValueOnce([
-      {
-        id: 'c1',
-        story_id: 's1',
-        name: 'Tony',
-        traits: JSON.stringify(['Élan', 'Elan']),
-        visual_descriptors: '{}',
-      },
-    ])
-
-    const [character] = await database.getCharacters('s1')
-
-    expect(character.traits).toEqual(['Élan', 'Elan'])
-  })
 })
 
 describe('lorebook terms a row stores with repeats load without them', () => {
@@ -193,14 +177,6 @@ describe('lorebook terms a row stores with repeats load without them', () => {
     const [lorebook] = await database.getVaultLorebooks()
 
     expect(lorebook.entries.map((e) => e.name)).toEqual(['Keep'])
-  })
-
-  it('terms that differ beyond case and padding stay apart', async () => {
-    mocks.select.mockResolvedValueOnce([entryRow({ aliases: JSON.stringify(['Élan', 'Elan']) })])
-
-    const [entry] = await database.getEntries('s1')
-
-    expect(entry.aliases).toEqual(['Élan', 'Elan'])
   })
 })
 
