@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -71,7 +71,7 @@ vi.mock('@rn-primitives/select', async () => {
 })
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
 vi.mock('react-native', async (importOriginal) => {
-  const rn = await importOriginal<{ Platform: object }>()
+  const rn = await importOriginal<{ Platform: object; View: ComponentType<object> }>()
   return {
     ...rn,
     Platform: {
@@ -82,6 +82,9 @@ vi.mock('react-native', async (importOriginal) => {
     },
     useWindowDimensions: () => ({ width: 360, height: 800 }),
     // RN Web drops className before the DOM.
+    View: ({ className, ...props }: { className?: string }) => (
+      <rn.View {...props} {...{ dataSet: { classes: className } }} />
+    ),
     Text: ({ className, children }: { className?: string; children?: ReactNode }) => (
       <span className={className}>{children}</span>
     ),
@@ -278,6 +281,13 @@ describe("a native phone Select's sheet height", () => {
     expect(scroll().firstElementChild?.contains(heading)).toBe(true)
     expect(scroll().firstElementChild?.contains(rows)).toBe(false)
     expect(scroll().dataset.sticky).toBe('0')
+  })
+
+  it("hides the rows under the heading, on the sheet's own colour", () => {
+    render(select(true, undefined, 'Category'))
+
+    const heading = scroll().firstElementChild as HTMLElement
+    expect(heading.dataset.classes?.split(' ')).toContain('bg-bg-overlay')
   })
 
   // The sheet's border is the background's, drawn under the content; the heading paints a fill.

@@ -96,6 +96,11 @@ describe.each(['phone', 'tablet'] as const)('the MultiSelect trigger on a %s', (
     expect(draw({})?.accessibilityHint).toBeUndefined()
   })
 
+  // `disabledReason` is why the host disabled it, and this host didn't.
+  it("keeps the host's reason to itself with nothing to pick", () => {
+    expect(draw({ options: [] })?.accessibilityHint).toBeUndefined()
+  })
+
   // The state is what it says; `disabled` is what stops the press that would open it.
   it('is disabled with nothing to pick, and says so', () => {
     for (const [options, disabled] of [
