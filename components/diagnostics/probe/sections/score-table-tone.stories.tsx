@@ -127,6 +127,8 @@ export const ScrolledCellsStayBehindATintedName: Story = {
       await waitFor(() => expect(box(cell).left).toBeCloseTo(box(table).left, 0), WAIT)
       await expect(getComputedStyle(cell).backgroundColor).toBe(SURFACE)
       await expect(coverAt(...centreOf(cell))).toBe(cell)
+      // The scrolled cells paint no surface, so only the point itself tells their text is under.
+      await expect(cell.contains(document.elementFromPoint(...centreOf(cell)))).toBe(true)
     }
   },
 }
@@ -147,6 +149,11 @@ export const TheTintLiesUnderTheText: Story = {
       await expect(box(over).width).toBeCloseTo(box(row).width, 0)
       // All of the cell but its right border.
       await expect(box(onName).width).toBeCloseTo(box(nameCell).width - 1, 0)
+      // Before the press tint in its box, so the tint paints over the tone.
+      for (const layer of layers) {
+        const tint = layer.parentElement!.querySelector(':scope > [class*="bg-tint-press"]')!
+        await expect(layer.compareDocumentPosition(tint)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      }
       const fill = getComputedStyle(over).backgroundColor
       await expect(getComputedStyle(onName).backgroundColor).toBe(fill)
       fills.add(fill)

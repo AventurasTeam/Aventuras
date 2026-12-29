@@ -222,8 +222,9 @@ export const AnItemLongerThanTheLineWrapsInside: Story = {
   play: async () => {
     const item = 'Approximate: Entities, Lore, Happenings, Threads, Chapter summaries'
     const rows = new Set<number>()
-    // Up to where the item fits, and just short of it where the item does and its separator doesn't.
-    for (let width = 320; width <= 520; width += 4) {
+    // Past where the item fits, in a wider font too, and just short of it where the item does and its
+    // separator doesn't.
+    for (let width = 320; width <= 720; width += 4) {
       screen.getByTestId('phone').style.width = `${width}px`
       rows.add(rowsOver(item))
       expect([width, rowsOver('summaries ·')]).toEqual([width, 1])
@@ -238,7 +239,7 @@ export const Compact: Story = {
   args: {
     compact: true,
     badValue: true,
-    counts: { seated: 1, dropped: 2, changed: 3 },
+    counts: { seated: 1, dropped: 1, changed: 1 },
     approximate: ['lore'],
     refused: ['happenings'],
   },
@@ -249,8 +250,8 @@ export const Compact: Story = {
   ),
   play: async () => {
     await expectCounted(
-      '+1 seated · −2 dropped · 3 changed',
-      '1 newly seated, 2 newly dropped, 3 changed',
+      '+1 seated · −1 dropped · 1 changed',
+      '1 newly seated, 1 newly dropped, 1 changed',
     )
     const text = within(line()).getByText(/seated/)
     await expect(box(text).height).toBeCloseTo(parseFloat(getComputedStyle(text).lineHeight), 0)

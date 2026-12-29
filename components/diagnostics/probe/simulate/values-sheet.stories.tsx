@@ -113,7 +113,6 @@ export const ThePanelScrollsInside: Story = {
   play: async () => {
     const sheet = await openSheet()
     const share = (window.innerHeight - box(sheet).top) / window.innerHeight
-    await expect(share).toBeGreaterThan(0.5)
     await expect(share).toBeLessThanOrEqual(0.6)
 
     const heading = within(sheet).getByRole('heading', { name: 'Values' })

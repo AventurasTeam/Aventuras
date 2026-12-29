@@ -304,7 +304,7 @@ function renderStep(payload: ProbeCapturePayload = CAPTURES.light()) {
     payload,
     threads: (value: number | null) =>
       apply(withLeafSet(step, payload, 'retrievalBudgets.threads', value)),
-    edit: (update: (held: ProbeSimulation) => ProbeSimulation) => apply(update(step)),
+    edit: (update: (step: ProbeSimulation) => ProbeSimulation) => apply(update(step)),
   }
 }
 
@@ -478,7 +478,9 @@ describe('useSimulation while the draft holds a bad value', () => {
     edit((step) =>
       withLeafSet(step, payload(), 'retrievalBudgets.lore', repair.budgets?.lore ?? null),
     )
-    wait(250)
+    wait(249)
+    expect(outcome()).toEqual({ kind: 'refused', field: 'retrievalBudgets.lore' })
+    wait(1)
 
     expect(simulated(outcome(), 'lore').funnel.type_budget).toBe(150)
   })

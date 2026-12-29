@@ -132,14 +132,27 @@ describe('`Selected`, whose new rows React may draw late', () => {
   const navigation = stubNavigation(true)
   let captures: Record<string, StoredCapture>
   let frames: string[][] = []
+  /** `Selected`'s keyword matches in each of those commits. */
+  let matched: string[][] = []
 
-  /** `Selected`'s totals, then each type's heading over its rows. */
-  function selected(): string[] {
+  function linesDrawn(): string[] {
     const body = screen.queryByTestId('capture-section-body')
-    const lines = Array.from(
+    return Array.from(
       body?.querySelectorAll('h4, span, p') ?? [],
       (line: Element) => line.textContent ?? '',
     )
+  }
+
+  /** The names under the keyword matches' heading. */
+  function keywordNames(): string[] {
+    const lines = linesDrawn()
+    const heading = lines.indexOf('Keyword matches')
+    return heading < 0 ? [] : lines.slice(heading + 1, lines.indexOf('Retrieved, in prompt order'))
+  }
+
+  /** `Selected`'s totals, then each type's heading over its rows. */
+  function selected(): string[] {
+    const lines = linesDrawn()
     return [...lines.slice(0, 2), ...lines.slice(lines.indexOf('Retrieved, in prompt order') + 1)]
   }
 
@@ -149,6 +162,7 @@ describe('`Selected`, whose new rows React may draw late', () => {
    */
   function heldAfter(...changes: (() => void)[]): string[][] {
     frames = []
+    matched = []
     const held: string[][] = []
     act(() => {
       for (const change of changes) {
@@ -268,7 +282,13 @@ describe('`Selected`, whose new rows React may draw late', () => {
     open('pc_1')
     render(
       <NavigationContext.Provider value={navigation.value as never}>
-        <Profiler id="hub" onRender={() => frames.push(selected())}>
+        <Profiler
+          id="hub"
+          onRender={() => {
+            frames.push(selected())
+            matched.push(keywordNames())
+          }}
+        >
           <Opened />
         </Profiler>
       </NavigationContext.Provider>,
@@ -328,6 +348,21 @@ describe('`Selected`, whose new rows React may draw late', () => {
       },
     ])
     expect(selected()).toContain("Can't be simulated under this edit. Its own section says why.")
+  })
+
+  it("takes a refused type's keyword match off in the commit that refuses its rows", () => {
+    captures.pc_1 = storedCaptureOf(SIM_CASES.refusedEntitiesAndHappenings.payload())
+    act(() => simulate())
+    act(() => set('ranker.kwBoost', 1))
+    heldAfter(pause)
+    const drawnThen = frames.map((frame, index) => [
+      matched[index],
+      frame.includes('Entities · – of –'),
+    ])
+    expect(drawnThen).toEqual([
+      [['Maren'], false],
+      [[], true],
+    ])
   })
 
   it('shows the captured rows the moment `Done` is pressed', () => {

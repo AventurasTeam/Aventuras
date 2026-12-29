@@ -113,6 +113,14 @@ const marked = () =>
 const restoreOf = (name: string) =>
   screen.queryByRole('button', { name: new RegExp(`^Back to the captured .*: ${name}$`) })
 
+/** The nearest box round `element` whose content is taller than it is. */
+function overflowing(element: HTMLElement): HTMLElement {
+  for (let at = element.parentElement; at !== null; at = at.parentElement) {
+    if (at.scrollHeight > at.clientHeight) return at
+  }
+  throw new Error('Nothing round it overflows')
+}
+
 /** The row that holds a field and its tint: `NumberInput` wraps the field once, for a tooltip. */
 const rowOf = (input: HTMLElement) => input.parentElement!.parentElement!
 const tintOf = (input: HTMLElement): HTMLElement | null => {
@@ -175,6 +183,8 @@ export const DeepCapture: Story = {
     // It scrolls inside the height it is given.
     const last = field('ranker.lambdaDiv')
     await expect(box(last).top).toBeGreaterThan(box(frame()).bottom)
+    // By a box a person can scroll: a clipped one still moves for `scrollIntoView`.
+    await expect(getComputedStyle(overflowing(last)).overflowY).toMatch(/auto|scroll/)
     last.scrollIntoView({ block: 'nearest' })
     await waitFor(() => expect(box(last).bottom).toBeLessThanOrEqual(box(frame()).bottom), WAIT)
   },
@@ -216,6 +226,7 @@ export const ABadValueNamesItsRange: Story = {
       await expect(marked()).toEqual([name])
       await expect(getComputedStyle(input).borderTopColor).toBe(themeColour('--danger'))
       const line = screen.getByText(range)
+      await expect(getComputedStyle(line).color).toBe(themeColour('--danger-text'))
       await expect(rowOf(input).contains(line)).toBe(false)
       await expect(box(line).top).toBeGreaterThanOrEqual(box(rowOf(input)).bottom)
       await userEvent.click(restoreOf(name)!)

@@ -40,6 +40,19 @@ vi.mock('@react-navigation/native', async () => {
   return { NavigationContext: createContext<unknown>(undefined) }
 })
 const tier = vi.hoisted((): { now: Tier } => ({ now: 'desktop' }))
+const platform = vi.hoisted((): { os: 'web' | 'android' } => ({ os: 'web' }))
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<{ Platform: object }>()
+  return {
+    ...rn,
+    Platform: {
+      ...rn.Platform,
+      get OS() {
+        return platform.os
+      },
+    },
+  }
+})
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => tier.now }))
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -239,6 +252,7 @@ beforeEach(() => {
   turnBoundaries.mockReset()
   turnBoundaries.mockResolvedValue([])
   tier.now = 'desktop'
+  platform.os = 'web'
   settingsLink.press.mockClear()
   settingsLink.hook.mockClear()
 })
@@ -627,6 +641,25 @@ describe("the header's action row", () => {
     act(leaveStep)
     press('Simulate')
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }))
+  })
+
+  it('moves no focus for a press on native', async () => {
+    platform.os = 'android'
+    await renderInSlot(decodedRead())
+    press('Simulate')
+    expect(actionNames()).toEqual(['Done'])
+    expect(document.activeElement).toBe(document.body)
+    press('Done')
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  // Android would go on speaking `Delete` over a button that turned into `Values ↑`.
+  it('draws `Values ↑` anew where `Delete` was', async () => {
+    tier.now = 'phone'
+    await renderInSlot(decodedRead(), { onOpenValues: () => {} })
+    const remove = screen.getByRole('button', { name: 'Delete' })
+    press('Simulate')
+    expect(screen.getByRole('button', { name: 'Values ↑' })).not.toBe(remove)
   })
 
   it('takes no focus as Back leaves a step that a press started', async () => {

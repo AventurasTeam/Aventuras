@@ -394,6 +394,19 @@ export const SecondLinesFitATallRow: Story = {
       }),
     )
     await expect(misplaced).toEqual([])
+
+    // A score and a rank end where their `was` line ends.
+    const ragged = rows.flatMap((row) =>
+      outcomeCells(row)
+        .slice(1)
+        .flatMap((cell) => {
+          const [value, was] = textsIn(cell)
+            .slice(-2)
+            .map((text) => inkBox(text).right)
+          return was === undefined || Math.abs(value! - was) <= 0.5 ? [] : [cell.textContent]
+        }),
+    )
+    await expect(ragged).toEqual([])
     for (const row of rows) await expect(box(row).height).toBe(44)
   },
 }

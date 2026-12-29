@@ -31,9 +31,10 @@ const INEXACT_CASES = [
   'refusedChapters',
   'refusedChaptersAndHappenings',
   'refusedEntitiesAndHappenings',
+  'refusedBesideMovedChapters',
   'refusedAll',
 ] as const
-type CaseName = (typeof INEXACT_CASES)[number] | 'dropTwo' | 'refusedBesideMovedChapters'
+type CaseName = (typeof INEXACT_CASES)[number] | 'dropTwo'
 
 function outcomeFrom(payload: ProbeCapturePayload, edit: SimulationEdit): SimulatedOutcome {
   const outcome = outcomeOf(payload, edit)

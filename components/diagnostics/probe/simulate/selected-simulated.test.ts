@@ -7,7 +7,7 @@ import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 import { outcomeOf } from './outcome'
 import { CAPTURES } from '../fixtures/captures'
 import { SIM_CASES } from '../fixtures/simulate-cases'
-import { selectedModel, type SeatsOf, type SelectedModel } from '../sections/selected-model'
+import { seatsUnder, selectedModel, type SelectedModel } from '../sections/selected-model'
 
 type Types = SimulationResult['types']
 
@@ -15,19 +15,7 @@ type Types = SimulationResult['types']
 function resultOf(payload: ProbeCapturePayload, edit: SimulationEdit) {
   const outcome = outcomeOf(payload, edit)
   if (outcome.kind !== 'result') throw new Error(`No result: ${outcome.kind}`)
-  const { types } = outcome.result
-  const seatsOf = (type: RetrievalType): SeatsOf => {
-    const simulation = types[type]
-    return simulation.status === 'refused' ? 'refused' : simulation
-  }
-  const seats: Record<RetrievalType, SeatsOf> = {
-    entities: seatsOf('entities'),
-    lore: seatsOf('lore'),
-    happenings: seatsOf('happenings'),
-    threads: seatsOf('threads'),
-    chapters: seatsOf('chapters'),
-  }
-  return { types, seats }
+  return { types: outcome.result.types, seats: seatsUnder(outcome) }
 }
 
 function simulated(types: Types, type: RetrievalType) {
@@ -54,7 +42,7 @@ const tokensIn = (rows: readonly { tokens: number }[]) =>
 const REFUSED = { refused: true, rows: [], tokensUsed: null, budget: null, keywordTokens: 0 }
 
 describe("Selected over a result's seats", () => {
-  it.each(['dropTwo', 'overspend'] as const)(
+  it.each(['dropTwo', 'overspend', 'scoreMoves'] as const)(
     'lists what the result seated, in its order and with its tokens: %s',
     (name) => {
       const payload = SIM_CASES[name].payload()
@@ -148,6 +136,6 @@ describe('Selected over a refused type', () => {
     const { seats } = resultOf(payload(), edit)
     const model = selectedModel(payload(), seats)
     expect(model.types).toEqual(RETRIEVAL_TYPES.map((type) => ({ type, ...REFUSED })))
-    expect(model).toMatchObject({ retrieved: null, total: null, keyword: [], anyRanked: true })
+    expect(model).toMatchObject({ retrieved: null, total: null, anyRanked: true })
   })
 })

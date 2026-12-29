@@ -517,21 +517,34 @@ describe('a result compared with the capture', () => {
   })
 
   it('never shows two equal scores in one cell, over a real result', () => {
-    const { payload, edit } = SIM_CASES.scoreMoves
-    const { types } = simulateCapture(payload(), edit)
-    const arrows = new Set<string | undefined>()
-    for (const type of RETRIEVAL_TYPES) {
-      const simulation = types[type]
-      if (simulation.status === 'refused') throw new Error(`${type} was refused`)
-      const score = columnSpecs(type, comparing(null)).find(({ id }) => id === 'score')!
-      for (const row of simulation.rows) {
-        const mark = score.mark?.(row) ?? null
-        if (mark === null) continue
-        expect(mark.line).not.toBe(`was ${score.text(row)}`)
-        arrows.add(mark.arrow)
+    /** The arrows drawn over a result, and how many of its rows' exact scores moved. */
+    function scoresUnder(payload: ProbeCapturePayload, edit: SimulationEdit) {
+      const { types } = simulateCapture(payload, edit)
+      const arrows = new Set<string | undefined>()
+      let moved = 0
+      for (const type of RETRIEVAL_TYPES) {
+        const simulation = types[type]
+        if (simulation.status === 'refused') throw new Error(`${type} was refused`)
+        const score = columnSpecs(type, comparing(null)).find(({ id }) => id === 'score')!
+        for (const row of simulation.rows) {
+          if (row.captured.final_score !== row.simulated.final_score) moved += 1
+          const mark = score.mark?.(row) ?? null
+          if (mark === null) continue
+          expect(mark.line).not.toBe(`was ${score.text(row)}`)
+          arrows.add(mark.arrow)
+        }
       }
+      return { arrows, moved }
     }
-    expect(arrows).toEqual(new Set(['▲', '▼']))
+    const { payload, edit } = SIM_CASES.scoreMoves
+    expect(scoresUnder(payload(), edit).arrows).toEqual(new Set(['▲', '▼']))
+
+    // Moved by too little to show: an exact comparison would mark them.
+    const deep = CAPTURES.deep()
+    const action = deep.params.ranker.weights.action + 1e-6
+    const nudged = scoresUnder(deep, { ranker: { weights: { action } } })
+    expect(nudged.moved).toBeGreaterThan(0)
+    expect(nudged.arrows).toEqual(new Set())
   })
 
   it('reads a row with no change as it does with nothing compared', () => {
