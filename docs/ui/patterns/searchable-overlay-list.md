@@ -397,12 +397,14 @@ width, self-alignment) from one familiar lever.
 
 **`selectedRowIds` — committed-value affordance.** Consumers that
 have a notion of "current selection" (a model picker, a single-select
-list) pass the row ids that mirror that value. The substrate paints
-each with `bg-bg-sunken` — the convention shared with Select's
-customContent rows — so consumers don't re-implement the
-selected-row visual. Multiple ids let one logical selection surface
-in multiple sections (the picker tints the same model in both the
-Favorites strip and its provider section). Suppresses `bg-tint-hover`
+list) pass the row ids that mirror that value. The substrate ends each
+in a check, as a Select's default rows do, so consumers don't
+re-implement the selected-row visual. The row's surface stays as it is:
+a token below `--bg-overlay` cuts the row out as a dark band on a dark
+theme, and a tint above it reads as a press that stuck. Multiple ids let
+one logical selection surface in multiple sections (the picker marks the
+same model in both the Favorites strip and its provider section).
+Suppresses `bg-tint-hover`
 on selected rows so the selection signal isn't muddled by hover.
 Distinct from highlight: highlight is the keyboard cursor, selected
 is the committed value. Consumers without a selection concept
