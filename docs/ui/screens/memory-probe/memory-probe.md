@@ -814,7 +814,9 @@ An empty pool still says there was nothing to rank.
 
 A column beside the open section on desktop and tablet, under the tabs
 and the diff line; a Sheet on phone. The column scrolls on its own and
-stays through a change of section.
+stays through a change of section. It is drawn on the section's right but
+comes before it in the tree, so that the keyboard reaches it without
+passing every row.
 
 - **Any capture:** the five budgets and the minimum score.
 - **A deep capture adds:** the four query weights (user action, scene
@@ -836,11 +838,15 @@ at every density, the
 [touch floor](../../foundations/mobile/touch.md#touch-target-floor-on-phone).
 
 The weights are relative: the ranker divides by the total of the queries
-present, so editing one never moves another. Each edited value is tinted
-and has a `↶` back to the captured one. `Use current budgets` fills in
-the story's five. It shows only when they differ from the captured ones,
-and not when the story's settings can't be read. The tables answer once
-nothing has changed for 250 ms, so a half-typed budget isn't run.
+present, so editing one never moves another. Diversity runs against its
+name: it is the share a row's own score keeps (`λ_div`), so 1 turns the
+diversity step off and a lower value spreads the picks more.
+
+Each edited value is tinted and has a `↶` back to the captured one.
+`Use current budgets` fills in the story's five. It shows only when they
+differ from the captured ones, and not when the story's settings can't be
+read. The tables answer once nothing has changed for 250 ms, so a
+half-typed budget isn't run.
 
 **Ranges.**
 
@@ -851,7 +857,7 @@ nothing has changed for 250 ms, so a half-typed budget isn't run.
 | A query weight                      | 0 to 100                  |
 | Decay, keyword match, lore priority | 0 to 10                   |
 | Matched chapter                     | 1 to 10                   |
-| Diversity                           | above 0 and at most 1     |
+| Diversity (1 = none)                | above 0 and at most 1     |
 
 A value out of range marks its input. So does an empty field, text that
 isn't a number, and a fraction where a whole number is wanted. Every such
@@ -963,7 +969,12 @@ out.
   counts, on a line of their own under the title: the Sheet's scrim dims
   the line at all times, and with the keyboard up the Sheet rises over it.
   The heading shows none until an edit is applied, and always keeps the
-  line's room, so the inputs don't move as the counts come.
+  line's room, so the inputs don't move as the counts come. While a value
+  is bad it keeps the earlier result's counts, and only the line behind the
+  Sheet says so. The Sheet closes when the window or a foldable leaves
+  phone width, and
+  [stays closed](../../foundations/mobile/collapse.md#state-preservation-on-reflow)
+  after.
 
 ## Entry points
 

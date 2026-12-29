@@ -387,8 +387,10 @@ C9 doesn't pin are the plan's to change.
   keeps while the capture is on screen, and on `applied`, delayed as the
   first task decided. It listens to no capture change: a write or an
   eviction doesn't touch the capture being read. It never logs from
-  render or from an effect
-  ([7b.4's rule](./04-hub-shell-calls-logs.md#for-later-slices)).
+  render; its host logs a failed simulation once, from an effect that
+  doesn't read the diagnostics store.
+  [7b.4's rule](./04-hub-shell-calls-logs.md#for-later-slices) bans only
+  one that depends on it.
 - **A covered hub computes nothing.** Two hubs can be mounted over the
   one slot, and both would re-rank on every edit. The hook reads
   `useIsRouteFocused` (`hooks/use-is-route-focused.ts`) and keeps its
@@ -417,7 +419,7 @@ C9 doesn't pin are the plan's to change.
   | Query weights         | User action, Scene digest, Last summary, Asked-for queries | `ranker.weights.action`, `.digest`, `.summary`, `.direct`       |
   | Decay per chapter     | Entities, Happenings, Threads                              | `ranker.lambda.<type>`                                          |
   | Boosts                | Keyword match, Matched chapter, Lore priority              | `ranker.kwBoost`, `ranker.chapterBoost`, `ranker.pinBoost.lore` |
-  | Revival and diversity | Revive from, Diversity                                     | `ranker.tauRevive`, `ranker.lambdaDiv`                          |
+  | Revival and diversity | Revive from, Diversity (1 = none)                          | `ranker.tauRevive`, `ranker.lambdaDiv`                          |
 
   Type names come from `probe.types` (C9). The leaves the simulator takes
   and canon's list leaves out (decay for lore and chapters, a pin boost
