@@ -2810,16 +2810,16 @@ class DatabaseService {
 
   /**
    * Delete rows by id in a single query (chunked to stay under SQLite's variable limit),
-   * instead of one round-trip per id. `column`/`table` are internal literals, never user input.
+   * instead of one round-trip per id. `table` is an internal literal, never user input.
    */
-  private async deleteByIds(table: string, ids: string[], column = 'id'): Promise<void> {
+  private async deleteByIds(table: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return
     const db = await this.getDb()
     const CHUNK = 500 // well under SQLite's 999 bound-parameter limit
     for (let i = 0; i < ids.length; i += CHUNK) {
       const slice = ids.slice(i, i + CHUNK)
       const placeholders = slice.map(() => '?').join(',')
-      await db.execute(`DELETE FROM ${table} WHERE ${column} IN (${placeholders})`, slice)
+      await db.execute(`DELETE FROM ${table} WHERE id IN (${placeholders})`, slice)
     }
   }
 
