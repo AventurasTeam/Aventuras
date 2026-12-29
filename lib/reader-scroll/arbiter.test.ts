@@ -502,6 +502,112 @@ describe('createScrollArbiter', () => {
     })
   })
 
+  describe('a viewport growing under an inline editor', () => {
+    const grow = (a: ReturnType<typeof createScrollArbiter>, hasFocusedEditor = true) =>
+      a.onViewportGrow({ hasFocusedEditor, scrollTop: 1_000 })
+
+    it('reveals the focused editor, and nothing without one', () => {
+      const a = createScrollArbiter()
+      a.onEditorFocused()
+      expect(grow(a)).toBe('editorReveal')
+      expect(grow(a, false)).toBe('none')
+    })
+
+    const userMoves: [string, (a: ReturnType<typeof createScrollArbiter>) => void][] = [
+      [
+        'a drag',
+        (a) => {
+          a.onTouchStart(1)
+          a.onTouchMove(1)
+          a.onTouchEnd(0)
+        },
+      ],
+      ['a wheel up', (a) => a.onWheel({ timeStamp: 0, deltaY: -40 })],
+      ['a wheel down', (a) => a.onWheel({ timeStamp: 0, deltaY: 40 })],
+      ['a scroll key up', (a) => a.onScrollKey({ upward: true })],
+      ['a scroll key down', (a) => a.onScrollKey({ upward: false })],
+      [
+        'a scrollbar press',
+        (a) => {
+          a.onPointerDown({
+            onScroller: true,
+            offsetX: 805,
+            clientWidth: 800,
+            overflows: true,
+            button: 0,
+            pointerType: 'mouse',
+          })
+          a.onScrollbarDragEnd()
+        },
+      ],
+      ['a jump to the bottom', (a) => a.onSmoothJumpToBottom({ now: 0 })],
+      ['a slice swap to the bottom', (a) => a.onLandAtBottom({ now: 0 })],
+      [
+        'a jump to an entry',
+        (a) => {
+          a.onJumpPending()
+          a.onLandingStarted()
+          a.onLandingStopped()
+        },
+      ],
+    ]
+
+    it.each(userMoves)('leaves the reader where %s took it', (_, move) => {
+      const a = createScrollArbiter()
+      a.onEditorFocused()
+      move(a)
+      expect(a.editorLeft).toBe(true)
+      expect(grow(a)).toBe('none')
+    })
+
+    it('reveals again once a shrink brought the editor back or it took focus anew', () => {
+      const a = createScrollArbiter()
+      a.onWheel({ timeStamp: 0, deltaY: 40 })
+      a.recordProgrammaticWrite(1_200, 'autoscroll')
+      expect(grow(a)).toBe('none')
+      a.recordProgrammaticWrite(1_200, 'editorReveal')
+      expect(grow(a)).toBe('editorReveal')
+
+      a.onWheel({ timeStamp: 1, deltaY: 40 })
+      expect(grow(a)).toBe('none')
+      a.onEditorFocused()
+      expect(grow(a)).toBe('editorReveal')
+    })
+
+    it('waits for rest mid-gesture, and for a jump not at all', () => {
+      const a = createScrollArbiter()
+      a.onEditorFocused()
+      a.onTouchStart(1)
+      expect(grow(a)).toBe('none')
+      a.onTouchEnd(0)
+      expect(a.planRestFlush(restContext({ hasFocusedEditor: true }))).toEqual({
+        kind: 'editorReveal',
+      })
+
+      a.onPendingBottomSet()
+      a.onEditorFocused()
+      expect(grow(a)).toBe('none')
+      a.onPendingBottomCleared()
+      expect(a.planRestFlush(restContext({ hasFocusedEditor: true })).kind).toBe('proceed')
+    })
+
+    // Growing at the bottom clamps scrollTop, and the keyboard's shrink follows at once.
+    it("takes the growth's own clamp for no gesture, so the next shrink reveals at once", () => {
+      const a = createScrollArbiter()
+      a.onEditorFocused()
+      grow(a)
+      expect(a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 0 }).isEcho).toBe(true)
+      expect(
+        a.onViewportShrink({
+          hasFocusedEditor: true,
+          hasNewer: false,
+          distanceBeforePx: 0,
+          scrollTop: 1_000,
+        }),
+      ).toBe('editorReveal')
+    })
+  })
+
   describe('wheel-chain liveness and post-commit grace', () => {
     it('stays live across slow commits and requests a grace re-arm on landing start', () => {
       const a = createScrollArbiter()

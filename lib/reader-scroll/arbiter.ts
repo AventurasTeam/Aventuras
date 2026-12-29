@@ -36,6 +36,8 @@ export type StreamUpdateAction = 'none' | 'autoscrollWrite' | 'startBottomPin' |
 
 export type ShrinkAction = 'none' | 'editorReveal' | 'startBottomPin'
 
+export type GrowAction = 'none' | 'editorReveal'
+
 export type RestFlushPlan =
   | { kind: 'skip' }
   | { kind: 'editorReveal' }
@@ -67,6 +69,8 @@ export type ScrollArbiter = {
   readonly autoscrollState: AutoscrollState
   readonly streamActive: boolean
   readonly lastDistance: number
+  /** A gesture or a jump moved the reader since the inline editor took focus or was revealed. */
+  readonly editorLeft: boolean
 
   recordProgrammaticWrite(scrollTop: number, owner: ScrollWriteOwner): void
   autoscrollApplied(distanceFromBottomPx: number): void
@@ -115,6 +119,8 @@ export type ScrollArbiter = {
     distanceBeforePx: number
     scrollTop: number
   }): ShrinkAction
+  onEditorFocused(): void
+  onViewportGrow(input: { hasFocusedEditor: boolean; scrollTop: number }): GrowAction
   onChapterBreakMounted(input: {
     hasNewer: boolean
     preBreakDistancePx: number
@@ -143,6 +149,7 @@ export function createScrollArbiter(): ScrollArbiter {
   let pendingWrite: { scrollTop: number; owner: ScrollWriteOwner } | null = null
   let pendingRepin: PendingRepin | null = null
   let pendingEditorReveal = false
+  let editorLeft = false
   let smoothJumpCatchUp = false
 
   let landingState: 'none' | 'pending' | 'running' = 'none'
@@ -157,9 +164,14 @@ export function createScrollArbiter(): ScrollArbiter {
   const hasActiveJump = () => landingState !== 'none' || pendingBottom
   const ownsViewport = () => landingState === 'running' || bottomPinActive
 
+  const leaveEditor = () => {
+    pendingEditorReveal = false
+    editorLeft = true
+  }
+
   const clearDeferred = () => {
     pendingRepin = null
-    pendingEditorReveal = false
+    leaveEditor()
     smoothJumpCatchUp = false
     pendingJumpAt = Number.NEGATIVE_INFINITY
   }
@@ -203,9 +215,13 @@ export function createScrollArbiter(): ScrollArbiter {
     get lastDistance() {
       return lastDistance
     },
+    get editorLeft() {
+      return editorLeft
+    },
 
     recordProgrammaticWrite(scrollTop, owner) {
       pendingWrite = { scrollTop, owner }
+      if (owner === 'editorReveal') editorLeft = false
     },
 
     autoscrollApplied(distanceFromBottomPx) {
@@ -301,6 +317,7 @@ export function createScrollArbiter(): ScrollArbiter {
       const reverses = sign !== 0 && lastWheelSign !== 0 && sign !== lastWheelSign
       if (sign !== 0) lastWheelSign = sign
       wheelChainActive = true
+      editorLeft = true
       if (deltaY < 0) interruptAutoscroll()
       return {
         armWheelChain: true,
@@ -315,6 +332,7 @@ export function createScrollArbiter(): ScrollArbiter {
     },
 
     onScrollKey({ upward }) {
+      editorLeft = true
       if (upward) {
         interruptAutoscroll()
         return { stopBottomPin: true, stopLanding: true, stopAnchorHold: true }
@@ -375,7 +393,7 @@ export function createScrollArbiter(): ScrollArbiter {
 
     onSmoothJumpToBottom({ now }) {
       pendingRepin = null
-      pendingEditorReveal = false
+      leaveEditor()
       lastDistance = 0
       smoothJumpCatchUp = true
       if (streamActive) {
@@ -388,7 +406,7 @@ export function createScrollArbiter(): ScrollArbiter {
 
     onLandAtBottom({ now }) {
       pendingRepin = null
-      pendingEditorReveal = false
+      leaveEditor()
       smoothJumpCatchUp = false
       lastDistance = 0
       pendingJumpAt = now
@@ -454,6 +472,22 @@ export function createScrollArbiter(): ScrollArbiter {
         return 'none'
       }
       return 'startBottomPin'
+    },
+
+    onEditorFocused() {
+      editorLeft = false
+    },
+
+    onViewportGrow({ hasFocusedEditor, scrollTop }) {
+      if (!hasFocusedEditor || editorLeft || hasActiveJump()) return 'none'
+      if (isMidGesture()) {
+        pendingEditorReveal = true
+        return 'none'
+      }
+      // At the bottom a growth clamps scrollTop; read as a gesture, that scroll would hold back
+      // the reveals of the keyboard's shrink right behind it.
+      pendingWrite = { scrollTop, owner: 'editorReveal' }
+      return 'editorReveal'
     },
 
     onChapterBreakMounted({ hasNewer, preBreakDistancePx, scrollTop }) {

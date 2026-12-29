@@ -126,6 +126,7 @@ const noopHandlers = {
   onSetWindow: async () => {},
   onEntryLanded: async () => {},
   onEditSession: async () => {},
+  onEditorFocus: async () => {},
 }
 
 const HEAD_TURN_ROWS = ROWS.slice(0, 3)

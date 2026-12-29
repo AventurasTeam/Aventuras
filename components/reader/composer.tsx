@@ -48,6 +48,7 @@ type ComposerProps = {
   deep?: DeepRequestControl
   onSend: (rawText: string, mode: ComposerMode) => void
   onCancel: () => void
+  onFocus?: () => void
 }
 
 type ComposerHandle = {
@@ -97,6 +98,7 @@ export const Composer = forwardRef(function Composer(
     deep,
     onSend,
     onCancel,
+    onFocus,
   }: ComposerProps,
   ref: ForwardedRef<ComposerHandle>,
 ) {
@@ -180,6 +182,7 @@ export const Composer = forwardRef(function Composer(
         editable={!disabled}
         placeholder={t('reader:composerPlaceholder')}
         lints={lints}
+        onFocus={onFocus}
       />
 
       {/* Raw text, not the stored wrapped form: the wrap's subject word and punctuation are
