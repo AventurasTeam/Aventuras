@@ -75,28 +75,16 @@ icons on desktop.
 ### Why color tiers, not opacity tiers
 
 An earlier draft of this pattern specified opacity-based muting
-(~0.35–0.40 default, 1.0 on hover). Two problems surfaced when
-the IconAction primitive was implemented and reviewed:
-
-1. **NativeWind opacity isn't hover-composable.** Opacity is
-   extracted to a style prop via `cssInterop` rather than emitted
-   as a CSS class, so `hover:opacity-100` and
-   `group-hover:opacity-100` never fire through CSS-driven hover
-   state. Background-color hover modifiers work because `bg-*`
-   stays a regular class with a `:hover` selector; opacity does
-   not. Routing opacity through JS-tracked hover state via
-   `Pressable.onHoverIn` is possible but adds rendering churn for
-   a purely visual cue.
-2. **Opacity-muted-active and color-muted-disabled collide
-   visually.** `text-fg-primary` rendered at 40% opacity reads as
-   roughly the same midpoint grey as `text-fg-muted` at 100%
-   opacity, so a disabled-vs-enabled side-by-side comparison
-   looks identical when one uses opacity and the other uses
-   color. The two muting axes cancel.
+(~0.35–0.40 default, 1.0 on hover). Reviewing the IconAction
+primitive showed why not: **opacity-muted-active and
+color-muted-disabled collide visually.** `text-fg-primary` rendered
+at 40% opacity reads as roughly the same midpoint grey as
+`text-fg-muted` at 100% opacity, so a disabled-vs-enabled
+side-by-side comparison looks identical when one uses opacity and
+the other uses color. The two muting axes cancel.
 
 Color-tiered muting (three slots: `--fg-primary` /
-`--fg-secondary` / `--fg-muted`) sidesteps both problems. Tiers
-compose cleanly with `:hover` / `:group-hover` modifiers, give a
+`--fg-secondary` / `--fg-muted`) sidesteps this. Tiers compose cleanly with `:hover` / `:group-hover` modifiers, give a
 genuine three-step visual hierarchy, and degrade gracefully on
 touch where hover is absent — disabled remains visibly different
 from enabled because the color slot differs, not because the

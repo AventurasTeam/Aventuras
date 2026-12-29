@@ -152,11 +152,9 @@ brightens it for action discovery on desktop. Touch users tap the
 muted star directly.
 
 **Why color tiers, not opacity tiers** — an earlier draft used
-`opacity-25 → opacity-100` on hover, but cssInterop strips
-`opacity` to a style prop on RN-Web that doesn't compose with
-`hover:` modifiers (the same trap icon-actions hit). Color tiers
-deliver the same visual hierarchy through a property that does
-compose.
+`opacity-25 → opacity-100` on hover. Color tiers deliver the same
+visual hierarchy without reading as disabled
+([`icon-actions.md → Why color tiers, not opacity tiers`](./icon-actions.md#why-color-tiers-not-opacity-tiers)).
 
 This is the canonical exception to icon-actions; new inline
 single-icon affordances inside content (not action clusters)
