@@ -19,14 +19,13 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 import { database } from './database'
+import type { DbStatement } from './dbStatement'
 
-type Submitted = { sql: string; params: unknown[] }[]
-
-function submittedStatements(): Submitted {
+function submittedStatements(): DbStatement[] {
   expect(mocks.invoke).toHaveBeenCalledOnce()
   const [command, payload] = mocks.invoke.mock.calls[0]
   expect(command).toBe('db_transaction')
-  return (payload as { statements: Submitted }).statements
+  return (payload as { statements: DbStatement[] }).statements
 }
 
 const squashed = (sql: string) => sql.replace(/\s+/g, ' ').trim()

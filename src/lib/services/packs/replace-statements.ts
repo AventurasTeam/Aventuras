@@ -1,10 +1,5 @@
+import type { DbStatement } from '../dbStatement'
 import type { PackExport } from './validation'
-
-/** A statement in the form `database.transaction` takes. */
-export interface Statement {
-  sql: string
-  params: unknown[]
-}
 
 const TEMPLATE_SQL = `INSERT INTO pack_templates (id, pack_id, template_id, content, content_hash, baseline_hash, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -25,7 +20,7 @@ export function packTemplateStatement(args: {
   content: string
   contentHash: string
   now: number
-}): Statement {
+}): DbStatement {
   return {
     sql: TEMPLATE_SQL,
     params: [
@@ -57,7 +52,7 @@ export function shippedTemplateStatement(args: {
   content: string
   contentHash: string
   now: number
-}): Statement {
+}): DbStatement {
   return {
     sql: 'UPDATE pack_templates SET content = ?, content_hash = ?, baseline_hash = ?, updated_at = ? WHERE pack_id = ? AND template_id = ?',
     params: [
@@ -76,7 +71,7 @@ export function shippedTemplateStatements(args: {
   packId: string
   rows: { templateId: string; content: string; contentHash: string }[]
   now: number
-}): Statement[] {
+}): DbStatement[] {
   return args.rows.map((row) =>
     shippedTemplateStatement({ packId: args.packId, ...row, now: args.now }),
   )
@@ -94,7 +89,7 @@ export function packVariableStatement(args: {
   variable: PackExport['variables'][number]
   sortOrder: number
   now: number
-}): Statement {
+}): DbStatement {
   const { variable } = args
   return {
     sql: VARIABLE_SQL,
@@ -130,7 +125,7 @@ export function packReplacementStatements(args: {
   hashes: Map<string, string>
   ids: { templates: string[]; variables: string[] }
   now: number
-}): Statement[] {
+}): DbStatement[] {
   const { packId, packData, hashes, ids, now } = args
 
   if (ids.templates.length !== packData.templates.length) {
@@ -140,7 +135,7 @@ export function packReplacementStatements(args: {
     throw new Error('packReplacementStatements: one id required per variable')
   }
 
-  const statements: Statement[] = [
+  const statements: DbStatement[] = [
     {
       sql: 'UPDATE preset_packs SET description = ?, author = ?, updated_at = ? WHERE id = ?',
       params: [packData.description ?? null, packData.author ?? null, now, packId],

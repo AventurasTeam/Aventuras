@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Chapter, StoryEntry, TimeAnchor, TimeTracker } from '#lib/types/index.ts'
 import type { Checkpoint } from '#lib/types/index.ts'
+import type { DbStatement } from '../dbStatement'
 import {
   planReconciliation,
   fingerprintPreview,
@@ -301,7 +302,7 @@ describe('reconciliationStatements: an anchor edited for the reconciliation', ()
     note: 'dawn',
     createdAt: 4,
   })
-  const anchorStatements = (statements: { sql: string; params?: unknown[] }[]) =>
+  const anchorStatements = (statements: DbStatement[]) =>
     statements.filter((statement) => statement.sql.includes('time_anchors'))
 
   it('stores the anchor once, in the same unit', () => {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SyncEnvelope, SyncWebviewRequest } from '#lib/types/sync.ts'
+import type { DbStatement } from '../dbStatement'
 
 const sync = {
   request: vi.fn(),
@@ -80,7 +81,7 @@ function envelope(over: Partial<SyncEnvelope> = {}): SyncEnvelope {
   }
 }
 
-function writes(): { sql: string; params?: unknown[] }[] {
+function writes(): DbStatement[] {
   return db.transaction.mock.calls.flatMap(([statements]) => statements)
 }
 

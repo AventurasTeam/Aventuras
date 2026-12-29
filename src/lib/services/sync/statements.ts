@@ -1,9 +1,5 @@
 import type { SyncEntityType, SyncVector } from '#lib/types/sync.ts'
-
-export interface SqlStatement {
-  sql: string
-  params?: unknown[]
-}
+import type { DbStatement } from '../dbStatement'
 
 /** Gives an item an identity and this device's first edit, unless it already has one. */
 export function ensureIdentityStatements(
@@ -11,7 +7,7 @@ export function ensureIdentityStatements(
   localId: string,
   syncId: string,
   selfId: string,
-): SqlStatement[] {
+): DbStatement[] {
   return [
     {
       sql: 'INSERT OR IGNORE INTO sync_identity (entity_type, local_id, sync_id) VALUES (?, ?, ?)',
@@ -42,7 +38,7 @@ export interface AdoptVector {
  * Makes `vector` this item's whole sync state, and goes last in a batch so it overrides whatever
  * the batch's writes counted. The self row is always written for the same reason.
  */
-export function adoptVectorStatements(adopt: AdoptVector): SqlStatement[] {
+export function adoptVectorStatements(adopt: AdoptVector): DbStatement[] {
   const { entityType, localId, syncId, vector, selfId, peerId, now, lastSynced } = adopt
   const devices = new Set([...Object.keys(vector), ...Object.keys(lastSynced ?? {}), selfId])
   if (peerId) devices.add(peerId)
@@ -78,7 +74,7 @@ export function adoptVectorStatements(adopt: AdoptVector): SqlStatement[] {
   ]
 }
 
-export function rememberDeviceStatement(deviceId: string, name: string): SqlStatement {
+export function rememberDeviceStatement(deviceId: string, name: string): DbStatement {
   return {
     sql: `INSERT INTO sync_device (device_id, name, is_self) VALUES (?, ?, 0)
           ON CONFLICT (device_id) DO UPDATE SET name = excluded.name`,

@@ -271,11 +271,6 @@ interface SyncRecordRow {
   last_synced_at: number | null
 }
 
-interface SqlBatchStatement {
-  sql: string
-  params?: unknown[]
-}
-
 export interface SyncListingRow {
   localId: string
   name: string
@@ -298,7 +293,7 @@ function packContentStatements(
   packId: string,
   packData: PackExport,
   hashes: Map<string, string>,
-): SqlBatchStatement[] {
+): DbStatement[] {
   return packReplacementStatements({
     packId,
     packData,
@@ -382,7 +377,7 @@ class DatabaseService {
    * Returns the rows affected by each, in order. The whole batch rolls back on the first
    * error, and the rejection carries the failing statement's message.
    */
-  async transaction(statements: { sql: string; params?: unknown[] }[]): Promise<number[]> {
+  async transaction(statements: DbStatement[]): Promise<number[]> {
     if (statements.length === 0) return []
     // The command opens the file itself with `create_if_missing(false)`, so the plugin has
     // to have been through load and migrations first.
@@ -4012,7 +4007,7 @@ class DatabaseService {
   }
 
   /** A pack's contents and metadata as one batch of statements, keeping its id. */
-  async packSyncStatements(packId: string, packData: PackExport): Promise<SqlBatchStatement[]> {
+  async packSyncStatements(packId: string, packData: PackExport): Promise<DbStatement[]> {
     return [
       ...packContentStatements(packId, packData, await packTemplateHashes(packData)),
       {
@@ -4102,7 +4097,7 @@ class DatabaseService {
   vaultCharacterReplaceStatement(
     c: VaultCharacter,
     metadataPatch: Record<string, unknown>,
-  ): SqlBatchStatement {
+  ): DbStatement {
     return {
       sql: `UPDATE character_vault SET name = ?, description = ?, traits = ?,
               visual_descriptors = ?, portrait = ?, tags = ?,
@@ -4124,7 +4119,7 @@ class DatabaseService {
   vaultLorebookReplaceStatement(
     l: VaultLorebook,
     metadataPatch: Record<string, unknown>,
-  ): SqlBatchStatement {
+  ): DbStatement {
     return {
       sql: `UPDATE lorebook_vault SET name = ?, description = ?, entries = ?, tags = ?,
               metadata = json_patch(COALESCE(metadata, '{}'), ?)
@@ -4143,7 +4138,7 @@ class DatabaseService {
   vaultScenarioReplaceStatement(
     s: VaultScenario,
     metadataPatch: Record<string, unknown>,
-  ): SqlBatchStatement {
+  ): DbStatement {
     return {
       sql: `UPDATE scenario_vault SET name = ?, description = ?, setting_seed = ?, npcs = ?,
               primary_character_name = ?, first_message = ?, alternate_greetings = ?,
@@ -4166,7 +4161,7 @@ class DatabaseService {
   }
 
   /** The time an item changed on the device it came from. */
-  syncedTimeStatement(section: SyncSection, id: string, updatedAt: number): SqlBatchStatement {
+  syncedTimeStatement(section: SyncSection, id: string, updatedAt: number): DbStatement {
     return {
       sql: `UPDATE ${SYNC_LISTINGS[section].table} SET updated_at = ? WHERE id = ?`,
       params: [updatedAt, id],
@@ -4642,10 +4637,7 @@ class DatabaseService {
    * The statements that take a runtime variable's values out of every entity that carries
    * them, across the stories on this pack.
    */
-  private clearRuntimeVarStatements(
-    packId: string,
-    defId: string,
-  ): { sql: string; params: unknown[] }[] {
+  private clearRuntimeVarStatements(packId: string, defId: string): DbStatement[] {
     const jsonPath = runtimeVarPath(defId)
 
     return RUNTIME_VAR_ENTITY_TABLES.map((table) => ({
@@ -4659,7 +4651,7 @@ class DatabaseService {
     packId: string,
     defId: string,
     newVariableName: string,
-  ): { sql: string; params: unknown[] }[] {
+  ): DbStatement[] {
     const jsonPath = runtimeVarPath(defId)
     const varNamePath = runtimeVarPath(defId, 'variableName')
 

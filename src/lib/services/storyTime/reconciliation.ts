@@ -7,6 +7,7 @@
  */
 
 import type { Chapter, Checkpoint, StoryEntry, TimeAnchor, TimeTracker } from '#lib/types/index.ts'
+import type { DbStatement } from '../dbStatement'
 import type { ReconciledTime } from './reconcile'
 import type { Boundary } from './boundaries'
 import { toMinutes } from './minutes'
@@ -155,13 +156,13 @@ export function fingerprintPreview(input: {
 
 export interface ReconciliationWriteDeps {
   /** Runs every statement as one unit, or none of them. */
-  transaction: (statements: { sql: string; params?: unknown[] }[]) => Promise<unknown>
+  transaction: (statements: DbStatement[]) => Promise<unknown>
   /** In-memory state, published only after the commit succeeds. */
   publish: (plan: ReconciliationPlan) => void
 }
 
 /** Storing an anchor, replacing any the entry already carries. */
-export function timeAnchorUpsert(anchor: TimeAnchor): { sql: string; params: unknown[] } {
+export function timeAnchorUpsert(anchor: TimeAnchor): DbStatement {
   return {
     sql: `INSERT INTO time_anchors (id, story_id, entry_id, asserted_time, note, created_at)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -181,9 +182,9 @@ export function timeAnchorUpsert(anchor: TimeAnchor): { sql: string; params: unk
 export function reconciliationStatements(
   plan: ReconciliationPlan,
   entries: StoryEntry[],
-): { sql: string; params?: unknown[] }[] {
+): DbStatement[] {
   const metadataById = new Map(entries.map((entry) => [entry.id, entry.metadata ?? {}]))
-  const statements: { sql: string; params?: unknown[] }[] = []
+  const statements: DbStatement[] = []
 
   for (const time of plan.times) {
     const metadata = { ...metadataById.get(time.entryId), timeStart: time.start, timeEnd: time.end }
