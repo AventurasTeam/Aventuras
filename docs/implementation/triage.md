@@ -289,20 +289,6 @@ slice-planning gate forces its resolution before that slice is planned.
   earlier, or by holding the state of every such field inside its portal;
   either way that comment is corrected.
 
-- **The probe's open settings table leaves a phone little room for a
-  type's rows.** It opens in a header that doesn't scroll, up to 192 dp
-  (`CAPPED` in
-  `components/diagnostics/probe/simulate/settings-line.tsx`). With seven
-  or more changes on a 360 dp wide emulator, a type's section keeps 58 dp
-  at 640 dp tall, its funnel line and no row; at 720 its filters and the
-  table's header, at 800 two rows. With one change it keeps 206 dp at 640.
-  Closing the line gives the room back. Measured at Slice 7b.10
-  (2026-12-29); the coordinator had ruled the cap. **Settled by** ruling
-  it fine, or by a lower cap on phone. A cap of 130 dp was tried: seven
-  changes then leave 62 dp more, which at 360 × 640 is the filters and a
-  cut header, still no row, and at 720 one row; three of the seven changes
-  are in sight in place of five, and one to three changes gain nothing.
-
 - **With the keyboard up, the values Sheet hides why its last input is
   bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light
   capture's `Lowest score`: the border turns red, and the range line under
@@ -1739,15 +1725,6 @@ slice-planning gate forces its resolution before that slice is planned.
   this is likely the hover tint. **Settled by** the tint applying only to a
   pointer that can hover, checked on a device.
 
-- **An opened capture's header wraps to two tall lines with a trailing `·`.** On
-  a phone, when the entry is a link and the branch name is long, the pointer line
-  wraps. A field and the dot after it wrap as one
-  (`components/diagnostics/probe/capture-header.tsx:68-80`), so the first line
-  ends on the dot, and both lines stand a touch target tall, the second for the
-  run chip (`:172`). Seen at Slice 7b.9's emulator pass (2026-12-28); the header
-  is Slice 7b.7's. **Settled by** separators that a wrap drops, or ruling it
-  fine.
-
 - **A press on the reader's probe action reads every entry of its branch
   twice on Android.** The press's lookup needs two or three rows and reads
   the whole branch (`components/diagnostics/probe/entry-capture.ts`, through
@@ -1775,15 +1752,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [another reason](lessons-learned/expo-dom-bridge-identity-and-rejections.md).
   Counted at Slice 7b.9's load test (2026-12-28), on `main` too. **Settled
   by** a stable callback.
-
-- **An opened capture's header grows about 0.1 s after it lands, on
-  Android.** At first it holds the entry's number, the branch and `Delete`,
-  then the full header once the capture is read
-  (`components/diagnostics/probe/capture-header.tsx`), which moves `Delete`
-  lower and further right. Seen on the emulator after a press in the reader,
-  at Slice 7b.9's load test (2026-12-28); whether opening from the list does
-  the same wasn't checked. **Settled by** the first header holding its final
-  height.
 
 - **`lib/stores/__tests__/public-api.typecheck.ts` lints with two
   `import/no-duplicates` warnings,** at lines 9 and 29: it imports
