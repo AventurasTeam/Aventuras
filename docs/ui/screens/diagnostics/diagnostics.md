@@ -351,7 +351,7 @@ run.
 Gantt-style horizontal bars positioned by `phaseEvents`:
 
 ```
-0.00s           1.05s                    2.10s
+           0.00s          1.05s         2.10s
 pre        ▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0.09s
 retrieval  ░▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0.46s
 narrative  ░░░░░▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░   0.80s

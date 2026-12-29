@@ -106,7 +106,7 @@ viewport.
   placeholder.
 - **Title row** — title (bold), with a **favorite star inline
   before the title** that's a clickable toggle: outline + muted
-  for non-favorited (~25% opacity, reveals on hover), filled gold
+  for non-favorited (brighter on hover or focus), filled gold
   for favorited. Clicking flips the state. Favorite is the only
   menu action promoted to inline chrome because it's frequent
   enough to earn a dedicated affordance. `Draft` or `Archived`
@@ -375,7 +375,7 @@ phone-tier specifics below.
   shape change.
 - **Favorite star.** Already implements
   [always-visible-muted](../../patterns/icon-actions.md#visibility--always-rendered-color-tiered-brighten-on-hover)
-  (`opacity: 0.25` default, brighten on hover / focus on desktop).
+  (`--fg-muted` at rest, brighter on hover / focus on desktop).
   Touch users see the muted star without any hover state — exactly
   the canonical pattern per
   [touch.md → Hover translation](../../foundations/mobile/touch.md#hover-translation).

@@ -502,8 +502,6 @@ function WorldTimeFooter({
   )
 }
 
-// Tailwind's animate-pulse doesn't run on native, so the "model is thinking"
-// indication loops opacity through Reanimated instead.
 // --- World-state panel -------------------------------------------------------
 // docs/ui/patterns/entry-card.md → World-state panel. Absolute scene fields come
 // from the entry's metadata; `stateReport` adds what THIS turn reported.
@@ -940,6 +938,7 @@ function StateProblems({
   )
 }
 
+// Tailwind's animate-pulse doesn't run on native.
 function Pulsing({ children }: { children: ReactNode }) {
   const opacity = useSharedValue(1)
   useEffect(() => {
