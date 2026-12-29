@@ -433,11 +433,11 @@ C9 doesn't pin are the plan's to change.
   they differ from the captured ones, and reads them from the settings
   line's own source ([below](#the-settings-line)).
 - **On phone** the panel is a bottom Sheet at `medium`, 60 %, that this
-  slice opens from `Values ↑` in the header, so the diff line stays in
-  view above it. The node isn't passed to `CaptureSections` then.
-  Canon's 65 % is no size the Sheet has
-  (`components/ui/sheet.tsx:219-223`). Whether it is open is component
-  state, never the slot's.
+  slice opens from `Values ↑` in the header. The Sheet's scrim dims the
+  diff line, and with the keyboard up the Sheet rises over it, so its
+  heading repeats the three counts. The node isn't passed to
+  `CaptureSections` then. Whether it is open is component state, never
+  the slot's.
 
 ### Results in 7b.8's table
 
@@ -453,7 +453,7 @@ C9 doesn't pin are the plan's to change.
     own container, so it narrows with no edit;
   - the table's two halves, for the tone per row below;
   - what the sections pass down: the marks to the strip, the notice and
-    the three empty wordings, `Changes only` among the filters' options,
+    the empty wordings, `Changes only` among the filters' options,
     and a result's rows, figures and values to the funnel line,
     `Selected` and the row Sheet.
 - **The rows are the simulator's own.** A `SimulatedRow` goes in where a
@@ -495,17 +495,18 @@ C9 doesn't pin are the plan's to change.
   - The fixed name cell paints that surface under its tint, on web and on
     native, or scrolled cells show through.
   - A tinted row uses primary text throughout, a row cut before ranking
-    and the `was` included: `was` is set smaller, not muted. Muted text
-    fails on these tints in most themes.
+    and the `was` included: `was` is primary text at the table's size,
+    not muted. Muted text fails on these tints in most themes.
 - **Filters.** `Changes only` joins the row, first, while simulating.
   `Seated`, `Dropped` and `Revived` read the simulated result, `Revived`
   by 7b.8's own rule over the simulated rows and the edited threshold.
   Row order follows the simulated rank. With no result to compare
   ([below](#an-empty-edit-that-refuses-and-a-damaged-capture)) the
   `changes` filter lists every row, or the table would open empty.
-- **`Changes only` with nothing to show has three wordings,** and none of
+- **`Changes only` with nothing to show has four wordings,** and none of
   them is the filter's no-results state:
   - no edit yet: say that nothing has been edited, and to change a value;
+  - a bad value as the first edit: say there is no result to show;
   - an edit that changes nothing in this type;
   - an approximate type where no ranked row changed. The sentence names
     its reason: the captured chapters on Happenings, the keyword seats on
@@ -606,8 +607,8 @@ C9 doesn't pin are the plan's to change.
 - **`Simulate`** joins the action row in 7b.7's `capture-header.tsx`,
   first, for a capture that decoded: `Delete` stays an unreadable one's
   only action, as canon has it. On a failed capture it is a disabled
-  `ReasonButton` (`components/compounds/reason-button.tsx`): there is no
-  complete ranking to re-run.
+  `Button` with the reason as its tooltip on web and on a line under the
+  row on native: there is no complete ranking to re-run.
 - **While simulating** the row holds `Done`, a link reading
   `Story Settings · Memory`, and on phone `Values ↑`. `Delete`, and
   7b.9's `Export`, belong to inspect.
@@ -638,8 +639,10 @@ C9 doesn't pin are the plan's to change.
     reader is told;
   - the ranker's 25, against `RANKER_DEFAULTS`
     (`lib/retrieval/constants.ts:11-26`): only an app update moves them.
-    Six have no input in the panel to take a name from: the pre-filter's
-    cut and the five row overheads ([Open questions](#open-questions)).
+    Twelve have no input in the panel to take a name from: decay for lore
+    and chapters, the pin boost for the four types but lore, the
+    pre-filter's cut and the five row overheads
+    ([Open questions](#open-questions)).
 
   It is a record over every leaf of the snapshot's type, so a tunable
   added later fails to compile instead of never being compared.
@@ -648,8 +651,8 @@ C9 doesn't pin are the plan's to change.
   story, since the hub picks any story. The hub loads the rows as it
   mounts (`app/diagnostics/index.tsx:37-39`) and a save refreshes them
   (`lib/actions/stories/update-story-settings.ts:134`). The row is raw
-  JSON behind a cast, so it is parsed by `storySettingsPanelData`
-  (`components/story-settings/panel-data.ts:48-75`): an older row that
+  JSON behind a cast, so it is parsed by `storySettingsSchema`, in
+  `useStorySettings` (`probe/use-story-settings.ts`): an older row that
   lacks a buffer key then reads its default, not as a change.
 - **One hook makes that read** and serves the line and
   `Use current budgets`, so the two can't disagree. It takes the story
@@ -695,13 +698,13 @@ C9 doesn't pin are the plan's to change.
 ### Locale strings
 
 - A `simulate` group under `probe` in `locales/en/diagnostics.json` (C7):
-  the header's controls, the panel, the marks, the notices, the three
-  empty wordings, the diff line with plurals, the settings line. Budget
-  names come from `probe.types`. The buffer's and the keywords' names
-  come from Story Settings' own strings
-  (`locales/en/story-settings.json:306-357`), read and not edited, with
-  their section's name in front where the string alone says too little
-  (`Mode`, `Cascade`).
+  the header's controls, the panel, the marks, the notices, the empty
+  wordings, the diff line with plurals, the settings line. The panel's
+  budget names come from `probe.types`. The settings line takes the
+  budgets', the buffer's and the keywords' names from Story Settings' own
+  strings (`locales/en/story-settings.json:306-357`), read and not
+  edited, with their section's name in front where the string alone says
+  too little (`Mode`, `Cascade`).
 
 ### Canon, wireframe and docs this PR edits
 
@@ -712,11 +715,11 @@ C9 doesn't pin are the plan's to change.
     capture never does;
   - [Why single-table-with-diffs](../../../../ui/screens/memory-probe/memory-probe.md#why-single-table-with-diffs-and-not-side-by-side)
     (R12): `diff-add`, `diff-rem` and `diff-mod` leave for the success,
-    danger and warning fills at 12 % under primary text; `was` is small,
-    not faint; what counts as a change;
+    danger and warning fills at 12 % under primary text; `was` is primary
+    text at the table's size, not faint; what counts as a change;
   - [Diff line](../../../../ui/screens/memory-probe/memory-probe.md#diff-line):
     when the no-edit sentence shows, that a refused type counts nothing,
-    and the three empty wordings of `Changes only`;
+    and the empty wordings of `Changes only`;
   - [Values panel](../../../../ui/screens/memory-probe/memory-probe.md#values-panel):
     the bounds, every bad input marked, a bad captured budget, and the
     `Deep` sentence shown only where `Deep` is offered (R13);
@@ -742,8 +745,7 @@ C9 doesn't pin are the plan's to change.
   beside it says of itself. The retrieval tuning entry stays: this slice
   is its instrument, not its work.
 - `docs/ui/component-inventory.md`: rows for the values panel, the diff
-  line and the settings line, and `NumberInput`'s and `ReasonButton`'s
-  new use.
+  line and the settings line, and `NumberInput`'s new use.
 - `docs/implementation/triage.md`, "Small gaps beside the probe and the
   retrieval pass": the bullet that no test holds a budget its keyword
   seats overspend closes with criterion 13.
@@ -1068,112 +1070,322 @@ with `cp`; never `git stash`):
 
 ## Open questions
 
-- **The inputs' upper bounds.** The engine bounds three. The overflow
-  that reads as a faithful empty selection needs values near `1e308`, so
-  any human ceiling closes it; what matters is that a ceiling never marks
-  a value the story or the app uses. Recommended: no ceiling on a budget,
-  Story Settings' own whole-number rule; weights 0 to 100; decay and the
-  keyword and lore-priority boosts 0 to 10; matched chapter 1 to 10. One
-  thing for the plan to settle beside it: all four weights at 0 is in
-  range, blends every row to 0 (`lib/retrieval/ranker.ts:79`) and at the
-  default minimum score seats nothing, which is the ranker's real answer
-  but looks like a fault.
-- **Whether edits survive a hub tab switch, and leaving the hub.** The
-  hub's view state persists until the app quits or the master switch goes
-  off; canon also says nothing here is saved. Recommended: they survive
-  both, as every other filter and selection does, and go with `Done`,
-  Back and a closed capture. An unreadable text is the one loss: the slot
-  holds a bad number, not the characters.
-- **What marks a row whose shown score didn't move.** A diversity edit
-  moves the score after the diversity step and the rank, never the score
-  the cell shows, so its rows would carry no mark unless a result
-  changed. Recommended: the rank cell takes a `was` of its own, a moved
-  rank counts as a change, and the diff line's third count is worded for
-  all changed rows, since canon's "score changes" is untrue of a row
-  whose result or rank moved.
-- **"Skipped for budget" under a result.** The pool rows are
-  re-simulated; a cut keyword match that no pool holds isn't.
-  Recommended: 7b.8's rule, whose export takes a type's rows and its
-  keyword matches, over the simulated rows and those captured matches.
-  They can only be wrong after a budget edit on a type with
-  keyword matches, and that type already reads as approximate.
-- **The row Sheet's steps:** captured, simulated, or both. Recommended:
-  the simulated steps, with `was` beside each value that differs, as the
-  score cell has it.
-- **`Selected` under a result:** whether it marks what joined or left,
-  and its totals when a type is refused. Recommended: no marks, since the
-  tables are where changes are read; a refused type says so in place of
-  its rows, and the total leaves it out and says it does.
-- **The settings line:** what the number counts, what the ranker's 25
-  values are called, and whether it shows while simulating. The wireframe
-  keeps it there, the doc's drawing doesn't. Recommended: it counts the
-  rows it opens to; the panel's own names, prefixed as the app's ranker,
-  with the type's name for the per-type ones; hidden while simulating, as
-  the doc draws it, since `Use current budgets` already shows that the
-  budgets differ. Six values have no panel name, and one group of them is
-  the likeliest to change: `typeOverhead` is measured and moves with the
-  prompt's template (`lib/retrieval/constants.ts:6-9`), so one update can
-  put up to five such rows on every older capture. Recommended: strings
-  of their own in the `simulate` group, "rows ranked per type, at most"
-  for `preFilterTopN` and "tokens a row's markup adds" with the type's
-  name for each `typeOverhead`.
-- **`Use current budgets` when the story's settings can't be read.**
-  Recommended: it isn't shown, since there is nothing to fill in; the
-  settings line in inspect has said why.
-- **Where the damaged words sit with inspect already open.** Canon says a
-  damaged row shows "at Simulate" and draws no place. Recommended: under
-  the header, in place of the diff line, the tabs and the panel, so
-  `Done` and the reason are all that is left. The card stays as it was:
-  the list never simulates.
-- **"The Memory tab is also where a budget shows the room it has
-  left"** (`memory-probe.md` → Nothing here changes the story) is true
-  only once
-  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
-  lands. Recommended: leave it, as canon describes the design and no
-  screen copy repeats it.
-- **What Slice 7b.8 shipped that this doc doesn't know yet** (its slice
-  review, 2026-12-28). The plan takes these in:
-  - **The capture's `tokens_used` and `type_budget` can be null, and their
-    type says `number`** (`lib/db/probe-capture-types.ts`). A capture
-    written under a bad budget holds null there, and the compiler lets
-    `180 - tokens_used` count it as 0. So this slice's first commit types
-    both `number | null` (the developer, 2026-12-28): about 15 lines by
-    reading, tests included, and no stored byte changes. Every view that
-    draws either figure already reads it through `storedFigure`
-    (`figure.ts`), whose parameter widens with them. The sum in
-    `buildCaptureSummary` (`lib/probe/summary.ts`) then has to skip a null.
-    `rankedTypes` (`ranked.ts`) only compares the budget with 0, which
-    holds for null.
-  - **A refused type in `Selected`.** `seats` falls back to the captured
-    rows and figures for a type left out of it, and `TypeSeats` can't say
-    "refused". So a refused type that is left out shows its captured seats
-    as the result, in the total too. It needs a state of its own.
-  - **A tinted row keeps two colours it shouldn't.** The result cell's own
-    colour and the muting of every row that isn't seated
-    (`resultTone`, `mutedRow`) would sit on the tints: green on the success
-    tint reads 4.20:1 in Default Light, red on the danger tint 4.10. A
-    tinted row drops both. Criterion 12 checks primary text alone, so it
-    stays green either way.
-  - **Room for `NEW`, `DROPPED` and `was`.** Beside the panel at 345 px,
-    name, result and score take 298 already. `too large for the budget`
-    with `DROPPED` and `▲ 0.93 was 0.91` on one line would need about 405.
-    A row there is 44 px high, so a second line in the cell fits.
-  - **The ranker values an edit ran under** come back from nowhere:
-    `mergeParams` (`lib/probe/simulate.ts`) is private, and the table, the
-    Sheet and the revived rule all need them.
-  - **More files to edit** than [the list above](#results-in-7b8s-table)
-    names: `score-columns.ts` and `score-cells.tsx` (the marks and the
-    spoken label), `type-section.tsx`, which builds both, and
-    `selected-model.ts`.
-  - **Row order is three bands,** each by simulated rank: ranked rows,
-    those below the threshold, then the cut ones by score. So rank 2 can
-    stand behind rank 5.
-  - **`Selected` takes a type's rows and funnel,** not the result's
-    `selection`, and joins nothing.
-  - **The vectors are base64 and the replay decodes them** each time it
-    runs. That question is settled.
-  - **A score reads `0.93`,** never `.93`.
+None open. Planning settled each question this doc carried
+(2026-12-28); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Three stacked pull requests: the groundwork, with nothing on screen; the
+result on screen; the settings line with the E2E spec. A fourth, small
+one follows on the same stack (Q171 below), with its own lines after
+these. The work waited for 7b.9 (D1), since landing first would have put
+the rebase on pull requests already in review; so criterion 31 took its
+"has landed" arm.
+
+### Developer decisions
+
+- **No emulator run for the cost of one edit (D2).** The desktop answer
+  was in 7b.8's bench, about 87 ms at 768 dimensions against the rule's
+  50, so a pause. An emulator's absolute time doesn't count, `Deep` is
+  hidden on Android, and nothing here hangs on the figure.
+- **One timing of the screens on the emulator, beside D2 (Q166: "A").**
+  D2 covers the replay's time, which this slice didn't time there. The
+  figures are under [What one edit costs](#what-one-edit-costs).
+- **Every capture waits 250 ms after the last edit (D3),** light ones
+  too, and so do `↶` and `Use current budgets`, where the brief had a
+  light capture answer as the user types. A half-typed budget (7,
+  70, 700) is in range and would flash every seated row `DROPPED`.
+  Entering simulate isn't delayed.
+- **A moved rank is shown and not counted (D4),** against the brief's
+  recommendation. The rank cell shows `was 5`. A row counts as changed
+  when its seat, its result, its shown score or its revival mark changed.
+  One row that falls far shifts the rank of every row it passes, so
+  counting ranks would fill `Changes only`; no mark at all would hide a
+  diversity edit. The diff line's third count reads "changed": canon's
+  "score changes" was untrue of a changed result.
+- **A row's Sheet works the simulated steps alone (D5),** with no `was`
+  per step. That would be a second explanation, over the captured ranker,
+  with a rule for a step on one side only, and the row it opens from
+  already carries the comparison.
+- **A refused type in `Selected` is one line, and `–` for its figure and
+  both totals (D6),** spoken "not simulated". The brief's partial total
+  would read as the prompt's size, and `Selected` never leaves a figure
+  out of a sum. Nothing there marks what joined or left.
+- **The settings line is hidden while simulating (D7).** A phone's header
+  takes about 200 px before the diff line, and drift changes nothing a
+  simulation computes. The brief's reason, that `Use current budgets`
+  says it already, covers five of the 40 values.
+- **On a deep capture, an edit under which every query weighs 0 is a bad
+  edit (D8).** The weights of the queries the capture holds are marked
+  and the last result stands. Every blend would tie at 0, and over a pool
+  past the cut the tie lifts cut rows, so the type would be refused with
+  a sentence about something else. A light capture re-weighs no query, so
+  it isn't held to this.
+- **The simulator's merge is exported (D9),** as `mergeRankerParams`: the
+  table, the revival rule and the Sheet need the values an edit ran
+  under, and a copy in the screen could drift from the engine's. No
+  behaviour of `simulate.ts` or `replay.ts` changed.
+- **The edits outlive a hub tab switch and leaving the hub (D10),** as
+  the hub's other view state does. A switch reads the capture again, and
+  until it has decoded the header holds `Done` alone. 7b.7's header there
+  would have put `Delete` where `Done` is about to be, and made Back a
+  press that changes nothing. A read that turns out unreadable drops the
+  step.
+- **Rows are 44 px while simulating, at every width, and a mark takes a
+  second line of its cell (D11).** On one line result, mark and earlier
+  score would need about 405 px (arithmetic, not measured), and a cell
+  can't know its table's width. The price: a wide table shows about a
+  third fewer rows. `was` is primary text at the table's size, since no
+  smaller one exists.
+- **On phone the values Sheet's heading repeats the three counts (D12).**
+  The keyboard lifts the Sheet over the diff line, and the scrim dims
+  what is left of it.
+- **A fourth pull request (Q171: "A"):** `Simulate` refuses a type only
+  when it needs the missing token cost.
+
+### Decided during the run
+
+The coordinator's. The developer may overrule those marked provisional.
+
+- **While any value is bad the pause takes no new edit:** the result
+  standing is the one shown, and a pending in-range value is dropped. An
+  accepted edge, not an intended one: after a hub tab switch with a value
+  still bad, the tables open on the last good edit applied, not on an
+  older result that was on screen. CodeRabbit raised it on #1068.
+- **A changed row that kept its seat says `CHANGED`** on the result's
+  second line, and "changed" when spoken (provisional).
+- **Sentences were reworded where a check found a case they weren't true
+  in** (provisional). The old and new ones are side by side under
+  Decisions pending in #1068.
+- **A bad value is said on screen** after the same pause, and the phone
+  Sheet's heading has no counts before an edit (provisional).
+- **`Selected` follows a new result a moment later,** between two results
+  of one step, through `useDeferredValue` on its seats (provisional). The
+  price, on the emulator: with 481 more rows at once it is right about
+  0.1 s later (931 against 828 ms), and while typing goes on after that
+  result it keeps showing the old one, under counts that are already new,
+  until about 0.9 s after the last key. With no edit left, as after `↶`
+  on the last one, the captured rows show at once, in one blocking
+  render: about 1.5 to 1.7 ms a row on the emulator, by this slice's
+  timings, not retimed since. After more than 5 s of typing without a
+  250 ms gap React draws `Selected` in one block, 863 ms (977 at worst)
+  on the emulator.
+- **A deep edit's cost on desktop is left,** with a
+  [triage](../../../triage.md) entry.
+- **A typed `-0` is taken as 0.**
+- **The settings table fits its width and never scrolls sideways**
+  (provisional). First built at 560 px and scrolling both ways, it hid
+  `Now` on a phone with no hint of it, so a row read as a whole one. The
+  columns now share a phone's width, the heading row stands still over
+  the rows, and on native a row is one spoken element.
+
+### The brief's open questions
+
+D4, D5, D6, D7, D8 and D10 above answer six. The rest:
+
+- **The bounds.** A budget is any safe integer of 0 or more, as Story
+  Settings has it. Weights go to 100; decay and the keyword and
+  lore-priority boosts to 10; matched chapter from 1 to 10; revival and
+  the lowest score from 0 to 1; diversity from the engine's own floor,
+  above 0, to 1. A captured value past a panel bound is never marked.
+- **`Skipped for budget`** counts the simulated rows and the captured
+  matches that no pool holds, by 7b.8's rule.
+- **The settings line's number** is the rows it opens to. A ranker value
+  goes by the panel's own name after "App's ranker". Twelve have no input
+  there: decay for lore and chapters takes the panel's group name with
+  the type's, and the other ten got strings of their own.
+- **`Use current budgets`** isn't shown when the story's settings can't
+  be read.
+- **The damaged words** stand under the header, in place of the diff
+  line, the strip, the sections and the panel. `Done` leads back.
+- **"The room it has left"** in canon stays, though Slice 7c.8 builds it.
+
+### What differs from the brief
+
+- **`↶` goes as it is pressed; `Use current budgets` stays:** it shows
+  while the story's budgets differ from the captured ones, which a press
+  doesn't change.
+- **Focus follows the button.** `Simulate` and `Done` each unmount as
+  they are pressed and hand focus to the one that takes their place, and
+  `↶` hands it to its input, on web. `NumberInput` takes a `ref` for
+  that.
+- **The panel's column is 288 px, in a row that is there in inspect too:**
+  a wrapper added only while simulating would remount the open section and
+  lose its scroll. The capped scroller around a notice left
+  `FailedNotice` for a component of its own, since a plain notice can't
+  shrink over a table.
+- **The diff line is one plain line,** with no band of coloured counts.
+- **The panel reads its step from the store itself,** not from a prop: a
+  prop crosses the Sheet's portal a commit late, and digits typed fast
+  turned into another number, which was applied (`1500` as `11500`).
+  Through the emulator's soft keyboard, by scripted taps about 36 ms
+  apart, 23 of 60 tries went wrong before, and none of 60 after.
+- **`useLaidOut`, 7b.8's, keeps the lower of two heights a rounding
+  apart.** A part's height differs by a pixel with where it stands, the
+  heights set the table's minimum, and the minimum moved the parts, so
+  the screen never stopped laying out. `main` had it too, for a failed
+  capture with its keyword matches closed, 360 dp wide and 560 to 624 dp
+  high. On this branch it reached 688 dp, and an approximate type with
+  its matches open showed it too.
+- **A failed capture's `Simulate` is a plain `Button`, not a
+  `ReasonButton`,** which put the reason in a column with it and pushed
+  `Export` and `Delete` off their line. The reason is the tooltip on web
+  and a line under the row on native.
+- **The gap round each `·` in the diff line is left** 1.5 dp wider on its
+  right on Android.
+- **A capture found damaged at `Simulate` keeps the settings link** beside
+  `Done`.
+- **The light capture's line names `Deep` only where the box can be
+  ticked:** `DEEP_CAPTURE_OFFERED`, and the story's own probe switch on.
+- **The current settings come from a hook over the stories store,**
+  `useStorySettings`, not from `storySettingsPanelData`: that wants a
+  hydration value the hub doesn't keep, and its "missing" is a story with
+  no row, where this slice's is a null column.
+- **The embedding model is compared by id alone.** A capture records
+  nothing else about it, and its format is closed. What that misses and
+  overstates is in
+  [Param drift](../../../../memory/probe.md#param-drift).
+- **The settings line shows over unreadable settings with nothing else
+  changed,** a state criterion 24 didn't name, and its table is capped in
+  height: up to 40 rows, in a header that doesn't scroll.
+- **Up to the third pull request, an edit to a weight, a decay or a boost
+  over a pool past the cut refuses that type almost every time,** so on a
+  long story the deep inputs mostly answer `✕` for Happenings. It is
+  7b.2's contract as shipped.
+- **Criteria read otherwise than written** (1 and 22 were amended in
+  place): 5 allows 1e-9 and drops absent queries, and its red run sets
+  `1e308` in the test. 12's label case is in `score-columns.test.ts`; the
+  native table's test is unedited. 21 tests the tablet in a 640 px frame,
+  the tier's floor. 23 adds a leaf to the snapshot's type, since removing
+  an entry proves nothing, and its unparsed row is caught where the parse
+  is, in `use-story-settings.test.tsx`, and by `settings-drift.test.ts`'s
+  older row. 25's file holds the refused types beside the seats, which
+  `selected-model.test.ts` already held. 27 edits Happenings, which has no
+  keyword seats, so a budget of 1 empties it. 29's clamp is at
+  `ranker.ts` for the deep fixture and `simulate.ts` for the light one. 31
+  also took a mock for the link's hook in `capture-header.test.tsx`.
+
+### What one edit costs
+
+`pnpm bench:simulate`, medians over 1,070 rows, of which the cut keeps
+200, 200, 200, 120 and 60, all five types simulated:
+
+| Edit                        | Desktop  |
+| --------------------------- | -------- |
+| Diversity, 384 dimensions   | 45.33 ms |
+| Diversity, 768 dimensions   | 87.24 ms |
+| One budget, a light capture | 0.41 ms  |
+
+On the emulator's Hermes 7b.8 measured a deep replay at about 3.8 s with
+number arrays and derived about 4.0 s for base64
+([its record](./08-probe-inspect.md#two-checks-on-the-emulator)). A deep
+edit does the same work.
+
+In the app a deep edit takes longer than in Node. On desktop, over 1,200
+rows at 768 dimensions, it blocks 124 to 143 ms at the median, 148 at
+worst. The same `simulateCapture` call takes 115 to 123 ms in Electron
+against 88 in Node, and 85 % of it is the ranker's `cosine`.
+
+The screens, the longest block: a keystroke 24 ms at worst on desktop and
+56 on the emulator; an edit of a light capture with 1,250 happenings,
+36 ms at worst on desktop and 50 to 260 (medians) on the emulator.
+`Selected` with 481 more rows at once went from 828 to 168 ms (medians)
+on the emulator with the deferral, and is right about 0.1 s later for it.
+The emulator ran a non-dev bundle on a desktop processor, so none of its
+figures says how fast a phone is. The screens were timed before the typing
+fix under [What differs from the brief](#what-differs-from-the-brief).
+
+### The device check
+
+On `Aventuras_Slot_1`, an emulator at API 36, with a dev bundle and
+software rendering, on 2026-12-29. Captures were built from the fixtures
+and stored by the writer's own functions; no turn on the device wrote one.
+The pass ran before the three fixes it led to
+([above](#what-differs-from-the-brief)); the settings line had a later
+one, on a build with those fixes in. The first typed with `adb` key
+events; the typing fault was then driven through the soft keyboard too.
+
+- **Held:** a tinted row's name cell stays opaque and level with its row
+  in a sideways scroll; a budget typed with the keyboard up shows its
+  counts in the Sheet's heading; hardware Back closes the keyboard, then
+  the Sheet, then returns to inspect, then to the list; the light
+  capture's line doesn't name `Deep`. Nothing is cut in the two-line
+  cells at font scale 1.0 or 1.3, nor at 1.3 on 360 dp in the diff line, a
+  refused type's notice or the Sheet's counts.
+- **The values Sheet (M5):** the last of six and of eighteen inputs is
+  reached by touch. On 360 × 640 with the keyboard up it shows one input
+  row at a time.
+- **A large font (M4):** at 1.3 on 360 dp the name (96 dp) and the result
+  are whole, and the score needs a sideways scroll, as D11 accepted.
+- **`Selected` on an applied edit (M6),** timed on the same emulator with
+  a non-dev bundle: 481 more rows at once blocked 168 ms (207 at worst),
+  an ordinary budget edit 60 ms (63 at worst).
+- **A short phone (M7):** on 360 × 640 under an approximate notice, the
+  header and the diff line take 204 dp and 1.7 table rows show; the last
+  row can be scrolled to whole. The notice itself has no height there, so
+  its sentence can't be read on that screen, though the section's name and
+  the diff line still say `approximate`.
+- **The settings line, open:** at 411, 360 and 320 dp and font scale 1.0
+  and 1.3, with 7 changes and with 40, its three columns fit, no word is
+  cut and a long model id wraps in its column. Each row is one element
+  whose label names the setting and both values. Nothing lays out again
+  at rest on 360 × 640 with it open.
+- **The settings line's price on a short phone:** open at its cap, it
+  leaves a type's section 58 dp on 360 × 640 (206 with one change), which
+  shows the funnel line and no row. At 720 dp tall the filters and the
+  table's header show too, at 800 two rows. Closing it gives the room
+  back. Left so: the header doesn't scroll, and the reader opened it. A
+  later slice could lower the cap on phone.
+- **Not run:** TalkBack and a physical phone, which are on the manual
+  list; a release build, since the pass ran on the slot's installed debug
+  client; dark themes, whose contrast unit tests compute for every theme.
+
+### Pending for the manual pass
+
+Not blocking, and listed for the pass after Milestone 7c closes: the
+values Sheet with the keyboard up, fast typing in it, and the tinted
+table on a physical phone, with TalkBack once; a desktop screen reader as
+the diff line changes; and one pass over a real story's captures on the
+desktop. A deep edit on a phone belongs to the `Deep` procedure, 7b.9's.
+
+### For later slices
+
+- **A capture's simulate step** is changed through three updaters of
+  `lib/stores`: `withSimulateEntered`, `withSimulateLeft` and
+  `withSimulation`, which applies a step-to-step function to the standing
+  step of a named capture. The functions that set, restore and fill
+  leaves are in `probe/simulate/simulate-edit.ts`, beside the bounds.
+  `simulate` is required on `ProbeOpenCapture`, so a new opener that
+  forgets it doesn't compile.
+- **Marks key off `ColumnContext.compare`,** never off a row having a
+  simulated half: a refused first edit then keeps the columns' widths.
+- **`rowChanges` is the one rule for a change.** The filter, the tint and
+  the diff line all read it.
+- **`SIM_CASES`** (`probe/fixtures/simulate-cases.ts`) names pairs of a
+  capture and an edit whose result a test holds: each kind of mark, each
+  set of refused types, a bad stored budget, a row with no cost.
+- **`mergeRankerParams`,** from `lib/probe`, gives the ranker values an
+  edit runs under. Call it once a result: the table memoizes its columns
+  on the object.
+- **`useStorySettings(storyId)`** reads any story's settings as pending,
+  unreadable or parsed, and `useStoryProbeSwitch` rests on it. It returns
+  a new object after each rehydrate, so it is read in render and never
+  compared or put in an effect's dependencies.
+- **`view.expanded`** holds the key `settings` for the settings line.
+  `isExpanded` and `toggleExpanded` come from `probe/sections`, and a
+  view outside the sections writes through `withViewOf`
+  (`probe/capture-view.ts`), which `slotStillNames` beside it guards: a
+  write for a capture the slot no longer names does nothing. It takes the
+  capture's two ids, and a caller keys its setter on those, never on the
+  whole `open`, which holds the draft: a new setter at each key redraws
+  all of `Selected`.
+- **A control in a Sheet, Dialog or Popover whose value lives in a
+  store** reads it from the store there, not through a prop. A bottom
+  Sheet's portal on every platform, and a Dialog's or Popover's on native,
+  hands a prop on a commit late, and a field that rewrites its text from
+  its `value`, as `NumberInput` does, then writes an older key over
+  newer text
+  ([lesson](../../../lessons-learned/portal-controlled-textinput-caret.md)).
+- **A new ranker constant or a new captured setting** fails to compile in
+  `settings-drift.ts` until it has a name and a current value.

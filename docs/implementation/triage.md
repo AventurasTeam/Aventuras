@@ -282,32 +282,69 @@ slice-planning gate forces its resolution before that slice is planned.
   capture-phase listener runs before that layer can mark the press as
   handled.
 
-- **Fast typing in a text field of a Sheet or Dialog can lose a character,
-  on Android.** A key that lands before the last one's `value` has come
-  through the portal is followed by that older `value`, and
-  `useControlledTextSync` (`components/ui/controlled-text-sync.native.ts`)
-  pushes it over the newer text. It needs a field whose state is held
-  outside the portal. A Sheet's portal and a Dialog's both hand their
-  children on a commit late. **Run,** on an emulator: the sheet probe of
-  `app/dev/sheet.tsx` alone, where seven deletes and `abcdef` as
-  back-to-back key events ended as `bcdef` in 2 of 30 tries. **Read in the
-  code, not run:** the cause, and these fields, which are not all of them:
-  - in a Sheet, the phone's searchable lists
-    (`components/ui/searchable-overlay-list.tsx`) and the wizard's AI
-    assist (`components/wizard/ai-assist.tsx`);
-  - in a Dialog, the new branch's name
-    (`components/reader/branch-create-modal.tsx`), the provider endpoint
-    (`components/app-settings/add-provider.tsx`) and the Hugging Face id
-    (`components/compounds/embedder-download-dialog.tsx`).
+- **Typing fast on Android can silently drop a letter of a person's own
+  text** in a field of a Sheet, Dialog or Popover. Nothing says so: the
+  field just reads without it. **How often, as far as it was run:** 2 of
+  30 bursts on an emulator, in the sheet probe of `app/dev/sheet.tsx`
+  alone, where seven deletes and `abcdef` as back-to-back key events ended
+  as `bcdef`. No real screen was tried for it, and no soft keyboard. A
+  related fault in the probe's values Sheet, before its fix, came up in 23
+  of 60 scripted soft-keyboard bursts at about 36 ms a key, 3 of 30 at
+  50 ms, and in none of 16 tries by key events at 125 ms or slower. Nobody
+  has typed it by hand.
 
-  A `NumberInput` in a Sheet has the same fault of its own; the probe's
-  values panel was the only one and is fixed. The comment over
+  **Where, by what a person is doing** (read in the code, not run, and not
+  all of them):
+  - naming a new branch (`components/reader/branch-create-modal.tsx`, a
+    Dialog);
+  - typing the address of an OpenAI-compatible provider
+    (`components/app-settings/add-provider.tsx`, a Dialog);
+  - entering a Hugging Face model id to download an embedder
+    (`components/compounds/embedder-download-dialog.tsx`, a Dialog);
+  - searching a list, on a phone (a Sheet) or an Android tablet (a
+    Popover): the model, entity, placement, entry and calendar pickers,
+    the preset browser and the Actions menu
+    (`components/ui/searchable-overlay-list.tsx`, whose query
+    `useSearchableList` holds outside). The model picker's own custom-id
+    field keeps its text inside, so it isn't one;
+  - searching the reader's Browse Sheet on a phone (a bottom Sheet; its
+    search text lives in `readerRailStore`, which
+    `components/reader/rail/reader-browse-chip.tsx` reads outside it);
+  - typing a new category for lore, a thread or a happening, on a phone
+    (`components/ui/autocomplete.tsx`, a Sheet there; on a tablet its list
+    draws inline);
+  - writing the guidance or the refinement of the wizard's AI assist
+    (`components/wizard/ai-assist.tsx`, a Sheet on a phone, a Dialog on a
+    tablet).
+
+  **The cause** (read, not traced): a key that lands before the last one's
+  `value` has come through the portal is followed by that older `value`,
+  and `useControlledTextSync`
+  (`components/ui/controlled-text-sync.native.ts`) pushes it over the newer
+  text. It needs a field whose state is held outside the portal, and each
+  hands its children on a commit late: `@gorhom/portal` (a bottom Sheet)
+  and `@rn-primitives/portal` (a Dialog, a Popover) each update their host
+  in an effect. A `NumberInput` in such a place has a fault of its own; the
+  probe's values panel was the only one and is fixed. The comment over
   `useControlledTextSync` still says that native text is authoritative
-  while the field is typed in, which this contradicts. Found at Slice
-  7b.10 (2026-12-29), older than it. **Settled by** a sync that doesn't
-  push a `value` the field itself reported earlier, or by holding the
-  state of every such field inside its portal; either way that comment is
-  corrected.
+  while the field is typed in, which this contradicts, and names
+  `@rn-primitives/dialog`'s portal for every Sheet, where a bottom Sheet's
+  is gorhom's. Found at Slice 7b.10 (2026-12-29), older than it. **Settled
+  by** a sync that doesn't push a `value` the field itself reported
+  earlier, or by holding the state of every such field inside its portal;
+  either way that comment is corrected.
+
+- **The probe's open settings table leaves a phone little room for a
+  type's rows.** It opens in a header that doesn't scroll, up to 192 dp
+  (`CAPPED` in
+  `components/diagnostics/probe/simulate/settings-line.tsx`). With seven
+  or more changes on a 360 dp wide emulator, a type's section keeps 58 dp
+  at 640 dp tall, its funnel line and no row; at 720 its filters and the
+  table's header, at 800 two rows. With one change it keeps 206 dp at 640.
+  Closing the line gives the room back. Measured at Slice 7b.10
+  (2026-12-29); the coordinator had ruled the cap. **Settled by** ruling
+  it fine, or by a lower cap on phone: at about 130 dp the heading and
+  some two or three rows show.
 
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
@@ -331,10 +368,18 @@ slice-planning gate forces its resolution before that slice is planned.
   - An edit that needs no vectors, such as a budget, takes the light path
     in `simulateCapture`: 9 to 21 ms. A capture with a damaged vector is
     then called damaged only at the first edit of a weight, a decay or a
-    boost, and not at `Simulate`.
+    boost, and not at `Simulate`. As tried it fails 56 unit tests, most
+    over the mode's label and over captures altered by hand.
   - `mmr.ts` and `vector.ts` prove each vector's length once, not once per
     pair: a diversity edit went from 129 to 91 ms with both changes in.
     It is the ranker every turn runs.
+
+- **A group row's chevron shrinks beside a label that wraps.** The `Icon`
+  in `components/diagnostics/probe/sections/group-row.tsx` has no
+  `shrink-0`. At 320 px, `Held and loose items (2 held · 1 loose)` takes
+  two lines and its chevron draws 15.3 px wide instead of 16; a longer
+  label took it to 12. Measured in Storybook in Slice 7b.10
+  (2026-12-29). **Settled by** `shrink-0` on that icon.
 
 - **The score table cuts one result label in DejaVu Sans,** the default
   sans on some Linux systems. `too large for the budget` measures 143.8 px
@@ -1568,7 +1613,7 @@ slice-planning gate forces its resolution before that slice is planned.
   there is.** `components/ui/select.tsx` caps the web list at `max-h-52`.
   The probe's section Select has seven options: at tablet and phone width
   it shows four, with hundreds of px free under it, and the scroll arrow
-  cuts the lower part of the fourth's text. Once Slice 7b.10 marks a
+  cuts the lower part of the fourth's text. Since Slice 7b.10 marks a
   section, the mark's words can be on an option out of sight. Native works
   its height out from the window. Seen in Slice 7b.8's pictures
   (2026-12-27). **Settled by** a cap from the room there is, as Radix's

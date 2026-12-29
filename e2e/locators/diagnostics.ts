@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { copyPattern, escapeRegExp, knownCopy } from '../harness/i18n'
 
 type HubTab = 'probe' | 'turns' | 'calls' | 'logs' | 'deltas'
+type CaptureType = 'entities' | 'lore' | 'happenings' | 'threads' | 'chapters'
 
 // A Select trigger is named by its label, not its value, and rn-primitives' web trigger may
 // surface as either role.
@@ -157,14 +158,20 @@ export const diagnostics = {
     page
       .getByTestId('diagnostics-opened-capture')
       .getByText(knownCopy('diagnostics:probe.capture.unreadable.damaged'), { exact: true }),
-  // The strip of an opened capture's sections, on desktop: a tab strip beside the hub's own.
-  captureSection: (page: Page, id: 'selected' | 'queries'): Locator =>
-    page
-      .getByRole('tablist', {
-        name: knownCopy('diagnostics:probe.sections.strip.label'),
-        exact: true,
-      })
-      .getByRole('tab', { name: knownCopy(`diagnostics:probe.sections.strip.${id}`), exact: true }),
+  // The strip of an opened capture's sections, on desktop: a tab strip beside the hub's own. A
+  // type's tab is named by its label, then by a mark's words while a result isn't exact.
+  captureSection: (page: Page, id: 'selected' | 'queries' | CaptureType): Locator => {
+    const strip = page.getByRole('tablist', {
+      name: knownCopy('diagnostics:probe.sections.strip.label'),
+      exact: true,
+    })
+    if (id === 'selected' || id === 'queries') {
+      const name = knownCopy(`diagnostics:probe.sections.strip.${id}`)
+      return strip.getByRole('tab', { name, exact: true })
+    }
+    const type = escapeRegExp(knownCopy(`diagnostics:probe.types.${id}`))
+    return strip.getByRole('tab', { name: new RegExp(`^${type}(?!\\w)`) })
+  },
   // A row the ranker seated: its name, then what it is, or the name alone for a happening. Its
   // group is the heading's parent.
   captureRetrievedRow: (page: Page, name: string): Locator => {
@@ -225,4 +232,45 @@ export const diagnostics = {
         name: knownCopy('diagnostics:probe.capture.export.confirm'),
         exact: true,
       }),
+  simulateButton: (page: Page): Locator =>
+    diagnostics.captureHeader(page).getByRole('button', {
+      name: knownCopy('diagnostics:probe.simulate.header.simulate'),
+      exact: true,
+    }),
+  simulateDone: (page: Page): Locator =>
+    diagnostics.captureHeader(page).getByRole('button', {
+      name: knownCopy('diagnostics:probe.simulate.header.done'),
+      exact: true,
+    }),
+  captureBudgetInput: (page: Page, type: CaptureType): Locator =>
+    page.getByRole('textbox', {
+      name: knownCopy('diagnostics:probe.simulate.panel.inputName', {
+        group: knownCopy('diagnostics:probe.simulate.panel.groups.budgets'),
+        label: knownCopy(`diagnostics:probe.types.${type}`),
+      }),
+      exact: true,
+    }),
+  captureDiffLine: (page: Page): Locator =>
+    page.getByTestId('probe-diff-line').filter({ visible: true }),
+  // Its rows are virtualized: `aria-rowcount` holds every listed one and the header.
+  captureTypeTable: (page: Page, type: CaptureType): Locator =>
+    page
+      .getByRole('table', {
+        name: knownCopy('diagnostics:probe.sections.tableLabel', {
+          type: knownCopy(`diagnostics:probe.types.${type}`),
+        }),
+        exact: true,
+      })
+      .filter({ visible: true }),
+  // A chip over a type's table, by its id in the slot: `all`, `seated`, `dropped`, `revived`, or
+  // simulate's `changes`. In the section alone: the list behind has an `All` of its own.
+  captureRowFilter: (page: Page, name: string): Locator =>
+    page.getByTestId('capture-section-body').getByRole('button', {
+      name: knownCopy(
+        name === 'changes'
+          ? 'diagnostics:probe.simulate.filters.changes'
+          : `diagnostics:probe.sections.filters.${name}`,
+      ),
+      exact: true,
+    }),
 }

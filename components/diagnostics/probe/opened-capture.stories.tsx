@@ -39,6 +39,7 @@ import {
 import { toastStore, type ToastItem } from '@/lib/toast'
 
 import { buildFixtureCapture, captureRowOf } from './fixtures/build-capture'
+import { settingsAsCaptured } from './fixtures/captured-settings'
 import { CAPTURES } from './fixtures/captures'
 import { lightCapturePayload } from './fixtures/light-capture'
 import { __setProbeReads } from './reads'
@@ -1776,5 +1777,71 @@ export const ACoveredHubClosesItsValuesSheet: Story = {
     await expect(screen.queryByRole('dialog')).toBeNull()
     // The step stood through it.
     await expect(actions()).toEqual(['Done', 'Values ↑'])
+  },
+}
+
+const settingsLine = () => screen.queryByTestId('probe-settings-line')
+const settingsToggle = () => within(settingsLine()!).getByRole('button')
+const expectSettingsOpen = (open: boolean) =>
+  waitFor(() => expect(settingsToggle()).toHaveAttribute('aria-expanded', String(open)), WAIT)
+
+async function loadOneChangedBudget(): Promise<() => void> {
+  const captured = settingsAsCaptured(lightCapturePayload())
+  const retrievalBudgets = { ...captured.retrievalBudgets, threads: 350 }
+  await rehydrateStories(
+    storiesDb([
+      {
+        id: 'story_tower',
+        title: 'The Tower of Aria',
+        settings: { ...captured, retrievalBudgets },
+      },
+    ]),
+  )
+  return () => storiesStore.__reset()
+}
+
+/** What changed since stands over inspect's actions, and simulate has no room for it. */
+export const TheSettingsLineIsInspectsAlone: Story = {
+  beforeEach: loadOneChangedBudget,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(
+      () => expect(settingsLine()).toHaveTextContent('1 setting has changed since this capture'),
+      WAIT,
+    )
+    const line = box(settingsLine()!)
+    await expect(line.top).toBeGreaterThanOrEqual(
+      box(within(header()).getByText(`“${WORDS}”`)).bottom,
+    )
+    await expect(line.bottom).toBeLessThanOrEqual(box(button('Simulate')).top)
+
+    await userEvent.click(button('Simulate'))
+    await findButton('Done')
+    await expect(settingsLine()).toBeNull()
+
+    await userEvent.click(button('Done'))
+    await findButton('Simulate')
+    await expect(settingsLine()).toBeVisible()
+  },
+}
+
+/** Its open state is one of the view's keys: a group and a visit to simulate leave it as it was. */
+export const AnOpenSettingsLineStaysOpen: Story = {
+  beforeEach: loadOneChangedBudget,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(() => expect(settingsLine()).toBeVisible(), WAIT)
+    await userEvent.click(settingsToggle())
+    await expectSettingsOpen(true)
+
+    await userEvent.click(factions())
+    await expectFactions(true)
+    await expectSettingsOpen(true)
+    await expect(within(settingsLine()!).getByRole('table')).toBeVisible()
+
+    await userEvent.click(button('Simulate'))
+    await userEvent.click(await findButton('Done'))
+    await findButton('Simulate')
+    await expectSettingsOpen(true)
   },
 }

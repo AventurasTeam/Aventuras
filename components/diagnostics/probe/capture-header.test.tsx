@@ -16,6 +16,9 @@ import {
 } from '@/lib/probe'
 import {
   diagnosticsHubStore,
+  EMPTY_SIMULATION,
+  rehydrateStories,
+  storiesStore,
   withCaptureOpen,
   withSimulateEntered,
   withSimulateLeft,
@@ -25,13 +28,16 @@ import { toast } from '@/lib/toast'
 
 import { CaptureHeader, CaptureHeaderView, headerFields } from './capture-header'
 import { captureRowOf } from './fixtures/build-capture'
+import { settingsAsCaptured } from './fixtures/captured-settings'
 import { CAPTURES } from './fixtures/captures'
 import { lightCapturePayload, lightCaptureRow } from './fixtures/light-capture'
+import type { SettingsLineProps } from './simulate/settings-line'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import type { EntryLink } from '../delta-log/use-entry-link'
 import { createHubStoryReads, HUB_STORY_DB } from '../stories/hub-story-reads'
+import { storiesDb } from '../stories/stories-db'
 
 // Stubbed: the real package reaches react-native's Flow source, and the rest is chrome or a router
 // the unit bundler can't load.
@@ -94,6 +100,23 @@ const settingsLink = vi.hoisted(() => {
   return { press, hook: vi.fn((_storyId: string) => press) }
 })
 vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: settingsLink.hook }))
+// Its two view functions alone: the barrel's sections are chrome.
+vi.mock('./sections', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('./sections/expanded')
+  return { isExpanded: actual.isExpanded, toggleExpanded: actual.toggleExpanded }
+})
+// Its own stories cover it. Which values it is handed, and when, is under test here.
+vi.mock('./simulate/settings-line', () => ({
+  SETTINGS_KEY: 'settings',
+  SettingsLine: ({ drift, open, onToggle }: SettingsLineProps) => (
+    <button aria-expanded={open} onClick={onToggle}>
+      {`Settings line: ${[
+        ...drift.rows.map(({ key }) => key),
+        ...(drift.storyUnreadable ? ['unreadable'] : []),
+      ].join(', ')}`}
+    </button>
+  ),
+}))
 vi.mock('../action-id-chip', () => ({
   ActionIdChip: ({ actionId, onPress }: { actionId: string; onPress: () => void }) => (
     <button onClick={onPress}>{`Turn ${actionId}`}</button>
@@ -263,6 +286,7 @@ afterEach(() => {
   diagnosticsHubStore.reset()
   diagnosticsHubStore.__setReads()
   __setDeltaLogReads()
+  storiesStore.__reset()
 })
 
 describe('headerFields', () => {
@@ -355,6 +379,7 @@ describe('CaptureHeader', () => {
         simulate={null}
         simulating={null}
         onExport={null}
+        settings={null}
         onDelete={() => {}}
       />,
     )
@@ -374,6 +399,7 @@ describe('CaptureHeader', () => {
         simulate={null}
         simulating={null}
         onExport={null}
+        settings={null}
         onDelete={() => {}}
       />
     )
@@ -683,5 +709,102 @@ describe("the header's action row", () => {
     press('Simulate')
     act(leaveStep)
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('the settings line', () => {
+  const line = () => screen.queryByRole('button', { name: /^Settings line/ })
+  const slotNow = () => diagnosticsHubStore.getHub().slots.probe
+  const captured = () => settingsAsCaptured(lightCapturePayload())
+  const threadsChanged = () => ({
+    ...captured(),
+    retrievalBudgets: { ...captured().retrievalBudgets, threads: 350 },
+  })
+
+  async function drawOver(
+    settings: unknown,
+    {
+      read = readyRead(rawRow()),
+      open = OPEN,
+    }: {
+      read?: OpenedCaptureRead
+      open?: ProbeOpenCapture
+    } = {},
+  ): Promise<void> {
+    await pickStory()
+    await rehydrateStories(storiesDb([{ id: 'story_tower', title: 'The Tower of Aria', settings }]))
+    openInSlot('pc_1')
+    renderInHub(<CaptureHeader open={open} read={read} />)
+  }
+
+  it.each<[string, () => unknown, string]>([
+    ['what the story has changed since', threadsChanged, 'retrievalBudgets.threads'],
+    ['nothing under the settings it was taken with', captured, ''],
+    ['that settings never written are unreadable', () => null, 'unreadable'],
+    ["that settings that don't parse are", () => ({ probe_mode_active: true }), 'unreadable'],
+  ])('is handed %s', async (_what, settings, handed) => {
+    await drawOver(settings())
+    expect(line()?.textContent).toBe(`Settings line: ${handed}`)
+  })
+
+  it.each<[string, () => Parameters<typeof drawOver>[1]]>([
+    ['is being read', () => ({ read: { status: 'loading' } })],
+    ["couldn't be read", () => ({ read: { status: 'failed', retry: () => {} } })],
+    [
+      'is of an older version',
+      () => ({ read: { status: 'older-version', columns: decodeCaptureColumns(rawRow()) } }),
+    ],
+    [
+      'is damaged',
+      () => ({ read: { status: 'damaged', columns: decodeCaptureColumns(rawRow()) } }),
+    ],
+    [
+      'is of a failed retrieval',
+      () => ({
+        read: readyRead(
+          captureRowOf(CAPTURES.failedAt('knn'), { id: 'pc_1', branchId: 'br_main' }),
+        ),
+      }),
+    ],
+    ['is being simulated', () => ({ open: { ...OPEN, simulate: EMPTY_SIMULATION } })],
+  ])('is absent while the capture %s', async (_state, over) => {
+    await drawOver(threadsChanged(), over())
+    expect(line()).toBeNull()
+  })
+
+  it("is absent until the story's row is in the store", async () => {
+    await pickStory()
+    renderHeader()
+    expect(line()).toBeNull()
+    await act(async () => {
+      await rehydrateStories(
+        storiesDb([{ id: 'story_tower', title: 'The Tower of Aria', settings: threadsChanged() }]),
+      )
+    })
+    expect(line()).not.toBeNull()
+  })
+
+  it('opens and closes by a key of its own, and leaves the other open groups', async () => {
+    await drawOver(threadsChanged())
+    act(() =>
+      diagnosticsHubStore.setSlot('probe', (slot) => ({
+        ...slot,
+        view: { ...slot.view, expanded: ['scan'] },
+      })),
+    )
+    expect(line()?.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(line()!)
+    expect(slotNow().view.expanded).toEqual(['scan', 'settings'])
+    expect(line()?.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(line()!)
+    expect(slotNow().view.expanded).toEqual(['scan'])
+  })
+
+  it('writes nothing once the slot names another capture', async () => {
+    await drawOver(threadsChanged())
+    act(() => openInSlot('pc_2'))
+    const moved = slotNow()
+    fireEvent.click(line()!)
+    expect(slotNow()).toBe(moved)
   })
 })

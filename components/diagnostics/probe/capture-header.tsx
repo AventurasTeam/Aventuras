@@ -21,11 +21,16 @@ import {
 import { cn } from '@/lib/utils'
 
 import { DeleteCaptureConfirm } from './capture-confirms'
+import { withViewOf } from './capture-view'
 import { excerptLabel } from './excerpt-label'
 import { ExportCaptureConfirm } from './export-capture-confirm'
+import { isExpanded, toggleExpanded } from './sections'
+import { settingsDrift } from './simulate/settings-drift'
+import { SETTINGS_KEY, SettingsLine, type SettingsLineProps } from './simulate/settings-line'
 import { entryStands, notInStoryNow } from './standing'
 import type { OpenedCaptureRead } from './use-opened-capture'
 import { useStandingFacts } from './use-standing-replies'
+import { useStorySettings } from './use-story-settings'
 import { useStorySettingsLink } from './use-story-settings-link'
 import { ActionIdChip } from '../action-id-chip'
 import { useEntryLink } from '../delta-log/use-entry-link'
@@ -141,6 +146,7 @@ export function CaptureHeaderView({
   simulating,
   onExport,
   onDelete,
+  settings,
 }: {
   fields: CaptureHeaderFields
   branchName: string | null
@@ -162,6 +168,8 @@ export function CaptureHeaderView({
   /** Null draws no `Export`: the capture hasn't decoded. */
   onExport: (() => void) | null
   onDelete: () => void
+  /** Null draws no settings line. */
+  settings: SettingsLineProps | null
 }): ReactElement {
   const phone = useTier() === 'phone'
   // touch.md → Touch-target floor.
@@ -233,6 +241,7 @@ export function CaptureHeaderView({
       {words === '' ? null : (
         <Text size="sm">{t('diagnostics:probe.capture.header.excerpt', { text: words })}</Text>
       )}
+      {settings === null ? null : <SettingsLine {...settings} />}
       <CaptureActionRow>
         {simulating === null ? (
           // Keyed: a button never turns into another, whose label Android would go on speaking.
@@ -328,6 +337,29 @@ function leaveSimulate(): void {
   diagnosticsHubStore.setSlot('probe', withSimulateLeft)
 }
 
+/** A drift with nothing to say isn't null here: `SettingsLine` draws nothing for it. */
+function useSettingsLine(
+  storyId: string,
+  { branchId, captureId, simulate }: ProbeOpenCapture,
+  read: OpenedCaptureRead,
+): SettingsLineProps | null {
+  const story = useStorySettings(storyId)
+  const expanded = diagnosticsHubStore.useHub(({ slots }) =>
+    isExpanded(slots.probe.view, SETTINGS_KEY),
+  )
+  if (simulate !== null || read.status !== 'ready' || story.status === 'pending') return null
+  const { payload } = read.capture
+  if (payload.failure_reason !== null) return null
+  return {
+    drift: settingsDrift(payload, story.status === 'ready' ? story.settings : null),
+    open: expanded,
+    onToggle: () =>
+      diagnosticsHubStore.setSlot('probe', (slot) =>
+        withViewOf(slot, { branchId, captureId }, toggleExpanded(slot.view, SETTINGS_KEY)),
+      ),
+  }
+}
+
 /** Stands from the slot's number alone, so through a read that is out, failed or found damage. */
 export function CaptureHeader({
   open,
@@ -346,6 +378,7 @@ export function CaptureHeader({
   const storyId = story?.storyId ?? ''
   const branchName = story?.branches.find((branch) => branch.id === branchId)?.name ?? null
   const openStorySettings = useStorySettingsLink(storyId)
+  const settings = useSettingsLine(storyId, open, read)
   // The list has read them as it mounted, and `ProbeTab`'s one refresh keeps them current.
   const facts = useStandingFacts({ refetchOnMount: false })
   const entryLink = useEntryLink()
@@ -397,6 +430,7 @@ export function CaptureHeader({
         }
         onExport={decoded === null ? null : () => setConfirming('export')}
         onDelete={() => setConfirming('delete')}
+        settings={settings}
       />
       <ExportCaptureConfirm
         capture={confirming === 'export' ? decoded : null}

@@ -48,7 +48,11 @@ All branches]` as a semantic two-option pick; dropdown-mode
   "Time range" with preset windows in the Toolbar.Sort slot)
 - [Memory probe](../screens/memory-probe/memory-probe.md)
   (Select primitive — the capture list's sort, and an open capture's
-  sections on tablet and phone)
+  sections on tablet and phone; numeric Inputs in its
+  [values panel](../screens/memory-probe/memory-probe.md#values-panel),
+  with their [`aria-invalid` error state](#error-state-via-aria-invalid),
+  each on its label's line rather than in a
+  [stacked form row](#form-rows--stacked-on-narrow-container))
 - [Story list](../screens/story-list/story-list.md#duplicate-a-story)
   (Input for the Duplicate dialog's name; Select primitive in explicit
   dropdown mode for its branch pick, with an all-branches option)
