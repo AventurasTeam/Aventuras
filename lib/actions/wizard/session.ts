@@ -140,7 +140,7 @@ function pruneDanglingCastRefs(
   }
 }
 
-// Scalar shell resets wholesale; row arrays salvage element-wise, like decodeCaptures.
+// Scalar shell resets wholesale; row arrays salvage element-wise.
 function parsePersistedState(
   raw: unknown,
   source: string,

@@ -16,13 +16,11 @@ import {
   captureByActionQuery,
   captureExistsQuery,
   captureQuery,
-  capturesForStoryQuery,
   clearCapturesForStoryOp,
   decodeCapture,
   decodeCaptureColumns,
   decodeCaptureListRow,
   decodeCaptureRef,
-  decodeCaptures,
   decodeStoryCaptureTotals,
   deleteCaptureOp,
   latestCaptureForEntryQuery,
@@ -64,46 +62,12 @@ function blobSize(sqlite: DatabaseSync, branchId: string, id: string): number {
   return payload.byteLength
 }
 
-describe('capturesForStoryQuery', () => {
-  it('reads captures for a story newest-first, across its branches', async () => {
-    const { sqlite, runInTransaction } = await seededDb()
-    await writeProbeCapture(
-      { runInTransaction },
-      captureInput({ id: 'pc_1', branchId: 'br_a', capturedAt: 1000 }),
-    )
-    await writeProbeCapture(
-      { runInTransaction },
-      captureInput({ id: 'pc_2', branchId: 'br_b', capturedAt: 2000 }),
-    )
-
-    const q = capturesForStoryQuery('st_1')
-    const rows = (await queryAllOf(sqlite)(q.sql, q.params)).map((r) => decodeCapture(r))
-
-    expect(rows.map((c) => c.id)).toEqual(['pc_2', 'pc_1'])
-  })
-
-  it('keeps existing captures readable after a gate flips off', async () => {
-    const { sqlite, runInTransaction } = await seededDb()
-    await writeProbeCapture({ runInTransaction }, captureInput())
-
-    // Only new writes stop; removal is always explicit (probe.md → Scope).
-    await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_2', storyGateOn: false }))
-
-    const q = capturesForStoryQuery('st_1')
-    expect(await queryAllOf(sqlite)(q.sql, q.params)).toHaveLength(1)
-  })
-
-  it('does not read across into a second story', async () => {
-    const { sqlite, runInTransaction } = await seededDb()
-    await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_1', branchId: 'br_a' }))
-    await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_2', branchId: 'br_c' }))
-
-    const q = capturesForStoryQuery('st_1')
-    const rows = (await queryAllOf(sqlite)(q.sql, q.params)).map((r) => decodeCapture(r))
-
-    expect(rows.map((c) => c.id)).toEqual(['pc_1'])
-  })
-})
+/** The stored row, as an opened capture is read. */
+async function rowOf(sqlite: DatabaseSync, branchId: string, id: string) {
+  const q = captureQuery(branchId, id)
+  const [row] = await queryAllOf(sqlite)(q.sql, q.params)
+  return row
+}
 
 describe('decodeCapture', () => {
   afterEach(() => {
@@ -131,9 +95,7 @@ describe('decodeCapture', () => {
     })
     await writeProbeCapture({ runInTransaction }, testInput)
 
-    const q = capturesForStoryQuery('st_1')
-    const [row] = await queryAllOf(sqlite)(q.sql, q.params)
-    const decoded = decodeCapture(row)
+    const decoded = decodeCapture(await rowOf(sqlite, 'br_a', 'pc_distinct'))
 
     expect(decoded.id).toBe('pc_distinct')
     expect(decoded.branchId).toBe('br_a')
@@ -156,28 +118,8 @@ describe('decodeCapture', () => {
       captureInput({ params: { ...RANKER_DEFAULTS, lambdaDiv: 0 } }),
     )
 
-    const q = capturesForStoryQuery('st_1')
-    const [row] = await queryAllOf(sqlite)(q.sql, q.params)
-
+    const row = await rowOf(sqlite, 'br_a', 'pc_1')
     expect(() => decodeCapture(row)).toThrow(/ranker param/i)
-  })
-
-  it("decodes each row's own payload, not a neighboring row's", async () => {
-    const { sqlite, runInTransaction } = await seededDb()
-    await writeProbeCapture(
-      { runInTransaction },
-      captureInput({ id: 'pc_1', branchId: 'br_a', targetEntryId: 'ent_a' }),
-    )
-    await writeProbeCapture(
-      { runInTransaction },
-      captureInput({ id: 'pc_2', branchId: 'br_b', targetEntryId: 'ent_b' }),
-    )
-
-    const q = capturesForStoryQuery('st_1')
-    const rows = (await queryAllOf(sqlite)(q.sql, q.params)).map((r) => decodeCapture(r))
-
-    expect(rows.find((c) => c.id === 'pc_1')?.payload.target_entry_id).toBe('ent_a')
-    expect(rows.find((c) => c.id === 'pc_2')?.payload.target_entry_id).toBe('ent_b')
   })
 
   // Each container a consumer indexes into, dropped one at a time: a payload
@@ -341,63 +283,19 @@ describe('decodeCapture', () => {
     )
   })
 
-  // Tokenizer identity is not the capture format: it changes what
-  // tokens_estimated counted, which only a re-price would notice.
-  it('notes tokenizer drift at debug and still returns the capture', () => {
-    const debug = vi.spyOn(logger, 'debug').mockImplementation(() => {})
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
-    const bytes = compressPayload({
-      ...buildCapturePayload(captureInput()),
-      tokenizer: { encoding: 'cl100k_base', version: '1' },
-    })
-
-    const decoded = decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])
-
-    expect(decoded.id).toBe('pc_1')
-    expect(debug).toHaveBeenCalledWith(
-      'memory.probe_capture_tokenizer_drift',
-      expect.objectContaining({ id: 'pc_1', captured: 'cl100k_base@1' }),
-    )
-    expect(warn).not.toHaveBeenCalled()
-  })
-})
-
-describe('decodeCaptures', () => {
-  it('isolates a corrupt row instead of failing the whole list', async () => {
-    const { sqlite, runInTransaction } = await seededDb()
-    await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_good', branchId: 'br_a' }))
-
-    const q = capturesForStoryQuery('st_1')
-    const [goodRow] = await queryAllOf(sqlite)(q.sql, q.params)
-    const corrupted = { ...buildCapturePayload(captureInput()) } as Record<string, unknown>
-    delete corrupted.params
-    const bytes = compressPayload(corrupted as unknown as ProbeCapturePayload)
-    const badRow = ['pc_bad', 'br_b', 999, 'light', null, 10, bytes]
-
-    const result = decodeCaptures([goodRow, badRow])
-
-    expect(result.ok.map((c) => c.id)).toEqual(['pc_good'])
-    expect(result.corrupt).toEqual([{ id: 'pc_bad', branchId: 'br_b', error: expect.any(Error) }])
-  })
-
-  it('lists a capture whose payload no longer matches its checksum as corrupt, by id', () => {
+  it('refuses a payload that no longer matches its checksum', () => {
     const payload = buildCapturePayload(captureInput({ entryNumber: 12 }))
     const changed = compressPayload({ ...payload, entry_number: 13 })
     const row = ['pc_flipped', 'br_a', 1000, 'light', null, changed.length, changed]
-    expect(decodeCaptures([row]).ok).toHaveLength(1)
+    expect(decodeCapture(row).id).toBe('pc_flipped')
 
     changed.set(compressPayload(payload).subarray(-8, -4), changed.length - 8)
-    const { ok, corrupt } = decodeCaptures([row])
-
-    expect(ok).toEqual([])
-    expect(corrupt).toEqual([
-      { id: 'pc_flipped', branchId: 'br_a', error: expect.any(CaptureDecodeError) },
-    ])
+    expect(() => decodeCapture(row)).toThrow(CaptureDecodeError)
   })
 
-  // Refusing an older format is safe only while its row stays listed and deletable. The row is
-  // the writer's; only its payload is swapped, so the case outlives any column change.
-  it('lists a version-7 capture as corrupt with its version, and its row deletes', async () => {
+  // Refusing an older format is safe only while its row can be deleted. The row is the writer's;
+  // only its payload is swapped, so the case outlives any column change.
+  it('refuses a version-7 capture by its version, and its row deletes', async () => {
     const { sqlite, runInTransaction } = await seededDb()
     await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_v7' }))
     const {
@@ -413,13 +311,9 @@ describe('decodeCaptures', () => {
       .prepare('UPDATE probe_captures SET payload = ? WHERE branch_id = ? AND id = ?')
       .run(bytes, 'br_a', 'pc_v7')
 
-    const q = capturesForStoryQuery('st_1')
-    const { ok, corrupt } = decodeCaptures(await queryAllOf(sqlite)(q.sql, q.params))
-
-    expect(ok).toEqual([])
-    expect(corrupt.map((c) => [c.id, c.branchId])).toEqual([['pc_v7', 'br_a']])
     // The version reports, not the missing stage the shape guard would otherwise name.
-    expect(corrupt[0].error.message).toBe(
+    const row = await rowOf(sqlite, 'br_a', 'pc_v7')
+    expect(() => decodeCapture(row)).toThrow(
       `capture pc_v7 is format version 7, expected ${CAPTURE_VERSION}`,
     )
 
@@ -442,12 +336,29 @@ describe('decodeCaptures', () => {
     }
     const bytes = compressPayload(v8 as unknown as ProbeCapturePayload)
 
-    const { ok, corrupt } = decodeCaptures([['pc_v8', 'br_a', 1000, 'deep', null, 100, bytes]])
+    expect(() => decodeCapture(['pc_v8', 'br_a', 1000, 'deep', null, 100, bytes])).toThrow(
+      `capture pc_v8 is format version 8, expected ${CAPTURE_VERSION}`,
+    )
+  })
 
-    expect(ok).toEqual([])
-    expect(corrupt.map((c) => [c.id, c.error.message])).toEqual([
-      ['pc_v8', `capture pc_v8 is format version 8, expected ${CAPTURE_VERSION}`],
-    ])
+  // Tokenizer identity is not the capture format: it changes what
+  // tokens_estimated counted, which only a re-price would notice.
+  it('notes tokenizer drift at debug and still returns the capture', () => {
+    const debug = vi.spyOn(logger, 'debug').mockImplementation(() => {})
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const bytes = compressPayload({
+      ...buildCapturePayload(captureInput()),
+      tokenizer: { encoding: 'cl100k_base', version: '1' },
+    })
+
+    const decoded = decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])
+
+    expect(decoded.id).toBe('pc_1')
+    expect(debug).toHaveBeenCalledWith(
+      'memory.probe_capture_tokenizer_drift',
+      expect.objectContaining({ id: 'pc_1', captured: 'cl100k_base@1' }),
+    )
+    expect(warn).not.toHaveBeenCalled()
   })
 })
 
@@ -571,6 +482,16 @@ describe('branchCapturesQuery', () => {
       'pc_a',
       'pc_old',
     ])
+  })
+
+  // Only new writes stop; removal is always explicit (probe.md → Scope).
+  it('still holds what was written before a switch went off', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeCaptures(runInTransaction, { id: 'pc_1' })
+    const off = captureInput({ id: 'pc_2', storyGateOn: false })
+    expect(await writeProbeCapture({ runInTransaction }, off)).toBe('gated')
+
+    expect((await listOf(sqlite, 'br_a')).map(({ id }) => id)).toEqual(['pc_1'])
   })
 
   it('names the payload only to measure it', () => {

@@ -7,8 +7,6 @@ import { decompressPayload } from './compress'
 import { captureSummarySchema, type CaptureSummary } from './summary'
 import { assertCaptureShape, assertRankerParams } from './validate'
 
-export type CorruptCapture = { id: string; branchId: string; error: Error }
-
 export type StoredCapture = {
   id: string
   branchId: string
@@ -55,19 +53,6 @@ export type StoryCaptureTotals = {
   /** Null with no captures, or when that capture's summary can't be read. */
   oldest: CapturePointer | null
   newest: CapturePointer | null
-}
-
-/** Newest first. Story-scoped, matching the per-story cap the writer enforces. */
-export function capturesForStoryQuery(storyId: string): RowQuery {
-  return rowQuery(
-    `SELECT pc.id, pc.branch_id, pc.captured_at, pc.capture_mode, pc.failure_reason,
-            length(pc.payload) AS stored_size, pc.payload
-       FROM probe_captures pc
-       JOIN branches b ON b.id = pc.branch_id
-      WHERE b.story_id = ?
-      ORDER BY pc.captured_at DESC, pc.id DESC`,
-    [storyId],
-  )
 }
 
 // A stale version throws: there is one capture format, and a payload written by an
@@ -123,31 +108,6 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
   logTokenizerDrift(id, decoded)
   assertRankerParams(decoded.params.ranker)
   return { id, branchId, capturedAt, captureMode, failureReason, storedSize, payload: decoded }
-}
-
-/**
- * `decodeCapture` over many rows, a bad row set apart from the good ones. `decodeCapture` itself
- * throws: an opened capture that is damaged has to say so.
- */
-export function decodeCaptures(rows: readonly (readonly unknown[])[]): {
-  ok: StoredCapture[]
-  corrupt: CorruptCapture[]
-} {
-  const ok: StoredCapture[] = []
-  const corrupt: CorruptCapture[] = []
-  for (const row of rows) {
-    try {
-      ok.push(decodeCapture(row))
-    } catch (error) {
-      const [id, branchId] = row as [string, string]
-      corrupt.push({
-        id,
-        branchId,
-        error: error instanceof Error ? error : new Error(String(error)),
-      })
-    }
-  }
-  return { ok, corrupt }
 }
 
 const damaged = (reason: string): CaptureSummaryRead => ({ state: 'damaged', reason })
