@@ -5,7 +5,7 @@ import { openStory } from '../flows/navigation'
 import { takeTurn } from '../flows/turn'
 import { captureForTurn, currentBranchId, queryApp, queryScalar } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
-import { escapeRegExp, knownCopy } from '../harness/i18n'
+import { knownCopy } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
 import {
@@ -31,15 +31,8 @@ const ACTION = 'Ask Mira what really happened during the alley ambush.'
 const REPLY_MARKER = 'E2E-SIMULATE-R1'
 const REPLY = `${REPLY_MARKER} the amulet answers, warm against the rib.`
 
-const HAPPENINGS_BUDGET = 'retrievalBudgets.happenings'
 // Under any row's cost, its type's overhead alone included.
 const NO_ROOM = '1'
-
-// The line's count and not the end of a longer number.
-const droppedInLine = (count: number) =>
-  new RegExp(
-    `(?<![\\d,])${escapeRegExp(knownCopy('diagnostics:probe.simulate.diff.dropped', { count }))}`,
-  )
 
 test.describe('simulate over a captured turn', () => {
   let app: LaunchedApp
@@ -85,7 +78,6 @@ test.describe('simulate over a captured turn', () => {
     )
   }
 
-  /** Everything a simulation could have written: the story, its branch's log, every capture. */
   async function stored() {
     const page = app.window
     return {
@@ -173,11 +165,13 @@ test.describe('simulate over a captured turn', () => {
       await expect(diagnostics.captureDiffLine(page)).toContainText(
         knownCopy('diagnostics:probe.simulate.diff.none'),
       )
-      const budget = diagnostics.captureValueInput(page, HAPPENINGS_BUDGET)
+      const budget = diagnostics.captureBudgetInput(page, 'happenings')
       await expect(budget).toHaveValue(String(capture.params.retrievalBudgets.happenings))
       await budget.fill(NO_ROOM)
       await pickFilter('all')
-      await expect(diagnostics.captureDiffLine(page)).toContainText(droppedInLine(seated))
+      await expect(diagnostics.captureDiffLine(page)).toContainText(
+        knownCopy('diagnostics:probe.simulate.diff.dropped', { count: seated }),
+      )
       await expect(droppedRows()).toHaveCount(seated)
     }
 

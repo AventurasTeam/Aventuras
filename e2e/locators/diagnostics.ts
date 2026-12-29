@@ -242,9 +242,14 @@ export const diagnostics = {
       name: knownCopy('diagnostics:probe.simulate.header.done'),
       exact: true,
     }),
-  // One value of the panel, by its leaf (`retrievalBudgets.lore`, `ranker.kwBoost`).
-  captureValueInput: (page: Page, leaf: string): Locator =>
-    page.getByTestId(`probe-value-${leaf}`).filter({ visible: true }),
+  captureBudgetInput: (page: Page, type: CaptureType): Locator =>
+    page.getByRole('textbox', {
+      name: knownCopy('diagnostics:probe.simulate.panel.inputName', {
+        group: knownCopy('diagnostics:probe.simulate.panel.groups.budgets'),
+        label: knownCopy(`diagnostics:probe.types.${type}`),
+      }),
+      exact: true,
+    }),
   captureDiffLine: (page: Page): Locator =>
     page.getByTestId('probe-diff-line').filter({ visible: true }),
   // Its rows are virtualized: `aria-rowcount` holds every listed one and the header.
