@@ -255,6 +255,19 @@ slice-planning gate forces its resolution before that slice is planned.
     `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
     users without the score table's Sheet.
 
+- **Escape doesn't close a bottom Sheet while one of its text fields has
+  the focus, on web.** `components/ui/sheet.tsx` listens for it on
+  `document` in the bubble phase, and an RN-Web `TextInput` stops the
+  keydown
+  ([lesson](lessons-learned/rnweb-textinput-stops-keydown.md)). It holds
+  for every bottom Sheet with a field in a narrow desktop window: the
+  searchable list, the color picker, add provider, and the probe's values
+  panel. Tapping outside still closes them. Raised by CodeRabbit on
+  Slice 7b.10 (2026-12-29). **Settled by** hearing Escape from inside a
+  field while a Select or Popover open in the Sheet still closes alone: a
+  capture-phase listener runs before that layer can mark the press as
+  handled.
+
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
   is mounted again, by the phone's Sheet reopening or a switch of the
