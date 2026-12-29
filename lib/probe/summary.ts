@@ -63,8 +63,8 @@ function skippedForBudget({ pools, keyword_injections }: ProbeCapturePayload): n
 
 export function buildCaptureSummary(payload: ProbeCapturePayload): CaptureSummary {
   const { funnels } = payload
-  // A bad budget leaves a figure NaN (null once stored); one NaN nulls the stored total, which the
-  // schema refuses. Skip only those: a BigInt must still throw here, for the writer to report.
+  // A bad budget leaves a figure not finite (null once stored); one such nulls the stored total,
+  // which the schema refuses. Skip only those: a BigInt must still throw, for the writer to report.
   const total = (field: 'tokens_used' | 'type_budget'): number =>
     RETRIEVAL_TYPES.reduce((sum, type) => {
       const figure = funnels[type][field]

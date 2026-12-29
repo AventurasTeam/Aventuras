@@ -23,11 +23,15 @@ export const ALL_EXACT: Exactness = {
 }
 
 function approximateSentence(reason: UnfaithfulReason, refused: readonly RetrievalType[]): string {
-  if (reason === 'keyword-seats') return t('diagnostics:probe.simulate.exact.keywordSeats')
-  // A refused Chapters has no simulated selection, so nothing shows that the captured one changed.
-  return refused.includes('chapters')
-    ? t('diagnostics:probe.simulate.exact.chapterBoostUnknown')
-    : t('diagnostics:probe.simulate.exact.chapterBoost')
+  switch (reason) {
+    case 'keyword-seats':
+      return t('diagnostics:probe.simulate.exact.keywordSeats')
+    case 'chapter-boost':
+      // A refused Chapters has no simulated selection, so nothing shows the captured one changed.
+      return refused.includes('chapters')
+        ? t('diagnostics:probe.simulate.exact.chapterBoostUnknown')
+        : t('diagnostics:probe.simulate.exact.chapterBoost')
+  }
 }
 
 function refusedSentence(
