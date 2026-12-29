@@ -2209,14 +2209,17 @@ row (`bumpAwarenessRetrieval`); every other update reads its row first.
 
 **A restored pair takes out the one added since.** Restoring a deleted
 row gives its unique key back: a relationship's two characters, an
-awareness row's character and happening, or a translation's target, field
-and language. A row created after the delete can hold the same key.
+awareness row's character and happening, an involvement's happening and
+entity, or a translation's target, field and language. A row created
+after the delete can hold the same key.
 Rewording an entry below the head turn dates its prose past the delete,
 so a pass that reads it may add the pair again
 ([`cadence.md → User edits and classifier writes`](./memory/cadence.md#user-edits-and-classifier-writes)),
 anchored on an entry the reversal spares. The table's unique index lets
-only one of them stand, so the newer row and its later writes join the
-set, whatever its anchor, whether it is live or a later delete holds it.
+only one of them stand (involvements have no index, but Plot refuses to
+save a happening that involves an entity twice), so the newer row and
+its later writes join the set, whatever its anchor, whether it is live
+or a later delete holds it.
 Yielding to it, as an undo yields to any other later write, would drop
 the row the undo names. Refusing would leave CTRL-Z stuck at that delete
 for good, along with every rollback, regenerate and fork past it that
