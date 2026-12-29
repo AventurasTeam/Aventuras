@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
@@ -36,11 +36,16 @@ vi.mock('@/components/ui/checkbox', () => ({ Checkbox: () => null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/ui/scroll-component', () => ({ ContextScrollView: () => null }))
 vi.mock('@/components/ui/sheet', () => ({ Sheet: () => null, SheetContent: () => null }))
-vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children }: { children: ReactNode }) => children,
-  PopoverTrigger: ({ children }: { children: ReactNode }) => children,
-  PopoverContent: () => null,
-}))
+vi.mock('@/components/ui/popover', async () => {
+  const { cloneElement } = await import('react')
+  type TriggerProps = { disabled?: boolean; children: ReactElement<{ disabled?: boolean }> }
+  return {
+    Popover: ({ children }: { children: ReactNode }) => children,
+    // `asChild`, as the real one: its `disabled` lands on the child.
+    PopoverTrigger: ({ disabled, children }: TriggerProps) => cloneElement(children, { disabled }),
+    PopoverContent: () => null,
+  }
+})
 vi.mock('@/components/ui/text', () => ({ Text: () => null }))
 
 afterEach(() => {
@@ -91,9 +96,16 @@ describe.each(['phone', 'tablet'] as const)('the MultiSelect trigger on a %s', (
     expect(draw({})?.accessibilityHint).toBeUndefined()
   })
 
-  it('is disabled with nothing to pick', () => {
-    expect(draw({})?.accessibilityState).toMatchObject({ disabled: false })
-    expect(draw({ options: [] })?.accessibilityState).toMatchObject({ disabled: true })
+  // The state is what it says; `disabled` is what stops the press that would open it.
+  it('is disabled with nothing to pick, and says so', () => {
+    for (const [options, disabled] of [
+      [[{ value: 'failed' }], false],
+      [[], true],
+    ] as const) {
+      const trigger = draw({ options })
+      expect(trigger?.disabled).toBe(disabled)
+      expect(trigger?.accessibilityState).toMatchObject({ disabled })
+    }
   })
 })
 
