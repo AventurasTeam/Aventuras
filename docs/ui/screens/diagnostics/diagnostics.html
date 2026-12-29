@@ -438,7 +438,6 @@
   /* Pick-a-story pane (for story-anchored tabs without a story) */
   .no-story-pane { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 60px 20px; color: var(--ink-muted); text-align: center; }
   .no-story-pane p { margin: 0; font-style: italic; }
-  .no-story-pane .ns-sub { font-size: 11px; font-style: normal; color: var(--ink-faint); }
 
   /* Master-off pane */
   .off-pane { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 60px 20px; color: var(--ink-muted); text-align: center; }
@@ -509,7 +508,8 @@
   /* A delta row keeps its shape on phone, so Tab 5 has no phone list of its own */
   body[data-mode="hub-phone"] .tab-body-delta-log .log-list { display: flex; }
   body[data-mode="hub-phone"] .toolbar { padding: 8px 12px; }
-  body[data-mode="hub-phone"] .toolbar .tb-primary { width: 100%; flex-basis: 100%; }
+  /* The search has its own row below 1024 px (toolbar.md → Cross-tier overflow rule) */
+  body:is([data-mode="hub-tablet"], [data-mode="hub-phone"]) .toolbar .tb-primary { width: 100%; flex-basis: 100%; }
   body[data-mode="hub-phone"] .topbar { padding: 10px 12px; }
   body[data-mode="hub-phone"] .tabs { padding: 0 12px; }
   /* Tabs primitive → Select on tablet and phone: five tabs (tabs.md → Tab-strip overflow rule) */
@@ -1607,16 +1607,15 @@
 
       </div>
 
-      <!-- Pick-a-story pane (gated by hub-no-story mode; demonstrates the Per-turn inspector tab being inactive without a story selection. Logs renders normally regardless, since it's app-global.) -->
+      <!-- Pick-a-story pane (gated by hub-no-story mode; demonstrates the Per-turn inspector tab without a story). The story-anchored tabs (Memory probe, Per-turn inspector, Delta log) need a story picked; the app-global ones (Call log, Logs) render regardless. -->
       <div class="no-story-pane">
-        <p>Pick a story above to render the Per-turn inspector tab.</p>
-        <p class="ns-sub">Story-anchored tabs (Memory probe, Per-turn inspector, Delta log) require a selection. App-global tabs (Call log, Logs) render regardless.</p>
+        <p>Pick a story</p>
       </div>
 
       <!-- Master-off pane -->
       <div class="off-pane">
-        <p>Diagnostics is off.</p>
-        <p style="font-size: 12px;">Turn on the master toggle in <a href="#">App Settings → Diagnostics</a> to enable capture across all hub tabs.</p>
+        <p>Diagnostics is off — turn on the master toggle to enable capture</p>
+        <a href="#">Open App Settings · Diagnostics</a>
       </div>
 
     </div>
