@@ -29,16 +29,15 @@ const textInputCommands = codegenNativeCommands<TextInputCommands>({
   supportedCommands: ['setTextAndSelection'],
 })
 
-/** A text the field reported to its host. */
+// An object, so that two keys with the same text stay two.
 type Key = { text: string }
 
 // setTextAndSelection's "leave the caret to the field".
 const KEEP_CARET = -1
 
-// `value` can be older than the field's own text: a host outside a portal answers a key commits
-// late. So RN never gets it, and it is pushed only once the last key is answered: a difference by
-// then is the host's word (a clear, a fill, a refused key). A host must set `value` in the change
-// handler itself; one that waits reads as refusing the key.
+// A host outside a portal answers a key commits late, so `value` can be older than the field's text:
+// RN never gets it, and it is pushed only once the last key is answered. A host that sets it later
+// than its change handler reads as refusing the key.
 // Traces and limits: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
 export function useControlledTextSync({
   value,

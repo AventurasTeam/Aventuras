@@ -54,11 +54,13 @@ native took it. The keys that followed built on the older text: letters
 went missing, a word typed into the middle ended up at the end, and
 `131072` was saved as `12`.
 
-How wide the window is depends on the portal. `@gorhom/portal` hands on
-through a reducer, at default priority, so its commit is a later task
-that a key can precede. `@rn-primitives/portal` hands on through a
-store, which React renders before it lets the next task in; there it
-takes a Popover inside a Sheet, or a key handled at default priority.
+How wide the window is depends on the portal. On a device every key
+reaches React at default priority, so the portal's effect waits for a
+later task and a key can land before it. `@rn-primitives/portal` hands on
+through a store, which is that one wait; `@gorhom/portal`'s reducer adds a
+second. On the emulator a Sheet lost keys in up to half the tries; a
+Dialog and a Popover did in one of 25 now and then, and a Dialog in 7 of
+25 for a word typed into the middle.
 
 ## The fix
 
