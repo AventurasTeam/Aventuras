@@ -294,7 +294,7 @@ contributes a settings patch and a column patch and nothing else
 (`components/story-settings/save-session.tsx:47`).
 
 - **A section can patch the definition.** `SectionRegistration`
-  (`save-session.tsx:119-167`) gains
+  (`save-session.tsx:119-169`) gains
   `getDefinitionPatch?: () => Partial<StoryDefinition>`, under the
   contract `getColumnPatch` has: top-level keys, each value replaced
   whole, disjoint across sections, checked by `reportKeyCollision`
@@ -424,7 +424,7 @@ The five Memory sections already take a draft, a baseline and a change
 handler and read no store
 (`components/story-settings/memory-knob-sections.tsx:27-36`). One
 session section owns their keys, in a panel bound to Story Settings'
-session (`components/story-settings/memory-knobs-panel.tsx:44-52`).
+session (`components/story-settings/memory-knobs-panel.tsx:48-60`).
 
 - **`piggybackMode` joins the Memory knobs' draft** (7c.3). It becomes
   a key of `MemoryKnobsDraft`
@@ -441,7 +441,7 @@ session (`components/story-settings/memory-knobs-panel.tsx:44-52`).
   `ClassifierCadenceSection` gains two optional props, each a node:
   `recordSlot`, rendered under the toggle, and `statusSlot`, rendered
   at the section's end. `MemoryKnobsPanel` passes them through as it passes
-  `embedder` (`memory-knobs-panel.tsx:27,68`), and the route supplies
+  `embedder` (`memory-knobs-panel.tsx:30,77`), and the route supplies
   them in its Memory branch (`[storyId].tsx:299-315`) with the story's
   current branch and run gate. Story Settings fills them with the
   piggyback record and with the status block and `Run classifier now`;
@@ -452,7 +452,7 @@ session (`components/story-settings/memory-knobs-panel.tsx:44-52`).
   that replaces its plain total line. `budgetTotalOf` in
   `memory-knobs.ts` takes the draft's budgets and returns their sum, or
   null while one is invalid. The headroom line needs the draft, which
-  `MemoryKnobsPanel` owns (`memory-knobs-panel.tsx:40`), so the panel
+  `MemoryKnobsPanel` owns (`memory-knobs-panel.tsx:43-44`), so the panel
   takes `budgetsSummary`, a function from the draft to the node it puts
   in the slot, and the route supplies it. Story Defaults, which
   composes the sections itself, passes its own node: the total against

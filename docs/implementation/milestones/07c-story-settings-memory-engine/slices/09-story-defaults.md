@@ -175,7 +175,7 @@ authoritative; it carries R6.5 and R6.8.
 The seams this slice builds on:
 
 - **The section hook is `useAppSettingsSection`**
-  (`components/app-settings/save-session.tsx:140-178`): `id`, `tab`,
+  (`components/app-settings/save-session.tsx:142-180`): `id`, `tab`,
   `rank`, `dirtyFields`, `getOps`, `getDraftSnapshot`, `invalidReason`
   and `reset`. The session reads `getOps` once, to build the write, and
   compares `getDraftSnapshot()` before the commit and after it; a
@@ -339,9 +339,9 @@ unit-tested:
 - **A draft is held only once edited,** as the Providers and Profiles
   tabs hold theirs (`components/app-settings/use-provider-drafts.ts:25-45`):
   with none held, a section shows the store's values and reads clean,
-  and its `reset` drops the held one. A draft seeded into state at
-  mount, as `MemoryKnobsPanel` seeds its own
-  (`memory-knobs-panel.tsx:40`), would turn this tab dirty with no edit:
+  and its `reset` drops the held one. `MemoryKnobsPanel` holds its own
+  the same way (`components/story-settings/use-held-edits.ts`). A draft
+  seeded into state at mount would turn this tab dirty with no edit:
   a Save whose re-read failed re-seeds it from the old values, and the
   next write that re-reads the store moves the baseline under it.
 - **The Memory draft and its operation, with the knobs' own helpers.**

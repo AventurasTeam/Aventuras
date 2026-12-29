@@ -216,7 +216,7 @@ canon wins.
   `Create mentioned places`. The
   section's other props stay `MemoryKnobSectionProps`; with neither slot
   it renders what Story Defaults needs (7c.9) and reads no store and no
-  database. `MemoryKnobsPanel` (`memory-knobs-panel.tsx:22-28`) gains
+  database. `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`) gains
   the same two optional props and passes them through, as it passes
   `embedder` (`:27,68`).
 - **The section's order** is canon's, less `classifierContextEntries`,

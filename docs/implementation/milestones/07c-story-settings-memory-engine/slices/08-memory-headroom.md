@@ -431,7 +431,7 @@ owns the estimate's lifecycle.
   in `components/story-settings/memory-knobs.ts`: the five summed,
   null when any fails `KNOB_RULES.budget`. The plain line uses it.
 - **`budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode`** on
-  `MemoryKnobsPanel` (`memory-knobs-panel.tsx:22-28`). The panel owns
+  `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`). The panel owns
   the draft (`:40`), so the route can't build a node from it; the panel
   calls this with its live draft and passes the result as `summarySlot`,
   as it passes `embedder` (`:68`).

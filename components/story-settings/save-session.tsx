@@ -129,7 +129,9 @@ type SectionRegistration = {
    * This section's contribution to the surface's single save. Called only during a
    * save, so it may close over draft state freely, but **twice** — once to build the
    * write, once after it lands to check whether the draft moved in flight — so keep it
-   * free of side effects. Never called while clean: return the whole slice always.
+   * free of side effects. Never called while clean. Return the edits held, so the save
+   * writes nothing another screen may have changed, and never a diff against the live row,
+   * which comes back empty from the second call.
    *
    * Sections must own disjoint **top-level** `StorySettings` keys. Every value is
    * replaced wholesale, nested objects and arrays included, so two sections splitting

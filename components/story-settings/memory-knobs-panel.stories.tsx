@@ -173,33 +173,8 @@ export const ThresholdPresetChipWritesTokens: Story = {
     await userEvent.click(chip(COPY.short))
     await save()
     await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1))
-    // Exact: the section sends its whole slice every save, never a diff of the dirty keys.
-    expect(args.onCommit).toHaveBeenCalledWith({
-      settings: {
-        chapterTokenThreshold: 8000,
-        chapterAutoClose: true,
-        fullChapterInBuffer: false,
-        partialChapterBuffer: 10,
-        protectedBuffer: 10,
-        classifierContextEntries: 4,
-        classifierCadence: 5,
-        classifierMentionedPlaces: false,
-        retrievalBudgets: {
-          entities: 1200,
-          lore: 1800,
-          happenings: 1500,
-          threads: 400,
-          chapters: 600,
-        },
-        keywordRetrieval: {
-          mode: 'boost',
-          budgetShare: 0.5,
-          scanEntries: 1,
-          cascade: false,
-          cascadeMaxDepth: 2,
-        },
-      },
-    })
+    // Exact: a knob nobody touched isn't written, since another screen may have saved it.
+    expect(args.onCommit).toHaveBeenCalledWith({ settings: { chapterTokenThreshold: 8000 } })
   },
 }
 

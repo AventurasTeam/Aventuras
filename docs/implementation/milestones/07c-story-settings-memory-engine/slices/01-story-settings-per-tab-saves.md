@@ -160,11 +160,11 @@ and this summary differ, canon wins.
   still releases a queued switch, unless an edit landed while the write
   was out (`save-session-core.tsx:469-486`). App
   Settings' `resetOnStaleStore` stays off here: its sections hold a
-  draft only once edited and write only what changed, while Memory,
+  draft only once edited and write only what changed, as the Memory
+  knobs do (`components/story-settings/use-held-edits.ts`), while
   Authoring aids and Models copy the stored values into state
-  (`memory-knobs-panel.tsx:40`, `authoring-aids-panel.tsx:63-67`,
-  `models-panel.tsx:215`) and write their whole slice
-  (`save-session.tsx:129-132`). A reset from a stale store no longer
+  (`authoring-aids-panel.tsx:63-67`, `models-panel.tsx:215`) and write
+  their whole slice. A reset from a stale store no longer
   brings the old settings back: a save whose re-read fails hands what it
   wrote to the story's row
   (`lib/actions/stories/update-story-settings.ts`). Whether to turn the

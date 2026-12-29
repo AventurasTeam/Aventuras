@@ -138,7 +138,7 @@ async function setGate(enabled: boolean): Promise<void> {
   })
 }
 
-/** Every key the knobs panel writes, with one knob moved. */
+/** Every knob's key, the most the knobs panel writes. */
 const KNOBS_PATCH = toMemoryKnobsPatch({
   ...toMemoryKnobsDraft(STORY_SETTINGS_DEFAULTS),
   classifierCadence: 7,

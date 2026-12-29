@@ -164,16 +164,17 @@ function sameShallow(a: Record<string, unknown>, b: Record<string, unknown>): bo
   return [...keys].every((key) => a[key] === b[key])
 }
 
+/** The knobs on which `draft` differs from `baseline`: the stored settings, or another draft. */
 export function memoryKnobsDirtyKeys(
   draft: MemoryKnobsDraft,
-  settings: StorySettings,
+  baseline: MemoryKnobsDraft,
 ): MemoryKnobsKey[] {
   return MEMORY_KNOBS_KEYS.filter((key) => {
     if (key === 'retrievalBudgets')
-      return !sameShallow(draft.retrievalBudgets, settings.retrievalBudgets)
+      return !sameShallow(draft.retrievalBudgets, baseline.retrievalBudgets)
     if (key === 'keywordRetrieval')
-      return !sameShallow(draft.keywordRetrieval, settings.keywordRetrieval)
-    return draft[key] !== settings[key]
+      return !sameShallow(draft.keywordRetrieval, baseline.keywordRetrieval)
+    return draft[key] !== baseline[key]
   })
 }
 

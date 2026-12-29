@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import type { StorySettings } from '@/lib/db'
@@ -12,12 +12,15 @@ import {
   RetrievalBudgetsSection,
 } from './memory-knob-sections'
 import {
+  MEMORY_KNOBS_KEYS,
   memoryKnobsDirtyKeys,
   toMemoryKnobsDraft,
   toMemoryKnobsPatch,
   validateMemoryKnobs,
+  type MemoryKnobsDraft,
 } from './memory-knobs'
 import { useStorySettingsSection } from './save-session'
+import { pickKeys, useHeldEdits } from './use-held-edits'
 
 type MemoryKnobsPanelProps = {
   settings: StorySettings
@@ -37,7 +40,8 @@ export function MemoryKnobsPanel({
   disabledReason,
   embedder,
 }: MemoryKnobsPanelProps) {
-  const [draft, setDraft] = useState(() => toMemoryKnobsDraft(settings))
+  const stored = useMemo(() => toMemoryKnobsDraft(settings), [settings])
+  const { draft, edits, edit, reset } = useHeldEdits(stored)
   const dirtyKeys = memoryKnobsDirtyKeys(draft, settings)
   const problem = validateMemoryKnobs(draft)
 
@@ -46,16 +50,21 @@ export function MemoryKnobsPanel({
     tab: 'memory',
     dirtyFields: dirtyKeys.map((key) => t(`storySettings:memory.knobs.field.${key}`)),
     invalidReason: problem != null ? t(`storySettings:memory.knobs.invalid.${problem}`) : undefined,
-    // The whole draft, never a diff vs `settings`: it is re-read after the store refresh.
-    getPatch: () => toMemoryKnobsPatch(draft),
-    reset: () => setDraft(toMemoryKnobsDraft(settings)),
+    // The knobs held, never a diff vs `settings`: it is re-read after the store refresh.
+    getPatch: () =>
+      pickKeys(
+        toMemoryKnobsPatch(draft),
+        MEMORY_KNOBS_KEYS.filter((key) => key in edits),
+      ),
+    reset,
   })
 
   const sectionProps = {
     draft,
     // Derived from the live prop, so a revert after a save lands on the saved value.
-    baseline: toMemoryKnobsDraft(settings),
-    onChange: setDraft,
+    baseline: stored,
+    onChange: (next: MemoryKnobsDraft) =>
+      edit(() => pickKeys(next, memoryKnobsDirtyKeys(next, draft))),
     problem,
     disabled,
     disabledReason,
