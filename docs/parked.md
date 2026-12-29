@@ -4515,6 +4515,25 @@ ran. The workaround is in
 **Revisit signal:** a Vitest or Chromium release, or CI on a runner
 with more cores showing the abort. Routed from triage 2026-12-20.
 
+#### A serial run of the story files is not dependable
+
+Under `--fileParallelism=false` every story file shares one page, and
+some app-level DOM state survives the file that set it. Nothing runs
+the suite serially, but "run the browser project sequentially" is
+then not available as a debugging move, which is the move a
+browser-project regression calls for. `Diagnostics On` in
+`app-actions-menu-pure.stories.tsx` failed 2 of 2 (2026-08-24, a
+leftover `data-density` on `<body>`); of three full serial runs a day
+later (`edce17b8`, 96 files) one failed, in `Trigger Opens Overlay`
+(`preset-browser.stories.tsx`), a story that has also failed once each
+in two parallel runs (2026-10-07 and 2026-10-25) and passes alone.
+Since 2026-12-20 a nested `ThemeProvider` and `DensityProvider` hand
+`data-theme`, `.dark` and `data-density` back on unmount, so a serial
+run may behave differently now; none was tried since. **Settled by** a
+serial run that names the state left behind. **Revisit signal:** a
+browser-project regression that a parallel run cannot localise. Routed
+from triage 2026-12-29.
+
 #### The teardown spec's rejected-close hang has no cause yet
 
 `teardown.spec.ts`'s "a rejected close still ends the app before its
