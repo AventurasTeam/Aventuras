@@ -363,7 +363,8 @@ export default function Index() {
             if (operation) {
               void operation.then((outcome) => {
                 handleStoryRecoveryResetOutcome(outcome, {
-                  onResetFailure: (error) => reportStorySettingsResetFailure(error, storyId),
+                  onResetFailure: (error) =>
+                    reportStorySettingsResetFailure(error, storyId, dismissStoryRecovery),
                   onReopenFailure: (error) => {
                     dismissStoryRecovery()
                     runAction(Promise.reject(error), {
