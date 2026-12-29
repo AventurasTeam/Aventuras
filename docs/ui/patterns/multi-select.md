@@ -150,7 +150,7 @@ and a `<Text>` label on the right. The whole row is the tap target
 Row chrome:
 
 - Density-aware row padding (`px-row-x-md py-row-y-md`).
-- Hover (web) / active (every tier): `bg-bg-raised`.
+- Hover (web): `bg-tint-hover`. Active (every tier): `bg-tint-press`.
 - Disabled rows: `opacity-50`, taps blocked.
 
 The MultiSelect host can pass per-option disabled state to gate
@@ -255,7 +255,7 @@ Props (sketch):
 - **Keyboard handling.**
   - Desktop: trigger opens on Space/Enter; overlay closes on
     Esc; arrow keys move row focus; Space/Enter toggles focused
-    row.
+    row, once however long the key is held.
   - Phone: standard Sheet keyboard handling per
     [`overlays.md → Sheet — Keyboard handling`](./overlays.md#sheet--keyboard-handling).
 - **Touch-target floor on phone.** Rows render at

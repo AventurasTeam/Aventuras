@@ -723,16 +723,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-28). **Settled by** drawing no sections in a hub that
   hasn't had the focus with that capture, or leaving it.
 
-- **A held Space flips a `MultiSelect` row on every repeat.** `OptionRow`'s Space
-  handler (`components/ui/multi-select.tsx:395`) has no `event.repeat` guard, so
-  each auto-repeat toggles the option again and where it ends depends on how
-  long the key was held. The app-wide guard
-  (`components/ui/key-repeat-guard.ts`) lets these through, since they land on
-  the row the press began on. The reader's `Deep` box had the same handler until
-  its review. Read, not run. Found at Slice 7b.9 (2026-12-28). **Settled by**
-  the guard `components/reader/deep-check.tsx` has: `preventDefault` on every
-  Space keydown, the repeats included, and a toggle only when `!event.repeat`.
-
 - **Accent links don't follow `color.md`'s hover rule.**
   [Hover](../ui/foundations/color.md#hover) says an inline link's underline
   appears on hover and its colour stays. About's links, App Settings' probe

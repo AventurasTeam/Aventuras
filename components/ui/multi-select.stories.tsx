@@ -241,6 +241,54 @@ export const RowIsTheOneCheckbox: Story = {
   },
 }
 
+/** A held Space is one press: its repeats toggle nothing back, and scroll nothing. */
+export const HeldSpaceTogglesOnce: Story = {
+  render: () => (
+    <View className="w-72 p-4">
+      <StatefulList />
+    </View>
+  ),
+  play: async () => {
+    const row = screen.getByRole('checkbox', { name: 'retrieval' })
+    // Dispatched by hand: user-event's held keys carry `repeat: false`.
+    const ran: boolean[] = []
+    for (const repeat of [false, true, true, true]) {
+      const press = { key: ' ', repeat, bubbles: true, cancelable: true }
+      ran.push(row.dispatchEvent(new KeyboardEvent('keydown', press)))
+      // Between repeats the row takes its new state, as a held key leaves it time to.
+      await waitFor(() => expect(row).toBeChecked())
+    }
+    expect(screen.getByText('selected:2')).toBeVisible()
+    // `false` is a cancelled keydown.
+    expect(ran).toEqual([false, false, false, false])
+  },
+}
+
+/** The popover's surface and `bg-raised` are one colour in Default Light, so a row takes the tint. */
+export const RowHoverShowsInDefaultLight: Story = {
+  render: () => (
+    <View className="w-72 p-4">
+      <Stateful initial={['classifier']} />
+    </View>
+  ),
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^Subsystem:/ }))
+    const row = await screen.findByRole('checkbox', { name: 'retrieval' })
+    await waitFor(() => expect(row).toBeVisible())
+    expect(row).toHaveClass('active:bg-tint-press')
+
+    // A real pointer: synthetic events don't set :hover. Outside Vitest there is none.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser == null) return
+    const clear = 'rgba(0, 0, 0, 0)'
+    const paintOf = (element: Element) => getComputedStyle(element).backgroundColor
+    let surface = row.parentElement!
+    while (paintOf(surface) === clear) surface = surface.parentElement!
+    await browser.userEvent.hover(row)
+    await waitFor(() => expect([clear, paintOf(surface)]).not.toContain(paintOf(row)))
+  },
+}
+
 // The bulk actions sit outside the row list, so gating only onToggle left Select all and
 // Clear all live while a save was in flight — enough to submit one scene and show the
 // failure over another. Asserted as disabled rather than as clicks that change nothing:

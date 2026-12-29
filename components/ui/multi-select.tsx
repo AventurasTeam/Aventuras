@@ -394,10 +394,11 @@ function OptionRow({ option, checked, onPress, disabled, insideSheet }: OptionRo
     Platform.OS === 'web'
       ? {
           'aria-checked': checked,
-          onKeyDown: (event: { key: string; preventDefault(): void }) => {
+          onKeyDown: (event: { key: string; repeat: boolean; preventDefault(): void }) => {
             if (event.key !== ' ' || disabled) return
+            // Cancelled before the repeat test, or a held Space scrolls.
             event.preventDefault()
-            handlePress()
+            if (!event.repeat) handlePress()
           },
         }
       : undefined
@@ -412,8 +413,8 @@ function OptionRow({ option, checked, onPress, disabled, insideSheet }: OptionRo
       className={cn(
         'flex-row items-center gap-3 px-row-x-md py-row-y-md',
         insideSheet && 'min-h-control-lg',
-        Platform.select({ web: 'hover:bg-bg-raised' }),
-        'active:bg-bg-raised',
+        Platform.select({ web: 'hover:bg-tint-hover' }),
+        'active:bg-tint-press',
         // The whole-list dim lives on the wrapper; only the per-option gate dims a row.
         option.disabled && 'opacity-50',
       )}
