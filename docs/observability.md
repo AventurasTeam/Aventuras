@@ -1663,10 +1663,11 @@ All toggles live under **App Settings · Diagnostics**. The
 previously-placeholdered "view-logs button" is **subsumed** by
 the Diagnostics Hub's Logs tab.
 
-**Actions (⚲) menu gains: `Open Diagnostics Hub`.** Reachable
-from every screen's top-bar (Actions menu is universal chrome per
-the
-[top-bar rule](./ui/principles.md#top-bar-design-rule)).
+**Actions (⚲) menu gains: `Open Diagnostics Hub`.** It is in the
+menu of every screen that has one
+([top-bar rule](./ui/principles.md#top-bar-design-rule)) except the
+hub itself, where the entry self-omits
+([Curated core](./ui/patterns/actions-menu.md#curated-core)).
 **Hidden when the effective master gate is OFF** — visible when
 `app_settings.diagnostics.enabled` is ON or in `__DEV__` builds.
 
