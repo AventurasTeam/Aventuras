@@ -264,10 +264,11 @@ slice-planning gate forces its resolution before that slice is planned.
   own correction (`components/diagnostics/row-list-anchor.ts`) landing
   after the scroll: a guess. 180 repeats, each on one core, passed at
   `0e074b484`, and so did the story with the page blocked 60 to 400 ms
-  round the scroll event. None of the 20 other failed CI runs since
-  2026-09-27 whose logs could be read holds it. **Settled by** a second
-  failure to compare, or by the story waiting for the list to rest before
-  it reads the offset, if that is what it is.
+  round the scroll event. None of the 20 other failed CI runs since 2026-09-27 whose
+  logs could be read holds it. The fragile part is the play's middle
+  step, which expects 900 right after the scroll, and not what the story
+  is about, the change of branch. **Settled by** reading the offset once
+  the list has rested, and asserting the change of branch against that.
 
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
