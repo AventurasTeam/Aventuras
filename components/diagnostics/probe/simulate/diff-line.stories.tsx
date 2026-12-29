@@ -155,13 +155,16 @@ export const AnItemLongerThanTheLineWrapsInside: Story = {
     </View>
   ),
   play: async () => {
-    for (let width = 320; width <= 400; width += 2) {
+    const item = 'Approximate: Entities, Lore, Happenings, Threads, Chapter summaries'
+    const rows = new Set<number>()
+    // Up to where the item fits, and just short of it where the item does and its separator doesn't.
+    for (let width = 320; width <= 520; width += 4) {
       screen.getByTestId('phone').style.width = `${width}px`
-      const item = 'Approximate: Entities, Lore, Happenings, Threads, Chapter summaries'
-      expect([width, rowsOver(item)]).toEqual([width, 2])
+      rows.add(rowsOver(item))
       expect([width, rowsOver('summaries ·')]).toEqual([width, 1])
       expectNoWordCut()
     }
+    await expect([...rows]).toEqual([2, 1])
   },
 }
 
