@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
+import type { DensityValue } from '@/lib/density'
 
 import { Select, SelectPrimitive } from './select'
 
@@ -15,16 +16,23 @@ const keyboard = vi.hoisted(() => ({
 
 vi.mock('@/lib/keyboard', () => keyboard)
 
-const layout = vi.hoisted(() => ({ tier: 'phone' as Tier }))
+const layout = vi.hoisted(() => ({ tier: 'phone' as Tier, density: 'regular' as DensityValue }))
 
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => layout.tier }))
+vi.mock('@/lib/density', () => ({ useDensity: () => ({ resolved: layout.density }) }))
 
 // rn-primitives' Root keeps `open` in its own state; the stub's Root reads it from here.
 const root = vi.hoisted(() => ({ open: false }))
 // The host the stub's Portal was last asked to render into.
 const portal = vi.hoisted(() => ({ hostName: undefined as string | undefined }))
-// What the closed control was last drawn with.
-const drawn = vi.hoisted(() => ({ root: undefined as Record<string, unknown> | undefined }))
+// What the closed control's boxes were last drawn with.
+type Drawn = Record<string, unknown>
+const drawn = vi.hoisted(() => ({
+  root: undefined as Drawn | undefined,
+  trigger: undefined as Drawn | undefined,
+  group: undefined as Drawn | undefined,
+  cells: [] as Drawn[],
+}))
 
 // Stands in for rn-primitives' select, whose native build this project can't load: the Portal
 // renders in place while open, and Overlay and Content keep their style.
@@ -48,7 +56,10 @@ vi.mock('@rn-primitives/select', async () => {
       portal.hostName = hostName
       return useContext(RootContext).open ? part({ children }) : null
     },
-    Trigger: part,
+    Trigger: ({ children, ...props }: Props) => {
+      drawn.trigger = props
+      return part({ children })
+    },
     Overlay: ({ style, children }: Props) => createElement(View, { style }, children),
     Content: ({ style, children }: Props) => createElement(View, { style }, children),
     Viewport: part,
@@ -99,7 +110,22 @@ vi.mock('lucide-react-native', () => ({
   ChevronDownIcon: null,
   ChevronUpIcon: null,
 }))
-vi.mock('@rn-primitives/radio-group', () => ({}))
+vi.mock('@rn-primitives/radio-group', async () => {
+  const { createElement, Fragment } = await import('react')
+  type Props = { children?: ReactNode }
+  const part = ({ children }: Props) => createElement(Fragment, null, children)
+  return {
+    Root: ({ children, ...props }: Props) => {
+      drawn.group = props
+      return part({ children })
+    },
+    Item: ({ children, ...props }: Props) => {
+      drawn.cells.push(props)
+      return part({ children })
+    },
+    Indicator: part,
+  }
+})
 vi.mock('@rn-primitives/slot', () => ({ Slot: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/ui/sheet', () => ({
@@ -121,6 +147,8 @@ function select(open: boolean, portalHost?: string) {
   )
 }
 
+const classesOf = (box: Drawn | undefined) => String(box?.className).split(' ')
+
 // The outermost ancestor that sets a stacking order: the layer the root portal host stacks among
 // the Dialog's overlay and the Toaster.
 function layerOf(element: HTMLElement): string | undefined {
@@ -133,8 +161,12 @@ function layerOf(element: HTMLElement): string | undefined {
 
 beforeEach(() => {
   layout.tier = 'phone'
+  layout.density = 'regular'
   portal.hostName = undefined
   drawn.root = undefined
+  drawn.trigger = undefined
+  drawn.group = undefined
+  drawn.cells = []
   root.open = false
   keyboard.dismissKeyboard.mockResolvedValue(undefined)
   keyboard.isKeyboardVisible.mockReturnValue(true)
@@ -219,6 +251,64 @@ describe("a native dropdown trigger's width", () => {
     const value = screen.getByText('Pick a branch').className.split(' ')
     expect(value).toContain('flex-auto')
     expect(value).not.toContain('flex-1')
-    expect(String(drawn.root?.className).split(' ')).toContain('max-w-full')
+    expect(classesOf(drawn.root)).toContain('max-w-full')
+  })
+})
+
+describe("a native phone Select's touch floor", () => {
+  const options = ['one', 'two', 'three'].map((value) => ({ value, label: value }))
+  const draw = (props: Partial<ComponentProps<typeof Select>>) =>
+    render(<Select options={options} value="one" onValueChange={() => {}} {...props} />)
+
+  // 32, 36 and 40 px high: each slop makes 44 or more.
+  it.each([
+    ['compact', 6],
+    ['regular', 4],
+    ['comfortable', 4],
+  ] as const)('is hit slop at xs, %s density', (density, slop) => {
+    layout.density = density
+    draw({ mode: 'dropdown', size: 'xs' })
+
+    expect(drawn.trigger?.hitSlop).toEqual({ top: slop, bottom: slop, left: 4, right: 4 })
+    expect(classesOf(drawn.trigger)).not.toContain('min-h-touch')
+
+    draw({ mode: 'segment', size: 'xs' })
+
+    // The group hides its overflow, so it takes the slop its cells need outside it, and theirs
+    // crosses its border. They touch: slop between two would hand the edge of one to the next.
+    expect(drawn.group?.hitSlop).toEqual({ top: slop, bottom: slop, left: 4, right: 4 })
+    expect(drawn.cells.map((cell) => cell.hitSlop)).toEqual([
+      { top: slop + 1, bottom: slop + 1, left: 4, right: 0 },
+      { top: slop + 1, bottom: slop + 1, left: 0, right: 0 },
+      { top: slop + 1, bottom: slop + 1, left: 0, right: 4 },
+    ])
+    for (const cell of drawn.cells) expect(classesOf(cell)).not.toContain('min-h-touch')
+  })
+
+  const modes = [
+    ['a sm trigger', { mode: 'dropdown', size: 'sm' }],
+    ['a md trigger', { mode: 'dropdown' }],
+    ["a segment's cells", { mode: 'segment' }],
+    ['radio rows', { mode: 'radio' }],
+  ] as const
+
+  it.each(modes)('is a height for %s', (_name, props) => {
+    draw(props)
+
+    const drawnBoxes = drawn.trigger != null ? [drawn.trigger] : drawn.cells
+    expect(drawnBoxes.length).toBeGreaterThan(0)
+    for (const box of drawnBoxes) {
+      expect(classesOf(box)).toContain('min-h-touch')
+      expect(box.hitSlop).toBeUndefined()
+    }
+  })
+
+  it.each(modes)('leaves %s to the density on a tablet', (_name, props) => {
+    layout.tier = 'tablet'
+    draw(props)
+
+    const drawnBoxes = drawn.trigger != null ? [drawn.trigger] : drawn.cells
+    expect(drawnBoxes.length).toBeGreaterThan(0)
+    for (const box of drawnBoxes) expect(classesOf(box)).not.toContain('min-h-touch')
   })
 })

@@ -301,9 +301,12 @@ locked.
 
 ### Density coupling
 
-- Phone: `min-h-control-lg` per row — meets the 44 px touch floor
-  on the search input and sort trigger.
-- Tablet/Desktop: `min-h-control-md`.
+- Rows carry no height of their own: the
+  [height contract](#height-contract--primary-input-vs-secondary-chrome-cluster)
+  sizes each control from the density tokens. On phone the chips and the
+  sort trigger reach the
+  [44 px touch floor](../foundations/mobile/touch.md#touch-target-floor-on-phone)
+  by `hitSlop`.
 - Vertical gap between rows at narrow tier: `gap-2` (8 px) — enough
   to separate visually, tight enough that the toolbar doesn't
   dominate.

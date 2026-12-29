@@ -213,9 +213,10 @@ export const PhoneSelect: Story = {
   ),
   play: async () => {
     await waitForTier('phone')
-    await userEvent.click(
-      await screen.findByRole('button', { name: t('diagnostics:tabSelect.label') }),
-    )
+    const trigger = await screen.findByRole('button', { name: t('diagnostics:tabSelect.label') })
+    // touch.md → Touch-target floor.
+    expect(trigger.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    await userEvent.click(trigger)
     expect(screen.queryByRole('tablist', { hidden: true })).toBeNull()
     await expectRowBadges()
     await userEvent.click(screen.getByRole('option', { name: label('deltas') }))

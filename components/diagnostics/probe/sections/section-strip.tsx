@@ -90,7 +90,6 @@ export function SectionStrip({
         label={label}
         value={value}
         onValueChange={open}
-        className={tier === 'phone' ? 'min-h-touch' : undefined}
         options={SECTION_IDS.map((id) => ({ value: id, label: optionLabel(id, marks?.[id]) }))}
       />
     )

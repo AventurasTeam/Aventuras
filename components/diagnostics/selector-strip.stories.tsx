@@ -239,6 +239,8 @@ export const PhoneRowHasNoBranchPicker: Story = {
     await waitForTier('phone')
     const story = storyTrigger()
     expect(story).toHaveTextContent('Pick a story')
+    // touch.md → Touch-target floor.
+    expect(story.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     expect(screen.queryByRole('button', { name: 'Branch' })).not.toBeInTheDocument()
     expect(screen.queryByText('Story')).not.toBeInTheDocument()
 

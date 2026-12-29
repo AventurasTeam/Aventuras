@@ -12,6 +12,7 @@ import { useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { expect, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { themes } from '@/lib/themes'
 
 import { Button } from './button'
@@ -181,6 +182,46 @@ export const SegmentSizes: Story = {
     // On native a cell that grows takes the toolbar's whole line. Web draws both alike.
     for (const cell of within(group('Scope')).getAllByRole('radio'))
       expect(getComputedStyle(cell).flexGrow).toBe('0')
+  },
+}
+
+/** On phone every size takes a finger, however small the density: `xs` by hit slop, level with a chip. */
+export const PhoneTouchFloor: Story = {
+  globals: { viewport: { value: 'phone390' }, density: 'compact' },
+  render: () => (
+    <View className="gap-3 p-4">
+      <TierMark />
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Chip>Chip</Chip>
+        <Stateful initial="one" mode="dropdown" size="xs" label="xs" options={SHORT_OPTIONS} />
+        <Stateful initial="branch" mode="segment" size="xs" label="Scope" options={SCOPE_OPTIONS} />
+      </View>
+      <Stateful initial="one" mode="dropdown" size="sm" label="sm" options={SHORT_OPTIONS} />
+      <Stateful initial="one" mode="dropdown" label="md" options={SHORT_OPTIONS} />
+      <Stateful initial="one" mode="segment" label="Segment" options={SHORT_OPTIONS} />
+      <Stateful initial="one" mode="radio" label="Radio" options={SHORT_OPTIONS} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('phone')
+    const box = (element: Element) => element.getBoundingClientRect()
+    const middle = (element: Element) => box(element).top + box(element).height / 2
+    const trigger = (name: string) => screen.getByRole('button', { name })
+    const group = (name: string) => screen.getByRole('radiogroup', { name })
+    const cells = (name: string) => within(group(name)).getAllByRole('radio')
+    const chip = screen.getByText('Chip').parentElement!
+
+    await waitFor(() => expect(box(chip).height).toBe(32))
+    expect(box(trigger('xs')).height).toBe(32)
+    expect(box(group('Scope')).height).toBe(32)
+    for (const control of [trigger('sm'), trigger('md'), ...cells('Segment'), ...cells('Radio')])
+      expect(box(control).height).toBeGreaterThanOrEqual(44)
+
+    for (const [i, { label }] of SHORT_OPTIONS.entries()) {
+      const row = cells('Radio')[i]!
+      expect(middle(within(row).getByText(label))).toBeCloseTo(middle(row), 0)
+      expect(middle(row.firstElementChild!)).toBeCloseTo(middle(row), 0)
+    }
   },
 }
 

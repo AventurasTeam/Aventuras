@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { Heading } from '@/components/ui/heading'
+import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { Icon } from '@/components/ui/icon'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
@@ -66,6 +67,10 @@ function Value({
 
 type TriggerSize = 'xs' | 'sm' | 'md'
 
+// touch.md → Touch-target floor. `xs` stays level with the chips beside it and takes their hit
+// slop instead.
+const PHONE_FLOOR = 'min-h-touch'
+
 const TRIGGER_SIZE_HEIGHT: Record<TriggerSize, string> = {
   xs: 'h-control-xs',
   sm: 'h-control-sm',
@@ -81,11 +86,15 @@ function Trigger({
   children?: ReactNode
   size?: TriggerSize
 }) {
+  const isPhone = useTier() === 'phone'
+  const chipSlop = useChipHitSlop()
   return (
     <SelectBase.Trigger
+      hitSlop={size === 'xs' ? chipSlop : undefined}
       className={cn(
         'flex flex-row items-center justify-between gap-2 rounded-md border border-border bg-bg-base px-3 active:bg-tint-hover',
         TRIGGER_SIZE_HEIGHT[size],
+        isPhone && size !== 'xs' && PHONE_FLOOR,
         Platform.select({
           web: 'whitespace-nowrap outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:pointer-events-none [&_svg]:shrink-0',
         }),
@@ -610,7 +619,10 @@ function SegmentBranch({
   label,
   size,
 }: SelectProps) {
-  const sizing = SEGMENT_CLASS[size === 'xs' ? 'xs' : 'form']
+  const dense = size === 'xs'
+  const sizing = SEGMENT_CLASS[dense ? 'xs' : 'form']
+  const isPhone = useTier() === 'phone'
+  const chipSlop = useChipHitSlop()
   return (
     <RadioGroupBase.Root
       value={value ?? NO_RADIO_VALUE}
@@ -618,6 +630,8 @@ function SegmentBranch({
       disabled={disabled}
       aria-label={label}
       accessibilityHint={disabled ? disabledReason : undefined}
+      // Its hidden overflow would cut the cells' slop off at its own edge.
+      hitSlop={dense ? chipSlop : undefined}
       className={cn(
         // A floor, not a height: a label that wraps grows the row instead of clipping.
         sizing.root,
@@ -633,9 +647,23 @@ function SegmentBranch({
             key={opt.value}
             value={opt.value}
             disabled={optDisabled ?? undefined}
+            // Past the group's 1 px border. The cells touch: slop between two would hand the edge of
+            // one to the next.
+            hitSlop={
+              dense
+                ? {
+                    top: chipSlop.top + 1,
+                    bottom: chipSlop.bottom + 1,
+                    left: i === 0 ? chipSlop.left : 0,
+                    right: i === options.length - 1 ? chipSlop.right : 0,
+                  }
+                : undefined
+            }
             className={cn(
               'items-center justify-center',
               sizing.cell,
+              // Not on the group, where it would replace `min-h-control-md`: 48 px at comfortable.
+              isPhone && !dense && PHONE_FLOOR,
               i > 0 && 'border-l border-l-border-strong',
               selected ? 'bg-accent' : 'active:bg-tint-press',
               Platform.select({
@@ -666,6 +694,7 @@ function RadioBranch({
   className,
   label,
 }: SelectProps) {
+  const isPhone = useTier() === 'phone'
   return (
     <RadioGroupBase.Root
       value={value ?? NO_RADIO_VALUE}
@@ -684,7 +713,9 @@ function RadioBranch({
             value={opt.value}
             disabled={optDisabled ?? undefined}
             className={cn(
-              'flex-row items-start gap-3 rounded-md border bg-bg-base px-row-x-md py-row-y-md',
+              'flex-row gap-3 rounded-md border bg-bg-base px-row-x-md py-row-y-md',
+              opt.description ? 'items-start' : 'items-center',
+              isPhone && PHONE_FLOOR,
               selected ? 'border-accent' : 'border-border active:bg-tint-press',
               Platform.select({
                 web: cn(
@@ -697,7 +728,9 @@ function RadioBranch({
           >
             <View
               className={cn(
-                'mt-0.5 size-4 items-center justify-center rounded-full border-2',
+                'size-4 items-center justify-center rounded-full border-2',
+                // On the label's line, not the row's middle.
+                opt.description && 'mt-0.5',
                 selected ? 'border-accent bg-accent' : 'border-border-strong bg-bg-base',
               )}
             >

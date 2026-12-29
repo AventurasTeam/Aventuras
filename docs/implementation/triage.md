@@ -489,21 +489,6 @@ slice-planning gate forces its resolution before that slice is planned.
     list. The window is about 0.5 ms, after a change of sort, filter or
     search as a run settles.
 
-- **An `xs` `Select` stands under the phone's touch floor.** Neither its
-  dropdown trigger nor its segment (`components/ui/select.tsx`) has a
-  `hitSlop`, so at `xs` they are `control-xs` high, under the 44 px floor
-  that the chips and `MultiSelect` triggers beside them reach through
-  theirs. The delta log's filter row holds three: `Toolbar.Sort`
-  (`components/compounds/toolbar.tsx`), which renders `Select`'s own
-  trigger; the scope segment; and on phone the branch picker
-  (`HubBranchPicker size="xs"` in `delta-log-toolbar.tsx`). The probe
-  tab's holds two, the branch picker and the sort
-  (`components/diagnostics/probe/capture-filter-row.tsx`), 35 to 36 dp high
-  on the emulator at 360 dp (Slice 7b.7, 2026-12-27). Found in Slice 7b.5
-  (2026-12-25), by reading. **Settled by** a hit slop in
-  `select.tsx`, on the dropdown trigger and the segment. It would settle
-  "The hub's own pickers are under the touch floor on phone", below, too.
-
 - **On web a `MultiSelect` at phone width opens a popover.**
   [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
   says a Sheet on phone, and `components/ui/multi-select.tsx` draws one
@@ -724,16 +709,6 @@ slice-planning gate forces its resolution before that slice is planned.
   and the probe's `never embedded` and `1 seated · 1 cut`. Found in Slice
   7b.8 (2026-12-27), by reading. **Settled by** putting the summary in
   the row's accessible name.
-
-- **The hub's own pickers are under the touch floor on phone.** The tab
-  picker (`components/diagnostics/hub-tab-strip.tsx`) and the story
-  picker (`selector-strip.tsx`) are a `size="sm"` Select, 40 px high at
-  the phone's default density, with no
-  [44 px floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone).
-  Found in Slice 7b.8 (2026-12-27), by reading, not measured. **Settled
-  by** the hit slop that "An `xs` `Select` stands under the phone's touch
-  floor", above, asks of `select.tsx`, or by `min-h-touch` on both, as the
-  probe's section Select has.
 
 - **A one-line `JSONBlock`'s `Copy` hangs under what follows it on tablet
   and desktop.** `components/ui/json-block.tsx` makes room for the button

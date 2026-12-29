@@ -348,6 +348,12 @@ Any other size leaves the segment at its default floor, `md`. Either is a
 floor, not a height: a label that wraps still grows the group. `radio`
 mode has no trigger and ignores `size`.
 
+On phone every mode reaches the
+[44 px touch floor](../foundations/mobile/touch.md#touch-target-floor-on-phone)
+at every density. `sm` and `md` triggers, a segment's cells and radio
+rows take it as a `min-height`. `xs` keeps its height, level with the
+chips beside it, and reaches past it by the Chip's `hitSlop`.
+
 `lg` is intentionally absent — Select-as-hero-CTA isn't a v1 shape;
 buttons cover that role. See the
 [primitive height inventory](../foundations/spacing.md#primitive-height-inventory)
