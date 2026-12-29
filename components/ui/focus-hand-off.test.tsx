@@ -77,7 +77,7 @@ describe('useReclaimLostFocus', () => {
     expect(document.activeElement).toBe(button('outside'))
   })
 
-  it('leaves the page as it is when nothing in it had the focus, or the user let it go', async () => {
+  it('leaves the page as it is when nothing in it had the focus, or a control that stays let it go', async () => {
     const { button, focus, change } = show('list', 'open', 'sort')
     await change('capture', 'sort')
     expect(document.activeElement).toBe(document.body)
@@ -118,6 +118,16 @@ describe('useReclaimLostFocus', () => {
   })
 
   // Still focusable, it would keep the focus through the press, and Page Down would scroll nothing.
+  it('stays out of the way when the browser refuses it the focus, as a hidden region', async () => {
+    const { focus, change, region } = show('list', 'open')
+    focus('open')
+    const refuse = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => {})
+    await change('capture')
+    refuse.mockRestore()
+    expect(document.activeElement).toBe(document.body)
+    expect(region.hasAttribute('tabindex')).toBe(false)
+  })
+
   it('lets go at a press inside it', async () => {
     const { region, button, focus, change } = show('list', 'open')
     focus('open')

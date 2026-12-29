@@ -23,12 +23,8 @@ const INSERT_SQL = `INSERT INTO probe_captures
   (branch_id, id, target_entry_id, action_id, captured_at, capture_mode, embedding_model_id, failure_reason, summary, payload)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-// Trims to the newest CAPTURE_CAP for the whole story rather than the branch:
-// branching must not multiply the capture budget (probe.md → Eviction). Issued
-// after the INSERT in the same batch, so no read-then-write race exists and a
-// table somehow over cap self-heals on the next write. By rowid, the order they
-// were written: by time, a capture taken under a clock set back would evict itself.
-// A VACUUM may renumber the rows, so only their order counts, never a number kept.
+// probe.md → Eviction. Issued after the INSERT in the same batch, so no read-then-write race
+// exists. A VACUUM may renumber rowids, so only their order counts, never a number kept.
 const EVICT_SQL = `DELETE FROM probe_captures WHERE (branch_id, id) IN (
     SELECT pc.branch_id, pc.id FROM probe_captures pc
     JOIN branches b ON b.id = pc.branch_id

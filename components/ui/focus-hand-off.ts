@@ -38,7 +38,7 @@ function lendFocus(region: HTMLElement): void {
 
 /**
  * Web: when `shown` changes and what had the focus goes with it, `region` takes it, else the next
- * Tab starts from the top of the page. A focus still held, or let go by the user, stays as it is.
+ * Tab starts from the top of the page. While the control that last had it stays, nothing moves.
  * `region` needs `web:outline-none`.
  */
 export function useReclaimLostFocus(region: RefObject<View | null>, shown: string): void {
