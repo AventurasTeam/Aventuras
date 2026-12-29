@@ -9,6 +9,7 @@ import {
   storySettingsTabHref,
   type SettingsSlotHref,
 } from '@/components/app-settings/settings-links'
+import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
 import {
   isStoryOverrideTargetValue,
@@ -155,15 +156,16 @@ export function profileFixHref(
 }
 
 type FixRouter = ReturnType<typeof useRouter>
+type SurfaceNavigate = ReturnType<typeof useSurfaceNavigate>
 
 function overrideFixAction(
-  router: FixRouter,
+  navigate: SurfaceNavigate,
   storyId: string,
   slot: StoryOverrideTarget,
 ): NonNullable<SystemEntryFixAction> {
   return {
     label: t(FIX_OVERRIDE),
-    onPress: () => router.navigate(storySettingsSlotHref(storyId, slot)),
+    onPress: () => navigate(storySettingsSlotHref(storyId, slot)),
   }
 }
 
@@ -557,16 +559,17 @@ export function useConfigFixAction(
   storyModels: StorySettings['models'] | undefined,
 ): SystemEntryFixAction {
   const router = useRouter()
+  const navigate = useSurfaceNavigate()
   if (failure === undefined) return undefined
   // The override carries its own provider, so App Settings shows a healthy chain
   // and nothing to repair; the row with the `×` is on this story's Models tab.
   if (failure === 'override-provider-missing')
-    return storyId === null ? undefined : overrideFixAction(router, storyId, slot)
+    return storyId === null ? undefined : overrideFixAction(navigate, storyId, slot)
   const label = isConfigFailureKind(failure) ? FIX_LABEL[failure] : FIX_PROFILE
   // Every `Fix profile` follows the slot's settings to the story's override when there is one now
   // (generation-pipeline.md → Cut-off replies → Whose setting it was).
   if (label === FIX_PROFILE && storyId !== null && storyModels?.[slot] != null)
-    return overrideFixAction(router, storyId, slot)
+    return overrideFixAction(navigate, storyId, slot)
   return profileFixAction(router, label, slot)
 }
 
@@ -574,12 +577,12 @@ export function useConfigFixAction(
 // host, so the action has to route there — opened from the reader alone, the
 // dialog has nowhere to render.
 export function useEmbedderFixAction(storyId: string | null): SystemEntryFixAction {
-  const router = useRouter()
+  const navigate = useSurfaceNavigate()
   if (storyId === null) return undefined
   return {
     label: t('reader:systemEntry.switchEmbedder'),
     onPress: () => {
-      router.navigate(storySettingsTabHref(storyId, 'memory'))
+      navigate(storySettingsTabHref(storyId, 'memory'))
       openEmbedderSwapDialog(storyId)
     },
   }
@@ -608,12 +611,13 @@ export function useProfileFixAction(
   storyModels: StorySettings['models'] | undefined,
 ): SystemEntryFixAction {
   const router = useRouter()
+  const navigate = useSurfaceNavigate()
   const overridden = storyModels?.[slot] != null
   return useMemo(() => {
     if (!enabled) return undefined
-    if (overridden && storyId !== null) return overrideFixAction(router, storyId, slot)
+    if (overridden && storyId !== null) return overrideFixAction(navigate, storyId, slot)
     return profileFixAction(router, FIX_PROFILE, slot)
-  }, [enabled, overridden, slot, storyId, router])
+  }, [enabled, overridden, slot, storyId, router, navigate])
 }
 
 // A window failure's remedy, on any entry (reader-composer.md → Transient pipeline failures).

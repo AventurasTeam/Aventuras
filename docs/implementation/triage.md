@@ -971,16 +971,6 @@ slice-planning gate forces its resolution before that slice is planned.
     because an entry's number alone can't say which turn it was
     (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
 
-- **A second Story Settings screen can undo what the first one saved.** No
-  panel does any more: each holds only what was edited. The second screen
-  is still pushed, by the reader's `Memory incomplete` pill
-  (`app/reader-composer/[branchId].tsx`) and the two fix buttons of a
-  failure entry (`components/reader/system-entry-actions.tsx`), where the
-  other links return to the one on the stack
-  (`hooks/use-surface-navigate.ts`). Found at Slice 7b.7's review
-  (2026-12-27), by reading. **Settled by** those three through
-  `useSurfaceNavigate`.
-
 - **A `Disclosure`'s summary isn't spoken.** Its toggle row
   (`components/compounds/disclosure.tsx`) is named by `label` alone, so
   a screen reader doesn't hear `summary`: the endpoint and the batch

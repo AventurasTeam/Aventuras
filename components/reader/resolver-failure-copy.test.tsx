@@ -14,7 +14,8 @@ import {
   useConfigFixAction,
 } from './system-entry-actions'
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ navigate: vi.fn(), push: vi.fn() }) }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('@/hooks/use-surface-navigate', () => ({ useSurfaceNavigate: () => vi.fn() }))
 
 afterEach(cleanup)
 
