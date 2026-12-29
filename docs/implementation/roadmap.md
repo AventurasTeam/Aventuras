@@ -1518,7 +1518,9 @@ own.
   what is left, which can be nothing, where
   [`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md) promises
   rows as long as there is room for more than the header. Measured at
-  Slice 7b.10 and its review (2026-12-29). **Settled by** the section
+  Slice 7b.10 and its review (2026-12-29). The desktop window stops at
+  480 px high (`minHeight` in `electron/main.ts`), so there only a tiling
+  window manager gets this low. **Settled by** the section
   scrolling whole below a height, the table keeping its first rows. That
   nests a virtualized list in a scroller, so it needs a device at
   360 × 640, font scale 1.0 and 1.3. Routed from triage 2026-12-29.
