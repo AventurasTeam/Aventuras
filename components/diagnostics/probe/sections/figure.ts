@@ -1,6 +1,6 @@
 import { t } from '@/lib/i18n'
 
-/** Stands where a figure wasn't recorded. */
+/** Stands where a figure is missing. */
 const MISSING = '–'
 
 /**

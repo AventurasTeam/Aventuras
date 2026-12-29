@@ -1457,11 +1457,11 @@ export const AHubTabSwitchKeepsTheEdits: Story = {
   },
 }
 
-/** Its text is gone with the tab: the field is empty, still marked, over the last good result. */
 const BAD_BEFORE_A_RESULT = "A value can't be used. These are the captured values."
 const BAD_OVER_A_RESULT = "A value can't be used, so this is an earlier result."
 const NO_RESULT = "No result to show: a value can't be used."
 
+/** Its text is gone with the tab: the field is empty, still marked, over the last good result. */
 export const AnUnreadableValueOutlivesAHubTabSwitch: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)

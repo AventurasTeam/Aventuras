@@ -69,7 +69,10 @@ type TypeSectionProps = {
    * `ColumnContext.compare`; keep its identity until the result changes.
    */
   compare?: ColumnContext['compare']
-  /** In place of the funnel line, the filters and the table; the keyword matches stay under it. */
+  /**
+   * In place of the funnel line, the filters and the table; the keyword matches stay under it, and
+   * `notice` isn't drawn with it.
+   */
   refused?: ReactNode
   /**
    * Drawn above the funnel line, whole where the type was never ranked. Over a table the caller

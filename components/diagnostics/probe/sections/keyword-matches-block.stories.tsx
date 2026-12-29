@@ -184,7 +184,7 @@ export const NothingWithNoMatch: Story = {
   },
 }
 
-// What a section's inset leaves of the screen.
+// A section's inset, both sides.
 const SECTION_INSET = 24
 
 /** A refused type's heading leaves the count its room: whole, not cut to an ellipsis. */

@@ -37,8 +37,8 @@ const typeOfBudget = (field: RefusedField): RetrievalType =>
 
 /**
  * The budget a refused capture's notice names: the first the capture holds no usable value for and
- * the draft hasn't mended. Null where another bad value alone holds the result back, undefined where
- * nothing does and it is on its way.
+ * the draft hasn't mended. With none, null where another bad value holds the result back, and
+ * undefined (what was named stands) where no bad value has been said yet, or none is left.
  */
 function budgetToMend(
   payload: ProbeCapturePayload,
