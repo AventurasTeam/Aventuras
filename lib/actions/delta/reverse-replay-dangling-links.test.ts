@@ -507,10 +507,59 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
 
       expect(await stored()).toEqual([])
       expect(working()).toBe(0)
+      // The link's create goes too: no write is left in the log targeting the skipped row.
       const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
-      expect(left).not.toContainEqual({ actionId: 'act_delete' })
+      expect(left).toEqual([{ actionId: 'act_close' }])
     },
   )
+
+  it('prunes the writes of a captured link it skips', async () => {
+    await ctx.db
+      .insert(happenings)
+      .values({ id: 'hap_n', branchId: 'b1', title: 'Old', createdAt: 1, updatedAt: 1 })
+    await passAction('act_pair')(linkToNew)
+    await passAction('act_delete')({
+      kind: 'deleteEntity',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'char_x' },
+    })
+    await passAction('act_close')({
+      kind: 'deleteHappening',
+      source: 'chapter_close',
+      payload: { branchId: 'b1', id: 'hap_n' },
+    })
+
+    await undoOnly('act_delete')
+
+    expect(await ctx.db.select().from(happeningInvolvements)).toEqual([])
+    const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
+    expect(left).toEqual([{ actionId: 'act_close' }])
+  })
+
+  it('refuses a CTRL-Z that would prune a skipped link, whose writes redo cannot restore', async () => {
+    await ctx.db
+      .insert(happenings)
+      .values({ id: 'hap_n', branchId: 'b1', title: 'Old', createdAt: 1, updatedAt: 1 })
+    await passAction('act_pair')(linkToNew)
+    await passAction('act_delete')({
+      kind: 'deleteHappeningInvolvement',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'hinv_n' },
+    })
+    // Removed with no delta, as no writer above a CTRL-Z's group removes a happening.
+    await ctx.db.delete(happenings)
+    const target = (await ctx.db
+      .select()
+      .from(deltas)
+      .where(eq(deltas.actionId, 'act_delete'))) as Delta[]
+
+    await expect(
+      reverseAndPruneDeltaRows(await selectReversalSet(ctx, { branchId: 'b1', target }), ctx, {
+        keepRedoExact: true,
+      }),
+    ).rejects.toMatchObject({ refusal: 'pruned-outside-redo' })
+    expect(await ctx.db.select().from(deltas)).toHaveLength(2)
+  })
 
   it('restores a deleted link whose happening the same reversal restores', async () => {
     await ctx.db

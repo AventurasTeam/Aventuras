@@ -1968,10 +1968,12 @@ did not remove — deleted by an update's undo so, a kept create whose
 user view has since been cleared, or a copy a delete holds that the
 undo strips or whose delete it prunes (below) — takes its other logged
 creates and updates with it, pruned in the same transaction, so no
-write left in the log targets a row that is gone. The prune passes
-over deletes: the pair's own delete is already pruned as its holder,
-and a delete that captured it still holds other rows. CTRL-Z and redo
-refuse such a reversal instead (below). Restoring column by column, and
+write left in the log targets a row that is gone. So does a link the
+live-link filter leaves out (below), a relationship or not. The prune
+passes over deletes: the pair's own delete is already pruned as its
+holder, and a delete that captured it still holds other rows. CTRL-Z
+and redo refuse such a reversal instead (below). Restoring column by
+column, and
 a schema-backed column sub-field by sub-field, unvalidated, assumes no
 other constraint spans a row's columns or a column's sub-fields. The
 collision flag's
@@ -2124,7 +2126,8 @@ closure; the forward guard `missingRef`, which turns a link write
 naming a dead row into a no-op
 ([`cadence.md → User edits and classifier writes`](./memory/cadence.md#user-edits-and-classifier-writes));
 and the live-link filter, which drops a restored link whose far end is
-gone, be it a deleted link's own row or one a delete captured. For a
+gone, be it a deleted link's own row or one a delete captured. A row
+another of the set's deletes puts back first counts as there. For a
 captured one it is now a backstop for payloads written before this rule;
 a deleted link's own row meets it when a close the reversal spares has
 since deleted the happening it names. In that registry an involvement
@@ -2255,10 +2258,11 @@ reversal clears and redo would restore (below): it would need a newer
 non-classifier delete still in the log, which CTRL-Z picks first. A row
 the closure reaches by reference with no `create` in the log, which
 only a writer outside the log could make: the wizard, a seed or an
-import. And a pair a CTRL-Z leaves absent whose other writes the prune
-above would take: redo restores only its snapshot, so an update whose
-undo deleted the pair redoes onto no row yet re-logs, its next CTRL-Z
-reporting an undo that changed nothing. Only `write-back`
+import. And a pair a CTRL-Z leaves absent, or a link it filters out,
+whose other writes the prune above would take: redo restores only its
+snapshot, so an update whose undo deleted the pair redoes onto no row
+yet re-logs, its next CTRL-Z reporting an undo that changed nothing.
+Only `write-back`
 is reachable today, and only at boot recovery of a pass or a close
 whose abort's own reversal failed (not a re-run, whose branch is held
 until the restart, [Recovery-failure policy](#recovery-failure-policy)):
@@ -2279,8 +2283,9 @@ keeps stays in the log, re-owned. Only periodic-classifier
 groups sit above the group CTRL-Z undoes, every delta-logged write
 clears its branch's redo stack, and no machine writer nulls a relationship view
 or deletes a pair or a character, so neither reversal leaves a pair
-absent that the closure did not take. Refusing keeps a broken
-assumption loud.
+absent that the closure did not take. A CTRL-Z filters a link only when
+a write above its group deleted the link's far end, and the periodic
+classifier deletes no row. Refusing keeps a broken assumption loud.
 
 **The set labels each delta for redo:** part of the action being undone,
 reached by the closure from it, or a sweep's row and what the closure

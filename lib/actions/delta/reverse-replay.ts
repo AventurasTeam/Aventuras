@@ -416,10 +416,10 @@ function settleHeldCopies(
 async function strandedWritesOf(
   ctx: DbCtx,
   set: ReversalSet,
-  rowStates: ReadonlyMap<string, RowState>,
-  heldCopies: ReadonlyMap<string, HeldCopy>,
+  { rowStates, heldCopies, skipped }: Pick<UndoWalk, 'rowStates' | 'heldCopies' | 'skipped'>,
 ): Promise<Delta[]> {
   const removedRows = [
+    ...skipped,
     ...[...rowStates.values()].filter(endsAbsent).map((state) => state.ref),
     ...[...heldCopies.values()]
       .filter((c) => c.removed && resolveByTable(c.held.table)?.rowKeepingColumns)
@@ -498,6 +498,8 @@ type UndoWalk = {
   readonly writeBranchId: string
   readonly inSet: ReadonlySet<string>
   readonly rowStates: Map<string, RowState>
+  /** Links the live-link filter left out: absent once the plan has run. */
+  readonly skipped: RowRef[]
   // A row a delete outside the set holds takes its undo on that delete's payload copy; a
   // holder inside the set is newer, so its undo has already put the row back.
   readonly heldCopies: Map<string, HeldCopy>
@@ -704,9 +706,13 @@ function undoDelete(walk: UndoWalk, target: UndoTarget, liveLinks: LiveLinkFilte
   const rowData = deletedRow(full, cascadeKeys)
   if (!liveLinks.keepsRow(delta.branchId, delta.targetTable, rowData)) {
     walk.rowStates.set(target.key, { ref: target.ref, row: {}, presence: 'missing' })
+    walk.skipped.push(target.ref)
     return
   }
   const children = liveLinks.keptChildren(delta.branchId, captured)
+  const kept = new Set(children.flatMap((child) => child.rows))
+  for (const { table, rows } of captured)
+    for (const row of rows) if (!kept.has(row)) walk.skipped.push({ table, id: row.id as string })
   emitInsert(walk, target, rowData)
   walk.rowStates.set(target.key, { ref: target.ref, row: { ...rowData }, presence: 'live' })
 
@@ -865,6 +871,7 @@ async function buildUndoOps(
     writeBranchId,
     inSet: new Set(set.rows.map((r) => r.id)),
     rowStates: new Map(),
+    skipped: [],
     heldCopies: new Map(),
     ops: [],
     patches: [],
@@ -900,7 +907,7 @@ async function buildUndoOps(
     ctx,
     writeBranchId,
   )
-  const strandedWrites = await strandedWritesOf(ctx, set, walk.rowStates, walk.heldCopies)
+  const strandedWrites = await strandedWritesOf(ctx, set, walk)
   const [stranded] = strandedWrites
   if (options.keepRedoExact && stranded)
     throw new ReversalIntegrityError(
