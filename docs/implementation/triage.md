@@ -268,21 +268,32 @@ slice-planning gate forces its resolution before that slice is planned.
   capture-phase listener runs before that layer can mark the press as
   handled.
 
-- **Fast typing in a Sheet's text field can lose a character, on
-  Android.** A key that lands before the last one's `value` has come
-  through the Sheet's portal is followed by that older `value`, and
+- **Fast typing in a text field of a Sheet or Dialog can lose a character,
+  on Android.** A key that lands before the last one's `value` has come
+  through the portal is followed by that older `value`, and
   `useControlledTextSync` (`components/ui/controlled-text-sync.native.ts`)
-  pushes it over the newer text. In the sheet probe of `app/dev/sheet.tsx`,
-  seven deletes and `abcdef` as back-to-back key events ended as `bcdef`
-  in 2 of 30 tries on an emulator; the cause was read from the code, not
-  traced. It needs a field whose state is held outside the Sheet: the
-  phone's searchable lists (`components/ui/searchable-overlay-list.tsx`)
-  and the wizard's AI assist (`components/wizard/ai-assist.tsx`) hold
-  theirs there, and neither was tried. A `NumberInput` in a Sheet has the
-  same fault of its own; the probe's values panel was the only one and is
-  fixed. Found at Slice 7b.10 (2026-12-29), older than it. **Settled by**
-  a sync that doesn't push a `value` the field itself reported earlier,
-  or by holding those two fields' state inside their Sheet.
+  pushes it over the newer text. It needs a field whose state is held
+  outside the portal. A Sheet's portal and a Dialog's both hand their
+  children on a commit late. **Run,** on an emulator: the sheet probe of
+  `app/dev/sheet.tsx` alone, where seven deletes and `abcdef` as
+  back-to-back key events ended as `bcdef` in 2 of 30 tries. **Read in the
+  code, not run:** the cause, and these fields, which are not all of them:
+  - in a Sheet, the phone's searchable lists
+    (`components/ui/searchable-overlay-list.tsx`) and the wizard's AI
+    assist (`components/wizard/ai-assist.tsx`);
+  - in a Dialog, the new branch's name
+    (`components/reader/branch-create-modal.tsx`), the provider endpoint
+    (`components/app-settings/add-provider.tsx`) and the Hugging Face id
+    (`components/compounds/embedder-download-dialog.tsx`).
+
+  A `NumberInput` in a Sheet has the same fault of its own; the probe's
+  values panel was the only one and is fixed. The comment over
+  `useControlledTextSync` still says that native text is authoritative
+  while the field is typed in, which this contradicts. Found at Slice
+  7b.10 (2026-12-29), older than it. **Settled by** a sync that doesn't
+  push a `value` the field itself reported earlier, or by holding the
+  state of every such field inside its portal; either way that comment is
+  corrected.
 
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
