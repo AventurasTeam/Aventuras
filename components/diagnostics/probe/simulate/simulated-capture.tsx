@@ -5,7 +5,7 @@ import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { DEEP_CAPTURE_OFFERED, type StoredCapture } from '@/lib/probe'
-import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
+import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 import {
   diagnosticsHubStore,
   withSimulation,
@@ -18,7 +18,15 @@ import { DiffLine, type DiffLineProps } from './diff-line'
 import { ALL_EXACT, exactnessOf } from './exactness'
 import type { SimulationOutcome } from './outcome'
 import { diffCounts, inexactTypes } from './row-change'
-import { draftProblems, withBudgetsFilled, withLeafRestored, withLeafSet } from './simulate-edit'
+import {
+  draftProblems,
+  isBudgetLeaf,
+  typeOfBudget,
+  withBudgetsFilled,
+  withLeafRestored,
+  withLeafSet,
+  type BudgetLeaf,
+} from './simulate-edit'
 import type { ShownSimulation } from './use-simulation'
 import { ValuesPanel } from './values-panel'
 import { ValuesSheet } from './values-sheet'
@@ -28,13 +36,6 @@ import { typeLabel } from '../sections/type-label'
 import { UnreadableCapture } from '../unreadable-capture'
 import { useStorySettings } from '../use-story-settings'
 
-type RefusedField = Extract<SimulationOutcome, { kind: 'refused' }>['field']
-
-const BUDGET_PATH = 'retrievalBudgets.'
-const isBudget = (leaf: string): leaf is RefusedField => leaf.startsWith(BUDGET_PATH)
-const typeOfBudget = (field: RefusedField): RetrievalType =>
-  field.slice(BUDGET_PATH.length) as RetrievalType
-
 /**
  * The refusal notice's budget: the first unusable as captured and still unmended. Else null where
  * another bad value holds the result back, and undefined to leave the named one standing.
@@ -43,11 +44,11 @@ function budgetToMend(
   payload: ProbeCapturePayload,
   { draft }: ProbeSimulation,
   badValue: boolean,
-): RefusedField | null | undefined {
+): BudgetLeaf | null | undefined {
   const problems = draftProblems(payload, draft)
   const captured = draftProblems(payload, {})
   const unmended = Object.keys(problems)
-    .filter(isBudget)
+    .filter(isBudgetLeaf)
     .find((leaf) => captured[leaf] !== undefined)
   if (unmended !== undefined) return unmended
   return badValue && Object.keys(problems).length > 0 ? null : undefined
@@ -156,7 +157,7 @@ export function SimulatedCapture({
   const toMend =
     step === null || refused === null ? undefined : budgetToMend(payload, step, badValue)
   // Kept while a result is on its way: the notice would go or come back for the pause alone.
-  const [named, setNamed] = useState<RefusedField | null>(refused)
+  const [named, setNamed] = useState<BudgetLeaf | null>(refused)
   if (toMend !== undefined && toMend !== named) setNamed(toMend)
 
   if (shown?.kind === 'damaged') {

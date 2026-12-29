@@ -39,13 +39,13 @@ function saidCounts({ seated, dropped, changed }: DiffCounts): Said {
       t('diagnostics:probe.simulate.diff.label.seated', { count: seated }),
       t('diagnostics:probe.simulate.diff.label.dropped', { count: dropped }),
       t('diagnostics:probe.simulate.diff.label.changed', { count: changed }),
-    ].join(', '),
+    ].join(t('diagnostics:probe.simulate.row.label.separator')),
   }
 }
 
 function saidTypes(kind: 'approximate' | 'refused', types: readonly RetrievalType[]): string[] {
   if (types.length === 0) return []
-  const names = types.map((type) => typeLabel(type)).join(', ')
+  const names = types.map(typeLabel).join(t('diagnostics:probe.simulate.exact.separator'))
   return [t(`diagnostics:probe.simulate.diff.${kind}`, { types: names })]
 }
 

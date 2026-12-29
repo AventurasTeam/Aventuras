@@ -19,8 +19,10 @@ import { cn } from '@/lib/utils'
 
 import {
   capturedValue,
+  isBudgetLeaf,
   leavesFor,
   shownValue,
+  typeOfBudget,
   type LeafGroup,
   type LeafProblem,
   type LeafSpec,
@@ -46,12 +48,8 @@ export type ValuesPanelProps = {
 // A style, not a class: NativeWind never registered gorhom's scroll view, the Sheet's.
 const FILL: ViewStyle = { flex: 1 }
 
-const BUDGET = 'retrievalBudgets.'
-const isBudget = (leaf: PanelLeaf): leaf is Extract<PanelLeaf, `retrievalBudgets.${string}`> =>
-  leaf.startsWith(BUDGET)
-
 function leafLabel(leaf: PanelLeaf): string {
-  if (isBudget(leaf)) return typeLabel(leaf.slice(BUDGET.length) as RetrievalType)
+  if (isBudgetLeaf(leaf)) return typeLabel(typeOfBudget(leaf))
   return t(`diagnostics:probe.simulate.panel.labels.${leaf}`)
 }
 
