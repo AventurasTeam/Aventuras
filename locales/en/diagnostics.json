@@ -516,7 +516,22 @@
         "done": "Done",
         "values": "Values ↑"
       },
-      "badBudget": "Budgets · {{type}}: the capture holds no budget here that the ranker can use, so there is no result to compare. Enter a whole number of 0 or more."
+      "badBudget": "Budgets · {{type}}: the capture holds no budget here that the ranker can use, so there is no result to compare. Enter a whole number of 0 or more.",
+      "settings": {
+        "names": {
+          "ranker": "App's ranker",
+          "model": "Embedding model",
+          "tokenizer": "Tokenizer",
+          "pinBoost": "pin boost",
+          "preFilterTopN": "rows ranked per type, at most",
+          "typeOverhead": "tokens a row's markup adds"
+        },
+        "values": {
+          "on": "On",
+          "off": "Off",
+          "noModel": "No model"
+        }
+      }
     }
   },
   "format": {
