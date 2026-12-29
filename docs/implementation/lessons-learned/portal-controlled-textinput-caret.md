@@ -93,10 +93,11 @@ moment a dismissal starts, while the field stays mounted and focused, so
 
 **Web** (`controlled-text-sync.ts`) keeps a controlled field, since React
 DOM writes `value` back after every key. In a bottom Sheet, told by its
-`LayerExitContext`, it hands React DOM the field's own text until the same
-transition, and the host's `value` from then on. So nothing is written
-into the element while keys are under way, and its caret, composition and
-undo steps stand. Any other field is handed `value` as it comes.
+`LayerExitContext`, it hands React DOM the field's own text until the last
+key is answered, by the same two answers, and the host's `value` from then
+on. So nothing is written into the element while keys are under way, and
+its caret, composition and undo steps stand. Any other field is handed
+`value` as it comes.
 
 ## Contract and known limits
 

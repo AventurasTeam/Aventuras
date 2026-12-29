@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
-import { useLayoutEffect, useState } from 'react'
+import { cleanup, render, renderHook, screen } from '@testing-library/react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 // @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
 import { createPortal, flushSync } from 'react-dom'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   inSheet,
+  BusyScreen,
   inNoLayer,
   inSheetsThreeDeep,
   PortalHosts,
@@ -14,6 +15,7 @@ import {
   sheetLeaving,
   type Layer,
 } from './__tests__/late-portals'
+import { useControlledTextSync } from './controlled-text-sync'
 import { Input } from './input'
 
 // Web's Dialog, Select list and Popover are Radix's, over React's own portal.
@@ -34,7 +36,8 @@ async function mountField(
   {
     text = '',
     accept = (typed) => typed,
-  }: { text?: string; accept?: (typed: string) => string } = {},
+    beside,
+  }: { text?: string; accept?: (typed: string) => string; beside?: ReactNode } = {},
 ) {
   const host: Host = { text, set: () => {} }
   function Consumer() {
@@ -52,6 +55,7 @@ async function mountField(
   render(
     <PortalHosts>
       <Consumer />
+      {beside}
     </PortalHosts>,
   )
   await rest()
@@ -125,7 +129,29 @@ describe.each(LAYERS)('a web field in %s whose text is held outside it', (_, Lay
   })
 })
 
+describe.each(LAYERS)('a web field in %s on a screen that streams', (_, Layer) => {
+  it('takes a clear at once, and the next key builds on it', async () => {
+    const { field, host } = await mountField(Layer, { beside: <BusyScreen /> })
+    typeFast(field, 'foo')
+    await rest()
+    expect([field.value, host.text]).toEqual(['foo', 'foo'])
+    flushSync(() => host.set(''))
+    await rest()
+    expect([field.value, host.text]).toEqual(['', ''])
+    typeFast(field, 'b')
+    await rest()
+    expect([field.value, host.text]).toEqual(['b', 'b'])
+  })
+})
+
 describe('a web field elsewhere', () => {
+  it('is handed exactly the props it was given, the same onChange included', () => {
+    const args = { value: 'town', defaultValue: undefined, onChange: () => {} }
+    const { result } = renderHook(() => useControlledTextSync(args))
+    expect(result.current).toEqual({ hostRef: undefined, fieldProps: args })
+    expect(result.current.fieldProps.onChange).toBe(args.onChange)
+  })
+
   it.each([
     ['a Dialog', inRadix],
     ['no layer', inNoLayer],
