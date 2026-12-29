@@ -771,7 +771,8 @@ display-equivalent whitespace/NFC-only pairs suppressed below),
 `worldTime` compares raw numeric seconds, and `structured` JSON blobs
 compare by canonical deep JSON equality. Free text, a term list or
 quantities stored apart that still read the same, in spacing or Unicode
-form alone, read `<Label>: updated` beside another clause, so a changed
+form alone, and a term list that dropped or gained a twin of a term it
+holds, read `<Label>: updated` beside another clause, so a changed
 field never goes unsaid; with no other clause the row shows the
 field-name summary, which names them. A reversal can leave a
 surviving delta restating its field

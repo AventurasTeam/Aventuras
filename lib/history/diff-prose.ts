@@ -366,7 +366,9 @@ function termListChange({ path, old, new: next }: At, context: ProseContext): Ch
   // By display key: a spacing or NFD twin is one term here.
   const diff = listDiff(before.map(cleanTerm), after.map(cleanTerm), match)
   if (diff !== null) return listText(diff, cutTerms(diff))
-  return termChanges(before, after, match).size === 0 ? SAME : RESPACED
+  // A set compare misses a dropped or added twin, which only the lengths show.
+  const unchanged = before.length === after.length && termChanges(before, after, match).size === 0
+  return unchanged ? SAME : RESPACED
 }
 
 const countText = (count: number | null) => (count === null ? none() : String(count))

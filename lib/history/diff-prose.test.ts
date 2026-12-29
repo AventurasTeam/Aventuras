@@ -2092,6 +2092,24 @@ describe('diffProse — identical sides', () => {
       { priority: 5, state: { ...KAEL_STATE, stackables: { 'gold coin': 5 } } },
       'Priority: 0 → 5; Quantities: updated',
     ],
+    [
+      'a dropped case twin',
+      { tags: ['Hero', 'hero', 'guard'], priority: 0 },
+      { tags: ['Hero', 'guard'], priority: 5 },
+      'Tags: updated; Priority: 0 → 5',
+    ],
+    [
+      'a dropped spacing twin',
+      { keywords: ['iron pact', 'iron  pact'], priority: 0 },
+      { keywords: ['iron pact'], priority: 5 },
+      'Keywords: updated; Priority: 0 → 5',
+    ],
+    [
+      'a dropped repeat in an exact list',
+      { priority: 0, state: { traits: ['brave', 'brave'] } },
+      { priority: 5, state: { ...KAEL_STATE, traits: ['brave'] } },
+      'Priority: 0 → 5; Traits: updated',
+    ],
   ])('names a respaced field beside another clause: %s', (_case, old, next, prose) => {
     expect(diffProse(entryOf(old, next), ENTITIES)).toBe(prose)
   })
@@ -2127,6 +2145,10 @@ describe('diffProse — identical sides', () => {
         ENTITIES,
       ),
     ).toBeNull()
+  })
+
+  it('renders nothing for a dropped twin alone', () => {
+    expect(diffProse(entryOf({ tags: ['Hero', 'hero'] }, { tags: ['Hero'] }), ENTITIES)).toBeNull()
   })
 
   it('names no field restated beside another clause, nor a reordered list or an emptied blank', () => {
