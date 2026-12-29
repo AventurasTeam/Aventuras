@@ -46,7 +46,7 @@ Used by:
   three severity-coded Chips (`warn` warning, `error` danger, `debug`
   neutral) in the Toolbar.FilterChips slot.
 - [Diagnostics Hub · Logs tab — Turn Tag chip](../screens/diagnostics/diagnostics.md#turn-tag-chip) —
-  accent-toned removable Tag (`Turn: tr_a3kf ×`) surfacing the
+  accent-toned removable Tag (`Turn: a3f81c ×`) surfacing the
   cross-tab-arrived `actionId` filter. First consumer of the
   Tag's `removable` slot on a filter row (vs the tag-input
   TagInput composition which also uses removable Tags inside the

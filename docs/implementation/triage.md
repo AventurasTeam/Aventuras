@@ -761,28 +761,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
 
-- **The diagnostics wireframe and drawings differ from the app in small
-  ways.** Found at Slice 7b.4's review (2026-12-24). **Settled by**
-  correcting each:
-  - [Row state-aware visual](../ui/screens/diagnostics/diagnostics.md#row-state-aware-visual-tab-3)
-    says the in-flight dot fades out as the chip fades in; only the new
-    mark fades in (`StatusSlot`,
-    `components/diagnostics/call-log/call-log-row.tsx`).
-  - The wireframe's tablet tier draws the search beside the filters in
-    the Call log, Logs and Delta log toolbars at 768 px, where canon puts
-    the search on its own row below 1024 px
-    ([Cross-tier overflow rule](../ui/patterns/toolbar.md#cross-tier-overflow-rule)).
-  - The
-    [Two-pane shape](../ui/screens/diagnostics/diagnostics.md#two-pane-shape-per-turn-inspector)
-    drawing has a lowercase `warn`; a log row shows `WARN`.
-  - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
-    six characters after `act_` (`shortActionId`,
-    `components/diagnostics/format.ts`). So does
-    [`chips.md`](../ui/patterns/chips.md)'s Used by.
-  - The wireframe's master-off and no-story panes word their text
-    differently from the app's strings (`diagnostics:hub` in
-    `locales/en/diagnostics.json`).
-
 - **The tab Select's phone Sheet is too short for five options.**
   `autoSheetSize` (`components/ui/select.tsx`) picks `short`, 33% of the
   screen, for up to six options with no groups. On the Diagnostics Hub

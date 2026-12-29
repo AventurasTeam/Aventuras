@@ -162,7 +162,7 @@ pane renders one run or the whole turn depending on selection.
 │                                         │                                          │
 │                                         │  Deltas (12)                             │
 │                                         │  [●update] Entity · Kael · state         │
-│                                         │  tr_a3kf  entry #47 →                ↗   │
+│                                         │  a3f81c  entry #47 →                 ↗   │
 └─────────────────────────────────────────┴──────────────────────────────────────────┘
 ```
 
@@ -329,8 +329,8 @@ metadata intact), so recent runs' outputs stay inspectable in Calls.
 A thin header strip shows the selection's identity always:
 
 ```
-entry #47 · 14:02:18 · 3 runs                             (turn-scope)
-chapter close · tr_92mp · failed · ch. 3 · 14:01:34 · 2.1s  (run-scope)
+entry #47 · 14:02:18 · 3 runs                              (turn-scope)
+chapter close · 92b07e · failed · ch. 3 · 14:01:34 · 2.1s  (run-scope)
 ```
 
 Turn-scope: anchor entry, time, run-count. Run-scope: kind, `actionId`
@@ -564,7 +564,7 @@ Delta log chip whose run has aged out sends no arrival
 ([Row tap behavior](#row-tap-behavior)):
 
 ```
-Turn tr_92mp aged out — its in-memory diagnostic capture is no
+Turn 92b07e aged out — its in-memory diagnostic capture is no
 longer in the buffer.
 
 Cross-cut HTTP calls, log entries, and deltas for this actionId may
@@ -696,7 +696,7 @@ handled by progressive push:
   the detail view. The header's trailing open action pushes the
   turn-scope detail.
 - Pushed top-bar: `[←] Diagnostics · entry #47` (turn-scope) or
-  `· classifier tr_92mp` (run-scope) — the sub-title carries the
+  `· classifier 92b07e` (run-scope) — the sub-title carries the
   selection's identity. While a user edit's arrival is held, its reads
   still out included, the sub-title reads `· user edit`; one with no turn
   to show is pushed under it.
@@ -766,10 +766,10 @@ Seven-column grid: chevron, time, method, URL, status slot,
 duration, actionId chip.
 
 ```
-[▸] 14:02:18  POST  api.anthropic.com/v1/messages              [○]      ——        tr_a3kf
-[▾] 14:02:17  POST  api.anthropic.com/v1/messages              [200]    1.84s     tr_a3kf
-[▸] 14:02:16  POST  api.anthropic.com/v1/messages              [503]    12.3s     tr_a3kf
-[▸] 14:01:58  POST  api.anthropic.com/v1/messages              [ERR]    8.42s     tr_92mp
+[▸] 14:02:18  POST  api.anthropic.com/v1/messages              [○]      ——        a3f81c
+[▾] 14:02:17  POST  api.anthropic.com/v1/messages              [200]    1.84s     a3f81c
+[▸] 14:02:16  POST  api.anthropic.com/v1/messages              [503]    12.3s     a3f81c
+[▸] 14:01:58  POST  api.anthropic.com/v1/messages              [ERR]    8.42s     92b07e
 ```
 
 Visual treatment:
@@ -909,10 +909,10 @@ Two-line shape, no chevron. Whole row tappable; tap opens the
 tablet+ inline body.
 
 ```
-14:02:18  POST  [200]   1.84s               tr_a3kf
+14:02:18  POST  [200]   1.84s                a3f81c
 https://api.anthropic.com/v1/messages
 ───────────────────────────────────────────────────
-14:02:17  POST  [○]     ——                  tr_a3kf
+14:02:17  POST  [○]     ——                   a3f81c
 https://api.anthropic.com/v1/messages
 ```
 
@@ -1030,7 +1030,7 @@ Four flavors, mirroring Tab 4:
 - **Filters hide all, no actionId**: "No calls match your filters
   · `[Clear filters]`."
 - **Filters hide all, actionId arrival**: "No calls match your
-  filters for Turn `tr_a3kf` · `[Clear other filters]`
+  filters for Turn `a3f81c` · `[Clear other filters]`
   `[Clear actionId]`." `Clear other filters` shows only while
   another filter is off its default; otherwise `Clear actionId`
   stands alone.
@@ -1110,10 +1110,10 @@ Six-column grid: chevron, time, level, kind, fields-preview,
 actionId chip.
 
 ```
-[▸] 14:02:18  WARN   classifier.delta_clamped  {"originalDelta":-1800,"finalDelta":0,…     tr_a3kf
-[▾] 14:02:17  WARN   provider.reply_cut_off    {"cause":"unknown","outputTokens":2048,…    tr_a3kf
+[▸] 14:02:18  WARN   classifier.delta_clamped  {"originalDelta":-1800,"finalDelta":0,…     a3f81c
+[▾] 14:02:17  WARN   provider.reply_cut_off    {"cause":"unknown","outputTokens":2048,…    a3f81c
     └─ expanded JSON block (see below)
-[▸] 14:02:16  ERROR  retrieval.knn_error       {"reason":"vec0_index_corrupt",…            tr_a3kf
+[▸] 14:02:16  ERROR  retrieval.knn_error       {"reason":"vec0_index_corrupt",…            a3f81c
 ```
 
 Visual treatment:
@@ -1186,10 +1186,10 @@ Two-line row, no chevron. Whole row tappable; tap opens the
 (bottom, tall ~95%).
 
 ```
-14:02:18  WARN                                       tr_a3kf
+14:02:18  WARN                                        a3f81c
 classifier.delta_clamped
 ─────────────────────────────────────────────────────────────
-14:02:17  WARN                                       tr_a3kf
+14:02:17  WARN                                        a3f81c
 provider.reply_cut_off
 ```
 
@@ -1276,7 +1276,7 @@ A [Tag](../../patterns/chips.md#tag--pill-labeled-content), accent-toned,
 appended to the secondary chrome cluster of the filter row:
 
 ```
-… Level [warn][error][debug]   [Subsystem: 4 of 13 ▾]   [Turn: tr_a3kf ×]
+… Level [warn][error][debug]   [Subsystem: 4 of 13 ▾]   [Turn: a3f81c ×]
 ```
 
 Uses the user-facing term "Turn" — the schema's internal `actionId`
@@ -1323,7 +1323,7 @@ Four flavors:
 - **Filters hide all, no actionId**: "No entries match your filters
   · `[Clear filters]`."
 - **Filters hide all, actionId arrival**: "No entries match your
-  filters for Turn `tr_a3kf` · `[Clear other filters]`
+  filters for Turn `a3f81c` · `[Clear other filters]`
   `[Clear actionId]`." `Clear other filters` shows only while
   another filter is off its default; otherwise `Clear actionId`
   stands alone.
@@ -1493,7 +1493,7 @@ the row's button, each a control of its own:
 │ [● update]  Entity · Kael · state.traits         │
 │             Traits: added "former soldier"       │
 │             classifier · 2h ago                  │
-│             [tr_a3kf]  entry #47 →               │
+│             [a3f81c]  entry #47 →                │
 └──────────────────────────────────────────────────┘
 ```
 
@@ -1601,7 +1601,7 @@ branches]`. Inherits the story-selector's current branch; the
   dropdown with presets `All time / Last 5m / Last 15m / Last 1h
 / Last 6h / Last 24h`. Default `All time`.
 - **Turn tag** (the action id) — set by an arrival, never picked here.
-  A removable `Turn: tr_a3kf` chip after the Branch segment narrows to
+  A removable `Turn: a3f81c` chip after the Branch segment narrows to
   that action until its `×` or `Clear actionId` clears it
   ([Cross-tab nav](#cross-tab-nav-delta-log)).
 
@@ -1709,7 +1709,7 @@ Four flavors, as on the [Call log](#empty-states-call-log):
 - **Filters hide all, no actionId**: "No deltas match your
   filters · `[Clear filters]`."
 - **Filters hide all, actionId arrival**: "No deltas match your
-  filters for Turn `tr_a3kf` · `[Clear other filters]`
+  filters for Turn `a3f81c` · `[Clear other filters]`
   `[Clear actionId]`." `Clear other filters` shows only while another
   filter, the scope aside, is off its default; otherwise
   `Clear actionId` stands alone.
