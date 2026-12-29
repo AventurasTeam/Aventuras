@@ -255,6 +255,87 @@ slice-planning gate forces its resolution before that slice is planned.
     `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
     users without the score table's Sheet.
 
+- **A turn-tree story failed once in CI and is unexplained.**
+  `Another Branchs Tree Opens At Its Newest Turn`
+  (`components/diagnostics/inspector/turn-tree.stories.tsx`) sets the
+  list's `scrollTop` to 900 and read 845 a moment later (run 52479971812,
+  2026-12-29, a job of 14 minutes where about 10 is usual). 55 px is five
+  rows measured 11 px under the list's estimate of 44, which would be its
+  own correction (`components/diagnostics/row-list-anchor.ts`) landing
+  after the scroll: a guess. 180 repeats, each on one core, passed at
+  `0e074b484`, and so did the story with the page blocked 60 to 400 ms
+  round the scroll event. None of the 20 other failed CI runs since
+  2026-09-27 whose logs could be read holds it. **Settled by** a second
+  failure to compare, or by the story waiting for the list to rest before
+  it reads the offset, if that is what it is.
+
+- **Escape doesn't close a bottom Sheet while one of its text fields has
+  the focus, on web.** `components/ui/sheet.tsx` listens for it on
+  `document` in the bubble phase, and an RN-Web `TextInput` stops the
+  keydown
+  ([lesson](lessons-learned/rnweb-textinput-stops-keydown.md)). It holds
+  for every bottom Sheet with a field in a narrow desktop window: the
+  searchable list, the color picker, add provider, and the probe's values
+  panel. Tapping outside still closes them. Raised by CodeRabbit on
+  Slice 7b.10 (2026-12-29). **Settled by** hearing Escape from inside a
+  field while a Select or Popover open in the Sheet still closes alone: a
+  capture-phase listener runs before that layer can mark the press as
+  handled.
+
+- **Fast typing in a text field of a Sheet or Dialog can lose a character,
+  on Android.** A key that lands before the last one's `value` has come
+  through the portal is followed by that older `value`, and
+  `useControlledTextSync` (`components/ui/controlled-text-sync.native.ts`)
+  pushes it over the newer text. It needs a field whose state is held
+  outside the portal. A Sheet's portal and a Dialog's both hand their
+  children on a commit late. **Run,** on an emulator: the sheet probe of
+  `app/dev/sheet.tsx` alone, where seven deletes and `abcdef` as
+  back-to-back key events ended as `bcdef` in 2 of 30 tries. **Read in the
+  code, not run:** the cause, and these fields, which are not all of them:
+  - in a Sheet, the phone's searchable lists
+    (`components/ui/searchable-overlay-list.tsx`) and the wizard's AI
+    assist (`components/wizard/ai-assist.tsx`);
+  - in a Dialog, the new branch's name
+    (`components/reader/branch-create-modal.tsx`), the provider endpoint
+    (`components/app-settings/add-provider.tsx`) and the Hugging Face id
+    (`components/compounds/embedder-download-dialog.tsx`).
+
+  A `NumberInput` in a Sheet has the same fault of its own; the probe's
+  values panel was the only one and is fixed. The comment over
+  `useControlledTextSync` still says that native text is authoritative
+  while the field is typed in, which this contradicts. Found at Slice
+  7b.10 (2026-12-29), older than it. **Settled by** a sync that doesn't
+  push a `value` the field itself reported earlier, or by holding the
+  state of every such field inside its portal; either way that comment is
+  corrected.
+
+- **A very small value reopens marked bad in the probe's values panel.**
+  `0.0000001` typed as a decay is in range and is applied. Once the field
+  is mounted again, by the phone's Sheet reopening or a switch of the
+  hub's tab, it shows `1e-7`, which `NumberInput` can't read back
+  (`formatNumber` in `components/compounds/number-input.tsx` writes
+  `String(value)`), so the field is marked though the result stands. Found
+  in Slice 7b.10. **Settled by** writing such a value without an exponent
+  in `formatNumber`.
+
+- **A deep edit in the probe blocks the desktop app for about an eighth of
+  a second.** Every edit of a deep capture, and `Simulate` on one, took
+  124 to 143 ms at the median in Electron and 148 at most, on a capture of
+  1,200 rows at 768 dimensions; the bench reads about 87 in Node. 85 % of
+  it is the ranker's `cosine` (`lib/retrieval/vector.ts`), which `mmrRank`
+  calls for about 69,000 pairs. The 250 ms pause was taken for this cost,
+  and typing loses nothing: a key pressed meanwhile waits for that one
+  result. Measured at Slice 7b.10 (2026-12-29) and left there by the
+  coordinator. **Settled by** ruling it fine, or by one or both of two
+  changes, each tried:
+  - An edit that needs no vectors, such as a budget, takes the light path
+    in `simulateCapture`: 9 to 21 ms. A capture with a damaged vector is
+    then called damaged only at the first edit of a weight, a decay or a
+    boost, and not at `Simulate`.
+  - `mmr.ts` and `vector.ts` prove each vector's length once, not once per
+    pair: a diversity edit went from 129 to 91 ms with both changes in.
+    It is the ranker every turn runs.
+
 - **The score table cuts one result label in DejaVu Sans,** the default
   sans on some Linux systems. `too large for the budget` measures 143.8 px
   there, and the `result` column (152 px, `WIDTHS` in

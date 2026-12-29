@@ -105,6 +105,11 @@ const EXPECTED: Record<Answering, Expected> = {
     marks: { entities: 'refused', happenings: 'refused' },
     moved: [],
   },
+  refusedBesideMovedChapters: {
+    mode: 'deep',
+    marks: { entities: 'refused', happenings: 'chapter-boost' },
+    moved: [['ch_second', 'dropped', 'over_budget']],
+  },
   refusedAll: {
     mode: 'deep',
     marks: {

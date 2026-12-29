@@ -273,6 +273,12 @@ const refusedEntitiesAndHappenings = (): CaptureBuildOptions => ({
   },
 })
 
+const refusedBesideMovedChapters = (): CaptureBuildOptions => ({
+  mode: 'deep',
+  pools: { entities: PAST_THE_CUT },
+  rows: { entities: [TAIL.entities], chapters: TWO_CHAPTERS },
+})
+
 const refusedAll = (): CaptureBuildOptions => ({
   mode: 'deep',
   pools: {
@@ -335,6 +341,7 @@ export const SIM_CASES: Record<
   | 'refusedChapters'
   | 'refusedChaptersAndHappenings'
   | 'refusedEntitiesAndHappenings'
+  | 'refusedBesideMovedChapters'
   | 'refusedAll'
   | 'rowWithoutCost',
   SimCase
@@ -398,6 +405,10 @@ export const SIM_CASES: Record<
     () => buildFixtureCapture(refusedEntitiesAndHappenings()),
     LIFT,
   ),
+  refusedBesideMovedChapters: caseOf(() => buildFixtureCapture(refusedBesideMovedChapters()), {
+    ...LIFT,
+    budgets: { chapters: ONE_CHAPTER },
+  }),
   refusedAll: caseOf(() => buildFixtureCapture(refusedAll()), {
     ranker: { ...LIFT.ranker, lambda: { threads: 0 } },
   }),

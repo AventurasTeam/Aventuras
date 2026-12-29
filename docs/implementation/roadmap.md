@@ -1170,7 +1170,11 @@ own.
   screen reader meets it only by reading on. Canon's forms pattern says
   nothing either way. Whether each error is announced, tied to its
   control, or both, is the audit's call. Read from the code; raised by
-  the 2026-11-26 triage pass.
+  the 2026-11-26 triage pass. The probe's values panel
+  (`components/diagnostics/probe/simulate/values-panel.tsx`) builds its
+  rows by hand beside `FormRow`, and there too the range line under a bad
+  value is neither tied to its input nor announced; the input itself has
+  `aria-invalid`. It sets its own 44 px floor on phone.
 - **M9.5 — A phone Sheet opened over the reader's inline editor lands
   under its keyboard.** Canon says a sheet opened over an open keyboard
   dismisses it first

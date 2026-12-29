@@ -468,10 +468,11 @@ C9 doesn't pin are the plan's to change.
 - **The score cell** shows the simulated score, with `▲` or `▼` and
   `was X.XX` when the two scores differ **as shown**. A change too small
   to show gets neither, or the cell would read `▲.93 was .93`.
-- **The result cell** shows the simulated result, plus `NEW` or `DROPPED`
-  when the row's seat flipped. Rank, blend, decay, keyword and the
-  revived mark show their simulated values; the similarities, age, pin
-  and identity columns never move. On Android a row is one spoken element
+- **The result cell** shows the simulated result, plus `NEW` or
+  `DROPPED` when the row's seat flipped and `CHANGED` on any other
+  changed row. Rank, blend, decay, keyword and the revived mark show
+  their simulated values; the similarities, age, pin and identity
+  columns never move. On Android a row is one spoken element
   ([7b.8](./08-probe-inspect.md#the-table)), so its label says the mark
   and the earlier score too.
 - **What counts as a change** is one exported predicate over a row, read
@@ -483,7 +484,8 @@ C9 doesn't pin are the plan's to change.
   edit marks is an [open question](#open-questions).
 - **Tints (R12):** the success fill at the repo's 12 % for newly seated,
   the danger fill for newly dropped, the warning fill for changed. The
-  words `NEW`, `DROPPED` and `was` carry the meaning without the colour.
+  words `NEW`, `DROPPED`, `CHANGED` and `was` carry the meaning without
+  the colour.
   - They rest on 7b.8's choice of surface. R12 allows a tinted row the
     base or the raised one, and
     [7b.8 puts the table on `--bg-base`](./08-probe-inspect.md#the-table)
@@ -720,7 +722,9 @@ C9 doesn't pin are the plan's to change.
     `Deep` sentence shown only where `Deep` is offered (R13);
   - [When a result isn't exact](../../../../ui/screens/memory-probe/memory-probe.md#when-a-result-isnt-exact):
     the sentences for several refused types and for Happenings under a
-    refused Chapters, and the damaged state;
+    refused Chapters, a refused type's reason reworded to what the edit
+    could do, "The other types' results are exact." and when it is left
+    out, the notice's opening word, and the damaged state;
   - [Header strip](../../../../ui/screens/memory-probe/memory-probe.md#header-strip):
     the settings line over a story whose settings can't be read;
   - [Mobile expression](../../../../ui/screens/memory-probe/memory-probe.md#mobile-expression):

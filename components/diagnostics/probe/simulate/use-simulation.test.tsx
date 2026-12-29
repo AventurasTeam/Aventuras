@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { NavigationContext } from '@react-navigation/native'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import type { ComponentProps, ReactNode } from 'react'
+import { useEffect, type ComponentProps, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProbeCapturePayload } from '@/lib/db'
@@ -11,7 +11,7 @@ import type { ProbeSimulation } from '@/lib/stores'
 
 import type { SimulationOutcome } from './outcome'
 import { draftProblems, withBudgetsFilled, withLeafRestored, withLeafSet } from './simulate-edit'
-import { useSimulation } from './use-simulation'
+import { useSimulation, type ShownSimulation } from './use-simulation'
 import { stubNavigation } from '../../stories/stub-navigation'
 import { CAPTURES } from '../fixtures/captures'
 import { SIM_CASES } from '../fixtures/simulate-cases'
@@ -54,8 +54,16 @@ afterEach(() => {
 /** The hook under a route that another screen can cover. */
 function renderSimulation(initialProps: Props) {
   const navigation = stubNavigation(true)
+  const drawn: Pick<ShownSimulation, 'outcome' | 'badValue'>[] = []
   const { result, rerender, unmount } = renderHook(
-    (props: Props) => useSimulation(props.payload, props.applied, props.held ?? false),
+    (props: Props) => {
+      const shown = useSimulation(props.payload, props.applied, props.held ?? false)
+      const { outcome, badValue } = shown
+      useEffect(() => {
+        drawn.push({ outcome, badValue })
+      }, [outcome, badValue])
+      return shown
+    },
     {
       initialProps,
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -66,7 +74,10 @@ function renderSimulation(initialProps: Props) {
     },
   )
   return {
-    outcome: () => result.current,
+    outcome: () => result.current.outcome,
+    badValue: () => result.current.badValue,
+    /** Each pair that reached the screen, in turn. */
+    drawn,
     draw: (props: Props) => rerender(props),
     wait: (ms: number) =>
       act(() => {
@@ -293,7 +304,7 @@ function renderStep(payload: ProbeCapturePayload = CAPTURES.light()) {
     payload,
     threads: (value: number | null) =>
       apply(withLeafSet(step, payload, 'retrievalBudgets.threads', value)),
-    edit: (update: (held: ProbeSimulation) => ProbeSimulation) => apply(update(step)),
+    edit: (update: (step: ProbeSimulation) => ProbeSimulation) => apply(update(step)),
   }
 }
 
@@ -467,8 +478,221 @@ describe('useSimulation while the draft holds a bad value', () => {
     edit((step) =>
       withLeafSet(step, payload(), 'retrievalBudgets.lore', repair.budgets?.lore ?? null),
     )
-    wait(250)
+    wait(249)
+    expect(outcome()).toEqual({ kind: 'refused', field: 'retrievalBudgets.lore' })
+    wait(1)
 
     expect(simulated(outcome(), 'lore').funnel.type_budget).toBe(150)
+  })
+})
+
+/** A budget of 600 shown, then emptied for as long as the pause. */
+function flaggedAt600() {
+  const step = shownAt600()
+  step.threads(null)
+  step.wait(250)
+  expect(step.badValue()).toBe(true)
+  return step
+}
+
+describe('what useSimulation says of a bad value', () => {
+  it.each<[string, number | null]>([
+    ['an emptied field', null],
+    ['unreadable text', Number.NaN],
+    ['a value out of range', -1],
+  ])('says %s once it has stood for the pause, over the outcome it had', (_, bad) => {
+    const { outcome, badValue, threads, wait } = shownAt600()
+    const shown = outcome()
+    expect(badValue()).toBe(false)
+
+    threads(bad)
+    expect(badValue()).toBe(false)
+    wait(249)
+    expect(badValue()).toBe(false)
+    wait(1)
+    expect(badValue()).toBe(true)
+
+    expect(outcome()).toBe(shown)
+    expect(simulate).not.toHaveBeenCalled()
+  })
+
+  it('counts the pause from the first bad key, and says it once', () => {
+    const { payload, badValue, drawn, edit, threads, wait } = shownAt600()
+    const before = drawn.length
+
+    threads(Number.NaN)
+    wait(200)
+    threads(-1)
+    wait(49)
+    expect(badValue()).toBe(false)
+    wait(1)
+    expect(badValue()).toBe(true)
+
+    edit((step) => withLeafSet(step, payload, 'retrievalBudgets.lore', null))
+    threads(null)
+    wait(1000)
+    expect(drawn).toHaveLength(before + 1)
+  })
+
+  it('never says it of a field emptied and typed anew inside the pause', () => {
+    const { outcome, drawn, threads, wait } = shownAt600()
+    threads(null)
+    wait(249)
+    threads(7)
+    wait(249)
+    threads(null)
+    wait(249)
+    threads(70)
+    wait(1000)
+
+    expect(threadsBudget(outcome())).toBe(70)
+    expect(drawn.map(({ badValue }) => badValue)).not.toContain(true)
+  })
+
+  it('says it until the value that mends it has a result, and takes both at once', () => {
+    const { outcome, badValue, drawn, threads, wait } = flaggedAt600()
+    const last = outcome()
+    const before = drawn.length
+
+    threads(7)
+    wait(249)
+    threads(70)
+    wait(249)
+    expect(outcome()).toBe(last)
+    expect(badValue()).toBe(true)
+    wait(1)
+
+    expect(drawn.slice(before)).toEqual([{ outcome: outcome(), badValue: false }])
+    expect(threadsBudget(outcome())).toBe(70)
+  })
+
+  it('says it while a good edit of another field waits for the bad one', () => {
+    const { payload, outcome, badValue, edit, threads, wait } = flaggedAt600()
+    const last = outcome()
+
+    edit((step) => withLeafSet(step, payload, 'retrievalBudgets.entities', 200))
+    wait(1000)
+    expect(badValue()).toBe(true)
+    expect(outcome()).toBe(last)
+
+    threads(700)
+    wait(250)
+    expect(badValue()).toBe(false)
+    expect(simulated(outcome(), 'entities').funnel.type_budget).toBe(200)
+  })
+
+  it.each<[string, (step: ProbeSimulation, payload: ProbeCapturePayload) => ProbeSimulation]>([
+    [
+      'the leaf is restored',
+      (step, payload) => withLeafRestored(step, payload, 'retrievalBudgets.threads'),
+    ],
+    [
+      'the current budgets fill in',
+      (step, payload) =>
+        withBudgetsFilled(step, payload, { ...payload.params.retrievalBudgets, threads: 900 }),
+    ],
+  ])('drops it with the result after %s', (_, wayOut) => {
+    const { payload, outcome, badValue, edit, wait } = flaggedAt600()
+    const last = outcome()
+
+    edit((step) => wayOut(step, payload))
+    wait(249)
+    expect(badValue()).toBe(true)
+    expect(outcome()).toBe(last)
+    wait(1)
+    expect(badValue()).toBe(false)
+    expect(outcome()).not.toBe(last)
+  })
+
+  it('drops it with its step, and says nothing of the next one', () => {
+    const { payload, outcome, badValue, draw, wait } = flaggedAt600()
+    draw({ payload, applied: null })
+    expect(outcome()).toBeNull()
+    expect(badValue()).toBe(false)
+
+    draw({ payload, applied: UNEDITED })
+    wait(1000)
+    expect(outcome()).not.toBeNull()
+    expect(badValue()).toBe(false)
+  })
+
+  it.each<[string, boolean]>([
+    ['a sound', false],
+    ['a bad', true],
+  ])("takes %s draft of another capture with its result, never this one's", (_, held) => {
+    const { outcome, badValue, draw } = held ? shownAt600() : flaggedAt600()
+    const other = CAPTURES.scored()
+    draw({ payload: other, applied: UNEDITED, held })
+    expect(firstLoreRow(outcome())).toBe(other.pools.lore[0])
+    expect(badValue()).toBe(held)
+  })
+
+  it('says it at once with the outcome when it mounts over a bad draft', () => {
+    const { outcome, badValue, drawn } = renderSimulation({
+      payload: CAPTURES.light(),
+      applied: TYPED,
+      held: true,
+    })
+    expect(threadsBudget(outcome())).toBe(100)
+    expect(badValue()).toBe(true)
+    expect(drawn).toEqual([{ outcome: outcome(), badValue: true }])
+  })
+
+  it('says it at once of a step entered over a captured budget nobody can use', () => {
+    const { payload, repair } = SIM_CASES.nullBudget
+    const { outcome, badValue, edit, wait } = renderStep(payload())
+    expect(outcome()?.kind).toBe('refused')
+    expect(badValue()).toBe(true)
+
+    edit((step) =>
+      withLeafSet(step, payload(), 'retrievalBudgets.lore', repair.budgets?.lore ?? null),
+    )
+    wait(249)
+    expect(badValue()).toBe(true)
+    wait(1)
+    expect(outcome()?.kind).toBe('result')
+    expect(badValue()).toBe(false)
+  })
+
+  it.each<[string, boolean]>([
+    ['before the cover', false],
+    ['under it', true],
+  ])('keeps a covered hub as it was over a field gone bad %s, until it shows', (_, coverFirst) => {
+    const { outcome, badValue, threads, wait, cover, show } = shownAt600()
+    const shown = outcome()
+    if (coverFirst) cover()
+    threads(null)
+    wait(100)
+    if (!coverFirst) cover()
+    wait(1000)
+    expect(badValue()).toBe(false)
+
+    show()
+    expect(badValue()).toBe(true)
+    expect(outcome()).toBe(shown)
+    expect(simulate).not.toHaveBeenCalled()
+  })
+
+  it("keeps saying it on a covered hub until the mended value's result shows with it", () => {
+    const { outcome, badValue, drawn, threads, wait, cover, show } = flaggedAt600()
+    const before = drawn.length
+    cover()
+    threads(700)
+    wait(1000)
+    expect(badValue()).toBe(true)
+    expect(threadsBudget(outcome())).toBe(600)
+
+    show()
+    expect(threadsBudget(outcome())).toBe(700)
+    expect(drawn.slice(before)).toEqual([{ outcome: outcome(), badValue: false }])
+  })
+
+  it('leaves no timer behind when it unmounts over a value just gone bad', () => {
+    const { threads, unmount } = shownAt600()
+    const idle = vi.getTimerCount()
+    threads(null)
+    expect(vi.getTimerCount()).toBe(idle + 1)
+    unmount()
+    expect(vi.getTimerCount()).toBe(idle)
   })
 })

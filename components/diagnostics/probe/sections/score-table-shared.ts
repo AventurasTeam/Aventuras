@@ -12,6 +12,8 @@ export type ScoreColumn<R> = {
 
 export type ScoreTableHandle = { focusRow: (key: string) => void }
 
+export type RowTone = 'success' | 'warning' | 'danger'
+
 export type ScoreTableProps<R> = {
   /** The table's accessible name. */
   label: string
@@ -29,6 +31,10 @@ export type ScoreTableProps<R> = {
   /** Stays mounted while scrolled out of the window. */
   openRowKey?: string | null
   muted?: (row: R) => boolean
+  /** A fill at 12 % over the whole row, the fixed name cell included. A toned row is never dimmed. */
+  tone?: (row: R) => RowTone | null
+  /** Every row at the narrow height, whatever the container's width. */
+  tallRows?: boolean
   /** A change returns the rows to the top and keeps the sideways offset. */
   resetKey?: string
   /** Fills the row area when `rows` is empty; the header row stays. */
@@ -40,6 +46,13 @@ export type ScoreTableProps<R> = {
 export const NAME_MIN_WIDTH = 96
 export const NAME_MAX_WIDTH = 280
 export const NARROW_TABLE_BELOW = 640
+
+// On an empty layer: an opacity on a box with content would fade its text too.
+export const TONE_LAYER_CLASS: Readonly<Record<RowTone, string>> = {
+  success: 'absolute inset-0 opacity-[.12] bg-success',
+  warning: 'absolute inset-0 opacity-[.12] bg-warning',
+  danger: 'absolute inset-0 opacity-[.12] bg-danger',
+}
 
 // touch.md's phone floor. By the container: a tablet can put a panel beside the table.
 const NARROW_ROW_HEIGHT = 44

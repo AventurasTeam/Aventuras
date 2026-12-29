@@ -11,11 +11,8 @@
     --bg: #fafafa; --bg-region: #fff; --bg-highlight: #eef; --bg-dim: rgba(0,0,0,0.32);
     --warn: #a76f1c; --warn-bg: #fdf3e3;
     --danger: #b04040; --danger-bg: #fcebeb;
-    --ok: #2a7a4a;
-    --diff-add: #2a7a4a; --diff-add-bg: #e8f5ed;
-    --diff-rem: #b04040; --diff-rem-bg: #fce8e8;
-    --diff-mod: #8a5c10; --diff-mod-bg: #fcf2dc;
-    --diff-bypass: #4060a0; --diff-bypass-bg: #e8eef8;
+    --ok: #2a7a4a; --ok-bg: #e5efe9;
+    --info: #4060a0; --info-bg: #e8eef8;
     --mono: ui-monospace, monospace;
   }
   html, body { margin: 0; font: 13px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--ink); background: var(--bg); }
@@ -67,7 +64,7 @@
   .chip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 3px; background: #fff; font-size: 11px; cursor: pointer; }
   .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .tag { padding: 0 6px; border: 1px solid var(--line-soft); border-radius: 999px; font-size: 10px; color: var(--ink-muted); white-space: nowrap; }
-  .tag.deep { color: var(--diff-bypass); border-color: var(--diff-bypass); background: var(--diff-bypass-bg); }
+  .tag.deep { color: var(--info); border-color: var(--info); background: var(--info-bg); }
   .notice { padding: 8px 12px; border: 1px solid var(--line-soft); border-left: 3px solid var(--line); background: var(--bg); font-size: 12px; margin-bottom: 12px; }
   .notice.warn { border-left-color: var(--warn); background: var(--warn-bg); }
   .notice.bad { border-left-color: var(--danger); background: var(--danger-bg); }
@@ -121,14 +118,18 @@
   .score thead tr > :first-child { z-index: 2; }
   .score thead tr { background: var(--bg); }
   .score tr.cut { color: var(--ink-muted); }
-  .score tr.add { background: var(--diff-add-bg); }
-  .score tr.rem { background: var(--diff-rem-bg); }
-  .score tr.mod { background: var(--diff-mod-bg); }
+  /* The app lays the fill at 12 % under primary text: a tinted row has no muted text and no result colour. */
+  .score tr.add { background: var(--ok-bg); }
+  .score tr.rem { background: var(--danger-bg); }
+  .score tr.mod { background: var(--warn-bg); }
+  .score.tall tbody td { height: 44px; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
   .rev { float: right; margin-left: 8px; }
-  .was { color: var(--ink-muted); }
   .res.ok { color: var(--ok); } .res.warn { color: var(--warn); } .res.bad { color: var(--danger); }
-  .flip { font-size: 9px; font-weight: 700; margin-left: 4px; }
-  .diffbar { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12px; padding: 7px 18px; border-bottom: 1px solid var(--line-soft); background: var(--bg); }
+  .was, .flip { display: block; color: var(--ink); }
+  /* One plain line; it breaks between its items. */
+  .diffbar { display: flex; flex-wrap: wrap; font-size: 12px; padding: 8px 18px 0; }
+  .diffbar > * { max-width: 100%; }
+  .diffbar > span { white-space: pre-wrap; }
 
   h3 { font-size: 13px; margin: 0; } h4 { font-size: 11px; color: var(--ink-muted); margin: 12px 0 2px; font-weight: 600; }
   .sec { margin-bottom: 20px; }
@@ -150,12 +151,14 @@
   .amber { background: var(--warn-bg); } .amber b { color: var(--warn); }
   .invalid { background: var(--danger-bg); } .invalid b { color: var(--danger); }
 
-  .panel { width: 260px; border-left: 1px solid var(--line-soft); background: var(--bg); overflow: auto; padding: 12px 14px; flex-shrink: 0; box-sizing: border-box; }
+  .panel { width: 288px; border-left: 1px solid var(--line-soft); background: var(--bg); overflow: auto; padding: 12px 14px; flex-shrink: 0; box-sizing: border-box; }
   .panel h4:first-of-type { margin-top: 10px; }
-  .p-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+  .p-row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; margin: 0 -6px; font-size: 12px; border-radius: 3px; }
   .p-row label { flex: 1; }
   .p-row input { width: 64px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; text-align: right; background: #fff; font-family: var(--mono); font-size: 11px; }
-  .p-row.edited input { background: var(--diff-mod-bg); border-color: var(--diff-mod); }
+  .p-row.edited { background: var(--warn-bg); }
+  .p-row.bad input { border-color: var(--danger); }
+  .p-err { margin: 0 0 4px; font-size: 11px; color: var(--danger); }
   .p-row .undo { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 0 2px; }
   .p-row.edited .undo { visibility: visible; }
 
@@ -166,6 +169,7 @@
   .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   .dim.sheet { padding: 0; align-items: stretch; justify-content: flex-end; }
   .sheet .body { background: #fff; width: 420px; max-width: 100%; overflow: auto; padding: 16px 18px; box-sizing: border-box; }
+  .sheet-counts { margin: 2px 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); color: var(--ink); }
   .sheet .panel { width: auto; border: 0; background: none; padding: 0; }
   .calc { font-family: var(--mono); font-size: 11px; border-collapse: collapse; width: 100%; }
   .calc td { padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
@@ -187,7 +191,8 @@
   body[data-vp="phone"]:not([data-mode="list"]) .story-strip { display: none; }
   body[data-vp="phone"] .panel.side { display: none; }
   body[data-vp="phone"] .dim.sheet { align-items: flex-end; }
-  body[data-vp="phone"] .sheet .body { width: 100%; max-height: 65%; border-radius: 10px 10px 0 0; }
+  body[data-vp="phone"] .sheet .body { width: 100%; height: 60%; border-radius: 10px 10px 0 0; }
+  body[data-vp="phone"] .sheet .body.tall { height: 95%; }
   body[data-vp="phone"] .btn, body[data-vp="phone"] .chip { min-height: 32px; }
 </style>
 </head>
@@ -207,7 +212,7 @@
   /* ---------- review controls ---------- */
   const S = {
     vp: 'desktop', mode: 'list', capture: 'light', list: 'on', drift: 'match', entry: 'reader',
-    tab: 'selected', q4: 'normal', sim: 'budget', modal: 'none', filter: 'all', type: 'all',
+    tab: 'selected', q4: 'normal', sim: 'none', deepbox: 'offered', modal: 'none', filter: 'all', type: 'all',
     stage: 'knn', keys: 'none', pool: 'full', row: '',
   }
   const CONTROLS = [
@@ -222,10 +227,20 @@
     ['q4', 'Q4 line', [['normal', 'normal'], ['small', 'small corpus'], ['range', 'out of range'], ['none', 'none kept']]],
     ['keys', 'keyword matches', [['none', 'none'], ['inject', 'one seated, one cut']]],
     ['pool', 'pools', [['full', 'as captured'], ['empty', 'all empty']]],
-    ['sim', 'simulated edit', [['none', 'none yet'], ['budget', 'entities budget 700'], ['threshold', 'threshold 0.28'], ['seats', 'budget + keyword seats'], ['boost', 'chapter selection changes'], ['refused', "can't simulate (deep)"]]],
+    ['sim', 'simulated edit', [['none', 'none yet'], ['budget', 'entities budget 700'], ['still', 'lore budget 1,900: nothing moves'], ['threshold', 'threshold 0.28'], ['decay', 'entities decay 0.3 (deep)'], ['firstbad', 'a bad value first'], ['range', 'bad values after an edit'], ['seats', 'budget + keyword seats'], ['cascade', 'keyword seats on two types'], ['boost', 'chapter selection changes'], ['refused', "one type can't (deep)"], ['pair', "two types can't (deep)"], ['mixed', "one can't, one approximate (deep)"], ['nochapters', "chapters can't (deep)"], ['nothing', 'no type can (deep)'], ['badbudget', "a captured budget isn't a number"], ['damaged', 'damage found here'], ['reread', 'being read again']]],
+    ['deepbox', 'Deep box', [['offered', 'offered'], ['hidden', 'not offered']]],
     ['modal', 'overlay', [['none', 'none'], ['row', 'row detail'], ['revrow', 'revived row'], ['floorrow', 'score raised by revival'], ['cutrow', 'row cut before ranking'], ['delete', 'delete'], ['clear', 'clear all'], ['export', 'export'], ['params', 'values sheet (phone)']]],
   ]
   const WIDTH = { phone: 390, tablet: 768, desktop: 1280 }
+  // Edits a light capture can't answer.
+  const DEEP_EDITS = ['decay', 'refused', 'pair', 'mixed', 'nochapters', 'nothing']
+  // Whether there is a result to compare with the capture.
+  const compared = () => S.mode === 'simulate' && S.sim !== 'badbudget'
+  const lostBudget = (type) => S.mode === 'simulate' && S.sim === 'badbudget' && type === 'lore'
+  // A bad value holds the answer back: what stands is the captured values, or the result of the last good edit.
+  const heldBack = () => S.mode === 'simulate' && ['firstbad', 'range'].includes(S.sim)
+  // Whether the result shown came of an edit.
+  const applied = () => !['none', 'firstbad', 'badbudget'].includes(S.sim)
 
   /* ---------- a small ranker, so every number on screen agrees ---------- */
   const TYPES = ['entities', 'lore', 'happenings', 'threads', 'chapters']
@@ -288,7 +303,7 @@
     return (w.action * s[0] + w.digest * s[1] + w.summary * s[2] + w.direct * direct) / (w.action + w.digest + w.summary + w.direct)
   }
   // one keyword match, seated ahead of the ranking and paid from its type's budget
-  const injected = () => S.mode !== 'list' && (S.keys === 'inject' || (S.mode === 'simulate' && S.sim === 'seats'))
+  const injected = () => S.mode !== 'list' && (S.keys === 'inject' || (S.mode === 'simulate' && ['seats', 'cascade', 'pair', 'mixed'].includes(S.sim)))
   const keywordSeat = (type) => (injected() && type === 'entities' ? 130 : 0)
   function rank(type, P) {
     const all = POOL[type].map((r) => {
@@ -324,11 +339,20 @@
   const rankShown = (type, P) => poolsEmpty() ? { rows: [], kwSeat: 0, used: 0, budget: P.budgets[type] } : rank(type, P)
   function edited() {
     const P = structuredClone(BASE)
-    if (S.sim === 'budget' || S.sim === 'seats') P.budgets.entities = 700
+    if (['budget', 'range', 'seats', 'cascade', 'mixed'].includes(S.sim)) P.budgets.entities = 700
+    if (S.sim === 'still') P.budgets.lore = 1900
     if (S.sim === 'threshold') P.min = 0.28
+    if (S.sim === 'decay') P.lambda.entities = 0.3
     if (S.sim === 'boost') P.budgets.chapters = 200
-    if (S.sim === 'refused') P.kw = 0.4
+    if (['refused', 'pair', 'mixed', 'nochapters', 'nothing'].includes(S.sim)) P.kw = 0.4
     return P
+  }
+  // What the sections and a row's Sheet are worked under.
+  const values = () => (S.mode === 'simulate' ? edited() : BASE)
+  // One rule for the tint, `Changes only` and the diff line. A rank that moved alone is marked, not counted.
+  function changeOf(r, w) {
+    if ((r.res === 'in') !== (w.res === 'in')) return r.res === 'in' ? 'add' : 'rem'
+    return r.res !== w.res || n2(r.score) !== n2(w.score) || r.revived !== w.revived ? 'mod' : ''
   }
 
   /* ---------- pieces ---------- */
@@ -443,11 +467,12 @@
   /* ---------- detail ---------- */
   function header() {
     const { e, at, kb } = opened(), broken = BROKEN[S.capture]
-    // A read that failed leaves the entry's number alone; an older version's summary tells no chapter and no words.
-    const known = S.capture !== 'unread', told = known && S.capture !== 'older'
+    // Being read, or a read that failed, leaves the entry's number alone; an older version's summary tells no chapter and no words.
+    const sim = S.mode === 'simulate', again = sim && S.sim === 'reread'
+    const known = S.capture !== 'unread' && !again, told = known && S.capture !== 'older'
     const link = S.entry === 'reader' && known && !failed() ? `<span class="link">entry #${e} →</span>` : `<span>entry #${e}</span>`
     const gone = S.entry === 'gone' || failed() ? '<span class="tag">Not in the story now</span>' : ''
-    const sim = S.mode === 'simulate', mode = S.capture === 'deep' ? 'deep' : 'light'
+    const mode = S.capture === 'deep' ? 'deep' : 'light'
     return `<div class="d-head">
       <div class="ptr">${told ? '<b>ch. 4 ·</b> ' : ''}${link}${known ? `<span class="meta">main · ${at}</span><span class="tag ${mode}">${mode}</span><span class="meta">${kb}</span>${gone}<span class="tag" title="Open this turn's run in the per-turn inspector">92c41f</span>` : '<span class="meta">main</span>'}</div>
       ${told ? `<div class="said">“${failed() ? 'We go down to the crypt before the lamps are lit.' : 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.'}”</div>` : ''}
@@ -455,17 +480,30 @@
         <tr><th></th><th>captured</th><th>now</th></tr>
         <tr><td>Lore budget</td><td>1,800</td><td>1,600</td></tr><tr><td>Keyword matches</td><td>boost</td><td>inject</td></tr><tr><td>App's ranker: revival threshold</td><td>0.85</td><td>0.88</td></tr></table></details>` : ''}
       <div class="row">${sim
-        ? `${button('Done', 'data-set="mode:inspect"', 'primary')}<span class="link">Story Settings · Memory</span>${button('Values ↑', 'data-set="modal:params"', 'phone-only push')}`
+        ? `${button('Done', 'data-set="mode:inspect"', 'primary')}${again ? '' : `<span class="link">Story Settings · Memory</span>${S.sim === 'damaged' ? '' : button('Values ↑', 'data-set="modal:params"', 'phone-only push')}`}`
         : broken ? button('Delete', 'data-set="modal:delete"', 'danger') : `${button('Simulate', `data-set="mode:simulate" ${failed() ? 'disabled title="A failed capture has no complete ranking to re-run"' : ''}`, 'primary')}${button('Export', 'data-set="modal:export"')}${button('Delete', 'data-set="modal:delete"', 'danger')}`}</div>
     </div>`
   }
-  function markOf(type) {
-    if (S.mode !== 'simulate') return null
-    if (S.sim === 'seats' && type === 'entities') return { k: 'approx', why: "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that." }
-    if (S.sim === 'boost' && type === 'happenings') return { k: 'approx', why: 'The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.' }
-    if (S.sim === 'refused' && type === 'happenings' && S.capture === 'deep') return { k: 'no', why: 'The edit brings in a row that was cut before ranking, and the capture holds no text or token cost for it. The other types are unaffected.' }
-    return null
+  const KEYWORD_SEATS = { k: 'approx', why: "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that." }
+  const CHAPTERS_MOVED = { k: 'approx', why: 'The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.' }
+  const CHAPTERS_UNKNOWN = { k: 'approx', why: "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters." }
+  // Said only when each type it speaks for is exact.
+  const REST = "The other types' results are exact."
+  const refusal = (...after) => ({ k: 'no', why: ['The edit could bring in a row that was cut before ranking, and the capture holds no text or token cost for it.', ...after].join(' ') })
+  const also = (...types) => `Also can't be simulated: ${types.map((t) => LABEL[t]).join(', ')}.`
+  // What each edit leaves inexact, by type. A sentence is written from the whole result.
+  const INEXACT = {
+    threshold: { happenings: CHAPTERS_MOVED },
+    seats: { entities: KEYWORD_SEATS },
+    cascade: { entities: KEYWORD_SEATS, lore: KEYWORD_SEATS },
+    boost: { happenings: CHAPTERS_MOVED },
+    refused: { happenings: refusal(REST) },
+    pair: { entities: refusal(also('happenings'), REST), happenings: refusal(also('entities'), REST) },
+    mixed: { entities: KEYWORD_SEATS, happenings: refusal() },
+    nochapters: { chapters: refusal('Happenings still uses the captured chapters.', REST), happenings: CHAPTERS_UNKNOWN },
+    nothing: Object.fromEntries(TYPES.map((t) => [t, refusal(also(...TYPES.filter((x) => x !== t)))])),
   }
+  const markOf = (type) => (S.mode === 'simulate' && INEXACT[S.sim]?.[type]) || null
   function tabs() {
     const m = (t) => { const x = markOf(t); return x ? ` <span class="mark ${x.k === 'no' ? 'no' : ''}" title="${x.k === 'no' ? "Can't simulate" : 'Approximate'}">${x.k === 'no' ? '✕' : '≈'}</span>` : '' }
     const word = (t) => { const x = markOf(t); return x ? (x.k === 'no' ? " · can't simulate" : ' · approximate') : '' }
@@ -473,6 +511,7 @@
       <div class="d-select"><select aria-label="Capture section" id="d-select">${Object.keys(LABEL).map((t) => `<option value="${t}" ${S.tab === t ? 'selected' : ''}>${LABEL[t]}${word(t)}</option>`).join('')}</select></div>`
   }
 
+  // A refused type's seated match leaves `Selected` with it.
   const KEYWORD_SEATED = '<div class="sec"><h3>Keyword matches</h3><div class="li"><span class="grow">The Raven Gate <span class="tag">entity</span> <span class="fine">raven, gate</span></span><span class="tok">130</span></div></div>'
   // No prompt was built: what is always sent, and whatever a stage that got further left. At the
   // sync the buffer alone was read, so there is no total of that part to give.
@@ -489,11 +528,19 @@
 
   function selectedTab(P) {
     const floor = 1820 + 320 + 90 + 110 + 60 + 150 + 140
-    const kinds = TYPES.map((t) => [t, rankShown(t, P)])
-    const seats = keywordSeat('entities')
-    const used = kinds.reduce((a, [, r]) => a + r.used, 0)
+    const kinds = TYPES.map((t) => [t, markOf(t)?.k === 'no' ? null : rankShown(t, P)])
+    const seats = markOf('entities')?.k === 'no' ? 0 : keywordSeat('entities')
+    // A sum never leaves a type out: one without a figure leaves both totals without one.
+    const used = kinds.some(([t, r]) => r === null || lostBudget(t)) ? null : kinds.reduce((a, [, r]) => a + r.used, 0)
+    const figure = (n) => (n === null ? '–' : n.toLocaleString('en'))
+    const group = ([t, r]) => {
+      if (r === null) return `<h4>${LABEL[t]} · – of –</h4><div class="li fine">Can't be simulated under this edit. Its own section says why.</div>`
+      const spent = lostBudget(t) ? '– of –' : `${figure(r.used)} of ${figure(r.budget)}`
+      const seated = r.rows.filter((x) => x.res === 'in').map((x) => `<div class="li"><span class="grow">${x.name} <span class="fine">${x.extra}</span></span><span class="tok">${x.tokens}</span></div>`)
+      return `<h4>${LABEL[t]} · ${spent}${r.kwSeat ? `, ${r.kwSeat} of it keyword matches` : ''}</h4>${seated.join('') || '<div class="li fine">Nothing seated</div>'}`
+    }
     const g = (label, tok, rows) => `<details class="li-d"><summary class="li"><span class="grow">${label}</span><span class="tok">${tok}</span></summary>${rows.map(([a, b, c]) => `<div class="li"><span class="grow">${a} ${b ? `<span class="tag">${b}</span>` : ''}</span><span class="tok">${c}</span></div>`).join('')}</details>`
-    return `<p style="margin-top:0"><b>${(floor + used).toLocaleString('en')} tokens of memory</b> <span class="fine">${floor.toLocaleString('en')} always sent · ${used.toLocaleString('en')} retrieved</span></p>
+    return `<p style="margin-top:0"><b>${figure(used === null ? null : floor + used)} tokens of memory</b> <span class="fine">${figure(floor)} always sent · ${figure(used)} retrieved</span></p>
       <div class="sec"><h3>Always sent</h3>
         <div class="li plain"><span class="grow">Recent buffer</span><span class="tok">1,820</span></div>
         ${g('Active and in-scene entities (2)', 320, [['Aria', '', 170], ['Kael', '', 150]])}
@@ -504,7 +551,7 @@
         ${g('Always injected (2)', 140, [['The Raven Crest', 'entity', 60], ['Blood-oath law', 'lore', 80]])}
       </div>
       ${seats ? KEYWORD_SEATED : ''}
-      <div class="sec"><h3>Retrieved, in prompt order</h3>${kinds.map(([t, r]) => `<h4>${LABEL[t]} · ${r.used.toLocaleString('en')} of ${r.budget.toLocaleString('en')}${r.kwSeat ? `, ${r.kwSeat} of it keyword matches` : ''}</h4>${r.rows.filter((x) => x.res === 'in').map((x) => `<div class="li"><span class="grow">${x.name} <span class="fine">${x.extra}</span></span><span class="tok">${x.tokens}</span></div>`).join('') || '<div class="li fine">Nothing seated</div>'}`).join('')}</div>`
+      <div class="sec"><h3>Retrieved, in prompt order</h3>${kinds.map(group).join('')}</div>`
   }
 
   const copy = (name) => `<button class="btn push" aria-label="Copy ${name}">Copy</button>`
@@ -537,79 +584,116 @@
       + scan
   }
 
-  const KEYWORD_BLOCK = `<details class="li-d" style="margin-bottom:10px"><summary class="li"><span class="grow">Keyword matches <span class="fine">1 seated · 1 cut</span></span></summary>${KEYWORD.map(([name, seated, tok, priority, terms]) => `<div class="li"><span class="grow">${name} <span class="fine">${seated ? 'seated' : 'cut by the keyword budget'} · priority ${priority} · ${terms}</span></span><span class="tok">${tok}</span></div>`).join('')}</details>`
+  const keywordBlock = (title) => `<details class="li-d" style="margin-bottom:10px"><summary class="li"><span class="grow">${title} <span class="fine">1 seated · 1 cut</span></span></summary>${KEYWORD.map(([name, seated, tok, priority, terms]) => `<div class="li"><span class="grow">${name} <span class="fine">${seated ? 'seated' : 'cut by the keyword budget'} · priority ${priority} · ${terms}</span></span><span class="tok">${tok}</span></div>`).join('')}</details>`
+  const KEYWORD_BLOCK = keywordBlock('Keyword matches')
   // The chapters alone were ranked when the happenings pool failed.
   const neverRanked = (type) => failed() && !(S.stage === 'happenings_pool' && type === 'chapters')
   function typeTab(type, P) {
     // The matching ran before the ranking, and a cut match shows nowhere but here.
     const kept = type === 'entities' && S.stage === 'happenings_pool' ? KEYWORD_BLOCK : ''
     if (neverRanked(type)) return `${kept}<div class="empty"><p>Nothing was ranked for this type: retrieval failed first.</p></div>`
-    const mark = markOf(type), sim = S.mode === 'simulate', empty = poolsEmpty()
+    const mark = markOf(type), sim = S.mode === 'simulate', compare = compared(), empty = poolsEmpty()
+    const matches = injected() && type === 'entities' ? KEYWORD : []
+    const note = mark ? `<div class="notice ${mark.k === 'no' ? 'bad' : 'warn capped'}"><b>${mark.k === 'no' ? "Can't simulate." : 'Approximate.'}</b> ${mark.why}</div>` : ''
+    // No result: the notice stands for the funnel line, the filters and the table, and the matches' counts are the capture's.
+    if (mark?.k === 'no') return `${note}${matches.length ? keywordBlock('Captured matches') : ''}`
     const now = rankShown(type, P)
-    const was = Object.fromEntries(rank(type, BASE).rows.map((r) => [r.name, r]))
-    const note = mark ? `<div class="notice ${mark.k === 'no' ? 'bad' : 'warn'}"><b>${mark.k === 'no' ? "Can't simulate." : 'Approximate.'}</b> ${mark.why}</div>` : ''
-    if (mark && mark.k === 'no') return note
-    const diffs = now.rows.map((r) => {
-      const w = was[r.name], seat = (r.res === 'in') !== (w.res === 'in')
-      return { ...r, w, cls: !sim ? '' : seat ? (r.res === 'in' ? 'add' : 'rem') : Math.abs(r.score - w.score) > 0.004 || r.res !== w.res ? 'mod' : '' }
-    })
+    const captured = Object.fromEntries(rank(type, BASE).rows.map((r) => [r.name, r]))
+    const diffs = now.rows.map((r) => ({ ...r, w: captured[r.name], cls: compare ? changeOf(r, captured[r.name]) : '' }))
     const F = S.type
-    const rows = diffs.filter((r) => F === 'all' || (F === 'seated' ? r.res === 'in' : F === 'dropped' ? r.res !== 'in' : F === 'revived' ? r.revived : r.cls))
+    const keep = {
+      all: () => true, seated: (r) => r.res === 'in', dropped: (r) => r.res !== 'in', revived: (r) => r.revived,
+      // With nothing to compare it lists every row, or the table would open empty.
+      changed: (r) => !compare || r.cls !== '',
+    }
+    const rows = diffs.filter(keep[F])
     const hasAge = ['entities', 'happenings', 'threads'].includes(type), hasPin = type === 'happenings' || type === 'lore'
     const col = { entities: 'kind · status', lore: 'priority', threads: 'status', chapters: 'chapter' }[type]
-    const matches = injected() && type === 'entities' ? KEYWORD : []
     const pool = empty ? 0 : POOL_SIZE[type], stale = empty ? 0 : STALE[type] || 0, more = pool - now.rows.length
     const above = now.rows.filter((r) => r.res !== 'below' && r.res !== 'cut').length
     // A cut match that no pool holds is skipped for budget too.
     const over = now.rows.filter((r) => r.res === 'over' || r.res === 'large').length + matches.filter(([, seated]) => !seated).length
+    const figure = (n) => (lostBudget(type) ? '–' : n.toLocaleString('en'))
     const chips = [...(sim ? [['changed', 'Changes only']] : []), ['all', 'All'], ['seated', 'Seated'], ['dropped', 'Dropped'], ['revived', 'Revived']]
-    const none = empty ? 'There was nothing to rank.' : F === 'changed' ? (mark ? 'No row changes under the captured chapters.' : 'This edit changes nothing here.') : 'No rows match this filter.'
+    const unchanged = S.sim === 'none' ? 'Nothing is edited. Change a value to see what moves.'
+      : S.sim === 'firstbad' ? "No result to show: a value can't be used."
+        : mark ? `No ranked row changed, but this result still uses the captured ${type === 'happenings' ? 'chapters' : 'keyword seats'}.`
+          : 'The edit changes no seat, result or score in this type.'
+    const none = empty ? 'There was nothing to rank.' : F === 'changed' ? unchanged : 'No rows match this filter.'
     // Common knowledge: age, decay and pin are forced, not measured.
     const measured = (r, text) => `<td>${r.common ? '–' : text}</td>`
-    const cells = (r) => `<td class="t">${r.name}${r.revived ? '<span class="rev">rev.</span>' : ''}</td><td class="t res ${RES[r.res][1]}">${RES[r.res][0]}${r.cls === 'add' ? '<span class="flip">NEW</span>' : r.cls === 'rem' ? '<span class="flip">DROPPED</span>' : ''}</td>`
-      + `<td>${sim && Math.abs(r.score - r.w.score) > 0.004 ? `${r.score > r.w.score ? '▲' : '▼'}${n2(r.score)} <span class="was">was ${n2(r.w.score)}</span>` : n2(r.score)}</td><td>${r.rank ?? ''}</td>`
-      + `${col ? `<td class="t">${r.extra.replace('priority ', '').replace('chapter ', '')}</td>` : ''}${r.sims.map((s) => `<td>${n2(s)}</td>`).join('')}<td>${n2(r.blend)}</td>`
-      + `${hasAge ? measured(r, r.age) + measured(r, n2(r.rec)) : ''}${hasPin ? measured(r, n2(r.pin)) : ''}${type === 'threads' ? '' : `<td>${r.kw ? n2(r.kw) : '–'}</td>`}${type === 'happenings' ? `<td>${r.matched ? `× ${BASE.chapterBoost}` : '–'}</td>` : ''}`
+    const earlier = (moved, text) => (compare && moved ? `<span class="was">was ${text}</span>` : '')
+    const flip = { add: '<span class="flip">NEW</span>', rem: '<span class="flip">DROPPED</span>', mod: '<span class="flip">CHANGED</span>' }
+    const cells = (r) => {
+      const moved = n2(r.score) !== n2(r.w.score)
+      return `<td class="t">${r.name}${r.revived ? '<span class="rev">rev.</span>' : ''}</td><td class="t res ${r.cls ? '' : RES[r.res][1]}">${RES[r.res][0]}${flip[r.cls] || ''}</td>`
+        + `<td>${compare && moved ? (r.score > r.w.score ? '▲ ' : '▼ ') : ''}${n2(r.score)}${earlier(moved, n2(r.w.score))}</td><td>${r.rank ?? ''}${earlier(r.rank !== r.w.rank, r.w.rank)}</td>`
+        + `${col ? `<td class="t">${r.extra.replace('priority ', '').replace('chapter ', '')}</td>` : ''}${r.sims.map((s) => `<td>${n2(s)}</td>`).join('')}<td>${n2(r.blend)}</td>`
+        + `${hasAge ? measured(r, r.age) + measured(r, n2(r.rec)) : ''}${hasPin ? measured(r, n2(r.pin)) : ''}${type === 'threads' ? '' : `<td>${r.kw ? n2(r.kw) : '–'}</td>`}${type === 'happenings' ? `<td>${r.matched ? `× ${BASE.chapterBoost}` : '–'}</td>` : ''}`
+    }
     return `${note}
-      <div class="funnel"><span>pool <b>${pool.toLocaleString('en')}</b> → kept <b>${Math.min(pool, 200)}</b> → above threshold <b>${above}</b> → seated <b>${now.rows.filter((r) => r.res === 'in').length + (now.kwSeat ? 1 : 0)}</b>${now.kwSeat ? ' (1 by keyword)' : ''}</span><span><b>${now.used.toLocaleString('en')}</b> of ${now.budget.toLocaleString('en')} tokens</span>${over ? `<span><b>${over}</b> skipped for budget</span>` : ''}${stale ? `<span><b>${stale}</b> left out, no fresh embedding</span>` : ''}</div>
+      <div class="funnel"><span>pool <b>${pool.toLocaleString('en')}</b> → kept <b>${Math.min(pool, 200)}</b> → above threshold <b>${above}</b> → seated <b>${now.rows.filter((r) => r.res === 'in').length + (now.kwSeat ? 1 : 0)}</b>${now.kwSeat ? ' (1 by keyword)' : ''}</span><span><b>${figure(now.used)}</b> of ${figure(now.budget)} tokens</span>${over ? `<span><b>${over}</b> skipped for budget</span>` : ''}${stale ? `<span><b>${stale}</b> left out, no fresh embedding</span>` : ''}</div>
       ${matches.length ? KEYWORD_BLOCK : ''}
       <div class="row" style="margin-bottom:10px">${chips.map(([k, l]) => `<button class="chip ${F === k ? 'on' : ''}" data-set="type:${k}">${l}</button>`).join('')}</div>
-      <div class="table-wrap"><table class="score"><thead><tr>
+      <div class="table-wrap"><table class="score ${sim ? 'tall' : ''}"><thead><tr>
         <th class="t">Name</th><th class="t">result</th><th>score</th><th>rank</th>${col ? `<th class="t">${col}</th>` : ''}<th>Q1</th><th>Q2</th><th>Q3</th><th>Q4·1</th><th>Q4·2</th><th>blend</th>${hasAge ? '<th>age (ch.)</th><th>decay</th>' : ''}${hasPin ? '<th>pin</th>' : ''}${type === 'threads' ? '' : '<th>keyword</th>'}${type === 'happenings' ? '<th>chapter</th>' : ''}</tr></thead><tbody>
-        ${rows.map((r) => `<tr class="${r.cls} ${r.res === 'in' ? '' : 'cut'}" data-set="row:${r.name}">${cells(r)}</tr>`).join('') || `<tr><td class="t" colspan="16">${none}</td></tr>`}
+        ${rows.map((r) => `<tr class="${r.cls || (r.res === 'in' ? '' : 'cut')}" data-set="row:${r.name}">${cells(r)}</tr>`).join('') || `<tr><td class="t" colspan="16">${none}</td></tr>`}
       </tbody></table></div>
       ${F === 'all' && more > 0 && !sim ? `<p class="fine">Wireframe only: the real table gives each of the other ${more.toLocaleString('en')} a row of its own.</p>` : ''}`
   }
 
-  function diffBar(P) {
-    let add = 0, rem = 0, mod = 0
-    TYPES.forEach((t) => {
-      if (markOf(t)?.k === 'no') return
+  // A type that can't be simulated counts nothing: it has no rows to compare.
+  function diffCounts(P) {
+    const n = { add: 0, rem: 0, mod: 0 }
+    for (const t of TYPES) {
+      if (markOf(t)?.k === 'no') continue
       const w = Object.fromEntries(rank(t, BASE).rows.map((r) => [r.name, r]))
-      rank(t, P).rows.forEach((r) => { const a = r.res === 'in', b = w[r.name].res === 'in'; if (a && !b) add++; else if (!a && b) rem++; else if (Math.abs(r.score - w[r.name].score) > 0.004) mod++ })
-    })
-    const marks = TYPES.map((t) => [t, markOf(t)]).filter(([, m]) => m)
-    return `<div class="diffbar">${add + rem + mod === 0 ? '<span>No differences. These are the captured values.</span>' : `<span style="color:var(--diff-add)">+${add} seated</span><span style="color:var(--diff-rem)">−${rem} dropped</span><span style="color:var(--diff-mod)">${mod} score changes</span>`}${marks.map(([t, m]) => `<span class="mark ${m.k === 'no' ? 'no' : ''}" style="font-weight:400">${LABEL[t]}: ${m.k === 'no' ? "can't simulate" : 'approximate'}</span>`).join('')}</div>`
+      for (const r of rank(t, P).rows) { const change = changeOf(r, w[r.name]); if (change) n[change]++ }
+    }
+    return [`+${n.add} seated`, `−${n.rem} dropped`, `${n.mod} changed`]
+  }
+  function diffBar(P) {
+    // The very first result is refused, on a value nobody edited: there is nothing to count.
+    if (S.sim === 'badbudget') return `<div class="diffbar"><div class="notice warn" style="margin:0">Budgets · Lore: the capture holds no budget here that the ranker can use, so there is no result to compare. Enter a whole number of 0 or more.</div></div>`
+    const named = (k, words) => {
+      const types = TYPES.filter((t) => markOf(t)?.k === k).map((t) => LABEL[t])
+      return types.length ? [`${words}: ${types.join(', ')}`] : []
+    }
+    const items = !applied()
+      ? [heldBack() ? "A value can't be used. These are the captured values." : 'No differences. These are the captured values.']
+      : [...diffCounts(P), ...named('approx', 'Approximate'), ...named('no', "Can't simulate"), ...(heldBack() ? ["A value can't be used, so this is an earlier result."] : [])]
+    // The dot is tied to the item before it, so none starts a line.
+    return `<div class="diffbar">${items.map((item, i) => `<span>${item}${i < items.length - 1 ? '\u00A0· ' : ''}</span>`).join('')}</div>`
   }
   function panel(P) {
-    const row = (l, v, base) => `<div class="p-row ${v !== base ? 'edited' : ''}"><label>${l}</label><input value="${v}" aria-label="${l}"><button class="undo" title="Back to the captured value">↶</button></div>`
-    const B = BASE
+    const B = BASE, whole = 'A whole number, 0 or more.'
+    // What a bad input holds, and the line under it. An emptied field is bad too.
+    const bad = { firstbad: { min: ['1.4', 'From 0 to 1.'] }, range: { lore: ['', whole], min: ['1.4', 'From 0 to 1.'] }, badbudget: { lore: ['', whole] } }[S.sim] || {}
+    const row = (group, label, value, base, key) => {
+      const [text, range] = bad[key] || [value, '']
+      const edited = String(text) !== String(base) && !lostBudget(key)
+      return `<div class="p-row ${edited ? 'edited' : ''} ${range ? 'bad' : ''}"><label>${label}</label><input value="${text}" aria-label="${group}, ${label}"><button class="undo" aria-label="Back to the captured ${base}: ${group}, ${label}">↶</button></div>${range ? `<p class="p-err">${range}</p>` : ''}`
+    }
     return `<p class="fine" style="margin:0 0 6px">Try an edit on several captures. One turn isn't enough to judge it.</p>
       ${S.drift === 'changed' ? button('Use current budgets') : ''}
-      <h4>Budgets (tokens)</h4>${TYPES.map((t) => row(LABEL[t], P.budgets[t], B.budgets[t])).join('')}
-      <h4>Threshold</h4>${row('Lowest score', P.min, B.min)}
+      <h4>Budgets (tokens)</h4>${TYPES.map((t) => row('Budgets', LABEL[t], P.budgets[t], B.budgets[t], t)).join('')}
+      <h4>Threshold</h4>${row('Threshold', 'Lowest score', P.min, B.min, 'min')}
       ${S.capture === 'deep' ? `
-        <h4>Query weights (relative)</h4>${row('User action', P.weights.action, 0.3)}${row('Scene digest', P.weights.digest, 0.25)}${row('Last summary', P.weights.summary, 0.2)}${row('Asked-for queries', P.weights.direct, 0.25)}
-        <h4>Decay per chapter</h4>${row('Entities', 0.025, 0.025)}${row('Happenings', 0.07, 0.07)}${row('Threads', 0.025, 0.025)}
-        <h4>Boosts</h4>${row('Keyword match', P.kw, B.kw)}${row('Matched chapter', 1.3, 1.3)}${row('Lore priority', 0.25, 0.25)}
-        <h4>Revival and diversity</h4>${row('Revive from', 0.85, 0.85)}${row('Diversity', 0.75, 0.75)}`
-        : '<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture. Tick Deep beside Send before the next turn.</p>'}`
+        <h4>Query weights</h4>${[['User action', 'action'], ['Scene digest', 'digest'], ['Last summary', 'summary'], ['Asked-for queries', 'direct']].map(([l, k]) => row('Query weights', l, P.weights[k], B.weights[k])).join('')}
+        <h4>Decay per chapter</h4>${['entities', 'happenings', 'threads'].map((t) => row('Decay per chapter', LABEL[t], P.lambda[t], B.lambda[t])).join('')}
+        <h4>Boosts</h4>${row('Boosts', 'Keyword match', P.kw, B.kw)}${row('Boosts', 'Matched chapter', P.chapterBoost, B.chapterBoost)}${row('Boosts', 'Lore priority', P.pinBoost, B.pinBoost)}
+        <h4>Revival and diversity</h4>${row('Revival and diversity', 'Revive from', P.tau, B.tau)}${row('Revival and diversity', 'Diversity', P.div, B.div)}`
+        : `<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture.${S.deepbox === 'offered' ? ' Tick Deep beside Send before the next turn.' : ''}</p>`}`
   }
   function detail() {
     const absent = MISSING[S.capture]
     if (absent) return `<div class="scroll pad"><div class="empty"><p><b>No capture for this turn</b></p><p>${absent.says}</p><button class="btn" data-set="all:captures">Show all captures</button></div></div>`
     if (BROKEN[S.capture]) return `${header()}<div class="scroll pad"><div class="empty"><p>${BROKEN[S.capture]}</p>${S.capture === 'unread' ? '<button class="btn" data-set="capture:light">Retry</button>' : ''}</div></div>`
-    const P = S.mode === 'simulate' ? edited() : BASE
+    const sim = S.mode === 'simulate'
+    if (sim && S.sim === 'reread') return `${header()}<div class="scroll pad"></div>`
+    // Damage only a simulation finds: no partial result, and `Done` leads back to an inspect that reads.
+    if (sim && S.sim === 'damaged') return `${header()}<div class="scroll pad"><div class="empty"><p>${BROKEN.damaged}</p></div></div>`
+    const P = values()
     const onTable = TYPES.includes(S.tab) && !neverRanked(S.tab)
     // Over a table the notice is capped and scrolls inside itself; elsewhere it is whole and goes with the content.
     const fail = failed() ? `<div class="notice bad ${onTable ? 'capped' : ''}"><b>Retrieval failed at capture time.</b><br>${STAGES[S.stage].fault}<br>Captured before it failed: ${STAGES[S.stage].kept}.</div>` : ''
@@ -626,31 +710,32 @@
   // A row no table above draws: revival raises a score only when little is left of it.
   const RAISED = { name: 'The oath at the well', extra: '', blend: 0.95, rec: 0.04, age: 46, pin: 0, kw: 0, matched: 0, common: false, bypassed: true, revived: true, score: 0.1, mmr: 0.055, rank: 7, res: 'in', tokens: 140 }
   // The steps that changed the score, each with the score after it.
-  function scoreSteps(type, r) {
+  function scoreSteps(type, r, P) {
     const out = [['Similarity blend', r.blend]]
     let s = r.blend
     const add = (label, next) => { if (next !== s) out.push([label, next]); s = next }
     add(`× decay ${n2(r.rec)} (${r.age} chapters old${type === 'happenings' && r.pin ? `, pin ${n2(r.pin)}` : ''})`, s * r.rec)
-    if (type === 'lore') add(`× pin ${n2(1 + BASE.pinBoost * r.pin)} (priority ${Math.round(r.pin * 100)})`, s * (1 + BASE.pinBoost * r.pin))
+    if (type === 'lore') add(`× pin ${n2(1 + P.pinBoost * r.pin)} (priority ${Math.round(r.pin * 100)})`, s * (1 + P.pinBoost * r.pin))
     add(`+ keyword match ${n2(r.kw)}`, s + r.kw)
-    if (r.bypassed) add(`revival: raised to the similarity less ${n2(BASE.tau)}`, Math.max(s, r.blend - BASE.tau))
-    if (r.matched) add(`× matched chapter ${BASE.chapterBoost}`, s * BASE.chapterBoost)
+    if (r.bypassed) add(`revival: raised to the similarity less ${n2(P.tau)}`, Math.max(s, r.blend - P.tau))
+    if (r.matched) add(`× matched chapter ${P.chapterBoost}`, s * P.chapterBoost)
     return out
   }
-  function rowSheet(type, r) {
+  // While simulating, the simulated steps under the edited values.
+  function rowSheet(type, r, P = values()) {
     const cut = r.res === 'cut', tr = (label, value) => `<tr><td>${label}</td><td>${value}</td></tr>`
-    return `<div class="dim sheet"><div class="body"><div class="row"><h3>${r.name}</h3><button class="btn push" data-set="modal:none">Close</button></div>
+    return `<div class="dim sheet"><div class="body tall"><div class="row"><h3>${r.name}</h3><button class="btn push" data-set="modal:none">Close</button></div>
       ${r.extra ? `<p class="fine" style="margin:2px 0 0">${r.extra}</p>` : ''}
       <h4>Score, step by step</h4>${r.common ? '<p class="fine">Common knowledge: no decay, no pin.</p>' : ''}<table class="calc">
-        ${scoreSteps(type, r).map(([label, running]) => tr(label, n2(running))).join('')}${tr('<b>score</b>', `<b>${n2(r.score)}</b>`)}
-        ${cut ? '' : tr(`diversity: × ${n2(BASE.div)}, then a penalty of ${n2(BASE.div * r.score - r.mmr)}`, r.mmr.toFixed(3)) + tr('against the minimum', BASE.min.toFixed(3)) + tr('rank', r.rank)}</table>
-      <p class="res ${RES[r.res][1]}">${RES[r.res][0]}</p>${r.revived ? `<p class="fine">Exempted from the threshold: its similarity is at least ${n2(BASE.tau)}.</p>` : ''}
+        ${scoreSteps(type, r, P).map(([label, running]) => tr(label, n2(running))).join('')}${tr('<b>score</b>', `<b>${n2(r.score)}</b>`)}
+        ${cut ? '' : tr(`diversity: × ${n2(P.div)}, then a penalty of ${n2(P.div * r.score - r.mmr)}`, r.mmr.toFixed(3)) + tr('against the minimum', P.min.toFixed(3)) + tr('rank', r.rank)}</table>
+      <p class="res ${RES[r.res][1]}">${RES[r.res][0]}</p>${r.revived ? `<p class="fine">Exempted from the threshold: its similarity is at least ${n2(P.tau)}.</p>` : ''}
       ${cut ? '<p class="fine">It was cut before ranking, so it has no rank and no diversity step. It was never priced either: only the rows the pre-filter keeps are, so the capture holds no text or token cost for it.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
   }
   // The pressed row, or the one an overlay control names.
   function openedRow() {
     const [tab, name] = { cutrow: ['happenings', 'The market fire'], revrow: ['happenings', "Linde's vow"] }[S.modal] || [S.tab, S.row]
-    const type = TYPES.includes(tab) ? tab : 'entities', rows = rank(type, BASE).rows
+    const type = TYPES.includes(tab) ? tab : 'entities', rows = rank(type, values()).rows
     return [type, rows.find((r) => r.name === name) || rows[0]]
   }
 
@@ -660,7 +745,8 @@
       case 'delete': return box('Delete this capture?', `<p>${S.mode === 'list' ? 'Removes the capture from 21 Dec 12:31:09' : `Removes the capture for entry #${opened().e}`}. The turn itself isn't touched. This can't be undone.</p>`, 'Delete', 'danger')
       case 'clear': return box('Delete all captures for this story?', `<p>Removes all ${S.list === 'cap' ? '100 captures and frees 9.6 MB' : '47 captures and frees 4.6 MB'}. This can't be undone.</p><ul><li>Covers every branch of the story</li>${S.list === 'off' ? '' : '<li>The probe stays on</li>'}</ul>`, 'Delete all', 'danger')
       case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, the text of the rows that were ranked, and, if retrieval failed, its error. Read it before you share it.</p>', 'Export', 'primary')
-      case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><div class="panel">${panel(edited())}</div></div></div>`
+      // The Sheet's heading repeats the diff line's counts, which it covers. Their line is kept while there are none.
+      case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><p class="fine sheet-counts">${applied() ? diffCounts(edited()).join(' · ') : '&nbsp;'}</p><div class="panel">${panel(edited())}</div></div></div>`
       case 'row': case 'revrow': case 'cutrow': return rowSheet(...openedRow())
       case 'floorrow': return rowSheet('happenings', RAISED)
       default: return ''
@@ -669,22 +755,32 @@
 
   /* ---------- wiring ---------- */
   function set(key, value) {
+    const from = S.mode
     S[key] = value
     if (key === 'row') S.modal = 'row'
     if (key === 'stage') { S.capture = 'failed'; S.mode = 'inspect'; S.keys = 'none'; S.pool = 'full'; S.type = 'all' }
     if (key === 'keys' || key === 'pool') { S.mode = 'inspect'; S.type = 'all'; if (closed()) S.capture = 'light'; if (key === 'keys') { S.pool = 'full'; S.tab = 'entities' } else if (value === 'empty') S.keys = 'none' }
-    if (key === 'mode') { S.type = value === 'simulate' ? 'changed' : 'all'; S.modal = 'none'; if (value === 'simulate') { S.keys = 'none'; S.pool = 'full'; if (closed()) S.capture = 'light' } }
-    if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (value === 'refused') S.capture = 'deep'; else if (closed()) S.capture = 'light'; S.tab = { budget: 'entities', threshold: 'entities', seats: 'entities', boost: 'happenings', refused: 'happenings' }[value] || S.tab }
-    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value] || MISSING[value]) S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget'; if (value === 'failed') { S.keys = 'none'; S.pool = 'full' } }
+    if (key === 'mode') {
+      S.modal = 'none'
+      // Opening a capture puts every table on `All`.
+      if (from === 'list') S.type = 'all'
+      if (value === 'simulate') { S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (closed()) S.capture = 'light' }
+    }
+    if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; S.keys = 'none'; S.pool = 'full'; if (DEEP_EDITS.includes(value)) S.capture = 'deep'; else if (closed()) S.capture = 'light'; S.tab = { budget: 'entities', still: 'lore', threshold: 'entities', decay: 'entities', firstbad: 'entities', range: 'entities', seats: 'entities', cascade: 'lore', boost: 'happenings', refused: 'happenings', pair: 'entities', mixed: 'happenings', nochapters: 'happenings', nothing: 'selected', badbudget: 'lore' }[value] || S.tab; if (['damaged', 'reread'].includes(value)) S.modal = 'none' }
+    if (key === 'deepbox') { S.mode = 'simulate'; S.capture = 'light'; if (from !== 'simulate') S.type = 'changed'; if (['damaged', 'reread'].includes(S.sim)) S.sim = 'none' }
+    if (key === 'capture') { if (S.mode === 'list' || value === 'failed' || BROKEN[value] || MISSING[value]) S.mode = 'inspect'; if (value === 'failed') { S.keys = 'none'; S.pool = 'full' } }
     if (key === 'list') S.mode = 'list'
     if (key === 'all') { S.mode = 'list'; S.filter = 'all' }
     if (key === 'tab' && S.mode === 'list') S.mode = 'inspect'
     if (key === 'q4') { S.mode = 'inspect'; S.tab = 'queries'; S.pool = 'full'; if (bodiless()) S.capture = 'light' }
     if (key === 'tab' && bodiless()) S.capture = 'light'
     if ((key === 'drift' || key === 'entry') && S.mode === 'list') S.mode = 'inspect'
-    if (key === 'modal' && value.endsWith('row')) S.pool = 'full'
-    if (key === 'modal' && value === 'params') { S.mode = 'simulate'; S.vp = 'phone'; S.keys = 'none'; S.pool = 'full'; if (closed()) S.capture = 'light' }
-    if (S.mode !== 'simulate' && S.type === 'changed') S.type = 'all'
+    // A row's Sheet needs a type with a result behind it.
+    if (key === 'modal' && value.endsWith('row')) { S.pool = 'full'; if (!['none', 'budget', 'still', 'threshold', 'decay', 'firstbad', 'range'].includes(S.sim)) S.sim = 'none' }
+    if (key === 'modal' && value === 'params') { S.mode = 'simulate'; S.vp = 'phone'; S.keys = 'none'; S.pool = 'full'; if (from !== 'simulate') S.type = 'changed'; if (closed()) S.capture = 'light'; if (['damaged', 'reread'].includes(S.sim)) S.sim = 'none' }
+    if (S.capture !== 'deep' && DEEP_EDITS.includes(S.sim)) S.sim = 'none'
+    // Leaving discards the edits, turns `Changes only` into `All` and keeps any other filter.
+    if (S.mode !== 'simulate') { S.sim = 'none'; if (S.type === 'changed') S.type = 'all' }
     render()
   }
   function render() {

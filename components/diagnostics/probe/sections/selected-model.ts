@@ -6,13 +6,14 @@ import {
   type StructuralFloorSource,
   type ThreadStatus,
 } from '@/lib/db'
-import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
+import { RETRIEVAL_TYPES, TYPE_OF_KIND, type RetrievalType } from '@/lib/retrieval'
 
 import { floorKey } from './expanded'
 import { storedFigure } from './figure'
 import { matchesOfType } from './funnel'
 import { rankedTypes } from './ranked'
 import { orderRows, rowKeysOf, rowsOf, shown, type ScoreRow } from './score-rows'
+import type { SimulatedOutcome } from '../simulate/outcome'
 
 export type FloorRowView = {
   key: string
@@ -43,8 +44,19 @@ export type RetrievedWhat =
   | { kind: 'chapter'; number: number }
   | { kind: 'happening' }
 
-export type RetrievedType = {
+/** The simulator gave it no result. */
+type RefusedType = {
   type: RetrievalType
+  refused: true
+  tokensUsed: null
+  budget: null
+  keywordTokens: 0
+  rows: readonly []
+}
+
+type SeatedType = {
+  type: RetrievalType
+  refused: false
   /** Can be null, as `budget` can, where the capture was written under a bad budget. */
   tokensUsed: number | null
   budget: number | null
@@ -53,6 +65,8 @@ export type RetrievedType = {
   /** Seated by the ranker, in rank order; a keyword match is not among them. */
   rows: readonly { key: string; name: string; what: RetrievedWhat; tokens: number }[]
 }
+
+export type RetrievedType = RefusedType | SeatedType
 
 export type SelectedModel = {
   /** Null, as `retrieved` is, when a type's figure is: a sum never leaves one out. */
@@ -78,6 +92,23 @@ export type TypeSeats = {
   rows: readonly ScoreRow[]
   funnel: ProbeCapturePayload['funnels'][RetrievalType]
 }
+
+/** `'refused'`: the simulator gave this type no result. */
+export type SeatsOf = TypeSeats | 'refused'
+
+function seatsOfType({ result }: SimulatedOutcome, type: RetrievalType): SeatsOf {
+  const under = result.types[type]
+  return under.status === 'refused' ? 'refused' : under
+}
+
+// Every type by name: one left out would show its captured seats as the result.
+export const seatsUnder = (outcome: SimulatedOutcome): Record<RetrievalType, SeatsOf> => ({
+  entities: seatsOfType(outcome, 'entities'),
+  lore: seatsOfType(outcome, 'lore'),
+  happenings: seatsOfType(outcome, 'happenings'),
+  threads: seatsOfType(outcome, 'threads'),
+  chapters: seatsOfType(outcome, 'chapters'),
+})
 
 type OpenGroup = Extract<FloorGroup, { rows: readonly FloorRowView[] }>
 
@@ -179,16 +210,24 @@ export function whatOf({ captured }: ScoreRow): RetrievedWhat {
   }
 }
 
+const tokensUsedBy = (seats: SeatsOf): number | null =>
+  seats === 'refused' ? null : storedFigure(seats.funnel.tokens_used)
+
 function retrievedType(
   payload: ProbeCapturePayload,
   type: RetrievalType,
-  { rows, funnel }: TypeSeats,
+  seats: SeatsOf,
 ): RetrievedType {
+  if (seats === 'refused') {
+    return { type, refused: true, tokensUsed: null, budget: null, keywordTokens: 0, rows: [] }
+  }
+  const { rows, funnel } = seats
   const keys = rowKeysOf(rows)
   const seatedMatches = matchesOfType(payload, type).filter((match) => match.seated)
   return {
     type,
-    tokensUsed: storedFigure(funnel.tokens_used),
+    refused: false,
+    tokensUsed: tokensUsedBy(seats),
     budget: storedFigure(funnel.type_budget),
     keywordTokens: seatedMatches.reduce((total, match) => total + match.tokens_estimated, 0),
     rows: orderRows(rows)
@@ -204,18 +243,18 @@ function retrievedType(
 
 /**
  * What went into the prompt, in injection order. `seats` stands in for a type's captured rows and
- * funnel; its keyword matches stay the capture's.
+ * funnel; its keyword matches stay the capture's, unless the type was refused.
  */
 export function selectedModel(
   payload: ProbeCapturePayload,
-  seats: Partial<Record<RetrievalType, TypeSeats>> = {},
+  seats: Partial<Record<RetrievalType, SeatsOf>> = {},
 ): SelectedModel {
-  const seatsOf = (type: RetrievalType): TypeSeats =>
+  const seatsOf = (type: RetrievalType): SeatsOf =>
     seats[type] ?? { rows: rowsOf(payload.pools[type]), funnel: payload.funnels[type] }
   const ranked = rankedTypes(payload)
   const alwaysSent = payload.prompt_buffer_tokens + sumTokens(payload.structural_floor)
   const retrieved = RETRIEVAL_TYPES.reduce<number | null>((total, type) => {
-    const used = storedFigure(seatsOf(type).funnel.tokens_used)
+    const used = tokensUsedBy(seatsOf(type))
     return total === null || used === null ? null : total + used
   }, 0)
   return {
@@ -227,7 +266,7 @@ export function selectedModel(
     anyRanked: ranked.size > 0,
     floor: floorGroups(payload),
     keyword: payload.keyword_injections.flatMap((match, index) =>
-      match.seated
+      match.seated && seats[TYPE_OF_KIND[match.target_kind]] !== 'refused'
         ? [
             {
               key: `${match.target_id}:${index}`,

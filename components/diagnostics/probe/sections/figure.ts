@@ -1,6 +1,5 @@
 import { t } from '@/lib/i18n'
 
-/** Stands where a figure wasn't recorded. */
 const MISSING = '–'
 
 /**
@@ -21,6 +20,8 @@ export type Line = {
 export function figureLine<K extends string>(
   figures: Readonly<Record<K, number | null>>,
   word: (worded: Record<K, string>) => string,
+  /** What a missing figure is spoken as. Default: `probe.sections.notRecorded`. */
+  missingSpoken: string = t('diagnostics:probe.sections.notRecorded'),
 ): Line {
   const entries = Object.entries(figures) as [K, number | null][]
   const wordedWith = (missing: string) =>
@@ -35,5 +36,5 @@ export function figureLine<K extends string>(
   const text = wordedWith(MISSING)
   return entries.every(([, n]) => n !== null)
     ? { text }
-    : { text, spoken: wordedWith(t('diagnostics:probe.sections.notRecorded')) }
+    : { text, spoken: wordedWith(missingSpoken) }
 }

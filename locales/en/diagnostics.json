@@ -192,9 +192,6 @@
         "pre_filtered": "cut before ranking"
       },
       "rowLabel": {
-        "ranked": "{{name}}, {{result}}, score {{score}}, rank {{rank}}",
-        "revived": "{{name}}, revived, {{result}}, score {{score}}, rank {{rank}}",
-        "cut": "{{name}}, {{result}}, score {{score}}",
         "seated": "seated"
       },
       "revivedMark": "rev.",
@@ -209,6 +206,7 @@
       },
       "keyword": {
         "title": "Keyword matches",
+        "titleInCapture": "Captured matches",
         "seatedCount": "{{n, number}} seated",
         "cutCount": "{{n, number}} cut",
         "seated": "seated",
@@ -405,7 +403,120 @@
       "marks": {
         "approximate": "approximate",
         "refused": "can't simulate"
-      }
+      },
+      "lead": {
+        "approximate": "Approximate.",
+        "refused": "Can't simulate."
+      },
+      "row": {
+        "new": "NEW",
+        "dropped": "DROPPED",
+        "changed": "CHANGED",
+        "was": "was {{value}}",
+        "label": {
+          "new": "new",
+          "dropped": "dropped",
+          "changed": "changed",
+          "revived": "revived",
+          "score": "score {{score}}",
+          "rank": "rank {{rank}}",
+          "separator": ", "
+        }
+      },
+      "filters": {
+        "changes": "Changes only"
+      },
+      "empty": {
+        "noEdit": "Nothing is edited. Change a value to see what moves.",
+        "badValue": "No result to show: a value can't be used.",
+        "noChange": "The edit changes no seat, result or score in this type.",
+        "approximate": {
+          "keywordSeats": "No ranked row changed, but this result still uses the captured keyword seats.",
+          "chapterBoost": "No ranked row changed, but this result still uses the captured chapters."
+        }
+      },
+      "selected": {
+        "refused": "Can't be simulated under this edit. Its own section says why.",
+        "notSimulated": "not simulated"
+      },
+      "diff": {
+        "none": "No differences. These are the captured values.",
+        "noneBadValue": "A value can't be used. These are the captured values.",
+        "badValue": "A value can't be used, so this is an earlier result.",
+        "seated_one": "+{{count, number}} seated",
+        "seated_other": "+{{count, number}} seated",
+        "dropped_one": "−{{count, number}} dropped",
+        "dropped_other": "−{{count, number}} dropped",
+        "changed_one": "{{count, number}} changed",
+        "changed_other": "{{count, number}} changed",
+        "approximate": "Approximate: {{types}}",
+        "refused": "Can't simulate: {{types}}",
+        "label": {
+          "seated_one": "{{count, number}} newly seated",
+          "seated_other": "{{count, number}} newly seated",
+          "dropped_one": "{{count, number}} newly dropped",
+          "dropped_other": "{{count, number}} newly dropped",
+          "changed_one": "{{count, number}} changed",
+          "changed_other": "{{count, number}} changed"
+        }
+      },
+      "panel": {
+        "advice": "Try an edit on several captures. One turn isn't enough to judge it.",
+        "useCurrentBudgets": "Use current budgets",
+        "needsDeep": "Weights, decay, boosts, revival and diversity need a deep capture.",
+        "tickDeep": "Tick Deep beside Send before the next turn.",
+        "inputName": "{{group}}, {{label}}",
+        "restore": "Back to the captured {{value}}: {{name}}",
+        "restoreMissing": "Back to the captured value: {{name}}",
+        "budgetsHeading": "Budgets (tokens)",
+        "groups": {
+          "budgets": "Budgets",
+          "threshold": "Threshold",
+          "weights": "Query weights",
+          "decay": "Decay per chapter",
+          "boosts": "Boosts",
+          "revival": "Revival and diversity"
+        },
+        "labels": {
+          "ranker": {
+            "minScoreThreshold": "Lowest score",
+            "weights": {
+              "action": "User action",
+              "digest": "Scene digest",
+              "summary": "Last summary",
+              "direct": "Asked-for queries"
+            },
+            "lambda": {
+              "entities": "Entities",
+              "happenings": "Happenings",
+              "threads": "Threads"
+            },
+            "kwBoost": "Keyword match",
+            "chapterBoost": "Matched chapter",
+            "pinBoost": {
+              "lore": "Lore priority"
+            },
+            "tauRevive": "Revive from",
+            "lambdaDiv": "Diversity"
+          }
+        }
+      },
+      "bounds": {
+        "wholeNumber": "A whole number, 0 or more.",
+        "between": "From {{min}} to {{max}}.",
+        "aboveZero": "Above 0, at most {{max}}.",
+        "zeroWeights": "At least one of this turn's queries needs a weight above 0."
+      },
+      "sheet": {
+        "title": "Values"
+      },
+      "header": {
+        "simulate": "Simulate",
+        "failedReason": "A failed capture has no complete ranking to re-run",
+        "done": "Done",
+        "values": "Values ↑"
+      },
+      "badBudget": "Budgets · {{type}}: the capture holds no budget here that the ranker can use, so there is no result to compare. Enter a whole number of 0 or more."
     }
   },
   "format": {

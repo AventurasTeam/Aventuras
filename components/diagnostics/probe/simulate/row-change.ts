@@ -43,6 +43,14 @@ export function rowChanges(
   }
 }
 
+/** The revival minimum each side of a comparison ran under, as `rowChanges` takes them. */
+export function minimumsOf(payload: ProbeCapturePayload, ranker: SimulatedOutcome['ranker']) {
+  return {
+    captured: payload.params.ranker.minScoreThreshold,
+    simulated: ranker.minScoreThreshold,
+  }
+}
+
 export type DiffCounts = { seated: number; dropped: number; changed: number }
 
 export function diffCounts(
@@ -50,10 +58,7 @@ export function diffCounts(
   { result, ranker }: SimulatedOutcome,
 ): DiffCounts {
   const counts: DiffCounts = { seated: 0, dropped: 0, changed: 0 }
-  const minimum = {
-    captured: payload.params.ranker.minScoreThreshold,
-    simulated: ranker.minScoreThreshold,
-  }
+  const minimum = minimumsOf(payload, ranker)
   for (const type of RETRIEVAL_TYPES) {
     const simulation = result.types[type]
     if (simulation.status === 'refused') continue

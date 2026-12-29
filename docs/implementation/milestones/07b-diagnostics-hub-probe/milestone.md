@@ -277,9 +277,9 @@ turn` is held in the slot (C9), not as a held arrival as the
     `happenings` too, so more than one line can show above the tables.
     One edit can also refuse both, and then the Chapters notice's
     "Happenings still uses the captured chapters" is wrong: there is no
-    Happenings result. "The other types are unaffected" fails the same
-    way whenever a deep edit refuses more than one type, so each notice's
-    sentence is built from the whole result.
+    Happenings result. "The other types' results are exact." fails the
+    same way whenever a deep edit refuses or marks another type, so each
+    notice's sentence is built from the whole result.
   - Simulating can fail on a capture that opened: a row the writer never
     produces makes `simulateCapture` throw a plain `Error`, a `RangeError`
     or a `TypeError`, not a `SimulationRefusedError`. Whatever isn't a
