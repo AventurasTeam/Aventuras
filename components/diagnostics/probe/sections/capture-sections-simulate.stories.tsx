@@ -328,6 +328,20 @@ const sentenceOf = (sim: CaseName, type: RetrievalType): string => {
   return exact.sentence
 }
 
+/** The notice's word, then why: one text, with no role of its own. */
+function expectOpensWith(word: string, sentence: string): void {
+  const said = screen.getByText(sentence)
+  expect(said.textContent).toBe(`${word} ${sentence}`)
+  const lead = within(said).getByText(word)
+  expect(Number(getComputedStyle(lead).fontWeight)).toBe(600)
+  expect(Number(getComputedStyle(said).fontWeight)).toBe(400)
+  expect(getComputedStyle(lead).color).toBe(getComputedStyle(said).color)
+  for (const element of [said, lead]) {
+    expect(element).not.toHaveAttribute('role')
+    expect(element).not.toHaveAttribute('aria-label')
+  }
+}
+
 /** The refused type's sentence, and nothing that would need a result. */
 export const ARefusedTypeShowsItsSentenceAlone: Story = {
   args: { sim: 'refusedChapters', initial: { section: 'chapters' } },
@@ -335,6 +349,7 @@ export const ARefusedTypeShowsItsSentenceAlone: Story = {
     await waitForTier('desktop', WAIT)
     const sentence = sentenceOf('refusedChapters', 'chapters')
     expect(await screen.findByText(sentence, undefined, WAIT)).toBeVisible()
+    expectOpensWith("Can't simulate.", sentence)
     expect(screen.queryByRole('table')).toBeNull()
     expect(queryButton(CHANGES_ONLY)).toBeNull()
     expect(within(sectionBody()).queryByText(/^pool /)).toBeNull()
@@ -356,6 +371,7 @@ export const AnApproximateTypeSaysSoOverItsTable: Story = {
     const said = await screen.findByText(sentence, undefined, WAIT)
     const table = await tableOf('happenings', { empty: true })
     expect(said).toBeVisible()
+    expectOpensWith('Approximate.', sentence)
     const notice = scrollerOf(said)
     expect(box(notice).bottom).toBeLessThanOrEqual(box(table).top)
     expect(notice.scrollHeight).toBeGreaterThan(notice.clientHeight)

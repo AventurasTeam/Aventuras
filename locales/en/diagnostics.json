@@ -403,6 +403,10 @@
         "approximate": "approximate",
         "refused": "can't simulate"
       },
+      "lead": {
+        "approximate": "Approximate.",
+        "refused": "Can't simulate."
+      },
       "row": {
         "new": "NEW",
         "dropped": "DROPPED",

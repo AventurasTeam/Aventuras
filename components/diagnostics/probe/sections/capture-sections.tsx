@@ -1,8 +1,10 @@
 import { useId, useMemo, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Platform, View, type ViewStyle } from 'react-native'
 
+import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
+import { t } from '@/lib/i18n'
 import type { StoredCapture } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
 import type { ProbeView } from '@/lib/stores'
@@ -93,6 +95,21 @@ const seatsUnder = (outcome: SimulatedOutcome): Record<RetrievalType, SeatsOf> =
   chapters: seatsOf(outcome, 'chapters'),
 })
 
+function InexactNotice({
+  exact: { kind, sentence },
+}: {
+  exact: Exclude<TypeExactness, { kind: 'exact' }>
+}): ReactElement {
+  return (
+    <ProbeNotice tone={kind === 'refused' ? 'danger' : 'warning'}>
+      <Text>
+        <Text className="font-semibold">{t(`diagnostics:probe.simulate.lead.${kind}`)}</Text>{' '}
+        {sentence}
+      </Text>
+    </ProbeNotice>
+  )
+}
+
 /** A failed capture never simulates, so the two notices never meet. */
 function noticeOver(
   payload: ProbeCapturePayload,
@@ -105,7 +122,7 @@ function noticeOver(
   if (exact?.kind !== 'approximate') return undefined
   return (
     <CappedNotice>
-      <ProbeNotice tone="warning">{exact.sentence}</ProbeNotice>
+      <InexactNotice exact={exact} />
     </CappedNotice>
   )
 }
@@ -144,11 +161,7 @@ function OpenType({
       filterOptions={filterOptions}
       data={compared?.data}
       compare={compared?.compare}
-      refused={
-        exact?.kind === 'refused' ? (
-          <ProbeNotice tone="danger">{exact.sentence}</ProbeNotice>
-        ) : undefined
-      }
+      refused={exact?.kind === 'refused' ? <InexactNotice exact={exact} /> : undefined}
       notice={noticeOver(payload, type, exact)}
     />
   )
