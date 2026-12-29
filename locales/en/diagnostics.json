@@ -518,6 +518,16 @@
       },
       "badBudget": "Budgets · {{type}}: the capture holds no budget here that the ranker can use, so there is no result to compare. Enter a whole number of 0 or more.",
       "settings": {
+        "changed_one": "{{count}} setting has changed since this capture",
+        "changed_other": "{{count}} settings have changed since this capture",
+        "changedAndUnreadable_one": "{{count}} setting has changed since this capture. This story's settings can't be read.",
+        "changedAndUnreadable_other": "{{count}} settings have changed since this capture. This story's settings can't be read.",
+        "unreadable": "This story's settings can't be read",
+        "columns": {
+          "name": "Setting",
+          "captured": "Captured",
+          "current": "Now"
+        },
         "names": {
           "ranker": "App's ranker",
           "model": "Embedding model",

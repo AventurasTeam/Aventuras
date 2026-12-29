@@ -15,6 +15,7 @@ import {
 } from '@/lib/stores'
 
 import { CaptureHeader } from './capture-header'
+import { slotStillNames, withViewOf } from './capture-view'
 import { ReadFailed } from './read-failed'
 import { draftProblems } from './simulate/simulate-edit'
 import { SimulatedCapture } from './simulate/simulated-capture'
@@ -23,24 +24,9 @@ import { UnreadableCapture } from './unreadable-capture'
 import { useOpenedCapture, type OpenedCaptureRead } from './use-opened-capture'
 import { useRowSheet } from '../row-disclosure'
 
-/** A press can land once another capture is open, whose view isn't this one's to write. */
-function withViewOf(
-  slot: ProbeSlot,
-  of: Pick<ProbeOpenCapture, 'branchId' | 'captureId'>,
-  view: ProbeView,
-): ProbeSlot {
-  const { open } = slot
-  if (open?.kind !== 'capture') return slot
-  if (open.branchId !== of.branchId || open.captureId !== of.captureId) return slot
-  return { ...slot, view }
-}
-
 /** A read can settle once another capture is open, whose step isn't this one's to drop. */
 function withStepDropped(slot: ProbeSlot, branchId: string, captureId: string): ProbeSlot {
-  const { open } = slot
-  if (open?.kind !== 'capture') return slot
-  if (open.branchId !== branchId || open.captureId !== captureId) return slot
-  return withSimulateLeft(slot)
+  return slotStillNames(slot, { branchId, captureId }) ? withSimulateLeft(slot) : slot
 }
 
 /** No result can come of a payload nobody can read. The hub on top alone writes the shared slot. */
