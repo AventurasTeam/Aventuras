@@ -125,8 +125,8 @@ Props:
 - `onChange: (value: string) => void`
 - `placeholder: string` — short, truncation-safe under ~25
   characters per the scope pattern.
-- `scope: string[]` — the searchable field names; surfaces as
-  the focus-tooltip content (web) and the ⓘ help-popover content.
+- `scope: string[]` — the searchable field names, shown in the ⓘ
+  help popover.
 - `disabled?: boolean`, `disabledReason?: string` — uniform with
   Input and other gated controls.
 
@@ -135,9 +135,7 @@ trailing={<ScopeHelpPopoverTrigger scope={...}/>}/>`. Trailing
 icon opens a Popover on every tier showing the scope as a
 labeled list — Sheet would be overkill for an info-tooltip-shaped
 affordance (no decision to make, no list to scroll, just a few
-fields to glance at). Web also gets a focus-tooltip below the
-input fading after 2 s; native skips the focus-tooltip and
-relies on the ⓘ trigger as the discovery affordance.
+fields to glance at).
 
 Default width: `flex-1` to fill available space at desktop, full
 width at narrow tiers per the overflow rule. Consumers can

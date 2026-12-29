@@ -78,7 +78,7 @@ single-column list — wide screens render denser.
 
 **Toolbar** (top of content pane):
 
-- **Search** — scopes to `name` only. Tooltip + ⓘ help icon per
+- **Search** — scopes to `name` only. ⓘ help icon per
   [search-bar-scope](../../../patterns/lists.md#search-bar-scope).
 - **[Filter chips](../../../patterns/chips.md#chip--square-toggleable)**
   — single-select `All | Built-in | Custom`, mutually exclusive.

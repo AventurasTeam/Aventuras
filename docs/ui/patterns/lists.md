@@ -154,10 +154,8 @@ cross-cutting summary plus the UX rule.
 - **Placeholder text shows 1-2 most obvious fields**, truncation-safe
   under ~25 characters: `Search title, description…`. The full scope
   is rarely visible in placeholder real estate.
-- **Tooltip on focus / hover** lists the full set of searched fields.
-- **A small ⓘ help icon next to the input** opens the same scope
-  list as a popover — discoverable on touch where hover doesn't fire.
-  Belt + suspenders for cross-platform.
+- **A small ⓘ help icon next to the input** opens the full set of
+  searched fields as a popover, on every tier.
 
 **SQLite mechanics.** SQLite ships JSON1 (built into expo-sqlite).
 Search queries combine `LIKE` against typed text columns with
