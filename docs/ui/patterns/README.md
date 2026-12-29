@@ -62,7 +62,8 @@ The split heuristic + when-to-add rules live in
   routing, `zoom-in` cursor, read-vs-edit gesture split.
 - [`tabs.md`](./tabs.md) — horizontal segmented navigation
   primitive (underline style, optional per-tab count). Strip-only;
-  consumers substitute Select at narrow tiers per the Group C rule.
+  consumers substitute Select at narrow tiers per the
+  [tab-strip overflow rule](./tabs.md#tab-strip-overflow-rule).
 - [`chips.md`](./chips.md) — Chip (square, toggleable filter / state)
   - Tag (pill, labeled content) primitives split along corner
     radius as the visual fundamental.
