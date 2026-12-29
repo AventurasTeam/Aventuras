@@ -109,9 +109,7 @@ function Trigger({
   )
 }
 
-type ContentSheetSize = 'short' | 'medium'
-
-// Matches the sheet body's p-4 so the padding below the last row reads the same
+// Matches the rows' pb-4 so the padding below the last row reads the same
 // above a nav bar as it does on a device without one.
 const SHEET_CONTENT_PADDING_PX = 16
 
@@ -119,25 +117,24 @@ function sheetSafeBottomStyle(bottomInset: number): ViewStyle | undefined {
   return bottomInset > 0 ? { paddingBottom: SHEET_CONTENT_PADDING_PX + bottomInset } : undefined
 }
 
-const SHEET_HEIGHT_PCT: Record<ContentSheetSize, `${number}%`> = {
-  short: '33%',
-  medium: '60%',
-}
+// forms.md → Phone-tier dropdown surface.
+const SHEET_MAX_WINDOW_SHARE = 0.6
 
 // Native layer sits between Dialog's overlay (z-50) and the Toaster (z-100) in the root portal
 // host: a Select from a dialog opens over it; a toast shows over the Select (toast.md → Z-index).
 const ABOVE_DIALOG: ViewStyle = { zIndex: 60 }
 
+// The heading stays while a list past the cap scrolls under it.
+const STICKY_HEADING = [0]
+
 function PhoneSheetContent({
   className,
   children,
-  sheetSize = 'short',
   portalHost,
   label,
 }: {
   className?: string
   children?: ReactNode
-  sheetSize?: ContentSheetSize
   portalHost?: string
   label?: string
 }) {
@@ -145,10 +142,11 @@ function PhoneSheetContent({
   useRegisteredOverlay(open)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
+  const { height: windowHeight } = useWindowDimensions()
   const dismissal = useSheetDismissal(true)
+  const hasHeading = label != null && label.length > 0
 
   const sheetRef = useRef<BottomSheet>(null)
-  const snapPoints = useMemo(() => [SHEET_HEIGHT_PCT[sheetSize]], [sheetSize])
 
   // gorhom learns the keyboard only from show/hide events, so a sheet opened over a raised one
   // lands under it. Not awaited like sheet.tsx: the index must follow `open` (below).
@@ -193,12 +191,12 @@ function PhoneSheetContent({
             // `open` says otherwise. Its own animate-on-mount path waits for
             // layout; this must be the initial index for that to run.
             index={open ? 0 : -1}
-            snapPoints={snapPoints}
-            enableDynamicSizing={false}
+            enableDynamicSizing
+            maxDynamicContentSize={Math.round(windowHeight * SHEET_MAX_WINDOW_SHARE)}
             {...dismissal}
-            // One detent at 33%/60%, so 'extend' resolves to the position the
-            // sheet already holds and grows nothing. 'interactive' lifts it by
-            // the keyboard height instead — same call sheet.tsx makes below 'tall'.
+            // One detent, so 'extend' resolves to the position the sheet
+            // already holds and grows nothing. 'interactive' lifts it by the
+            // keyboard height instead — same call sheet.tsx makes below 'tall'.
             keyboardBehavior="interactive"
             keyboardBlurBehavior="restore"
             // 'adjustPan' deliberately — see sheet.tsx for why 'adjustResize'
@@ -216,27 +214,32 @@ function PhoneSheetContent({
             onClose={() => onOpenChange(false)}
           >
             <TextClassContext.Provider value="text-fg-primary">
-              {/* Edge-to-edge draws under the nav bar; without the inset the
-                  last option and the tail action sit behind it. */}
-              <View
-                className={cn('flex-1 p-4', className)}
-                style={sheetSafeBottomStyle(insets.bottom)}
+              <SelectBase.Content
+                disablePositioningStyle
+                position="popper"
+                className={cn('flex-1 outline-none', className)}
               >
-                <SelectBase.Content
-                  disablePositioningStyle
-                  position="popper"
-                  className="flex-1 outline-none"
+                {/* gorhom sizes the sheet by this scroll view's content alone, so the
+                    heading and every padding sit inside it. */}
+                <BottomSheetScrollView
+                  keyboardShouldPersistTaps="handled"
+                  stickyHeaderIndices={hasHeading ? STICKY_HEADING : undefined}
                 >
-                  {label != null && label.length > 0 && (
-                    <Heading level={2} className="mb-3">
-                      {label}
-                    </Heading>
+                  {hasHeading && (
+                    <View className="bg-bg-overlay px-4 pb-3 pt-4">
+                      <Heading level={2}>{label}</Heading>
+                    </View>
                   )}
-                  <BottomSheetScrollView keyboardShouldPersistTaps="handled" className="flex-1">
+                  {/* Edge-to-edge draws under the nav bar; without the inset the
+                      last option and the tail action sit behind it. */}
+                  <View
+                    className={cn('px-4 pb-4', !hasHeading && 'pt-4')}
+                    style={sheetSafeBottomStyle(insets.bottom)}
+                  >
                     <SelectBase.Viewport>{children}</SelectBase.Viewport>
-                  </BottomSheetScrollView>
-                </SelectBase.Content>
-              </View>
+                  </View>
+                </BottomSheetScrollView>
+              </SelectBase.Content>
             </TextClassContext.Provider>
           </BottomSheet>
         </View>
@@ -354,25 +357,18 @@ function PopoverContent({
 }
 
 function Content({
-  sheetSize,
   label,
   ...props
 }: ComponentProps<typeof SelectBase.Content> & {
   className?: string
   portalHost?: string
-  sheetSize?: ContentSheetSize
   label?: string
 }) {
   const tier = useTier()
   const usesSheet = Platform.OS !== 'web' && tier === 'phone'
   if (usesSheet) {
     return (
-      <PhoneSheetContent
-        className={props.className}
-        sheetSize={sheetSize}
-        portalHost={props.portalHost}
-        label={label}
-      >
+      <PhoneSheetContent className={props.className} portalHost={props.portalHost} label={label}>
         {props.children}
       </PhoneSheetContent>
     )
@@ -497,8 +493,6 @@ export type SelectOption = {
 
 export type SelectMode = 'segment' | 'radio' | 'dropdown'
 
-type SelectSheetSize = 'short' | 'medium' | 'auto'
-
 export type SelectProps = {
   options: SelectOption[]
   value: string | undefined
@@ -510,12 +504,6 @@ export type SelectProps = {
    * `'dropdown'` (8+, or mobile, or grouped).
    */
   mode?: SelectMode
-  /**
-   * Mobile sheet height: `'short'` (33 %), `'medium'` (60 %), or
-   * `'auto'` (sized by option count). Only applies when `mode`
-   * resolves to `'dropdown'` on the phone.
-   */
-  sheetSize?: SelectSheetSize
   placeholder?: string
   /**
    * Field label. On phone (when `mode` resolves to `'dropdown'`),
@@ -536,8 +524,8 @@ export type SelectProps = {
 
   /**
    * Trigger height tier: `'xs'` (dense controls), `'sm'` (compact form), `'md'` (default form
-   * row). Phone Sheet sizing follows `sheetSize`, not this. `segment` honours `'xs'` alone and
-   * keeps the `md` floor at any other; ignored for `radio`.
+   * row). `segment` honours `'xs'` alone and keeps the `md` floor at any other; ignored for
+   * `radio`.
    */
   size?: TriggerSize
 
@@ -570,12 +558,6 @@ export function resolveMode(
   const segmentMax = tier === 'phone' ? 2 : 3
   if (options.length <= segmentMax) return 'segment'
   return 'dropdown'
-}
-
-function autoSheetSize(options: SelectOption[]): ContentSheetSize {
-  if (options.some((o) => o.group)) return 'medium'
-  if (options.length > 6) return 'medium'
-  return 'short'
 }
 
 function groupOptions(options: SelectOption[]): {
@@ -763,7 +745,6 @@ function DropdownBranch({
   onValueChange,
   disabled,
   disabledReason,
-  sheetSize,
   placeholder,
   label,
   className,
@@ -773,8 +754,6 @@ function DropdownBranch({
   triggerRef,
 }: SelectProps) {
   const selected = options.find((o) => o.value === value)
-  const resolvedSheetSize: ContentSheetSize =
-    sheetSize === undefined || sheetSize === 'auto' ? autoSheetSize(options) : sheetSize
   return (
     <Root
       // Root is a box of its own round the trigger, so the line's width caps it here.
@@ -804,7 +783,7 @@ function DropdownBranch({
           <Value placeholder={placeholder} />
         )}
       </Trigger>
-      <Content sheetSize={resolvedSheetSize} label={label}>
+      <Content label={label}>
         {groupOptions(options).map((group) => (
           <Group key={group.name ?? '__ungrouped__'}>
             {group.name != null ? <Label>{group.name}</Label> : null}

@@ -1876,8 +1876,7 @@ overflows.
 - **List-pane category dropdown** (`[Characters ▾]`) is already a
   custom Select component (not a native `<select>`); on phone the
   dropdown render mode opens via Sheet (short) per the same binding
-  as the tab dropdown. Five flat categories — fits the short-Sheet
-  threshold cleanly.
+  as the tab dropdown, tall enough for its five categories.
 - **List-pane chrome** stacks vertically on phone — search input
   one row, filter chips wrapping below via the existing
   `flex-wrap` rule. No layout change.

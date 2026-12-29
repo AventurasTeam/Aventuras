@@ -305,17 +305,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
 
-- **The tab Select's phone Sheet is too short for five options.**
-  `autoSheetSize` (`components/ui/select.tsx`) picks `short`, 33% of the
-  screen, for up to six options with no groups. On the Diagnostics Hub
-  "Delta log" is below the fold at the default density, and at
-  comfortable density "Logs" and its badge are too, even as the active
-  tab. Nothing hints at more rows, though the list scrolls to them. Found
-  at Slice 7b.4's Android check (2026-12-24). The probe tab's sort has four
-  options and hides the last, `Size`, the same way (Slice 7b.7's emulator
-  pass at 360 dp, 2026-12-27). **Settled by** sizing the Sheet by its rows'
-  height, or each host passing `sheetSize`.
-
 - **The model picker's provider list may not scroll by touch on phone.**
   `ProviderInlinePicker`
   (`components/compounds/provider-model-picker.tsx:385`) scrolls its
@@ -488,13 +477,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `Load older` then skips a row, and a refresh that fails clears the
     list. The window is about 0.5 ms, after a change of sort, filter or
     search as a run settles.
-
-- **On web a `MultiSelect` at phone width opens a popover.**
-  [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
-  says a Sheet on phone, and `components/ui/multi-select.tsx` draws one
-  on native alone (`usesSheet`). Found in Slice 7b.5 (2026-12-25).
-  **Settled by** the Sheet on web too, or canon saying web keeps the
-  popover.
 
 - **`Tag`'s Android slack has no test.** `components/ui/tag.tsx` appends
   `ANDROID_LABEL_SLACK` to a string label on Android, and the whole unit

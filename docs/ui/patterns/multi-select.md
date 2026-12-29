@@ -95,6 +95,10 @@ Per-tier dispatch matches the rest of the project's overlay system
 - **Phone**: Sheet (medium). Sheet's internal scroll handles
   list overflow.
 
+On web the Popover stays at every width, as
+[Select](./forms.md#auto-derivation-cascade)'s does, since a narrow
+desktop window still has a mouse; the Sheet is native's.
+
 Behind the scenes the trigger reads `useTier()` to pick the surface.
 
 ## Overlay content

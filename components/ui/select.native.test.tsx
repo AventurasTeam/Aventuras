@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,6 +30,7 @@ type Drawn = Record<string, unknown>
 const drawn = vi.hoisted(() => ({
   root: undefined as Drawn | undefined,
   trigger: undefined as Drawn | undefined,
+  sheet: undefined as Drawn | undefined,
   group: undefined as Drawn | undefined,
   cells: [] as Drawn[],
 }))
@@ -79,17 +80,30 @@ vi.mock('react-native', async (importOriginal) => {
       select: (spec: Record<string, unknown>) =>
         'android' in spec ? spec.android : 'native' in spec ? spec.native : spec.default,
     },
+    useWindowDimensions: () => ({ width: 360, height: 800 }),
     // RN Web drops className before the DOM.
     Text: ({ className, children }: { className?: string; children?: ReactNode }) => (
       <span className={className}>{children}</span>
     ),
   }
 })
-vi.mock('@gorhom/bottom-sheet', async () => {
-  const { createElement, Fragment } = await import('react')
-  const part = ({ children }: { children?: ReactNode }) => createElement(Fragment, null, children)
-  return { default: part, BottomSheetScrollView: part }
-})
+vi.mock('@gorhom/bottom-sheet', () => ({
+  default: ({ children, ...props }: { children?: ReactNode }) => {
+    drawn.sheet = props
+    return children
+  },
+  BottomSheetScrollView: ({
+    children,
+    stickyHeaderIndices,
+  }: {
+    children?: ReactNode
+    stickyHeaderIndices?: number[]
+  }) => (
+    <div data-testid="sheet-scroll" data-sticky={stickyHeaderIndices?.join()}>
+      {children}
+    </div>
+  ),
+}))
 vi.mock('react-native-gesture-handler', async () => {
   const { ScrollView } = await import('react-native')
   return { ScrollView }
@@ -98,9 +112,8 @@ vi.mock('react-native-reanimated', async () => {
   const { View } = await import('react-native')
   return { default: { View }, FadeIn: {}, FadeOut: {} }
 })
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
-}))
+const insets = vi.hoisted(() => ({ top: 0, right: 0, bottom: 0, left: 0 }))
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => insets }))
 // Stubbed: each ships native code, JSX or Flow the unit bundler can't load, and nothing here is
 // about their output.
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
@@ -136,11 +149,11 @@ vi.mock('@/components/ui/sheet', () => ({
 vi.mock('@/lib/stores', () => ({ useRegisteredOverlay: () => {} }))
 vi.mock('@/lib/themes', () => ({ useTheme: () => ({ theme: { colors: {} } }) }))
 
-function select(open: boolean, portalHost?: string) {
+function select(open: boolean, portalHost?: string, label?: string) {
   root.open = open
   return (
     <SelectPrimitive.Root>
-      <SelectPrimitive.Content portalHost={portalHost}>
+      <SelectPrimitive.Content portalHost={portalHost} label={label}>
         <View testID="options" />
       </SelectPrimitive.Content>
     </SelectPrimitive.Root>
@@ -165,6 +178,8 @@ beforeEach(() => {
   portal.hostName = undefined
   drawn.root = undefined
   drawn.trigger = undefined
+  drawn.sheet = undefined
+  insets.bottom = 0
   drawn.group = undefined
   drawn.cells = []
   root.open = false
@@ -231,6 +246,44 @@ describe.each<Tier>(['phone', 'tablet'])("a native %s Select's portal", (tier) =
     render(select(true, 'above-sheets'))
 
     expect(portal.hostName).toBe('above-sheets')
+  })
+})
+
+describe("a native phone Select's sheet height", () => {
+  const scroll = () => screen.getByTestId('sheet-scroll')
+
+  it("is its content's, up to 60% of the window", () => {
+    render(select(true))
+
+    expect(drawn.sheet?.enableDynamicSizing).toBe(true)
+    expect(drawn.sheet?.snapPoints).toBeUndefined()
+    expect(drawn.sheet?.maxDynamicContentSize).toBe(480)
+  })
+
+  // gorhom measures the scroll view's content and nothing round it: whatever sits outside comes
+  // off the last row.
+  it('counts the heading and the room above the nav bar, both inside the scroll', () => {
+    insets.bottom = 24
+
+    render(select(true, undefined, 'Category'))
+
+    const heading = within(scroll()).getByText('Category')
+    const rows = within(scroll()).getByTestId('options')
+    const paddings: string[] = []
+    for (let node = rows.parentElement; node !== scroll(); node = node!.parentElement)
+      paddings.push(node!.style.paddingBottom)
+    expect(paddings.filter((padding) => padding !== '')).toEqual(['40px'])
+
+    // Past the cap the rows scroll under it, so it is a direct child, and the first.
+    expect(scroll().firstElementChild?.contains(heading)).toBe(true)
+    expect(scroll().firstElementChild?.contains(rows)).toBe(false)
+    expect(scroll().dataset.sticky).toBe('0')
+  })
+
+  it('pins nothing with no heading', () => {
+    render(select(true))
+
+    expect(scroll().dataset.sticky).toBeUndefined()
   })
 })
 

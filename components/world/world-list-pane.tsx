@@ -171,7 +171,6 @@ export function WorldListPane({
     <Select
       mode="dropdown"
       size="sm"
-      sheetSize="short"
       label={t('world:categorySelect')}
       value={category}
       onValueChange={(value) => {

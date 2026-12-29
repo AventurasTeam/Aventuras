@@ -271,16 +271,17 @@ button) and **opens via Sheet** — bottom sheets are the native
 mobile pattern for value-pick from a list; web-style anchored
 popovers are absent from native mobile UIs.
 
-Sheet size auto-derives from option shape:
+The Sheet fits its content: as tall as its heading and rows, so a
+list that fits shows every row, up to 60% of the screen. Past that the
+rows scroll under the heading, which stays. A few flat options make a
+Sheet (short), and a long or grouped list a Sheet (medium), in the
+terms of
+[`layout.md → Sheet`](../foundations/mobile/layout.md#sheet). A richer
+row or trigger goes through Select's `renderRow` / `renderTrigger`
+extension points.
 
-- **Sheet (short)** for flat lists of short labels (≤ ~6 options,
-  no `group` field, no `description`). Default for the dropdown
-  branch on phone.
-- **Sheet (medium)** for grouped lists or option counts where short
-  feels cramped (~7+ options, or any options carrying a `group`
-  field). Auto-applied; `sheetSize` prop overrides. A richer row or
-  trigger goes through Select's `renderRow` / `renderTrigger`
-  extension points.
+On web the Popover stays at every width, since a narrow desktop window
+still has a mouse; the Sheet is native's.
 
 Tablet keeps the desktop anchored Popover — no edge-clipping risk
 at tablet widths. Segment and radio render modes are unchanged at
@@ -337,8 +338,7 @@ The Trigger button exposes three height variants:
 `size` is exposed on the public `<Select>` props. Default `md`,
 unchanged from prior behavior. The dropdown content surface (anchored
 popover on tablet/desktop, Sheet on phone) is unaffected by Trigger
-size — Sheet sizing derives from option count per the
-[cardinality cascade](#auto-derivation-cascade).
+size, and the Sheet is sized by its content.
 
 In `segment` mode `xs` alone counts: it lowers the group's floor to
 `xs` and drops the equal cell widths, for a segment that sits in a

@@ -51,7 +51,6 @@ function Stateful({
   initial: string
   options: SelectOption[]
   mode?: ComponentProps<typeof Select>['mode']
-  sheetSize?: ComponentProps<typeof Select>['sheetSize']
   placeholder?: string
   label?: string
   disabled?: boolean
@@ -74,7 +73,7 @@ function KeyboardOrderingProbe() {
       </Text>
       <View className="mt-3 flex-col gap-3">
         <Input value={note} onChangeText={setNote} placeholder="Focus me first" aria-label="Note" />
-        <Stateful initial="two" mode="dropdown" options={RICH_OPTIONS} sheetSize="short" />
+        <Stateful initial="two" mode="dropdown" options={RICH_OPTIONS} />
       </View>
     </View>
   )
@@ -116,7 +115,7 @@ export default function SelectDevRoute() {
             </View>
             <View className="flex-col gap-1">
               <Text variant="muted" size="xs">
-                dropdown — flat list (auto Sheet short on phone)
+                dropdown — flat list (a Sheet as tall as its rows on phone)
               </Text>
               <Stateful
                 initial="opt-1"
@@ -127,7 +126,7 @@ export default function SelectDevRoute() {
             </View>
             <View className="flex-col gap-1">
               <Text variant="muted" size="xs">
-                dropdown — grouped (auto Sheet medium on phone)
+                dropdown — grouped (past 60% of the screen its rows scroll)
               </Text>
               <Stateful initial="model-1" mode="dropdown" options={RICH_OPTIONS} />
             </View>
