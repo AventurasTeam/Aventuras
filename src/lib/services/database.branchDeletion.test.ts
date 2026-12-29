@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { database } from './database'
+import { database, type TableName } from './database'
 import {
   idsIn,
   testBranch,
@@ -14,7 +14,7 @@ import {
 vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing'))
 vi.mock('@tauri-apps/api/core', () => import('./database.testing'))
 
-const TABLES = [
+const TABLES: TableName[] = [
   'branches',
   'story_entries',
   'chapters',

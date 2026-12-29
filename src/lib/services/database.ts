@@ -86,8 +86,48 @@ function runtimeVarPath(defId: string, field?: string): string {
   return field ? `${key}."${field}"` : key
 }
 
+/** Every table, so that `check` catches a wrong name passed as a value. It can't see into SQL text. */
+export type TableName =
+  | 'stories'
+  | 'story_entries'
+  | 'entries'
+  | 'characters'
+  | 'locations'
+  | 'items'
+  | 'story_beats'
+  | 'chapters'
+  | 'branches'
+  | 'checkpoints'
+  | 'time_anchors'
+  | 'style_reviews'
+  | 'world_state_changes'
+  | 'world_state_snapshots'
+  | 'kept_separate'
+  | 'embedded_images'
+  | 'background_images'
+  | 'character_vault'
+  | 'lorebook_vault'
+  | 'scenario_vault'
+  | 'vault_tags'
+  | 'vault_assistant_conversations'
+  | 'preset_packs'
+  | 'pack_templates'
+  | 'pack_variables'
+  | 'pack_runtime_variables'
+  | 'sync_device'
+  | 'sync_identity'
+  | 'sync_suspend'
+  | 'sync_vector'
+  | 'settings'
+  | 'model_health_cache'
+
 /** Entity tables that can carry runtime-variable values in their metadata JSON. */
-const RUNTIME_VAR_ENTITY_TABLES = ['characters', 'locations', 'items', 'story_beats'] as const
+const RUNTIME_VAR_ENTITY_TABLES = [
+  'characters',
+  'locations',
+  'items',
+  'story_beats',
+] as const satisfies readonly TableName[]
 
 /** Must match the partial index in migration 047, or SQLite scans the table instead. */
 const IN_PROGRESS_IMAGES = "status IN ('pending', 'generating')"
@@ -121,7 +161,7 @@ function chunkedStatements(
 }
 
 /** `DELETE ... IN (...)`, chunked. */
-function deleteInStatements(table: string, column: string, ids: string[]): DbStatement[] {
+function deleteInStatements(table: TableName, column: string, ids: string[]): DbStatement[] {
   return chunkedStatements(ids, (slice, list) => [
     statement(`DELETE FROM ${table} WHERE ${column} IN (${list})`, slice),
   ])
@@ -286,7 +326,7 @@ export interface SyncListingRow {
 
 const SYNC_LISTINGS: Record<
   SyncSection,
-  { table: string; name: string; author: string; where?: string }
+  { table: TableName; name: string; author: string; where?: string }
 > = {
   stories: { table: 'stories', name: 'title', author: 'NULL' },
   characters: { table: 'character_vault', name: 'name', author: 'NULL' },
@@ -2313,7 +2353,7 @@ class DatabaseService {
 
   /** Clears a tombstone and nothing else, so columns no record holds survive a revert. */
   clearTombstoneStatement(
-    table: 'characters' | 'locations' | 'items' | 'story_beats' | 'entries',
+    table: Extract<TableName, 'characters' | 'locations' | 'items' | 'story_beats' | 'entries'>,
     id: string,
   ): DbStatement {
     return statement(`UPDATE ${table} SET deleted = 0 WHERE id = ?`, [id])
@@ -2799,7 +2839,7 @@ class DatabaseService {
    * Delete rows by id in a single query (chunked to stay under SQLite's variable limit),
    * instead of one round-trip per id. `table` is an internal literal, never user input.
    */
-  private async deleteByIds(table: string, ids: string[]): Promise<void> {
+  private async deleteByIds(table: TableName, ids: string[]): Promise<void> {
     if (ids.length === 0) return
     const db = await this.getDb()
     const CHUNK = 500 // well under SQLite's 999 bound-parameter limit
@@ -3763,7 +3803,7 @@ class DatabaseService {
       'rose-500',
     ]
 
-    const processTable = async (table: string, type: VaultType) => {
+    const processTable = async (table: TableName, type: VaultType) => {
       const rows = await db.select<{ tags: string }[]>(`SELECT tags FROM ${table}`)
       const uniqueTags = new Set<string>()
 

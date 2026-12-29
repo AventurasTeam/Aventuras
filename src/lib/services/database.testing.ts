@@ -8,7 +8,7 @@ import type {
   StoryEntry,
   WorldStateRecord,
 } from '#lib/types/index.ts'
-import type { CreateStoryInput } from './database'
+import type { CreateStoryInput, TableName } from './database'
 import type { DbStatement } from './dbStatement'
 
 /**
@@ -95,7 +95,7 @@ export async function invoke(command: string, args: { statements: DbStatement[] 
 }
 
 /** The ids of every row in a table, sorted. */
-export function idsIn(table: string): string[] {
+export function idsIn(table: TableName): string[] {
   const rows = openDb().prepare(`SELECT id FROM ${table} ORDER BY id`).all()
   return rows.map((row) => String(row.id))
 }
