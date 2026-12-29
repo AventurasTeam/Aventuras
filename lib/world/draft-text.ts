@@ -1,4 +1,4 @@
-import { cleanTerm, dedupeTerms } from '@/lib/keyword-terms'
+import { cleanTerm } from '@/lib/keyword-terms'
 
 /**
  * Each value through `cleanTerm`, blanks dropped, a repeat of one cleaned string dropped (first
@@ -13,13 +13,17 @@ export function sameList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * The tags a save writes over `stored`, one per term whatever its case, or null when the user left
- * the list alone. Two stored case twins compare apart, so dropping one of them is an edit; the pair
- * stays until there is one.
+ * What a save writes over `stored`: `draft` through `fold`, or null when the user left the list
+ * alone. Terms compare one to one, unfolded, so dropping one of two stored twins is an edit; the
+ * pair stays until there is one.
  */
-export function editedTags(draft: readonly string[], stored: readonly string[]): string[] | null {
-  const was = cleanList(stored)
-  if (sameList(cleanList(draft), was)) return null
-  const tags = dedupeTerms(draft)
-  return sameList(tags, was) ? null : tags
+export function editedList(
+  draft: readonly string[],
+  stored: readonly string[],
+  fold: (list: readonly string[]) => string[],
+): string[] | null {
+  const was = stored.map(cleanTerm)
+  if (sameList(draft.map(cleanTerm), was)) return null
+  const next = fold(draft)
+  return sameList(next, was) ? null : next
 }

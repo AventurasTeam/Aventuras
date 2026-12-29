@@ -1845,11 +1845,15 @@ spelling, the first, per normalized term, as a reversal matches them;
 `newTerms` does the same for the terms a list lacks. Traits, drives and
 agenda go through `cleanList`, which drops blanks and repeats of one
 cleaned string, keeping the first, so two that differ in case stay two.
-A row stored with two tags that differ only in case keeps both until its
-tags are next edited, dropping one of the two included, or a merge
-changes the list: a save writes only what the user edited, so saving
-another field leaves them. An undo of that write doesn't bring the
-second back, since a reversal sees one term. `entities/register.ts`
+A row stored with two terms its list reads as one (two tags or keywords
+that differ in case, or a spacing twin or an exact repeat in any of these
+lists) keeps both until a save edits that list or a merge changes it.
+World's save compares a list with the stored one term by term, each
+through `cleanTerm` and unfolded, so dropping one of the two is an edit,
+and writes only what the user edited, so saving another field leaves
+them. An undo doesn't bring the dropped one back where a reversal sees
+one term: any such pair in tags or keywords, and an exact repeat in the
+other lists. `entities/register.ts`
 keeps `termLists` `match: 'exact'` for `traits`, `drives`, and `agenda`
 so historical reverse-replay semantics stay unchanged. A write that
 cleans a term stored in an older spelling counts as that write's change

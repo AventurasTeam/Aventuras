@@ -5,7 +5,7 @@ import { INJECTION_MODES, type Lore, type NewLore } from '@/lib/db'
 import { dedupeTerms } from '@/lib/keyword-terms'
 import { blankToNull } from '@/lib/text'
 
-import { editedTags, sameList } from './draft-text'
+import { editedList } from './draft-text'
 import { prioritySchema } from './entity-draft'
 import { WORLD_ISSUE } from './issues'
 
@@ -62,10 +62,10 @@ function lorePatch(row: Lore, draft: LoreDraft): LorePatch {
   if (category !== blankToNull(row.category ?? '')) patch.category = category
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode
   if (draft.priority !== row.priority) patch.priority = draft.priority
-  // Deduped under normalizeTerm: padding and repeats aren't edits, but a re-cased term is.
-  const keywords = dedupeTerms(draft.keywords)
-  if (!sameList(keywords, dedupeTerms(row.keywords))) patch.keywords = keywords
-  const tags = editedTags(draft.tags, row.tags)
+  // Padding and an added repeat aren't edits; a re-cased term or a dropped twin is.
+  const keywords = editedList(draft.keywords, row.keywords, dedupeTerms)
+  if (keywords !== null) patch.keywords = keywords
+  const tags = editedList(draft.tags, row.tags, dedupeTerms)
   if (tags !== null) patch.tags = tags
   return patch
 }

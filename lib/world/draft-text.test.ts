@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { cleanList, editedTags } from './draft-text'
+import { dedupeTerms } from '@/lib/keyword-terms'
+
+import { cleanList, editedList } from './draft-text'
+
+const editedTags = (draft: readonly string[], stored: readonly string[]) =>
+  editedList(draft, stored, dedupeTerms)
 
 describe('cleanList', () => {
   it('cleans each value: whitespace runs collapsed, trimmed, NFC', () => {
@@ -35,7 +40,7 @@ describe('cleanList', () => {
   })
 })
 
-describe('editedTags', () => {
+describe('editedList', () => {
   it('writes one tag per term whatever its case, the first spelling, cleaned', () => {
     expect(editedTags(['Brave', 'brave', ' tall  oak ', 'BRAVE'], ['tall oak'])).toEqual([
       'Brave',
@@ -65,5 +70,15 @@ describe('editedTags', () => {
 
   it("writes nothing for a case twin of the row's one tag", () => {
     expect(editedTags(['Brave', 'brave'], ['Brave'])).toBeNull()
+  })
+
+  it('writes the list once a stored spacing twin or exact repeat is dropped', () => {
+    expect(editedTags(['iron pact'], ['iron pact', 'iron  pact'])).toEqual(['iron pact'])
+    expect(editedTags(['iron  pact'], ['iron pact', 'iron  pact'])).toEqual(['iron pact'])
+    expect(editedList(['brave'], ['brave', 'brave'], cleanList)).toEqual(['brave'])
+  })
+
+  it('writes nothing for a blank added to an empty list', () => {
+    expect(editedList([''], [], cleanList)).toBeNull()
   })
 })

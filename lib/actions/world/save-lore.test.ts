@@ -83,3 +83,44 @@ describe('saveLore', () => {
     expect(new Set(rows.map((d) => d.actionId)).size).toBe(2)
   })
 })
+
+describe('saveLore: stored twins in a list', () => {
+  const cases = (['tags', 'keywords'] as const).flatMap((field) =>
+    [
+      ['a case twin', ['Brave', 'brave', 'tall']] as const,
+      ['a spacing twin', ['iron pact', 'iron  pact', 'tall']] as const,
+      ['an exact repeat', ['oak', 'oak', 'tall']] as const,
+    ].flatMap(([twin, stored]) =>
+      [0, 1].map((drop) => ({ field, twin, stored, drop, which: drop + 1 })),
+    ),
+  )
+
+  it.each(cases)(
+    'writes $field without chip $which of $twin, and the row reopens so',
+    async ({ field, stored, drop }) => {
+      const { db, ctx } = await setup()
+      await db.insert(lore).values({
+        id: 'lore_1',
+        branchId: 'br_1',
+        title: 'The Aetherium',
+        body: 'A sea of light.',
+        injectionMode: 'auto',
+        [field]: [...stored],
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      const [row] = (await db.select().from(lore)) as Lore[]
+      const draft = loreDraftFrom(row)
+      // The chip's own remove: by position.
+      const kept = draft[field].filter((_, i) => i !== drop)
+      draft[field] = kept
+
+      const result = await saveLore({ branchId: 'br_1', row, draft }, ctx)
+
+      expect(result.status).toBe('ok')
+      const [saved] = (await db.select().from(lore)) as Lore[]
+      expect(loreDraftFrom(saved)[field]).toEqual([kept[0].replace('  ', ' '), 'tall'])
+      expect(await deltaRows(db)).toHaveLength(1)
+    },
+  )
+})

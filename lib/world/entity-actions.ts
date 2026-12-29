@@ -14,7 +14,7 @@ import { blankToNull } from '@/lib/text'
 
 import { brokenFlags, withFlagClears } from './collision-flags'
 import { pairSideOf, type PairSide } from './collision-pair'
-import { cleanList, editedTags, sameList } from './draft-text'
+import { cleanList, editedList, sameList } from './draft-text'
 import {
   heldItems,
   stackableKey,
@@ -128,10 +128,10 @@ function columnPatch(row: Entity, draft: EntityBaseDraft): ColumnPatch {
     draft.status === 'retired' ? blankToNull(row.retiredReason ?? '') : (row.retiredReason ?? null)
   if (retiredReason !== storedReason) patch.retiredReason = retiredReason
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode
-  const tags = editedTags(draft.tags, row.tags)
+  const tags = editedList(draft.tags, row.tags, dedupeTerms)
   if (tags !== null) patch.tags = tags
-  const keywords = dedupeTerms(draft.keywords)
-  if (!sameList(keywords, dedupeTerms(row.keywords))) patch.keywords = keywords
+  const keywords = editedList(draft.keywords, row.keywords, dedupeTerms)
+  if (keywords !== null) patch.keywords = keywords
   if (draft.priority !== row.priority) patch.priority = draft.priority
   return patch
 }
@@ -143,13 +143,13 @@ function characterState(current: CharacterState, draft: CharacterDraft): Charact
   for (const [field, key] of VISUAL_DRAFT_FIELDS) {
     if (writeText(next.visual, key, draft[field])) changed = true
   }
-  const traits = cleanList(draft.traits)
-  if (!sameList(traits, cleanList(current.traits))) {
+  const traits = editedList(draft.traits, current.traits ?? [], cleanList)
+  if (traits !== null) {
     next.traits = traits
     changed = true
   }
-  const drives = cleanList(draft.drives)
-  if (!sameList(drives, cleanList(current.drives))) {
+  const drives = editedList(draft.drives, current.drives ?? [], cleanList)
+  if (drives !== null) {
     next.drives = drives
     changed = true
   }
@@ -205,8 +205,8 @@ function factionState(current: FactionState, draft: FactionDraft): FactionState 
   const next: FactionState = { ...current }
   let changed = false
   if (writeText(next, 'standing', draft.standing)) changed = true
-  const agenda = cleanList(draft.agenda)
-  if (!sameList(agenda, cleanList(current.agenda))) {
+  const agenda = editedList(draft.agenda, current.agenda ?? [], cleanList)
+  if (agenda !== null) {
     if (agenda.length === 0) delete next.agenda
     else next.agenda = agenda
     changed = true
