@@ -5,10 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Tier } from '@/hooks/use-tier'
 
-import { MultiSelect } from './multi-select'
+import { MultiSelect, MultiSelectList } from './multi-select'
 
-// RN Web drops hitSlop before the DOM, so this pins what the trigger hands its Pressable.
-const press = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }))
+// RN Web drops hitSlop and className before the DOM, so this pins what a Pressable is handed.
+const press = vi.hoisted(() => ({
+  props: undefined as Record<string, unknown> | undefined,
+  all: [] as Record<string, unknown>[],
+}))
 const layout = vi.hoisted(() => ({ tier: 'phone' as Tier }))
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
 vi.mock('react-native', async (importOriginal) => {
@@ -18,6 +21,7 @@ vi.mock('react-native', async (importOriginal) => {
     Platform: { ...rn.Platform, OS: 'android', select: () => undefined },
     Pressable: (props: Record<string, unknown>) => {
       press.props = props
+      press.all.push(props)
       return null
     },
   }
@@ -42,6 +46,7 @@ vi.mock('@/components/ui/text', () => ({ Text: () => null }))
 afterEach(() => {
   cleanup()
   press.props = undefined
+  press.all = []
 })
 
 describe("the MultiSelect trigger's tap target", () => {
@@ -89,5 +94,32 @@ describe.each(['phone', 'tablet'] as const)('the MultiSelect trigger on a %s', (
   it('is disabled with nothing to pick', () => {
     expect(draw({})?.accessibilityState).toMatchObject({ disabled: false })
     expect(draw({ options: [] })?.accessibilityState).toMatchObject({ disabled: true })
+  })
+})
+
+describe("the list's Select all and Clear all", () => {
+  // One height: a min-height over a shorter one is left out of the header's own size (select.tsx).
+  it.each([
+    ['take the phone floor as their height in a Sheet', true, 'h-touch'],
+    ['keep the dense height out of one', false, 'h-control-xs'],
+  ] as const)('%s', (_name, insideSheet, height) => {
+    render(
+      <MultiSelectList
+        insideSheet={insideSheet}
+        scroll="none"
+        options={[{ value: 'failed' }]}
+        selected={[]}
+        onChange={() => {}}
+      />,
+    )
+
+    const bulk = press.all.filter((props) => props.accessibilityRole === 'button')
+    expect(bulk).toHaveLength(2)
+    for (const { className } of bulk)
+      expect(
+        String(className)
+          .split(' ')
+          .filter((name) => /^(min-|max-)?h-/.test(name)),
+      ).toEqual([height])
   })
 })

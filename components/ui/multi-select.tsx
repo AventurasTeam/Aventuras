@@ -271,13 +271,18 @@ type OverlayProps = {
   onToggle: (value: string) => void
   /** Whole-list disable — gates the bulk actions and every row. */
   disabled: boolean
-  /** Inside a gorhom bottom sheet — drives the touch row height. */
+  /** Inside a gorhom bottom sheet — drives the touch height of the rows and the bulk actions. */
   insideSheet: boolean
   /** Which scroll host wraps the rows. `'none'` when an ancestor already scrolls. */
   scroll: 'sheet' | 'bounded' | 'none'
 }
 
 const SCROLL_MAX_HEIGHT: ViewStyle = { maxHeight: 320 }
+
+const BULK_ACTION_CLASS = cn(
+  'justify-center rounded-sm px-2',
+  Platform.select({ web: 'outline-none focus-visible:ring-2 focus-visible:ring-focus-ring' }),
+)
 
 function Overlay({
   options,
@@ -290,13 +295,15 @@ function Overlay({
   insideSheet,
   scroll,
 }: OverlayProps) {
+  // The phone floor as one height, as select.tsx's trigger takes it.
+  const bulkHeight = insideSheet ? 'h-touch' : 'h-control-xs'
   const header = (
     <View className="flex-row items-center gap-3 border-b border-border px-row-x-md py-row-y-sm">
       <Pressable
         accessibilityRole="button"
         onPress={onSelectAll}
         disabled={disabled || state.kind === 'all'}
-        className={cn('h-control-xs justify-center px-2', state.kind === 'all' && 'opacity-50')}
+        className={cn(BULK_ACTION_CLASS, bulkHeight, state.kind === 'all' && 'opacity-50')}
       >
         <Text size="xs" className="text-fg-primary">
           {t('common:multiSelect.selectAll')}
@@ -306,7 +313,7 @@ function Overlay({
         accessibilityRole="button"
         onPress={onClearAll}
         disabled={disabled || selected.size === 0}
-        className={cn('h-control-xs justify-center px-2', selected.size === 0 && 'opacity-50')}
+        className={cn(BULK_ACTION_CLASS, bulkHeight, selected.size === 0 && 'opacity-50')}
       >
         <Text size="xs" className="text-fg-primary">
           {t('common:multiSelect.clearAll')}
@@ -413,7 +420,10 @@ function OptionRow({ option, checked, onPress, disabled, insideSheet }: OptionRo
       className={cn(
         'flex-row items-center gap-3 px-row-x-md py-row-y-md',
         insideSheet && 'min-h-control-lg',
-        Platform.select({ web: 'hover:bg-tint-hover' }),
+        // Inset: the scroller clips a ring outside its rows.
+        Platform.select({
+          web: 'outline-none hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
+        }),
         'active:bg-tint-press',
         // The whole-list dim lives on the wrapper; only the per-option gate dims a row.
         option.disabled && 'opacity-50',

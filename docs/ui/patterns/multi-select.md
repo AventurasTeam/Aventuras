@@ -261,7 +261,8 @@ Props (sketch):
 - **Touch-target floor on phone.** Rows render at
   `min-h-control-lg` (44px) inside the Sheet to meet the touch
   floor, even though the Checkbox primitive itself is smaller —
-  the row's tappable area meets the floor.
+  the row's tappable area meets the floor. `Select all` and
+  `Clear all` are 44 px high there.
 
 ## Storybook
 

@@ -7,6 +7,7 @@ import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook
 
 import { themes } from '@/lib/themes'
 
+import { expectFocusRing, expectInsetFocusRing } from './focus-ring-probe'
 import { MultiSelect, MultiSelectList } from './multi-select'
 import { type MultiSelectOption } from './multi-select-state'
 import { Text } from './text'
@@ -238,6 +239,20 @@ export const RowIsTheOneCheckbox: Story = {
     expect(screen.getByText('selected:2')).toBeVisible()
     await userEvent.tab()
     expect(document.activeElement).toBe(screen.getAllByRole('checkbox')[2])
+  },
+}
+
+/** The bulk actions and the rows draw the theme's ring; a row draws it inset, inside its scroller. */
+export const KeyboardFocusShows: Story = {
+  render: () => (
+    <View className="w-72 p-4">
+      <StatefulList />
+    </View>
+  ),
+  play: async () => {
+    await expectFocusRing(screen.getByRole('button', { name: 'Select all' }))
+    await expectFocusRing(screen.getByRole('button', { name: 'Clear all' }))
+    await expectInsetFocusRing(screen.getByRole('checkbox', { name: 'classifier' }))
   },
 }
 
