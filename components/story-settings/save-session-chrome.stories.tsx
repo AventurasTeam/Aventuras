@@ -365,7 +365,10 @@ export const StaleStoreLeavesDiscardAndCancel: Story = {
     const dialog = await screen.findByRole('alertdialog')
     staleSave.fail()
 
-    expect(await within(dialog).findByText(t('unsavedChanges.screenStale'))).toBeVisible()
+    // Polled: the dialog fades in from opacity 0, so the text is there before it shows.
+    await waitFor(() =>
+      expect(within(dialog).getByText(t('unsavedChanges.screenStale'))).toBeVisible(),
+    )
     const discard = within(dialog).getByRole('button', { name: 'Discard' })
     await waitFor(() => expect(discard).toBeEnabled())
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()

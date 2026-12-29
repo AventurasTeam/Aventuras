@@ -1165,7 +1165,8 @@ as the prose-reversal bracket does: the write lands before the run
 reads, never under it, and a chain's successor skips the settle
 because the gate stays up across the handoff. A Story Settings save
 counts as one, tracked from its gate check until it has published to
-the open story, so the run's pre-flight reads what it saved.
+the open story, its wait for an earlier save of the story included, so
+the run's pre-flight reads what it saved.
 
 ---
 

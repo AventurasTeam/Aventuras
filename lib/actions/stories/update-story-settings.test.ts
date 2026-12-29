@@ -8,6 +8,7 @@ import {
   setSwapTargetOp,
   stories,
   storyDefinitionSchema,
+  type StorySettings,
 } from '@/lib/db'
 import { failingFromSelect } from '@/lib/db/__tests__/failing-select'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
@@ -97,6 +98,58 @@ function startRun(kind: string, gateBehavior: RunState['gateBehavior']): void {
     resolveTerminal: () => {},
   })
 }
+
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
+
+/**
+ * `db`, whose re-read of the stories starts only once `meanwhile` has run. `fails`: that read
+ * throws, or with 'every' each later one too.
+ */
+function rereadAfter<T extends object>(
+  db: T,
+  meanwhile: () => Promise<unknown>,
+  fails?: 'once' | 'every',
+): T {
+  return new Proxy(db, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop) as unknown
+      if (typeof value !== 'function') return value
+      if (prop !== 'select') return value.bind(target) as unknown
+      const select = value.bind(target) as (columns: object) => {
+        from: (table: unknown) => PromiseLike<unknown>
+      }
+      return (columns: object) => {
+        if (!('title' in columns)) {
+          if (fails === 'every') throw new Error('read failed')
+          return select(columns)
+        }
+        return {
+          from: async (table: unknown) => {
+            await meanwhile()
+            if (fails !== undefined) throw new Error('read failed')
+            return select(columns).from(table)
+          },
+        }
+      }
+    },
+  })
+}
+
+/** The story open on `settings`, its row in the store. */
+async function open(db: Awaited<ReturnType<typeof seed>>['db'], settings: StorySettings) {
+  await rehydrateStories(db)
+  currentStoryStore.set({
+    storyId: 'story_1',
+    branchId: 'branch_1',
+    definition: STORY_DEFINITION,
+    settings,
+  })
+}
+
+const held = () => ({
+  row: storiesStore.getStories().rows[0]?.settings,
+  open: currentStoryStore.getCurrentStory()?.settings,
+})
 
 describe('updateStorySettings', () => {
   it.each([PER_TURN_KIND, PERIODIC_CLASSIFIER_KIND, 'chapter-close', SUGGESTION_REFRESH_KIND])(
@@ -391,11 +444,11 @@ describe('updateStorySettings', () => {
     expect(storiesStore.getStories().openFailures.story_1).toBe('settings-corrupt')
   })
 
-  // The user must not be told their changes were lost: the write landed, whichever read after it
-  // failed. The action's own read-back is the first select, the store's re-read the second.
+  // The user must not be told their changes were lost: the write landed. The store's re-read is the
+  // first select after it, the action's own read of the row the second.
   it.each([
-    ['the read-back of the saved row', 1],
-    ["the store's re-read", 2],
+    ["the store's re-read", 1],
+    ['every read after it', Infinity],
   ])('reports a stale store, not a failed save, when %s fails', async (_read, failing) => {
     const { db, runInTransaction, settings } = await seed()
 
@@ -403,7 +456,7 @@ describe('updateStorySettings', () => {
       updateStorySettings(
         'story_1',
         { suggestionCount: 2 },
-        { db: failingFromSelect(db, failing), runInTransaction },
+        { db: failingFromSelect(db, 1, failing), runInTransaction },
         99,
       ),
     ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
@@ -415,8 +468,8 @@ describe('updateStorySettings', () => {
   })
 
   it.each([
-    ['the read-back of the saved row', 1],
-    ["the store's re-read", 2],
+    ["the store's re-read", 1],
+    ['every read after it', Infinity],
   ])(
     'hands the saved settings to the open story and its row when %s fails',
     async (_read, failing) => {
@@ -434,7 +487,7 @@ describe('updateStorySettings', () => {
         updateStorySettings(
           'story_1',
           { suggestionsEnabled: true },
-          { db: failingFromSelect(db, failing), runInTransaction },
+          { db: failingFromSelect(db, 1, failing), runInTransaction },
           99,
         ),
       ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
@@ -448,63 +501,68 @@ describe('updateStorySettings', () => {
     },
   )
 
-  /** `db`, whose second select, the store's re-read, starts only once `other` has settled. */
-  function rereadAfter<T extends object>(db: T, other: () => Promise<unknown>, fails: boolean): T {
-    let selects = 0
-    return new Proxy(db, {
-      get(target, prop) {
-        const value = Reflect.get(target, prop) as unknown
-        if (typeof value !== 'function') return value
-        if (prop !== 'select') return value.bind(target) as unknown
-        const select = value.bind(target) as (columns: unknown) => {
-          from: (table: unknown) => PromiseLike<unknown>
-        }
-        return (columns: unknown) => {
-          selects += 1
-          if (selects !== 2) return select(columns)
-          return {
-            from: async (table: unknown) => {
-              await other()
-              if (fails) throw new Error('read failed')
-              return select(columns).from(table)
+  it.each(['once', 'every'] as const)(
+    'ends on the later of two saves of one key when the first fails to re-read, %s',
+    async (fails) => {
+      const { db, runInTransaction, settings } = await seed()
+      await open(db, settings)
+      let second: ReturnType<typeof updateStorySettings> | undefined
+      const first = updateStorySettings(
+        'story_1',
+        { suggestionCount: 2 },
+        {
+          db: rereadAfter(
+            db,
+            () => {
+              second = updateStorySettings(
+                'story_1',
+                { suggestionCount: 4 },
+                { db, runInTransaction },
+                100,
+              )
+              // Time enough for the second to overtake the first, were it let.
+              return Promise.race([second, pause()])
             },
-          }
-        }
-      },
-    })
-  }
+            fails,
+          ),
+          runInTransaction,
+        },
+        99,
+      )
 
-  // The other save commits, and publishes, between this one's read-back and its last re-read.
-  it.each([
-    ['lands', false],
-    ['fails', true],
-  ])('keeps what another save wrote meanwhile when its own re-read %s', async (_how, fails) => {
-    const { db, runInTransaction, settings } = await seed()
-    await rehydrateStories(db)
-    currentStoryStore.set({
-      storyId: 'story_1',
-      branchId: 'branch_1',
-      definition: STORY_DEFINITION,
-      settings,
-    })
-    const other = () =>
-      updateStorySettings('story_1', { classifierCadence: 9 }, { db, runInTransaction }, 98)
+      await expect(first).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+      expect((await second)?.status).toBe('ok')
+      const [row] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+      expect(row.settings?.suggestionCount).toBe(4)
+      expect(held()).toMatchObject({ row: { suggestionCount: 4 }, open: { suggestionCount: 4 } })
+    },
+  )
 
-    const save = updateStorySettings(
-      'story_1',
-      { suggestionCount: 2 },
-      { db: rereadAfter(db, other, fails), runInTransaction },
-      99,
-    )
-    if (fails) await expect(save).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
-    else expect((await save).status).toBe('ok')
+  // The swap takes no turn with the saves: it commits and publishes whenever its engine ends.
+  it.each([undefined, 'once', 'every'] as const)(
+    'keeps what an embedder swap published before its re-read (failing: %s)',
+    async (fails) => {
+      const { db, runInTransaction, settings } = await seed()
+      await open(db, settings)
+      const swap = async () => {
+        const target = { modelId: 'target-model', backend: 'local' } as const
+        await runInTransaction([setSwapTargetOp('story_1', target, 98)])
+        await open(db, { ...settings, embedding_swap_target: 'target-model' })
+      }
 
-    const both = { suggestionCount: 2, classifierCadence: 9 }
-    const [row] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
-    expect(row.settings).toMatchObject(both)
-    expect(storiesStore.getStories().rows[0]?.settings).toMatchObject(both)
-    expect(currentStoryStore.getCurrentStory()?.settings).toMatchObject(both)
-  })
+      const save = updateStorySettings(
+        'story_1',
+        { suggestionCount: 2 },
+        { db: rereadAfter(db, swap, fails), runInTransaction },
+        99,
+      )
+      if (fails) await expect(save).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+      else expect((await save).status).toBe('ok')
+
+      const both = { suggestionCount: 2, embedding_swap_target: 'target-model' }
+      expect(held()).toMatchObject({ row: both, open: both })
+    },
+  )
 
   it("drops a key the saved row no longer has when the store's re-read fails", async () => {
     const { db, runInTransaction, settings } = await seed()
@@ -523,7 +581,7 @@ describe('updateStorySettings', () => {
       updateStorySettings(
         'story_1',
         { suggestionCount: 2 },
-        { db: failingFromSelect(db, 2), runInTransaction },
+        { db: failingFromSelect(db, 1, 1), runInTransaction },
         99,
       ),
     ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
@@ -673,6 +731,29 @@ describe('saveStorySettingsSession', () => {
       expect(currentStoryStore.getCurrentStory()?.settings.suggestionCount).toBe(4)
       expect(race.checks()).toBe(1)
       expect(await saving).toMatchObject({ status: 'ok' })
+    } finally {
+      race.restore()
+    }
+  })
+
+  it('makes that run wait for a save still behind another one of the story', async () => {
+    const { db, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    // The second save's check: by then it waits for the first.
+    const race = reserveRunAfterGateCheck(2, () => startRun(PER_TURN_KIND, 'hard-gate'))
+    try {
+      const saves = [
+        updateStorySettings(
+          'story_1',
+          { suggestionCount: 4 },
+          { db: rereadAfter(db, pause), runInTransaction },
+          99,
+        ),
+        updateStorySettings('story_1', { classifierCadence: 9 }, { db, runInTransaction }, 100),
+      ]
+      await race.settled
+      expect(held().open).toMatchObject({ suggestionCount: 4, classifierCadence: 9 })
+      expect((await Promise.all(saves)).map((result) => result.status)).toEqual(['ok', 'ok'])
     } finally {
       race.restore()
     }

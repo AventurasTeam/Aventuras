@@ -240,8 +240,9 @@ convention, and the expectation that subsystems route through
   row as the defaults),
   `story_settings_reread_failed` (error,
   `lib/actions/stories/update-story-settings.ts`: a Story Settings save
-  landed and its row couldn't be read back, with `storyId` and `error`;
-  the save reads as a stale store, not as failed),
+  landed, the stories' re-read failed (`bootstrap.stories_hydrate_failed`)
+  and so did the read of its own row, with `storyId` and `error`; the
+  save reads as a stale store, not as failed),
   `pending_close_check_failed` (warn: a prose reversal could not read
   whether a manual close pick's end entry survived, so the pick is kept
   for the boundary to refuse),

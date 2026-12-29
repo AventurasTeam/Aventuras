@@ -192,25 +192,25 @@ summary differ, canon wins.
   the update writes nothing: the builder's doc says so, and the action
   checks the column first (below).
 - **The patch type.** `StorySettingsSessionPatch`
-  (`lib/actions/stories/update-story-settings.ts:50-53`) gains
+  (`lib/actions/stories/update-story-settings.ts:51-54`) gains
   `definition?: Partial<StoryDefinition>`.
 - **The embedder's keys are refused.** A settings patch that sets
   `embeddingBackend`, `embedding_model_id`, `embedding_provider_id`,
   `effectiveDim` or any `embedding_swap_*` key throws before any write,
-  beside `assertKnownSettingsKeys` (`:64`), in `updateStorySettings` too,
+  beside `assertKnownSettingsKeys` (`:65`), in `updateStorySettings` too,
   which goes through the same function. All pass the schema today and no
   section sends them; a section that did would write past the checks the
   embedder's own writers hold, that a provider is still stored among
   them. `embedding_upgrade_declined` stays writable: the upgrade prompt
   writes it through `updateStorySettings`
   (`lib/actions/stories/embedding-upgrade.ts:17`).
-- **The action.** `saveStorySettingsSession` (`:112-134`), for a patch
+- **The action.** `saveStorySettingsSession` (`:108-135`), for a patch
   whose `definition` has a defined key:
   1. Drops `undefined` values and runs `assertKnownDefinitionKeys` on
      the rest before any read, so an unknown key throws with nothing
-     written, as `savedKeys` does (`:55-66`).
+     written, as `savedKeys` does (`:56-67`).
   2. Reads `status` and `current_branch_id` in one select, beside the
-     column patch's draft check (`:118-126`). A draft story is
+     column patch's draft check (`:114-122`). A draft story is
      `{ status: 'rejected', reason: 'draft story' }`; a story with no
      current branch throws.
   3. Takes `withBranchLeadLock(currentBranchId, …)` (exported from
@@ -224,33 +224,36 @@ summary differ, canon wins.
      value the schema refuses throws before any write (a section bug,
      never user input).
   5. Runs the needs-a-lead check (next section), then the existing gate
-     check (`update-story-settings.ts:128`), then hands the write to
-     `trackUserWrite` in that same tick, as today (`:131-133`), so a run
+     check (`update-story-settings.ts:124`), then hands the write to
+     `trackUserWrite` in that same tick, as today (`:127-134`), so a run
      reserved right after waits for it before its pre-flight. The write
-     is `commitSession`'s one `runInTransaction` (`:144`), holding the
+     takes its turn behind an earlier save of the story, and
+     is `commitSession`'s one `runInTransaction` (`:145`), holding the
      settings ops, the column ops and `setDefinitionKeysOps(…)` for the
-     changed keys. Nothing awaits between the gate check and the write.
-     The lock is held until `commitSession` settles, its read-back
+     changed keys. Nothing awaits between the gate check and the
+     tracking. The lock is held until `commitSession` settles, its read-back
      included.
-- **Without a definition** the action is today's: no lock, no
+- **Without a definition** the action is today's: no lead lock, no
   definition read, no change to its order.
-- **The read-back.** After the write the action reads `settings` and
-  `definition` together. The settings parse and its corrupt path stay
-  as they are (`:153-164`). When the save carried a definition, the
+- **The read-back.** After the write the action re-reads the stories and
+  takes the row from the store, `definition` with it. When that read
+  fails it reads the row itself (`readStoredSettings`, `:69-75`), which
+  then selects `definition` too. The settings parse and its corrupt path stay
+  as they are (`:162-170`). When the save carried a definition, the
   read-back definition is parsed with `storyDefinitionSchema`; a failure
-  throws after `rehydrateStories`, with no copy of its own, since the
+  throws with no copy of its own, since the
   merged value was parsed before the write and this can't be reached
   from the app.
 - **The open story.** When the open story is this one
-  (`publishToOpenStory`, `:85-89`), its patch carries the parsed
+  (`publishToOpenStory`, `:81-85`), its patch carries the parsed
   `definition` beside `settings`, only when the save wrote a definition.
-  Like them it comes from the row `rehydrateStories` just re-read, not
-  from the read-back: a newer save can land between the two.
+  Both are published in the tick their row is read, as the settings are
+  today: a wait between the two would put them over a newer writer's.
   A save whose re-read failed hands both over too, as it hands the
-  settings today (`publishUnread`, `:91-96`). A run reads
+  settings today (`publishUnread`, `:87-92`). A run reads
   `open.definition` (`lib/pipeline/definitions/generation-context.ts:388`),
   so the next turn uses the saved one with no reload.
-- **The rejection union** (`update-story-settings.ts:45-47`) becomes
+- **The rejection union** (`update-story-settings.ts:46-48`) becomes
   `'generation in flight' | 'draft story' | 'needs lead' | 'definition unreadable'`.
 
 ### The save's needs-a-lead check (C2, R2)
@@ -274,8 +277,9 @@ summary differ, canon wins.
   clears the lead under the lock, and the save then reads no lead and
   refuses. Save first: it holds the lock through its transaction, and
   the unset then reads the new definition and refuses as `needs-lead`
-  (`:144-146`). The save takes no other key lock, and nothing calls it
-  inside one, so the lock's order rule (`:52-55`) holds.
+  (`:144-146`). Inside it the save takes its turn among the story's
+  saves (`storySettings:<storyId>`), and nothing holding that turn takes
+  another lock, so the lead lock's order rule (`:52-55`) holds.
 - **In the section.** The definition section publishes an invalid
   reason, the lead-required copy, when
   `startsNeedingLead(storedDefinition, draft)` and the lead query (below)
@@ -370,7 +374,7 @@ behind a wrapper that holds its contribution and its merge
   itself (criterion 48). 7c.1 doesn't edit this file.
 - `AboutPanel` keeps its `definition: StoryDefinition | null` prop; the
   route passes the `ok` arm's value, else null (its accent fallback,
-  `about-panel.tsx:84-85`).
+  `about-panel.tsx:91-92`).
 - The Generation panel renders each state (below). `missing` and
   `corrupt` mount no definition section, so no definition patch can be
   built over them; the action's refusal is the backstop.
@@ -444,8 +448,9 @@ behind a wrapper that holds its contribution and its merge
   returns whether the draft's save would be refused for want of a lead
   from the stored definition, the draft and the lead read. The section
   keeps a baseline it resets on Reset. Under an edit made while its save
-  is out, the baseline of the fields that save writes, and of no other,
-  moves to what landed, as `AboutPanel`'s does (`about-panel.tsx:52-82`).
+  is out, the baseline of the fields that save writes moves to what
+  landed. A field with no edit follows the store, draft and baseline
+  both, as `AboutPanel`'s does (`about-panel.tsx:52-89`).
 - **Mode and narration** are `Select` segments: `Adventure | Creative`,
   `1st | 2nd | 3rd`.
 - **Genre and tone** each render a preset picker, a label input and the
