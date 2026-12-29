@@ -1234,16 +1234,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [`color.md`](../ui/foundations/color.md) with it, or stronger fills in
   that theme.
 
-- **An entity chip in the reader can keep announcing a raw id on
-  Android.** `EntityChip` (`components/compounds/entry-card.tsx`) takes
-  the id as its `accessibilityLabel` while the entity doesn't resolve, and
-  none once it does. The chip is keyed by that id, so its view stays, and
-  Android never clears a label that is dropped
-  ([lesson](lessons-learned/android-keeps-a-dropped-label.md)). Found in
-  Slice 7b.6 (2026-12-26), by reading, not reproduced. **Settled by**
-  keying the chip's view by whether the entity resolves, or showing no
-  flow brings an id back to a name.
-
 - **A post-commit listener that throws an unprintable value stops the
   rest.** `logRewritten` (`lib/actions/delta/post-commit-hook.ts`) logs a
   listener's throw with `String(e)`, which itself throws on a
@@ -1748,14 +1738,6 @@ slice-planning gate forces its resolution before that slice is planned.
   adds `hover:bg-tint-hover`, and a touch can leave `:hover` on what it hit, so
   this is likely the hover tint. **Settled by** the tint applying only to a
   pointer that can hover, checked on a device.
-
-- **At font scale 1.3 the reader's branch button leaves the chip row.** On the
-  emulator the branch chip is in the phone's chip row at 1.0 and not at 1.3. By
-  reading, not checked by a swipe: the row is a horizontal scroller with no
-  indicator (`components/shells/screen-shell.tsx:275-285`) and the chip is last
-  in it, so it is likely scrolled out past `Browse`, not gone. Seen at Slice
-  7b.9's emulator pass (2026-12-28), not that slice's. **Settled by** a swipe
-  that finds it, then a sign that the row goes on, or ruling it fine.
 
 - **An opened capture's header wraps to two tall lines with a trailing `·`.** On
   a phone, when the entry is a link and the branch name is long, the pointer line
