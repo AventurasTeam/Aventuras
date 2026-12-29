@@ -1515,20 +1515,6 @@ slice-planning gate forces its resolution before that slice is planned.
   tried at that review: three files, and eight type errors to settle, six
   of them in tests.
 
-- **`iconography.md` names two glyphs the entry card doesn't draw.** Its
-  [Per-entry actions](../ui/foundations/iconography.md#per-entry-actions)
-  table, and the row composition under it, give `RotateCw` for regenerate
-  and `CalendarClock` for flip era. `EntryCard`
-  (`components/compounds/entry-card.tsx`) draws `RefreshCw` and
-  `ArrowLeftRight`. Found planning Slice 7b.9 (2026-12-27). The row
-  composition's
-  [width budget](../ui/foundations/iconography.md#flat-5-icon-row) is off too:
-  it counts 20 px icons with 8 px gaps, and the card draws 16 px icons in boxes
-  of 22, 24 or 28 px, 2 px apart (`components/compounds/entry-card.tsx:1420`,
-  `global.css`'s `--icon-action-h-sm`), so six actions take 178 px at
-  comfortable density, not 160. **Settled by** one of the two following the
-  other, the budget with the glyphs.
-
 - **The branch navigator wireframe's delete confirm gives a reason of its
   own.** Its blocked line reads "Unavailable while generating."
   (`docs/ui/screens/reader-composer/branch-navigator/branch-navigator.html:527`),
@@ -1537,15 +1523,6 @@ slice-planning gate forces its resolution before that slice is planned.
   "Generation is in flight. Cancel to edit." Found at Slice 7b.9
   (2026-12-28). **Settled by** the state giving the gate's reason, as the
   app does.
-
-- **The entry card's head clearance stops at six actions.** `headClearance`
-  (`components/compounds/entry-card.tsx:1026-1030`) gives `pr-44` to six and to
-  anything above, where
-  [entry-card.md](../ui/patterns/entry-card.md#action-cluster) has the padding
-  grow with the number of actions shown, to keep the cluster's room clear. Seven
-  need more, `pr-52` by the function's own sums. Unreachable while the reader
-  passes no `onFlipEra`. Found at Slice 7b.9 (2026-12-28). **Settled by**
-  whoever wires flip era widening it.
 
 - **On Android a card's action keeps its grey pressed square after a touch.**
   Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the

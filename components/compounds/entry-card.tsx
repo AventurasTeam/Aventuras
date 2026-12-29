@@ -1,12 +1,13 @@
 import {
   AlertTriangle,
-  ArrowLeftRight,
   Book,
   Brain,
+  CalendarClock,
   GitBranch,
   Globe,
   Pencil,
   RefreshCw,
+  RotateCw,
   ScanSearch,
   SeparatorHorizontal,
   Trash2,
@@ -1337,7 +1338,7 @@ export function EntryCard({
                 disabled={saveAndRegenGated || turnStartReason != null || !editDirty}
                 disabledReason={saveAndRegenReason}
               >
-                <Icon as={RefreshCw} size="sm" />
+                <Icon as={RotateCw} size="sm" />
                 <Text>{t('reader:entryCard.saveAndRegenerate')}</Text>
               </Button>
             ) : null}
@@ -1422,7 +1423,7 @@ export function EntryCard({
           ) : null}
           {cluster.regen ? (
             <IconAction
-              icon={RefreshCw}
+              icon={RotateCw}
               label={t('reader:entryCard.regenerate')}
               size="sm"
               onPress={onRegen}
@@ -1442,7 +1443,7 @@ export function EntryCard({
           ) : null}
           {cluster.flipEra ? (
             <IconAction
-              icon={ArrowLeftRight}
+              icon={CalendarClock}
               label={t('reader:entryCard.flipEra')}
               size="sm"
               onPress={onFlipEra}

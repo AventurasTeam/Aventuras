@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { CalendarClock, RefreshCw, RotateCw } from 'lucide-react-native'
 import { useEffect, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { cutOffNoticeText } from '@/components/reader/cut-off-copy'
+import { Icon } from '@/components/ui/icon'
 import { expectThemeSelection } from '@/components/ui/selection-probe'
 import { Text } from '@/components/ui/text'
 import { EARTH_GREGORIAN } from '@/lib/calendar'
@@ -3546,6 +3548,63 @@ export const CloseChapterHereHeld: StoryT = {
   play: async () => {
     const held = await screen.findByRole('button', { name: t('reader:editFocus.held') })
     expect(held).toBeDisabled()
+  },
+}
+
+const GLYPHS = { regenerate: RotateCw, flipEra: CalendarClock, retry: RefreshCw } as const
+
+function GlyphReference({ children }: { children: ReactElement }) {
+  return (
+    <View className="gap-4">
+      {children}
+      {(Object.keys(GLYPHS) as (keyof typeof GLYPHS)[]).map((glyph) => (
+        <View key={glyph} testID={`glyph-${glyph}`}>
+          <Icon as={GLYPHS[glyph]} size="sm" />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+// lucide's native build puts no name in the DOM, so a glyph is told by the paths it draws.
+const drawnIn = (el: Element) =>
+  Array.from(el.querySelectorAll('svg path')).map((path) => path.getAttribute('d'))
+function expectGlyph(name: string | RegExp, glyph: keyof typeof GLYPHS) {
+  const drawn = drawnIn(screen.getByRole('button', { name }))
+  expect(drawn.length).toBeGreaterThan(0)
+  expect(drawn).toEqual(drawnIn(screen.getByTestId(`glyph-${glyph}`)))
+}
+
+/** iconography.md → Per-entry actions: ↻ is one arrow round, and flip era a calendar's clock. */
+export const ClusterGlyphs: StoryT = {
+  args: { ...baseProps, ...aiEntry },
+  render: (args) => (
+    <GlyphReference>
+      <EntryCard {...args} />
+    </GlyphReference>
+  ),
+  play: async () => {
+    await screen.findByRole('button', { name: t('reader:entryCard.regenerate') })
+    expectGlyph(t('reader:entryCard.regenerate'), 'regenerate')
+    expectGlyph(t('reader:entryCard.flipEra'), 'flipEra')
+  },
+}
+
+/** `Save & regenerate` takes ↻'s glyph; a system entry's `Retry` runs failed work again instead. */
+export const RegenerateAndRetryGlyphs: StoryT = {
+  args: { ...EditModeWithRegen.args },
+  render: (args) => (
+    <GlyphReference>
+      <View className="gap-4">
+        <EntryCard {...args} />
+        <EntryCard kind="system" tier="desktop" content={SYSTEM_CONTENT} onRetry={fn()} />
+      </View>
+    </GlyphReference>
+  ),
+  play: async () => {
+    await screen.findByRole('button', { name: /Save & regenerate/ })
+    expectGlyph(/Save & regenerate/, 'regenerate')
+    expectGlyph(/Retry/, 'retry')
   },
 }
 
