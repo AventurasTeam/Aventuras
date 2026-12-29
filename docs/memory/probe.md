@@ -420,9 +420,11 @@ pool.
 
 When a new capture would push the per-story count over 100, the
 oldest capture for that story (across all branches) is dropped in
-the same transaction as the new write. Per-capture delete and
-"clear all captures for this story" remain available as user
-actions; eviction is the no-thought floor.
+the same transaction as the new write. The oldest is the one written
+first, whatever `captured_at` says: by time, a capture taken after the
+clock was set back would be evicted by its own write. Per-capture
+delete and "clear all captures for this story" remain available as
+user actions; eviction is the no-thought floor.
 
 The cap is per-story, not per-branch — branching shouldn't multiply
 the capture budget. A user fork-and-explore pattern would otherwise

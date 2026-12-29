@@ -335,13 +335,16 @@ export function captureByActionQuery(storyId: string, actionId: string): RowQuer
   )
 }
 
-/** The newest capture on `branchId` whose target is `targetEntryId`, for `decodeCaptureRef`. */
+/**
+ * The last capture written on `branchId` whose target is `targetEntryId`, for `decodeCaptureRef`.
+ * By rowid, as the writer evicts: a clock set back must not hide the take just made.
+ */
 export function latestCaptureForEntryQuery(branchId: string, targetEntryId: string): RowQuery {
   return rowQuery(
     `SELECT branch_id, id, target_entry_id
        FROM probe_captures
       WHERE branch_id = ? AND target_entry_id = ?
-      ORDER BY captured_at DESC, id DESC
+      ORDER BY rowid DESC
       LIMIT 1`,
     [branchId, targetEntryId],
   )

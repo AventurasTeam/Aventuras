@@ -2,7 +2,8 @@ import type { CaptureColumns, CapturePointer, CaptureRef, StoryCaptureTotals } f
 
 import type { ProbeReads } from '../probe/reads'
 
-// The real reads' order: `captured_at`, then `id`, both descending.
+// The real reads' order: `captured_at`, then `id`, both descending. `latestForEntry` really goes by
+// the order written, which no story's clock tells apart.
 function newestFirst(a: CaptureColumns, b: CaptureColumns): number {
   if (a.capturedAt !== b.capturedAt) return b.capturedAt - a.capturedAt
   return a.id < b.id ? 1 : a.id > b.id ? -1 : 0

@@ -1086,15 +1086,6 @@ slice-planning gate forces its resolution before that slice is planned.
   the copy, for instance "A copy or a fork starts with none.", or ruling it
   fine.
 
-- **"The newest capture" is the newest by the device's clock.** With the clock
-  set back between two takes, a press on a user action whose new reply still
-  streams opens the discarded take, and at the cap a capture can be evicted by
-  its own write (`latestCaptureForEntryQuery`, `lib/probe/read.ts`; the
-  eviction's order in `lib/probe/writer.ts` is older). An answered turn goes by
-  its action id and is never affected. Forced in a test at Slice 7b.9's review
-  (2026-12-28), never seen. **Settled by** ruling it fine, or an order that
-  doesn't rest on the clock.
-
 - **The App Settings link to a story's Probe switch lets an unbroken title
   run off the pane.** A story title of 81 characters with no break passes the
   right edge on tablet and phone; one with spaces wraps. Seen in a story at

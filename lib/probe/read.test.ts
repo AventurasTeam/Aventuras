@@ -891,19 +891,20 @@ describe('captureByActionQuery', () => {
 })
 
 describe('latestCaptureForEntryQuery', () => {
-  it("gives the newest of the entry's takes, on its own branch alone", async () => {
+  // The clock was set back between the two takes.
+  it("gives the last written of the entry's takes, on its own branch alone", async () => {
     const { sqlite, runInTransaction } = await seededDb()
     await writeCaptures(
       runInTransaction,
-      { id: 'pc_new', targetEntryId: 'ent_46', actionId: 'act_2', capturedAt: 2000 },
-      { id: 'pc_old', targetEntryId: 'ent_46', actionId: 'act_1', capturedAt: 1000 },
+      { id: 'pc_first', targetEntryId: 'ent_46', actionId: 'act_1', capturedAt: 2000 },
+      { id: 'pc_again', targetEntryId: 'ent_46', actionId: 'act_2', capturedAt: 1000 },
       { id: 'pc_later', targetEntryId: 'ent_48', actionId: 'act_3', capturedAt: 4000 },
       { id: 'pc_fork', branchId: 'br_b', targetEntryId: 'ent_46', capturedAt: 3000 },
     )
 
     expect(await refOf(sqlite, latestCaptureForEntryQuery('br_a', 'ent_46'))).toEqual({
       branchId: 'br_a',
-      id: 'pc_new',
+      id: 'pc_again',
       targetEntryId: 'ent_46',
     })
     expect(await refOf(sqlite, latestCaptureForEntryQuery('br_b', 'ent_46'))).toMatchObject({
@@ -911,19 +912,6 @@ describe('latestCaptureForEntryQuery', () => {
       id: 'pc_fork',
     })
     expect(await refOf(sqlite, latestCaptureForEntryQuery('br_a', 'ent_none'))).toBeNull()
-  })
-
-  it('settles takes of one time by id', async () => {
-    const { sqlite, runInTransaction } = await seededDb()
-    await writeCaptures(
-      runInTransaction,
-      { id: 'pc_a', targetEntryId: 'ent_46', capturedAt: 2000 },
-      { id: 'pc_b', targetEntryId: 'ent_46', capturedAt: 2000 },
-    )
-
-    expect(await refOf(sqlite, latestCaptureForEntryQuery('br_a', 'ent_46'))).toMatchObject({
-      id: 'pc_b',
-    })
   })
 })
 
