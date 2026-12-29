@@ -461,8 +461,8 @@ fn uuid_v4() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_db::{memory_pool, run_migrations};
     use sqlx::Row;
-    use sqlx::sqlite::SqlitePoolOptions;
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -642,21 +642,16 @@ mod tests {
         );
     }
 
-    /// A throwaway database with just enough schema to accept image rows.
+    /// The current schema, holding the story and entries the mapped images belong to.
     async fn test_pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .unwrap();
-        sqlx::query(
-            "CREATE TABLE embedded_images (
-                id TEXT PRIMARY KEY, story_id TEXT NOT NULL, entry_id TEXT NOT NULL,
-                source_text TEXT NOT NULL, prompt TEXT NOT NULL, style_id TEXT NOT NULL,
-                model TEXT NOT NULL, image_data TEXT NOT NULL DEFAULT '',
-                width INTEGER, height INTEGER, status TEXT DEFAULT 'pending',
-                error_message TEXT, created_at INTEGER NOT NULL
-            )",
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, i64::MAX).await;
+        sqlx::raw_sql(
+            "INSERT INTO stories (id, title, created_at, updated_at)
+               VALUES ('new-story', 'T', 0, 0);
+             INSERT INTO story_entries (id, story_id, type, content, position, created_at) VALUES
+               ('new-entry-1', 'new-story', 'narration', '', 0, 0),
+               ('new-entry-2', 'new-story', 'narration', '', 1, 0);",
         )
         .execute(&pool)
         .await
