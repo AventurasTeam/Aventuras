@@ -55,17 +55,22 @@ const NUMBER_OPTIONS = [
   'useGrouping',
 ] as const satisfies readonly (keyof Intl.NumberFormatOptions | RoundingOption)[]
 
-/** One formatter per locale and options. */
+// A formatter fixes the zone it is built in, so a changed one needs another. Its offset stands in
+// for its name, which costs nearly a formatter to read.
+const zoneOffset = () => new Date().getTimezoneOffset()
+
+/** One formatter per locale and options, and per value of `setting` where the device has a say. */
 function keptBy<F>(
   names: readonly string[],
   build: (locale: string | undefined, options: object) => F,
+  setting: () => number | null = () => null,
 ): (locale: string | undefined, handed: Readonly<Record<string, unknown>>) => F {
   const kept = new Map<string, F>()
   return (locale, handed) => {
     const options = Object.fromEntries(
       names.flatMap((name) => (handed[name] === undefined ? [] : [[name, handed[name]]])),
     )
-    const key = `${locale} ${JSON.stringify(options)}`
+    const key = `${locale} ${setting()} ${JSON.stringify(options)}`
     let formatter = kept.get(key)
     if (formatter === undefined) {
       formatter = build(locale, options)
@@ -80,7 +85,11 @@ function keptBy<F>(
  * keeps a formatter for every distinct date and number for good.
  */
 export function addIntlFormats(instance: I18n): void {
-  const dates = keptBy(DATE_OPTIONS, (locale, options) => new Intl.DateTimeFormat(locale, options))
+  const dates = keptBy(
+    DATE_OPTIONS,
+    (locale, options) => new Intl.DateTimeFormat(locale, options),
+    zoneOffset,
+  )
   const numbers = keptBy(
     NUMBER_OPTIONS,
     (locale, options) => new Intl.NumberFormat(locale, options),

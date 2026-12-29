@@ -172,6 +172,7 @@ describe('lib/i18n', () => {
 describe('number and date formats', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
   })
 
   const date = (day: number) => t('relativeTime.date', { date: new Date(2026, 0, day, 9, 5) })
@@ -195,6 +196,17 @@ describe('number and date formats', () => {
 
     expect(dates).not.toHaveBeenCalled()
     expect(numbers).not.toHaveBeenCalled()
+  })
+
+  // A formatter fixes its zone as it is built, and the reader can travel with the app open.
+  it('writes a date in the zone the device is in now, not the one it started in', () => {
+    const at = new Date(Date.UTC(2026, 0, 2, 3, 20))
+    vi.stubEnv('TZ', 'Asia/Kathmandu')
+    expect(t('relativeTime.date', { date: at })).toBe('2 Jan, 09:05')
+
+    vi.stubEnv('TZ', 'America/New_York')
+
+    expect(t('relativeTime.date', { date: at })).toBe('1 Jan, 22:20')
   })
 
   // After a plain number, so a formatter kept for the locale alone would answer for these.
