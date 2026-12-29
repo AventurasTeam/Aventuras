@@ -825,7 +825,7 @@ class StoryStore {
       throw new Error(`Story not found: ${storyId}`)
     }
 
-    // Clean up any orphaned embedded_images before loading
+    // Clean up any orphaned story_entry_images before loading
     // (fixes FK constraint issues from older data)
     await database.cleanupOrphanedEmbeddedImages()
     if (seq !== this.storyLoadSeq) return

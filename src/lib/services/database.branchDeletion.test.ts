@@ -15,16 +15,16 @@ vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing'))
 vi.mock('@tauri-apps/api/core', () => import('./database.testing'))
 
 const TABLES: TableName[] = [
-  'branches',
+  'story_branches',
   'story_entries',
-  'chapters',
-  'checkpoints',
-  'world_state_changes',
-  'characters',
-  'locations',
-  'items',
+  'story_chapters',
+  'story_checkpoints',
+  'story_world_state_changes',
+  'story_characters',
+  'story_locations',
+  'story_items',
   'story_beats',
-  'entries',
+  'story_lorebook_entries',
 ]
 
 const everyId = () => TABLES.flatMap((table) => idsIn(table).map((id) => `${table}: ${id}`))

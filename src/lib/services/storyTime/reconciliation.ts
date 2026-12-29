@@ -164,7 +164,7 @@ export interface ReconciliationWriteDeps {
 /** Storing an anchor, replacing any the entry already carries. */
 export function timeAnchorUpsert(anchor: TimeAnchor): DbStatement {
   return statement(
-    `INSERT INTO time_anchors (id, story_id, entry_id, asserted_time, note, created_at)
+    `INSERT INTO story_time_anchors (id, story_id, entry_id, asserted_time, note, created_at)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(entry_id) DO UPDATE SET asserted_time = excluded.asserted_time, note = excluded.note`,
     [
@@ -200,7 +200,7 @@ export function reconciliationStatements(
 
   for (const span of plan.chapterSpans) {
     statements.push(
-      statement('UPDATE chapters SET start_time = ?, end_time = ? WHERE id = ?', [
+      statement('UPDATE story_chapters SET start_time = ?, end_time = ? WHERE id = ?', [
         span.startTime ? JSON.stringify(span.startTime) : null,
         span.endTime ? JSON.stringify(span.endTime) : null,
         span.chapterId,
@@ -210,7 +210,7 @@ export function reconciliationStatements(
 
   for (const update of plan.checkpointClocks) {
     statements.push(
-      statement('UPDATE checkpoints SET time_tracker_snapshot = ? WHERE id = ?', [
+      statement('UPDATE story_checkpoints SET time_tracker_snapshot = ? WHERE id = ?', [
         JSON.stringify(update.timeTracker),
         update.checkpointId,
       ]),
@@ -222,7 +222,7 @@ export function reconciliationStatements(
     const chunk = plan.snapshotClocks.slice(i, i + 300)
     statements.push(
       statement(
-        `UPDATE world_state_snapshots SET time_tracker_snapshot = CASE entry_id
+        `UPDATE story_world_state_snapshots SET time_tracker_snapshot = CASE entry_id
               ${chunk.map(() => 'WHEN ? THEN ?').join(' ')} END
             WHERE entry_id IN (${chunk.map(() => '?').join(', ')})`,
         [

@@ -285,7 +285,7 @@ export async function planPackBinding(ctx: PackBindingContext): Promise<PackProm
  * built-in pack — a usable story bound by default, which is the most a caller with no user
  * attached can honestly produce.
  *
- * A name-only match does not bind silently: `preset_packs` has `UNIQUE(name)`, so one candidate
+ * A name-only match does not bind silently: `packs` has `UNIQUE(name)`, so one candidate
  * means unambiguous, not right, and two people can both call a pack "Grimdark".
  */
 export async function autoMatchPackBinding(

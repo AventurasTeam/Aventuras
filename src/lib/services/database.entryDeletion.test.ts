@@ -51,7 +51,7 @@ describe('deleting an entry without a rollback', () => {
   it('deletes them with it when there is no entry before', async () => {
     await database.deleteEntriesWithDependents({ entryIds: ['e2'] })
 
-    expect(idsIn('world_state_changes')).toEqual([])
+    expect(idsIn('story_world_state_changes')).toEqual([])
     expect(idsIn('story_entries')).toEqual(['e1'])
   })
 })
@@ -68,8 +68,8 @@ describe('clearing a story for an imported chat', () => {
     await database.clearStoryEntries('s1', ['cp1'])
 
     expect(idsIn('story_entries')).toEqual(['b1-entry'])
-    expect(idsIn('world_state_changes')).toEqual(['b1-change'])
-    expect(idsIn('chapters')).toEqual([])
-    expect(idsIn('checkpoints')).toEqual([])
+    expect(idsIn('story_world_state_changes')).toEqual(['b1-change'])
+    expect(idsIn('story_chapters')).toEqual([])
+    expect(idsIn('story_checkpoints')).toEqual([])
   })
 })

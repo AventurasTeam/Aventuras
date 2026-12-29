@@ -118,7 +118,7 @@ describe('packReplacementStatements', () => {
     expect(
       statements.map((s) => s.sql.match(/^(UPDATE|DELETE FROM|INSERT INTO) \w+/)?.[0]),
     ).toEqual([
-      'UPDATE preset_packs',
+      'UPDATE packs',
       'DELETE FROM pack_templates',
       'DELETE FROM pack_variables',
       'INSERT INTO pack_templates',

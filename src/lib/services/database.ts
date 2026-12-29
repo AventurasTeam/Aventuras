@@ -90,27 +90,27 @@ function runtimeVarPath(defId: string, field?: string): string {
 export type TableName =
   | 'stories'
   | 'story_entries'
-  | 'entries'
-  | 'characters'
-  | 'locations'
-  | 'items'
+  | 'story_lorebook_entries'
+  | 'story_characters'
+  | 'story_locations'
+  | 'story_items'
   | 'story_beats'
-  | 'chapters'
-  | 'branches'
-  | 'checkpoints'
-  | 'time_anchors'
-  | 'style_reviews'
-  | 'world_state_changes'
-  | 'world_state_snapshots'
-  | 'kept_separate'
-  | 'embedded_images'
-  | 'background_images'
-  | 'character_vault'
-  | 'lorebook_vault'
-  | 'scenario_vault'
+  | 'story_chapters'
+  | 'story_branches'
+  | 'story_checkpoints'
+  | 'story_time_anchors'
+  | 'story_style_reviews'
+  | 'story_world_state_changes'
+  | 'story_world_state_snapshots'
+  | 'story_duplicate_dismissals'
+  | 'story_entry_images'
+  | 'story_backgrounds'
+  | 'vault_characters'
+  | 'vault_lorebooks'
+  | 'vault_scenarios'
   | 'vault_tags'
   | 'vault_assistant_conversations'
-  | 'preset_packs'
+  | 'packs'
   | 'pack_templates'
   | 'pack_variables'
   | 'pack_runtime_variables'
@@ -123,16 +123,16 @@ export type TableName =
 
 /** Entity tables that can carry runtime-variable values in their metadata JSON. */
 const RUNTIME_VAR_ENTITY_TABLES = [
-  'characters',
-  'locations',
-  'items',
+  'story_characters',
+  'story_locations',
+  'story_items',
   'story_beats',
 ] as const satisfies readonly TableName[]
 
 const VAULT_TABLES: Record<VaultType, TableName> = {
-  character: 'character_vault',
-  lorebook: 'lorebook_vault',
-  scenario: 'scenario_vault',
+  character: 'vault_characters',
+  lorebook: 'vault_lorebooks',
+  scenario: 'vault_scenarios',
 }
 
 /** Must match the partial index in migration 047, or SQLite scans the table instead. */
@@ -335,10 +335,10 @@ const SYNC_LISTINGS: Record<
   { table: TableName; name: string; author: string; where?: string }
 > = {
   stories: { table: 'stories', name: 'title', author: 'NULL' },
-  characters: { table: 'character_vault', name: 'name', author: 'NULL' },
-  lorebooks: { table: 'lorebook_vault', name: 'name', author: 'NULL' },
-  scenarios: { table: 'scenario_vault', name: 'name', author: 'NULL' },
-  packs: { table: 'preset_packs', name: 'name', author: 'author', where: 'is_default = 0' },
+  characters: { table: 'vault_characters', name: 'name', author: 'NULL' },
+  lorebooks: { table: 'vault_lorebooks', name: 'name', author: 'NULL' },
+  scenarios: { table: 'vault_scenarios', name: 'name', author: 'NULL' },
+  packs: { table: 'packs', name: 'name', author: 'author', where: 'is_default = 0' },
 }
 
 function packContentStatements(
@@ -924,7 +924,7 @@ class DatabaseService {
 
       // No branch-specific entries yet - get the fork position from branch record
       const branchResult = await db.select<{ fork_entry_id: string }[]>(
-        'SELECT fork_entry_id FROM branches WHERE id = ?',
+        'SELECT fork_entry_id FROM story_branches WHERE id = ?',
         [branchId],
       )
 
@@ -996,20 +996,21 @@ class DatabaseService {
 
   /**
    * Delete all main-branch entries for a story (branch_id IS NULL).
-   * Also clears related world_state_snapshots and world_state_changes, which describe a story
-   * that no longer exists, and clears
-   * main-branch chapters so none are left pointing at deleted entries
+   * Also clears related story_world_state_snapshots and story_world_state_changes, which
+   * describe a story that no longer exists, and clears main-branch chapters so none are left
+   * pointing at deleted entries
    * (chapters have no ON DELETE behavior tying them to story_entries).
    * Used by the SillyTavern chat import to overwrite story content.
    */
   async clearStoryEntries(storyId: string, checkpointIds: string[] = []): Promise<void> {
     await this.transaction([
-      statement('DELETE FROM chapters WHERE story_id = ? AND branch_id IS NULL', [storyId]),
-      ...deleteInStatements('checkpoints', 'id', checkpointIds),
-      statement('DELETE FROM world_state_snapshots WHERE story_id = ? AND branch_id IS NULL', [
-        storyId,
-      ]),
-      statement('DELETE FROM world_state_changes WHERE story_id = ? AND branch_id IS NULL', [
+      statement('DELETE FROM story_chapters WHERE story_id = ? AND branch_id IS NULL', [storyId]),
+      ...deleteInStatements('story_checkpoints', 'id', checkpointIds),
+      statement(
+        'DELETE FROM story_world_state_snapshots WHERE story_id = ? AND branch_id IS NULL',
+        [storyId],
+      ),
+      statement('DELETE FROM story_world_state_changes WHERE story_id = ? AND branch_id IS NULL', [
         storyId,
       ]),
       statement('DELETE FROM story_entries WHERE story_id = ? AND branch_id IS NULL', [storyId]),
@@ -1025,8 +1026,8 @@ class DatabaseService {
   async resetWorldStateForImport(storyId: string): Promise<void> {
     const db = await this.getDb()
     await Promise.all([
-      db.execute('DELETE FROM locations WHERE story_id = ? AND branch_id IS NULL', [storyId]),
-      db.execute('DELETE FROM items WHERE story_id = ? AND branch_id IS NULL', [storyId]),
+      db.execute('DELETE FROM story_locations WHERE story_id = ? AND branch_id IS NULL', [storyId]),
+      db.execute('DELETE FROM story_items WHERE story_id = ? AND branch_id IS NULL', [storyId]),
       db.execute('DELETE FROM story_beats WHERE story_id = ? AND branch_id IS NULL', [storyId]),
       db.execute('UPDATE stories SET time_tracker = NULL WHERE id = ?', [storyId]),
     ])
@@ -1080,7 +1081,9 @@ class DatabaseService {
   // Character operations
   async getCharacters(storyId: string): Promise<Character[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM characters WHERE story_id = ?', [storyId])
+    const results = await db.select<any[]>('SELECT * FROM story_characters WHERE story_id = ?', [
+      storyId,
+    ])
     return results.map(this.mapCharacter)
   }
 
@@ -1092,8 +1095,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM characters WHERE story_id = ? AND branch_id IS NULL'
-        : 'SELECT * FROM characters WHERE story_id = ? AND branch_id = ?',
+        ? 'SELECT * FROM story_characters WHERE story_id = ? AND branch_id IS NULL'
+        : 'SELECT * FROM story_characters WHERE story_id = ? AND branch_id = ?',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapCharacter)
@@ -1101,7 +1104,7 @@ class DatabaseService {
 
   addCharacterStatement(character: Character, replace = false): DbStatement {
     return statement(
-      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO characters (id, story_id, name, description, relationship, traits, visual_descriptors, portrait, status, metadata, branch_id, overrides_id, deleted, translated_name, translated_description, translated_relationship, translated_traits, translated_visual_descriptors, translation_language)
+      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO story_characters (id, story_id, name, description, relationship, traits, visual_descriptors, portrait, status, metadata, branch_id, overrides_id, deleted, translated_name, translated_description, translated_relationship, translated_traits, translated_visual_descriptors, translation_language)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         character.id,
@@ -1207,7 +1210,7 @@ class DatabaseService {
 
     if (setClauses.length === 0) return null
     values.push(id)
-    return statement(`UPDATE characters SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    return statement(`UPDATE story_characters SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   async updateCharacter(id: string, updates: Partial<Character>): Promise<void> {
@@ -1215,13 +1218,15 @@ class DatabaseService {
   }
 
   deleteCharacterStatement(id: string): DbStatement {
-    return statement('DELETE FROM characters WHERE id = ?', [id])
+    return statement('DELETE FROM story_characters WHERE id = ?', [id])
   }
 
   // Location operations
   async getLocations(storyId: string): Promise<Location[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM locations WHERE story_id = ?', [storyId])
+    const results = await db.select<any[]>('SELECT * FROM story_locations WHERE story_id = ?', [
+      storyId,
+    ])
     return results.map(this.mapLocation)
   }
 
@@ -1233,8 +1238,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM locations WHERE story_id = ? AND branch_id IS NULL'
-        : 'SELECT * FROM locations WHERE story_id = ? AND branch_id = ?',
+        ? 'SELECT * FROM story_locations WHERE story_id = ? AND branch_id IS NULL'
+        : 'SELECT * FROM story_locations WHERE story_id = ? AND branch_id = ?',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapLocation)
@@ -1242,7 +1247,7 @@ class DatabaseService {
 
   addLocationStatement(location: Location, replace = false): DbStatement {
     return statement(
-      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO locations (id, story_id, name, description, visited, current, connections, metadata, branch_id, overrides_id, deleted, translated_name, translated_description, translation_language)
+      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO story_locations (id, story_id, name, description, visited, current, connections, metadata, branch_id, overrides_id, deleted, translated_name, translated_description, translation_language)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         location.id,
@@ -1269,8 +1274,8 @@ class DatabaseService {
 
   setCurrentLocationStatements(storyId: string, locationId: string): DbStatement[] {
     return [
-      statement('UPDATE locations SET current = 0 WHERE story_id = ?', [storyId]),
-      statement('UPDATE locations SET current = 1, visited = 1 WHERE id = ?', [locationId]),
+      statement('UPDATE story_locations SET current = 0 WHERE story_id = ?', [storyId]),
+      statement('UPDATE story_locations SET current = 1, visited = 1 WHERE id = ?', [locationId]),
     ]
   }
 
@@ -1324,7 +1329,7 @@ class DatabaseService {
 
     if (setClauses.length === 0) return null
     values.push(id)
-    return statement(`UPDATE locations SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    return statement(`UPDATE story_locations SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   async updateLocation(id: string, updates: Partial<Location>): Promise<void> {
@@ -1332,13 +1337,15 @@ class DatabaseService {
   }
 
   deleteLocationStatement(id: string): DbStatement {
-    return statement('DELETE FROM locations WHERE id = ?', [id])
+    return statement('DELETE FROM story_locations WHERE id = ?', [id])
   }
 
   // Item operations
   async getItems(storyId: string): Promise<Item[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM items WHERE story_id = ?', [storyId])
+    const results = await db.select<any[]>('SELECT * FROM story_items WHERE story_id = ?', [
+      storyId,
+    ])
     return results.map(this.mapItem)
   }
 
@@ -1350,8 +1357,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM items WHERE story_id = ? AND branch_id IS NULL'
-        : 'SELECT * FROM items WHERE story_id = ? AND branch_id = ?',
+        ? 'SELECT * FROM story_items WHERE story_id = ? AND branch_id IS NULL'
+        : 'SELECT * FROM story_items WHERE story_id = ? AND branch_id = ?',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapItem)
@@ -1359,7 +1366,7 @@ class DatabaseService {
 
   addItemStatement(item: Item, replace = false): DbStatement {
     return statement(
-      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO items (id, story_id, name, description, quantity, equipped, location, metadata, branch_id, overrides_id, deleted)
+      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO story_items (id, story_id, name, description, quantity, equipped, location, metadata, branch_id, overrides_id, deleted)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         item.id,
@@ -1425,7 +1432,7 @@ class DatabaseService {
 
     if (setClauses.length === 0) return null
     values.push(id)
-    return statement(`UPDATE items SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    return statement(`UPDATE story_items SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   async updateItem(id: string, updates: Partial<Item>): Promise<void> {
@@ -1433,7 +1440,7 @@ class DatabaseService {
   }
 
   deleteItemStatement(id: string): DbStatement {
-    return statement('DELETE FROM items WHERE id = ?', [id])
+    return statement('DELETE FROM story_items WHERE id = ?', [id])
   }
 
   updateStoryBeatStatement(id: string, updates: Partial<StoryBeat>): DbStatement | null {
@@ -1548,7 +1555,7 @@ class DatabaseService {
   async getChapters(storyId: string): Promise<Chapter[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM chapters WHERE story_id = ? ORDER BY number ASC',
+      'SELECT * FROM story_chapters WHERE story_id = ? ORDER BY number ASC',
       [storyId],
     )
     return results.map(this.mapChapter)
@@ -1563,8 +1570,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM chapters WHERE story_id = ? AND branch_id IS NULL ORDER BY number ASC'
-        : 'SELECT * FROM chapters WHERE story_id = ? AND branch_id = ? ORDER BY number ASC',
+        ? 'SELECT * FROM story_chapters WHERE story_id = ? AND branch_id IS NULL ORDER BY number ASC'
+        : 'SELECT * FROM story_chapters WHERE story_id = ? AND branch_id = ? ORDER BY number ASC',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapChapter)
@@ -1573,7 +1580,7 @@ class DatabaseService {
   /** `mark: false` leaves its mark to the caller, as an import placing the file's does. */
   async addChapter(chapter: Chapter, opts: { mark?: boolean } = {}): Promise<void> {
     const insert = statement(
-      `INSERT INTO chapters (
+      `INSERT INTO story_chapters (
         id, story_id, number, title, start_entry_id, end_entry_id, entry_count,
         summary, start_time, end_time, keywords, characters, locations, plot_threads, emotional_tone,
         branch_id, created_at
@@ -1657,11 +1664,11 @@ class DatabaseService {
 
     if (setClauses.length === 0) return
     values.push(id)
-    await db.execute(`UPDATE chapters SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    await db.execute(`UPDATE story_chapters SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   deleteChapterStatement(id: string): DbStatement {
-    return statement('DELETE FROM chapters WHERE id = ?', [id])
+    return statement('DELETE FROM story_chapters WHERE id = ?', [id])
   }
 
   async deleteChapter(id: string): Promise<void> {
@@ -1681,7 +1688,7 @@ class DatabaseService {
            c.characters_snapshot, c.locations_snapshot, c.items_snapshot, c.story_beats_snapshot,
            c.chapters_snapshot, c.time_tracker_snapshot, c.lorebook_entries_snapshot,
            c.created_at, e.branch_id AS anchor_branch_id, e.id IS NOT NULL AS anchored
-    FROM checkpoints c
+    FROM story_checkpoints c
     LEFT JOIN story_entries e ON e.id = c.last_entry_id`
 
   async getCheckpoints(storyId: string): Promise<Checkpoint[]> {
@@ -1705,7 +1712,7 @@ class DatabaseService {
   async getCheckpointRecords(storyId: string): Promise<CheckpointRecord[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM checkpoints WHERE story_id = ? ORDER BY created_at DESC',
+      'SELECT * FROM story_checkpoints WHERE story_id = ? ORDER BY created_at DESC',
       [storyId],
     )
     return results.map(this.mapCheckpointRecord)
@@ -1720,7 +1727,7 @@ class DatabaseService {
     mark?: { branchId: string | null },
   ): Promise<void> {
     const insert = statement(
-      `INSERT INTO checkpoints (
+      `INSERT INTO story_checkpoints (
         id, story_id, name, last_entry_id, last_entry_preview, entry_count,
         entries_snapshot, characters_snapshot, locations_snapshot,
         items_snapshot, story_beats_snapshot, chapters_snapshot, time_tracker_snapshot,
@@ -1755,15 +1762,15 @@ class DatabaseService {
 
   async renameCheckpoint(id: string, name: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute('UPDATE checkpoints SET name = ? WHERE id = ?', [name, id])
+    await db.execute('UPDATE story_checkpoints SET name = ? WHERE id = ?', [name, id])
   }
 
   async deleteCheckpoint(id: string): Promise<void> {
     const db = await this.getDb()
     const result = await db.execute(
-      `DELETE FROM checkpoints
+      `DELETE FROM story_checkpoints
        WHERE id = ?
-         AND NOT EXISTS (SELECT 1 FROM branches WHERE checkpoint_id = ?)`,
+         AND NOT EXISTS (SELECT 1 FROM story_branches WHERE checkpoint_id = ?)`,
       [id, id],
     )
     if ((result.rowsAffected ?? 0) !== 1) {
@@ -1778,9 +1785,9 @@ class DatabaseService {
   /** Appends a row; `seq` continues the story's write order inside the same statement. */
   private worldStateRowStatement(storyId: string, row: SqlValue[]): DbStatement {
     return statement(
-      `INSERT INTO world_state_changes (${RECORD_COLUMNS.join(', ')}, seq)
+      `INSERT INTO story_world_state_changes (${RECORD_COLUMNS.join(', ')}, seq)
        VALUES (${RECORD_COLUMNS.map(() => '?').join(', ')},
-         (SELECT COALESCE(MAX(seq), 0) + 1 FROM world_state_changes WHERE story_id = ?))`,
+         (SELECT COALESCE(MAX(seq), 0) + 1 FROM story_world_state_changes WHERE story_id = ?))`,
       [...row, storyId],
     )
   }
@@ -1795,11 +1802,11 @@ class DatabaseService {
 
   /** Removes rows from the history by id, as when a live revert invalidates them. */
   deleteWorldStateRecordsStatements(ids: string[]): DbStatement[] {
-    return deleteInStatements('world_state_changes', 'id', ids)
+    return deleteInStatements('story_world_state_changes', 'id', ids)
   }
 
   deleteWorldStateSnapshotsStatements(ids: string[]): DbStatement[] {
-    return deleteInStatements('world_state_snapshots', 'id', ids)
+    return deleteInStatements('story_world_state_snapshots', 'id', ids)
   }
 
   /** Records written on the given branches, in write order. */
@@ -1822,7 +1829,7 @@ class DatabaseService {
         : ' AND entry_id IN (SELECT id FROM story_entries WHERE story_id = ? AND position >= ?)'
     const seqClause = afterSeq === undefined ? '' : ' AND seq > ?'
     const rows = await db.select<Record<string, unknown>[]>(
-      `SELECT * FROM world_state_changes WHERE story_id = ? AND kind <> 'mark'
+      `SELECT * FROM story_world_state_changes WHERE story_id = ? AND kind <> 'mark'
        AND ${branches.sql}${kindClause}${positionClause}${seqClause}
        ORDER BY seq ASC`,
       [
@@ -1839,7 +1846,7 @@ class DatabaseService {
   async getWorldStateRecordsForStory(storyId: string): Promise<WorldStateRecord[]> {
     const db = await this.getDb()
     const rows = await db.select<Record<string, unknown>[]>(
-      "SELECT * FROM world_state_changes WHERE story_id = ? AND kind <> 'mark' ORDER BY seq ASC",
+      "SELECT * FROM story_world_state_changes WHERE story_id = ? AND kind <> 'mark' ORDER BY seq ASC",
       [storyId],
     )
     return rows.map(rowToRecord)
@@ -1854,7 +1861,7 @@ class DatabaseService {
     const branches = branchClause(branchIds)
     if (!branches) return []
     const rows = await db.select<Record<string, unknown>[]>(
-      `SELECT * FROM world_state_changes WHERE story_id = ? AND kind = 'mark'
+      `SELECT * FROM story_world_state_changes WHERE story_id = ? AND kind = 'mark'
        AND ${branches.sql} ORDER BY seq ASC`,
       [storyId, ...branches.params],
     )
@@ -1864,7 +1871,7 @@ class DatabaseService {
   async getWorldStateMarksForStory(storyId: string): Promise<WorldStateMark[]> {
     const db = await this.getDb()
     const rows = await db.select<Record<string, unknown>[]>(
-      "SELECT * FROM world_state_changes WHERE story_id = ? AND kind = 'mark' ORDER BY seq ASC",
+      "SELECT * FROM story_world_state_changes WHERE story_id = ? AND kind = 'mark' ORDER BY seq ASC",
       [storyId],
     )
     return rows.map(rowToMark)
@@ -1876,7 +1883,7 @@ class DatabaseService {
   ): Promise<{ storyId: string; branchId: string | null }[]> {
     const db = await this.getDb()
     const rows = await db.select<{ story_id: string; branch_id: string | null }[]>(
-      "SELECT DISTINCT story_id, branch_id FROM world_state_changes WHERE created_at >= ? AND kind <> 'mark'",
+      "SELECT DISTINCT story_id, branch_id FROM story_world_state_changes WHERE created_at >= ? AND kind <> 'mark'",
       [since],
     )
     return rows.map((r) => ({ storyId: r.story_id, branchId: r.branch_id ?? null }))
@@ -1903,8 +1910,8 @@ class DatabaseService {
       }[]
     >(
       branchId === null
-        ? `SELECT ${columns} FROM world_state_snapshots WHERE story_id = ? AND branch_id IS NULL`
-        : `SELECT ${columns} FROM world_state_snapshots WHERE story_id = ? AND branch_id = ?`,
+        ? `SELECT ${columns} FROM story_world_state_snapshots WHERE story_id = ? AND branch_id IS NULL`
+        : `SELECT ${columns} FROM story_world_state_snapshots WHERE story_id = ? AND branch_id = ?`,
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return rows.map((r) => ({
@@ -1918,7 +1925,9 @@ class DatabaseService {
 
   async getWorldStateSnapshot(id: string): Promise<WorldStateSnapshot | null> {
     const db = await this.getDb()
-    const rows = await db.select<any[]>('SELECT * FROM world_state_snapshots WHERE id = ?', [id])
+    const rows = await db.select<any[]>('SELECT * FROM story_world_state_snapshots WHERE id = ?', [
+      id,
+    ])
     return rows.length > 0 ? this.mapWorldStateSnapshot(rows[0]) : null
   }
 
@@ -1926,7 +1935,7 @@ class DatabaseService {
 
   async createWorldStateSnapshot(snapshot: WorldStateSnapshot): Promise<void> {
     const insert = statement(
-      `INSERT INTO world_state_snapshots (
+      `INSERT INTO story_world_state_snapshots (
         id, story_id, branch_id, entry_id, entry_position,
         characters_snapshot, locations_snapshot, items_snapshot,
         story_beats_snapshot, lorebook_entries_snapshot, time_tracker_snapshot,
@@ -1962,7 +1971,7 @@ class DatabaseService {
   ): Promise<void> {
     const db = await this.getDb()
     await db.execute(
-      'DELETE FROM world_state_snapshots WHERE story_id = ? AND branch_id IS ? AND entry_position > ?',
+      'DELETE FROM story_world_state_snapshots WHERE story_id = ? AND branch_id IS ? AND entry_position > ?',
       [storyId, branchId, position],
     )
   }
@@ -1985,9 +1994,12 @@ class DatabaseService {
     // Branch-aware delete: only remove world state for the current branch
     const branchFilter = branchId === null ? 'AND branch_id IS NULL' : 'AND branch_id = ?'
     const branchParams = branchId === null ? [storyId] : [storyId, branchId]
-    await db.execute(`DELETE FROM characters WHERE story_id = ? ${branchFilter}`, branchParams)
-    await db.execute(`DELETE FROM locations WHERE story_id = ? ${branchFilter}`, branchParams)
-    await db.execute(`DELETE FROM items WHERE story_id = ? ${branchFilter}`, branchParams)
+    await db.execute(
+      `DELETE FROM story_characters WHERE story_id = ? ${branchFilter}`,
+      branchParams,
+    )
+    await db.execute(`DELETE FROM story_locations WHERE story_id = ? ${branchFilter}`, branchParams)
+    await db.execute(`DELETE FROM story_items WHERE story_id = ? ${branchFilter}`, branchParams)
     await db.execute(`DELETE FROM story_beats WHERE story_id = ? ${branchFilter}`, branchParams)
 
     // The insert covers exactly what the delete covered — see the retry-backup bullet under
@@ -2024,7 +2036,7 @@ class DatabaseService {
   async getBranches(storyId: string): Promise<Branch[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM branches WHERE story_id = ? ORDER BY created_at ASC',
+      'SELECT * FROM story_branches WHERE story_id = ? ORDER BY created_at ASC',
       [storyId],
     )
     return results.map(this.mapBranch)
@@ -2032,14 +2044,14 @@ class DatabaseService {
 
   async getBranch(id: string): Promise<Branch | null> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM branches WHERE id = ?', [id])
+    const results = await db.select<any[]>('SELECT * FROM story_branches WHERE id = ?', [id])
     return results.length > 0 ? this.mapBranch(results[0]) : null
   }
 
   async addBranch(branch: Branch): Promise<void> {
     const db = await this.getDb()
     await db.execute(
-      `INSERT INTO branches (id, story_id, name, parent_branch_id, fork_entry_id, checkpoint_id, created_at, snapshot_complete)
+      `INSERT INTO story_branches (id, story_id, name, parent_branch_id, fork_entry_id, checkpoint_id, created_at, snapshot_complete)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         branch.id,
@@ -2073,7 +2085,7 @@ class DatabaseService {
 
     if (setClauses.length === 0) return
     values.push(id)
-    await db.execute(`UPDATE branches SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    await db.execute(`UPDATE story_branches SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   /** Delete a branch, its checkpoints, and all branch-owned data atomically. */
@@ -2082,23 +2094,23 @@ class DatabaseService {
       // The branch owns a checkpoint when it owns the entry that checkpoint is anchored to, so
       // this has to read the entries it goes on to delete, and has to run before that delete.
       statement(
-        `DELETE FROM checkpoints WHERE id IN (
-                SELECT c.id FROM checkpoints c
+        `DELETE FROM story_checkpoints WHERE id IN (
+                SELECT c.id FROM story_checkpoints c
                 JOIN story_entries e ON e.id = c.last_entry_id
                 WHERE e.branch_id = ?)`,
         [id],
       ),
       // Chapters reference story entries, so remove them before their branch's entries.
-      statement('DELETE FROM chapters WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_chapters WHERE branch_id = ?', [id]),
       // A record can sit on an inherited entry, which the entry cascade does not reach.
-      statement('DELETE FROM world_state_changes WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_world_state_changes WHERE branch_id = ?', [id]),
       statement('DELETE FROM story_entries WHERE branch_id = ?', [id]),
-      statement('DELETE FROM characters WHERE branch_id = ?', [id]),
-      statement('DELETE FROM locations WHERE branch_id = ?', [id]),
-      statement('DELETE FROM items WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_characters WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_locations WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_items WHERE branch_id = ?', [id]),
       statement('DELETE FROM story_beats WHERE branch_id = ?', [id]),
-      statement('DELETE FROM entries WHERE branch_id = ?', [id]),
-      statement('DELETE FROM branches WHERE id = ?', [id]),
+      statement('DELETE FROM story_lorebook_entries WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_branches WHERE id = ?', [id]),
     ])
   }
 
@@ -2122,7 +2134,7 @@ class DatabaseService {
 
   async setBranchSnapshotComplete(branchId: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute('UPDATE branches SET snapshot_complete = 1 WHERE id = ?', [branchId])
+    await db.execute('UPDATE story_branches SET snapshot_complete = 1 WHERE id = ?', [branchId])
   }
 
   // ===== Entry/Lorebook Operations (per design doc section 3.2) =====
@@ -2130,7 +2142,7 @@ class DatabaseService {
   async getEntries(storyId: string): Promise<Entry[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM entries WHERE story_id = ? ORDER BY created_at ASC',
+      'SELECT * FROM story_lorebook_entries WHERE story_id = ? ORDER BY created_at ASC',
       [storyId],
     )
     return results.map(this.mapEntry)
@@ -2144,8 +2156,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM entries WHERE story_id = ? AND branch_id IS NULL ORDER BY created_at ASC'
-        : 'SELECT * FROM entries WHERE story_id = ? AND branch_id = ? ORDER BY created_at ASC',
+        ? 'SELECT * FROM story_lorebook_entries WHERE story_id = ? AND branch_id IS NULL ORDER BY created_at ASC'
+        : 'SELECT * FROM story_lorebook_entries WHERE story_id = ? AND branch_id = ? ORDER BY created_at ASC',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapEntry)
@@ -2338,15 +2350,15 @@ class DatabaseService {
    * The entity must already be owned by the branch (via cowEnsure*).
    */
   markCharacterDeletedStatement(id: string): DbStatement {
-    return statement('UPDATE characters SET deleted = 1 WHERE id = ?', [id])
+    return statement('UPDATE story_characters SET deleted = 1 WHERE id = ?', [id])
   }
 
   markLocationDeletedStatement(id: string): DbStatement {
-    return statement('UPDATE locations SET deleted = 1 WHERE id = ?', [id])
+    return statement('UPDATE story_locations SET deleted = 1 WHERE id = ?', [id])
   }
 
   markItemDeletedStatement(id: string): DbStatement {
-    return statement('UPDATE items SET deleted = 1 WHERE id = ?', [id])
+    return statement('UPDATE story_items SET deleted = 1 WHERE id = ?', [id])
   }
 
   markStoryBeatDeletedStatement(id: string): DbStatement {
@@ -2354,12 +2366,19 @@ class DatabaseService {
   }
 
   markEntryDeletedStatement(id: string): DbStatement {
-    return statement('UPDATE entries SET deleted = 1 WHERE id = ?', [id])
+    return statement('UPDATE story_lorebook_entries SET deleted = 1 WHERE id = ?', [id])
   }
 
   /** Clears a tombstone and nothing else, so columns no record holds survive a revert. */
   clearTombstoneStatement(
-    table: Extract<TableName, 'characters' | 'locations' | 'items' | 'story_beats' | 'entries'>,
+    table: Extract<
+      TableName,
+      | 'story_characters'
+      | 'story_locations'
+      | 'story_items'
+      | 'story_beats'
+      | 'story_lorebook_entries'
+    >,
     id: string,
   ): DbStatement {
     return statement(`UPDATE ${table} SET deleted = 0 WHERE id = ?`, [id])
@@ -2376,9 +2395,9 @@ class DatabaseService {
 
     // Characters: compare all data columns
     const charResult = await db.execute(
-      `DELETE FROM characters WHERE id IN (
-        SELECT o.id FROM characters o
-        JOIN characters orig ON o.overrides_id = orig.id
+      `DELETE FROM story_characters WHERE id IN (
+        SELECT o.id FROM story_characters o
+        JOIN story_characters orig ON o.overrides_id = orig.id
         WHERE o.story_id = ? AND o.branch_id ${branchId === null ? 'IS NULL' : '= ?'}
           AND o.overrides_id IS NOT NULL
           AND o.deleted = 0
@@ -2397,9 +2416,9 @@ class DatabaseService {
 
     // Locations: compare all data columns
     const locResult = await db.execute(
-      `DELETE FROM locations WHERE id IN (
-        SELECT o.id FROM locations o
-        JOIN locations orig ON o.overrides_id = orig.id
+      `DELETE FROM story_locations WHERE id IN (
+        SELECT o.id FROM story_locations o
+        JOIN story_locations orig ON o.overrides_id = orig.id
         WHERE o.story_id = ? AND o.branch_id ${branchId === null ? 'IS NULL' : '= ?'}
           AND o.overrides_id IS NOT NULL
           AND o.deleted = 0
@@ -2416,9 +2435,9 @@ class DatabaseService {
 
     // Items: compare all data columns
     const itemResult = await db.execute(
-      `DELETE FROM items WHERE id IN (
-        SELECT o.id FROM items o
-        JOIN items orig ON o.overrides_id = orig.id
+      `DELETE FROM story_items WHERE id IN (
+        SELECT o.id FROM story_items o
+        JOIN story_items orig ON o.overrides_id = orig.id
         WHERE o.story_id = ? AND o.branch_id ${branchId === null ? 'IS NULL' : '= ?'}
           AND o.overrides_id IS NOT NULL
           AND o.deleted = 0
@@ -2522,7 +2541,7 @@ class DatabaseService {
     }
 
     await db.execute(
-      `INSERT INTO entries (${columns.join(', ')}) VALUES ${valuePlaceholders}`,
+      `INSERT INTO story_lorebook_entries (${columns.join(', ')}) VALUES ${valuePlaceholders}`,
       values,
     )
   }
@@ -2530,7 +2549,7 @@ class DatabaseService {
   addEntryStatement(entry: Entry, replace = false): DbStatement {
     const { aliases, injection } = withUniqueEntryTerms(entry)
     return statement(
-      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO entries (
+      `INSERT ${replace ? 'OR REPLACE ' : ''}INTO story_lorebook_entries (
         id, story_id, name, type, description, hidden_info, aliases,
         state, adventure_state, creative_state, injection, created_by,
         created_at, updated_at, lore_management_blacklisted, branch_id, overrides_id, deleted
@@ -2609,11 +2628,14 @@ class DatabaseService {
     }
 
     values.push(id)
-    return statement(`UPDATE entries SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    return statement(
+      `UPDATE story_lorebook_entries SET ${setClauses.join(', ')} WHERE id = ?`,
+      values,
+    )
   }
 
   deleteEntryStatement(id: string): DbStatement {
-    return statement('DELETE FROM entries WHERE id = ?', [id])
+    return statement('DELETE FROM story_lorebook_entries WHERE id = ?', [id])
   }
 
   // ===== Embedded Image Operations =====
@@ -2621,7 +2643,7 @@ class DatabaseService {
   async getEmbeddedImagesForEntry(entryId: string): Promise<EmbeddedImage[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM embedded_images WHERE entry_id = ? ORDER BY created_at ASC',
+      'SELECT * FROM story_entry_images WHERE entry_id = ? ORDER BY created_at ASC',
       [entryId],
     )
     return results.map((row) => this.mapEmbeddedImage(row))
@@ -2630,7 +2652,7 @@ class DatabaseService {
   async getEmbeddedImagesForStory(storyId: string): Promise<EmbeddedImage[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM embedded_images WHERE story_id = ? ORDER BY created_at ASC',
+      'SELECT * FROM story_entry_images WHERE story_id = ? ORDER BY created_at ASC',
       [storyId],
     )
     return results.map((row) => this.mapEmbeddedImage(row))
@@ -2640,7 +2662,7 @@ class DatabaseService {
   async getEmbeddedImageIdsForStory(storyId: string): Promise<string[]> {
     const db = await this.getDb()
     const results = await db.select<{ id: string }[]>(
-      'SELECT id FROM embedded_images WHERE story_id = ?',
+      'SELECT id FROM story_entry_images WHERE story_id = ?',
       [storyId],
     )
     return results.map((r) => r.id)
@@ -2656,7 +2678,7 @@ class DatabaseService {
   async getEmbeddedImageSourceTextsForEntry(entryId: string): Promise<string[]> {
     const db = await this.getDb()
     const results = await db.select<{ source_text: string | null }[]>(
-      'SELECT source_text FROM embedded_images WHERE entry_id = ?',
+      'SELECT source_text FROM story_entry_images WHERE entry_id = ?',
       [entryId],
     )
     return results.map((r) => r.source_text ?? '').filter(Boolean)
@@ -2675,7 +2697,7 @@ class DatabaseService {
     const results = await db.select<any[]>(
       `SELECT id, story_id, entry_id, source_text, prompt, style_id, model,
               width, height, status, error_message, created_at
-       FROM embedded_images WHERE story_id = ? ORDER BY created_at ASC`,
+       FROM story_entry_images WHERE story_id = ? ORDER BY created_at ASC`,
       [storyId],
     )
     return results.map((row) => this.mapEmbeddedImageMeta(row))
@@ -2685,7 +2707,7 @@ class DatabaseService {
     const db = await this.getDb()
     const now = Date.now()
     await db.execute(
-      `INSERT INTO embedded_images (
+      `INSERT INTO story_entry_images (
         id, story_id, entry_id, source_text, prompt, style_id, model,
         image_data, width, height, status, error_message, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -2710,7 +2732,7 @@ class DatabaseService {
 
   async getEmbeddedImage(id: string): Promise<EmbeddedImage | null> {
     const db = await this.getDb()
-    const result = await db.select<any[]>('SELECT * FROM embedded_images WHERE id = ?', [id])
+    const result = await db.select<any[]>('SELECT * FROM story_entry_images WHERE id = ?', [id])
     return result.length > 0 ? this.mapEmbeddedImage(result[0]) : null
   }
 
@@ -2758,14 +2780,14 @@ class DatabaseService {
 
     if (setClauses.length === 0) return
     values.push(id)
-    await db.execute(`UPDATE embedded_images SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    await db.execute(`UPDATE story_entry_images SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   /** Marks a row that has not finished as failed. False when it had already finished. */
   async cancelEmbeddedImage(id: string): Promise<boolean> {
     const db = await this.getDb()
     const result = await db.execute(
-      `UPDATE embedded_images SET ${SETTLE_UNFINISHED_IMAGE}
+      `UPDATE story_entry_images SET ${SETTLE_UNFINISHED_IMAGE}
        WHERE id = ? AND ${IN_PROGRESS_IMAGES}`,
       ['Cancelled', id],
     )
@@ -2775,7 +2797,7 @@ class DatabaseService {
   /** Settles a row whose generation failed. A row holding pixels keeps them and reads `complete`. */
   async failEmbeddedImage(id: string, errorMessage: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute(`UPDATE embedded_images SET ${SETTLE_UNFINISHED_IMAGE} WHERE id = ?`, [
+    await db.execute(`UPDATE story_entry_images SET ${SETTLE_UNFINISHED_IMAGE} WHERE id = ?`, [
       errorMessage,
       id,
     ])
@@ -2785,13 +2807,13 @@ class DatabaseService {
   async failInterruptedEmbeddedImages(): Promise<number> {
     const db = await this.getDb()
     const pending = await db.select<unknown[]>(
-      `SELECT 1 FROM embedded_images WHERE ${IN_PROGRESS_IMAGES} LIMIT 1`,
+      `SELECT 1 FROM story_entry_images WHERE ${IN_PROGRESS_IMAGES} LIMIT 1`,
     )
     if (pending.length === 0) return 0
     // A story can be sent while an image is unfinished, so every device may settle the same row.
     const [settled] = await this.withoutSyncCounting('interrupted images', [
       statement(
-        `UPDATE embedded_images SET ${SETTLE_UNFINISHED_IMAGE}
+        `UPDATE story_entry_images SET ${SETTLE_UNFINISHED_IMAGE}
          WHERE ${IN_PROGRESS_IMAGES}`,
         ['Interrupted'],
       ),
@@ -2824,7 +2846,7 @@ class DatabaseService {
     const moves = recordsTo
       ? chunkedStatements(entryIds, (slice, list) => [
           statement(
-            `UPDATE world_state_changes SET entry_id = ?
+            `UPDATE story_world_state_changes SET entry_id = ?
              WHERE (kind IN ('change', 'break') OR (kind = 'header' AND continuous = 0))
                AND entry_id IN (${list})`,
             [recordsTo, ...slice],
@@ -2834,9 +2856,9 @@ class DatabaseService {
     await this.transaction([
       ...moves,
       // Chapters first: `start_entry_id` and `end_entry_id` are foreign keys to story_entries.
-      ...deleteInStatements('chapters', 'id', chapterIds),
-      ...deleteInStatements('checkpoints', 'id', checkpointIds),
-      ...deleteInStatements('embedded_images', 'entry_id', entryIds),
+      ...deleteInStatements('story_chapters', 'id', chapterIds),
+      ...deleteInStatements('story_checkpoints', 'id', checkpointIds),
+      ...deleteInStatements('story_entry_images', 'entry_id', entryIds),
       ...deleteInStatements('story_entries', 'id', entryIds),
     ])
   }
@@ -2857,15 +2879,15 @@ class DatabaseService {
   }
 
   async deleteCharacters(ids: string[]): Promise<void> {
-    await this.deleteByIds('characters', ids)
+    await this.deleteByIds('story_characters', ids)
   }
 
   async deleteLocations(ids: string[]): Promise<void> {
-    await this.deleteByIds('locations', ids)
+    await this.deleteByIds('story_locations', ids)
   }
 
   async deleteItems(ids: string[]): Promise<void> {
-    await this.deleteByIds('items', ids)
+    await this.deleteByIds('story_items', ids)
   }
 
   async deleteStoryBeats(ids: string[]): Promise<void> {
@@ -2873,12 +2895,15 @@ class DatabaseService {
   }
 
   async deleteEmbeddedImages(ids: string[]): Promise<void> {
-    await this.deleteByIds('embedded_images', ids)
+    await this.deleteByIds('story_entry_images', ids)
   }
 
   /** Removes chapters whose entries are gone, which every device holding the story finds alike. */
   async deleteBrokenChapters(ids: string[]): Promise<void> {
-    await this.withoutSyncCounting('chapter repair', deleteInStatements('chapters', 'id', ids))
+    await this.withoutSyncCounting(
+      'chapter repair',
+      deleteInStatements('story_chapters', 'id', ids),
+    )
   }
 
   /**
@@ -2887,7 +2912,7 @@ class DatabaseService {
   async getBackgroundForBranch(storyId: string, branchId: string | null): Promise<string | null> {
     const db = await this.getDb()
     const results = await db.select<{ image_data: string }[]>(
-      'SELECT image_data FROM background_images WHERE story_id = ? AND branch_id IS ? AND checkpoint_id IS NULL ORDER BY created_at DESC LIMIT 1',
+      'SELECT image_data FROM story_backgrounds WHERE story_id = ? AND branch_id IS ? AND checkpoint_id IS NULL ORDER BY created_at DESC LIMIT 1',
       [storyId, branchId],
     )
     return results.length > 0 ? results[0].image_data : null
@@ -2899,7 +2924,7 @@ class DatabaseService {
   async getBackgroundForCheckpoint(storyId: string, checkpointId: string): Promise<string | null> {
     const db = await this.getDb()
     const results = await db.select<{ image_data: string }[]>(
-      'SELECT image_data FROM background_images WHERE story_id = ? AND checkpoint_id = ? LIMIT 1',
+      'SELECT image_data FROM story_backgrounds WHERE story_id = ? AND checkpoint_id = ? LIMIT 1',
       [storyId, checkpointId],
     )
     return results.length > 0 ? results[0].image_data : null
@@ -2919,13 +2944,13 @@ class DatabaseService {
     if (!imageData) {
       // If clearing, delete entries for this specific context
       if (checkpointId) {
-        await db.execute('DELETE FROM background_images WHERE story_id = ? AND checkpoint_id = ?', [
+        await db.execute('DELETE FROM story_backgrounds WHERE story_id = ? AND checkpoint_id = ?', [
           storyId,
           checkpointId,
         ])
       } else {
         await db.execute(
-          'DELETE FROM background_images WHERE story_id = ? AND branch_id IS ? AND checkpoint_id IS NULL',
+          'DELETE FROM story_backgrounds WHERE story_id = ? AND branch_id IS ? AND checkpoint_id IS NULL',
           [storyId, branchId],
         )
       }
@@ -2939,7 +2964,7 @@ class DatabaseService {
     if (checkpointId) {
       // Checkpoints always get a new entry or replace existing for that checkpoint
       await db.execute(
-        'INSERT OR REPLACE INTO background_images (id, story_id, branch_id, checkpoint_id, image_data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO story_backgrounds (id, story_id, branch_id, checkpoint_id, image_data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
         [id, storyId, branchId, checkpointId, imageData, now],
       )
     } else {
@@ -2947,12 +2972,12 @@ class DatabaseService {
       const existing = await this.getBackgroundForBranch(storyId, branchId)
       if (existing) {
         await db.execute(
-          'UPDATE background_images SET image_data = ?, created_at = ? WHERE story_id = ? AND branch_id IS ? AND checkpoint_id IS NULL',
+          'UPDATE story_backgrounds SET image_data = ?, created_at = ? WHERE story_id = ? AND branch_id IS ? AND checkpoint_id IS NULL',
           [imageData, now, storyId, branchId],
         )
       } else {
         await db.execute(
-          'INSERT INTO background_images (id, story_id, branch_id, checkpoint_id, image_data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO story_backgrounds (id, story_id, branch_id, checkpoint_id, image_data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
           [id, storyId, branchId, null, imageData, now],
         )
       }
@@ -2960,7 +2985,7 @@ class DatabaseService {
   }
 
   /**
-   * Clean up orphaned embedded_images that reference non-existent story_entries.
+   * Clean up orphaned story_entry_images that reference non-existent story_entries.
    * This can happen if data was created before foreign key constraints were enforced.
    * Returns the number of orphaned records deleted.
    */
@@ -2968,19 +2993,19 @@ class DatabaseService {
     const db = await this.getDb()
     // Foreign keys leave nothing to find, and this runs on every story open, so look first.
     const orphans = await db.select<unknown[]>(
-      `SELECT 1 FROM embedded_images
+      `SELECT 1 FROM story_entry_images
        WHERE entry_id NOT IN (SELECT id FROM story_entries) LIMIT 1`,
     )
     if (orphans.length === 0) return 0
     const [deleted] = await this.withoutSyncCounting('orphaned images', [
       statement(
-        `DELETE FROM embedded_images
+        `DELETE FROM story_entry_images
          WHERE entry_id NOT IN (SELECT id FROM story_entries)`,
         [],
       ),
     ])
     if (deleted > 0) {
-      console.log(`[Database] Cleaned up ${deleted} orphaned embedded_images`)
+      console.log(`[Database] Cleaned up ${deleted} orphaned story_entry_images`)
     }
     return deleted
   }
@@ -3286,21 +3311,21 @@ class DatabaseService {
   async getVaultCharacters(): Promise<VaultCharacter[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM character_vault ORDER BY favorite DESC, updated_at DESC',
+      'SELECT * FROM vault_characters ORDER BY favorite DESC, updated_at DESC',
     )
     return results.map(this.mapVaultCharacter)
   }
 
   async getVaultCharacter(id: string): Promise<VaultCharacter | null> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM character_vault WHERE id = ?', [id])
+    const results = await db.select<any[]>('SELECT * FROM vault_characters WHERE id = ?', [id])
     return results.length > 0 ? this.mapVaultCharacter(results[0]) : null
   }
 
   async addVaultCharacter(character: VaultCharacter): Promise<void> {
     const db = await this.getDb()
     await db.execute(
-      `INSERT INTO character_vault (
+      `INSERT INTO vault_characters (
         id, name, description,
         traits, visual_descriptors, portrait,
         tags, favorite, source, original_story_id, metadata,
@@ -3363,19 +3388,19 @@ class DatabaseService {
     }
 
     values.push(id)
-    await db.execute(`UPDATE character_vault SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    await db.execute(`UPDATE vault_characters SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   async deleteVaultCharacter(id: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute('DELETE FROM character_vault WHERE id = ?', [id])
+    await db.execute('DELETE FROM vault_characters WHERE id = ?', [id])
   }
 
   async searchVaultCharacters(query: string): Promise<VaultCharacter[]> {
     const db = await this.getDb()
     const searchPattern = `%${query}%`
     const results = await db.select<any[]>(
-      `SELECT * FROM character_vault WHERE 
+      `SELECT * FROM vault_characters WHERE 
         name LIKE ? OR description LIKE ? OR tags LIKE ?
       ORDER BY favorite DESC, updated_at DESC`,
       [searchPattern, searchPattern, searchPattern],
@@ -3408,21 +3433,21 @@ class DatabaseService {
   async getVaultLorebooks(): Promise<VaultLorebook[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM lorebook_vault ORDER BY favorite DESC, updated_at DESC',
+      'SELECT * FROM vault_lorebooks ORDER BY favorite DESC, updated_at DESC',
     )
     return results.map(this.mapVaultLorebook)
   }
 
   async getVaultLorebook(id: string): Promise<VaultLorebook | null> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM lorebook_vault WHERE id = ?', [id])
+    const results = await db.select<any[]>('SELECT * FROM vault_lorebooks WHERE id = ?', [id])
     return results.length > 0 ? this.mapVaultLorebook(results[0]) : null
   }
 
   async addVaultLorebook(lorebook: VaultLorebook): Promise<void> {
     const db = await this.getDb()
     await db.execute(
-      `INSERT INTO lorebook_vault (
+      `INSERT INTO vault_lorebooks (
         id, name, description, entries,
         tags, favorite, source, original_filename, original_story_id,
         metadata, created_at, updated_at
@@ -3475,19 +3500,19 @@ class DatabaseService {
     }
 
     values.push(id)
-    await db.execute(`UPDATE lorebook_vault SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    await db.execute(`UPDATE vault_lorebooks SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   async deleteVaultLorebook(id: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute('DELETE FROM lorebook_vault WHERE id = ?', [id])
+    await db.execute('DELETE FROM vault_lorebooks WHERE id = ?', [id])
   }
 
   async searchVaultLorebooks(query: string): Promise<VaultLorebook[]> {
     const db = await this.getDb()
     const searchPattern = `%${query}%`
     const results = await db.select<any[]>(
-      `SELECT * FROM lorebook_vault WHERE 
+      `SELECT * FROM vault_lorebooks WHERE 
         name LIKE ? OR description LIKE ? OR tags LIKE ?
       ORDER BY favorite DESC, updated_at DESC`,
       [searchPattern, searchPattern, searchPattern],
@@ -3517,21 +3542,21 @@ class DatabaseService {
   async getVaultScenarios(): Promise<VaultScenario[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      'SELECT * FROM scenario_vault ORDER BY favorite DESC, updated_at DESC',
+      'SELECT * FROM vault_scenarios ORDER BY favorite DESC, updated_at DESC',
     )
     return results.map(this.mapVaultScenario)
   }
 
   async getVaultScenario(id: string): Promise<VaultScenario | null> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM scenario_vault WHERE id = ?', [id])
+    const results = await db.select<any[]>('SELECT * FROM vault_scenarios WHERE id = ?', [id])
     return results.length > 0 ? this.mapVaultScenario(results[0]) : null
   }
 
   async addVaultScenario(scenario: VaultScenario): Promise<void> {
     const db = await this.getDb()
     await db.execute(
-      `INSERT INTO scenario_vault (
+      `INSERT INTO vault_scenarios (
         id, name, description, setting_seed, npcs, primary_character_name,
         first_message, alternate_greetings, starting_time, tags, favorite, source,
         original_filename, metadata, created_at, updated_at
@@ -3608,19 +3633,19 @@ class DatabaseService {
     }
 
     values.push(id)
-    await db.execute(`UPDATE scenario_vault SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    await db.execute(`UPDATE vault_scenarios SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   async deleteVaultScenario(id: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute('DELETE FROM scenario_vault WHERE id = ?', [id])
+    await db.execute('DELETE FROM vault_scenarios WHERE id = ?', [id])
   }
 
   async searchVaultScenarios(query: string): Promise<VaultScenario[]> {
     const db = await this.getDb()
     const searchPattern = `%${query}%`
     const results = await db.select<any[]>(
-      `SELECT * FROM scenario_vault WHERE 
+      `SELECT * FROM vault_scenarios WHERE 
         name LIKE ? OR description LIKE ? OR tags LIKE ? OR setting_seed LIKE ?
       ORDER BY favorite DESC, updated_at DESC`,
       [searchPattern, searchPattern, searchPattern, searchPattern],
@@ -3826,9 +3851,9 @@ class DatabaseService {
       }
     }
 
-    await processTable('character_vault', 'character')
-    await processTable('lorebook_vault', 'lorebook')
-    await processTable('scenario_vault', 'scenario')
+    await processTable('vault_characters', 'character')
+    await processTable('vault_lorebooks', 'lorebook')
+    await processTable('vault_scenarios', 'scenario')
 
     console.log('[Database] Tag migration complete')
   }
@@ -3934,23 +3959,19 @@ class DatabaseService {
 
   async getAllPacks(): Promise<PresetPack[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>(
-      'SELECT * FROM preset_packs ORDER BY is_default DESC, name ASC',
-    )
+    const results = await db.select<any[]>('SELECT * FROM packs ORDER BY is_default DESC, name ASC')
     return results.map(this.mapPack)
   }
 
   async getPack(id: string): Promise<PresetPack | null> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM preset_packs WHERE id = ?', [id])
+    const results = await db.select<any[]>('SELECT * FROM packs WHERE id = ?', [id])
     return results.length > 0 ? this.mapPack(results[0]) : null
   }
 
   async getDefaultPack(): Promise<PresetPack | null> {
     const db = await this.getDb()
-    const results = await db.select<any[]>(
-      'SELECT * FROM preset_packs WHERE is_default = 1 LIMIT 1',
-    )
+    const results = await db.select<any[]>('SELECT * FROM packs WHERE is_default = 1 LIMIT 1')
     return results.length > 0 ? this.mapPack(results[0]) : null
   }
 
@@ -3958,7 +3979,7 @@ class DatabaseService {
     const db = await this.getDb()
     const now = Date.now()
     await db.execute(
-      'INSERT INTO preset_packs (id, name, description, author, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO packs (id, name, description, author, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [pack.id, pack.name, pack.description, pack.author, pack.isDefault ? 1 : 0, now, now],
     )
     return { ...pack, createdAt: now, updatedAt: now }
@@ -3987,12 +4008,12 @@ class DatabaseService {
     }
 
     values.push(id)
-    await db.execute(`UPDATE preset_packs SET ${setClauses.join(', ')} WHERE id = ?`, values)
+    await db.execute(`UPDATE packs SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
   async deletePack(id: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute('DELETE FROM preset_packs WHERE id = ? AND is_default = 0', [id])
+    await db.execute('DELETE FROM packs WHERE id = ? AND is_default = 0', [id])
   }
 
   /**
@@ -4044,7 +4065,7 @@ class DatabaseService {
   async packSyncStatements(packId: string, packData: PackExport): Promise<DbStatement[]> {
     return [
       ...packContentStatements(packId, packData, await packTemplateHashes(packData)),
-      statement('UPDATE preset_packs SET name = ?, description = ?, author = ? WHERE id = ?', [
+      statement('UPDATE packs SET name = ?, description = ?, author = ? WHERE id = ?', [
         packData.name,
         packData.description ?? null,
         packData.author ?? null,
@@ -4135,7 +4156,7 @@ class DatabaseService {
     metadataPatch: Record<string, unknown>,
   ): DbStatement {
     return statement(
-      `UPDATE character_vault SET name = ?, description = ?, traits = ?,
+      `UPDATE vault_characters SET name = ?, description = ?, traits = ?,
               visual_descriptors = ?, portrait = ?, tags = ?,
               metadata = json_patch(COALESCE(metadata, '{}'), ?)
             WHERE id = ?`,
@@ -4157,7 +4178,7 @@ class DatabaseService {
     metadataPatch: Record<string, unknown>,
   ): DbStatement {
     return statement(
-      `UPDATE lorebook_vault SET name = ?, description = ?, entries = ?, tags = ?,
+      `UPDATE vault_lorebooks SET name = ?, description = ?, entries = ?, tags = ?,
               metadata = json_patch(COALESCE(metadata, '{}'), ?)
             WHERE id = ?`,
       [
@@ -4176,7 +4197,7 @@ class DatabaseService {
     metadataPatch: Record<string, unknown>,
   ): DbStatement {
     return statement(
-      `UPDATE scenario_vault SET name = ?, description = ?, setting_seed = ?, npcs = ?,
+      `UPDATE vault_scenarios SET name = ?, description = ?, setting_seed = ?, npcs = ?,
               primary_character_name = ?, first_message = ?, alternate_greetings = ?,
               starting_time = ?, tags = ?, metadata = json_patch(COALESCE(metadata, '{}'), ?)
             WHERE id = ?`,
@@ -4296,7 +4317,7 @@ class DatabaseService {
   // ===== Kept-Separate Operations =====
 
   /**
-   * The main branch as `kept_separate` stores it.
+   * The main branch as `story_duplicate_dismissals` stores it.
    *
    * `branch_id` is part of the primary key and SQLite does not enforce a key over NULL, so
    * a nullable column made `INSERT OR IGNORE` append a row per repeated dismissal.
@@ -4314,7 +4335,7 @@ class DatabaseService {
   async getKeptSeparate(storyId: string, branchId: string | null): Promise<Set<string>> {
     const db = await this.getDb()
     const rows = await db.select<{ pool: string; pair_key: string }[]>(
-      `SELECT pool, pair_key FROM kept_separate WHERE story_id = ? AND branch_id = ?`,
+      `SELECT pool, pair_key FROM story_duplicate_dismissals WHERE story_id = ? AND branch_id = ?`,
       [storyId, this.keptSeparateBranch(branchId)],
     )
     return new Set(rows.map((r) => `${r.pool}:${r.pair_key}`))
@@ -4337,7 +4358,7 @@ class DatabaseService {
       const chunk = pairKeys.slice(start, start + chunkSize)
       statements.push(
         statement(
-          `INSERT OR IGNORE INTO kept_separate (story_id, branch_id, pool, pair_key, created_at)
+          `INSERT OR IGNORE INTO story_duplicate_dismissals (story_id, branch_id, pool, pair_key, created_at)
          VALUES ${chunk.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
           chunk.flatMap((pairKey) => [storyId, branch, pool, pairKey, now]),
         ),
@@ -4349,10 +4370,10 @@ class DatabaseService {
   /** Forget every dismissal for a story branch, so the full worklist comes back. */
   async clearKeptSeparate(storyId: string, branchId: string | null): Promise<void> {
     const db = await this.getDb()
-    await db.execute(`DELETE FROM kept_separate WHERE story_id = ? AND branch_id = ?`, [
-      storyId,
-      this.keptSeparateBranch(branchId),
-    ])
+    await db.execute(
+      `DELETE FROM story_duplicate_dismissals WHERE story_id = ? AND branch_id = ?`,
+      [storyId, this.keptSeparateBranch(branchId)],
+    )
   }
 
   // ===== Style Review Operations =====
@@ -4360,7 +4381,7 @@ class DatabaseService {
   async getStyleReviews(storyId: string): Promise<StyleReview[]> {
     const db = await this.getDb()
     const rows = await db.select<StyleReviewRow[]>(
-      'SELECT * FROM style_reviews WHERE story_id = ?',
+      'SELECT * FROM story_style_reviews WHERE story_id = ?',
       [storyId],
     )
     return rows.map(rowToStyleReview)
@@ -4371,7 +4392,7 @@ class DatabaseService {
     try {
       const db = await this.getDb()
       await db.execute(
-        `INSERT INTO style_reviews
+        `INSERT INTO story_style_reviews
            (id, story_id, entry_id, phrases, overall_assessment, reviewed_entry_count, failure,
             created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -4406,7 +4427,7 @@ class DatabaseService {
         note: string | null
         created_at: number
       }[]
-    >(`SELECT * FROM time_anchors WHERE story_id = ?`, [storyId])
+    >(`SELECT * FROM story_time_anchors WHERE story_id = ?`, [storyId])
     return rows.map((row) => ({
       id: row.id,
       storyId: row.story_id,
@@ -4429,7 +4450,7 @@ class DatabaseService {
 
   async deleteTimeAnchor(entryId: string): Promise<void> {
     const db = await this.getDb()
-    await db.execute(`DELETE FROM time_anchors WHERE entry_id = ?`, [entryId])
+    await db.execute(`DELETE FROM story_time_anchors WHERE entry_id = ?`, [entryId])
   }
 
   // ===== Pack Variable Operations =====

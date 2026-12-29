@@ -112,6 +112,6 @@ describe('checkpoint load', () => {
     const [record] = await database.getCheckpointRecords('story-1')
 
     expect(record.entriesSnapshot).toEqual([{ id: 'entry-1', branchId: 'branch-1' }])
-    expect(squashed(lastSelect()[0])).toContain('SELECT * FROM checkpoints')
+    expect(squashed(lastSelect()[0])).toContain('SELECT * FROM story_checkpoints')
   })
 })

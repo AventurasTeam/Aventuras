@@ -82,7 +82,7 @@ describe('writes sync does not count', () => {
 
     const statements = submittedStatements()
     expect(statements[0].sql).toContain('sync_suspend')
-    expect(squashed(statements[1].sql)).toContain('UPDATE embedded_images SET')
+    expect(squashed(statements[1].sql)).toContain('UPDATE story_entry_images SET')
     expect(statements[1].params).toEqual(['Interrupted'])
   })
 
@@ -102,7 +102,7 @@ describe('writes sync does not count', () => {
     const statements = submittedStatements()
     expect(statements[0].sql).toContain('sync_suspend')
     expect(statements[1]).toEqual({
-      sql: 'DELETE FROM chapters WHERE id IN (?,?)',
+      sql: 'DELETE FROM story_chapters WHERE id IN (?,?)',
       params: ['c1', 'c2'],
     })
   })

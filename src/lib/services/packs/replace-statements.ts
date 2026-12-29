@@ -123,7 +123,7 @@ export function packReplacementStatements(args: {
   }
 
   const statements: DbStatement[] = [
-    statement('UPDATE preset_packs SET description = ?, author = ?, updated_at = ? WHERE id = ?', [
+    statement('UPDATE packs SET description = ?, author = ?, updated_at = ? WHERE id = ?', [
       packData.description ?? null,
       packData.author ?? null,
       now,

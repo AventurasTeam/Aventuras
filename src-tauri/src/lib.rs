@@ -13,6 +13,8 @@ mod migration_patch;
 mod reasoning_effort;
 mod sync;
 #[cfg(test)]
+mod table_rename_migration;
+#[cfg(test)]
 mod test_db;
 mod time_anchors;
 #[cfg(test)]
@@ -328,6 +330,12 @@ pub(crate) fn migrations() -> Vec<Migration> {
             version: 49,
             description: "style_reviews",
             sql: include_str!("../migrations/049_style_reviews.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 50,
+            description: "prefix_table_names",
+            sql: include_str!("../migrations/050_prefix_table_names.sql"),
             kind: MigrationKind::Up,
         },
     ]

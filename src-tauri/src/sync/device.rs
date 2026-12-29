@@ -93,12 +93,12 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     const NOT_COUNTED: &[&str] = &[
-        "world_state_changes",
-        "world_state_snapshots",
-        "background_images",
-        "kept_separate",
+        "story_world_state_changes",
+        "story_world_state_snapshots",
+        "story_backgrounds",
+        "story_duplicate_dismissals",
         // Written by the app after a counted narration, never by the user.
-        "style_reviews",
+        "story_style_reviews",
         // Not part of a pack's export, so a transfer could not carry an edit to it.
         "pack_runtime_variables",
     ];
@@ -378,7 +378,7 @@ mod tests {
         )
         .await;
         run_migrations(&pool, 44, i64::MAX).await;
-        let pack_time = "SELECT updated_at FROM preset_packs WHERE id = 'p'";
+        let pack_time = "SELECT updated_at FROM packs WHERE id = 'p'";
         assert_eq!(story_time(&pool).await, 0);
         assert_eq!(count(&pool, pack_time).await, 0);
         assert_eq!(
@@ -441,7 +441,7 @@ mod tests {
         exec(&pool, "DROP TRIGGER sync_edit_chapters_del").await;
         assert_eq!(
             uncovered_tables(&pool).await,
-            BTreeSet::from(["chapters".to_string()])
+            BTreeSet::from(["story_chapters".to_string()])
         );
     }
 

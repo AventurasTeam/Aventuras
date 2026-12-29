@@ -385,7 +385,7 @@ pub async fn export_images_zip(
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
     let mut rows = sqlx::query(
-        "SELECT id, image_data FROM embedded_images WHERE story_id = ? ORDER BY created_at ASC",
+        "SELECT id, image_data FROM story_entry_images WHERE story_id = ? ORDER BY created_at ASC",
     )
     .bind(&story_id)
     .fetch(&pool);
@@ -443,12 +443,13 @@ pub async fn export_images_zip(
 #[tauri::command]
 pub async fn embedded_image_extension(app: AppHandle, image_id: String) -> Result<String, String> {
     let pool = open_ro_pool(&app).await?;
-    let row =
-        sqlx::query("SELECT substr(image_data, 1, 256) AS head FROM embedded_images WHERE id = ?")
-            .bind(&image_id)
-            .fetch_optional(&pool)
-            .await
-            .map_err(|e| format!("failed to read image {image_id}: {e}"))?;
+    let row = sqlx::query(
+        "SELECT substr(image_data, 1, 256) AS head FROM story_entry_images WHERE id = ?",
+    )
+    .bind(&image_id)
+    .fetch_optional(&pool)
+    .await
+    .map_err(|e| format!("failed to read image {image_id}: {e}"))?;
     pool.close().await;
 
     let head = row
@@ -467,7 +468,7 @@ pub async fn export_single_image(
     dest_path: String,
 ) -> Result<String, String> {
     let pool = open_ro_pool(&app).await?;
-    let row = sqlx::query("SELECT image_data FROM embedded_images WHERE id = ?")
+    let row = sqlx::query("SELECT image_data FROM story_entry_images WHERE id = ?")
         .bind(&image_id)
         .fetch_optional(&pool)
         .await
@@ -529,9 +530,10 @@ pub async fn export_story_avt(
     if let Some(sid) = &story_id
         && !index_by_id.is_empty()
     {
-        let mut rows = sqlx::query("SELECT id, image_data FROM embedded_images WHERE story_id = ?")
-            .bind(sid)
-            .fetch(&pool);
+        let mut rows =
+            sqlx::query("SELECT id, image_data FROM story_entry_images WHERE story_id = ?")
+                .bind(sid)
+                .fetch(&pool);
         while let Some(row) = rows
             .try_next()
             .await

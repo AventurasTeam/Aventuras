@@ -135,8 +135,8 @@ describe('applyReconciliation', () => {
     const statements = reconciliationStatements(plan, entries)
     expect(statements.map((s) => s.sql.split(' ').slice(0, 2).join(' '))).toEqual([
       'UPDATE story_entries',
-      'UPDATE chapters',
-      'UPDATE world_state_snapshots',
+      'UPDATE story_chapters',
+      'UPDATE story_world_state_snapshots',
       'UPDATE stories',
     ])
   })
@@ -144,7 +144,7 @@ describe('applyReconciliation', () => {
   it('leaves State Tracking records alone: the clock is read from entries', () => {
     const plan = planReconciliation({ entries, chapters: [], times: [reconciled('B', t(3), t(5))] })
     const sql = reconciliationStatements(plan, entries).map((s) => s.sql)
-    expect(sql.some((q) => q.includes('world_state_changes'))).toBe(false)
+    expect(sql.some((q) => q.includes('story_world_state_changes'))).toBe(false)
   })
 
   it('keeps the rest of an entry metadata when it rewrites the times', () => {
@@ -252,7 +252,7 @@ describe('planReconciliation: the checkpoints on rewritten entries', () => {
       checkpoints: [checkpoint('cp1', 'B', t(2))],
     })
     const written = reconciliationStatements(plan, entries).find((s) =>
-      s.sql.startsWith('UPDATE checkpoints'),
+      s.sql.startsWith('UPDATE story_checkpoints'),
     )
     expect(written).toBeDefined()
     expect(JSON.parse(String(written!.params![0]))).toEqual(t(9))
@@ -272,7 +272,7 @@ describe('planReconciliation: world-state snapshots', () => {
     const statements = reconciliationStatements(plan, entries)
     expect(statements.some((s) => s.sql.startsWith('DELETE'))).toBe(false)
     // One statement for the range, matching only the entries that have a snapshot.
-    const updates = statements.filter((s) => s.sql.startsWith('UPDATE world_state_snapshots'))
+    const updates = statements.filter((s) => s.sql.startsWith('UPDATE story_world_state_snapshots'))
     expect(updates).toHaveLength(1)
     const [b, bEnd, c, cEnd, ...matched] = updates[0].params!
     expect([b, JSON.parse(String(bEnd)), c, JSON.parse(String(cEnd))]).toEqual([
@@ -287,7 +287,9 @@ describe('planReconciliation: world-state snapshots', () => {
   it('writes no snapshot clock when nothing was reconciled', () => {
     const plan = planReconciliation({ entries, chapters: [], times: [] })
     expect(
-      reconciliationStatements(plan, entries).some((s) => s.sql.includes('world_state_snapshots')),
+      reconciliationStatements(plan, entries).some((s) =>
+        s.sql.includes('story_world_state_snapshots'),
+      ),
     ).toBe(false)
   })
 })
@@ -303,7 +305,7 @@ describe('reconciliationStatements: an anchor edited for the reconciliation', ()
     createdAt: 4,
   })
   const anchorStatements = (statements: DbStatement[]) =>
-    statements.filter((statement) => statement.sql.includes('time_anchors'))
+    statements.filter((statement) => statement.sql.includes('story_time_anchors'))
 
   it('stores the anchor once, in the same unit', () => {
     const plan = planReconciliation({
@@ -336,7 +338,8 @@ describe('reconciliationStatements: an anchor edited for the reconciliation', ()
     })
     const statements = reconciliationStatements(plan, entries)
     const namingA = statements.filter(
-      (statement) => !statement.sql.includes('time_anchors') && statement.params?.includes('A'),
+      (statement) =>
+        !statement.sql.includes('story_time_anchors') && statement.params?.includes('A'),
     )
     expect(namingA).toEqual([])
     expect(plan.checkpointClocks).toEqual([])

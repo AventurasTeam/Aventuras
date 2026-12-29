@@ -22,7 +22,7 @@ describe('deleting a checkpoint', () => {
   it('removes one that no branch was created from', async () => {
     await database.deleteCheckpoint('unused')
 
-    expect(idsIn('checkpoints')).toEqual(['used'])
+    expect(idsIn('story_checkpoints')).toEqual(['used'])
   })
 
   it('refuses one that a branch was created from', async () => {
@@ -30,7 +30,7 @@ describe('deleting a checkpoint', () => {
       'does not exist or was used to create a branch',
     )
 
-    expect(idsIn('checkpoints')).toEqual(['unused', 'used'])
+    expect(idsIn('story_checkpoints')).toEqual(['unused', 'used'])
     expect((await database.getBranch('b1'))?.checkpointId).toBe('used')
   })
 })

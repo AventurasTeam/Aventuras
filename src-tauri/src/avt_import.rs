@@ -387,7 +387,7 @@ async fn import_images_from<R: Read + Send + 'static>(
 
             handle.block_on(async {
                 sqlx::query(
-                    "INSERT INTO embedded_images (
+                    "INSERT INTO story_entry_images (
                         id, story_id, entry_id, source_text, prompt, style_id, model,
                         image_data, width, height, status, error_message, created_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -682,7 +682,7 @@ mod tests {
 
         assert_eq!(written, 2);
 
-        let rows = sqlx::query("SELECT id, story_id, entry_id, prompt, image_data, width FROM embedded_images ORDER BY prompt")
+        let rows = sqlx::query("SELECT id, story_id, entry_id, prompt, image_data, width FROM story_entry_images ORDER BY prompt")
             .fetch_all(&pool)
             .await
             .unwrap();
@@ -714,7 +714,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(written, 1);
-        let rows = sqlx::query("SELECT prompt FROM embedded_images")
+        let rows = sqlx::query("SELECT prompt FROM story_entry_images")
             .fetch_all(&pool)
             .await
             .unwrap();
