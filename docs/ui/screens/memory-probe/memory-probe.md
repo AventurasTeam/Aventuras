@@ -996,13 +996,16 @@ whichever half was pressed.
 
 With no such capture the tab says **No capture for this turn**, "The
 probe was off when it ran, its capture was replaced at the cap or
-deleted, or it failed to save", with `Show all captures`, which shows the
-list under `All`. The turn's own story and branch are selected, and the
-top bar names the pressed entry ([Surfaces](#surfaces)).
+deleted, or it failed to save. A copied story or a new branch starts with
+none.", with `Show all captures`, which shows the list under `All`. The
+second sentence covers a turn that did write one: a copied story takes no
+captures along, and on a fork a user action with no reply is looked for
+on its own branch alone. The turn's own story and branch are selected,
+and the top bar names the pressed entry ([Surfaces](#surfaces)).
 
 The newest user action, while no reply answers it, can be pressed before
 its capture exists. While its turn runs, the state says "This turn's
-capture isn't written yet." in place of the three reasons, and opens the
+capture isn't written yet." in place of the reasons, and opens the
 capture by itself once it is written, which a screen reader is told. That
 holds for a turn that fails too: its user action is gone then, and its
 capture is titled by that entry's number all the same.

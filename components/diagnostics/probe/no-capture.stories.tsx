@@ -166,8 +166,8 @@ type Story = StoryObj<typeof HubView>
 
 const TITLE = 'No capture for this turn'
 const REASONS =
-  'The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.'
-const ANY_REASON = /probe was off|replaced at the cap|failed to save/
+  'The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save. A copied story or a new branch starts with none.'
+const ANY_REASON = /probe was off|replaced at the cap|failed to save|copied story/
 const NOT_YET = "This turn's capture isn't written yet"
 const SHOW_ALL = 'Show all captures'
 
@@ -200,7 +200,7 @@ async function showAll(): Promise<void> {
   await expect(title()).toHaveTextContent(/^Diagnostics$/)
 }
 
-/** Canon's three reasons, over the list, under the pressed entry's number. */
+/** Canon's reasons, over the list, under the pressed entry's number. */
 export const DesktopReasons: Story = {
   play: at('desktop', async () => {
     await expectReasons()

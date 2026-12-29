@@ -1036,20 +1036,6 @@ slice-planning gate forces its resolution before that slice is planned.
   composer's height on Android. **Settled by** the strip, the composer or
   both giving way while an entry is edited.
 
-- **`No capture for this turn` can give three reasons that aren't so.** In a
-  duplicated story: a copy keeps the Probe switch and its replies' action ids
-  and starts with no captures, so a turn from before the copy says that the
-  probe was off, or that the capture was replaced, deleted or never saved, while
-  it stands in the original. And on a fork, for a user action with no reply
-  there (forked at that action, or its reply deleted on the fork): the parent
-  can hold a capture taken for it, and the lookup asks the action's own branch
-  alone. The three reasons are
-  [canon's](../ui/screens/memory-probe/memory-probe.md#from-reader-composer),
-  older than Slice 7b.9, whose review found this (2026-12-28; both lookups run,
-  the screen read). **Settled by** a fourth sentence in canon, the wireframe and
-  the copy, for instance "A copy or a fork starts with none.", or ruling it
-  fine.
-
 - **The App Settings link to a story's Probe switch lets an unbroken title
   run off the pane.** A story title of 81 characters with no break passes the
   right edge on tablet and phone; one with spaces wraps. Seen in a story at
