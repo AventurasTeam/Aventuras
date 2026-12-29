@@ -454,6 +454,48 @@ describe('a step on the opened capture', () => {
   })
 })
 
+/** Two captured budgets no engine can take: through storage each is null. */
+const twoBadBudgets = (): ReadyRead => {
+  const payload = SIM_CASES.nullBudget.payload()
+  const retrievalBudgets = { ...payload.params.retrievalBudgets, entities: Number.NaN }
+  return readOf({
+    payload: () => ({ ...payload, params: { ...payload.params, retrievalBudgets } }),
+    edit: {},
+  })
+}
+
+describe('the notice over a refused captured budget', () => {
+  it('names one still bad, once the first is mended, until there is a result', () => {
+    vi.useFakeTimers()
+    openInSlot(OPEN)
+    enterStep()
+    const read = twoBadBudgets()
+    useOpenedCapture.mockReturnValue(read)
+    const { rerender } = render(drawn())
+    const mend = (leaf: 'retrievalBudgets.entities' | 'retrievalBudgets.lore') => {
+      act(() =>
+        diagnosticsHubStore.setSlot('probe', (slot) =>
+          withSimulation(slot, 'pc_1', (step) =>
+            withLeafSet(step, read.capture.payload, leaf, 150),
+          ),
+        ),
+      )
+      rerender(drawn())
+    }
+    expect(screen.getByRole('note').textContent).toMatch(/^Budgets · Entities: /)
+
+    mend('retrievalBudgets.entities')
+    act(() => vi.advanceTimersByTime(5000))
+    expect(screen.getByRole('note').textContent).toMatch(/^Budgets · Lore: /)
+
+    mend('retrievalBudgets.lore')
+    expect(screen.getByRole('note')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(250))
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(screen.getByTestId('diff-line')).toBeTruthy()
+  })
+})
+
 describe('a value typed into the panel', () => {
   /** A step drawn on the light capture, with what types a budget of its entities. */
   function drawStep() {

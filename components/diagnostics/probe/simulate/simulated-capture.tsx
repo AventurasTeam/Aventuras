@@ -30,8 +30,18 @@ import { useStorySettings } from '../use-story-settings'
 type RefusedField = Extract<SimulationOutcome, { kind: 'refused' }>['field']
 
 const BUDGET_PATH = 'retrievalBudgets.'
+const isBudget = (leaf: string): leaf is RefusedField => leaf.startsWith(BUDGET_PATH)
 const typeOfBudget = (field: RefusedField): RetrievalType =>
   field.slice(BUDGET_PATH.length) as RetrievalType
+
+/** The simulator names the first bad budget alone, and keeps naming it once it is mended. */
+function budgetToMend(
+  payload: ProbeCapturePayload,
+  draft: ProbeSimulation['draft'],
+  refused: RefusedField,
+): RefusedField {
+  return Object.keys(draftProblems(payload, draft)).find(isBudget) ?? refused
+}
 
 /** What a result says beyond its rows; null where there is no result. */
 function readingOf(payload: ProbeCapturePayload, outcome: SimulationOutcome | null) {
@@ -42,13 +52,6 @@ function readingOf(payload: ProbeCapturePayload, outcome: SimulationOutcome | nu
     counts: diffCounts(payload, outcome),
     ...inexactTypes(outcome),
   }
-}
-
-/** An edit nests as the captured values do, so an empty group is still no edit. */
-function holdsLeaf(edit: object): boolean {
-  return Object.values(edit).some((value: unknown) =>
-    typeof value === 'object' && value !== null ? holdsLeaf(value) : value !== undefined,
-  )
 }
 
 /** The panel over the slot's step. Stores alone, no context: on phone it is in a Sheet's portal. */
@@ -128,7 +131,7 @@ export function SimulatedCapture({
   const applied = step?.applied ?? null
   const [ran, setRan] = useState({ outcome: shown, applied })
   if (ran.outcome !== shown) setRan({ outcome: shown, applied })
-  const edited = ran.applied !== null && holdsLeaf(ran.applied)
+  const edited = ran.applied !== null && Object.keys(ran.applied).length > 0
 
   if (shown?.kind === 'damaged') {
     return <UnreadableCapture sentence={t('diagnostics:probe.capture.unreadable.damaged')} />
@@ -151,12 +154,12 @@ export function SimulatedCapture({
     // sections would remount them, and lose their scroll.
     <>
       {diff === null ? null : <DiffLine {...diff} />}
-      {shown?.kind === 'refused' ? (
+      {step !== null && shown?.kind === 'refused' ? (
         // The inset the line in its place has of its own.
         <View className="px-3 pt-2">
           <ProbeNotice tone="warning">
             {t('diagnostics:probe.simulate.badBudget', {
-              type: typeLabel(typeOfBudget(shown.field)),
+              type: typeLabel(typeOfBudget(budgetToMend(payload, step.draft, shown.field))),
             })}
           </ProbeNotice>
         </View>
