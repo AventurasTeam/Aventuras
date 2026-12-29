@@ -451,7 +451,7 @@ owns the estimate's lifecycle.
   Unsaved changes dialog decides. `openSetWindow` never throws at its
   caller: it logs `reader.set_window_failed` and toasts. The fields it
   logs are the ref, as the truncation toast's are
-  (`app/_layout.tsx:115`). No story-leave modal: a push to App Settings
+  (`app/_layout.tsx:116`). No story-leave modal: a push to App Settings
   isn't leaving the story under Milestone 7's leave rule (its C4).
 - **The line's link** shows in `unknownWindow` only, with the resolved
   narrative target's provider and model as the ref.
@@ -469,7 +469,7 @@ owns the estimate's lifecycle.
 
 ### The route
 
-- **The Memory branch** (`app/story-settings/[storyId].tsx:299-315`)
+- **The Memory branch** (`app/story-settings/[storyId].tsx:298-314`)
   passes `budgetsSummary`, which renders `MemoryHeadroomLine` with the
   story id, the current branch (`:208`), the stored settings and
   definition from the panel data (`:200-203`), the draft, and `active`.

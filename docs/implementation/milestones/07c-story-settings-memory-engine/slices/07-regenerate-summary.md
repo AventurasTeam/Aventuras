@@ -282,7 +282,7 @@ parts) under `REGEN_METADATA_SITE`.
   which is what the function's rule asks
   (`chapter-close-metadata-call.ts:89-92`).
 - **No live settings.** The phase's file imports no `appSettingsStore`:
-  `eslint.config.js:369-399` bans it under `lib/pipeline/definitions/`.
+  `eslint.config.js:386-416` bans it under `lib/pipeline/definitions/`.
   An App Settings edit made mid-run reaches the next run, never this
   one's later calls.
 - **The parts.** `cutChapterRangeParts` on the row's range and the

@@ -185,7 +185,7 @@ and this summary differ, canon wins.
 - **One shell.** `barBelowPanes`
   (`components/shells/settings-shell.tsx:54-58,73,115,129`) is the old
   phone placement, which Story Settings' route alone asks for
-  (`[storyId].tsx:395`); it goes (below).
+  (`[storyId].tsx:394`); it goes (below).
 
 ### First task: the hook, with no behaviour change
 
@@ -222,7 +222,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 ### The guarded entry: `requestTab` (C1)
 
 - **Every press and every arriving link calls it:** the rail
-  (`[storyId].tsx:392`), the phone's back from a tab to the list
+  (`[storyId].tsx:391`), the phone's back from a tab to the list
   (`:229-232`, reached from the chrome `←` and from Android back through
   `useMasterDetailBack`, `:236`), the breadcrumb's settings segment
   (`:343`), the status pill's jump to Memory (`:385`), and a `tab`
@@ -241,7 +241,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 - **The phone's collapse to the list is guarded.** On phone with a tab
   selected, back calls `requestTab(null)`; on every other tier back
   leaves the surface through the dirty guard as today
-  (`[storyId].tsx:225,231`).
+  (`[storyId].tsx:224,230`).
 
 ### The plain select: `selectTab` (C1)
 
@@ -371,7 +371,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 - **Panels stay mounted** (`settings-shell.tsx:107-113`). A clean
   tab's draft is its stored values, a Cancel keeps the dirty tab's
   draft, and the embedder block keeps its state. Its `active` keeps
-  reading `activeTab` (`[storyId].tsx:309`): each change from hidden to
+  reading `activeTab` (`[storyId].tsx:308`): each change from hidden to
   shown rescans the installed models, and a press on the shown Memory
   tab rescans nothing.
 - **The run gate is unchanged.** Every field and Save disable while a run
@@ -403,7 +403,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   shell's `PlaceholderTab` story opens on `pack`
   (`settings-shell.stories.tsx:166,173`); each takes a registered id.
 - **The panel switch.** The route's `landsLater` fallback
-  (`[storyId].tsx:316-321`) goes, since every rail tab has a panel; the
+  (`[storyId].tsx:315-320`) goes, since every rail tab has a panel; the
   chain ends on the missing-story state, which only a Memory tab with no
   story id could reach. The Advanced branch joins the chain. These edits
   stay outside the Memory branch (`:299-315`), which 7c.3 and 7c.8 edit.
@@ -484,7 +484,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   hidden until M8 and M8.3.
 - Code comments this slice makes wrong: the shell's `saveBar` and
   `barBelowPanes` prop docs (`settings-shell.tsx:52-58`); the route's
-  back comment, "within-session, unguarded" (`[storyId].tsx:227-228`),
+  back comment, "within-session, unguarded" (`[storyId].tsx:226-227`),
   and its parameter and select comments (`:157-158`, `:164-166`); and in
   `tabs.ts` the ones on the tab select and on `syncTabParam`'s
   render-time sync (`:62-65`, `:74-77`).
@@ -503,7 +503,7 @@ reads as unsaved until the story is re-read.
 ### What this slice leaves for 7c.2, 7c.3 and 7c.8
 
 - **For 7c.2, which follows.** The route parts 7c.2 edits stay as they
-  are today: the Generation branch (`[storyId].tsx:280-288`), `onCommit`
+  are today: the Generation branch (`[storyId].tsx:279-287`), `onCommit`
   (`:75-83`), where 7c.2 maps its `'needs lead'` refusal, the
   `hasTurns` read and its `confirmFlagged` handoff (`:102-132`), which
   7c.2 also hands to `StorySettingsSurface`, the split between
@@ -513,7 +513,7 @@ reads as unsaved until the story is re-read.
   row. 7c.2 builds on the tab hook and reads `activeTab`; it calls
   neither entry.
 - **For 7c.3 and 7c.8, unordered.** The Memory branch
-  (`[storyId].tsx:299-315`) keeps whatever props either has given it
+  (`[storyId].tsx:298-314`) keeps whatever props either has given it
   (`recordSlot` and `statusSlot`; `budgetsSummary`), and `activeTab`
   stays the name of the tab the shell shows, which 7c.8's headroom line
   reads as `active` (criteria 27 and 28).

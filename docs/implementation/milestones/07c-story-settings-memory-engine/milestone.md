@@ -197,7 +197,7 @@ Settings shares).
   Settings.
 - **One guarded entry selects a tab for the user:** `requestTab`, which
   takes a tab id and an optional slot. Every press and every arriving
-  link calls it: the rail (`[storyId].tsx:392`), the
+  link calls it: the rail (`[storyId].tsx:391`), the
   phone's back from a tab to the list (`:229-232`), the breadcrumb's
   settings segment (`:343`), the status pill's jump to Memory (`:385`),
   and a `tab` parameter arriving on the mounted screen (`:159-161`). It
@@ -265,7 +265,7 @@ Settings shares).
   narrative override.
 - **A link out asks first.** A control that leaves the screen from a
   dirty tab goes through the session's leave request: the breadcrumb
-  does today (`[storyId].tsx:335`), and 7c.3's `entry #n` links and
+  does today (`[storyId].tsx:334`), and 7c.3's `entry #n` links and
   7c.8's `Set window` do the same. The Models panel's `Set window` on an
   override row is the same push, written inline
   (`components/story-settings/models-panel.tsx:264-271`). The shared
@@ -305,11 +305,11 @@ contributes a settings patch and a column patch and nothing else
   (`:25-45`). `StorySettingsSessionPatch` gains `definition?`.
 - **The definition is written with the rest.**
   `saveStorySettingsSession`
-  (`lib/actions/stories/update-story-settings.ts:79-141`) writes the
+  (`lib/actions/stories/update-story-settings.ts:103-170`) writes the
   definition keys in the transaction that writes settings and columns
   and refuses unknown keys as it does for settings. It parses the
   definition it reads back, then patches the open story's `definition`
-  beside its `settings` (`:138-139`). A run reads the open story's
+  beside its `settings` (`:76-80`). A run reads the open story's
   definition (`lib/pipeline/definitions/generation-context.ts:388`), so
   without that patch the next turn would use the old one.
 - **A missing or unreadable definition is a state, not a crash.** The
@@ -344,7 +344,7 @@ contributes a settings patch and a column patch and nothing else
   current branch before taking the lock, reads the stored definition
   and the lead inside it, and keeps its gate check after those reads,
   with the write tracked from that same tick
-  (`update-story-settings.ts:94-100`), so a run reserved right after
+  (`update-story-settings.ts:118-124`), so a run reserved right after
   waits for it. It takes no other lock, so the lock's order rule holds.
   A save with no definition takes no lock.
 - **One read of the branch's lead, refreshed by every writer.** A
@@ -409,7 +409,7 @@ contributes a settings patch and a column patch and nothing else
   (`components/compounds/app-actions-menu.tsx:96-102`,
   `components/compounds/story-tools-group.ts:16`), which is also where
   the gate reason comes from, and Story Settings passes it only for an
-  open story (`[storyId].tsx:364-372`). 7c.2 builds the group whenever
+  open story (`[storyId].tsx:363-371`). 7c.2 builds the group whenever
   a story is in scope and gives it the gate reason and whether the
   branch has a character as inputs of their own. Each of the five
   screens that show the menu over a story passes its own gate reason as
@@ -446,7 +446,7 @@ session (`components/story-settings/memory-knobs-panel.tsx:48-60`).
   `recordSlot`, rendered under the toggle, and `statusSlot`, rendered
   at the section's end. `MemoryKnobsPanel` passes them through as it passes
   `embedder` (`memory-knobs-panel.tsx:30,77`), and the route supplies
-  them in its Memory branch (`[storyId].tsx:299-315`) with the story's
+  them in its Memory branch (`[storyId].tsx:298-314`) with the story's
   current branch and run gate. Story Settings fills them with the
   piggyback record and with the status block and `Run classifier now`;
   these read the database and the generation store, and sit outside the
@@ -594,7 +594,7 @@ Consumer: 7c.9.
 - **The lore cap is stored.** `app_settings.close_lore_create_cap`,
   integer, `NOT NULL DEFAULT 3`; `closeLoreCreateCap` in the config
   schema, the defaults and the store's field lists
-  (`lib/stores/app-settings/app-settings.ts:37-52,64-82`), with its
+  (`lib/stores/app-settings/app-settings.ts:39-54,67-85`), with its
   bounds exported from `lib/db` as `CLOSE_LORE_CREATE_CAP_MIN` and
   `CLOSE_LORE_CREATE_CAP_MAX` for 7c.9's operation and control. The
   constant goes (`lib/pipeline/definitions/close-agent/lore-tools.ts:27`).
@@ -737,13 +737,13 @@ slice reads the earlier one's result.
 - **`components/story-settings/memory-panel.tsx`.** This milestone
   doesn't edit the file: the classifier's slots are on the knobs panel
   (C3). The route's Memory branch hands it `active`
-  (`[storyId].tsx:309`), which rescans the installed models each time the
+  (`[storyId].tsx:308`), which rescans the installed models each time the
   tab is shown; 7c.1, 7c.3 and 7c.8 keep it.
 - **`locales/en/story-settings.json`.** This milestone adds keys, removes
   five dead ones (7c.1) and renames none.
 - **Run-time settings reads.** A phase reads the run's snapshot,
   `ctx.runSettings.appSettings`, and a lint fence bans the live store
-  under `lib/pipeline/definitions/` (`eslint.config.js:369-399`). 7c.5's
+  under `lib/pipeline/definitions/` (`eslint.config.js:386-416`). 7c.5's
   lore cap reads it there; 7c.6's window resolve and 7c.7's run read
   through the existing reads (`periodic-classifier.ts:191`,
   `chapter-close-metadata-call.ts:100`).
