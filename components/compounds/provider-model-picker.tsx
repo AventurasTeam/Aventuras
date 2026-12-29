@@ -38,6 +38,7 @@ import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { searchTerm } from '@/lib/keyword-terms'
 import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
@@ -127,7 +128,7 @@ function matchesQuery(
     return capabilities?.[capabilityFlag] === true
   }
   if (modelId.toLowerCase().includes(lc)) return true
-  if (providerName.toLowerCase().includes(lc)) return true
+  if (searchTerm(providerName).includes(searchTerm(trimmed))) return true
   return false
 }
 
