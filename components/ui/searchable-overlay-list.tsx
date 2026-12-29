@@ -824,6 +824,9 @@ function SheetNativeList<T>({
   )
 }
 
+// The Sheet's side border is drawn beneath its content, where a heading's fill would cover it.
+const SHEET_HEADING_INSET: ViewStyle = { marginHorizontal: StyleSheet.hairlineWidth }
+
 // Native side uses SectionList for free sticky headers when any section requests them.
 function RowListNative<T>({
   sections,
@@ -890,6 +893,7 @@ function RowListNative<T>({
       // Native has no group role: `headerLabel` names a node header's View itself.
       accessibilityLabel={typeof section.header === 'string' ? undefined : section.headerLabel}
       className="bg-bg-overlay px-row-x-md py-1"
+      style={variant === 'sheet' ? SHEET_HEADING_INSET : undefined}
     >
       {typeof section.header === 'string' ? (
         <Text variant="muted" size="xs" className="uppercase tracking-wide">

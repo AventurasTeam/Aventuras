@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement, type ComponentType, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -19,7 +19,8 @@ const list = vi.hoisted(() => ({
     | null,
 }))
 
-vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
+const layout = vi.hoisted(() => ({ tier: 'phone' }))
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => layout.tier }))
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
 // A View with a testID hands its onLayout to the test, which lays cells out when it says so.
 vi.mock('react-native', async (importOriginal) => {
@@ -121,7 +122,9 @@ vi.mock('@rn-primitives/popover', () => ({}))
 vi.mock('@rn-primitives/portal', () => ({ Portal: null }))
 vi.mock('@rn-primitives/slot', () => ({ Slot: null }))
 vi.mock('lucide-react-native', () => ({ Check: null, Search: null, X: null }))
-vi.mock('react-native-gesture-handler', () => ({ ScrollView: null }))
+vi.mock('react-native-gesture-handler', () => ({
+  ScrollView: ({ children }: { children?: ReactNode }) => children,
+}))
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: null }))
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
@@ -176,8 +179,44 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  layout.tier = 'phone'
   vi.clearAllMocks()
   warn.mockRestore()
+})
+
+// The sheet's border is its background's, drawn under the content, and a heading paints a fill.
+describe("the phone Sheet's section headings", () => {
+  const margins = (heading: Element) => {
+    const { marginLeft, marginRight } = getComputedStyle(heading)
+    return [marginLeft, marginRight]
+  }
+
+  it('leave the sheet its side border', () => {
+    render(<Harness />)
+
+    for (const key of ['a:header', 'b:header']) {
+      const heading = document.querySelector(`[data-testid="${key}"]`)!.firstElementChild!
+      // `StyleSheet.hairlineWidth`, the border the Sheet draws.
+      expect(margins(heading)).toEqual(['1px', '1px'])
+    }
+  })
+
+  // The inline popover's border is its own box's, so its content is inside it already.
+  it('are not inset in the inline popover', () => {
+    layout.tier = 'tablet'
+    render(
+      <SearchableOverlayList<string>
+        searchPlacement="as-trigger"
+        sections={SECTIONS}
+        onQueryChange={() => {}}
+        renderRow={() => null}
+        onActivate={() => {}}
+      />,
+    )
+    fireEvent.focus(screen.getByRole('combobox'))
+
+    expect(margins(screen.getByText('A').parentElement!)).toEqual(['0px', '0px'])
+  })
 })
 
 describe("the phone Sheet's section anchor", () => {
