@@ -72,9 +72,9 @@ function syncBridge(native: CloseBridge): void {
   unsubscribe = null
 }
 
-// One listener held while any surface is dirty. Per-surface listeners can't work: the compiler
+// One listener held while any surface is armed. Per-surface listeners can't work: the compiler
 // hoists a capture-free handler to module scope, addEventListener dedupes by reference, and
-// the first surface to go clean would unhook every other.
+// the first surface to disarm would unhook every other.
 const unloadHolders = new Set<object>()
 
 function preventUnload(event: BeforeUnloadEvent): void {
@@ -96,16 +96,16 @@ function holdUnload(holder: object): () => void {
  *
  * Navigator actions are replayed exactly after the surface confirms leaving,
  * preserving the original pop/reset target. On Electron the main process
- * holds a close or a reload until every dirty surface has run the callback it
+ * holds a close or a reload until every armed surface has run the callback it
  * is handed, so the user answers each surface's own Save / Discard / Cancel
  * dialog in turn. In a browser `beforeunload` cannot be resumed once it
  * returns, so the guard can only raise the browser's native prompt —
  * `requestLeave` never runs there.
  *
- * @param dirty - Whether the surface currently holds unsaved work.
+ * @param holdsLeave - Whether a leave must ask or wait: unsaved work, or a save that is out.
  * @param requestLeave - Runs its argument once the user confirms leaving.
  */
-export function useUnsavedChangesGuard(dirty: boolean, requestLeave: LeaveRequest): void {
+export function useUnsavedChangesGuard(holdsLeave: boolean, requestLeave: LeaveRequest): void {
   const navigation = useNavigation()
   const { key: routeKey } = useRoute()
   const requestLeaveRef = useRef(requestLeave)
@@ -116,7 +116,7 @@ export function useUnsavedChangesGuard(dirty: boolean, requestLeave: LeaveReques
   })
 
   // Asks before the story-leave confirm: a pop it releases runs that check before replaying.
-  usePreventRemove(dirty, ({ data }) => {
+  usePreventRemove(holdsLeave, ({ data }) => {
     requestLeaveRef.current(() => {
       // A replayed pop names no route, so one released after another took this screen off the
       // stack would take the screen beneath too.
@@ -125,13 +125,13 @@ export function useUnsavedChangesGuard(dirty: boolean, requestLeave: LeaveReques
       storyLeavePop(routeKey)(() => navigation.dispatch(data.action))
     })
   })
-  useEffect(() => (dirty ? armUnsavedPop(routeKey) : undefined), [dirty, routeKey])
+  useEffect(() => (holdsLeave ? armUnsavedPop(routeKey) : undefined), [holdsLeave, routeKey])
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined
 
     const native = closeBridge()
-    if (!dirty) {
+    if (!holdsLeave) {
       // Still syncs: a reload leaves the main process holding a guard armed
       // by the previous renderer, with no listener behind it.
       if (native != null) syncBridge(native)
@@ -154,5 +154,5 @@ export function useUnsavedChangesGuard(dirty: boolean, requestLeave: LeaveReques
         syncBridge(native)
       }
     }
-  }, [dirty])
+  }, [holdsLeave])
 }

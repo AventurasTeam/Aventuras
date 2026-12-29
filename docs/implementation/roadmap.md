@@ -1452,7 +1452,7 @@ own.
 - **M9.5 — A toast fired under a modal Sheet may be hidden from assistive
   tech.** (2026-10-09) Radix's `hideOthers` marks everything outside a
   modal Sheet `aria-hidden`, and the `Toaster` renders in-tree
-  (`app/_layout.tsx:107`, `components/ui/toast.tsx:194`), so a toast
+  (`app/_layout.tsx:107`, `components/ui/toast.tsx:196`), so a toast
   fired while the peek drawer or another modal Sheet is open may sit
   under the scrim and go unannounced; the peek's `Set as lead` refusal
   toast is a new instance. Raised in 4.5b's review, 2026-10-09. Verified
