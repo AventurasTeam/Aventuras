@@ -158,7 +158,7 @@ pane renders one run or the whole turn depending on selection.
 │ ▸ entry #45 · 13:58:02   ○      1 run   │  ▾ 14:02:18  POST api…  200  0.34s    ↗  │
 │                                         │                                          │
 │                                         │  Logs (6)                                │
-│                                         │  ▾ 14:02:18  warn  retrieval.…       ↗   │
+│                                         │  ▾ 14:02:18  WARN  retrieval.…       ↗   │
 │                                         │                                          │
 │                                         │  Deltas (12)                             │
 │                                         │  [●update] Entity · Kael · state         │
@@ -822,8 +822,8 @@ The status slot adapts per `state`:
   its slot still reads `[ERR]`, and its status puts it in that bucket
   for the Status filter.
 
-**Transition**: in-flight → completed/failed = ~200ms crossfade
-in the status slot. Dot fades out, chip fades in. Duration
+**Transition**: in-flight → completed/failed = the chip fades in
+over ~200ms in the status slot; the dot goes at once. Duration
 populates simultaneously. Row position stable (reverse-chrono by
 `startedAt`); identity is uuid-keyed per the
 [Row identity stability](#row-identity-stability-call-log)
@@ -1070,8 +1070,9 @@ The tab strip falls back to a Select
   state per render, not snapshot.
 - **Pulse animation**: web via CSS keyframes; native via
   Reanimated `withRepeat(withTiming(...))`. ~1.5s loop.
-- **Crossfade transition**: simple opacity ease ~200ms on the
-  status slot when state field updates.
+- **Fade-in transition**: simple opacity ease ~200ms on the status
+  slot's new mark when state field updates; the old one unmounts at
+  once.
 - **Virtualization** per [`patterns/lists.md`](../../patterns/lists.md)
   for the call list, through the hub's shared row list
   (`HubRowList`, `components/diagnostics/row-list.tsx`). The
