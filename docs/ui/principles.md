@@ -250,7 +250,9 @@ to a fixed parent.
   whose target surface is already in the stack pops back to that
   screen instead of pushing a second one, and hands it the link's
   selection (row, tab), which the screen then shows. A surface with a
-  dirty save session raises its navigate-away guard first. App
+  dirty save session raises its navigate-away guard first. Another
+  story's screen with one of the open story's above it is not popped back
+  to, for the reason below: a second one opens over them. App
   Settings and the Diagnostics Hub, which open above the story, are
   reused only when the one in the stack sits on the open story's
   stack (the screen below it, past App Settings and the hub, is one

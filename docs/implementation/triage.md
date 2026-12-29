@@ -1127,31 +1127,6 @@ slice-planning gate forces its resolution before that slice is planned.
   test. No shipped listener is known to throw one. **Settled by** `messageOf`
   from `@/lib/thrown` in both, as `lib/probe/changes.ts` has.
 
-- **A link to a story's Story Settings can pop another story's running
-  reader without asking.** `useSurfaceNavigate`
-  (`hooks/use-surface-navigate.ts`) returns to a Story Settings already on
-  the stack by popping every screen above it, and never asks whose they
-  are. The story-leave guard holds a pop only while its own screen is
-  focused (`hooks/use-story-leave-guard.ts`), and the focused screen is
-  then the one with the link. A screen with unsaved work still asks: that
-  guard isn't tied to the focus (`hooks/use-unsaved-changes-guard.ts`). So
-  with story S's Story Settings on the stack, story T's reader running
-  above it and the link to S pressed above both, T's reader goes with no
-  `Cancel & leave`. Once T's last screen is off the stack the open story
-  is cleared (`hooks/use-open-story-lifetime.ts`) while its run is still
-  live. Two places have it: the probe tab's links to Story Settings ·
-  Memory (`components/diagnostics/probe/use-story-settings-link.ts`) and
-  Embedding models' rows in App Settings
-  (`components/compounds/embedding-models-panel.tsx`). It is rare: opening
-  T drops S's screens unless one holds unsaved work
-  (`hooks/use-replace-story-stack.ts`), and leaving such a screen asks
-  first, so it takes a save that landed over a store that couldn't be
-  re-read (`components/settings/save-session-core.tsx`). Slice 7b.9's fix
-  to the leave guard (R7) doesn't change it. Found planning Slice 7b.7
-  (2026-12-27), by reading, not reproduced. **Settled by** a fix in
-  `useSurfaceNavigate`: push where another story's screen stands between,
-  as `useAboveStoryNavigate` does off the open story's stack.
-
 - **A link inside a sentence has no touch-target rule.**
   [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
   names rows, form inputs, `Chip` and `IconAction`. A link drawn as a
