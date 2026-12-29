@@ -19,13 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **A native `Popover` would open behind a Dialog.**
-  `components/ui/popover.tsx` raises its overlay to 100 on web only; on
-  native it stays at 0, under a Dialog's 50, as the native `Select` did
-  before Slice 7.8 gave its layer 60. No Popover opens inside a Dialog
-  today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
-  same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the
@@ -791,16 +784,11 @@ slice-planning gate forces its resolution before that slice is planned.
   try with a list taller than the panel, and `ContextScrollView` if it
   sticks.
 
-- **`Toolbar` has four small faults.** All in
+- **`Toolbar` has three small faults.** All in
   `components/compounds/toolbar.tsx`, so on the screens that use it. The
-  first three found at Slice 7b.4's Android and desktop checks
+  first two found at Slice 7b.4's Android and desktop checks
   (2026-12-24), the last in Slice 7b.7 (2026-12-27). **Settled by** each
   one's own fix:
-  - `Toolbar.Search` names its input by the placeholder alone. On web
-    that is its accessible name, kept once text is typed; on Android the
-    placeholder is only a hint, with no `content-desc`. TalkBack wasn't
-    tried. The fix: an accessibility label on the input, after a TalkBack
-    listen.
   - The search's ⓘ button shows no keyboard focus on web: it has
     `outline-none` and no ring (`ScopeHelpTrigger`). The fix: the shared
     focus ring.
@@ -822,11 +810,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
   Android check and review (2026-12-24). **Settled by** each one's own
   fix:
-  - An arrival still looking for its row pulls the list back from a mouse
-    wheel or a TalkBack scroll until it lands. A drag ends the search
-    (`onScrollBeginDrag`), and neither of those scrolls sends a
-    begin-drag. Read from source, not tried on a device. The fix: end the
-    search on any scroll the list didn't make.
   - On a tablet, pressing a row below an open one whose header is off
     screen closes that row and throws the pressed header up by the
     closing body's height: 4,729 px on the emulator before an open row
@@ -839,13 +822,6 @@ slice-planning gate forces its resolution before that slice is planned.
     the 96 dp the follow reaches (`FOLLOW_TOP_DP`). Lines in one update
     keep the top. Found at Slice 7b.6's review (2026-12-26). The fix:
     follow for as long as the reader hasn't scrolled, not by distance.
-  - At a list's very end a landing can leave the row in view about one
-    row lower, 82 and 92 dp on the emulator, in 2 of 17 landings of ten
-    or fewer in the inspector's pane; the next scroll mends it. Likely
-    Android's: as measured rows shrink the content, its scroll view
-    clamps the offset and the anchoring then moves it again. Not traced.
-    Found at Slice 7b.6's review (2026-12-26). The fix: trace it first,
-    or rule it fine.
   - Rows that land while another screen covers the hub cost a scrolled
     list its place by as many once it shows: on the emulator, 40 log
     lines landed under App Settings, and the view came back on lines 40
@@ -864,12 +840,6 @@ slice-planning gate forces its resolution before that slice is planned.
     a Deltas row sends such arrivals, and Slice 7b.6 shipped it as it is
     (ruled 2026-12-25): only a long run's writes, mainly a chapter
     close's, reach that depth. The fix: not chosen.
-  - With a hardware keyboard, a row focused far above the view could keep
-    the list from coming to rest: FlatList keeps the rows around it
-    mounted, as it kept its first rows before Slice 7b.5's review, and
-    sizes the gap below them from an average height. Read from source,
-    not tried. The fix: start that gap at the end of the row above it, in
-    `VirtualizedList`, which is a patch.
 
 - **On desktop a long Delta log arrival shows before it has settled.**
   For about 250 ms it shows its first rows, some unnamed. The rows are
@@ -928,15 +898,6 @@ slice-planning gate forces its resolution before that slice is planned.
   reproduced. Found in Slice 7b.4 (2026-12-24). **Settled by** taking the
   parked entry up: its resync, or `guardSubscribers`
   (`lib/diagnostics/core/guard-subscribers.ts`) on those stores.
-
-- **An emptied list isn't announced.** When a search or a filter hides
-  every row, the line that says so has no live region, so a screen
-  reader hears nothing unless it reads on. Every list screen shares it:
-  `ModuleList`, the story list, the History tabs, the Providers model
-  list, `EmptyState` and the hub's `FilterEmptyState`. Found at Slice
-  7b.4's review (2026-12-24), by reading. **Settled by** one
-  always-mounted status region per list whose text changes
-  ([the lesson](lessons-learned/android-flattens-live-regions.md)).
 
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
@@ -1568,15 +1529,6 @@ slice-planning gate forces its resolution before that slice is planned.
     because an entry's number alone can't say which turn it was
     (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
 
-- **On iOS a new sort or filter could move the probe's list.** The list lets
-  go of React Native's `maintainVisibleContentPosition` in the commit of
-  another sort or filter (`useScrollAnchor`,
-  `components/diagnostics/probe/probe-list-pane.tsx`). Android forgets the
-  card it was holding; iOS keeps it, and moves the list by what that card
-  moved when the prop comes back (`RCTScrollViewComponentView.mm`). Read, and
-  run as a model, at Slice 7b.7's review (2026-12-27); iOS isn't built yet.
-  **Settled by** a look on the first iOS build.
-
 - **A second Story Settings screen can undo what the first one saved.** The
   Memory tab's knobs seed their draft once and compare it with the stored
   value (`components/story-settings/memory-knobs-panel.tsx`), so when another
@@ -1831,14 +1783,6 @@ slice-planning gate forces its resolution before that slice is planned.
   shipped yield alone takes 702 (first press, median). The trial read the
   positions within 4 of the entry, which a run of `system` entries can
   defeat; a real one asks for the next entry.
-
-- **The reader's text stands about 136 px too high for some frames after
-  `Updating memory…` goes, on Android.** The strip takes 52 dp from the
-  reader's native view. When it leaves, the view grows at once, but the page
-  still lays itself out for the smaller height, with a gap under the text.
-  Filmed on the emulator at Slice 7b.9's load test (2026-12-28), on `main`
-  too. **Settled by** the page following the view's height in the same
-  frame, or a strip that overlays the reader.
 
 - **Every row wrapper of the reader renders on each streamed chunk on
   desktop.** One prop is new each time, `onRetrySystemEntry`

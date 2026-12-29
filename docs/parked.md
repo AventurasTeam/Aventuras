@@ -567,6 +567,20 @@ Adds a Pack tab section or sibling control set; design pass picks
 the affordance shape once the static pack workflow has been used
 in practice.
 
+#### iOS bring-up: the probe's list jumps at a new sort or filter
+
+The probe tab's list lets go of React Native's
+`maintainVisibleContentPosition` in the commit of another sort or filter
+(`useScrollAnchor`, `components/diagnostics/probe/probe-list-pane.tsx`).
+Android forgets the card it was holding. iOS keeps it
+(`RCTScrollViewComponentView.mm`): when the prop comes back, it moves the
+list by that card's whole journey and then, within the threshold of the
+top, slides back. So each new sort or filter would jump and slide.
+Read, and run as a model, at Slice 7b.7's review (2026-12-27); iOS is
+deferred past v1. **Settled by** keying the scroller by the arrangement
+on iOS, so another sort mounts a list at its top with no old anchor, and
+a look on the first iOS build. Routed from triage 2026-12-29.
+
 ### Deferred design sessions
 
 #### Chunking long embedded text
@@ -3693,6 +3707,34 @@ wireframe state, and the wireframes still communicate the right UX
 shape. Surface again when wireframes are next on the touch list
 or when a visual-identity sweep ships.
 
+#### The hub's native row list: three faults nobody has met in use
+
+All in `components/diagnostics/row-list.native.tsx`, found at Slice
+7b.4's to 7b.6's Android checks and reviews (2026-12-24 to 2026-12-26):
+
+- An arrival still looking for its row pulls the list back from a mouse
+  wheel or a TalkBack scroll until it lands. A drag ends the search
+  (`onScrollBeginDrag`), and neither of those sends a begin-drag. In a
+  model of Android's scroll view the list went on past such a scroll.
+  Ending the search on any scroll the list didn't make can't be told
+  safely: `scrollToIndex` lands at an offset the list doesn't know, and
+  Android's own clamps move it too, so a false end would break arrivals
+  that work.
+- At a list's very end a landing can leave the row in view about one row
+  lower, 82 and 92 dp on the emulator, in 2 of 17 landings of ten or
+  fewer in the inspector's pane; the next scroll mends it. Likely
+  Android's: as measured rows shrink the content, its scroll view clamps
+  the offset and the anchoring then moves it again. Not traced.
+- With a hardware keyboard, a row focused far above the view could keep
+  the list from coming to rest: FlatList keeps the rows around it
+  mounted and sizes the gap below them from an average height. Read from
+  source, not tried. The fix is a patch to `VirtualizedList`: start that
+  gap at the end of the row above it.
+
+Routed from triage 2026-12-29. **Revisit signal:** someone uses a mouse,
+a keyboard or TalkBack on a deep arrival, or a React Native upgrade
+touches `MaintainVisibleScrollPositionHelper`.
+
 #### Patching `@gorhom/bottom-sheet`'s deprecated `pointerEvents` prop
 
 RN-Web keys its `props.pointerEvents` deprecation warning on the bare
@@ -3824,6 +3866,25 @@ scenario on record, and so the silent-abort gap is not rediscovered
 as a bug. Surfaced by M3.7a Task 8, 2026-07-25; rewritten 2026-07-31
 when the kind moved from `no-gate` to `hard-gate` and the original
 stranding scenario became unreachable.
+
+#### A native `Popover` would open behind a Dialog
+
+`components/ui/popover.tsx` raises its overlay to 100 on web only; on
+native it stays at 0, under a Dialog's 50, as the native `Select` did
+before Slice 7.8 gave its layer 60. `SearchableOverlayList`'s native
+popover has the same gap. No Popover or searchable picker opens inside a
+Dialog today: every file that draws a Dialog was checked again on
+2026-12-29. Found at Slice 7.8's review (2026-12-07), and held in the
+triage inbox until now, because giving the native Popover the Select's
+layer alone regresses: an AlertDialog opened from an open Popover lifts
+itself above it on web only (`AlertDialogContent`'s
+`aboveOpenPopover && Platform.OS === 'web'`, used by
+`BranchDeleteConfirm`), so on a native tablet the branch navigator's
+Popover would paint over the delete confirm. **Settled by** lifting the
+Popover and `SearchableOverlayList`'s native popover together to the
+Select's 60, dropping the web gate on that lift (above 60, under the
+Toaster's 100), and a look on a tablet-size device. **Revisit signal:**
+the first Popover or searchable picker opened inside a Dialog.
 
 #### Nested dialog roles in Popover
 
