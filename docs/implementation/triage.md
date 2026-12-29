@@ -1000,16 +1000,6 @@ slice-planning gate forces its resolution before that slice is planned.
   first Back only steps the push back (played in a harness at the slice's
   review).
 
-- **A description the local embedding model cuts short is reported
-  nowhere.** `embedTexts` returns `truncated` and
-  `embedClassifierDescriptions` (`lib/embedder-swap/app-deps.ts`) passes
-  it through, but `scoreDescriptions` (`lib/classifier/reconcile.ts`)
-  reads only `vectors`. Only a row embed logs `embedder.input_truncated`
-  (`embedRowsToVecOps`, `lib/embedder/service.ts`), so a namesake can be
-  scored on the start of its description and nothing says so. Found in
-  Slice 7b.6 (2026-12-26), by reading. **Settled by** logging the cut
-  where the description embed returns, or ruling it fine.
-
 - **A jump between hub tabs drops the keyboard focus.** The pressed chip,
   `↗` or button unmounts with its tab, and the arrival opens or selects
   its row without focusing it, so on desktop the focus is on the page,

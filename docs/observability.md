@@ -389,7 +389,11 @@ convention, and the expectation that subsystems route through
   `lib/embedder/service.ts`: the model cut rows longer than its input,
   with `modelId`, `count` and `rows`; a row embed a run makes puts the
   run's `actionId` on the entry, so it shows among that run's Logs, and
-  a drain's or a swap's carries none), `swap_start_failed`,
+  a drain's or a swap's carries none. `lib/embedder-swap/app-deps.ts`
+  logs it too for texts with no row, a retrieval pass's queries and the
+  descriptions a new entity is matched on, with `intent`, `query` or
+  `document`, and `texts`, the cut ones' places in the call, instead of
+  `rows`), `swap_start_failed`,
   `hf_request_failed` (warn, `lib/embedder/download/hf-request.ts`,
   and `hf-model.ts` for a listing it can't read: a Hugging Face
   metadata request failed, which is the fetch or the read failing or
