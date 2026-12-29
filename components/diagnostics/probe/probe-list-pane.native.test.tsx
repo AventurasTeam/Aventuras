@@ -48,7 +48,7 @@ vi.mock('react-native', () => ({
       scroll = props
       commits.push({ cards: cardsNow(), anchor: props.maintainVisibleContentPosition })
     })
-    return <div>{props.children}</div>
+    return <div data-testid="scroller">{props.children}</div>
   },
   Platform: platform,
   PixelRatio: { getPixelSizeForLayoutSize: (dp: number) => Math.round(dp * 2.625) },
@@ -144,6 +144,16 @@ describe('what keeps the cards in view in place', () => {
       await waitFor(() => expect(cardsNow()).toEqual(ids))
       expect(commits.map(({ anchor }) => anchor?.minIndexForVisible)).not.toContain(undefined)
     }
+  })
+
+  // It holds on to one of the scroller's own children: a wrapper round the cards would be the one.
+  it('can be any card, each one a direct child of the scroller', async () => {
+    await showList()
+    const parents = Array.from(
+      document.querySelectorAll<HTMLElement>('article'),
+      (card) => card.parentElement?.dataset.testid,
+    )
+    expect(parents).toEqual(['scroller', 'scroller', 'scroller'])
   })
 
   it('is nothing until the cards have been laid out, as behind a capture opened first', async () => {

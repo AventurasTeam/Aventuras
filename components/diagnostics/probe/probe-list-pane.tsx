@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react'
-import { ScrollView, View, type ScrollViewProps } from 'react-native'
+import { Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
@@ -187,6 +187,27 @@ function CaptureCards({
   const list = useTopOfArrangement(arrangement)
   // A card's time asks only which day and year it is.
   const dayMs = new Date(landedAt).setHours(0, 0, 0, 0)
+  // Native has no such roles, and its scroll anchor holds on to a direct child of the scroller.
+  const web = Platform.OS === 'web'
+  const cards = drawn.map((row) => {
+    const card = (
+      <ListedCard
+        key={row.id}
+        row={row}
+        tagged={notInStoryNow(row, facts)}
+        dayMs={dayMs}
+        onDelete={onDelete}
+      />
+    )
+    if (!web) return card
+    // By place among the rows: one not drawn yet can stand before a card that is.
+    const place = rows.indexOf(row) + 1
+    return (
+      <div key={row.id} role="listitem" aria-setsize={rows.length} aria-posinset={place}>
+        {card}
+      </div>
+    )
+  })
   return (
     <ScrollView
       ref={list}
@@ -196,15 +217,13 @@ function CaptureCards({
       contentContainerClassName="gap-2 px-3 pb-3"
       {...anchor}
     >
-      {drawn.map((row) => (
-        <ListedCard
-          key={row.id}
-          row={row}
-          tagged={notInStoryNow(row, facts)}
-          dayMs={dayMs}
-          onDelete={onDelete}
-        />
-      ))}
+      {web ? (
+        <div role="list" className="flex flex-col gap-2">
+          {cards}
+        </div>
+      ) : (
+        cards
+      )}
     </ScrollView>
   )
 }

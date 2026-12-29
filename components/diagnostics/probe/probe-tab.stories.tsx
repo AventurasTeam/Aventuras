@@ -623,7 +623,7 @@ async function writeBehindACapture(rows: readonly CaptureColumns[]): Promise<voi
 
   change(rows)
   // No role or name finds a card there.
-  const hidden = screen.getByTestId('diagnostics-capture-list').firstElementChild
+  const hidden = screen.getByTestId('diagnostics-capture-list').querySelector('[role="list"]')
   await waitFor(() => expect(hidden?.childElementCount).toBe(rows.length), WAIT)
   await pause(REST_MS)
   await expect(cards()).toHaveLength(0)
@@ -835,6 +835,33 @@ export const PhoneDataChangesKeepTheScrolledList: Story = {
   globals: PHONE,
   beforeEach: () => installProbe(MANY),
   play: at('phone', changeUnderAScrolledList),
+}
+
+async function readTheListsPlaces(): Promise<void> {
+  await waitFor(() => expect(cards()).toHaveLength(40), WAIT)
+  const items = within(within(scroller()).getByRole('list')).getAllByRole('listitem')
+  await expect(
+    items.map((item) => [
+      entryOf(within(item).getByRole('button')),
+      item.getAttribute('aria-posinset'),
+      item.getAttribute('aria-setsize'),
+    ]),
+  ).toEqual(cards().map((card, index) => [entryOf(card), `${index + 1}`, '40']))
+
+  const [first, second] = cards().map((card) => card.parentElement!.getBoundingClientRect())
+  await expect(second!.top - first!.bottom).toBeCloseTo(8, 0)
+  await expect(first!.left - scroller().getBoundingClientRect().left).toBeCloseTo(12, 0)
+}
+
+/** The cards are one list, and each says its place in it. */
+export const DesktopTheCardsAreAListThatSaysNOfM: Story = {
+  beforeEach: () => installProbe(MANY),
+  play: at('desktop', readTheListsPlaces),
+}
+export const PhoneTheCardsAreAListThatSaysNOfM: Story = {
+  globals: PHONE,
+  beforeEach: () => installProbe(MANY),
+  play: at('phone', readTheListsPlaces),
 }
 
 const HALF_FAILED = MANY.map((row, index) =>
