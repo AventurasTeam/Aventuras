@@ -74,12 +74,21 @@ function readingOf(payload: ProbeCapturePayload, outcome: SimulationOutcome | nu
 function StepValues({
   captureId,
   payload,
-  step: { draft },
+  step,
 }: {
   captureId: string
   payload: ProbeCapturePayload
+  /** Drawn once the slot's step has gone. */
   step: ProbeSimulation
 }): ReactElement {
+  // The slot's own first: a prop crosses the Sheet's portal a commit late, and an older key's value
+  // would be written over what has been typed since.
+  const standing = diagnosticsHubStore.useHub(({ slots: { probe } }) =>
+    probe.open?.kind === 'capture' && probe.open.captureId === captureId
+      ? probe.open.simulate
+      : null,
+  )
+  const { draft } = standing ?? step
   const storyId = diagnosticsHubStore.useHub(({ selection }) =>
     selection.status === 'ready' ? selection.storyId : null,
   )
