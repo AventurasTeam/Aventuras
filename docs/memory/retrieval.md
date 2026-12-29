@@ -2270,9 +2270,15 @@ together, scoring plus tokenization plus MMR plus budget fill is ~40ms
 at dim 384 — see [Per-turn cost budget](#per-turn-cost-budget). The
 bench no longer separates MMR from the tokenization the same map does,
 so the ~6.5ms figure above predates that merge and is not re-derivable
-from it. Restructuring is not the lever: a `Uint8Array` bitmap variant
-measured only 10-18% faster, and the irreducible cosine floor alone is
-4.34ms at N=200.
+from it.
+
+The pairs are the cost, so a pair does the least it can: `mmrRank`
+proves each vector's unit length once, before the first pick, and a pair
+is then one dot product. Proving both lengths again for each pair, as
+`cosine` does, is two thirds of that function's work. Every figure
+above, and `rankMs` in the budget table, was measured with those checks
+in each pair, so they are upper bounds. Restructuring the loop is not
+the lever: a `Uint8Array` bitmap variant measured only 10-18% faster.
 
 The pre-filter's trade stands: candidates ranking ~200th by raw score
 are unlikely to make the budget anyway, so it doesn't lose meaningful

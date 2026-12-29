@@ -216,25 +216,6 @@ slice-planning gate forces its resolution before that slice is planned.
   in `NumberInput`'s `onKeyPress`, as
   `components/reader/branch-rename-input.tsx` does, or by ruling it fine.
 
-- **A deep edit in the probe blocks the desktop app for about an eighth of
-  a second.** Every edit of a deep capture, and `Simulate` on one, took
-  124 to 143 ms at the median in Electron and 148 at most, on a capture of
-  1,200 rows at 768 dimensions; the bench reads about 87 in Node. 85 % of
-  it is the ranker's `cosine` (`lib/retrieval/vector.ts`), which `mmrRank`
-  calls for about 69,000 pairs. The 250 ms pause was taken for this cost,
-  and typing loses nothing: a key pressed meanwhile waits for that one
-  result. Measured at Slice 7b.10 (2026-12-29) and left there by the
-  coordinator. **Settled by** ruling it fine, or by one or both of two
-  changes, each tried:
-  - An edit that needs no vectors, such as a budget, takes the light path
-    in `simulateCapture`: 9 to 21 ms. A capture with a damaged vector is
-    then called damaged only at the first edit of a weight, a decay or a
-    boost, and not at `Simulate`. As tried it fails 56 unit tests, most
-    over the mode's label and over captures altered by hand.
-  - `mmr.ts` and `vector.ts` prove each vector's length once, not once per
-    pair: a diversity edit went from 129 to 91 ms with both changes in.
-    It is the ranker every turn runs.
-
 - **A deep edit in the probe still refuses a type whose result needs the
   cost of a cut row.** A deep capture stores a row cut before ranking
   without its text or token cost, so `simulateCapture` refuses a type when

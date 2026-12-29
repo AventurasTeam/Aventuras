@@ -1,4 +1,4 @@
-import { cosine } from './vector'
+import { assertUnitNorm, unitCosine } from './vector'
 
 export type MmrInput = { id: string; score: number; vector: Float32Array }
 export type MmrRanked<T extends MmrInput = MmrInput> = T & { mmrScore: number }
@@ -21,6 +21,11 @@ export function mmrRank<T extends MmrInput>(
   const maxSim = new Map<string, number>()
   const out: MmrRanked<T>[] = []
 
+  // Each length once, not once a pair: the pairs are the ranker's main cost. One row takes no pair.
+  if (candidates.length > 1) {
+    for (const { vector } of candidates) assertUnitNorm(vector)
+  }
+
   while (remaining.length > 0) {
     let bestIdx = 0
     let bestScore = -Infinity
@@ -35,7 +40,7 @@ export function mmrRank<T extends MmrInput>(
     const [picked] = remaining.splice(bestIdx, 1)
     out.push({ ...picked, mmrScore: bestScore })
     for (const c of remaining) {
-      const similarity = cosine(c.vector, picked.vector)
+      const similarity = unitCosine(c.vector, picked.vector)
       const prior = maxSim.get(c.id)
       maxSim.set(c.id, prior === undefined ? similarity : Math.max(prior, similarity))
     }
