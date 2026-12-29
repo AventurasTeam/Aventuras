@@ -355,6 +355,41 @@ describe('AppSettingsSaveSession — a provider key through the real commit', ()
     expect(session.api().snapshot.dirtyFields).toEqual([])
   })
 
+  // The key put back reads clean until the store shows the written one, so a leave asked for then
+  // would drop it.
+  it('keeps a leave queued over a key put back while its Save is out', async () => {
+    const key = draftHandle()
+    const session = mountSession(keySection(PROV_A, key))
+    act(() => key.set(NEW_KEY))
+    const release = holdNextCommit()
+    let saving: Promise<SaveOutcome> | undefined
+    await act(async () => {
+      saving = session.api().save()
+    })
+    act(() => key.set(PROV_A.apiKey))
+    expect(session.api().snapshot.dirtyFields).toEqual([])
+    const proceed = vi.fn<() => void>()
+    act(() => session.api().requestLeave(proceed))
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      release()
+      outcome = await saving
+    })
+
+    expect(outcome).toEqual({ status: 'committed', stillDirty: true, storeStale: false })
+    expect(rowProvider('prov_a').apiKey).toBe(NEW_KEY)
+    expect(proceed).not.toHaveBeenCalled()
+    expect(session.api().pendingLeave).toBe(true)
+    expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key'])
+
+    await act(async () => {
+      session.api().resolveLeave('save')
+    })
+    await vi.waitFor(() => expect(proceed).toHaveBeenCalledTimes(1))
+    expect(rowProvider('prov_a').apiKey).toBe(PROV_A.apiKey)
+  })
+
   it('restores the stored key on Discard and writes nothing', () => {
     const key = draftHandle()
     const before = providersColumn()

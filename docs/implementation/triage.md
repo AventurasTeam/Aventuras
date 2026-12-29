@@ -1255,26 +1255,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **A Story Settings save whose re-read fails leaves the open story on its
-  old settings.** `saveStorySettingsSession`
-  (`lib/actions/stories/update-story-settings.ts`) commits, then throws the
-  stale-store error when `rehydrateStories` fails, before it hands the
-  saved settings to the open story. The user reads "Saved, but this screen
-  is out of date. Reload to see the current values.", and until that reload
-  the open story runs on the old value of every setting. For the probe that
-  means a switch turned off goes on capturing: the retrieval phase reads it
-  from the open story. A switch flipped back while such a save is out is lost
-  too: the screen shows it off and clean, and on again once the store has
-  caught up. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
-  checked by reading. **Settled by** handing `settings`, parsed from the
-  committed row, to the open story before the throw. That leaves a second
-  fault in the same case, older than the slice and read, not reproduced
-  (Slice 7b.7, #941): the `stale-store` branch of `commit`
-  (`components/settings/save-session-core.tsx`) releases a waiting leave
-  without looking for an edit made while the write was out, so that edit
-  is lost. **Settled by** comparing the drafts with what was committed
-  before it releases one, as the clean path below it does.
-
 - **Opening the hub again reads the probe tab's data twice.** The route bumps
   the focus tick in an effect of its own (`app/diagnostics/index.tsx`), which
   runs after its tab's hooks have mounted and sent their reads. They take the

@@ -236,6 +236,13 @@ row-click intent; a settings surface wires route changes; both
 wire the window-close intent), but the user-visible UX is
 identical. No surface gets to skip the guard while dirty.
 
+**A leave asked for while a settings Save is out waits for its end.**
+The write can land under a field changed again meanwhile, one put back on
+its stored value included: that reads clean until the store shows the
+written one, and is an edit again after it. With such an edit the leave
+stays behind the guard's modal, a stale store included; without one it
+goes, whether the write landed or failed with nothing left to save.
+
 **A Save may ask one question before it writes.** A row session whose
 Save has a consequence the user must agree to (a place's retire or
 disable cascade,

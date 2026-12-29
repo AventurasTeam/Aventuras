@@ -283,7 +283,7 @@ summary differ, canon wins.
 - **A refused save is never silent: the route toasts it.** The bar and
   the leave dialog render only published section reasons
   (`save-session-chrome.tsx:17-24,38-48,62-69`), and every caller drops
-  the save's outcome (`:49`; `save-session-core.tsx:535,556`). So when the
+  the save's outcome (`:49`; `save-session-core.tsx:557,578`). So when the
   section published nothing (its read pending or failed) and the
   action refuses, only a toast can say why. The mapping lives in
   `components/story-settings/save-rejection.ts`:
@@ -331,7 +331,7 @@ behind a wrapper that holds its contribution and its merge
   Both `SectionRegistration`s and `SectionDirtyState` gain
   `confirmNote?: string`, compared in `upsertSection`
   (`save-session-snapshot.ts:96-115`) and in the publish effect's
-  dependencies (`save-session-core.tsx:651-665`); `SaveSessionSnapshot`
+  dependencies (`save-session-core.tsx:676-690`); `SaveSessionSnapshot`
   gains `confirmNotes: readonly string[]`, the dirty sections' notes in
   the same order. `DefinitionalChangeDialog`
   (`components/story-settings/definitional-change-dialog.tsx:25-78`)
@@ -343,7 +343,7 @@ behind a wrapper that holds its contribution and its merge
   (`save-session.tsx:69-73`). The core already turns one kind of commit
   error into `invalid`, with no `onSaveFailed`, no reset and a waiting
   leave still queued: `stale-reference`
-  (`save-session-core.tsx:394-407`), which App Settings uses. It returns
+  (`save-session-core.tsx:405-435`), which App Settings uses. It returns
   the reason the sections publish, or none, and logs
   `action_layer.story_settings_save_blocked` with its cause. This refusal
   is a kind of its own, `refused`, that takes the same path and logs

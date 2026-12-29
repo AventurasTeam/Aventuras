@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
-import { type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { StorySettingsStaleStoreError, StorySettingsUnreadableError } from '@/lib/actions'
@@ -258,6 +258,56 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     expect(aids.reset).not.toHaveBeenCalled()
     expect(session.onSaved).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['a newer', 5],
+    ['the old', 3],
+  ])(
+    'keeps a leave queued over %s value set while a save with a stale store is out',
+    async (_name, mid) => {
+      const releases: (() => void)[] = []
+      const held: { set: (value: number) => void } = { set: () => {} }
+      function CountSection() {
+        const [count, setCount] = useState(3)
+        held.set = setCount
+        useStorySettingsSection({
+          id: 'authoring-aids',
+          tab: 'generation',
+          dirtyFields: count === 3 ? [] : ['suggestion count'],
+          getPatch: () => ({ suggestionCount: count }),
+          reset: () => setCount(3),
+        })
+        return null
+      }
+      const session = mountSession({
+        children: <CountSection />,
+        onCommit: vi.fn(
+          () =>
+            new Promise<void>((_resolve, reject) =>
+              releases.push(() => reject(new StorySettingsStaleStoreError())),
+            ),
+        ),
+      })
+      act(() => held.set(4))
+      let saving: Promise<SaveOutcome> | undefined
+      await act(async () => {
+        saving = session.api().save()
+      })
+      act(() => held.set(mid))
+      const proceed = vi.fn()
+      act(() => session.api().requestLeave(proceed))
+
+      let outcome: SaveOutcome | undefined
+      await act(async () => {
+        releases.forEach((release) => release())
+        outcome = await saving
+      })
+
+      expect(outcome).toEqual({ status: 'committed', stillDirty: true, storeStale: true })
+      expect(proceed).not.toHaveBeenCalled()
+      expect(session.api().pendingLeave).toBe(true)
+    },
+  )
 
   // Also on disk, and the store is current. Reporting `rejected` tells the user their
   // changes are "still here — try again", which every retry reproduces, and refuses a

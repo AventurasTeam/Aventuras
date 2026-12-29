@@ -221,8 +221,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   // reader against that story's threshold.
   const chapterProgress = useChapterProgress(storyId)
 
-  const isDirty = session.snapshot.dirtyFields.length > 0
-  useUnsavedChangesGuard(isDirty, session.requestLeave)
+  useUnsavedChangesGuard(session.holdsLeave, session.requestLeave)
 
   const leaveSurface = useCallback(() => router.back(), [router])
 

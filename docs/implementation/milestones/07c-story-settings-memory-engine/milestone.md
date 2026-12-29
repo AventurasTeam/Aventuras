@@ -183,13 +183,13 @@ a draft survives a tab switch
 (`components/shells/settings-shell.tsx:107-113`), the route
 selects a tab with no guard (`app/story-settings/[storyId].tsx:167-173`),
 and a save merges every dirty section into one write
-(`components/settings/save-session-core.tsx:370-393`, the core App
+(`components/settings/save-session-core.tsx:381-404`, the core App
 Settings shares).
 
 - **One tab is dirty at a time (R1).** A change of tab while the
   session is dirty goes through the session's leave request, which
   raises Save, Discard or Cancel and runs the change once the session is
-  clean (`save-session-core.tsx:503-538`). The guard needs no change in
+  clean (`save-session-core.tsx:525-560`). The guard needs no change in
   the core: a commit already merges only dirty sections
   (`:340,374-375`), and with one tab dirty those are the tab's own. The
   core's `singleDirtyTab` checks the rule, throwing in dev on a second
@@ -208,12 +208,12 @@ Settings shares).
   the route's existing select. The tab the shell shows stays
   `activeTab`; other slices read it under that name. A
   queued switch runs in the same tick as Discard or as a save's end
-  (`save-session-core.tsx:451-463,528-531`), before the sections have
+  (`save-session-core.tsx:469-485,550-553`), before the sections have
   published clean, so sent back through the guard it would raise the
   prompt a second time over a clean session.
 - **A parameter that arrives while dirty is deferred, not held.** The
   session tells nobody when a queued leave is cancelled
-  (`save-session-core.tsx:522-527,548-553`), so the route can't restore a
+  (`save-session-core.tsx:544-549,570-575`), so the route can't restore a
   parameter on Cancel. Instead, when a switch is deferred the route
   sets `tab` back to the shown tab at once, and the queued switch sets
   it forward when it runs. The sync runs in an effect, after the
@@ -364,7 +364,7 @@ contributes a settings patch and a column patch and nothing else
   toast (`[storyId].tsx:79,97-98`). The new reason is its own member
   and the route maps it to the lead copy. The shared core already turns
   one kind of commit error into `invalid`, App Settings' stale reference
-  (`save-session-core.tsx:394-407`); 7c.2 adds an error class and a
+  (`save-session-core.tsx:405-435`); 7c.2 adds an error class and a
   commit-error kind of its own, `refused`, on the same path with its own
   log cause, so the session reports the refusal as neither `rejected`
   nor a stale reference. The bar shows only a section's own published reason, and

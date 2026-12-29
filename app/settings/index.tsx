@@ -59,11 +59,11 @@ function AppSettingsSurface() {
   const navigation = useNavigation<NavigationProp<ParamListBase>>()
   const isPhone = useTier() === 'phone'
   const isFocused = useIsFocused()
-  const { snapshot, requestLeave, pendingLeave } = useAppSettingsSaveSession()
+  const { snapshot, requestLeave, holdsLeave, pendingLeave } = useAppSettingsSaveSession()
   useOverlaySurface(requestLeave)
 
   const isDirty = snapshot.dirtyFields.length > 0
-  useUnsavedChangesGuard(isDirty, requestLeave)
+  useUnsavedChangesGuard(holdsLeave, requestLeave)
 
   // The route's own params, decoded once by the path parser: `useLocalSearchParams` decodes again,
   // so a model id holding `%20` would land as a different id.

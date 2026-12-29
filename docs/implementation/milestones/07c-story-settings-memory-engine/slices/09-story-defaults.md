@@ -180,7 +180,7 @@ The seams this slice builds on:
   and `reset`. The session reads `getOps` once, to build the write, and
   compares `getDraftSnapshot()` before the commit and after it; a
   section whose draft didn't move is reset
-  (`components/settings/save-session-core.tsx:372-393,435-451`).
+  (`components/settings/save-session-core.tsx:383-404,448-471`).
   `getDraftSnapshot` is required, and each section here returns its
   draft.
 - **Sections order by tab, `rank`, then `id`**

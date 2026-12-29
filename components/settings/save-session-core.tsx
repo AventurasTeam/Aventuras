@@ -101,7 +101,10 @@ export type SaveSessionApi<TTab extends string> = {
   discard: () => void
   /** Resets every section registered with `owner`. Ignored while a commit is in flight. */
   discardOwner: (owner: string) => void
+  /** Runs `proceed` now, or queues it while `holdsLeave`. */
   requestLeave: (proceed: () => void) => void
+  /** An edit is unsaved or a save is out: what a surface's navigation guard arms on. */
+  holdsLeave: boolean
   pendingLeave: boolean
   resolveLeave: (outcome: 'save' | 'discard' | 'cancel') => void
   pendingConfirmation: boolean
@@ -179,6 +182,12 @@ type SectionRegistry<TTab extends string, TContribution> = {
 
 function dirtyIds(sections: readonly SectionDirtyState<string>[]): Set<string> {
   return new Set(sections.filter((s) => s.dirtyFields.length > 0).map((s) => s.id))
+}
+
+// A save that is out holds a leave too, until its end: a draft put back on the stored value reads
+// clean while another value is being written.
+function mustHoldLeave(state: SessionState<string>): boolean {
+  return state.committing || dirtyIds(state.sections).size > 0
 }
 
 export function createSaveSession<TTab extends string, TContribution, TPayload>(
@@ -365,6 +374,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // edit made while the write was in flight isn't re-derived away after it.
         const committed = new Map<string, unknown>()
         let storeStale = false
+        // The outcome of a save whose drafts need no check after it.
+        let ended: SaveOutcome | null = null
 
         update((prev) => ({ ...prev, committing: true }))
         try {
@@ -401,40 +412,45 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
               sectionId: blocked.invalidSectionId,
               cause: 'stale-reference',
             })
-            return blocked.invalidReason == null
-              ? { status: 'invalid' }
-              : { status: 'invalid', reason: blocked.invalidReason }
+            ended =
+              blocked.invalidReason == null
+                ? { status: 'invalid' }
+                : { status: 'invalid', reason: blocked.invalidReason }
+          } else {
+            try {
+              onSaveFailed?.(error)
+            } catch (handlerError) {
+              // Isolated so commit never rejects: every caller fires it with `void`.
+              logger.error(kind('save_failed_handler_failed'), {
+                error: messageOf(handlerError),
+                saveError: messageOf(error),
+              })
+            }
+            // Also on disk, and the store is current — the stored result just no longer parses,
+            // so the surface drops to its corrupt state and there is nothing left to re-save.
+            if (errorKind === 'unreadable') {
+              ended = { status: 'committed', stillDirty: false, storeStale: false }
+            } else if (errorKind === 'stale-store') storeStale = true
+            else ended = { status: 'rejected', error }
           }
-          try {
-            onSaveFailed?.(error)
-          } catch (handlerError) {
-            // Isolated so commit never rejects: every caller fires it with `void`.
-            logger.error(kind('save_failed_handler_failed'), {
-              error: messageOf(handlerError),
-              saveError: messageOf(error),
-            })
-          }
-          // Written, only the re-read failed: drafts stay (a reset would re-derive them from
-          // pre-save store values), but a waiting leave must not be refused.
-          if (errorKind === 'stale-store' && !resetOnStaleStore) {
-            settleIntents()
-            return { status: 'committed', stillDirty: true, storeStale: true }
-          }
-          // Also on disk, and the store is current — the stored result just no longer parses,
-          // so the surface drops to its corrupt state and there is nothing left to re-save.
-          if (errorKind === 'unreadable') {
-            settleIntents()
-            return { status: 'committed', stillDirty: false, storeStale: false }
-          }
-          if (errorKind !== 'stale-store') return { status: 'rejected', error }
-          storeStale = true
         } finally {
           update((prev) => ({ ...prev, committing: false }))
+        }
+
+        if (ended != null) {
+          // With nothing written, drafts put back on the stored values leave nothing to ask about.
+          if (ended.status === 'committed' || dirtyIds(stateRef.current.sections).size === 0) {
+            settleIntents()
+          }
+          return ended
         }
 
         // Written: nothing below may report a save failure, and each step is isolated so one
         // can't strand the rest. A section whose draft didn't move re-derives from the store.
         const persisted = new Set<string>()
+        // Unsaved even where it reads clean: a draft put back on the old value does until the
+        // store shows the written one. Live registrations only, so an unmounted one holds nothing.
+        const moved = new Set<string>()
         for (const [id, entry] of callbacksRef.current.entries()) {
           if (!committed.has(id)) continue
           try {
@@ -442,13 +458,17 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
               ? entry.current.getDraftSnapshot()
               : entry.current.getContribution()
             if (sameDraft(draft, committed.get(id))) persisted.add(id)
+            else moved.add(id)
           } catch (error) {
             // Treat an unreadable draft as changed: skipping a reset costs a stale
             // save bar, resetting one the user has moved on from costs their edit.
+            moved.add(id)
             logger.error(kind('reset_check_failed'), { sectionId: id, error: messageOf(error) })
           }
         }
-        resetSections(persisted)
+        // Kept over a stale store: a reset would re-derive them from pre-save values.
+        const keepsDrafts = storeStale && !resetOnStaleStore
+        if (!keepsDrafts) resetSections(persisted)
         // A stale store already reported through onSaveFailed; a "saved" toast would contradict it.
         if (!storeStale) {
           try {
@@ -457,11 +477,13 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
             logger.error(kind('post_commit_failed'), { error: messageOf(error) })
           }
         }
-        // Any save satisfies a waiting leave (the back arrow stays live mid-commit), but only
-        // once clean: an edit that landed mid-write is unsaved, and proceeding would drop it.
-        const stillDirty = [...dirtyIds(stateRef.current.sections)].some((id) => !persisted.has(id))
-        if (!stillDirty) settleIntents()
-        return { status: 'committed', stillDirty, storeStale }
+        // Any save satisfies a waiting leave (the back arrow stays live mid-commit), but not over
+        // an edit that landed mid-write: it is unsaved, and proceeding would drop it.
+        const edited =
+          moved.size > 0 ||
+          [...dirtyIds(stateRef.current.sections)].some((id) => !persisted.has(id))
+        if (!edited) settleIntents()
+        return { status: 'committed', stillDirty: edited || keepsDrafts, storeStale }
       },
       [onCommit, onSaved, onSaveFailed, resetSections, settleIntents, update],
     )
@@ -502,7 +524,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
 
     const requestLeave = useCallback(
       (proceed: () => void) => {
-        if (dirtyIds(stateRef.current.sections).size === 0) {
+        if (!mustHoldLeave(stateRef.current)) {
           proceed()
           return
         }
@@ -560,6 +582,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
       [commit, update],
     )
 
+    const holdsLeave = mustHoldLeave(state)
     const api = useMemo<SaveSessionApi<TTab>>(
       () => ({
         snapshot,
@@ -568,6 +591,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         discard,
         discardOwner,
         requestLeave,
+        holdsLeave,
         pendingLeave: state.intents.length > 0,
         resolveLeave,
         pendingConfirmation: state.confirming,
@@ -582,6 +606,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         discard,
         discardOwner,
         requestLeave,
+        holdsLeave,
         resolveLeave,
         resolveConfirmation,
       ],
