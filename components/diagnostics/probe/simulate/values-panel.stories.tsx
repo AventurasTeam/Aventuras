@@ -217,9 +217,10 @@ export const LightCaptureWithNoDeepOffered: Story = {
   },
 }
 
-/** Each kind of bound: the error border, its range outside the tint, and `↶` clears all three. */
+/** Each kind of bound: the error border, its range under its label, and `↶` clears all three. */
 export const ABadValueNamesItsRange: Story = {
   play: async () => {
+    // In the primary colour: danger text falls under 4.5:1 on the row's tint.
     const cases: readonly [PanelLeaf, string, string, string][] = [
       ['retrievalBudgets.threads', '2.5', 'Budgets, Threads', WHOLE_NUMBER],
       ['ranker.minScoreThreshold', '1.5', 'Threshold, Lowest score', 'From 0 to 1.'],
@@ -239,9 +240,12 @@ export const ABadValueNamesItsRange: Story = {
       await expect(marked()).toEqual([name])
       await expect(getComputedStyle(input).borderTopColor).toBe(themeColour('--danger'))
       const line = screen.getByText(range)
-      await expect(getComputedStyle(line).color).toBe(themeColour('--danger-text'))
-      await expect(valueRowOf(input).contains(line)).toBe(false)
-      await expect(box(line).top).toBeGreaterThanOrEqual(box(valueRowOf(input)).bottom)
+      await expect(getComputedStyle(line).color).toBe(themeColour('--fg-primary'))
+      const label = within(valueRowOf(input)).getByText(name.split(', ')[1]!)
+      await expect(valueRowOf(input).contains(line)).toBe(true)
+      await expect(box(line).top).toBeGreaterThanOrEqual(box(label).bottom)
+      await expect(box(line).left).toBe(box(label).left)
+      await expect(box(line).right).toBeLessThanOrEqual(box(input).left)
       await userEvent.click(restoreOf(name)!)
       await expect(marked()).toEqual([])
       await expect(screen.queryByText(range)).toBeNull()

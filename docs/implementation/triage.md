@@ -114,16 +114,6 @@ slice-planning gate forces its resolution before that slice is planned.
   either way; whether another screen opens one over another wasn't looked
   for. **Settled by** running it on Android, then correcting the three.
 
-- **With the keyboard up, the values Sheet hides why its last input is
-  bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light
-  capture's `Lowest score`: the border turns red, and the range line under
-  it is cut off over some 48 dp of empty Sheet. The diff line that says a
-  value can't be used is under the Sheet too, and the Sheet's heading keeps
-  the earlier counts, so nothing in sight says why. One swipe brings the
-  line up. Seen on the emulator at 411 × 914 and 360 × 640 at Slice
-  7b.10's review (2026-12-29). **Settled by** scrolling a bad row's range
-  line into view, or by ruling it fine.
-
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
   is mounted again, by the phone's Sheet reopening or a switch of the

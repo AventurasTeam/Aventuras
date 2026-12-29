@@ -864,7 +864,9 @@ half-typed budget isn't run.
 
 A value out of range marks its input. So does an empty field, text that
 isn't a number, and a fraction where a whole number is wanted. Every such
-input is marked at once, each with its range. On a deep capture, when
+input is marked at once, each with its range under its label. The range
+is in the input's own row, so that on phone the keyboard never hides it
+while the input shows. On a deep capture, when
 every query it has would weigh 0, their weights are marked too, with one
 line that one of them has to be above 0: every row's similarities would
 blend to 0, so only a keyword match would still score and there is nothing

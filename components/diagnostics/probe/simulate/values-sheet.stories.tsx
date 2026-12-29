@@ -14,7 +14,7 @@ import { ValuesPanel } from './values-panel'
 import { ValuesSheet } from './values-sheet'
 import { box } from '../../stories/row-frame'
 import { sheetAtRest } from '../../stories/sheet-at-rest'
-import { expectLabelWhole } from '../../stories/simulate-plays'
+import { expectLabelWhole, valueRowOf } from '../../stories/simulate-plays'
 import { button, expectNoDialog, expectScrollsIntoView, PHONE, WAIT } from '../../stories/tab-plays'
 import { CAPTURES } from '../fixtures/captures'
 
@@ -156,6 +156,21 @@ const placesIn = (sheet: HTMLElement): number[][] =>
     return [left, top, width, height]
   })
 
+const PHONE_360: Pick<Story, 'parameters' | 'globals'> = {
+  parameters: {
+    viewport: {
+      options: {
+        phone360: {
+          name: 'Phone 360',
+          styles: { width: '360px', height: '640px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: 'phone360' } },
+}
+
 const countsComeInPlace = (width: number): Story => ({
   args: { counts: { seated: 888, dropped: 888, changed: 888 } },
   play: async () => {
@@ -182,20 +197,32 @@ const countsComeInPlace = (width: number): Story => ({
 
 /** Someone is typing in the field below: the counts come without moving it. */
 export const CountsMoveNothingAt320: Story = countsComeInPlace(320)
-export const CountsMoveNothingAt360: Story = {
-  ...countsComeInPlace(360),
-  parameters: {
-    viewport: {
-      options: {
-        phone360: {
-          name: 'Phone 360',
-          styles: { width: '360px', height: '640px' },
-          type: 'mobile',
-        },
-      },
-    },
+export const CountsMoveNothingAt360: Story = { ...countsComeInPlace(360), ...PHONE_360 }
+
+/** The keyboard leaves a row or two of the Sheet in sight: the range is in its input's own row. */
+export const ARangeMovesNothingAt360: Story = {
+  ...PHONE_360,
+  play: async () => {
+    const sheet = await openSheet()
+    await expect(window.innerWidth).toBe(360)
+    // From the first one: typing in a field scrolls it into sight.
+    const tops = () => {
+      const fields = within(sheet).getAllByRole('textbox')
+      return fields.map((input) => Math.round(box(input).top - box(fields[0]!).top))
+    }
+    const before = tops()
+    for (const [leaf, text, range] of [
+      ['retrievalBudgets.threads', 'x', 'A whole number, 0 or more.'],
+      ['ranker.minScoreThreshold', '2', 'From 0 to 1.'],
+      ['ranker.lambdaDiv', '0', 'Above 0, at most 1.'],
+    ] as const) {
+      const input = within(sheet).getByTestId(`probe-value-${leaf}`)
+      await retype(input, text)
+      const line = await within(valueRowOf(input)).findByText(range, {}, WAIT)
+      await expect(box(line).height).toBeCloseTo(parseFloat(getComputedStyle(line).lineHeight), 0)
+    }
+    await expect(tops()).toEqual(before)
   },
-  globals: { viewport: { value: 'phone360' } },
 }
 
 export const ClosingKeepsTheEdit: Story = {

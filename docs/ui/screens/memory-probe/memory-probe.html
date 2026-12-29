@@ -168,7 +168,7 @@
   .p-row input { width: 64px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; text-align: right; background: #fff; font-family: var(--mono); font-size: 11px; }
   .p-row.edited { background: var(--warn-bg); }
   .p-row.bad input { border-color: var(--danger); }
-  .p-err { margin: 0 0 4px; font-size: 11px; color: var(--danger); }
+  .p-err { display: block; font-size: 11px; }
   .p-row .undo { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 0 2px; }
   .p-row.edited .undo { visibility: visible; }
 
@@ -690,12 +690,12 @@
   }
   function panel(P) {
     const B = BASE, whole = 'A whole number, 0 or more.'
-    // What a bad input holds, and the line under it. An emptied field is bad too.
+    // What a bad input holds, and the line under its label. An emptied field is bad too.
     const bad = { firstbad: { min: ['1.4', 'From 0 to 1.'] }, range: { lore: ['', whole], min: ['1.4', 'From 0 to 1.'] }, badbudget: { lore: ['', whole] } }[S.sim] || {}
     const row = (group, label, value, base, key) => {
       const [text, range] = bad[key] || [value, '']
       const edited = String(text) !== String(base) && !lostBudget(key)
-      return `<div class="p-row ${edited ? 'edited' : ''} ${range ? 'bad' : ''}"><label>${label}</label><input value="${text}" aria-label="${group}, ${label}"><button class="undo" aria-label="Back to the captured ${base}: ${group}, ${label}">↶</button></div>${range ? `<p class="p-err">${range}</p>` : ''}`
+      return `<div class="p-row ${edited ? 'edited' : ''} ${range ? 'bad' : ''}"><label>${label}${range ? `<span class="p-err">${range}</span>` : ''}</label><input value="${text}" aria-label="${group}, ${label}"><button class="undo" aria-label="Back to the captured ${base}: ${group}, ${label}">↶</button></div>`
     }
     return `<p class="fine" style="margin:0 0 6px">Try an edit on several captures. One turn isn't enough to judge it.</p>
       ${S.drift === 'changed' ? button('Use current budgets') : ''}

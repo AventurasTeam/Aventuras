@@ -73,14 +73,6 @@ function groupsOf(mode: ValuesPanelProps['mode']): [LeafGroup, LeafSpec[]][] {
   return [...groups]
 }
 
-function ProblemLine({ children }: { children: string }): ReactElement {
-  return (
-    <Text size="xs" className="text-danger">
-      {children}
-    </Text>
-  )
-}
-
 type ValueRowProps = {
   spec: LeafSpec
   value: number | null
@@ -111,50 +103,49 @@ function ValueRow({
     onRestore(leaf)
   }
   return (
-    <View className="gap-1">
-      <View className="relative -mx-2 flex-row items-center py-1 pl-2">
+    <View className="relative -mx-2 flex-row items-center py-1 pl-2">
+      {edited ? (
+        <View
+          aria-hidden
+          style={POINTER_EVENTS_NONE}
+          className="absolute inset-0 rounded-sm bg-warning opacity-[.12]"
+        />
+      ) : null}
+      <View className="min-w-0 flex-1">
+        <Text size="sm">{label}</Text>
+        {/* In the row, so it is in sight with its input over a keyboard. Not in danger, which falls
+            under 4.5:1 on the tint. */}
+        {problem !== undefined && problem !== 'zero-weights' ? (
+          <Text size="xs">{rangeOf(spec)}</Text>
+        ) : null}
+      </View>
+      <NumberInput
+        ref={field}
+        testID={`probe-value-${leaf}`}
+        label={name}
+        value={value}
+        integer={integer}
+        invalid={problem !== undefined}
+        onChange={(next) => onSet(leaf, next)}
+        // `relative`: web paints an unpositioned field under the tint.
+        // touch.md → Touch-target floor: a compact field is 40 px.
+        className={cn('relative ml-2 w-20 shrink-0', phone && 'min-h-touch')}
+      />
+      {/* Always there, so the input stays put as `↶` comes. Full row height: Android clips a hit
+          slop at its parent's edge. */}
+      <View className="w-9 shrink-0 items-center justify-center self-stretch">
         {edited ? (
-          <View
-            aria-hidden
-            style={POINTER_EVENTS_NONE}
-            className="absolute inset-0 rounded-sm bg-warning opacity-[.12]"
+          <IconAction
+            icon={Undo2}
+            label={
+              captured === null
+                ? t('diagnostics:probe.simulate.panel.restoreMissing', { name })
+                : t('diagnostics:probe.simulate.panel.restore', { value: String(captured), name })
+            }
+            onPress={restore}
           />
         ) : null}
-        <Text size="sm" className="min-w-0 flex-1">
-          {label}
-        </Text>
-        <NumberInput
-          ref={field}
-          testID={`probe-value-${leaf}`}
-          label={name}
-          value={value}
-          integer={integer}
-          invalid={problem !== undefined}
-          onChange={(next) => onSet(leaf, next)}
-          // `relative`: web paints an unpositioned field under the tint.
-          // touch.md → Touch-target floor: a compact field is 40 px.
-          className={cn('relative ml-2 w-20 shrink-0', phone && 'min-h-touch')}
-        />
-        {/* Always there, so the input stays put as `↶` comes. Full row height: Android clips a hit
-            slop at its parent's edge. */}
-        <View className="w-9 shrink-0 items-center justify-center self-stretch">
-          {edited ? (
-            <IconAction
-              icon={Undo2}
-              label={
-                captured === null
-                  ? t('diagnostics:probe.simulate.panel.restoreMissing', { name })
-                  : t('diagnostics:probe.simulate.panel.restore', { value: String(captured), name })
-              }
-              onPress={restore}
-            />
-          ) : null}
-        </View>
       </View>
-      {/* Outside the tint, on which danger text falls under 4.5:1. */}
-      {problem !== undefined && problem !== 'zero-weights' ? (
-        <ProblemLine>{rangeOf(spec)}</ProblemLine>
-      ) : null}
     </View>
   )
 }
@@ -212,7 +203,9 @@ export function ValuesPanel({
             ))}
             {/* One fault of several inputs, said once. */}
             {specs.some(({ leaf }) => problems[leaf] === 'zero-weights') ? (
-              <ProblemLine>{t('diagnostics:probe.simulate.bounds.zeroWeights')}</ProblemLine>
+              <Text size="xs" className="text-danger">
+                {t('diagnostics:probe.simulate.bounds.zeroWeights')}
+              </Text>
             ) : null}
           </View>
         ))}
