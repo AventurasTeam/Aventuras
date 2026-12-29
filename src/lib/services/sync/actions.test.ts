@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SyncEnvelope, SyncWebviewRequest } from '#lib/types/sync.ts'
-import type { DbStatement } from '../dbStatement'
+import { statement, type DbStatement } from '../dbStatement'
 
 const sync = {
   request: vi.fn(),
@@ -20,9 +20,9 @@ const db = {
   deleteVaultCharacter: vi.fn(),
   updateStory: vi.fn(),
   transaction: vi.fn(),
-  vaultCharacterReplaceStatement: vi.fn(() => ({ sql: 'REPLACE CHARACTER' })),
-  packSyncStatements: vi.fn(async () => [{ sql: 'REPLACE PACK' }]),
-  syncedTimeStatement: vi.fn(() => ({ sql: 'SET TIME' })),
+  vaultCharacterReplaceStatement: vi.fn(() => statement('REPLACE CHARACTER', [])),
+  packSyncStatements: vi.fn(async () => [statement('REPLACE PACK', [])]),
+  syncedTimeStatement: vi.fn(() => statement('SET TIME', [])),
 }
 const packs = {
   uniqueName: vi.fn(),

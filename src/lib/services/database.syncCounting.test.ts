@@ -19,7 +19,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 import { database } from './database'
-import type { DbStatement } from './dbStatement'
+import { statement, type DbStatement } from './dbStatement'
 
 function submittedStatements(): DbStatement[] {
   expect(mocks.invoke).toHaveBeenCalledOnce()
@@ -51,8 +51,8 @@ describe('writes sync does not count', () => {
     mocks.invoke.mockResolvedValueOnce([1, 4, 2, 1])
 
     const counts = await database.withoutSyncCounting('why', [
-      { sql: 'UPDATE a SET x = 1', params: [] },
-      { sql: 'DELETE FROM b', params: [] },
+      statement('UPDATE a SET x = 1', []),
+      statement('DELETE FROM b', []),
     ])
 
     const statements = submittedStatements()

@@ -461,10 +461,12 @@ class DatabaseService {
   /** Writes every setting or, on an error, none. */
   async setSettings(entries: [key: string, value: string][]): Promise<void> {
     await this.transaction(
-      entries.map(([key, value]) => ({
-        sql: 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-        params: [key, value],
-      })),
+      entries.map(([key, value]) =>
+        statement(
+          'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+          [key, value],
+        ),
+      ),
     )
   }
 
@@ -950,23 +952,15 @@ class DatabaseService {
    */
   async clearStoryEntries(storyId: string, checkpointIds: string[] = []): Promise<void> {
     await this.transaction([
-      {
-        sql: 'DELETE FROM chapters WHERE story_id = ? AND branch_id IS NULL',
-        params: [storyId],
-      },
+      statement('DELETE FROM chapters WHERE story_id = ? AND branch_id IS NULL', [storyId]),
       ...deleteInStatements('checkpoints', 'id', checkpointIds),
-      {
-        sql: 'DELETE FROM world_state_snapshots WHERE story_id = ? AND branch_id IS NULL',
-        params: [storyId],
-      },
-      {
-        sql: 'DELETE FROM world_state_changes WHERE story_id = ? AND branch_id IS NULL',
-        params: [storyId],
-      },
-      {
-        sql: 'DELETE FROM story_entries WHERE story_id = ? AND branch_id IS NULL',
-        params: [storyId],
-      },
+      statement('DELETE FROM world_state_snapshots WHERE story_id = ? AND branch_id IS NULL', [
+        storyId,
+      ]),
+      statement('DELETE FROM world_state_changes WHERE story_id = ? AND branch_id IS NULL', [
+        storyId,
+      ]),
+      statement('DELETE FROM story_entries WHERE story_id = ? AND branch_id IS NULL', [storyId]),
     ])
   }
 
@@ -2035,24 +2029,24 @@ class DatabaseService {
     await this.transaction([
       // The branch owns a checkpoint when it owns the entry that checkpoint is anchored to, so
       // this has to read the entries it goes on to delete, and has to run before that delete.
-      {
-        sql: `DELETE FROM checkpoints WHERE id IN (
+      statement(
+        `DELETE FROM checkpoints WHERE id IN (
                 SELECT c.id FROM checkpoints c
                 JOIN story_entries e ON e.id = c.last_entry_id
                 WHERE e.branch_id = ?)`,
-        params: [id],
-      },
+        [id],
+      ),
       // Chapters reference story entries, so remove them before their branch's entries.
-      { sql: 'DELETE FROM chapters WHERE branch_id = ?', params: [id] },
+      statement('DELETE FROM chapters WHERE branch_id = ?', [id]),
       // A record can sit on an inherited entry, which the entry cascade does not reach.
-      { sql: 'DELETE FROM world_state_changes WHERE branch_id = ?', params: [id] },
-      { sql: 'DELETE FROM story_entries WHERE branch_id = ?', params: [id] },
-      { sql: 'DELETE FROM characters WHERE branch_id = ?', params: [id] },
-      { sql: 'DELETE FROM locations WHERE branch_id = ?', params: [id] },
-      { sql: 'DELETE FROM items WHERE branch_id = ?', params: [id] },
-      { sql: 'DELETE FROM story_beats WHERE branch_id = ?', params: [id] },
-      { sql: 'DELETE FROM entries WHERE branch_id = ?', params: [id] },
-      { sql: 'DELETE FROM branches WHERE id = ?', params: [id] },
+      statement('DELETE FROM world_state_changes WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_entries WHERE branch_id = ?', [id]),
+      statement('DELETE FROM characters WHERE branch_id = ?', [id]),
+      statement('DELETE FROM locations WHERE branch_id = ?', [id]),
+      statement('DELETE FROM items WHERE branch_id = ?', [id]),
+      statement('DELETE FROM story_beats WHERE branch_id = ?', [id]),
+      statement('DELETE FROM entries WHERE branch_id = ?', [id]),
+      statement('DELETE FROM branches WHERE id = ?', [id]),
     ])
   }
 
@@ -4010,10 +4004,12 @@ class DatabaseService {
   async packSyncStatements(packId: string, packData: PackExport): Promise<DbStatement[]> {
     return [
       ...packContentStatements(packId, packData, await packTemplateHashes(packData)),
-      {
-        sql: 'UPDATE preset_packs SET name = ?, description = ?, author = ? WHERE id = ?',
-        params: [packData.name, packData.description ?? null, packData.author ?? null, packId],
-      },
+      statement('UPDATE preset_packs SET name = ?, description = ?, author = ? WHERE id = ?', [
+        packData.name,
+        packData.description ?? null,
+        packData.author ?? null,
+        packId,
+      ]),
     ]
   }
 
@@ -4098,12 +4094,12 @@ class DatabaseService {
     c: VaultCharacter,
     metadataPatch: Record<string, unknown>,
   ): DbStatement {
-    return {
-      sql: `UPDATE character_vault SET name = ?, description = ?, traits = ?,
+    return statement(
+      `UPDATE character_vault SET name = ?, description = ?, traits = ?,
               visual_descriptors = ?, portrait = ?, tags = ?,
               metadata = json_patch(COALESCE(metadata, '{}'), ?)
             WHERE id = ?`,
-      params: [
+      [
         c.name,
         c.description,
         JSON.stringify(uniqueTerms(c.traits)),
@@ -4113,18 +4109,18 @@ class DatabaseService {
         JSON.stringify(metadataPatch),
         c.id,
       ],
-    }
+    )
   }
 
   vaultLorebookReplaceStatement(
     l: VaultLorebook,
     metadataPatch: Record<string, unknown>,
   ): DbStatement {
-    return {
-      sql: `UPDATE lorebook_vault SET name = ?, description = ?, entries = ?, tags = ?,
+    return statement(
+      `UPDATE lorebook_vault SET name = ?, description = ?, entries = ?, tags = ?,
               metadata = json_patch(COALESCE(metadata, '{}'), ?)
             WHERE id = ?`,
-      params: [
+      [
         l.name,
         l.description,
         JSON.stringify(l.entries.map(withUniqueVaultEntryTerms)),
@@ -4132,19 +4128,19 @@ class DatabaseService {
         JSON.stringify(metadataPatch),
         l.id,
       ],
-    }
+    )
   }
 
   vaultScenarioReplaceStatement(
     s: VaultScenario,
     metadataPatch: Record<string, unknown>,
   ): DbStatement {
-    return {
-      sql: `UPDATE scenario_vault SET name = ?, description = ?, setting_seed = ?, npcs = ?,
+    return statement(
+      `UPDATE scenario_vault SET name = ?, description = ?, setting_seed = ?, npcs = ?,
               primary_character_name = ?, first_message = ?, alternate_greetings = ?,
               starting_time = ?, tags = ?, metadata = json_patch(COALESCE(metadata, '{}'), ?)
             WHERE id = ?`,
-      params: [
+      [
         s.name,
         s.description,
         s.settingSeed,
@@ -4157,15 +4153,15 @@ class DatabaseService {
         JSON.stringify(metadataPatch),
         s.id,
       ],
-    }
+    )
   }
 
   /** The time an item changed on the device it came from. */
   syncedTimeStatement(section: SyncSection, id: string, updatedAt: number): DbStatement {
-    return {
-      sql: `UPDATE ${SYNC_LISTINGS[section].table} SET updated_at = ? WHERE id = ?`,
-      params: [updatedAt, id],
-    }
+    return statement(`UPDATE ${SYNC_LISTINGS[section].table} SET updated_at = ? WHERE id = ?`, [
+      updatedAt,
+      id,
+    ])
   }
 
   async getPackUsageCount(packId: string): Promise<number> {
@@ -4299,11 +4295,13 @@ class DatabaseService {
     const statements = []
     for (let start = 0; start < pairKeys.length; start += chunkSize) {
       const chunk = pairKeys.slice(start, start + chunkSize)
-      statements.push({
-        sql: `INSERT OR IGNORE INTO kept_separate (story_id, branch_id, pool, pair_key, created_at)
+      statements.push(
+        statement(
+          `INSERT OR IGNORE INTO kept_separate (story_id, branch_id, pool, pair_key, created_at)
          VALUES ${chunk.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
-        params: chunk.flatMap((pairKey) => [storyId, branch, pool, pairKey, now]),
-      })
+          chunk.flatMap((pairKey) => [storyId, branch, pool, pairKey, now]),
+        ),
+      )
     }
     await this.transaction(statements)
   }
@@ -4640,10 +4638,12 @@ class DatabaseService {
   private clearRuntimeVarStatements(packId: string, defId: string): DbStatement[] {
     const jsonPath = runtimeVarPath(defId)
 
-    return RUNTIME_VAR_ENTITY_TABLES.map((table) => ({
-      sql: `UPDATE ${table} SET metadata = json_remove(metadata, ?) WHERE story_id IN (${DatabaseService.STORIES_ON_PACK}) AND json_extract(metadata, ?) IS NOT NULL`,
-      params: [jsonPath, packId, jsonPath],
-    }))
+    return RUNTIME_VAR_ENTITY_TABLES.map((table) =>
+      statement(
+        `UPDATE ${table} SET metadata = json_remove(metadata, ?) WHERE story_id IN (${DatabaseService.STORIES_ON_PACK}) AND json_extract(metadata, ?) IS NOT NULL`,
+        [jsonPath, packId, jsonPath],
+      ),
+    )
   }
 
   /** The same, for a rename. */
@@ -4655,10 +4655,12 @@ class DatabaseService {
     const jsonPath = runtimeVarPath(defId)
     const varNamePath = runtimeVarPath(defId, 'variableName')
 
-    return RUNTIME_VAR_ENTITY_TABLES.map((table) => ({
-      sql: `UPDATE ${table} SET metadata = json_set(metadata, ?, ?) WHERE story_id IN (${DatabaseService.STORIES_ON_PACK}) AND json_extract(metadata, ?) IS NOT NULL`,
-      params: [varNamePath, newVariableName, packId, jsonPath],
-    }))
+    return RUNTIME_VAR_ENTITY_TABLES.map((table) =>
+      statement(
+        `UPDATE ${table} SET metadata = json_set(metadata, ?, ?) WHERE story_id IN (${DatabaseService.STORIES_ON_PACK}) AND json_extract(metadata, ?) IS NOT NULL`,
+        [varNamePath, newVariableName, packId, jsonPath],
+      ),
+    )
   }
 
   /**
@@ -4669,7 +4671,7 @@ class DatabaseService {
    */
   async deleteRuntimeVariableEverywhere(packId: string, id: string): Promise<void> {
     await this.transaction([
-      { sql: 'DELETE FROM pack_runtime_variables WHERE id = ?', params: [id] },
+      statement('DELETE FROM pack_runtime_variables WHERE id = ?', [id]),
       ...this.clearRuntimeVarStatements(packId, id),
     ])
   }
@@ -4681,10 +4683,10 @@ class DatabaseService {
     newVariableName: string,
   ): Promise<void> {
     await this.transaction([
-      {
-        sql: 'UPDATE pack_runtime_variables SET variable_name = ? WHERE id = ?',
-        params: [newVariableName, id],
-      },
+      statement('UPDATE pack_runtime_variables SET variable_name = ? WHERE id = ?', [
+        newVariableName,
+        id,
+      ]),
       ...this.renameRuntimeVarStatements(packId, id, newVariableName),
     ])
   }
@@ -4701,10 +4703,10 @@ class DatabaseService {
     variableType: RuntimeVariableType,
   ): Promise<void> {
     await this.transaction([
-      {
-        sql: 'UPDATE pack_runtime_variables SET variable_type = ?, default_value = NULL, min_value = NULL, max_value = NULL, enum_options = NULL WHERE id = ?',
-        params: [variableType, id],
-      },
+      statement(
+        'UPDATE pack_runtime_variables SET variable_type = ?, default_value = NULL, min_value = NULL, max_value = NULL, enum_options = NULL WHERE id = ?',
+        [variableType, id],
+      ),
       ...this.clearRuntimeVarStatements(packId, id),
     ])
   }
@@ -4715,14 +4717,14 @@ class DatabaseService {
     second: { id: string; sortOrder: number },
   ): Promise<void> {
     await this.transaction([
-      {
-        sql: 'UPDATE pack_runtime_variables SET sort_order = ? WHERE id = ?',
-        params: [first.sortOrder, first.id],
-      },
-      {
-        sql: 'UPDATE pack_runtime_variables SET sort_order = ? WHERE id = ?',
-        params: [second.sortOrder, second.id],
-      },
+      statement('UPDATE pack_runtime_variables SET sort_order = ? WHERE id = ?', [
+        first.sortOrder,
+        first.id,
+      ]),
+      statement('UPDATE pack_runtime_variables SET sort_order = ? WHERE id = ?', [
+        second.sortOrder,
+        second.id,
+      ]),
     ])
   }
 
