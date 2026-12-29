@@ -549,6 +549,8 @@ export const InsertAboveKeepsTheVisibleRow: Story = {
     await findRow('call-059')
     listScroller().scrollTop = 900
     await pause(REST_MS)
+    // At rest the list may correct its offset, so 900 isn't promised.
+    const { scrollTop } = listScroller()
     const view = listScroller().getBoundingClientRect().top
     const anchor = callRows().find((row) => row.getBoundingClientRect().top >= view)
     if (anchor === undefined) throw new Error('no call row in view')
@@ -556,7 +558,7 @@ export const InsertAboveKeepsTheVisibleRow: Story = {
 
     beginCall('call-new')
     await expect(getDiagnosticsSnapshot().httpCalls).toHaveLength(61)
-    await waitFor(() => expect(listScroller().scrollTop).toBeGreaterThan(900), WAIT)
+    await waitFor(() => expect(listScroller().scrollTop).toBeGreaterThan(scrollTop), WAIT)
     await pause(REST_MS)
     await expect(anchor.isConnected).toBe(true)
     await expect(Math.abs(anchor.getBoundingClientRect().top - top)).toBeLessThanOrEqual(1)
