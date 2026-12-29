@@ -255,15 +255,6 @@ slice-planning gate forces its resolution before that slice is planned.
   - `e2e/harness/db.ts` reads the latest capture with two near-identical
     queries.
 
-- **Some labels are never spoken on Android.** React Native flattens a
-  `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
-  label is lost: `components/reader/branch-navigator.tsx:443` (the
-  current-branch check) and `components/compounds/entry-card.tsx:495`
-  (the break warning). Read from source, not checked on a device.
-  `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
-  them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
-  `collapsable={false}` on each, as the hub's chip and badge do.
-
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
   transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas.

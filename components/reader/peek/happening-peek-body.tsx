@@ -59,7 +59,8 @@ export function HappeningPeekBody({
             </Tag>
           ) : null}
           {commonKnowledge ? (
-            <View accessibilityRole="image" aria-label={t('plot:commonKnowledgeMarker')}>
+            // lessons-learned/android-flattens-labelled-views.md: a mark on its own is a stop.
+            <View accessible accessibilityRole="image" aria-label={t('plot:commonKnowledgeMarker')}>
               <Icon as={CircleDot} size="sm" />
             </View>
           ) : null}

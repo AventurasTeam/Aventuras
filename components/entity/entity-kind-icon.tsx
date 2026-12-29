@@ -31,6 +31,8 @@ export function EntityKindIcon({ kind, className }: EntityKindIconProps) {
   const Glyph = KIND_GLYPHS[kind]
   return (
     <View
+      // A row's press reads the label (lessons-learned/android-flattens-labelled-views.md).
+      collapsable={false}
       accessibilityRole="image"
       aria-label={t(`kinds.${kind}`)}
       className={cn('h-[22px] w-[22px] items-center justify-center', className)}

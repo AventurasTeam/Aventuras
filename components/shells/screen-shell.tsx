@@ -234,6 +234,8 @@ export function ScreenShell({
 
         {isInStory ? (
           <View
+            // lessons-learned/android-flattens-labelled-views.md: a mark on its own is a stop.
+            accessible
             accessibilityRole="progressbar"
             aria-label={t('chrome.chapterProgress')}
             aria-valuenow={progress}
