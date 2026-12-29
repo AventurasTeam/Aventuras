@@ -47,7 +47,12 @@ vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
 vi.mock('./read-failed', () => ({ ReadFailed: () => null }))
 vi.mock('./probe-notice', () => ({ ProbeNotice: () => null }))
 vi.mock('./simulate/diff-line', () => ({
-  DiffLine: ({ badValue }: { badValue: boolean }) => <p>{badValue ? 'bad value' : 'sound'}</p>,
+  DiffLine: ({ edited, badValue }: { edited: boolean; badValue: boolean }) => (
+    <div>
+      <p>{badValue ? 'bad value' : 'sound'}</p>
+      {edited ? null : <p>These are the captured values.</p>}
+    </div>
+  ),
 }))
 vi.mock('./simulate/values-sheet', () => ({ ValuesSheet: () => null }))
 vi.mock('./simulate/values-panel', () => ({
@@ -202,6 +207,15 @@ describe('`Selected`, whose new rows React may draw late', () => {
     'Brina — character · active',
     ...OTHER_TYPES,
   ]
+  const ONE_CUT = [
+    '424 tokens of memory',
+    '14 always sent · 410 retrieved',
+    'Entities · 320 of 350',
+    'Odo — character · active',
+    'Brina — character · active',
+    'Cass — character · active',
+    ...OTHER_TYPES,
+  ]
   const THREE_CUT = [
     '211 tokens of memory',
     '14 always sent · 197 retrieved',
@@ -333,8 +347,35 @@ describe('`Selected`, whose new rows React may draw late', () => {
   it("never shows the last step's result in a step entered before `Done` has settled", () => {
     simulateTwoCut()
     act(() => set('retrievalBudgets.entities', 150))
-    expect(heldAfter(pause, done, () => simulate())).toEqual([TWO_CUT, CAPTURED, CAPTURED])
+    expect(
+      heldAfter(
+        pause,
+        done,
+        () => simulate(),
+        () => set('retrievalBudgets.entities', 350),
+        pause,
+      ),
+    ).toEqual([TWO_CUT, CAPTURED, CAPTURED, CAPTURED, ONE_CUT])
     expect(frames).not.toContainEqual(THREE_CUT)
+    expect(selected()).toEqual(ONE_CUT)
+  })
+
+  it('shows the captured rows the moment an edit is put back, a bad value after it or not', () => {
+    simulateTwoCut()
+    const lineSays = (words: string) => () => expect(screen.getByText(words)).toBeTruthy()
+    const captured = lineSays('These are the captured values.')
+    expect(screen.queryByText('These are the captured values.')).toBeNull()
+    act(() => set('retrievalBudgets.entities', 1200))
+    expect(
+      heldAfter(
+        pause,
+        captured,
+        () => set('retrievalBudgets.entities', Number.NaN),
+        pause,
+        lineSays('bad value'),
+        captured,
+      ),
+    ).toEqual([CAPTURED, CAPTURED, CAPTURED, CAPTURED, CAPTURED, CAPTURED])
     expect(selected()).toEqual(CAPTURED)
   })
 

@@ -28,6 +28,8 @@ type SelectedSectionProps = {
   onViewChange: (view: ProbeView) => void
   /** A result's rows and funnel for a type, in place of the captured ones. */
   seats?: Partial<Record<RetrievalType, SeatsOf>>
+  /** `seats` come of an edit. Only then may the last result stand until they are drawn. */
+  edited?: boolean
   /** Drawn first, inside the scroll. */
   notice?: ReactNode
 }
@@ -218,16 +220,21 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
 
 /**
  * A result can seat hundreds of new rows, whose mount would block for most of a second: React draws
- * them in slices while the last result stands, whole. Only between results of one run: over inspect,
- * a later step or another capture, the last result's seats would be false.
+ * them in slices while the last result stands, whole. Only an edit's result waits, and only behind
+ * one of its own run: over inspect, the captured values, a later step or another capture, the last
+ * result's seats would be false.
  */
-function useDrawnSeats({ payload, seats }: Pick<SelectedSectionProps, 'payload' | 'seats'>) {
+function useDrawnSeats({
+  payload,
+  seats,
+  edited = false,
+}: Pick<SelectedSectionProps, 'payload' | 'seats' | 'edited'>) {
   const simulating = seats !== undefined
   // An object, not its values: a step left and entered again has the same two.
   const run = useMemo(() => ({ payload, simulating }), [payload, simulating])
   const latest = useMemo(() => ({ run, seats }), [run, seats])
   const deferred = useDeferredValue(latest)
-  return deferred.run === run ? deferred.seats : seats
+  return edited && deferred.run === run ? deferred.seats : seats
 }
 
 /** What went into the prompt, in injection order, each part with its token cost. */
@@ -236,9 +243,10 @@ export function SelectedSection({
   view,
   onViewChange,
   seats,
+  edited,
   notice,
 }: SelectedSectionProps): ReactElement {
-  const model = selectedModel(payload, useDrawnSeats({ payload, seats }))
+  const model = selectedModel(payload, useDrawnSeats({ payload, seats, edited }))
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       {/* The gap is this box's: a notice that draws nothing leaves none. */}

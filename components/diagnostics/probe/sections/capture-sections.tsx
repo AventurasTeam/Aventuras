@@ -191,6 +191,7 @@ function OpenSection({
         view={view}
         onViewChange={onViewChange}
         seats={outcome === null ? undefined : seatsUnder(outcome)}
+        edited={simulation?.edited}
         notice={failed ? <FailedNotice payload={payload} /> : undefined}
       />
     )
