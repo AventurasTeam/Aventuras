@@ -4,7 +4,9 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useReducer,
+  useState,
   type Dispatch,
   type ReactNode,
 } from 'react'
@@ -93,4 +95,16 @@ export const LAYERS: [string, Layer][] = [
 /** Long enough for every update React has left for later, transitions included. */
 export async function rest(): Promise<void> {
   for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** A screen that streams: its next update always waits when React picks work, so no transition runs. */
+export function BusyScreen(): ReactNode {
+  const [chunk, setChunk] = useState(0)
+  useLayoutEffect(() => {
+    const stream = setInterval(() => setChunk((n) => n + 1), 1)
+    return () => clearInterval(stream)
+  }, [])
+  const until = performance.now() + 8
+  while (performance.now() < until);
+  return <span>{chunk}</span>
 }

@@ -9,6 +9,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { NumberInput } from '@/components/compounds/number-input'
 
 import {
+  BusyScreen,
   inNoLayer,
   inSheet,
   LAYERS,
@@ -336,18 +337,6 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
     expect([native.text, host.text, native.caret]).toEqual(['123456', '123456', 2])
   })
 })
-
-/** A screen that streams: its next update always waits when React picks work, so no transition runs. */
-function BusyScreen() {
-  const [chunk, setChunk] = useState(0)
-  useLayoutEffect(() => {
-    const stream = setInterval(() => setChunk((n) => n + 1), 1)
-    return () => clearInterval(stream)
-  }, [])
-  const until = performance.now() + 8
-  while (performance.now() < until);
-  return <span>{chunk}</span>
-}
 
 describe.each(LAYERS)('a field in %s on a screen that streams', (_, Layer) => {
   it('takes a clear at once, and the next key builds on it', async () => {

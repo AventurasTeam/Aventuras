@@ -377,6 +377,11 @@ field forms with validation and a commit step. Inline single inputs
 (a rename field, a search box, a toggle row) stay component-local
 with plain `useState`; pulling them into a form library buys nothing.
 
+A host sets an `Input`'s or a `Textarea`'s `value` in the change handler
+itself. One that waits, for a timer, a promise or a transition, reads as
+refusing the key, and the field takes it back
+([why](./implementation/lessons-learned/portal-controlled-textinput-caret.md#contract-and-known-limits)).
+
 Convention-only: no lint rule tells a form cluster from an inline
 input, so review is what upholds this.
 
