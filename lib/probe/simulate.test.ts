@@ -907,6 +907,45 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
   })
 })
 
+// The blend skips a null, so a row that lost one similarity would re-rank to a plausible place.
+describe('a deep capture whose row lost a similarity its pool has', () => {
+  const lossesOf = ({ deep }: SimFixture) =>
+    RETRIEVAL_TYPES.flatMap((type) =>
+      deep.pools[type].length < 2
+        ? []
+        : deep.pools[type].flatMap((row) =>
+            row.sims.flatMap((sim, query) => (sim === null ? [] : [{ type, row, query }])),
+          ),
+    )
+
+  it.each(FIXTURES)('throws a plain Error naming the row, in $name', (fixture) => {
+    const losses = lossesOf(fixture)
+    expect(losses.length).toBeGreaterThan(0)
+    for (const { type, row, query } of losses) {
+      const sims = row.sims.map((sim, i) => (i === query ? null : sim))
+      const thrown = thrownBy(() =>
+        simulateCapture(withRow(fixture.deep, type, row.target_id, { sims }), {}),
+      )
+      expect(String(thrown)).toBe(
+        `Error: capture ${type} row ${row.target_id} lacks a similarity its pool has for query ${query}`,
+      )
+      expect(thrown?.constructor).toBe(Error)
+    }
+  })
+
+  it('names the first row without one where a single row has it', () => {
+    const { deep } = fixtureNamed(FIXTURES, 'pass-boost')
+    const query = deep.queries.findIndex((q) => q.text === '')
+    const [first, second] = deep.pools.happenings
+    expect([first.sims[query], second.sims[query]]).toEqual([null, null])
+    const sims = second.sims.map((sim, i) => (i === query ? 0.5 : sim))
+
+    expect(() =>
+      simulateCapture(withRow(deep, 'happenings', second.target_id, { sims }), {}),
+    ).toThrow(`row ${first.target_id} lacks a similarity its pool has for query ${query}`)
+  })
+})
+
 const refusalOf = (run: () => unknown): SimulationRefusal => {
   try {
     run()

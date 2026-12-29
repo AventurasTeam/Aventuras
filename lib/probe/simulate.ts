@@ -408,6 +408,19 @@ function simulateLight(
 // walk read it is refused: no result holds it.
 const NO_COST = Infinity
 
+// A query scores its whole pool or none of it, and the blend skips a null: a row that lost one
+// would re-rank to a plausible place.
+function proveSims(payload: ProbeCapturePayload, type: RetrievalType): void {
+  const pool = payload.pools[type]
+  payload.queries.forEach((_, query) => {
+    const lacking = pool.filter((row) => row.sims[query] === null)
+    if (lacking.length === 0 || lacking.length === pool.length) return
+    throw new Error(
+      `capture ${type} row ${lacking[0].target_id} lacks a similarity its pool has for query ${query}`,
+    )
+  })
+}
+
 function simulateDeep(
   payload: ProbeCapturePayload,
   edited: ProbeCapturePayload,
@@ -415,6 +428,7 @@ function simulateDeep(
 ): ComputedType | TypeRefusal {
   // Proved first, so a row with no stored cost is one the capture cut, never one that lost it.
   rankOrder(payload, type)
+  proveSims(payload, type)
   const replayed = replayType(edited, type, { countTokens: () => NO_COST })
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
   const rows: SimulatedRow[] = []

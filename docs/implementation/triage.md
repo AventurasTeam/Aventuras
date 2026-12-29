@@ -31,14 +31,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ranker's constants become tunable
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
-- **The simulator trusts one row's nulled `sims` value.** A null is also
-  what a query with no vector leaves, on every row of the pool, so a deep
-  replay blends that row over its other queries, selects differently and
-  says so nowhere (`lib/probe/simulate.ts`). Only a writer bug can store
-  such a row, since a read checks the blob's checksum. Found at Slice
-  7b.8's review (2026-12-28). **Settled by** comparing a row's nulls with
-  its pool's.
-
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
   `document` in the bubble phase, and an RN-Web `TextInput` stops the
