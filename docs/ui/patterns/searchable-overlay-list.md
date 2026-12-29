@@ -375,11 +375,13 @@ instead (its section filtered out or emptied), focus that fell to
 change, at the latest when the request applies.
 
 **`renderRow` width convention.** The substrate's row Pressable is
-`w-full flex-row`; a consumer's row root needs `w-full` (or
-`flex-1`) too so its own children — particularly trailing-aligned
-cells — get redistributed across the full row instead of clustering
-around the auto-sized content width. `flex-1` inside the consumer
-only works once the consumer's root has claimed a width.
+`w-full flex-row`; a consumer's row root needs `flex-1` too so its own
+children — particularly trailing-aligned cells — get redistributed
+across the full row instead of clustering around the auto-sized content
+width. `flex-1` inside the consumer only works once the consumer's root
+has claimed a width. Not `w-full`: the substrate draws a selected row's
+check after the consumer's root, and a `View` that is full width doesn't
+shrink to leave it room, so the check lands past the row's edge.
 
 **Single-element output.** The substrate always emits exactly one
 React element to its parent — `Shape1Inline`'s outer wrapper, the

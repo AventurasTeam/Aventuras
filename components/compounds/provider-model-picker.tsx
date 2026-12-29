@@ -193,7 +193,9 @@ type PickerRowProps = {
 function PickerRow({ row, onFavoriteToggle }: PickerRowProps) {
   const { modelRef, providerName, capabilities, isFavorite, source, brokenFavorite } = row.data
   return (
-    <View className="w-full flex-row items-center gap-2">
+    // Not `w-full`: a View doesn't shrink, so the list's check on a selected row would stand past
+    // the row's edge.
+    <View className="min-w-0 flex-1 flex-row items-center gap-2">
       <FavoriteToggle isFavorite={isFavorite} onToggle={() => onFavoriteToggle(modelRef)} />
       {brokenFavorite ? (
         <View testID="model-picker-broken-favorite">

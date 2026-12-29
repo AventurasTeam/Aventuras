@@ -316,6 +316,30 @@ export const FavoriteRowCarriesProviderTag: Story = {
   },
 }
 
+/** The selected row keeps its check inside its own padding, in the popover and the phone's Sheet. */
+async function expectCheckInsideItsRow(): Promise<void> {
+  const ref: ModelRef = { providerId: 'anthropic', modelId: 'claude-sonnet-4-7' }
+  await userEvent.click(screen.getByRole('button', { name: selectedModel(ref.modelId) }))
+  for (const row of [await favoriteRow(ref), await providerRow(ref)]) {
+    const check = row.lastElementChild!
+    await expect(check.tagName).toBe('svg')
+    await waitFor(() => expect(check.getBoundingClientRect().width).toBeGreaterThan(0))
+    const inner = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight)
+    await expect(check.getBoundingClientRect().right).toBeLessThanOrEqual(inner + 0.5)
+  }
+}
+
+export const SelectedRowShowsItsCheck: Story = {
+  render: () => <DemoPicker />,
+  play: expectCheckInsideItsRow,
+}
+
+export const SelectedRowShowsItsCheckOnPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <DemoPicker />,
+  play: expectCheckInsideItsRow,
+}
+
 const MISSING_ID = 'claude-removed-model'
 const MISSING_FAVORITE: ModelRef = { providerId: 'anthropic', modelId: 'claude-deprecated-model' }
 

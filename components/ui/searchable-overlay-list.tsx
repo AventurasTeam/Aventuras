@@ -234,9 +234,8 @@ function matchTriggerWidthStyle(floorPx: number, measuredTriggerPx: number): Vie
   }
 }
 
-// Trails the consumer's row content, so a row that already fills its width
-// keeps its layout and simply gains the mark. `shrink-0` stops it collapsing
-// when the content beside it is long.
+// Trails the consumer's row content, whose root is `flex-1` and gives up the room.
+// `shrink-0` stops it collapsing when the content beside it is long.
 function SelectedMark() {
   return <Icon as={Check} size="md" aria-hidden className="ml-2 shrink-0 text-fg-muted" />
 }
