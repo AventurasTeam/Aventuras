@@ -99,7 +99,7 @@ describe('a capture reads as damaged', () => {
     expect(thrown).toBeInstanceOf(kind)
     expect(thrown).not.toBeInstanceOf(SimulationRefusedError)
 
-    expect(outcomeOn(payload(), edit)).toStrictEqual({ kind: 'damaged' })
+    expect(outcomeOn(payload(), edit)).toStrictEqual({ kind: 'damaged', error: thrown })
   })
 
   // `Simulate` is disabled on the first, and the panel offers neither of the other two.
@@ -118,8 +118,9 @@ describe('a capture reads as damaged', () => {
       { reason: 'out-of-range', field: 'ranker.lambdaDiv' },
     ],
   ])('when the simulator refuses %s', (_, payload, edit, refusal) => {
-    expect(thrownBy(payload(), edit)).toMatchObject({ refusal })
+    const thrown = thrownBy(payload(), edit)
+    expect(thrown).toMatchObject({ refusal })
 
-    expect(outcomeOn(payload(), edit)).toStrictEqual({ kind: 'damaged' })
+    expect(outcomeOn(payload(), edit)).toStrictEqual({ kind: 'damaged', error: thrown })
   })
 })

@@ -21,7 +21,7 @@ export type SimulationOutcome =
   | SimulatedOutcome
   /** A captured budget the engine can't take, on a field nobody edited. */
   | { kind: 'refused'; field: BudgetLeaf }
-  | { kind: 'damaged' }
+  | { kind: 'damaged'; error: unknown }
 
 export function outcomeOf(
   payload: ProbeCapturePayload,
@@ -32,14 +32,14 @@ export function outcomeOf(
     const ranker = mergeRankerParams(payload.params.ranker, applied.ranker)
     return { kind: 'result', result, ranker }
   } catch (error) {
-    // Unlogged: this runs as a component renders.
+    // Unlogged: this runs as a component renders, and its host logs a `damaged` one's error.
     if (error instanceof SimulationRefusedError) {
       const { refusal } = error
       if (refusal.reason === 'out-of-range' && isBudgetLeaf(refusal.field)) {
         return { kind: 'refused', field: refusal.field }
       }
     }
-    // A corrupt row, or a refusal no edit the panel offers can cause.
-    return { kind: 'damaged' }
+    // A corrupt row, a refusal no edit the panel offers can cause, or a fault of the engine's own.
+    return { kind: 'damaged', error }
   }
 }

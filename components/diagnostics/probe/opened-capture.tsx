@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import type { StoredCapture } from '@/lib/probe'
 import {
@@ -14,10 +15,12 @@ import {
   type ProbeSlot,
   type ProbeView,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { CaptureHeader } from './capture-header'
 import { slotStillNames, withViewOf } from './capture-view'
 import { ReadFailed } from './read-failed'
+import type { SimulationOutcome } from './simulate/outcome'
 import { draftProblems } from './simulate/simulate-edit'
 import { SimulatedCapture } from './simulate/simulated-capture'
 import { useSimulation, type ShownSimulation } from './simulate/use-simulation'
@@ -41,6 +44,22 @@ function useDropUnreadableStep(
     if (!lost || !focused) return
     diagnosticsHubStore.setSlot('probe', (slot) => withStepDropped(slot, branchId, captureId))
   }, [lost, focused, branchId, captureId])
+}
+
+/** Once per result: `useSimulation` keeps one through each redraw and a cover. */
+function useLogFailedSimulation(
+  { branchId, captureId }: ProbeOpenCapture,
+  outcome: SimulationOutcome | null,
+): void {
+  const failed = outcome?.kind === 'damaged' ? outcome : null
+  useEffect(() => {
+    if (failed === null) return
+    logger.error('app.probe_simulate_failed', {
+      branchId,
+      captureId,
+      error: messageOf(failed.error),
+    })
+  }, [failed, branchId, captureId])
 }
 
 const holdsBadValue = (payload: ProbeCapturePayload, { draft }: ProbeSimulation): boolean =>
@@ -114,6 +133,7 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
   const payload = read.status === 'ready' ? read.capture.payload : null
   const held = payload !== null && simulate !== null && holdsBadValue(payload, simulate)
   const simulation = useSimulation(payload, simulate?.applied ?? null, held)
+  useLogFailedSimulation(open, simulation.outcome)
   const captureKey = `${branchId}:${captureId}`
 
   const phone = useTier() === 'phone'
