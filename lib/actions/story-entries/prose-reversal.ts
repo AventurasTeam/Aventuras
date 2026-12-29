@@ -4,6 +4,7 @@ import { canEndInOpenRegion } from '@/lib/chapters'
 import { storyEntries, type SqlOp } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { generationStore, interruptMemoryRuns, isBranchHeld } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { settleUserWrites } from '../delta/apply-delta-action'
 import { holdBranchWriteExclusive, releaseBranchWriteExclusive } from '../delta/branch-write-lock'
@@ -65,7 +66,7 @@ async function dropRemovedPick(branchId: string, ctx: Pick<DbCtx, 'db'>): Promis
     logger.warn('action_layer.pending_close_check_failed', {
       branchId,
       endEntryId: pick.endEntryId,
-      error: String(e),
+      error: messageOf(e),
     })
   }
 }

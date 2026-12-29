@@ -19,7 +19,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '@/lib/embedder'
 
-import { runSyncStage, type SyncStageDeps } from './sync'
+import { classifyEmbedderFailure, runSyncStage, type SyncStageDeps } from './sync'
 
 // Mirrors lib/db/runtime/exec.ts's queryRows: rows arrive as arrays of values in
 // SELECT order, which is what toEmbeddedFieldRow's positional read depends on.
@@ -376,6 +376,17 @@ describe('runSyncStage', () => {
       detail: 'embedder worker vanished',
       staleCount: 1,
       revalidated: 0,
+    })
+  })
+
+  it("spells out a thrown plain object, and labels one that can't be read", () => {
+    expect(classifyEmbedderFailure({ code: 'E_GONE' })).toEqual({
+      reason: 'init',
+      detail: '{"code":"E_GONE"}',
+    })
+    expect(classifyEmbedderFailure(Object.create(null))).toEqual({
+      reason: 'init',
+      detail: '[uncoercible value]',
     })
   })
 

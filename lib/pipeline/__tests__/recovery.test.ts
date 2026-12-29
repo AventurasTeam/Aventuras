@@ -139,7 +139,10 @@ describe('recoverInFlightRuns', () => {
 
     const logs = getDiagnosticsSnapshot().logEntries
     expect(logs.some((e) => e.kind === 'pipeline.recovered')).toBe(true)
-    expect(logs.some((e) => e.kind === 'pipeline.recovery_failed')).toBe(true)
+    // The reason, not the replay error's own fixed message.
+    expect(logs.find((e) => e.kind === 'pipeline.recovery_failed')?.fields.error).toBe(
+      'reverse-replay: unknown target_table bogus_table',
+    )
   })
 
   it('a non-DeltaReplayError during marker cleanup is caught — boot is not blocked', async () => {
@@ -162,6 +165,10 @@ describe('recoverInFlightRuns', () => {
 
     expect(report.failures.map((f) => f.runId)).toContain('run_x')
     expect(report.reversed).toEqual([])
+    const failed = getDiagnosticsSnapshot().logEntries.find(
+      (e) => e.kind === 'pipeline.recovery_failed',
+    )
+    expect(failed?.fields.error).toBe('transient db failure')
   })
 })
 

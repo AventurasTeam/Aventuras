@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -106,6 +107,27 @@ describe('registerRejectionHandler', () => {
     expect(error).toContain('boom')
     expect(error).toContain('rejection-handler.test.ts')
     expect(logEntries[0].fields.id).toBe(0)
+  })
+
+  it("logs a failed query as its cause's stack, never its SQL or parameters", () => {
+    const addEventListener = vi.fn()
+    registerRejectionHandler({ addEventListener })
+    const failed = new DrizzleQueryError(
+      'select "name" from "entities"',
+      ['Mira'],
+      new Error('database is locked'),
+    )
+    captureListener(addEventListener, 'unhandledrejection')({ reason: failed })
+    captureListener(addEventListener, 'error')({ error: failed, message: failed.message })
+    const { logEntries } = getDiagnosticsSnapshot()
+    expect(logEntries.map((entry) => entry.kind)).toEqual([
+      'app.unhandled_rejection',
+      'app.uncaught_error',
+    ])
+    for (const { fields } of logEntries) {
+      expect(fields.error).toMatch(/^Error: database is locked\n.*rejection-handler\.test\.ts/)
+      expect(fields.error).not.toMatch(/Failed query|Mira/)
+    }
   })
 
   it('correlates a DOM rejectionhandled retraction to its accusation by promise identity, not the most recent one', () => {

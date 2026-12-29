@@ -1,4 +1,5 @@
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
+import { unwrapQueryError } from '@/lib/thrown'
 
 type RejectionTarget = {
   addEventListener?: (type: string, listener: (ev: unknown) => void) => void
@@ -30,7 +31,8 @@ function stringifyReason(reason: unknown): string {
   }
 }
 
-function messageFor(reason: unknown): string {
+function messageFor(thrown: unknown): string {
+  const reason = unwrapQueryError(thrown)
   if (reason instanceof Error) {
     if (typeof reason.stack === 'string') return reason.stack
     if (typeof reason.message === 'string') return reason.message

@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from 'drizzle-orm'
+
 /**
  * Any thrown value as text: a string as is, a plain object as its JSON. Never throws: `String()`
  * on a null-prototype object or a circular object's JSON yields `[uncoercible value]`.
@@ -14,17 +16,27 @@ export function stringifyThrown(value: unknown): string {
 }
 
 /**
- * A thrown value's message: an `Error`'s own string `message`, anything else stringified. Never
- * throws, even on a `message` whose getter does.
+ * What a failed query threw, for Drizzle's wrapper around it, whose own message is the SQL and its
+ * parameters. Any other value as is.
+ */
+export function unwrapQueryError(error: unknown): unknown {
+  return error instanceof DrizzleQueryError ? (error.cause ?? error) : error
+}
+
+/**
+ * A thrown value's message: an `Error`'s own string `message`, a failed query's cause's, anything
+ * else stringified. Never throws, even on a `message` whose getter does.
  */
 export function messageOf(error: unknown): string {
+  let source = error
   let message: unknown
   try {
-    message = error instanceof Error ? error.message : undefined
+    source = unwrapQueryError(error)
+    message = source instanceof Error ? source.message : undefined
   } catch {
     // stringifyThrown below reads it again, guarded.
   }
-  return typeof message === 'string' ? message : stringifyThrown(error)
+  return typeof message === 'string' ? message : stringifyThrown(source)
 }
 
 /**

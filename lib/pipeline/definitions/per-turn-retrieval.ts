@@ -24,6 +24,7 @@ import {
   type RetrievalType,
 } from '@/lib/retrieval'
 import { chaptersStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { resolveLeadLogged } from '@/lib/world'
 
 import {
@@ -272,9 +273,7 @@ async function* boundedRetrieval(
               runInTransaction: ctx.runInTransaction,
             })
           } catch (error) {
-            ctx.log.warn('retrieval.status_refresh_failed', {
-              detail: error instanceof Error ? error.message : String(error),
-            })
+            ctx.log.warn('retrieval.status_refresh_failed', { detail: messageOf(error) })
           }
         },
         ...composeRetrievalEmbedDeps(embedder.config, ctx.actionId),

@@ -328,7 +328,7 @@ describe('CTRL-Z of a re-run', () => {
 
     expect(error).toBeInstanceOf(DeltaReplayError)
     expect(describeDeltaReplayError(error)).toStrictEqual({
-      detail: 'Error: store sync boom',
+      detail: 'store sync boom',
       committed: true,
       refusal: null,
       rerun: { journal: 'undone', chapterNumber: 1 },
@@ -347,7 +347,7 @@ describe('CTRL-Z of a re-run', () => {
     const error = await undoLastAction(c.fx.branchId, c.fx.ctx).catch((e: unknown) => e)
 
     expect(describeDeltaReplayError(error)).toStrictEqual({
-      detail: 'Error: store sync boom',
+      detail: 'store sync boom',
       committed: true,
       refusal: null,
       rerun: { journal: 'restored' },
@@ -369,7 +369,7 @@ describe('CTRL-Z of a re-run', () => {
     const error = await undoLastAction(c.fx.branchId, locked).catch((e: unknown) => e)
 
     expect(describeDeltaReplayError(error)).toStrictEqual({
-      detail: 'Error: database is locked',
+      detail: 'database is locked',
       committed: false,
       refusal: null,
     })

@@ -5,6 +5,7 @@ import {
   EmbedderInitError,
   type EmbedderErrorKind,
 } from '@/lib/embedder'
+import { messageOf } from '@/lib/thrown'
 
 export type SyncStageDeps = {
   branchIds: readonly string[]
@@ -61,7 +62,7 @@ export function classifyEmbedderFailure(error: unknown): {
       error instanceof EmbedderInitError || error instanceof EmbedderCallError
         ? error.kind
         : 'init',
-    detail: error instanceof Error ? error.message : String(error),
+    detail: messageOf(error),
   }
 }
 

@@ -1,5 +1,3 @@
-import { DrizzleQueryError } from 'drizzle-orm'
-
 import {
   CAPTURE_VERSION,
   type CaptureCandidate,
@@ -72,14 +70,10 @@ void _embedderKindsAreReasons
 
 const FAILURE_DETAIL_MAX_LENGTH = 1_000
 
-// A failed query's own message is drizzle's, the SQL and its params: SQLite's reason is its cause.
-const messageOfFault = (source: unknown): string =>
-  messageOf(source instanceof DrizzleQueryError ? (source.cause ?? source) : source)
-
 /** A failure's text as a capture stores it and the log prints it (probe.md → Failed captures). */
 export function captureFailureDetail(source: unknown): string {
   // Redacted before the cap: a key cut at the limit leaves a fragment no substring pass matches.
-  const text = redactSecretsInText(messageOfFault(source)).trim()
+  const text = redactSecretsInText(messageOf(source)).trim()
   if (text === '') return 'unknown error'
   // Code points, so the cut never leaves half a surrogate pair.
   const points = Array.from(text)

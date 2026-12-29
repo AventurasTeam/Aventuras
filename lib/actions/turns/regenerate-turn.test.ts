@@ -1205,6 +1205,7 @@ describe('regenerateTurn', () => {
   }
 
   it('keeps the run result and the user text when the follow-up unwind fails', async () => {
+    const warn = vi.spyOn(logger, 'warn')
     const { attempted, regen } = await regenerateWithFailingUnwind(
       new DeltaReplayError('Reverse-and-prune failed', {
         cause: new Error('database is locked'),
@@ -1228,6 +1229,12 @@ describe('regenerateTurn', () => {
     // The flag the host reads to refuse Retry: offering this text while the
     // action still stands would insert a second identical user_action.
     expect(settled.converged).toBe(false)
+    expect(warn).toHaveBeenCalledWith('action_layer.regenerate_follow_up_sweep_failed', {
+      branchId: 'b1',
+      entryId: 'e_u2',
+      committed: false,
+      error: 'database is locked',
+    })
   })
 
   it('reports no convergence when the follow-up sweep is refused', async () => {

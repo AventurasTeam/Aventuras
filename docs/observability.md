@@ -909,7 +909,9 @@ that corrects or explains one that already bypassed. Four come from
 `lib/boot/rejection-handler.ts`'s backstop, and three from boot.
 
 - `app.unhandled_rejection` — the backstop itself. Carries `error`
-  (the rejection's stack or message) and `id` — supplied by the
+  (the rejection's stack or message; a failed query's is its cause's,
+  since Drizzle's wrapper leads with the SQL and its parameters) and
+  `id` — supplied by the
   tracker on native, minted per-event as a number in the web/Electron
   renderer since the DOM's `unhandledrejection` carries a `Promise`,
   and minted as `'main:<n>'` in Electron main (which also stamps

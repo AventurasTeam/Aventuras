@@ -438,7 +438,7 @@ describe('describeDeltaReplayError', () => {
     patchSpy.mockRestore()
 
     expect(describeDeltaReplayError(error)).toEqual({
-      detail: 'Error: store sync boom',
+      detail: 'store sync boom',
       committed: true,
       refusal: null,
     })
@@ -458,7 +458,7 @@ describe('describeDeltaReplayError', () => {
     const error: unknown = await reverseReplayDeltas('act_rev', locked).catch((e: unknown) => e)
 
     expect(describeDeltaReplayError(error)).toEqual({
-      detail: 'Error: database is locked',
+      detail: 'database is locked',
       committed: false,
       refusal: null,
     })

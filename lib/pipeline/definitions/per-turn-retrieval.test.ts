@@ -1324,7 +1324,9 @@ describe('retrieval phase — abort', () => {
   // not fail a turn that can still complete — and must not vanish either.
   it('survives a post-sync recount that rejects, warning instead of failing', async () => {
     seedOpenStory()
-    refreshEmbeddingStatusMock.mockRejectedValue(new Error('recount hit a locked db'))
+    refreshEmbeddingStatusMock.mockRejectedValue(
+      new DrizzleQueryError('select count(*)', [], new Error('recount hit a locked db')),
+    )
     runRetrievalMock.mockImplementation(async (deps: { onRowsSynced?: () => Promise<void> }) => {
       await deps.onRowsSynced?.()
       return OK_OUTCOME

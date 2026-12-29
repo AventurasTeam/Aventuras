@@ -397,20 +397,6 @@ slice-planning gate forces its resolution before that slice is planned.
   positives exact matching was chosen for, or by ruling the stated limit
   enough.
 
-- **A failed database read is reported as its SQL, without the reason.**
-  Drizzle's desktop driver wraps a failed query in `DrizzleQueryError`,
-  whose message is the statement and its parameters; "database is
-  locked" is only in its `cause`. `messageOf` (`lib/thrown.ts`) reads the
-  message alone, so the run's error, `pipeline.phase_exception` and every
-  other log field built with it never say why; neither does
-  `retrieval.status_refresh_failed`, which copies the idiom. The probe's
-  capture unwraps it for itself. The parameters can be large: a page of
-  the delta log under a free text that matches 5,000 names logs 244 KB
-  per failed read, against 0.3 KB without one. Found at Slice 7b.2's
-  review (2026-12-23); older than the slice. **Settled by** unwrapping it in `messageOf`, which
-  changes the text the crash-recovery screen shows (its story expects
-  "Failed query"), or at the database boundary.
-
 - **Change prose: two unresolved refs read alike.** Two different chapter
   ids the host can't resolve read
   `Chapter: Unknown chapter → Unknown chapter`, and two entry ids the

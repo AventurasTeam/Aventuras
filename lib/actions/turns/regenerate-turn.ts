@@ -12,6 +12,7 @@ import {
   type TxResult,
 } from '@/lib/pipeline'
 import { entriesStore, generationStore, rerunHoldsReversal, undoRedoStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { settleUserWrites } from '../delta/apply-delta-action'
 import {
@@ -272,7 +273,7 @@ export async function regenerateTurn(
                 branchId: ids.branchId,
                 entryId: origin.id,
                 committed: e.committed,
-                error: String(e),
+                error: messageOf(e.cause),
               })
             }
           }

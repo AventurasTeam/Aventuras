@@ -814,11 +814,23 @@ describe('submitTurn', () => {
   // A refused turn reserved no run, so boot recovery has no marker to retry: an uncommitted
   // reversal leaves the user_action standing, and `converged` tells the reader not to resubmit it.
   it.each([
-    { stage: 'before it commits', committed: false, standing: 1, level: 'error' },
-    { stage: 'in the store sync after it commits', committed: true, standing: 0, level: 'warn' },
+    {
+      stage: 'before it commits',
+      committed: false,
+      standing: 1,
+      level: 'error',
+      reason: 'database is locked',
+    },
+    {
+      stage: 'in the store sync after it commits',
+      committed: true,
+      standing: 0,
+      level: 'warn',
+      reason: 'store sync boom',
+    },
   ] as const)(
     'rejects a refused turn whose reversal fails $stage, converged only once it committed',
-    async ({ committed, standing, level }) => {
+    async ({ committed, standing, level, reason }) => {
       const { ctx, db, release, first } = await holdAdmissionOnB1()
       let restorePatch = () => {}
       // The reversal's prune is the only write in this submit that deletes from the log.
@@ -850,7 +862,7 @@ describe('submitTurn', () => {
       const log = getDiagnosticsSnapshot().logEntries.find(
         (e) => e.kind === 'action_layer.submit_rejected_reversal_failed',
       )
-      expect(log?.fields.committed).toBe(committed)
+      expect(log?.fields).toMatchObject({ committed, error: reason })
       expect(log?.level).toBe(level)
 
       release()

@@ -146,9 +146,8 @@ export type RetrievalFailure = {
   reason: EmbedderErrorKind
   detail: string
   /**
-   * Rows the sync stage was trying to embed. Null when there is no magnitude to
-   * report: the dirty set itself failed to load, or the sync succeeded and the
-   * query embed is what failed.
+   * Rows the sync stage was trying to embed. Null when the failure has no such count:
+   * the query embed failed, or a stored vector broke its invariant.
    */
   staleCount: number | null
 }
@@ -319,9 +318,7 @@ async function runRetrievalPass(
     } catch (error) {
       // Reporting, not a gate: the rows are committed either way, and letting a
       // recount fault escape would replace the embedder diagnosis below with it.
-      logger.warn('retrieval.status_sink_failed', {
-        detail: error instanceof Error ? error.message : String(error),
-      })
+      logger.warn('retrieval.status_sink_failed', { detail: messageOf(error) })
     }
   }
   if (!sync.ok) {
