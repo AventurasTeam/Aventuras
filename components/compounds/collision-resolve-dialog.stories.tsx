@@ -1014,14 +1014,26 @@ export const MergeTagsHoldOneSpelling: Story = {
     <ControlledDialog
       entityA={baseEntity({ tags: ['Hero', 'sword'] })}
       entityB={baseEntity({ id: 'ent_kael_2', tags: ['HERO', 'guard'] })}
+      onResolve={resolveOk}
+    />
+  ),
+  play: async () => {
+    await screen.findByRole('group', { name: TAG_CHIPS })
+    expect(chipNames(TAG_CHIPS)).toEqual(['Hero', 'sword', 'guard'])
+  },
+}
+
+export const MergeTagDeselectSurvivesFlip: Story = {
+  render: () => (
+    <ControlledDialog
+      entityA={baseEntity({ tags: ['Hero', 'sword'] })}
+      entityB={baseEntity({ id: 'ent_kael_2', tags: ['HERO', 'guard'] })}
       onResolve={resolveCapturing}
     />
   ),
   play: async () => {
     lastResolution = null
-    await screen.findByRole('group', { name: TAG_CHIPS })
-    expect(chipNames(TAG_CHIPS)).toEqual(['Hero', 'sword', 'guard'])
-    await userEvent.click(screen.getByRole('button', { name: 'Hero' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Hero' }))
     await userEvent.click(screen.getAllByRole('radio', { name: /^Kael · / })[1])
     // B spells it in capitals; the deselect follows the tag.
     expect(await screen.findByRole('button', { name: 'HERO' })).toHaveAttribute(
