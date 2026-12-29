@@ -42,16 +42,23 @@ const WINDOW_SIZE = 1 + 2 * OVERSCAN_VIEWS
 const INITIAL_ROWS = 10
 const INITIAL_ROWS_SHORT = 40
 
+// Longer than the glide back to the top takes.
+const FOLLOW_ON_MS = 500
+// Past any offset, and within the 32-bit integer Android reads it as.
+const FROM_ANYWHERE = 2 ** 30
+
 const styles = StyleSheet.create({ list: { flex: 1 } })
 
 /**
- * Keeps the rows in view through inserts above; near the top, unless held, the list follows.
+ * Keeps the rows in view through inserts above; near the top, unless held, the list follows. While
+ * `following` it does so from anywhere: rows that land during the glide back push it out of reach.
  * `topIndex` is for the render window (`useDrawnRows`), and native never gets it (`renderScroll`).
  */
-function scrollAnchor(topIndex: number, holding: boolean) {
+function scrollAnchor(topIndex: number, holding: boolean, following: boolean) {
   // The threshold's key is left out: Android reads one that is present, null included, as a number.
   if (holding) return { minIndexForVisible: topIndex }
-  return { minIndexForVisible: topIndex, autoscrollToTopThreshold: followTopThreshold() }
+  const autoscrollToTopThreshold = following ? FROM_ANYWHERE : followTopThreshold()
+  return { minIndexForVisible: topIndex, autoscrollToTopThreshold }
 }
 
 /**
@@ -100,12 +107,27 @@ function createCells(): Cells {
 
 const CellsContext = createContext<Cells | null>(null)
 
-type ScrollOffset = { get: () => number; set: (offset: number) => void }
+type ScrollOffset = {
+  get: () => number
+  set: (offset: number) => void
+  drag: () => void
+  /** Near enough to the top to follow, and not dragged since it was last at the top. */
+  followsTop: () => boolean
+}
 
 // Behind a function, as the cells are: written straight into state, the compiler skips the list.
 function createScrollOffset(): ScrollOffset {
   let offset = 0
-  return { get: () => offset, set: (next) => void (offset = next) }
+  let dragged = false
+  return {
+    get: () => offset,
+    set: (next) => {
+      offset = next
+      if (offset <= 0) dragged = false
+    },
+    drag: () => void (dragged = true),
+    followsTop: () => !dragged && offset <= FOLLOW_TOP_DP,
+  }
 }
 
 /** FlatList's own cell, which also says where it sits while it's mounted. */
@@ -171,6 +193,8 @@ type DrawnRows<T> = {
   aiming: boolean
   /** An empty row follows the last. */
   padded: boolean
+  /** The newest row the list is still on its way up to; null once it has had the time. */
+  followed: string | null
 }
 
 /**
@@ -184,7 +208,9 @@ function useDrawnRows<T>(
   topIndexOf: (rows: readonly T[]) => number,
   /** False while nothing shifts the window: the new rows then go in at once. */
   anchored: boolean,
-): DrawnRows<T> {
+  /** Whether a row that lands now is followed to the top, `following` one already or not. */
+  followsTop: (following: boolean) => boolean,
+): DrawnRows<T> & { stopFollowing: () => void } {
   // Compiled, `topIndexOf` would keep its first answer: what it reads changes with no render.
   'use no memo'
   const [drawn, setDrawn] = useState<DrawnRows<T>>({
@@ -192,8 +218,9 @@ function useDrawnRows<T>(
     topIndex: 0,
     aiming: false,
     padded: false,
+    followed: null,
   })
-  const { rows, topIndex: aimed, aiming, padded } = drawn
+  const { rows, topIndex: aimed, aiming, padded, followed } = drawn
   if (rows !== items && !aiming) {
     const moved = (index: number) => {
       const [was, is] = [rows[index], items[index]]
@@ -201,16 +228,34 @@ function useDrawnRows<T>(
     }
     const topIndex = topIndexOf(rows)
     if (anchored && topIndex !== aimed && (moved(topIndex) || moved(aimed))) {
-      setDrawn({ rows, topIndex, aiming: true, padded })
+      setDrawn({ rows, topIndex, aiming: true, padded, followed })
     } else {
       const count = rows.length + (padded ? 1 : 0)
-      setDrawn({ rows: items, topIndex: aimed, aiming: false, padded: items.length === count })
+      const newest = items[0]
+      const landed = newest !== undefined && moved(0)
+      setDrawn({
+        rows: items,
+        topIndex: aimed,
+        aiming: false,
+        padded: items.length === count,
+        followed: !landed ? followed : followsTop(followed !== null) ? keyOf(newest) : null,
+      })
     }
   }
   useLayoutEffect(() => {
     if (aiming) setDrawn((current) => ({ ...current, aiming: false }))
   }, [aiming])
-  return drawn
+  const stopFollowing = useCallback(
+    () =>
+      setDrawn((current) => (current.followed === null ? current : { ...current, followed: null })),
+    [],
+  )
+  useEffect(() => {
+    if (followed === null) return
+    const timer = setTimeout(stopFollowing, FOLLOW_ON_MS)
+    return () => clearTimeout(timer)
+  }, [followed, stopFollowing])
+  return { ...drawn, stopFollowing }
 }
 
 /**
@@ -305,7 +350,14 @@ export function HubRowList<T>({
       listRef.current?.scrollToOffset({ offset: to, animated: false })
     })
   }, [cells, scrollOffset, viewHeight])
-  const { rows, topIndex, padded } = useDrawnRows(attachedItems, keyOf, topIndexOf, anchored)
+  const followsTop = (following: boolean) => !holding && (following || scrollOffset.followsTop())
+  const { rows, topIndex, padded, followed, stopFollowing } = useDrawnRows(
+    attachedItems,
+    keyOf,
+    topIndexOf,
+    anchored,
+    followsTop,
+  )
   const drawn = rows === items
   const latest = useRef({ items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd })
   useLayoutEffect(() => {
@@ -395,6 +447,8 @@ export function HubRowList<T>({
   }, [])
   const singleOpen = expandedId !== undefined && onExpandedChange !== undefined
   const onScrollBeginDrag = () => {
+    scrollOffset.drag()
+    stopFollowing()
     standOffTop.onDrag(true)
     if (endFocus.current === null) return
     endFocus.current()
@@ -427,7 +481,9 @@ export function HubRowList<T>({
         }}
         ListFooterComponent={footer === undefined ? null : <>{footer}</>}
         keyboardShouldPersistTaps="handled"
-        maintainVisibleContentPosition={anchored ? scrollAnchor(topIndex, holding) : undefined}
+        maintainVisibleContentPosition={
+          anchored ? scrollAnchor(topIndex, holding, followed !== null) : undefined
+        }
         renderScrollComponent={renderScroll}
         windowSize={WINDOW_SIZE}
         initialNumToRender={leftTop ? 0 : firstRows}

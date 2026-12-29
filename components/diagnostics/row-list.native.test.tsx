@@ -212,6 +212,9 @@ function layOut(contentHeight = 2000) {
   })
 }
 
+const scrollTo = (y: number) =>
+  act(() => captured().onScroll?.({ nativeEvent: { contentOffset: { y } } }))
+
 beforeEach(() => {
   flatList.props = null
   flatList.scrollToIndex.mockReset()
@@ -480,6 +483,95 @@ describe('the native hub row list', () => {
     expect(scrollAnchor()).toStrictEqual({ autoscrollToTopThreshold: 96 })
   })
 
+  describe('following at the top', () => {
+    // Past any offset, yet within the 32 bits Android reads.
+    const FOLLOWS_FROM_ANYWHERE = { autoscrollToTopThreshold: 2 ** 30 }
+
+    function followedList(items = ITEMS) {
+      vi.useFakeTimers()
+      const list = (rows: readonly string[], open: string | null = null) => (
+        <HubRowList
+          items={rows}
+          keyOf={(item) => item}
+          renderRow={renderRow}
+          expandedId={open}
+          onExpandedChange={() => {}}
+        />
+      )
+      const { rerender } = render(list(items))
+      layOut()
+      let shown: readonly string[] = items
+      const land = (row: string, open: string | null = null) => {
+        shown = [row, ...shown]
+        rerender(list(shown, open))
+      }
+      return { land, update: () => rerender(list([...shown])) }
+    }
+
+    it('goes on through landings closer together than the glide back, and half a second more', () => {
+      const { land } = followedList()
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+
+      land('new 1')
+      scrollTo(300)
+      act(() => vi.advanceTimersByTime(400))
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+      act(() => vi.advanceTimersByTime(499))
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+      act(() => vi.advanceTimersByTime(1))
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+
+      land('new 3')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    it.each([
+      ['no farther than 96 dp from it', () => scrollTo(97)],
+      [
+        'not after a drag, until the list is back at its top',
+        () => act(() => captured().onScrollBeginDrag?.()),
+      ],
+    ])('starts at the top: %s', (_, leave) => {
+      const { land } = followedList()
+      leave()
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      scrollTo(0)
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+    })
+
+    it('ends at a drag', () => {
+      const { land } = followedList()
+      land('new 1')
+      act(() => captured().onScrollBeginDrag?.())
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      scrollTo(60)
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    it('is not kept up by a change to a row that is there', () => {
+      const { land, update } = followedList()
+      land('new 1')
+      act(() => vi.advanceTimersByTime(400))
+      update()
+      act(() => vi.advanceTimersByTime(100))
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    it('gives way to an open row, and does not come back with its closing', () => {
+      const { land } = followedList()
+      land('new 1')
+      land('new 2', 'new 1')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+      scrollTo(300)
+      land('new 3')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+  })
+
   it('renders only the new row when one lands above, and only the two an opening changes', () => {
     const rendered: string[] = []
     const countRow = (item: string): ReactNode => {
@@ -512,8 +604,6 @@ describe('the native hub row list', () => {
 
   // Android takes a spacer as its anchor when the view starts exactly on the row under it.
   describe('holding at the top', () => {
-    const scrollTo = (y: number) =>
-      act(() => captured().onScroll?.({ nativeEvent: { contentOffset: { y } } }))
     const OFF_THE_TOP = [{ offset: 1, animated: false }]
 
     it('stands just off the top from the hold on, once laid out', () => {

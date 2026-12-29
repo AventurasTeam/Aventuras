@@ -35,6 +35,9 @@ const native = vi.hoisted(() => ({
   commits: 0,
   layoutHandlers: new WeakMap<Element, (event: LayoutEvent) => void>(),
   scrollTo: (_y: number): void => {},
+  /** How far a frame of the glide back to the top goes. */
+  glide: 0,
+  drag: (): void => {},
 }))
 
 function measure(content: Element): Box[] {
@@ -83,6 +86,7 @@ type ScrollViewProps = {
   onLayout: (event: LayoutEvent) => void
   onContentSizeChange: (width: number, height: number) => void
   onScroll: (event: object) => void
+  onScrollBeginDrag: (event: object) => void
 }
 
 /**
@@ -121,7 +125,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
       latest.current.onContentSizeChange(400, contentHeight())
     }
     if (rising.current) {
-      moveTo(native.offset - 100)
+      moveTo(native.offset - native.glide)
       rising.current = native.offset > 0
     }
     if (!scrolled.current || !native.attached) return
@@ -142,6 +146,10 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
     native.commits += 1
     latest.current = props
     native.scrollTo = moveTo
+    native.drag = () => {
+      rising.current = false
+      props.onScrollBeginDrag({ nativeEvent: {} })
+    }
     const from = native.offset
     // Counted over the views mounted, spacers too, where the list counts its rows.
     const held = native.boxes
@@ -155,7 +163,8 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
         : undefined
     const shift = held && heldNow ? heldNow.top - held.top : 0
     moveTo(from + shift)
-    if (shift !== 0 && from <= (anchor?.autoscrollToTopThreshold ?? -1)) rising.current = true
+    // A shift ends a glide under way; only one from near enough to the top starts another.
+    if (shift !== 0) rising.current = from <= (anchor?.autoscrollToTopThreshold ?? -1)
     if (anchor === undefined) anchored.current = false
     anchorIndex.current = anchor?.minIndexForVisible ?? 0
   })
@@ -379,6 +388,7 @@ beforeEach(() => {
   native.attached = true
   native.boxes = []
   native.commits = 0
+  native.glide = 100
 })
 
 afterEach(() => {
@@ -591,6 +601,47 @@ describe("the native hub row list's render window", () => {
     for (let batch = 0; batch < 20; batch += 1) settle()
     expect(rowAtTop()).toEqual({ row: 'row 60', y: 0 })
     expect(blankHeight()).toBe(0)
+  })
+
+  describe('at the top, as rows land faster than the glide back', () => {
+    // Three frames between two rows: the glide makes up half a row's height.
+    const burst = (list: ReturnType<typeof mountList>, rows = 20) => {
+      native.glide = 10
+      for (let row = 0; row < rows; row += 1) {
+        list.arrive()
+        settle(50)
+      }
+    }
+
+    it('follows all of them', () => {
+      const list = mountList(80)
+      burst(list)
+      expect(native.offset).toBeGreaterThan(300)
+      settle(2000)
+      expect(rowAtTop()).toEqual({ row: 'row 100', y: 0 })
+    })
+
+    it('lets the reader go at a drag, past the rows that still follow near the top', () => {
+      const list = mountList(80)
+      burst(list, 3)
+      act(() => native.drag())
+      scrollTo(600)
+      const before = rowAtTop()
+      burst(list)
+      settle(2000)
+      expect(rowAtTop()).toEqual(before)
+    })
+
+    it('holds the reader who has left the top once the last row is half a second old', () => {
+      const list = mountList(80)
+      burst(list, 3)
+      settle(500)
+      scrollTo(600)
+      const before = rowAtTop()
+      burst(list)
+      settle(2000)
+      expect(rowAtTop()).toEqual(before)
+    })
   })
 
   // A misjudged gap above can send a row out of the window and back for ever, at some offsets only.

@@ -1086,9 +1086,10 @@ The tab strip falls back to a Select
   (`expandedId`), so a row scrolled out and back, or the hub closed
   and reopened, keeps it.
 - **Rows added above don't move the rows in view.** At the top of the
-  list (on native, within 96 px of it) a new row shows. Scrolled down,
-  the row in view keeps its place: on web one owner restores the anchor
-  row's offset after an insert or a size change above it, never
+  list (on native, within 96 px of it, and while rows go on landing
+  there faster than the list glides back up) a new row shows. Scrolled
+  down, the row in view keeps its place: on web one owner restores the
+  anchor row's offset after an insert or a size change above it, never
   mid-gesture and never through the engine's scroll anchoring; on native
   `FlatList`'s `maintainVisibleContentPosition` holds it, and the list's
   mounted rows are made to follow the row at the top of the view, so any
