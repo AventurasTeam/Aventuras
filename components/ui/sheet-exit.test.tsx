@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { act, cleanup, render } from '@testing-library/react'
+import { useContext, useImperativeHandle, type ReactNode, type Ref, type RefObject } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { ThemeProvider } from '@/lib/themes'
+
+import { LayerExitContext } from './layer-exit'
+import { Sheet, SheetContent } from './sheet'
+
+type ModalHandle = { present: () => void; dismiss: () => void }
+type ModalProps = {
+  ref?: Ref<ModalHandle>
+  children: ReactNode
+  onChange: (index: number) => void
+  onDismiss: () => void
+}
+
+const modal = vi.hoisted(() => ({ dismiss: vi.fn(), props: null as ModalProps | null }))
+
+// A stand-in for gorhom's modal, driven by the test: `onChange(0)` ends its opening, `onDismiss`
+// its exit.
+vi.mock('@gorhom/bottom-sheet', () => ({
+  BottomSheetModal: function FakeModal(props: ModalProps) {
+    modal.props = props
+    useImperativeHandle(props.ref, () => ({ present: () => {}, dismiss: modal.dismiss }))
+    return props.children
+  },
+}))
+vi.mock('@rn-primitives/dialog', async () => {
+  const { createContext, useContext } = await import('react')
+  const Root = createContext({ open: false, onOpenChange: (_open: boolean) => {} })
+  return {
+    Root: ({ children, ...root }: { children: ReactNode; open: boolean }) => (
+      <Root.Provider value={{ onOpenChange: () => {}, ...root }}>{children}</Root.Provider>
+    ),
+    useRootContext: () => useContext(Root),
+  }
+})
+vi.mock('@rn-primitives/slot', () => ({}))
+vi.mock('react-native-keyboard-controller', () => ({}))
+vi.mock('react-native-reanimated', () => ({}))
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}))
+vi.mock('react-native-screens', () => ({}))
+
+vi.stubGlobal('__DEV__', false)
+
+let leaving: RefObject<boolean> | null = null
+
+function Probe() {
+  leaving = useContext(LayerExitContext)
+  return null
+}
+
+function sheet(open: boolean) {
+  return (
+    <ThemeProvider>
+      <Sheet open={open} onOpenChange={() => {}}>
+        <SheetContent anchor="bottom" size="medium">
+          <Probe />
+        </SheetContent>
+      </Sheet>
+    </ThemeProvider>
+  )
+}
+
+const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+afterEach(cleanup)
+
+describe('a bottom Sheet’s word to the fields in it', () => {
+  it('says that it is leaving from its dismissal until it is gone', async () => {
+    const { rerender } = render(sheet(true))
+    await tick()
+    act(() => modal.props?.onChange(0))
+    expect(leaving?.current).toBe(false)
+
+    modal.dismiss.mockImplementation(() => expect(leaving?.current).toBe(true))
+    rerender(sheet(false))
+    await tick()
+    expect(modal.dismiss).toHaveBeenCalledOnce()
+    expect(leaving?.current).toBe(true)
+
+    act(() => modal.props?.onDismiss())
+    expect(leaving?.current).toBe(false)
+  })
+})

@@ -40,6 +40,7 @@ import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { FocusOrigin, OVERLAY_CLOSING } from '@/components/ui/focus-return'
 import { InputComponentContext, type InputComponent } from '@/components/ui/input'
+import { LayerExitContext } from '@/components/ui/layer-exit'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { SCRIM_OPACITY, useScrimClass } from '@/components/ui/scrim'
 import { ScrollComponentContext, type ScrollComponent } from '@/components/ui/scroll-component'
@@ -498,43 +499,46 @@ function BottomSheetContent({
     >
       <TextClassContext.Provider value="text-fg-primary">
         <FocusOrigin />
-        {/* Swap Input's underlying TextInput with gorhom's keyboard-aware variant
-            so focusing an Input inside a sheet triggers gorhom's translate-up
-            behavior. Plain TextInput isn't tracked by the sheet's keyboard system. */}
-        <InputComponentContext.Provider value={SheetInputComponent}>
-          {/* size='auto' needs BottomSheetView for gorhom's intrinsic measurement
-              (dynamic sizing measures BottomSheetView's content height). Fixed-detent
-              sizes skip BottomSheetView because it captures vertical pan gestures and
-              blocks nested scrollables (e.g. BottomSheetSectionList in
-              SearchableOverlayList) from claiming them. */}
-          {/* Edge-to-edge draws the sheet under the system navigation bar, so
-              without this the last rows of a tall sheet sit behind it —
-              unreachable, and a scrollable reports itself fully scrolled. */}
-          {size === 'auto' ? (
-            <BottomSheetView>
-              <View
-                className={cn('p-6', className)}
-                {...webDialog}
-                {...(contentProps as ComponentProps<typeof View>)}
-                style={[safeBottomStyle(insets.bottom), style, closingStyle]}
-              >
-                {children}
-              </View>
-            </BottomSheetView>
-          ) : (
-            // Fixed detents only: a flex-1 scroll view can't size inside auto's BottomSheetView.
-            <ScrollComponentContext.Provider value={SheetScrollComponent}>
-              <View
-                className={cn('flex-1 p-6', className)}
-                {...webDialog}
-                {...(contentProps as ComponentProps<typeof View>)}
-                style={[safeBottomStyle(insets.bottom), style, closingStyle]}
-              >
-                {children}
-              </View>
-            </ScrollComponentContext.Provider>
-          )}
-        </InputComponentContext.Provider>
+        {/* gorhom drops every update once a dismissal starts, while the fields stay focused. */}
+        <LayerExitContext.Provider value={isDismissingRef}>
+          {/* Swap Input's underlying TextInput with gorhom's keyboard-aware variant
+              so focusing an Input inside a sheet triggers gorhom's translate-up
+              behavior. Plain TextInput isn't tracked by the sheet's keyboard system. */}
+          <InputComponentContext.Provider value={SheetInputComponent}>
+            {/* size='auto' needs BottomSheetView for gorhom's intrinsic measurement
+                (dynamic sizing measures BottomSheetView's content height). Fixed-detent
+                sizes skip BottomSheetView because it captures vertical pan gestures and
+                blocks nested scrollables (e.g. BottomSheetSectionList in
+                SearchableOverlayList) from claiming them. */}
+            {/* Edge-to-edge draws the sheet under the system navigation bar, so
+                without this the last rows of a tall sheet sit behind it —
+                unreachable, and a scrollable reports itself fully scrolled. */}
+            {size === 'auto' ? (
+              <BottomSheetView>
+                <View
+                  className={cn('p-6', className)}
+                  {...webDialog}
+                  {...(contentProps as ComponentProps<typeof View>)}
+                  style={[safeBottomStyle(insets.bottom), style, closingStyle]}
+                >
+                  {children}
+                </View>
+              </BottomSheetView>
+            ) : (
+              // Fixed detents only: a flex-1 scroll view can't size inside auto's BottomSheetView.
+              <ScrollComponentContext.Provider value={SheetScrollComponent}>
+                <View
+                  className={cn('flex-1 p-6', className)}
+                  {...webDialog}
+                  {...(contentProps as ComponentProps<typeof View>)}
+                  style={[safeBottomStyle(insets.bottom), style, closingStyle]}
+                >
+                  {children}
+                </View>
+              </ScrollComponentContext.Provider>
+            )}
+          </InputComponentContext.Provider>
+        </LayerExitContext.Provider>
       </TextClassContext.Provider>
     </BottomSheetModal>
   )
