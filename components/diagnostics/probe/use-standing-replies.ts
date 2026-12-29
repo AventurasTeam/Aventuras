@@ -5,6 +5,7 @@ import { diagnosticsHubStore, generationStore } from '@/lib/stores'
 
 import type { StandingFacts } from './standing'
 import { useDeltaLogRefresh } from '../delta-log/use-delta-log-refresh'
+import { readSince } from '../read-since'
 import {
   boundariesKey,
   boundariesQuery,
@@ -92,12 +93,11 @@ export function useStandingFacts({
 export function useStandingRefresh(): void {
   const client = useQueryClient()
   const branchIds = useBranchIds()
-  const refresh = useCallback(() => {
-    for (const branchId of branchIds) {
-      const own = { queryKey: boundariesKey(branchId), exact: true }
-      // Cancel first: with no data yet, a refetch alone joins a read that may predate the write.
-      void client.cancelQueries(own).then(() => client.invalidateQueries(own))
-    }
-  }, [client, branchIds])
+  const refresh = useCallback(
+    (since: number) => {
+      for (const branchId of branchIds) void readSince(client, boundariesKey(branchId), since)
+    },
+    [client, branchIds],
+  )
   useDeltaLogRefresh(refresh, { onRunEnd: true, wants: changesBoundaries })
 }

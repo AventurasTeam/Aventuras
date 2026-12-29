@@ -131,7 +131,7 @@ function renderOverBoundaries(scope: TurnsScope) {
   return { ...hook, seen }
 }
 
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+const settle = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
 
 afterEach(() => {
   cleanup()
@@ -314,38 +314,46 @@ describe('useTurnDeltas', () => {
     expect(error).toHaveBeenCalledTimes(1)
   })
 
-  it('stays failed through a retry, one a later write cancels too, until a read lands', async () => {
+  it('stays failed through a retry that a later write came during, until a read lands', async () => {
     vi.spyOn(logger, 'error').mockImplementation(() => {})
+    let failRetry: (reason: Error) => void = () => {}
     let land: (rows: Delta[]) => void = () => {}
     const turnDeltas = swapRead()
       .mockRejectedValueOnce(new Error('busy'))
-      .mockReturnValueOnce(new Promise<Delta[]>(() => {}))
+      .mockReturnValueOnce(new Promise<Delta[]>((_, reject) => (failRetry = reject)))
       .mockReturnValueOnce(new Promise<Delta[]>((resolve) => (land = resolve)))
     const { result, seen } = renderDeltas({ scope: runScope(TURN), read: null })
     await waitFor(() => expect(result.current.status).toBe('failed'))
     const since = seen.length
 
-    for (const reads of [2, 3]) {
-      act(() => logRewritten('br_main'))
-      await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(reads))
-      await settle()
-      expect(result.current).toEqual({ status: 'failed', rows: [] })
-    }
+    act(() => logRewritten('br_main'))
+    await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
+    act(() => logRewritten('br_main'))
+    await settle(250)
+    expect(turnDeltas).toHaveBeenCalledTimes(2)
+    await act(async () => failRetry(new Error('busy')))
+    await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(3))
+    await settle()
     expect(seen.slice(since)).not.toContain('loading')
 
     await act(async () => land([D2]))
     await waitFor(() => expect(result.current).toEqual({ status: 'ready', rows: [D2] }))
   })
 
-  it('does not count a first read that a write cancelled as a failure', async () => {
-    const turnDeltas = swapRead().mockReturnValue(new Promise<Delta[]>(() => {}))
-    const { seen } = renderDeltas({ scope: runScope(TURN), read: null })
+  it('lands a first read that a write came during, then reads once more', async () => {
+    let landOlder: (rows: Delta[]) => void = () => {}
+    const turnDeltas = swapRead()
+      .mockReturnValueOnce(new Promise<Delta[]>((resolve) => (landOlder = resolve)))
+      .mockResolvedValue([D3, D2])
+    const { result, seen } = renderDeltas({ scope: runScope(TURN), read: null })
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(1))
-
     act(() => logRewritten('br_main'))
-    await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(2))
-    await settle()
+    await settle(250)
+    expect(turnDeltas).toHaveBeenCalledTimes(1)
 
+    await act(async () => landOlder([D2]))
+    await waitFor(() => expect(idsOf(result.current)).toEqual(['d_3', 'd_2']))
+    expect(turnDeltas).toHaveBeenCalledTimes(2)
     expect(seen).not.toContain('failed')
   })
 
@@ -381,18 +389,17 @@ describe('useTurnDeltas', () => {
     expect(result.current).toEqual({ status: 'ready', rows: [D2] })
   })
 
-  it('logs no failure for a read that a write supersedes', async () => {
+  it('logs nothing for a read that fails once the section has gone', async () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
-    let failOlder: (reason: Error) => void = () => {}
-    const turnDeltas = swapRead()
-      .mockReturnValueOnce(new Promise<Delta[]>((_, reject) => (failOlder = reject)))
-      .mockResolvedValue([D2])
-    const { result } = renderDeltas({ scope: runScope(TURN), read: null })
+    let fail: (reason: Error) => void = () => {}
+    const turnDeltas = swapRead().mockReturnValue(
+      new Promise<Delta[]>((_, reject) => (fail = reject)),
+    )
+    const { unmount } = renderDeltas({ scope: runScope(TURN), read: null })
     await waitFor(() => expect(turnDeltas).toHaveBeenCalledTimes(1))
-    act(() => logRewritten('br_main'))
-    await waitFor(() => expect(idsOf(result.current)).toEqual(['d_2']))
 
-    await act(async () => failOlder(new Error('busy')))
+    unmount()
+    await act(async () => fail(new Error('busy')))
     await settle()
     expect(error).not.toHaveBeenCalled()
   })

@@ -10,6 +10,7 @@ import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { useDeltaLogRefresh } from './use-delta-log-refresh'
+import { stamp } from '../read-since'
 
 // The real package reaches react-native's Flow source.
 vi.mock('@react-navigation/native', async () => {
@@ -112,6 +113,22 @@ describe('useDeltaLogRefresh', () => {
     emitDelta()
     advance(150)
     expect(onRefresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('hands on the stamp of the last write of the burst', () => {
+    const onRefresh = vi.fn<(since: number) => void>()
+    renderHook(() => useDeltaLogRefresh(onRefresh))
+
+    emitDelta()
+    const between = stamp()
+    advance(100)
+    emitDelta()
+    const after = stamp()
+    advance(150)
+
+    const [since] = onRefresh.mock.calls[0]
+    expect(since).toBeGreaterThan(between)
+    expect(since).toBeLessThan(after)
   })
 
   it.each<[string, () => void]>([

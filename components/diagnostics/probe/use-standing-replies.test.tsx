@@ -376,15 +376,19 @@ describe('useStandingRefresh', () => {
     await waitFor(() => expect(read.mock.calls).toEqual([['br_main'], ['br_fork']]))
   })
 
-  it('starts a first read still in flight again, as it may predate the run', async () => {
-    const read = swapBoundaries().mockImplementation(() => new Promise(() => {}))
+  it('reads once more after a first read still in flight, as that may predate the run', async () => {
+    let landOlder: (rows: TurnBoundary[]) => void = () => {}
+    const read = swapBoundaries()
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>((resolve) => (landOlder = resolve)))
+      .mockResolvedValue([REPLY])
     await pickStory(storyOf('br_main'))
     const { result } = renderRefreshed()
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
-    read.mockResolvedValue([REPLY])
-
     act(emitRunComplete)
+    await settle(300)
+    expect(read).toHaveBeenCalledTimes(1)
 
+    await act(async () => landOlder([]))
     await waitFor(() => expect(result.current.reads.get('br_main')?.rows).toEqual([REPLY]))
     expect(read).toHaveBeenCalledTimes(2)
   })

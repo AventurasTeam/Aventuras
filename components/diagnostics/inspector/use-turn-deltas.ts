@@ -9,6 +9,7 @@ import { rowsOfTurn, turnSpans } from './turn-spans'
 import { useBoundariesFailed, type BoundariesRead } from './use-turn-boundaries'
 import { deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import { useDeltaLogRefresh } from '../delta-log/use-delta-log-refresh'
+import { readSince, stamped } from '../read-since'
 
 /** `rows` newest first, each once. */
 export type TurnDeltasRead =
@@ -68,7 +69,11 @@ export function useTurnDeltas(scope: TurnsScope, read: BoundariesRead | null): T
   const queryKey: TurnDeltasKey = ['turn-deltas', scope.kind, query]
   const { data, isPlaceholderData, errorUpdateCount } = useQuery({
     queryKey,
-    queryFn: query === null ? skipToken : ({ signal }) => readDeltas(query, signal),
+    // Typed here: `select` alone doesn't tell what `stamped` gives.
+    queryFn:
+      query === null
+        ? skipToken
+        : stamped<Delta[], TurnDeltasKey>((signal) => readDeltas(query, signal)),
     // A cached read heard no write while another tab showed.
     staleTime: 0,
     // A run that joins the turn, or a span that ends, moves the key under the same rows.
@@ -77,11 +82,8 @@ export function useTurnDeltas(scope: TurnsScope, read: BoundariesRead | null): T
     // Here, not on `data`: the result keeps its identity, and the rows held above go through it too.
     select: (rows) => shownRows(rows, query, read),
   })
-  useDeltaLogRefresh(() => {
-    if (query === null) return
-    const own = { queryKey, exact: true }
-    // Cancel first: with no data yet, a refetch alone joins a read that may predate the write.
-    void client.cancelQueries(own).then(() => client.invalidateQueries(own))
+  useDeltaLogRefresh((since) => {
+    if (query !== null) void readSince(client, queryKey, since)
   })
   // Not `status`: a refetch with no data yet puts it back to pending, with the older rows again.
   const readFailed = errorUpdateCount > 0 && (data === undefined || isPlaceholderData)

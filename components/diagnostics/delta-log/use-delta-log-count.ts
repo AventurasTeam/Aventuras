@@ -7,13 +7,13 @@ import { attempt, messageOf } from '@/lib/thrown'
 import { branchIdsOf } from './delta-log-scope'
 import { deltaLogReads } from './reads'
 import { useDeltaLogRefresh } from './use-delta-log-refresh'
+import { readSince, stamped } from '../read-since'
 
 function countKey(scope: DeltaLogScope | null): readonly string[] {
   return ['delta-log-count', ...(scope === null ? [] : branchIdsOf(scope))]
 }
 
-// Logged in the shared fetch, not per reader. Every reader refreshes it, and a read the next
-// refresh supersedes stays quiet.
+// Logged in the shared fetch, not per reader. Aborted once its last reader has gone.
 async function readCount(scope: DeltaLogScope, signal: AbortSignal): Promise<number> {
   const read = await attempt(() => deltaLogReads.count(scope))
   if (read.ok) return read.value
@@ -31,15 +31,12 @@ export function useDeltaLogCount(scope: DeltaLogScope | null): number | null {
   const client = useQueryClient()
   const { data } = useQuery({
     queryKey: countKey(scope),
-    queryFn: scope === null ? skipToken : ({ signal }) => readCount(scope, signal),
+    queryFn: scope === null ? skipToken : stamped((signal) => readCount(scope, signal)),
     // A cached count heard no refresh while another scope showed, or while the hub was closed.
     staleTime: 0,
   })
-  useDeltaLogRefresh(() => {
-    if (scope === null) return
-    const own = { queryKey: countKey(scope), exact: true }
-    // Cancel first: with no data yet, a refetch alone joins a read that may predate the write.
-    void client.cancelQueries(own).then(() => client.invalidateQueries(own))
+  useDeltaLogRefresh((since) => {
+    if (scope !== null) void readSince(client, countKey(scope), since)
   })
   return data ?? null
 }

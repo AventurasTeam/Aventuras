@@ -51,7 +51,8 @@ export function useCaptureTotals(
     if (storyId === null || !enabled) return
     const own = { queryKey: totalsKey(storyId), exact: true }
     // Cancel first: with no data yet, a refetch alone joins a read that may predate the change.
-    // Nothing older is in flight by then, so another reader's new read is joined, not restarted.
+    // One signal calls every reader in one task, so nothing older is in flight by then, and another
+    // reader's new read is joined, not restarted. Readers on timers of their own need `readSince`.
     void client
       .cancelQueries(own)
       .then(() => client.invalidateQueries(own, { cancelRefetch: false }))

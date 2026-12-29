@@ -1812,10 +1812,11 @@ dependencies.
   regains focus. The list reads from the top down to its last loaded
   row, so that row stays and the loaded rows grow with the writes above
   it; once that row is gone, it reads at least as many rows as it had
-  loaded. The old rows stay up until the new ones land. A write that
-  lands during a read waits for it and is read once after, so slow reads
-  still show under a long run. Under another screen the hub reads nothing
-  for a write: the focus catches it up.
+  loaded. The old rows stay up until the new ones land. A refresh that
+  comes during a read lets it land and show, then reads once more, so a
+  slow read still shows under a long run. The badge, the rows' names and
+  the per-turn inspector refresh the same way. Under another screen the
+  hub reads nothing for a write: the focus catches it up.
 - **Branch toggle nudge** on cross-tab arrival: implementation
   hooks the same arrival-handling code path that nudges
   multi-select chips, just operating on the branch-segment

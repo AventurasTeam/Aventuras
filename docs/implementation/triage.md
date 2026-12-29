@@ -281,21 +281,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `use-delta-log-count.ts` beside it). Found in Slice 7b.5 (2026-12-25).
   **Settled by** `Retry` reading the count again too.
 
-- **A Delta log or inspector read slower than the gap between two bursts
-  of writes never lands.** A refresh replaces the one in flight
-  (`components/diagnostics/delta-log/use-delta-log-pages.ts`, and the
-  names and the count beside it; the inspector's `use-turn-deltas.ts` and
-  `use-turn-boundaries.ts`, whose section then says `Loading…` for the
-  whole run, and whose failures aren't logged until the writes pause), so while bursts come 150 ms or more
-  apart and each read takes longer than their gap, the rows stay as they
-  were until the writes pause, and each replaced refresh still runs its
-  reads to the end (`readDownTo` never asks if it is wanted). Shown with stand-in reads of 300 ms;
-  desktop reads take a few. A typed text on a phone comes nearest, since
-  it reads a name map per branch, and that wasn't timed under a live run.
-  Found at Slice 7b.5's review (2026-12-25). **Settled by** letting the
-  read in flight land and then reading once more, or a phone measurement
-  that shows it doesn't happen.
-
 - **Five types in the Delta log are looser than its design.** By
   [Type design](../code-conventions.md#type-design), and no caller is
   wrong today. Found at Slice 7b.5's review (2026-12-25). **Settled by**
@@ -377,25 +362,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/compounds/embedder-download-dialog.tsx`). Found planning
   Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
   inside a sentence, and one shared part that draws it by that rule.
-
-- **Two readers of one count read it twice.** A refresh cancels the read in
-  flight and then invalidates its key, once for each reader, and a plain
-  `invalidateQueries` restarts the read the reader before it has just sent.
-  The Delta log's count has two readers while its tab shows, the badge and
-  the tab (`components/diagnostics/delta-log/use-delta-log-count.ts`), so
-  each refresh sends that read twice. The per-turn inspector's two reads
-  are written the same way
-  (`components/diagnostics/inspector/use-turn-boundaries.ts`,
-  `use-turn-deltas.ts`), and so is the probe tab's refresh of the
-  inspector's boundaries
-  (`components/diagnostics/probe/use-standing-replies.ts`); each has one
-  refreshing reader at a time today, but for two hubs in the stack: the
-  covered one answers the focus of the one on top too, so an opening there
-  sends the probe's branch reads three times over, not twice (counted in a
-  test, 2026-12-27). Measured on the probe tab's other
-  reads in Slice 7b.7 (2026-12-27), before they took the fix.
-  **Settled by** `{ cancelRefetch: false }` on the invalidate, as
-  `components/diagnostics/probe/use-capture-totals.ts` has.
 
 - **Every date shown keeps its own date formatters.** i18next caches a
   formatter under its options, and the options hold the date itself, so

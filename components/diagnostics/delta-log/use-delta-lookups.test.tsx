@@ -217,28 +217,60 @@ describe('useDeltaLookups', () => {
     expect(namesOn(result.current, 'br_fork')).toEqual({ 'entities:ent_kael': 'Vex renamed' })
   })
 
-  it('drops a read that a newer refresh overtook', async () => {
+  it('lets a read land that a newer refresh overtook, then reads once more', async () => {
     const { lookups, land } = readsHeld()
     const { result } = renderLookups(new Map([['br_main', refsOf(['ent_kael'])]]))
     await land[0]('first')
     await refresh()
     await refresh()
-    expect(lookups).toHaveBeenCalledTimes(3)
-
-    await land[2]('newest')
-    await land[1]('overtaken')
-    expect(namesOn(result.current, 'br_main')).toEqual({ 'entities:ent_kael': 'newest' })
-  })
-
-  it('logs nothing for a failed read that a newer refresh overtook', async () => {
-    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
-    const { lookups, fail } = readsHeld()
-    renderLookups(new Map([['br_main', refsOf(['ent_kael'])]]))
     await refresh()
     expect(lookups).toHaveBeenCalledTimes(2)
 
-    await fail[0]('overtaken')
-    expect(error).not.toHaveBeenCalled()
+    await land[1]('overtaken')
+    expect(namesOn(result.current, 'br_main')).toEqual({ 'entities:ent_kael': 'overtaken' })
+    expect(lookups).toHaveBeenCalledTimes(3)
+    await land[2]('newest')
+    expect(namesOn(result.current, 'br_main')).toEqual({ 'entities:ent_kael': 'newest' })
+    expect(lookups).toHaveBeenCalledTimes(3)
+  })
+
+  it("reads again once every branch's read has landed, for the ids asked for meanwhile too", async () => {
+    const { lookups, land } = readsHeld()
+    const { rerender } = renderLookups(
+      new Map([
+        ['br_main', refsOf(['ent_kael'])],
+        ['br_fork', refsOf(['ent_kael'])],
+      ]),
+    )
+    await refresh()
+    rerender({
+      refs: new Map([
+        ['br_main', refsOf(['ent_kael', 'ent_aria'])],
+        ['br_fork', refsOf(['ent_kael'])],
+      ]),
+    })
+    await land[0]('Kael')
+    expect(lookups).toHaveBeenCalledTimes(2)
+
+    await land[1]('Vex')
+    expect(lookups.mock.calls.slice(2)).toEqual([
+      ['br_main', refsOf(['ent_kael', 'ent_aria'])],
+      ['br_fork', refsOf(['ent_kael'])],
+    ])
+  })
+
+  it('logs a failed read that a newer refresh overtook, and reads again', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const { lookups, land, fail } = readsHeld()
+    const { result } = renderLookups(new Map([['br_main', refsOf(['ent_kael'])]]))
+    await refresh()
+    expect(lookups).toHaveBeenCalledTimes(1)
+
+    await fail[0]('database is locked')
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(lookups).toHaveBeenCalledTimes(2)
+    await land[1]('Kael')
+    expect(namesOn(result.current, 'br_main')).toEqual({ 'entities:ent_kael': 'Kael' })
   })
 
   it('keeps the old answer when the read after a refresh fails', async () => {
