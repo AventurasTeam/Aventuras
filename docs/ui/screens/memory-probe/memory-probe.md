@@ -830,8 +830,9 @@ stays through a change of section.
 
 Each input stands on its label's line at every width. That leaves the
 [stacked form row](../../patterns/forms.md#form-rows--stacked-on-narrow-container),
-which would make the panel about a third taller. On phone the inputs
-and `↶` are 44 px high at every density, the
+which would make the panel about a third taller. On phone an input, and
+in the native app the area that takes a tap on `↶`, is at least 44 px high
+at every density, the
 [touch floor](../../foundations/mobile/touch.md#touch-target-floor-on-phone).
 
 The weights are relative: the ranker divides by the total of the queries

@@ -69,6 +69,8 @@ slice-planning gate forces its resolution before that slice is planned.
     `entry-jump-veil.stories.tsx`, after 195 of 210 files and 3,336
     passing tests. The run before it was green, and the same commit
     passed all 210 files in six chunks on a 24-core machine.
+  - 2026-12-28 and 2026-12-29, CI again (runs 52399080749 and
+    52479970813): the same, after 218 of 237 and 189 of 245 files.
 
   **Revisit trigger.** A browser-project regression that a parallel run
   cannot localise. That is the moment the missing debugging move costs
@@ -275,13 +277,14 @@ slice-planning gate forces its resolution before that slice is planned.
   `document` in the bubble phase, and an RN-Web `TextInput` stops the
   keydown
   ([lesson](lessons-learned/rnweb-textinput-stops-keydown.md)). It holds
-  for every bottom Sheet with a field in a narrow desktop window: the
-  searchable list, the color picker, add provider, and the probe's values
-  panel. Tapping outside still closes them. Raised by CodeRabbit on
-  Slice 7b.10 (2026-12-29). **Settled by** hearing Escape from inside a
-  field while a Select or Popover open in the Sheet still closes alone: a
-  capture-phase listener runs before that layer can mark the press as
-  handled.
+  for a bottom Sheet's field that doesn't handle Escape itself, in a narrow
+  desktop window: the color picker, the reader's Browse search, the
+  wizard's AI assist and the probe's values panel, among others (read in
+  the code, not all run). Tapping outside still closes them. Raised by
+  CodeRabbit on Slice 7b.10 (2026-12-29). **Settled by** hearing Escape
+  from inside a field while a Select or Popover open in the Sheet still
+  closes alone: a capture-phase listener runs before that layer can mark
+  the press as handled.
 
 - **Typing fast on Android can silently drop a letter of a person's own
   text** in a field of a Sheet, Dialog or Popover. Nothing says so: the

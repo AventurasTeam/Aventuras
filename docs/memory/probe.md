@@ -634,7 +634,8 @@ changes them in code. The probe writes neither.
 
 #### Edits a capture can't answer exactly
 
-The simulator says so per type rather than returning a plausible number:
+The simulator says so per type. The first two keep a result, worked out
+with the captured seats or boost; the third has none:
 
 - **`keyword-seats`** — a budget edit on entities or lore while
   `keyword_injections` holds a row of the edited kind, seated or cut. A
@@ -818,10 +819,13 @@ since on one line that opens to both values.
 The model is compared by its id, the one thing a capture records about
 it. So a move to another backend or provider under the same id, or a
 changed dimension, goes unreported, and a relabel to a new id that kept
-every vector is reported. When the story's settings can't be read, the
-line says so and lists what changed in the tokenizer and the ranker's
-constants alone: the story's own settings and its model are never counted
-as changed.
+every vector is reported. A change to the ranker's code goes unreported
+too, though a simulation runs today's code, and so does one to a constant
+no capture holds, such as `KNN_K`. A setting that does nothing in its
+mode, the keyword budget share under `Boost` say, still counts. When the
+story's settings can't be read, the line says so and lists what changed
+in the tokenizer and the ranker's constants alone: the story's own
+settings and its model are never counted as changed.
 
 The simulator starts from the captured values too, so an empty edit shows
 no differences. One control fills in the story's current budgets, which

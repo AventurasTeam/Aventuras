@@ -220,7 +220,7 @@ C9 doesn't pin are the plan's to change.
 
 - **Measure `simulateCapture` before the panel is built.** A deep edit
   re-ranks all five types on the JS thread, whatever leaf it touched
-  (`lib/probe/simulate.ts:519-526`): it rebuilds a `Float32Array` for
+  (`lib/probe/simulate.ts:551`): it rebuilds a `Float32Array` for
   every pool row (`lib/probe/replay.ts:60-69`, `:129-135`), then takes
   the cosine of every pair of kept rows.
 - **The edit timed is a diversity edit.** It changes no score before the
@@ -278,7 +278,10 @@ C9 doesn't pin are the plan's to change.
   type ProbeSimulation = {
     /** What the inputs hold; a leaf absent here shows its captured value. */
     draft: Readonly<Partial<Record<EditedLeaf, number | null>>>
-    /** The last edit whose every value was in range: what the tables show. */
+    /**
+     * The last edit whose every value was in range. While one is bad, the
+     * tables may show an older result.
+     */
     applied: SimulationEdit
   }
   // on open's capture variant
@@ -480,7 +483,7 @@ C9 doesn't pin are the plan's to change.
   by the filter, the tint and the diff line, so the three can't disagree:
   newly seated; newly dropped; or changed, when its result changed or its
   shown score did. `scoreMoved` can't serve: it compares five score parts
-  exactly (`simulate.ts:205-211`, `:254`), so one diversity edit would
+  exactly (`simulate.ts:204-210`, `:253`), so one diversity edit would
   list every ranked row, each showing the score it had. What a diversity
   edit marks is an [open question](#open-questions).
 - **Tints (R12):** the success fill at the repo's 12 % for newly seated,
@@ -541,7 +544,7 @@ C9 doesn't pin are the plan's to change.
     cascade reaches it: canon's sentence;
   - Happenings with Chapters simulated: canon's sentence;
   - Happenings with Chapters refused: the engine marks it because no
-    simulated chapter set exists (`simulate.ts:483-488`), so the sentence
+    simulated chapter set exists (`simulate.ts:476-481`), so the sentence
     can't claim the selection changed. It says which chapters would be
     selected isn't known, and that this result uses the captured ones;
   - a refused type alone: canon's reason, reworded below, and on Chapters
@@ -852,9 +855,10 @@ Unit tests run with `pnpm vitest run --project unit <file>`, stories with
    fixture shows `▲` or `▼` with `was`, and no cell shows two equal
    scores.
 10. `simulate-tab.stories.tsx`, `Changes only` with nothing to show:
-    three different sentences, for no edit, for an edit that moves
-    nothing in this type, and for an approximate type with no change, the
-    last on Happenings and on Lore.
+    four different sentences, for no edit, for a bad value as the first
+    edit (this one in `../sections/capture-sections-simulate.stories.tsx`),
+    for an edit that moves nothing in this type, and for an approximate
+    type with no change, the last on Happenings and on Lore.
 11. `simulate-tab.stories.tsx`: `Seated`, `Dropped` and `Revived` list
     rows by the simulated result after an edit that changes each; after
     `Done` the inspect filters are back, on `All` in every one of the
@@ -1176,7 +1180,7 @@ The coordinator's. The developer may overrule those marked provisional.
   second line, and "changed" when spoken (provisional).
 - **Sentences were reworded where a check found a case they weren't true
   in** (provisional). The old and new ones are side by side under
-  Decisions pending in #1068.
+  Decisions pending in #1068 and #1071.
 - **A bad value is said on screen** after the same pause, and the phone
   Sheet's heading has no counts before an edit (provisional).
 - **`Selected` follows a new result a moment later,** between two results

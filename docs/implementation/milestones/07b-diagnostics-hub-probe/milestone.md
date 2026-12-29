@@ -2048,8 +2048,8 @@ from "The probe turns on from the interface", are the probe's four.
   vectors are base64 and the replay decodes them, and whether a fixed name
   column stays in step with a virtualized list on Android, settled: in all
   but two rare cases, which the developer accepted; 7b.10, the cost of one edit on a deep
-  capture, which decides whether the panel answers as the user types or
-  after a pause.
+  capture, settled: about 87 ms at 768 dimensions on the desktop, so every
+  capture answers after a 250 ms pause.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves

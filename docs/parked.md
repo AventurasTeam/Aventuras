@@ -4498,7 +4498,7 @@ requests) and on the branch without its new stories (1 of 4). Failures
 track fast runs (died 70-127 s in; passing runs took 144-217 s).
 vitest opens `min(12, cpus - 1)` tester sessions
 (`node_modules/vitest/dist/chunks/cli-api.Cjt90eJu.js:2392`): 12 here,
-3 on CI's 4-vCPU runner, which is green. `maxWorkers: 6`, Chromium's
+3 on CI's 4-vCPU runner, which was green then. `maxWorkers: 6`, Chromium's
 `--disable-features=MojoIpcz` and `taskset -c 0-5` did not fix it (two
 full runs still aborted). Unknown: which Chromium limit is hit, the
 per-process 2700 outstanding-requests cap or a failed response-buffer
