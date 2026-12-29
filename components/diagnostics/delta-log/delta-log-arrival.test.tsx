@@ -229,6 +229,9 @@ const listProps = () => list.props as HubRowListProps<DeltaRowView>
 const slot = () => diagnosticsHubStore.getHub().slots.deltas
 const held = () => diagnosticsHubStore.getHub().arrival
 const rows = () => screen.queryAllByTestId('hub-row')
+const LOADING = 'Loading the delta log…'
+/** What keeps the drawn rows out of sight, if anything does. */
+const hiddenList = () => rows()[0]?.closest('[aria-hidden="true"]') ?? null
 const writeSlot = (over: Partial<DeltaLogSlot>) =>
   diagnosticsHubStore.setSlot('deltas', (current) => ({ ...current, ...over }))
 // The app's order: the arrival switches the tab, and the body mounts with it held.
@@ -265,12 +268,16 @@ describe('an arrival at a row deep in its action', () => {
     expect(rows()[249]?.textContent).toBe(DEEP_KEY)
     // Not while the list is still on its way: a deep scroll on native outlasts the tint.
     expect(screen.queryByTestId(TINT)).toBeNull()
+    expect(screen.getByText(LOADING)).toBeDefined()
+    expect(hiddenList()).not.toBeNull()
 
     vi.useFakeTimers()
     act(() => listProps().onFocusDone?.())
     expect(slot().focus).toBeNull()
     expect(slot().actionId).toBe('act_close')
     expect(listProps().focusId).toBeNull()
+    expect(screen.queryByText(LOADING)).toBeNull()
+    expect(hiddenList()).toBeNull()
     expect(screen.getAllByTestId(TINT)).toHaveLength(1)
     expect(screen.getByTestId(TINT).nextElementSibling?.textContent).toBe(DEEP_KEY)
     act(() => vi.advanceTimersByTime(1499))
@@ -419,6 +426,8 @@ describe('a focus whose row the list never shows', () => {
     await waitFor(() => expect(slot().focus).toBeNull())
     expect(rows().length).toBeGreaterThan(0)
     await waitFor(() => expect(listProps().focusId).toBeNull())
+    expect(screen.queryByText(LOADING)).toBeNull()
+    expect(hiddenList()).toBeNull()
 
     log.setRows(ALL_ROWS)
     await refreshed()

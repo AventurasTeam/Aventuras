@@ -3,10 +3,12 @@ import { View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { cursorOf, deltaRowKey, type DeltaLogScope } from '@/lib/history'
 import { t } from '@/lib/i18n'
 import { diagnosticsHubStore, type DeltaLogFocus } from '@/lib/stores'
+import { cn } from '@/lib/utils'
 
 import { DeltaLogEmpty } from './delta-log-empty'
 import { DeltaLogHubRow } from './delta-log-hub-row'
@@ -107,32 +109,49 @@ function DeltaLogList({
     return () => clearTimeout(timer)
   }, [tintKey])
   const focusKey = focus === null ? null : deltaRowKey(focus.row)
+  // On its way to the row the list shows others that it passes, some with no name read yet. Out of
+  // sight, not unmounted: it has to lay out to land.
+  const underWay = focus !== null
+  // On what the list holds, not on the list: a drag on it still ends its search.
+  const takesNoPress = underWay ? POINTER_EVENTS_NONE : undefined
   return (
     <View className="min-h-0 flex-1">
-      <HubRowList
-        items={views}
-        keyOf={viewKeyOf}
-        renderRow={(view, row) => (
-          <FocusTint active={view.key === tintKey}>
-            <DeltaLogHubRow
-              view={view}
-              expanded={row?.expanded ?? false}
-              onExpandedChange={row?.onExpandedChange ?? NO_EXPANSION_CHANGE}
-              showActionChip
-            />
-          </FocusTint>
-        )}
-        expandedId={openKey}
-        onExpandedChange={setOpenKey}
-        focusId={focusKey}
-        onFocusDone={() => {
-          if (focus === null) return
-          // Also reported for a row that has left the list.
-          if (views.some((view) => view.key === focusKey)) setTintKey(focusKey)
-          dropFocus(focus)
-        }}
-        footer={footer}
-      />
+      <View
+        className={cn('min-h-0 flex-1', underWay && 'opacity-0')}
+        aria-hidden={underWay || undefined}
+      >
+        <HubRowList
+          items={views}
+          keyOf={viewKeyOf}
+          renderRow={(view, row) => (
+            <FocusTint active={view.key === tintKey}>
+              <View style={takesNoPress}>
+                <DeltaLogHubRow
+                  view={view}
+                  expanded={row?.expanded ?? false}
+                  onExpandedChange={row?.onExpandedChange ?? NO_EXPANSION_CHANGE}
+                  showActionChip
+                />
+              </View>
+            </FocusTint>
+          )}
+          expandedId={openKey}
+          onExpandedChange={setOpenKey}
+          focusId={focusKey}
+          onFocusDone={() => {
+            if (focus === null) return
+            // Also reported for a row that has left the list.
+            if (views.some((view) => view.key === focusKey)) setTintKey(focusKey)
+            dropFocus(focus)
+          }}
+          footer={footer === undefined ? undefined : <View style={takesNoPress}>{footer}</View>}
+        />
+      </View>
+      {underWay ? (
+        <View className="absolute inset-x-0 top-0" style={POINTER_EVENTS_NONE}>
+          <LoadingLine />
+        </View>
+      ) : null}
     </View>
   )
 }

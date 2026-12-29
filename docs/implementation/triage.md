@@ -222,14 +222,6 @@ slice-planning gate forces its resolution before that slice is planned.
     (ruled 2026-12-25): only a long run's writes, mainly a chapter
     close's, reach that depth. The fix: not chosen.
 
-- **On desktop a long Delta log arrival shows before it has settled.**
-  For about 250 ms it shows its first rows, some unnamed. The rows are
-  drawn before their branch's names are read (`useDeltaRowViews`), which
-  would account for the unnamed ones; the rest of the settle wasn't
-  traced. The per-turn inspector's `↗` sends such arrivals (Slice 7b.6).
-  Found in Slice 7b.5 (2026-12-25). **Settled by** holding the list back
-  until the arrival lands, or ruling it too brief to matter.
-
 - **The web `HubRowList` can lose its place in two rare ways.** Both in
   `components/diagnostics/row-list-anchor.ts`, within one scroll with no
   150 ms pause. Found at Slice 7b.4's review (2026-12-24), in Chromium.

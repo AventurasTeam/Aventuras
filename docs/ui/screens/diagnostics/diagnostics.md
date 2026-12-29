@@ -1690,9 +1690,10 @@ later.
 **Auto-emphasis without accordion**: Tab 5 has no inline expand.
 Focus-row emphasis is a scroll into view, then a transient ~1.5s
 ease-out background tint that fades to normal, starting when the scroll
-is done. After the fade, the row is visually indistinct from neighbors.
-The Turn Tag chip, the scroll and the tint together communicate the
-arrival.
+is done. The loading line stands until then: the list scrolls out of
+sight, so none of the rows it passes show. After the fade, the row is
+visually indistinct from neighbors. The Turn Tag chip, the scroll and the
+tint together communicate the arrival.
 
 Inbound broad (`actionId=X` only): apply filter, preserve other
 filters, empty-state with clear-buttons if intersection is
