@@ -281,8 +281,8 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
       'params.keywordRetrieval.cascadeMaxDepth',
       `must be an integer of at least 1, got ${shown(cascadeMaxDepth)}`,
     )
-  // No settings line yet (M7b): it sets these beside the story's own, where a missing one would
-  // read as changed since.
+  // Inspect's settings line sets these beside the story's own, where a missing one would read as
+  // changed since.
   requireMember('params.keywordRetrieval.mode', mode, KEYWORD_MODES)
   requireFinite('params.keywordRetrieval.budgetShare', budgetShare)
   requireFinite('params.keywordRetrieval.scanEntries', scanEntries)
@@ -422,7 +422,7 @@ export function assertCaptureShape(payload: unknown): asserts payload is ProbeCa
  */
 export function assertRankerParams(params: RankerParams): void {
   requireObject('params', params)
-  // 0 makes every type select nothing; above 1 inverts the diversity penalty.
+  // At 0 no row's score counts; above 1 the diversity penalty inverts.
   inRange('lambdaDiv', params.lambdaDiv, Number.EPSILON, 1)
   inRange('tauRevive', params.tauRevive, 0, 1)
   inRange('minScoreThreshold', params.minScoreThreshold, 0, 1)

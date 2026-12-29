@@ -105,8 +105,10 @@ type PoolFunnelSummary = {
   pool_size: number
   pre_filtered_size: number
   selected_count: number
-  tokens_used: number
-  type_budget: number
+  /** Can be null in a stored capture whose budget for the type was bad: JSON keeps no NaN. */
+  tokens_used: number | null
+  /** Null as `tokens_used` is. */
+  type_budget: number | null
 }
 
 /** The floor seat a row took, tagged as the template renders it (probe.md → Structural floor). */
@@ -156,6 +158,7 @@ type CaptureQuery = {
 /** A new ranker tunable must be a type error here, not a silently absent capture field. */
 type CaptureParamsSnapshot = {
   ranker: RankerParams
+  /** The decode proves the keys alone: a bad budget comes back as it was stored, null included. */
   retrievalBudgets: Record<RetrievalType, number>
   fullChapterInBuffer: boolean
   partialChapterBuffer: number

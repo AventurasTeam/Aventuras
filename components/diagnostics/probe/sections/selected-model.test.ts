@@ -9,7 +9,7 @@ import {
 } from '@/lib/db'
 import { simulateCapture, type SimulatedRow } from '@/lib/probe'
 
-import { selectedModel, type FloorGroup, type SelectedModel } from './selected-model'
+import { capturedSeats, selectedModel, type FloorGroup, type SelectedModel } from './selected-model'
 import {
   buildFixtureCapture,
   storedCaptureOf,
@@ -127,7 +127,7 @@ function entityOf(payload: ProbeCapturePayload, id: string) {
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0)
 const usedOf = (payload: ProbeCapturePayload) =>
-  sum(Object.values(payload.funnels).map((funnel) => funnel.tokens_used))
+  sum(Object.values(payload.funnels).map((funnel) => funnel.tokens_used ?? Number.NaN))
 
 describe('what is always sent', () => {
   it("groups the floor by source in canon's order, not the payload's", () => {
@@ -249,7 +249,7 @@ describe('figures under a bad budget', () => {
       built({
         budgets: { lore },
         patch: (captured) => {
-          const used = (type: keyof typeof captured.funnels, tokens_used: number) => ({
+          const used = (type: keyof typeof captured.funnels, tokens_used: number | null) => ({
             ...captured.funnels[type],
             tokens_used,
           })
@@ -546,7 +546,7 @@ describe('the seats it is handed', () => {
     if (happenings.status !== 'simulated') throw new Error('Happenings was refused')
 
     const captured = selectedModel(payload)
-    const model = selectedModel(payload, { happenings })
+    const model = selectedModel(payload, { ...capturedSeats(payload), happenings })
     expect(model.types.find((type) => type.type === 'happenings')).toMatchObject({
       tokensUsed: 0,
       budget: 1,
@@ -596,7 +596,7 @@ describe('the seats it is handed', () => {
       seat('en_hael', 0, 'not_dropped'),
     ]
     const funnel = { ...payload.funnels.entities, tokens_used: 4000, type_budget: 5000 }
-    const model = selectedModel(payload, { entities: { rows, funnel } })
+    const model = selectedModel(payload, { ...capturedSeats(payload), entities: { rows, funnel } })
 
     expect(typeOf(model, 'entities')).toMatchObject({ tokensUsed: 4000, budget: 5000 })
     expect(typeOf(model, 'entities').rows).toEqual([
@@ -619,7 +619,8 @@ describe('the seats it is handed', () => {
   it("leaves the keyword matches and their share the capture's", () => {
     const payload = CAPTURES.keyword()
     const funnel = { ...payload.funnels.entities, tokens_used: 4000, type_budget: 5000 }
-    const model = selectedModel(payload, { entities: { rows: [], funnel } })
+    const entities = { rows: [], funnel }
+    const model = selectedModel(payload, { ...capturedSeats(payload), entities })
     expect(typeOf(model, 'entities')).toMatchObject({
       tokensUsed: 4000,
       keywordTokens: matchOf(payload, 'en_kw_seated').tokens_estimated,

@@ -21,6 +21,7 @@
     "test:run": "vitest run --project unit --project storybook",
     "bench:retrieval": "vitest run --project bench bench/retrieval-cost.test.ts",
     "bench:probe": "vitest run --project bench bench/probe-capture-cost.test.ts",
+    "bench:simulate": "vitest run --project bench bench/probe-simulate-cost.test.ts",
     "bench:calendar": "vitest run --project bench bench/calendar-cost.test.ts",
     "bench:history": "vitest run --project bench bench/history-cost.test.ts",
     "bench:undo": "vitest run --project bench bench/undo-cost.test.ts",

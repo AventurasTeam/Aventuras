@@ -56,17 +56,27 @@ const LONG_LINE: KeywordMatchLine = {
   terms: LONG_TERMS,
 }
 
-function Harness({ lines }: { lines: readonly KeywordMatchLine[] }) {
+type HarnessProps = {
+  lines: readonly KeywordMatchLine[]
+  inCapture?: boolean
+  /** The block's own. Default: the page's, less its inset. */
+  width?: number
+}
+
+function Harness({ lines, inCapture, width }: HarnessProps) {
   const [view, setView] = useState(PROBE_VIEW_DEFAULTS)
   const key = keywordKey('entities')
   return (
     <View className="min-h-screen bg-bg-base p-4">
       <TierMark />
-      <KeywordMatchesBlock
-        lines={lines}
-        open={isExpanded(view, key)}
-        onToggle={() => setView(toggleExpanded(view, key))}
-      />
+      <View style={{ width }}>
+        <KeywordMatchesBlock
+          lines={lines}
+          inCapture={inCapture}
+          open={isExpanded(view, key)}
+          onToggle={() => setView(toggleExpanded(view, key))}
+        />
+      </View>
     </View>
   )
 }
@@ -173,6 +183,33 @@ export const NothingWithNoMatch: Story = {
     await expect(screen.queryByText('Keyword matches')).toBeNull()
   },
 }
+
+// A section's inset, both sides.
+const SECTION_INSET = 24
+
+/** A refused type's heading leaves the count its room: whole, not cut to an ellipsis. */
+const countFits = (
+  screenWidth: number,
+  count: string,
+  lines: readonly KeywordMatchLine[],
+): Story => ({
+  globals: PHONE,
+  args: { lines, inCapture: true, width: screenWidth - SECTION_INSET },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const drawn = await screen.findByText(count, {}, WAIT)
+    await expect(drawn.clientWidth).toBeGreaterThan(0)
+    await expect(drawn.scrollWidth).toBeLessThanOrEqual(drawn.clientWidth)
+    await expect(screen.getByRole('button', { name: 'Captured matches' })).toBeVisible()
+  },
+})
+
+export const CapturedCountFitsAt360 = countFits(360, '2 seated · 1 cut', LINES)
+export const CapturedCountFitsAt320 = countFits(
+  320,
+  '8 seated',
+  Array.from({ length: 8 }, (_, index) => ({ ...LINES[0]!, key: `${index}:en_gate` })),
+)
 
 /** Compact, so only the phone floor makes 44 px. */
 export const LongTermsWrapOnANarrowPhone: Story = {

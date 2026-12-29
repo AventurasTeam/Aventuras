@@ -2112,6 +2112,8 @@ chapter_boost(h, matched_chapters) =
 score(h) = (sim_blend × recency_factor + kw_boost) × chapter_boost(h, matched_chapters)
 ```
 
+A revived row's `bypass_score` is applied before the multiplier.
+
 `matched_chapters` is the set of chapters that survived the
 chapter-summary pool's MMR + budget-fill — actually injected, not
 just ranked highly. The boost only fires for chapters whose content
@@ -2288,7 +2290,8 @@ remaining = type_budget - cost_of(selected)
 
 for c, mmr_score in mmr_ranked_candidates:
     if mmr_score < min_score_threshold:
-        break              # entered noise territory; stop
+        break              # entered noise territory; stop, but for a
+                           # revived row, which can still be seated
     cost = token_estimate(c)
     if cost > remaining:
         continue           # too large for what's left; try smaller candidates
@@ -2412,10 +2415,10 @@ so nothing pays twice for the same row within a turn.
 estimate to the `preFilterTopN` slice, so a row that MMR will never see
 costs nothing and carries `tokensEstimated: null` in its trace. That is
 sound because a pre-filtered row can never be seated — not by the pass
-and not by the probe simulator, which refuses an edit that would lift one:
-the capture holds neither its text nor its cost. Per-row cost is ~45-60 µs
-with js-tiktoken `o200k_base`; capping the row count is what took the
-pass from ~140ms to ~108ms at dim 384 — both endpoints from the pre-fix
+and not by the probe simulator, which refuses an edit that would need its
+cost: its row holds neither its text nor its cost. Per-row cost is
+~45-60 µs with js-tiktoken `o200k_base`; capping the row count is what
+took the pass from ~140ms to ~108ms at dim 384 — both endpoints from the pre-fix
 bench fixture (see [Per-turn cost budget](#per-turn-cost-budget)).
 A `token_count INTEGER` column per table remains the fallback if that
 is not enough, with cache invalidation on row update.
@@ -2615,7 +2618,7 @@ def rank_per_type(candidates, queries, scan_text, type_budget, λ_type, type_ove
     remaining = type_budget - cost_of(selected)
     for c, mmr_score in mmr_ranked:
         if mmr_score < 0.15:
-            break
+            break  # but for a revived row, which is exempt
         cost = tiktoken(c.rendered_text) + type_overhead
         if cost > remaining:
             continue

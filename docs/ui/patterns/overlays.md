@@ -291,7 +291,9 @@ none.
 
 - **Forms, input-bearing sheets, single-purpose edits** (custom-color
   picker, world-time correction) → `size='auto'`. The panel hugs the
-  content and rises with the keyboard.
+  content and rises with the keyboard. One whose inputs have to scroll
+  takes a fixed size instead, since `auto` provides no scroll component:
+  the memory probe's values Sheet is `medium`.
 - **Scrollable lists, picker surfaces, content that adapts to
   whatever space is available** (Select with search, MultiSelect,
   Calendar picker, the Browse rail) → `short` / `medium` / `tall`.

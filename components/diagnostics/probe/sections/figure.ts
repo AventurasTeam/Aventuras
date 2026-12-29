@@ -1,13 +1,12 @@
 import { t } from '@/lib/i18n'
 
-/** Stands where a figure wasn't recorded. */
 const MISSING = '–'
 
 /**
- * A funnel's `tokens_used` or `type_budget`: a capture written under a bad budget can hold null
- * there, whatever the payload's type says.
+ * A funnel's `tokens_used` or `type_budget`, null where a bad budget left none: the figure is not
+ * finite on a payload never stored, and null on a stored one.
  */
-export function storedFigure(figure: number): number | null {
+export function storedFigure(figure: number | null): number | null {
   return Number.isFinite(figure) ? figure : null
 }
 
@@ -21,6 +20,8 @@ export type Line = {
 export function figureLine<K extends string>(
   figures: Readonly<Record<K, number | null>>,
   word: (worded: Record<K, string>) => string,
+  /** What a missing figure is spoken as. Default: `probe.sections.notRecorded`. */
+  missingSpoken: string = t('diagnostics:probe.sections.notRecorded'),
 ): Line {
   const entries = Object.entries(figures) as [K, number | null][]
   const wordedWith = (missing: string) =>
@@ -35,5 +36,5 @@ export function figureLine<K extends string>(
   const text = wordedWith(MISSING)
   return entries.every(([, n]) => n !== null)
     ? { text }
-    : { text, spoken: wordedWith(t('diagnostics:probe.sections.notRecorded')) }
+    : { text, spoken: wordedWith(missingSpoken) }
 }

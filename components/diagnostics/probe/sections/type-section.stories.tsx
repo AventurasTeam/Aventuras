@@ -7,9 +7,9 @@ import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload } from '@/lib/db'
-import { simulateCapture } from '@/lib/probe'
+import { simulateCapture, type SimulationEdit } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
-import { PROBE_VIEW_DEFAULTS, type ProbeRowFilter, type ProbeView } from '@/lib/stores'
+import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
 import { FailedNotice } from './failed-notice'
 import { rowsOf, shown, type RowFilterOption } from './score-rows'
@@ -29,6 +29,10 @@ import {
 } from '../../stories/tab-plays'
 import { buildFixtureCapture, storedCaptureOf } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
+import { SIM_CASES } from '../fixtures/simulate-cases'
+import { outcomeOf } from '../simulate/outcome'
+import { rowChanges } from '../simulate/row-change'
+import { simulateRowFilters } from '../simulate/row-filters'
 
 const DESKTOP = { viewport: { value: 'desktop' } }
 const TABLET = { viewport: { value: 'tablet' } }
@@ -53,9 +57,21 @@ type HarnessProps = {
   filterOptions?: readonly RowFilterOption[]
   data?: (payload: ProbeCapturePayload) => TypeSectionData
   notice?: ReactNode
+  /** `data` is a result: it is compared with the capture, and `Changes only` comes first. */
+  compared?: boolean
+  refused?: ReactNode
   /** Narrower than the viewport, as beside a panel. */
   width?: number
   height?: number
+}
+
+/** What a host builds once per result. */
+function comparisonOf({ rows, ranker }: TypeSectionData, { params }: ProbeCapturePayload) {
+  const change = rowChanges(rows, {
+    captured: params.ranker.minScoreThreshold,
+    simulated: ranker.minScoreThreshold,
+  })
+  return { compare: { change }, filterOptions: simulateRowFilters(change, { kind: 'no-change' }) }
 }
 
 /** Holds the view, as the hub does, and records every one it is sent. */
@@ -66,11 +82,16 @@ function Harness({
   filterOptions,
   data,
   notice,
+  compared = false,
+  refused,
   width,
   height = SECTION_HEIGHT,
 }: HarnessProps): ReactElement {
   const [capture] = useState(() => storedCaptureOf(build()))
   const [handed] = useState(() => data?.(capture.payload))
+  const [comparison] = useState(() =>
+    compared && handed !== undefined ? comparisonOf(handed, capture.payload) : undefined,
+  )
   const [view, setView] = useState<ProbeView>({ ...PROBE_VIEW_DEFAULTS, section: type, ...over })
   return (
     // min-h-screen: the phone Sheet sizes against the story root.
@@ -85,8 +106,10 @@ function Harness({
             changes(next)
             setView(next)
           }}
-          filterOptions={filterOptions}
+          filterOptions={comparison?.filterOptions ?? filterOptions}
           data={handed}
+          compare={comparison?.compare}
+          refused={refused}
           notice={notice}
         />
       </View>
@@ -658,11 +681,7 @@ export const FunnelCountsThePoolUnderAnyFilter: Story = {
 
 export const UnknownFilterFallsBackToTheFirst: Story = {
   render: () => (
-    <Harness
-      build={() => CAPTURES.light()}
-      type="lore"
-      view={{ rowFilter: 'changes' as ProbeRowFilter }}
-    />
+    <Harness build={() => CAPTURES.light()} type="lore" view={{ rowFilter: 'changes' }} />
   ),
   play: async () => {
     const table = await tableOf('lore')
@@ -712,6 +731,8 @@ export const DrawsTheDataItIsHanded: Story = {
     const table = await tableOf('happenings')
     await expect(resultIn(rowNamed(table, 'The ledger traded'))).toBe('too large for the budget')
     await expect(section()).toHaveTextContent('0 of 0 tokens')
+    // The capture's own rows skip two.
+    await expect(section()).toHaveTextContent('7 skipped for budget')
     const boosted = rowNamed(table, 'The archive sealed')
     await expect(cellUnder(table, 'chapter', boosted)).toBe('× 1.75')
     const dialog = await openByName('happenings', 'The archive sealed')
@@ -738,6 +759,10 @@ export const RevivedFollowsTheHandedMinimum: Story = {
   play: async () => {
     const table = await tableOf('happenings')
     await expect(bodyRows(table).filter(isMarked)).toEqual([])
+    const dialog = await openByName('happenings', 'The first promise')
+    await expect(within(dialog).queryByText(/^Exempted from the threshold/)).toBeNull()
+    await userEvent.click(button(CLOSE))
+    await expectNoDialog()
     await userEvent.click(button('Revived'))
     await expectListed(table, 0)
   },
@@ -1030,5 +1055,116 @@ export const RepeatedIdsKeepTheirOwnRows: Story = {
     await userEvent.click(rowNamed(table, 'The second twin').querySelector('[role="cell"]')!)
     await expect(await screen.findByRole('dialog', { name: 'The second twin' }, WAIT)).toBeVisible()
     await expect(consoleErrors.filter((line) => line.includes('same key'))).toEqual([])
+  },
+}
+
+const entitiesUnder =
+  (edit: SimulationEdit) =>
+  (payload: ProbeCapturePayload): TypeSectionData => {
+    const outcome = outcomeOf(payload, edit)
+    if (outcome.kind !== 'result') throw new Error(`no result: ${outcome.kind}`)
+    const { entities } = outcome.result.types
+    if (entities.status !== 'simulated') throw new Error('entities was refused')
+    return { rows: entities.rows, funnel: entities.funnel, ranker: outcome.ranker }
+  }
+
+/** The fill of each tone layer in a row: over the row, then in its name cell. */
+const tintsOf = (row: HTMLElement): string[] =>
+  Array.from(row.querySelectorAll('[aria-hidden]'), (layer) => getComputedStyle(layer))
+    .filter(({ opacity }) => opacity === '0.12')
+    .map(({ backgroundColor }) => backgroundColor)
+
+const isDropped = (row: HTMLElement) => within(row).queryByText('DROPPED') !== null
+// Default Light's `--danger`.
+const DANGER = 'rgb(220, 38, 38)'
+
+/** `Changes only` lists the two rows the edit dropped; under `All` nothing else is marked. */
+export const AResultMarksWhatTheEditDropped: Story = {
+  globals: { ...DESKTOP, theme: 'default-light' },
+  render: () => (
+    <Harness
+      build={SIM_CASES.dropTwo.payload}
+      type="entities"
+      view={{ rowFilter: 'changes' }}
+      data={entitiesUnder(SIM_CASES.dropTwo.edit)}
+      compared
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const table = await tableOf('entities')
+    const chips = Array.from(section().querySelectorAll('[aria-pressed]'))
+    await expect(chips.map((chip) => chip.textContent)).toEqual(['Changes only', ...FILTERS])
+    await expectPressed('Changes only', true)
+    await expectListed(table, 2)
+    await expect(bodyRows(table)).toHaveLength(2)
+    for (const row of bodyRows(table)) {
+      await expect(isDropped(row)).toBe(true)
+      await waitFor(() => expect(tintsOf(row)).toEqual([DANGER, DANGER]), WAIT)
+      await expect(nameColour(row)).toBe(OPEN_ROW_LIGHT.primary)
+      // Tall in a container as wide as the desktop's.
+      await expect(box(row).height).toBe(44)
+    }
+
+    await userEvent.click(button('All'))
+    await waitFor(() => expect(listed(table)).toBeGreaterThan(2), WAIT)
+    const rest = bodyRows(table).filter((row) => !isDropped(row))
+    await expect(rest.length).toBeGreaterThan(0)
+    await expect(rest.flatMap(tintsOf)).toEqual([])
+  },
+}
+
+/** By the prop, never by what a row holds: the same rows with nothing compared are inspect's. */
+export const ASimulatedRowAloneDrawsNoMark: Story = {
+  render: () => (
+    <Harness
+      build={SIM_CASES.dropTwo.payload}
+      type="entities"
+      data={entitiesUnder(SIM_CASES.dropTwo.edit)}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const table = await tableOf('entities')
+    await expect(bodyRows(table).filter(isDropped)).toEqual([])
+    await expect(bodyRows(table).flatMap(tintsOf)).toEqual([])
+    for (const row of bodyRows(table)) await expect(box(row).height).toBe(28)
+    await expect(queryButton('Changes only')).toBeNull()
+  },
+}
+
+/** No result to draw: the reason stands alone, over the matches, which show nowhere else. */
+export const ARefusedTypeKeepsItsKeywordMatches: Story = {
+  render: () => (
+    <Harness
+      build={() => CAPTURES.keyword()}
+      type="entities"
+      view={{ rowFilter: 'changes' }}
+      refused={<Text>{NOTICE}</Text>}
+    />
+  ),
+  play: async () => {
+    const notice = await screen.findByText(NOTICE, {}, WAIT)
+    const block = button('Captured matches')
+    // Whose seats they are: the refused edit seated none.
+    await expect(block).toHaveTextContent(/^Captured matches1 seated · 2 cut$/)
+    await expect(box(notice).bottom).toBeLessThanOrEqual(box(block).top)
+    // No chip beside it, no funnel line and no table.
+    await expect(within(section()).getAllByRole('button')).toHaveLength(1)
+    await expect(section()).not.toHaveTextContent(/pool \d/)
+    await expect(section()).not.toHaveTextContent(NEVER_RANKED)
+    await expect(screen.queryByRole('table')).toBeNull()
+    await userEvent.click(block)
+    await expect(await screen.findByText('Ysolde', {}, WAIT)).toBeVisible()
+  },
+}
+
+export const ARefusedTypeWithNoMatchIsItsReasonAlone: Story = {
+  render: () => (
+    <Harness build={() => CAPTURES.scored()} type="happenings" refused={<Text>{NOTICE}</Text>} />
+  ),
+  play: async () => {
+    await expect(await screen.findByText(NOTICE, {}, WAIT)).toBeVisible()
+    await expect(section().textContent).toBe(NOTICE)
   },
 }

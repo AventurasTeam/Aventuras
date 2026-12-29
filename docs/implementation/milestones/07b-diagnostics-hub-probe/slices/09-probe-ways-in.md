@@ -649,9 +649,9 @@ The entry says:
    it changes no score before the pre-filter's cut
    (`lib/retrieval/mmr.ts:29`), so it refuses nothing. A weight edit moves
    every row's blend and almost surely lifts one over the cut, and that
-   type comes back refused (`lib/probe/simulate.ts:408-419`) without
-   reaching the pairwise cosines, which are the cost. The timing counts
-   only if all five types came back `simulated`.
+   type can come back refused, though since 7b.10 only after the pairwise
+   cosines, which are the cost. The timing counts only if all five types
+   came back `simulated`.
 4. Report the medians. The developer decides, and offering `Deep` on
    Android is then that one constant.
 

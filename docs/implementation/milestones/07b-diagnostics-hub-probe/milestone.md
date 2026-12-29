@@ -277,9 +277,9 @@ turn` is held in the slot (C9), not as a held arrival as the
     `happenings` too, so more than one line can show above the tables.
     One edit can also refuse both, and then the Chapters notice's
     "Happenings still uses the captured chapters" is wrong: there is no
-    Happenings result. "The other types are unaffected" fails the same
-    way whenever a deep edit refuses more than one type, so each notice's
-    sentence is built from the whole result.
+    Happenings result. "The other types' results are exact." fails the
+    same way whenever a deep edit refuses or marks another type, so each
+    notice's sentence is built from the whole result.
   - Simulating can fail on a capture that opened: a row the writer never
     produces makes `simulateCapture` throw a plain `Error`, a `RangeError`
     or a `TypeError`, not a `SimulationRefusedError`. Whatever isn't a
@@ -299,9 +299,9 @@ turn` is held in the slot (C9), not as a held arrival as the
     returns `out-of-range` on a field nobody touched.
   - The simulator takes fractional budgets; a story's are whole.
   - Simulate opens with no edit and `Changes only` as its filter, so
-    every table starts empty. That state has three wordings: no edit
-    yet, an edit that changes nothing in this type, and an approximate
-    type with no change.
+    every table starts empty. An empty list has four wordings: no edit
+    yet, a bad value as the first edit, an edit that changes nothing in
+    this type, and an approximate type with no change.
   - A refused empty edit has no earlier result to leave standing: the
     tables show the captured rows, the named input is marked, and an
     edit to it repairs it. That holds for a budget whose value is bad. A
@@ -1051,10 +1051,12 @@ Consumers: 7b.7 to 7b.10.
     rebuilds that boost from a stored flag (`replayType`).
 
   A third case gives no result at all. A deep edit can lift a row the
-  capture pre-filtered into the kept set, and such a row stores no
-  text and no token cost, so the replay refuses it. That type's result is then a refusal
-  naming the reason, `pre-filtered-row`, and the other types' results
-  still come back. It needs a pool larger than the pre-filter's cut.
+  capture pre-filtered into the kept set, and such a row stores no text
+  and no token cost, so the simulator refuses the type if its result
+  needs that cost (7b.10 narrowed it from any lifted row). That type's
+  result is then a refusal naming the reason, `pre-filtered-row`, and
+  the other types' results still come back. It needs a pool larger than
+  the pre-filter's cut.
 
   The screen's words for all three are canon's
   ([`memory-probe.md → When a result isn't exact`](../../../ui/screens/memory-probe/memory-probe.md#when-a-result-isnt-exact)).
@@ -2046,8 +2048,8 @@ from "The probe turns on from the interface", are the probe's four.
   vectors are base64 and the replay decodes them, and whether a fixed name
   column stays in step with a virtualized list on Android, settled: in all
   but two rare cases, which the developer accepted; 7b.10, the cost of one edit on a deep
-  capture, which decides whether the panel answers as the user types or
-  after a pause.
+  capture, settled: about 87 ms at 768 dimensions on the desktop, so every
+  capture answers after a 250 ms pause.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves

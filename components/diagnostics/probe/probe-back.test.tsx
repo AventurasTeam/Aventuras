@@ -9,9 +9,12 @@ import {
   PROBE_SLOT_DEFAULTS,
   withCaptureOpen,
   withNoCapture,
+  withSimulateEntered,
+  withSimulation,
   type BranchRow,
   type HubSelection,
   type HubState,
+  type ProbeSlot,
 } from '@/lib/stores'
 
 import { probeBack } from './probe-back'
@@ -105,6 +108,44 @@ describe('probeBack', () => {
     diagnosticsHubStore.setSlot('probe', (current) =>
       withCaptureOpen({ ...current, filter: 'failed', sort: 'size' }, ON_MAIN),
     )
+    probeBack.stepBack()
+    expect(slot()).toEqual({ ...PROBE_SLOT_DEFAULTS, filter: 'failed', sort: 'size' })
+  })
+})
+
+const inSimulate = (current: ProbeSlot): ProbeSlot =>
+  withSimulation(
+    withSimulateEntered(withCaptureOpen(current, ON_MAIN), ON_MAIN.captureId),
+    ON_MAIN.captureId,
+    () => ({ draft: { 'retrievalBudgets.lore': 900 }, applied: { budgets: { lore: 900 } } }),
+  )
+
+describe('probeBack over a capture in simulate', () => {
+  it('is pushed while its branch is selected', () => {
+    const { slots } = HUB_INITIAL_STATE
+    const hub: HubState = {
+      ...HUB_INITIAL_STATE,
+      selection: readyOn('br_main'),
+      slots: { ...slots, probe: inSimulate(slots.probe) },
+    }
+    expect(probeBack.isPushed(hub)).toBe(true)
+  })
+
+  // Coming back to the tab reads the capture again, and the step stands meanwhile: a press must
+  // not wait for that read.
+  it('steps back to inspect with no edits, then to the list, with no read of it mounted', () => {
+    diagnosticsHubStore.setSlot('probe', (current) =>
+      inSimulate({ ...current, filter: 'failed', sort: 'size' }),
+    )
+
+    probeBack.stepBack()
+    expect(slot()).toEqual({
+      filter: 'failed',
+      sort: 'size',
+      open: { kind: 'capture', ...ON_MAIN, simulate: null },
+      view: { section: 'selected', rowFilter: 'all', expanded: [] },
+    })
+
     probeBack.stepBack()
     expect(slot()).toEqual({ ...PROBE_SLOT_DEFAULTS, filter: 'failed', sort: 'size' })
   })

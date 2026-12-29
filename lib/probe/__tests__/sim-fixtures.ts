@@ -1049,6 +1049,98 @@ export async function chapterTailFixture(): Promise<SimFixture> {
   )
 }
 
+const LIFT_TEXT = 'The guild wrote it down and nobody asked again.'
+const axis = (at: number): Float32Array =>
+  unit(...Array.from({ length: 6 }, (_, i) => (i === at ? 1 : 0)))
+const flat = (similarity: number): number[] => [similarity, similarity, similarity]
+
+// No two share an axis, so each row's diversity score is its score times lambdaDiv.
+const LIFT_ROWS: readonly Omit<RowSpec, 'id' | 'text'>[] = [
+  { name: 'top', sims: flat(0.8), vector: axis(0) },
+  { name: 'mid', sims: flat(0.6), vector: axis(1) },
+  // The last row kept, under the minimum.
+  { name: 'edge', sims: flat(0.17), vector: axis(2) },
+  { name: 'hit', sims: flat(0.06), vector: axis(3), keywordHits: ['tide'] },
+  { name: 'hit_low', sims: flat(0.045), vector: axis(4), keywordHits: ['tide'] },
+]
+
+/**
+ * Happenings and chapters cut at the top three, whose cut rows an edit can lift to either side of
+ * the minimum: two by their keyword hit, and in happenings an old bypassed one by its decay.
+ */
+export async function liftFixture(): Promise<SimFixture> {
+  return craftedFixture(
+    'lift',
+    {
+      happenings: [
+        ...LIFT_ROWS.map((row, i) =>
+          happening({
+            ...row,
+            id: `hap_${row.name}`,
+            text: LIFT_TEXT,
+            occurredAtEntryId: i === 0 ? 'e_lift' : null,
+          }),
+        ),
+        happening({
+          id: 'hap_old',
+          name: 'old',
+          text: LIFT_TEXT,
+          sims: flat(0.9),
+          vector: axis(5),
+          chaptersOld: 28,
+        }),
+      ],
+      chapters: LIFT_ROWS.map((row, i) =>
+        chapter({ ...row, id: `chap_${row.name}`, text: LIFT_TEXT, chapterNumber: i + 1 }),
+      ),
+      threads: BOOST_THREADS,
+    },
+    {
+      params: { ...RANKER_DEFAULTS, preFilterTopN: 3 },
+      chapterRanges: new Map([['chap_top', new Set(['e_lift'])]]),
+    },
+  )
+}
+
+/**
+ * Happenings cut at the top two, the first under the minimum and exempt. The cut row opposes it, so
+ * once lifted it scores over the minimum behind the latch.
+ */
+export async function latchFixture(): Promise<SimFixture> {
+  const opposed = axis(0).map((x) => -x)
+  return craftedFixture(
+    'latch',
+    {
+      happenings: [
+        happening({
+          id: 'hap_arming',
+          name: 'arming',
+          text: LIFT_TEXT,
+          sims: flat(0.9),
+          vector: axis(0),
+          chaptersOld: 22,
+        }),
+        happening({
+          id: 'hap_pushed',
+          name: 'pushed',
+          text: LIFT_TEXT,
+          sims: flat(0.17),
+          vector: axis(1),
+        }),
+        happening({
+          id: 'hap_behind',
+          name: 'behind',
+          text: LIFT_TEXT,
+          sims: flat(0.06),
+          vector: opposed,
+          keywordHits: ['tide'],
+        }),
+      ],
+    },
+    { params: { ...RANKER_DEFAULTS, preFilterTopN: 2 } },
+  )
+}
+
 export async function allFixtures(): Promise<SimFixture[]> {
   const [boost, inject, crafted, chapterBoost] = await Promise.all([
     passFixture('boost'),

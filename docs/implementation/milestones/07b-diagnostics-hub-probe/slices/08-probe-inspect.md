@@ -350,9 +350,9 @@ Recommended: in the replay, each time it runs, and nowhere else.
 
 - **The first task checks it with the real functions,** over that mix and
   with no edit, so that all five types are replayed: the bench's own
-  fixture keeps about half as many pairs, and an edit that lifts a cut row
-  gets its type refused and skips most of the work. 7b.10's first task
-  times its edit over the same mix.
+  fixture keeps about half as many pairs, and an edit that lifted a cut
+  row, before 7b.10, got its type refused and skipped most of the work.
+  7b.10's first task times its edit over the same mix.
 - **If the rebuild is more than a tenth of a deep replay,** on the desktop
   or on Hermes, the decoded vectors are kept for as long as the capture is
   open instead: in `replay.ts`, by row, in a `WeakMap`, so neither the

@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import { useDeferredValue, useMemo, type ReactElement, type ReactNode } from 'react'
 import { ScrollView, View, type ViewStyle } from 'react-native'
 
 import { Heading } from '@/components/ui/heading'
@@ -16,8 +16,8 @@ import {
   selectedModel,
   type FloorGroup,
   type RetrievedType,
+  type SeatsOf,
   type SelectedModel,
-  type TypeSeats,
 } from './selected-model'
 import { SECTION_GAP } from './table-minimum'
 import { typeLabel, whatLabel } from './type-label'
@@ -26,8 +26,10 @@ type SelectedSectionProps = {
   payload: ProbeCapturePayload
   view: ProbeView
   onViewChange: (view: ProbeView) => void
-  /** A result's rows and funnel for a type, in place of the captured ones. */
-  seats?: Partial<Record<RetrievalType, TypeSeats>>
+  /** A result's, every type's: one left to its captured seats would show them as the result. */
+  seats?: Readonly<Record<RetrievalType, SeatsOf>>
+  /** `seats` come of an edit. Only then may the last result stand until they are drawn. */
+  edited?: boolean
   /** Drawn first, inside the scroll. */
   notice?: ReactNode
 }
@@ -47,6 +49,10 @@ function SectionHeading({ children }: { children: string }): ReactElement {
   )
 }
 
+/** What a missing figure is spoken as; undefined leaves `figureLine` its own words. */
+const missingWords = (refused: boolean): string | undefined =>
+  refused ? t('diagnostics:probe.simulate.selected.notSimulated') : undefined
+
 function TotalLine({ model }: { model: SelectedModel }): ReactElement {
   if (model.failed && !model.anyRanked) {
     return (
@@ -64,11 +70,16 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
     )
   }
   const { alwaysSent, retrieved } = model
-  const total = figureLine({ tokens: model.total }, (worded) =>
-    t('diagnostics:probe.sections.selected.total', worded),
+  const missing = missingWords(model.types.some((type) => type.refused))
+  const total = figureLine(
+    { tokens: model.total },
+    (worded) => t('diagnostics:probe.sections.selected.total', worded),
+    missing,
   )
-  const split = figureLine({ retrieved }, (worded) =>
-    t('diagnostics:probe.sections.selected.split', { alwaysSent, ...worded }),
+  const split = figureLine(
+    { retrieved },
+    (worded) => t('diagnostics:probe.sections.selected.split', { alwaysSent, ...worded }),
+    missing,
   )
   return (
     <View className="flex-row flex-wrap items-baseline gap-x-4 gap-y-1 px-3">
@@ -158,20 +169,35 @@ function rowLabel({ name, what }: RetrievedType['rows'][number]): string {
   return said === null ? name : t('diagnostics:probe.sections.selected.row', { name, what: said })
 }
 
-function typeHeading({ type, tokensUsed, budget, keywordTokens }: RetrievedType): Line {
-  return figureLine({ used: tokensUsed, budget }, (worded) => {
-    const figures = { type: typeLabel(type), ...worded }
-    return keywordTokens === 0
-      ? t('diagnostics:probe.sections.selected.type', figures)
-      : t('diagnostics:probe.sections.selected.typeWithKeyword', {
-          ...figures,
-          keyword: keywordTokens,
-        })
-  })
+function typeHeading({ type, refused, tokensUsed, budget, keywordTokens }: RetrievedType): Line {
+  return figureLine(
+    { used: tokensUsed, budget },
+    (worded) => {
+      const figures = { type: typeLabel(type), ...worded }
+      return keywordTokens === 0
+        ? t('diagnostics:probe.sections.selected.type', figures)
+        : t('diagnostics:probe.sections.selected.typeWithKeyword', {
+            ...figures,
+            keyword: keywordTokens,
+          })
+    },
+    missingWords(refused),
+  )
+}
+
+/** What stands where a type's rows would. Null: it has rows. */
+function standInFor({ refused, rows, keywordTokens }: RetrievedType): string | null {
+  if (refused) return t('diagnostics:probe.simulate.selected.refused')
+  if (rows.length > 0) return null
+  // A type's keyword matches are seated too, though no ranked row stands for them.
+  return keywordTokens === 0
+    ? t('diagnostics:probe.sections.selected.nothingSeated')
+    : t('diagnostics:probe.sections.selected.keywordAlone')
 }
 
 function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
   const heading = typeHeading(group)
+  const standIn = standInFor(group)
   return (
     <View className="pb-2">
       {/* Keyed as FigureText is: a dropped label needs a new view. */}
@@ -187,16 +213,27 @@ function RetrievedGroup({ group }: { group: RetrievedType }): ReactElement {
       {group.rows.map((row) => (
         <GroupRow key={row.key} label={rowLabel(row)} tokens={row.tokens} />
       ))}
-      {group.rows.length === 0 ? (
-        <RowStandIn>
-          {/* A type's keyword matches are seated too, though no ranked row stands for them. */}
-          {group.keywordTokens === 0
-            ? t('diagnostics:probe.sections.selected.nothingSeated')
-            : t('diagnostics:probe.sections.selected.keywordAlone')}
-        </RowStandIn>
-      ) : null}
+      {standIn === null ? null : <RowStandIn>{standIn}</RowStandIn>}
     </View>
   )
+}
+
+/**
+ * Mounting hundreds of new rows can block most of a second, so React draws them in slices while the
+ * last result stands. Only an edit's result waits, within one run: over inspect, captured values, a
+ * later step or another capture, the old seats would be false.
+ */
+function useDrawnSeats({
+  payload,
+  seats,
+  edited = false,
+}: Pick<SelectedSectionProps, 'payload' | 'seats' | 'edited'>) {
+  const simulating = seats !== undefined
+  // An object, not its values: a step left and entered again has the same two.
+  const run = useMemo(() => ({ payload, simulating }), [payload, simulating])
+  const latest = useMemo(() => ({ run, seats }), [run, seats])
+  const deferred = useDeferredValue(latest)
+  return edited && deferred.run === run ? deferred.seats : seats
 }
 
 /** What went into the prompt, in injection order, each part with its token cost. */
@@ -205,9 +242,10 @@ export function SelectedSection({
   view,
   onViewChange,
   seats,
+  edited,
   notice,
 }: SelectedSectionProps): ReactElement {
-  const model = selectedModel(payload, seats)
+  const model = selectedModel(payload, useDrawnSeats({ payload, seats, edited }))
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       {/* The gap is this box's: a notice that draws nothing leaves none. */}

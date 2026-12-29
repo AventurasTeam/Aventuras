@@ -1,4 +1,5 @@
 export { CaptureSections } from './capture-sections'
+export { isExpanded, toggleExpanded } from './expanded'
 
 export { funnelOf } from './funnel'
 export { baseRowFilters, revivedSet, shown } from './score-rows'
