@@ -44,12 +44,20 @@ const ranker = (...parts: string[]): string =>
 const input = (leaf: Extract<PanelLeaf, `ranker.${string}`>) => (): string =>
   ranker(t(`diagnostics:probe.simulate.panel.labels.${leaf}`))
 
-// "User action" alone doesn't say it is a weight.
+// "User action" alone doesn't say it is a weight, nor "Lore priority" that it is a boost.
 const weight = (leaf: Extract<PanelLeaf, `ranker.weights.${string}`>) => (): string =>
   ranker(
     t('diagnostics:probe.simulate.panel.groups.weights'),
     t(`diagnostics:probe.simulate.panel.labels.${leaf}`),
   )
+
+const boost =
+  (leaf: Extract<PanelLeaf, 'ranker.kwBoost' | 'ranker.chapterBoost' | 'ranker.pinBoost.lore'>) =>
+  (): string =>
+    ranker(
+      t('diagnostics:probe.simulate.panel.groups.boosts'),
+      t(`diagnostics:probe.simulate.panel.labels.${leaf}`),
+    )
 
 const decay = (type: RetrievalType) => (): string =>
   ranker(t('diagnostics:probe.simulate.panel.groups.decay'), typeLabel(type))
@@ -85,9 +93,9 @@ const LEAF_NAMES = {
   'ranker.lambda.happenings': decay('happenings'),
   'ranker.lambda.threads': decay('threads'),
   'ranker.lambda.chapters': decay('chapters'),
-  'ranker.kwBoost': input('ranker.kwBoost'),
-  'ranker.chapterBoost': input('ranker.chapterBoost'),
-  'ranker.pinBoost.lore': input('ranker.pinBoost.lore'),
+  'ranker.kwBoost': boost('ranker.kwBoost'),
+  'ranker.chapterBoost': boost('ranker.chapterBoost'),
+  'ranker.pinBoost.lore': boost('ranker.pinBoost.lore'),
   'ranker.pinBoost.entities': pinBoost('entities'),
   'ranker.pinBoost.happenings': pinBoost('happenings'),
   'ranker.pinBoost.threads': pinBoost('threads'),
@@ -138,6 +146,7 @@ function valueText(value: unknown): string {
   if (value === 'boost' || value === 'inject') {
     return t(`storySettings:memory.knobs.keywordModeOption.${value}`)
   }
+  if (typeof value === 'string') return value
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : MISSING
 }
 

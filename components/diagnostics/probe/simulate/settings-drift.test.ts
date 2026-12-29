@@ -174,9 +174,9 @@ describe('settingsDrift', () => {
       ['ranker.lambda.happenings', "App's ranker · Decay per chapter · Happenings"],
       ['ranker.lambda.threads', "App's ranker · Decay per chapter · Threads"],
       ['ranker.lambda.chapters', "App's ranker · Decay per chapter · Chapter summaries"],
-      ['ranker.kwBoost', "App's ranker · Keyword match"],
-      ['ranker.chapterBoost', "App's ranker · Matched chapter"],
-      ['ranker.pinBoost.lore', "App's ranker · Lore priority"],
+      ['ranker.kwBoost', "App's ranker · Boosts · Keyword match"],
+      ['ranker.chapterBoost', "App's ranker · Boosts · Matched chapter"],
+      ['ranker.pinBoost.lore', "App's ranker · Boosts · Lore priority"],
       ['ranker.pinBoost.entities', "App's ranker · pin boost · Entities"],
       ['ranker.pinBoost.happenings', "App's ranker · pin boost · Happenings"],
       ['ranker.pinBoost.threads', "App's ranker · pin boost · Threads"],
@@ -241,6 +241,27 @@ describe('settingsDrift', () => {
         name: 'Retrieval budgets · Lore',
         captured: '–',
         current: '1800',
+      },
+    ])
+  })
+
+  // Neither side has words of its own, so the two must still tell apart.
+  it('shows a text it has no words for as it is', () => {
+    const modeOf = (mode: string) => ({
+      ...NOW.keywordRetrieval,
+      mode: mode as StorySettings['keywordRetrieval']['mode'],
+    })
+    const captured: Captured = {
+      ...CAPTURED,
+      params: { ...CAPTURED.params, keywordRetrieval: modeOf('stemmed') },
+    }
+    const now: StorySettings = { ...NOW, keywordRetrieval: modeOf('fuzzy') }
+    expect(settingsDrift(captured, now).rows).toEqual([
+      {
+        key: 'keywordRetrieval.mode',
+        name: 'Keyword retrieval · Mode',
+        captured: 'stemmed',
+        current: 'fuzzy',
       },
     ])
   })
