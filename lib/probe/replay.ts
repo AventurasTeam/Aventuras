@@ -1,4 +1,10 @@
-import { entities, THREAD_STATUSES, type Entity, type ProbeCapturePayload } from '@/lib/db'
+import {
+  entities,
+  THREAD_STATUSES,
+  type CaptureCandidate,
+  type Entity,
+  type ProbeCapturePayload,
+} from '@/lib/db'
 import {
   QUERY_SLOT_OF_SOURCE,
   rankPerType,
@@ -10,12 +16,10 @@ import {
   type RankedType,
   type RetrievalType,
 } from '@/lib/retrieval'
-import { buildEntityViews, ENTITY_STATUSES } from '@/lib/world'
+import { ENTITY_STATUSES, NO_ENTITY_VIEWS } from '@/lib/world'
 
 import { assertRankerParams, RankerParamsError } from './validate'
 import { vectorFromBase64 } from './vector-codec'
-
-type CaptureRow = ProbeCapturePayload['pools'][RetrievalType][number]
 
 const REPLAY_CHAPTER = 'ch_replay'
 
@@ -29,10 +33,7 @@ const capturedSlots = (payload: ProbeCapturePayload): QuerySlot[] =>
     return slot
   })
 
-const entryIdOf = (row: CaptureRow): string => `entry_${row.target_id}`
-
-// No row has a view behind it, so every kind reads its empty one.
-const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
+const entryIdOf = (row: CaptureCandidate): string => `entry_${row.target_id}`
 
 // A capture stores the measured text, not the entity it was measured from. Replay re-ranks and
 // never renders, so a seated entity row carries this placeholder in place of its view.
@@ -41,13 +42,13 @@ const unrenderedEntity = (
   name: string,
   kind: Entity['kind'],
   status: Entity['status'],
-): MeasuredEntity => ({ ...NO_VIEWS.kinded(id, kind), name, description: null, status })
+): MeasuredEntity => ({ ...NO_ENTITY_VIEWS.kinded(id, kind), name, description: null, status })
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T =>
   (values as readonly unknown[]).includes(value)
 
 // A decoded payload is a cast over JSON.parse: a missing or foreign field arrives as a real value.
-const entityOf = (r: Extract<CaptureRow, { target_kind: 'entity' }>): MeasuredEntity => {
+const entityOf = (r: Extract<CaptureCandidate, { target_kind: 'entity' }>): MeasuredEntity => {
   if (!isOneOf(entities.kind.enumValues, r.entity_kind)) {
     throw new Error(`capture row ${r.target_id} carries no entity_kind`)
   }
@@ -57,7 +58,7 @@ const entityOf = (r: Extract<CaptureRow, { target_kind: 'entity' }>): MeasuredEn
   return unrenderedEntity(r.target_id, r.display_name, r.entity_kind, r.status)
 }
 
-function vectorOf(row: CaptureRow): Float32Array {
+function vectorOf(row: CaptureCandidate): Float32Array {
   // Else it surfaces as a cosine dimension mismatch naming neither row, or as nothing at all
   // in a pool of one, where MMR takes no pairwise similarity.
   if (!row.vector) throw new Error(`capture row ${row.target_id} carries no vector`)

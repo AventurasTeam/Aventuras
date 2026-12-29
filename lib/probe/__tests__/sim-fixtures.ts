@@ -34,7 +34,7 @@ import {
 import { perType, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 import { loadChapterRanges } from '@/lib/retrieval/source-rows'
-import { buildEntityViews } from '@/lib/world'
+import { NO_ENTITY_VIEWS } from '@/lib/world'
 
 import { captureQuery, decodeCapture } from '../read'
 import { writeProbeCapture } from '../writer'
@@ -459,12 +459,10 @@ const happening = (
   awarenessIds: [`aw_${spec.id}`],
 })
 
-const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
-
 const entity = (
   spec: Omit<RowSpec, 'text'> & { kind: EntityKind; description: string },
 ): Candidate => {
-  const measured = measuredEntity({ ...spec, status: 'active' }, NO_VIEWS)
+  const measured = measuredEntity({ ...spec, status: 'active' }, NO_ENTITY_VIEWS)
   return {
     ...rowBase({ ...spec, text: entityRenderedText(measured) }),
     kind: 'entity',
@@ -1148,6 +1146,12 @@ export async function allFixtures(): Promise<SimFixture[]> {
     chapterBoostFixture(),
   ])
   return [boost, inject, ...crafted, chapterBoost]
+}
+
+export function fixtureNamed(fixtures: readonly SimFixture[], name: string): SimFixture {
+  const fixture = fixtures.find((f) => f.name === name)
+  if (fixture === undefined) throw new Error(`no fixture named ${name}`)
+  return fixture
 }
 
 /** rankPerType over the fixture's pool for one type, with an edited budget and/or params. */

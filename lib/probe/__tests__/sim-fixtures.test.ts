@@ -4,7 +4,7 @@ import type { CaptureCandidate, ProbeCapturePayload, StorySettings } from '@/lib
 import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 import { perType } from '@/lib/retrieval/__tests__/outcome'
 
-import { allFixtures, oracleRank, passFixture, type SimFixture } from './sim-fixtures'
+import { allFixtures, fixtureNamed, oracleRank, passFixture } from './sim-fixtures'
 
 const FIXTURES = await allFixtures()
 const INJECT_VARIANTS = await Promise.all([
@@ -18,12 +18,6 @@ const ENTITY_ONLY = await passFixture('inject', {
   entityOnly: true,
 })
 const TYPES = [...RETRIEVAL_TYPES]
-
-function fixtureNamed(name: string): SimFixture {
-  const fixture = FIXTURES.find((f) => f.name === name)
-  if (fixture === undefined) throw new Error(`no fixture named ${name}`)
-  return fixture
-}
 
 function poolRow(payload: ProbeCapturePayload, type: RetrievalType, id: string): CaptureCandidate {
   const row = payload.pools[type].find((r) => r.target_id === id)
@@ -126,7 +120,7 @@ describe.each(FIXTURES)('fixture $name', (fixture) => {
 })
 
 describe('pass-boost', () => {
-  const fixture = fixtureNamed('pass-boost')
+  const fixture = fixtureNamed(FIXTURES, 'pass-boost')
   const payload = fixture.light
 
   it.each(TYPES)('seats a %s row and overflows another', (type) => {
@@ -192,7 +186,7 @@ describe('pass-inject-cascade-2-entity-only', () => {
 })
 
 describe('pre-filtered', () => {
-  const fixture = fixtureNamed('pre-filtered')
+  const fixture = fixtureNamed(FIXTURES, 'pre-filtered')
   const tail = fixture.light.pools.happenings.filter((r) => r.drop_reason === 'pre_filtered')
 
   it('cuts a tail that stores no text or cost, one of whose rows carries a keyword hit', () => {
@@ -234,7 +228,7 @@ describe('pre-filtered', () => {
 
 describe('saturated', () => {
   it('drops one row for its size and another for what was left', () => {
-    const payload = fixtureNamed('saturated').light
+    const payload = fixtureNamed(FIXTURES, 'saturated').light
     expect([...new Set(payload.pools.happenings.map((r) => r.drop_reason))].sort()).toEqual([
       'candidate_too_large',
       'not_dropped',
@@ -244,7 +238,7 @@ describe('saturated', () => {
 })
 
 describe('two-trap', () => {
-  const fixture = fixtureNamed('two-trap')
+  const fixture = fixtureNamed(FIXTURES, 'two-trap')
   const payload = fixture.light
   const floor = payload.params.ranker.minScoreThreshold
   const bypassed = poolRow(payload, 'happenings', 'tw_bypassed')
@@ -280,7 +274,7 @@ describe('two-trap', () => {
 })
 
 describe('unbypassed', () => {
-  const { light } = fixtureNamed('unbypassed')
+  const { light } = fixtureNamed(FIXTURES, 'unbypassed')
 
   it('ranks over the three fixed queries and an emitted one', () => {
     expect(light.queries.map((q) => q.source)).toEqual([
@@ -314,7 +308,7 @@ describe('unbypassed', () => {
 })
 
 describe('two-seats', () => {
-  const { light } = fixtureNamed('two-seats')
+  const { light } = fixtureNamed(FIXTURES, 'two-seats')
   const seats = light.keyword_injections
 
   it('seats two lore rows of different cost, within the share a pass may seat', () => {
@@ -335,7 +329,7 @@ describe('two-seats', () => {
 })
 
 describe('chapter-boost', () => {
-  const fixture = fixtureNamed('chapter-boost')
+  const fixture = fixtureNamed(FIXTURES, 'chapter-boost')
   const payload = fixture.light
   const chaptersUnder = (edit: Parameters<typeof oracleRank>[2]): string[] =>
     oracleRank(fixture, 'chapters', edit).selected.map((c) => c.id)
@@ -377,17 +371,17 @@ describe('the keyword setting each fixture captured', () => {
   const inject: StorySettings['keywordRetrieval'] = { ...boost, mode: 'inject' }
 
   it.each([
-    { fixture: fixtureNamed('pass-boost'), expected: boost },
+    { fixture: fixtureNamed(FIXTURES, 'pass-boost'), expected: boost },
     { fixture: INJECT_VARIANTS[0], expected: inject },
     { fixture: INJECT_VARIANTS[1], expected: { ...inject, cascade: true } },
     { fixture: INJECT_VARIANTS[2], expected: { ...inject, cascade: true, cascadeMaxDepth: 1 } },
     { fixture: ENTITY_ONLY, expected: { ...inject, cascade: true } },
-    { fixture: fixtureNamed('pre-filtered'), expected: boost },
-    { fixture: fixtureNamed('saturated'), expected: boost },
-    { fixture: fixtureNamed('two-trap'), expected: boost },
-    { fixture: fixtureNamed('unbypassed'), expected: boost },
-    { fixture: fixtureNamed('two-seats'), expected: inject },
-    { fixture: fixtureNamed('chapter-boost'), expected: boost },
+    { fixture: fixtureNamed(FIXTURES, 'pre-filtered'), expected: boost },
+    { fixture: fixtureNamed(FIXTURES, 'saturated'), expected: boost },
+    { fixture: fixtureNamed(FIXTURES, 'two-trap'), expected: boost },
+    { fixture: fixtureNamed(FIXTURES, 'unbypassed'), expected: boost },
+    { fixture: fixtureNamed(FIXTURES, 'two-seats'), expected: inject },
+    { fixture: fixtureNamed(FIXTURES, 'chapter-boost'), expected: boost },
   ])('$fixture.name captured the setting it ran under, in both modes', ({ fixture, expected }) => {
     expect(fixture.light.params.keywordRetrieval).toEqual(expected)
     expect(fixture.deep.params.keywordRetrieval).toEqual(expected)

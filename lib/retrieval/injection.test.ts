@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
-import { buildEntityViews } from '@/lib/world'
+import { buildEntityViews, NO_ENTITY_VIEWS } from '@/lib/world'
 
 import { RANKER_DEFAULTS } from './constants'
 import { buildKeywordInjections, type KeywordInjectionInput } from './injection'
@@ -37,7 +37,7 @@ const input = (over: Partial<KeywordInjectionInput> = {}): KeywordInjectionInput
   lore: [],
   floorIds: new Set<string>(),
   disabledPlaceIds: new Set<string>(),
-  entityViews: buildEntityViews([], { sceneEntities: [], currentLocationId: null }),
+  entityViews: NO_ENTITY_VIEWS,
   recentProse: '',
   scanText: '',
   budgets: { entities: 1200, lore: 1800, happenings: 1500, threads: 400, chapters: 600 },

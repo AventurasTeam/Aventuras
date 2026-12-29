@@ -21,6 +21,7 @@ import {
   RETRIEVAL_TYPES,
   RetrievalFaultError,
   runRetrieval,
+  TYPE_OF_KIND,
   type RetrievalType,
 } from '@/lib/retrieval'
 import { chaptersStore } from '@/lib/stores'
@@ -415,7 +416,7 @@ async function* boundedRetrieval(
     }
   }
   for (const { row, tokensEstimated } of outcome.keywordInjections) {
-    const type: RetrievalType = row.kind === 'entity' ? 'entities' : 'lore'
+    const type = TYPE_OF_KIND[row.kind]
     if (tokensEstimated > budgets[type])
       tooLarge.set(row.id, { type, id: row.id, name: row.displayName, tokens: tokensEstimated })
   }

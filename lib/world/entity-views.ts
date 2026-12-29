@@ -282,3 +282,9 @@ export function buildEntityViews(entities: readonly Entity[], scene: ViewScene):
   }
   return { byId, of, kinded, looseAt }
 }
+
+/** The views of a branch with no entities: every kind reads its empty one. */
+export const NO_ENTITY_VIEWS: EntityViews = buildEntityViews([], {
+  sceneEntities: [],
+  currentLocationId: null,
+})

@@ -240,21 +240,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a `result` of 160, which takes 8 px from the name on a
   phone.
 
-- **Repeated helpers in the probe's and the ranker's tests.** Left by the
-  simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
-  **Settled by** folding each when its file is next edited:
-  - `simulate.test.ts` holds `keywordView` and `boostView`, one function
-    twice, and shares `fixtureNamed` with `sim-fixtures.test.ts`.
-  - Five test files build an empty `NO_VIEWS`, whose home is `lib/world`.
-  - The ranker, parity, payload and sim-fixtures tests each keep their own
-    candidate builders.
-  - `CaptureRow` (`lib/probe/replay.ts`) and `PoolRow` (`parity.test.ts`)
-    are both `CaptureCandidate`, `ALL_TYPES` in `payload.test.ts` is
-    `RETRIEVAL_TYPES`, and a ternary in `per-turn-retrieval.ts` spells out
-    `TYPE_OF_KIND`.
-  - `e2e/harness/db.ts` reads the latest capture with two near-identical
-    queries.
-
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
   transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas,
