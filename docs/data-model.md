@@ -3215,8 +3215,8 @@ arbitrary editing.
   clamping below it re-reads the reply too. The second case is also what keeps
   [Save and regenerate](./ui/patterns/entry-card.md#save-and-regenerate)
   reading the edited action rather than skipping past it.
-- **The tail here is the narrative tail.** A `kind='system'` entry sits at
-  `MAX(position) + 1` but is a diagnostic artifact carrying no delta (below),
+- **The tail here is the narrative tail.** A `kind='system'` entry sits above
+  it but is a diagnostic artifact carrying no delta (below),
   so counting it would push the real head turn out of scope and silently
   downgrade a head-turn edit to a bare text write — facts left standing on
   prose that no longer exists, with no clamp to make anything re-read them.
