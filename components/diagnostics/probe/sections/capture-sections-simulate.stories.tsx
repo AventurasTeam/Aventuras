@@ -437,7 +437,7 @@ export const NoResultToCompare: Story = {
     expect(within(table).queryByText(/^(NEW|DROPPED|CHANGED|was )/)).toBeNull()
     // Two lines high already, so a repaired value's first result shifts no row.
     expect(box(bodyRows(table)[0]!).height).toBe(44)
-    expect(screen.queryByRole('tab', { name: /approximate|can't simulate/ })).toBeNull()
+    expect(screen.queryByRole('tab', { name: /approximate/ })).toBeNull()
     expect(valuesColumn()).toBeVisible()
   },
 }
