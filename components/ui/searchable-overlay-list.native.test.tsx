@@ -8,10 +8,11 @@ import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/
 import { Autocomplete } from './autocomplete'
 import { SearchableOverlayList } from './searchable-overlay-list'
 
-type FieldProps = { onChangeText: (text: string) => void }
+type FieldProps = { value: string; onChangeText: (text: string) => void }
 const device = vi.hoisted(() => ({
   tier: 'phone',
   type: (_text: string): void => {},
+  mountedWith: '',
 }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => device.tier }))
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
@@ -19,7 +20,9 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<{ Platform: object }>()
   return {
     ...rn,
-    TextInput: function FakeTextInput({ onChangeText }: FieldProps) {
+    TextInput: function FakeTextInput({ value, onChangeText }: FieldProps) {
+      const [mountedWith] = useState(value)
+      device.mountedWith = mountedWith
       device.type = onChangeText
       return null
     },
@@ -78,6 +81,12 @@ describe("a native phone list's field-shaped trigger", () => {
 })
 
 describe("a native tablet's text field over its suggestions", () => {
+  it('mounts with the text its host holds', () => {
+    device.tier = 'tablet'
+    render(<Autocomplete label="Category" value="cosmology" onValueChange={() => {}} />)
+    expect(device.mountedWith).toBe('cosmology')
+  })
+
   it('keeps a key that lands once the last one is drawn, before that render’s effects', () => {
     device.tier = 'tablet'
     const held = { text: '' }

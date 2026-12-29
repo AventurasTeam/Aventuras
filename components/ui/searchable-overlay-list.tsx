@@ -1736,7 +1736,8 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
     className,
   } = props
 
-  const list = useSearchableList(props)
+  // Seeded: a native field takes the text it mounts with, and drops one written right after.
+  const list = useSearchableList(props, valueLabel)
   const selectedRowIdsSet = useSelectedSet(props.selectedRowIds)
   // Pull stable function refs out of `list` so downstream useCallbacks don't depend on the
   // whole-object reference (which is new every render) — preserves Input focus across renders.
