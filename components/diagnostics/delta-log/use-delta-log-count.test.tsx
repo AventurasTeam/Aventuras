@@ -87,7 +87,7 @@ function withClient(client = createQueryClient()) {
 }
 
 function renderCount(initial: DeltaLogScope | null) {
-  return renderHook(({ scope }: { scope: DeltaLogScope | null }) => useDeltaLogCount(scope), {
+  return renderHook(({ scope }: { scope: DeltaLogScope | null }) => useDeltaLogCount(scope).count, {
     wrapper: withClient(),
     initialProps: { scope: initial },
   })
@@ -242,7 +242,7 @@ describe('useDeltaLogCount', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const count = swapCount().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(7)
     const { result } = renderHook(
-      () => ({ badge: useDeltaLogCount(MAIN), tab: useDeltaLogCount(MAIN) }),
+      () => ({ badge: useDeltaLogCount(MAIN).count, tab: useDeltaLogCount(MAIN).count }),
       { wrapper: withClient() },
     )
     await waitFor(() => expect(error).toHaveBeenCalled())
@@ -278,7 +278,7 @@ describe('useDeltaLogCount', () => {
       () => new Promise((resolve) => setTimeout(() => resolve(7), 20)),
     )
     const { result } = renderHook(
-      () => ({ badge: useDeltaLogCount(MAIN), tab: useDeltaLogCount(MAIN) }),
+      () => ({ badge: useDeltaLogCount(MAIN).count, tab: useDeltaLogCount(MAIN).count }),
       { wrapper: withClient() },
     )
     await waitFor(() => expect(result.current).toStrictEqual({ badge: 7, tab: 7 }))
@@ -307,7 +307,7 @@ describe('useDeltaLogCount', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const count = swapCount().mockResolvedValue(7)
     const { result } = renderHook(
-      () => ({ badge: useDeltaLogCount(MAIN), tab: useDeltaLogCount(MAIN) }),
+      () => ({ badge: useDeltaLogCount(MAIN).count, tab: useDeltaLogCount(MAIN).count }),
       { wrapper: withClient() },
     )
     await waitFor(() => expect(result.current).toStrictEqual({ badge: 7, tab: 7 }))

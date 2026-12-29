@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
 import type { Delta } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import {
   DELTA_LOG_SLOT_DEFAULTS,
   diagnosticsHubStore,
@@ -14,6 +15,7 @@ import {
   type HubArrival,
 } from '@/lib/stores'
 
+import { DeltaLogBadge } from './delta-log-badge'
 import { DeltaLogTab } from './delta-log-tab'
 import { __setDeltaLogReads } from './reads'
 import type { DeltaRowView } from './use-delta-row-views'
@@ -66,6 +68,10 @@ vi.mock('../filter-empty-state', () => ({
       ))}
     </div>
   ),
+}))
+// The pill ships icons the unit bundler can't load.
+vi.mock('../tab-badge', () => ({
+  HubTabBadge: ({ count }: { count: number }) => <output data-testid="badge">{count}</output>,
 }))
 vi.mock('./delta-log-toolbar', () => ({
   DeltaLogToolbar: () => <div data-testid="toolbar" />,
@@ -211,6 +217,7 @@ function renderTab({ focused = true }: { focused?: boolean } = {}) {
   const { container } = render(
     <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
       <QueryClientProvider client={createQueryClient()}>
+        <DeltaLogBadge />
         <DeltaLogTab />
       </QueryClientProvider>
     </NavigationContext.Provider>,
@@ -526,6 +533,20 @@ describe('the request', () => {
     page.resolve()
     await expectRows(100)
     expect(loadOlder().disabled).toBe(false)
+  })
+
+  it("brings the tab's badge back with the rows on Retry", async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    reads.page.mockRejectedValueOnce(new Error('the database is busy'))
+    reads.count.mockRejectedValueOnce(new Error('the database is busy'))
+    renderTab()
+    const retry = await screen.findByText('Retry')
+    await waitFor(() => expect(logger.error).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId('badge')).toBeNull()
+
+    fireEvent.click(retry)
+    await expectRows(50)
+    await waitFor(() => expect(screen.getByTestId('badge').textContent).toBe('10000'))
   })
 
   it('keeps its rows when the hub re-reads a selection that has not changed', async () => {

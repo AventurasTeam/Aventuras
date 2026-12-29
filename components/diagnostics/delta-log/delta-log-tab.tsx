@@ -142,11 +142,13 @@ function DeltaLogBody({
   applying,
   empty,
   pages,
+  onRetry,
   children,
 }: {
   applying: boolean
   empty: ReturnType<typeof deltaLogEmptyState>
   pages: DeltaLogPages
+  onRetry: () => void
   children: ReactNode
 }): ReactNode {
   if (applying) return <LoadingLine />
@@ -157,7 +159,7 @@ function DeltaLogBody({
     return (
       <FilterEmptyState
         title={t('diagnostics:deltas.failed')}
-        actions={[{ label: t('diagnostics:deltas.retry'), onPress: pages.retry }]}
+        actions={[{ label: t('diagnostics:deltas.retry'), onPress: onRetry }]}
       />
     )
   }
@@ -193,14 +195,20 @@ export function DeltaLogTab(): ReactElement | null {
   useFocusEnd(slot.focus, scope !== null && (focus === null || focusRowMissing))
   // Here, not in the list: the names it has read outlive a change of filter.
   const views = useDeltaRowViews(pages.rows, { branchLabels: slot.scope === 'all' })
-  const count = useDeltaLogCount(scope)
+  const { count, retry: retryCount } = useDeltaLogCount(scope)
   const empty = deltaLogEmptyState({ slot, focus, rows: pages.rows.length, count })
+
+  // The badge's count can have failed with the page, and nothing else would read it for a while.
+  const retry = () => {
+    pages.retry()
+    retryCount()
+  }
 
   if (scope === null) return null
   return (
     <View className="flex-1 gap-3 pt-3">
       <DeltaLogToolbar />
-      <DeltaLogBody applying={applying} empty={empty} pages={pages}>
+      <DeltaLogBody applying={applying} empty={empty} pages={pages} onRetry={retry}>
         <DeltaLogList
           views={views}
           focus={focus}

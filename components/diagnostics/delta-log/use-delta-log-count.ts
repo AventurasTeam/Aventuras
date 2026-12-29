@@ -7,7 +7,7 @@ import { attempt, messageOf } from '@/lib/thrown'
 import { branchIdsOf } from './delta-log-scope'
 import { deltaLogReads } from './reads'
 import { useDeltaLogRefresh } from './use-delta-log-refresh'
-import { readSince, stamped } from '../read-since'
+import { readSince, stamp, stamped } from '../read-since'
 
 function countKey(scope: DeltaLogScope | null): readonly string[] {
   return ['delta-log-count', ...(scope === null ? [] : branchIdsOf(scope))]
@@ -26,8 +26,14 @@ async function readCount(scope: DeltaLogScope, signal: AbortSignal): Promise<num
   throw read.error
 }
 
-/** The scope's delta count, whatever the filters; null for no scope and until a read lands. */
-export function useDeltaLogCount(scope: DeltaLogScope | null): number | null {
+export type DeltaLogCount = {
+  /** The scope's deltas, whatever the filters; null for no scope and until a read lands. */
+  count: number | null
+  /** Counts again, for every reader of the scope. */
+  retry: () => void
+}
+
+export function useDeltaLogCount(scope: DeltaLogScope | null): DeltaLogCount {
   const client = useQueryClient()
   const { data } = useQuery({
     queryKey: countKey(scope),
@@ -35,8 +41,9 @@ export function useDeltaLogCount(scope: DeltaLogScope | null): number | null {
     // A cached count heard no refresh while another scope showed, or while the hub was closed.
     staleTime: 0,
   })
-  useDeltaLogRefresh((since) => {
+  const refresh = (since: number) => {
     if (scope !== null) void readSince(client, countKey(scope), since)
-  })
-  return data ?? null
+  }
+  useDeltaLogRefresh(refresh)
+  return { count: data ?? null, retry: () => refresh(stamp()) }
 }

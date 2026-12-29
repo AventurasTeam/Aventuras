@@ -274,13 +274,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **The Delta log's `Retry` leaves the tab's badge unread.** After a first
-  read that failed, `Retry` brings back the rows but not the badge, which
-  waits for the next write or focus
-  (`components/diagnostics/delta-log/delta-log-tab.tsx`,
-  `use-delta-log-count.ts` beside it). Found in Slice 7b.5 (2026-12-25).
-  **Settled by** `Retry` reading the count again too.
-
 - **Five types in the Delta log are looser than its design.** By
   [Type design](../code-conventions.md#type-design), and no caller is
   wrong today. Found at Slice 7b.5's review (2026-12-25). **Settled by**

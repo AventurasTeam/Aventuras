@@ -1743,10 +1743,10 @@ Turn tag too.
 **A failed load** follows
 [World's History tab](../world/world.md#history-tab). When the first
 page can't be read, "The delta log couldn't be read" shows in place of
-the list, with `[Retry]`. A failed refresh keeps the rows. A failed
-`Load older` keeps them too, toasts, and leaves the button. Names that
-can't be read leave a row what it showed, at first its table's word,
-until the next refresh.
+the list, with `[Retry]`, which reads the tab's badge again too. A
+failed refresh keeps the rows. A failed `Load older` keeps them too,
+toasts, and leaves the button. Names that can't be read leave a row what
+it showed, at first its table's word, until the next refresh.
 
 #### State persistence (Delta log)
 
