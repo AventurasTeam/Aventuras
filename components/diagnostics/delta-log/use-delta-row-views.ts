@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 
 import { useDiffOutcomes } from '@/components/history/use-diff-outcomes'
 import { warnMistyped } from '@/components/history/use-mistyped-warnings'
+import { useMinuteNow } from '@/hooks/use-minute-now'
 import type { Delta } from '@/lib/db'
 import {
   deltaRowKey,
@@ -91,11 +92,11 @@ export function useDeltaRowViews(
   const refs = useMemo(() => hubRefIds(deltas, outcomes), [deltas, outcomes])
   const lookups = useDeltaLookups(refs)
   const entryLink = useEntryLink()
+  const nowMs = useMinuteNow()
   const branches = diagnosticsHubStore.useHub(({ selection }) =>
     branchLabels && selection.status === 'ready' ? selection.branches : NO_BRANCHES,
   )
   return useMemo(() => {
-    const nowMs = Date.now()
     const branchNames = new Map(branches.map((branch) => [branch.id, branch.name]))
     return deltas.map((delta) => {
       const { branchId, entryId } = delta
@@ -113,5 +114,5 @@ export function useDeltaRowViews(
         entryId === null || label === null ? null : { label, open: entryLink(branchId, entryId) },
       )
     })
-  }, [deltas, outcomes, lookups, entryLink, branches])
+  }, [deltas, outcomes, lookups, entryLink, branches, nowMs])
 }

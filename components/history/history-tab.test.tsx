@@ -48,6 +48,12 @@ vi.mock('./history-tab-view', () => ({
   },
 }))
 
+// The real package reaches react-native's Flow source, which the unit bundler can't parse.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
 // The real hook reads the app database, which a unit test has none of.
 const entryIndex = vi.hoisted(() => ({
   entries: [],
@@ -238,7 +244,10 @@ beforeEach(() => {
   ])
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('HistoryTab over the link-row union', () => {
   it("names a relationship edit by its link and other end, labelled from the tab's side", async () => {
@@ -268,6 +277,24 @@ describe('HistoryTab over the link-row union', () => {
       targetDisplayName: 'Relationship · Aria',
       summary: 'Modified Your view',
     })
+  })
+
+  it('words its times again as minutes pass', async () => {
+    // setTimeout stays real: the testing library waits on it.
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(VIEW_EDIT.createdAt + 2 * 60_000)
+    renderTab(
+      loader(() => [ON_ARIAS_TAB]),
+      'char_aria',
+    )
+    await act(async () => {})
+    expect(view.props?.rows[0].createdAtRelative).toBe('2m ago')
+
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+
+    expect(view.props?.rows[0].createdAtRelative).toBe('3m ago')
   })
 
   it("reads a deleted other end's name from the chunk once the working set no longer holds it", async () => {

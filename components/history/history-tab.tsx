@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useEntryIndex } from '@/hooks/use-entry-index'
+import { useMinuteNow } from '@/hooks/use-minute-now'
 import { formatEntryRef } from '@/lib/entry-refs'
 import {
   deltaRowKey,
@@ -188,8 +189,8 @@ function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: H
   // Read as the other ends are, so a ref the store holds on another branch reads (deleted).
   const refNames = useStoreNames(branchId, refIds)
   const name = historyTargetName(row) ?? t('history:unknownTarget')
+  const nowMs = useMinuteNow()
   const { rows, mistyped } = useMemo(() => {
-    const nowMs = Date.now()
     const entryLabel = (entryId: string) => {
       const ref = entryIndex.index.get(entryId)
       return ref == null ? null : formatEntryRef(ref.position)
@@ -226,6 +227,7 @@ function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: H
     storeNames,
     refNames,
     outcomes,
+    nowMs,
   ])
   useMistypedWarnings(mistyped)
 

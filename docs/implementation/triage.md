@@ -207,15 +207,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **Relative times don't tick.** "2m ago" is worked out when the rows are
-  built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
-  `components/history/history-tab.tsx`), so on a screen left open it
-  stays as it was until a write or a filter change rebuilds them, or, in
-  the Delta log, the hub regaining focus. Found in Slice 7b.5
-  (2026-12-25), by reading. The per-turn inspector's Deltas rows are
-  worded by the same hook. **Settled by** a shared minute tick, or
-  ruling it fine.
-
 - **The per-turn inspector's aged-out state can be untrue for a run that
   is still resident.** When a run's chip names a branch of another story
   than the one picked, and that branch's story can't be read or the story

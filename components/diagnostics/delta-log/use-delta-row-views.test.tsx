@@ -195,6 +195,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   __setDeltaLogReads()
   diagnosticsHubStore.reset()
   diagnosticsHubStore.__setReads()
@@ -231,6 +232,26 @@ describe('useDeltaRowViews', () => {
         ['br_main:delta_1', 'Entity · Kael'],
       ]),
     )
+  })
+
+  it('words the times again as minutes pass', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(RENAME.createdAt + 2 * 60_000)
+    const deltas = [RENAME]
+    const { result } = renderViews(deltas)
+    // The lookups land first, or their own rebuild would word the time again.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(result.current[0].row.targetDisplayName).toBe('Entity · Kael')
+    expect(result.current[0].row.createdAtRelative).toBe('2m ago')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+
+    expect(result.current[0].row.createdAtRelative).toBe('3m ago')
+    expect(result.current[0].sheetTitle).toContain('3m ago')
   })
 
   it('upgrades an update to prose when its diff lands', async () => {
