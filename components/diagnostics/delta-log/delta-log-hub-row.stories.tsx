@@ -368,6 +368,31 @@ export const PhoneChipHasTheTouchFloor: Story = {
   },
 }
 
+/** Wrapped, with nothing 44 px high beside it, the chip would stand at the line's top edge. */
+export const PhoneWrappedFooterKeepsTheChipsFloor: Story = {
+  globals: PHONE,
+  // A resident run: an aged-out chip's web tooltip is a box of its own, which Android has none of.
+  beforeEach: () => {
+    turnCaptureSink.beginTurn({ actionId: ACTION_ID, kind: 'per-turn', branchId: 'br_main' })
+  },
+  render: () => (
+    <View style={{ width: 150 }}>
+      <RowHarness view={LINKED_VIEW} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const row = await findRow()
+    const chip = within(row).getByRole('button', { name: CHIP_LABEL })
+    const link = within(row).getByRole('link', { name: ENTRY_LINK })
+    await expect(midline(link)).toBeGreaterThan(chip.getBoundingClientRect().bottom)
+    // The box Android clips the chip's hit slop to.
+    const box = layoutParent(chip)
+    await expect(midline(chip) - box.top).toBeGreaterThanOrEqual(22)
+    await expect(box.bottom - midline(chip)).toBeGreaterThanOrEqual(22)
+  },
+}
+
 /** The action sits in a box of its own, which clips its hit slop as the line clips the chip's. */
 export const PhoneActionHasTheTouchFloor: Story = {
   globals: PHONE,
