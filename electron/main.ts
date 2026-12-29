@@ -38,7 +38,11 @@ import {
   MAIN_REJECTION_SWITCH,
   registerMainRejectionHandler,
 } from './observability/rejection-handler'
+import { ignoreStdioErrors } from './observability/stdio-guard'
 import { appResponseHeaders } from './response-headers'
+
+// First: a line printed before it could still raise the crash dialog.
+ignoreStdioErrors()
 
 // Abort handles for in-flight downloads, so a renderer cancel actually stops
 // the transfer instead of only hiding its progress.

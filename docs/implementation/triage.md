@@ -44,16 +44,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (`http://ollama:11434` with the key `ollama`), or by ruling the stated
   limit enough.
 
-- **A closed stderr can turn a line main prints into a crash dialog.**
-  When desktop main's stderr is a pipe whose reader has gone, a
-  `console` call doesn't throw: the `EPIPE` arrives later as an uncaught
-  exception, and Electron shows "A JavaScript error occurred in the main
-  process". Reproduced on Electron 41.2.2 with a plain `console.warn`,
-  so it is older than main's log, which prints only unhandled rejections
-  and late handlings. Found at Slice 7b.1's review (2026-12-23).
-  **Settled by** an `error` listener on main's `process.stdout` and
-  `process.stderr`, after checking that it keeps the dialog away.
-
 - **Five older lines in `observability.md` don't match the code.** Found
   at Slice 7b.1's review (2026-12-23). **Settled by** correcting each:
   - Substrate says captures cross-reference call and log ids and evict
