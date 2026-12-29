@@ -3,14 +3,13 @@ import { Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button } from '@/components/ui/button'
+import { reclaimLostFocus } from '@/components/ui/focus-hand-off'
 import { Heading } from '@/components/ui/heading'
 import { KeyboardInsetColumn } from '@/components/ui/keyboard-inset-column'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-
-import { reclaimLostFocus } from './focus-hand-off'
 
 const DOTS = [1, 2, 3, 4] as const
 

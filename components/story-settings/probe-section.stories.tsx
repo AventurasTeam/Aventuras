@@ -14,6 +14,7 @@ import {
   resetHub,
   WAIT,
 } from '@/components/diagnostics/stories/tab-plays'
+import { installWrites } from '@/components/diagnostics/stories/write-bridge'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
@@ -340,6 +341,35 @@ export const StatsWithManyAndTheClearConfirm: Story = {
     await expectNoConfirm()
     await expectText(MANY_STATS)
     await expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
+
+let captures = createProbeStoryReads(MANY)
+
+/** The button disables under the focus that the confirm hands back; the section takes it. */
+export const ClearingThemKeepsTheFocusInTheSection: Story = {
+  args: { stored: true },
+  beforeEach: () => {
+    captures = createProbeStoryReads(MANY)
+    __setProbeReads(captures.reads)
+    return installWrites(() => captures.setRows([]))
+  },
+  play: async () => {
+    await expectText(MANY_STATS)
+    // Nothing on the page had the focus as the count landed, and so nothing took it.
+    await expect(document.body).toHaveFocus()
+    button('Clear all captures').focus()
+    await userEvent.keyboard('{Enter}')
+    const confirm = await findConfirm()
+    within(confirm).getByRole('button', { name: 'Delete all' }).focus()
+    await userEvent.keyboard('{Enter}')
+    await expectNoConfirm()
+
+    await waitFor(() => expect(button('Clear all captures')).toBeDisabled(), WAIT)
+    await waitFor(() => expect(document.activeElement).toContainElement(probeSwitch()), WAIT)
+    await expect(document.body).not.toHaveFocus()
+    await expect(frame()).not.toHaveFocus()
+    await expect(frame()).toContainElement(document.activeElement as HTMLElement)
   },
 }
 

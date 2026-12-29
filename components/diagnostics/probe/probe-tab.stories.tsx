@@ -11,7 +11,13 @@ import type { TurnBoundary } from '@/lib/history'
 import { t } from '@/lib/i18n'
 import { pipelineEventBus } from '@/lib/pipeline'
 import { __setFailedCaptureWrites, capturesChanged, type CaptureColumns } from '@/lib/probe'
-import { diagnosticsHubStore, rehydrateStories, storiesStore, withCaptureOpen } from '@/lib/stores'
+import {
+  diagnosticsHubStore,
+  rehydrateStories,
+  storiesStore,
+  withCaptureOpen,
+  withListShown,
+} from '@/lib/stores'
 
 import { CAPTURE_ROWS, captureRow, readableSummary } from './fixtures/capture-rows'
 import { lightCaptureRow } from './fixtures/light-capture'
@@ -36,6 +42,7 @@ import {
   ShortWindow,
   WAIT,
 } from '../stories/tab-plays'
+import { installWrites } from '../stories/write-bridge'
 import { HUB_TABS } from '../tabs'
 
 const TABLET = { viewport: { value: 'tablet' } }
@@ -988,6 +995,88 @@ export const PhoneACardOpenedEarlyKeepsTheListsPlace: Story = {
   globals: PHONE,
   beforeEach: installManyWithTheirPayloads,
   play: at('phone', openBeforeTheRestHasDrawn),
+}
+
+const opened = () => screen.getByTestId('diagnostics-opened-capture')
+/** Whether the box round `inner` that takes a lost focus has it, and not the hub's own body. */
+const expectFocusRound = (inner: () => HTMLElement) =>
+  waitFor(() => {
+    const active = document.activeElement
+    expect(active).not.toBe(body())
+    expect(body()).toContainElement(active as HTMLElement)
+    expect(active).toContainElement(inner())
+  }, WAIT)
+const expectFocusIn = (box: HTMLElement) =>
+  expect(box).toContainElement(document.activeElement as HTMLElement)
+
+/** A card goes with its list as it opens, and the capture with its press back: Tab goes on there. */
+export const OpeningACardAndLeavingItKeepsTheFocusInTheTab: Story = {
+  beforeEach: installManyWithTheirPayloads,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectShown(() => cardOf(80))
+    cardOf(80).focus()
+    await userEvent.keyboard('{Enter}')
+    await expectTitle('Diagnostics · entry #80')
+    await expectFocusRound(opened)
+    await expectShown(() => button('Delete'))
+    await userEvent.tab()
+    await expectFocusIn(opened())
+
+    // As Escape and the mouse's Back do, with the focus in the capture.
+    diagnosticsHubStore.setSlot('probe', withListShown)
+    await expectTitle(/^Diagnostics$/)
+    await expectFocusRound(() => cardOf(80))
+    await userEvent.tab()
+    await expectFocusIn(body())
+    await expect(button('All')).toHaveFocus()
+  },
+}
+
+async function confirmByKeyboard(trigger: HTMLElement, confirm: string): Promise<void> {
+  trigger.focus()
+  await userEvent.keyboard('{Enter}')
+  const dialog = await screen.findByRole('alertdialog', {}, WAIT)
+  within(dialog).getByRole('button', { name: confirm }).focus()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+}
+
+/** The confirm hands the focus back to `Delete`, which then goes with its card. */
+export const DeletingACardLeavesTheFocusInTheList: Story = {
+  beforeEach: () => {
+    installProbe([DAMAGED, ...CAPTURES])
+    return installWrites(() => probe.deleteRow(DAMAGED.id))
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectBody('Unreadable: this capture is damaged')
+    await confirmByKeyboard(screen.getByRole('button', { name: /^Delete, / }), 'Delete')
+    await waitFor(() => expect(body()).not.toHaveTextContent('Unreadable'), WAIT)
+    await expectFocusRound(() => cardOf(46))
+    await expect(document.activeElement).toContainElement(button('Clear all captures'))
+
+    // An evicted card's focus goes with it: nobody pressed anything.
+    cardOf(44).focus()
+    change(CAPTURES.filter((row) => row.id !== 'cap_44'))
+    await waitFor(() => expect(cards()).toHaveLength(CAPTURES.length - 1), WAIT)
+    await pause(REST_MS)
+    await expect(document.body).toHaveFocus()
+  },
+}
+
+/** `Clear all captures` goes with its whole row. */
+export const ClearingThemAllLeavesTheFocusInTheTab: Story = {
+  beforeEach: () => installWrites(() => probe.setRows([])),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expectCards(ENTRIES)
+    await waitFor(() => expect(button('Clear all captures')).toBeEnabled(), WAIT)
+    await confirmByKeyboard(button('Clear all captures'), 'Delete all')
+    await expectBody(NONE_YET)
+    await expectFilterRow(false)
+    await expectFocusRound(() => screen.getByText(NONE_YET))
+  },
 }
 
 let boundaryReads: string[] = []

@@ -11,6 +11,7 @@ import {
 import { Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import type { CaptureColumns } from '@/lib/probe'
@@ -249,6 +250,7 @@ export function ProbeListPane({
   const { totals } = totalsRead
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletedId, setDeletedId] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
   const [askedOn, setAskedOn] = useState(branchId)
   // Each question ends with what it asks about, or a later list would open it again.
@@ -275,10 +277,16 @@ export function ProbeListPane({
           branchRows: rows.length,
           shown: shown.length,
         })
+  const controls = showsFilterRow(empty)
+  // `Delete` goes with its card and `Clear all captures` with its row. Not keyed by the rows: a
+  // capture that is written or evicted moves no focus.
+  const gone = rows?.some((row) => row.id === deletedId) === false ? deletedId : null
+  const column = useRef<View>(null)
+  useReclaimLostFocus(column, `${controls} ${gone}`)
 
   return (
     <>
-      <View className="min-h-0 flex-1 gap-3 pt-3">
+      <View ref={column} className="min-h-0 flex-1 gap-3 pt-3 web:outline-none">
         <View className="px-3">
           <StatusLine
             probe={probe}
@@ -287,7 +295,7 @@ export function ProbeListPane({
             onOpenStorySettings={openStorySettings}
           />
         </View>
-        {showsFilterRow(empty) ? (
+        {controls ? (
           <CaptureFilterRow
             filter={filter}
             sort={sort}
@@ -343,6 +351,7 @@ export function ProbeListPane({
               }
         }
         onClose={() => setDeletingId(null)}
+        onDeleted={setDeletedId}
       />
       {totals !== null ? (
         <ClearCapturesConfirm

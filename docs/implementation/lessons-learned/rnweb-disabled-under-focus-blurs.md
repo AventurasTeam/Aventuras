@@ -21,6 +21,12 @@ the attribute is doing what canon asks.
   container in the same commit the state flips. The peek drawer
   refocuses its dialog when `Set as lead` disables
   (`components/reader/peek/peek-drawer.tsx`).
+- On a screen, call `useReclaimLostFocus`
+  (`components/ui/focus-hand-off.ts`) on the container, with a string
+  that names what it shows: when that changes and what had the focus has
+  gone, been hidden or disabled, the container takes it. The hub does so
+  for a jump to another tab, and the probe for its list and its
+  captures.
 - A dialog whose actions and Cancel all disable while it works
   leaves nothing to hand focus to but the dialog itself: pass `busy`
   to `AlertDialogContent` or `DialogContent`, which does that

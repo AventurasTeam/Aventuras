@@ -1,9 +1,10 @@
-import { useId, type ReactElement, type ReactNode } from 'react'
+import { useId, useRef, type ReactElement, type ReactNode } from 'react'
 import { Platform, View } from 'react-native'
 
 import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
 import { KeyboardInsetColumn } from '@/components/ui/keyboard-inset-column'
 import { Text } from '@/components/ui/text'
 import type { AboveStoryHref } from '@/hooks/use-above-story-navigate'
@@ -96,6 +97,9 @@ export function HubView({
   const pushed = diagnosticsHubStore.useHub((state) => pushedBackOf(state, entries))
   const back = enabled ? pushed : null
   const active = entries.find((entry) => entry.id === activeId)
+  // A jump to another tab unmounts what was pressed.
+  const bodyRef = useRef<View>(null)
+  useReclaimLostFocus(bodyRef, activeId)
   // On phone a pushed detail hides the tab picker and the story row, for every tab.
   const showRows = !(tier === 'phone' && back != null)
   // Not `TabsContent`, whose `Tabs` root would have to come and go with the tier, remounting the body.
@@ -125,7 +129,12 @@ export function HubView({
           {showRows && active?.storyAnchored === true ? <HubSelectorStrip /> : null}
           {/* A tab's search field brings up the soft keyboard, which would cover its last rows. */}
           <KeyboardInsetColumn className="min-h-0">
-            <View testID="diagnostics-hub-body" className="flex-1" {...panel}>
+            <View
+              ref={bodyRef}
+              testID="diagnostics-hub-body"
+              className="flex-1 web:outline-none"
+              {...panel}
+            >
               {active != null ? <HubBody key={active.id} entry={active} /> : null}
             </View>
           </KeyboardInsetColumn>

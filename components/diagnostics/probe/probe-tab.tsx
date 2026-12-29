@@ -1,7 +1,8 @@
-import { useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { Platform, View, type LayoutChangeEvent } from 'react-native'
 
-import { diagnosticsHubStore } from '@/lib/stores'
+import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
+import { diagnosticsHubStore, type ProbeSlot } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import { NoCapture } from './no-capture'
@@ -10,6 +11,11 @@ import { ProbeListPane } from './probe-list-pane'
 import { useMissingCapture } from './use-missing-capture'
 import { useProbeArrival } from './use-probe-arrival'
 import { useStandingRefresh } from './use-standing-replies'
+
+function shownIn(open: ProbeSlot['open']): string {
+  if (open === null) return 'list'
+  return open.kind === 'capture' ? `capture ${open.captureId}` : `missing ${open.entryId}`
+}
 
 export function ProbeTab(): ReactElement | null {
   // Once for the tab: every reader of the standing facts under it shares this one.
@@ -24,9 +30,12 @@ export function ProbeTab(): ReactElement | null {
   // Kept while covered: phone gives an opened capture the hub's rows too, and a list that grew by
   // them would lose its place at the end.
   const [listHeight, setListHeight] = useState<number>()
+  const here = arriving ? null : standing
+  // A card is hidden with its list as it opens; what stands in the list's place unmounts.
+  const root = useRef<View>(null)
+  useReclaimLostFocus(root, shownIn(here))
   if (ready === null) return null
   const { storyId, branchId } = ready
-  const here = arriving ? null : standing
   // Hidden for an arrival too: the list would flash up for the length of two short reads.
   const covered = arriving || here !== null
   // A browser holds the cards in view as rows change above them only in a list with a layout.
@@ -37,7 +46,7 @@ export function ProbeTab(): ReactElement | null {
     if (!covered && height > 0) setListHeight(height)
   }
   return (
-    <View className="flex-1">
+    <View ref={root} className="flex-1 web:outline-none">
       {/* Hidden, not unmounted: Back returns to the same place in the list. */}
       <View
         className={cn('min-h-0 flex-1', covered && (web ? 'invisible absolute inset-0' : 'hidden'))}

@@ -17,7 +17,7 @@ function focusedElement(): HTMLElement | null {
   return active instanceof HTMLElement && active !== document.body ? active : null
 }
 
-function canTakeFocus(element: HTMLElement | null | undefined): element is HTMLElement {
+export function canTakeFocus(element: HTMLElement | null | undefined): element is HTMLElement {
   return (
     element != null &&
     element.isConnected &&

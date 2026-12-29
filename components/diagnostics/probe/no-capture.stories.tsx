@@ -272,6 +272,21 @@ export const AnAnsweredTurnKeepsTheReasons: Story = {
   }),
 }
 
+/** The button goes with its state: Tab goes on in the list that takes its place. */
+export const ShowAllLeavesTheFocusInTheTab: Story = {
+  play: at('desktop', async () => {
+    button(SHOW_ALL).focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(list()).toBeVisible(), WAIT)
+    await waitFor(() => expect(document.activeElement).toContainElement(list()), WAIT)
+    await expect(body()).not.toHaveFocus()
+    await expect(body()).toContainElement(document.activeElement as HTMLElement)
+
+    await userEvent.tab()
+    await expect(button('All')).toHaveFocus()
+  }),
+}
+
 /** A window too short for the state scrolls to its button. */
 export const ScrollsInAShortWindow: Story = {
   decorators: [
