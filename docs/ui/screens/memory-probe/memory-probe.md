@@ -537,7 +537,7 @@ decay and pin, which the ranker forces for it.
   already picked lands here: the diversity step lowers a score, it never
   drops a row.
 - `over budget` — it needed more tokens than were left.
-- `too large for the budget` — it alone needs more than the type's whole
+- `too large for budget` — it alone needs more than the type's whole
   budget.
 - `cut before ranking` — outside the pre-filter's cut. These rows are the
   most of a large pool, so `All` and `Dropped` list them last.

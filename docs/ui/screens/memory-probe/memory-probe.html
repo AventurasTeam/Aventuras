@@ -385,7 +385,7 @@
   const closed = () => failed() || bodiless()
   const opened = () => failed() ? { e: 42, at: '21 Dec 13:58:31', kb: '4 KB' } : { e: 46, at: '22 Dec 14:22:07', kb: S.capture === 'deep' ? '5.7 MB' : '97 KB' }
   const RES = {
-    in: ['✓ seated', 'ok'], below: ['below threshold', ''], over: ['over budget', 'warn'], large: ['too large for the budget', 'bad'], cut: ['cut before ranking', ''],
+    in: ['✓ seated', 'ok'], below: ['below threshold', ''], over: ['over budget', 'warn'], large: ['too large for budget', 'bad'], cut: ['cut before ranking', ''],
   }
   const button = (label, attrs = '', cls = '') => `<button class="btn ${cls}" ${attrs}>${label}</button>`
 

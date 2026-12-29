@@ -169,14 +169,6 @@ slice-planning gate forces its resolution before that slice is planned.
   15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
   per row, not timed), or by ruling what is left fine.
 
-- **The score table cuts one result label in DejaVu Sans,** the default
-  sans on some Linux systems. `too large for the budget` measures 143.8 px
-  there, and the `result` column (152 px, `WIDTHS` in
-  `components/diagnostics/probe/sections/score-columns.ts`) leaves it 136.
-  Liberation Sans and Noto Sans fit. Found in Slice 7b.8 (2026-12-27).
-  **Settled by** a `result` of 160, which takes 8 px from the name on a
-  phone.
-
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
   transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas,

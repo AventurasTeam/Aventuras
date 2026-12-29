@@ -190,7 +190,7 @@
         "not_dropped": "✓ seated",
         "below_threshold": "below threshold",
         "over_budget": "over budget",
-        "candidate_too_large": "too large for the budget",
+        "candidate_too_large": "too large for budget",
         "pre_filtered": "cut before ranking"
       },
       "rowLabel": {
