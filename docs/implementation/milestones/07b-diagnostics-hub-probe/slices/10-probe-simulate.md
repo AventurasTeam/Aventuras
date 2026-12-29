@@ -1164,13 +1164,13 @@ The coordinator's. The developer may overrule those marked provisional.
 - **`Selected` follows a new result a moment later,** between two results
   of one step, through `useDeferredValue` on its seats (provisional). The
   price, on the emulator: with 481 more rows at once it is right about
-  0.1 s later (931 against 828 ms), and typing on after that result
-  leaves the old one in it, under counts that are already new, until
-  about 0.9 s after the last key. With no edit left, as after `↶` on the
-  last one, the captured rows show at once, in one blocking render: about
-  1.5 ms a row on the emulator, by this slice's timing, not retimed
-  since. After more than 5 s of typing without a 250 ms gap React draws
-  `Selected` in one block, 863 ms (977 at worst) on the emulator.
+  0.1 s later (931 against 828 ms), and while typing goes on after that
+  result it keeps showing the old one, under counts that are already new,
+  until about 0.9 s after the last key. With no edit left, as after `↶`
+  on the last one, the captured rows show at once, in one blocking
+  render: about 1.5 ms a row on the emulator, by this slice's timing, not
+  retimed since. After more than 5 s of typing without a 250 ms gap React
+  draws `Selected` in one block, 863 ms (977 at worst) on the emulator.
 - **A deep edit's cost on desktop is left,** with a
   [triage](../../../triage.md) entry.
 - **A typed `-0` is taken as 0.**
