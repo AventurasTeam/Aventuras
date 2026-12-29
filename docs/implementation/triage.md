@@ -1346,22 +1346,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.7 (2026-12-27).
   **Settled by** ignoring a width of 0 there.
 
-- **A capture written into a full story shows the scrolled list a card
-  lower for one frame, on Android.** The probe tab's list holds the cards in
-  view as a capture lands on top (`useScrollAnchor`,
-  `components/diagnostics/probe/probe-list-pane.tsx`), and they end where
-  they were. On the way the whole list can drop by a card, 107 dp, for one
-  frame of 15 to 35 ms: on the emulator in 7 of 12 writes to a story at its
-  cap, those that left the content's height as it was, one plain card coming
-  and one going. React Native corrects the scroll in the frame that moves the
-  cards, but Android's `View.scrollTo` asks for a redraw only in the next. A
-  change of the content's height hides it, by redrawing the scroller at once
-  (inferred). Found at Slice 7b.7's load test (2026-12-27); a real phone
-  wasn't tried. **Settled by** making the height change with the rows: a
-  trial that switched the content's bottom padding between 12 and 13 dp
-  showed no such frame in 10 writes, but wrote a ref in render, so it needs
-  another form. Or by ruling it too brief to matter.
-
 - **The reader's embedder-failure card overflows a narrow phone.** On the
   emulator at 360 dp its action row, `Switch embedder`, `Retry` and
   `Dismiss`, is wider than the card (`components/compounds/entry-card.tsx`):
@@ -1678,26 +1662,6 @@ slice-planning gate forces its resolution before that slice is planned.
   "Generation is in flight. Cancel to edit." Found at Slice 7b.9
   (2026-12-28). **Settled by** the state giving the gate's reason, as the
   app does.
-
-- **An Android activity recreation drops `No capture for this turn`.** With the
-  state standing, a change of font scale leaves the hub on the branch's list.
-  `useMissingCapture`'s `useReleaseOnLeave(missing, clear)`
-  (`components/diagnostics/probe/use-missing-capture.ts:69`) runs `clear` as the
-  old React root unmounts, before the new one runs. The JS runtime survives, so
-  the store would otherwise still hold the state. An opened capture survives the
-  same change, since nothing releases it on unmount. The hub's route clears the
-  state too (`useProbeEndsWithHub`, `use-probe-arrival.ts`), and a held arrival
-  goes the same way: read, not run.
-  The activity is recreated by font scale (seen), and by the same list by display
-  density and language (read, not run). The manifest's `configChanges` is
-  `keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize`,
-  so a change of keyboard, orientation, screen size or layout, UI mode or
-  smallest screen size doesn't recreate it. Whether folding a Galaxy Fold changes
-  its density is unknown. Found at Slice 7b.9's emulator pass (2026-12-28).
-  **Settled by** telling a root teardown from a leave: an app-wide signal raised
-  in `app/_layout.tsx` as the root goes, which `useReleaseOnLeave` and the
-  route's hook read before they release. Not tried, and whether it can be raised before the screens' own
-  cleanups run is the first thing to check.
 
 - **The entry card's head clearance stops at six actions.** `headClearance`
   (`components/compounds/entry-card.tsx:1026-1030`) gives `pr-44` to six and to
