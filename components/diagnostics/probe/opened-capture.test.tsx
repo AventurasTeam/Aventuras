@@ -52,19 +52,19 @@ vi.mock('react-native', () => ({
 vi.mock('@/components/ui/empty-state', () => ({
   EmptyState: ({ title }: { title: string }) => <p>{title}</p>,
 }))
-vi.mock('./read-failed', () => ({
-  ReadFailed: ({
+vi.mock('./empty-with-action', () => ({
+  EmptyWithAction: ({
     title,
-    retryLabel,
-    onRetry,
+    label,
+    onPress,
   }: {
     title: string
-    retryLabel: string
-    onRetry: () => void
+    label: string
+    onPress: () => void
   }) => (
     <div>
       <p>{title}</p>
-      <button onClick={onRetry}>{retryLabel}</button>
+      <button onClick={onPress}>{label}</button>
     </div>
   ),
 }))

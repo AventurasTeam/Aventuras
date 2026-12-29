@@ -8,15 +8,18 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { cn } from '@/lib/utils'
 
-/** Stands for a read that failed with nothing on screen to keep. Scrolls where it doesn't fit. */
-export function ReadFailed({
+/** What stands in the probe's pane with nothing to list or open, and the one press out of it. */
+export function EmptyWithAction({
   title,
-  retryLabel,
-  onRetry,
+  subtext,
+  label,
+  onPress,
 }: {
   title: string
-  retryLabel: string
-  onRetry: () => void
+  subtext?: string
+  /** The button's. */
+  label: string
+  onPress: () => void
 }): ReactElement {
   const phone = useTier() === 'phone'
   return (
@@ -25,15 +28,19 @@ export function ReadFailed({
       className="min-h-0 flex-1"
       contentContainerClassName="items-center gap-4 py-6"
     >
-      <EmptyState title={`${title}${LABEL_SLACK}`} className="py-0" />
+      <EmptyState
+        title={`${title}${LABEL_SLACK}`}
+        subtext={subtext === undefined ? undefined : `${subtext}${LABEL_SLACK}`}
+        className="py-0"
+      />
       <Button
         variant="secondary"
         size="sm"
-        onPress={onRetry}
+        onPress={onPress}
         // touch.md → Touch-target floor.
         className={cn(phone && 'min-h-touch')}
       >
-        <Text>{`${retryLabel}${LABEL_SLACK}`}</Text>
+        <Text>{`${label}${LABEL_SLACK}`}</Text>
       </Button>
     </ScrollView>
   )

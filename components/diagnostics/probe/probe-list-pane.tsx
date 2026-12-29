@@ -22,8 +22,8 @@ import { ClearCapturesConfirm, DeleteCaptureConfirm } from './capture-confirms'
 import { CaptureEmpty, captureEmptyKind, capturesElsewhere, showsFilterRow } from './capture-empty'
 import { CaptureFilterRow } from './capture-filter-row'
 import { visibleCaptures } from './capture-list-model'
+import { EmptyWithAction } from './empty-with-action'
 import { FailedWritesLine } from './failed-writes-line'
-import { ReadFailed } from './read-failed'
 import { notInStoryNow, type StandingFacts } from './standing'
 import { StatusLine } from './status-line'
 import { useCaptureList, type CaptureListRead } from './use-capture-list'
@@ -315,10 +315,10 @@ export function ProbeListPane({
         ) : null}
         {state === 'loading' ? <LoadingLine /> : null}
         {state === 'failed' ? (
-          <ReadFailed
+          <EmptyWithAction
             title={t('diagnostics:probe.list.failed')}
-            retryLabel={t('diagnostics:probe.list.retry')}
-            onRetry={() => {
+            label={t('diagnostics:probe.list.retry')}
+            onPress={() => {
               list.retry()
               totalsRead.retry()
             }}

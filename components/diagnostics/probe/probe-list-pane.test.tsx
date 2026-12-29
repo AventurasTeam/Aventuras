@@ -48,9 +48,9 @@ const storySettingsLink = vi.hoisted(() => vi.fn((_storyId: string) => () => {})
 vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: storySettingsLink }))
 vi.mock('./status-line', () => ({ StatusLine: () => null }))
 vi.mock('./failed-writes-line', () => ({ FailedWritesLine: () => null }))
-vi.mock('./read-failed', () => ({
-  ReadFailed: ({ title, onRetry }: { title: string; onRetry: () => void }) => (
-    <button onClick={onRetry}>{title}</button>
+vi.mock('./empty-with-action', () => ({
+  EmptyWithAction: ({ title, onPress }: { title: string; onPress: () => void }) => (
+    <button onClick={onPress}>{title}</button>
   ),
 }))
 vi.mock('./capture-filter-row', () => ({

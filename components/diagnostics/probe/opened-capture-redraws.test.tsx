@@ -44,7 +44,7 @@ vi.mock('@/components/ui/empty-state', () => ({
 }))
 vi.mock('../row-disclosure', () => ({ useRowSheet: (open: boolean) => ({ open }) }))
 vi.mock('./capture-header', () => ({ CaptureHeader: () => null }))
-vi.mock('./read-failed', () => ({ ReadFailed: () => null }))
+vi.mock('./empty-with-action', () => ({ EmptyWithAction: () => null }))
 vi.mock('./probe-notice', () => ({ ProbeNotice: () => null }))
 vi.mock('./simulate/diff-line', () => ({
   DiffLine: ({ edited, badValue }: { edited: boolean; badValue: boolean }) => (

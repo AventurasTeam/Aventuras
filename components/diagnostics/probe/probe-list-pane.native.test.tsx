@@ -57,7 +57,7 @@ vi.mock('@/components/ui/text', () => ({ Text: () => null }))
 vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: () => () => {} }))
 vi.mock('./status-line', () => ({ StatusLine: () => null }))
 vi.mock('./failed-writes-line', () => ({ FailedWritesLine: () => null }))
-vi.mock('./read-failed', () => ({ ReadFailed: () => null }))
+vi.mock('./empty-with-action', () => ({ EmptyWithAction: () => null }))
 vi.mock('./capture-empty', () => ({
   CaptureEmpty: () => null,
   captureEmptyKind: () => null,

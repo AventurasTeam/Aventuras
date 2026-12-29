@@ -1032,12 +1032,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/compounds/diagnostics-settings-panel.tsx`). **Settled by** letting
   the link's text break anywhere.
 
-- **Two small shapes of the probe are written twice.** `NoCapture`
-  (`components/diagnostics/probe/no-capture.tsx`) repeats the layout of
-  `read-failed.tsx`: `EmptyState`, a button with the phone's floor, a scroller.
-  The second shape, a listener registry, has one home now. Found at Slice
-  7b.9's review (2026-12-28). **Settled by** one component.
-
 - **The App Settings link to a story's Probe switch copies two links, and
   its blank-title fallback a third time.** `ProbeStoryLink`
   (`components/compounds/diagnostics-settings-panel.tsx`) repeats
