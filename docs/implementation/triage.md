@@ -956,17 +956,6 @@ slice-planning gate forces its resolution before that slice is planned.
   worded by the same hook. **Settled by** a shared minute tick, or
   ruling it fine.
 
-- **A failed anchor read's log line can be older than its run.**
-  `readHeadAnchor` (`lib/pipeline/runtime/orchestrator.ts`) logs
-  `pipeline.anchor_read_failed` under the run's `actionId` before
-  `beginRun` reaches `turnCaptureSink.beginTurn`, which sets the
-  capture's `startedAt`. If that line is the only one of the run the log
-  buffer has dropped, `lastEvictedTurnLogAt` can sit just before the
-  run's start, and the per-turn inspector's Logs caveat over that run
-  stays off though a line is gone. It takes a failed anchor read, with
-  debug logging on. Found in Slice 7b.6 (2026-12-26), by reading.
-  **Settled by** logging the line after `beginTurn`, or ruling it fine.
-
 - **The per-turn inspector's aged-out state can be untrue for a run that
   is still resident.** When a run's chip names a branch of another story
   than the one picked, and that branch's story can't be read or the story
