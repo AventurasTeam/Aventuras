@@ -11,6 +11,7 @@ import { t } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 
 import { EntryCard, type EntryCardProps } from './entry-card'
+import { readerBandOf } from './entry-card-head'
 
 const baseProps = {
   // Host-resolved in the reader; stories state it outright. The two phone-fork stories
@@ -3916,7 +3917,7 @@ function ReplyHeads({ tier, width }: { tier: EntryCardProps['tier']; width: numb
       {(Object.keys(REPLY_HEADS) as ReplyHead[]).map((head) => (
         // The reader's own row margins (ROW_FRAME_CLASS).
         <View key={head} testID={`head-${head}`} className="px-7 py-2">
-          <EntryCard {...REPLY_HEADS[head]} tier={tier} />
+          <EntryCard {...REPLY_HEADS[head]} tier={tier} readerBand={readerBandOf(width)} />
         </View>
       ))}
     </View>

@@ -4,12 +4,13 @@ import '@/global.css'
 
 import { type DOMProps } from 'expo/dom'
 import { useEffect, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 
 import { EntryCard, type EntryCardProps } from '@/components/compounds/entry-card'
+import { readerBandOf } from '@/components/compounds/entry-card-head'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
-import { useTier } from '@/hooks/use-tier'
+import { tierForWidth } from '@/hooks/use-tier'
 import type { ReaderFontScale } from '@/lib/db'
 import { DensityProvider, type DensityValue } from '@/lib/density'
 import { ThemeProvider, useReaderFontScaleRoot, useTheme } from '@/lib/themes'
@@ -56,8 +57,9 @@ function Samples() {
   }
   const updateDraft = (id: string, next: string) => setDrafts((d) => ({ ...d, [id]: next }))
 
-  // Resolved once here, as the reader does: the gallery must preview the real tier forks.
-  const tier = useTier()
+  // Resolved once here, as the reader does: the gallery must preview the real width forks.
+  const { width } = useWindowDimensions()
+  const room = { tier: tierForWidth(width), readerBand: readerBandOf(width) }
 
   const editProps = (id: string, originalContent: string): Partial<EntryCardProps> =>
     editing === id
@@ -90,7 +92,7 @@ function Samples() {
         ) : null}
         <View className="flex-col gap-3">
           <EntryCard
-            tier={tier}
+            {...room}
             kind="opening"
             content={opening}
             worldTimeLabel="Day 1 · 06:00"
@@ -100,7 +102,7 @@ function Samples() {
             {...editProps('opening', opening)}
           />
           <EntryCard
-            tier={tier}
+            {...room}
             kind="user_action"
             content={userTurn}
             worldTimeLabel="Day 1 · 09:14"
@@ -109,7 +111,7 @@ function Samples() {
             {...editProps('user', userTurn)}
           />
           <EntryCard
-            tier={tier}
+            {...room}
             kind="ai_reply"
             content={aiTurn}
             worldTimeLabel="Day 1 · 09:14"
@@ -122,7 +124,7 @@ function Samples() {
             {...editProps('ai', aiTurn)}
           />
           <EntryCard
-            tier={tier}
+            {...room}
             kind="streaming"
             streamingPhase="reasoning"
             content="Considering whether the warden answers in words or violence…"
@@ -137,7 +139,7 @@ function Samples() {
           footer.
         </Text>
         <EntryCard
-          tier={tier}
+          {...room}
           kind="system"
           content="Generation failed: provider returned 503."
           detail="The model service is temporarily unavailable."
@@ -152,7 +154,7 @@ function Samples() {
           All actions disabled with the host&apos;s reason. Hover an action on web for the tooltip.
         </Text>
         <EntryCard
-          tier={tier}
+          {...room}
           kind="ai_reply"
           content={aiTurn}
           worldTimeLabel="Day 1 · 09:14"

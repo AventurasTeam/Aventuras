@@ -20,6 +20,7 @@ import {
 } from 'react'
 
 import { EntryCard } from '@/components/compounds/entry-card'
+import { readerBandOf, type ReaderBand } from '@/components/compounds/entry-card-head'
 import type { SceneEdit, SceneOptions } from '@/components/compounds/scene-edit-form'
 import { resolveContentEditNotice } from '@/components/reader/content-edit-notice'
 import { cutOffActionOf, cutOffNoticeText } from '@/components/reader/cut-off-copy'
@@ -159,6 +160,7 @@ function readerTouchCount(event: ReactTouchEvent<HTMLDivElement>): number {
 type ReaderRowProps = {
   row: StoryEntry
   tier: Tier
+  readerBand: ReaderBand
   editing: boolean
   editContent: string | null
   editBlocked: boolean
@@ -217,6 +219,7 @@ type ReaderRowProps = {
 const ReaderRow = memo(function ReaderRow({
   row,
   tier,
+  readerBand,
   editing,
   editContent,
   editBlocked,
@@ -295,6 +298,7 @@ const ReaderRow = memo(function ReaderRow({
       className="reader-entry-card"
       kind={row.kind}
       tier={tier}
+      readerBand={readerBand}
       content={editing ? (editContent ?? '') : row.content}
       meta={row.metadata ?? undefined}
       replyEstimate={row.kind === 'ai_reply' ? (row.contentTokens ?? undefined) : undefined}
@@ -447,6 +451,14 @@ export function ReaderSurface({
   const tier = useTier()
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  // Its own width and not the window's: beside an open rail the two part.
+  const [readerBand, setReaderBand] = useState<ReaderBand>('wide')
+  const syncReaderBand = useCallback(() => {
+    const width = scrollRef.current?.offsetWidth ?? 0
+    // A hidden reader measures 0 and keeps the band it had.
+    if (width > 0) setReaderBand(readerBandOf(width))
+  }, [])
+  useLayoutEffect(syncReaderBand, [syncReaderBand])
   const arbiterRef = useRef(createScrollArbiter())
   const [showJumpToBottom, setShowJumpToBottom] = useState(false)
   const syncJumpButton = useCallback(() => {
@@ -1205,7 +1217,7 @@ export function ReaderSurface({
     [armRest],
   )
 
-  // Dual ResizeObserver: viewport (shrink re-pin / editor reveal / button hide on growth) +
+  // Dual ResizeObserver: viewport (band / shrink re-pin / editor reveal / button hide on growth) +
   // contentRef (liveContentHeight pre-break baseline + button sync on late layout).
   useEffect(() => {
     const el = scrollRef.current
@@ -1228,6 +1240,7 @@ export function ReaderSurface({
         liveContentHeightRef.current = el.scrollHeight
       }
       if (viewportResized) {
+        syncReaderBand()
         // Shown again after another screen: a change held meanwhile is adopted at the next rest.
         armRest()
         const previousClientHeight = lastClientHeight
@@ -1248,7 +1261,7 @@ export function ReaderSurface({
     observer.observe(el)
     observer.observe(contentEl)
     return () => observer.disconnect()
-  }, [armRest, revealFocusedEditor, startBottomPin, syncJumpButton])
+  }, [armRest, revealFocusedEditor, startBottomPin, syncJumpButton, syncReaderBand])
 
   const jumpToBottom = useCallback(
     (key: number) => {
@@ -1366,6 +1379,7 @@ export function ReaderSurface({
                   <ReaderRow
                     row={row}
                     tier={tier}
+                    readerBand={readerBand}
                     editing={editingId === row.id}
                     editContent={editingId === row.id ? editDraft : null}
                     editBlocked={editGate !== 'open'}
@@ -1418,6 +1432,7 @@ export function ReaderSurface({
               <EntryCard
                 kind="streaming"
                 tier={tier}
+                readerBand={readerBand}
                 content={streaming.content}
                 reasoning={streaming.reasoning.length > 0 ? streaming.reasoning : undefined}
                 streamingPhase={

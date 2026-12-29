@@ -1628,16 +1628,6 @@ slice-planning gate forces its resolution before that slice is planned.
   text (under [the floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)),
   or a taller count line, at 12 px more on every reply's head.
 
-- **A reader beside an expanded Browse rail is as narrow as a phone's, and its
-  token count still sits beside the icons.** The count takes its own line by the
-  window's tier (`countOwnLine`, `components/compounds/entry-card.tsx`), and in a
-  desktop window of about 640 to 767 px the rail, expanded by hand, leaves the
-  reader some 340 to 470 px. In a story of the real surface at 700 px, on a reply
-  with reasoning: 3 lines with five actions, as on `main`, and 7 with the probe's
-  sixth. Not on Android, whose document reads its own width (by reading). Found
-  at Slice 7b.9's review (2026-12-28). **Settled by** deciding the count's line
-  from the reader's own width.
-
 - **`No capture for this turn` can give three reasons that aren't so.** In a
   duplicated story: a copy keeps the Probe switch and its replies' action ids
   and starts with no captures, so a turn from before the copy says that the
@@ -1696,16 +1686,3 @@ slice-planning gate forces its resolution before that slice is planned.
   `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
   (2026-12-28). **Settled by** one text-link compound, and one helper that
   names a story.
-
-- **On a 320 px phone five entry actions cover the edge of the globe.** On a
-  reply with reasoning, at comfortable density, in the reader with its
-  10 px scrollbar gutter, the pencil lies over the right 8 of the globe's
-  28 px: a press on the globe's centre lands, one on that edge doesn't.
-  Clear from 328 px. Two cards have five: a reply in the open region with
-  the probe off, by reading the same on `main`, and a closed chapter's
-  reply with the probe on, new with Slice 7b.9 (by reading, four actions on
-  `main`). Measured in stories at that slice's final review (2026-12-28).
-  The rule that closes the head up below 360 px
-  ([entry-card.md](../ui/patterns/entry-card.md#per-kind-structure)) is for
-  six actions alone. **Settled by** that rule for five actions too, at the
-  price of the book on a closed chapter's card.

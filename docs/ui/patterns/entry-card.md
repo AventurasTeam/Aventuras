@@ -39,6 +39,9 @@ type EntryCardProps = {
   content: string
   worldTimeLabel?: string
 
+  tier: Tier // the host resolves it once for the whole list
+  readerBand?: 'narrow' | 'medium' | 'wide' // the reader's own width, see "Head layout" below; default wide
+
   onEdit?: () => void
   onDelete?: () => void // not for opening (block-delete) or system/streaming
 
@@ -137,22 +140,34 @@ Two structural choices:
 Streaming is deliberately not visually distinguished: the swap to
 the committed `ai_reply` row should not re-frame the card.
 
-The meta line is one icon action high at every width, whatever it holds,
-so the head keeps one height as a reply streams, commits and has its
-chapter closed. On phone its token count takes a line of its own under
-the icons, clear of the action cluster, on `ai_reply`, `opening` and
-`streaming` alike; a card with no count draws no such line.
-
 `opening` renders identically to `ai_reply` for visual treatment;
 the discriminator only affects available actions. See
 [data-model.md → Opening entry](../../data-model.md#opening-entry)
 for the underlying invariant.
 
-Below 360 px a card with six actions closes its head up: the actions
-stand edge to edge, so do the brain and the globe, and the glyph is left
-out. Six actions would otherwise cover the globe there, and the glyph is
-the one icon in the line that does nothing. A card with fewer actions, or
-with none, keeps its glyph and its gaps.
+### Head layout
+
+The action cluster lies over the head's right end, so the two share the
+card's width. One function decides how, `entryCardHead`
+(`components/compounds/entry-card-head.ts`), for the meta line of
+`ai_reply`, `opening` and `streaming` alike.
+
+- **One height.** The meta line is one icon action high at every width,
+  whatever it holds, so the head keeps its height as a reply streams,
+  commits and has its chapter closed.
+- **The reader's width decides, not the window's.** An open Browse rail
+  can leave a narrow reader in a wide window. The reader measures itself
+  and passes every card one of three bands, `wide` from 590 px, `medium`
+  from 360 and `narrow` below, so a resize re-renders the rows only as
+  it crosses a boundary.
+- **The token count** stands beside the icons in a wide reader. On phone,
+  and in any reader under 590 px, it takes a line of its own under them,
+  clear of the action cluster; a card with no count draws no such line.
+- **Under 360 px the head closes up.** The meta line's icons stand edge
+  to edge, and so do the actions, on every card rather than the crowded
+  ones alone: the brain then stays put as a reply commits. From six
+  actions up, which would still cover the globe at 320 px, the glyph goes
+  too. It is the one icon in the line that does nothing.
 
 ## Reasoning expansion
 

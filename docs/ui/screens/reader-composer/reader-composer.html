@@ -38,7 +38,7 @@
   .vp-stage-wrap { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 100%; min-height: 0; flex: 1; }
   .vp-stage-meta { font-size: 11px; color: var(--ink-muted); font-family: monospace; }
   .vp-stage-meta strong { color: var(--ink); }
-  .viewport { container-type: inline-size; background: var(--bg-region); border: 1px solid var(--line); border-radius: 4px; width: 100%; max-width: var(--vp-width, 1280px); transition: max-width 0.25s ease; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+  .viewport { container: viewport / inline-size; background: var(--bg-region); border: 1px solid var(--line); border-radius: 4px; width: 100%; max-width: var(--vp-width, 1280px); transition: max-width 0.25s ease; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
 
   /* phone chip strip — surfaces below the top-bar at phone tier; chapter / time / branch chips
      migrate here from the top-bar per navigation.md → Reader chip strip. The Browse chip
@@ -421,8 +421,9 @@
   /* main */
   main { display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
   /* entries-wrap is the relative anchor for the floating scroll chrome (jump buttons).
-     .entries scrolls inside it; .scroll-chrome floats over the visible scroll viewport. */
-  .entries-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+     .entries scrolls inside it; .scroll-chrome floats over the visible scroll viewport.
+     The reader's own width lays out an entry's head (entry-card.md → Head layout). */
+  .entries-wrap { container: reader / inline-size; flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
   .entries { flex: 1; overflow: auto; padding: 20px 28px; max-width: 860px; margin: 0 auto; width: 100%; box-sizing: border-box; }
 
   /* boundary shimmer — permanent edge skeleton above / below the document's slice */
@@ -643,9 +644,6 @@
     aside.right { display: none; }
     /* surface the phone chip strip below the top-bar */
     .phone-chip-strip { display: flex; }
-    /* the token count takes its own line under the meta line's icons, clear of the entry actions */
-    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
-    .bubble-meta .tok-display { flex-basis: 100%; }
     /* peek head shows ← back instead of × on phone — sheets dismiss via handle
        / backdrop, so the head's left-side back navigates within the sheet
        (return to rail row-list state) rather than dismissing. Desktop × stays. */
@@ -684,6 +682,17 @@
       margin: 8px auto 0;
       flex-shrink: 0;
     }
+  }
+
+  /* The token count takes its own line under the meta line's icons, clear of the entry actions:
+     on phone, and in any reader short of room for it, as one beside an open rail can be. */
+  @container viewport (max-width: 639px) {
+    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
+    .bubble-meta .tok-display { flex-basis: 100%; }
+  }
+  @container reader (max-width: 589px) {
+    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
+    .bubble-meta .tok-display { flex-basis: 100%; }
   }
 
   /* Tablet tier — 640-1023 px container — desktop chrome density. */
