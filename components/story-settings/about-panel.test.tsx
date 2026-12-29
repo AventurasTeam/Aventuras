@@ -152,6 +152,35 @@ describe('a title put back while its save is out', () => {
 })
 
 describe('About beside another screen of the story', () => {
+  it('stays clean over a column that screen saves while a title save is out', async () => {
+    const session = mountPanel()
+    session.type('about-title', 'New')
+    session.startSave()
+    const proceed = vi.fn<() => void>()
+    act(() => session.api().requestLeave(proceed))
+    session.storeElsewhere({ description: 'Three couriers.' })
+    expect(session.dirtyFields()).toEqual(['title'])
+    await session.land()
+
+    expect(session.dirtyFields()).toEqual([])
+    expect(field('about-description').value).toBe('Three couriers.')
+    expect(proceed).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes the title alone, put back while its save and that screen’s were out', async () => {
+    const session = mountPanel()
+    session.type('about-title', 'New')
+    session.startSave()
+    session.type('about-title', 'Old')
+    session.storeElsewhere({ description: 'Three couriers.' })
+    await session.land()
+    expect(session.dirtyFields()).toEqual(['title'])
+
+    await act(() => session.api().save())
+    expect(session.onCommit).toHaveBeenLastCalledWith({ columns: { title: 'Old' } })
+    expect(session.disk.current).toMatchObject({ title: 'Old', description: 'Three couriers.' })
+  })
+
   it("leaves a column that screen saved out of its own save's write and of its edits", async () => {
     const session = mountPanel()
     session.storeElsewhere({ description: 'Three couriers.' })
