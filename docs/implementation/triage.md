@@ -230,20 +230,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
   inside a sentence, and one shared part that draws it by that rule.
 
-- **The run chip has two small faults on Android.** Found in Slice 7b.7
-  (2026-12-27), by reading. **Settled by** each one's own fix:
-  - In a phone's Delta log row the 44 px floor is the footer line's, not
-    the chip's (`components/diagnostics/delta-log/delta-log-hub-row.tsx`).
-    The chip is the footer's first child. Once the footer wraps with
-    nothing 44 px high beside the chip, it stands at the footer's top edge,
-    where Android clips its top `hitSlop`. The fix: a box of its own with
-    `min-h-touch`, as the probe's header has
-    (`components/diagnostics/probe/capture-header.tsx`).
-  - Its short id ends without `LABEL_SLACK`
-    (`components/diagnostics/action-id-chip.tsx`), so Android can clip the
-    last character
-    ([lesson](lessons-learned/android-text-subpixel-wrap.md)).
-
 - **Accent links don't follow `color.md`'s hover rule.**
   [Hover](../ui/foundations/color.md#hover) says an inline link's underline
   appears on hover and its colour stays. About's links, App Settings' probe

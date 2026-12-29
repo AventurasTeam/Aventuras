@@ -45,7 +45,8 @@ absorbs the mismatch. Web is untouched.
 `LABEL_SLACK`, in the same file, is that slack resolved for the
 platform, empty off Android. The Diagnostics Hub's per-turn inspector
 (`components/diagnostics/inspector/`) appends it to its content-sized
-labels.
+labels, and so does the hub's run chip
+(`components/diagnostics/action-id-chip.tsx`) to its short id.
 
 ## How to apply
 

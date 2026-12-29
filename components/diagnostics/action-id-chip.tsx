@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Chip } from '@/components/ui/chip'
 import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { Text } from '@/components/ui/text'
@@ -37,7 +38,7 @@ function RunChip({ actionId }: { actionId: string }): ReactElement {
   return (
     <Chip tone="info">
       <Text size="xs" className="font-mono">
-        {shortActionId(actionId)}
+        {`${shortActionId(actionId)}${LABEL_SLACK}`}
       </Text>
     </Chip>
   )
