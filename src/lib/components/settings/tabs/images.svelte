@@ -1789,18 +1789,11 @@
                 >
                   <span class="underline underline-offset-2">How to get the workflow file ›</span>
                 </summary>
-                <ol class="text-muted-foreground mt-1 space-y-1.5 pl-1">
+                <ol
+                  class="text-muted-foreground marker:text-foreground mt-1 list-inside list-decimal space-y-1.5 pl-1 marker:font-medium"
+                >
                   <li>
-                    <span class="text-foreground font-medium">
-                      1. Start ComfyUI with CORS enabled:
-                    </span>
-                    <br />
-                    <code class="bg-muted mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px]">
-                      python main.py --enable-cors-header
-                    </code>
-                  </li>
-                  <li>
-                    <span class="text-foreground font-medium">2. Enable Dev Mode in ComfyUI:</span>
+                    <span class="text-foreground font-medium">Enable Dev Mode in ComfyUI:</span>
                     <br />
                     Open the ComfyUI web UI → click the
                     <strong>gear icon (⚙)</strong> → enable
@@ -1808,14 +1801,14 @@
                     <em>"Save (API Format)"</em> button will appear in the toolbar.
                   </li>
                   <li>
-                    <span class="text-foreground font-medium">3. Export your workflow:</span>
+                    <span class="text-foreground font-medium">Export your workflow:</span>
                     <br />
                     Build or load your workflow, then click
                     <strong>Save (API Format)</strong>. This saves a
                     <code class="text-[11px]">.json</code> file that this app can read.
                   </li>
                   <li>
-                    <span class="text-foreground font-medium">4. Upload it below.</span>
+                    <span class="text-foreground font-medium">Upload it below.</span>
                     <br />
                     The app pre-fills your prompt, seed and output nodes. You can change any of them afterwards.
                   </li>
