@@ -498,7 +498,7 @@
               "lore": "Lore priority"
             },
             "tauRevive": "Revive from",
-            "lambdaDiv": "Diversity"
+            "lambdaDiv": "Diversity (1 = none)"
           }
         }
       },

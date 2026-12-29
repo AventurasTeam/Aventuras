@@ -245,6 +245,23 @@ function leavesUnder(path: string, values: object): [EditedLeaf, number][] {
   )
 }
 
+/** The panel's row round a field: `NumberInput` wraps the field once, for a tooltip. */
+export const valueRowOf = (input: HTMLElement) => input.parentElement!.parentElement!
+
+/** A field's label shows all its words, on as many lines as it needs, clear of the field. */
+export async function expectLabelWhole(input: HTMLElement, label: string): Promise<void> {
+  const words = within(valueRowOf(input)).getByText(label)
+  const row = valueRowOf(input).getBoundingClientRect()
+  const text = document.createRange()
+  text.selectNodeContents(words)
+  const drawn = text.getBoundingClientRect()
+  await expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth)
+  await expect(words.scrollHeight).toBeLessThanOrEqual(words.clientHeight)
+  await expect(drawn.right).toBeLessThanOrEqual(input.getBoundingClientRect().left)
+  await expect(drawn.top).toBeGreaterThanOrEqual(row.top)
+  await expect(drawn.bottom).toBeLessThanOrEqual(row.bottom)
+}
+
 export async function typeValue(leaf: EditedLeaf, value: number | string): Promise<void> {
   await userEvent.clear(valueInput(leaf))
   await userEvent.type(valueInput(leaf), String(value))

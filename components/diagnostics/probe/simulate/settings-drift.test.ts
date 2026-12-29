@@ -182,7 +182,7 @@ describe('settingsDrift', () => {
       ['ranker.pinBoost.threads', "App's ranker · pin boost · Threads"],
       ['ranker.pinBoost.chapters', "App's ranker · pin boost · Chapter summaries"],
       ['ranker.tauRevive', "App's ranker · Revive from"],
-      ['ranker.lambdaDiv', "App's ranker · Diversity"],
+      ['ranker.lambdaDiv', "App's ranker · Diversity (1 = none)"],
       ['ranker.preFilterTopN', "App's ranker · rows ranked per type, at most"],
       ['ranker.typeOverhead.entities', "App's ranker · tokens a row's markup adds · Entities"],
       ['ranker.typeOverhead.lore', "App's ranker · tokens a row's markup adds · Lore"],
