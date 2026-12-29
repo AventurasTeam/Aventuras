@@ -1,4 +1,4 @@
-import Database from '@tauri-apps/plugin-sql'
+import Database, { type QueryResult } from '@tauri-apps/plugin-sql'
 import { invoke } from '@tauri-apps/api/core'
 import {
   RECORD_COLUMNS,
@@ -48,7 +48,7 @@ import type {
   RuntimeEntityType,
   EnumOption,
 } from '#lib/services/packs/types.ts'
-import { statement, type DbStatement } from './dbStatement'
+import { statement, type DbStatement, type SqlValue } from './dbStatement'
 import { hashContent, packTemplateHashes } from '#lib/services/packs/hash.ts'
 import { timeAnchorUpsert } from '#lib/services/storyTime/index.ts'
 import {
@@ -271,6 +271,12 @@ interface SyncRecordRow {
   last_synced_at: number | null
 }
 
+/** The plugin's connection, taking only values it can bind. */
+interface Connection {
+  execute(sql: string, params?: SqlValue[]): Promise<QueryResult>
+  select<T>(sql: string, params?: SqlValue[]): Promise<T>
+}
+
 export interface SyncListingRow {
   localId: string
   name: string
@@ -358,7 +364,7 @@ class DatabaseService {
     }
   }
 
-  private async getDb(): Promise<Database> {
+  private async getDb(): Promise<Connection> {
     if (!this.db) {
       await this.init()
     }
@@ -529,7 +535,7 @@ class DatabaseService {
     for (let i = 0; i < rows.length; i += BATCH_SIZE) {
       const chunk = rows.slice(i, i + BATCH_SIZE)
       const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(',')
-      const values: unknown[] = []
+      const values: SqlValue[] = []
 
       for (const r of chunk) {
         values.push(
@@ -648,7 +654,7 @@ class DatabaseService {
     const db = await this.getDb()
     const now = Date.now()
     const setClauses: string[] = ['updated_at = ?']
-    const values: any[] = [now]
+    const values: SqlValue[] = [now]
 
     if (updates.title !== undefined) {
       setClauses.push('title = ?')
@@ -757,7 +763,7 @@ class DatabaseService {
   ): Promise<StoryEntry[]> {
     const db = await this.getDb()
     let query = 'SELECT * FROM story_entries WHERE story_id = ? ORDER BY position ASC'
-    const params: any[] = [storyId]
+    const params: SqlValue[] = [storyId]
 
     if (options?.limit !== undefined) {
       query += ' LIMIT ?'
@@ -786,7 +792,7 @@ class DatabaseService {
     const db = await this.getDb()
 
     let query: string
-    let params: any[]
+    let params: SqlValue[]
 
     if (branchId === null) {
       // Main branch: entries with null branch_id
@@ -901,7 +907,7 @@ class DatabaseService {
   async updateStoryEntry(id: string, updates: Partial<StoryEntry>): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.content !== undefined) {
       setClauses.push('content = ?')
@@ -996,7 +1002,7 @@ class DatabaseService {
     for (let batchStart = 0; batchStart < entries.length; batchStart += BATCH_SIZE) {
       const batch = entries.slice(batchStart, batchStart + BATCH_SIZE)
       const valuePlaceholders = batch.map(() => '(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').join(',')
-      const values: unknown[] = []
+      const values: SqlValue[] = []
 
       for (const entry of batch) {
         values.push(
@@ -1085,7 +1091,7 @@ class DatabaseService {
 
   updateCharacterStatement(id: string, updates: Partial<Character>): DbStatement | null {
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -1230,7 +1236,7 @@ class DatabaseService {
 
   updateLocationStatement(id: string, updates: Partial<Location>): DbStatement | null {
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -1331,7 +1337,7 @@ class DatabaseService {
 
   updateItemStatement(id: string, updates: Partial<Item>): DbStatement | null {
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -1386,7 +1392,7 @@ class DatabaseService {
 
   updateStoryBeatStatement(id: string, updates: Partial<StoryBeat>): DbStatement | null {
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.title !== undefined) {
       setClauses.push('title = ?')
@@ -1564,7 +1570,7 @@ class DatabaseService {
   async updateChapter(id: string, updates: Partial<Chapter>): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.title !== undefined) {
       setClauses.push('title = ?')
@@ -1724,7 +1730,7 @@ class DatabaseService {
   // ===== World State Change Records =====
 
   /** Appends a row; `seq` continues the story's write order inside the same statement. */
-  private worldStateRowStatement(storyId: string, row: unknown[]): DbStatement {
+  private worldStateRowStatement(storyId: string, row: SqlValue[]): DbStatement {
     return statement(
       `INSERT INTO world_state_changes (${RECORD_COLUMNS.join(', ')}, seq)
        VALUES (${RECORD_COLUMNS.map(() => '?').join(', ')},
@@ -2008,7 +2014,7 @@ class DatabaseService {
   ): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -2443,7 +2449,7 @@ class DatabaseService {
     ]
     const rowPlaceholder = `(${columns.map(() => '?').join(',')})`
     const valuePlaceholders = entries.map(() => rowPlaceholder).join(',')
-    const values: unknown[] = []
+    const values: SqlValue[] = []
 
     for (const entry of entries) {
       const { aliases, injection } = withUniqueEntryTerms(entry)
@@ -2513,7 +2519,7 @@ class DatabaseService {
   updateEntryStatement(id: string, updates: Partial<Entry>): DbStatement {
     const { aliases, injection } = withUniqueEntryTerms(updates)
     const setClauses: string[] = ['updated_at = ?']
-    const values: any[] = [Date.now()]
+    const values: SqlValue[] = [Date.now()]
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -2665,7 +2671,7 @@ class DatabaseService {
   async updateEmbeddedImage(id: string, updates: Partial<EmbeddedImage>): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.imageData !== undefined) {
       setClauses.push('image_data = ?')
@@ -3275,7 +3281,7 @@ class DatabaseService {
   async updateVaultCharacter(id: string, updates: Partial<VaultCharacter>): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = ['updated_at = ?']
-    const values: any[] = [Date.now()]
+    const values: SqlValue[] = [Date.now()]
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -3395,7 +3401,7 @@ class DatabaseService {
   async updateVaultLorebook(id: string, updates: Partial<VaultLorebook>): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = ['updated_at = ?']
-    const values: any[] = [Date.now()]
+    const values: SqlValue[] = [Date.now()]
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -3508,7 +3514,7 @@ class DatabaseService {
   async updateVaultScenario(id: string, updates: Partial<VaultScenario>): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = ['updated_at = ?']
-    const values: any[] = [Date.now()]
+    const values: SqlValue[] = [Date.now()]
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -3600,7 +3606,7 @@ class DatabaseService {
   async updateVaultTag(id: string, updates: Partial<VaultTag>): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     // Get current tag first if we're updating the name
     let oldName: string | null = null
@@ -3842,7 +3848,7 @@ class DatabaseService {
   ): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = ['updated_at = ?']
-    const values: unknown[] = [new Date().toISOString()]
+    const values: SqlValue[] = [new Date().toISOString()]
 
     if (updates.title !== undefined) {
       setClauses.push('title = ?')
@@ -3931,7 +3937,7 @@ class DatabaseService {
     const db = await this.getDb()
     const now = Date.now()
     const setClauses: string[] = ['updated_at = ?']
-    const values: any[] = [now]
+    const values: SqlValue[] = [now]
 
     if (updates.name !== undefined) {
       setClauses.push('name = ?')
@@ -4438,7 +4444,7 @@ class DatabaseService {
   ): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.variableName !== undefined) {
       setClauses.push('variable_name = ?')
@@ -4559,7 +4565,7 @@ class DatabaseService {
   ): Promise<void> {
     const db = await this.getDb()
     const setClauses: string[] = []
-    const values: any[] = []
+    const values: SqlValue[] = []
 
     if (updates.entityType !== undefined) {
       setClauses.push('entity_type = ?')
