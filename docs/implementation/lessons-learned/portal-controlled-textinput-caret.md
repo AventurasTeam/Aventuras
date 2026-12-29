@@ -1,4 +1,4 @@
-# Controlled TextInput inside a portal loses the caret on Android
+# Controlled TextInput inside a portal loses the caret and keys
 
 A controlled `TextInput` rendered inside a portal — which means every
 Sheet, Select, and popover form — walks the caret one position left on
@@ -7,10 +7,15 @@ any mid-string edit on Android. A bottom Sheet's portal is
 Select's and a Popover's is `@rn-primitives/portal`'s.
 Backspace between `u` and `h` in `Buh` deletes the right character
 but parks the caret before `B`; inserting mid-string lands the new
-character one slot early. End-of-string edits are unaffected, and
-web never showed it, which is why the bug survived desktop testing. A
-bottom Sheet's portal hands a `value` on a commit late on web too; fast
-typing there is untested.
+character one slot early. End-of-string edits are unaffected.
+
+Web has the same fault in a **bottom Sheet** alone, which is every Sheet
+in a window under 640 px. There a word typed into the middle ends up at
+the end at any typing speed ("old " into "the town" gives "the
+otownld "), and so do an IME's word, a dead key and an undo. A Dialog, a
+Select's list and a Popover are safe on web: Radix portals them with
+React's own `createPortal`, which hands on in the same commit.
+`@gorhom/portal` has no web variant.
 
 **Why.** RN's `useTextInputStateSynchronization` assumes the
 consumer's `setState` (from `onChangeText`) and its own
@@ -78,11 +83,11 @@ moment a dismissal starts, while the field stays mounted and focused, so
 `Sheet` says so through `LayerExitContext`
 (`components/ui/layer-exit.ts`) and the sync leaves such a field alone.
 
-Web keeps the plain controlled passthrough
-(`controlled-text-sync.ts`); React DOM applies controlled values
-synchronously. That doesn't make a bottom Sheet's portal synchronous:
-`@gorhom/portal` has no web variant, and a field in one on web is
-untested.
+**Web** (`controlled-text-sync.ts`) keeps a controlled field, since React
+DOM writes `value` back after every key. It hands React DOM the field's
+own text until the same transition, and the host's `value` from then on.
+So nothing is written into the element while keys are under way, and its
+caret, composition and undo steps stand.
 
 ## Contract and known limits
 
@@ -92,7 +97,10 @@ untested.
 - **A host that changes or refuses a key wins** once typing rests, in no
   layer too: the field shows what the host holds. The caret stays where
   native keeps it, in proportion on Android and counted from the end on
-  iOS. A push at rest puts it at the end.
+  iOS; web puts it at the end. A push at rest puts it at the end.
+- **On web a refused key shows for a frame or two** before it goes (lore
+  priority, a calendar origin). It showed for none while React DOM wrote
+  `value` back at once.
 - **A write that a later key overtakes is lost in the host**, not in the
   sync: that key's event carries the text from before the write, and the
   host takes it. The window is one trip through the portal, or one event
