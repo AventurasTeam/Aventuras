@@ -252,7 +252,7 @@ describe('resetStorySettings', () => {
     expect(await db.select().from(stories)).toEqual([])
   })
 
-  it('retains the open failure when the stories mirror cannot refresh', async () => {
+  it('clears the open failure even when the stories mirror cannot refresh', async () => {
     const { db, sqlite, runInTransaction } = await createTestDb()
     await db.insert(stories).values({
       id: 'story_1',
@@ -270,11 +270,33 @@ describe('resetStorySettings', () => {
       sqlite.exec('DROP TABLE stories')
     }
 
-    // Throws rather than resolving: the flag stays set, so a silent success would
-    // send attemptOpenStory straight back into the recovery dialog just used.
     await expect(
       resetStorySettings('story_1', { db, runInTransaction: writeThenBreakRefresh }, 99),
     ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+    // The reset is on disk, where an open reads it: a flag kept would answer that open with the
+    // recovery dialog.
+    expect(storiesStore.getStories().openFailures.story_1).toBeUndefined()
+  })
+
+  it('keeps the open failure when the reset itself does not land', async () => {
+    const { db } = await createTestDb()
+    await db.insert(stories).values({
+      id: 'story_1',
+      title: 'Broken',
+      status: 'active',
+      definition: STORY_DEFINITION,
+      settings: seedSettings('adventure', 2, 'old-embed'),
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await hydrateCurrentDefaults()
+    storiesStore.setOpenFailure({ storyId: 'story_1', kind: 'settings-corrupt' })
+    const refuseWrite: TestDb['runInTransaction'] = () => Promise.reject(new Error('SQLITE_BUSY'))
+
+    await expect(
+      resetStorySettings('story_1', { db, runInTransaction: refuseWrite }, 99),
+    ).rejects.toThrow('SQLITE_BUSY')
 
     expect(storiesStore.getStories().openFailures.story_1).toBe('settings-corrupt')
   })
