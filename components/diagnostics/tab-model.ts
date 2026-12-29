@@ -3,11 +3,6 @@ export function toggled<T>(list: readonly T[], value: T): readonly T[] {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
 }
 
-/** Whether two selections, neither holding a value twice, hold the same ones in any order. */
-export function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
-  return a.length === b.length && a.every((value) => b.includes(value))
-}
-
 /** Newest first, over a buffer in arrival order: a tie goes to the row that arrived later. */
 export function newestFirst<T>(rows: readonly T[], timeOf: (row: T) => number): readonly T[] {
   return rows

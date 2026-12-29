@@ -1,9 +1,10 @@
 import type { ChipTone } from '@/components/ui/chip'
 import { subsystemOf, type LogEntry, type LogLevel } from '@/lib/diagnostics'
+import { sameMembers } from '@/lib/same-members'
 import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
 
 import type { HubBadgeTone } from '../tab-badge'
-import { newestFirst, sameMembers } from '../tab-model'
+import { newestFirst } from '../tab-model'
 
 const LEVEL_TONE: Record<LogLevel, ChipTone> = {
   warn: 'warning',

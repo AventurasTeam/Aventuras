@@ -19,6 +19,7 @@ import {
   type SqlOp,
 } from '@/lib/db'
 import { generateId } from '@/lib/ids'
+import { sameMembers } from '@/lib/same-members'
 import { appSettingsStore } from '@/lib/stores'
 
 import { AppSettingsStaleViewError } from './errors'
@@ -29,7 +30,6 @@ import {
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
-  sameIds,
   type BatchGuard,
 } from './persist'
 import type { DbCtx } from '../types'
@@ -167,7 +167,7 @@ function defaultProviderGuard(
           ? held === undefined
           : held !== undefined &&
             held.type === provider.type &&
-            sameIds(checkableModelIds(held), ids))
+            sameMembers(checkableModelIds(held), ids))
       return same
         ? null
         : (options) => new AppSettingsStaleViewError('the default provider', options)
@@ -183,7 +183,7 @@ function discardSetGuard(profileIds: readonly string[]): BatchGuard {
     at: 'before',
     violated: idSetsDiffer(stored, counted),
     refusal: (row) =>
-      sameIds(
+      sameMembers(
         row.profiles.map((profile) => profile.id),
         profileIds,
       )

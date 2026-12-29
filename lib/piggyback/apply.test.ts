@@ -234,7 +234,7 @@ describe('buildPiggybackActions', () => {
   // parseIdList takes the model's list verbatim, so a repeated id reaches this fold.
   // Two promotes for one entity claim entities.status twice, which applyDeltaActionGroup
   // rejects outright, and the repeat would otherwise persist into metadata and feed the
-  // next turn's fold as well as the scene editor's sameMembers compare.
+  // next turn's fold.
   it('collapses a repeated id in the block to one promote and one scene slot', () => {
     const stagedChar = mockEntity({ id: 'char_staged', status: 'staged' })
 

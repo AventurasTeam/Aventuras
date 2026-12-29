@@ -22,10 +22,10 @@ import {
 } from 'react'
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
+import { sameMembers } from '@/lib/same-members'
 
 import { createScrollOwner } from './row-list-anchor'
 import { ListRow, type HubRowListProps } from './row-list-shared'
-import { sameMembers } from './tab-model'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 

@@ -854,8 +854,27 @@ describe('updateEntrySceneFields', () => {
     expect(promoted.status).toBe('active')
   })
 
-  // sameMembers compares length first, so an unnormalised repeat of the stored scene
-  // reads as a change and burns a delta — clearing the redo stack for nothing.
+  // Read as a change, a repeat would burn a delta, clearing the redo stack for nothing.
+  it('treats the current scene as a no-op when the stored one holds a repeat', async () => {
+    const { db, runInTransaction } = await createTestDb()
+    const ctx = { db, runInTransaction }
+    await seed(db)
+    const metadata = (await storedMetadata(db, 'e2'))!
+    await db
+      .update(storyEntries)
+      .set({ metadata: { ...metadata, sceneEntities: ['char_a', 'char_b', 'char_a'] } })
+      .where(and(eq(storyEntries.branchId, 'b1'), eq(storyEntries.id, 'e2')))
+
+    const result = await updateEntrySceneFields(
+      'b1',
+      'e2',
+      { sceneEntities: ['char_a', 'char_b'], currentLocationId: LOC_A },
+      ctx,
+    )
+    expect(result.status).toBe('ok')
+    expect(await db.select().from(deltas).where(eq(deltas.branchId, 'b1'))).toHaveLength(0)
+  })
+
   it('treats a repeat of the current scene as a no-op', async () => {
     const { db, runInTransaction } = await createTestDb()
     const ctx = { db, runInTransaction }

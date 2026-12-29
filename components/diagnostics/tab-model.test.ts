@@ -1,24 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { emptyStateOf, newestFirst, sameMembers, toggled } from './tab-model'
+import { emptyStateOf, newestFirst, toggled } from './tab-model'
 
 describe('toggled', () => {
   it('drops a value the list holds and appends one it lacks', () => {
     expect(toggled(['a', 'b', 'c'], 'b')).toEqual(['a', 'c'])
     expect(toggled(['a', 'c'], 'b')).toEqual(['a', 'c', 'b'])
-  })
-})
-
-describe('sameMembers', () => {
-  it('holds in any order, and for two empty selections', () => {
-    expect(sameMembers(['a', 'b', 'c'], ['c', 'a', 'b'])).toBe(true)
-    expect(sameMembers([], [])).toBe(true)
-  })
-
-  it('fails with a value missing, added or swapped', () => {
-    expect(sameMembers(['a'], ['a', 'b'])).toBe(false)
-    expect(sameMembers(['a', 'b'], ['a'])).toBe(false)
-    expect(sameMembers(['a', 'b'], ['a', 'c'])).toBe(false)
   })
 })
 

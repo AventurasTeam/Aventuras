@@ -1,6 +1,7 @@
 import { logger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { dedupeSceneEntities, scenePromotionActions, sceneTrackingActions } from '@/lib/piggyback'
+import { sameMembers } from '@/lib/same-members'
 import { entitiesStore, generationStore } from '@/lib/stores'
 import { retiredPlaceEntered } from '@/lib/world'
 
@@ -22,12 +23,6 @@ export type UpdateSceneFieldsResult = { status: 'ok' } | StoryEntryRejection
 
 function rejected(code: StoryEntryRejection['code'], reason: string): StoryEntryRejection {
   return { status: 'rejected', reason, code }
-}
-
-function sameMembers(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false
-  const set = new Set(a)
-  return b.every((id) => set.has(id))
 }
 
 /**

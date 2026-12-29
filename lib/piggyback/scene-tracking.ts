@@ -30,9 +30,8 @@ type Args = {
 /**
  * The scene is a set; both writers hand it over as an array. A repeat is not merely a
  * wasted slot — two `promoteStagedEntity` actions for one entity claim `entities.status`
- * twice, which applyDeltaActionGroup rejects outright, and `sameMembers` reads
- * ['a','b'] and ['a','a'] as equal, dropping a real edit as a no-op. First-occurrence
- * order survives: the state panel renders the list in the order it was emitted.
+ * twice, which applyDeltaActionGroup rejects outright. First-occurrence order survives:
+ * the state panel renders the list in the order it was emitted.
  */
 export function dedupeSceneEntities(ids: readonly string[]): string[] {
   return [...new Set(ids)]
