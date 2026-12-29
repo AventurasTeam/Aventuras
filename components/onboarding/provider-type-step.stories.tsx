@@ -135,6 +135,19 @@ export const NextNeedsAPick: Story = {
 /** The footer link is an exit: it reaches `onOtherProviders` and hands no type on. */
 export const OtherProvidersExits: Story = {
   play: async ({ args }) => {
+    const label = within(otherProviders()).getByText(t('onboarding:providerType.otherProviders'))
+    // default-light's --fg-primary.
+    await expect(getComputedStyle(label).color).toBe('rgb(10, 10, 10)')
+    // A real pointer: synthetic events don't set :hover. Outside Vitest there is none.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser != null) {
+      await browser.userEvent.hover(otherProviders())
+      await waitFor(() =>
+        expect(getComputedStyle(otherProviders()).backgroundColor).toMatch(/ \/ 0\.12\)$/),
+      )
+      await expect(getComputedStyle(otherProviders()).opacity).toBe('1')
+      await browser.userEvent.unhover(otherProviders())
+    }
     await userEvent.click(otherProviders())
 
     expect(args.onOtherProviders).toHaveBeenCalledTimes(1)

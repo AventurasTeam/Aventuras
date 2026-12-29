@@ -1,14 +1,11 @@
 import type { ReactElement } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
+import { TextLink } from '@/components/compounds/text-link'
 import { Select, type SelectOption } from '@/components/ui/select'
-import { Text } from '@/components/ui/text'
-import { useTier } from '@/hooks/use-tier'
 import { ONBOARDING_PROVIDER_TYPES, type OnboardingProviderType } from '@/lib/actions'
 import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
-import { cn } from '@/lib/utils'
 
 import { StepHeading } from './step-heading'
 
@@ -42,7 +39,6 @@ export function ProviderTypeStep({
   onOtherProviders,
   disabled = false,
 }: ProviderTypeStepProps): ReactElement {
-  const isPhone = useTier() === 'phone'
   const title = t('onboarding:providerType.title')
   const offered = ONBOARDING_PROVIDER_TYPES.filter((type) => BUILT_PROVIDER_TYPES.includes(type))
   const options = offered.map((type) => typeOption(type))
@@ -62,28 +58,13 @@ export function ProviderTypeStep({
           if (type !== undefined) onChange(type)
         }}
       />
-      <Pressable
-        accessibilityRole="link"
+      <TextLink
+        label={t('onboarding:providerType.otherProviders')}
         onPress={exit}
-        {...webEnterProps(exit)}
         disabled={disabled}
-        className={cn(
-          'self-center rounded-sm px-3 py-1.5',
-          isPhone && 'min-h-touch justify-center',
-          disabled
-            ? 'opacity-50'
-            : cn(
-                'active:opacity-70',
-                Platform.select({
-                  web: 'cursor-pointer outline-none hover:opacity-70 focus-visible:ring-2 focus-visible:ring-focus-ring',
-                }),
-              ),
-        )}
-      >
-        <Text size="sm" variant="secondary" className="text-center underline">
-          {t('onboarding:providerType.otherProviders')}
-        </Text>
-      </Pressable>
+        className="self-center px-3 py-1.5"
+        textClassName="text-center"
+      />
     </View>
   )
 }

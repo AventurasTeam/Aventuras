@@ -175,19 +175,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **Accent links don't follow `color.md`'s hover rule.**
-  [Hover](../ui/foundations/color.md#hover) says an inline link's underline
-  appears on hover and its colour stays. About's links, App Settings' probe
-  link, the model settings' `Set window`, the embedder dialog's license link and
-  a model card's links are underlined at rest and draw no hover change.
-  Onboarding's `StepLink` is underlined at rest and dims to 70 % on hover, and
-  the calendar picker's `Edit in Vault` is never underlined and dims the same
-  way. Read, not run. Found at Slice 7b.9 (2026-12-28). Their colour has no row
-  of its own there either: as text on `--bg-base`, accent stands at 3.71:1 in
-  default-dark and 4.34:1 in latte, computed at that slice's review.
-  **Settled by** changing the sentence or the links, and a floor for accent as
-  text.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the

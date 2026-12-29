@@ -236,7 +236,10 @@ Per-surface recipe — each rule names exactly which token swaps:
   hover, and colour alone doesn't mark a link. A link that is a
   control of its own hovers with `--tint-hover` behind it; one inside a
   sentence changes nothing but the pointer. Neither changes colour, so
-  there is no `--link-hover` slot.
+  there is no `--link-hover` slot. A control drawn as a button, a list
+  row or a breadcrumb segment keeps that recipe, whatever its role: a
+  breadcrumb segment's underline appears on hover. `--accent` isn't a
+  text colour, so it has no text floor.
 - **Disabled controls.** No hover effect.
 
 ### Active / pressed state

@@ -28,7 +28,8 @@ const DOC_CSS =
   '.model-card-doc pre{overflow-x:auto;background:var(--bg-raised);padding:8px;border-radius:4px}' +
   '.model-card-doc code{font-family:monospace;font-size:0.9em}' +
   '.model-card-doc img{max-width:100%}' +
-  '.model-card-doc a{color:var(--accent);text-decoration:underline}'
+  '.model-card-doc a{color:var(--fg-primary);text-decoration:underline}' +
+  '.model-card-doc a:focus-visible{outline:2px solid var(--focus-ring)}'
 
 // ThemeProvider seeds from initialThemeId at mount only; re-apply later
 // switches as prop updates, mirroring the reader document.

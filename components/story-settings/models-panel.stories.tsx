@@ -1213,7 +1213,7 @@ async function setWindowDirtyPlay(tier: Tier) {
   await typeAndBlur('narrative', 'temperature', COPY.temperature, '0.5')
   await screen.findByTestId('save-bar', {}, WAIT)
   await userEvent.click(
-    within(await fieldOf('narrative', 'window')).getByRole('button', { name: COPY.setWindow }),
+    within(await fieldOf('narrative', 'window')).getByRole('link', { name: COPY.setWindow }),
   )
   const leave = await screen.findByRole('alertdialog', undefined, WAIT)
   expect(leave).toHaveTextContent(COPY.leaveTitle)
@@ -1226,7 +1226,7 @@ async function setWindowCleanPlay(tier: Tier) {
   await waitForTier(tier, WAIT)
   await expandSettings('narrative')
   await userEvent.click(
-    within(await fieldOf('narrative', 'window')).getByRole('button', { name: COPY.setWindow }),
+    within(await fieldOf('narrative', 'window')).getByRole('link', { name: COPY.setWindow }),
   )
   await waitFor(() => expect(pushed).toStrictEqual([WINDOW_HREF]), WAIT)
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()

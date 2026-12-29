@@ -255,6 +255,16 @@ export const License_ModelCardFallback: Story = {
     await expect(getComputedStyle(link).color).toBe('rgb(10, 10, 10)')
     await expect(getComputedStyle(link).textDecorationLine).toBe('underline')
     await expect(link).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-focus-ring')
+
+    const inCard = await screen.findByRole('link', { name: 'Terms link' })
+    const style = () => getComputedStyle(inCard)
+    await expect(style().color).toBe('rgb(10, 10, 10)')
+    await expect(style().textDecorationLine).toBe('underline')
+    inCard.focus()
+    // default-light's --focus-ring.
+    await waitFor(() => expect(style().outlineColor).toBe('rgb(37, 99, 235)'))
+    await expect(style().outlineStyle).toBe('solid')
+    await expect(style().outlineWidth).toBe('2px')
   },
 }
 const EP_PICKER_TITLE = t('embedder:title.epPicker', { model: HF_ID })

@@ -1284,6 +1284,9 @@ export const StoredDimAboveNativeReadsTheSuggestion: Story = {
     await screen.findByTestId(DIM_ROW)
     await waitFor(() => expect(dimOption(DIM_512())).toBeChecked())
     expect(dimOption(DIM_512())).toHaveTextContent(t('wizard:memoryCost.suggested'))
+    const suggested = within(dimOption(DIM_512())).getByText(t('wizard:memoryCost.suggested'))
+    // default-light's --fg-secondary.
+    expect(getComputedStyle(suggested).color).toBe('rgb(82, 82, 82)')
     expect(dimOption(NATIVE_1536())).not.toBeChecked()
     expect(dimOption(DIM_1024())).not.toBeChecked()
     // The card only shows it: the stored value is left as it was.

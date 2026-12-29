@@ -175,6 +175,7 @@ export const FooterControls: Story = {
     const chip = within(row).getByRole('button', { name: CHIP_LABEL })
     const link = within(row).getByRole('link', { name: ENTRY_LINK })
     const action = within(row).getByRole('button', { name: ACTION_LABEL })
+    await expect(link).toHaveClass('active:bg-tint-press')
     const controls = [chip, link, action]
     for (const control of controls) {
       await expect(press.contains(control)).toBe(false)

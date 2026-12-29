@@ -425,7 +425,7 @@ export function ProviderCard({
               </Text>
               <Tag>{typeName}</Tag>
               {isDefault ? (
-                <Text size="xs" className="text-accent">
+                <Text size="xs" variant="secondary">
                   {t('settings:providers.card.defaultBadge')}
                 </Text>
               ) : null}

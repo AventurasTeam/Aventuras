@@ -477,6 +477,7 @@ export const EntryLinkEnter: Story = {
   play: async ({ args }) => {
     const dialog = await findWindow()
     const link = within(dialog).getByRole('link', { name: 'entry #47 →' })
+    await expect(link).toHaveClass('active:bg-tint-press')
     link.focus()
     await waitFor(() => expect(link).toHaveFocus(), WAIT)
     await userEvent.keyboard('{Enter}')

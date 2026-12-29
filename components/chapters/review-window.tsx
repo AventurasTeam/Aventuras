@@ -1,9 +1,10 @@
 import { TriangleAlert } from 'lucide-react-native'
 import { useEffect, useRef, type ReactElement } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { DeltaLogRow, type Delta, type DeltaOp } from '@/components/compounds/delta-log-row'
 import { ReasonButton } from '@/components/compounds/reason-button'
+import { TextLink } from '@/components/compounds/text-link'
 import {
   Accordion,
   AccordionContent,
@@ -28,8 +29,6 @@ import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import type { CloseReview, CloseReviewChange, CloseReviewNotApplied } from '@/lib/history'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
-import { cn } from '@/lib/utils'
 
 import { toolLabel } from './review-tool-label'
 
@@ -59,7 +58,7 @@ export type ReviewWindowProps = {
   /** A Changes row's entry link, or undefined when its entry isn't on the branch. */
   entryLinkOf: (row: CloseReviewChange) => EntryLink | undefined
 }
-type RowCallbacks = Pick<ReviewWindowProps, 'pressOf' | 'entryLinkOf'> & { isPhone: boolean }
+type RowCallbacks = Pick<ReviewWindowProps, 'pressOf' | 'entryLinkOf'>
 
 /** chapter-timeline.md → Review window: read-only; the host resolves every read, props in. */
 export function ReviewWindow({
@@ -86,7 +85,7 @@ export function ReviewWindow({
       className={isPhone ? 'flex-1' : 'shrink'}
       contentContainerClassName="gap-4"
     >
-      <ReviewBody state={state} pressOf={pressOf} entryLinkOf={entryLinkOf} isPhone={isPhone} />
+      <ReviewBody state={state} pressOf={pressOf} entryLinkOf={entryLinkOf} />
     </ContextScrollView>
   )
   const done = (
@@ -184,7 +183,6 @@ function ReviewSections({
   review,
   pressOf,
   entryLinkOf,
-  isPhone,
 }: RowCallbacks & { review: CloseReview }): ReactElement {
   if (isEmptyReview(review)) {
     return (
@@ -209,7 +207,7 @@ function ReviewSections({
               onPress={pressOf(row)}
               showMeta={false}
               summaryLines={null}
-              footer={<RowFooter text={row.why} link={entryLinkOf(row)} isPhone={isPhone} />}
+              footer={<RowFooter text={row.why} link={entryLinkOf(row)} />}
             />
           ))}
         </View>
@@ -287,15 +285,7 @@ function NotApplied({
   )
 }
 
-function RowFooter({
-  text,
-  link,
-  isPhone = false,
-}: {
-  text: string
-  link?: EntryLink
-  isPhone?: boolean
-}): ReactElement {
+function RowFooter({ text, link }: { text: string; link?: EntryLink }): ReactElement {
   return (
     <View className="flex-row flex-wrap items-center gap-x-2">
       {text === '' ? null : (
@@ -303,25 +293,7 @@ function RowFooter({
           {text}
         </Text>
       )}
-      {link == null ? null : (
-        <Pressable
-          accessibilityRole="link"
-          onPress={link.onPress}
-          {...webEnterProps(link.onPress)}
-          className={cn(
-            'rounded-sm',
-            // touch.md → Touch-target floor.
-            isPhone && 'min-h-touch justify-center',
-            Platform.select({
-              web: 'cursor-pointer outline-none hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-focus-ring',
-            }),
-          )}
-        >
-          <Text size="sm" className="underline">
-            {link.label}
-          </Text>
-        </Pressable>
-      )}
+      {link == null ? null : <TextLink label={link.label} onPress={link.onPress} />}
     </View>
   )
 }
