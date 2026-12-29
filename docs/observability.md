@@ -1760,7 +1760,9 @@ The in-memory-only stance changes the privacy profile materially.
   conditions matter (in a span `new URL` refuses, userinfo and query
   are split off by hand). It never touches a URL's **path segment**
   (`/keys/lm-studio/models` passes through untouched regardless of key
-  length), and it recognizes only a specific, enumerated set of
+  length; in a call row's own URL the substring pass covers the path as
+  well, everything but the host, as
+  [Header redaction](#header-redaction) has it), and it recognizes only a specific, enumerated set of
   trailing terminators — `.` `,` `;` `:` `]` `}` and a V8 `:line:col`
   stack-frame suffix — stripped so the query value isn't corrupted by
   what follows it. Any other trailing character (`!` `?` `*` `~` `^`

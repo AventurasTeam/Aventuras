@@ -585,8 +585,8 @@ a look on the first iOS build. Routed from triage 2026-12-29.
 
 #### Chunking long embedded text
 
-The embedder truncates silently at the model's input window
-([retrieval.md → What gets embedded per type](./memory/retrieval.md#what-gets-embedded-per-type)),
+The embedder truncates at the model's input window and tells nobody
+but the log ([retrieval.md → What gets embedded per type](./memory/retrieval.md#what-gets-embedded-per-type)),
 so a lore body past that ceiling is unretrievable and stays that way.
 
 The **steering** half has shipped: embedded fields carry a token
@@ -1131,9 +1131,11 @@ entry with Retry instead of handing the draft back. Retry is safe, as
 the reversal already landed.
 
 Unreachable today: patchers are Map updates plus a Zustand `setState`,
-and no patched store has a subscriber that can throw. Zustand runs
-listeners inside `setState` without a try/catch, so one would be
-enough. Nothing reads `pipeline_runs.outcome` either.
+and each patched store guards its subscribers
+([observability.md → Ingress](./observability.md#ingress)), so a
+subscriber's throw, React's "Maximum update depth exceeded" included,
+never reaches the patch. Only patch logic that throws would. Nothing
+reads `pipeline_runs.outcome` either.
 
 The fix is a branch-wide resync on any committed store-sync failure,
 rehydrating every patched store for the loaded branch; a cancel can
@@ -1152,9 +1154,9 @@ replace four per-caller copies. Folded in from triage 2026-11-22,
 raised by Slice 5.13's reviews.
 
 Parked 2026-09-13 from the PR #513 review; a delta-patched store
-gaining a synchronous subscriber or patch logic that can throw
-(validation, a must-exist invariant), or anything starting to read
-`pipeline_runs.outcome`, is the signal to revisit.
+gaining patch logic that can throw (validation, a must-exist
+invariant), or anything starting to read `pipeline_runs.outcome`, is
+the signal to revisit.
 
 #### A write that commits while a story opens is lost from its stores
 
