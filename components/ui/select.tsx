@@ -29,6 +29,7 @@ import { QuietSheetBackground, QuietSheetHandle, useSheetDismissal } from '@/com
 import { Text, TextClassContext } from '@/components/ui/text'
 import { POINTER_EVENTS_BOX_NONE, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
+import { useDensity, type DensityValue } from '@/lib/density'
 import { dismissKeyboard, isKeyboardVisible } from '@/lib/keyboard'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
@@ -67,14 +68,23 @@ function Value({
 
 type TriggerSize = 'xs' | 'sm' | 'md'
 
-// touch.md → Touch-target floor. `xs` stays level with the chips beside it and takes their hit
-// slop instead.
-const PHONE_FLOOR = 'min-h-touch'
-
 const TRIGGER_SIZE_HEIGHT: Record<TriggerSize, string> = {
   xs: 'h-control-xs',
   sm: 'h-control-sm',
   md: 'h-control-md',
+}
+
+// touch.md → Touch-target floor.
+const PHONE_FLOOR = 'min-h-touch'
+
+// The floor as one height. Over a shorter height, Yoga leaves a min-height out of the parent's
+// size: what follows overlaps the trigger, and a scroller cuts it.
+function phoneTriggerHeight(size: TriggerSize, density: DensityValue): string {
+  // `xs` stays level with the chips beside it and takes their hit slop instead.
+  if (size === 'xs') return TRIGGER_SIZE_HEIGHT.xs
+  // The one height that reaches the floor by itself, and passes it at comfortable.
+  if (size === 'md' && density !== 'compact') return TRIGGER_SIZE_HEIGHT.md
+  return 'h-touch'
 }
 
 function Trigger({
@@ -87,14 +97,14 @@ function Trigger({
   size?: TriggerSize
 }) {
   const isPhone = useTier() === 'phone'
+  const density = useDensity().resolved
   const chipSlop = useChipHitSlop()
   return (
     <SelectBase.Trigger
       hitSlop={size === 'xs' ? chipSlop : undefined}
       className={cn(
         'flex flex-row items-center justify-between gap-2 rounded-md border border-border bg-bg-base px-3 active:bg-tint-hover',
-        TRIGGER_SIZE_HEIGHT[size],
-        isPhone && size !== 'xs' && PHONE_FLOOR,
+        isPhone ? phoneTriggerHeight(size, density) : TRIGGER_SIZE_HEIGHT[size],
         Platform.select({
           web: 'whitespace-nowrap outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:pointer-events-none [&_svg]:shrink-0',
         }),

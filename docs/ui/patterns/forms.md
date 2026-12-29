@@ -350,9 +350,13 @@ mode has no trigger and ignores `size`.
 
 On phone every mode reaches the
 [44 px touch floor](../foundations/mobile/touch.md#touch-target-floor-on-phone)
-at every density. `sm` and `md` triggers, a segment's cells and radio
-rows take it as a `min-height`. `xs` keeps its height, level with the
-chips beside it, and reaches past it by the Chip's `hitSlop`.
+at every density. An `sm` trigger is 44 px high, and so is an `md` one,
+but for its own 48 px at comfortable. That is the trigger's one height,
+not a `min-height` over a shorter one, which a native parent leaves out
+of its own size. A segment's cells and radio rows have no height of
+their own and take the floor as a `min-height`. `xs` keeps its height,
+level with the chips beside it, and reaches past it by the Chip's
+`hitSlop`.
 
 `lg` is intentionally absent — Select-as-hero-CTA isn't a v1 shape;
 buttons cover that role. See the

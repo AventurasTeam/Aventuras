@@ -312,6 +312,8 @@ describe("a native phone Select's touch floor", () => {
   const options = ['one', 'two', 'three'].map((value) => ({ value, label: value }))
   const draw = (props: Partial<ComponentProps<typeof Select>>) =>
     render(<Select options={options} value="one" onValueChange={() => {}} {...props} />)
+  const heightsOf = (box: Drawn | undefined) =>
+    classesOf(box).filter((name) => /^(min-|max-)?h-/.test(name))
 
   // 32, 36 and 40 px high: each slop makes 44 or more.
   it.each([
@@ -323,7 +325,7 @@ describe("a native phone Select's touch floor", () => {
     draw({ mode: 'dropdown', size: 'xs' })
 
     expect(drawn.trigger?.hitSlop).toEqual({ top: slop, bottom: slop, left: 4, right: 4 })
-    expect(classesOf(drawn.trigger)).not.toContain('min-h-touch')
+    expect(heightsOf(drawn.trigger)).toEqual(['h-control-xs'])
 
     draw({ mode: 'segment', size: 'xs' })
 
@@ -335,33 +337,58 @@ describe("a native phone Select's touch floor", () => {
       { top: slop + 1, bottom: slop + 1, left: 0, right: 0 },
       { top: slop + 1, bottom: slop + 1, left: 0, right: 4 },
     ])
-    for (const cell of drawn.cells) expect(classesOf(cell)).not.toContain('min-h-touch')
+    for (const cell of drawn.cells) expect(heightsOf(cell)).toEqual([])
   })
 
-  const modes = [
-    ['a sm trigger', { mode: 'dropdown', size: 'sm' }],
-    ['a md trigger', { mode: 'dropdown' }],
+  // Yoga sizes a trigger's parent by the trigger's height and leaves a larger min-height out, so
+  // the next control covers what is over, or a scroller cuts it.
+  it.each([
+    ['sm', 'compact', 'h-touch'],
+    ['sm', 'regular', 'h-touch'],
+    ['sm', 'comfortable', 'h-touch'],
+    ['md', 'compact', 'h-touch'],
+    ['md', 'regular', 'h-control-md'],
+    ['md', 'comfortable', 'h-control-md'],
+  ] as const)('is the one height of a %s trigger, %s density', (size, density, height) => {
+    layout.density = density
+    draw({ mode: 'dropdown', size })
+
+    expect(heightsOf(drawn.trigger)).toEqual([height])
+    expect(drawn.trigger?.hitSlop).toBeUndefined()
+  })
+
+  // These set no height of their own, so a parent counts their min-height.
+  const floored = [
     ["a segment's cells", { mode: 'segment' }],
     ['radio rows', { mode: 'radio' }],
   ] as const
 
-  it.each(modes)('is a height for %s', (_name, props) => {
+  it.each(floored)('is a min-height for %s', (_name, props) => {
     draw(props)
 
-    const drawnBoxes = drawn.trigger != null ? [drawn.trigger] : drawn.cells
-    expect(drawnBoxes.length).toBeGreaterThan(0)
-    for (const box of drawnBoxes) {
-      expect(classesOf(box)).toContain('min-h-touch')
-      expect(box.hitSlop).toBeUndefined()
+    expect(drawn.cells).toHaveLength(3)
+    for (const cell of drawn.cells) {
+      expect(heightsOf(cell)).toEqual(['min-h-touch'])
+      expect(cell.hitSlop).toBeUndefined()
     }
   })
 
-  it.each(modes)('leaves %s to the density on a tablet', (_name, props) => {
+  it.each([
+    ['sm', 'h-control-sm'],
+    ['md', 'h-control-md'],
+  ] as const)("is no part of a %s trigger's height on a tablet", (size, height) => {
+    layout.tier = 'tablet'
+    layout.density = 'compact'
+    draw({ mode: 'dropdown', size })
+
+    expect(heightsOf(drawn.trigger)).toEqual([height])
+  })
+
+  it.each(floored)('leaves %s to the density on a tablet', (_name, props) => {
     layout.tier = 'tablet'
     draw(props)
 
-    const drawnBoxes = drawn.trigger != null ? [drawn.trigger] : drawn.cells
-    expect(drawnBoxes.length).toBeGreaterThan(0)
-    for (const box of drawnBoxes) expect(classesOf(box)).not.toContain('min-h-touch')
+    expect(drawn.cells).toHaveLength(3)
+    for (const cell of drawn.cells) expect(heightsOf(cell)).toEqual([])
   })
 })

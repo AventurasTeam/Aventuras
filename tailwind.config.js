@@ -133,6 +133,8 @@ module.exports = {
         // Chrome bar (top app bar) — structural container, not a tap
         // target, so it has its own height token above the control floor.
         'bar-md': 'var(--bar-h-md)',
+        // The phone tap floor, as in minHeight.
+        touch: '44px',
       },
       // Mirror as widths for square (icon-button-shaped) controls.
       width: {
