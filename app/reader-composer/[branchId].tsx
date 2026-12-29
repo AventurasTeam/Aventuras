@@ -82,7 +82,6 @@ import {
   settleRegenerateArm,
   settleWithDroppedHandback,
 } from '@/components/reader/regenerate-outcome'
-import { retryStartsTurn } from '@/components/reader/retry-starts-turn'
 import { RollbackConfirmModal } from '@/components/reader/rollback-confirm'
 import {
   editGateOf,
@@ -157,6 +156,7 @@ import { useReaderDispatch } from '@/components/reader/use-reader-dispatch'
 import { useReaderEntryJump } from '@/components/reader/use-reader-entry-jump'
 import { useReaderSlice } from '@/components/reader/use-reader-slice'
 import { useReaderUndo } from '@/components/reader/use-reader-undo'
+import { useSystemEntryRetry } from '@/components/reader/use-system-entry-retry'
 import { useWorldTimeEditing } from '@/components/reader/world-time-editing'
 import { WorldTimeEditSheet } from '@/components/reader/worldtime-edit-sheet'
 import { ScreenShell } from '@/components/shells/screen-shell'
@@ -1429,26 +1429,16 @@ function ReaderComposerBody({
     endDispatch,
   ])
 
+  const retryByFailure = useSystemEntryRetry({
+    systemFailure,
+    lastSubmission,
+    runSubmit,
+    retryPass,
+    retryClose,
+  })
   const { onRetry: retrySystemEntry, fixAction } = useSystemEntryActions(
     systemFailure,
-    () => {
-      if (retryStartsTurn(systemFailure)) {
-        const submission = lastSubmission ?? systemFailure?.submission
-        if (submission) void runSubmit(submission.content, submission.composerMode)
-        return
-      }
-      // A pass-failure entry's Retry runs the pass alone (classifier.md → Failure policy).
-      if (systemFailure?.pass === 'failed')
-        runAction(retryPass(), {
-          event: 'reader.pass_retry_failed',
-          toastMessage: t('reader:passRetryFinishFailed'),
-        })
-      else
-        runAction(retryClose(), {
-          event: 'reader.close_retry_failed',
-          toastMessage: t('reader:closeRetryFinishFailed'),
-        })
-    },
+    retryByFailure,
     storyId,
     openForBranch?.settings.models,
   )

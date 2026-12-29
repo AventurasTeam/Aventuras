@@ -1506,16 +1506,6 @@ slice-planning gate forces its resolution before that slice is planned.
   positions within 4 of the entry, which a run of `system` entries can
   defeat; a real one asks for the next entry.
 
-- **Every row wrapper of the reader renders on each streamed chunk on
-  desktop.** One prop is new each time, `onRetrySystemEntry`
-  (`app/reader-composer/[branchId].tsx:1927`): its `useCallback` depends on
-  the `onRetry` of `useSystemEntryActions`, which changes with every chunk.
-  All 50 wrappers render, none of the cards inside. Android renders the
-  cards too, for
-  [another reason](lessons-learned/expo-dom-bridge-identity-and-rejections.md).
-  Counted at Slice 7b.9's load test (2026-12-28), on `main` too. **Settled
-  by** a stable callback.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the
