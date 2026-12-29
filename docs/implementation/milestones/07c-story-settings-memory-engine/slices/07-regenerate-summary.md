@@ -411,7 +411,7 @@ Every site below compiles unchanged today and does the wrong thing.
   `cancelCopy` (`:92-106`) `Cancel summary regeneration`
   (`chrome.generationStatusPill.cancelSummaryRegen`).
 - **The blockers table.** `RUN_BLOCKERS`
-  (`components/reader/system-entry-actions.tsx:400-406`) gains the kind,
+  (`components/reader/system-entry-actions.tsx:402-408`) gains the kind,
   so a pass Retry, close Retry or manual close it refuses toasts
   `Unavailable while generating.`, not the entry's own line.
 - **Story Settings' and the Timeline's gate reason.**
@@ -450,7 +450,7 @@ Every site below compiles unchanged today and does the wrong thing.
     (`lib/boot/bootstrap.ts:110-115`).
   - **The reader's failure copy and fixes.** The worker vocabularies,
     `FIX_LABEL` and `profileFixSlot`
-    (`components/reader/system-entry-actions.tsx:137-144,312-339,592-597`)
+    (`components/reader/system-entry-actions.tsx:138-145,314-341,595-600`)
     serve system entries, and a regen writes none.
 
 ### The Timeline
@@ -497,7 +497,7 @@ Every site below compiles unchanged today and does the wrong thing.
     (`lib/ai/resolve-model.ts:40`, five of them), held exhaustive by
     `satisfies Record<ResolveFailureKind, string>`, as the reader's turn
     and pass maps are held
-    (`components/reader/system-entry-actions.tsx:107-122`). It doesn't
+    (`components/reader/system-entry-actions.tsx:108-123`). It doesn't
     reuse the close's copy, whose lines open `Chapter close failed:`. A
     `tool-calling-off` failure can't occur, since the phase requires no
     capability; the type still admits it, and it reads as the failed
@@ -521,7 +521,7 @@ Every site below compiles unchanged today and does the wrong thing.
 - **The card refreshes in place.** The delta patches `chaptersStore`
   (`register.ts:145`), and the clean row session refreshes untouched
   fields on a change to its own row
-  (`hooks/use-row-save-session.ts:258-287`). The expanded card shows the
+  (`hooks/use-row-save-session.ts:268-301`). The expanded card shows the
   new fields, stays expanded and stays clean.
 
 ### The run summary (C6)
