@@ -585,7 +585,7 @@
     const q = (name, h, tok, text, meta) => `<div class="q"><div class="q-head"><span>${h}</span><span>${tok}</span></div><div class="q-text">“${text}”</div><div class="row fine"><span>${meta}</span>${copy(name)}</div></div>`
     const missing = (h, why) => `<div class="q absent"><div class="q-head"><span>${h}</span><span>${why}</span></div></div>`
     const scan = `<details class="li-d q"><summary class="li"><span class="grow">Keyword scan text</span><span class="fine">never embedded</span></summary>
-      <p class="fine">What a keyword boost was matched against. It was never embedded.</p><div class="pricetext">Kael said nothing until the lamp guttered. “You knew about the letter.”</div><div class="row" style="margin-top:8px">${copy('scan text')}</div></details>`
+      <p class="fine">What a keyword boost was matched against. It was never embedded.</p><div class="row" style="margin-bottom:4px">${copy('scan text')}</div><div class="pricetext">Kael said nothing until the lamp guttered. “You knew about the letter.”</div></details>`
     const asked = 'Q4 — Asked for by the last reply'
     if (bad === 'sync') return ['Q1 — User action', 'Q2 — Scene digest', 'Q3 — Last summary', asked].map((h) => missing(h, 'not built: retrieval failed first')).join('') + scan
     const unmeasured = '<div class="fine">redundancy not measured · capture failed before KNN completed</div>'
