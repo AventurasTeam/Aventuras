@@ -2124,8 +2124,11 @@ closure; the forward guard `missingRef`, which turns a link write
 naming a dead row into a no-op
 ([`cadence.md → User edits and classifier writes`](./memory/cadence.md#user-edits-and-classifier-writes));
 and the live-link filter, which drops a restored link whose far end is
-gone, now a backstop for payloads written before this rule: an
-involvement names its happening and its entity, awareness its
+gone, be it a deleted link's own row or one a delete captured. For a
+captured one it is now a backstop for payloads written before this rule;
+a deleted link's own row meets it when a close the reversal spares has
+since deleted the happening it names. In that registry an involvement
+names its happening and its entity, awareness its
 happening and its character, a relationship both its characters, and a
 translation its target by `target_kind`. Two references sit inside a
 JSON column, which `missingRef` doesn't guard: a place names its parent

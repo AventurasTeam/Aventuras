@@ -281,9 +281,10 @@ type HeldCopy = {
 }
 
 /**
- * A row as the newest-first walk has left it. `missing`: absent when first read. `deleted`: a
- * create's undo here removed it. `tombstoned`: an undo here left it keeping nothing, so it is
- * deleted but its row kept, for an older undo giving back a row-keeping column to re-insert.
+ * A row as the newest-first walk has left it. `missing`: absent when first read, or left out by its
+ * delete's undo, its far end gone. `deleted`: a create's undo here removed it. `tombstoned`: an undo
+ * here left it keeping nothing, so it is deleted but its row kept, for an older undo giving back a
+ * row-keeping column to re-insert.
  */
 type RowState = {
   readonly ref: RowRef
@@ -699,9 +700,13 @@ function undoDelete(walk: UndoWalk, target: UndoTarget, liveLinks: LiveLinkFilte
   const { delta, entry } = target
   const full = (delta.undoPayload ?? {}) as Record<string, unknown>
   const { children: captured, cascadeKeys } = capturedChildren(entry.cascade, full)
-  const children = liveLinks(delta.branchId, captured)
 
   const rowData = deletedRow(full, cascadeKeys)
+  if (!liveLinks.keepsRow(delta.branchId, delta.targetTable, rowData)) {
+    walk.rowStates.set(target.key, { ref: target.ref, row: {}, presence: 'missing' })
+    return
+  }
+  const children = liveLinks.keptChildren(delta.branchId, captured)
   emitInsert(walk, target, rowData)
   walk.rowStates.set(target.key, { ref: target.ref, row: { ...rowData }, presence: 'live' })
 
