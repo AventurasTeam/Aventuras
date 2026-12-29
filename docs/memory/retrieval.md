@@ -2112,6 +2112,8 @@ chapter_boost(h, matched_chapters) =
 score(h) = (sim_blend × recency_factor + kw_boost) × chapter_boost(h, matched_chapters)
 ```
 
+A revived row's `bypass_score` is applied before the multiplier.
+
 `matched_chapters` is the set of chapters that survived the
 chapter-summary pool's MMR + budget-fill — actually injected, not
 just ranked highly. The boost only fires for chapters whose content
@@ -2288,7 +2290,8 @@ remaining = type_budget - cost_of(selected)
 
 for c, mmr_score in mmr_ranked_candidates:
     if mmr_score < min_score_threshold:
-        break              # entered noise territory; stop
+        break              # entered noise territory; stop, but for a
+                           # revived row, which can still be seated
     cost = token_estimate(c)
     if cost > remaining:
         continue           # too large for what's left; try smaller candidates
@@ -2615,7 +2618,7 @@ def rank_per_type(candidates, queries, scan_text, type_budget, λ_type, type_ove
     remaining = type_budget - cost_of(selected)
     for c, mmr_score in mmr_ranked:
         if mmr_score < 0.15:
-            break
+            break  # but for a revived row, which is exempt
         cost = tiktoken(c.rendered_text) + type_overhead
         if cost > remaining:
             continue
