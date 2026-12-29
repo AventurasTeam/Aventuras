@@ -113,7 +113,7 @@ describe('lightCaptureRow', () => {
 
   it('takes a damaged summary over a sound payload', () => {
     const row = lightCaptureRow({ summary: 'x' })
-    expect(decodeCaptureColumns(row).summary).toEqual({ state: 'damaged' })
+    expect(decodeCaptureColumns(row).summary).toMatchObject({ state: 'damaged' })
     expect(decodeCapture(row).payload.entry_number).toBe(46)
   })
 

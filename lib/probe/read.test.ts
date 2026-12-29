@@ -33,6 +33,7 @@ import {
   type CaptureRefRow,
   type StoryCaptureTotals,
 } from './read'
+import { buildCaptureSummary } from './summary'
 import { assertRankerParams } from './validate'
 import { writeProbeCapture, type CaptureWriteInput } from './writer'
 
@@ -648,7 +649,7 @@ describe('branchCapturesQuery', () => {
 
       expect(await listOf(sqlite, 'br_a')).toEqual([
         before[0],
-        { ...before[1], summary: { state: 'damaged' } },
+        { ...before[1], summary: { state: 'damaged', reason: expect.any(String) } },
         before[2],
       ])
     },
@@ -656,12 +657,37 @@ describe('branchCapturesQuery', () => {
 })
 
 describe('readCaptureSummary', () => {
-  it.each([
-    ['null', null],
-    ['undefined', undefined],
-    ['bytes', new Uint8Array([123, 125])],
-  ])('reads %s, which is no text, as damaged', (_label, value) => {
-    expect(readCaptureSummary(value)).toEqual({ state: 'damaged' })
+  const WORDS = 'Aria reaches for the locked drawer.'
+  const stored = (over: Record<string, unknown>) =>
+    JSON.stringify({ ...buildCaptureSummary(buildCapturePayload(captureInput())), ...over })
+
+  it('reads the summary the cases below damage', () => {
+    expect(readCaptureSummary(stored({ action_excerpt: WORDS }))).toMatchObject({
+      state: 'readable',
+      summary: { action_excerpt: WORDS },
+    })
+  })
+
+  // The reason is logged, and a parser's own message quotes the text it stopped at.
+  it.each<[string, unknown, string]>([
+    ['null', null, 'not-text'],
+    ['undefined', undefined, 'not-text'],
+    ['bytes', new Uint8Array([123, 125]), 'not-text'],
+    ['text that ends early', stored({ action_excerpt: WORDS }).slice(0, -5), 'bad-json'],
+    ['words alone', WORDS, 'bad-json'],
+    ['a list', JSON.stringify([WORDS]), 'not-an-object'],
+    ['JSON null', 'null', 'not-an-object'],
+    ['an object with no version', stored({ capture_version: undefined }), 'no-version'],
+    ['one refused field', stored({ tokens_used: WORDS }), 'tokens_used'],
+    [
+      'several, some inside another',
+      stored({ chapter_number: undefined, seated: { entities: 1, lore: WORDS } }),
+      'chapter_number,seated.lore,seated.happenings,seated.threads,seated.chapters',
+    ],
+    ['a failure with no detail', stored({ failure_stage: 'resolve' }), 'failure_stage'],
+    ['a stage it does not know', stored({ failure_stage: WORDS }), 'failure_stage'],
+  ])('reads %s as damaged and says why, in none of its words', (_label, text, reason) => {
+    expect(readCaptureSummary(text)).toEqual({ state: 'damaged', reason })
   })
 })
 

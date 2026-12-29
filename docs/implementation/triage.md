@@ -910,18 +910,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **A capture whose summary is damaged leaves nothing in Logs.**
-  `readCaptureSummary` (`lib/probe/read.ts`) turns bad JSON, a missing version
-  and a refused shape into one value and drops the reason. The card says
-  "Unreadable: this capture is damaged" and doesn't open, so
-  `app.probe_capture_damaged` never fires for it. The writer doesn't check
-  what it stores against that shape either: if a later change to the summary
-  and its schema disagreed, every new card would read as damaged with no line
-  saying why. Found at Slice 7b.7's review (2026-12-27), reproduced in a test;
-  no writer produces one today. **Settled by** one line per capture with a
-  fixed reason or the refused fields' paths, never the parse error's text,
-  which quotes the summary and so the user's words.
-
 - **The probe's list says little to a screen reader.** Found at Slice 7b.7's
   review (2026-12-27), in stories; TalkBack wasn't tried. **Settled by** each
   one's own fix:

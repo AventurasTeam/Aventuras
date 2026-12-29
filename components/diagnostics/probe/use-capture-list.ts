@@ -22,10 +22,24 @@ function listKey(branchId: string | null): readonly (string | null)[] {
   return ['probe-captures', branchId]
 }
 
+// The list is read again at every change, and a damaged row stays in it: once a session is enough.
+const damageLogged = new Set<string>()
+
+function logDamage(rows: readonly CaptureColumns[]): void {
+  for (const { id, branchId, summary } of rows) {
+    if (summary.state !== 'damaged' || damageLogged.has(id)) continue
+    damageLogged.add(id)
+    logger.error('app.probe_summary_damaged', { branchId, captureId: id, reason: summary.reason })
+  }
+}
+
 // Logged in the shared fetch, not per reader; a read the next refresh supersedes stays quiet.
 async function readList(branchId: string, signal: AbortSignal): Promise<CaptureColumns[]> {
   const read = await attempt(() => probeReads.list(branchId))
-  if (read.ok) return read.value
+  if (read.ok) {
+    logDamage(read.value)
+    return read.value
+  }
   if (!signal.aborted) {
     logger.error('app.probe_list_failed', { branchId, error: messageOf(read.error) })
   }

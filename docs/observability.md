@@ -674,6 +674,11 @@ convention, and the expectation that subsystems route through
   `probe_list_failed` (error, `use-capture-list.ts`: the read of a
   branch's captures rejected, with `branchId` and `error`; the cards on
   screen stay, or the list shows its failed state with Retry),
+  `probe_summary_damaged` (error, the same file: a listed capture's
+  stored summary can't be read, with `branchId`, `captureId` and
+  `reason`: `not-text`, `bad-json`, `not-an-object`, `no-version` or the
+  names of the refused fields, never what they held; once per capture a
+  session. Its card says the capture is damaged, with its `Delete`),
   `probe_totals_failed` (error, `use-capture-totals.ts`: the read of a
   story's capture counts and size rejected, with `storyId` and `error`;
   the badge, the status line and Story Settings · Memory keep the last

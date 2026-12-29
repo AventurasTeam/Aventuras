@@ -166,6 +166,6 @@ export const CAPTURE_ROWS: {
     actionId: 'act_84a7f1c6-2e5d-4b09-a3c8-9e8d7c6b5abb',
     targetEntryId: 'entry_30',
     storedSize: 93_000,
-    summary: { state: 'damaged' },
+    summary: { state: 'damaged', reason: 'bad-json' },
   }),
 }

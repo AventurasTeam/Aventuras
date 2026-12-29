@@ -155,6 +155,29 @@ describe('useCaptureList', () => {
     expect(calls.list).toBe(2)
   })
 
+  // The card has nothing to open, so no other line ever names it.
+  it('logs a capture with a damaged summary once, by its cause, however often it is read', async () => {
+    const error = quietErrors()
+    const damaged = (id: string, reason: string) =>
+      captureRow({ id, summary: { state: 'damaged', reason } })
+    const { addRow, calls } = swapReads(CAPTURE_ROWS.default, damaged('pc_cut_short', 'bad-json'))
+    const { result } = renderList('br_main')
+    await waitFor(() => expect(result.current.rows).toHaveLength(2))
+    const first = { branchId: 'br_main', captureId: 'pc_cut_short', reason: 'bad-json' }
+    expect(error.mock.calls).toEqual([['app.probe_summary_damaged', first]])
+
+    signal()
+    await waitFor(() => expect(calls.list).toBe(2))
+    await settle()
+    expect(error).toHaveBeenCalledTimes(1)
+
+    addRow(damaged('pc_refused', 'tokens_used'))
+    signal()
+    await waitFor(() => expect(result.current.rows).toHaveLength(3))
+    const second = { branchId: 'br_main', captureId: 'pc_refused', reason: 'tokens_used' }
+    expect(error.mock.calls.slice(1)).toEqual([['app.probe_summary_damaged', second]])
+  })
+
   it('reads the branch it moved to on a signal', async () => {
     const { addRow } = swapReads(CAPTURE_ROWS.default, ON_FORK)
     const { result, rerender } = renderList('br_main')

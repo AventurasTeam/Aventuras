@@ -23,7 +23,8 @@ export type StoredCapture = {
 export type CaptureSummaryRead =
   | { state: 'readable'; summary: CaptureSummary }
   | { state: 'older-version' }
-  | { state: 'damaged' }
+  /** `reason`, for the log: a fixed word or the refused fields' paths, never the summary's text. */
+  | { state: 'damaged'; reason: string }
 
 /** A capture's row without its payload. */
 export type CaptureColumns = {
@@ -149,27 +150,29 @@ export function decodeCaptures(rows: readonly (readonly unknown[])[]): {
   return { ok, corrupt }
 }
 
-const DAMAGED: CaptureSummaryRead = { state: 'damaged' }
-
-function parsedJson(text: unknown): unknown {
-  if (typeof text !== 'string') return undefined
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
+const damaged = (reason: string): CaptureSummaryRead => ({ state: 'damaged', reason })
 
 /** A `summary` column as read. Never throws, so one bad row can't fail a list. */
 export function readCaptureSummary(text: unknown): CaptureSummaryRead {
-  const value = parsedJson(text)
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return DAMAGED
+  if (typeof text !== 'string') return damaged('not-text')
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return damaged('bad-json')
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return damaged('not-an-object')
+  }
   // Ahead of the schema: an older format may lack a field it requires, and would read as damage.
   const version: unknown = (value as Record<string, unknown>).capture_version
-  if (typeof version !== 'number') return DAMAGED
+  if (typeof version !== 'number') return damaged('no-version')
   if (version !== CAPTURE_VERSION) return { state: 'older-version' }
   const parsed = captureSummarySchema.safeParse(value)
-  return parsed.success ? { state: 'readable', summary: parsed.data } : DAMAGED
+  if (parsed.success) return { state: 'readable', summary: parsed.data }
+  // The two failure fields are refused as a pair, on no path of their own.
+  const paths = parsed.error.issues.map(({ path }) => path.join('.') || 'failure_stage')
+  return damaged(paths.join(','))
 }
 
 /** One branch's captures, newest first, for `decodeCaptureListRow`. Reads no payload. */

@@ -27,7 +27,10 @@ describe('the filters', () => {
     row('deep', 40, { captureMode: 'deep' }),
     row('older', 30, { summary: { state: 'older-version' } }),
     row('older_failed', 20, { summary: { state: 'older-version' }, failureReason: 'call' }),
-    row('damaged_deep', 10, { summary: { state: 'damaged' }, captureMode: 'deep' }),
+    row('damaged_deep', 10, {
+      summary: { state: 'damaged', reason: 'bad-json' },
+      captureMode: 'deep',
+    }),
   ]
 
   it('keeps every row under all, readable or not', () => {
@@ -59,7 +62,7 @@ describe('the sorts', () => {
     row('c', 20, { storedSize: 20, summary: counts(300, 5) }),
     row('older', 10, { storedSize: 50, summary: { state: 'older-version' } }),
     row('a', 40, { storedSize: 10, summary: counts(100, 5) }),
-    row('damaged', 50, { storedSize: 30, summary: { state: 'damaged' } }),
+    row('damaged', 50, { storedSize: 30, summary: { state: 'damaged', reason: 'bad-json' } }),
     row('b', 30, { storedSize: 40, summary: counts(300, 0) }),
   ]
 
