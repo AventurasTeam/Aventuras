@@ -6,7 +6,7 @@ import {
   type StructuralFloorSource,
   type ThreadStatus,
 } from '@/lib/db'
-import { RETRIEVAL_TYPES, TYPE_OF_KIND, type RetrievalType } from '@/lib/retrieval'
+import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
 import { floorKey } from './expanded'
 import { storedFigure } from './figure'
@@ -44,19 +44,8 @@ export type RetrievedWhat =
   | { kind: 'chapter'; number: number }
   | { kind: 'happening' }
 
-/** The simulator gave it no result. */
-type RefusedType = {
+export type RetrievedType = {
   type: RetrievalType
-  refused: true
-  tokensUsed: null
-  budget: null
-  keywordTokens: 0
-  rows: readonly []
-}
-
-type SeatedType = {
-  type: RetrievalType
-  refused: false
   /** Can be null, as `budget` can, where the capture was written under a bad budget. */
   tokensUsed: number | null
   budget: number | null
@@ -65,8 +54,6 @@ type SeatedType = {
   /** Seated by the ranker, in rank order; a keyword match is not among them. */
   rows: readonly { key: string; name: string; what: RetrievedWhat; tokens: number }[]
 }
-
-export type RetrievedType = RefusedType | SeatedType
 
 export type SelectedModel = {
   /** Null, as `retrieved` is, when a type's figure is: a sum never leaves one out. */
@@ -93,21 +80,8 @@ export type TypeSeats = {
   funnel: ProbeCapturePayload['funnels'][RetrievalType]
 }
 
-/** `'refused'`: the simulator gave this type no result. */
-export type SeatsOf = TypeSeats | 'refused'
-
-function seatsOfType({ result }: SimulatedOutcome, type: RetrievalType): SeatsOf {
-  const under = result.types[type]
-  return under.status === 'refused' ? 'refused' : under
-}
-
-export const seatsUnder = (outcome: SimulatedOutcome): Record<RetrievalType, SeatsOf> => ({
-  entities: seatsOfType(outcome, 'entities'),
-  lore: seatsOfType(outcome, 'lore'),
-  happenings: seatsOfType(outcome, 'happenings'),
-  threads: seatsOfType(outcome, 'threads'),
-  chapters: seatsOfType(outcome, 'chapters'),
-})
+export const seatsUnder = ({ result }: SimulatedOutcome): Record<RetrievalType, TypeSeats> =>
+  result.types
 
 const seatsAtCapture = (
   { pools, funnels }: ProbeCapturePayload,
@@ -225,23 +199,18 @@ export function whatOf({ captured }: ScoreRow): RetrievedWhat {
   }
 }
 
-const tokensUsedBy = (seats: SeatsOf): number | null =>
-  seats === 'refused' ? null : storedFigure(seats.funnel.tokens_used)
+const tokensUsedBy = (seats: TypeSeats): number | null => storedFigure(seats.funnel.tokens_used)
 
 function retrievedType(
   payload: ProbeCapturePayload,
   type: RetrievalType,
-  seats: SeatsOf,
+  seats: TypeSeats,
 ): RetrievedType {
-  if (seats === 'refused') {
-    return { type, refused: true, tokensUsed: null, budget: null, keywordTokens: 0, rows: [] }
-  }
   const { rows, funnel } = seats
   const keys = rowKeysOf(rows)
   const seatedMatches = matchesOfType(payload, type).filter((match) => match.seated)
   return {
     type,
-    refused: false,
     tokensUsed: tokensUsedBy(seats),
     budget: storedFigure(funnel.type_budget),
     keywordTokens: seatedMatches.reduce((total, match) => total + match.tokens_estimated, 0),
@@ -258,11 +227,11 @@ function retrievedType(
 
 /**
  * What went into the prompt, in injection order. `seats` stand in for the captured rows and funnels;
- * a type's keyword matches stay the capture's, unless it was refused.
+ * a type's keyword matches stay the capture's.
  */
 export function selectedModel(
   payload: ProbeCapturePayload,
-  seats: Readonly<Record<RetrievalType, SeatsOf>> = capturedSeats(payload),
+  seats: Readonly<Record<RetrievalType, TypeSeats>> = capturedSeats(payload),
 ): SelectedModel {
   const ranked = rankedTypes(payload)
   const alwaysSent = payload.prompt_buffer_tokens + sumTokens(payload.structural_floor)
@@ -279,7 +248,7 @@ export function selectedModel(
     anyRanked: ranked.size > 0,
     floor: floorGroups(payload),
     keyword: payload.keyword_injections.flatMap((match, index) =>
-      match.seated && seats[TYPE_OF_KIND[match.target_kind]] !== 'refused'
+      match.seated
         ? [
             {
               key: `${match.target_id}:${index}`,

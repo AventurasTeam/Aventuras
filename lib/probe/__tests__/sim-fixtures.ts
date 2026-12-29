@@ -1144,6 +1144,88 @@ export async function latchFixture(): Promise<SimFixture> {
   )
 }
 
+// Adjacent rows overlap, so a lambdaDiv edit moves what diversity takes off each.
+const overlapping = (at: number): Float32Array =>
+  unit(...Array.from({ length: 12 }, (_, i) => (i === at ? 1 : i === (at + 1) % 12 ? 0.4 : 0)))
+
+const KEPT = [
+  { id: 'kept_top', sims: [0.8, 0.8, 0.8, 0.8] },
+  { id: 'kept_mid', sims: [0.6, 0.6, 0.6, 0.6] },
+  { id: 'kept_edge', sims: [0.3, 0.3, 0.3, 0.3] },
+]
+// Each scores under `kept_edge` as captured, and over it once the value it is named for is edited.
+const BY_QUERY = [
+  { id: 'by_action', sims: [0.6, 0, 0, 0] },
+  { id: 'by_digest', sims: [0, 0.6, 0, 0] },
+  { id: 'by_summary', sims: [0, 0, 0.6, 0] },
+  { id: 'by_direct', sims: [0, 0, 0, 0.6] },
+]
+const BY_HIT = { id: 'by_hit', sims: [0.1, 0.1, 0.1, 0.1], keywordHits: ['tide'] }
+// Past the bypass, so tauRevive lifts it as its decay does.
+const byAge = (chaptersOld: number) => ({ id: 'by_age', sims: [0.9, 0.9, 0.9, 0.9], chaptersOld })
+const BY_PIN = { id: 'by_pin', sims: [0.2, 0.2, 0.2, 0.2], pinSignal: 1 }
+const BY_CHAPTER = {
+  id: 'by_chapter',
+  sims: [0.22, 0.22, 0.22, 0.22],
+  occurredAtEntryId: 'e_boost',
+}
+
+type TailSpec = {
+  id: string
+  sims: number[]
+  keywordHits?: string[]
+  chaptersOld?: number
+  pinSignal?: number
+  occurredAtEntryId?: string
+}
+
+const tailsOf = (
+  prefix: string,
+  specs: readonly TailSpec[],
+  build: (row: RowSpec & { occurredAtEntryId?: string }, i: number) => Candidate,
+): Candidate[] =>
+  specs.map((spec, i) =>
+    build(
+      {
+        ...spec,
+        id: `${prefix}_${spec.id}`,
+        name: `${prefix} ${spec.id}`,
+        text: PROSE[i % PROSE.length],
+        vector: overlapping(i),
+      },
+      i,
+    ),
+  )
+
+/**
+ * All five pools cut at the top three, the tails holding a row for each value an edit can lift one
+ * by. The top chapter's range holds a happening.
+ */
+export async function tailsFixture(): Promise<SimFixture> {
+  const common = [...KEPT, ...BY_QUERY]
+  return craftedFixture(
+    'tails',
+    {
+      entities: tailsOf('en', [...common, BY_HIT, byAge(100)], (row) =>
+        entity({ ...row, kind: 'character', description: row.text }),
+      ),
+      lore: tailsOf('lo', [...common, BY_HIT, BY_PIN], loreEntry),
+      happenings: tailsOf('hp', [...common, BY_HIT, byAge(100), BY_CHAPTER], happening),
+      threads: tailsOf('th', [...common, byAge(100)], (row) =>
+        thread({ ...row, status: 'pending' }),
+      ),
+      chapters: tailsOf('ch', [...common, BY_HIT], (row, i) =>
+        chapter({ ...row, chapterNumber: i + 1 }),
+      ),
+    },
+    {
+      params: { ...RANKER_DEFAULTS, preFilterTopN: 3 },
+      chapterRanges: new Map([['ch_kept_top', new Set(['e_boost'])]]),
+      stack: FOUR_SLOT_STACK,
+    },
+  )
+}
+
 export async function allFixtures(): Promise<SimFixture[]> {
   const [boost, inject, crafted, chapterBoost] = await Promise.all([
     passFixture('boost'),

@@ -59,7 +59,6 @@ type HarnessProps = {
   notice?: ReactNode
   /** `data` is a result: it is compared with the capture, and `Changes only` comes first. */
   compared?: boolean
-  refused?: ReactNode
   /** Narrower than the viewport, as beside a panel. */
   width?: number
   height?: number
@@ -83,7 +82,6 @@ function Harness({
   data,
   notice,
   compared = false,
-  refused,
   width,
   height = SECTION_HEIGHT,
 }: HarnessProps): ReactElement {
@@ -109,7 +107,6 @@ function Harness({
           filterOptions={comparison?.filterOptions ?? filterOptions}
           data={handed}
           compare={comparison?.compare}
-          refused={refused}
           notice={notice}
         />
       </View>
@@ -717,7 +714,6 @@ export const DrawsTheFiltersItIsHanded: Story = {
 
 function withNoHappeningsBudget(payload: ProbeCapturePayload): TypeSectionData {
   const { happenings } = simulateCapture(payload, { budgets: { happenings: 0 } }).types
-  if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
   const ranker = { ...payload.params.ranker, chapterBoost: 1.75 }
   return { rows: happenings.rows, funnel: happenings.funnel, ranker }
 }
@@ -1064,7 +1060,6 @@ const entitiesUnder =
     const outcome = outcomeOf(payload, edit)
     if (outcome.kind !== 'result') throw new Error(`no result: ${outcome.kind}`)
     const { entities } = outcome.result.types
-    if (entities.status !== 'simulated') throw new Error('entities was refused')
     return { rows: entities.rows, funnel: entities.funnel, ranker: outcome.ranker }
   }
 
@@ -1130,41 +1125,5 @@ export const ASimulatedRowAloneDrawsNoMark: Story = {
     await expect(bodyRows(table).flatMap(tintsOf)).toEqual([])
     for (const row of bodyRows(table)) await expect(box(row).height).toBe(28)
     await expect(queryButton('Changes only')).toBeNull()
-  },
-}
-
-/** No result to draw: the reason stands alone, over the matches, which show nowhere else. */
-export const ARefusedTypeKeepsItsKeywordMatches: Story = {
-  render: () => (
-    <Harness
-      build={() => CAPTURES.keyword()}
-      type="entities"
-      view={{ rowFilter: 'changes' }}
-      refused={<Text>{NOTICE}</Text>}
-    />
-  ),
-  play: async () => {
-    const notice = await screen.findByText(NOTICE, {}, WAIT)
-    const block = button('Captured matches')
-    // Whose seats they are: the refused edit seated none.
-    await expect(block).toHaveTextContent(/^Captured matches1 seated · 2 cut$/)
-    await expect(box(notice).bottom).toBeLessThanOrEqual(box(block).top)
-    // No chip beside it, no funnel line and no table.
-    await expect(within(section()).getAllByRole('button')).toHaveLength(1)
-    await expect(section()).not.toHaveTextContent(/pool \d/)
-    await expect(section()).not.toHaveTextContent(NEVER_RANKED)
-    await expect(screen.queryByRole('table')).toBeNull()
-    await userEvent.click(block)
-    await expect(await screen.findByText('Ysolde', {}, WAIT)).toBeVisible()
-  },
-}
-
-export const ARefusedTypeWithNoMatchIsItsReasonAlone: Story = {
-  render: () => (
-    <Harness build={() => CAPTURES.scored()} type="happenings" refused={<Text>{NOTICE}</Text>} />
-  ),
-  play: async () => {
-    await expect(await screen.findByText(NOTICE, {}, WAIT)).toBeVisible()
-    await expect(section().textContent).toBe(NOTICE)
   },
 }

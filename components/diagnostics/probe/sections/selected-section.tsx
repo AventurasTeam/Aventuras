@@ -16,8 +16,8 @@ import {
   selectedModel,
   type FloorGroup,
   type RetrievedType,
-  type SeatsOf,
   type SelectedModel,
+  type TypeSeats,
 } from './selected-model'
 import { SECTION_GAP } from './table-minimum'
 import { typeLabel, whatLabel } from './type-label'
@@ -27,7 +27,7 @@ type SelectedSectionProps = {
   view: ProbeView
   onViewChange: (view: ProbeView) => void
   /** A result's, every type's: one left to its captured seats would show them as the result. */
-  seats?: Readonly<Record<RetrievalType, SeatsOf>>
+  seats?: Readonly<Record<RetrievalType, TypeSeats>>
   /** `seats` come of an edit. Only then may the last result stand until they are drawn. */
   edited?: boolean
   /** Drawn first, inside the scroll. */
@@ -49,10 +49,6 @@ function SectionHeading({ children }: { children: string }): ReactElement {
   )
 }
 
-/** What a missing figure is spoken as; undefined leaves `figureLine` its own words. */
-const missingWords = (refused: boolean): string | undefined =>
-  refused ? t('diagnostics:probe.simulate.selected.notSimulated') : undefined
-
 function TotalLine({ model }: { model: SelectedModel }): ReactElement {
   if (model.failed && !model.anyRanked) {
     return (
@@ -70,16 +66,11 @@ function TotalLine({ model }: { model: SelectedModel }): ReactElement {
     )
   }
   const { alwaysSent, retrieved } = model
-  const missing = missingWords(model.types.some((type) => type.refused))
-  const total = figureLine(
-    { tokens: model.total },
-    (worded) => t('diagnostics:probe.sections.selected.total', worded),
-    missing,
+  const total = figureLine({ tokens: model.total }, (worded) =>
+    t('diagnostics:probe.sections.selected.total', worded),
   )
-  const split = figureLine(
-    { retrieved },
-    (worded) => t('diagnostics:probe.sections.selected.split', { alwaysSent, ...worded }),
-    missing,
+  const split = figureLine({ retrieved }, (worded) =>
+    t('diagnostics:probe.sections.selected.split', { alwaysSent, ...worded }),
   )
   return (
     <View className="flex-row flex-wrap items-baseline gap-x-4 gap-y-1 px-3">
@@ -169,25 +160,20 @@ function rowLabel({ name, what }: RetrievedType['rows'][number]): string {
   return said === null ? name : t('diagnostics:probe.sections.selected.row', { name, what: said })
 }
 
-function typeHeading({ type, refused, tokensUsed, budget, keywordTokens }: RetrievedType): Line {
-  return figureLine(
-    { used: tokensUsed, budget },
-    (worded) => {
-      const figures = { type: typeLabel(type), ...worded }
-      return keywordTokens === 0
-        ? t('diagnostics:probe.sections.selected.type', figures)
-        : t('diagnostics:probe.sections.selected.typeWithKeyword', {
-            ...figures,
-            keyword: keywordTokens,
-          })
-    },
-    missingWords(refused),
-  )
+function typeHeading({ type, tokensUsed, budget, keywordTokens }: RetrievedType): Line {
+  return figureLine({ used: tokensUsed, budget }, (worded) => {
+    const figures = { type: typeLabel(type), ...worded }
+    return keywordTokens === 0
+      ? t('diagnostics:probe.sections.selected.type', figures)
+      : t('diagnostics:probe.sections.selected.typeWithKeyword', {
+          ...figures,
+          keyword: keywordTokens,
+        })
+  })
 }
 
 /** What stands where a type's rows would. Null: it has rows. */
-function standInFor({ refused, rows, keywordTokens }: RetrievedType): string | null {
-  if (refused) return t('diagnostics:probe.simulate.selected.refused')
+function standInFor({ rows, keywordTokens }: RetrievedType): string | null {
   if (rows.length > 0) return null
   // A type's keyword matches are seated too, though no ranked row stands for them.
   return keywordTokens === 0

@@ -136,8 +136,6 @@ describe('`Selected`, whose new rows React may draw late', () => {
   const navigation = stubNavigation(true)
   let captures: Record<string, StoredCapture>
   let frames: string[][] = []
-  /** `Selected`'s keyword matches in each of those commits. */
-  let matched: string[][] = []
 
   function linesDrawn(): string[] {
     const body = screen.queryByTestId('capture-section-body')
@@ -145,13 +143,6 @@ describe('`Selected`, whose new rows React may draw late', () => {
       body?.querySelectorAll('h4, span, p') ?? [],
       (line: Element) => line.textContent ?? '',
     )
-  }
-
-  /** The names under the keyword matches' heading. */
-  function keywordNames(): string[] {
-    const lines = linesDrawn()
-    const heading = lines.indexOf('Keyword matches')
-    return heading < 0 ? [] : lines.slice(heading + 1, lines.indexOf('Retrieved, in prompt order'))
   }
 
   /** `Selected`'s totals, then each type's heading over its rows. */
@@ -166,7 +157,6 @@ describe('`Selected`, whose new rows React may draw late', () => {
    */
   function heldAfter(...changes: (() => void)[]): string[][] {
     frames = []
-    matched = []
     const held: string[][] = []
     act(() => {
       for (const change of changes) {
@@ -290,7 +280,6 @@ describe('`Selected`, whose new rows React may draw late', () => {
           id="hub"
           onRender={() => {
             frames.push(selected())
-            matched.push(keywordNames())
           }}
         >
           <Opened />
@@ -308,65 +297,6 @@ describe('`Selected`, whose new rows React may draw late', () => {
     const rowsYet = () => expect(drawn.rows).not.toHaveBeenCalled()
     expect(heldAfter(pause, rowsYet)).toEqual([TWO_CUT, TWO_CUT])
     expect(frames).toEqual([TWO_CUT, THREE_CUT])
-  })
-
-  it('changes rows, figures and both totals in one commit where a type is refused', () => {
-    captures.pc_1 = storedCaptureOf(SIM_CASES.refusedOne.payload())
-    act(() => simulate())
-    act(() => set('ranker.kwBoost', 1))
-    heldAfter(pause)
-    const drawnThen = frames.map((frame) => {
-      const happenings = frame.findIndex((line) => line.startsWith('Happenings'))
-      const threads = frame.findIndex((line) => line.startsWith('Threads'))
-      return {
-        above: frame.slice(0, happenings + 1),
-        // Generated rows, too many to name.
-        happenings: threads - happenings - 1,
-      }
-    })
-    expect(drawnThen).toEqual([
-      {
-        above: [
-          '1,598 tokens of memory',
-          '14 always sent · 1,584 retrieved',
-          'Entities · 27 of 1,200',
-          'Vael — character · active',
-          'Lore · 21 of 1,800',
-          'The tide ledgers — priority 0',
-          'Happenings · 1,494 of 1,500',
-        ],
-        happenings: 39,
-      },
-      {
-        above: [
-          '– tokens of memory',
-          '14 always sent · – retrieved',
-          'Entities · 54 of 1,200',
-          'The locksmith — character · active',
-          'Vael — character · active',
-          'Lore · 21 of 1,800',
-          'The tide ledgers — priority 0',
-          'Happenings · – of –',
-        ],
-        happenings: 1,
-      },
-    ])
-    expect(selected()).toContain("Can't be simulated under this edit. Its own section says why.")
-  })
-
-  it("takes a refused type's keyword match off in the commit that refuses its rows", () => {
-    captures.pc_1 = storedCaptureOf(SIM_CASES.refusedEntitiesAndHappenings.payload())
-    act(() => simulate())
-    act(() => set('ranker.kwBoost', 1))
-    heldAfter(pause)
-    const drawnThen = frames.map((frame, index) => [
-      matched[index],
-      frame.includes('Entities · – of –'),
-    ])
-    expect(drawnThen).toEqual([
-      [['Maren'], false],
-      [[], true],
-    ])
   })
 
   it('shows the captured rows the moment `Done` is pressed', () => {

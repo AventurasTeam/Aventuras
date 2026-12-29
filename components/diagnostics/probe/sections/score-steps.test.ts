@@ -354,7 +354,6 @@ describe('a simulated row', () => {
       },
     })
     const { happenings } = simulateCapture(payload, { ranker: { chapterBoost: 2 } }).types
-    if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
     const edited: RankerParams = { ...payload.params.ranker, chapterBoost: 2 }
     const { row, why } = explainAll(happenings.rows, edited)[0]
     expect(stepOf(why, 'chapterBoost').factor).toBe(2)
@@ -417,7 +416,6 @@ describe('a simulated row', () => {
   /** What the Sheet is told of one row under an edit. */
   const underEdit = (payload: ProbeCapturePayload, over: SimulationEdit['ranker'], id: string) => {
     const { happenings } = simulateCapture(payload, { ranker: over }).types
-    if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
     const edited = mergeRankerParams(payload.params.ranker, over)
     const found = explainAll(happenings.rows, edited).find(
       ({ row }) => row.captured.target_id === id,
@@ -475,9 +473,7 @@ describe('a simulated row', () => {
       }
       let moved = 0
       for (const type of RETRIEVAL_TYPES) {
-        const result = types[type]
-        if (result.status !== 'simulated') continue
-        for (const { row, why } of explainAll(result.rows, edited)) {
+        for (const { row, why } of explainAll(types[type].rows, edited)) {
           expect(why.finalScore, `${type} ${row.captured.target_id}`).toBe(shown(row).final_score)
           if (why.finalScore !== row.captured.final_score) moved++
         }

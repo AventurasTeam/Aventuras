@@ -496,9 +496,7 @@ cut by the keyword budget, with its tokens, its priority and the terms
 that matched. Opened, it takes at most a third of the section and scrolls
 inside itself. No table row stands for a seated match, so this is where
 `seated 5 (1 by keyword)` over four seated rows explains itself, and
-where a cut match that no pool holds can be read. Under a type that
-[can't be simulated](#when-a-result-isnt-exact) it is called
-`Captured matches`, since its counts are the capture's.
+where a cut match that no pool holds can be read.
 
 **Filters:** `All` (default), `Seated`, `Dropped` (every row that isn't
 seated) and `Revived`: the rows the
@@ -724,14 +722,9 @@ A result stands where inspect draws the capture:
   captured text and cost. One the edit pushes out has neither step nor
   rank, and keeps them too.
 - **`Selected`** lists what the simulated prompt would hold, with no mark
-  on what joined or left. In place of the rows of a type the capture can't
-  simulate it says "Can't be simulated under this edit. Its own section
-  says why.", and that type's seated keyword matches leave the
-  `Keyword matches` list with it. The type's figures and both totals draw
-  as `–`, spoken "not simulated": a sum never leaves a type out. The rows,
-  figures and totals can follow a new result a moment later, always
-  together, so that seating hundreds of rows doesn't hold up typing.
-  `Done` puts the captured ones back at once.
+  on what joined or left. The rows, figures and totals can follow a new
+  result a moment later, always together, so that seating hundreds of rows
+  doesn't hold up typing. `Done` puts the captured ones back at once.
 - **`Queries`** doesn't change: no value here moves a similarity.
 
 ### Why single-table-with-diffs and not side-by-side
@@ -779,11 +772,10 @@ what tuners do.
 
 One plain line of text above the tabs: rows newly seated, rows newly
 dropped and rows changed across the whole capture, by the rule above,
-then the types the capture can't fully answer, in words:
-"Approximate: Happenings", "Can't simulate: Chapter summaries". On a
-narrow screen it breaks between these parts, and inside only one longer
-than the line. Once the capture has been read it is there for as long as
-it is simulated, unless something stands in its place: the notice over a
+then the types the capture can't answer exactly, in words:
+"Approximate: Happenings". On a narrow screen it breaks between these
+parts, and inside only one longer than the line. Once the capture has been
+read it is there for as long as it is simulated, unless something stands in its place: the notice over a
 [captured budget that can't be used](#values-panel), or the words for a
 capture [found damaged at `Simulate`](#when-a-result-isnt-exact). A
 screen reader hears whichever of the three stands there, as it comes
@@ -793,8 +785,7 @@ announced.
 
 With nothing edited, and only then, it reads "No differences. These are
 the captured values." An edit that moves nothing shows its three zeros.
-A type that can't be simulated counts nothing, since it has no rows to
-compare; an approximate one's rows count.
+An approximate type's rows count.
 
 While a [value is bad](#values-panel) the line says that what stands under
 it isn't the answer to it: after the counts and the types, "A value can't
@@ -898,41 +889,19 @@ place.
 
 ### When a result isn't exact
 
-A capture can't answer every edit
+A capture can't answer every edit exactly
 ([`memory/probe.md → Simulatable parameters`](../../../memory/probe.md#simulatable-parameters)).
-The affected type says so on its tab, in the diff line and in a notice,
-which opens with "Approximate." or "Can't simulate." in heavier type. One
-edit can mark several types and refuse several, so each sentence is
-written from the whole result:
+The affected type says so on its tab (`≈`), in the diff line and in a
+notice over its table, which opens with "Approximate." in heavier type.
+One edit can mark several types, each with its own reason:
 
-- **Approximate** (`≈`) — the result is shown, with the reason above its
-  table:
-  - "This turn had keyword matches. How many of them get a seat depends on
-    the budget, and the capture can't recompute that." A budget edit on a
-    type with keyword matches; the other of entities and lore too, when
-    keyword cascading was on with a depth of 2 or more.
-  - "The edit changes which chapters are selected, and those decide which
-    happenings are boosted. This result still uses the captured chapters."
-    On Happenings.
-  - "Which chapters this edit would select isn't known, and those decide
-    which happenings are boosted. This result uses the captured chapters."
-    On Happenings, when Chapters can't be simulated.
-- **Can't simulate** (`✕`) — no result for this type: "The edit could
-  bring in a row that was cut before ranking, and such a row is stored
-  without its text or token cost." A row brought in that ends
-  `below threshold` needs no cost, so it refuses nothing and is listed
-  like any other. The notice stands in place of the funnel line, the
-  filters and the table, with the type's
-  [`Captured matches`](#per-type-tabs-entities--lore--happenings--threads--chapter-summaries)
-  kept under it. It goes on with what holds of the other types:
-  - With others refused too it names them: "Also can't be simulated:
-    Happenings."
-  - With Chapters refused and Happenings not: "Happenings still uses the
-    captured chapters.", and Happenings shows as approximate for that
-    reason.
-  - "The other types' results are exact.", of the types these two
-    sentences leave. It isn't said when none is left, or when one of them
-    is approximate.
+- "This turn had keyword matches. How many of them get a seat depends on
+  the budget, and the capture can't recompute that." A budget edit on a
+  type with keyword matches; the other of entities and lore too, when
+  keyword cascading was on with a depth of 2 or more.
+- "The edit changes which chapters are selected, and those decide which
+  happenings are boosted. This result still uses the captured chapters."
+  On Happenings.
 
 **Damage that shows only here.** A row the unpack doesn't prove can still
 fail a simulation. The words are the damaged capture's, "Unreadable: this
@@ -968,8 +937,7 @@ out.
   picker and the sort first, the filters and `Clear all captures` second.
 - **Capture detail** — the seven tabs become a Select on tablet and phone
   per the [Tabs pattern](../../patterns/tabs.md#tab-strip-overflow-rule),
-  whose options name a type marked `approximate` or `can't simulate` in
-  words.
+  whose options name a type marked `approximate` in words.
 - **Score tables** scroll sideways inside their own container and never
   reflow into cards. Name, result and score fit without scrolling.
 - **Simulate** — the values panel moves into a Sheet, 60 % tall, opened by
@@ -1031,7 +999,7 @@ isn't drawn yet. An empty draft or a missing lead doesn't disable it,
 since the request outlives both. While `Cancel` stands in Send's place
 the box stays drawn.
 
-A deep capture holds up the turn while it is written, about 0.03 s on
+A deep capture holds up the turn while it is written, about 0.07 s on
 desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
 On an Android phone neither that nor what opening one costs is measured
 yet, and until both are the Android app doesn't offer the checkbox.

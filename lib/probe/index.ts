@@ -75,7 +75,6 @@ export type {
   SimulationEdit,
   SimulationRefusal,
   SimulationResult,
-  TypeRefusal,
   TypeSimulation,
   UnfaithfulReason,
 } from './simulate'

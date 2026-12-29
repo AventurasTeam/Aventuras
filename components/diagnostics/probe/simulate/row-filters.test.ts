@@ -21,7 +21,6 @@ describe('Changes only', () => {
     const outcome = outcomeOf(payload, SIM_CASES.dropTwo.edit)
     if (outcome.kind !== 'result') throw new Error(`No result: ${outcome.kind}`)
     const { entities } = outcome.result.types
-    if (entities.status !== 'simulated') throw new Error('Entities was refused')
     const change = rowChanges(entities.rows, {
       captured: payload.params.ranker.minScoreThreshold,
       simulated: outcome.ranker.minScoreThreshold,
@@ -40,7 +39,6 @@ describe('Changes only', () => {
     const outcome = outcomeOf(payload, SIM_CASES.dropTwo.edit)
     if (outcome.kind !== 'result') throw new Error(`No result: ${outcome.kind}`)
     const { entities } = outcome.result.types
-    if (entities.status !== 'simulated') throw new Error('Entities was refused')
     const four: readonly ScoreRow[] = entities.rows.slice(0, 4)
     const changes: readonly (RowChange | null)[] = ['seated', 'dropped', 'changed', null]
     // With a simulated half, or the filter keeps a row whatever it is told.

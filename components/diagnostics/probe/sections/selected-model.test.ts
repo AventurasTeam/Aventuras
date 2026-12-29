@@ -543,7 +543,6 @@ describe('the seats it is handed', () => {
   it("shows a result's rows and figures for that type, and the capture's for the others", () => {
     const payload = built()
     const { happenings } = simulateCapture(payload, { budgets: { happenings: 1 } }).types
-    if (happenings.status !== 'simulated') throw new Error('Happenings was refused')
 
     const captured = selectedModel(payload)
     const model = selectedModel(payload, { ...capturedSeats(payload), happenings })

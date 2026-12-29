@@ -4,7 +4,6 @@ import type { DropReason } from '@/lib/db'
 import {
   decodeCapture,
   mergeRankerParams,
-  replayType,
   simulateCapture,
   SimulationRefusedError,
   type SimulatedRow,
@@ -20,13 +19,12 @@ import { revivedSet, rowsOf, type ScoreRow } from '../sections/score-rows'
 
 type CaseName = keyof typeof SIM_CASES
 type Answering = Exclude<CaseName, 'nullBudget' | 'rowWithoutCost'>
-type Mark = UnfaithfulReason | 'refused'
 type Moved = [id: string, flip: SimulatedRow['selectionFlip'], result: DropReason]
 
 type Expected = {
   mode: 'light' | 'deep'
   /** The types that aren't simulated and faithful. */
-  marks: Partial<Record<RetrievalType, Mark>>
+  marks: Partial<Record<RetrievalType, UnfaithfulReason>>
   /** Every row whose seat or result changed. */
   moved: Moved[]
 }
@@ -94,51 +92,25 @@ const EXPECTED: Record<Answering, Expected> = {
       ['hp_gen_160', null, 'pre_filtered'],
     ],
   },
-  refusedOne: {
+  liftedAndSeated: {
     mode: 'deep',
-    marks: { happenings: 'refused' },
-    moved: [['en_named', 'seated', 'not_dropped']],
-  },
-  refusedChapters: {
-    mode: 'deep',
-    marks: { chapters: 'refused', happenings: 'chapter-boost' },
-    moved: [],
-  },
-  refusedChaptersAndHappenings: {
-    mode: 'deep',
-    marks: { chapters: 'refused', happenings: 'refused' },
-    moved: [],
-  },
-  refusedEntitiesAndHappenings: {
-    mode: 'deep',
-    marks: { entities: 'refused', happenings: 'refused' },
-    moved: [],
-  },
-  refusedBesideMovedChapters: {
-    mode: 'deep',
-    marks: { entities: 'refused', happenings: 'chapter-boost' },
-    moved: [['ch_second', 'dropped', 'over_budget']],
-  },
-  refusedExemptRow: { mode: 'deep', marks: { happenings: 'refused' }, moved: [] },
-  refusedAll: {
-    mode: 'deep',
-    marks: {
-      entities: 'refused',
-      lore: 'refused',
-      happenings: 'refused',
-      threads: 'refused',
-      chapters: 'refused',
-    },
-    moved: [],
+    marks: {},
+    // The lifted row takes its seat first: one row no longer fits beside it, and diversity
+    // moves another under the minimum.
+    moved: [
+      ['hp_tail', 'seated', 'not_dropped'],
+      ['hp_gen_118', 'dropped', 'over_budget'],
+      ['hp_gen_132', null, 'below_threshold'],
+      ['hp_gen_160', null, 'pre_filtered'],
+    ],
   },
 }
 
 const EVERY = Object.keys(SIM_CASES) as CaseName[]
 const ANSWERING = Object.keys(EXPECTED) as Answering[]
 
-const statusOf = (result: SimulationResult, type: RetrievalType): Mark | 'faithful' => {
+const statusOf = (result: SimulationResult, type: RetrievalType): UnfaithfulReason | 'faithful' => {
   const found = result.types[type]
-  if (found.status === 'refused') return 'refused'
   return found.faithful ? 'faithful' : found.reason
 }
 
@@ -148,18 +120,13 @@ const statusesOf = (result: SimulationResult) =>
 const ALL_FAITHFUL = Object.fromEntries(RETRIEVAL_TYPES.map((type) => [type, 'faithful']))
 
 const movedOf = (result: SimulationResult): Moved[] =>
-  RETRIEVAL_TYPES.flatMap((type) => {
-    const found = result.types[type]
-    return found.status === 'refused' ? [] : [...found.rows]
-  })
+  RETRIEVAL_TYPES.flatMap((type) => [...result.types[type].rows])
     .filter((row) => row.selectionFlip !== null || row.dropReasonChanged)
     .map((row): Moved => [row.captured.target_id, row.selectionFlip, row.simulated.drop_reason])
 
 function rowsUnder(name: Answering, type: RetrievalType): readonly SimulatedRow[] {
   const { payload, edit } = SIM_CASES[name]
-  const found = simulateCapture(payload(), edit).types[type]
-  if (found.status === 'refused') throw new Error(`${name}: ${type} came back refused`)
-  return found.rows
+  return simulateCapture(payload(), edit).types[type].rows
 }
 
 const revivedIds = (rows: readonly ScoreRow[], minimum: number): string[] =>
@@ -234,7 +201,7 @@ describe('the marked cases', () => {
     ])
   })
 
-  it.each(['chapterBoost', 'threeMarked', 'refusedChapters'] as const)(
+  it.each(['chapterBoost', 'threeMarked'] as const)(
     '%s holds a happening the captured chapters boosted',
     (name) => {
       const { happenings } = SIM_CASES[name].payload().pools
@@ -347,43 +314,14 @@ describe('the rows an edit moves over the pre-filter', () => {
     expect(edit).toEqual({ ranker: { kwBoost: 0.3 } })
   })
 
-  it('refusedExemptRow lifts the same row under the minimum, past the bypass', () => {
-    const { payload, edit } = SIM_CASES.refusedExemptRow
-    const { params, pools } = payload()
-    const ranker = mergeRankerParams(params.ranker, edit.ranker)
-    const { traces } = replayType({ ...payload(), params: { ...params, ranker } }, 'happenings')
-    const cut = new Set(
-      pools.happenings.filter((row) => row.mmr_rank === null).map((row) => row.target_id),
-    )
-    const lifted = traces.filter((row) => row.mmrRank !== null && cut.has(row.id))
-    expect(lifted.map((row) => row.id)).toEqual(['hp_tail'])
-    expect(lifted[0].bypassTriggered).toBe(true)
-    expect(lifted[0].mmrScore).toBeLessThan(ranker.minScoreThreshold)
-  })
-})
-
-describe('the refused cases', () => {
-  const refused = ANSWERING.flatMap((name) =>
-    RETRIEVAL_TYPES.filter((type) => EXPECTED[name].marks[type] === 'refused').map(
-      (type) => [name, type] as const,
-    ),
-  )
-
-  it.each(refused)('%s: the capture cut the row of %s its edit lifts', (name, type) => {
-    const { pools, funnels } = SIM_CASES[name].payload()
-    expect(funnels[type].pre_filtered_size).toBe(200)
-    expect(funnels[type].pool_size).toBeGreaterThan(200)
-    expect(pools[type].find((row) => row.target_id.endsWith('_tail'))).toMatchObject({
-      drop_reason: 'pre_filtered',
-      tokens_estimated: expect.any(Number),
+  it('liftedAndSeated ranks the same cut row first, and seats it', () => {
+    const rows = rowsUnder('liftedAndSeated', 'happenings')
+    const lifted = rows.find((row) => row.captured.target_id === 'hp_tail')
+    expect(lifted).toMatchObject({
+      captured: { mmr_rank: null, selected: false },
+      simulated: { mmr_rank: 0, drop_reason: 'not_dropped' },
+      selectionFlip: 'seated',
     })
-  })
-
-  it('refusedEntitiesAndHappenings keeps a seated entity match to list', () => {
-    const { keyword_injections } = SIM_CASES.refusedEntitiesAndHappenings.payload()
-    expect(keyword_injections.map((match) => [match.target_kind, match.seated])).toEqual([
-      ['entity', true],
-    ])
   })
 })
 

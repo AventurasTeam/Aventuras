@@ -22,8 +22,8 @@ const NAMES = [
   'Chapter summaries',
 ]
 const MARKS: SectionMarks = {
-  lore: { kind: 'approximate', label: 'approximate' },
-  chapters: { kind: 'refused', label: "can't simulate" },
+  lore: { label: 'approximate' },
+  chapters: { label: 'approximate' },
 }
 
 // A plain spy never passes the value back, so every story without `PassingStrip` is a frozen host.
@@ -92,31 +92,28 @@ export const DesktopStrip: Story = {
   },
 }
 
-/** A mark draws its glyph in its tone, under a pointer too, and speaks its words in the tab's name. */
+/** A mark draws its glyph in the warning tone, under a pointer too, and speaks its words in the tab's name. */
 export const MarksOnTheStrip: Story = {
   args: { marks: MARKS },
   play: async () => {
     await waitForTier('desktop', WAIT)
     await screen.findByRole('tablist', { name: LABEL }, WAIT)
-    const drawn = [
-      ['Lore', 'approximate', '≈', '--warning-text'],
-      ['Chapter summaries', "can't simulate", '✕', '--danger-text'],
-    ] as const
+    const drawn = ['Lore', 'Chapter summaries']
     // Only Vitest can move the browser's own pointer.
     const browser = await import('vitest/browser').catch(() => null)
-    for (const [name, words, glyph, tone] of drawn) {
-      const trigger = tab(new RegExp(`^${name}\\s+${words}$`))
-      const mark = within(trigger).getByRole('img', { name: words })
+    for (const name of drawn) {
+      const trigger = tab(new RegExp(`^${name}\\s+approximate$`))
+      const mark = within(trigger).getByRole('img', { name: 'approximate' })
       expect(mark).toBeVisible()
-      const drawnGlyph = within(mark).getByText(glyph)
+      const drawnGlyph = within(mark).getByText('≈')
       expect(drawnGlyph).toHaveAttribute('aria-hidden', 'true')
-      expect(inkOf(drawnGlyph)).toBe(themeInk(tone, trigger))
+      expect(inkOf(drawnGlyph)).toBe(themeInk('--warning-text', trigger))
       if (browser === null) continue
       await browser.userEvent.hover(trigger)
       // The label taking the hover colour shows the pointer arrived.
       const primary = themeInk('--fg-primary', trigger)
       await waitFor(() => expect(inkOf(within(trigger).getByText(name))).toBe(primary), WAIT)
-      expect(inkOf(drawnGlyph)).toBe(themeInk(tone, trigger))
+      expect(inkOf(drawnGlyph)).toBe(themeInk('--warning-text', trigger))
     }
     await parkPointer()
     expect(screen.getAllByRole('img')).toHaveLength(2)
@@ -180,7 +177,7 @@ const selectPlay = (tier: Tier, height: number) => async () => {
     'Lore · approximate',
     'Happenings',
     'Threads',
-    "Chapter summaries · can't simulate",
+    'Chapter summaries · approximate',
   ])
 
   await userEvent.click(within(list).getByRole('option', { name: 'Lore · approximate' }))

@@ -208,7 +208,6 @@
       },
       "keyword": {
         "title": "Keyword matches",
-        "titleInCapture": "Captured matches",
         "seatedCount": "{{n, number}} seated",
         "cutCount": "{{n, number}} cut",
         "seated": "seated",
@@ -395,20 +394,13 @@
       "exact": {
         "keywordSeats": "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that.",
         "chapterBoost": "The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.",
-        "chapterBoostUnknown": "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters.",
-        "refused": "The edit could bring in a row that was cut before ranking, and such a row is stored without its text or token cost.",
-        "alsoRefused": "Also can't be simulated: {{types}}.",
-        "separator": ", ",
-        "capturedChapters": "{{happenings}} still uses the captured chapters.",
-        "othersExact": "The other types' results are exact."
+        "separator": ", "
       },
       "marks": {
-        "approximate": "approximate",
-        "refused": "can't simulate"
+        "approximate": "approximate"
       },
       "lead": {
-        "approximate": "Approximate.",
-        "refused": "Can't simulate."
+        "approximate": "Approximate."
       },
       "row": {
         "new": "NEW",
@@ -438,10 +430,6 @@
           "chapterBoost": "No ranked row changed, but this result still uses the captured chapters."
         }
       },
-      "selected": {
-        "refused": "Can't be simulated under this edit. Its own section says why.",
-        "notSimulated": "not simulated"
-      },
       "diff": {
         "none": "No differences. These are the captured values.",
         "noneBadValue": "A value can't be used. These are the captured values.",
@@ -453,7 +441,6 @@
         "changed_one": "{{count, number}} changed",
         "changed_other": "{{count, number}} changed",
         "approximate": "Approximate: {{types}}",
-        "refused": "Can't simulate: {{types}}",
         "label": {
           "seated_one": "{{count, number}} newly seated",
           "seated_other": "{{count, number}} newly seated",

@@ -7,7 +7,7 @@ import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 import { outcomeOf, type SimulatedOutcome } from './outcome'
 import {
   diffCounts,
-  inexactTypes,
+  approximateTypes,
   rankMoved,
   rowChanges,
   shownScoreMoved,
@@ -39,7 +39,7 @@ const minimumOf = ({ payload, outcome }: Compared) => ({
 
 function rowsIn({ outcome }: Compared, type: RetrievalType): readonly SimulatedRow[] {
   const simulation = outcome.result.types[type]
-  return simulation.status === 'refused' ? [] : simulation.rows
+  return simulation.rows
 }
 
 /** Every row of every simulated type, each under its own type's predicate. */
@@ -236,25 +236,10 @@ describe('diffCounts', () => {
 
   it("counts an approximate type's rows", () => {
     const { payload, outcome } = compare(CAPTURES.keyword(), { budgets: { entities: 1 } })
-    expect(inexactTypes(outcome).approximate).toContain('entities')
+    expect(approximateTypes(outcome)).toContain('entities')
     const seated = payload.pools.entities.filter((row) => row.selected)
     expect(seated.length).toBeGreaterThan(0)
     expect(diffCounts(payload, outcome).dropped).toBe(seated.length)
-  })
-
-  it('counts the types past a refused one', () => {
-    const { payload, outcome } = compare(SIM_CASES.refusedOne.payload(), {
-      ranker: { kwBoost: 1 },
-      budgets: { threads: 1 },
-    })
-    expect(inexactTypes(outcome).refused).toEqual(['happenings'])
-    expect(diffCounts(payload, outcome)).toEqual({ seated: 1, dropped: 1, changed: 0 })
-  })
-
-  it('counts nothing with every type refused', () => {
-    const { payload, outcome } = compareCase('refusedAll')
-    expect(diffCounts(payload, outcome)).toEqual(NO_CHANGE)
-    expect(inexactTypes(outcome)).toEqual({ approximate: [], refused: RETRIEVAL_TYPES })
   })
 
   const WITH_A_RESULT = (Object.keys(SIM_CASES) as CaseName[]).filter(
@@ -276,10 +261,10 @@ describe('diffCounts', () => {
   })
 
   // Literals, so that a fault shared with the helpers above can't hide: rows in all five types,
-  // a seat beside a refused type, and a mark that only the two minimums make.
+  // a row seated from the cut tail, and a mark that only the two minimums make.
   it.each<[CaseName, number, number, number]>([
     ['scoreMoves', 1, 1, 10],
-    ['refusedOne', 1, 0, 0],
+    ['liftedAndSeated', 1, 1, 2],
     ['liftedUnderTheMinimum', 0, 0, 2],
     ['thresholdRevives', 0, 0, 1],
   ])('counts %s as %i seated, %i dropped, %i changed', (name, seated, dropped, changed) => {
@@ -288,13 +273,12 @@ describe('diffCounts', () => {
   })
 })
 
-describe('inexactTypes', () => {
-  it.each<[CaseName, readonly RetrievalType[], readonly RetrievalType[]]>([
-    ['dropTwo', [], []],
-    ['threeMarked', ['entities', 'lore', 'happenings'], []],
-    ['refusedChapters', ['happenings'], ['chapters']],
-    ['refusedChaptersAndHappenings', [], ['happenings', 'chapters']],
-  ])('reads %s', (name, approximate, refused) => {
-    expect(inexactTypes(compareCase(name).outcome)).toEqual({ approximate, refused })
+describe('approximateTypes', () => {
+  it.each<[CaseName, readonly RetrievalType[]]>([
+    ['dropTwo', []],
+    ['threeMarked', ['entities', 'lore', 'happenings']],
+    ['chapterBoost', ['happenings']],
+  ])('reads %s', (name, approximate) => {
+    expect(approximateTypes(compareCase(name).outcome)).toEqual(approximate)
   })
 })

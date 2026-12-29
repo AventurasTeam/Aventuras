@@ -17,7 +17,6 @@ export type DiffLineProps = {
   badValue: boolean
   counts: DiffCounts
   approximate: readonly RetrievalType[]
-  refused: readonly RetrievalType[]
 }
 
 /** Spoken apart from what is drawn: a screen reader would make "−2 dropped" a negative number. */
@@ -42,13 +41,13 @@ function saidCounts({ seated, dropped, changed }: DiffCounts): Said {
   }
 }
 
-function saidTypes(kind: 'approximate' | 'refused', types: readonly RetrievalType[]): string[] {
+function saidApproximate(types: readonly RetrievalType[]): string[] {
   if (types.length === 0) return []
   const names = types.map(typeLabel).join(t('diagnostics:probe.simulate.exact.separator'))
-  return [t(`diagnostics:probe.simulate.diff.${kind}`, { types: names })]
+  return [t('diagnostics:probe.simulate.diff.approximate', { types: names })]
 }
 
-function saidWhole({ edited, badValue, counts, approximate, refused }: DiffLineProps): Said {
+function saidWhole({ edited, badValue, counts, approximate }: DiffLineProps): Said {
   if (!edited) {
     const none = badValue
       ? t('diagnostics:probe.simulate.diff.noneBadValue')
@@ -57,8 +56,7 @@ function saidWhole({ edited, badValue, counts, approximate, refused }: DiffLineP
   }
   const { items, spoken } = saidCounts(counts)
   const more = [
-    ...saidTypes('approximate', approximate),
-    ...saidTypes('refused', refused),
+    ...saidApproximate(approximate),
     ...(badValue ? [t('diagnostics:probe.simulate.diff.badValue')] : []),
   ]
   return { items: [...items, ...more], spoken: [spoken, ...more].join('. ') }

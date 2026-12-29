@@ -86,7 +86,6 @@ describe.each(EVERY)('%s', (_, build) => {
     const { types } = simulateCapture(payload, {})
     for (const type of RETRIEVAL_TYPES) {
       const result = types[type]
-      if (result.status !== 'simulated') throw new Error(`${type} was refused`)
       expect(result.faithful, type).toBe(true)
       expect(result.rows, type).toHaveLength(payload.pools[type].length)
       expect(

@@ -59,12 +59,11 @@ const LONG_LINE: KeywordMatchLine = {
 
 type HarnessProps = {
   lines: readonly KeywordMatchLine[]
-  inCapture?: boolean
   /** The block's own. Default: the page's, less its inset. */
   width?: number
 }
 
-function Harness({ lines, inCapture, width }: HarnessProps) {
+function Harness({ lines, width }: HarnessProps) {
   const [view, setView] = useState(PROBE_VIEW_DEFAULTS)
   const key = keywordKey('entities')
   return (
@@ -73,7 +72,6 @@ function Harness({ lines, inCapture, width }: HarnessProps) {
       <View style={{ width }}>
         <KeywordMatchesBlock
           lines={lines}
-          inCapture={inCapture}
           open={isExpanded(view, key)}
           onToggle={() => setView(toggleExpanded(view, key))}
         />
@@ -203,25 +201,25 @@ export const NothingWithNoMatch: Story = {
 // A section's inset, both sides.
 const SECTION_INSET = 24
 
-/** A refused type's heading leaves the count its room: whole, not cut to an ellipsis. */
+/** The heading leaves the count its room: whole, not cut to an ellipsis. */
 const countFits = (
   screenWidth: number,
   count: string,
   lines: readonly KeywordMatchLine[],
 ): Story => ({
   globals: PHONE,
-  args: { lines, inCapture: true, width: screenWidth - SECTION_INSET },
+  args: { lines, width: screenWidth - SECTION_INSET },
   play: async () => {
     await waitForTier('phone', WAIT)
     const drawn = await screen.findByText(count, {}, WAIT)
     await expect(drawn.clientWidth).toBeGreaterThan(0)
     await expect(drawn.scrollWidth).toBeLessThanOrEqual(drawn.clientWidth)
-    await expect(screen.getByRole('button', { name: 'Captured matches' })).toBeVisible()
+    await expect(screen.getByRole('button', { name: 'Keyword matches' })).toBeVisible()
   },
 })
 
-export const CapturedCountFitsAt360 = countFits(360, '2 seated · 1 cut', LINES)
-export const CapturedCountFitsAt320 = countFits(
+export const CountFitsAt360 = countFits(360, '2 seated · 1 cut', LINES)
+export const CountFitsAt320 = countFits(
   320,
   '8 seated',
   Array.from({ length: 8 }, (_, index) => ({ ...LINES[0]!, key: `${index}:en_gate` })),

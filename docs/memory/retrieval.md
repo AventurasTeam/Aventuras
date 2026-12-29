@@ -2423,9 +2423,10 @@ so nothing pays twice for the same row within a turn.
 `rankPerType` scores and sorts the whole pool but defers the token
 estimate to the `preFilterTopN` slice, so a row that MMR will never see
 costs nothing and carries `tokensEstimated: null` in its trace. That is
-sound because a pre-filtered row can never be seated — not by the pass
-and not by the probe simulator, which refuses an edit that would need its
-cost: its row holds neither its text nor its cost. Per-row cost is
+sound because a pre-filtered row can never be seated by the pass. The
+probe's simulator can lift one, so a
+[deep capture](./probe.md#deep-mode-per-capture-opt-in) prices those rows
+itself as it is written. Per-row cost is
 ~45-60 µs with js-tiktoken `o200k_base`; capping the row count is what
 took the pass from ~140ms to ~108ms at dim 384 — both endpoints from the pre-fix
 bench fixture (see [Per-turn cost budget](#per-turn-cost-budget)).

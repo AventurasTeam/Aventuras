@@ -209,7 +209,6 @@ export const AScoreThatShowsNoMoveDrawsNone = over(UNSHOWN_MOVES, async () => {
   const { result } = resultOf(UNSHOWN_MOVES)
   for (const type of RETRIEVAL_TYPES) {
     const simulated = result.types[type]
-    if (simulated.status === 'refused') throw new Error(`${type} was refused`)
     const moved = simulated.rows
       .filter((row) => row.captured.final_score !== row.simulated.final_score)
       .map((row) => row.captured.display_name)
@@ -517,6 +516,23 @@ export const TabletPanelIsAColumn: Story = {
   parameters: TABLET_FLOOR,
 }
 
+/** A row the capture cut, lifted and seated: marked new, with the text and cost it was stored with. */
+export const AnEditSeatsARowTheCaptureCut = over(SIM_CASES.liftedAndSeated, async () => {
+  await openSection('happenings')
+  await enterSimulate()
+  await typeEdit(SIM_CASES.liftedAndSeated.edit)
+  const table = await tableOf('happenings')
+  await waitFor(() => expect(nameIn(bodyRows(table)[0]!)).toBe('The oldest vow'), WAIT)
+  const lifted = bodyRows(table)[0]!
+  await expect(toneOf(lifted)).toBe('success')
+  await expect(cellText(lifted, 'result')).toBe('✓ seatedNEW')
+  await expect(cellText(lifted, 'rank')).toBe('1')
+  await inRowSheet(lifted, async (sheet) => {
+    await expect(within(sheet).getByText(/^25 tokens/)).toBeVisible()
+    await expect(within(sheet).getByText(/comes up again/)).toBeVisible()
+  })
+})
+
 /** Each of the table's rows is a Tab stop, and the panel at its right comes before them all. */
 async function tabIntoThePanel(): Promise<void> {
   await openSection('happenings')
@@ -534,9 +550,9 @@ async function tabIntoThePanel(): Promise<void> {
   await expect(box(valueInput(ENTITIES)).left).toBeGreaterThanOrEqual(box(table).right)
 }
 
-export const DesktopTabReachesThePanelFirst = over(SIM_CASES.refusedOne, tabIntoThePanel)
+export const DesktopTabReachesThePanelFirst = over(SIM_CASES.liftedAndSeated, tabIntoThePanel)
 export const TabletTabReachesThePanelFirst: Story = {
-  ...over(SIM_CASES.refusedOne, tabIntoThePanel, 'tablet'),
+  ...over(SIM_CASES.liftedAndSeated, tabIntoThePanel, 'tablet'),
   globals: TABLET,
   parameters: TABLET_FLOOR,
 }
@@ -569,7 +585,7 @@ export const PhonePanelIsASheet: Story = {
 }
 
 /** Far more seated happenings than the box shows; the panel's column comes and goes beside them. */
-export const SelectedKeepsItsPlaceThroughSimulate = over(SIM_CASES.refusedOne, async () => {
+export const SelectedKeepsItsPlaceThroughSimulate = over(SIM_CASES.liftedAndSeated, async () => {
   const scroller = await waitFor(sectionScroller, WAIT)
   scroller.scrollTop = 300
   await expect(scroller.scrollTop).toBe(300)

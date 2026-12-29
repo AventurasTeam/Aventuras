@@ -20,7 +20,7 @@ const meta: Meta<typeof DiffLine> = {
   title: 'Compounds/Diagnostics/Probe/DiffLine',
   component: DiffLine,
   parameters: { layout: 'padded' },
-  args: { edited: true, badValue: false, counts: NOTHING, approximate: [], refused: [] },
+  args: { edited: true, badValue: false, counts: NOTHING, approximate: [] },
   // In its region, which speaks for it.
   render: (diff) => <SimulateStatus says={{ kind: 'diff', diff }} />,
 }
@@ -104,13 +104,12 @@ export const AnEditThatMovesNothing: Story = {
 export const CountsWithTypesThatArentExact: Story = {
   args: {
     counts: { seated: 1, dropped: 2, changed: 1300 },
-    approximate: ['lore'],
-    refused: ['happenings'],
+    approximate: ['lore', 'happenings'],
   },
   play: async () => {
     await expectCounted(
-      "+1 seated · −2 dropped · 1,300 changed · Approximate: Lore · Can't simulate: Happenings",
-      "1 newly seated, 2 newly dropped, 1,300 changed. Approximate: Lore. Can't simulate: Happenings",
+      '+1 seated · −2 dropped · 1,300 changed · Approximate: Lore, Happenings',
+      '1 newly seated, 2 newly dropped, 1,300 changed. Approximate: Lore, Happenings',
     )
   },
 }
@@ -121,12 +120,11 @@ export const ABadValueOverAResult: Story = {
     badValue: true,
     counts: { seated: 1, dropped: 2, changed: 1300 },
     approximate: ['lore'],
-    refused: ['happenings'],
   },
   play: async () => {
     await expectCounted(
-      "+1 seated · −2 dropped · 1,300 changed · Approximate: Lore · Can't simulate: Happenings · A value can't be used, so this is an earlier result.",
-      "1 newly seated, 2 newly dropped, 1,300 changed. Approximate: Lore. Can't simulate: Happenings. A value can't be used, so this is an earlier result.",
+      "+1 seated · −2 dropped · 1,300 changed · Approximate: Lore · A value can't be used, so this is an earlier result.",
+      "1 newly seated, 2 newly dropped, 1,300 changed. Approximate: Lore. A value can't be used, so this is an earlier result.",
     )
   },
 }
@@ -166,28 +164,15 @@ export const ABadValueOverAResultFitsAPhone = badValueInAPhone(
   {
     counts: { seated: 100, dropped: 200, changed: 1300 },
     approximate: ['lore'],
-    refused: ['happenings'],
   },
   "A value can't be used, so this is an earlier result.",
 )
-
-export const EveryTypeRefused: Story = {
-  args: { refused: RETRIEVAL_TYPES },
-  play: async () => {
-    const types = 'Entities, Lore, Happenings, Threads, Chapter summaries'
-    await expectCounted(
-      `+0 seated · −0 dropped · 0 changed · Can't simulate: ${types}`,
-      `0 newly seated, 0 newly dropped, 0 changed. Can't simulate: ${types}`,
-    )
-  },
-}
 
 /** A break falls between two items, each with the separator after it, at any phone's width. */
 export const WrapsWholeItems: Story = {
   args: {
     counts: { seated: 1, dropped: 2, changed: 1300 },
     approximate: ['lore'],
-    refused: ['happenings'],
   },
   render: (args) => (
     <View testID="phone">
@@ -198,13 +183,7 @@ export const WrapsWholeItems: Story = {
     const heights = new Set<number>()
     for (let width = 320; width <= 440; width += 4) {
       screen.getByTestId('phone').style.width = `${width}px`
-      for (const item of [
-        '+1 seated ·',
-        '−2 dropped ·',
-        '1,300 changed ·',
-        'Approximate: Lore ·',
-        "Can't simulate: Happenings",
-      ]) {
+      for (const item of ['+1 seated ·', '−2 dropped ·', '1,300 changed ·', 'Approximate: Lore']) {
         expect([width, item, rowsOver(item)]).toEqual([width, item, 1])
       }
       expectNoWordCut()
@@ -217,7 +196,8 @@ export const WrapsWholeItems: Story = {
 
 /** An item longer than the line breaks at its spaces, and its separator never starts a row. */
 export const AnItemLongerThanTheLineWrapsInside: Story = {
-  args: { approximate: RETRIEVAL_TYPES, refused: RETRIEVAL_TYPES },
+  // The bad value's sentence follows the long item, so that item ends in a separator.
+  args: { approximate: RETRIEVAL_TYPES, badValue: true },
   render: (args) => (
     <View testID="phone">
       <DiffLine {...args} />
@@ -273,7 +253,6 @@ function Edited(): ReactElement {
             badValue: false,
             counts: edited ? { seated: 0, dropped: 2, changed: 0 } : NOTHING,
             approximate: [],
-            refused: [],
           },
         }}
       />

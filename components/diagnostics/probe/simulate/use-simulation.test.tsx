@@ -92,7 +92,6 @@ function renderSimulation(initialProps: Props) {
 function simulated(outcome: SimulationOutcome | null, type: RetrievalType) {
   if (outcome?.kind !== 'result') throw new Error(`the outcome is ${outcome?.kind ?? 'null'}`)
   const found = outcome.result.types[type]
-  if (found.status !== 'simulated') throw new Error(`${type} was refused`)
   return found
 }
 

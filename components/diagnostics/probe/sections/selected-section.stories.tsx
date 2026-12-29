@@ -10,7 +10,7 @@ import type { RetrievalType } from '@/lib/retrieval'
 import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 
 import { FailedNotice } from './failed-notice'
-import { capturedSeats, type SeatsOf, type TypeSeats } from './selected-model'
+import { capturedSeats, type TypeSeats } from './selected-model'
 import { SelectedSection } from './selected-section'
 import { box, isBefore } from '../../stories/row-frame'
 import { PHONE, TabFrame, WAIT } from '../../stories/tab-plays'
@@ -176,7 +176,7 @@ function Harness({
   expanded?: readonly string[]
   passBack?: boolean
   /** The types whose seats differ from the capture's. */
-  seats?: Partial<Record<RetrievalType, SeatsOf>>
+  seats?: Partial<Record<RetrievalType, TypeSeats>>
   notice?: ReactNode
 }) {
   const [payload] = useState(capture)
@@ -697,31 +697,6 @@ export const NegativeBudgetBesideAKeywordMatch: Story = {
     await expect(headingSpoken('Lore · -7 of -5, 40 of it keyword matches')).not.toHaveAttribute(
       'aria-label',
     )
-  },
-}
-
-/** No result, so no rows and no figure: a total without it would read as the prompt's size. */
-export const ARefusedTypeHasNoFigure: Story = {
-  args: { capture: drawn, seats: { happenings: 'refused' } },
-  play: async () => {
-    await waitForTier('desktop', WAIT)
-    await expect(headingSpoken('Happenings · not simulated of not simulated')).toHaveTextContent(
-      'Happenings · – of –',
-    )
-    await expect(lineSpoken('not simulated tokens of memory')).toHaveTextContent(
-      '– tokens of memory',
-    )
-    await expect(lineSpoken('2,690 always sent · not simulated retrieved')).toHaveTextContent(
-      '2,690 always sent · – retrieved',
-    )
-    // One line where its rows were, and no other type's touched.
-    await expect(
-      screen.getByText("Can't be simulated under this edit. Its own section says why."),
-    ).toBeVisible()
-    await expect(screen.queryByText("Linde's vow")).toBeNull()
-    await expect(screen.queryByText('Nothing seated')).toBeNull()
-    await expect(headings()).toContain('Threads · 300 of 400')
-    await expect(groupRows().map(textsOf)).toContainEqual(['Who sent the letter — pending', '45'])
   },
 }
 

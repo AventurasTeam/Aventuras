@@ -129,7 +129,7 @@ export function replayType(payload: ProbeCapturePayload, type: RetrievalType): R
     const base = {
       id: r.target_id,
       displayName: r.display_name,
-      // Never counted: the cost comes from the capture. Null in a light one alone.
+      // Never counted: every cost comes from the capture.
       renderedText: r.display_text ?? '',
       sims: [...r.sims],
       vector,

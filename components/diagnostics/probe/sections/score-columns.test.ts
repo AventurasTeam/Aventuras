@@ -440,7 +440,6 @@ describe('a result compared with the capture', () => {
     const outcome = outcomeOf(payload, edit)
     if (outcome.kind !== 'result') throw new Error(`The edit gave no result: ${outcome.kind}`)
     const simulation = outcome.result.types[type]
-    if (simulation.status === 'refused') throw new Error(`${type} was refused`)
     const { minScoreThreshold } = outcome.ranker
     const change = rowChanges(simulation.rows, {
       captured: payload.params.ranker.minScoreThreshold,
@@ -561,7 +560,6 @@ describe('a result compared with the capture', () => {
       let moved = 0
       for (const type of RETRIEVAL_TYPES) {
         const simulation = types[type]
-        if (simulation.status === 'refused') throw new Error(`${type} was refused`)
         const score = columnSpecs(type, comparing(null)).find(({ id }) => id === 'score')!
         for (const row of simulation.rows) {
           if (row.captured.final_score !== row.simulated.final_score) moved += 1
@@ -587,7 +585,6 @@ describe('a result compared with the capture', () => {
   it('reads a row with no change as it does with nothing compared', () => {
     const payload = CAPTURES.revived()
     const { happenings } = simulateCapture(payload, {}).types
-    if (happenings.status !== 'simulated') throw new Error('Happenings was refused')
     const { rows } = happenings
     const revived = revivedSet(rows, payload.params.ranker.minScoreThreshold)
     expect(revived.size).toBe(3)

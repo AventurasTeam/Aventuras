@@ -15,7 +15,7 @@ import { PROBE_VIEW_DEFAULTS, type ProbeView } from '@/lib/stores'
 import { CaptureSections, type SectionsSimulation } from './capture-sections'
 import { box } from '../../stories/row-frame'
 import { bodyRows, listed, tableOf } from '../../stories/simulate-plays'
-import { button, expectPressed, pause, PHONE, queryButton, WAIT } from '../../stories/tab-plays'
+import { button, expectPressed, pause, PHONE, WAIT } from '../../stories/tab-plays'
 import { storedCaptureOf } from '../fixtures/build-capture'
 import { SIM_CASES } from '../fixtures/simulate-cases'
 import { exactnessOf } from '../simulate/exactness'
@@ -282,23 +282,19 @@ export const EnteringSimulateKeepsTheSection: Story = {
 }
 
 export const MarksOnTheStrip: Story = {
-  args: { sim: 'refusedChapters', initial: { section: 'queries' } },
+  args: { sim: 'threeMarked', initial: { section: 'queries' } },
   play: async () => {
     await waitForTier('desktop', WAIT)
-    const marked = [
-      ['Happenings', 'approximate', '≈'],
-      ['Chapter summaries', "can't simulate", '✕'],
-    ] as const
-    for (const [name, words, glyph] of marked) {
+    for (const name of ['Entities', 'Lore', 'Happenings']) {
       const tab = await screen.findByRole(
         'tab',
-        { name: new RegExp(`^${name}\\s+${words}$`) },
+        { name: new RegExp(`^${name}\\s+approximate$`) },
         WAIT,
       )
-      expect(within(tab).getByText(glyph)).toBeVisible()
+      expect(within(tab).getByText('≈')).toBeVisible()
     }
     // An exact type carries none.
-    for (const name of ['Entities', 'Lore', 'Threads']) {
+    for (const name of ['Threads', 'Chapter summaries']) {
       expect(screen.getByRole('tab', { name })).toBeVisible()
     }
   },
@@ -306,7 +302,7 @@ export const MarksOnTheStrip: Story = {
 
 export const MarksInTheSelect: Story = {
   globals: TABLET,
-  args: { sim: 'refusedChapters', initial: { section: 'queries' } },
+  args: { sim: 'threeMarked', initial: { section: 'queries' } },
   play: async () => {
     await waitForTier('tablet', WAIT)
     await userEvent.click(await screen.findByRole('button', { name: STRIP }, WAIT))
@@ -318,11 +314,11 @@ export const MarksInTheSelect: Story = {
     ).toEqual([
       'Selected',
       'Queries',
-      'Entities',
-      'Lore',
+      'Entities · approximate',
+      'Lore · approximate',
       'Happenings · approximate',
       'Threads',
-      "Chapter summaries · can't simulate",
+      'Chapter summaries',
     ])
   },
 }
@@ -347,24 +343,9 @@ function expectOpensWith(word: string, sentence: string): void {
   }
 }
 
-/** The refused type's sentence, and nothing that would need a result. */
-export const ARefusedTypeShowsItsSentenceAlone: Story = {
-  args: { sim: 'refusedChapters', initial: { section: 'chapters' } },
-  play: async () => {
-    await waitForTier('desktop', WAIT)
-    const sentence = sentenceOf('refusedChapters', 'chapters')
-    expect(await screen.findByText(sentence, undefined, WAIT)).toBeVisible()
-    expectOpensWith("Can't simulate.", sentence)
-    expect(screen.queryByRole('table')).toBeNull()
-    expect(queryButton(CHANGES_ONLY)).toBeNull()
-    expect(within(sectionBody()).queryByText(/^pool /)).toBeNull()
-    expect(valuesColumn()).toBeVisible()
-  },
-}
-
 export const AnApproximateTypeSaysSoOverItsTable: Story = {
   args: {
-    sim: 'refusedChapters',
+    sim: 'chapterBoost',
     initial: { section: 'happenings', rowFilter: 'all' },
     // So low and narrow that the whole sentence is over a third of the section.
     width: TABLET_FLOOR,
@@ -372,7 +353,7 @@ export const AnApproximateTypeSaysSoOverItsTable: Story = {
   },
   play: async () => {
     await waitForTier('desktop', WAIT)
-    const sentence = sentenceOf('refusedChapters', 'happenings')
+    const sentence = sentenceOf('chapterBoost', 'happenings')
     const said = await screen.findByText(sentence, undefined, WAIT)
     const table = await tableOf('happenings', { empty: true })
     expect(said).toBeVisible()
@@ -391,7 +372,6 @@ export const SelectedListsTheResultsSeats: Story = {
     await waitForTier('desktop', WAIT)
     await screen.findByText('Always sent', undefined, WAIT)
     const { entities } = resultOf('dropTwo').result.types
-    if (entities.status === 'refused') throw new Error('dropTwo refuses no type')
     const drawn = (name: string) =>
       screen.queryAllByText((text) => text.startsWith(`${name} — `)).length > 0
     const seated = entities.rows.filter((row) => row.simulated.selected)
@@ -404,17 +384,6 @@ export const SelectedListsTheResultsSeats: Story = {
         true,
       ])
     }
-  },
-}
-
-/** A refused type's seats aren't left to the captured ones, which would read as its result. */
-export const SelectedSaysATypeWasRefused: Story = {
-  args: { sim: 'refusedOne', initial: { section: 'selected' } },
-  play: async () => {
-    await waitForTier('desktop', WAIT)
-    expect(
-      await screen.findByRole('heading', { name: /^Happenings · not simulated/ }, WAIT),
-    ).toBeVisible()
   },
 }
 

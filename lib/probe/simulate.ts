@@ -74,7 +74,6 @@ export type UnfaithfulReason<T extends RetrievalType = RetrievalType> = Unfaithf
 
 /** What either path computes. It carries no `faithful`, so a result can't skip markTypes. */
 type ComputedType = {
-  status: 'simulated'
   selection: readonly SimulatedSeat[]
   funnel: ProbeCapturePayload['funnels'][RetrievalType]
   rows: readonly SimulatedRow[]
@@ -88,14 +87,10 @@ type Faithfulness<R> =
 export type TypeSimulation<T extends RetrievalType = RetrievalType> = ComputedType &
   Faithfulness<UnfaithfulReason<T>>
 
-export type TypeRefusal = { status: 'refused'; reason: 'pre-filtered-row' }
-
-type SimulatedTypes<R extends TypeRefusal> = { [T in RetrievalType]: TypeSimulation<T> | R }
-
-/** Only a deep edit can refuse a type: a light one never re-ranks, so it promotes no row. */
-export type SimulationResult =
-  | { mode: 'light'; types: SimulatedTypes<never> }
-  | { mode: 'deep'; types: SimulatedTypes<TypeRefusal> }
+export type SimulationResult = {
+  mode: ProbeCapturePayload['capture_mode']
+  types: { [T in RetrievalType]: TypeSimulation<T> }
+}
 
 type RankerEdit = NonNullable<SimulationEdit['ranker']>
 type ScalarLeaf = Exclude<keyof RankerEdit, 'weights' | 'lambda' | 'pinBoost'>
@@ -290,7 +285,6 @@ function simulation(
   ]
   const { pool_size, pre_filtered_size } = payload.funnels[type]
   return {
-    status: 'simulated',
     selection,
     funnel: {
       pool_size,
@@ -433,37 +427,29 @@ function simulateDeep(
   payload: ProbeCapturePayload,
   edited: ProbeCapturePayload,
   type: RetrievalType,
-): ComputedType | TypeRefusal {
+): ComputedType {
   // Proved first, as a light walk is, or a damaged capture re-ranks to a plausible selection.
   rankOrder(payload, type)
   proveSims(payload, type)
   const replayed = replayType(edited, type)
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
-  const rows: SimulatedRow[] = []
-  for (const captured of payload.pools[type]) {
+  const rows = payload.pools[type].map((captured) => {
     const t = traceById.get(captured.target_id)
     if (t === undefined) {
       throw new Error(`replay traced no row for capture ${type} row ${captured.target_id}`)
     }
-    // The walk tests the minimum and the bypass before it reads a cost.
-    const lifted = captured.mmr_rank === null && t.mmrRank !== null
-    if (lifted && t.dropReason !== 'below_threshold') {
-      return { status: 'refused', reason: 'pre-filtered-row' }
-    }
-    rows.push(
-      rowOf(captured, {
-        sim_blend: t.simBlend,
-        recency_factor: t.recencyFactor,
-        kw_boost_value: t.kwBoostValue,
-        bypass_triggered: t.bypassTriggered,
-        final_score: t.finalScore,
-        mmr_score: t.mmrScore,
-        mmr_rank: t.mmrRank,
-        selected: t.selected,
-        drop_reason: t.dropReason,
-      }),
-    )
-  }
+    return rowOf(captured, {
+      sim_blend: t.simBlend,
+      recency_factor: t.recencyFactor,
+      kw_boost_value: t.kwBoostValue,
+      bypass_triggered: t.bypassTriggered,
+      final_score: t.finalScore,
+      mmr_score: t.mmrScore,
+      mmr_rank: t.mmrRank,
+      selected: t.selected,
+      drop_reason: t.dropReason,
+    })
+  })
   return simulation(
     payload,
     type,
@@ -495,31 +481,24 @@ function keywordSeatTypes(
 
 // Happenings keep the boost the captured chapter set gave them, on both paths, so a moved set
 // leaves them scored against a set the edit doesn't seat.
-function chapterSetMoved(chapters: ComputedType | TypeRefusal): boolean {
-  // A refused chapters result has no simulated set, so it can't be shown unmoved.
-  if (chapters.status === 'refused') return true
-  // No keyword seats a chapter, so the rows alone hold the set.
-  return chapters.rows.some((row) => row.selectionFlip !== null)
-}
+// No keyword seats a chapter, so the rows alone hold the set.
+const chapterSetMoved = (chapters: ComputedType): boolean =>
+  chapters.rows.some((row) => row.selectionFlip !== null)
 
-const faithful = <R extends TypeRefusal>(computed: ComputedType | R) =>
-  computed.status === 'refused' ? computed : { ...computed, faithful: true as const }
+const faithful = (computed: ComputedType) => ({ ...computed, faithful: true as const })
 
-// A marked type keeps the result the engine computed; a refused one has none to mark.
-const markWhen = <R extends TypeRefusal, U extends UnfaithfulReason>(
+// A marked type keeps the result the engine computed.
+const markWhen = <U extends UnfaithfulReason>(
   marked: boolean,
   reason: U,
-  computed: ComputedType | R,
-) =>
-  marked && computed.status === 'simulated'
-    ? { ...computed, faithful: false as const, reason }
-    : faithful(computed)
+  computed: ComputedType,
+) => (marked ? { ...computed, faithful: false as const, reason } : faithful(computed))
 
-function markTypes<R extends TypeRefusal>(
+function markTypes(
   payload: ProbeCapturePayload,
   leaves: ReadonlySet<EditedLeaf>,
-  computed: Record<RetrievalType, ComputedType | R>,
-): SimulatedTypes<R> {
+  computed: Record<RetrievalType, ComputedType>,
+): SimulationResult['types'] {
   const seats = keywordSeatTypes(payload, leaves)
   const moved = chapterSetMoved(computed.chapters)
   return {
@@ -564,12 +543,10 @@ export function simulateCapture(
     ...payload,
     params: { ...payload.params, ranker, retrievalBudgets: budgets },
   }
-  if (payload.capture_mode === 'light') {
-    const computed = simulateTypes((type) =>
-      simulateLight(payload, type, budgets[type], ranker.minScoreThreshold),
-    )
-    return { mode: 'light', types: markTypes<never>(payload, leaves, computed) }
-  }
-  const computed = simulateTypes((type) => simulateDeep(payload, edited, type))
-  return { mode: 'deep', types: markTypes<TypeRefusal>(payload, leaves, computed) }
+  const computed = simulateTypes((type) =>
+    payload.capture_mode === 'light'
+      ? simulateLight(payload, type, budgets[type], ranker.minScoreThreshold)
+      : simulateDeep(payload, edited, type),
+  )
+  return { mode: payload.capture_mode, types: markTypes(payload, leaves, computed) }
 }

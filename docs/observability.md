@@ -1884,7 +1884,7 @@ stays on their device. This matches the local data strategy
 - `httpCallSink.beginCall` / `completeCall` — ~50–200 µs each,
   dominated by structured clone of request/response bodies.
 - `turnCaptureSink.appendPhaseEvent` — ~10–50 µs.
-- Memory probe — ~14 ms for a light capture and ~31 ms for a deep
+- Memory probe — ~14 ms for a light capture and ~67 ms for a deep
   one, which is asked for turn by turn
   ([`probe.md → Capture cost`](./memory/probe.md#capture-cost)).
 

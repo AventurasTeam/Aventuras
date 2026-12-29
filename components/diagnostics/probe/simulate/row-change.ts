@@ -61,7 +61,6 @@ export function diffCounts(
   const minimum = minimumsOf(payload, ranker)
   for (const type of RETRIEVAL_TYPES) {
     const simulation = result.types[type]
-    if (simulation.status === 'refused') continue
     const changeOf = rowChanges(simulation.rows, minimum)
     for (const row of simulation.rows) {
       const change = changeOf(row)
@@ -71,16 +70,7 @@ export function diffCounts(
   return counts
 }
 
-/** Each in `RETRIEVAL_TYPES` order. */
-export function inexactTypes({ result }: SimulatedOutcome): {
-  approximate: readonly RetrievalType[]
-  refused: readonly RetrievalType[]
-} {
-  return {
-    approximate: RETRIEVAL_TYPES.filter((type) => {
-      const simulation = result.types[type]
-      return simulation.status === 'simulated' && !simulation.faithful
-    }),
-    refused: RETRIEVAL_TYPES.filter((type) => result.types[type].status === 'refused'),
-  }
+/** The types whose result isn't exact, in `RETRIEVAL_TYPES` order. */
+export function approximateTypes({ result }: SimulatedOutcome): readonly RetrievalType[] {
+  return RETRIEVAL_TYPES.filter((type) => !result.types[type].faithful)
 }
