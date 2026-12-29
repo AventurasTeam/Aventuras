@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
 import { Platform, View } from 'react-native'
 
 import { settingsTabHref } from '@/components/app-settings/settings-links'
@@ -10,7 +10,7 @@ import { Text } from '@/components/ui/text'
 import type { AboveStoryHref } from '@/hooks/use-above-story-navigate'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
-import { diagnosticsHubStore } from '@/lib/stores'
+import { diagnosticsHubStore, type HubTabId, type PendingArrival } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import { FilterEmptyState } from './filter-empty-state'
@@ -92,6 +92,22 @@ function HubBody({ entry }: { entry: HubTabEntry }) {
   return <Body />
 }
 
+// An arrival this hub held goes with it, covered or not, or the next hub would act on it. Here and
+// not in a tab: a body also goes under a screen that covers a hub with no story picked.
+function useArrivalEndsWithHub(activeId: HubTabId): void {
+  const held = useHeldArrival(activeId)
+  const last = useRef<PendingArrival | null>(null)
+  useEffect(() => {
+    if (held !== null) last.current = held
+  }, [held])
+  useEffect(
+    () => () => {
+      if (last.current !== null) diagnosticsHubStore.consumeArrival(last.current)
+    },
+    [],
+  )
+}
+
 /** The hub's screen: top bar, tab strip, story selector and the active tab's body (C2). */
 export function HubView({
   entries,
@@ -106,6 +122,7 @@ export function HubView({
   const activeId = diagnosticsHubStore.useHub(activeTabOf)
   const pushed = diagnosticsHubStore.useHub((state) => pushedBackOf(state, entries))
   const back = enabled ? pushed : null
+  useArrivalEndsWithHub(activeId)
   const active = entries.find((entry) => entry.id === activeId)
   // A jump to another tab unmounts what was pressed.
   const bodyRef = useRef<View>(null)

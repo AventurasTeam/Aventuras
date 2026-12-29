@@ -583,7 +583,8 @@ state is the same.
 The state takes the detail pane, with the tree beside it still in use
 and its selected row still marked; on phone it is pushed as a detail is,
 and with no story picked it fills the tab. It stands until the next
-press in the tab, a phone's Back included, or until the tab is left.
+press in the tab, a phone's Back included, or until the tab or the hub is
+left.
 
 A **user-edit delta** in Tab 5 with no run capture has no run to land
 on. Its `actionId` chip targets the **turn whose span in the log holds
@@ -1857,10 +1858,10 @@ switches the tab. Into Tabs 1, 2 and 5 it is held until the tab's body
 consumes it, and an arrival into the per-turn inspector also moves
 the story selection to the run's or the delta's branch (an aged-out
 run has none, and leaves the selection). A newer arrival replaces an
-unconsumed one, and switching tab or picking a story or branch drops
-it. Only a hub on the focused screen consumes an arrival or acts on a
-row's focus; a hub covered by another screen leaves both for when it
-is focused again. A covered hub rests altogether: it hears no captured
+unconsumed one, and switching tab, picking a story or branch, or leaving
+the hub drops it, a hub popped from under another screen included. Only
+a hub on the focused screen consumes an arrival or acts on a row's focus;
+a hub covered by another screen leaves both for when it is focused again. A covered hub rests altogether: it hears no captured
 call, log line, run or write, its timeline and pulsing dots stand still,
 and it catches up as it shows again.
 

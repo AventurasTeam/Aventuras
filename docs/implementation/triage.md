@@ -207,29 +207,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
 
-- **The per-turn inspector's aged-out state can be untrue for a run that
-  is still resident.** When a run's chip names a branch of another story
-  than the one picked, and that branch's story can't be read or the story
-  or the branch has been deleted since, the store marks the arrival
-  `aged-out`
-  (`lib/stores/ui/diagnostics-hub-arrival.ts`;
-  [Milestone 7b → C2](./milestones/07b-diagnostics-hub-probe/milestone.md#c2--the-hubs-shell)
-  has it so on purpose), and the pane says the capture "is no longer in
-  the buffer". A failed read is logged
-  (`app.hub_selection_read_failed`), and pressing the chip again
-  retries. A deletion, which leaves the captures in the buffers, logs
-  `app.hub_selection_not_found`, and there it happens every time. Found
-  by CodeRabbit on #930, the deletions at Slice 7b.6's review
-  (2026-12-26). By reading (Slice 7b.9's review, 2026-12-28), the state also
-  outlives a hub popped from under another screen, since
-  `use-turns-arrival.ts` lets go of nothing once blurred: a hub opened next
-  with no story or branch in its link shows it. **Settled by** one
-  of two ways out: the pane sees that the run is still in `turnCaptures`
-  and says another sentence, which needs a string and a line of canon
-  and no store change; or the store ends the arrival a third way, with a
-  `resolution` of its own beside `ready` and `aged-out`, which changes
-  C2 and `PendingArrival`.
-
 - **A story deleted under the inspector's pushed detail hides the phone's
   pickers.** The hub's refresh drops the selection, so the shell shows
   "Pick a story" and unmounts the tab, whose pushed detail stays in its
