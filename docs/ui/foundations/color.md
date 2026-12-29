@@ -258,7 +258,13 @@ Per-surface recipe — each rule names exactly which token swaps:
 - **Secondary buttons.** `border: --border → --border-strong`.
   Background and foreground unchanged. (Stays subtle to keep
   secondary visually below primary on hover.)
-- **List rows.** `bg: transparent → --bg-raised`. Text unchanged.
+- **List rows.** `bg: transparent → --tint-hover`. Text unchanged. A
+  dropdown `Select`'s rows take `--bg-sunken`, their checked surface too.
+- **Ghost buttons, unselected chips and unfilled tags.**
+  `bg → --tint-hover`.
+- **Filled controls** (a toned or selected `Chip`, a filled `Tag`, the
+  destructive button, a selected or freshly classified list row). The
+  whole control dims to 90%.
 - **Inputs (not focused).** `border: --border → --border-strong`.
   Background unchanged.
 - **Links.** Underlined at rest, in `--fg-primary`: touch has no
@@ -273,11 +279,15 @@ Per-surface recipe — each rule names exactly which token swaps:
 
 ### Active / pressed state
 
-**Deferred.** No `--accent-active` slot. Most modern UI doesn't
-distinguish hover from active visually beyond a motion-driven tap
-pulse; if a real need surfaces,
-[`motion.md`](./motion.md) is the better landing pad than adding
-a color slot here.
+Neutral surfaces take `--tint-press` on every tier, filled controls dim
+to 90%, and the primary button takes `--accent-hover`. There is no
+`--accent-active` slot. The exceptions: a `Select`'s or `MultiSelect`'s
+trigger takes `--tint-hover`, a `Select`'s rows take `--bg-sunken`, and a
+breadcrumb segment, a rail strip cell and a picker row's icon toggle dim
+whole.
+
+A link inside a sentence draws no press of its own. The floors text holds
+here are under [Text under hover and press](#text-under-hover-and-press).
 
 ## Accent-derivation algorithm
 

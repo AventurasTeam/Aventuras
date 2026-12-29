@@ -137,13 +137,6 @@ slice-planning gate forces its resolution before that slice is planned.
   15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
   per row, not timed), or by ruling what is left fine.
 
-- **`color.md`'s list-row hover doesn't show in `default-light`.** Its
-  [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
-  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas,
-  while `ListRow` and the hub rows hover with `--tint-hover`. Found in
-  Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
-  `--tint-hover`.
-
 - **A route-focus stub for tests is copied around.** `stubNavigation`,
   which drives a route's focus in a test, is in
   `components/diagnostics/stories/stub-navigation.ts` and again in
