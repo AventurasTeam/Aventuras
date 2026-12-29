@@ -562,8 +562,8 @@ the opened keyword matches first, down to their toggle and the top of a
 line, then the notice over the table, a failed capture's or an
 approximate result's, then the table. The funnel line, the filters and a
 closed block of keyword matches keep their height. With all of them
-there, the table still has its header row and at least two rows in a
-section about 330 px high. In a lower one it shrinks too, and its last
+there, at the default text size and from 360 px wide, the table still has
+its header row and at least two rows in a section about 330 px high. In a lower one it shrinks too, and its last
 row can be scrolled to as long as there is room for more than the header
 row. So on a very small phone the notice over a table can shrink to
 nothing. A failed capture's stands whole in `Selected` and `Queries`, and

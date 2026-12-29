@@ -368,19 +368,15 @@ slice-planning gate forces its resolution before that slice is planned.
   it fine, or by a lower cap on phone: at about 130 dp the heading and
   some two or three rows show.
 
-- **On a display below density 1 a short probe section may lay out without
-  end.** `useLaidOut`
-  (`components/diagnostics/probe/sections/table-minimum.ts`) takes two
-  heights within 1 dp as the same, the most that rounding moves a part at
-  density 1 or more. Below it a pixel is over 1 dp (1.18 at 0.85), and in
-  a model of Yoga's rounding 203 of 1,600 layouts still answered each other
-  without end there, none at 1 or more. It would take a 160 dpi tablet at
-  its smallest display size and a section under about 330 dp, on a failed
-  capture or an approximate type. Not seen on a device. Found at Slice
-  7b.10's review (2026-12-29); the loop is Slice 7b.8's. **Settled by**
-  ruling it out of reach, or by a limit of one pixel and a little more
-  below density 1: the bare pixel left 70 of the 203, since Yoga's edges
-  are 32-bit floats.
+- **With the keyboard up, the values Sheet hides why its last input is
+  bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light
+  capture's `Lowest score`: the border turns red, and the range line under
+  it is cut off over some 48 dp of empty Sheet. The diff line that says a
+  value can't be used is under the Sheet too, and the Sheet's heading keeps
+  the earlier counts, so nothing in sight says why. One swipe brings the
+  line up. Seen on the emulator at 411 × 914 and 360 × 640 at Slice
+  7b.10's review (2026-12-29). **Settled by** scrolling a bad row's range
+  line into view, or by ruling it fine.
 
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
@@ -1574,7 +1570,9 @@ slice-planning gate forces its resolution before that slice is planned.
   emulated). Simulating takes more: on a phone's 360 × 592, which is
   360 × 640 less the system bars, a type approximate for its keyword seats
   has 0 px of table, against 49 in inspect (Slice 7b.10's review,
-  2026-12-29, in Chromium). **Settled by** one scroller around the whole
+  2026-12-29, in Chromium). On the emulator at 360 × 640 and font scale
+  1.3, one with its keyword matches open shows none of its table either,
+  not even the header. **Settled by** one scroller around the whole
   pane at that height, a minimum window height, or ruling it fine.
 
 - **A Story Settings save whose re-read fails leaves the open story on its
