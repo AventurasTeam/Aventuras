@@ -179,6 +179,35 @@ these.
 - `--recently-classified-bg` × `--bg-base` — intentionally subtle;
   the tint must whisper, not shout.
 
+### Text under hover and press
+
+The floors above hold at rest and in every state that stays: a selected
+row, an open row's header. A state that stays and paints a tint sets its
+text in `--fg-primary`, which clears 4.5:1 under either tint over
+`--bg-base`, `--bg-raised` and `--bg-overlay`, and not over
+`--bg-sunken`, where Latte's reads 3.94 under press.
+
+Hover and press pass, as does a list's keyboard cursor, which wears the
+hover tint. Text may dip there, never below a floor for its role:
+
+| Role             | Under hover | Under press | Lowest today, hover and press                                |
+| ---------------- | ----------- | ----------- | ------------------------------------------------------------ |
+| `--fg-primary`   | 4.4         | 3.9         | 4.43 and 3.94: Latte on `--bg-sunken`                        |
+| `--fg-secondary` | 3.45        | 3.05        | 3.47 and 3.09: Latte on `--bg-sunken`, not a pairing at rest |
+| `--fg-muted`     | 2.35        | 1.95        | 2.40 and 1.98: Cyberpunk on `--bg-overlay`                   |
+| `--<state>-text` | 3.5         | 2.9         | 3.52 and 2.91: Default Light's success text on `--bg-sunken` |
+
+A filled control dims to 90% in both states, and keeps 4:1 for its label,
+or for the primary text of a filled row (lowest today 4.03, Parchment's
+success label). A breadcrumb segment dims to 70% under a press and stays
+over muted's 1.95.
+
+Each floor sits a hair under the lowest reading of any theme on the four
+surfaces, so a higher one would fail what ships. Raising one takes a
+change of theme colour, tint or recipe; text that must hold more in these
+states goes to `--fg-primary`. `lib/themes/core/state-contrast.test.ts`
+holds these over the ten themes.
+
 ## State treatments
 
 Per-state recipes, locked at the contract level. Per-platform

@@ -144,29 +144,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
   `--tint-hover`.
 
-- **Muted text on a pressed row falls below its floor.** Under
-  `--tint-press` over the canvas, `--fg-muted` is under `color.md`'s 3:1
-  floor in default-dark, parchment, tokyo-night, cyberpunk and aventuras
-  (2.60 at the lowest), and `--fg-secondary` under 4.5:1 in
-  catppuccin-latte (4.08), on every canvas row that presses with that
-  tint. An open hub row's header, its text primary, reads 4.19 there
-  while pressed. `color.md`
-  [defers the pressed state](../ui/foundations/color.md#active--pressed-state).
-  Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
-  primary text while pressed, or ruling a press too brief for the floors.
-
-- **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
-  pressable `Chip` that is filled dims whole to 90%
-  (`components/ui/chip.tsx`), as
-  [chips.md](../ui/patterns/chips.md#chip--square-toggleable) asks. Over
-  the canvas that takes the label below `color.md`'s floor: `success` in
-  default-light (4.19), parchment (4.08) and catppuccin-latte (4.15),
-  `warning` in default-light and parchment (4.22), and `danger` in
-  default-light (4.32), fallen-down (4.35) and aventuras (4.21). Computed
-  from the theme registry at Slice 7b.4's review (2026-12-24). **Settled
-  by** a hover and press that leave the label alone, or ruling both too
-  brief for the floor.
-
 - **A route-focus stub for tests is copied around.** `stubNavigation`,
   which drives a route's focus in a test, is in
   `components/diagnostics/stories/stub-navigation.ts` and again in
