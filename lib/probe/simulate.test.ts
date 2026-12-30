@@ -1014,6 +1014,26 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
   })
 })
 
+// A replay boosts by the flag alone, so with nothing edited such a row would show another score.
+describe('a deep capture whose keyword flag and boost disagree', () => {
+  it.each(FIXTURES)('throws a plain Error naming the row, in $name', ({ deep }) => {
+    const { kwBoost } = deep.params.ranker
+    const rows = RETRIEVAL_TYPES.flatMap((type) => deep.pools[type].map((row) => ({ type, row })))
+    expect(rows.length).toBeGreaterThan(0)
+    for (const { type, row } of rows) {
+      const flipped = { keyword_hit: !row.keyword_hit }
+      const thrown = thrownBy(() =>
+        simulateCapture(withRow(deep, type, row.target_id, flipped), {}),
+      )
+      if (kwBoost === 0) expect(thrown).toBeUndefined()
+      else
+        expect(String(thrown)).toBe(
+          `Error: capture ${type} row ${row.target_id} has a keyword_hit its kw_boost_value contradicts`,
+        )
+    }
+  })
+})
+
 // The blend skips a null, so a row that lost one similarity would re-rank to a plausible place.
 describe('a deep capture whose row lost a similarity the capture has', () => {
   const lossesOf = ({ deep }: SimFixture) =>

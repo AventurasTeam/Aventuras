@@ -423,6 +423,19 @@ function proveSims(payload: ProbeCapturePayload, type: RetrievalType): void {
   })
 }
 
+// A replay boosts a row by its flag and never reads the captured boost, which says as much unless
+// the pass ran with a boost of 0.
+function proveKeywordFlags(payload: ProbeCapturePayload, type: RetrievalType): void {
+  if (payload.params.ranker.kwBoost === 0) return
+  for (const row of payload.pools[type]) {
+    if (row.keyword_hit !== (row.kw_boost_value !== 0)) {
+      throw new Error(
+        `capture ${type} row ${row.target_id} has a keyword_hit its kw_boost_value contradicts`,
+      )
+    }
+  }
+}
+
 function simulateDeep(
   payload: ProbeCapturePayload,
   edited: ProbeCapturePayload,
@@ -431,6 +444,7 @@ function simulateDeep(
   // Proved first, as a light walk is, or a damaged capture re-ranks to a plausible selection.
   rankOrder(payload, type)
   proveSims(payload, type)
+  proveKeywordFlags(payload, type)
   const replayed = replayType(edited, type)
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
   const rows = payload.pools[type].map((captured) => {

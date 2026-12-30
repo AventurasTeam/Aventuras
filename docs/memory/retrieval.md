@@ -1939,10 +1939,8 @@ keyword complement, with a high-similarity bypass for revival of
 deeply-decayed rows:
 
 ```
-score(c) = max(
-    sim_blend(c) × recency_factor(c) × pin_boost(c) + kw_boost(c),
-    (sim_blend(c) − τ_revive) if sim_blend(c) ≥ τ_revive else 0
-)
+base(c)  = sim_blend(c) × recency_factor(c) × pin_boost(c) + kw_boost(c)
+score(c) = max(base(c), sim_blend(c) − τ_revive) if sim_blend(c) ≥ τ_revive else base(c)
 
 recency_factor(c) = exp(−λ_type × chapters_old(c) × (1 − pin_signal(c)))
 pin_boost(c)      = 1 + k_pin(type_of(c)) × pin_signal(c)

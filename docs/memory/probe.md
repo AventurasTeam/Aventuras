@@ -231,9 +231,10 @@ Per capture:
     live, they would print today's status beside an old turn's scores.
     Lore's priority needs no field (it is `pin_signal` times 100), and a
     happening's age is `chapters_old`.
-  - `display_text` — the exact string the ranker priced. A deep capture
-    holds it on every row, since a simulation can lift any of them into
-    the ranking; a light one holds **null on a pre-filtered row**, which
+  - `display_text` — the exact string the ranker priced, or, for a row
+    cut before ranking, would have. A deep capture holds it on every
+    row, since a simulation can lift any of them into the ranking; a
+    light one holds **null on a pre-filtered row**, which
     none of its edits can lift.
   - `sims` — per-query cosine similarities, positionally aligned with
     the capture's query list, each **null where that query produced no
@@ -357,7 +358,7 @@ capture decodes no vector; a replay does, and refuses by the row's id
 one that is absent, unreadable or of another length than the first
 row's.
 
-Candidate vectors alone are sufficient. A replay re-blends the per-row
+No query vector is needed. A replay re-blends the per-row
 `sims` the capture already stores, and MMR needs only
 candidate-vs-candidate cosines, so a query vector would never be read.
 
@@ -487,7 +488,8 @@ retrieval pass is the price of the default path, and assembly stays
 there because the tokenization a light capture pays for is the three query
 texts and the structural-floor rows — its pool rows reuse
 `tokens_estimated` off the trace. A deep one also counts each row cut
-before ranking, which the pass never did. The prompt buffer is counted too, in the payload's build,
+before ranking, which the pass did only for one its keyword pre-pass
+had to price. The prompt buffer is counted too, in the payload's build,
 which only a capture being written reaches, inside the writer's `try`. On
 the desktop, with the repo's tokenizer, that costs about 1 ms at 2,100
 tokens and 12 to 15 ms at 25,600 for plain prose; dense Markdown costs
@@ -500,7 +502,7 @@ a floor in the dozens still leaves a light one's assembly under 5 ms, not
 counting the prompt buffer.
 
 Deep mode costs **~55 ms at dim 384 and ~67 ms at dim 768** on
-the same fixture, about four times a light capture. Most of it is
+the same fixture, four to five times a light capture. Most of it is
 counting the fixture's 695 rows cut before ranking; the rest is the vector
 it stores for every pool row.
 
@@ -523,7 +525,7 @@ compressed: as number arrays the bench's captures took ~471 ms and
 ~947 ms to write and ~4.4 MB and ~8.7 MB to store, and on the same
 emulator base64 took 16 % of the number arrays' time to write a capture
 and 38 % to open one with its vectors rebuilt. Rebuilding them is about
-6 % of a deep replay on a desktop.
+11 % of a deep replay on a desktop.
 
 The write is synchronous, on the JS thread, and runs before the
 capture's transaction opens, so the turn waits on it. Deep mode is
@@ -736,7 +738,8 @@ replay refuses one it can't read by the row's id.
 ### Non-simulatable parameters
 
 Even in deep mode, the simulator can't re-derive the candidate pool
-itself, nor the cut that decides which of it reaches MMR:
+itself, nor change how many of its rows the cut lets reach MMR (which
+ones, it works out again):
 
 - The structural floor (computed from current scene at capture).
 - Keyword injections. Lexical and deterministic — there is no score

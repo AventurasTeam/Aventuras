@@ -381,7 +381,7 @@
   // No strip of sections under these, and nothing in them or in a failed one can be simulated.
   const bodiless = () => BROKEN[S.capture] || MISSING[S.capture]
   const closed = () => failed() || bodiless()
-  const opened = () => failed() ? { e: 42, at: '21 Dec 13:58:31', kb: '4 KB' } : { e: 46, at: '22 Dec 14:22:07', kb: S.capture === 'deep' ? '5.7 MB' : '97 KB' }
+  const opened = () => failed() ? { e: 42, at: '21 Dec 13:58:31', kb: '4 KB' } : { e: 46, at: '22 Dec 14:22:07', kb: S.capture === 'deep' ? '5.9 MB' : '97 KB' }
   const RES = {
     in: ['✓ seated', 'ok'], below: ['below threshold', ''], over: ['over budget', 'warn'], large: ['too large for budget', 'bad'], cut: ['cut before ranking', ''],
   }
@@ -413,7 +413,7 @@
   /* ---------- list ---------- */
   const CARDS = [
     { e: 46, t: '14:22:07', m: 'light', kb: '97 KB', said: 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.' }, // its counts are the ranked ones
-    { e: 44, t: '14:11:40', m: 'deep', kb: '5.7 MB', said: 'I ask Kael who else has read the diary.', k: ['3 entities · 2 lore · 6 happenings · 1 thread · 1 chapter summary', 3410, 1] },
+    { e: 44, t: '14:11:40', m: 'deep', kb: '5.9 MB', said: 'I ask Kael who else has read the diary.', k: ['3 entities · 2 lore · 6 happenings · 1 thread · 1 chapter summary', 3410, 1] },
     { e: 44, t: '14:08:12', m: 'light', kb: '95 KB', said: 'I ask Kael who else has read the diary.', gone: 1, k: ['3 entities · 2 lore · 5 happenings · 1 thread · 1 chapter summary', 3265, 1] },
     { e: 42, t: '21 Dec 14:01:55', m: 'light', kb: '91 KB', said: 'We go down to the crypt before the lamps are lit.', k: ['5 entities · 1 lore · 4 happenings · 2 threads · 0 chapter summaries', 2980, 0] },
     { e: 42, t: '21 Dec 13:58:31', m: 'light', kb: '4 KB', said: 'We go down to the crypt before the lamps are lit.', gone: 1, fail: 'Failed (unexpected · KNN & pools): SQLITE_BUSY: database is locked' },
