@@ -36,8 +36,9 @@ own, added here.
   filtered: `ix_story_chapters_branch`, `fix_stories_current_branch`, `fux_sync_device_self`.
 - **Triggers** start with what they do, then the table: `sync_edit_story_chapters_del`. The
   `wsc_mark_*_gone` triggers don't name a table.
-- **Constraints** don't have names yet. One that gets a name starts with its kind, such as `ck_` for
-  a `CHECK`.
+- **Foreign keys and `CHECK` constraints** get a name when they're created, `fk_<table>_<what>` or
+  `ck_<table>_<what>`, because SQLite can only drop one by its name. The ones made before this rule
+  don't have names.
 - **Columns** aren't prefixed. The table already says what they belong to.
 - **Renaming a table leaves its indexes and triggers with their old names.** SQLite can't rename
   either, so the migration has to drop and recreate them, as
