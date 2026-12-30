@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { expectCheckInside } from '@/components/ui/selected-check-probe'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -320,13 +321,7 @@ export const FavoriteRowCarriesProviderTag: Story = {
 async function expectCheckInsideItsRow(): Promise<void> {
   const ref: ModelRef = { providerId: 'anthropic', modelId: 'claude-sonnet-4-7' }
   await userEvent.click(screen.getByRole('button', { name: selectedModel(ref.modelId) }))
-  for (const row of [await favoriteRow(ref), await providerRow(ref)]) {
-    const check = row.lastElementChild!
-    await expect(check.tagName).toBe('svg')
-    await waitFor(() => expect(check.getBoundingClientRect().width).toBeGreaterThan(0))
-    const inner = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight)
-    await expect(check.getBoundingClientRect().right).toBeLessThanOrEqual(inner + 0.5)
-  }
+  for (const row of [await favoriteRow(ref), await providerRow(ref)]) await expectCheckInside(row)
 }
 
 export const SelectedRowShowsItsCheck: Story = {

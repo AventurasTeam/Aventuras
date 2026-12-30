@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { expectCheckInside, findSelectedOption } from '@/components/ui/selected-check-probe'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import type { EntryRef } from '@/lib/entry-refs'
@@ -394,6 +395,14 @@ export const LongExcerptStaysWithinField: Story = {
     // second line instead of overflowing horizontally (browser default: wrap at word boundaries).
     const lineHeight = parseFloat(getComputedStyle(excerptText).lineHeight)
     await expect(excerptRect.height).toBeLessThanOrEqual(lineHeight * 1.2)
+  },
+}
+
+export const SelectedRowShowsItsCheck: Story = {
+  args: { initial: 'e_long', entries: LONG_EXCERPT_ENTRIES },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await expectCheckInside(await findSelectedOption())
   },
 }
 

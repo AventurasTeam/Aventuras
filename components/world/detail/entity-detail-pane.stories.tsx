@@ -5,6 +5,7 @@ import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'story
 
 import { watchDownloads } from '@/components/compounds/download-probe'
 import { HistoryLoaderProvider } from '@/components/history/history-loader'
+import { expectCheckInside, findSelectedOption } from '@/components/ui/selected-check-probe'
 import type { EntitySaveResult } from '@/lib/actions'
 import { EARTH_GREGORIAN } from '@/lib/calendar'
 import type { CharacterState, Entity, EntityKind } from '@/lib/db'
@@ -1599,6 +1600,21 @@ export const PlacementPickerUnknown: Story = {
       kind: 'location',
       draft: expect.objectContaining({ placement: { kind: 'under', parentId: 'loc_hollow' } }),
     })
+  },
+}
+
+/** Both kinds of row, a choice and a place, leave the list's check its room. */
+export const PlacementPickerShowsItsCheck: Story = {
+  args: { kind: 'location', row: VARN, entities: WITH_VARN },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('tab', { name: /^Connections/ }, WAIT))
+    await userEvent.click(await screen.findByRole('button', { name: 'Part of: Unknown' }, WAIT))
+    await expectCheckInside(await findSelectedOption())
+    await userEvent.click(screen.getByRole('option', { name: /Veil’s Hollow/ }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Part of: Veil’s Hollow' }, WAIT),
+    )
+    await expectCheckInside(await findSelectedOption())
   },
 }
 

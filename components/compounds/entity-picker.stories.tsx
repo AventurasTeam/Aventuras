@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { expectCheckInside, findSelectedOption } from '@/components/ui/selected-check-probe'
 import { Text } from '@/components/ui/text'
 import type { Entity } from '@/lib/db'
 import { t } from '@/lib/i18n'
@@ -266,6 +267,19 @@ export const OpensScrolledToValue: Story = {
       },
       { timeout: 5000 },
     )
+  },
+}
+
+export const SelectedRowShowsItsCheck: Story = {
+  args: {
+    kinds: ['character'],
+    entities: LONG_NAME_ENTITIES,
+    initialValue: 'char_long',
+    rowHint: () => 'held by Mira, Kael and the Watch',
+  },
+  play: async () => {
+    await userEvent.click(screen.getByTestId('picker'))
+    await expectCheckInside(await findSelectedOption())
   },
 }
 
