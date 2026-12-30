@@ -41,6 +41,7 @@ import {
   type OpenStory,
   type PendingMark,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { ownEntryTokens, reversalImpactOf } from './chapter-delete-preview'
 import { MANUAL_CLOSE_REFUSAL, refused as refusedStart, startCloseChain } from './close-chain'
@@ -620,7 +621,7 @@ async function rerunChain(
         } catch (e) {
           logger.warn('action_layer.close_rerun_on_started_threw', {
             branchId,
-            error: e instanceof Error ? e.message : String(e),
+            error: messageOf(e),
           })
         }
       },

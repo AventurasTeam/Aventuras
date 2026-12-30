@@ -15,6 +15,7 @@ import {
   type ChapterDraftRow,
 } from '@/lib/chapters'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import {
   chapterFieldLabel,
@@ -71,7 +72,7 @@ export function useChapterRowSession({
       } catch (error) {
         logger.error('app.chapter_saved_handler_failed', {
           id: result.id,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       }
       return { status: 'ok' }

@@ -2,6 +2,7 @@ import { jsonrepair } from 'jsonrepair'
 
 import type { StoryEntry } from '@/lib/db'
 import { foldStackableKey } from '@/lib/keyword-terms'
+import { messageOf } from '@/lib/thrown'
 
 import {
   DROP_TAG,
@@ -465,7 +466,7 @@ export function parseStateBlock(raw: string): ParseStateBlockResult {
       // escape hatch for a heterogeneous field-descriptor list.
       ;(block as Record<string, unknown>)[field] = value
     } catch (e) {
-      failures.push({ field, detail: e instanceof Error ? e.message : String(e) })
+      failures.push({ field, detail: messageOf(e) })
     }
   }
 

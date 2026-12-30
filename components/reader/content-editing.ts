@@ -4,6 +4,7 @@ import type { EditResult } from '@/components/reader/reader-document-types'
 import { updateStoryEntryContent, type DbCtx } from '@/lib/actions'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 /**
@@ -33,7 +34,7 @@ export function useContentEditing(
         logger.error('action_layer.content_edit_failed', {
           branchId,
           entryId,
-          error: err instanceof Error ? err.message : String(err),
+          error: messageOf(err),
         })
         toast.error(t('reader:editFailed'))
         // A DeltaReplayError can commit the edit and fail the store sync, leaving the
@@ -41,7 +42,7 @@ export function useContentEditing(
         await reload().catch((reloadErr: unknown) =>
           logger.error('action_layer.content_edit_resync_failed', {
             branchId,
-            error: reloadErr instanceof Error ? reloadErr.message : String(reloadErr),
+            error: messageOf(reloadErr),
           }),
         )
         return { ok: false }

@@ -10,6 +10,7 @@ import type {
 import type { ToolStepTool } from '@/lib/ai'
 import type { CloseReportCall, CloseTask, DbCtx } from '@/lib/db'
 import type { SubstitutablePrefix } from '@/lib/ids'
+import { messageOf } from '@/lib/thrown'
 
 import type { CloseIds } from './ids'
 import { keyedReason } from './reason-key'
@@ -377,7 +378,7 @@ export function assertReplaySafe(
   try {
     z.toJSONSchema(schema)
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    const detail = messageOf(error)
     throw new Error(`assertReplaySafe: no JSON Schema form, as with a transform: ${detail}`)
   }
   samples.forEach((sample, i) => {

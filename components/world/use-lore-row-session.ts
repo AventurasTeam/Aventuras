@@ -9,6 +9,7 @@ import {
 } from '@/hooks/use-row-save-session'
 import type { LoreSaveResult } from '@/lib/actions'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 import type { LoreDraft } from '@/lib/world'
 
 import { loreFieldLabel, loreIssueText, saveFailureText, saveRejectionText } from './world-copy'
@@ -54,7 +55,7 @@ export function useLoreRowSession({
       } catch (error) {
         logger.error('app.lore_saved_handler_failed', {
           id: result.id,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       }
       return { status: 'ok' }

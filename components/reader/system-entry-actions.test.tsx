@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { DrizzleQueryError } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
@@ -871,6 +872,21 @@ describe('retryPassEntry', () => {
     expect(h.rewrite).toHaveBeenCalledWith({ held: true })
   })
 
+  it("rewrites the entry with a failed query's cause, never its SQL or parameters", async () => {
+    const h = harness(
+      new DrizzleQueryError(
+        'insert into "story_entries" ("content") values (?)',
+        ['Mira waits.'],
+        new Error('database is locked'),
+      ),
+    )
+    await retryPassEntry(h.deps)
+    expect(h.rewrite).toHaveBeenCalledExactlyOnceWith({
+      held: false,
+      error: { kind: 'orchestrator', detail: 'database is locked' },
+    })
+  })
+
   it.each(['periodic-classifier', 'suggestion-refresh'] as const)(
     'leaves the entry and says to wait when a %s run refused the pass',
     async (blockedBy) => {
@@ -960,6 +976,21 @@ describe('retryCloseEntry', () => {
       deps: { runClose, closePick, runPicked, held, committed, rewriteClose, rewritePass, notify },
     }
   }
+
+  it("rewrites the entry with a failed query's cause, never its SQL or parameters", async () => {
+    const h = harness(
+      new DrizzleQueryError(
+        'insert into "story_entries" ("content") values (?)',
+        ['Mira waits.'],
+        new Error('database is locked'),
+      ),
+    )
+    await retryCloseEntry(h.deps)
+    expect(h.rewriteClose).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'orchestrator', detail: 'database is locked' },
+      undefined,
+    )
+  })
 
   it('settles the entry once the close commits', async () => {
     const h = harness(ended(CHAPTER_CLOSE_KIND, { ...closeRan, outcome: 'completed' }))

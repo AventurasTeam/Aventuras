@@ -4,6 +4,7 @@ import { ENTRIES_WINDOW_SIZE, readEntriesBefore } from '@/lib/actions'
 import type { DbCtx } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { entriesStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { oldestLoadedPosition } from './use-entry-jump'
 
@@ -28,7 +29,7 @@ async function loadAboveWindow(
   } catch (error) {
     logger.warn('reader.load_older_failed', {
       branchId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
   }
 }

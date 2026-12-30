@@ -4,6 +4,7 @@ import { createStore } from 'zustand/vanilla'
 
 import { branches, stories, type Branch, type DbCtx } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 export type BranchRow = Pick<Branch, 'id' | 'name' | 'parentBranchId' | 'forkEntryId' | 'createdAt'>
 
@@ -91,7 +92,7 @@ export async function refreshBranches(db: DbCtx['db'], storyId: string): Promise
   } catch (err) {
     logger.warn('app.branches_refresh_failed', {
       storyId,
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
   }
 }

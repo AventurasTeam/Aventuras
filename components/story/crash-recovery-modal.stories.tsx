@@ -190,7 +190,7 @@ export const HostStrictModeLifecycle: Story = {
       expect(logger.warn).toHaveBeenCalledTimes(1)
     })
     expect(logger.warn).toHaveBeenCalledWith('bootstrap.recovery_story_names_failed', {
-      error: expect.stringContaining('Failed query'),
+      error: 'Database bridge unavailable — Electron preload not loaded.',
     })
 
     await userEvent.click(screen.getByRole('button', { name: 'OK' }))

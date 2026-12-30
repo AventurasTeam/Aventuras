@@ -9,6 +9,7 @@ import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import type { ConfigResolverError } from '@/lib/pipeline'
 import { generationStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
@@ -57,7 +58,7 @@ export async function runManualClose(branchId: string, endEntryId: string): Prom
     logger.error('app.manual_close_failed', {
       branchId,
       endEntryId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
       ...(preflight !== undefined && {
         preflight: {
           kind: preflight.kind,

@@ -16,6 +16,7 @@ import {
   happeningsStore,
   threadsStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 export type PlotDeleteTarget =
@@ -122,7 +123,7 @@ export function usePlotDelete(branchId: string, ctx: DbCtx, guard: (proceed: () 
         logger.error('app.plot_delete_failed', {
           branchId,
           id: target.row.id,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
         toast.error(t('plot:delete.failed'))
       },

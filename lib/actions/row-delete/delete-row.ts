@@ -1,6 +1,7 @@
 import { logger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { generationStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import {
   applyDeltaActionGroup,
@@ -60,7 +61,7 @@ export async function commitRowDelete(
     logger.error(`action_layer.${kind}_delete_failed`, {
       branchId,
       id,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

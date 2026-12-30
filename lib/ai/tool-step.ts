@@ -11,6 +11,7 @@ import {
 import { z } from 'zod'
 
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
@@ -104,7 +105,7 @@ async function sdkTools(
       await asSchema(inputSchema).jsonSchema
       z.toJSONSchema(inputSchema)
     } catch (error) {
-      return { detail: `tool ${name}: ${error instanceof Error ? error.message : String(error)}` }
+      return { detail: `tool ${name}: ${messageOf(error)}` }
     }
     tools[name] = tool({ description, inputSchema })
   }
@@ -121,7 +122,7 @@ function stepOf(reply: StepReply, finishReason: ToolStep['finishReason']): ToolS
       .map(({ toolCallId, toolName, error }) => ({
         toolCallId,
         toolName,
-        detail: error instanceof Error ? error.message : String(error),
+        detail: messageOf(error),
       })),
     responseMessages: reply.finalStep.response.messages,
     text: reply.text,

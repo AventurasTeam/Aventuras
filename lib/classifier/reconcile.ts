@@ -1,6 +1,7 @@
 import type { CollisionReason, Entity } from '@/lib/db'
 import type { Logger } from '@/lib/diagnostics'
 import { compareAge } from '@/lib/list-modules'
+import { messageOf } from '@/lib/thrown'
 import { flagStillHolds, nameBasis, namesakeBasis } from '@/lib/world'
 
 // Canon's starting ranges (classifier.md -> Disambiguation). Hardcoded: the
@@ -149,7 +150,7 @@ export async function scoreDescriptions(
     // cancel is no embedder fault; its caller sees the abort and discards the decision.
     if (!signal.aborted)
       log.warn('classifier.description_embed_failed', {
-        error: e instanceof Error ? e.message : String(e),
+        error: messageOf(e),
       })
     return unscored
   }

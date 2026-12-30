@@ -145,7 +145,7 @@ describe('recoverInFlightRuns', () => {
     )
   })
 
-  it('a non-DeltaReplayError during marker cleanup is caught — boot is not blocked', async () => {
+  it('a marker cleanup that throws is caught — boot is not blocked', async () => {
     const { db, ctx } = await makeHarness()
     // clean orphan (0 deltas) → triggers the DELETE path
     await seedOrphan(db, { runId: 'run_x', actionId: 'act_x', startedAt: 1 })

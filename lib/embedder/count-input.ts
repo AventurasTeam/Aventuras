@@ -1,4 +1,5 @@
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import { countTokensLocal } from './local/runtime'
 import type { EmbedderConfig } from './types'
@@ -30,7 +31,7 @@ export async function countEmbedderTokens(
     // Routine on a fresh app with nothing installed; a vanished counter reads as broken.
     logger.debug('embedder.count_fell_back_to_estimate', {
       modelId: config.modelId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     return { counts: texts.map(estimate), exact: false }
   }

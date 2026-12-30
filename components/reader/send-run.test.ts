@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm'
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
@@ -615,6 +616,21 @@ describe('reportSendThrow', () => {
     })
     expect(writeEntry).toHaveBeenCalledExactlyOnceWith('write refused')
     expect(handBack).not.toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
+
+  it('writes a failed query as its cause, never its SQL or parameters', async () => {
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const writeEntry = vi.fn(async (_detail: string) => {})
+    const failed = new DrizzleQueryError(
+      'insert into "story_entries" ("content") values (?)',
+      ['Mira waits.'],
+      new Error('database is locked'),
+    )
+
+    await reportSendThrow('br_1', failed, writeEntry, vi.fn())
+
+    expect(writeEntry).toHaveBeenCalledExactlyOnceWith('database is locked')
     errorSpy.mockRestore()
   })
 

@@ -5,6 +5,7 @@ import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 
 export type BranchRenameInputProps = {
   /** The stored name, prefilled. */
@@ -19,7 +20,7 @@ export type BranchRenameInputProps = {
 // The caller's save may reject; the edit is over either way, so the failure is only logged.
 const logRejection = (err: unknown) =>
   logger.error('reader.branch_rename_failed', {
-    error: err instanceof Error ? err.message : String(err),
+    error: messageOf(err),
   })
 
 /** A branch row's name as an input: Enter or a click outside saves a trimmed name, Esc cancels. */

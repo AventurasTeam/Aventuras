@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { installAbortSignalShims } from '@/lib/polyfills/abort-signal'
+import { messageOf } from '@/lib/thrown'
 
 import type { ModelSettings } from '../db'
 import {
@@ -152,8 +153,7 @@ async function readParts(
   try {
     for await (const part of stream.stream) {
       parts.push(part.type)
-      if (part.type === 'error')
-        errors.push(part.error instanceof Error ? part.error.message : String(part.error))
+      if (part.type === 'error') errors.push(messageOf(part.error))
       if (part.type === 'text-delta') onDelta()
     }
   } catch (error) {

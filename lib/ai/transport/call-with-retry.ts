@@ -1,3 +1,5 @@
+import { messageOf } from '@/lib/thrown'
+
 import { ContextWindowError } from '../context-window'
 import { ReplyCutOffError } from '../reply-cut-off'
 import {
@@ -105,7 +107,7 @@ export async function callWithRetry<T, R = string>(
       }
       const parseError: CallRetryError = {
         tier: 'parse',
-        detail: e instanceof Error ? e.message : String(e),
+        detail: messageOf(e),
         attempt: parseAttempt,
       }
       parseAttempt += 1

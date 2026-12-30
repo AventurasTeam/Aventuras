@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
 import { isJsonObject } from '@/lib/json-object'
+import { messageOf } from '@/lib/thrown'
 
 import type { ModelSettings, PromptSections, ProviderInstance, ReasoningLevel } from '../db'
 import type { ResolveTarget } from './agents'
@@ -571,7 +572,7 @@ export async function generateStructured<T>(
       status: 'failed',
       error: {
         tier: 'parse',
-        detail: err instanceof Error ? err.message : String(err),
+        detail: messageOf(err),
         attempt: 0,
       },
       recoverable: [],
@@ -632,7 +633,7 @@ export async function generateStructured<T>(
       try {
         return parseStructured(reply.text, schema, { repair: false, ...parseOptions })
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = messageOf(error)
         throw new Error(`content filter stopped the reply: ${message}`)
       }
     }
@@ -659,7 +660,7 @@ export async function generateStructured<T>(
       // The message tells a truncation (a syntax error) from a document of the wrong shape.
       logCutOff(failure, {
         outcome: 'refused',
-        parseError: error instanceof Error ? error.message : String(error),
+        parseError: messageOf(error),
       })
       throw new ReplyCutOffError(failure)
     }

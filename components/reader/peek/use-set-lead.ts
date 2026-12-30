@@ -5,6 +5,7 @@ import { setBranchLead } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 import type { PeekLeadControl } from './peek-model'
@@ -43,12 +44,7 @@ export function useSetLead(branchId: string | null): {
           (result) => {
             if (result.status === 'rejected') toast.error(leadRejectionText(result.code))
           },
-          (error: unknown) =>
-            reportSetLeadFailure(
-              branchId,
-              entityId,
-              error instanceof Error ? error.message : String(error),
-            ),
+          (error: unknown) => reportSetLeadFailure(branchId, entityId, messageOf(error)),
         )
         .finally(() => {
           inFlight.current = false

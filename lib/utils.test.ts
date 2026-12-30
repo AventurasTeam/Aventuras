@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { cn, runAction } from './utils'
@@ -40,6 +41,21 @@ describe('runAction', () => {
 
     expect(errorSpy).toHaveBeenCalledOnce()
     expect(toastErrorSpy).not.toHaveBeenCalled()
+  })
+
+  it('logs a failed query as its cause, never its SQL or parameters', async () => {
+    const failed = new DrizzleQueryError(
+      'select "title" from "stories" where "id" = ?',
+      ['story_mira'],
+      new Error('database is locked'),
+    )
+
+    runAction(Promise.reject(failed), { event: 'action_layer.story_open_failed' })
+    await flush()
+
+    expect(errorSpy).toHaveBeenCalledWith('action_layer.story_open_failed', {
+      error: 'database is locked',
+    })
   })
 
   it('stringifies a non-Error rejection', async () => {

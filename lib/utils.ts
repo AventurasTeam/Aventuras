@@ -2,6 +2,7 @@ import { clsx, type ClassValue } from 'clsx'
 import { extendTailwindMerge } from 'tailwind-merge'
 
 import { logger, type LogKind } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 // Custom token families registered with tailwind-merge so `cn()`
@@ -79,7 +80,7 @@ export function runAction(promise: Promise<unknown>, options: RunActionOptions):
   void promise.catch((err: unknown) => {
     logger.error(options.event, {
       ...options.context,
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
     if (options.toastMessage != null) toast.error(options.toastMessage)
   })

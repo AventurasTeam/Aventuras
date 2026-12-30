@@ -1,6 +1,7 @@
 import { Liquid } from 'liquidjs'
 
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import type { CalendarSystem, TierTuple } from './calendar-schema'
 import { resolveEra, type EraFlip } from './era'
@@ -84,6 +85,6 @@ export function formatWorldTime(
     }
     return engine.renderSync(parsedTemplate(calendar.displayFormat), scope) as string
   } catch (err) {
-    return new FormatMiss(err instanceof Error ? err.message : String(err))
+    return new FormatMiss(messageOf(err))
   }
 }

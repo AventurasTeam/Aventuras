@@ -11,6 +11,7 @@ import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { indexEntryRefs, readEntryIndex, type EntryIndex, type EntryRef } from '@/lib/entry-refs'
 import { generationStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { useBranchTailId } from './use-branch-tail-id'
 
@@ -50,7 +51,7 @@ async function readLogged(read: EntryIndexRead, branchId: string): Promise<reado
   } catch (error) {
     logger.warn('app.entry_index_read_failed', {
       branchId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }
