@@ -72,6 +72,10 @@ export function AboutPanel({
     setBaseline((prev) => ({ ...prev, ...pickKeys(stored, untouched) }))
     setDraft((prev) => ({ ...prev, ...pickKeys(stored, untouched) }))
   }
+  // An edited one keeps its text over what is stored now, the panel's own save included: else a
+  // saved column stays listed, and its old value typed back reads as no edit.
+  const edited = saving ? [] : changed.filter((key) => !untouched.includes(key))
+  if (edited.length > 0) setBaseline((prev) => ({ ...prev, ...pickKeys(stored, edited) }))
 
   const problem = validateAbout(draft, baseline)
 
