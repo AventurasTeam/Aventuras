@@ -524,6 +524,72 @@ export const ManyProvidersComposer: Story = {
   },
 }
 
+async function openComposer() {
+  await userEvent.click(
+    await screen.findByRole('button', { name: t('modelPicker.addCustomExpand') }),
+  )
+  return screen.findByPlaceholderText(t('modelPicker.modelIdPlaceholder'))
+}
+
+const composerGone = () =>
+  waitFor(() =>
+    expect(screen.queryByPlaceholderText(t('modelPicker.modelIdPlaceholder'))).toBeNull(),
+  )
+
+async function escapeCancelsTheComposer() {
+  const trigger = screen.getByRole('button', { name: selectedModel('claude-sonnet-4-7') })
+  const expectStillOpen = async () => {
+    // Longer than a Popover takes to go, so a close that was coming has landed.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  }
+  await userEvent.click(trigger)
+
+  await userEvent.type(await openComposer(), 'my-model')
+  await userEvent.keyboard('{Escape}')
+  await composerGone()
+  await expectStillOpen()
+  expect(screen.getByRole('button', { name: t('modelPicker.addCustomExpand') })).toHaveFocus()
+
+  // Cancel drops the text, and right after the opening press nothing in the form has the focus.
+  expect(await openComposer()).toHaveValue('')
+  await userEvent.keyboard('{Escape}')
+  await composerGone()
+  await expectStillOpen()
+
+  await openComposer()
+  await userEvent.click(screen.getByRole('button', { name: 'Anthropic' }))
+  await userEvent.keyboard('{Escape}')
+  await composerGone()
+  await expectStillOpen()
+
+  // The search field keeps its own Escape beside an open form.
+  await openComposer()
+  const search = screen.getByRole('combobox')
+  await userEvent.type(search, 'claude')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(search).toHaveValue(''))
+  expect(screen.getByPlaceholderText(t('modelPicker.modelIdPlaceholder'))).toBeInTheDocument()
+
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+}
+
+/** provider-model-picker.md → Keyboard: in the open composer Esc is Cancel, not the picker's close. */
+export const EscapeCancelsTheComposer: Story = {
+  render: () => <DemoPicker />,
+  play: escapeCancelsTheComposer,
+}
+
+export const EscapeCancelsTheComposerOnPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <DemoPicker />,
+  play: async () => {
+    await waitFor(() => expect(window.innerWidth).toBeLessThan(640))
+    await escapeCancelsTheComposer()
+  },
+}
+
 export const LongModelNames: Story = {
   render: () => (
     <DemoPicker

@@ -18,10 +18,12 @@ import {
   useState,
   useSyncExternalStore,
   type Ref,
+  type RefObject,
 } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
+import { focusOnWeb } from '@/components/ui/focus-hand-off'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
@@ -306,6 +308,27 @@ type ComposerProps = {
   onCommit: (ref: ModelRef) => void
 }
 
+/**
+ * Web: Escape cancels the open composer and leaves the picker open. Heard on the window's way down,
+ * as the picker's Popover hears it ahead of the field and closes on one that nothing has marked.
+ */
+function useEscapeCancels(form: RefObject<View | null>, cancel: () => void, open: boolean) {
+  useEffect(() => {
+    if (!open || Platform.OS !== 'web') return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const target = event.target as Node
+      const element = form.current as unknown as HTMLElement | null
+      // <body> has the focus right after the press that opened the form took its button away.
+      if (target !== document.body && element?.contains(target) !== true) return
+      event.preventDefault()
+      cancel()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [form, cancel, open])
+}
+
 function CustomAddComposer({ providers, query, defaultProviderId, onCommit }: ComposerProps) {
   const [expanded, setExpanded] = useState(false)
   const [modelIdInput, setModelIdInput] = useState('')
@@ -322,6 +345,21 @@ function CustomAddComposer({ providers, query, defaultProviderId, onCommit }: Co
     setModelIdInput('')
   }, [])
 
+  const formRef = useRef<View>(null)
+  const openerRef = useRef<View>(null)
+  const isEscapedRef = useRef(false)
+  const cancelByEscape = useCallback(() => {
+    isEscapedRef.current = true
+    cancel()
+  }, [cancel])
+  useEscapeCancels(formRef, cancelByEscape, expanded)
+  // The field that had the focus goes with the form.
+  useLayoutEffect(() => {
+    if (expanded || !isEscapedRef.current) return
+    isEscapedRef.current = false
+    focusOnWeb(openerRef.current)
+  }, [expanded])
+
   const trimmedModelId = modelIdInput.trim()
   const isValid = trimmedModelId.length > 0 && providerId.length > 0
 
@@ -334,13 +372,13 @@ function CustomAddComposer({ providers, query, defaultProviderId, onCommit }: Co
 
   if (!expanded) {
     return (
-      <Button variant="ghost" onPress={open}>
+      <Button ref={openerRef} variant="ghost" onPress={open}>
         <Text>{t('modelPicker.addCustomExpand')}</Text>
       </Button>
     )
   }
   return (
-    <View className="flex-col gap-2">
+    <View ref={formRef} className="flex-col gap-2">
       <Text size="sm" className="font-medium">
         {t('modelPicker.addCustomTitle')}
       </Text>
