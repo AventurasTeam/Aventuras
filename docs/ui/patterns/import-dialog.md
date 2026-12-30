@@ -310,7 +310,7 @@ const entityImport = useRowImport<EntityImport>({
     logger.error('app.world_import_failed', {
       branchId,
       category,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     toast.error(importFailureText())
   },
@@ -381,7 +381,7 @@ Identical shape to world per-row. Each kind:
       (newId) => router.push(`/vault/calendars/${newId}`),
       (error) => {
         logger.error('app.calendar_import_failed', {
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
         toast.error(t('vault:import.failed'))
       },
@@ -418,7 +418,7 @@ Flat-button trigger. No menu.
       (branchId) => router.push(`/reader-composer/${branchId}`),
       (error) => {
         logger.error('app.story_import_failed', {
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
         toast.error(t('landing:import.failed'))
       },

@@ -69,6 +69,7 @@ import {
   storiesStore,
   threadsStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
@@ -166,7 +167,7 @@ export default function PlotRoute() {
       logger.error('app.plot_import_failed', {
         branchId,
         kind,
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       })
       toast.error(importFailureText())
     },

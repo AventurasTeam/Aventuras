@@ -86,6 +86,7 @@ import {
   loreStore,
   storiesStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 import {
   leadLabelFor,
@@ -238,7 +239,7 @@ export default function WorldRoute() {
       logger.error('app.world_import_failed', {
         branchId,
         category,
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       })
       toast.error(importFailureText())
     },
@@ -500,7 +501,7 @@ export default function WorldRoute() {
           logger.error('app.world_set_lead_failed', {
             branchId,
             id,
-            error: error instanceof Error ? error.message : String(error),
+            error: messageOf(error),
           })
           toast.error(t('world:lead.failed'))
         },

@@ -6,6 +6,7 @@ import { app } from 'electron'
 
 import { CORE_LOCAL_FILES } from './core-files'
 import { isValidModelId, isWritableSidecar } from './import-rules'
+import { messageOf } from './thrown'
 
 // Canon roots the embedders dir at Electron's per-app userData on every desktop
 // platform (docs/memory/model-management.md → Storage layout), so models sit next
@@ -61,9 +62,7 @@ export function requireListedModelDir(id: string, root?: string): string {
   try {
     return resolveModelDir(root ?? embeddersRoot(), id)
   } catch (error) {
-    throw new Error(
-      `Invalid model id "${id}": ${error instanceof Error ? error.message : String(error)}`,
-    )
+    throw new Error(`Invalid model id "${id}": ${messageOf(error)}`)
   }
 }
 

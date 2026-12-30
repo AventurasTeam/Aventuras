@@ -14,6 +14,7 @@ import {
   storyEntries,
   type DbCtx,
 } from '@/lib/db'
+import { messageOf } from '@/lib/thrown'
 
 type StoryRow = { id: string; title: string; branchId: string | null; entries: number }
 
@@ -50,10 +51,6 @@ type Report =
   | { storyTitle: string; error: string }
 
 const appCtx: DbCtx = { db, runInTransaction }
-
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
-}
 
 function msSince(start: number): number {
   return Math.round((performance.now() - start) * 10) / 10

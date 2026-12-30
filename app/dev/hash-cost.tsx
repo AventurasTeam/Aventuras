@@ -9,6 +9,7 @@ import {
   listInstalledLocal,
   type ReadyInstalledModel,
 } from '@/lib/embedder'
+import { messageOf } from '@/lib/thrown'
 
 type FileCost = { fileName: string; ms: number }
 
@@ -21,10 +22,6 @@ type Report =
       tapsMs: number[]
     }
   | { modelId: string; error: string }
-
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
-}
 
 const round = (ms: number): number => Math.round(ms * 10) / 10
 

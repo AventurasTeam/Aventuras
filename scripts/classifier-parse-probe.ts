@@ -42,6 +42,7 @@ import { buildClassifierContext } from '@/lib/pipeline/definitions/classifier-co
 import { readKnownHappenings } from '@/lib/pipeline/definitions/periodic-classifier'
 import { renderTemplate, TEMPLATE_IDS, type RenderedPrompt } from '@/lib/prompts'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { resolveLead } from '@/lib/world'
 
 import { EVAL_WINDOWS, renderWindow, type EvalWindow } from './classifier-eval'
@@ -288,7 +289,7 @@ function strictJsonError(text: string): string | null {
     JSON.parse(text)
     return null
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return messageOf(error)
   }
 }
 

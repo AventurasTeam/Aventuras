@@ -29,6 +29,7 @@ import {
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
+import { messageOf } from './embedder/thrown'
 import type { EmbedderPersistInstallArgs } from './embedder/types'
 import { mainStringsFor, resolveMainLanguage, type MainStrings } from './main-strings'
 import { NATIVE_CHANNELS } from './native/channels'
@@ -414,7 +415,7 @@ async function boot(): Promise<void> {
         return {
           ok: false as const,
           reason: 'invalid-request' as const,
-          message: error instanceof Error ? error.message : String(error),
+          message: messageOf(error),
         }
       }
       const { signal, end } = downloadAborts.begin(args.modelId, event.sender.id)

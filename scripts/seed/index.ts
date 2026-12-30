@@ -2,13 +2,14 @@ import { join } from 'node:path'
 
 import { parseCli } from './cli'
 import { seedDatabase } from './run'
+import { messageOf } from '../../lib/thrown'
 import { resolveDevSlot } from '../dev-slot/resolve'
 
 let cli: ReturnType<typeof parseCli>
 try {
   cli = parseCli(process.argv.slice(2))
 } catch (err) {
-  console.error(`[seed] ${err instanceof Error ? err.message : String(err)}`)
+  console.error(`[seed] ${messageOf(err)}`)
   console.error(
     '[seed] usage: pnpm db:seed [db path], pnpm db:seed:long [db path], or pnpm db:seed:dataset [--overlay] [db path]',
   )

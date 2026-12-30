@@ -63,6 +63,7 @@ import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { singleParam } from '@/lib/route-param'
 import { currentStoryStore, rehydrateStories, storiesStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
@@ -94,7 +95,7 @@ export default function StorySettingsRoute() {
         storyId,
         stale,
         unreadable,
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       })
       if (stale || unreadable) toastLandedWrite(stale ? 'stale' : 'unreadable')
       else toast.error(t('storySettings:save.failed'))
@@ -117,7 +118,7 @@ export default function StorySettingsRoute() {
           if (!cancelled) setHasTurns(true)
           logger.error('action_layer.story_has_turns_failed', {
             storyId,
-            error: error instanceof Error ? error.message : String(error),
+            error: messageOf(error),
           })
         })
       return () => {

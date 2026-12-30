@@ -5,6 +5,7 @@ import { Platform, ScrollView, View } from 'react-native'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { db, execRaw, queryRows, runInTransaction, vecCopyStatement, type SqlOp } from '@/lib/db'
+import { messageOf } from '@/lib/thrown'
 
 type Check = { label: string; result?: string; error?: string }
 
@@ -21,7 +22,7 @@ async function runChecks(): Promise<Check[]> {
       const rows = await db.all(query)
       out.push({ label, result: JSON.stringify(rows) })
     } catch (e) {
-      out.push({ label, error: e instanceof Error ? e.message : String(e) })
+      out.push({ label, error: messageOf(e) })
     }
   }
   return out
@@ -63,10 +64,6 @@ function hexOf(values: number[]): string {
   return Array.from(bytesOf(values), (b) => b.toString(16).padStart(2, '0'))
     .join('')
     .toUpperCase()
-}
-
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
 }
 
 function same(a: unknown, b: unknown): boolean {
