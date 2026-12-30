@@ -3404,7 +3404,7 @@ class DatabaseService {
     const db = await this.getDb()
     const searchPattern = `%${query}%`
     const results = await db.select<any[]>(
-      `SELECT * FROM vault_characters WHERE 
+      `SELECT * FROM vault_characters WHERE
         name LIKE ? OR description LIKE ? OR tags LIKE ?
       ORDER BY favorite DESC, updated_at DESC`,
       [searchPattern, searchPattern, searchPattern],
@@ -3516,7 +3516,7 @@ class DatabaseService {
     const db = await this.getDb()
     const searchPattern = `%${query}%`
     const results = await db.select<any[]>(
-      `SELECT * FROM vault_lorebooks WHERE 
+      `SELECT * FROM vault_lorebooks WHERE
         name LIKE ? OR description LIKE ? OR tags LIKE ?
       ORDER BY favorite DESC, updated_at DESC`,
       [searchPattern, searchPattern, searchPattern],
@@ -3649,7 +3649,7 @@ class DatabaseService {
     const db = await this.getDb()
     const searchPattern = `%${query}%`
     const results = await db.select<any[]>(
-      `SELECT * FROM vault_scenarios WHERE 
+      `SELECT * FROM vault_scenarios WHERE
         name LIKE ? OR description LIKE ? OR tags LIKE ? OR setting_seed LIKE ?
       ORDER BY favorite DESC, updated_at DESC`,
       [searchPattern, searchPattern, searchPattern, searchPattern],
