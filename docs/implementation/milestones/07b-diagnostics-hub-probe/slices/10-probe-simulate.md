@@ -1414,8 +1414,8 @@ desktop. A deep edit on a phone belongs to the `Deep` procedure, 7b.9's.
   store** reads it from the store there, not through a prop. A bottom
   Sheet's portal on every platform, and a Dialog's or Popover's on native,
   hands a prop on a commit late, and a field that rewrites its text from
-  its `value`, as `NumberInput` does, then writes an older key over
-  newer text
+  its `value`, as `NumberInput` does, can then respell what was typed,
+  `1,25` as `1.25`
   ([lesson](../../../lessons-learned/portal-controlled-textinput-caret.md)).
 - **A new ranker constant or a new captured setting** fails to compile in
   `settings-drift.ts` until it has a name and a current value.
