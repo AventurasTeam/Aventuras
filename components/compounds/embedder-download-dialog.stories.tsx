@@ -294,7 +294,6 @@ export const License_TermsLinkDesktop: Story = termsLinkStory('desktop', 20)
 const EP_PICKER_TITLE = t('embedder:title.epPicker', { model: HF_ID })
 const DOC_PREFIX = t('embedder:options.documentPrefix')
 
-/** Several graphs and providers: both selects at their defaults, prefixes behind `Advanced`. */
 // embedder-download.md → Mobile behaviour: the footer is reachable at every size.
 async function expectFooterInPanel(labels: readonly string[]): Promise<void> {
   const panel = await screen.findByRole('dialog', {}, DIALOG_WAIT)
@@ -374,6 +373,7 @@ export const License_LongTextSmallPhone: Story = licenseFitStory(
   false,
 )
 
+/** Several graphs and providers: both selects at their defaults, prefixes behind `Advanced`. */
 export const EpPicker_GraphsAndAdvanced: Story = {
   ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS), license: HF_ACCEPTED }),
   play: async () => {
