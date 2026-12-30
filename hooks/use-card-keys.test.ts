@@ -24,6 +24,15 @@ describe('matchCards', () => {
     expect(saved).toEqual(['s1'])
   })
 
+  it('follows what a card links to, where a save gave its old row to a card added after it', () => {
+    const [, edited, saved] = keysThrough(
+      [row('s1', 'h1', 'zed')],
+      [row('s1', 'h1', 'mira'), row('s2', null, 'zed')],
+      [row('s3', 'h1', 'zed'), row('s4', 'h2', 'mira')],
+    )
+    expect(saved).toEqual([edited![1], edited![0]])
+  })
+
   it('keeps it through a reset that stores nothing yet', () => {
     const [, again] = keysThrough([row('s1', null, 'kael')], [row('s2', null, 'kael')])
     expect(again).toEqual(['s1'])
@@ -159,5 +168,20 @@ describe('inShownOrder', () => {
     )
 
     expect(arranged.map((r) => r.id)).toEqual(['2', '3', '1'])
+  })
+
+  it('goes by the link first, as a save can give a repicked card’s row to one added after it', () => {
+    const at = (id: string | null, link: string) => ({ id, link })
+    const next = [at('1', 'zed'), at('2', 'mira')]
+    const shown = [at('1', 'mira'), at(null, 'zed')]
+
+    const arranged = inShownOrder(
+      next,
+      shown,
+      (r) => r.link,
+      (r) => r.id,
+    )
+
+    expect(arranged.map((r) => r.link)).toEqual(['mira', 'zed'])
   })
 })

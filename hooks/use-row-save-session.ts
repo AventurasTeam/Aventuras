@@ -231,6 +231,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
   // Oldest first: a window close and a back can both be outstanding.
   const intentsRef = useRef<(() => void)[]>([])
   const appliedRef = useRef({ rowKey, values })
+  // Store patches the form took: a save asks whether one landed while it was out, and one that takes
+  // the save's own write back leaves the values as they were.
+  const refreshesRef = useRef(0)
   // The baseline the form last took, arranged: Discard keeps its order.
   const shownRef = useRef(values)
   // The render snapshot trails a trigger(), an edit or a reset by a render; the subscription sees
@@ -296,6 +299,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
         return
       }
     } else if (sameValue(applied.values, values)) return
+    refreshesRef.current += 1
     // Refreshes untouched fields on a store patch (a pass under a blocked pane, an undo), else a
     // later save writes stale values back. Per top-level field: a path-wise merge would graft onto
     // whichever array row shifted into the index.
@@ -304,7 +308,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
     const next = arrange?.(values, current as Draft) ?? values
     shownRef.current = next
     const merged: Record<string, unknown> = { ...next }
-    const writing = writingRef.current ?? {}
+    const writing: Record<string, unknown> = { ...writingRef.current }
     for (const field of Object.keys(current)) {
       // Put back on its old value while a save writes another, a field reads untouched.
       const putBack = Object.hasOwn(writing, field) && !sameValue(current[field], writing[field])
@@ -313,7 +317,10 @@ export function useRowSaveSession<Draft extends FieldValues>({
           ? !sameValue(current[field], created[field])
           : putBack || hasDirty(touched[field])
       if (edited) merged[field] = current[field]
+      // It holds the row's own value from here on, not what the save sent.
+      else delete writing[field]
     }
+    if (writingRef.current !== null) writingRef.current = writing
     const hadIssues = Object.keys(errorsRef.current).length > 0
     // Two resets rebase the draft on the refreshed row, so a patch matching the draft reads clean.
     form.reset(next, { keepErrors: true })
@@ -399,10 +406,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
 
   // Clean at the saved values unless an edit was typed while the write ran; returns whether clean.
   const rebase = useCallback(
-    (draft: Draft, valuesAtStart: Draft): boolean => {
+    (draft: Draft, refreshed: boolean): boolean => {
       const stored = appliedRef.current.values
       // A store row that landed mid-commit is a truer baseline than the draft that was sent.
-      const refreshed = !sameValue(stored, valuesAtStart)
       const current: Record<string, unknown> = form.getValues()
       const baseline = refreshed ? (arrange?.(stored, current as Draft) ?? stored) : draft
       shownRef.current = baseline
@@ -425,7 +431,8 @@ export function useRowSaveSession<Draft extends FieldValues>({
 
   const attempt = useCallback(
     async (confirmed: boolean): Promise<Attempt> => {
-      const { rowKey: key, values: valuesAtStart } = appliedRef.current
+      const { rowKey: key } = appliedRef.current
+      const refreshes = refreshesRef.current
       const written = await write(confirmed)
       if (written.status === 'invalid') {
         return { outcome: written, clean: !hasDirty(dirtyRef.current) }
@@ -450,7 +457,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
         // Nothing was written, so a draft put back on the stored values has nothing left to ask.
         return { outcome, clean: !hasDirty(dirtyRef.current) }
       }
-      return { outcome, clean: rebase(written.draft, valuesAtStart) }
+      return { outcome, clean: rebase(written.draft, refreshesRef.current !== refreshes) }
     },
     [write, rebase, reportRejection, setPendingConfirm],
   )

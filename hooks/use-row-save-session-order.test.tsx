@@ -153,6 +153,34 @@ describe('a list the session keeps in the order it shows', () => {
     expect(pane.session().dirty).toBe(false)
   })
 
+  it('takes every row that passes add once its own save has rendered', async () => {
+    const pane = open(draftOf(link('Mira', 'ally')))
+    pane.edit([link('Mira', 'kin')])
+    const stored = (...more: Draft['links']) => ({
+      title: 'Kael',
+      links: [link('Mira', 'kin'), ...more],
+    })
+
+    await pane.saveAfterRender(() => {
+      pane.show('kael', stored(link('Vorne')))
+      pane.show('kael', stored(link('Vorne'), link('Zed')))
+    })
+
+    expect(pane.names()).toEqual(['Mira', 'Vorne', 'Zed'])
+    expect(pane.session().dirty).toBe(false)
+  })
+
+  it('shows the row as an update took it back, where that lands before the save returns', async () => {
+    const before = draftOf(link('Mira', 'ally'))
+    const pane = open(before)
+    pane.edit([link('Mira', 'kin'), link('Vorne')])
+
+    await pane.saveAfterRender(() => pane.show('kael', before))
+
+    expect(pane.links()).toEqual([link('Mira', 'ally')])
+    expect(pane.session().dirty).toBe(false)
+  })
+
   it('takes a row a pass adds at the end, and drops one it removes, reading clean', () => {
     const pane = open(draftOf(link('Mira'), link('Vorne')))
 

@@ -11,11 +11,13 @@ export type CardRow = {
 
 export type Card = CardRow & { key: string }
 
-// Tried in this order, each over every row still without a card.
+// Tried in this order, each over every row still without a card. The link before the id: a save can
+// give the stored row of a card that was repicked to one added after it.
 const SAME_CARD: readonly ((card: Card, row: CardRow) => boolean)[] = [
   (card, row) => card.slot === row.slot,
-  (card, row) => row.id !== null && card.id === row.id,
+  (card, row) => row.id !== null && card.id === row.id && card.link === row.link,
   (card, row) => row.link !== '' && card.link === row.link,
+  (card, row) => row.id !== null && card.id === row.id,
   // Unpicked rows are never stored, so a reset hands them back in order.
   (card, row) => card.id === null && card.link === '' && row.id === null && row.link === '',
 ]
@@ -78,7 +80,7 @@ export function placeAfterReset(
 
 /**
  * `next` in the order `shown` holds it, what `shown` lacks at the end, as `next` had it. A row is
- * known by its stored id, and by its link where `shown` has it unstored: an edit can change the link.
+ * known by its link, or by its stored id where the shown card was given another link.
  */
 export function inShownOrder<Row>(
   next: readonly Row[],
@@ -86,14 +88,11 @@ export function inShownOrder<Row>(
   linkOf: (row: Row) => string,
   idOf: (row: Row) => string | null = () => null,
 ): Row[] {
-  const stored = new Set(next.map(idOf).filter((id) => id !== null))
-  const byId = new Map<string, number>()
-  const byLink = new Map<string, number>()
-  shown.forEach((row, i) => {
+  const byLink = new Map(shown.map((row, i) => [linkOf(row), i]))
+  const byId = new Map(shown.map((row, i) => [idOf(row), i]))
+  const place = (row: Row) => {
     const id = idOf(row)
-    if (id !== null && stored.has(id)) byId.set(id, i)
-    else byLink.set(linkOf(row), i)
-  })
-  const place = (row: Row) => byId.get(idOf(row) ?? '') ?? byLink.get(linkOf(row)) ?? shown.length
+    return byLink.get(linkOf(row)) ?? (id === null ? undefined : byId.get(id)) ?? shown.length
+  }
   return [...next].sort((a, b) => place(a) - place(b))
 }
