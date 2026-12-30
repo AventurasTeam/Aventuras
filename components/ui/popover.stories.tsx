@@ -403,6 +403,101 @@ export const HoldsTheMouseBackWhileOpen: Story = {
   },
 }
 
+/** What lies `EDGE_GAP_PX / 2` beside the open card, inside the room it keeps. */
+function besideCard(box: DOMRect): Element {
+  return document.elementFromPoint(box.left - EDGE_GAP_PX / 2, box.top + box.height / 2)!
+}
+
+const underSpy = fn()
+
+/** A press in the room beside the card is a press outside: it closes, and lands on what is there. */
+export const APressBesideTheCardIsOutside: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen items-center py-16">
+      <Button className="absolute inset-0 h-full" onPress={underSpy}>
+        <Text>Under</Text>
+      </Button>
+      <EdgePopover name="Over a button" align="center" />
+    </View>
+  ),
+  play: async () => {
+    underSpy.mockClear()
+    const { box } = await openedRects('Over a button')
+    const card = screen.getByRole('dialog', { name: 'Over a button' })
+    expect(card).toContainElement(
+      document.elementFromPoint(box.left + 4, box.top + 4) as HTMLElement,
+    )
+    const beside = besideCard(box)
+    expect(screen.getByText('Under').closest('[role="button"], button')).toContainElement(
+      beside as HTMLElement,
+    )
+    await userEvent.click(beside)
+    expect(underSpy).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Over a button' })).toBeNull())
+  },
+}
+
+/** A modal turns the page's presses off and Radix's box on again, with the room round the card. */
+export const APressBesideTheCardIsOutsideInAModal: Story = {
+  render: () => (
+    <Dialog open>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Host modal</DialogTitle>
+        </DialogHeader>
+        <EdgePopover name="Nested" align="center" />
+      </DialogContent>
+    </Dialog>
+  ),
+  play: async () => {
+    const { box } = await openedRects('Nested')
+    const beside = besideCard(box)
+    expect(beside.closest('[data-radix-popper-content-wrapper]')).toBeNull()
+    await userEvent.click(beside)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nested' })).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'Host modal' })).toBeVisible()
+  },
+}
+
+function HeldUnderADialog() {
+  const [over, setOver] = useState(false)
+  return (
+    <>
+      <Popover ariaLabel="Held">
+        <PopoverTrigger asChild>
+          <Button>
+            <Text>Held</Text>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent dismissable={false}>
+          <Button onPress={() => setOver(true)}>
+            <Text>Open a dialog</Text>
+          </Button>
+        </PopoverContent>
+      </Popover>
+      <Dialog open={over} onOpenChange={setOver}>
+        <DialogContent>
+          <DialogTitle>Over it all</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+export const ACardUnderADialogTakesNoPress: Story = {
+  render: () => <HeldUnderADialog />,
+  play: async () => {
+    await openedRects('Held')
+    const card = screen.getByRole('dialog', { name: 'Held' })
+    expect(getComputedStyle(card).pointerEvents).toBe('auto')
+    await userEvent.click(screen.getByRole('button', { name: 'Open a dialog' }))
+    await screen.findByRole('dialog', { name: 'Over it all' })
+    expect(card).toBeInTheDocument()
+    await waitFor(() => expect(getComputedStyle(card).pointerEvents).toBe('none'))
+  },
+}
+
 function EntryOpensADialog({ autoFocus, onBlur }: { autoFocus: boolean; onBlur: () => void }) {
   const [open, setOpen] = useState(false)
   const menu = useRef<ComponentRef<typeof PopoverTrigger>>(null)
