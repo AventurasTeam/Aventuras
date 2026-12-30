@@ -20,6 +20,7 @@ import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { useCardList, type CardForm } from '@/hooks/use-card-list'
 import type { Entity, EntityKind } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -31,18 +32,21 @@ import type { Gate } from './fields'
 
 const CHARACTER: readonly EntityKind[] = ['character']
 
-type RelationshipsEditorProps = Gate & {
-  control: Control<CharacterDraft>
-  trigger: UseFormTrigger<CharacterDraft>
-  /** The pane's character; null while creating. */
-  selfId: string | null
-  entities: readonly Entity[]
-}
+type RelationshipsEditorProps = Gate &
+  CardForm<CharacterDraft> & {
+    control: Control<CharacterDraft>
+    trigger: UseFormTrigger<CharacterDraft>
+    /** The pane's character; null while creating. */
+    selfId: string | null
+    entities: readonly Entity[]
+  }
 
 /** world.md → Relationships. Inline cards: the phone picker is a Sheet, and Sheets can't stack. */
 export function RelationshipsEditor({
   control,
   trigger,
+  getValues,
+  setValue,
   selfId,
   entities,
   blocked,
@@ -53,14 +57,30 @@ export function RelationshipsEditor({
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
   // Both characters of a pair key its card by the row id, and a same-kind row switch keeps
   // this editor mounted, so the other character would open on the card left expanded.
+  // A create's save only names the character: its cards stay as they are.
   const [openFor, setOpenFor] = useState(selfId)
   if (openFor !== selfId) {
     setOpenFor(selfId)
-    setOpen(new Set())
+    if (openFor !== null) setOpen(new Set())
   }
+  const revalidate = () => {
+    trigger('relationships').catch((error: unknown) => {
+      logger.error('app.world_relationships_revalidate_failed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+  }
+  const { keys, placeOf, write } = useCardList({
+    form: { getValues, setValue },
+    list: 'relationships',
+    slots: fields.map((field) => field.id),
+    // Through `field` too: a just-added row may reach `rows` a render late.
+    rows: fields.map((field, index) => rows[index] ?? field),
+    identify: (row) => ({ id: row.cardKey, link: row.otherId }),
+    revalidate,
+  })
   // A key that left the draft (Delete, undo, classifier removal) may return, and must return
-  // collapsed. Prune only keys seen in `rows`: a just-added one may reach `rows` a render late.
-  const keys = rows.map((r) => r.cardKey)
+  // collapsed. Prune only keys seen before: the one Add just opened is not among them yet.
   const [seen, setSeen] = useState(keys)
   if (keys.length !== seen.length || keys.some((key, i) => key !== seen[i])) {
     setSeen(keys)
@@ -78,13 +98,6 @@ export function RelationshipsEditor({
     })
   const taken = rows.map((r) => r.otherId).filter((id) => id !== '')
   const exclude = selfId == null ? taken : [selfId, ...taken]
-  const revalidate = () => {
-    trigger('relationships').catch((error: unknown) => {
-      logger.error('app.world_relationships_revalidate_failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    })
-  }
 
   return (
     <View className="gap-2" testID="relationships">
@@ -99,9 +112,7 @@ export function RelationshipsEditor({
         const name =
           other?.name ??
           (row?.otherId ? t('world:entityMissing') : t('world:relationships.unnamed'))
-        // Not `field.id`: react-hook-form regenerates it on every reset (a store patch, each Save),
-        // which would collapse and remount the card being edited.
-        const key = row?.cardKey ?? field.id
+        const key = keys[index]!
         const expanded = open.has(key)
         const status =
           other != null && other.status !== 'active' ? t(`world:status.${other.status}`) : null
@@ -146,7 +157,9 @@ export function RelationshipsEditor({
                     >
                       <EntityPicker
                         value={f.value === '' ? null : f.value}
-                        onChange={(id) => f.onChange(id ?? '')}
+                        onChange={(id) =>
+                          write(key, index, 'otherId', f.onChange, { whole: true })(id ?? '')
+                        }
                         entities={entities}
                         kinds={CHARACTER}
                         excludeIds={exclude}
@@ -171,7 +184,7 @@ export function RelationshipsEditor({
                     >
                       <Input
                         value={f.value}
-                        onChangeText={f.onChange}
+                        onChangeText={write(key, index, 'selfToOther', f.onChange, { whole: true })}
                         onBlur={f.onBlur}
                         placeholder={t('world:relationships.yourPlaceholder')}
                         aria-label={t('world:relationships.your')}
@@ -190,7 +203,7 @@ export function RelationshipsEditor({
                     <FormRow label={t('world:relationships.their')}>
                       <Input
                         value={f.value}
-                        onChangeText={f.onChange}
+                        onChangeText={write(key, index, 'otherToSelf', f.onChange, { whole: true })}
                         onBlur={f.onBlur}
                         placeholder={t('world:relationships.theirPlaceholder')}
                         aria-label={t('world:relationships.their')}
@@ -209,7 +222,9 @@ export function RelationshipsEditor({
                     disabled={blocked}
                     disabledReason={blockedReason}
                     onPress={() => {
-                      remove(index)
+                      const at = placeOf(key)
+                      if (at < 0) return
+                      remove(at)
                       revalidate()
                     }}
                   />

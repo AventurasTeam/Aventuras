@@ -182,6 +182,10 @@ type HarnessProps = {
   saveResult?: PlotSaveResult
   /** `onSaved` throws after the row is selected, as a failing success toast would. */
   savedThrows?: boolean
+  /** An update's save stays out, its rows already patched, until F8. */
+  holdSave?: boolean
+  /** A save's link rows come back in the reverse of the draft's order. */
+  storesReversed?: boolean
   initialTab?: HappeningTab
   onSave: (draft: HappeningDraft) => void
   onRejected: (reason: string) => void
@@ -194,7 +198,7 @@ type HarnessProps = {
 /**
  * Mimics the route: an update's row/link patches land mid-save; a create's new row is selected
  * from `onSaved`. Capture-phase F2 flips `blocked` (mid-edit run); F3 requests a leave; F4 is a
- * repeat `[+] Blank` (a new create `seq`).
+ * repeat `[+] Blank` (a new create `seq`); F8 lets a held save return.
  */
 function Harness({
   row: initialRow,
@@ -203,6 +207,8 @@ function Harness({
   recentlyClassified,
   saveResult,
   savedThrows = false,
+  holdSave = false,
+  storesReversed = false,
   initialTab,
   onSave,
   onRejected,
@@ -216,6 +222,7 @@ function Harness({
   const [createSeq, setCreateSeq] = useState(0)
   const created = useRef(new Map<string, HappeningDraft>())
   const session = useRef<RowSessionHandle | null>(null)
+  const release = useRef<(() => void) | null>(null)
   const onSession = useCallback((handle: RowSessionHandle | null) => {
     session.current = handle
   }, [])
@@ -224,6 +231,7 @@ function Harness({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F2') setBlocked((prev) => !prev)
       if (e.key === 'F3') session.current?.requestLeave(onLeave)
+      if (e.key === 'F8') release.current?.()
       if (e.key === 'F4') {
         setRow(null)
         setCreateSeq((n) => n + 1)
@@ -242,12 +250,21 @@ function Harness({
         created.current.set(result.id, draft)
       } else {
         setRow(savedRow(row, result.id, draft))
-        setLinks(savedLinks(result.id, draft))
-        await new Promise((resolve) => setTimeout(resolve, 0))
+        const saved = savedLinks(result.id, draft)
+        if (storesReversed) {
+          setLinks({
+            involvements: [...saved.involvements].reverse(),
+            awareness: [...saved.awareness].reverse(),
+          })
+        } else setLinks(saved)
+        await new Promise<void>((resolve) => {
+          if (holdSave) release.current = resolve
+          else setTimeout(resolve, 0)
+        })
       }
       return result
     },
-    [onSave, saveResult, row],
+    [onSave, saveResult, row, holdSave, storesReversed],
   )
 
   const onSaved = useCallback(
@@ -657,6 +674,131 @@ export const Create: Story = {
     expect(within(saved).getByRole('textbox', { name: 'Role' })).toHaveValue('actor')
     expect(tab('Involvements')).toHaveTextContent(/^Involvements\s*\(1\)$/)
     expect(pane().getByRole('button', { name: 'More actions' })).toBeEnabled()
+  },
+}
+
+const linkCard = (testId: string) => pane().findByTestId(testId, {}, WAIT)
+const roleOf = (card: HTMLElement) => within(card).getByRole('textbox', { name: 'Role' })
+const sourceOf = (card: HTMLElement) => within(card).getByRole('textbox', { name: 'Source' })
+
+async function addLink(testId: string, list: 'involvement' | 'awareness', entityName: RegExp) {
+  const picker = list === 'involvement' ? /^Entity/ : /^Character/
+  await userEvent.click(pane().getByRole('button', { name: `Add ${list}` }))
+  const card = await linkCard(testId)
+  await userEvent.click(within(card).getByRole('button', { name: picker }))
+  await userEvent.click(await screen.findByRole('option', { name: entityName }))
+  return card
+}
+
+const saveByKey = async () => {
+  await userEvent.keyboard('{Control>}s{/Control}')
+  await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument(), WAIT)
+}
+
+/** A new link card's field keeps the focus, and what is typed, as the save of its row lands. */
+export const NewLinkCardKeepsFocusThroughSave: Story = {
+  args: { row: null, links: NO_LINKS },
+  play: async () => {
+    await userEvent.click(await pane().findByRole('button', { name: 'Untitled' }))
+    await userEvent.type(await pane().findByPlaceholderText('Untitled'), 'Ambush{Enter}')
+    await openTab('Involvements')
+    await pane().findByRole('button', { name: 'Add involvement' }, WAIT)
+    const added = await addLink('involvement-0', 'involvement', /Kael/)
+    const role = roleOf(added)
+    await userEvent.type(role, 'tar')
+
+    await saveByKey()
+    await userEvent.keyboard('get')
+
+    expect(roleOf(await linkCard('involvement-0'))).toBe(role)
+    expect(role).toHaveFocus()
+    expect(role).toHaveValue('target')
+  },
+}
+
+export const NewLinkCardKeepsTypingWhileItSaves: Story = {
+  args: { links: AMBUSH_LINKS, holdSave: true },
+  play: async ({ args }) => {
+    await openTab('Involvements')
+    await linkCard('involvement-0')
+    const role = roleOf(await addLink('involvement-1', 'involvement', /Night Market/))
+    await userEvent.type(role, 'ta')
+
+    await userEvent.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledTimes(1), WAIT)
+    await userEvent.keyboard('rg')
+    await userEvent.keyboard('{F8}')
+    await waitFor(() => expect(saveBar()).toHaveTextContent('1 unsaved change'), WAIT)
+    await userEvent.keyboard('et')
+
+    expect(roleOf(await linkCard('involvement-1'))).toBe(role)
+    expect(role).toHaveFocus()
+    expect(role).toHaveValue('target')
+  },
+}
+
+export const TwoNewLinkCardsBesideARemovedOne: Story = {
+  args: { links: AMBUSH_LINKS },
+  play: async () => {
+    await openTab('Involvements')
+    await userEvent.click(
+      within(await linkCard('involvement-0')).getByRole('button', { name: 'Remove Kael' }),
+    )
+    const market = roleOf(await addLink('involvement-0', 'involvement', /Night Market/))
+    await userEvent.type(market, 'stall')
+    const watch = roleOf(await addLink('involvement-1', 'involvement', /The Watch/))
+    await userEvent.type(watch, 'tar')
+
+    await saveByKey()
+    await userEvent.keyboard('get')
+
+    expect(roleOf(await linkCard('involvement-0'))).toBe(market)
+    expect(market).toHaveValue('stall')
+    expect(roleOf(await linkCard('involvement-1'))).toBe(watch)
+    expect(watch).toHaveFocus()
+    expect(watch).toHaveValue('target')
+  },
+}
+
+export const NewAwarenessCardsKeepFocusThroughSave: Story = {
+  args: { links: AMBUSH_LINKS },
+  play: async () => {
+    await openTab('Awareness')
+    await userEvent.click(
+      within(await linkCard('awareness-0')).getByRole('button', { name: 'Remove Mira' }),
+    )
+    const kael = sourceOf(await addLink('awareness-0', 'awareness', /Kael/))
+    await userEvent.type(kael, 'saw')
+    const sage = sourceOf(await addLink('awareness-1', 'awareness', /The Ashen Sage/))
+    await userEvent.type(sage, 'to')
+
+    await saveByKey()
+    await userEvent.keyboard('ld')
+
+    expect(sourceOf(await linkCard('awareness-0'))).toBe(kael)
+    expect(kael).toHaveValue('saw')
+    expect(sourceOf(await linkCard('awareness-1'))).toBe(sage)
+    expect(sage).toHaveFocus()
+    expect(sage).toHaveValue('told')
+  },
+}
+
+/** A save that stores the rows in another order moves no card. */
+export const LinkCardsKeepTheirPlacesThroughSave: Story = {
+  args: { links: AMBUSH_LINKS, storesReversed: true },
+  play: async () => {
+    await openTab('Involvements')
+    const kael = roleOf(await linkCard('involvement-0'))
+    const market = roleOf(await addLink('involvement-1', 'involvement', /Night Market/))
+    await userEvent.type(market, 'sta')
+
+    await saveByKey()
+    await userEvent.keyboard('ll')
+
+    expect(roleOf(await linkCard('involvement-0'))).toBe(kael)
+    expect(roleOf(await linkCard('involvement-1'))).toBe(market)
+    expect(market).toHaveFocus()
+    expect(market).toHaveValue('stall')
   },
 }
 

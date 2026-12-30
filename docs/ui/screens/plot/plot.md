@@ -205,6 +205,10 @@ per the
   chips at 0.2 / 0.5 / 0.8; a chip reads selected only on an exact
   match, so classifier-written values display with none lit) +
   `source` (free-form text descriptor). Add / remove rows.
+
+  While a happening stays open, a Save or a memory update moves no
+  involvement or awareness card; new links join at the end.
+
 - **History** — delta log filtered to this happening, and the
   deltas of its involvement and awareness rows, including rows
   removed with the other end's delete, so a links-only Save lists

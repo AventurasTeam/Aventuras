@@ -21,6 +21,8 @@ type PlotRowSessionOptions<Draft extends FieldValues> = {
   createSeq?: number
   /** The committed values; memoize by row identity. */
   values: Draft
+  /** See `useRowSaveSession`. */
+  arrange?: (values: Draft, shown: Draft) => Draft
   resolver: Resolver<Draft>
   fieldLabel: (field: string) => string
   issueText: (message: string) => string
@@ -39,6 +41,7 @@ export function usePlotRowSession<Draft extends FieldValues>({
   rowId,
   createSeq = 0,
   values,
+  arrange,
   resolver,
   fieldLabel,
   issueText,
@@ -72,6 +75,7 @@ export function usePlotRowSession<Draft extends FieldValues>({
   return useRowSaveSession<Draft>({
     rowKey: rowId ?? `create:${kind}:${createSeq}`,
     values,
+    arrange,
     resolver,
     fieldLabel,
     issueText,

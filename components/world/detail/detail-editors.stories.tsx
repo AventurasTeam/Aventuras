@@ -92,13 +92,21 @@ function Harness({ editor, relationships = [], stackables = [], blocked = false 
         <RelationshipsEditor
           control={form.control}
           trigger={form.trigger}
+          getValues={form.getValues}
+          setValue={form.setValue}
           selfId={selfId}
           entities={ENTITIES}
           {...gate}
         />
       ) : null}
       {editor === 'stackables' ? (
-        <StackablesEditor control={form.control} trigger={form.trigger} {...gate} />
+        <StackablesEditor
+          control={form.control}
+          trigger={form.trigger}
+          getValues={form.getValues}
+          setValue={form.setValue}
+          {...gate}
+        />
       ) : null}
       {editor === 'carrying' ? (
         <EntityRefList
@@ -116,6 +124,8 @@ function Harness({ editor, relationships = [], stackables = [], blocked = false 
         <CarryingTab
           control={form.control}
           trigger={form.trigger}
+          getValues={form.getValues}
+          setValue={form.setValue}
           entities={ENTITIES}
           selfId="char_kael"
           {...gate}

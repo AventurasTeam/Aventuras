@@ -2,6 +2,7 @@ import { Controller, useWatch, type Control, type UseFormTrigger } from 'react-h
 import { View } from 'react-native'
 
 import { Text } from '@/components/ui/text'
+import type { CardForm } from '@/hooks/use-card-list'
 import type { Entity } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { CharacterDraft } from '@/lib/world'
@@ -16,16 +17,19 @@ import { itemPositionHint } from '../world-copy'
 export function CarryingTab({
   control,
   trigger,
+  getValues,
+  setValue,
   entities,
   selfId,
   blocked,
   blockedReason,
-}: Gate & {
-  control: Control<CharacterDraft>
-  trigger: UseFormTrigger<CharacterDraft>
-  entities: readonly Entity[]
-  selfId: string | null
-}) {
+}: Gate &
+  CardForm<CharacterDraft> & {
+    control: Control<CharacterDraft>
+    trigger: UseFormTrigger<CharacterDraft>
+    entities: readonly Entity[]
+    selfId: string | null
+  }) {
   const equipped = useWatch({ control, name: 'equippedItems' })
   const carried = useWatch({ control, name: 'inventory' })
   const gate = { blocked, blockedReason }
@@ -33,7 +37,13 @@ export function CarryingTab({
   return (
     <View className="gap-6">
       <Section title={t('world:sections.quantities')}>
-        <StackablesEditor control={control} trigger={trigger} {...gate} />
+        <StackablesEditor
+          control={control}
+          trigger={trigger}
+          getValues={getValues}
+          setValue={setValue}
+          {...gate}
+        />
         <Text size="xs" variant="muted">
           {t('world:carrying.footnote')}
         </Text>

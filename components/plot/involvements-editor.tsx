@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
+import { useCardList, type CardForm } from '@/hooks/use-card-list'
 import type { Entity, EntityKind } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { HappeningDraft } from '@/lib/plot'
@@ -22,7 +23,7 @@ import { issueLabel } from './plot-copy'
 
 const ALL_KINDS: readonly EntityKind[] = ['character', 'location', 'item', 'faction']
 
-export type InvolvementsEditorProps = {
+export type InvolvementsEditorProps = CardForm<HappeningDraft> & {
   control: Control<HappeningDraft>
   trigger: UseFormTrigger<HappeningDraft>
   entities: readonly Entity[]
@@ -36,6 +37,8 @@ export type InvolvementsEditorProps = {
 export function InvolvementsEditor({
   control,
   trigger,
+  getValues,
+  setValue,
   entities,
   blocked,
   blockedReason,
@@ -44,6 +47,16 @@ export function InvolvementsEditor({
   const { fields, append, remove } = useFieldArray({ control, name: 'involvements' })
   const rows = useWatch({ control, name: 'involvements' }) ?? []
   const taken = rows.map((r) => r.entityId).filter((id) => id !== '')
+  const revalidate = () => revalidateLinks(trigger, 'involvements')
+  const { keys, placeOf, write } = useCardList({
+    form: { getValues, setValue },
+    list: 'involvements',
+    slots: fields.map((field) => field.id),
+    // `field.id` is the form's own, so a row not yet in `rows` has no stored one.
+    rows: fields.map((field, index) => rows[index] ?? { ...field, id: null }),
+    identify: (row) => ({ id: row.id, link: row.entityId }),
+    revalidate,
+  })
 
   return (
     <View className="gap-4">
@@ -55,11 +68,10 @@ export function InvolvementsEditor({
       ) : null}
       {fields.map((field, index) => {
         const entity = entities.find((e) => e.id === rows[index]?.entityId)
+        const key = keys[index]!
         return (
-          // A committed row keys by its own id, not `field.id` — a reset (Save's rebase, a
-          // classifier patch) regenerates every `field.id`, remounting cards and dropping focus.
           <LinkCard
-            key={rows[index]?.id ?? field.id}
+            key={key}
             list="involvements"
             testID={`involvement-${index}`}
             entity={entity}
@@ -67,8 +79,10 @@ export function InvolvementsEditor({
             blockedReason={blockedReason}
             onOpenEntity={onOpenEntity}
             onRemove={() => {
-              remove(index)
-              revalidateLinks(trigger, 'involvements')
+              const at = placeOf(key)
+              if (at < 0) return
+              remove(at)
+              revalidate()
             }}
           >
             <Controller
@@ -84,7 +98,9 @@ export function InvolvementsEditor({
                 >
                   <EntityPicker
                     value={f.value === '' ? null : f.value}
-                    onChange={(id) => f.onChange(id ?? '')}
+                    onChange={(id) =>
+                      write(key, index, 'entityId', f.onChange, { whole: true })(id ?? '')
+                    }
                     entities={entities}
                     kinds={ALL_KINDS}
                     excludeIds={taken.filter((id) => id !== f.value)}
@@ -105,7 +121,7 @@ export function InvolvementsEditor({
                 <FormRow label={t('plot:fields.role')}>
                   <Input
                     value={f.value}
-                    onChangeText={f.onChange}
+                    onChangeText={write(key, index, 'role', f.onChange)}
                     placeholder={t('plot:fields.rolePlaceholder')}
                     editable={!blocked}
                     accessibilityHint={blocked ? blockedReason : undefined}

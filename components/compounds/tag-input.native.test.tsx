@@ -114,3 +114,46 @@ describe('TagInput on Backspace', () => {
     expect(onChange.mock.calls).toEqual([[['noir', 'sea']]])
   })
 })
+
+// A keyboard reports a key's press before its change of the text (RN's documented order) or after
+// it (a composing keyboard's path in RN's Android input connection). Renders run between the two.
+const press = (key: string) =>
+  burst((props) => props.onKeyPress?.(event<NonNullable<FieldProps['onKeyPress']>>({ key })))
+const change = (text: string) => burst((props) => props.onChangeText?.(text))
+
+describe.each([
+  [
+    'press first',
+    (key: string, text: string) => {
+      press(key)
+      change(text)
+    },
+  ],
+  [
+    'change first',
+    (key: string, text: string) => {
+      change(text)
+      press(key)
+    },
+  ],
+])('TagInput under a keyboard that reports the %s', (_, type) => {
+  it.each([
+    ['a lone letter', [['t', 't']], ['']],
+    [
+      'two letters',
+      [
+        ['t', 't'],
+        ['o', 'to'],
+      ],
+      ['t', ''],
+    ],
+  ])('takes back %s and no tag, then a tag at rest', (_name, keys, taken) => {
+    render(<TagInput value={['noir', 'sea']} onChange={onChange} />)
+    for (const [key, text] of keys) type(key, text)
+    for (const text of taken) type('Backspace', text)
+    expect(onChange).not.toHaveBeenCalled()
+
+    press('Backspace')
+    expect(onChange.mock.calls).toEqual([[['noir']]])
+  })
+})

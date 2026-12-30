@@ -5,6 +5,7 @@ import { useWatch } from 'react-hook-form'
 import { TabsContent } from '@/components/ui/tabs'
 import { characterDraftFrom, characterDraftSchema, stateOf, type CharacterDraft } from '@/lib/world'
 
+import { arrangeCharacterDraft } from '../character-arrange'
 import { CarryingTab } from '../tabs/carrying-tab'
 import { CharacterConnections } from '../tabs/connections-tab'
 import { CharacterIdentity } from '../tabs/identity-tab'
@@ -46,6 +47,7 @@ export function CharacterDetailPane({
     rowId: row?.id ?? null,
     createSeq,
     values,
+    arrange: arrangeCharacterDraft,
     resolver,
     fieldLabel,
     issueText: entityIssueText,
@@ -54,7 +56,7 @@ export function CharacterDetailPane({
     onRejected,
     onSession,
   })
-  const { control, trigger } = session.form
+  const { control, trigger, getValues, setValue } = session.form
   const [tab, setTab] = useEntityTab(row == null, createSeq, initialTab)
   // Lengths only, so typing in a row doesn't re-render the whole pane.
   const quantities = useWatch({ control, name: 'stackables', compute: (r) => r.length })
@@ -97,6 +99,8 @@ export function CharacterDetailPane({
         <CarryingTab
           control={control}
           trigger={trigger}
+          getValues={getValues}
+          setValue={setValue}
           entities={data.entities}
           selfId={row?.id ?? null}
           {...gate}
@@ -106,6 +110,8 @@ export function CharacterDetailPane({
         <CharacterConnections
           control={control}
           trigger={trigger}
+          getValues={getValues}
+          setValue={setValue}
           selfId={row?.id ?? null}
           entities={data.entities}
           lastSeen={row == null ? null : lastSeenLine(stateOf(row, 'character'), data)}

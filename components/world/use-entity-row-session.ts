@@ -34,6 +34,8 @@ type EntityRowSessionOptions<Draft extends EntityDraft> = {
   createSeq?: number
   /** The committed values; memoize by row identity. */
   values: Draft
+  /** See `useRowSaveSession`. */
+  arrange?: (values: Draft, shown: Draft) => Draft
   resolver: Resolver<Draft>
   fieldLabel: (field: string) => string
   issueText: (message: string) => string
@@ -55,6 +57,7 @@ export function useEntityRowSession<Draft extends EntityDraft>({
   rowId,
   createSeq = 0,
   values,
+  arrange,
   resolver,
   fieldLabel,
   issueText,
@@ -116,6 +119,7 @@ export function useEntityRowSession<Draft extends EntityDraft>({
   const session = useRowSaveSession<Draft>({
     rowKey,
     values,
+    arrange,
     resolver,
     fieldLabel,
     issueText: sessionIssueText,

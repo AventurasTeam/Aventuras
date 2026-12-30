@@ -610,8 +610,10 @@ Muted text on the tint falls under 3:1 in Cyberpunk (1.98) and Aventuras
 fresh or fading, what it would draw muted takes `--fg-secondary`: a
 `ListRow` description, and a zero count on the rail strip. That holds 3:1
 over every surface in the ten themes (lowest 3.68, Cyberpunk's fresh
-tint), and 2.9:1 under hover and press (lowest 2.97, Cyberpunk's strip
-cell). `lib/themes/core/state-contrast.test.ts` holds both.
+tint), and 2.9:1 under hover or press (lowest 2.97, Cyberpunk's strip
+cell). A mouse button held on a strip cell adds the press's dim to the
+hover's tint: 2.5:1 is the floor there (2.52 in Cyberpunk, over 2.9 in
+the other nine). `lib/themes/core/state-contrast.test.ts` holds all three.
 
 ### Detail-pane "Recently classified" badge
 

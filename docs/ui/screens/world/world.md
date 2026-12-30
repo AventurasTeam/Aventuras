@@ -269,9 +269,10 @@ Composition (in order):
 - `stackables` (`Record<string, number>`): editable rows of quantity
   name and count, with `Add quantity`. Keys are stored trimmed and
   lowercased, a duplicate key is a draft issue that disables Save,
-  and a count of 0 removes the quantity; the Overview keeps the
-  one-line glance. Footnote retained ("Carried quantities — tracked
-  on the character, not on container items").
+  and a count of 0 removes the quantity; a Save moves none of the rows
+  left. The Overview keeps the one-line glance. Footnote retained
+  ("Carried quantities — tracked on the character, not on container
+  items").
 - `equipped_items[]`: entity-ref list (picker-backed), labeled
   `Equipped`.
 - `inventory[]`: entity-ref list, labeled `Carried`.
@@ -347,6 +348,11 @@ so the divergence — when present — is legible at a glance.
 | Both perspectives     | `sister · he sees you: brother`                 |
 | Only self→other known | `mentor · their view: not recorded`             |
 | Only other→self known | `your view: not recorded · they see you: rival` |
+
+**Order.** Opening a character lists the relationships by the other
+character's name. While it stays open, a Save or a memory update
+moves no card, and a new link joins at the end: a re-sort under the
+hand would take the field being typed in.
 
 Pronouns default to "they / their" when the other character's
 gender is unknown — the schema doesn't model gender, and pronoun

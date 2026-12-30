@@ -8,7 +8,7 @@ import type {
   NewHappening,
   NewHappeningInvolvement,
 } from '@/lib/db'
-import { cleanLabel } from '@/lib/keyword-terms'
+import { cleanLabel, editedLabel } from '@/lib/keyword-terms'
 import { blankToNull } from '@/lib/text'
 
 import { PLOT_ISSUE } from './issues'
@@ -137,8 +137,8 @@ type HappeningPatch = Partial<{
 }>
 
 /**
- * Compares normalized-to-normalized — a committed row can carry untrimmed text or a `''`
- * field (classifier writes verbatim) that would otherwise misdiff against a loaded draft.
+ * Compares normalized-to-normalized (category aside: `editedLabel`) — a committed row can carry
+ * untrimmed text or a `''` field (classifier writes verbatim) that would otherwise misdiff.
  */
 export function happeningPatch(row: Happening, draft: HappeningDraft): HappeningPatch {
   const patch: HappeningPatch = {}
@@ -146,8 +146,8 @@ export function happeningPatch(row: Happening, draft: HappeningDraft): Happening
   if (title !== row.title.trim()) patch.title = title
   const description = blankToNull(draft.description)
   if (description !== blankToNull(row.description ?? '')) patch.description = description
-  const category = cleanLabel(draft.category)
-  if (category !== cleanLabel(row.category)) patch.category = category
+  const category = editedLabel(draft.category, row.category)
+  if (category !== undefined) patch.category = category
   if (draft.icon !== row.icon) patch.icon = draft.icon
   const temporal = blankToNull(draft.temporal)
   // A blank-but-non-null committed temporal (classifier writes verbatim) still trips
