@@ -1,12 +1,16 @@
 import type { HappeningAwareness, HappeningInvolvement } from '@/lib/db'
+import { cleanLabel } from '@/lib/keyword-terms'
 import type { HappeningLinks } from '@/lib/plot'
 
-/** The branch's category values for the Autocomplete: trimmed, blank-free, deduped, sorted. */
+/**
+ * The branch's category values for the Autocomplete: as a save writes them, blank-free, deduped,
+ * sorted.
+ */
 export function distinctCategories(rows: readonly { category: string | null }[]): string[] {
   const seen = new Set<string>()
   for (const row of rows) {
-    const category = row.category?.trim()
-    if (category) seen.add(category)
+    const category = cleanLabel(row.category)
+    if (category !== null) seen.add(category)
   }
   return [...seen].sort((a, b) => a.localeCompare(b))
 }

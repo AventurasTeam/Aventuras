@@ -42,6 +42,13 @@ describe('distinctCategories', () => {
   it('keeps values that differ only by case', () => {
     expect(distinctCategories([{ category: 'Heist' }, { category: 'heist' }])).toHaveLength(2)
   })
+
+  it('offers one entry for spellings that read the same, as a pick would store it', () => {
+    const rows = ['Cafe\u0301', 'Caf\u00e9', 'Old  Town', 'Old Town'].map((category) => ({
+      category,
+    }))
+    expect(distinctCategories(rows)).toEqual(['Caf\u00e9', 'Old Town'])
+  })
 })
 
 describe('happeningLinksFor', () => {

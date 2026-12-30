@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 import type { Row, SearchableOverlayListProps, Section } from './searchable-overlay-list'
 
@@ -50,31 +50,21 @@ export function useSearchableList<T>(props: SearchableListProps<T>, initialQuery
   const [highlightScrollKey, setHighlightScrollKey] = useState(0)
   const followHighlight = useCallback(() => setHighlightScrollKey((key) => key + 1), [])
 
-  // Auto-highlight rule: when the query changes, non-empty auto-highlights the first
-  // non-disabled row; empty highlights nothing. We track the previous query so the
-  // rule only fires on actual query transitions — without this, every other render
-  // (e.g. after an ArrowDown manually set the highlight) would force-reset it to null
-  // for empty queries and wipe the user's keyboard navigation. It starts empty, so a seeded
-  // query highlights as a typed one does.
-  const prevQueryRef = useRef('')
-  useEffect(() => {
-    const queryChanged = prevQueryRef.current !== query
-    prevQueryRef.current = query
-    if (queryChanged) {
-      if (!query || enabledRows.length === 0) {
-        setHighlightedId(null)
-      } else {
-        setHighlightedId(enabledRows[0]!.id)
-        followHighlight()
-      }
-      return
-    }
+  // Auto-highlight rule: a changed query highlights the first enabled row, an emptied one nothing.
+  // On the change alone, or any other render would undo the user's own arrow keys. It starts empty,
+  // so a seeded query highlights as a typed one does. While rendering, not in an effect: an Enter
+  // that comes before one ran would pick by the text before the last key.
+  const [highlightedFor, setHighlightedFor] = useState('')
+  if (highlightedFor !== query) {
+    setHighlightedFor(query)
+    const first = query === '' ? undefined : enabledRows[0]
+    setHighlightedId(first?.id ?? null)
+    if (first !== undefined) followHighlight()
+  } else if (highlightedId != null && !enabledRows.some((r) => r.id === highlightedId)) {
     // Sections changed: a highlighted row gone disabled hands the highlight to its nearest enabled
     // neighbour (In-flight gating); one gone from the list re-anchors on the first enabled row.
-    if (highlightedId != null && !enabledRows.some((r) => r.id === highlightedId)) {
-      setHighlightedId(nearestEnabledRowId(sections, highlightedId) ?? enabledRows[0]?.id ?? null)
-    }
-  }, [query, sections, enabledRows, highlightedId, followHighlight])
+    setHighlightedId(nearestEnabledRowId(sections, highlightedId) ?? enabledRows[0]?.id ?? null)
+  }
 
   const moveHighlight = useCallback(
     (direction: 1 | -1) => {

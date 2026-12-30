@@ -106,6 +106,55 @@ on. So nothing is written into the element while keys are under way, and
 its caret, composition and undo steps stand. Any other field is handed
 `value` as it comes.
 
+## A submit waits for the last key
+
+The keys are safe in the field and in the host, and Enter could still save
+without the last one: the submit handler closes over the text of its
+render, and through a portal that render is older than the key. `131072`
+and Enter stored `13107`.
+
+So the sync takes the field's `onSubmitEditing`
+(`components/ui/held-submit.ts`). With no key unanswered the handler runs
+at once. Otherwise the submit waits for the same two answers as above,
+and what runs is the handler of the render that brought the answer: it
+closes over the whole text, a host that takes no submit by then runs
+nothing, and a second Enter makes no second run until the first has run.
+
+- **On web a field that takes its Enter in `onKeyPress`**
+  (`webSubmitOnEnter`, which keeps the focus) is covered by its
+  `onSubmitEditing`: the held Enter runs that one, so both submit the same.
+- **A key typed after such an Enter** is left out, unless React renders it
+  together with the answer.
+- **A field that goes takes its submit with it,** and so does a Sheet that
+  the app dismisses.
+- **On a screen that updates without a gap a refused key holds Enter
+  back** until the next pause, since only the transition answers it.
+- **A button isn't covered.** Its `onPress` has the same closure, and
+  `Save` tapped right after the last key stores the text without it.
+- **Nor is a commit on blur,** and Enter blurs a native field that doesn't
+  set `submitBehavior`.
+- **The event is kept with `persist()`.** Its handler runs in a passive
+  effect of the field, after every layout effect of that commit and before
+  the host's own passive ones: it can't rely on a ref that the host writes
+  in one of those. In a layout effect it lost a pick: a list over a field
+  writes the typed text to its host in a layout effect of its own, a
+  parent's and so later, over what the held Enter had just picked.
+- **What Enter picks has to be settled in the render of its text.** The
+  searchable list moved its highlight in an effect after it, and an Enter
+  in between picked by the text before the last key, `#12` for `#120`.
+
+On the emulator held to four slow cores, saved without the last key
+(2026-12-30):
+
+| Gap after the last key | Enter before | Enter now | `Save` tapped |
+| ---------------------- | ------------ | --------- | ------------- |
+| 40 ms, a Sheet         | 9 of 10      | 0 of 10   | not run       |
+| 80 ms, a Sheet         | 8 of 10      | 0 of 10   | 9 of 10       |
+| 80 ms, a Dialog        | 6 of 10      | 0 of 10   | not run       |
+| 150 ms, a Sheet        | 10 of 10     | 0 of 10   | 10 of 10      |
+| 300 ms, a Sheet        | not run      | not run   | 6 of 10       |
+| 500 ms, a Sheet        | not run      | not run   | 0 of 6        |
+
 `app/dev/sheet.tsx` has the caret probes for a device: a synced field, a
 bare controlled one that still faults, and an uncontrolled one.
 
@@ -139,10 +188,11 @@ bare controlled one that still faults, and an uncontrolled one.
   round-trip where there is none. If the keys typed meanwhile spell the
   written text, the write passes for their echo, and the field shows an
   older text for a commit.
-- **Never keep the event.** React Native's renderer empties it after the
-  handlers and uses the same object for the next one, so a kept event
-  throws on `nativeEvent.eventCount` and can't tell two keys apart. A
-  react-dom test doesn't show it unless its field does the same.
+- **Never keep the event** without `persist()`. React Native's renderer
+  empties it after the handlers and uses the same object for the next one,
+  so a kept event throws on `nativeEvent.eventCount` and can't tell two
+  keys apart. A react-dom test doesn't show it unless its field does the
+  same.
 - `LayerExitContext` doesn't cross `@rn-primitives/portal`, so a field in
   a Popover or Dialog opened from a Sheet isn't told that the Sheet is
   closing under it. No screen has one.

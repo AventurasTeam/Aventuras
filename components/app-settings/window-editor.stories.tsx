@@ -578,6 +578,32 @@ export const PhoneOpensASheet: Story = {
   },
 }
 
+/** Phone: Enter right behind a key, before the Sheet's portal has handed the key's text on. */
+export const PhoneEnterSavesTheLastKey: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await waitForSheetSettled(dialog)
+    const field = within(dialog).getByLabelText<HTMLInputElement>(COPY.input)
+    await userEvent.type(field, '13107')
+    await settle()
+
+    // By hand: user-event waits a task after a key, and the portal is done by then.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '131072')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    )
+
+    await waitFor(() => expect(args.onSave).toHaveBeenCalled(), WAIT)
+    await settle()
+    expect(args.onSave).toHaveBeenCalledTimes(1)
+    expect(args.onSave).toHaveBeenCalledWith(131_072)
+  },
+}
+
 /** Phone: the handle opens the Sheet with no press. */
 export const PhoneOpensThroughTheHandle: Story = {
   globals: PHONE,

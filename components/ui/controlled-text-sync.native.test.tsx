@@ -12,6 +12,7 @@ import {
   BusyScreen,
   inNoLayer,
   inSheet,
+  inSheetsThreeDeep,
   inSlowSheets,
   LAYERS,
   PortalHosts,
@@ -41,16 +42,34 @@ vi.mock('@/lib/density', async (importOriginal) => ({
 
 const { useControlledTextSync } = await import('./controlled-text-sync.native')
 
-type SyncChange = NonNullable<ReturnType<typeof useControlledTextSync>['fieldProps']['onChange']>
+type FieldProps = ReturnType<typeof useControlledTextSync>['fieldProps']
+type SyncChange = NonNullable<FieldProps['onChange']>
+type SyncSubmit = NonNullable<FieldProps['onSubmitEditing']>
 
-// React Native's renderer has one event object, empties it after the handlers and uses it again.
-const pooledEvent: { nativeEvent: object | null } = { nativeEvent: null }
+/**
+ * React Native's renderer has one event object, empties it after the handlers and uses it again,
+ * unless a handler keeps it with `persist`.
+ */
+class PooledEvent {
+  static next = new PooledEvent()
+  nativeEvent: object | null = null
+  persist() {
+    if (PooledEvent.next === this) PooledEvent.next = new PooledEvent()
+  }
+  static dispatch<E>(handler: ((event: E) => void) | undefined, nativeEvent: object) {
+    const event = PooledEvent.next
+    event.nativeEvent = nativeEvent
+    handler?.(event as E)
+    if (PooledEvent.next === event) event.nativeEvent = null
+  }
+}
 
 /** Android's text field: its text changes at once, and JS hears of it by event (ReactEditText). */
 class NativeField {
   text: string
   caret: number
   onChange: SyncChange = () => {}
+  onSubmitEditing: SyncSubmit | undefined
   /** Every text JS wrote over the field's own. */
   readonly rewrites: string[] = []
   private eventCount = 0
@@ -75,11 +94,13 @@ class NativeField {
     this.caret = this.caret > to ? this.caret + text.length - (to - from) : from + text.length
     this.eventCount += 1
     const nativeEvent = { text: this.text, eventCount: this.eventCount }
-    return () => {
-      pooledEvent.nativeEvent = nativeEvent
-      this.onChange(pooledEvent as Parameters<SyncChange>[0])
-      pooledEvent.nativeEvent = null
-    }
+    return () => PooledEvent.dispatch(this.onChange, nativeEvent)
+  }
+
+  /** The keyboard's own Enter: no change of text, one submit event. */
+  enter(): () => void {
+    const nativeEvent = { text: this.text }
+    return () => PooledEvent.dispatch(this.onSubmitEditing, nativeEvent)
   }
 
   setTextAndSelection(eventCount: number, text: string, start: number, end: number): void {
@@ -100,32 +121,47 @@ function Field({
   native,
   value,
   onChangeText,
+  onSubmitEditing,
 }: {
   native: NativeField
   value: string
   onChangeText: (text: string) => void
+  onSubmitEditing: SyncSubmit | undefined
 }) {
   const { hostRef, fieldProps } = useControlledTextSync({
     value,
     defaultValue: undefined,
     onChange: (event) => onChangeText(event.nativeEvent.text),
+    onSubmitEditing,
   })
   useLayoutEffect(() => {
     ;(hostRef as RefObject<unknown>).current = native
     native.onChange = fieldProps.onChange!
+    native.onSubmitEditing = fieldProps.onSubmitEditing
   })
   return null
 }
 
-/** A field in `Layer` whose text is held outside it; `accept` is what the host makes of a key. */
+/**
+ * A field in `Layer` whose text is held outside it; `accept` is what the host makes of a key, and
+ * `submits` whether it takes a submit while it holds that text.
+ */
 async function mountField(
   Layer: Layer,
   {
     text = '',
     accept = (typed) => typed,
+    submits = () => true,
     beside,
-  }: { text?: string; accept?: (typed: string) => string; beside?: ReactNode } = {},
+  }: {
+    text?: string
+    accept?: (typed: string) => string
+    submits?: (held: string) => boolean
+    beside?: ReactNode
+  } = {},
 ) {
+  /** The text the host held at each submit it ran, and the one the event told. */
+  const submitted: { held: string; told: string }[] = []
   let native = new NativeField(text)
   let setMount: (mount: number) => void = () => {}
   const host: Host = { text, set: () => {} }
@@ -144,6 +180,11 @@ async function mountField(
           native={native}
           value={state}
           onChangeText={(typed) => setState(accept(typed))}
+          onSubmitEditing={
+            submits(state)
+              ? (event) => submitted.push({ held: state, told: event.nativeEvent.text })
+              : undefined
+          }
         />
       </Layer>
     )
@@ -161,7 +202,7 @@ async function mountField(
     await rest()
     return native
   }
-  return { native, host, remount }
+  return { native, host, remount, submitted }
 }
 
 /** A key as a discrete event: its update renders before anything else runs. */
@@ -171,15 +212,21 @@ function deliver(...events: (() => void)[]) {
   })
 }
 
+/** One key of a text: `<` is Backspace, a newline Enter. */
+function press(native: NativeField, char: string): () => void {
+  if (char === '<') return native.backspace()
+  return char === '\n' ? native.enter() : native.key(char)
+}
+
 /** Keys that each land before React gets to anything it left for later. */
 function typeFast(native: NativeField, text: string) {
-  for (const char of text) deliver(char === '<' ? native.backspace() : native.key(char))
+  for (const char of text) deliver(press(native, char))
 }
 
 /** Keys at default priority, each in a task of its own. */
 async function typeAsAndroid(native: NativeField, text: string) {
   for (const char of text) {
-    ;(char === '<' ? native.backspace() : native.key(char))()
+    press(native, char)()
     await new Promise((resolve) => setImmediate(resolve))
   }
 }
@@ -211,7 +258,12 @@ describe('useControlledTextSync on native', () => {
     const host = {} as TextInput
     const { result, rerender } = renderHook(
       ({ value }: { value: string }) =>
-        useControlledTextSync({ value, defaultValue: undefined, onChange: undefined }),
+        useControlledTextSync({
+          value,
+          defaultValue: undefined,
+          onChange: undefined,
+          onSubmitEditing: undefined,
+        }),
       { initialProps: { value: 'ab' } },
     )
     ;(result.current.hostRef as { current: TextInput | null }).current = host
@@ -223,19 +275,30 @@ describe('useControlledTextSync on native', () => {
   it('hands React Native the first text for good, never a later one', () => {
     const { result, rerender } = renderHook(
       ({ value }: { value: string }) =>
-        useControlledTextSync({ value, defaultValue: undefined, onChange: undefined }),
+        useControlledTextSync({
+          value,
+          defaultValue: undefined,
+          onChange: undefined,
+          onSubmitEditing: undefined,
+        }),
       { initialProps: { value: 'ab' } },
     )
     rerender({ value: 'abc' })
-    expect(result.current.fieldProps).toEqual({
+    expect(result.current.fieldProps).toStrictEqual({
       defaultValue: 'ab',
       onChange: expect.any(Function),
+      onSubmitEditing: undefined,
     })
   })
 
   it('leaves a field that nobody holds to itself', async () => {
     const { result, rerender } = renderHook(() =>
-      useControlledTextSync({ value: undefined, defaultValue: 'to', onChange: undefined }),
+      useControlledTextSync({
+        value: undefined,
+        defaultValue: 'to',
+        onChange: undefined,
+        onSubmitEditing: undefined,
+      }),
     )
     expect(result.current.fieldProps.defaultValue).toBe('to')
     const native = new NativeField('to')
@@ -448,6 +511,102 @@ describe('a bottom Sheet that closes mid-word', () => {
   })
 })
 
+describe.each(LAYERS)('Enter in a field in %s whose text is held outside it', (_, Layer) => {
+  it.each(TYPISTS)('submits the last key too, %s', async (_pace, type) => {
+    const { native, submitted } = await mountField(Layer)
+    await type(native, '131072\n')
+    await rest()
+    expect(submitted).toEqual([{ held: '131072', told: '131072' }])
+  })
+
+  it('submits at once where no key waits', async () => {
+    const { native, submitted } = await mountField(Layer)
+    typeFast(native, 'town')
+    await rest()
+    native.enter()()
+    expect(submitted).toEqual([{ held: 'town', told: 'town' }])
+  })
+
+  it('submits once, however often it is pressed while a key waits', async () => {
+    const { native, submitted } = await mountField(Layer)
+    deliver(native.key('to'), native.enter(), native.enter())
+    await rest()
+    expect(submitted).toEqual([{ held: 'to', told: 'to' }])
+    typeFast(native, '\n')
+    expect(submitted).toHaveLength(2)
+  })
+
+  it('submits the text its host made of a refused key', async () => {
+    const { native, submitted } = await mountField(Layer, {
+      accept: (typed) => typed.replace(/\D/g, ''),
+    })
+    typeFast(native, '12x\n')
+    await rest()
+    expect(submitted.map(({ held }) => held)).toEqual(['12'])
+  })
+
+  it('submits on a screen that streams', async () => {
+    const { native, submitted } = await mountField(Layer, { beside: <BusyScreen /> })
+    typeFast(native, 'old\n')
+    await rest()
+    expect(submitted.map(({ held }) => held)).toEqual(['old'])
+  })
+
+  it('submits nothing to a host that stopped taking it by then, nor later', async () => {
+    const { native, host, submitted } = await mountField(Layer, {
+      submits: (held) => held !== 'to',
+    })
+    deliver(native.key('to'), native.enter())
+    await rest()
+    flushSync(() => host.set('town'))
+    await rest()
+    expect(submitted).toEqual([])
+  })
+})
+
+describe('Enter in a field that goes, or gets more keys, before its last key is answered', () => {
+  it('submits nothing once the field is gone', async () => {
+    const { native, submitted } = await mountField(inSheet)
+    typeFast(native, 'to\n')
+    cleanup()
+    await rest()
+    expect(submitted).toEqual([])
+  })
+
+  it('submits nothing once the Sheet leaves', async () => {
+    const { native, submitted } = await mountField(inSheet)
+    typeFast(native, 'to\n')
+    sheetLeaving.current = true
+    await rest()
+    sheetLeaving.current = false
+    typeFast(native, 'w')
+    await rest()
+    expect(submitted).toEqual([])
+  })
+
+  it('submits the text from before a key typed after Enter', async () => {
+    const { native, host, submitted } = await mountField(inSheet)
+    typeFast(native, 'to\nwn')
+    await rest()
+    expect(submitted.map(({ held }) => held)).toEqual(['to'])
+    expect([native.text, host.text]).toEqual(['town', 'town'])
+  })
+
+  it('submits a key between two Enters with the second', async () => {
+    const { native, submitted } = await mountField(inSheetsThreeDeep)
+    typeFast(native, 'to\nwn\n')
+    await rest()
+    expect(submitted.at(-1)?.held).toBe('town')
+  })
+
+  it('submits such a key with the rest where one render answers both', async () => {
+    const { native, submitted } = await mountField(inSheet)
+    deliver(native.key('to'), native.enter(), native.key('wn'))
+    await rest()
+    expect(submitted.map(({ held }) => held)).toEqual(['town'])
+  })
+})
+
 describe('fields of their own', () => {
   it('starts a remounted field from its host’s text, whatever was under way', async () => {
     const { native, host, remount } = await mountField(inSheet)
@@ -477,12 +636,17 @@ function enterText(element: HTMLElement, text: string) {
   flushSync(() => element.dispatchEvent(new Event('input', { bubbles: true })))
 }
 
+function pressEnter(element: HTMLElement) {
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  flushSync(() => element.dispatchEvent(enter))
+}
+
 // RN Web's fields over the native sync: it gives them no `value`, so the element's text is native's.
 describe.each([
   ['a bottom Sheet', inSheet],
   ['no layer', inNoLayer],
 ])('the app’s fields in %s, their text held outside it', (_, Layer) => {
-  async function typeInto(field: (host: FieldHost) => ReactNode, typed: string) {
+  async function typeInto(field: (host: FieldHost) => ReactNode, typed: string, enter = false) {
     const seen: { value: unknown } = { value: undefined }
     function Consumer() {
       const [value, setValue] = useState<string | number | null>(null)
@@ -501,6 +665,7 @@ describe.each([
     for (const char of typed) {
       enterText(element, element.value + char)
     }
+    if (enter) pressEnter(element)
     await rest()
     return { shown: element.value, held: seen.value }
   }
@@ -520,6 +685,24 @@ describe.each([
     )
     const typed = 'a\nb\n'
     expect(await typeInto(field, typed)).toEqual({ shown: typed, held: typed })
+  })
+
+  it.each([
+    ['Input', Input],
+    ['Textarea', Textarea],
+  ])('%s submits the last key too', async (_name, As) => {
+    const submitted: unknown[] = []
+    const field = ({ value, setValue }: FieldHost) => (
+      <As
+        aria-label="field"
+        value={asText(value)}
+        onChangeText={setValue}
+        onSubmitEditing={() => submitted.push(value)}
+        blurOnSubmit
+      />
+    )
+    await typeInto(field, 'town', true)
+    expect(submitted).toEqual(['town'])
   })
 
   it.each([
