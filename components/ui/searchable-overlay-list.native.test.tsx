@@ -1,17 +1,31 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 
+import { Autocomplete } from './autocomplete'
 import { SearchableOverlayList } from './searchable-overlay-list'
 
-vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
+type FieldProps = { value: string; onChangeText: (text: string) => void }
+const device = vi.hoisted(() => ({
+  tier: 'phone',
+  type: (_text: string): void => {},
+  mountedWith: '',
+}))
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => device.tier }))
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<{ Platform: object }>()
   return {
     ...rn,
+    TextInput: function FakeTextInput({ value, onChangeText }: FieldProps) {
+      const [mountedWith] = useState(value)
+      device.mountedWith = mountedWith
+      device.type = onChangeText
+      return null
+    },
     Platform: {
       ...rn.Platform,
       OS: 'android',
@@ -31,7 +45,9 @@ vi.mock('@rn-primitives/popover', () => ({}))
 vi.mock('@rn-primitives/portal', () => ({ Portal: null }))
 vi.mock('@rn-primitives/slot', () => ({ Slot: null }))
 vi.mock('lucide-react-native', () => ({ Check: null, Search: null, X: null }))
-vi.mock('react-native-gesture-handler', () => ({ ScrollView: null }))
+vi.mock('react-native-gesture-handler', () => ({
+  ScrollView: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock('react-native-reanimated', () => ({ useAnimatedReaction: () => {} }))
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
@@ -45,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   __resetUiLanguages()
+  device.tier = 'phone'
 })
 
 describe("a native phone list's field-shaped trigger", () => {
@@ -60,5 +77,31 @@ describe("a native phone list's field-shaped trigger", () => {
     )
 
     expect(screen.getByRole('button', { name: 'Auswahl öffnen' })).toBeTruthy()
+  })
+})
+
+describe("a native tablet's text field over its suggestions", () => {
+  it('mounts with the text its host holds', () => {
+    device.tier = 'tablet'
+    render(<Autocomplete label="Category" value="cosmology" onValueChange={() => {}} />)
+    expect(device.mountedWith).toBe('cosmology')
+  })
+
+  it('keeps a key that lands once the last one is drawn, before that render’s effects', () => {
+    device.tier = 'tablet'
+    const held = { text: '' }
+    function Host() {
+      const [text, setText] = useState('')
+      useLayoutEffect(() => {
+        held.text = text
+        if (text === 'a') device.type('ab')
+      }, [text])
+      return <Autocomplete label="Category" value={text} onValueChange={setText} />
+    }
+    render(<Host />)
+
+    act(() => device.type('a'))
+
+    expect(held.text).toBe('ab')
   })
 })

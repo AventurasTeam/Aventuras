@@ -168,10 +168,11 @@ slice plans when relevant.
   — always render adornments and wrappers, toggle what they do; a
   conditional one remounts what it wraps (a TextInput's focus, every
   row's buttons per turn).
-- [Controlled TextInput in a portal loses the caret](./portal-controlled-textinput-caret.md)
-  — the portal delivers `value` one commit late and RN's sync
-  effect rewrites native text; route fields through
-  `Input` / `Textarea`, never raw controlled TextInput in overlays.
+- [Controlled TextInput in a portal loses the caret and keys](./portal-controlled-textinput-caret.md)
+  — the portal delivers `value` one or more commits late, on Android and
+  in a bottom Sheet on web, so writing it rewrites newer keys; route
+  fields through `Input` / `Textarea`, never raw controlled TextInput in
+  overlays, and set `value` in the change handler itself.
 - [A Radix Slottable layer spreads a style array](./radix-slottable-style-array.md)
   — `AlertDialogContent` merges through an extra slot, so a style
   array becomes indexed keys the DOM rejects; pass

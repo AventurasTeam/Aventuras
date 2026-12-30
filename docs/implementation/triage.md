@@ -163,75 +163,74 @@ slice-planning gate forces its resolution before that slice is planned.
   closes alone: a capture-phase listener runs before that layer can mark
   the press as handled.
 
-- **Typing on a slow Android device silently damages what a person writes**
-  in a field of a Sheet, Dialog or Popover, and the damaged text is what is
-  saved. **What happens:** letters or spaces go missing ("A dak tale", "the
-  oldport town"), now and then words change places, a word typed into the
-  middle of a text ends up at its end, and a number can lose or gain
-  digits. A model's context window, six deletes and `131072`, once ended as
-  `12`; `Save` stored 12 tokens, past which that model's narrative calls
-  are refused, and nothing warned.
+- **Enter pressed right after the last key can save without that key,** in
+  a field whose text is held outside its layer and that submits on Enter.
+  The submit handler closes over the text of the last render, and a key's
+  text reaches the field's side of the portal a commit later. In a bottom
+  Sheet on every platform: a model's context window
+  (`components/app-settings/window-editor.tsx`), and by reading the input
+  window and Matryoshka editors beside it and the wizard's AI assist. By
+  reading, in a Dialog on Android too: a new branch's name
+  (`components/reader/branch-create-modal.tsx`), a provider's address
+  (`components/app-settings/add-provider.tsx`) and the embedder download's
+  model id. Older than the text sync's fix, beside which it was found
+  (2026-12-29).
 
-  **How often** (emulator, taps on Gboard's own keys, 2026-12-29). It hangs
-  on the device's speed: at full speed nothing was lost, and on slow cores
-  (about half the speed) or a crowded machine much was. No phone was
-  measured, so how often a person meets it isn't known. No field of a
-  Dialog or a Popover was run.
+  On the emulator, `131072` and then Gboard's Enter in the context window
+  stored `13107`:
 
-  | Field, in a bottom Sheet                                    | Gap between keys | Damaged           |
-  | ----------------------------------------------------------- | ---------------- | ----------------- |
-  | The wizard's AI assist guidance, 32 keys, full speed        | 40, 70 ms        | 0 of 60           |
-  | The same, a crowded machine                                 | 40 to 100 ms     | 26 of 80          |
-  | The same, four slow cores                                   | 40, 70, 100 ms   | 2, 13 and 7 of 25 |
-  | The same, two slow cores                                    | 130, 160 ms      | 6 and 11 of 20    |
-  | A model's context window, full speed; four slow cores       | 90 ms            | 0 of 12; 12 of 25 |
-  | Control: the wizard's `Genre`, in no layer, four slow cores | 40, 70, 100 ms   | 0 of 65           |
+  | Gap between the last key and Enter | Four slow cores | All cores |
+  | ---------------------------------- | --------------- | --------- |
+  | 40 ms                              | 8 of 10         | not run   |
+  | 80 ms                              | 5 of 10         | 0 of 8    |
+  | 150 ms                             | 4 of 10         | not run   |
+  | 400 ms                             | 0 of 5          | not run   |
 
-  **Where, by what a person is doing** (the first and the last run, the
-  others read in the code, and not all of them):
-  - setting a model's context window, an embedding model's input window or
-    its sizes (`window-editor.tsx`, `input-window-editor.tsx` and
-    `matryoshka-editor.tsx` in `components/app-settings/`, whose draft
-    `useRowEditorWrite` holds outside the Sheet or Popover);
-  - naming a new branch (`components/reader/branch-create-modal.tsx`, a
-    Dialog);
-  - typing the address of an OpenAI-compatible provider
-    (`components/app-settings/add-provider.tsx`, a Dialog);
-  - entering a Hugging Face model id to download an embedder
-    (`components/compounds/embedder-download-dialog.tsx`, a Dialog);
-  - searching a list, on a phone (a Sheet) or an Android tablet (a
-    Popover): the model, entity, placement, entry and calendar pickers,
-    the preset browser and the Actions menu
-    (`components/ui/searchable-overlay-list.tsx`, whose query
-    `useSearchableList` holds outside). The model picker's own custom-id
-    field keeps its text inside, so it isn't one;
-  - searching the reader's Browse Sheet on a phone (a bottom Sheet; its
-    search text lives in `readerRailStore`, which
-    `components/reader/rail/reader-browse-chip.tsx` reads outside it);
-  - typing a new category for lore, a thread or a happening, on a phone
-    (`components/ui/autocomplete.tsx`, a Sheet there; on a tablet its list
-    draws inline);
-  - writing the guidance or the refinement of the wizard's AI assist
-    (`components/wizard/ai-assist.tsx`, a Sheet on a phone, a Dialog on a
-    tablet).
+  In headless Chromium it saved without the key in 6 of 6 tries with no
+  gap, 4 of 6 at 10 ms with the CPU slowed six times, never from 30 ms up.
+  **Settled by** the shared sync holding a field's submit until its last
+  key is answered (`components/ui/controlled-text-sync.native.ts`, and web's
+  half in a bottom Sheet): the handler that arrives with the answer has the
+  whole text. By estimate 10 to 15 lines, for all seven fields and the next
+  one. Or by each field submitting the text of the event, or of a ref the
+  change handler sets, as `useRowEditorWrite` keeps one (`live`).
 
-  **The cause** (traced): a key that lands before the last one's `value`
-  has come through the portal is followed by that older `value`, and
-  `useControlledTextSync` (`components/ui/controlled-text-sync.native.ts`)
-  pushes it over the newer text, with the caret at its end. The newer one
-  follows 15 to 76 ms later at the median, and a key that lands between is
-  added to the older text. It needs a field whose state is held outside
-  the portal, and each hands its children on a commit late:
-  `@gorhom/portal` (a bottom Sheet) and `@rn-primitives/portal` (a Dialog,
-  a Popover) each update their host in an effect. A `NumberInput` in such a place has a fault of its own; the
-  probe's values panel was the only one and is fixed. The comment over
-  `useControlledTextSync` still says that native text is authoritative
-  while the field is typed in, which this contradicts, and names
-  `@rn-primitives/dialog`'s portal for every Sheet, where a bottom Sheet's
-  is gorhom's. Found at Slice 7b.10 (2026-12-29), older than it. **Settled
-  by** a sync that doesn't push a `value` the field itself reported
-  earlier, or by holding the state of every such field inside its portal;
-  either way that comment is corrected.
+- **A stray `-` or letter empties a calendar field.** In the wizard's
+  Calendar step, or the reader's world-time editor, type `-` after `1990`:
+  the field goes blank, and the year with it.
+  `components/wizard/tier-tuple-input.tsx` stores what `Number()` makes of
+  the text, `NaN` here, and shows that as empty. On web and Android, before
+  and after the sync fix it was found beside (2026-12-29); in the editor's
+  Sheet on web a digit typed within the next frame now goes with it.
+  **Settled by** dropping what isn't a digit, as the lore row's priority
+  does, or by keeping the text and marking it.
+
+- **A bottom Sheet caught by a finger or the mouse on its way out comes
+  back dead.** When the app closes it (a pick in a list, `Apply`, a save)
+  and a drag stops the exit, gorhom may animate it back up, but it stays in
+  its dismissing state: the Sheet stands there, takes no press and no
+  update, and Escape and Back pass it by. A press on the scrim or a drag
+  down clears it, unless the finger was on the Sheet before it closed: then
+  only another drag does. Run on web, on main and with the text sync's fix
+  alike (2026-12-30); on Android, by reading, the exit is so quick that it
+  takes a finger already down. **Settled by** a
+  `gestureEventsHandlersHook` in `components/ui/sheet.tsx` that ignores a
+  drag while gorhom is closing by force
+  (`animatedAnimationState.get().isForcedClosing`), about 30 lines. Tried
+  on web, where both catches then leave as they should; a close that starts
+  while a drag's own exit runs can still be caught. Not run on native.
+
+- **A bottom Sheet opened over another closes the lower one for good,**
+  though three places say that gorhom brings it back:
+  [`onDismissed`'s contract](../ui/patterns/overlays.md#sheet--api-surface),
+  `components/compounds/overflow-menu.tsx` and
+  `components/app-settings/providers-panel.tsx`. In 5.2.14
+  `BottomSheetModal` calls the lower one minimized in `onChange(-1)`, just
+  before `onClose` reads that status, takes it for closed and unmounts it;
+  its host gets `onOpenChange(false)`. Run on web (2026-12-30), read for
+  native. Those three wait for the first Sheet to be gone, which is right
+  either way; whether another screen opens one over another wasn't looked
+  for. **Settled by** running it on Android, then correcting the three.
 
 - **With the keyboard up, the values Sheet hides why its last input is
   bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light

@@ -82,8 +82,8 @@ function StepValues({
   /** Drawn once the slot's step has gone. */
   step: ProbeSimulation
 }): ReactElement {
-  // The slot's own first: a prop crosses the Sheet's portal a commit late, and an older key's value
-  // would be written over what has been typed since.
+  // The slot's own first: a prop crosses the Sheet's portal a commit late, and `NumberInput` would
+  // respell its text by an older key's value (`1,25` as `1.25`).
   const standing = diagnosticsHubStore.useHub(({ slots: { probe } }) =>
     probe.open?.kind === 'capture' && probe.open.captureId === captureId
       ? probe.open.simulate
