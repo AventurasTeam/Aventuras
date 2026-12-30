@@ -297,6 +297,39 @@ const textBoxesOf = (list: HTMLElement, options: SelectOption[]) => {
   })
 }
 
+/** A space typed within an option's name goes on with the search, and scrolls nothing past it. */
+export const ASpaceInTheSearchScrollsNothing: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="w-72 p-4">
+      <Stateful
+        initial="opt-1"
+        mode="dropdown"
+        label="Place"
+        options={[
+          ...numbered(20),
+          { value: 'amsterdam', label: 'New Amsterdam' },
+          { value: 'york', label: 'New York' },
+          ...numbered(40).slice(20),
+        ]}
+      />
+    </View>
+  ),
+  play: async () => {
+    const { list } = await openList('Place')
+    const option = (name: string) => within(list).getByRole('option', { name })
+    await userEvent.keyboard('new')
+    await waitFor(() => expect(option('New Amsterdam')).toHaveFocus())
+    // Only a real key scrolls, and only one nothing prevented.
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+    option('New Amsterdam').dispatchEvent(space)
+    expect(space.defaultPrevented).toBe(true)
+    await userEvent.keyboard('y')
+    await waitFor(() => expect(option('New York')).toHaveFocus())
+    await closeList()
+  },
+}
+
 const SORT_OPTIONS: SelectOption[] = [
   { value: 'size', label: 'Size' },
   { value: 'skipped', label: 'Skipped for budget' },

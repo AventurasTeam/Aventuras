@@ -284,6 +284,16 @@ function PopoverContent({
   const { open, triggerPosition } = SelectBase.useRootContext()
   // Radix's web listbox is modal: it traps focus and blocks pointer events outside it.
   useRegisteredOverlay(Platform.OS === 'web' && open)
+  // Radix leaves a space typed in its search to the browser, which scrolls the list by a page. On
+  // the document, after Radix: it takes no key that is already prevented.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !open) return
+    const keepTheListStill = (event: KeyboardEvent) => {
+      if (event.key === ' ') event.preventDefault()
+    }
+    document.addEventListener('keydown', keepTheListStill)
+    return () => document.removeEventListener('keydown', keepTheListStill)
+  }, [open])
   const { height: windowHeight } = useWindowDimensions()
   const insets = useSafeAreaInsets()
 
