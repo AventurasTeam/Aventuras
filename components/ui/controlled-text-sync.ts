@@ -4,6 +4,7 @@ import type { ControlledTextSyncArgs, ControlledTextSyncResult } from './control
 import { useHeldSubmit } from './held-submit'
 import { isComposing } from './ime'
 import { LayerExitContext } from './layer-exit'
+import { useUndoOfTypedTextOnly } from './undo-steps'
 
 const NONE: readonly string[] = []
 
@@ -30,8 +31,12 @@ export function useControlledTextSync({
   const handleSubmitEditing = useHeldSubmit(() => awaited, onSubmitEditing)
 
   // Web's other layers with a field are React's own portals, which answer in the same commit.
+  const ownText = layerLeaving === null ? undefined : awaited.at(-1)
+  const shown = typeof value === 'string' ? (ownText ?? value) : value
+  const hostRef = useUndoOfTypedTextOnly(shown)
+
   if (layerLeaving === null)
-    return { hostRef: undefined, fieldProps: { value, defaultValue, onChange, onSubmitEditing } }
+    return { hostRef, fieldProps: { value, defaultValue, onChange, onSubmitEditing } }
 
   const handleChange: ControlledTextSyncArgs['onChange'] = (event) => {
     const { text } = event.nativeEvent
@@ -54,9 +59,8 @@ export function useControlledTextSync({
     handleSubmitEditing(Object.assign(event, { nativeEvent }))
   }
 
-  const shown = typeof value === 'string' ? (awaited.at(-1) ?? value) : value
   return {
-    hostRef: undefined,
+    hostRef,
     fieldProps: {
       value: shown,
       defaultValue,

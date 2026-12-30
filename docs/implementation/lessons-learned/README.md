@@ -177,6 +177,10 @@ slice plans when relevant.
   in a bottom Sheet on web, so writing it rewrites newer keys; route
   fields through `Input` / `Textarea`, never raw controlled TextInput in
   overlays, and set `value` in the change handler itself.
+- [The browser's undo replays old steps over a text the app wrote](./web-undo-replays-over-app-text.md)
+  — after a Discard, Ctrl+Z put deleted text back into the new one, on web
+  and desktop; `Input` and `Textarea` drop the steps with each write of
+  the app's, and only real keys show the fault.
 - [A Radix Slottable layer spreads a style array](./radix-slottable-style-array.md)
   — `AlertDialogContent` merges through an extra slot, so a style
   array becomes indexed keys the DOM rejects; pass

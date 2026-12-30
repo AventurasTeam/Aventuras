@@ -333,6 +333,84 @@ describe('Enter in a web field in a bottom Sheet before its last key is answered
   })
 })
 
+/**
+ * Each time the field's undo steps were dropped. jsdom has no undo: this sees what makes Chromium
+ * drop them, a new type for an input and leaving the document for a textarea.
+ */
+function watchUndoDrops(field: HTMLElement) {
+  const seen: MutationRecord[] = []
+  const observer = new MutationObserver((records) => {
+    seen.push(...records)
+  })
+  observer.observe(field, { attributeFilter: ['type'] })
+  observer.observe(field.parentElement!, { childList: true })
+  return () => {
+    seen.push(...observer.takeRecords())
+    // One drop changes the type away and back, or takes the node out and in.
+    return seen.splice(0).length / 2
+  }
+}
+
+describe.each(LAYERS)('the undo steps of a web field in %s', (_, Layer) => {
+  it.each([
+    ['an Input', Input],
+    ['a Textarea', Textarea],
+  ])('go once when the app rewrites %s, and stay while it is typed in', async (_as, As) => {
+    const { field, host } = await mountField(Layer, { text: '1800', As })
+    const drops = watchUndoDrops(field)
+    typeFast(field, '<<<<700')
+    await rest()
+    expect([field.value, drops()]).toEqual(['700', 0])
+
+    flushSync(() => host.set('1800'))
+    await rest()
+    expect([field.value, drops()]).toEqual(['1800', 1])
+    flushSync(() => host.set('90'))
+    await rest()
+    expect([field.value, drops()]).toEqual(['90', 0])
+
+    typeFast(field, '5')
+    await rest()
+    expect(drops()).toBe(0)
+    flushSync(() => host.set(''))
+    await rest()
+    expect(drops()).toBe(1)
+  })
+
+  it('leave an Input its type, its focus and its selection', async () => {
+    const { field, host } = await mountField(Layer)
+    field.focus()
+    typeFast(field, 'old port')
+    await rest()
+    const type = field.getAttribute('type')
+    const drops = watchUndoDrops(field)
+    // Read with the change itself: a later render would put a lost type right.
+    const typesSeen: (string | null)[] = []
+    const types = new MutationObserver(() => typesSeen.push(field.getAttribute('type')))
+    types.observe(field, { attributeFilter: ['type'] })
+    flushSync(() => host.set('new port'))
+    await rest()
+    expect(drops()).toBe(1)
+    expect(document.activeElement).toBe(field)
+    expect(typesSeen).toEqual([type])
+    expect(field.selectionStart).toBe(8)
+  })
+
+  it('go from a Textarea only once it has lost the focus, which the drop would take', async () => {
+    const { field, host } = await mountField(Layer, { As: Textarea })
+    field.focus()
+    typeFast(field, 'old port')
+    await rest()
+    const drops = watchUndoDrops(field)
+    flushSync(() => host.set(''))
+    await rest()
+    expect([drops(), document.activeElement]).toEqual([0, field])
+    field.blur()
+    await rest()
+    expect(drops()).toBe(1)
+  })
+})
+
 describe('a web field elsewhere', () => {
   it('is handed exactly the props it was given, the same onChange included', () => {
     const args = {
@@ -342,7 +420,7 @@ describe('a web field elsewhere', () => {
       onSubmitEditing: () => {},
     }
     const { result } = renderHook(() => useControlledTextSync(args))
-    expect(result.current).toEqual({ hostRef: undefined, fieldProps: args })
+    expect(result.current.fieldProps).toEqual(args)
     expect(result.current.fieldProps.onChange).toBe(args.onChange)
     expect(result.current.fieldProps.onSubmitEditing).toBe(args.onSubmitEditing)
   })

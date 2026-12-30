@@ -34,6 +34,10 @@ export const storySettings = {
   classifierCadence: (page: Page): Locator =>
     page.getByRole('textbox', { name: t('storySettings:memory.knobs.cadence'), exact: true }),
 
+  // A Retrieval budgets NumberInput; `Lore` alone would match other names as a substring.
+  loreBudget: (page: Page): Locator =>
+    page.getByRole('textbox', { name: t('storySettings:memory.knobs.budget.lore'), exact: true }),
+
   // The Chapter close section's SwitchRow (ChapterCloseSection), whose aria-label is its label.
   chapterAutoClose: (page: Page): Locator =>
     page.getByRole('switch', { name: t('storySettings:memory.knobs.autoClose') }),
