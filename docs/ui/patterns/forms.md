@@ -763,7 +763,8 @@ acceptable, entry-ref pickers.
   source entry **commits in the source's canonical case**. Typing
   `"reiwa"` against `['Reiwa']` commits `Reiwa`. Preserves the
   intent of curated source lists; users don't have to nail casing
-  to hit a known value.
+  to hit a known value. An accent typed as a letter and its mark, or a
+  doubled space, is no difference either, as for every term.
 - **Match on whitespace-trimmed value** — leading/trailing
   whitespace ignored for matching; commit value is also trimmed.
 

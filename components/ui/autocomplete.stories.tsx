@@ -308,6 +308,31 @@ export const EnterOnWholeEntryCommitsIt: Story = {
   },
 }
 
+/** An accent typed as a letter and its mark is the entry's own: Enter takes it, with none to create. */
+export const EnterTakesADecomposedWholeEntry: Story = {
+  args: { onCommit: fn() },
+  render: ({ onCommit }) => (
+    <ControlledAutocomplete
+      sourceList={['Ancient Caf\u00e9', 'Caf\u00e9']}
+      placeholder="Category…"
+      onCommit={onCommit}
+    />
+  ),
+  play: async ({ canvas, args }) => {
+    const input = await canvas.findByPlaceholderText('Category…')
+    await userEvent.click(input)
+    await userEvent.type(input, 'cafe\u0301')
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual([
+        'Caf\u00e9',
+        'Ancient Caf\u00e9',
+      ]),
+    )
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledWith('Caf\u00e9'))
+  },
+}
+
 /** A list holding two casings of one entry commits the one picked. */
 export const PickingACaseVariantCommitsThePick: Story = {
   args: { onCommit: fn() },
