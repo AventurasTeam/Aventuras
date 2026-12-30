@@ -109,13 +109,16 @@ describe('registerRejectionHandler', () => {
     expect(logEntries[0].fields.id).toBe(0)
   })
 
-  it("logs a failed query as its cause's stack, never its SQL or parameters", () => {
+  it("logs a failed query as its cause's message over the frames of the query, never its SQL", () => {
     const addEventListener = vi.fn()
     registerRejectionHandler({ addEventListener })
+    // Electron's bridge drops the frames of what the driver threw.
+    const cause = new Error("Error invoking remote method 'db:query': Error: database is locked")
+    cause.stack = `Error: ${cause.message}`
     const failed = new DrizzleQueryError(
-      'select "name" from "entities"',
-      ['Mira'],
-      new Error('database is locked'),
+      'select "name"\n    at_least from "entities"',
+      ['Mira\n    at the gate'],
+      cause,
     )
     captureListener(addEventListener, 'unhandledrejection')({ reason: failed })
     captureListener(addEventListener, 'error')({ error: failed, message: failed.message })
@@ -125,9 +128,20 @@ describe('registerRejectionHandler', () => {
       'app.uncaught_error',
     ])
     for (const { fields } of logEntries) {
-      expect(fields.error).toMatch(/^Error: database is locked\n.*rejection-handler\.test\.ts/)
-      expect(fields.error).not.toMatch(/Failed query|Mira/)
+      expect(fields.error).toMatch(
+        /^Error: Error invoking remote method 'db:query': Error: database is locked\n {4}at .*rejection-handler\.test\.ts/,
+      )
+      expect(fields.error).not.toMatch(/Failed query|select|at_least|Mira|the gate/)
     }
+  })
+
+  it('logs a failed query as its cause alone when its stack does not lead with its message', () => {
+    const addEventListener = vi.fn()
+    registerRejectionHandler({ addEventListener })
+    const failed = new DrizzleQueryError('select 1', ['Mira'], new Error('database is locked'))
+    failed.stack = 'Error: Failed query: select 1 params: Mira\n    at read (app.js:1:1)'
+    captureListener(addEventListener, 'unhandledrejection')({ reason: failed })
+    expect(getDiagnosticsSnapshot().logEntries[0].fields.error).toBe('Error: database is locked')
   })
 
   it('correlates a DOM rejectionhandled retraction to its accusation by promise identity, not the most recent one', () => {

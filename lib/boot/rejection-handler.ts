@@ -31,8 +31,21 @@ function stringifyReason(reason: unknown): string {
   }
 }
 
-function messageFor(thrown: unknown): string {
-  const reason = unwrapQueryError(thrown)
+// The wrapper's stack leads with its message: the SQL and its parameters, which can run over lines.
+function framesOf(wrapper: Error): string {
+  const { stack, message } = wrapper
+  if (typeof stack !== 'string') return ''
+  const start = stack.indexOf(message)
+  return start === -1 ? '' : stack.slice(start + message.length)
+}
+
+function messageFor(reason: unknown): string {
+  const cause = unwrapQueryError(reason)
+  // The cause names the fault. The wrapper alone names the read: a cause that crossed Electron's
+  // bridge has lost its frames.
+  if (cause !== reason && reason instanceof Error) {
+    return `${cause instanceof Error ? String(cause) : stringifyReason(cause)}${framesOf(reason)}`
+  }
   if (reason instanceof Error) {
     if (typeof reason.stack === 'string') return reason.stack
     if (typeof reason.message === 'string') return reason.message

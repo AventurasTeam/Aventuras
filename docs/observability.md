@@ -333,6 +333,20 @@ convention, and the expectation that subsystems route through
   (warn: the description embed call threw or hit its 30 s
   `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
 - `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`,
+  `capture_skipped` (debug, with its `reason`: the branch has no entry a
+  probe capture could name), `status_refresh_failed` (warn: the
+  pass's re-read of the stale-row count that the status pill shows
+  failed, with its `detail`; the turn goes on),
+  `status_sink_failed` (warn, `lib/retrieval/run.ts`: the same report,
+  where what the pass hands its cleaned rows to threw past its own catch),
+  `type_seated_nothing` (warn: a type ranked candidates and its budget
+  seated none, with `type`, `poolSize` and `typeBudget`),
+  `candidate_too_large` (warn, once a row: it is larger than its type's
+  whole budget, with `type`, `id`, `name`, `tokens` and `typeBudget`),
+  `bump_dispatch` (debug: the `count` of awareness counters a turn
+  raised and the `ms` that took, outside `timing`),
+  `duplicate_entry_positions` (warn, `lib/retrieval/buffer.ts`: entries of
+  one branch share a position, with `branchId` and the `positions`),
   `unexpected_failed` (warn: a fault outside the embedder family in the
   retrieval phase, from the resolve, a pre-read or the pass, with its
   `stage` and the redacted `detail` the probe capture stores; logged
@@ -926,8 +940,9 @@ that corrects or explains one that already bypassed. Four come from
 `lib/boot/rejection-handler.ts`'s backstop, and three from boot.
 
 - `app.unhandled_rejection` — the backstop itself. Carries `error`
-  (the rejection's stack or message; a failed query's is its cause's,
-  since Drizzle's wrapper leads with the SQL and its parameters) and
+  (the rejection's stack or message; for a failed query its cause's
+  message, then the frames of Drizzle's wrapper, which say which read
+  it was, without the SQL and parameters the wrapper leads with) and
   `id` — supplied by the
   tracker on native, minted per-event as a number in the web/Electron
   renderer since the DOM's `unhandledrejection` carries a `Promise`,
@@ -952,7 +967,8 @@ that corrects or explains one that already bypassed. Four come from
 - `app.uncaught_error` — a synchronous throw nothing caught, from the
   window's `error` event on web and Electron renderer: a timer, an idle
   callback, or a render React couldn't recover from. Carries `error`,
-  the stack, or the event's message when it carries no error. Neither
+  the stack (a failed query's as above), or the event's message when it
+  carries no error. Neither
   native nor Electron main has a route here: a fatal synchronous error
   ends the process (or raises Electron's default fatal error dialog
   before exiting), and main owns SQLite so continuing in an undefined
@@ -1741,9 +1757,9 @@ The in-memory-only stance changes the privacy profile materially.
   plainly, because it reframes the section: **the substring pass
   redacts any configured key of 6+ characters found anywhere in the
   text, raw or percent-encoded, which covers every hosted-provider key shape (OpenAI,
-  Anthropic, Google, ... all run 30-130+ chars); a shorter key — as
-  local `openai-compatible` servers conventionally use (`ollama`,
-  `sk-1234`, `lm-studio`, `token-abc123`) — is redacted only when it
+  Anthropic, Google, ... all run 30-130+ chars); a shorter key — the
+  throwaway a local `openai-compatible` server is often given (`123`,
+  `none`, `local`) — is redacted only when it
   sits in a URL query-param value or userinfo the parser can cleanly
   isolate, and otherwise passes through unredacted.** This is not two
   co-equal layers. One provider path puts a key in a URL: Google's
