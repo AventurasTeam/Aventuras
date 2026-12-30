@@ -13,8 +13,8 @@ export const DELTA_LOG_REFRESH_MS = 150
 /**
  * Calls `onRefresh` once per burst of a run's writes, a reversal or a redo, and after the hub
  * regains focus (`onRunEnd`: at a run's end too), with the `stamp` of the last of them. `wants`
- * picks the writes that count; all do without it. A user's own save sends no event. Focus comes from the hub store: a badge in the
- * phone Select's portal has no navigation context.
+ * picks the writes that count; all do without it. A user's own save sends no event. Focus comes
+ * from the hub store: a badge in the phone Select's portal has no navigation context.
  */
 export function useDeltaLogRefresh(
   onRefresh: (since: number) => void,
