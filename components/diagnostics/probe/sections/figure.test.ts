@@ -32,12 +32,4 @@ describe('figureLine', () => {
       spoken: 'not recorded of not recorded',
     })
   })
-
-  it('speaks a missing figure in the words it is handed', () => {
-    expect(figureLine({ used: null, budget: null }, word, 'not simulated')).toEqual({
-      text: '– of –',
-      spoken: 'not simulated of not simulated',
-    })
-    expect(figureLine({ used: 5, budget: 10 }, word, 'not simulated')).toEqual({ text: '5 of 10' })
-  })
 })

@@ -40,13 +40,10 @@ function MatchLine({ line }: { line: KeywordMatchLine }): ReactElement {
 /** The rows a keyword hit matched, seated or cut: no table row says either. Nothing with none. */
 export function KeywordMatchesBlock({
   lines,
-  inCapture = false,
   open,
   onToggle,
 }: {
   lines: readonly KeywordMatchLine[]
-  /** Says in the heading that the seats are the captured ones: a refused type has no result. */
-  inCapture?: boolean
   open: boolean
   onToggle: () => void
 }): ReactElement | null {
@@ -54,11 +51,7 @@ export function KeywordMatchesBlock({
   if (lines.length === 0) return null
   return (
     <Disclosure
-      label={
-        inCapture
-          ? t('diagnostics:probe.sections.keyword.titleInCapture')
-          : t('diagnostics:probe.sections.keyword.title')
-      }
+      label={t('diagnostics:probe.sections.keyword.title')}
       summary={summaryOf(lines)}
       open={open}
       onToggle={onToggle}

@@ -38,10 +38,15 @@ const injectionMarks = (payload: ProbeCapturePayload): string[] =>
     ),
   ].sort()
 
-const withoutVectors = (payload: ProbeCapturePayload): ProbeCapturePayload => ({
+// Less what a deep capture adds: each row's vector, and a cut row's text and cost.
+const asLight = (payload: ProbeCapturePayload): ProbeCapturePayload => ({
   ...payload,
   capture_mode: 'light',
-  pools: perType((type) => payload.pools[type].map(({ vector: _, ...row }) => row)),
+  pools: perType((type) =>
+    payload.pools[type].map(({ vector: _, ...row }) =>
+      row.mmr_rank === null ? { ...row, display_text: null, tokens_estimated: null } : row,
+    ),
+  ),
 })
 
 describe('allFixtures', () => {
@@ -60,8 +65,12 @@ describe('allFixtures', () => {
 })
 
 describe.each(FIXTURES)('fixture $name', (fixture) => {
-  it('captures one ranked bundle twice, the deep copy adding only the vectors', () => {
-    expect(withoutVectors(fixture.deep)).toEqual(fixture.light)
+  it('captures one ranked bundle twice, the deep copy adding vectors and what cut rows cost', () => {
+    expect(asLight(fixture.deep)).toEqual(fixture.light)
+    for (const row of TYPES.flatMap((type) => fixture.deep.pools[type])) {
+      expect(typeof row.display_text, row.target_id).toBe('string')
+      expect(row.tokens_estimated, row.target_id).toBeGreaterThan(0)
+    }
     for (const type of TYPES) {
       expect(
         fixture.deep.pools[type].every((r) => (r.vector?.length ?? 0) > 0),

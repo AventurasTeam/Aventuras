@@ -57,7 +57,6 @@ function Host({ compared = true, counts = TWO_DROPS }: HostProps): ReactElement 
                 badValue: false,
                 counts: edited ? counts : NO_COUNTS,
                 approximate: [],
-                refused: [],
               }
             : null
         }

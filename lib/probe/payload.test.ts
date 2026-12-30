@@ -459,7 +459,72 @@ describe('buildCapturePayload', () => {
       drop_reason: 'not_dropped',
       tokens_estimated: 20,
       embedding_stale: true,
+      keyword_hit: true,
     })
+  })
+
+  describe('a row cut before ranking', () => {
+    const second: Candidate = {
+      ...loreCandidate,
+      id: 'lo_2',
+      displayName: 'The harbour bell',
+      renderedText: 'Nobody rings the harbour bell after dusk, not even for the tide.',
+      sims: [0.2, 0.2, 0.2],
+      pinSignal: 0,
+      keywordHits: [],
+    }
+    // An overhead of its own, so the cost can't come of the shipped defaults.
+    const params: RankerParams = {
+      ...RANKER_DEFAULTS,
+      preFilterTopN: 1,
+      typeOverhead: { ...RANKER_DEFAULTS.typeOverhead, lore: 100 },
+    }
+    const poolOf = (mode: 'light' | 'deep', over: Partial<RankerParams> = {}) => {
+      const used = { ...params, ...over }
+      const bundle = rankPerType([loreCandidate, second], 'lore', 10_000, {
+        params: used,
+        querySlots,
+        chapterRanges: new Map(),
+        countTokens,
+      })
+      const success = retrievalSuccess({ bundles: { lore: bundle }, queries: queryStack() })
+      return payloadOf({ params: used, outcome: successCapture(success, mode) }).pools.lore
+    }
+    const columnsOf = (mode: 'light' | 'deep') =>
+      poolOf(mode).map((r) => [r.target_id, r.drop_reason, r.display_text, r.tokens_estimated])
+
+    it('holds its text and cost in a deep capture', () => {
+      expect(columnsOf('deep')).toEqual([
+        [
+          'lo_1',
+          'not_dropped',
+          'Ledgers are kept below the waterline, where the tide reads them first.',
+          116,
+        ],
+        [
+          'lo_2',
+          'pre_filtered',
+          'Nobody rings the harbour bell after dusk, not even for the tide.',
+          114,
+        ],
+      ])
+    })
+
+    it('holds neither in a light one, which no edit can lift it in', () => {
+      expect(columnsOf('light')[1]).toEqual(['lo_2', 'pre_filtered', null, null])
+    })
+
+    it.each(['light', 'deep'] as const)(
+      'tells which rows had a keyword hit, under a boost of 0 too (%s)',
+      (mode) => {
+        expect(
+          poolOf(mode, { kwBoost: 0 }).map((r) => [r.target_id, r.keyword_hit, r.kw_boost_value]),
+        ).toEqual([
+          ['lo_1', true, 0],
+          ['lo_2', false, 0],
+        ])
+      },
+    )
   })
 
   const emittedPayload = payloadOf({

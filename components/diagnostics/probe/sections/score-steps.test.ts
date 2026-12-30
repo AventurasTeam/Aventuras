@@ -296,15 +296,31 @@ describe('after the score', () => {
     expect(cut.behindOneUnder).toBe(false)
   })
 
-  it('gives a cut row no rank, no diversity step and no price', () => {
+  it('gives a cut row no rank and no diversity step, and a deep one its price', () => {
     const { row, why } = explained(CAPTURES.preFilterTail(), 'happenings', 'hp_cutflag')
     expect(row.captured.bypass_triggered).toBe(true)
     expect(why).toMatchObject({
       result: 'pre_filtered',
       diversity: null,
       exempted: null,
-      priced: null,
+      priced: {
+        text: 'The oldest vow\nThe oldest vow comes up again in the harbour town.\nKnown to: Kael',
+        tokens: 25,
+      },
     })
+  })
+
+  it('gives a cut row of a light capture no price', () => {
+    const light = buildFixtureCapture({
+      pools: { happenings: 229 },
+      rows: {
+        happenings: [
+          { id: 'hp_cutflag', name: 'The oldest vow', sims: [0.92, 0.9, 0.88], chaptersOld: 40 },
+        ],
+      },
+    })
+    const { why } = explained(light, 'happenings', 'hp_cutflag')
+    expect(why).toMatchObject({ result: 'pre_filtered', priced: null })
   })
 
   it("prices a ranked row with the capture's text and cost", () => {
@@ -338,7 +354,6 @@ describe('a simulated row', () => {
       },
     })
     const { happenings } = simulateCapture(payload, { ranker: { chapterBoost: 2 } }).types
-    if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
     const edited: RankerParams = { ...payload.params.ranker, chapterBoost: 2 }
     const { row, why } = explainAll(happenings.rows, edited)[0]
     expect(stepOf(why, 'chapterBoost').factor).toBe(2)
@@ -401,7 +416,6 @@ describe('a simulated row', () => {
   /** What the Sheet is told of one row under an edit. */
   const underEdit = (payload: ProbeCapturePayload, over: SimulationEdit['ranker'], id: string) => {
     const { happenings } = simulateCapture(payload, { ranker: over }).types
-    if (happenings.status !== 'simulated') throw new Error(`refused: ${happenings.reason}`)
     const edited = mergeRankerParams(payload.params.ranker, over)
     const found = explainAll(happenings.rows, edited).find(
       ({ row }) => row.captured.target_id === id,
@@ -410,7 +424,7 @@ describe('a simulated row', () => {
     return found
   }
 
-  it('works the score, diversity and rank of a row the edit ranks, with no price', () => {
+  it('works the score, diversity and rank of a row the edit ranks, priced as captured', () => {
     const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
     const { row, why } = underEdit(payload(), edit.ranker, 'hp_tail')
     expect(kindsOf(why)).toEqual(['blend', 'keyword'])
@@ -420,7 +434,10 @@ describe('a simulated row', () => {
       diversity: { minimum: 0.15, rank: 162 },
       result: 'below_threshold',
       behindOneUnder: false,
-      priced: null,
+      priced: {
+        text: 'The oldest vow\nThe oldest vow comes up again in the harbour town.\nKnown to: Kael',
+        tokens: 25,
+      },
     })
   })
 
@@ -432,7 +449,7 @@ describe('a simulated row', () => {
       diversity: { rank: 2 },
       behindOneUnder: true,
       exempted: null,
-      priced: null,
+      priced: { text: 'The guild wrote it down and nobody asked again.', tokens: 15 },
     })
   })
 
@@ -456,9 +473,7 @@ describe('a simulated row', () => {
       }
       let moved = 0
       for (const type of RETRIEVAL_TYPES) {
-        const result = types[type]
-        if (result.status !== 'simulated') continue
-        for (const { row, why } of explainAll(result.rows, edited)) {
+        for (const { row, why } of explainAll(types[type].rows, edited)) {
           expect(why.finalScore, `${type} ${row.captured.target_id}`).toBe(shown(row).final_score)
           if (why.finalScore !== row.captured.final_score) moved++
         }

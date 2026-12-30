@@ -69,138 +69,81 @@ const meta: Meta<typeof HubView> = {
 export default meta
 type Story = StoryObj<typeof HubView>
 
-type MarkKind = 'approximate' | 'refused'
-type Marks = Partial<Record<RetrievalType, MarkKind>>
-
 type Inexact = SimCase & {
-  marks: Marks
+  marked: readonly RetrievalType[]
   /** What the diff line names after its counts. */
   line: string
-  /** The refused types this turn had keyword matches for. */
-  matched?: readonly RetrievalType[]
-  /** False where a refused type's notice may not call the other results exact. */
-  restExact?: boolean
 }
 
 const CASES = {
   keywordSeatsOne: {
     ...SIM_CASES.keywordSeatsOne,
-    marks: { entities: 'approximate' },
+    marked: ['entities'],
     line: 'Approximate: Entities',
   },
   keywordSeatsBoth: {
     ...SIM_CASES.keywordSeatsBoth,
-    marks: { entities: 'approximate', lore: 'approximate' },
+    marked: ['entities', 'lore'],
     line: 'Approximate: Entities, Lore',
   },
   chapterBoost: {
     ...SIM_CASES.chapterBoost,
-    marks: { happenings: 'approximate' },
+    marked: ['happenings'],
     line: 'Approximate: Happenings',
   },
   threeMarked: {
     ...SIM_CASES.threeMarked,
-    marks: { entities: 'approximate', lore: 'approximate', happenings: 'approximate' },
+    marked: ['entities', 'lore', 'happenings'],
     line: 'Approximate: Entities, Lore, Happenings',
-  },
-  refusedOne: {
-    ...SIM_CASES.refusedOne,
-    marks: { happenings: 'refused' },
-    line: "Can't simulate: Happenings",
-  },
-  refusedChapters: {
-    ...SIM_CASES.refusedChapters,
-    marks: { chapters: 'refused', happenings: 'approximate' },
-    line: "Approximate: Happenings. Can't simulate: Chapter summaries",
-  },
-  refusedChaptersAndHappenings: {
-    ...SIM_CASES.refusedChaptersAndHappenings,
-    marks: { chapters: 'refused', happenings: 'refused' },
-    line: "Can't simulate: Happenings, Chapter summaries",
-  },
-  refusedEntitiesAndHappenings: {
-    ...SIM_CASES.refusedEntitiesAndHappenings,
-    marks: { entities: 'refused', happenings: 'refused' },
-    line: "Can't simulate: Entities, Happenings",
-    matched: ['entities'],
-  },
-  refusedBesideMovedChapters: {
-    ...SIM_CASES.refusedBesideMovedChapters,
-    marks: { entities: 'refused', happenings: 'approximate' },
-    line: "Approximate: Happenings. Can't simulate: Entities",
-    restExact: false,
-  },
-  refusedAll: {
-    ...SIM_CASES.refusedAll,
-    marks: {
-      entities: 'refused',
-      lore: 'refused',
-      happenings: 'refused',
-      threads: 'refused',
-      chapters: 'refused',
-    },
-    line: "Can't simulate: Entities, Lore, Happenings, Threads, Chapter summaries",
   },
 } as const satisfies Record<string, Inexact>
 type CaseName = keyof typeof CASES
 
-const GLYPH: Readonly<Record<MarkKind, string>> = { approximate: '≈', refused: '✕' }
-const WORDS: Readonly<Record<MarkKind, string>> = {
-  approximate: 'approximate',
-  refused: "can't simulate",
-}
-const LEAD: Readonly<Record<MarkKind, string>> = {
-  approximate: 'Approximate.',
-  refused: "Can't simulate.",
-}
-const TONE = { approximate: 'warning', refused: 'danger' } as const
+const LEAD = 'Approximate.'
 
 /** By its glyph and its fill: the warning is a triangle, the danger a ring. */
-async function expectToned(words: HTMLElement, tone: 'warning' | 'danger'): Promise<void> {
+async function expectWarning(words: HTMLElement): Promise<void> {
   const notice = words.closest<HTMLElement>('.rounded-md.border')!
-  await expect(toneOf(notice)).toBe(tone)
+  await expect(toneOf(notice)).toBe('warning')
   const glyph = notice.querySelector('svg')!
-  await expect(glyph.querySelector('circle') !== null).toBe(tone === 'danger')
-  await expect(glyph.querySelector('path[d="M12 9v4"]') !== null).toBe(tone === 'warning')
+  await expect(glyph.querySelector('circle')).toBeNull()
+  await expect(glyph.querySelector('path[d="M12 9v4"]')).not.toBeNull()
 }
 
-/** The strip draws the glyph and speaks the words, on the marked types alone. */
-async function expectMarksOnTheStrip(marks: Marks): Promise<void> {
+/** The strip draws the glyph and speaks the word, on the marked types alone. */
+async function expectMarksOnTheStrip(marked: readonly RetrievalType[]): Promise<void> {
   for (const type of RETRIEVAL_TYPES) {
     const tab = within(strip()!).getByRole('tab', { name: new RegExp(`^${typeLabel(type)}`) })
-    const kind = marks[type]
-    if (kind === undefined) {
+    if (!marked.includes(type)) {
       await expect(within(tab).queryByRole('img')).toBeNull()
     } else {
-      const mark = within(tab).getByRole('img', { name: WORDS[kind] })
-      await expect(within(mark).getByText(GLYPH[kind])).toBeVisible()
+      const mark = within(tab).getByRole('img', { name: 'approximate' })
+      await expect(within(mark).getByText('≈')).toBeVisible()
     }
   }
 }
 
 /** The Select's options say it in words. Ends on the first marked type: picking one closes it. */
-async function expectMarksInTheSelect(marks: Marks, first: RetrievalType): Promise<void> {
+async function expectMarksInTheSelect(marked: readonly RetrievalType[]): Promise<void> {
   await userEvent.click(sectionSelect())
   const list = await screen.findByRole('listbox', {}, WAIT)
   const options = within(list)
     .getAllByRole('option')
     .map((option) => option.textContent)
-  const worded = (type: RetrievalType) => {
-    const kind = marks[type]
-    return kind === undefined ? typeLabel(type) : `${typeLabel(type)} · ${WORDS[kind]}`
-  }
+  const worded = (type: RetrievalType) =>
+    marked.includes(type) ? `${typeLabel(type)} · approximate` : typeLabel(type)
   await expect(options).toEqual(['Selected', 'Queries', ...RETRIEVAL_TYPES.map(worded)])
-  await userEvent.click(within(list).getByRole('option', { name: worded(first) }))
+  await userEvent.click(within(list).getByRole('option', { name: worded(marked[0]!) }))
   await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull(), WAIT)
 }
 
-/** The marked types' names are drawn and no other's, and the line is spoken with each one's kind. */
-async function expectNamedInTheLine({ marks, line }: Inexact): Promise<void> {
+/** The marked types' names are drawn and no other's, and the line is spoken with their kind. */
+async function expectNamedInTheLine({ marked, line }: Inexact): Promise<void> {
   await waitFor(() => {
     const drawn = RETRIEVAL_TYPES.filter((type) =>
       diffLine().textContent?.includes(typeLabel(type)),
     )
-    expect(drawn).toEqual(RETRIEVAL_TYPES.filter((type) => marks[type] !== undefined))
+    expect(drawn).toEqual(marked)
     // The counts stand beside the names, also as zeros.
     expect(lineCounts()).toHaveLength(3)
     const [counts, ...named] = spokenStatus().getAttribute('aria-label')!.split('. ')
@@ -209,59 +152,38 @@ async function expectNamedInTheLine({ marks, line }: Inexact): Promise<void> {
   }, WAIT)
 }
 
-async function expectNoResultFor(matched: boolean): Promise<void> {
-  await expect(screen.queryByRole('table')).toBeNull()
-  await expect(within(sectionBody()).queryByText(/^pool \d/)).toBeNull()
-  for (const filter of [CHANGES, 'All', 'Seated', 'Dropped', 'Revived']) {
-    await expect(queryButton(filter)).toBeNull()
-  }
-  await expect(queryButton('Keyword matches')).toBeNull()
-  await expect(queryButton('Captured matches') !== null).toBe(matched)
-}
-
 /** Three places for each marked type: its tab or option, the diff line, its section's notice. */
 async function expectSaidInThreePlaces(name: CaseName): Promise<void> {
   const inexact: Inexact = CASES[name]
-  const { marks, matched = [], restExact = true } = inexact
+  const { marked } = inexact
   const said = exactnessOf(resultOf(inexact))
-  const marked = RETRIEVAL_TYPES.filter((type) => marks[type] !== undefined)
 
   await enterSimulate()
   applyInSlot(inexact.edit)
   await expectNamedInTheLine(inexact)
-  if (strip() === null) await expectMarksInTheSelect(marks, marked[0]!)
-  else await expectMarksOnTheStrip(marks)
+  if (strip() === null) await expectMarksInTheSelect(marked)
+  else await expectMarksOnTheStrip(marked)
 
   for (const type of marked) {
     const read = said[type]
     if (read.kind === 'exact') throw new Error(`${name} no longer marks ${type}`)
-    await expect(read.kind).toBe(marks[type])
     await openSection(type)
     const notice = await within(sectionBody()).findByText(read.sentence, {}, WAIT)
     await expect(notice).toBeVisible()
-    await expect(notice.textContent).toBe(`${LEAD[read.kind]} ${read.sentence}`)
-    const lead = within(notice).getByText(LEAD[read.kind])
+    await expect(notice.textContent).toBe(`${LEAD} ${read.sentence}`)
+    const lead = within(notice).getByText(LEAD)
     await expect(getComputedStyle(lead).fontWeight).toBe('600')
-    await expectToned(notice, TONE[read.kind])
-    if (read.kind === 'refused') {
-      const othersExact = t('diagnostics:probe.simulate.exact.othersExact')
-      await expect(notice.textContent?.includes(othersExact)).toBe(restExact)
-      await expectNoResultFor(matched.includes(type))
-    } else {
-      const table = await tableOf(type, { empty: true })
-      await expect(box(notice).top).toBeLessThan(box(table).top)
-      await expect(within(sectionBody()).getByText(/^pool \d/)).toBeVisible()
-      await expect(queryButton('Captured matches')).toBeNull()
-    }
+    await expectWarning(notice)
+    const table = await tableOf(type, { empty: true })
+    await expect(box(notice).top).toBeLessThan(box(table).top)
+    await expect(within(sectionBody()).getByText(/^pool \d/)).toBeVisible()
   }
   // An unmarked type keeps quiet.
-  const exact = RETRIEVAL_TYPES.find((type) => marks[type] === undefined)
+  const exact = RETRIEVAL_TYPES.find((type) => !marked.includes(type))
   if (exact === undefined) return
   await openSection(exact)
   await tableOf(exact, { empty: true })
-  for (const lead of Object.values(LEAD)) {
-    await expect(within(sectionBody()).queryByText(lead)).toBeNull()
-  }
+  await expect(within(sectionBody()).queryByText(LEAD)).toBeNull()
 }
 
 const at = (name: CaseName, tier: Tier): Story => ({
@@ -297,55 +219,6 @@ export const ThreeTypesMarked = onDesktop('threeMarked')
 export const TabletThreeTypesMarked = onTablet('threeMarked')
 export const PhoneThreeTypesMarked = onPhone('threeMarked')
 
-export const OneTypeRefused = onDesktop('refusedOne')
-export const TabletOneTypeRefused = onTablet('refusedOne')
-export const PhoneOneTypeRefused = onPhone('refusedOne')
-
-export const ChaptersRefused = onDesktop('refusedChapters')
-export const TabletChaptersRefused = onTablet('refusedChapters')
-export const PhoneChaptersRefused = onPhone('refusedChapters')
-
-export const ChaptersAndHappeningsRefused = onDesktop('refusedChaptersAndHappenings')
-export const TabletChaptersAndHappeningsRefused = onTablet('refusedChaptersAndHappenings')
-export const PhoneChaptersAndHappeningsRefused = onPhone('refusedChaptersAndHappenings')
-
-export const EntitiesAndHappeningsRefused = onDesktop('refusedEntitiesAndHappenings')
-export const TabletEntitiesAndHappeningsRefused = onTablet('refusedEntitiesAndHappenings')
-export const PhoneEntitiesAndHappeningsRefused = onPhone('refusedEntitiesAndHappenings')
-
-/** Beside a type marked approximate, a refused one claims nothing about the rest. */
-export const ARefusalBesideMovedChapters = onDesktop('refusedBesideMovedChapters')
-
-/** Nothing to compare anywhere: three zeros are no "no differences", and no total is a sum. */
-export const EveryTypeRefused: Story = {
-  beforeEach: () => {
-    serve(CASES.refusedAll.payload())
-  },
-  play: async () => {
-    await waitForTier('desktop', WAIT)
-    await enterSimulate()
-    applyInSlot(CASES.refusedAll.edit)
-    await expectCounts([0, 0, 0])
-    await expectNamedInTheLine(CASES.refusedAll)
-    await expect(diffLine()).not.toHaveTextContent('No differences')
-    await expectMarksOnTheStrip(CASES.refusedAll.marks)
-
-    // Selected draws a result after the line does.
-    const total = await within(sectionBody()).findByRole(
-      'img',
-      { name: 'not simulated tokens of memory' },
-      WAIT,
-    )
-    await expect(total).toHaveTextContent('– tokens of memory')
-    const split = within(sectionBody()).getByRole('img', { name: /always sent · not simulated/ })
-    await expect(split).toHaveTextContent(/always sent · – retrieved$/)
-    const inEachTypesPlace = within(sectionBody()).getAllByText(
-      "Can't be simulated under this edit. Its own section says why.",
-    )
-    await expect(inEachTypesPlace).toHaveLength(5)
-  },
-}
-
 const LORE: EditedLeaf = 'retrievalBudgets.lore'
 const badBudget = () =>
   within(opened()).queryByText(
@@ -374,7 +247,7 @@ const overABadBudget = (tier: Tier, play: () => Promise<void>): Story => ({
     await waitForTier(tier, WAIT)
     await enterSimulate()
     await expectShown(() => badBudget()!)
-    await expectToned(badBudget()!, 'warning')
+    await expectWarning(badBudget()!)
     await expect(spokenStatus()).toHaveAccessibleName(badBudget()!.textContent!)
     await expect(queryDiffLine()).toBeNull()
     await expect(box(badBudget()!).bottom).toBeLessThanOrEqual(box(strip() ?? sectionSelect()).top)

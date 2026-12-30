@@ -477,12 +477,33 @@ export const CutBeforeRanking: Story = {
       within(sheet).getByText('Cut before ranking, so it has no rank and no diversity step.'),
     ).toBeVisible()
     await expect(within(sheet).getByText('cut before ranking')).toBeVisible()
+    // A deep capture: priced for the simulator, which can lift it.
+    await expect(within(sheet).getByText(/^25 tokens/)).toBeVisible()
+    await expect(within(sheet).getByText(/comes up again/)).toBeVisible()
+    // Its flag is set, and it was never exempted from anything.
+    await expect(within(sheet).queryByText(EXEMPTED)).toBeNull()
+  },
+}
+
+const lightCut = (): ProbeCapturePayload =>
+  buildFixtureCapture({
+    pools: { happenings: 229 },
+    rows: {
+      happenings: [
+        { id: 'hp_cutflag', name: 'The oldest vow', sims: [0.92, 0.9, 0.88], chaptersOld: 40 },
+      ],
+    },
+  })
+
+export const CutBeforeRankingInALightCapture: Story = {
+  render: () => <Harness build={lightCut} type="happenings" id="hp_cutflag" />,
+  play: async () => {
+    const sheet = await findSheet()
+    await expect(within(sheet).getByText('cut before ranking')).toBeVisible()
     await expect(
       within(sheet).getByText('Never priced: only the rows the pre-filter keeps are.'),
     ).toBeVisible()
     await expect(within(sheet).queryByRole('button', { name: /Copy/ })).toBeNull()
-    // Its flag is set, and it was never exempted from anything.
-    await expect(within(sheet).queryByText(EXEMPTED)).toBeNull()
   },
 }
 

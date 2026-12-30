@@ -56,8 +56,8 @@ type CaptureCandidate = CaptureCandidateIdentity & {
   target_id: string
   display_name: string
   /**
-   * The exact string the ranker measured. Null for a pre-filtered row: it can
-   * never be seated by the simulator, so its text and token cost are never read.
+   * The exact string the ranker measured, or would have. Null for a pre-filtered row of a
+   * light capture, which no edit can lift; `tokens_estimated` is null there too.
    */
   display_text: string | null
   /**
@@ -71,6 +71,8 @@ type CaptureCandidate = CaptureCandidateIdentity & {
   /** Clamped as the decay exponent read it, so a replay cannot diverge. */
   chapters_old: number
   kw_boost_value: number
+  /** Whether a keyword matched, which `kw_boost_value` can't say under a kw_boost of 0. */
+  keyword_hit: boolean
   chapter_boost_applied: boolean
   bypass_triggered: boolean
   final_score: number
@@ -179,9 +181,10 @@ type CaptureTokenizer = { encoding: string; version: string }
  * the query stack variable-length; 7 added per-Q4 redundancy; 8 split the failure
  * taxonomy from the embedder's, added stage and detail, floor names and sources,
  * and the probe screens' fields; 9 stores a deep row's vector as base64 of its
- * Float32 bytes.
+ * Float32 bytes; 10 added keyword_hit, and in a deep capture the text and cost of the
+ * pre-filtered rows.
  */
-export const CAPTURE_VERSION = 9 as const
+export const CAPTURE_VERSION = 10 as const
 
 /** In the payload too, so one can refuse simulation without its row (probe.md → Failed captures). */
 type CaptureFailureFields =

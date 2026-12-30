@@ -802,21 +802,43 @@ describe('replayType', () => {
     expect(payload.pools.lore.every((row) => typeof row.vector === 'string')).toBe(true)
   })
 
-  it('refuses to price a row the retuned params promote out of the pre-filtered tail', async () => {
+  it('seats a row the retuned params lift out of the pre-filtered tail, as the ranker does', async () => {
     const state = STATES['pre-filtered']
     const payload = await storedPayload(state, rankProd(state))
-    const retuned = {
+    const params = { ...state.params, kwBoost: 0.6 }
+    const retuned = { ...payload, params: { ...payload.params, ranker: params } }
+    const prod = rankProd({ ...state, params })
+
+    // hp_7 carries a keyword hit and sits in the captured tail; the larger boost ranks and seats it.
+    expect(payload.pools.happenings.find((r) => r.target_id === 'hp_7')?.mmr_rank).toBeNull()
+    expect(prod.traces.find((t) => t.id === 'hp_7')).toMatchObject({
+      dropReason: 'not_dropped',
+      mmrRank: expect.any(Number),
+    })
+
+    const replayed = replayType(retuned, 'happenings')
+
+    expect(replayed.traces).toEqual(prod.traces)
+    expect(replayed.funnel).toEqual(prod.funnel)
+    expect(replayed.selected.map((c) => c.id)).toEqual(prod.selected.map((c) => c.id))
+  })
+
+  it('refuses a row with no token cost, by its own id, wherever it stands', async () => {
+    const state = STATES['pre-filtered']
+    const payload = await storedPayload(state, rankProd(state))
+    const damaged = {
       ...payload,
-      params: { ...payload.params, ranker: { ...payload.params.ranker, kwBoost: 0.6 } },
+      pools: {
+        ...payload.pools,
+        happenings: payload.pools.happenings.map((r) =>
+          r.target_id === 'hp_7' ? { ...r, tokens_estimated: null } : r,
+        ),
+      },
     }
 
-    // hp_7 carries a keyword hit and sits in the captured pre-filtered tail, so a
-    // larger kwBoost lifts it into the kept set with no stored cost to replay it at.
-    expect(
-      payload.pools.happenings.find((r) => r.target_id === 'hp_7')?.tokens_estimated,
-    ).toBeNull()
-    expect(() => replayType(retuned, 'happenings')).toThrow(/promoted/)
-    expect(replayType(retuned, 'happenings', { countTokens: () => 0 }).selected).not.toHaveLength(0)
+    expect(() => replayType(damaged, 'happenings')).toThrow(
+      /^capture row hp_7 carries no tokens_estimated$/,
+    )
   })
 
   it('refuses a capture whose retuned budget is not a finite non-negative number', async () => {

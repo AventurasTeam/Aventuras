@@ -69,21 +69,16 @@ function vectorOf(row: CaptureCandidate): Float32Array {
   }
 }
 
-export type ReplayOptions = {
-  /**
-   * Prices a row the captured params pre-filtered and the replayed params
-   * promoted into the kept set. Its pool row stores neither text nor cost (a
-   * cut keyword match's cost is in `keyword_injections`, which isn't read for
-   * it); the default refuses the run rather than seating it at bare
-   * type-overhead.
-   */
-  countTokens?: (text: string) => number
+// Every row is spent at its stored cost, so a replay never depends on today's tokenizer.
+function costOf(row: CaptureCandidate): number {
+  if (typeof row.tokens_estimated !== 'number') {
+    throw new Error(`capture row ${row.target_id} carries no tokens_estimated`)
+  }
+  return row.tokens_estimated
 }
 
-const refusePromotedRow = (): number => {
-  throw new Error(
-    'replay: the params promoted a row the capture pre-filtered, which stores no text or token cost',
-  )
+const uncounted = (): number => {
+  throw new Error('replay: the ranker counted tokens for a row the capture holds a cost for')
 }
 
 /**
@@ -91,11 +86,7 @@ const refusePromotedRow = (): number => {
  * `mmrRank` takes a pairwise cosine over every kept row, and light mode stores
  * no vectors, so a light capture cannot reach MMR at all.
  */
-export function replayType(
-  payload: ProbeCapturePayload,
-  type: RetrievalType,
-  options: ReplayOptions = {},
-): RankedType {
+export function replayType(payload: ProbeCapturePayload, type: RetrievalType): RankedType {
   if (payload.capture_mode !== 'deep') {
     throw new Error(`replayType needs a deep capture, got ${payload.capture_mode}`)
   }
@@ -138,14 +129,14 @@ export function replayType(
     const base = {
       id: r.target_id,
       displayName: r.display_name,
-      // Null only on a pre-filtered row, which the captured params never costed.
+      // Never counted: every cost comes from the capture.
       renderedText: r.display_text ?? '',
       sims: [...r.sims],
       vector,
       chaptersOld: r.chapters_old,
       pinSignal: r.pin_signal,
       // score() reads only `.length > 0`, so a marker reproduces the boost exactly.
-      keywordHits: r.kw_boost_value > 0 ? ['·'] : [],
+      keywordHits: r.keyword_hit ? ['·'] : [],
       embeddingStale: r.embedding_stale,
     }
     switch (r.target_kind) {
@@ -207,11 +198,7 @@ export function replayType(
     querySlots: capturedSlots(payload),
     chapterRanges,
     matchedChapterIds: new Set([REPLAY_CHAPTER]),
-    countTokens: options.countTokens ?? refusePromotedRow,
-    capturedTokens: new Map(
-      rows.flatMap((r) =>
-        r.tokens_estimated === null ? [] : [[r.target_id, r.tokens_estimated] as const],
-      ),
-    ),
+    countTokens: uncounted,
+    capturedTokens: new Map(rows.map((r) => [r.target_id, costOf(r)] as const)),
   })
 }

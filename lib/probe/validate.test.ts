@@ -666,6 +666,7 @@ describe('assertCaptureShape', () => {
       ['pools.lore[0].selected', 1],
       ['pools.lore[0].bypass_triggered', null],
       ['pools.lore[0].chapter_boost_applied', 'no'],
+      ['pools.lore[0].keyword_hit', 1],
       ['pools.lore[0].display_text', 7],
       ['pools.lore[0].tokens_estimated', -14],
       ['pools.entities[0].final_score', null],
@@ -897,6 +898,20 @@ describe('assertCaptureShape', () => {
         expect(whole()).toMatchObject({ capture_mode: 'light' })
         expect(() => assertCaptureShape(whole())).not.toThrow()
       })
+    })
+
+    // A replay can lift any row of a deep pool into the ranking, and seats it at this cost.
+    describe("a deep capture's text and cost", () => {
+      const deep = (): Record<string, unknown> => ({
+        ...buildCapturePayload(captureInput({ outcome: successCapture(undefined, 'deep') })),
+      })
+
+      it.each(['pools.lore[0].display_text', 'pools.lore[0].tokens_estimated'])(
+        'refuses a null %s, which a light row can hold',
+        (field) => {
+          expect(shapeError(withField(deep(), field, null)).field).toBe(field)
+        },
+      )
     })
   })
 })

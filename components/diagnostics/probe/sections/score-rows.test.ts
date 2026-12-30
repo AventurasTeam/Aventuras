@@ -47,7 +47,6 @@ function simulatedHappenings(
   edit: SimulationEdit,
 ): readonly SimulatedRow[] {
   const { happenings } = simulateCapture(payload, edit).types
-  if (happenings.status === 'refused') throw new Error('The edit refused happenings')
   return happenings.rows
 }
 

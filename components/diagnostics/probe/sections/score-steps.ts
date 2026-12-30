@@ -31,7 +31,7 @@ export type ScoreExplanation = {
   exempted: { tauRevive: number } | null
   /** Below the threshold over a score that isn't: a row ranked before it fell under the minimum. */
   behindOneUnder: boolean
-  /** Null on a row the capture cut before ranking, and so never priced, also under an edit. */
+  /** Null on a row a light capture cut before ranking, which nothing priced. */
   priced: { text: string; tokens: number } | null
 }
 

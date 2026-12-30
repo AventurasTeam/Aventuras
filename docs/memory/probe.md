@@ -231,8 +231,11 @@ Per capture:
     live, they would print today's status beside an old turn's scores.
     Lore's priority needs no field (it is `pin_signal` times 100), and a
     happening's age is `chapters_old`.
-  - `display_text` — the exact string the ranker priced. **Null on a
-    pre-filtered row**, which the simulator can never seat.
+  - `display_text` — the exact string the ranker priced, or, for a row
+    cut before ranking, would have. A deep capture holds it on every
+    row, since a simulation can lift any of them into the ranking; a
+    light one holds **null on a pre-filtered row**, which
+    none of its edits can lift.
   - `sims` — per-query cosine similarities, positionally aligned with
     the capture's query list, each **null where that query produced no
     vector**, a state a `0` cannot express. For a row, which queries
@@ -243,6 +246,10 @@ Per capture:
   - `sim_blend` — weighted-avg blend at capture-time weights.
   - `recency_factor`, `pin_signal`, `chapters_old`, `kw_boost_value`,
     `chapter_boost_applied` (bool), `bypass_triggered` (bool).
+    `keyword_hit` (bool) says whether the row had a keyword match at
+    all, which `kw_boost_value` can't under a `kw_boost` of 0. It joined
+    the payload in capture version 10, with a deep capture's text and
+    cost of the pre-filtered rows.
     `chapters_old` is stored clamped exactly as the decay exponent
     read it, so a `λ` or `pin_signal` replay recomputes the factor
     instead of trying to invert it.
@@ -255,9 +262,12 @@ Per capture:
   - `selected` (bool), `drop_reason` (enum):
     `pre_filtered | below_threshold | over_budget |`
     `candidate_too_large | not_dropped`.
-  - `tokens_estimated` — **null on a pre-filtered row**, because
-    tokenization is deferred past the pre-filter cut (see
+  - `tokens_estimated` — the pass defers tokenization past the
+    pre-filter cut (see
     [`retrieval.md → Token estimation`](./retrieval.md#token-estimation)).
+    A light capture holds **null on a pre-filtered row**; a deep one
+    prices those rows as it is written, with the ranker's own
+    `tokenCost`.
   - `embedding_stale` flag at capture time
     (per [`retrieval.md → Compute lifecycle`](./retrieval.md#compute-lifecycle)).
     Always false: a stale row is left out of the pool and only
@@ -339,20 +349,24 @@ Per capture:
 
 ### Deep mode (per-capture opt-in)
 
-Adds one thing to a light capture: the per-row vector for every
-candidate in the pool, as base64 of its `Float32` bytes
-(`lib/probe/vector-codec.ts`, one codec for every platform). The payload
-keeps the string. Opening a capture decodes no vector; a replay does,
-and refuses by the row's id one that is absent, unreadable or of another
-length than the first row's.
+Adds to a light capture what a replay needs to rank the pool again: on
+every candidate in it the per-row vector, as base64 of its `Float32`
+bytes (`lib/probe/vector-codec.ts`, one codec for every platform), and
+on each one cut before ranking its `display_text` and
+`tokens_estimated`. The payload keeps the vector's string. Opening a
+capture decodes no vector; a replay does, and refuses by the row's id
+one that is absent, unreadable or of another length than the first
+row's.
 
-Candidate vectors alone are sufficient. A replay re-blends the per-row
+No query vector is needed. A replay re-blends the per-row
 `sims` the capture already stores, and MMR needs only
 candidate-vs-candidate cosines, so a query vector would never be read.
 
-Storage cost is 26-47x light mode — measured at dim 384 and dim 768
+Storage cost is 29-49x light mode — measured at dim 384 and dim 768
 respectively on the fixture under [Capture cost](#capture-cost), which
-also says why a deep capture is stored uncompressed. Lets the simulator
+also says why a deep capture is stored uncompressed. The text and token
+cost of the pre-filtered rows are about 0.25 MB of it: 695 such rows of
+1,190 there, some 330 B each. Lets the simulator
 re-tune `λ_div` (MMR diversity) — see
 [Simulatable parameters](#simulatable-parameters). Asked for with the
 reader's Deep checkbox **before the turn is sent**; can't be retrofitted
@@ -397,7 +411,7 @@ keyword match its cap cut that no pool holds. The writer builds the
 summary from the payload it is about to store, so the two differ in one
 case alone: where a bad budget left a figure missing, the card adds up the
 others and the open capture's total is missing. A list that unpacked its payloads instead would read about
-5.7 MB of JSON per deep capture to draw one card.
+5.9 MB of JSON per deep capture to draw one card.
 
 **A capture's size** is its stored size, `length(payload)`, which SQLite
 answers from the row's header without reading the blob. A deep capture's
@@ -434,14 +448,15 @@ Cap is fixed at 100 in v1, not user-tunable. If real signal shows
 tuning sessions need more headroom, a setting follows. Storage
 overhead at 100 light captures is ~12 MB at scale-assumption
 volumes, at the ~121 KB gzipped each measured under
-[Capture cost](#capture-cost). A hundred deep ones would be ~320 MB
-at dim 384 and ~570 MB at dim 768, which is why they are expected to
+[Capture cost](#capture-cost). A hundred deep ones would be ~350 MB
+at dim 384 and ~590 MB at dim 768, which is why they are expected to
 be used sparingly. A deep capture grows with the rows it stores and with
 the story's [effective dim](./retrieval.md#matryoshka-effective-dim): a
 row's vector takes about 5.3 bytes a dimension, and the rest of the row
-about 0.6 KB. Those figures are for 1,190 rows. Packed in the same way, as
-many took 20 MB at a provider model's 3,072, so a hundred there would be
-about 2 GB, and 2,190 rows took 10 MB at dim 768.
+about 0.85 KB. Those figures are for 1,190 rows. Packed in the same way,
+as many took 20 MB at a provider model's 3,072, so a hundred there would
+be about 2 GB, and 2,190 rows took 10 MB at dim 768. Both were measured
+before the cut rows held their text, which adds some 330 B to each.
 
 ### Capture cost
 
@@ -457,12 +472,12 @@ discarded:
 
 | Stage                           | light  | deep, dim 384 | deep, dim 768 |
 | ------------------------------- | ------ | ------------- | ------------- |
-| Payload assembly                | <1ms   | ~6ms          | ~11ms         |
-| `JSON.stringify` + UTF-8 encode | ~1ms   | ~4ms          | ~6ms          |
-| Gzip, a deep one uncompressed   | ~12ms  | ~9ms          | ~14ms         |
-| **Build and pack, end to end**  | ~14ms  | ~18ms         | ~31ms         |
-| Payload, unpacked               | ~776KB | ~3.2MB        | ~5.7MB        |
-| Payload, as stored              | ~121KB | ~3.2MB        | ~5.7MB        |
+| Payload assembly                | <1ms   | ~44ms         | ~46ms         |
+| `JSON.stringify` + UTF-8 encode | ~1ms   | ~4ms          | ~5ms          |
+| Gzip, a deep one uncompressed   | ~12ms  | ~9ms          | ~15ms         |
+| **Build and pack, end to end**  | ~14ms  | ~55ms         | ~67ms         |
+| Payload, unpacked               | ~800KB | ~3.5MB        | ~5.9MB        |
+| Payload, as stored              | ~121KB | ~3.5MB        | ~5.9MB        |
 
 Plus one row insert, and one row delete when FIFO eviction fires.
 Neither is in the table: one statement against a PK-only table, the
@@ -470,9 +485,11 @@ same statement in both modes.
 
 **Light mode is cheap; deep mode is large.** ~14 ms against a ~136 ms
 retrieval pass is the price of the default path, and assembly stays
-there because the tokenization a capture pays for is the three query
-texts and the structural-floor rows — pool rows reuse `tokens_estimated`
-off the trace. The prompt buffer is counted too, in the payload's build,
+there because the tokenization a light capture pays for is the three query
+texts and the structural-floor rows — its pool rows reuse
+`tokens_estimated` off the trace. A deep one also counts each row cut
+before ranking, which the pass did only for one its keyword pre-pass
+had to price. The prompt buffer is counted too, in the payload's build,
 which only a capture being written reaches, inside the writer's `try`. On
 the desktop, with the repo's tokenizer, that costs about 1 ms at 2,100
 tokens and 12 to 15 ms at 25,600 for plain prose; dense Markdown costs
@@ -481,19 +498,22 @@ table's numbers, because the bench fixture passes an empty buffer. The
 fixture's floor is 4 rows, so assembly is not stressed by these numbers;
 at
 [`retrieval.md`'s measured ~45-60 µs per row](./retrieval.md#token-estimation)
-a floor in the dozens still leaves assembly under 5 ms, not counting the
-prompt buffer.
+a floor in the dozens still leaves a light one's assembly under 5 ms, not
+counting the prompt buffer.
 
-Deep mode costs **~18 ms at dim 384 and ~31 ms at dim 768** on
-the same fixture, up to about twice a light capture, because it stores a
-vector for every pool row — not just the seated ones.
+Deep mode costs **~55 ms at dim 384 and ~67 ms at dim 768** on
+the same fixture, four to five times a light capture. Most of it is
+counting the fixture's 695 rows cut before ranking; the rest is the vector
+it stores for every pool row.
 
 A deep capture is stored uncompressed because base64 text hardly packs:
 compressing it took most of the time of both writing and opening it, and
-at dim 768 saved about 30 % of its size. By the same bench, a compressed
-one took ~78 ms and ~135 ms to write, ~47 ms and ~88 ms to open, and
-~2.0 MB and ~3.9 MB to store. On the Android emulator's Hermes, in a
-non-dev bundle over 1,190 rows at dim 768:
+at dim 768 saved about 30 % of its size. The figures from here to the
+end of the next paragraph were measured before the cut rows held their
+text and were priced. By the same bench, a compressed one took ~78 ms and
+~135 ms to write, ~47 ms and ~88 ms to open, and ~2.0 MB and ~3.9 MB to
+store. On the Android emulator's Hermes, in a non-dev bundle over 1,190
+rows at dim 768:
 
 | Emulator, dim 768                           | Compressed   | Uncompressed |
 | ------------------------------------------- | ------------ | ------------ |
@@ -506,15 +526,17 @@ compressed: as number arrays the bench's captures took ~471 ms and
 ~947 ms to write and ~4.4 MB and ~8.7 MB to store, and on the same
 emulator base64 took 16 % of the number arrays' time to write a capture
 and 38 % to open one with its vectors rebuilt. Rebuilding them is about
-6 % of a deep replay on a desktop.
+11 % of a deep replay on a desktop.
 
 The write is synchronous, on the JS thread, and runs before the
 capture's transaction opens, so the turn waits on it. Deep mode is
 per-capture opt-in, asked for one turn at a time with the reader's
 checkbox, which the Android app doesn't offer until the write and the
-opening have been measured on a phone. The lever left, if it ever needs
-to be cheaper, is storing vectors only for rows that survive the
-pre-filter.
+opening have been measured on a phone. The larger lever left, if it ever
+needs to be cheaper, is counting the cut rows when a capture is
+simulated instead: their text is stored. Storing vectors only for rows
+that survive the pre-filter would save less, and leave an edit that lifts
+a cut row without a result.
 
 **Opening a capture** is priced by the same bench: it decodes each
 capture it wrote, in the parts `decodeCapture` runs and as the one call.
@@ -533,7 +555,7 @@ No turn waits on it:
 The UTF-8 decode is the repo's own (`lib/probe/utf8.ts`), one for every
 platform, so what the tests cover on Node is what Android runs. On a
 desktop that costs more than the native `TextDecoder`: about 27 ms
-against 1 ms on the 5.7 MB of a deep capture at dim 768. Hermes has no
+against 1 ms on the 5.9 MB of a deep capture at dim 768. Hermes has no
 `TextDecoder`, and the polyfill Expo installs in its place takes about
 0.3 s over the same text on the same desktop.
 
@@ -607,7 +629,8 @@ Adds in a deep capture, where the per-row vectors let MMR re-run:
   every emitted Q4, so editing it moves all of them together.
 - Per-type `λ` decay rates — re-compute `recency_factor` from stored
   `chapters_old`, which every captured candidate carries.
-- `kw_boost` magnitude — re-scale stored `kw_boost_value`.
+- `kw_boost` magnitude — add the new value to each row whose
+  `keyword_hit` is set.
 - `τ_revive` — re-evaluate the bypass branch against stored
   `sim_blend`.
 - `chapter_boost` magnitude — re-apply where stored
@@ -636,8 +659,11 @@ changes them in code. The probe writes neither.
 
 #### Edits a capture can't answer exactly
 
-The simulator says so per type. The first two keep a result, worked out
-with the captured seats or boost; the third has none:
+Every type of every simulation has a result: a deep capture holds each
+pool row's text, cost, vector and keyword flag, so a row an edit lifts
+out of the pre-filtered tail is ranked and budgeted as the ranker would.
+Two results are approximate, worked out with the captured seats or
+boost, and the simulator says so per type:
 
 - **`keyword-seats`** — a budget edit on entities or lore while
   `keyword_injections` holds a row of the edited kind, seated or cut. A
@@ -650,21 +676,6 @@ with the captured seats or boost; the third has none:
 - **`chapter-boost`** — on happenings, whenever the simulated chapter
   selection differs from the captured one: the selected chapters decide
   which happenings are boosted.
-- **`pre-filtered-row`** — a deep edit that could lift a row out of the
-  pre-filtered tail to where the budget walk reads its cost: at or above
-  `min_score_threshold` with no row under it ranked ahead, or exempt by
-  the bypass. The row is stored without its text or token cost, so that
-  type gets no result at all; the others keep theirs. Some are refused
-  though the capture could answer them: a row whose keyword match the
-  keyword budget cut has its cost in `keyword_injections`, which the
-  simulator doesn't read for it; and under a budget below the type's own
-  `typeOverhead`, 0 say, any row is too large, whatever it costs. A
-  lifted row the threshold drops needs no cost, since the walk tests the
-  threshold and the bypass first: the type is answered exactly, and the
-  row is `below_threshold` with its rank and scores and still no text or
-  cost. When the type is chapters, happenings, unless refused too, are
-  marked `chapter-boost`: with no simulated chapter selection, nothing
-  shows that the captured one still holds.
 
 #### Two traps in re-walking the threshold
 
@@ -705,7 +716,8 @@ decoded payload is current, and no consumer carries a version branch.
 The shape guard (`assertCaptureShape`) proves a field where a wrong
 value would crash a screen or a simulation, or pass there for a sound
 one. That is every value the sections read: the queries with their order
-and count, each pool row's scores, flags, result and identity, the
+and count, each pool row's scores, flags, result and identity (on a
+deep row its text and token cost too, which can't be null), the
 funnels, the floor, each keyword match's `target_kind` (`entity` or
 `lore`), `target_id`, `display_name`, `seated`, `tokens_estimated`,
 `terms` and `priority`, the scan text and the counts. It is also what an
@@ -728,7 +740,8 @@ replay refuses one it can't read by the row's id.
 ### Non-simulatable parameters
 
 Even in deep mode, the simulator can't re-derive the candidate pool
-itself, nor the cut that decides which of it reaches MMR:
+itself, nor change how many of its rows the cut lets reach MMR (which
+ones, it works out again):
 
 - The structural floor (computed from current scene at capture).
 - Keyword injections. Lexical and deterministic — there is no score
@@ -743,10 +756,8 @@ itself, nor the cut that decides which of it reaches MMR:
 - `preFilterTopN` — re-slicing the top-N by raw score changes which
   rows reach MMR and so its greedy pick order, which needs the
   per-row vectors a light capture does not store. Raising it is out
-  of reach even in deep mode: a pre-filtered row carries
-  `display_text` and `tokens_estimated` as null, so an admitted row
-  that clears the threshold has neither a text to re-price nor a cost
-  to seat against a budget.
+  of reach in light mode. A deep capture holds what a change would
+  need, but no simulation edit sets it.
 
 These are captured-state, not parameter-state. The simulator
 operates on the pool that **was** there. Tuning that affects pool

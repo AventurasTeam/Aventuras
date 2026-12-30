@@ -14,7 +14,7 @@ import {
 
 import type { DiffLineProps } from './diff-line'
 import type { SimulationOutcome } from './outcome'
-import { diffCounts, inexactTypes } from './row-change'
+import { approximateTypes, diffCounts } from './row-change'
 import {
   draftProblems,
   isBudgetLeaf,
@@ -48,10 +48,9 @@ function budgetToMend(
   return badValue && Object.keys(problems).length > 0 ? null : undefined
 }
 
-const NOTHING_COMPARED: Pick<DiffLineProps, 'counts' | 'approximate' | 'refused'> = {
+const NOTHING_COMPARED: Pick<DiffLineProps, 'counts' | 'approximate'> = {
   counts: { seated: 0, dropped: 0, changed: 0 },
   approximate: [],
-  refused: [],
 }
 
 /** What a result says beyond its rows; null where there is no result. */
@@ -60,7 +59,7 @@ function readingOf(payload: ProbeCapturePayload, outcome: SimulationOutcome | nu
   return {
     outcome,
     counts: diffCounts(payload, outcome),
-    ...inexactTypes(outcome),
+    approximate: approximateTypes(outcome),
   }
 }
 
@@ -174,7 +173,6 @@ export function SimulatedCapture({
           badValue,
           counts: lined.counts,
           approximate: lined.approximate,
-          refused: lined.refused,
         }
   const damaged = shown?.kind === 'damaged'
   const panel =

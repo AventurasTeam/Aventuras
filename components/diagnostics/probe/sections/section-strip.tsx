@@ -9,23 +9,17 @@ import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 import type { ProbeSectionId } from '@/lib/stores'
-import { cn } from '@/lib/utils'
 
 import { typeLabel } from './type-label'
 
+/** A type whose result isn't exact. */
 export type SectionMark = {
-  kind: 'approximate' | 'refused'
   /** The mark's words, spoken on the strip and shown in the Select's option. */
   label: string
 }
 export type SectionMarks = Partial<Record<ProbeSectionId, SectionMark>>
 
 export const SECTION_IDS: readonly ProbeSectionId[] = ['selected', 'queries', ...RETRIEVAL_TYPES]
-
-const MARK_GLYPH: Readonly<Record<SectionMark['kind'], { glyph: string; className: string }>> = {
-  approximate: { glyph: '≈', className: 'text-warning' },
-  refused: { glyph: '✕', className: 'text-danger' },
-}
 
 export function sectionLabel(id: ProbeSectionId): string {
   if (id === 'selected') return t('diagnostics:probe.sections.strip.selected')
@@ -39,14 +33,13 @@ export function sectionTabElementId(panelId: string, id: ProbeSectionId): string
 }
 
 function Mark({ mark }: { mark: SectionMark }) {
-  const { glyph, className } = MARK_GLYPH[mark.kind]
   return (
     // Not flattened by Fabric, and no focus stop of its own: the tab's name reads the label.
     <View collapsable={false} role="img" aria-label={mark.label}>
       {/* A tab trigger's text class (its weight, its hover recolour) must not reach the mark. */}
       <TextClassContext.Provider value={undefined}>
-        <Text aria-hidden size="sm" className={cn('font-bold', className)}>
-          {glyph}
+        <Text aria-hidden size="sm" className="font-bold text-warning">
+          ≈
         </Text>
       </TextClassContext.Provider>
     </View>

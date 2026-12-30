@@ -169,7 +169,6 @@ describe('funnelOf, the other figures', () => {
     const { happenings } = simulateCapture(payload, {
       ranker: { minScoreThreshold: 0 },
     }).types
-    if (happenings.status === 'refused') throw new Error('The edit refused happenings')
     const { rows, funnel } = happenings
     // All seven ranked rows clear a minimum of 0; two of them fell short as captured.
     expect(funnelOf({ payload, type: 'happenings', rows, funnel }).aboveThreshold).toBe(7)
@@ -184,7 +183,6 @@ describe('funnelOf, the other figures', () => {
   it('counts a row the edit lifts under the minimum in no figure but the kept', () => {
     const { payload, edit } = SIM_CASES.liftedUnderTheMinimum
     const { happenings } = simulateCapture(payload(), edit).types
-    if (happenings.status === 'refused') throw new Error('The edit refused happenings')
     const { rows, funnel } = happenings
     const figures = funnelOf({ payload: payload(), type: 'happenings', rows, funnel })
     expect(figures).toEqual(figuresOf(payload(), 'happenings'))
@@ -209,7 +207,6 @@ describe('funnelOf, the other figures', () => {
     const { happenings } = simulateCapture(payload, {
       budgets: { happenings: 1 },
     }).types
-    if (happenings.status === 'refused') throw new Error('The edit refused happenings')
     const { rows, funnel } = happenings
     expect(funnelOf({ payload, type: 'happenings', rows, funnel })).toEqual({
       pool: 7,

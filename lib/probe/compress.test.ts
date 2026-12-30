@@ -102,6 +102,7 @@ const capturePayload = (): ProbeCapturePayload => ({
         // true branch runtime coverage.
         common_knowledge: i === 0,
         kw_boost_value: 0,
+        keyword_hit: false,
         chapter_boost_applied: false,
         bypass_triggered: false,
         final_score: 0.45,

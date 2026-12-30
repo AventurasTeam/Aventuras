@@ -67,7 +67,6 @@ function comparedWith(
 ): Compared {
   if (outcome === null) return UNCOMPARED
   const under = outcome.result.types[type]
-  if (under.status === 'refused') return UNCOMPARED
   const { ranker } = outcome
   const change = rowChanges(under.rows, minimumsOf(payload, ranker))
   return { data: { rows: under.rows, funnel: under.funnel, ranker }, compare: { change } }
@@ -80,20 +79,14 @@ function emptyChanges(
 ): EmptyChanges {
   if (outcome === null || !edited) return { kind: badValue ? 'bad-value' : 'no-edit' }
   const under = outcome.result.types[type]
-  return under.status === 'simulated' && !under.faithful
-    ? { kind: 'approximate', reason: under.reason }
-    : { kind: 'no-change' }
+  return under.faithful ? { kind: 'no-change' } : { kind: 'approximate', reason: under.reason }
 }
 
-function InexactNotice({
-  exact: { kind, sentence },
-}: {
-  exact: Exclude<TypeExactness, { kind: 'exact' }>
-}): ReactElement {
+function ApproximateNotice({ sentence }: { sentence: string }): ReactElement {
   return (
-    <ProbeNotice tone={kind === 'refused' ? 'danger' : 'warning'}>
+    <ProbeNotice tone="warning">
       <Text>
-        <Text className="font-semibold">{t(`diagnostics:probe.simulate.lead.${kind}`)}</Text>{' '}
+        <Text className="font-semibold">{t('diagnostics:probe.simulate.lead.approximate')}</Text>{' '}
         {sentence}
       </Text>
     </ProbeNotice>
@@ -112,7 +105,7 @@ function noticeOver(
   if (exact.kind !== 'approximate') return undefined
   return (
     <CappedNotice>
-      <InexactNotice exact={exact} />
+      <ApproximateNotice sentence={exact.sentence} />
     </CappedNotice>
   )
 }
@@ -156,7 +149,6 @@ function OpenType({
       filterOptions={filterOptions}
       data={compared?.data}
       compare={compared?.compare}
-      refused={exact.kind === 'refused' ? <InexactNotice exact={exact} /> : undefined}
       notice={noticeOver(payload, type, exact)}
     />
   )

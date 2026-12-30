@@ -1,11 +1,4 @@
-import {
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { PixelRatio, ScrollView, View, type ViewStyle } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
@@ -70,18 +63,13 @@ type TypeSectionProps = {
    */
   compare?: ColumnContext['compare']
   /**
-   * In place of the funnel line, the filters and the table; the keyword matches stay under it, and
-   * `notice` isn't drawn with it.
-   */
-  refused?: ReactNode
-  /**
    * Drawn above the funnel line, whole where the type was never ranked. Over a table the caller
    * caps it, and it must be able to shrink and scroll: on a short screen it gives way to the rows.
    */
   notice?: ReactNode
 }
 
-type RankedProps = Omit<TypeSectionProps, 'capture' | 'refused'> & { payload: ProbeCapturePayload }
+type RankedProps = Omit<TypeSectionProps, 'capture'> & { payload: ProbeCapturePayload }
 
 // ScrollViews grow by default. Closed, the block is one tap target and keeps its height.
 const KEYWORDS_CLOSED: ViewStyle = { flexGrow: 0, flexShrink: 0 }
@@ -101,12 +89,11 @@ function wantedTableHeight(): number {
   return rowHeightOf(false, scale) + 2 * rowHeightOf(true, scale)
 }
 
-type MatchesProps = Pick<RankedProps, 'payload' | 'type' | 'view' | 'onViewChange'> &
-  Pick<ComponentProps<typeof KeywordMatchesBlock>, 'inCapture'>
+type MatchesProps = Pick<RankedProps, 'payload' | 'type' | 'view' | 'onViewChange'>
 type Matches = { block: ReactElement; open: boolean }
 
 /** Null for a type with no keyword match, which draws no block. */
-function matchesIn({ payload, type, view, onViewChange, inCapture }: MatchesProps): Matches | null {
+function matchesIn({ payload, type, view, onViewChange }: MatchesProps): Matches | null {
   if (type !== 'entities' && type !== 'lore') return null
   const lines = keywordMatchLines(payload, type)
   if (lines.length === 0) return null
@@ -115,9 +102,7 @@ function matchesIn({ payload, type, view, onViewChange, inCapture }: MatchesProp
   const toggle = () => onViewChange(toggleExpanded(view, key))
   return {
     open,
-    block: (
-      <KeywordMatchesBlock lines={lines} inCapture={inCapture} open={open} onToggle={toggle} />
-    ),
+    block: <KeywordMatchesBlock lines={lines} open={open} onToggle={toggle} />,
   }
 }
 
@@ -289,7 +274,7 @@ function NoTable({
   notice,
   children,
   ...ofType
-}: MatchesProps & { notice: ReactNode; children?: ReactNode }): ReactElement {
+}: MatchesProps & { notice: ReactNode; children: ReactNode }): ReactElement {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       <View className="px-3" style={SECTION}>
@@ -302,7 +287,7 @@ function NoTable({
 }
 
 /** One retrieval type: its funnel line, filters and score table, in a parent of bounded height. */
-export function TypeSection({ capture, refused, ...props }: TypeSectionProps): ReactElement {
+export function TypeSection({ capture, ...props }: TypeSectionProps): ReactElement {
   const { payload } = capture
   const { type, view, onViewChange, notice } = props
   const ofType: MatchesProps = { payload, type, view, onViewChange }
@@ -316,6 +301,5 @@ export function TypeSection({ capture, refused, ...props }: TypeSectionProps): R
       </NoTable>
     )
   }
-  if (refused !== undefined) return <NoTable notice={refused} {...ofType} inCapture />
   return <RankedType payload={payload} {...props} />
 }

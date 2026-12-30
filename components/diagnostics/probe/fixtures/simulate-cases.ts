@@ -189,131 +189,17 @@ const rankOnly = (): CaptureBuildOptions => ({
 
 /** Generated rows for a pool past the ranker's cut of 200, whatever its named rows. */
 const PAST_THE_CUT = 229
-// Each pool's last row as captured, first under the edit: 0.10 at most beside generated 0.12-0.96,
-// 1.00 boosted. No keyword boosts a thread, so its edit drops decay: 0.90 beside at most 0.80.
-const TAIL: Readonly<Record<RetrievalType, FixtureRow>> = {
-  entities: {
-    id: 'en_tail',
-    name: 'The first harbourmaster',
-    sims: even(0),
-    keywordHit: true,
-  },
-  lore: { id: 'lo_tail', name: 'The founding charter', sims: even(0), keywordHit: true },
-  happenings: { id: 'hp_tail', name: 'The oldest vow', sims: even(0), keywordHit: true },
-  threads: {
-    id: 'th_tail',
-    name: 'The unpaid passage',
-    sims: even(0.9),
-    status: 'resolved',
-    chaptersOld: 100,
-  },
-  chapters: {
-    id: 'ch_tail',
-    name: 'Before the wall',
-    sims: even(0),
-    keywordHit: true,
-    chapterNumber: 230,
-  },
-}
+// Captured last of the pool: 0.10 at most beside generated 0.12-0.96, 1.00 boosted.
+const TAIL: FixtureRow = { id: 'hp_tail', name: 'The oldest vow', sims: even(0), keywordHit: true }
 const LIFT: SimulationEdit = { ranker: { kwBoost: 1 } }
 
 // Generated vectors lie close together, so diversity takes a row of 0.30 far under the minimum.
 const LIFT_A_LITTLE: SimulationEdit = { ranker: { kwBoost: 0.3 } }
 
-const liftedUnderTheMinimum = (): CaptureBuildOptions => ({
+const tailedHappenings = (): CaptureBuildOptions => ({
   mode: 'deep',
   pools: { happenings: PAST_THE_CUT },
-  rows: { ...STILL, happenings: [TAIL.happenings] },
-})
-
-const refusedExemptRow = (): CaptureBuildOptions => ({
-  mode: 'deep',
-  pools: { happenings: PAST_THE_CUT },
-  rows: {
-    ...STILL,
-    // Past the bypass and so old that it scores 0.10 as captured, its keyword match included.
-    happenings: [{ ...TAIL.happenings, sims: even(0.9), chaptersOld: 100 }],
-  },
-})
-
-const refusedOne = (): CaptureBuildOptions => ({
-  mode: 'deep',
-  pools: { happenings: PAST_THE_CUT },
-  rows: {
-    ...STILL,
-    entities: [
-      ...STILL.entities,
-      // Under the minimum with the captured boost, so the edit also shows in a type it can answer.
-      { id: 'en_named', name: 'The locksmith', sims: even(0.05), keywordHit: true },
-    ],
-    happenings: [TAIL.happenings],
-  },
-})
-
-const refusedChapters = (): CaptureBuildOptions => ({
-  mode: 'deep',
-  pools: { chapters: PAST_THE_CUT },
-  rows: {
-    ...STILL,
-    happenings: [
-      ...STILL.happenings,
-      { id: 'hp_siege', name: 'The gate held', sims: even(0.5), occurredInChapter: 'ch_top' },
-    ],
-    chapters: [
-      TAIL.chapters,
-      // Over every generated row, so it is always seated.
-      { id: 'ch_top', name: 'The long siege', sims: even(0.9), chapterNumber: 231 },
-    ],
-  },
-})
-
-const refusedChaptersAndHappenings = (): CaptureBuildOptions => ({
-  mode: 'deep',
-  pools: { chapters: PAST_THE_CUT, happenings: PAST_THE_CUT },
-  rows: { ...STILL, chapters: [TAIL.chapters], happenings: [TAIL.happenings] },
-})
-
-const refusedEntitiesAndHappenings = (): CaptureBuildOptions => ({
-  mode: 'deep',
-  pools: { entities: PAST_THE_CUT, happenings: PAST_THE_CUT },
-  rows: { ...STILL, entities: [TAIL.entities], happenings: [TAIL.happenings] },
-  keyword: {
-    mode: 'inject',
-    matches: [
-      {
-        type: 'entities',
-        id: 'en_match',
-        name: 'Maren',
-        terms: ['ferrywoman'],
-        priority: 40,
-        text: wordsOf(40),
-      },
-    ],
-  },
-})
-
-const refusedBesideMovedChapters = (): CaptureBuildOptions => ({
-  mode: 'deep',
-  pools: { entities: PAST_THE_CUT },
-  rows: { entities: [TAIL.entities], chapters: TWO_CHAPTERS },
-})
-
-const refusedAll = (): CaptureBuildOptions => ({
-  mode: 'deep',
-  pools: {
-    entities: PAST_THE_CUT,
-    lore: PAST_THE_CUT,
-    happenings: PAST_THE_CUT,
-    threads: PAST_THE_CUT,
-    chapters: PAST_THE_CUT,
-  },
-  rows: {
-    entities: [TAIL.entities],
-    lore: [TAIL.lore],
-    happenings: [TAIL.happenings],
-    threads: [TAIL.threads],
-    chapters: [TAIL.chapters],
-  },
+  rows: { ...STILL, happenings: [TAIL] },
 })
 
 // Through storage: JSON is what turns the NaN a bad budget is into null.
@@ -357,13 +243,7 @@ export const SIM_CASES: Record<
   | 'scoreMoves'
   | 'rankOnly'
   | 'liftedUnderTheMinimum'
-  | 'refusedOne'
-  | 'refusedChapters'
-  | 'refusedChaptersAndHappenings'
-  | 'refusedEntitiesAndHappenings'
-  | 'refusedBesideMovedChapters'
-  | 'refusedAll'
-  | 'refusedExemptRow'
+  | 'liftedAndSeated'
   | 'rowWithoutCost',
   SimCase
 > & {
@@ -416,25 +296,8 @@ export const SIM_CASES: Record<
     ranker: { weights: { action: 1 } },
   }),
   rankOnly: caseOf(() => buildFixtureCapture(rankOnly()), { ranker: { lambdaDiv: 1 } }),
-  liftedUnderTheMinimum: caseOf(() => buildFixtureCapture(liftedUnderTheMinimum()), LIFT_A_LITTLE),
-  refusedOne: caseOf(() => buildFixtureCapture(refusedOne()), LIFT),
-  refusedChapters: caseOf(() => buildFixtureCapture(refusedChapters()), LIFT),
-  refusedChaptersAndHappenings: caseOf(
-    () => buildFixtureCapture(refusedChaptersAndHappenings()),
-    LIFT,
-  ),
-  refusedEntitiesAndHappenings: caseOf(
-    () => buildFixtureCapture(refusedEntitiesAndHappenings()),
-    LIFT,
-  ),
-  refusedBesideMovedChapters: caseOf(() => buildFixtureCapture(refusedBesideMovedChapters()), {
-    ...LIFT,
-    budgets: { chapters: ONE_CHAPTER },
-  }),
-  refusedAll: caseOf(() => buildFixtureCapture(refusedAll()), {
-    ranker: { ...LIFT.ranker, lambda: { threads: 0 } },
-  }),
-  refusedExemptRow: caseOf(() => buildFixtureCapture(refusedExemptRow()), LIFT_A_LITTLE),
+  liftedUnderTheMinimum: caseOf(() => buildFixtureCapture(tailedHappenings()), LIFT_A_LITTLE),
+  liftedAndSeated: caseOf(() => buildFixtureCapture(tailedHappenings()), LIFT),
   nullBudget: { ...caseOf(nullBudget, {}), repair: { budgets: { lore: 150 } } },
   rowWithoutCost: caseOf(
     () => buildFixtureCapture({ rows: STILL, patch: withoutCost('lo_still') }),

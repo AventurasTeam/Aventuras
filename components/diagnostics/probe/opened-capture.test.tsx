@@ -440,7 +440,7 @@ describe('a step on the opened capture', () => {
     act(() => navigation.emit('focus'))
     expect(handed?.capture).toBe(second.capture)
     const entities = handed?.simulation?.outcome?.result.types.entities
-    if (entities?.status !== 'simulated') throw new Error('Entities has no result')
+    if (entities === undefined) throw new Error('Entities has no result')
     expect(entities.rows[0]?.captured).toBe(second.capture.payload.pools.entities[0])
   })
 

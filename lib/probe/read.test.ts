@@ -15,6 +15,7 @@ import {
   seededDb,
   storedRow,
   successCapture,
+  without,
 } from './__tests__/fixtures'
 import { CaptureDecodeError, compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
@@ -338,6 +339,27 @@ describe('decodeCapture', () => {
     )
   })
 
+  // Version 9 stored no keyword flag, and a deep one no text or cost for a cut row.
+  it('refuses a version-9 deep capture by its version, not by what it lacks', () => {
+    const current = buildCapturePayload(
+      captureInput({ outcome: successCapture(undefined, 'deep') }),
+    )
+    const [row] = current.pools.lore
+    const v9 = {
+      ...current,
+      capture_version: 9,
+      pools: {
+        ...current.pools,
+        lore: [{ ...without(row, 'keyword_hit'), display_text: null, tokens_estimated: null }],
+      },
+    }
+    const bytes = compressPayload(v9 as unknown as ProbeCapturePayload)
+
+    expect(() => decodeCapture(packedRow(bytes, 'pc_v9'))).toThrow(
+      'capture pc_v9 is format version 9, expected 10',
+    )
+  })
+
   // Tokenizer identity is not the capture format: it changes what
   // tokens_estimated counted, which only a re-price would notice.
   it('notes tokenizer drift at debug and still returns the capture', () => {
@@ -584,6 +606,10 @@ describe('readCaptureSummary', () => {
       state: 'readable',
       summary: { action_excerpt: WORDS },
     })
+  })
+
+  it('reads a version-9 summary as written by an older version', () => {
+    expect(readCaptureSummary(stored({ capture_version: 9 }))).toEqual({ state: 'older-version' })
   })
 
   // The reason is logged, and a parser's own message quotes the text it stopped at.

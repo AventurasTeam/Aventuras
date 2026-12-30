@@ -103,7 +103,6 @@
   .d-tab { padding: 8px 0; font-size: 12px; color: var(--ink-muted); cursor: pointer; background: none; border: 0; border-bottom: 2px solid transparent; }
   .d-tab.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
   .mark { color: var(--warn); font-weight: 700; }
-  .mark.no { color: var(--danger); }
   .d-select { padding: 8px 18px; border-bottom: 1px solid var(--line-soft); }
   .d-select select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
 
@@ -237,13 +236,13 @@
     ['q4', 'Q4 line', [['normal', 'normal'], ['small', 'small corpus'], ['range', 'out of range'], ['none', 'none kept']]],
     ['keys', 'keyword matches', [['none', 'none'], ['inject', 'one seated, one cut']]],
     ['pool', 'pools', [['full', 'as captured'], ['empty', 'all empty']]],
-    ['sim', 'simulated edit', [['none', 'none yet'], ['budget', 'entities budget 700'], ['still', 'lore budget 1,900: nothing moves'], ['threshold', 'threshold 0.28'], ['decay', 'entities decay 0.3 (deep)'], ['firstbad', 'a bad value first'], ['range', 'bad values after an edit'], ['seats', 'budget + keyword seats'], ['cascade', 'keyword seats on two types'], ['boost', 'chapter selection changes'], ['refused', "one type can't (deep)"], ['pair', "two types can't (deep)"], ['mixed', "one can't, one approximate (deep)"], ['nochapters', "chapters can't (deep)"], ['nothing', 'no type can (deep)'], ['badbudget', "a captured budget isn't a number"], ['damaged', 'damage found here'], ['reread', 'being read again']]],
+    ['sim', 'simulated edit', [['none', 'none yet'], ['budget', 'entities budget 700'], ['still', 'lore budget 1,900: nothing moves'], ['threshold', 'threshold 0.28'], ['decay', 'entities decay 0.3 (deep)'], ['firstbad', 'a bad value first'], ['range', 'bad values after an edit'], ['seats', 'budget + keyword seats'], ['cascade', 'keyword seats on two types'], ['boost', 'chapter selection changes'], ['badbudget', "a captured budget isn't a number"], ['damaged', 'damage found here'], ['reread', 'being read again']]],
     ['deepbox', 'Deep box', [['offered', 'offered'], ['hidden', 'not offered']]],
     ['modal', 'overlay', [['none', 'none'], ['row', 'row detail'], ['revrow', 'revived row'], ['floorrow', 'score raised by revival'], ['cutrow', 'row cut before ranking'], ['delete', 'delete'], ['clear', 'clear all'], ['export', 'export'], ['params', 'values sheet (phone)']]],
   ]
   const WIDTH = { phone: 390, tablet: 768, desktop: 1280 }
   // Edits a light capture can't answer.
-  const DEEP_EDITS = ['decay', 'refused', 'pair', 'mixed', 'nochapters', 'nothing']
+  const DEEP_EDITS = ['decay']
   // Whether there is a result to compare with the capture.
   const compared = () => S.mode === 'simulate' && S.sim !== 'badbudget'
   const lostBudget = (type) => S.mode === 'simulate' && S.sim === 'badbudget' && type === 'lore'
@@ -285,8 +284,8 @@
       ['The river ambush', '', [0.41, 0.38, 0.35, 0.27, 0.3], 2, 0, 0, 0.38, 210, 1],
       ["Old Hael's warning", '', [0.36, 0.33, 0.31, 0.29, 0.3], 4, 0.1, 0, 0.41, 175, 0],
       ['The boundary dispute', '', [0.29, 0.27, 0.24, 0.22, 0.23], 3, 0, 0, 0.3, 190, 0],
-      ['The market fire', '', [0.12, 0.11, 0.1, 0.09, 0.12], 14, 0, 0, 0, 0, 0, 'cut'],
-      ['The broken seal', '', [0.1, 0.09, 0.11, 0.08, 0.09], 15, 0, 0, 0, 0, 0, 'cut'],
+      ['The market fire', '', [0.12, 0.11, 0.1, 0.09, 0.12], 14, 0, 0, 0, 140, 0, 'cut'],
+      ['The broken seal', '', [0.1, 0.09, 0.11, 0.08, 0.09], 15, 0, 0, 0, 90, 0, 'cut'],
     ],
     threads: [
       ['The betrayal arc', 'pending', [0.62, 0.66, 0.44, 0.39, 0.41], 0, 0, 0, 0, 220],
@@ -313,7 +312,7 @@
     return (w.action * s[0] + w.digest * s[1] + w.summary * s[2] + w.direct * direct) / (w.action + w.digest + w.summary + w.direct)
   }
   // one keyword match, seated ahead of the ranking and paid from its type's budget
-  const injected = () => S.mode !== 'list' && (S.keys === 'inject' || (S.mode === 'simulate' && ['seats', 'cascade', 'pair', 'mixed'].includes(S.sim)))
+  const injected = () => S.mode !== 'list' && (S.keys === 'inject' || (S.mode === 'simulate' && ['seats', 'cascade'].includes(S.sim)))
   const keywordSeat = (type) => (injected() && type === 'entities' ? 130 : 0)
   function rank(type, P) {
     const all = POOL[type].map((r) => {
@@ -349,12 +348,11 @@
   const rankShown = (type, P) => poolsEmpty() ? { rows: [], kwSeat: 0, used: 0, budget: P.budgets[type] } : rank(type, P)
   function edited() {
     const P = structuredClone(BASE)
-    if (['budget', 'range', 'seats', 'cascade', 'mixed'].includes(S.sim)) P.budgets.entities = 700
+    if (['budget', 'range', 'seats', 'cascade'].includes(S.sim)) P.budgets.entities = 700
     if (S.sim === 'still') P.budgets.lore = 1900
     if (S.sim === 'threshold') P.min = 0.28
     if (S.sim === 'decay') P.lambda.entities = 0.3
     if (S.sim === 'boost') P.budgets.chapters = 200
-    if (['refused', 'pair', 'mixed', 'nochapters', 'nothing'].includes(S.sim)) P.kw = 0.4
     return P
   }
   // What the sections and a row's Sheet are worked under.
@@ -383,7 +381,7 @@
   // No strip of sections under these, and nothing in them or in a failed one can be simulated.
   const bodiless = () => BROKEN[S.capture] || MISSING[S.capture]
   const closed = () => failed() || bodiless()
-  const opened = () => failed() ? { e: 42, at: '21 Dec 13:58:31', kb: '4 KB' } : { e: 46, at: '22 Dec 14:22:07', kb: S.capture === 'deep' ? '5.7 MB' : '97 KB' }
+  const opened = () => failed() ? { e: 42, at: '21 Dec 13:58:31', kb: '4 KB' } : { e: 46, at: '22 Dec 14:22:07', kb: S.capture === 'deep' ? '5.9 MB' : '97 KB' }
   const RES = {
     in: ['✓ seated', 'ok'], below: ['below threshold', ''], over: ['over budget', 'warn'], large: ['too large for budget', 'bad'], cut: ['cut before ranking', ''],
   }
@@ -415,7 +413,7 @@
   /* ---------- list ---------- */
   const CARDS = [
     { e: 46, t: '14:22:07', m: 'light', kb: '97 KB', said: 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.' }, // its counts are the ranked ones
-    { e: 44, t: '14:11:40', m: 'deep', kb: '5.7 MB', said: 'I ask Kael who else has read the diary.', k: ['3 entities · 2 lore · 6 happenings · 1 thread · 1 chapter summary', 3410, 1] },
+    { e: 44, t: '14:11:40', m: 'deep', kb: '5.9 MB', said: 'I ask Kael who else has read the diary.', k: ['3 entities · 2 lore · 6 happenings · 1 thread · 1 chapter summary', 3410, 1] },
     { e: 44, t: '14:08:12', m: 'light', kb: '95 KB', said: 'I ask Kael who else has read the diary.', gone: 1, k: ['3 entities · 2 lore · 5 happenings · 1 thread · 1 chapter summary', 3265, 1] },
     { e: 42, t: '21 Dec 14:01:55', m: 'light', kb: '91 KB', said: 'We go down to the crypt before the lamps are lit.', k: ['5 entities · 1 lore · 4 happenings · 2 threads · 0 chapter summaries', 2980, 0] },
     { e: 42, t: '21 Dec 13:58:31', m: 'light', kb: '4 KB', said: 'We go down to the crypt before the lamps are lit.', gone: 1, fail: 'Failed (unexpected · KNN & pools): SQLITE_BUSY: database is locked' },
@@ -507,34 +505,23 @@
         : broken ? button('Delete', 'data-set="modal:delete"', 'danger') : `${button('Simulate', `data-set="mode:simulate" ${failed() ? 'disabled title="A failed capture has no complete ranking to re-run"' : ''}`, 'primary')}${button('Export', 'data-set="modal:export"')}${button('Delete', 'data-set="modal:delete"', 'danger')}`}</div>
     </div>`
   }
-  const KEYWORD_SEATS = { k: 'approx', why: "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that." }
-  const CHAPTERS_MOVED = { k: 'approx', why: 'The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.' }
-  const CHAPTERS_UNKNOWN = { k: 'approx', why: "Which chapters this edit would select isn't known, and those decide which happenings are boosted. This result uses the captured chapters." }
-  // Said only when each type it speaks for is exact.
-  const REST = "The other types' results are exact."
-  const refusal = (...after) => ({ k: 'no', why: ['The edit could bring in a row that was cut before ranking, and such a row is stored without its text or token cost.', ...after].join(' ') })
-  const also = (...types) => `Also can't be simulated: ${types.map((t) => LABEL[t]).join(', ')}.`
-  // What each edit leaves inexact, by type. A sentence is written from the whole result.
+  const KEYWORD_SEATS = { why: "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that." }
+  const CHAPTERS_MOVED = { why: 'The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.' }
+  // What each edit leaves inexact, by type.
   const INEXACT = {
     threshold: { happenings: CHAPTERS_MOVED },
     seats: { entities: KEYWORD_SEATS },
     cascade: { entities: KEYWORD_SEATS, lore: KEYWORD_SEATS },
     boost: { happenings: CHAPTERS_MOVED },
-    refused: { happenings: refusal(REST) },
-    pair: { entities: refusal(also('happenings'), REST), happenings: refusal(also('entities'), REST) },
-    mixed: { entities: KEYWORD_SEATS, happenings: refusal() },
-    nochapters: { chapters: refusal('Happenings still uses the captured chapters.', REST), happenings: CHAPTERS_UNKNOWN },
-    nothing: Object.fromEntries(TYPES.map((t) => [t, refusal(also(...TYPES.filter((x) => x !== t)))])),
   }
   const markOf = (type) => (S.mode === 'simulate' && INEXACT[S.sim]?.[type]) || null
   function tabs() {
-    const m = (t) => { const x = markOf(t); return x ? ` <span class="mark ${x.k === 'no' ? 'no' : ''}" title="${x.k === 'no' ? "Can't simulate" : 'Approximate'}">${x.k === 'no' ? '✕' : '≈'}</span>` : '' }
-    const word = (t) => { const x = markOf(t); return x ? (x.k === 'no' ? " · can't simulate" : ' · approximate') : '' }
+    const m = (t) => (markOf(t) ? ' <span class="mark" title="Approximate">≈</span>' : '')
+    const word = (t) => (markOf(t) ? ' · approximate' : '')
     return `<div class="d-tabs">${Object.keys(LABEL).map((t) => `<button class="d-tab ${S.tab === t ? 'on' : ''}" data-set="tab:${t}">${LABEL[t]}${m(t)}</button>`).join('')}</div>
       <div class="d-select"><select aria-label="Capture section" id="d-select">${Object.keys(LABEL).map((t) => `<option value="${t}" ${S.tab === t ? 'selected' : ''}>${LABEL[t]}${word(t)}</option>`).join('')}</select></div>`
   }
 
-  // A refused type's seated match leaves `Selected` with it.
   const KEYWORD_SEATED = '<div class="sec"><h3>Keyword matches</h3><div class="li"><span class="grow">The Raven Gate <span class="tag">entity</span> <span class="fine">raven, gate</span></span><span class="tok">130</span></div></div>'
   // No prompt was built: what is always sent, and whatever a stage that got further left. At the
   // sync the buffer alone was read, so there is no total of that part to give.
@@ -551,13 +538,12 @@
 
   function selectedTab(P) {
     const floor = 1820 + 320 + 90 + 110 + 60 + 150 + 140
-    const kinds = TYPES.map((t) => [t, markOf(t)?.k === 'no' ? null : rankShown(t, P)])
-    const seats = markOf('entities')?.k === 'no' ? 0 : keywordSeat('entities')
+    const kinds = TYPES.map((t) => [t, rankShown(t, P)])
+    const seats = keywordSeat('entities')
     // A sum never leaves a type out: one without a figure leaves both totals without one.
-    const used = kinds.some(([t, r]) => r === null || lostBudget(t)) ? null : kinds.reduce((a, [, r]) => a + r.used, 0)
+    const used = kinds.some(([t]) => lostBudget(t)) ? null : kinds.reduce((a, [, r]) => a + r.used, 0)
     const figure = (n) => (n === null ? '–' : n.toLocaleString('en'))
     const group = ([t, r]) => {
-      if (r === null) return `<h4>${LABEL[t]} · – of –</h4><div class="li fine">Can't be simulated under this edit. Its own section says why.</div>`
       const spent = lostBudget(t) ? '– of –' : `${figure(r.used)} of ${figure(r.budget)}`
       const seated = r.rows.filter((x) => x.res === 'in').map((x) => `<div class="li"><span class="grow">${x.name} <span class="fine">${x.extra}</span></span><span class="tok">${x.tokens}</span></div>`)
       return `<h4>${LABEL[t]} · ${spent}${r.kwSeat ? `, ${r.kwSeat} of it keyword matches` : ''}</h4>${seated.join('') || '<div class="li fine">Nothing seated</div>'}`
@@ -607,8 +593,7 @@
       + scan
   }
 
-  const keywordBlock = (title) => `<details class="li-d" style="margin-bottom:10px"><summary class="li"><span class="grow">${title} <span class="fine">1 seated · 1 cut</span></span></summary>${KEYWORD.map(([name, seated, tok, priority, terms]) => `<div class="li"><span class="grow">${name} <span class="fine">${seated ? 'seated' : 'cut by the keyword budget'} · priority ${priority} · ${terms}</span></span><span class="tok">${tok}</span></div>`).join('')}</details>`
-  const KEYWORD_BLOCK = keywordBlock('Keyword matches')
+  const KEYWORD_BLOCK = `<details class="li-d" style="margin-bottom:10px"><summary class="li"><span class="grow">Keyword matches <span class="fine">1 seated · 1 cut</span></span></summary>${KEYWORD.map(([name, seated, tok, priority, terms]) => `<div class="li"><span class="grow">${name} <span class="fine">${seated ? 'seated' : 'cut by the keyword budget'} · priority ${priority} · ${terms}</span></span><span class="tok">${tok}</span></div>`).join('')}</details>`
   // The chapters alone were ranked when the happenings pool failed.
   const neverRanked = (type) => failed() && !(S.stage === 'happenings_pool' && type === 'chapters')
   function typeTab(type, P) {
@@ -617,9 +602,7 @@
     if (neverRanked(type)) return `${kept}<div class="empty"><p>Nothing was ranked for this type: retrieval failed first.</p></div>`
     const mark = markOf(type), sim = S.mode === 'simulate', compare = compared(), empty = poolsEmpty()
     const matches = injected() && type === 'entities' ? KEYWORD : []
-    const note = mark ? `<div class="notice ${mark.k === 'no' ? 'bad' : 'warn capped'}"><b>${mark.k === 'no' ? "Can't simulate." : 'Approximate.'}</b> ${mark.why}</div>` : ''
-    // No result: the notice stands for the funnel line, the filters and the table, and the matches' counts are the capture's.
-    if (mark?.k === 'no') return `${note}${matches.length ? keywordBlock('Captured matches') : ''}`
+    const note = mark ? `<div class="notice warn capped"><b>Approximate.</b> ${mark.why}</div>` : ''
     const now = rankShown(type, P)
     const captured = Object.fromEntries(rank(type, BASE).rows.map((r) => [r.name, r]))
     const diffs = now.rows.map((r) => ({ ...r, w: captured[r.name], cls: compare ? changeOf(r, captured[r.name]) : '' }))
@@ -665,11 +648,9 @@
       ${F === 'all' && more > 0 && !sim ? `<p class="fine">Wireframe only: the real table gives each of the other ${more.toLocaleString('en')} a row of its own.</p>` : ''}`
   }
 
-  // A type that can't be simulated counts nothing: it has no rows to compare.
   function diffCounts(P) {
     const n = { add: 0, rem: 0, mod: 0 }
     for (const t of TYPES) {
-      if (markOf(t)?.k === 'no') continue
       const w = Object.fromEntries(rank(t, BASE).rows.map((r) => [r.name, r]))
       for (const r of rank(t, P).rows) { const change = changeOf(r, w[r.name]); if (change) n[change]++ }
     }
@@ -678,13 +659,13 @@
   function diffBar(P) {
     // The very first result is refused, on a value nobody edited: there is nothing to count.
     if (S.sim === 'badbudget') return `<div class="diffbar"><div class="notice warn" style="margin:0">Budgets · Lore: the capture holds no budget here that the ranker can use, so there is no result to compare. Enter a whole number of 0 or more.</div></div>`
-    const named = (k, words) => {
-      const types = TYPES.filter((t) => markOf(t)?.k === k).map((t) => LABEL[t])
-      return types.length ? [`${words}: ${types.join(', ')}`] : []
+    const approximate = () => {
+      const types = TYPES.filter((t) => markOf(t)).map((t) => LABEL[t])
+      return types.length ? [`Approximate: ${types.join(', ')}`] : []
     }
     const items = !applied()
       ? [heldBack() ? "A value can't be used. These are the captured values." : 'No differences. These are the captured values.']
-      : [...diffCounts(P), ...named('approx', 'Approximate'), ...named('no', "Can't simulate"), ...(heldBack() ? ["A value can't be used, so this is an earlier result."] : [])]
+      : [...diffCounts(P), ...approximate(), ...(heldBack() ? ["A value can't be used, so this is an earlier result."] : [])]
     // The dot is tied to the item before it, so none starts a line.
     return `<div class="diffbar">${items.map((item, i) => `<span>${item}${i < items.length - 1 ? '\u00A0· ' : ''}</span>`).join('')}</div>`
   }
@@ -753,7 +734,7 @@
         ${scoreSteps(type, r, P).map(([label, running]) => tr(label, n2(running))).join('')}${tr('<b>score</b>', `<b>${n2(r.score)}</b>`)}
         ${cut ? '' : tr(`diversity: × ${n2(P.div)}, then a penalty of ${n2(P.div * r.score - r.mmr)}`, r.mmr.toFixed(3)) + tr('against the minimum', P.min.toFixed(3)) + tr('rank', r.rank)}</table>
       <p class="res ${RES[r.res][1]}">${RES[r.res][0]}</p>${r.revived ? `<p class="fine">Exempted from the threshold: its similarity is at least ${n2(P.tau)}.</p>` : ''}
-      ${cut ? '<p class="fine">Cut before ranking, so it has no rank and no diversity step. Never priced: only the rows the pre-filter keeps are.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
+      ${cut ? '<p class="fine">Cut before ranking, so it has no rank and no diversity step.</p>' : ''}${cut && S.capture !== 'deep' ? '<p class="fine">Never priced: only the rows the pre-filter keeps are.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
   }
   // The pressed row, or the one an overlay control names.
   function openedRow() {
@@ -767,7 +748,7 @@
     switch (S.modal) {
       case 'delete': return box('Delete this capture?', `<p>${S.mode === 'list' ? 'Removes the capture from 21 Dec 12:31:09' : `Removes the capture for entry #${opened().e}`}. The turn itself isn't touched. This can't be undone.</p>`, 'Delete', 'danger')
       case 'clear': return box('Delete all captures for this story?', `<p>Removes all ${S.list === 'cap' ? '100 captures and frees 20 MB' : '47 captures and frees 14 MB'}. This can't be undone.</p><ul><li>Covers every branch of the story</li>${S.list === 'off' ? '' : '<li>The probe stays on</li>'}</ul>`, 'Delete all', 'danger')
-      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, the text of the rows that were ranked, and, if retrieval failed, its error. Read it before you share it.</p>', 'Export', 'primary')
+      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the latest entries\' text, the queries, the text of the rows that were ranked (in a deep capture, of the cut ones too), and, if retrieval failed, its error. Read it before you share it.</p>', 'Export', 'primary')
       // The Sheet's heading repeats the diff line's counts, which it covers. Their line is kept while there are none.
       case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><p class="fine sheet-counts">${applied() ? diffCounts(edited()).join(' · ') : '&nbsp;'}</p><div class="panel">${panel(edited())}</div></div></div>`
       case 'row': case 'revrow': case 'cutrow': return rowSheet(...openedRow())
