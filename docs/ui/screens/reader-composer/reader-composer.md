@@ -1328,6 +1328,10 @@ makes a tall phone short, and where both fit nothing folds.
   keyboard stays open until it goes, at the composer's cost.
 - It neither folds nor opens under a finger on the strip, so a tap on a
   chip always inserts its text.
+- ⟳ on a strip folded this way closes the keyboard as the refresh
+  starts, so the strip opens on the run, and on its chips or its
+  failure. The draft stays, and has gone along as the guidance. Over an
+  open strip, and over one the user folded, ⟳ leaves the keyboard up.
 - Where the heading and the composer still don't fit, the composer's
   text field gives way, down to a line, and scrolls inside. A long draft
   does so on any phone, and `Send` stays in sight.

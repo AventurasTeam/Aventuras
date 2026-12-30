@@ -3,6 +3,7 @@ import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height'
+import { dismissKeyboard } from '@/lib/keyboard'
 
 // The dp the route leaves the reader's WebView, and half of one for rounding. A composer whose
 // field gives way fills the rest exactly.
@@ -51,6 +52,11 @@ export function useStripFold() {
       onTouchStartCapture: (event: GestureResponderEvent) => {
         if (event.nativeEvent.touches.length === 1) setTouched(false)
       },
+    },
+    /** Starts a refresh from the strip's heading. Folded for the room, it opens to show the run. */
+    refreshInSight: (start: () => void) => {
+      start()
+      if (collapsed && !userFolded) void dismissKeyboard()
     },
     onComposerLayout: (event: LayoutChangeEvent) => {
       if (heightOf(event) > 0) setComposerPx(heightOf(event))

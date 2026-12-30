@@ -7,7 +7,8 @@ import { useStripFold } from './use-strip-fold'
 
 type Touch = Parameters<ReturnType<typeof useStripFold>['columnHost']['onTouchStartCapture']>[0]
 
-const keyboard = vi.hoisted(() => ({ height: 0 }))
+const keyboard = vi.hoisted(() => ({ height: 0, dismiss: vi.fn(async () => {}) }))
+vi.mock('@/lib/keyboard', () => ({ dismissKeyboard: keyboard.dismiss }))
 // The real hook hears nothing on web, which this project renders as.
 vi.mock('@/hooks/use-keyboard-height', () => ({ useKeyboardHeight: () => keyboard.height }))
 vi.mock('react-native-safe-area-context', () => ({
@@ -47,6 +48,7 @@ function mount({ open = 230, composer = 180 } = {}) {
       }),
     touchElsewhere: (fingers = 1) =>
       run((fold) => fold.columnHost.onTouchStartCapture(fingersDown(fingers))),
+    refresh: (start: () => void) => run((fold) => fold.refreshInSight(start)),
     release: () => run((fold) => fold.stripHost.onTouchEnd()),
     cancelTouch: () => run((fold) => fold.stripHost.onTouchCancel()),
     layStrip: (height: number) => run((fold) => fold.stripHost.onLayout(laidOut(height))),
@@ -56,6 +58,7 @@ function mount({ open = 230, composer = 180 } = {}) {
 
 beforeEach(() => {
   keyboard.height = 0
+  keyboard.dismiss.mockClear()
 })
 
 afterEach(cleanup)
@@ -193,6 +196,7 @@ describe('useStripFold', () => {
     h.cancelTouch()
     expect(h.collapsed()).toBe(false)
   })
+
   // A refresh draws the chips anew: the lift goes to a view that is gone.
   it('folds again after a lift it never heard of', () => {
     const h = mount()
@@ -212,5 +216,31 @@ describe('useStripFold', () => {
     expect(h.collapsed()).toBe(false)
     h.release()
     expect(h.collapsed()).toBe(true)
+  })
+
+  describe('a refresh from the heading', () => {
+    it('starts, then closes the keyboard, over which the run would be out of sight', () => {
+      const h = mount()
+      h.focus()
+      h.setKeyboard(300)
+      const start = vi.fn(() => expect(keyboard.dismiss).not.toHaveBeenCalled())
+      h.refresh(start)
+      expect(start).toHaveBeenCalledTimes(1)
+      expect(keyboard.dismiss).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves the keyboard over an open strip, and over one the user folded', () => {
+      const start = vi.fn()
+      const h = mount()
+      h.refresh(start)
+      h.focus()
+      h.setKeyboard(300)
+      h.toggle()
+      h.refresh(start)
+      h.toggle()
+      h.refresh(start)
+      expect(start).toHaveBeenCalledTimes(3)
+      expect(keyboard.dismiss).not.toHaveBeenCalled()
+    })
   })
 })

@@ -2248,7 +2248,7 @@ function ReaderComposerBody({
                   canRefresh={canRefreshSuggestions && refreshHoldReason == null}
                   refreshDisabledReason={refreshHoldReason}
                   onTapChip={handleTapChip}
-                  onRefresh={handleRefreshSuggestions}
+                  onRefresh={() => stripFold.refreshInSight(handleRefreshSuggestions)}
                   onCancel={handleCancelSuggestions}
                   onToggleCollapsed={stripFold.toggleCollapsed}
                   disabled={headReversalBlocked}
