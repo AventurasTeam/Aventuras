@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement } from 'react'
 import { Pressable, View } from 'react-native'
 
 import { Input } from '@/components/ui/input'
+import { leaveCommitProps } from '@/components/ui/leave-commit'
 import { Text } from '@/components/ui/text'
 import {
   PROJECTED_CHAPTERS,
@@ -203,9 +204,10 @@ export function EffectiveDimPicker({
     if (commitCustomOn === 'change') applyDraft(raw)
   }
 
-  const onCustomBlur = () => {
-    if (commitCustomOn === 'blur') applyDraft(customRaw)
-  }
+  // The field's own text: `customRaw` can lack a key typed right before.
+  const leaveProps = leaveCommitProps((raw) => {
+    if (commitCustomOn === 'blur') applyDraft(raw)
+  })
 
   const customError = customInvalid ? customErrorText(draft, nativeDim) : null
 
@@ -245,7 +247,7 @@ export function EffectiveDimPicker({
             value={customRaw}
             onChangeText={onCustomChange}
             onFocus={() => setCustomOpen(true)}
-            onBlur={onCustomBlur}
+            {...leaveProps}
             keyboardType="number-pad"
             placeholder={t('wizard:memoryCost.customPlaceholder')}
             aria-label={t('wizard:memoryCost.customOption')}
