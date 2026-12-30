@@ -4551,6 +4551,18 @@ losing an edit this way, or play testing showing edit-then-regenerate
 as a habit. Raised 2026-11-17 by the per-branch lead's design
 (developer decision).
 
+#### Open suggestions leave a small phone no reader
+
+At 360 x 640 dp and a system font scale of 1.3 the three open
+suggestions and the composer leave the reader 30 dp high, with no
+keyboard in play. One press on the heading folds them, and the strip
+folds itself only while the composer has the soft keyboard
+([`reader-composer.md → Next-turn suggestions`](./ui/screens/reader-composer/reader-composer.md#next-turn-suggestions)).
+That fold's rule is the room, so it could name a least height for the
+reader too. Then the strip would start folded on such a phone, and
+opening it would be the user's own choice. **Revisit signal:** a report
+of a reader too small to read in, or a tester on such a phone.
+
 ### Code structure (parked)
 
 #### The E2E embedder cache can rebuild under a parallel run
