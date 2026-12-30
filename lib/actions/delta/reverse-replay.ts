@@ -13,6 +13,7 @@ import {
 import { deepEqual } from '@/lib/deep-equal'
 import { logger } from '@/lib/diagnostics'
 import { isJsonObject } from '@/lib/json-object'
+import { messageOf } from '@/lib/thrown'
 import { withPlacement } from '@/lib/world'
 
 import type { DbCtx } from '../types'
@@ -72,7 +73,7 @@ export function describeDeltaReplayError(e: unknown): DescribedReplayError | und
   if (!(e instanceof DeltaReplayError)) return undefined
   const refusal = e instanceof ReversalIntegrityError ? e.refusal : null
   const rerun = e.rerun === undefined ? {} : { rerun: e.rerun }
-  return { detail: String(e.cause), committed: e.committed, refusal, ...rerun }
+  return { detail: messageOf(e.cause), committed: e.committed, refusal, ...rerun }
 }
 
 export type PatchEmission = { table: string; branchId: string; patch: StorePatch }

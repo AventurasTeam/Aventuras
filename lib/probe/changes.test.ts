@@ -33,77 +33,21 @@ describe('onCapturesChanged', () => {
     expect(calls).toEqual(['a', 'b', 'a', 'b'])
   })
 
-  it('calls a function registered twice twice, until both registrations unsubscribe', () => {
-    const listener = vi.fn()
-    const first = onCapturesChanged(listener)
-    const second = onCapturesChanged(listener)
-
-    capturesChanged()
-    expect(listener).toHaveBeenCalledTimes(2)
-    first()
-    capturesChanged()
-    expect(listener).toHaveBeenCalledTimes(3)
-    second()
-    capturesChanged()
-    expect(listener).toHaveBeenCalledTimes(3)
-  })
-
-  it('finishes a raise in which a listener unsubscribes itself and the one after it', () => {
-    const calls: string[] = []
-    const offs: (() => void)[] = []
-    offs.push(
-      onCapturesChanged(() => {
-        calls.push('first')
-        for (const off of offs) off()
-      }),
-    )
-    offs.push(
-      onCapturesChanged(() => {
-        calls.push('second')
-      }),
-    )
+  it('logs a listener that throws, calls the next and does not rethrow', () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const next = vi.fn()
     onCapturesChanged(() => {
-      calls.push('third')
+      throw new Error('listener boom')
     })
+    onCapturesChanged(next)
 
-    capturesChanged()
-    expect(calls).toEqual(['first', 'second', 'third'])
-    capturesChanged()
-    expect(calls).toEqual(['first', 'second', 'third', 'third'])
+    expect(() => capturesChanged()).not.toThrow()
+
+    expect(next).toHaveBeenCalledTimes(1)
+    expect(error.mock.calls).toEqual([
+      ['memory.probe_capture_listener_failed', { error: 'listener boom' }],
+    ])
   })
-
-  it('leaves a listener registered during a raise to the next one', () => {
-    const late = vi.fn()
-    const off = onCapturesChanged(() => {
-      off()
-      onCapturesChanged(late)
-    })
-
-    capturesChanged()
-    expect(late).not.toHaveBeenCalled()
-    capturesChanged()
-    expect(late).toHaveBeenCalledTimes(1)
-  })
-
-  it.each<[string, unknown, string]>([
-    ['an Error', new Error('listener boom'), 'listener boom'],
-    ['a value String cannot read', Object.create(null), '[uncoercible value]'],
-  ])(
-    'logs a listener that throws %s, calls the next and does not rethrow',
-    (_label, thrown, text) => {
-      const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
-      const next = vi.fn()
-      onCapturesChanged(() => {
-        throw thrown
-      })
-      onCapturesChanged(next)
-
-      expect(() => capturesChanged()).not.toThrow()
-
-      expect(next).toHaveBeenCalledTimes(1)
-      expect(error.mock.calls).toEqual([['memory.probe_capture_listener_failed', { error: text }]])
-    },
-  )
 })
 
 describe('failedCaptureWrites', () => {

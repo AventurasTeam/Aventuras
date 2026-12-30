@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { logger } from '@/lib/diagnostics'
+
 import { pipelineEventBus } from './event-bus'
 
 describe('pipelineEventBus', () => {
@@ -14,17 +16,26 @@ describe('pipelineEventBus', () => {
     expect(seen).toEqual(['t:p', '*:phase_start', '*:phase_start'])
   })
 
-  it('isolates a throwing listener from siblings', () => {
+  it.each<[string, unknown, string]>([
+    ['an Error', new Error('boom'), 'boom'],
+    ['a value with no text', Object.create(null), '[uncoercible value]'],
+  ])('isolates a listener that throws %s from siblings, and logs it', (_label, thrown, text) => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const sib = vi.fn()
     const off1 = pipelineEventBus.subscribe('run_start', () => {
-      throw new Error('boom')
+      throw thrown
     })
     const off2 = pipelineEventBus.subscribe('run_start', sib)
-    expect(() =>
-      pipelineEventBus.emit({ type: 'run_start', runId: 'r', kind: 'k', actionId: 'a' }),
-    ).not.toThrow()
-    expect(sib).toHaveBeenCalledOnce()
-    off1()
-    off2()
+    try {
+      expect(() =>
+        pipelineEventBus.emit({ type: 'run_start', runId: 'r', kind: 'k', actionId: 'a' }),
+      ).not.toThrow()
+      expect(sib).toHaveBeenCalledOnce()
+      expect(error.mock.calls).toEqual([['pipeline.subscriber_error', { error: text }]])
+    } finally {
+      off1()
+      off2()
+      error.mockRestore()
+    }
   })
 })

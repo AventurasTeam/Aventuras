@@ -1476,7 +1476,7 @@ so each store patcher returns before writing and only a throw ahead of
 that check reaches here; the first story-open hydrates from the
 database either way. Both kinds of failure
 emit `pipeline.recovery_failed` at `error` severity via
-observability — visible in the Diagnostics Hub Logs tab. Recovery runs
+observability, its `error` the reason the reversal failed — visible in the Diagnostics Hub Logs tab. Recovery runs
 before boot first loads the settings, while the diagnostics gate still
 reads its defaults, so boot holds every entry the gate drops until the
 load: the pass's, reverse-replay's own and boot's

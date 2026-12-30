@@ -3,7 +3,7 @@ import { httpCallSink } from '@/lib/diagnostics'
 import { isJsonObject } from '@/lib/json-object'
 import { messageOf } from '@/lib/thrown'
 
-import { platformFetch } from './platform-fetch'
+import { isAppSetResponseHeader, platformFetch } from './platform-fetch'
 
 type FetchWithCaptureOptions = {
   source: string
@@ -18,6 +18,14 @@ const BODYLESS_STATUSES = new Set([204, 205, 304])
 
 function headersToRecord(headers: HeadersInit | undefined): Record<string, string> {
   return Object.fromEntries(new Headers(headers).entries())
+}
+
+function providerHeaders(response: Response): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(headersToRecord(response.headers)).filter(
+      ([name]) => !isAppSetResponseHeader(name),
+    ),
+  )
 }
 
 async function captureRequestBody(request: Request): Promise<string | undefined> {
@@ -156,7 +164,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
         fetchImpl !== undefined
           ? await fetchImpl(request)
           : await platformFetch(request, outgoingBody)
-      const responseHeaders = headersToRecord(response.headers)
+      const head = { status: response.status, responseHeaders: providerHeaders(response) }
 
       // `!= null`, not `!== null`: whatwg-fetch leaves body undefined rather than
       // null, and treating that as a live stream sends an unreadable response
@@ -167,12 +175,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
           // Native streaming transport: the body is the SDK's to consume, and
           // teeing it would put a shim in every provider call. Headers and status
           // are still captured; the body is not.
-          httpCallSink.completeCall(id, {
-            status: response.status,
-            responseHeaders,
-            streamed: true,
-            bodyCaptured: false,
-          })
+          httpCallSink.completeCall(id, { ...head, streamed: true, bodyCaptured: false })
           return response
         }
 
@@ -183,18 +186,9 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
           // decides whether the call is retried.
           try {
             const responseBody = await captureResponse.text()
-            httpCallSink.completeCall(id, {
-              status: response.status,
-              responseHeaders,
-              responseBody,
-              streamed: false,
-            })
+            httpCallSink.completeCall(id, { ...head, responseBody, streamed: false })
           } catch (err) {
-            httpCallSink.completeCall(id, {
-              status: response.status,
-              responseHeaders,
-              streamed: false,
-            })
+            httpCallSink.completeCall(id, { ...head, streamed: false })
             httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
           }
           return response
@@ -203,12 +197,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
         void (async () => {
           try {
             const responseBody = await captureResponse.text()
-            httpCallSink.completeCall(id, {
-              status: response.status,
-              responseHeaders,
-              responseBody,
-              streamed: true,
-            })
+            httpCallSink.completeCall(id, { ...head, responseBody, streamed: true })
           } catch (err) {
             httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
           }
@@ -221,22 +210,12 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
       if (captureResponse === null) {
         // No second copy available, so consume the original and hand the caller a rebuilt one.
         const responseBody = await response.text()
-        httpCallSink.completeCall(id, {
-          status: response.status,
-          responseHeaders,
-          responseBody,
-          streamed: false,
-        })
+        httpCallSink.completeCall(id, { ...head, responseBody, streamed: false })
         return rebuildResponse(responseBody, response)
       }
 
       const responseBody = await captureResponse.text()
-      httpCallSink.completeCall(id, {
-        status: response.status,
-        responseHeaders,
-        responseBody,
-        streamed: false,
-      })
+      httpCallSink.completeCall(id, { ...head, responseBody, streamed: false })
 
       return response
     } catch (err) {

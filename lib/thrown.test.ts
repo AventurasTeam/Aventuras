@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 
 import { attempt, causeMessageOf, messageOf, stringifyThrown } from './thrown'
@@ -45,6 +46,27 @@ describe('messageOf', () => {
 
   it('spells out a plain object rather than [object Object]', () => {
     expect(messageOf({ code: 'E_GONE' })).toBe('{"code":"E_GONE"}')
+  })
+
+  it('reads a failed query as its cause, never its SQL or parameters', () => {
+    const failed = (cause: Error) =>
+      new DrizzleQueryError('select "name" from "entities" where "name" = ?', ['Mira'], cause)
+
+    expect(messageOf(failed(new Error('database is locked')))).toBe('database is locked')
+    // A driver may reject with a bare value, whatever drizzle's own type says of it.
+    expect(messageOf(failed('SQLITE_BUSY' as unknown as Error))).toBe('SQLITE_BUSY')
+  })
+
+  it("keeps a failed query's own message when it has no cause", () => {
+    expect(messageOf(new DrizzleQueryError('select 1', ['Mira']))).toBe(
+      'Failed query: select 1\nparams: Mira',
+    )
+  })
+
+  it("keeps any other Error's own message over its cause's", () => {
+    expect(messageOf(new Error('no scene', { cause: new Error('database is locked') }))).toBe(
+      'no scene',
+    )
   })
 
   it('returns its own result unchanged, so a message read twice stays the same text', () => {

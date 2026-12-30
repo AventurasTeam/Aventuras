@@ -1,8 +1,6 @@
-import { logger } from '@/lib/diagnostics'
-import { messageOf } from '@/lib/thrown'
+import { createSignal } from '@/lib/diagnostics'
 
-// One entry per registration, so a function registered twice unregisters one at a time.
-const registrations = new Set<{ readonly listener: () => void }>()
+const changes = createSignal('memory.probe_capture_listener_failed')
 
 // By story id; a story whose last write saved has no entry.
 const failedInARow = new Map<string, number>()
@@ -11,25 +9,10 @@ const failedInARow = new Map<string, number>()
  * Hears each capture written, failed to write, deleted or cleared. Names no capture. A story delete
  * raises nothing.
  */
-export function onCapturesChanged(listener: () => void): () => void {
-  const registration = { listener }
-  registrations.add(registration)
-  return () => {
-    registrations.delete(registration)
-  }
-}
+export const onCapturesChanged = changes.on
 
 /** Never throws: a listener's throw is logged and the next still runs. */
-export function capturesChanged(): void {
-  // A copy: a listener may subscribe or unsubscribe as it runs.
-  for (const { listener } of [...registrations]) {
-    try {
-      listener()
-    } catch (error) {
-      logger.error('memory.probe_capture_listener_failed', { error: messageOf(error) })
-    }
-  }
-}
+export const capturesChanged = changes.raise
 
 /** Writes that failed in a row for the story; 0 when the last one saved, or none ran. */
 export function failedCaptureWrites(storyId: string): number {
@@ -48,7 +31,7 @@ export function noteCaptureWrite(storyId: string, outcome: 'saved' | 'failed'): 
 
 /** Tests and stories only: drops every listener and count. */
 export function __resetCaptureChanges(): void {
-  registrations.clear()
+  changes.reset()
   failedInARow.clear()
 }
 

@@ -20,6 +20,9 @@ const HF_ORIGIN = 'https://huggingface.co'
 // model-card fallback.
 const LICENSE_DATASET_PATH = 'datasets/choosealicense/licenses'
 const LICENSE_DATASET_REVISION = '20edaed2b9e7dccd366d0654d4536fb377850680'
+// A tag is the repo owner's own text: a path or a query in one would put a file of their choosing
+// in the license's place.
+const STANDARD_LICENSE_TAG = /^[a-z0-9][a-z0-9.-]*$/i
 
 // An HfStatusError keeps its status for the dialog; anything else reads as an unreachable source.
 async function requestFrom<T>(source: string, url: string, request: HfRequest<T>): Promise<T> {
@@ -106,7 +109,7 @@ function parseFrontmatterTitle(markdown: string): string | null {
 async function fetchStandardLicenseText(
   licenseId: string,
 ): Promise<{ title: string; text: string } | null> {
-  if (!licenseId || licenseId === 'other') return null
+  if (licenseId === 'other' || !STANDARD_LICENSE_TAG.test(licenseId)) return null
   const url = `${HF_ORIGIN}/${LICENSE_DATASET_PATH}/raw/${LICENSE_DATASET_REVISION}/markdown/${licenseId}.md`
   return requestFrom('license source', url, {
     read: async (res) => {

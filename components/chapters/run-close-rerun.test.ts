@@ -469,7 +469,7 @@ describe('runCloseRerun', () => {
     expect(logError).toHaveBeenCalledExactlyOnceWith('app.close_rerun_start_threw', {
       branchId: 'br_1',
       chapterId: 'chap_2',
-      error: 'Error: UNIQUE constraint failed',
+      error: 'UNIQUE constraint failed',
     })
     expect(actions.load).not.toHaveBeenCalled()
     expect(error).toHaveBeenCalledExactlyOnceWith(t('chapters:rerunNotice.startFailed'))
@@ -487,7 +487,7 @@ describe('runCloseRerun — a shortcut that landed and failed its store sync', (
     expect(logWarn).toHaveBeenCalledExactlyOnceWith('app.close_rerun_sync_failed', {
       branchId: 'br_1',
       chapterId: 'chap_2',
-      error: 'Error: UNIQUE constraint failed',
+      error: 'UNIQUE constraint failed',
     })
     expect(logError).not.toHaveBeenCalled()
     expect(actions.load).toHaveBeenCalledExactlyOnceWith(

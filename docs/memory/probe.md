@@ -869,9 +869,9 @@ decoupled failure taxonomy (`CaptureFailureReason` in
   last eight (`RetrievalStage`) are tracked monotonically on
   `RetrievalPartial.stage` inside `runRetrievalPass`.
 - **`failure_detail`** (`string | null`, payload-only) — the error's
-  message (`messageOf`, `lib/thrown.ts`), or its cause's when Drizzle
-  wrapped it, since the wrapper's message is only the SQL it ran, with
-  every registered secret of
+  message (`messageOf`, `lib/thrown.ts`, which reads a query Drizzle
+  wrapped as its cause, since the wrapper's message is only the SQL it
+  ran), with every registered secret of
   six or more characters redacted, and a shorter one only as a URL's
   whole query value or userinfo part (`redactSecretsInText`; see
   [`observability.md → Privacy`](../observability.md#privacy)), then

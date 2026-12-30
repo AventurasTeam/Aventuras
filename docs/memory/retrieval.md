@@ -187,10 +187,12 @@ and a ranked row's measured text includes them
 **Every embedder has a finite input window, and past it the text is
 gone rather than diminished.** Both local runtimes truncate at the
 model's own `model_max_length` — 512 tokens on MiniLM-L6, the mobile
-default, 2048 on EmbeddingGemma — and neither reports having done it.
-The vector of an over-long field is indistinguishable from the vector
-of the same field with its tail deleted, so nothing past the cut is
-reachable by any query. `source_hash` still covers the whole field, so
+default, 2048 on EmbeddingGemma — and report which texts they cut,
+which is logged as `embedder.input_truncated`
+([emission inventory](../observability.md#subsystem-emission-inventory)).
+Nothing stored says so: the vector of an over-long field is
+indistinguishable from the vector of the same field with its tail
+deleted, so nothing past the cut is reachable by any query. `source_hash` still covers the whole field, so
 revalidation reads the row as fresh and never re-embeds it: the loss
 holds for as long as the text is unchanged. A provider backend has no
 discoverable limit at all, so it either rejects the request — a
@@ -1074,8 +1076,8 @@ query is truncated or rejected exactly as an oversized document is
 ([What gets embedded per type](#what-gets-embedded-per-type)). A
 truncated query is the milder half of that — it still retrieves,
 against a prefix of what the user wrote rather than against nothing —
-but it is no more reported than the document case. Bounding it is an
-embedder-side contract, not a query-stack cap.
+and a local model's cut is logged as the document case's is. Bounding
+it is an embedder-side contract, not a query-stack cap.
 
 ### Q2: Structural digest
 
@@ -2142,12 +2144,13 @@ because an admitted row carries no KNN match row and so needs its
 vector fetched by id — and `id` is a vec0 metadata column with no
 push-down, so that fetch scans the branch partition. Measured at dim
 384: seating five of sixty chapters admits ~480 happenings on top of a
-~290-row KNN pool, and the whole mechanism costs ~24ms of a ~108ms pass
-at 6000 happenings, against ~5ms at 1200 — figures from the pre-fix
-bench fixture, so read the share rather than the milliseconds
-([Per-turn cost budget](#per-turn-cost-budget)). It cost ~44ms before
-tokenization moved past the pre-filter: the admitted rows land beyond
-rank 200 and are no longer priced. Two consequences worth holding:
+~290-row KNN pool, and the whole mechanism costs ~24ms of the pass's
+~108ms at 6000 happenings, against ~5ms at 1200. All of these are under
+the pre-fix bench fixture; the share of today's ~136ms total
+([Per-turn cost budget](#per-turn-cost-budget)) was not taken again. It
+cost ~44ms before tokenization moved past the pre-filter: the admitted
+rows land beyond rank 200 and are no longer priced. Two consequences
+worth holding:
 
 - **Issue the by-id fetch once.** Its cost tracks partition size and is
   near-flat in the id count, so splitting the admitted set into chunks
@@ -2267,9 +2270,15 @@ together, scoring plus tokenization plus MMR plus budget fill is ~40ms
 at dim 384 — see [Per-turn cost budget](#per-turn-cost-budget). The
 bench no longer separates MMR from the tokenization the same map does,
 so the ~6.5ms figure above predates that merge and is not re-derivable
-from it. Restructuring is not the lever: a `Uint8Array` bitmap variant
-measured only 10-18% faster, and the irreducible cosine floor alone is
-4.34ms at N=200.
+from it.
+
+The pairs are the cost, so a pair does the least it can: `mmrRank`
+proves each vector's unit length once, before the first pick, and a pair
+is then one dot product. Proving both lengths again for each pair, as
+`cosine` does, is two thirds of that function's work. Every figure
+above, and `rankMs` in the budget table, was measured with those checks
+in each pair, so they are upper bounds. Restructuring the loop is not
+the lever: a `Uint8Array` bitmap variant measured only 10-18% faster.
 
 The pre-filter's trade stands: candidates ranking ~200th by raw score
 are unlikely to make the budget anyway, so it doesn't lose meaningful

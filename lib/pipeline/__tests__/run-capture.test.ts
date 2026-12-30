@@ -229,6 +229,9 @@ describe('the head read', () => {
     vi.spyOn(ctx.db, 'select').mockImplementationOnce(() => {
       throw new Error('head read failed')
     })
+    // A step a read, so two stamps in one millisecond can't hide which came first.
+    let now = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => now++)
 
     const run = expectRan(await runPipeline('stand-in-pass', ctx))
 
@@ -236,9 +239,12 @@ describe('the head read', () => {
     const capture = captureOf(run.actionId)
     expect(capture).toMatchObject({ outcome: 'completed' })
     expect(capture).not.toHaveProperty('anchorEntryId')
-    expect(
-      getDiagnosticsSnapshot().logEntries.filter((e) => e.kind === 'pipeline.anchor_read_failed'),
-    ).toEqual([
+    const lines = getDiagnosticsSnapshot().logEntries.filter(
+      (e) => e.kind === 'pipeline.anchor_read_failed',
+    )
+    // Inside the run's span: the inspector tells a run that may have lost lines by its start.
+    expect(lines[0]?.emittedAt).toBeGreaterThan(capture!.startedAt)
+    expect(lines).toEqual([
       expect.objectContaining({
         level: 'debug',
         actionId: run.actionId,

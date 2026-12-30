@@ -1336,12 +1336,15 @@ own.
   is desktop. The only mobile evidence is the PoC's per-query KNN
   numbers, which predate the shipped pass — that PoC issued three KNN
   queries against one family, where the pass issues fifteen across five
-  plus a by-id vector fetch. The ranker has never run on-device at all,
-  and `retrieval.md`'s own PoC section puts a 384-dim Hermes dot at
-  ~24-30 µs, which would make MMR's 19,900 dots ~500 ms per type if it
-  holds. That is not turn-dominating against a narrative call measured
-  in tens of seconds, but it is unknown rather than small, and it
-  cannot be settled from a desktop runner. `bench/retrieval-cost.test.ts`
+  plus a by-id vector fetch. The ranker alone has run there: Slice 7b.8
+  timed a deep replay, all five types over 1,070 rows at 768
+  dimensions, at 3.7 to 4.0 s on the Android 16 emulator. That was with
+  `mmrRank` still proving both lengths in each pair, two thirds of a
+  pair's work; it proves each once since the 2026-12-29 triage pass. A
+  few seconds don't dominate a narrative call measured in tens of
+  seconds, but they aren't small, a phone's figure is unknown, and the
+  rest of the pass, its KNN queries and its reads, has never run on a
+  device. None of it can be settled from a desktop runner. `bench/retrieval-cost.test.ts`
   is the harness to port. Owner is whoever does Android bring-up;
   desktop is v1 prod alongside it. Re-derived from the M3.4 MMR entry
   (2026-08-08), whose desktop half is now canon.

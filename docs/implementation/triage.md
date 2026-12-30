@@ -28,68 +28,6 @@ slice-planning gate forces its resolution before that slice is planned.
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **A raw key in a valid URL's path stays readable in the call log.**
-  `beginCall` stores a URL that parses through `redactUrl` alone
-  (`safeRedactUrl`, `lib/diagnostics/sinks/http-call-sink.ts`), which
-  checks the query, the userinfo and the fragment. So
-  `https://gw.example/<key>/v1` keeps its key in the row's `url`, while
-  the same row's `error`, and a URL that doesn't parse, also get the
-  substring pass and show `***`. `provider.narrative_stream_failed`
-  logs a bare `redactUrl` too (`lib/pipeline/definitions/per-turn.ts`).
-  It takes a user typing the key into the endpoint's path, which the
-  endpoint fields accept. `docs/observability.md`'s "Net effect" states
-  the limit. Older than Slice 7b.1, whose review found it (2026-12-23).
-  **Settled by** running the substring pass on every stored URL, which
-  also blanks a host that equals a short conventional key
-  (`http://ollama:11434` with the key `ollama`), or by ruling the stated
-  limit enough.
-
-- **A model's license tag can point the attested text at another
-  repo.** `fetchStandardLicenseText`
-  (`lib/embedder/download/model-card.ts`) puts the card's `license` tag
-  into the license dataset's URL unescaped, so
-  `license: ../../../../../../acme/repo/raw/main/mit` fetches that repo's
-  file and the install dialog shows it as the model's standard license.
-  Hugging Face's own card validator refuses such a tag, so no such model
-  is known. Older than Slice 7b.1, whose review reproduced it with a
-  stubbed fetch (2026-12-23). **Settled by** treating a tag that isn't a
-  plain slug as having no standard text.
-
-- **A closed stderr can turn a line main prints into a crash dialog.**
-  When desktop main's stderr is a pipe whose reader has gone, a
-  `console` call doesn't throw: the `EPIPE` arrives later as an uncaught
-  exception, and Electron shows "A JavaScript error occurred in the main
-  process". Reproduced on Electron 41.2.2 with a plain `console.warn`,
-  so it is older than main's log, which prints only unhandled rejections
-  and late handlings. Found at Slice 7b.1's review (2026-12-23).
-  **Settled by** an `error` listener on main's `process.stdout` and
-  `process.stderr`, after checking that it keeps the dialog away.
-
-- **Five older lines in `observability.md` don't match the code.** Found
-  at Slice 7b.1's review (2026-12-23). **Settled by** correcting each:
-  - Substrate says captures cross-reference call and log ids and evict
-    FIFO; "No explicit cross-slice linking" and Eviction say otherwise.
-  - "Why not event-bus-driven" names `httpCallSink.record(...)`, which
-    doesn't exist.
-  - Ingress says `turnCaptureSink` holds classifier output.
-  - Store ownership names `lib/stores/domain/app-settings`; the path is
-    `lib/stores/app-settings`.
-  - Gating model and Performance budget call the `ALWAYS_RECORDED`
-    bypass a store write; Console mirroring says it covers the console
-    too.
-
-- **Three repeats around the capture engine are left in place.** Found by
-  the simplify pass at Slice 7b.1's review (2026-12-23); none is a
-  defect. **Settled by** folding each in when its file is next edited, or
-  dropping it:
-  - `lib/ai/transport/fetch.ts` builds the `completeCall` payload six
-    times. The order of the calls around each matters.
-  - `chained-and-parallel`, `orchestrator.happy` and
-    `orchestrator-hardening` (`lib/pipeline/__tests__/`) look a capture
-    up by hand where `captureOf` in `turn-capture.ts` would do.
-  - `fetch.test.ts` and `timeout-name.test.ts` (`lib/ai/transport/`)
-    each fake a fetch that never answers.
-
 - **A deep probe replay loses keyword hits on a capture taken with
   `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
   `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
@@ -102,52 +40,13 @@ slice-planning gate forces its resolution before that slice is planned.
   ranker's constants become tunable
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
-- **Small gaps beside the probe and the retrieval pass.** Found at Slice
-  7b.2's reviews (2026-12-23), the last three at Slice 7b.8's
-  (2026-12-28); none is a defect a user meets today.
-  **Settled by** folding each in when its file is next edited, or dropping
-  it:
-  - `classifyEmbedderFailure` (`lib/retrieval/sync.ts`) reads a thrown
-    value with `String(error)`, so a thrown plain object is captured and
-    logged as `[object Object]`. `messageOf` (`lib/thrown.ts`) spells it
-    out.
-  - `docs/observability.md`'s emission inventory leaves out seven
-    `retrieval.*` kinds: `capture_skipped`, `status_refresh_failed`,
-    `status_sink_failed`, `type_seated_nothing`, `candidate_too_large`,
-    `bump_dispatch` and `duplicate_entry_positions`. Its Settings fields bullet for `enabled` says
-    every sink is a no-op when it is off, which a development build
-    contradicts; a later paragraph has it right.
-  - The simulator still trusts one row's nulled `sims` value. A null is
-    also what a query with no vector leaves, on every row of the pool, so
-    a deep replay blends that row over its other queries, selects
-    differently and says so nowhere. Only a writer bug can store such a
-    row, since a read checks the blob's checksum. Closing it takes
-    comparing a row's nulls with its pool's.
-  - The type of a pool row lets its outcome fields disagree: `selected`,
-    `drop_reason`, `mmr_rank`, `mmr_score`, `tokens_estimated` and
-    `display_text` move together in the ranker and not in
-    `CaptureCandidate` (`lib/db/probe-capture-types.ts`), and
-    `pools[type]` isn't tied to its row kind.
-  - `runRetrieval`'s `onRowsSynced` catch (`lib/retrieval/run.ts`) reads
-    a thrown value with `String(error)`, which can itself throw and then
-    replaces the embed failure it guards. The app's own sink catches
-    first. In the same file, `RetrievalFailure.staleCount`'s comment
-    names a dirty-set read that fails as a null case; that read throws
-    instead.
-  - `docs/memory/retrieval.md`, under the chapter-match boost's "What it
-    costs", prices admission against "a ~108ms pass". It says that figure
-    is from the pre-fix bench fixture and to read the share, but the share
-    was never taken again: the budget table's total is ~136ms since.
-  - The unpacker believes the length a gzip states of itself
-    (`decompressPayload`, `lib/probe/compress.ts`): fflate allocates that
-    much. A blob cut to an empty 18-byte gzip that names 1 to 2 GB freezes
-    the app for 2 to 4 s before it reads as damaged. Only a damaged file
-    holds one. Refusing a length over 1,032 times the blob's, which is
-    deflate's ceiling, closes it (tried).
-  - Two comments are out of date: `vitest.config.ts` says the benches
-    assert nothing, which `bench/probe-capture-cost.test.ts` does, and
-    `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
-    users without the score table's Sheet.
+- **The simulator trusts one row's nulled `sims` value.** A null is also
+  what a query with no vector leaves, on every row of the pool, so a deep
+  replay blends that row over its other queries, selects differently and
+  says so nowhere (`lib/probe/simulate.ts`). Only a writer bug can store
+  such a row, since a read checks the blob's checksum. Found at Slice
+  7b.8's review (2026-12-28). **Settled by** comparing a row's nulls with
+  its pool's.
 
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
@@ -277,25 +176,6 @@ slice-planning gate forces its resolution before that slice is planned.
   in `NumberInput`'s `onKeyPress`, as
   `components/reader/branch-rename-input.tsx` does, or by ruling it fine.
 
-- **A deep edit in the probe blocks the desktop app for about an eighth of
-  a second.** Every edit of a deep capture, and `Simulate` on one, took
-  124 to 143 ms at the median in Electron and 148 at most, on a capture of
-  1,200 rows at 768 dimensions; the bench reads about 87 in Node. 85 % of
-  it is the ranker's `cosine` (`lib/retrieval/vector.ts`), which `mmrRank`
-  calls for about 69,000 pairs. The 250 ms pause was taken for this cost,
-  and typing loses nothing: a key pressed meanwhile waits for that one
-  result. Measured at Slice 7b.10 (2026-12-29) and left there by the
-  coordinator. **Settled by** ruling it fine, or by one or both of two
-  changes, each tried:
-  - An edit that needs no vectors, such as a budget, takes the light path
-    in `simulateCapture`: 9 to 21 ms. A capture with a damaged vector is
-    then called damaged only at the first edit of a weight, a decay or a
-    boost, and not at `Simulate`. As tried it fails 56 unit tests, most
-    over the mode's label and over captures altered by hand.
-  - `mmr.ts` and `vector.ts` prove each vector's length once, not once per
-    pair: a diversity edit went from 129 to 91 ms with both changes in.
-    It is the ranker every turn runs.
-
 - **A deep edit in the probe still refuses a type whose result needs the
   cost of a cut row.** A deep capture stores a row cut before ranking
   without its text or token cost, so `simulateCapture` refuses a type when
@@ -383,32 +263,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `TYPE_OF_KIND`.
   - `e2e/harness/db.ts` reads the latest capture with two near-identical
     queries.
-
-- **A refusal's header that quotes the key stays readable in the call
-  log.** `redactHeaderValue` (`lib/diagnostics/sinks/http-redaction.ts`)
-  matches a header's whole value, so a `www-authenticate` whose
-  `error_description` names the refused key is stored as it came, while
-  the same row's body shows `***`. In memory only, while diagnostics are
-  on. Run against the sink at Slice 7b.2's follow-up (2026-12-23); older
-  than the slice. `docs/observability.md`'s "Net effect" states the limit.
-  **Settled by** running `redactSecretsInText` on a refused response's
-  header values, whose six-character floor keeps out the short-key false
-  positives exact matching was chosen for, or by ruling the stated limit
-  enough.
-
-- **A failed database read is reported as its SQL, without the reason.**
-  Drizzle's desktop driver wraps a failed query in `DrizzleQueryError`,
-  whose message is the statement and its parameters; "database is
-  locked" is only in its `cause`. `messageOf` (`lib/thrown.ts`) reads the
-  message alone, so the run's error, `pipeline.phase_exception` and every
-  other log field built with it never say why; neither does
-  `retrieval.status_refresh_failed`, which copies the idiom. The probe's
-  capture unwraps it for itself. The parameters can be large: a page of
-  the delta log under a free text that matches 5,000 names logs 244 KB
-  per failed read, against 0.3 KB without one. Found at Slice 7b.2's
-  review (2026-12-23); older than the slice. **Settled by** unwrapping it in `messageOf`, which
-  changes the text the crash-recovery screen shows (its story expects
-  "Failed query"), or at the database boundary.
 
 - **Change prose: two unresolved refs read alike.** Two different chapter
   ids the host can't resolve read
@@ -769,16 +623,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7b.4's review (2026-12-24). **Settled by** a second line
   for the chip, or a cap on how far these cells grow.
 
-- **A call's response headers include ones the app set.** On desktop
-  Electron main puts the app's own `content-security-policy` and four
-  `access-control-*` headers on every response
-  (`appResponseHeaders`, `electron/response-headers.ts`), dropping the
-  provider's own `access-control-*`, before the renderer reads them. An
-  open row in the Call log lists them as the provider's, which can
-  mislead someone debugging one. Found at Slice 7b.4's desktop check
-  (2026-12-24). **Settled by** leaving them out of the capture on
-  desktop, or a note beside the headers.
-
 - **A long log kind breaks inside a word.** In the Logs row's fixed kind
   column (`KIND_COLUMN_CLASS`, `components/diagnostics/logs/log-row.tsx`)
   the second line starts wherever the width ends:
@@ -786,18 +630,6 @@ slice-planning gate forces its resolution before that slice is planned.
   doesn't say where it falls. Found at Slice 7b.4's desktop check
   (2026-12-24). **Settled by** a break opportunity after each `.` and
   `_`.
-
-- **A delta-patched store's subscriber may be able to throw.**
-  [A store sync that fails after a committed reversal](../parked.md#a-store-sync-that-fails-after-a-committed-reversal-leaves-stores-stale)
-  is parked as unreachable because no patched store has such a
-  subscriber. Those stores have React subscribers through `useStore`
-  (`lib/stores/factory/working-set-store.ts:76`), and React's
-  "Maximum update depth exceeded" can come out of the `setState` that
-  notifies one, as it did from the diagnostics store, so what the entry
-  waits for looks met. Inferred from the shared mechanism, not
-  reproduced. Found in Slice 7b.4 (2026-12-24). **Settled by** taking the
-  parked entry up: its resync, or `guardSubscribers`
-  (`lib/diagnostics/core/guard-subscribers.ts`) on those stores.
 
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
@@ -1003,17 +835,6 @@ slice-planning gate forces its resolution before that slice is planned.
   worded by the same hook. **Settled by** a shared minute tick, or
   ruling it fine.
 
-- **A failed anchor read's log line can be older than its run.**
-  `readHeadAnchor` (`lib/pipeline/runtime/orchestrator.ts`) logs
-  `pipeline.anchor_read_failed` under the run's `actionId` before
-  `beginRun` reaches `turnCaptureSink.beginTurn`, which sets the
-  capture's `startedAt`. If that line is the only one of the run the log
-  buffer has dropped, `lastEvictedTurnLogAt` can sit just before the
-  run's start, and the per-turn inspector's Logs caveat over that run
-  stays off though a line is gone. It takes a failed anchor read, with
-  debug logging on. Found in Slice 7b.6 (2026-12-26), by reading.
-  **Settled by** logging the line after `beginTurn`, or ruling it fine.
-
 - **The per-turn inspector's aged-out state can be untrue for a run that
   is still resident.** When a run's chip names a branch of another story
   than the one picked, and that branch's story can't be read or the story
@@ -1058,16 +879,6 @@ slice-planning gate forces its resolution before that slice is planned.
   first Back only steps the push back (played in a harness at the slice's
   review).
 
-- **A description the local embedding model cuts short is reported
-  nowhere.** `embedTexts` returns `truncated` and
-  `embedClassifierDescriptions` (`lib/embedder-swap/app-deps.ts`) passes
-  it through, but `scoreDescriptions` (`lib/classifier/reconcile.ts`)
-  reads only `vectors`. Only a row embed logs `embedder.input_truncated`
-  (`embedRowsToVecOps`, `lib/embedder/service.ts`), so a namesake can be
-  scored on the start of its description and nothing says so. Found in
-  Slice 7b.6 (2026-12-26), by reading. **Settled by** logging the cut
-  where the description embed returns, or ruling it fine.
-
 - **A jump between hub tabs drops the keyboard focus.** The pressed chip,
   `↗` or button unmounts with its tab, and the arrival opens or selects
   its row without focusing it, so on desktop the focus is on the page,
@@ -1096,20 +907,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `-text` colours for marks this small, a line in
   [`color.md`](../ui/foundations/color.md) with it, or stronger fills in
   that theme.
-
-- **A post-commit listener that throws an unprintable value stops the
-  rest.** `logRewritten` (`lib/actions/delta/post-commit-hook.ts`) logs a
-  listener's throw with `String(e)`, which itself throws on a
-  null-prototype value, so the throw escapes `logRewritten` and the
-  remaining listeners never run, where
-  [the emission inventory](../observability.md#subsystem-emission-inventory)
-  has them go on. It escapes into a reversal that has already committed,
-  too (`lib/actions/delta/reverse-replay.ts`): that is then reported as
-  failed and the stores never hear of it. The pipeline bus has the same
-  line for its subscribers (`lib/pipeline/runtime/event-bus.ts`). Found in
-  Slice 7b.7 (2026-12-27), by reading; the hook's half reproduced in a
-  test. No shipped listener is known to throw one. **Settled by** `messageOf`
-  from `@/lib/thrown` in both, as `lib/probe/changes.ts` has.
 
 - **A link inside a sentence has no touch-target rule.**
   [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
@@ -1468,10 +1265,8 @@ slice-planning gate forces its resolution before that slice is planned.
 - **Two small shapes of the probe are written twice.** `NoCapture`
   (`components/diagnostics/probe/no-capture.tsx`) repeats the layout of
   `read-failed.tsx`: `EmptyState`, a button with the phone's floor, a scroller.
-  And `lib/probe/mode.ts` keeps the same registry of listeners as `changes.ts`,
-  each logging a throw under a kind of its own. No fault in either. Found at
-  Slice 7b.9's review (2026-12-28). **Settled by** one component, and one
-  registry that takes the log kind.
+  The second shape, a listener registry, has one home now. Found at Slice
+  7b.9's review (2026-12-28). **Settled by** one component.
 
 - **The App Settings link to a story's Probe switch copies two links, and
   its blank-title fallback a third time.** `ProbeStoryLink`

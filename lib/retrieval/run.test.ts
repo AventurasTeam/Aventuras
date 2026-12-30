@@ -604,6 +604,16 @@ describe('runRetrieval — sync ordering', () => {
     expect(expectBlocking(out).failure.detail).toBe('embedder down')
   })
 
+  it('keeps the embed failure when the status sink throws a value with no text', async () => {
+    const out = await withClearsThenFailedEmbed({
+      onRowsSynced: async () => {
+        throw Object.create(null)
+      },
+    })
+
+    expect(expectBlocking(out).failure.detail).toBe('embedder down')
+  })
+
   it('leaves the status alone when the pass neither embedded nor revalidated', async () => {
     const onRowsSynced = vi.fn(async () => {})
 

@@ -11,7 +11,7 @@ import {
 } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { generationStore, isBranchHeld, RERUN_HELD, type RunState } from '@/lib/stores'
-import { messageOf } from '@/lib/thrown'
+import { attempt, messageOf } from '@/lib/thrown'
 
 import { getPipeline, getPipelineSafe } from '../authoring/registry'
 import { pipelineErrorDetail } from '../call-error'
@@ -187,20 +187,6 @@ function anchorModeOf(kind: string): NonNullable<Pipeline['anchorMode']> {
   return getPipeline(kind).anchorMode ?? 'head-entry'
 }
 
-// Fail open: an unread anchor only leaves the run a turn of its own in the inspector.
-async function readHeadAnchor(run: RunState, ctx: RunCtx): Promise<string | undefined> {
-  try {
-    return await readHeadEntryId(ctx.db, run.branchId)
-  } catch (e) {
-    logger.debug(
-      'pipeline.anchor_read_failed',
-      { runId: run.runId, kind: run.kind, error: messageOf(e) },
-      { actionId: run.actionId },
-    )
-    return undefined
-  }
-}
-
 async function beginRun(run: RunState, ctx: RunCtx): Promise<void> {
   try {
     await ctx.db.insert(pipelineRuns).values({
@@ -215,16 +201,24 @@ async function beginRun(run: RunState, ctx: RunCtx): Promise<void> {
     unwindRun(run, `marker insert failed: ${messageOf(e)}`)
     throw e
   }
-  const anchorEntryId =
+  const head =
     anchorModeOf(run.kind) === 'head-entry' && isDiagnosticsEnabled()
-      ? await readHeadAnchor(run, ctx)
+      ? await attempt(() => readHeadEntryId(ctx.db, run.branchId))
       : undefined
   turnCaptureSink.beginTurn({
     actionId: run.actionId,
     kind: run.kind,
     branchId: run.branchId,
-    anchorEntryId,
+    anchorEntryId: head?.ok ? head.value : undefined,
   })
+  // Fail open: an unread anchor only leaves the run a turn of its own in the inspector. Logged
+  // once the capture is open, so the line falls inside its run.
+  if (head?.ok === false)
+    logger.debug(
+      'pipeline.anchor_read_failed',
+      { runId: run.runId, kind: run.kind, error: messageOf(head.error) },
+      { actionId: run.actionId },
+    )
   pipelineEventBus.emit({
     type: 'run_start',
     runId: run.runId,

@@ -455,7 +455,7 @@ describe('bracketProseReversal — a manual pick', () => {
     expect(warn).toHaveBeenCalledWith('action_layer.pending_close_check_failed', {
       branchId: 'b1',
       endEntryId: 'e_r1',
-      error: 'Error: database is locked',
+      error: 'database is locked',
     })
   })
 

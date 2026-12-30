@@ -114,6 +114,42 @@ describe('fetchModelCard — catalog path', () => {
     expect(result.licenseText).toContain('# MiniLM-L6')
   })
 
+  // The tag is the repo owner's text: a path or a query in it would fetch, and show as the
+  // license, a file of their choosing.
+  it.each(['../../../../../../acme/repo/raw/main/mit', 'mit/../x', 'mit?x=', 'mit#x', 'a b', '..'])(
+    "shows the model card for a license tag that isn't a plain slug: %s",
+    async (license) => {
+      const fetchMock = stubFetch({
+        api: () => jsonResponse({ cardData: { license } }),
+        license: () => textResponse(LICENSE_MD),
+        readme: () => textResponse(README),
+      })
+
+      const result = await fetchModelCard({ kind: 'catalog', entry })
+
+      expect(result.licenseKind).toBe('model-card')
+      expect(result.licenseText).toContain('Some model-card body text.')
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        expect.stringContaining('/api/models/'),
+        expect.stringContaining('/README.md'),
+      ])
+    },
+  )
+
+  it.each(['apache-2.0', 'lppl-1.3c', '0bsd', 'llama3.1', 'bigscience-openrail-m', 'MIT'])(
+    'asks the dataset for a plain tag: %s',
+    async (license) => {
+      const fetchMock = stubFetch({ api: () => jsonResponse({ cardData: { license } }) })
+
+      const result = await fetchModelCard({ kind: 'catalog', entry })
+
+      expect(result.licenseKind).toBe('license')
+      expect(fetchMock.mock.lastCall?.[0]).toMatch(
+        new RegExp(`/datasets/choosealicense/licenses/raw/[^/]+/markdown/${license}\\.md$`),
+      )
+    },
+  )
+
   it('license:other — skips the dataset, uses license_name and carries license_link', async () => {
     const fetchMock = stubFetch({
       api: () =>

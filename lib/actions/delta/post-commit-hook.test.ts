@@ -194,45 +194,31 @@ describe('onLogRewritten', () => {
     expect(calls).toEqual(['a:b1', 'b:b1'])
   })
 
-  it('stops calling a listener once it unregisters', () => {
-    const listener = vi.fn()
-    const off = onLogRewritten(listener)
-    off()
-    logRewritten('b1')
-    expect(listener).not.toHaveBeenCalled()
-  })
-
-  it('calls a function registered twice twice, until both registrations unregister', () => {
-    const listener = vi.fn()
-    const first = onLogRewritten(listener)
-    const second = onLogRewritten(listener)
-    logRewritten('b0')
-    first()
-    logRewritten('b1')
-    second()
-    logRewritten('b2')
-    expect(listener.mock.calls).toEqual([['b0'], ['b0'], ['b1']])
-  })
-
-  it('logs a throwing listener, calls the rest and does not rethrow', () => {
-    const error = vi.spyOn(logger, 'error')
-    const later = vi.fn()
-    const offThrowing = onLogRewritten(() => {
-      throw new Error('listener boom')
-    })
-    const offLater = onLogRewritten(later)
-    try {
-      expect(() => logRewritten('b1')).not.toThrow()
-    } finally {
-      offThrowing()
-      offLater()
-    }
-    expect(later).toHaveBeenCalledWith('b1')
-    expect(error).toHaveBeenCalledWith('action_layer.log_rewritten_listener_failed', {
-      branchId: 'b1',
-      error: 'listener boom',
-    })
-  })
+  it.each<[string, unknown, string]>([
+    ['an Error', new Error('listener boom'), 'listener boom'],
+    ['a value with no text', Object.create(null), '[uncoercible value]'],
+  ])(
+    'logs a listener that throws %s, calls the rest and does not rethrow',
+    (_label, thrown, text) => {
+      const error = vi.spyOn(logger, 'error')
+      const later = vi.fn()
+      const offThrowing = onLogRewritten(() => {
+        throw thrown
+      })
+      const offLater = onLogRewritten(later)
+      try {
+        expect(() => logRewritten('b1')).not.toThrow()
+      } finally {
+        offThrowing()
+        offLater()
+      }
+      expect(later).toHaveBeenCalledWith('b1')
+      expect(error).toHaveBeenCalledWith('action_layer.log_rewritten_listener_failed', {
+        branchId: 'b1',
+        error: text,
+      })
+    },
+  )
 })
 
 describe('the commits that rewrite a log', () => {

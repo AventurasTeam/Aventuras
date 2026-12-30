@@ -18,6 +18,7 @@ import {
   type TxResult,
 } from '@/lib/pipeline'
 import { generationStore, isBranchHeld, RERUN_HELD, type DeferredWorkKind } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { applyDeltaAction, settleUserWrites } from '../delta/apply-delta-action'
 import { DeltaReplayError, reverseReplayDeltas } from '../delta/reverse-replay'
@@ -225,7 +226,7 @@ export async function submitTurn(
             branchId: ids.branchId,
             entryId,
             committed: e.committed,
-            error: String(e.cause),
+            error: messageOf(e.cause),
           }
           if (e.committed) logger.warn('action_layer.submit_rejected_reversal_failed', fields)
           else logger.error('action_layer.submit_rejected_reversal_failed', fields)

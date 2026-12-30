@@ -9,6 +9,7 @@ import {
   redactKnownSecretSubstrings,
   redactResponseHeaders,
   redactSecretsInText,
+  redactStoredUrl,
   redactUrl,
   redactUrlsInText,
   registerProviderSecrets,
@@ -47,6 +48,29 @@ describe('http redaction', () => {
     expect(redactHeaderValue('Bearer 123')).toBe('***')
     expect(redactHeaderValue('12345')).toBe('12345')
     expect(redactHeaderValue('req-123-abc')).toBe('req-123-abc')
+  })
+
+  it('hides a key a header quotes among other text, keeps set-cookie, and leaves a key under six characters', () => {
+    registerKeys('sk-test-abc', '12345')
+    const headers = {
+      'www-authenticate':
+        'Bearer error="invalid_token", error_description="key sk-test-abc refused"',
+      location: 'https://a.test/sk-test-abc/v1?key=12345',
+      'x-request-id': 'req-12345-abc',
+      'set-cookie': 'session=sk-test-abc; Path=/',
+    }
+    const hidden = {
+      'www-authenticate': 'Bearer error="invalid_token", error_description="key *** refused"',
+      location: 'https://a.test/***/v1?key=***',
+      'x-request-id': 'req-12345-abc',
+    }
+
+    expect(redactResponseHeaders(headers)).toEqual({
+      ...hidden,
+      'set-cookie': 'session=sk-test-abc; Path=/',
+    })
+    // A request sends no set-cookie, so there the name earns no exception.
+    expect(redactHeaders(headers)).toEqual({ ...hidden, 'set-cookie': 'session=***; Path=/' })
   })
 
   it('redacts arbitrary request header names by value', () => {
@@ -469,6 +493,106 @@ describe('http redaction', () => {
     // into the param value and fails exact-match — only the substring pass catches it.
     const text = `Error: url=https://a.test/v1?api_key=${REALISTIC_SECRET};status=401`
     expect(redactSecretsInText(text)).toBe('Error: url=https://a.test/v1?api_key=***;status=401')
+  })
+})
+
+describe('redactStoredUrl', () => {
+  it.each<[string, string, string]>([
+    ['the path', `https://gw.test/${REALISTIC_SECRET}/v1/chat`, 'https://gw.test/***/v1/chat'],
+    [
+      'a query value',
+      `https://gw.test/v1?note=x-${REALISTIC_SECRET}`,
+      'https://gw.test/v1?note=x-***',
+    ],
+    [
+      'a query value behind an encoded prefix',
+      `https://gw.test/v1?auth=Bearer%20${REALISTIC_SECRET}`,
+      'https://gw.test/v1?auth=Bearer%20***',
+    ],
+    ['the fragment', `https://gw.test/v1#t=${REALISTIC_SECRET}`, 'https://gw.test/v1#t=***'],
+    ['userinfo', `https://me:pre-${REALISTIC_SECRET}@gw.test/v1`, 'https://me:pre-***@gw.test/v1'],
+    ['a URL with no host', `/v1/${REALISTIC_SECRET}`, '/v1/***'],
+    [
+      'a path a backslash begins',
+      `https://gw.test\\${REALISTIC_SECRET}/v1`,
+      'https://gw.test\\***/v1',
+    ],
+  ])('hides a key among other text in %s', (_label, url, stored) => {
+    registerKeys(REALISTIC_SECRET)
+    expect(redactStoredUrl(url)).toBe(stored)
+  })
+
+  it.each<[string, string]>([
+    ['http://ollama:11434/ollama/v1?m=ollama', 'http://ollama:11434/***/v1?m=***'],
+    ['http://ollama', 'http://ollama'],
+    ['http://ollama:ollama@ollama.lan/v1', 'http://***:***@ollama.lan/v1'],
+    ['http://me:x-ollama@ollama/v1', 'http://me:x-***@ollama/v1'],
+  ])('keeps a host that reads as the key: %s', (url, stored) => {
+    registerKeys('ollama')
+    expect(redactStoredUrl(url)).toBe(stored)
+  })
+
+  it('hides a key under six characters only as a whole query value or userinfo part', () => {
+    registerKeys('12345')
+    expect(redactStoredUrl('https://12345@a.test/12345/v1?key=12345&n=x12345')).toBe(
+      'https://***@a.test/12345/v1?key=***&n=x12345',
+    )
+  })
+
+  // Its first slash ends the authority, so the parser takes the key's own start for the host.
+  it.each([
+    ['https://sk-abc/defghi0123@gw.test/v1', 'sk-abc/defghi0123', 'https://***@gw.test/v1'],
+    ['https://sk-abc?defghi0123@gw.test/v1', 'sk-abc?defghi0123', 'https://***@gw.test/v1'],
+    ['https://me:12/secret0123@gw.test/v1', '12/secret0123', 'https://me:***@gw.test/v1'],
+  ])('hides a key that runs through the host of a URL that parses: %s', (url, key, stored) => {
+    registerKeys(key)
+    expect(() => new URL(url)).not.toThrow()
+    expect(redactStoredUrl(url)).toBe(stored)
+  })
+
+  it('hides a key through the host beside another key that is part of it', () => {
+    registerKeys('gateway', 'way/defghi0123')
+    expect(redactStoredUrl('https://gateway/defghi0123/v1')).toBe('https://gate***/v1')
+  })
+
+  // Its first slash ends the authority, so what stands for a host there is the key's own start.
+  it('hides a key that runs through what would be the host of a URL that fails to parse', () => {
+    registerKeys('sk-abc/def-0123456789')
+    const url = 'https://user:sk-abc/def-0123456789@gw.test/v1'
+    expect(() => new URL(url)).toThrow(TypeError)
+    expect(redactStoredUrl(url)).toBe('https://user:***@gw.test/v1')
+  })
+})
+
+describe('a key written percent-encoded', () => {
+  const KEY = 'ab/cd+ef==0{1}'
+
+  it.each([
+    ['every reserved character', 'ab%2Fcd%2Bef%3D%3D0%7B1%7D'],
+    ['lower-case hex digits', 'ab%2fcd%2bef%3d%3d0%7b1%7d'],
+    ['only what a parser escapes in a path', 'ab/cd+ef==0%7B1%7D'],
+    ['a letter too', '%61b/cd+ef==0{1}'],
+  ])('is hidden in a path, a longer query value, a header and a text: %s', (_label, written) => {
+    registerKeys(KEY)
+    expect(redactStoredUrl(`https://gw.test/${written}/v1?auth=Bearer%20${written}`)).toBe(
+      'https://gw.test/***/v1?auth=Bearer%20***',
+    )
+    expect(redactResponseHeaders({ location: `/next?key=${written}` })).toEqual({
+      location: '/next?key=***',
+    })
+    expect(redactSecretsInText(`refused ${written} at the gate`)).toBe('refused *** at the gate')
+  })
+
+  it('is hidden whatever it holds: an astral letter, a lone surrogate, a percent sign', () => {
+    registerKeys('kéy-😀-0123', 'lone-\ud800-0123', '100%-sure-0123')
+    expect(redactSecretsInText(`a k%C3%A9y-%F0%9F%98%80-0123 b`)).toBe('a *** b')
+    expect(redactSecretsInText(`a lone-\ud800-0123 b`)).toBe('a *** b')
+    expect(redactSecretsInText('a 100%25-sure-0123 b, 100%-sure-0123 c')).toBe('a *** b, *** c')
+  })
+
+  it('stays under six characters as it stays raw', () => {
+    registerKeys('a/b')
+    expect(redactSecretsInText('x a%2Fb y')).toBe('x a%2Fb y')
   })
 })
 

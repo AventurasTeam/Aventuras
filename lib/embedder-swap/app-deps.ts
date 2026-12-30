@@ -42,6 +42,8 @@ import {
   isLocalModelRemovalMarked,
   listInstalledLocal,
   type DrainDeps,
+  type EmbedCallOptions,
+  type EmbedIntent,
   resolveEmbedderConfig,
   resolveEmbedderConfigLive,
   sanitizeModelDirName,
@@ -464,10 +466,29 @@ async function revalidateAgainstStoredVectors(
   return { staleRows, freshOps: clearEmbeddingStaleFlagsOps(freshRows) }
 }
 
+/** `embedTexts`, with a warning when the model cut a text: the vector then stands for its start. */
+async function embedTextsNotingCuts(
+  config: EmbedderConfig,
+  texts: string[],
+  intent: EmbedIntent,
+  opts: EmbedCallOptions,
+): ReturnType<typeof embedTexts> {
+  const embedded = await embedTexts(config, texts, intent, opts)
+  const { truncated } = embedded
+  // `!= null`: a provider reports null, and an older main sends undefined across IPC.
+  if (truncated != null && truncated.length > 0)
+    logger.warn(
+      'embedder.input_truncated',
+      { modelId: config.modelId, count: truncated.length, intent, texts: truncated },
+      { actionId: opts.actionId },
+    )
+  return embedded
+}
+
 /**
  * The embed surface a retrieval pass needs, resolved off the open story. Both calls take a signal:
  * a turn blocks on them, so a stalled provider must be interruptible. `actionId` attributes
- * provider calls and a cut row's warning to the run.
+ * provider calls and a cut text's warning to the run.
  */
 export function composeRetrievalEmbedDeps(
   config: EmbedderConfig,
@@ -487,7 +508,7 @@ export function composeRetrievalEmbedDeps(
     // 'query' intent, not 'document': the local model's query prefix is what
     // puts the query vectors in the same space as the stored rows.
     embedTexts: (texts, abortSignal) =>
-      embedTexts(config, texts, 'query', {
+      embedTextsNotingCuts(config, texts, 'query', {
         provider: embeddingProviderFor(config),
         abortSignal,
         actionId,
@@ -525,7 +546,7 @@ export async function embedClassifierDescriptions(
   const resolution = await resolveStorySwapConfigLive(storyId, target)
   // Re-read past the listing's await: a swap admitted while it ran owns the story now.
   if (!resolution.ok || isStorySwapPending(storyId)) return { vectors: [], dim: 0 }
-  return embedTexts(resolution.config, texts, 'document', {
+  return embedTextsNotingCuts(resolution.config, texts, 'document', {
     provider: embeddingProviderFor(resolution.config),
     abortSignal: signal,
     actionId,

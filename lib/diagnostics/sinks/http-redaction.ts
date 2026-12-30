@@ -1,3 +1,5 @@
+import { escapeRegExp } from '@/lib/regexp'
+
 import { logger } from '../core/logger'
 
 const REDACTED = '***'
@@ -68,9 +70,10 @@ export function registerProviderSecrets(provider: {
   }
 }
 
-/** Empties both sets. Tests only: the app never calls it. */
+/** Empties what is registered. Tests only: the app never calls it. */
 export function __resetHttpCallKnownSecrets(): void {
   knownSecrets.clear()
+  secretPatterns.clear()
   knownHeaderNames.clear()
 }
 
@@ -84,7 +87,7 @@ export function redactHeaderValue(value: string): string {
     if (knownSecrets.has(stripped)) return REDACTED
   }
 
-  return value
+  return redactSecretsInText(value)
 }
 
 function redactNamedHeader(name: string, value: string): string {
@@ -219,7 +222,32 @@ export function redactUrlsInText(text: string): string {
 // text. Keys under 6 stay unprotected — see docs/observability.md, Privacy.
 const MIN_SUBSTRING_SECRET_LENGTH = 6
 
-export function redactKnownSecretSubstrings(text: string): string {
+type Span = readonly [start: number, end: number]
+
+const secretPatterns = new Map<string, RegExp>()
+
+/** Matches the secret with any of its characters percent-encoded, in either letter case. */
+function secretPattern(secret: string): RegExp {
+  const known = secretPatterns.get(secret)
+  if (known !== undefined) return known
+  const source = Array.from(secret, (char) => {
+    const encoded = Array.from(new TextEncoder().encode(char), (byte) =>
+      Array.from(byte.toString(16).padStart(2, '0'), (digit) =>
+        /[a-f]/.test(digit) ? `[${digit}${digit.toUpperCase()}]` : digit,
+      ).join(''),
+    )
+    return `(?:${escapeRegExp(char)}|%${encoded.join('%')})`
+  }).join('')
+  const pattern = new RegExp(source, 'g')
+  secretPatterns.set(secret, pattern)
+  return pattern
+}
+
+/** `keptSpan` finds the part of the text, as it stands, in which a match may stay. */
+export function redactKnownSecretSubstrings(
+  text: string,
+  keptSpan?: (text: string) => Span,
+): string {
   let result = text
   // Longest first: a shorter key that's a prefix of a longer one would
   // otherwise redact only its own span and leave the longer key's tail.
@@ -227,11 +255,39 @@ export function redactKnownSecretSubstrings(text: string): string {
     .filter((secret) => secret.length >= MIN_SUBSTRING_SECRET_LENGTH)
     .sort((a, b) => b.length - a.length)
   for (const secret of secrets) {
-    result = result.split(secret).join(REDACTED)
+    // Runs over whole reply bodies, so the pattern waits for a text that can need it.
+    if (!result.includes(secret) && !result.includes('%')) continue
+    const [start, end] = keptSpan?.(result) ?? [0, 0]
+    result = result.replace(secretPattern(secret), (match: string, at: number) =>
+      at >= start && at + match.length <= end ? match : REDACTED,
+    )
   }
   return result
 }
 
 export function redactSecretsInText(text: string): string {
   return redactKnownSecretSubstrings(redactUrlsInText(text))
+}
+
+// The scheme with any userinfo, then the host and port. A `\` ends the authority as a `/` does.
+const URL_HOST = /^([a-z][a-z\d+.-]*:\/\/(?:[^/?#\\]*@)?)([^/?#\\]*)/i
+
+function hostSpan(url: string): Span {
+  const [whole = '', beforeHost = ''] = URL_HOST.exec(url) ?? []
+  return [beforeHost.length, whole.length]
+}
+
+/**
+ * A URL as the app stores or logs it: `redactUrl`'s exact matches, then a key of six characters or
+ * more wherever else it stands but inside the host, as `ollama` is a usual key and a usual host.
+ * Never throws.
+ */
+export function redactStoredUrl(url: string): string {
+  try {
+    return redactKnownSecretSubstrings(redactUrl(url), hostSpan)
+  } catch {
+    // By hand first: outside an http(s):// span the text pass misses a short or encoded key. The
+    // host's place too, since here it may hold the start of a key with a slash in it.
+    return redactSecretsInText(redactUnparsedUrl(url))
+  }
 }

@@ -293,7 +293,7 @@ describe("an abort's journal outcome", () => {
       closeUndone: true,
       error: {
         kind: 'orchestrator',
-        detail: 'post-commit store sync failed: Error: store sync boom',
+        detail: 'post-commit store sync failed: store sync boom',
       },
     })
   })
@@ -334,7 +334,7 @@ describe("an abort's journal outcome", () => {
         outcome: 'failed',
         error: {
           kind: 'orchestrator',
-          detail: 'post-commit store sync failed: Error: store sync boom',
+          detail: 'post-commit store sync failed: store sync boom',
         },
       })
       expect(result).not.toHaveProperty('closeUndone')

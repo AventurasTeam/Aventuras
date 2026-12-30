@@ -3,6 +3,7 @@ import { desc, eq, isNull, sql } from 'drizzle-orm'
 import type { IntegrityRefusal } from '@/lib/actions/types'
 import { pipelineRuns, type DbCtx } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import { describeReplayError, reverseRunGroup } from './action-port'
 
@@ -123,7 +124,7 @@ export async function recoverInFlightRuns(ctx: DbCtx): Promise<RecoveryReport> {
         runId: orphan.runId,
         kind: orphan.kind,
         actionId: orphan.actionId,
-        error: String(e),
+        error: described?.detail ?? messageOf(e),
       })
     }
   }

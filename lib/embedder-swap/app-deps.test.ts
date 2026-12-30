@@ -2124,6 +2124,23 @@ describe('composeRetrievalEmbedDeps', () => {
     })
   })
 
+  it("warns under the run's id, naming the query, when the model cut one", async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const cut = { vectors: [], dim: 384, truncated: [0] }
+    vi.mocked(embedTexts).mockResolvedValue(cut)
+
+    const embedded = composeRetrievalEmbedDeps(LOCAL_CONFIG, 'act_1').embedTexts(['q1', 'q2'])
+
+    await expect(embedded).resolves.toBe(cut)
+    expect(warn.mock.calls).toEqual([
+      [
+        'embedder.input_truncated',
+        { modelId: MINILM, count: 1, intent: 'query', texts: [0] },
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
   it('resolves the provider instance a provider-backed config is served by', async () => {
     await seedStores(storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1'), [
       cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
@@ -2596,6 +2613,42 @@ describe('embedClassifierDescriptions', () => {
       'document',
       { provider: undefined, abortSignal: signal },
     )
+  })
+
+  it("warns under the run's id when the model cut a description", async () => {
+    await openLocalStory()
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    vi.mocked(embedTexts).mockResolvedValue({ vectors: [], dim: 384, truncated: [0, 2] })
+
+    await embedClassifierDescriptions(['new', 'a knight', 'a sellsword'], signal, 'act_1')
+
+    expect(warn.mock.calls).toEqual([
+      [
+        'embedder.input_truncated',
+        { modelId: MINILM, count: 2, intent: 'document', texts: [0, 2] },
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
+  it.each<[string, number[] | null | undefined]>([
+    ['cut none', []],
+    ['cannot tell', null],
+    // An older main leaves the field out of its reply.
+    ['says nothing', undefined],
+  ])('warns of no cut when the backend %s', async (_label, truncated) => {
+    await openLocalStory()
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    vi.mocked(embedTexts).mockResolvedValue({
+      vectors: [],
+      dim: 384,
+      truncated: truncated as number[] | null,
+    })
+
+    await embedClassifierDescriptions(['new', 'a knight'], signal, 'act_1')
+
+    expect(embedTexts).toHaveBeenCalledOnce()
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it("hands the caller's signal to the embed, so a cancel ends it", async () => {

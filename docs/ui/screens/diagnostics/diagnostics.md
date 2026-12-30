@@ -782,10 +782,10 @@ Visual treatment:
 - **Method** — short label (`GET`, `POST`, `PUT`, etc.),
   monospace, ~50px column. `--fg-secondary`, except on an open row.
 - **URL** — host + path. `ui-monospace`, truncates with ellipsis
-  at column width. A key in a query parameter or userinfo is
-  redacted, as Google's catalog fetch and `Test` carry one; path
-  segments are left unchanged
-  ([`observability.md → Privacy`](../../../observability.md#privacy)).
+  at column width. A key is redacted wherever it stands but the host,
+  in a query parameter, as Google's catalog fetch and `Test` carry one,
+  in userinfo or in the path
+  ([`observability.md → Header redaction`](../../../observability.md#header-redaction)).
 - **Status slot** — focal state-aware visual. See
   [Row state-aware visual](#row-state-aware-visual-tab-3) below.
 - **Duration** — `1.84s` or `——` for in-flight. Right-aligned,
@@ -851,8 +851,9 @@ as its text.
   redaction, request body). Response section reads `Waiting for
 response…` muted line.
 - **Completed**: request section + `─── Response ───` divider +
-  response section (status, response headers with redaction,
-  duration, response body).
+  response section (status, response headers with redaction and, on
+  desktop, without the ones the app itself sets, duration, response
+  body).
 - **Not captured (`bodyCaptured: false`)**: a streamed call on mobile
   ([`observability.md → Streaming`](../../../observability.md#streaming)).
   Renders as completed, the duration reading `0.42s (to headers)`, with

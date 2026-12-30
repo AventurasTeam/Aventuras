@@ -971,6 +971,40 @@ describe('httpCallSink', () => {
     expect(rowOf(captured)).not.toHaveProperty('bodyCaptured')
   })
 
+  it("hides a key in a stored URL's path, in a query value among other text and in its fragment, and keeps the host", () => {
+    registerProviderSecrets({ apiKey: 'sk-in-the-path-0123456789' })
+    registerProviderSecrets({ apiKey: 'ollama' })
+    const urlOf = (url: string) =>
+      rowOf(httpCallSink.beginCall({ method: 'GET', url, requestHeaders: {} })).url
+
+    expect(
+      urlOf(
+        'https://gw.test/sk-in-the-path-0123456789/v1?auth=Bearer%20sk-in-the-path-0123456789#t=sk-in-the-path-0123456789',
+      ),
+    ).toBe('https://gw.test/***/v1?auth=Bearer%20***#t=***')
+    expect(urlOf('http://ollama:11434/ollama/v1')).toBe('http://ollama:11434/***/v1')
+  })
+
+  it("hides a key a stored header quotes among other text, on a call's way out and back", () => {
+    registerProviderSecrets({ apiKey: 'sk-quoted-0123456789' })
+    const id = httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://gw.test/v1',
+      requestHeaders: { referer: 'https://gw.test/sk-quoted-0123456789/v1' },
+    })
+    httpCallSink.completeCall(id, {
+      status: 401,
+      responseHeaders: {
+        'www-authenticate': 'Bearer error_description="key sk-quoted-0123456789"',
+      },
+    })
+
+    expect(rowOf(id)).toMatchObject({
+      requestHeaders: { referer: 'https://gw.test/***/v1' },
+      responseHeaders: { 'www-authenticate': 'Bearer error_description="key ***"' },
+    })
+  })
+
   it('stores an unparseable URL with its registered key redacted, rather than throwing', () => {
     registerProviderSecrets({ apiKey: 'AIzaFakeKey0123456789' })
     const url =

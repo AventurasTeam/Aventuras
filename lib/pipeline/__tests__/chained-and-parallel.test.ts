@@ -30,6 +30,7 @@ import {
 } from '@/lib/stores'
 
 import { expectRan, makeHarness, resetSingletons } from './harness'
+import { captureOf } from './turn-capture'
 
 const base = { affordance: 'invisible', gateBehavior: 'hard-gate', concurrencyPolicy: {} } as const
 
@@ -746,10 +747,10 @@ describe('split start', () => {
     expect(ended).toBe('ended')
     expect(generationStore.isUserEditBlocked()).toBe(false)
     // An open capture is never evicted, so enough of these would fill the buffer.
-    const capture = getDiagnosticsSnapshot().turnCaptures.find(
-      (t) => t.actionId === successor!.actionId,
-    )
-    expect(capture).toMatchObject({ outcome: 'failed', outcomeReason: 'unwound' })
+    expect(captureOf(successor!.actionId)).toMatchObject({
+      outcome: 'failed',
+      outcomeReason: 'unwound',
+    })
   })
 
   // Same contrived trigger on the starting run: its caller gets the throw, and the run still ends.
@@ -777,10 +778,10 @@ describe('split start', () => {
       },
     ])
     expect(generationStore.isUserEditBlocked()).toBe(false)
-    const capture = getDiagnosticsSnapshot().turnCaptures.find(
-      (t) => t.actionId === origin!.actionId,
-    )
-    expect(capture).toMatchObject({ outcome: 'failed', outcomeReason: 'unwound' })
+    expect(captureOf(origin!.actionId)).toMatchObject({
+      outcome: 'failed',
+      outcomeReason: 'unwound',
+    })
   })
 
   // Contrived trigger: the capture opening throws once the marker row is in.
