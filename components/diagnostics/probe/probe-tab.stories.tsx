@@ -460,6 +460,7 @@ export const TheListsFirstReadFails: Story = {
     await userEvent.click(button('Retry'))
     await expectCards(ENTRIES)
     await expect(queryButton('Retry')).toBeNull()
+    await expectFocusRound(() => screen.getByTestId('diagnostics-capture-list'))
   },
 }
 

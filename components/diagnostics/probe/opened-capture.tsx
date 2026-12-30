@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 
+import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
@@ -148,8 +149,16 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
   const setValuesOpen = (next: boolean) => setValuesOver(next ? simulatedKey : null)
   const values = useRowSheet(valuesOver !== null, setValuesOpen)
 
+  // `Retry` goes as its read lands.
+  const root = useRef<View>(null)
+  useReclaimLostFocus(root, String(read.status === 'failed'))
+
   return (
-    <View testID="diagnostics-opened-capture" className="min-h-0 flex-1">
+    <View
+      ref={root}
+      testID="diagnostics-opened-capture"
+      className="min-h-0 flex-1 web:outline-none"
+    >
       {/* Keyed: another capture can open under this body, and must not find its confirm open. */}
       <CaptureHeader
         key={`header ${captureKey}`}
