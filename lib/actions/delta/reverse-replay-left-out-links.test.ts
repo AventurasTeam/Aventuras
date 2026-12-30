@@ -246,14 +246,18 @@ describe('a link an undo leaves out goes to the delete holding its dead end', ()
     expect(await logged()).toEqual(['act_close'])
   })
 
-  it('waits on the row of the delete it goes to, whose own undo reads that payload', async () => {
+  it.each([
+    { left: 'deleted on its own', removal: remove('deleteHappeningInvolvement', LINK) },
+    { left: 'its happening’s delete captured', removal: remove('deleteHappening', HAP) },
+  ])('waits on the row of the delete that takes in a link $left', async ({ removal }) => {
     await land('act_pair', link)
-    await land('act_delete', remove('deleteHappeningInvolvement', LINK))
+    await land('act_delete', removal)
     await land('act_x', remove('deleteEntity', 'char_x'))
     let release = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
+    // That delete's own undo takes this key, and reads the payload the link goes into.
     const held = withKeyLock(rowLock('entities')({ branchId: 'b1', id: 'char_x' }), () => gate)
     const pending = undoOnly(['act_delete'])
     try {
@@ -332,6 +336,22 @@ describe('a translation an undo leaves out', () => {
 
     await undoOnly(['act_drop_rel'])
     expect(await translated()).toEqual([])
+    await undoOnly(['act_x'])
+    expect(await related()).toEqual([{ id, kind: 'rival' }])
+    expect(await translated()).toEqual([{ id: 'tr_1' }])
+  })
+
+  it('follows a relationship a character’s delete captured with it', async () => {
+    await land('act_rel', relate('rival', 'user_edit'))
+    const [{ id }] = await related()
+    await land('act_tr', translate('tr_1', 'character_relationship', id))
+    await land('act_lead', remove('deleteEntity', 'char_lead'))
+    await land('act_x', remove('deleteEntity', 'char_x'))
+
+    await undoOnly(['act_lead'])
+    expect(await heldBy('act_x', 'relationships')).toEqual([id])
+    expect(await heldBy('act_x', 'translations')).toEqual(['tr_1'])
+
     await undoOnly(['act_x'])
     expect(await related()).toEqual([{ id, kind: 'rival' }])
     expect(await translated()).toEqual([{ id: 'tr_1' }])

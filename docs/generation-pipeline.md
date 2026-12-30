@@ -2215,18 +2215,22 @@ and that link stays lost.
 **A link left out goes to the delete that holds its far end.** While
 that end is gone the link is absent, not dangling. It moves into the
 `undo_payload` of the delete still in the log that holds the end, among
-the rows that delete captured, as if it had stood when the delete ran,
-and keeps its logged writes. The undo that brings the end back then
-brings the link too, on a branch forked in between as well. Older undos
-in the same reversal apply to the copy there, as to any held row. With
-both ends gone it goes to the older of the two deletes: newest-first
-undo then reaches it with the other end already back, so no CTRL-Z has
-to move it on. A reversal that undoes the older one first moves it to
-the newer. A translation follows the row it names, a relationship left
-out by the same reversal included. A link is lost, its writes pruned
-with it, only when an end is in no delete, or when the older delete's
-payload has no key for the link's table, as one logged before its
-cascade took that table has not.
+the rows that delete captured, and keeps its logged writes. The undo
+that brings the end back then brings the link too, on a branch forked in
+between as well. Nothing else of that delete's action is done over: a
+[merge](./ui/screens/world/world.md#merge) of two characters re-creates
+on the kept one only the links live when it ran, so one that moves into
+the merged character's delete returns on that character when the merge
+is undone, and the kept one never gets it. Older undos in the same
+reversal apply to the copy there, as to any held row. With both ends
+gone it goes to the older of the two deletes: newest-first undo then
+reaches it with the other end already back, so no CTRL-Z has to move it
+on. A reversal that undoes the older one first moves it to the newer. A
+translation follows the row it names, a relationship left out by the
+same reversal included. A link is lost, its writes pruned with it, only
+when an end is in no delete, or when the older delete's payload has no
+key for the link's table, as one logged before its cascade took that
+table has not.
 
 An undo of an update whose row is absent and that no delete holds
 writes nothing, and the delta is pruned with the set. Only the row-blind

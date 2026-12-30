@@ -34,12 +34,17 @@ import {
 
 import { applyDeltaAction, applyDeltaActionGroupWithOutcomes } from './apply-delta-action'
 import { reverseCloseForRerun, reverseRunGroup } from './rerun-journal'
+import { readChapterCloseGroups } from '../chapters/close-groups'
 import { removeChapter } from '../chapters/remove-chapter'
 import { deleteEntityRow } from '../row-delete/delete-entity'
 import { deleteRow } from '../row-delete/delete-row'
 import { forkBranchCore } from '../stories/fork-branch'
 import { shownCounts } from '../story-entries/__tests__/shown-counts'
-import { rollbackToEntry, updateStoryEntryContent } from '../story-entries/operational'
+import {
+  resolveSweep,
+  rollbackToEntry,
+  updateStoryEntryContent,
+} from '../story-entries/operational'
 import { redoLastAction, undoLastAction } from '../story-entries/undo'
 import type { PipelineAction } from '../types'
 import { resolveCollision } from '../world/resolve-collision'
@@ -54,7 +59,12 @@ const LINK_TABLES = {
   translations,
 }
 type LinkTable = keyof typeof LINK_TABLES
-const PAYLOAD_KEYS = ['involvements', 'awareness', 'relationships', 'translations']
+const PAYLOAD_KEYS: readonly [string, LinkTable][] = [
+  ['involvements', 'happening_involvements'],
+  ['awareness', 'happening_awareness'],
+  ['relationships', 'character_relationships'],
+  ['translations', 'translations'],
+]
 
 type Row = Record<string, unknown> & { id: string }
 type World = Record<LinkTable | 'entities' | 'happenings' | 'chapters' | 'story_entries', Row[]>
@@ -118,7 +128,7 @@ async function open(): Promise<ReadonlySet<string>> {
   const haps = ['hap_1', 'hap_2', 'hap_3']
   await db.insert(happenings).values(haps.map((id) => ({ ...at, id, title: id })))
   const casts = haps.flatMap((happeningId) =>
-    ['char_a', 'char_c', 'char_d'].map((who) => ({
+    ['char_a', 'char_c'].map((who) => ({
       happeningId,
       who,
       key: `${happeningId}_${who}`,
@@ -186,30 +196,61 @@ async function log(branchId = B): Promise<Delta[]> {
     .orderBy(asc(deltas.logPosition))) as Delta[]
 }
 
-/** Each live link names live rows, and each link of the opening world is somewhere exactly once. */
+type Place = { readonly table: string; readonly row: Row }
+
+const isLinkTable = (table: string) => Object.hasOwn(LINK_TABLES, table)
+const endsOf = (row: Row) =>
+  ['happeningId', 'entityId', 'characterId', 'aId', 'bId', 'targetId'].flatMap(
+    (column) => (row[column] as string | undefined) ?? [],
+  )
+const pairOf = ({ table, row }: Place) => [table, ...endsOf(row)].join(' ')
+
+const liveLinks = (w: World): Place[] =>
+  Object.keys(LINK_TABLES).flatMap((table) => w[table as LinkTable].map((row) => ({ table, row })))
+
+/** Every link, live or in a delete's payload. */
+function places(w: World, logged: readonly Delta[]): Place[] {
+  const held = logged
+    .filter((d) => d.op === 'delete')
+    .flatMap((d) => [
+      ...(isLinkTable(d.targetTable) ? [{ table: d.targetTable, row: d.undoPayload as Row }] : []),
+      ...PAYLOAD_KEYS.flatMap(([key, table]) =>
+        ((d.undoPayload?.[key] as Row[] | undefined) ?? []).map((row) => ({ table, row })),
+      ),
+    ])
+  return [...liveLinks(w), ...held]
+}
+
+/**
+ * Each live link names live rows, each link is in one place at most, one of the opening world in
+ * exactly one, and every write to a link left in the log is to one that is somewhere.
+ */
 async function expectLinksKept(opening: ReadonlySet<string>, branchId = B): Promise<void> {
   const w = await world(branchId)
+  const logged = await log(branchId)
   const live = new Set(
     [w.entities, w.happenings, w.character_relationships].flatMap((rows) => rows.map((r) => r.id)),
   )
-  const ends = (row: Row) =>
-    ['happeningId', 'entityId', 'characterId', 'aId', 'bId', 'targetId'].flatMap(
-      (column) => (row[column] as string | undefined) ?? [],
-    )
-  const links = Object.keys(LINK_TABLES).flatMap((table) => w[table as LinkTable])
-  expect(links.filter((row) => !ends(row).every((id) => live.has(id)))).toEqual([])
+  expect(liveLinks(w).filter(({ row }) => !endsOf(row).every((id) => live.has(id)))).toEqual([])
 
-  const held = (await log(branchId))
-    .filter((d) => d.op === 'delete')
-    .flatMap((d) => [
-      ...(Object.hasOwn(LINK_TABLES, d.targetTable) ? [d.targetId] : []),
-      ...PAYLOAD_KEYS.flatMap((key) => (d.undoPayload?.[key] as Row[] | undefined) ?? []).map(
-        (row) => row.id,
-      ),
-    ])
-  const places = [...links.map((row) => row.id), ...held]
-  expect(places.filter((id) => opening.has(id)).sort()).toEqual([...opening].sort())
-  expect(new Set(places).size).toBe(places.length)
+  const ids = places(w, logged).map(({ row }) => row.id)
+  const known = new Set(ids)
+  expect(known.size).toBe(ids.length)
+  expect(ids.filter((id) => opening.has(id)).sort()).toEqual([...opening].sort())
+  const strays = logged.filter((d) => isLinkTable(d.targetTable) && !known.has(d.targetId))
+  expect(strays).toEqual([])
+}
+
+/**
+ * Runs a reversal that takes `taken` from the log: a pair whose link was written outside them is
+ * still somewhere, if only as the older link of that pair.
+ */
+async function keepingPairs(taken: readonly Delta[], reverse: () => Promise<void>): Promise<void> {
+  const created = new Set(taken.filter((d) => d.op === 'create').map((d) => d.targetId))
+  const before = places(await world(), await log()).filter(({ row }) => !created.has(row.id))
+  await reverse()
+  const after = new Set(places(await world(), await log()).map(pairOf))
+  expect(before.map(pairOf).filter((pair) => !after.has(pair))).toEqual([])
 }
 
 const stored = () => ({
@@ -424,8 +465,12 @@ async function randomRun(seed: number, trace: string[]): Promise<void> {
     const entry = pick(w.story_entries)
     if (!entry) return
     const expectedCounts = await shownCounts(B, entry.id, ctx)
-    expect(await rollbackToEntry(B, entry.id, ctx, { expectedCounts })).toMatchObject({
-      status: 'ok',
+    const swept = await resolveSweep(B, entry.id, ctx)
+    if ('status' in swept) throw new Error(swept.reason)
+    await keepingPairs(swept.window, async () => {
+      expect(await rollbackToEntry(B, entry.id, ctx, { expectedCounts })).toMatchObject({
+        status: 'ok',
+      })
     })
   }
 
@@ -453,7 +498,7 @@ async function randomRun(seed: number, trace: string[]): Promise<void> {
     ['turn', 14, turn],
     ['close', 10, close],
     ['remove link', 14, removeLink],
-    ['pass', 12, pass],
+    ['pass', 16, pass],
     [
       'delete entity',
       7,
@@ -500,8 +545,10 @@ async function randomRun(seed: number, trace: string[]): Promise<void> {
       7,
       async (w) => {
         const chapter = latestChapter(w)
-        if (chapter)
-          expect(await removeChapter(B, chapter.id, 'whole', ctx)).toEqual({ status: 'ok' })
+        if (!chapter) return
+        await keepingPairs(await readChapterCloseGroups(B, chapter.id, ctx), async () =>
+          expect(await removeChapter(B, chapter.id, 'whole', ctx)).toEqual({ status: 'ok' }),
+        )
       },
     ],
     ['re-run', 4, (w) => rerun(w, false)],
