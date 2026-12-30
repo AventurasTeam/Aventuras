@@ -1,5 +1,5 @@
 import type { SyncEntityType, SyncVector } from '#lib/types/sync.ts'
-import { statement, type DbStatement } from '../dbStatement'
+import { statement, type DbStatement } from '#lib/services/dbStatement.ts'
 
 /** Gives an item an identity and this device's first edit, unless it already has one. */
 export function ensureIdentityStatements(

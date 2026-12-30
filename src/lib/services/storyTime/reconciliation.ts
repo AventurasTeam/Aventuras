@@ -7,7 +7,7 @@
  */
 
 import type { Chapter, Checkpoint, StoryEntry, TimeAnchor, TimeTracker } from '#lib/types/index.ts'
-import { statement, type DbStatement } from '../dbStatement'
+import { statement, type DbStatement } from '#lib/services/dbStatement.ts'
 import type { ReconciledTime } from './reconcile'
 import type { Boundary } from './boundaries'
 import { toMinutes } from './minutes'

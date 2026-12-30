@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SyncEnvelope, SyncWebviewRequest } from '#lib/types/sync.ts'
-import { statement, type DbStatement } from '../dbStatement'
+import { statement, type DbStatement } from '#lib/services/dbStatement.ts'
 
 const sync = {
   request: vi.fn(),

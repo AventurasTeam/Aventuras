@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Chapter, StoryEntry, TimeAnchor, TimeTracker } from '#lib/types/index.ts'
 import type { Checkpoint } from '#lib/types/index.ts'
-import type { DbStatement } from '../dbStatement'
+import type { DbStatement } from '#lib/services/dbStatement.ts'
 import {
   planReconciliation,
   fingerprintPreview,

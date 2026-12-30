@@ -1,4 +1,4 @@
-import { statement, type DbStatement } from '../dbStatement'
+import { statement, type DbStatement } from '#lib/services/dbStatement.ts'
 import type { PackExport } from './validation'
 
 const TEMPLATE_SQL = `INSERT INTO pack_templates (id, pack_id, template_id, content, content_hash, baseline_hash, created_at, updated_at)

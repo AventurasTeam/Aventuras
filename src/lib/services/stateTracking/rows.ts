@@ -6,7 +6,7 @@ import type {
   WorldStateMarkType,
   WorldStateRecord,
 } from '#lib/types/index.ts'
-import type { SqlValue } from '../dbStatement'
+import type { SqlValue } from '#lib/services/dbStatement.ts'
 
 export const RECORD_COLUMNS = [
   'id',
