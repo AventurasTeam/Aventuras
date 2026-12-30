@@ -15,7 +15,7 @@ import { create } from 'zustand'
 import { LayerExitContext } from '../layer-exit'
 
 // As their libraries write them: each hands its children on from a passive effect, @gorhom/portal
-// (a bottom Sheet) through a reducer, @rn-primitives/portal (a Dialog, a Popover) through a store.
+// (a bottom Sheet) through a reducer, @rn-primitives/portal (native's Dialog, Popover) through a store.
 type Portaled = ReadonlyMap<string, ReactNode>
 const SheetPortalContext = createContext<Dispatch<[string, ReactNode]>>(() => {})
 
@@ -34,7 +34,7 @@ function SheetPortalProvider({ children }: { children: ReactNode }) {
   )
 }
 
-// Once its exit starts, gorhom's modal drops what it is handed (`handlePortalRender`).
+// Dismissed, gorhom's modal drops what it is handed until it is gone (`handlePortalRender`).
 export const sheetLeaving = { current: false }
 
 function SheetPortal({ children }: { children: ReactNode }) {
@@ -82,6 +82,19 @@ const inPopoverOfSheet: Layer = ({ children }) => (
 )
 export const inSheetsThreeDeep: Layer = ({ children }) =>
   inSheet({ children: inSheet({ children: inSheet({ children }) }) })
+
+/** Work that a slow device does in every commit that hands its children on. */
+function Slow({ children }: { children: ReactNode }): ReactNode {
+  const until = performance.now() + 20
+  while (performance.now() < until);
+  return children
+}
+
+/** Three Sheets, one from another, whose answer takes far longer than any short timer. */
+export const inSlowSheets: Layer = ({ children }) => {
+  const inner = inSheet({ children: <Slow>{inSheet({ children })}</Slow> })
+  return inSheet({ children: <Slow>{inner}</Slow> })
+}
 export const inNoLayer: Layer = ({ children }) => children
 
 export const LAYERS: [string, Layer][] = [

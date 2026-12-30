@@ -35,11 +35,23 @@ vi.mock('@rn-primitives/dialog', async () => {
       <Root.Provider value={{ onOpenChange: () => {}, ...root }}>{children}</Root.Provider>
     ),
     useRootContext: () => useContext(Root),
+    Portal: ({ children }: { children: ReactNode }) => children,
+    Overlay: () => null,
+    Title: () => null,
+    Content: ({ children }: { children: ReactNode }) => children,
   }
 })
 vi.mock('@rn-primitives/slot', () => ({}))
 vi.mock('react-native-keyboard-controller', () => ({}))
-vi.mock('react-native-reanimated', () => ({}))
+vi.mock('react-native-reanimated', () => ({
+  FadeIn: { duration: () => undefined },
+  FadeOut: undefined,
+  SlideInRight: { duration: () => undefined },
+  SlideOutRight: undefined,
+}))
+vi.mock('@/components/ui/native-only-animated-view', () => ({
+  NativeOnlyAnimatedView: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
@@ -68,7 +80,10 @@ function sheet(open: boolean) {
 
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  modal.dismiss.mockReset()
+})
 
 describe('a bottom Sheet’s word to the fields in it', () => {
   it('says that it is leaving from its dismissal until it is gone', async () => {
@@ -100,5 +115,34 @@ describe('a bottom Sheet’s word to the fields in it', () => {
     expect(leaving?.current).toBe(false)
     unmount()
     expect(leaving?.current).toBe(true)
+  })
+
+  it('says nothing yet when it closes while it still rises: gorhom hands on until its exit', async () => {
+    const { rerender } = render(sheet(true))
+    await tick()
+    rerender(sheet(false))
+    await tick()
+    expect(modal.dismiss).not.toHaveBeenCalled()
+    expect(leaving?.current).toBe(false)
+    act(() => modal.props?.onChange(0))
+    expect(modal.dismiss).toHaveBeenCalledOnce()
+    expect(leaving?.current).toBe(true)
+  })
+})
+
+describe('a right-anchored Sheet', () => {
+  it('has no word for its fields: it is a Dialog, whose portal hands on to its end', async () => {
+    leaving = { current: true }
+    render(
+      <ThemeProvider>
+        <Sheet open onOpenChange={() => {}}>
+          <SheetContent anchor="right">
+            <Probe />
+          </SheetContent>
+        </Sheet>
+      </ThemeProvider>,
+    )
+    await tick()
+    expect(leaving).toBeNull()
   })
 })

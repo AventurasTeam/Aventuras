@@ -12,6 +12,7 @@ import {
   BusyScreen,
   inNoLayer,
   inSheet,
+  inSlowSheets,
   LAYERS,
   PortalHosts,
   rest,
@@ -178,7 +179,13 @@ function typeFast(native: NativeField, text: string) {
   for (const char of text) deliver(char === '<' ? native.backspace() : native.key(char))
 }
 
-const nextTask = () => new Promise((resolve) => setImmediate(resolve))
+/** Keys at default priority, each in a task of its own. */
+async function typeAsAndroid(native: NativeField, text: string) {
+  for (const char of text) {
+    ;(char === '<' ? native.backspace() : native.key(char))()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
 
 beforeAll(() => {
   // React's own scheduling is what these tests are about, and `act` replaces it.
@@ -209,6 +216,37 @@ describe('useControlledTextSync on native', () => {
     rerender({ value: 'abc' })
     expect(commands.setTextAndSelection).toHaveBeenCalledWith(host, 0, 'abc', 3, 3)
   })
+
+  // RN's TextInput writes a changed `defaultValue` into the field too.
+  it('hands React Native the first text for good, never a later one', () => {
+    const { result, rerender } = renderHook(
+      ({ value }: { value: string }) =>
+        useControlledTextSync({ value, defaultValue: undefined, onChange: undefined }),
+      { initialProps: { value: 'ab' } },
+    )
+    rerender({ value: 'abc' })
+    expect(result.current.fieldProps).toEqual({
+      defaultValue: 'ab',
+      onChange: expect.any(Function),
+    })
+  })
+
+  it('leaves a field that nobody holds to itself', async () => {
+    const { result, rerender } = renderHook(() =>
+      useControlledTextSync({ value: undefined, defaultValue: 'to', onChange: undefined }),
+    )
+    expect(result.current.fieldProps.defaultValue).toBe('to')
+    const native = new NativeField('to')
+    ;(result.current.hostRef as RefObject<unknown>).current = native
+    native.onChange = result.current.fieldProps.onChange!
+    commands.setTextAndSelection.mockClear()
+    native.key('w')()
+    await rest()
+    rerender()
+    await rest()
+    expect(native.text).toBe('tow')
+    expect(commands.setTextAndSelection).not.toHaveBeenCalled()
+  })
 })
 
 describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) => {
@@ -222,10 +260,7 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
 
   it('keeps keys React Native hands on at default priority', async () => {
     const { native, host } = await mountField(Layer)
-    for (const char of 'old port') {
-      native.key(char)()
-      await nextTask()
-    }
+    await typeAsAndroid(native, 'old port')
     await rest()
     expect([native.text, host.text]).toEqual(['old port', 'old port'])
     expect(native.rewrites).toEqual([])
@@ -323,6 +358,7 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
     ['trims', (typed: string) => typed.trim(), '12 ', '12'],
     ['reformats', (typed: string) => typed.toUpperCase(), 'port', 'PORT'],
     ['refuses', () => '', 'x', ''],
+    ['refuses', () => '', 'ab<', ''],
   ])('shows what a host holds that %s the text', async (_verb, accept, typed, held) => {
     const { native, host } = await mountField(Layer, { accept })
     typeFast(native, typed)
@@ -339,6 +375,51 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
     typeFast(native, 'x')
     await rest()
     expect([native.text, host.text, native.caret]).toEqual(['123456', '123456', 2])
+  })
+})
+
+// The device: every key came at default priority, in a task of its own.
+describe.each(LAYERS)('a field in %s that gets its keys as Android hands them on', (_, Layer) => {
+  it('keeps a word typed into the middle of the text, caret included', async () => {
+    const { native, host } = await mountField(Layer, { text: 'the town' })
+    native.caret = 4
+    await typeAsAndroid(native, 'old ')
+    await rest()
+    expect([native.text, host.text, native.caret]).toEqual(['the old town', 'the old town', 8])
+    expect(native.rewrites).toEqual([])
+  })
+
+  it('keeps keys that go back over an earlier text', async () => {
+    const { native, host } = await mountField(Layer)
+    await typeAsAndroid(native, 'ab<<ac<b')
+    await rest()
+    expect([native.text, host.text, native.rewrites]).toEqual(['ab', 'ab', []])
+  })
+
+  it('shows what a host holds that filters the text', async () => {
+    const { native, host } = await mountField(Layer, {
+      accept: (typed) => typed.replace(/\D/g, ''),
+    })
+    await typeAsAndroid(native, '1a2b')
+    await rest()
+    expect([native.text, host.text]).toEqual(['12', '12'])
+  })
+
+  it('takes a clear while keys are still under way', async () => {
+    const { native, host } = await mountField(Layer)
+    await typeAsAndroid(native, 'town')
+    host.set('')
+    await rest()
+    expect([native.text, host.text]).toEqual(['', ''])
+  })
+})
+
+describe('a field whose answer takes a slow device long', () => {
+  it('waits for it, however long it takes', async () => {
+    const { native, host } = await mountField(inSlowSheets)
+    typeFast(native, 'to')
+    await rest()
+    expect([native.text, host.text, native.rewrites]).toEqual(['to', 'to', []])
   })
 })
 
