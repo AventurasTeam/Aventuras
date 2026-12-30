@@ -1,4 +1,4 @@
-# Controlled TextInput inside a portal loses the caret on Android
+# Controlled TextInput inside a portal loses the caret and keys
 
 A controlled `TextInput` rendered inside a portal — which means every
 Sheet, Select, and popover form — walks the caret one position left on
@@ -7,10 +7,17 @@ any mid-string edit on Android. A bottom Sheet's portal is
 Select's and a Popover's is `@rn-primitives/portal`'s.
 Backspace between `u` and `h` in `Buh` deletes the right character
 but parks the caret before `B`; inserting mid-string lands the new
-character one slot early. End-of-string edits are unaffected, and
-web never showed it, which is why the bug survived desktop testing. A
-bottom Sheet's portal hands a `value` on a commit late on web too; fast
-typing there is untested.
+character one slot early. End-of-string edits are unaffected.
+
+Web has the same fault in a **bottom Sheet** alone, which is every Sheet
+in a window under 640 px. There a word typed into the middle ends up at
+the end at any typing speed ("old " into "the town" gives "the
+otownld "), an IME's word and a dead key come out garbled, and an undo
+does nothing. A Dialog, a Select's list and a Popover are safe on web:
+Radix portals them with React's own `createPortal`, which hands on in the
+same commit. `@gorhom/portal` has no web variant, and neither has
+`@rn-primitives/portal`, which carries an inline combobox's list on web
+too (`components/ui/searchable-overlay-list.tsx`); its field sits outside.
 
 **Why.** RN's `useTextInputStateSynchronization` assumes the
 consumer's `setState` (from `onChangeText`) and its own
@@ -38,61 +45,145 @@ restore loses one position.
 - Controlled round-trip through the portal — **cause**: the same
   field uncontrolled is correct.
 
+## The second fault: a late value over newer keys
+
+Holding `value` back from RN and pushing it only where it differed from
+the native text cured the caret and left the late commit itself. On a
+slow device a second key lands before the first one's `value` is through
+the portal. That older `value` then differs from the native text and was
+pushed over it, with a current event count and the caret at the end, so
+native took it. The keys that followed built on the older text: letters
+went missing, a word typed into the middle ended up at the end, and
+`131072` was saved as `12`.
+
+How wide the window is depends on the portal. On a device every key
+reaches React at default priority, so the portal's effect waits for a
+later task and a key can land before it. `@rn-primitives/portal` hands on
+through a store, which is that one wait; `@gorhom/portal`'s reducer adds a
+second. On the emulator, held to slow cores, a Sheet lost keys in up to 13
+of 25 tries, and in 15 of 24 for a word typed into the middle. A Dialog
+and a Popover did in one of 25 now and then, and a Dialog in 7 of 25 for
+such a word.
+
 ## The fix
 
 `components/ui/controlled-text-sync.native.ts` (consumed by `Input`
 and `Textarea`): never hand `value` to the native TextInput. Pass a
-frozen `defaultValue`, track the native text and event count from
-`onChange`, and push imperatively — the same `setTextAndSelection`
-command RN's own `clear()` uses — only when `value` diverges from
-the last native text: clear buttons, resets, programmatic fills.
-Web keeps the plain controlled passthrough
-(`controlled-text-sync.ts`); React DOM applies controlled values
-synchronously. That doesn't make a bottom Sheet's portal synchronous:
-`@gorhom/portal` has no web variant, and a field in one on web is
-untested.
+frozen `defaultValue`, copy the native text and event count out of
+`onChange`, and push the host's `value` with `setTextAndSelection`, the
+command RN's own `clear()` uses, only where it differs **and the last key
+is answered**.
 
-Verified on device: caret holds on backspace + insert mid-string in
-a gorhom sheet (`app/dev/sheet.tsx` probes), while the bare
-controlled TextInput next to it still faults; SearchableOverlayList's
-clear X (the divergence-push path) empties the field with focus
-retained and typing resumes cleanly.
+While a key is unanswered, `value` is older than the host's own state,
+which has every key already. So nothing in it is worth pushing, whatever
+it says. Two things answer a key:
+
+- **The host's echo of it.** That is the usual one, and the sooner.
+- **A transition started in the change handler,** for a key the host
+  refused, or whose echo leaves `value` as it was. React renders one only when
+  nothing more urgent is left, and it runs pending effects before it
+  decides, so every portal on the way has handed its children on by then.
+  A timer can't say that: over three portals it fires too early. But a
+  screen that updates without a gap, as a streaming reply may on a slow
+  phone, keeps a transition waiting, which is why the echo counts too.
+
+Once the last key is answered the two agree, or the host meant the
+difference: a clear button, a reset, a filled-in suggestion, a refused
+key.
+
+A Sheet that the app dismisses (a button, Back, Escape) never answers.
+gorhom drops every update from `dismiss()` on, while the field stays
+mounted and focused, so `Sheet` says so through `LayerExitContext`
+(`components/ui/layer-exit.ts`) and the sync leaves such a field alone. A
+drag or a tap on the scrim closes it without `dismiss()`, and updates go
+on until it is gone.
+
+**Web** (`controlled-text-sync.ts`) keeps the field controlled, so React
+DOM still writes `value` back after every key. In a bottom Sheet, told by its
+`LayerExitContext`, it hands React DOM the field's own text until the last
+key is answered, by the same two answers, and the host's `value` from then
+on. So nothing is written into the element while keys are under way, and
+its caret, composition and undo steps stand. Any other field is handed
+`value` as it comes.
+
+`app/dev/sheet.tsx` has the caret probes for a device: a synced field, a
+bare controlled one that still faults, and an uncontrolled one.
 
 ## Contract and known limits
 
-- While the field is focused and being typed in, **native text is
-  authoritative**: a `value` that arrives before the next key cannot
-  revert a keystroke. A later one can, as below. A consumer that
-  transforms text in `onChangeText` (uppercase, filtering) will still
-  sync, but the caret jumps to the end on each divergence — no such
-  consumer exists today.
-- A programmatic write racing an in-flight keystroke event can be
-  dropped by native's event-count guard (state stays consistent; the
-  write is lost). The window is one event round-trip.
-- The late commit can still undo a key. If a second key lands before the
-  first one's `value` has come through the portal, that older `value`
-  differs from the native text and is pushed over it. Sent as key events
-  back to back, `abcdef` ended as `bcdef` in 2 of 30 tries in a Sheet.
-  A field whose state is held inside the Sheet, Dialog or Popover doesn't
-  meet it.
+- **A host sets `value` in the change handler itself.** One that sets it
+  later, after a timer, a promise or in its own transition, reads as
+  refusing the key, and the key is taken back.
+- **And it doesn't write it again from a passive effect.** A key that
+  lands before that effect is undone in the host by the text from before
+  it, and the sync shows what the host holds, with no layer needed. The
+  inline combobox did, which is how a Category is typed on a native
+  tablet: 8 of 10 tries came out wrong on slow cores. It syncs in a layout
+  effect now, which runs before the next key can.
+- **It gives a field its text at the mount.** One that opened empty and
+  was filled by an effect right after stayed empty on Android: the push
+  went out and never showed.
+- **A host that changes or refuses a key wins** once typing rests, also
+  where there is no layer: the field shows what the host holds. The caret
+  stays where native keeps it, in proportion on Android and counted from
+  the end on iOS (read in RN's source, not run); web puts it at the end. A
+  push at rest puts it at the end.
+- **In a bottom Sheet on web a refused key shows for a frame or two**
+  before it goes, and takes a key typed meanwhile with it. One host is
+  there: the reader's world-time editor, whose fields
+  (`TierTupleInput`) empty on a stray `-`. Elsewhere on web it goes
+  before it is drawn.
+- **A write that a later key overtakes is lost in the host**, not in the
+  sync: that key's event carries the text from before the write, and the
+  host takes it. The window is one trip through the portal, or one event
+  round-trip where there is none. If the keys typed meanwhile spell the
+  written text, the write passes for their echo, and the field shows an
+  older text for a commit.
+- **Never keep the event.** React Native's renderer empties it after the
+  handlers and uses the same object for the next one, so a kept event
+  throws on `nativeEvent.eventCount` and can't tell two keys apart. A
+  react-dom test doesn't show it unless its field does the same.
+- `LayerExitContext` doesn't cross `@rn-primitives/portal`, so a field in
+  a Popover or Dialog opened from a Sheet isn't told that the Sheet is
+  closing under it. No screen has one.
+- While a transition is kept waiting, by updates without a gap or by one
+  that suspends elsewhere, a key without an echo of its own keeps a write
+  back, and the next key undoes that write. Such a key was refused, or its
+  text was `value` already: `a`, `ab`, `a` within one render. The app has
+  no `Suspense` boundary of its own.
+- **A render that throws answers too early.** React then renders again at
+  once with every update it holds, transitions included, also under an
+  error boundary. In a layer the older `value` then goes over the key. The
+  app has no error boundary, so a throw takes the whole screen.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
   [Input adornment DOM identity](./input-adornment-dom-identity.md).
+- `act` flushes a transition together with everything else, and Testing
+  Library's `fireEvent` runs in it, so a test of this window has to leave
+  both out (`controlled-text-sync.native.test.tsx`). A second `render` is
+  a React root with a queue of its own, so a busy screen has to share the
+  field's.
 
 ## How to apply
 
+A layer over `@gorhom/portal` provides `LayerExitContext`, as `Sheet`
+does. Its ref reads true while the layer keeps a field mounted and hands
+nothing on, and on web its presence alone turns the sync on: without it a
+field there has the web fault.
+
 A field that keeps its own text and rewrites it from its `value`, as
-`NumberInput` does, meets the late commit whatever the sync does: inside
-a Sheet, Dialog or Popover it has to read that `value` inside the portal,
-from a store or a component that is itself a child of it (`StepValues` in
+`NumberInput` does, meets the late commit whatever the sync does. It
+keeps every digit, but the text can come back respelled: `1,25` typed
+fast as `1.25`. Inside a layer, read that `value` inside the portal, from
+a store or a component that is itself a child of it (`StepValues` in
 `components/diagnostics/probe/simulate/simulated-capture.tsx`).
 
 Text fields must route through `Input` / `Textarea` — never a raw
 controlled `TextInput` — anywhere a portal is or may be in the
 ancestry (sheets, selects, dialogs, popovers). `TagInput` still
-holds a raw controlled `TextInput`; it currently mounts only on
-plain screens (wizard step-world), and must adopt
+holds a raw controlled `TextInput`; it mounts only on plain screens (the
+wizard, World, Story Settings, a chapter's card), and must adopt
 `useControlledTextSync` before it is ever placed inside an overlay.
 
 Related: [rn-primitives' native Portal drops custom contexts](./rn-primitives-portal-context.md)
