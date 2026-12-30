@@ -52,6 +52,7 @@ import { Icon } from '@/components/ui/icon'
 import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import {
+  POPOVER_EDGE_GAP_PX,
   POPOVER_WEB_ROOM,
   PopoverEdgeContent,
   TRIGGER_GAP_PX,
@@ -194,6 +195,31 @@ const OVERLAY_MAX_HEIGHT =
     ? (`min(${OVERLAY_MAX_HEIGHT_PX}px, ${POPOVER_WEB_ROOM})` as unknown as number)
     : OVERLAY_MAX_HEIGHT_PX
 
+const INLINE_LIST_MAX_PX = 320
+// With less than this under its field, the inline list goes over it if there is more.
+const INLINE_LIST_FLIP_PX = 160
+
+type WindowRect = { x: number; y: number; width: number; height: number }
+
+// Web. By the room alone, never by the rows: typing cuts the list, and it would jump sides.
+function inlinePopoverStyle({ x, y, width, height }: WindowRect): ViewStyle {
+  const taken = TRIGGER_GAP_PX + POPOVER_EDGE_GAP_PX
+  const below = window.innerHeight - (y + height) - taken
+  const above = y - taken
+  const upwards = below < INLINE_LIST_FLIP_PX && above > below
+  return {
+    // The rect is the window's. RN's types don't know `fixed`.
+    position: 'fixed' as 'absolute',
+    ...(upwards
+      ? { bottom: window.innerHeight - y + TRIGGER_GAP_PX }
+      : { top: y + height + TRIGGER_GAP_PX }),
+    left: x,
+    width,
+    zIndex: 50,
+    maxHeight: Math.min(INLINE_LIST_MAX_PX, Math.max(upwards ? above : below, 0)),
+  }
+}
+
 const STATIC_STYLES = {
   flex1: { flex: 1 } as ViewStyle,
   overlayChrome: {
@@ -210,7 +236,7 @@ const STATIC_STYLES = {
     left: 0,
     right: 0,
     marginTop: 4,
-    maxHeight: 320,
+    maxHeight: INLINE_LIST_MAX_PX,
     zIndex: 50,
     elevation: 8,
   } satisfies ViewStyle,
@@ -1786,12 +1812,7 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
   const portalName = useId()
   const listboxId = useId()
   const rowIdPrefix = useId()
-  const [anchorRect, setAnchorRect] = useState<{
-    x: number
-    y: number
-    width: number
-    height: number
-  } | null>(null)
+  const [anchorRect, setAnchorRect] = useState<WindowRect | null>(null)
 
   useEffect(
     () => () => {
@@ -1939,17 +1960,9 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
     [disabled, moveHighlight, currentQuery, setQuery, escClearsQueryFirst, onSubmit],
   )
 
-  const webPopoverStyle: ViewStyle | undefined =
-    anchorRect != null
-      ? {
-          position: 'absolute',
-          top: anchorRect.y + anchorRect.height + 4,
-          left: anchorRect.x,
-          width: anchorRect.width,
-          zIndex: 50,
-          maxHeight: 320,
-        }
-      : undefined
+  // Null off the web, where nothing here is a window's.
+  const webPopoverStyle =
+    Platform.OS === 'web' && anchorRect != null ? inlinePopoverStyle(anchorRect) : undefined
 
   const popoverBody = (
     <>

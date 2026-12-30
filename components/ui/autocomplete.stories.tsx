@@ -510,6 +510,59 @@ export const VirtualizedManyRows: Story = {
   },
 }
 
+const MANY_ENTRIES = Array.from({ length: 60 }, (_, i) => `Entry ${String(i + 1).padStart(2, '0')}`)
+
+/** The open list's box and its field's, with the field `room` px above the window's lower edge. */
+function fieldAboveTheEdge(
+  room: number,
+  play: (box: () => { list: DOMRect; field: DOMRect }, input: HTMLElement) => Promise<void>,
+): Story {
+  return {
+    parameters: { layout: 'fullscreen' },
+    render: () => (
+      <View className="min-h-screen justify-end" style={{ paddingBottom: room }}>
+        <ControlledAutocomplete sourceList={MANY_ENTRIES} placeholder="Entry…" />
+      </View>
+    ),
+    play: async ({ canvas }) => {
+      const input = await canvas.findByPlaceholderText('Entry…')
+      await userEvent.click(input)
+      await screen.findByRole('option', { name: 'Entry 01' })
+      const box = () => ({
+        list: screen.getByRole('listbox').parentElement!.getBoundingClientRect(),
+        field: input.parentElement!.getBoundingClientRect(),
+      })
+      await play(box, input)
+    },
+  }
+}
+
+/** With almost no room under the field the list stands over it, also once typing cuts it to a row. */
+export const LowOnTheScreenOpensUpwards = fieldAboveTheEdge(40, async (box, input) => {
+  await waitFor(() => {
+    const { list, field } = box()
+    expect(field.top - list.bottom).toBeCloseTo(4, 0)
+    expect(list.height).toBeCloseTo(320, 0)
+  })
+  await userEvent.type(input, '42')
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2))
+  await waitFor(() => {
+    const { list, field } = box()
+    expect(field.top - list.bottom).toBeCloseTo(4, 0)
+    expect(list.height).toBeLessThan(320)
+  })
+})
+
+/** With room for some of it the list stays under the field, and scrolls short of the edge. */
+export const StopsShortOfTheWindowEdge = fieldAboveTheEdge(240, async (box) => {
+  await waitFor(() => {
+    const { list, field } = box()
+    expect(list.top - field.bottom).toBeCloseTo(4, 0)
+    expect(list.left).toBeCloseTo(field.left, 0)
+    expect(window.innerHeight - list.bottom).toBeCloseTo(8, 0)
+  })
+})
+
 // F2 flips `disabled` from a capture listener, so the open list isn't dismissed by a click.
 function DisableToggleAutocomplete() {
   const [disabled, setDisabled] = useState(false)

@@ -185,7 +185,10 @@ three.
   typing.
 - A [`Popover`](./overlays.md) anchored to the input; the popover
   wrapper is presentational (positioning only), holding a
-  `role="listbox"` region.
+  `role="listbox"` region. It stands under the input. On web, with less
+  than 160 px of room there and more above, it stands over it instead:
+  the room decides, not the rows, so typing never moves it across. It
+  stops 8 px short of the window's edge and scrolls.
 - Focus stays in the input; `↓`/`↑` move `aria-activedescendant`
   over the `role="option"` rows. **No focus trap** — Tab leaves the
   field and closes the popover.
