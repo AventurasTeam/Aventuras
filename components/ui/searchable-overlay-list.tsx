@@ -1863,7 +1863,7 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
       if (row.disabled) return
       setOpen(false)
       onActivate(row)
-      // Input sync happens via the valueLabel useEffect once the consumer's state propagates —
+      // Input sync happens via the valueLabel effect once the consumer's state propagates —
       // works for both click-pick (after the blur timer's setOpen no-op) and Enter-pick.
     },
     [onActivate],
