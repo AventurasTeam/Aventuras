@@ -1027,7 +1027,7 @@ describe('the native hub row list', () => {
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
   })
 
-  // The Delta log hides its rows for the length of the search, so one without an end hides them for good.
+  // The Delta log hides its rows while the search runs, so one without an end hides them for good.
   it('gives a row up after 15 s that bring it no nearer, with none left to open', () => {
     vi.useFakeTimers()
     flatList.failures = Infinity
@@ -1065,6 +1065,27 @@ describe('the native hub row list', () => {
 
     act(() => vi.advanceTimersByTime(200))
     expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  // Android runs no timers for an app in the background, while its clock goes on.
+  it('goes on with a search the app was away from for longer than that', () => {
+    vi.useFakeTimers()
+    flatList.failures = 5
+    const calls: string[] = []
+    renderList({
+      focusId: 'd',
+      onFocusDone: () => calls.push('done'),
+      expandedId: null,
+      onExpandedChange: (id) => calls.push(`open ${id}`),
+    })
+    layOut()
+    act(() => vi.advanceTimersByTime(100))
+
+    vi.setSystemTime(Date.now() + 20_000)
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(calls).toEqual(['done'])
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(6)
   })
 
   // Tablet's slot opens the row as the arrival applies, before the list has looked for it.

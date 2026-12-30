@@ -33,9 +33,9 @@ export type { HubRowListProps, RowExpansion } from './row-list-shared'
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
 // to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
-// A focus that can't be reached still ends. Time since more rows measured, not tries: 250 rows take
-// a slow device about 6 s.
-const FOCUS_GIVE_UP_MS = 15_000
+// A focus that can't be reached still ends: 15 s of tries since more rows measured, where 250 rows
+// take a slow device about 6 s. Not by the clock, which goes on while a background app's timers rest.
+const FOCUS_GIVE_UP_TRIES = 300
 // Android anchors a list again a frame or so after drawing it. Between VirtualizedList's own window
 // updates, every 50 ms from there: rows that share a render with one don't shift the window.
 const REATTACH_MS = 80
@@ -417,14 +417,12 @@ export function HubRowList<T>({
     }
     endFocus.current = end
     let furthest = -1
-    let progressedAt = 0
+    let triesSince = 0
     const isStuck = () => {
       const { scrollEnd: lowest } = latest.current
-      if (lowest > furthest) {
-        furthest = lowest
-        progressedAt = Date.now()
-      }
-      return Date.now() - progressedAt >= FOCUS_GIVE_UP_MS
+      triesSince = lowest > furthest ? 0 : triesSince + 1
+      furthest = Math.max(furthest, lowest)
+      return triesSince >= FOCUS_GIVE_UP_TRIES
     }
     const attempt = () => {
       const index = indexOfFocus()
@@ -432,12 +430,12 @@ export function HubRowList<T>({
         end()
         return
       }
-      const stuck = isStuck()
       // FlatList throws for an index past the rows it has, and gets the newest a commit late.
-      if (!latest.current.drawn && !stuck) {
+      if (!latest.current.drawn) {
         timer = setTimeout(attempt, FOCUS_RETRY_MS)
         return
       }
+      const stuck = isStuck()
       const { items: rows, keyOf: keyOfRow, scrollEnd: lowest } = latest.current
       const top = cells.top(focusId)
       // Content ends with the rows measured so far. An aim past that is final only once the last

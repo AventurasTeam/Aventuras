@@ -748,7 +748,7 @@ describe('HistoryTab change prose', () => {
     await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(VOICE_PROSE))
   })
 
-  // A row's prose is a diff and the list isn't virtualized, so a tick that did both would cost all of it.
+  // A row's prose is a diff, and the list isn't virtualized: a tick must not word every loaded row.
   it('words no prose again as minutes pass, nor a row whose time reads the same', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     const hours = 3 * 60 * 60_000
