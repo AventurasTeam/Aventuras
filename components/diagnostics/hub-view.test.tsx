@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { HubView } from './hub-view'
-import { HUB_STORY_DB } from './stories/hub-story-reads'
+import { createHubStoryReads, HUB_STORY_DB } from './stories/hub-story-reads'
 import { stubNavigation } from './stories/stub-navigation'
 
 // Stubbed: each reaches native code, or every tab's body, which this view's own rules don't need.
@@ -40,6 +40,31 @@ const arriveAt = (actionId: string) =>
     void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, HUB_STORY_DB)
   })
 
+/** A user edit's arrival on a branch whose story is still being read, until `settle`. */
+function arriveOnUnread(focusBranchId: string) {
+  const branch = { name: 'Main', parentBranchId: null, forkEntryId: null, createdAt: 0 }
+  const reads = createHubStoryReads({
+    stories: [{ id: 'story_1', currentBranchId: 'br_main' }],
+    branches: [{ ...branch, id: 'br_main', storyId: 'story_1' }],
+  })
+  diagnosticsHubStore.__setReads(reads)
+  const release = reads.hold()
+  let pending = Promise.resolve()
+  act(() => {
+    pending = diagnosticsHubStore.arrive(
+      { tab: 'turns', focusBranchId, focusDeltaId: 'delta_1' },
+      HUB_STORY_DB,
+    )
+  })
+  return {
+    settle: () =>
+      act(async () => {
+        release()
+        await pending
+      }),
+  }
+}
+
 function mountHub({ focused = true } = {}) {
   const navigation = stubNavigation(focused)
   const { unmount } = render(
@@ -57,6 +82,7 @@ function mountHub({ focused = true } = {}) {
 afterEach(() => {
   cleanup()
   diagnosticsHubStore.reset()
+  diagnosticsHubStore.__setReads()
 })
 
 describe('what a hub holds as it goes', () => {
@@ -65,6 +91,22 @@ describe('what a hub holds as it goes', () => {
     arriveAt('act_0dd5ee01')
     const { cover, unmount } = mountHub()
     cover()
+
+    unmount()
+
+    expect(arrival()).toBeNull()
+  })
+
+  it.each([
+    ['found', 'br_main', 'ready'],
+    ['not found', 'br_gone', 'aged-out'],
+  ])('drops one whose story was %s only under the cover', async (_, branchId, resolution) => {
+    const { settle } = arriveOnUnread(branchId)
+    const { cover, unmount } = mountHub()
+    expect(arrival()).toMatchObject({ resolution: 'resolving' })
+    cover()
+    await settle()
+    expect(arrival()).toMatchObject({ resolution })
 
     unmount()
 
@@ -99,6 +141,17 @@ describe('what a hub holds as it goes', () => {
     unmount()
 
     expect(arrival()).toMatchObject({ actionId: 'act_1a7e0002' })
+  })
+
+  it('leaves alone one made and settled under the cover, on the very row it held', async () => {
+    arriveOnUnread('br_main')
+    const { cover, unmount } = mountHub()
+    cover()
+    await arriveOnUnread('br_main').settle()
+
+    unmount()
+
+    expect(arrival()).toMatchObject({ focusBranchId: 'br_main', resolution: 'ready' })
   })
 
   it('leaves alone an arrival it never showed, having mounted under another screen', () => {

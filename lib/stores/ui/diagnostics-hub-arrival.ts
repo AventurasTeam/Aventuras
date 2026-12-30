@@ -25,6 +25,9 @@ type HeldProbeArrival = Extract<PendingArrival, { tab: 'probe' }>
 /** What is held at each step of a move; `unread` for a branch whose story can't be read. */
 type ArrivalForms<A> = { ready: A; resolving: A; unread: A | null }
 
+// Each settled arrival's `resolving` form, the one object a hub covered since then has seen.
+const resolvingFormOf = new WeakMap<PendingArrival, PendingArrival>()
+
 function residentRow<T extends { id: string }>(
   rows: readonly T[],
   id: string | undefined,
@@ -61,6 +64,7 @@ function arriveOnBranch<A extends HeldTurnsArrival | HeldProbeArrival>(
     }))
     return Promise.resolve()
   }
+  for (const settled of [ready, unread]) if (settled) resolvingFormOf.set(settled, resolving)
   api.setState(({ slots }) => ({
     activeTab: ready.tab,
     selection: { status: 'resolving', storyId: null, branchId: target },
@@ -112,6 +116,15 @@ function arriveInProbe(
     // At once, in place too: what was left open there would read as the answer.
     (slots) => withProbeSlot(slots, withListShown(slots.probe)),
   )
+}
+
+/** Clears `held`, settled since or not; any other arrival stays. */
+export function consumeHeld(api: HubStoreApi, held: PendingArrival): void {
+  api.setState((state) => {
+    const { arrival } = state
+    if (arrival === null) return state
+    return arrival === held || resolvingFormOf.get(arrival) === held ? { arrival: null } : state
+  })
 }
 
 /** Opens what `held`'s lookup found on its own branch and consumes `held`, in one write. */
