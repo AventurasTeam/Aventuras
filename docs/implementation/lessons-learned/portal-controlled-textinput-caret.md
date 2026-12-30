@@ -12,10 +12,12 @@ character one slot early. End-of-string edits are unaffected.
 Web has the same fault in a **bottom Sheet** alone, which is every Sheet
 in a window under 640 px. There a word typed into the middle ends up at
 the end at any typing speed ("old " into "the town" gives "the
-otownld "), and so do an IME's word, a dead key and an undo. A Dialog, a
-Select's list and a Popover are safe on web: Radix portals them with
-React's own `createPortal`, which hands on in the same commit.
-`@gorhom/portal` has no web variant.
+otownld "), an IME's word and a dead key come out garbled, and an undo
+does nothing. A Dialog, a Select's list and a Popover are safe on web:
+Radix portals them with React's own `createPortal`, which hands on in the
+same commit. `@gorhom/portal` has no web variant, and neither has
+`@rn-primitives/portal`, which carries an inline combobox's list on web
+too (`components/ui/searchable-overlay-list.tsx`); its field sits outside.
 
 **Why.** RN's `useTextInputStateSynchronization` assumes the
 consumer's `setState` (from `onChangeText`) and its own
@@ -96,8 +98,8 @@ mounted and focused, so `Sheet` says so through `LayerExitContext`
 drag or a tap on the scrim closes it without `dismiss()`, and updates go
 on until it is gone.
 
-**Web** (`controlled-text-sync.ts`) keeps a controlled field, since React
-DOM writes `value` back after every key. In a bottom Sheet, told by its
+**Web** (`controlled-text-sync.ts`) keeps the field controlled, so React
+DOM still writes `value` back after every key. In a bottom Sheet, told by its
 `LayerExitContext`, it hands React DOM the field's own text until the last
 key is answered, by the same two answers, and the host's `value` from then
 on. So nothing is written into the element while keys are under way, and
@@ -167,7 +169,8 @@ bare controlled one that still faults, and an uncontrolled one.
 
 A layer over `@gorhom/portal` provides `LayerExitContext`, as `Sheet`
 does. Its ref reads true while the layer keeps a field mounted and hands
-nothing on.
+nothing on, and on web its presence alone turns the sync on: without it a
+field there has the web fault.
 
 A field that keeps its own text and rewrites it from its `value`, as
 `NumberInput` does, meets the late commit whatever the sync does. It

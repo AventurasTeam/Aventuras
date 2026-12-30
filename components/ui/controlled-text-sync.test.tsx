@@ -10,6 +10,7 @@ import {
   BusyScreen,
   inNoLayer,
   inSheetsThreeDeep,
+  inSlowSheets,
   PortalHosts,
   rest,
   sheetLeaving,
@@ -17,6 +18,12 @@ import {
 } from './__tests__/late-portals'
 import { useControlledTextSync } from './controlled-text-sync'
 import { Input } from './input'
+import { Textarea } from './textarea'
+
+vi.mock('@/lib/density', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useDensity: () => ({ resolved: 'regular' }),
+}))
 
 // Web's Dialog, Select list and Popover are Radix's, over React's own portal.
 const inRadix: Layer = ({ children }) => createPortal(children, document.body)
@@ -37,7 +44,13 @@ async function mountField(
     text = '',
     accept = (typed) => typed,
     beside,
-  }: { text?: string; accept?: (typed: string) => string; beside?: ReactNode } = {},
+    As = Input,
+  }: {
+    text?: string
+    accept?: (typed: string) => string
+    beside?: ReactNode
+    As?: typeof Input | typeof Textarea
+  } = {},
 ) {
   const host: Host = { text, set: () => {} }
   function Consumer() {
@@ -48,7 +61,7 @@ async function mountField(
     }, [state])
     return (
       <Layer>
-        <Input aria-label="field" value={state} onChangeText={(typed) => setState(accept(typed))} />
+        <As aria-label="field" value={state} onChangeText={(typed) => setState(accept(typed))} />
       </Layer>
     )
   }
@@ -64,13 +77,27 @@ async function mountField(
   return { field, host }
 }
 
-const setText = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+function setText(field: HTMLElement, text: string) {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, text)
+}
+
+/** Every text React DOM writes over a field's own: it writes the `value` attribute with it. */
+async function writtenAtRest(field: HTMLElement) {
+  const written: (string | null)[] = []
+  const later = new MutationObserver((records) => {
+    written.push(...records.map((record) => record.oldValue))
+  })
+  later.observe(field, { attributeFilter: ['value'], attributeOldValue: true })
+  await rest()
+  later.disconnect()
+  return written
+}
 
 /** One key at the caret, `<` a Backspace, as a browser enters it. */
 function key(field: HTMLInputElement, char: string) {
   const at = field.selectionStart ?? 0
   const kept = field.value.slice(0, char === '<' ? at - 1 : at) + (char === '<' ? '' : char)
-  setText.call(field, kept + field.value.slice(at))
+  setText(field, kept + field.value.slice(at))
   field.setSelectionRange(kept.length, kept.length)
   // Not `fireEvent`: it runs in `act`, which leaves React nothing to do later.
   field.dispatchEvent(new Event('input', { bubbles: true }))
@@ -104,14 +131,7 @@ describe.each(LAYERS)('a web field in %s whose text is held outside it', (_, Lay
   ])('shows nothing but what was typed while answers come in, %s', async (keys, typed) => {
     const { field, host } = await mountField(Layer)
     typeFast(field, keys)
-    // React DOM writes a controlled field's `value` attribute in every commit that changes it.
-    const written: (string | null)[] = []
-    const later = new MutationObserver((records) => {
-      written.push(...records.map((record) => record.oldValue))
-    })
-    later.observe(field, { attributeFilter: ['value'], attributeOldValue: true })
-    await rest()
-    later.disconnect()
+    const written = await writtenAtRest(field)
     expect([field.value, host.text, written]).toEqual([typed, typed, []])
   })
 
@@ -146,6 +166,32 @@ describe.each(LAYERS)('a web field in %s whose text is held outside it', (_, Lay
     typeFast(field, '1a234')
     await rest()
     expect([field.value, host.text]).toEqual(['123', '123'])
+  })
+})
+
+describe('a web field whose answer takes a slow device long', () => {
+  it('waits for it, however long it takes', async () => {
+    const { field, host } = await mountField(inSlowSheets)
+    typeFast(field, 'to')
+    const written = await writtenAtRest(field)
+    expect([field.value, host.text, written]).toEqual(['to', 'to', []])
+  })
+})
+
+describe('a Textarea in a bottom Sheet on web', () => {
+  it('keeps a word typed into the middle of the text, caret included', async () => {
+    const { field, host } = await mountField(inSheet, { text: 'the town', As: Textarea })
+    field.setSelectionRange(4, 4)
+    for (const char of 'old ') {
+      typeFast(field, char)
+      await rest()
+    }
+    expect(field.tagName).toBe('TEXTAREA')
+    expect([field.value, host.text, field.selectionStart]).toEqual([
+      'the old town',
+      'the old town',
+      8,
+    ])
   })
 })
 

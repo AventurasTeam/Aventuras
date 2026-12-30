@@ -5,8 +5,8 @@ import { LayerExitContext } from './layer-exit'
 
 const NONE: readonly string[] = []
 
-// React DOM writes `value` back after every key, and a host outside a bottom Sheet's portal answers
-// a commit or more late. So a field in one shows its own text until its last key is answered.
+// React DOM writes `value` back after every key, and through a bottom Sheet's portal it arrives a
+// commit or more late. So a field there shows its own text until its last key is answered.
 // Traces and limits: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
 export function useControlledTextSync({
   value,
@@ -23,7 +23,7 @@ export function useControlledTextSync({
       setAwaited((texts) => (texts.includes(value) ? texts.slice(texts.indexOf(value) + 1) : texts))
   }, [value])
 
-  // Every other layer on web is React's own portal, which answers in the same commit.
+  // Web's other layers with a field are React's own portals, which answer in the same commit.
   if (layerLeaving === null)
     return { hostRef: undefined, fieldProps: { value, defaultValue, onChange } }
 
