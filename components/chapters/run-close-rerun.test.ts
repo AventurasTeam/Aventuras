@@ -59,6 +59,7 @@ import {
 
 // The close-failure copy's module also holds a hook on expo-router, which the unit project can't load.
 vi.mock('expo-router', () => ({ useRouter: () => ({}) }))
+vi.mock('@/hooks/use-surface-navigate', () => ({ useSurfaceNavigate: () => () => {} }))
 
 const actions = vi.hoisted(() => ({
   start: vi.fn(),

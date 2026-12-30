@@ -2181,8 +2181,7 @@ function ReaderComposerBody({
             ? { onCancel: handleCancelPill }
             : {})}
           onOpenMemory={() => {
-            if (storyId != null)
-              guardEdit(() => router.push(storySettingsTabHref(storyId, 'memory')))
+            if (storyId != null) navigateGuarded(storySettingsTabHref(storyId, 'memory'))
           }}
         />
       }

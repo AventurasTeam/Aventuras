@@ -79,17 +79,18 @@ convention for cross-tier consistency.
 
 ## Severity
 
-Four v1 severities mapped to existing color slots:
+Four v1 severities mapped to existing color slots, each a solid fill
+with no border:
 
-| Severity | Background tint    | Border      | Foreground     | Leading glyph          |
-| -------- | ------------------ | ----------- | -------------- | ---------------------- |
-| success  | `--success` tinted | `--success` | `--success-fg` | lucide `Check`         |
-| error    | `--danger` tinted  | `--danger`  | `--danger-fg`  | lucide `AlertCircle`   |
-| info     | `--info` tinted    | `--info`    | `--info-fg`    | lucide `Info`          |
-| warning  | `--warning` tinted | `--warning` | `--warning-fg` | lucide `AlertTriangle` |
+| Severity | Fill        | Foreground     | Leading glyph          |
+| -------- | ----------- | -------------- | ---------------------- |
+| success  | `--success` | `--success-fg` | lucide `CheckCircle`   |
+| error    | `--danger`  | `--danger-fg`  | lucide `AlertCircle`   |
+| info     | `--info`    | `--info-fg`    | lucide `Info`          |
+| warning  | `--warning` | `--warning-fg` | lucide `AlertTriangle` |
 
-Specific lucide names land during the visual-identity pass; the
-slot wiring is the contract.
+The foreground colours the message, the glyph and both buttons, their
+[focus ring](../foundations/color.md#focus) included.
 
 ## Auto-dismiss + manual close
 

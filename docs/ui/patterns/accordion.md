@@ -15,7 +15,7 @@ Used by:
 - `SuggestionCategoriesEditor` — mobile expression collapses each per-category row into an Accordion item ([Story Settings → Suggestion categories](../screens/story-settings/story-settings.md#suggestion-categories), [App Settings → Story Defaults → Suggestion categories](../screens/app-settings/app-settings.md#suggestion-categories)).
 - [Chapter Timeline · Review window](../screens/chapter-timeline/chapter-timeline.md#review-window) — the collapsed "Not applied" block.
 
-The [Diagnostics Hub](../screens/diagnostics/diagnostics.md#tab-4--logs)'s Logs and Call log rows don't use this primitive: a hub row draws its own chevron and content, since the root's layout transition squashes rows in a virtual list.
+The [Diagnostics Hub](../screens/diagnostics/diagnostics.md#tab-4--logs)'s Logs and Call log rows don't use this primitive: a hub row draws its own chevron and content, since its rows sit in a virtual list, which places them itself, and the primitive's layout transitions still run on native.
 
 ## Card vs strip — composition
 
@@ -71,14 +71,14 @@ This inverts the rn-reusables baseline's 0° collapsed → 180° expanded rotati
 }
 ```
 
-200ms duration, `var(--easing-standard)`. Native has no height animation: `AccordionContent` mounts and unmounts outright, and `LinearTransition.duration(200)` on each item's animated frame slides the sections below. That frame clips its children, so expanding content is revealed as the frame grows instead of painting over the next item. Collapse has no animation of its own; the content goes and the space closes. The content deliberately has no `exiting`: it never showed on collapse, and a list swap painted the outgoing rows over the incoming ones ([lesson](../../implementation/lessons-learned/layoutanimationconfig-skipexiting-gap.md)). A measured-height animation is [parked](../../parked.md#accordion-measured-height-animation-on-native).
+200ms duration, `var(--easing-standard)`. Native has no height animation: `AccordionContent` mounts and unmounts outright, and `LinearTransition.duration(200)` on each item's animated frame slides the sections below. That frame clips its children, so expanding content is revealed as the frame grows instead of painting over the next item. The root carries the same transition, on native alone: on web Reanimated would scale the whole list from its old size, rows with it, each time an item comes or goes. Collapse has no animation of its own; the content goes and the space closes. The content deliberately has no `exiting`: it never showed on collapse, and a list swap painted the outgoing rows over the incoming ones ([lesson](../../implementation/lessons-learned/layoutanimationconfig-skipexiting-gap.md)). A measured-height animation is [parked](../../parked.md#accordion-measured-height-animation-on-native).
 
 ## API
 
 Four parts, scaffolded from the baseline at [`components/ui/accordion.tsx`](../../../components/ui/accordion.tsx):
 
 - `Accordion` — root, `value` / `onValueChange`, `type` (multiple by default in this project).
-- `AccordionItem` — wraps each section. Accepts className for card-style composition (above), applied on web only.
+- `AccordionItem` — wraps each section. Accepts className for card-style composition (above), applied on both platforms.
 - `AccordionTrigger` — header row, renders the rotating chevron and label.
 - `AccordionContent` — collapsible body.
 

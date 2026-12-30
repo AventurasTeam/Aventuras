@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { waitForTier } from '@/hooks/tier-probe'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { isMouseBackInert } from '@/hooks/use-inert-mouse-back'
 import { useTier } from '@/hooks/use-tier'
 import { __withTestUiLanguage } from '@/lib/i18n'
 
@@ -74,9 +75,11 @@ type Story = StoryObj<typeof SearchableOverlayList>
 function InOverlayDemo({
   withFooter = false,
   empty = false,
+  suppressOverlayRegistration,
 }: {
   withFooter?: boolean
   empty?: boolean
+  suppressOverlayRegistration?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Country | null>(null)
@@ -88,6 +91,7 @@ function InOverlayDemo({
         searchPlacement="in-overlay"
         ariaLabel="Country picker"
         searchPlaceholder="Search countries…"
+        suppressOverlayRegistration={suppressOverlayRegistration}
         sections={sections}
         onQueryChange={setQuery}
         renderTrigger={(p) => (
@@ -593,6 +597,112 @@ export const TabSkipsRows: Story = {
     await screen.findByRole('option', { name: /France/ })
     await userEvent.tab()
     expect(document.activeElement?.closest('[role="option"]')).toBeNull()
+  },
+}
+
+async function holdsTheMouseBackWhileOpen() {
+  expect(isMouseBackInert()).toBe(false)
+  const trigger = screen.getByRole('button', { name: 'Pick a country' })
+  await userEvent.click(trigger)
+  await screen.findByRole('option', { name: /France/ }, LIST_WAIT)
+  await waitFor(() => expect(isMouseBackInert()).toBe(true))
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), LIST_WAIT)
+  await waitFor(() => expect(isMouseBackInert()).toBe(false))
+}
+
+function UnregisteredDemo() {
+  return (
+    <View>
+      <InOverlayDemo suppressOverlayRegistration />
+      <TierMark />
+    </View>
+  )
+}
+
+/**
+ * A list that registers no overlay, as the Actions menu's doesn't, still holds the mouse's Back
+ * (principles.md → Stack-aware Return).
+ */
+export const HoldsTheMouseBackWhileOpen: Story = {
+  render: () => <UnregisteredDemo />,
+  play: async () => {
+    await waitForTier('desktop')
+    await holdsTheMouseBackWhileOpen()
+  },
+}
+export const HoldsTheMouseBackWhileOpenPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <UnregisteredDemo />,
+  play: async () => {
+    await waitForTier('phone')
+    await holdsTheMouseBackWhileOpen()
+  },
+}
+
+/** Neither side holds the whole list here: it is capped to the room, 8 px short of the window. */
+export const KeepsClearOfTheWindowEdge: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen items-end justify-center">
+      <TierMark />
+      <InOverlayDemo />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop')
+    const trigger = screen.getByRole('button', { name: 'Pick a country' })
+    await userEvent.click(trigger)
+    const list = await screen.findByRole('dialog', { name: 'Country picker' })
+    await screen.findByRole('option', { name: /France/ })
+    await waitFor(() => {
+      const box = list.getBoundingClientRect()
+      expect(window.innerWidth - box.right).toBeCloseTo(8, 0)
+      expect(box.top).toBeGreaterThanOrEqual(8)
+      expect(window.innerHeight - box.bottom).toBeGreaterThanOrEqual(8)
+      // Room enough on one side for a list worth scrolling, still 4 px off the trigger.
+      expect(box.height).toBeGreaterThan(300)
+      const at = trigger.getBoundingClientRect()
+      expect(Math.max(box.top - at.bottom, at.top - box.bottom)).toBeCloseTo(4, 0)
+    }, LIST_WAIT)
+  },
+}
+
+/**
+ * Low on the screen the list opens upwards. A search cuts it to a row, which moves it under the
+ * trigger; cleared, it takes the larger room again, as at the opening.
+ */
+export const KeepsItsRoomOnceASearchIsCleared: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen items-center justify-end pb-44">
+      <TierMark />
+      <InOverlayDemo />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop')
+    const trigger = screen.getByRole('button', { name: 'Pick a country' })
+    await userEvent.click(trigger)
+    const list = await screen.findByRole('dialog', { name: 'Country picker' })
+    await screen.findByRole('option', { name: /France/ })
+    const opensUpwards = () => {
+      const box = list.getBoundingClientRect()
+      const at = trigger.getBoundingClientRect()
+      expect(at.top - box.bottom).toBeCloseTo(4, 0)
+      expect(box.height).toBeCloseTo(480, 0)
+    }
+    await waitFor(opensUpwards, LIST_WAIT)
+
+    const search = screen.getByRole('combobox')
+    await userEvent.type(search, 'fra')
+    await waitFor(() => {
+      const box = list.getBoundingClientRect()
+      expect(box.top - trigger.getBoundingClientRect().bottom).toBeCloseTo(4, 0)
+    }, LIST_WAIT)
+
+    await userEvent.clear(search)
+    await waitFor(opensUpwards, LIST_WAIT)
   },
 }
 

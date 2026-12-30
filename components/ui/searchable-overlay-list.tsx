@@ -50,12 +50,14 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
+import { POPOVER_EDGE_GAP_PX, PopoverEdgeContent } from '@/components/ui/popover-edge-content'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { swallowKeyRepeats } from '@/components/ui/swallow-key-repeats'
 import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useHeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
+import { useInertMouseBack } from '@/hooks/use-inert-mouse-back'
 import { useTier } from '@/hooks/use-tier'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -181,10 +183,23 @@ const ROW_BASE = 'w-full flex-row items-center active:bg-tint-press'
 const ROW_DESKTOP = 'min-h-control-md px-row-x-md py-row-y-md'
 const ROW_PHONE = 'min-h-control-lg px-row-x-md py-row-y-md'
 
+const OVERLAY_MAX_HEIGHT_PX = 480
+const TRIGGER_GAP_PX = 4
+
+// On web, the larger of the rooms under and over the trigger, less the edge content's margin. Radix
+// gives only the room on the side the list stands on: capped to that, a list that a search moved to
+// the small side would never leave it. The fallbacks hold until Radix has placed the content.
+const PLACED_SIDE_ROOM = 'var(--radix-popover-content-available-height, 100vh)'
+const OTHER_SIDE_ROOM = `100vh - var(--radix-popover-trigger-height, 0px) - ${2 * TRIGGER_GAP_PX}px - ${PLACED_SIDE_ROOM}`
+const OVERLAY_MAX_HEIGHT =
+  Platform.OS === 'web'
+    ? (`min(${OVERLAY_MAX_HEIGHT_PX}px, max(${PLACED_SIDE_ROOM}, ${OTHER_SIDE_ROOM}) - ${POPOVER_EDGE_GAP_PX}px)` as unknown as number)
+    : OVERLAY_MAX_HEIGHT_PX
+
 const STATIC_STYLES = {
   flex1: { flex: 1 } as ViewStyle,
   overlayChrome: {
-    maxHeight: 480,
+    maxHeight: OVERLAY_MAX_HEIGHT,
     overflow: 'hidden' as const,
   } satisfies ViewStyle,
   // Native inline popover for Shape1Inline: absolute positioning relative to
@@ -210,7 +225,7 @@ const STATIC_STYLES = {
 // measured at open time.
 function matchTriggerWidthStyle(floorPx: number, measuredTriggerPx: number): ViewStyle {
   return {
-    maxHeight: 480,
+    maxHeight: OVERLAY_MAX_HEIGHT,
     overflow: 'hidden',
     minWidth:
       Platform.OS === 'web'
@@ -1441,6 +1456,8 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
   // The phone Sheet registers itself. The web popover isn't modal, but it holds a choice its
   // surface hasn't taken yet, so the surface's hotkeys wait it out.
   useRegisteredOverlay(Platform.OS === 'web' && !isPhone && open && !suppressOverlayRegistration)
+  // Registered or not, an open list holds the mouse's Back.
+  useInertMouseBack(Platform.OS === 'web' && open)
 
   const list = useSearchableList(props)
   const selectedRowIdsSet = useSelectedSet(props.selectedRowIds)
@@ -1669,9 +1686,9 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     ? matchTriggerWidthStyle(props.overlayMinWidth ?? 240, measuredTriggerWidth)
     : STATIC_STYLES.overlayChrome
   const content = (
-    <PopoverPrimitive.Content
+    <PopoverEdgeContent
       align="start"
-      sideOffset={4}
+      sideOffset={TRIGGER_GAP_PX}
       role="dialog"
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
@@ -1688,7 +1705,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     >
       <FocusOrigin />
       {body}
-    </PopoverPrimitive.Content>
+    </PopoverEdgeContent>
   )
   return (
     <PopoverPrimitive.Root onOpenChange={setOpen}>

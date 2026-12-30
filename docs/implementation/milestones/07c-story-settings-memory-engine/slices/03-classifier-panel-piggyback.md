@@ -391,7 +391,7 @@ maps, and writes nothing. It works with no story open.
   `satisfies Record<ResolveFailureKind, string>`, and prints any other
   reason on one line (`oneLine`, `lib/text`), clamped to three. The
   reader's texts for the same kinds open with `Memory update failed:`
-  (`components/reader/system-entry-actions.tsx:116-122`), so they can't
+  (`components/reader/system-entry-actions.tsx:117-123`), so they can't
   follow `Last run failed:`.
 - **Loading happens once per branch.** The hook keeps its last read
   while a re-read runs (React Query's previous data), so a settle or a
@@ -442,7 +442,7 @@ maps, and writes nothing. It works with no story open.
   `db` and `runInTransaction`. The pill and banner show the pass, which
   chains nothing (a pass started alone). On a refused start it toasts
   `retryRefusalText(blockedBy, 'reader:systemEntry.passRetryBlocked')`
-  (`components/reader/system-entry-actions.tsx:409-416`), which names
+  (`components/reader/system-entry-actions.tsx:411-418`), which names
   the remedy and never the code, a pending embedder swap's refusal
   (`run-now.ts:19-20`) included, and logs
   `app.run_classifier_now_refused` (warn, `branchId`, `blockedBy`). A

@@ -3,12 +3,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { goToChapterTimeline, goToPlot, goToWorld, openStory } from '../flows/navigation'
 import { chapterByTitle, currentBranchId, queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
-import { mouseButton } from '../harness/mouse'
+import { mouseButton, mouseButtonTwice } from '../harness/mouse'
 import { suppressNativeUnloadDialogRace } from '../harness/reload'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
 import { storedProvider } from '../harness/stored-settings'
 import { setWindowWidth } from '../harness/window'
+import { branchNavigator } from '../locators/branch-navigator'
 import { chapterTimeline } from '../locators/chapter-timeline'
+import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { plot } from '../locators/plot'
 import { reader } from '../locators/reader'
@@ -88,6 +90,22 @@ async function chapterTitle(page: Page, branchId: string, chapterId: string): Pr
   return title as string
 }
 
+/** Opens a surface, presses Back over it, then closes it with Esc: still up, on the same screen. */
+async function expectBackHeldBy(
+  page: Page,
+  surface: Locator,
+  open: () => Promise<void>,
+): Promise<void> {
+  const url = page.url()
+  await open()
+  await expect(surface).toBeVisible()
+  await mouseButton(page, 'back')
+  await expect(surface).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(surface).toHaveCount(0)
+  expect(page.url()).toBe(url)
+}
+
 /** Narrows the window to the phone tier for `body`; a detail open at full width stays open. */
 async function atPhoneWidth(app: LaunchedApp, body: () => Promise<void>): Promise<void> {
   const page = app.window
@@ -153,6 +171,30 @@ test.describe.serial("the mouse's Back and Forward", () => {
 
   // From here each case starts and ends on the library, so `-g` can run one alone.
 
+  test('Back does nothing while a popover, the Actions menu or a dialog is open', async () => {
+    const page = app.window
+    await openStory(page, await storyTitle(page))
+    // `mouseButton` presses at the window's corner, outside every one of these.
+    await expectBackHeldBy(page, branchNavigator.navigator(page), () =>
+      branchNavigator.anyChip(page).click(),
+    )
+    await expectBackHeldBy(page, chrome.actionsSearch(page), () =>
+      chrome.actionsTrigger(page).click(),
+    )
+
+    await goToPlot(page)
+    await expectBackHeldBy(page, plot.importDialog(page, 'thread'), async () => {
+      await plot.addTrigger(page, 'thread').click()
+      await plot.addMenuFromJson(page).click()
+    })
+
+    await mouseButton(page, 'back')
+    await expect(page).toHaveURL(/\/reader-composer\//)
+    await expect(reader.composer(page)).toBeVisible()
+    await mouseButton(page, 'back')
+    await expect(home.newStory(page)).toBeVisible()
+  })
+
   test("at phone width, Back steps App Settings' open tab back to the list, then leaves", async () => {
     const page = app.window
     await appSettings.openFromHome(page).click()
@@ -213,6 +255,54 @@ test.describe.serial("the mouse's Back and Forward", () => {
     expect(await chapterTitle(page, branchId, chapter.id)).toBe(CHAPTER)
     // Two pops would share the one dialog, and the second would go past the reader.
     await expect(home.newStory(page)).toBeHidden()
+    await expect(reader.composer(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/reader-composer\//)
+
+    await mouseButton(page, 'back')
+    await expect(home.newStory(page)).toBeVisible()
+  })
+
+  // Both presses land before the dialog is up, so each queues a leave and the one answer runs both.
+  test('two Backs at once over a dirty World row, and one Discard, stop at the reader', async () => {
+    const page = app.window
+    await openStory(page, await storyTitle(page))
+    await goToWorld(page)
+    await world.categoryTrigger(page).click()
+    await world.categoryOption(page, 'character').click()
+    await world.row(page, 'Kael').click()
+    await world.tab(page, 'identity').click()
+    await world.description(page).fill(LEFT_DIRTY)
+    await expect(saveSession.saveBarSave(page)).toBeVisible()
+
+    await mouseButtonTwice(page, 'back')
+    await expect(saveSession.unsavedDialog(page)).toBeVisible()
+    await saveSession.unsavedDiscard(page).click()
+    await expect(saveSession.unsavedDialog(page)).toHaveCount(0)
+    await expect(home.newStory(page)).toBeHidden()
+    await expect(reader.composer(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/reader-composer\//)
+
+    await mouseButton(page, 'back')
+    await expect(home.newStory(page)).toBeVisible()
+  })
+
+  // The tag commits as the press takes the focus off its field, before the release asks the guard.
+  test('Back asks over a tag typed but not entered', async () => {
+    const page = app.window
+    await openStory(page, await storyTitle(page))
+    await goToWorld(page)
+    await world.categoryTrigger(page).click()
+    await world.categoryOption(page, 'character').click()
+    await world.row(page, 'Kael').click()
+    await world.tab(page, 'settings').click()
+    await world.tagsInput(page).fill(LEFT_DIRTY)
+    await expect(world.tagsInput(page)).toBeFocused()
+    // Nothing is committed yet, so it is the press alone that makes the row dirty.
+    await expect(saveSession.saveBarSave(page)).toHaveCount(0)
+
+    await mouseButton(page, 'back')
+    await expect(saveSession.unsavedDialog(page)).toBeVisible()
+    await saveSession.unsavedDiscard(page).click()
     await expect(reader.composer(page)).toBeVisible()
     await expect(page).toHaveURL(/\/reader-composer\//)
 

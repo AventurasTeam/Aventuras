@@ -56,18 +56,18 @@ import {
   useSystemEntryActions,
 } from './system-entry-actions'
 
-const router = vi.hoisted(() => ({
-  navigate: vi.fn<(href: string) => void>(),
-  push: vi.fn<(href: string) => void>(),
-}))
+const router = vi.hoisted(() => ({ push: vi.fn<(href: string) => void>() }))
+// Reuses a Story Settings already on the stack; use-surface-navigate.test.tsx pins how.
+const surface = vi.hoisted(() => ({ navigate: vi.fn<(path: string) => void>() }))
 
 vi.mock('expo-router', () => ({ useRouter: () => router }))
+vi.mock('@/hooks/use-surface-navigate', () => ({ useSurfaceNavigate: () => surface.navigate }))
 
 beforeEach(() => {
   appSettingsStore.__reset()
   embedderSwapStore.__reset()
   generationStore.__reset()
-  router.navigate.mockReset()
+  surface.navigate.mockReset()
   router.push.mockReset()
 })
 
@@ -1386,7 +1386,7 @@ describe('useEmbedderFixAction', () => {
 
     act(() => result.current?.onPress())
 
-    expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=memory')
+    expect(surface.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=memory')
     expect(embedderSwapStore.getState().dialog).toEqual({ storyId: 'story_1' })
   })
 
@@ -1432,7 +1432,7 @@ describe('useConfigFixAction', () => {
 
     act(() => fix?.onPress())
 
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_1?tab=models&slot=classifier',
     )
     expect(router.push).not.toHaveBeenCalled()
@@ -1450,7 +1450,7 @@ describe('useConfigFixAction', () => {
     act(() => fix?.onPress())
 
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=lore-mgmt')
-    expect(router.navigate).not.toHaveBeenCalled()
+    expect(surface.navigate).not.toHaveBeenCalled()
   })
 
   // An unknown value, such as a kind a newer build wrote, takes `Fix profile`.
@@ -1463,7 +1463,7 @@ describe('useConfigFixAction', () => {
     const overridden = fixFor('from-a-newer-build', 'classifier', 'story_1', { classifier: MODEL })
     expect(overridden?.label).toBe('Fix story override')
     act(() => overridden?.onPress())
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_1?tab=models&slot=classifier',
     )
   })
@@ -1484,7 +1484,7 @@ describe('useConfigFixAction', () => {
 
     act(() => fix?.onPress())
 
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_1?tab=models&slot=narrative',
     )
     expect(router.push).not.toHaveBeenCalled()
@@ -1499,7 +1499,7 @@ describe('useConfigFixAction', () => {
 
       act(() => fix?.onPress())
 
-      expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
         '/story-settings/story_1?tab=models&slot=lore-mgmt',
       )
       expect(router.push).not.toHaveBeenCalled()
@@ -1522,7 +1522,7 @@ describe('useConfigFixAction', () => {
     act(() => fix?.onPress())
 
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=suggestion')
-    expect(router.navigate).not.toHaveBeenCalled()
+    expect(surface.navigate).not.toHaveBeenCalled()
   })
 })
 
@@ -1542,7 +1542,7 @@ describe('useProfileFixAction', () => {
     act(() => result.current?.onPress())
 
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=classifier')
-    expect(router.navigate).not.toHaveBeenCalled()
+    expect(surface.navigate).not.toHaveBeenCalled()
   })
 
   // Translation has no Assignments row.
@@ -1573,7 +1573,7 @@ describe('useProfileFixAction', () => {
 
     act(() => result.current?.onPress())
 
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_1?tab=models&slot=narrative',
     )
     expect(router.push).not.toHaveBeenCalled()
@@ -1735,7 +1735,7 @@ describe('the fix-action table', () => {
       (failure) => {
         expect(pressFix(resolver(failure))).toBe('Fix profile')
         expect(router.push).toHaveBeenCalledExactlyOnceWith(profile)
-        expect(router.navigate).not.toHaveBeenCalled()
+        expect(surface.navigate).not.toHaveBeenCalled()
       },
     )
 
@@ -1743,7 +1743,7 @@ describe('the fix-action table', () => {
       "navigates Fix story override to the slot's row on %s when the story overrides it",
       (failure) => {
         expect(pressFix(resolver(failure), models)).toBe('Fix story override')
-        expect(router.navigate).toHaveBeenCalledExactlyOnceWith(override)
+        expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(override)
         expect(router.push).not.toHaveBeenCalled()
       },
     )
@@ -1751,12 +1751,12 @@ describe('the fix-action table', () => {
     it("pushes Assign profile to the slot's profile, override or not", () => {
       expect(pressFix(resolver('no-profile-assigned'), models)).toBe('Assign profile')
       expect(router.push).toHaveBeenCalledExactlyOnceWith(profile)
-      expect(router.navigate).not.toHaveBeenCalled()
+      expect(surface.navigate).not.toHaveBeenCalled()
     })
 
     it("navigates a broken override's Fix story override to the slot's row", () => {
       expect(pressFix(resolver('override-provider-missing'))).toBe('Fix story override')
-      expect(router.navigate).toHaveBeenCalledExactlyOnceWith(override)
+      expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(override)
       expect(router.push).not.toHaveBeenCalled()
     })
   })
@@ -1838,7 +1838,7 @@ describe('the fix-action table', () => {
   it('navigates to the translation row when the story overrides it', () => {
     const failure = { kind: 'config-resolver', failure: 'provider-missing', target: 'translation' }
     expect(pressFix(failure, { translation: MODEL })).toBe('Fix story override')
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_1?tab=models&slot=translation',
     )
   })
@@ -1869,7 +1869,7 @@ describe("the reader's strip and notice", () => {
     )
     expect(result.current?.label).toBe('Fix story override')
     act(() => result.current?.onPress())
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_1?tab=models&slot=suggestion',
     )
   })
@@ -1888,7 +1888,7 @@ describe("the reader's strip and notice", () => {
     const action = cutOffActionOf({ cause: 'max-output', limit: 4096 }, noWindow, result.current)
     expect(action?.label).toBe('Fix story override')
     act(() => action?.onPress())
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(surface.navigate).toHaveBeenCalledExactlyOnceWith(
       '/story-settings/story_1?tab=models&slot=narrative',
     )
   })
@@ -2045,7 +2045,7 @@ describe('useSystemEntryActions', () => {
 
     act(() => actions.fixAction?.onPress())
 
-    expect(router.navigate).toHaveBeenCalledWith(
+    expect(surface.navigate).toHaveBeenCalledWith(
       '/story-settings/story_1?tab=models&slot=lore-mgmt',
     )
     expect(router.push).not.toHaveBeenCalled()
@@ -2158,7 +2158,7 @@ describe('useSystemEntryActions', () => {
       expect(actions.fixAction?.label).toBe('Fix story override')
       expect(actions.onRetry).toBe(onRetry)
       act(() => actions.fixAction?.onPress())
-      expect(router.navigate).toHaveBeenCalledWith(href)
+      expect(surface.navigate).toHaveBeenCalledWith(href)
     })
 
     it("stays Fix profile when only another slot's override exists", () => {
@@ -2233,7 +2233,7 @@ describe('useSystemEntryActions', () => {
       expect(router.push).toHaveBeenLastCalledWith(
         '/settings?tab=providers&providerId=prov_local&modelId=llama3.1%3A70b&edit=window',
       )
-      expect(router.navigate).not.toHaveBeenCalled()
+      expect(surface.navigate).not.toHaveBeenCalled()
     })
   })
 
@@ -2326,7 +2326,7 @@ describe('useSystemEntryActions', () => {
       expect(actions.fixAction?.label).toBe(SET_WINDOW)
       act(() => actions.fixAction?.onPress())
       expect(router.push).toHaveBeenCalledWith(windowHref('story%2Foverride'))
-      expect(router.navigate).not.toHaveBeenCalled()
+      expect(surface.navigate).not.toHaveBeenCalled()
     })
 
     it('opens the Providers tab when the slot resolves to nothing', () => {

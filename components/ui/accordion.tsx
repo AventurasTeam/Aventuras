@@ -27,7 +27,10 @@ function Accordion({
         {...(props as AccordionPrimitive.RootProps)}
         asChild={Platform.OS !== 'web'}
       >
-        <Animated.View layout={LinearTransition.duration(ACCORDION_TRANSITION_MS)}>
+        {/* Native only: on web Reanimated scales the root from its old size, and every row with it. */}
+        <Animated.View
+          layout={Platform.select({ native: LinearTransition.duration(ACCORDION_TRANSITION_MS) })}
+        >
           {children}
         </Animated.View>
       </AccordionPrimitive.Root>

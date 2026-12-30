@@ -604,6 +604,11 @@
   z-index: 100 !important;
 }
 
+/* A popover's card draws the focus ring for this box: popover-edge-content.tsx. */
+[data-radix-popper-content-wrapper] > [role='dialog'] {
+  outline: none;
+}
+
 /* Themed scrollbars — Chromium (Electron) and Firefox.
  *
  * Defaults look bad on dark themes (white-on-black tracks, mismatch

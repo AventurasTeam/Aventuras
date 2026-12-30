@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Breadcrumb } from '@/components/compounds/breadcrumb'
 import {
   GenerationStatusPill,
   type ErrorState,
@@ -123,6 +124,52 @@ export const AppAppSettings: Story = {
   play: async () => {
     await screen.findByText(/app variant/)
     expect(screen.queryByTestId('chapter-progress-hit')).toBeNull()
+  },
+}
+
+/**
+ * The title's line stands taller than its 16 px text: one no taller than the text is shorter than
+ * the font's ascent and descent, and Android cuts the tails of `p` and `g`.
+ */
+export const TitleLineHoldsItsFont: Story = {
+  render: () => (
+    <View className="h-screen">
+      <ScreenShell
+        variant="app"
+        title={<Text size="base">App Settings</Text>}
+        hideSelfReferentialIcon
+        onBack={noop}
+        onOpenActions={noop}
+      >
+        <BodyPlaceholder label="a plain title" />
+      </ScreenShell>
+      <ScreenShell
+        variant="app"
+        title={
+          <Breadcrumb
+            size="base"
+            segments={[
+              { key: 'story', label: 'Kingspring', onPress: noop },
+              { key: 'here', label: 'Plot' },
+            ]}
+          />
+        }
+        onBack={noop}
+        onOpenActions={noop}
+      >
+        <BodyPlaceholder label="a breadcrumb" />
+      </ScreenShell>
+    </View>
+  ),
+  play: async () => {
+    for (const text of ['App Settings', 'Kingspring', 'Plot']) {
+      const { fontSize, lineHeight } = getComputedStyle(await screen.findByText(text))
+      expect({ text, fontSize, lineHeight }).toEqual({
+        text,
+        fontSize: '16px',
+        lineHeight: '20px',
+      })
+    }
   },
 }
 

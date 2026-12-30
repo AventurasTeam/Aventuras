@@ -170,8 +170,8 @@ export async function resetStorySettings(
     })
   }
 
-  // Mirrors updateStorySettings: a silent return reports success while the
-  // corrupt flag stays set, dropping the user back into the dialog they just used.
-  if (!(await rehydrateStories(ctx.db))) throw new StorySettingsStaleStoreError()
+  const refreshed = await rehydrateStories(ctx.db)
+  // Whatever the re-read did: the repaired blob is on disk, where opening the story reads it.
   storiesStore.clearOpenFailure(storyId, 'settings-corrupt')
+  if (!refreshed) throw new StorySettingsStaleStoreError()
 }

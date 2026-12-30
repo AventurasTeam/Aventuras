@@ -7,6 +7,7 @@ import { Popover, PopoverContent } from './popover'
 
 const back = vi.hoisted(() => ({ handlers: [] as (() => boolean)[] }))
 const root = vi.hoisted(() => ({ onOpenChange: vi.fn() }))
+const content = vi.hoisted(() => ({ insets: undefined as unknown }))
 
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
 vi.mock('react-native', async (importOriginal) => {
@@ -48,8 +49,9 @@ vi.mock('@rn-primitives/popover', async () => {
     },
     Portal: ({ children }: { children: ReactNode }) => (useContext(Context).open ? children : null),
     Overlay: ({ children }: { children: ReactNode }) => children,
-    Content: () => {
+    Content: ({ insets }: { insets?: unknown }) => {
       const { close } = useContext(Context)
+      content.insets = insets
       useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', () => {
           close()
@@ -69,7 +71,7 @@ vi.mock('react-native-reanimated', () => ({
   FadeOut: {},
 }))
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 24, right: 0 }),
 }))
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/text', async () => {
@@ -128,4 +130,11 @@ describe('a native popover and Android back', () => {
     expect(pressBack()).toBe(true)
     expect(root.onOpenChange.mock.calls).toEqual([[false]])
   })
+})
+
+// The library clamps the popover to these: a side safe area, then 8 px.
+it('keeps a native popover 8 px inside the safe area on both sides', () => {
+  render(popover())
+
+  expect(content.insets).toMatchObject({ left: 32, right: 8 })
 })

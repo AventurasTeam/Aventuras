@@ -645,7 +645,7 @@ Milestone 7b's
     (`components/reader/generation-phase.ts:17-21,44-49`).
   - A start refused because this run is in flight reads from a table
     of blockers that lacks the kind
-    (`components/reader/system-entry-actions.tsx:400-406`).
+    (`components/reader/system-entry-actions.tsx:402-408`).
   - Story Settings' and the Timeline's gate reason and pill phase fall
     to their generic text
     (`components/story-settings/generation-run.ts:114-119,164-169`).

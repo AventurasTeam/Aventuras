@@ -166,4 +166,32 @@ test.describe.serial('embedder — swap-paused status pill', () => {
     await statusPill.swapPaused(page).click()
     await expect(storySettings.memoryPanel(page)).toBeVisible()
   })
+
+  // `Edit info` opens Story Settings with no reader, and its story segment pushes one over it.
+  test('the reader reuses the Story Settings beneath it, so one Back is the library', async () => {
+    const page = app.window
+    // The test before left Story Settings over World, over the reader.
+    for (const url of [/\/world\//, /\/reader-composer\//]) {
+      await chrome.back(page).click()
+      await page.waitForURL(url)
+    }
+    await chrome.back(page).click()
+    await expect(home.newStory(page)).toBeVisible({ timeout: 10_000 })
+
+    await home.storyActions(page, HERO_TITLE).click()
+    await home.editInfo(page).click()
+    // Closing the story dropped the deferral, so it asks again.
+    await expect(storySettings.resumePrompt(page)).toBeVisible({ timeout: 20_000 })
+    await storySettings.resumeLater(page).click()
+    await expect(storySettings.aboutPanel(page)).toBeVisible()
+    await storySettings.breadcrumbStory(page, HERO_TITLE).click()
+    await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
+
+    await statusPill.swapPaused(page).click()
+    await expect(storySettings.memoryPanel(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/story-settings\/[^?]+\?tab=memory/)
+
+    await chrome.back(page).click()
+    await expect(home.newStory(page)).toBeVisible({ timeout: 10_000 })
+  })
 })

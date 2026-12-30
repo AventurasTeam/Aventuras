@@ -14,6 +14,7 @@ import {
   type RowSaveOutcome,
   type RowSaveSession,
   type RowSaveSessionOptions,
+  type RowSessionHandle,
 } from './use-row-save-session'
 
 const schema = z.object({ title: z.string().min(1, 'titleRequired'), note: z.string() })
@@ -189,11 +190,13 @@ describe('useRowSaveSession', () => {
     const hook = setup(okCommit(), undefined, { onSession })
     expect(onSession).toHaveBeenLastCalledWith({
       dirty: false,
+      holdsLeave: false,
       requestLeave: hook.result.current.requestLeave,
     })
     act(() => hook.result.current.form.setValue('note', 'x', { shouldDirty: true }))
     expect(onSession).toHaveBeenLastCalledWith({
       dirty: true,
+      holdsLeave: true,
       requestLeave: hook.result.current.requestLeave,
     })
     hook.unmount()
@@ -942,6 +945,140 @@ describe('useRowSaveSession', () => {
     expect(hook.result.current.dirtyFields).toEqual(['label:note'])
     expect(proceed).not.toHaveBeenCalled()
     expect(hook.result.current.pendingLeave).toBe(true)
+  })
+
+  /** A save writing `note: 'edited'` over '', the field put back on '' while it is out. */
+  async function savingOverAPutBackNote(extras?: Extras) {
+    const held = heldCommit()
+    const hook = setup(held.commit, undefined, extras)
+    act(() => hook.result.current.form.setValue('note', 'edited', { shouldDirty: true }))
+    let saving: Promise<RowSaveOutcome> | undefined
+    await act(async () => {
+      saving = hook.result.current.save()
+    })
+    act(() => hook.result.current.form.setValue('note', '', { shouldDirty: true }))
+    expect(hook.result.current.dirty).toBe(false)
+    const settle = (result: RowCommitResult) =>
+      act(async () => {
+        held.settle(result)
+        await saving
+      })
+    return { hook, settle }
+  }
+
+  it('holds a leave asked for over a value put back while the save is out', async () => {
+    const onSession = vi.fn<(handle: RowSessionHandle | null) => void>()
+    const { hook, settle } = await savingOverAPutBackNote({ onSession })
+    // Read by the navigation guard, which asks no leave of a session that holds none.
+    expect(onSession.mock.lastCall?.[0]).toMatchObject({ dirty: false, holdsLeave: true })
+    const proceed = vi.fn()
+    act(() => hook.result.current.requestLeave(proceed))
+    expect(proceed).not.toHaveBeenCalled()
+
+    await settle({ status: 'ok' })
+    expect(proceed).not.toHaveBeenCalled()
+    expect(hook.result.current.pendingLeave).toBe(true)
+    expect(hook.result.current.form.getValues('note')).toBe('')
+    expect(hook.result.current.dirtyFields).toEqual(['label:note'])
+  })
+
+  it('keeps the put-back value, and the leave, through the store row the save brings', async () => {
+    const { hook, settle } = await savingOverAPutBackNote()
+    const proceed = vi.fn()
+    act(() => hook.result.current.requestLeave(proceed))
+    hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet', note: 'edited' } })
+    await settle({ status: 'ok' })
+    expect(hook.result.current.form.getValues('note')).toBe('')
+    expect(hook.result.current.dirtyFields).toEqual(['label:note'])
+    expect(proceed).not.toHaveBeenCalled()
+    expect(hook.result.current.pendingLeave).toBe(true)
+  })
+
+  it('lets the leave go when the write fails under a value put back', async () => {
+    const { hook, settle } = await savingOverAPutBackNote()
+    const proceed = vi.fn()
+    act(() => hook.result.current.requestLeave(proceed))
+    await settle({ status: 'rejected', reason: 'blocked' })
+    expect(proceed).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.pendingLeave).toBe(false)
+  })
+
+  it('lets the leave go when the draft proves invalid under a value put back', async () => {
+    const real = zodResolver(schema)
+    const releases: (() => void)[] = []
+    let holding = false
+    const resolver: Resolver<Draft> = async (values, context, options) => {
+      const asked = { ...values }
+      if (holding) await new Promise<void>((resolve) => releases.push(resolve))
+      return real(asked, context, options)
+    }
+    const commit = okCommit()
+    const hook = setup(commit, undefined, { resolver })
+    act(() => hook.result.current.form.setValue('title', '', { shouldDirty: true }))
+    holding = true
+    let saving: Promise<RowSaveOutcome> | undefined
+    act(() => {
+      saving = hook.result.current.save()
+    })
+    act(() => hook.result.current.form.setValue('title', 'Amulet', { shouldDirty: true }))
+    const proceed = vi.fn()
+    act(() => hook.result.current.requestLeave(proceed))
+    expect(proceed).not.toHaveBeenCalled()
+    let outcome: RowSaveOutcome | undefined
+    await act(async () => {
+      for (const release of releases) release()
+      outcome = await saving
+    })
+    expect(outcome).toEqual({ status: 'invalid', reason: 'text:titleRequired' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(proceed).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the leave waiting when the save proves invalid over a draft still dirty', async () => {
+    const hook = setup()
+    act(() => hook.result.current.form.setValue('title', '', { shouldDirty: true }))
+    const proceed = vi.fn()
+    act(() => hook.result.current.requestLeave(proceed))
+    let outcome: RowSaveOutcome | undefined
+    await act(async () => {
+      outcome = await hook.result.current.save()
+    })
+    expect(outcome).toEqual({ status: 'invalid', reason: 'text:titleRequired' })
+    expect(proceed).not.toHaveBeenCalled()
+    expect(hook.result.current.pendingLeave).toBe(true)
+  })
+
+  // Two rows: the first moves the field off what the save wrote, and only then would a save still
+  // counted as out keep it.
+  it('follows every store row that comes after a save has ended', async () => {
+    const hook = setup()
+    act(() => hook.result.current.form.setValue('note', 'edited', { shouldDirty: true }))
+    await act(async () => {
+      await hook.result.current.save()
+    })
+    hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet', note: 'undone' } })
+    hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet', note: 'again' } })
+    expect(hook.result.current.form.getValues('note')).toBe('again')
+    expect(hook.result.current.dirty).toBe(false)
+  })
+
+  it('follows every store row a save outlasts in a field that save left alone', async () => {
+    const { hook, settle } = await savingOverAPutBackNote()
+    hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet (once)', note: 'edited' } })
+    hook.rerender({ rowKey: 'row_1', values: { title: 'Amulet (twice)', note: 'edited' } })
+    await settle({ status: 'ok' })
+    expect(hook.result.current.form.getValues('title')).toBe('Amulet (twice)')
+    expect(hook.result.current.dirtyFields).toEqual(['label:note'])
+  })
+
+  it('follows the new row’s store row while the old row’s save is still out', async () => {
+    const { hook, settle } = await savingOverAPutBackNote()
+    hook.rerender({ rowKey: 'row_2', values: { title: 'Trust', note: 'stored' } })
+    hook.rerender({ rowKey: 'row_2', values: { title: 'Trust', note: 'stored again' } })
+    expect(hook.result.current.form.getValues('note')).toBe('stored again')
+    expect(hook.result.current.dirty).toBe(false)
+    await settle({ status: 'ok' })
+    expect(hook.result.current.form.getValues('note')).toBe('stored again')
   })
 
   it('resolves the save even when onRejected throws', async () => {

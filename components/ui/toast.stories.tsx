@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { __withTestUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage, t } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 import { toast, toastStore, type ToastItem } from '@/lib/toast'
 
@@ -217,6 +217,51 @@ export const WithAction: Story = {
   ),
 }
 
+const RINGED = [
+  { severity: 'success', message: 'Exported to file.', action: 'Open' },
+  { severity: 'error', message: 'Save failed.', action: 'Retry' },
+  { severity: 'info', message: 'Update available.', action: 'Reload' },
+  { severity: 'warning', message: 'Translation: 3 rows missing.', action: 'Try again' },
+] as const
+
+/** Tabs to the next button and returns the colour of the 2 px ring it draws. */
+async function tabToRing(button: HTMLElement): Promise<string> {
+  await userEvent.tab()
+  await waitFor(() => expect(button).toHaveFocus())
+  const { boxShadow } = getComputedStyle(button)
+  return boxShadow.match(/(rgb\([^)]*\)) 0px 0px 0px 2px/)?.[1] ?? boxShadow
+}
+
+/** color.md → Focus: on a filled tone the ring is the label's colour, or it vanishes into the fill. */
+export const ButtonsRingInTheLabelColour: Story = {
+  render: () => (
+    <View className="gap-2 p-6" style={{ width: 400 }}>
+      {RINGED.map(({ severity, message, action }) => (
+        <StaticToast
+          key={severity}
+          severity={severity}
+          message={message}
+          action={{ label: action, onPress: () => {} }}
+        />
+      ))}
+    </View>
+  ),
+  play: async () => {
+    const rings: Record<string, string[]> = {}
+    const expected: Record<string, string[]> = {}
+    for (const { severity, message, action } of RINGED) {
+      const label = screen.getByText(message)
+      const toastBox = within(label.closest('[role="status"]') as HTMLElement)
+      const onAction = await tabToRing(toastBox.getByRole('button', { name: action }))
+      const onDismiss = await tabToRing(toastBox.getByRole('button', { name: t('toast.dismiss') }))
+      rings[severity] = [onAction, onDismiss]
+      const colour = getComputedStyle(label).color
+      expected[severity] = [colour, colour]
+    }
+    await expect(rings).toEqual(expected)
+  },
+}
+
 export const MultiLine: Story = {
   render: () => (
     <View className="gap-2 p-6" style={{ width: 360 }}>
@@ -251,16 +296,16 @@ export const QueueStack: Story = {
 export const ThemeMatrix: Story = {
   render: () => (
     <View className="gap-4 p-6">
-      {themes.map((t) => (
+      {themes.map((theme) => (
         <View
-          key={t.id}
+          key={theme.id}
           // @ts-expect-error — dataSet is RN-Web only.
-          dataSet={{ theme: t.id }}
+          dataSet={{ theme: theme.id }}
           className="rounded-md bg-bg-base p-3"
           style={{ width: 360 }}
         >
           <Text variant="muted" size="sm" className="mb-2">
-            {t.name}
+            {theme.name}
           </Text>
           <View className="gap-2">
             <StaticToast severity="success" message="Saved." />

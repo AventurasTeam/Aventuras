@@ -18,9 +18,8 @@ export const branchNavigator = {
     }),
   // For its absence: the single-branch anchor in the chip's slot has no role and no name.
   anyChip: (page: Page): Locator => page.getByRole('button', { name: CHIP_ANY }),
-  // The desktop Popover is a dialog; its header tells it from any other.
-  navigator: (page: Page): Locator =>
-    page.getByRole('dialog').filter({ has: page.getByText(TITLE_ANY) }),
+  // By name: the desktop Popover sits in Radix's own dialog, which has none and holds the title too.
+  navigator: (page: Page): Locator => page.getByRole('dialog', { name: TITLE_ANY }),
   title: (page: Page, count: number): Locator =>
     branchNavigator
       .navigator(page)

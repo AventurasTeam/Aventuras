@@ -377,64 +377,6 @@ slice-planning gate forces its resolution before that slice is planned.
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
 
-- **The mouse's Back gets past an open popover, and past a dialog its
-  press closes.** `useMouseHistoryButtons` asks whether an overlay is
-  up at the button's release (`mouseup`).
-  `components/ui/popover.tsx` never calls `useRegisteredOverlay`, as the
-  dialogs, the sheet, the dropdown `Select` and the searchable list do,
-  so Back runs on the screen behind an open popover: the reader's
-  chapter popover, the branch navigator, App Settings' row editors. And
-  Radix closes a popover, or a dismissable `Dialog`
-  (`components/ui/dialog.tsx`), on the `pointerdown` of a press outside
-  it, this button's included, so by the release nothing is registered:
-  the one press closes the surface and goes back.
-  [principles.md → Stack-aware Return](../ui/principles.md#stack-aware-return)
-  has Back do nothing while a dialog, sheet or popover is up. An
-  `AlertDialog` stays open on an outside press, and
-  `e2e/tests/mouse-back.spec.ts` covers only that kind. Found planning
-  Slice 7b.9 and widened at its review (2026-12-27), which ran the real
-  hook with Radix in jsdom: Back ran for a press outside a popover,
-  registered or not, and on a registered dialog's overlay, and did not
-  for a press inside a registered popover. Run in the app at that slice's
-  closing review (2026-12-28), the same on `main`: one press closes the
-  overlay and goes back over the Actions menu, World's category `Select` and
-  Plot's `+` menu, pressed inside or outside, and over Plot's import dialog
-  pressed outside. Unsaved work still asks. **Settled by**
-  registering the popover, which covers a press inside it and keeps the Actions
-  menu shut while one is open, and, for a press outside, reading whether an
-  overlay was up at the button's press (`pointerdown`, before Radix closes it)
-  and applying that at its release. Or by changing the sentence.
-
-- **Two Back presses very close together pop two screens.** On World,
-  Plot and Story Settings with an unsaved change, one dialog opens, and
-  Discard or Save then lands two screens back: on the library, not the
-  reader. Cancel is safe. With real mouse events on Linux it happened
-  in 18 of 18 tries at 0 ms apart, 2 of 18 at 15 ms and 0 of 72 at 20 to
-  80 ms, so a worn switch may reach it where a hand doesn't. Text typed
-  in the reader's composer goes with the reader (read, not run). Each
-  press queues a leave and the answer runs them all
-  (`components/settings/save-session-core.tsx:330`,
-  `hooks/use-row-save-session.ts:299`). Those three routes call
-  `router.back()` and ask as the pop is held, so the dialog comes late;
-  App Settings and Chapter Timeline ask first, and there only two
-  presses in one script task do it. Found walking the five routes in
-  Slice 7b.9 (2026-12-27), and present before it. **Settled by** a session
-  that answers a repeated leave once, while a window close and a Back
-  can still both wait, or by the three routes asking before they pop.
-  Slice 7c.1, which reworks Story Settings' save session, is the natural
-  place.
-
-- **The `Accordion` root animates layout on web too.**
-  `components/ui/accordion.tsx:30` runs its `LinearTransition` on every
-  platform, while `:49` limits the item's to native and
-  [accordion.md:74](../ui/patterns/accordion.md#web-animation) describes
-  the transition for native alone. In a virtual list it squashes the
-  drawn row over its neighbours for about 200 ms on a collapse; outside
-  one nobody has looked. `accordion.md:81` ("applied on web only") also
-  contradicts `:37`. Found in Slice 7b.4 (2026-12-23). **Settled by**
-  limiting the root's transition to native, after a look at the web
-  accordions that have it, and correcting line 81.
-
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
@@ -443,29 +385,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
   `collapsable={false}` on each, as the hub's chip and badge do.
-
-- **An unbadged tab label sits 1 px lower than a badged one.** On
-  desktop a badge makes its tab 2 px taller, and `TabsList` aligns tabs
-  at the bottom (`items-end`, `components/ui/tabs.tsx:18`), so the label
-  centred in the taller tab sits higher: 47 px against 48 px from the
-  top, measured in the hub strip's story. Found in Slice 7b.4
-  (2026-12-23). **Settled by** a common tab height, or leaving it.
-
-- **A toast's buttons show no keyboard focus.** Its action and its
-  dismiss × (`components/ui/toast.tsx:157`, `:174`) sit inside a filled
-  tone and draw their ring in `--focus-ring`: in default-light that is
-  1.03:1 to 1.15:1 against the four fills.
-  [`color.md → Focus`](../ui/foundations/color.md#focus) has such a
-  control take the ring in the tone's label colour, as a filled `Tag`'s ×
-  does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
-  the same ring per severity.
-
-- **A web popover can end flush against the window's edge.**
-  `PopoverContent` (`components/ui/popover.tsx`) has no collision
-  padding, Radix's default is 0, and the web `Content` of
-  `@rn-primitives/popover` passes no `collisionPadding` on, so a caller
-  can't add one. Found in Slice 7b.4 (2026-12-24). **Settled by** getting
-  a padding through to Radix, or a margin of our own.
 
 - **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
   on its text (64 px on web) stops every line short of the button, which
@@ -518,15 +437,6 @@ slice-planning gate forces its resolution before that slice is planned.
   options and hides the last, `Size`, the same way (Slice 7b.7's emulator
   pass at 360 dp, 2026-12-27). **Settled by** sizing the Sheet by its rows'
   height, or each host passing `sheetSize`.
-
-- **A top bar title's "g" is cut off on Android.** "Diagnostics" and
-  "App Settings" lose the bottom of the descender. The shared bar sets
-  `!leading-none` on its title (`components/shells/screen-shell.tsx`),
-  the likely cause, not tested. Found at Slice 7b.4's Android check
-  (2026-12-24). Slice 7b.6 met the same cut in the pushed subtitle on web
-  and gave that a line height of its own; the prefix before it and the
-  plain titles still have it. **Settled by** a line height with room for
-  the descender.
 
 - **The model picker's provider list may not scroll by touch on phone.**
   `ProviderInlinePicker`
@@ -1059,16 +969,6 @@ slice-planning gate forces its resolution before that slice is planned.
     [the card](../ui/screens/memory-probe/memory-probe.md#capture-cards) shows
     because an entry's number alone can't say which turn it was
     (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
-
-- **A second Story Settings screen can undo what the first one saved.** No
-  panel does any more: each holds only what was edited. The second screen
-  is still pushed, by the reader's `Memory incomplete` pill
-  (`app/reader-composer/[branchId].tsx`) and the two fix buttons of a
-  failure entry (`components/reader/system-entry-actions.tsx`), where the
-  other links return to the one on the stack
-  (`hooks/use-surface-navigate.ts`). Found at Slice 7b.7's review
-  (2026-12-27), by reading. **Settled by** those three through
-  `useSurfaceNavigate`.
 
 - **A `Disclosure`'s summary isn't spoken.** Its toggle row
   (`components/compounds/disclosure.tsx`) is named by `label` alone, so

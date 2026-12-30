@@ -3,6 +3,8 @@ import { useRef, useState, type ComponentRef } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { isMouseBackInert } from '@/hooks/use-inert-mouse-back'
+
 import { Button } from './button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog'
 import { expectFocusHeld } from './focus-held-probe'
@@ -22,6 +24,9 @@ export default meta
 type Story = StoryObj<typeof Popover>
 
 const TALL_BLOCK = { height: 2_000 }
+// overlays.md → Popover → Anchor positioning. Written out, so a changed constant is caught.
+const EDGE_GAP_PX = 8
+const TRIGGER_GAP_PX = 4
 
 export const Default: Story = {
   render: () => (
@@ -244,7 +249,7 @@ export const TallContentScrollsInsideItsBox: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Open tall popover' }))
     const box = await screen.findByRole('dialog', { name: 'Tall popover' })
     const last = await screen.findByText('Last line')
-    expect(box.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
+    expect(box.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight - EDGE_GAP_PX)
     expect(box.scrollHeight).toBeGreaterThan(box.clientHeight)
     box.scrollTop = box.scrollHeight
     await waitFor(() =>
@@ -253,6 +258,148 @@ export const TallContentScrollsInsideItsBox: Story = {
       ),
     )
     expect(box.scrollTop).toBeGreaterThan(0)
+  },
+}
+
+function EdgePopover({
+  name,
+  align,
+  side,
+}: {
+  name: string
+  align: 'start' | 'center' | 'end'
+  side?: 'top' | 'bottom'
+}) {
+  return (
+    <Popover ariaLabel={name}>
+      <PopoverTrigger asChild>
+        <Button>
+          <Text>{name}</Text>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align={align} side={side}>
+        <Text>Anchored</Text>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+async function openedRects(name: string) {
+  const trigger = screen.getByRole('button', { name })
+  await userEvent.click(trigger)
+  const content = await screen.findByRole('dialog', { name })
+  // Radix mounts the content above the window and places it a frame later.
+  await waitFor(() => expect(content.getBoundingClientRect().top).toBeGreaterThan(0))
+  return { trigger, at: trigger.getBoundingClientRect(), box: content.getBoundingClientRect() }
+}
+
+/** The room to the window's edge is on top of the 4 px to the trigger, on whichever side it opens. */
+export const KeepsClearOfTheWindowEdge: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen justify-between py-16">
+      <View className="flex-row justify-between px-1">
+        <EdgePopover name="At the left" align="end" />
+        <EdgePopover name="At the right" align="start" />
+      </View>
+      <View className="flex-row justify-end px-1">
+        <EdgePopover name="Upwards" align="center" side="top" />
+      </View>
+    </View>
+  ),
+  play: async () => {
+    const left = await openedRects('At the left')
+    expect(left.box.left).toBeCloseTo(EDGE_GAP_PX, 0)
+    expect(left.box.top - left.at.bottom).toBeCloseTo(TRIGGER_GAP_PX, 0)
+    await userEvent.keyboard('{Escape}')
+
+    const right = await openedRects('At the right')
+    expect(window.innerWidth - right.box.right).toBeCloseTo(EDGE_GAP_PX, 0)
+    expect(right.box.top - right.at.bottom).toBeCloseTo(TRIGGER_GAP_PX, 0)
+    // The trigger keeps its whole face: a press at its lower edge still closes the popover.
+    const lowest = document.elementFromPoint(right.at.left + 8, right.at.bottom - 1)
+    expect(right.trigger.contains(lowest)).toBe(true)
+    await userEvent.keyboard('{Escape}')
+
+    const up = await openedRects('Upwards')
+    expect(window.innerWidth - up.box.right).toBeCloseTo(EDGE_GAP_PX, 0)
+    expect(up.at.top - up.box.bottom).toBeCloseTo(TRIGGER_GAP_PX, 0)
+    const highest = document.elementFromPoint(up.at.left + 8, up.at.top + 1)
+    expect(up.trigger.contains(highest)).toBe(true)
+  },
+}
+
+/** Away from the edges the room moves nothing: the box lines up with its trigger. */
+export const LinesUpWithItsTrigger: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen items-center gap-4 py-16">
+      <EdgePopover name="Start" align="start" />
+      <EdgePopover name="Center" align="center" />
+      <EdgePopover name="End" align="end" />
+    </View>
+  ),
+  play: async () => {
+    const start = await openedRects('Start')
+    expect(start.box.left).toBeCloseTo(start.at.left, 0)
+    await userEvent.keyboard('{Escape}')
+    const center = await openedRects('Center')
+    expect(center.box.left + center.box.width / 2).toBeCloseTo(
+      center.at.left + center.at.width / 2,
+      0,
+    )
+    await userEvent.keyboard('{Escape}')
+    const end = await openedRects('End')
+    expect(end.box.right).toBeCloseTo(end.at.right, 0)
+  },
+}
+
+/** color.md → Focus. Radix's box takes the focus where the card holds nothing that can. */
+export const KeyboardFocusRingsTheCard: Story = {
+  render: () => (
+    <Popover ariaLabel="Read only">
+      <PopoverTrigger asChild>
+        <Button>
+          <Text>Open popover</Text>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <Text>Nothing here takes the focus.</Text>
+      </PopoverContent>
+    </Popover>
+  ),
+  play: async () => {
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    const card = await screen.findByRole('dialog', { name: 'Read only' })
+    await waitFor(() => expect(document.activeElement).toBe(card.parentElement))
+    expect(getComputedStyle(card.parentElement!).outlineStyle).toBe('none')
+    expect(getComputedStyle(card).boxShadow).toMatch(/0px 0px 0px 2px/)
+  },
+}
+
+/** principles.md → Stack-aware Return: the mouse's Back does nothing while a popover is up. */
+export const HoldsTheMouseBackWhileOpen: Story = {
+  render: () => (
+    <Popover ariaLabel="Held popover">
+      <PopoverTrigger asChild>
+        <Button>
+          <Text>Open popover</Text>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <Text>Anchored</Text>
+      </PopoverContent>
+    </Popover>
+  ),
+  play: async () => {
+    expect(isMouseBackInert()).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Open popover' }))
+    await screen.findByRole('dialog', { name: 'Held popover' })
+    await waitFor(() => expect(isMouseBackInert()).toBe(true))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Held popover' })).toBeNull())
+    await waitFor(() => expect(isMouseBackInert()).toBe(false))
   },
 }
 

@@ -126,8 +126,10 @@ export const DesktopStrip: Story = {
       const tab = screen.getByRole('tab', { name: withBadge(id) })
       expect(badgeIn(tab, id)).toBeVisible()
     }
-    // A glyph moves neither the strip's height nor the labels' line.
-    const labelTops = BADGED.map((id) => screen.getByText(label(id)).getBoundingClientRect().top)
+    // Neither a glyph nor a tab with no badge moves the labels' line, a pill standing taller than it.
+    const labelTops = ENTRIES.map(
+      ({ id }) => screen.getByText(label(id)).getBoundingClientRect().top,
+    )
     expect(new Set(labelTops).size).toBe(1)
     const pillHeights = BADGED.map(
       (id) => screen.getByRole('img', { name: BADGES[id] }).getBoundingClientRect().height,

@@ -49,6 +49,7 @@ vi.mock('react-native-gesture-handler', () => ({
   ScrollView: ({ children }: { children: ReactNode }) => children,
 }))
 vi.mock('react-native-reanimated', () => ({ useAnimatedReaction: () => {} }))
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: null }))
 vi.mock('react-native-screens', () => ({ FullWindowOverlay: null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/ui/sheet', () => ({ Sheet: () => null, SheetContent: () => null }))
