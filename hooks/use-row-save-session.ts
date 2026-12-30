@@ -54,8 +54,11 @@ export type RowSaveSessionOptions<Draft extends FieldValues> = {
   /**
    * Writes the draft as one delta action group. Receives the raw form values, not the resolver's
    * parsed output. Expected refusals resolve `rejected` with a translated reason.
+   *
+   * A create calls `created` with its row's `rowKey` before anything opens that row: what was
+   * typed since the Save then stays, as edits over the row.
    */
-  commit: (draft: Draft) => Promise<RowCommitResult>
+  commit: (draft: Draft, created: (rowKey: string) => void) => Promise<RowCommitResult>
   /**
    * What to ask before writing a valid draft; null writes it straight away. The Save parks until
    * `resolveConfirm`, and writes the draft as it stands then.
@@ -75,7 +78,8 @@ export type RowSaveSession<Draft extends FieldValues> = {
   /**
    * False for the render a `rowKey` switch takes to reach the form. Mount fields only while true:
    * on native one mounted with the switch shows the previous row
-   * (docs/implementation/lessons-learned/rhf-native-passive-subscription.md).
+   * (docs/implementation/lessons-learned/rhf-native-passive-subscription.md). A switch to the row
+   * a create wrote keeps it true: unmounted, a field loses the focus of who still types in it.
    */
   formHoldsRow: boolean
   dirty: boolean
@@ -215,6 +219,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
   const busyRef = useRef(false)
   // The fields the save that is out changes, as it writes them; null with none out.
   const writingRef = useRef<Readonly<Record<string, unknown>> | null>(null)
+  // The row the save that is out created, and what it wrote, until the form moves to a row.
+  const createdRef = useRef<{ rowKey: string; draft: Record<string, unknown> } | null>(null)
+  const [createdKey, setCreatedKey] = useState<string | null>(null)
   // Oldest first: a window close and a back can both be outstanding.
   const intentsRef = useRef<(() => void)[]>([])
   const appliedRef = useRef({ rowKey, values })
@@ -266,16 +273,20 @@ export function useRowSaveSession<Draft extends FieldValues>({
   useLayoutEffect(() => {
     const applied = appliedRef.current
     appliedRef.current = { rowKey, values }
-    if (applied.rowKey !== rowKey) {
+    const switched = applied.rowKey !== rowKey
+    const created = createdRef.current?.rowKey === rowKey ? createdRef.current.draft : null
+    if (switched) {
+      createdRef.current = null
       setSaveError(null)
       // A question about the previous row's draft has nothing left to answer, unless its confirmed
       // write is still running: that clears it once it settles.
       if (!busyRef.current) setPendingConfirm(null)
       writingRef.current = null
-      form.reset(values)
-      return
-    }
-    if (sameValue(applied.values, values)) return
+      if (created == null) {
+        form.reset(values)
+        return
+      }
+    } else if (sameValue(applied.values, values)) return
     // Refreshes untouched fields on a store patch (a pass under a blocked pane, an undo), else a
     // later save writes stale values back. Per top-level field: a path-wise merge would graft onto
     // whichever array row shifted into the index.
@@ -286,7 +297,11 @@ export function useRowSaveSession<Draft extends FieldValues>({
     for (const field of Object.keys(current)) {
       // Put back on its old value while a save writes another, a field reads untouched.
       const putBack = Object.hasOwn(writing, field) && !sameValue(current[field], writing[field])
-      if (putBack || hasDirty(touched[field])) merged[field] = current[field]
+      const edited =
+        created != null
+          ? !sameValue(current[field], created[field])
+          : putBack || hasDirty(touched[field])
+      if (edited) merged[field] = current[field]
     }
     const hadIssues = Object.keys(errorsRef.current).length > 0
     // Two resets rebase the draft on the refreshed row, so a patch matching the draft reads clean.
@@ -302,7 +317,10 @@ export function useRowSaveSession<Draft extends FieldValues>({
 
   // Set in a layout effect, so the re-render it causes follows the reset above and lands before paint.
   const [formRowKey, setFormRowKey] = useState(rowKey)
-  useLayoutEffect(() => setFormRowKey(rowKey), [rowKey])
+  useLayoutEffect(() => {
+    setFormRowKey(rowKey)
+    setCreatedKey(null)
+  }, [rowKey])
 
   const settleIntents = useCallback(() => {
     const queued = intentsRef.current
@@ -346,11 +364,17 @@ export function useRowSaveSession<Draft extends FieldValues>({
         setSaveError(null)
         const ask = confirmed ? null : (confirmBeforeCommit?.(draft) ?? null)
         if (ask != null) return { status: 'confirm', ask }
-        const stored: Record<string, unknown> = appliedRef.current.values
+        const { rowKey: writtenFrom, values: startValues } = appliedRef.current
+        const stored: Record<string, unknown> = startValues
         writingRef.current = Object.fromEntries(
           Object.entries(draft).filter(([field, value]) => !sameValue(value, stored[field])),
         )
-        const result = await commit(draft)
+        const result = await commit(draft, (key) => {
+          // The form has moved on, and holds another row's draft.
+          if (appliedRef.current.rowKey !== writtenFrom) return
+          createdRef.current = { rowKey: key, draft }
+          setCreatedKey(key)
+        })
         return result.status === 'ok' ? { status: 'ok', draft } : result
       } catch (error) {
         // Raw errors (SQLITE_BUSY, a resolver bug) are for the log, not the user.
@@ -525,7 +549,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
 
   return {
     form,
-    formHoldsRow: formRowKey === rowKey,
+    formHoldsRow: formRowKey === rowKey || createdKey === rowKey,
     dirty,
     dirtyFields,
     invalidReason: issue == null ? null : issueText(issue),

@@ -34,6 +34,8 @@ function setup(result: LoreSaveResult) {
   return { hook, onSave, onSaved, onRejected }
 }
 
+let writing: Promise<void> = Promise.resolve()
+
 // The route's wiring: the save writes a row, and onSaved selects it.
 function useHarness() {
   const [lore, setLore] = useState<Lore[]>([])
@@ -52,6 +54,7 @@ function useHarness() {
     values,
     resolver,
     onSave: async (draft): Promise<LoreSaveResult> => {
+      await writing
       const id = `lore_${draft.title}`
       setLore((prev) => [...prev, makeLore({ id, title: draft.title, body: draft.body })])
       return { status: 'ok', id }
@@ -127,6 +130,36 @@ describe('useLoreRowSession', () => {
     await waitFor(() =>
       expect(hook.result.current.session.invalidReason).toBe('Body: Lore needs a body.'),
     )
+  })
+
+  it('keeps what is typed while a create is being written, as an edit over its row', async () => {
+    const gate = Promise.withResolvers<void>()
+    writing = gate.promise
+    const hook = renderHook(() => useHarness())
+    act(() => hook.result.current.world.startCreate())
+    act(() => {
+      hook.result.current.session.form.setValue('title', 'Vael', { shouldDirty: true })
+      hook.result.current.session.form.setValue('body', 'A drowned city.', { shouldDirty: true })
+    })
+    let saving: Promise<unknown> | undefined
+    await act(async () => {
+      saving = hook.result.current.session.save()
+    })
+    act(() =>
+      hook.result.current.session.form.setValue('body', 'A drowned city, once Oru.', {
+        shouldDirty: true,
+      }),
+    )
+    await act(async () => {
+      gate.resolve()
+      await saving
+    })
+    expect(hook.result.current.world.selection).toMatchObject({ type: 'lore' })
+    expect(hook.result.current.session.form.getValues()).toMatchObject({
+      title: 'Vael',
+      body: 'A drowned city, once Oru.',
+    })
+    expect(hook.result.current.session.dirtyFields).toEqual(['Body'])
   })
 
   it('opens a blank draft when [+] Blank from a dirty create is answered with Save', async () => {

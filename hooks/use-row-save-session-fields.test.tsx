@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { zodResolver } from '@hookform/resolvers/zod'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useController, type Control } from 'react-hook-form'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { useCreateResetTab } from './use-create-reset-tab'
-import { useRowSaveSession } from './use-row-save-session'
+import { useRowSaveSession, type RowSaveSession } from './use-row-save-session'
 
 // react-hook-form picks its native path (field subscriptions in passive effects) at module load,
 // by window.HTMLElement; vi.hoisted runs before the imports above, so they load with it hidden.
@@ -39,7 +39,14 @@ function Field({ control, name }: { control: Control<Draft>; name: keyof Draft }
 
 const label = (text: string) => text
 const failureText = () => 'failed'
-const commit = async () => ({ status: 'ok' as const })
+type Created = (rowKey: string) => void
+let writes: { created: Created; settle: () => void } | undefined
+const commit = (_draft: Draft, created: Created) =>
+  new Promise<{ status: 'ok' }>((resolve) => {
+    writes = { created, settle: () => resolve({ status: 'ok' }) }
+  })
+
+let session: RowSaveSession<Draft> | undefined
 
 type PaneProps = { row: Row | null; createSeq?: number; gated: boolean }
 
@@ -49,7 +56,7 @@ function Pane({ row, createSeq, gated }: PaneProps) {
     () => (row == null ? BLANK : { body: row.body, priority: row.priority }),
     [row],
   )
-  const session = useRowSaveSession<Draft>({
+  const current = useRowSaveSession<Draft>({
     rowKey: row?.id ?? `create:${createSeq ?? 0}`,
     values,
     resolver,
@@ -58,9 +65,12 @@ function Pane({ row, createSeq, gated }: PaneProps) {
     failureText,
     commit,
   })
+  useEffect(() => {
+    session = current
+  })
   const [tab] = useCreateResetTab<Tab>(createSeq, 'body', 'settings')
-  if (gated && !session.formHoldsRow) return null
-  const { control } = session.form
+  if (gated && !current.formHoldsRow) return null
+  const { control } = current.form
   return tab === 'body' ? (
     <Field key="body" control={control} name="body" />
   ) : (
@@ -92,5 +102,29 @@ describe('useRowSaveSession formHoldsRow, on react-hook-form native path', () =>
     const view = render(<Pane row={ALPHA} gated />)
     act(() => view.rerender(<Pane row={BETA} gated />))
     expect(shown('priority')).toBe(BETA.priority)
+  })
+
+  // Unmounted for a render, a field loses the focus, and what is typed after it.
+  it('keeps a field mounted as the row a create wrote opens', async () => {
+    const view = render(<Pane row={BETA} gated />)
+    act(() => view.rerender(<Pane row={null} createSeq={1} gated />))
+    const before = screen.getByRole('status', { name: 'body' })
+    act(() => session!.form.setValue('body', ALPHA.body, { shouldDirty: true }))
+    let saving: Promise<unknown> | undefined
+    await act(async () => {
+      saving = session!.save()
+    })
+    act(() => writes!.created(ALPHA.id))
+    act(() => view.rerender(<Pane row={ALPHA} gated />))
+    expect(screen.getByRole('status', { name: 'body' })).toBe(before)
+    await act(async () => {
+      writes!.settle()
+      await saving
+    })
+
+    act(() => view.rerender(<Pane row={BETA} gated />))
+    const beside = screen.getByRole('status', { name: 'body' })
+    act(() => view.rerender(<Pane row={ALPHA} gated />))
+    expect(screen.getByRole('status', { name: 'body' })).not.toBe(beside)
   })
 })

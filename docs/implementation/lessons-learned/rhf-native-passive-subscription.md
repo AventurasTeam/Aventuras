@@ -49,7 +49,9 @@ rather than the row that is selected.
 tracks it in state set from a `useLayoutEffect` keyed on `rowKey`: the
 re-render it causes waits for the whole layout phase, so it follows
 the reset, and lands before paint. It exposes the result as
-`formHoldsRow`, and its hosts gate on it:
+`formHoldsRow`, which stays true as the row a create just wrote opens:
+the fields are mounted already, and a remount would drop the focus of
+whoever still types. Its hosts gate on it:
 
 - [`row-detail-frame.tsx`](../../../components/compounds/row-detail-frame.tsx)
   mounts World's and Plot's tab content only while it is true, which

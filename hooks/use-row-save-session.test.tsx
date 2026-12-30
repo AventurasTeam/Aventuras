@@ -28,7 +28,7 @@ const issueText = (message: string) => `text:${message}`
 const bareText = (text: string) => text
 const failureText = () => 'text:failed'
 
-type Commit = (draft: Draft) => Promise<RowCommitResult>
+type Commit = (draft: Draft, created: (rowKey: string) => void) => Promise<RowCommitResult>
 type Props = { rowKey: string; values: Draft }
 
 function okCommit() {
@@ -114,7 +114,7 @@ describe('useRowSaveSession', () => {
     })
     expect(outcome).toEqual({ status: 'committed' })
     expect(commit).toHaveBeenCalledTimes(1)
-    expect(commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'edited' })
+    expect(commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'edited' }, expect.any(Function))
     expect(hook.result.current.dirty).toBe(false)
   })
 
@@ -447,7 +447,7 @@ describe('useRowSaveSession', () => {
     await act(async () => {
       saving = hook.result.current.save()
     })
-    expect(held.commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'x' })
+    expect(held.commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'x' }, expect.any(Function))
     act(() => hook.result.current.form.setValue('note', 'xy', { shouldDirty: true }))
     let outcome: RowSaveOutcome | undefined
     await act(async () => {
@@ -502,7 +502,10 @@ describe('useRowSaveSession', () => {
     await act(async () => {
       await hook.result.current.save()
     })
-    expect(commit).toHaveBeenCalledWith({ title: 'Amulet (patched)', note: 'draft' })
+    expect(commit).toHaveBeenCalledWith(
+      { title: 'Amulet (patched)', note: 'draft' },
+      expect.any(Function),
+    )
   })
 
   it('never reports clean mid-refresh while a draft is held', () => {
@@ -603,6 +606,95 @@ describe('useRowSaveSession', () => {
     expect(proceed).toHaveBeenCalledTimes(1)
   })
 
+  describe('what is typed while a create is being written', () => {
+    const BLANK: Draft = { title: '', note: '' }
+    const STORED: Draft = { title: 'Created', note: 'first' }
+
+    /** A create saved with a note, and that note typed over while the write is out. */
+    async function typingOverACreate(typed: string) {
+      const held = heldCommit()
+      const hook = setup(held.commit, { rowKey: 'create:1', values: BLANK })
+      const edit = (field: keyof Draft, text: string) =>
+        act(() => hook.result.current.form.setValue(field, text, { shouldDirty: true }))
+      edit('title', ' Created ')
+      edit('note', 'first')
+      let saving: Promise<RowSaveOutcome> | undefined
+      await act(async () => {
+        saving = hook.result.current.save()
+      })
+      edit('note', typed)
+      return {
+        hook,
+        edit,
+        commit: held.commit,
+        created: (rowKey: string) => act(() => held.commit.mock.calls[0]![1](rowKey)),
+        show: (rowKey: string, values: Draft) => hook.rerender({ rowKey, values }),
+        settle: () =>
+          act(async () => {
+            held.settle({ status: 'ok' })
+            await saving
+          }),
+      }
+    }
+
+    it.each([
+      { opens: 'before', typed: 'first, and more' },
+      { opens: 'after', typed: 'first, and more' },
+      // Put back on the blank the create began with, it reads untouched.
+      { opens: 'before', typed: '' },
+      { opens: 'after', typed: '' },
+    ])('stays an edit over the row, opened $opens the save settles: "$typed"', async (at) => {
+      const { hook, created, show, settle } = await typingOverACreate(at.typed)
+      const proceed = vi.fn()
+      act(() => hook.result.current.requestLeave(proceed))
+      created('row_new')
+      if (at.opens === 'before') show('row_new', STORED)
+      await settle()
+      if (at.opens === 'after') show('row_new', STORED)
+
+      expect(hook.result.current.form.getValues()).toEqual({ title: 'Created', note: at.typed })
+      expect(hook.result.current.dirtyFields).toEqual(['label:note'])
+      expect(hook.result.current.pendingLeave).toBe(true)
+      expect(proceed).not.toHaveBeenCalled()
+
+      act(() => hook.result.current.resolveLeave('discard'))
+      expect(hook.result.current.form.getValues()).toEqual(STORED)
+      expect(proceed).toHaveBeenCalledTimes(1)
+    })
+
+    it('checks again a title emptied meanwhile, so the bar says why it cannot save', async () => {
+      const { hook, edit, created, show, settle } = await typingOverACreate('first')
+      edit('title', '')
+      created('row_new')
+      show('row_new', STORED)
+      await settle()
+      expect(hook.result.current.dirtyFields).toEqual(['label:title'])
+      expect(hook.result.current.invalidReason).toBe('text:titleRequired')
+    })
+
+    it('grafts nothing on the new row from another opened before the write told of it', async () => {
+      const { hook, edit, created, show, settle } = await typingOverACreate('first, and more')
+      show('row_2', { title: 'Trust', note: '' })
+      edit('note', 'typed on row 2')
+      created('row_new')
+      show('row_new', STORED)
+      await settle()
+      expect(hook.result.current.form.getValues()).toEqual(STORED)
+      expect(hook.result.current.dirty).toBe(false)
+    })
+
+    it('goes to no other row: neither one opened instead, nor the new one opened later', async () => {
+      const { hook, created, show, settle } = await typingOverACreate('first, and more')
+      created('row_new')
+      show('row_2', { title: 'Trust', note: '' })
+      await settle()
+      expect(hook.result.current.form.getValues()).toEqual({ title: 'Trust', note: '' })
+      show('row_new', STORED)
+      expect(hook.result.current.form.getValues()).toEqual(STORED)
+      expect(hook.result.current.dirty).toBe(false)
+    })
+  })
+
   it('lists dirty fields in draft order, dropping one that is reverted', () => {
     const hook = setup()
     act(() => hook.result.current.form.setValue('note', 'x', { shouldDirty: true }))
@@ -653,7 +745,10 @@ describe('useRowSaveSession', () => {
       settle({ status: 'ok' })
       await saving
     })
-    expect(commit).toHaveBeenCalledWith({ title: 'Heist', links: [{ role: 'witness' }] })
+    expect(commit).toHaveBeenCalledWith(
+      { title: 'Heist', links: [{ role: 'witness' }] },
+      expect.any(Function),
+    )
     expect(hook.result.current.form.getValues('links.0.role')).toBe('culprit')
     expect(hook.result.current.dirtyFields).toEqual(['links'])
   })
@@ -1129,7 +1224,7 @@ describe('useRowSaveSession — confirm before commit', () => {
     await act(async () => {
       hook.result.current.resolveConfirm('save')
     })
-    expect(commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'x' })
+    expect(commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'x' }, expect.any(Function))
     expect(hook.result.current.pendingConfirm).toBeNull()
     expect(hook.result.current.dirty).toBe(false)
   })
@@ -1317,7 +1412,7 @@ describe('useRowSaveSession — confirm before commit', () => {
     await act(async () => {
       hook.result.current.resolveConfirm('save')
     })
-    expect(commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'y' })
+    expect(commit).toHaveBeenCalledWith({ title: 'Amulet', note: 'y' }, expect.any(Function))
   })
 
   it('drops the question on a row switch and on discard', async () => {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { zodResolver } from '@hookform/resolvers/zod'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { EntitySaveResult } from '@/lib/actions'
@@ -9,7 +10,8 @@ import { locationDraftFrom, locationDraftSchema, type LocationDraft } from '@/li
 import { useEntityRowSession } from './use-entity-row-session'
 
 const resolver = zodResolver(locationDraftSchema)
-const VALUES: LocationDraft = { ...locationDraftFrom(null), name: 'Shop' }
+const BLANK = locationDraftFrom(null)
+const VALUES: LocationDraft = { ...BLANK, name: 'Shop' }
 const FIELD_ERRORS = {
   'parent-cycle': { field: 'placement' as const, message: 'parentCycle' },
 }
@@ -177,6 +179,37 @@ describe('useEntityRowSession', () => {
       expect(onRejected).toHaveBeenCalledWith(`${tab}: ${text}`)
       cleanup()
     }
+  })
+
+  it('keeps what is typed while a create is being written, as an edit over its row', async () => {
+    const { onSave, settle } = heldSave()
+    const hook = renderHook(() => {
+      const [rowId, setRowId] = useState<string | null>(null)
+      return useEntityRowSession<LocationDraft>({
+        kind: 'location',
+        rowId,
+        values: rowId === null ? BLANK : VALUES,
+        resolver,
+        fieldLabel: (field) => field,
+        issueText: (message) => `text:${message}`,
+        onSave,
+        onSaved: setRowId,
+        onSession: () => {},
+        fieldErrors: FIELD_ERRORS,
+      })
+    })
+    act(() => hook.result.current.form.setValue('name', VALUES.name, { shouldDirty: true }))
+    let saving: Promise<unknown> | undefined
+    await act(async () => {
+      saving = hook.result.current.save()
+    })
+    act(() => hook.result.current.form.setValue('description', 'Smoky.', { shouldDirty: true }))
+    await act(async () => {
+      settle({ status: 'ok', id: 'loc_shop' })
+      await saving
+    })
+    expect(hook.result.current.form.getValues()).toEqual({ ...VALUES, description: 'Smoky.' })
+    expect(hook.result.current.dirtyFields).toEqual(['description'])
   })
 
   it('reports the saved id', async () => {

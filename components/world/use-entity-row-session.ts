@@ -76,7 +76,7 @@ export function useEntityRowSession<Draft extends EntityDraft>({
     [issueText, placeNotice],
   )
   const commit = useCallback(
-    async (draft: Draft): Promise<RowCommitResult> => {
+    async (draft: Draft, created: (rowKey: string) => void): Promise<RowCommitResult> => {
       const startKey = rowKeyRef.current
       const result = await onSave(draft)
       if (result.status === 'rejected') {
@@ -98,6 +98,7 @@ export function useEntityRowSession<Draft extends EntityDraft>({
         }
         return { status: 'rejected', reason: place?.notice ?? saveRejectionText(result.code) }
       }
+      if (rowId == null) created(result.id)
       // The write landed: a throwing onSaved must not read as failed, or a retry creates it twice.
       try {
         onSaved(result.id)
@@ -110,7 +111,7 @@ export function useEntityRowSession<Draft extends EntityDraft>({
       }
       return { status: 'ok' }
     },
-    [kind, onSave, onSaved, fieldErrors],
+    [kind, rowId, onSave, onSaved, fieldErrors],
   )
   const session = useRowSaveSession<Draft>({
     rowKey,
