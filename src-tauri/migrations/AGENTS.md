@@ -12,3 +12,29 @@ it covers.
   [uniform-schema-prefixes](../../docs/decisions/2026-12-29-uniform-schema-prefixes.md)
 
 <!-- END GENERATED: decisions -->
+
+## Changing a foreign key
+
+Don't copy migration 014. Every migration runs in a transaction, where `PRAGMA foreign_keys = OFF`
+does nothing, so dropping a table to rebuild it also deletes the rows that reference it with
+`ON DELETE CASCADE`. `PRAGMA defer_foreign_keys` doesn't prevent that.
+
+Edit the constraint in place instead, which keeps the table's rows, indexes and triggers:
+
+```sql
+PRAGMA writable_schema = ON;
+UPDATE sqlite_schema SET sql = replace(sql, '<old clause>', '<new clause>')
+  WHERE type = 'table' AND name = '<table>';
+PRAGMA writable_schema = RESET;
+-- Connections that are already open only notice an ordinary schema change.
+CREATE TABLE reload_schema (x);
+DROP TABLE reload_schema;
+```
+
+- Copy the old clause from a migrated database, not from the migration that created it: renames
+  rewrite it, and a clause that doesn't match changes nothing without an error.
+- Existing rows aren't checked against the new constraint, so fix any that break it first.
+- Test it with `migrated` and `migrate` from `test_db.rs`, with rows in the tables that reference
+  this one. Check that they survive, that the new constraint is enforced, and that
+  `PRAGMA foreign_key_check` and `PRAGMA integrity_check` pass.
+- `database.testing.ts` has to open its database with `defensive: false` to run such a migration.
