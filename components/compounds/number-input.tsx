@@ -1,5 +1,5 @@
 import { useState, type Ref } from 'react'
-import type { TextInput } from 'react-native'
+import { Platform, type TextInput } from 'react-native'
 
 import { Input } from '@/components/ui/input'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
@@ -88,6 +88,8 @@ export function NumberInput({
         placeholder={placeholder}
         editable={!disabled}
         inputMode={integer ? 'numeric' : 'decimal'}
+        // RN-Web blurs a one-line field on Enter; on native Done still closes the keyboard.
+        blurOnSubmit={Platform.OS === 'web' ? false : undefined}
         aria-invalid={invalid || unreadable}
         className={className}
       />
