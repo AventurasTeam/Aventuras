@@ -192,6 +192,8 @@ describe('useCaptureList', () => {
     const { result } = renderList('br_main')
     await waitFor(() => expect(result.current.rows).toHaveLength(1))
 
+    // The spy stands before the gate: a call from the time they were off is one the logger drops.
+    error.mockClear()
     recordDiagnostics(true)
     signal()
     await waitFor(() => expect(calls.list).toBe(2))
