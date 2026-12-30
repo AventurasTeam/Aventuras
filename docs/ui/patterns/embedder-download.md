@@ -125,8 +125,9 @@ with no standard text (proprietary tags like `gemma`,
 `license: other`, or none) falls back to the model card body at
 the catalog entry's pinned `huggingfaceRevision`, with the region
 retitled `Model card — license: <tag>` and the card's
-`license_link` rendered as a link when present (a repo-relative link
-opens in the repo at the pinned revision). See
+`license_link` rendered when present as a link on its own line under
+the review notice (a repo-relative link opens in the repo at the pinned
+revision). See
 [model-management.md → Download flow](../../memory/model-management.md#download-flow).
 
 ```

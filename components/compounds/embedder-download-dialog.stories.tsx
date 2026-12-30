@@ -252,8 +252,9 @@ export const License_ModelCardFallback: Story = {
   play: async () => {
     const link = await screen.findByRole('link', { name: t('embedder:license.viewTerms') })
     // default-light's --fg-primary.
-    await expect(getComputedStyle(link).color).toBe('rgb(10, 10, 10)')
-    await expect(getComputedStyle(link).textDecorationLine).toBe('underline')
+    const label = getComputedStyle(screen.getByText(t('embedder:license.viewTerms')))
+    await expect(label.color).toBe('rgb(10, 10, 10)')
+    await expect(label.textDecorationLine).toBe('underline')
     await expect(link).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-focus-ring')
 
     const inCard = await screen.findByRole('link', { name: 'Terms link' })
@@ -267,6 +268,29 @@ export const License_ModelCardFallback: Story = {
     await expect(style().outlineWidth).toBe('2px')
   },
 }
+// touch.md → Touch-target floor: a phone's only way to the terms is a control of its own.
+const termsLinkStory = (viewport: string, height: number): Story => ({
+  ...License_ModelCardFallback,
+  globals: { viewport: { value: viewport } },
+  play: async () => {
+    const link = await screen.findByRole(
+      'link',
+      { name: t('embedder:license.viewTerms') },
+      DIALOG_WAIT,
+    )
+    const notice = screen.getByText(t('embedder:license.modelCardNotice'), { exact: false })
+    const box = () => link.getBoundingClientRect()
+    await waitFor(() => expect(box().height).toBe(height))
+    await expect(box().top).toBeGreaterThanOrEqual(notice.getBoundingClientRect().bottom)
+    // As wide as its label, so the rest of the line isn't a target.
+    await expect(box().width).toBeLessThan(notice.getBoundingClientRect().width)
+  },
+})
+
+export const License_TermsLinkPhone: Story = termsLinkStory('phone390', 44)
+
+export const License_TermsLinkDesktop: Story = termsLinkStory('desktop', 20)
+
 const EP_PICKER_TITLE = t('embedder:title.epPicker', { model: HF_ID })
 const DOC_PREFIX = t('embedder:options.documentPrefix')
 

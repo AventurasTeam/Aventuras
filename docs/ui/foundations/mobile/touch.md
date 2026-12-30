@@ -215,7 +215,8 @@ The contract:
   paragraph and its target is the line it sits on, which WCAG 2.5.8
   exempts for that reason. It takes the link recipe and the focus ring
   ([`color.md → Hover`](../color.md#hover)). A link that stands alone is
-  a control, and takes the floor.
+  a control, and takes the floor. Where the sentence is the only way to
+  it on a phone, the action gets a control of its own.
 - **Tablet+desktop respect the user's density override fully**.
   Smaller controls there are still touchable on tablet,
   mouse-actionable on desktop.

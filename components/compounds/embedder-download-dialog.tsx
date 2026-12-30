@@ -18,7 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { InlineLink } from '@/components/ui/inline-link'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
@@ -85,6 +84,7 @@ import {
 } from './embedder-download-dialog-machine'
 import { InstallOptionsForm, type InstallOptionsFormValues } from './install-options-form'
 import ModelCardDocument from './model-card-document'
+import { TextLink } from './text-link'
 
 // Every outbound link here originates in remote model-card JSON, so the scheme
 // is checked before handing it to the OS — on Android an unvalidated scheme
@@ -461,17 +461,18 @@ function LicenseBody({
         </ScrollView>
       )}
       {isModelCard && licenseName ? (
-        <Text size="sm" variant="muted">
-          {t('embedder:license.modelCardNotice')}
+        <View className="gap-1">
+          <Text size="sm" variant="muted">
+            {t('embedder:license.modelCardNotice')}
+          </Text>
           {licenseLink ? (
-            <>
-              {' '}
-              <InlineLink size="sm" onPress={() => openExternalUrl(licenseLink)}>
-                {t('embedder:license.viewTerms')}
-              </InlineLink>
-            </>
+            <TextLink
+              label={t('embedder:license.viewTerms')}
+              onPress={() => openExternalUrl(licenseLink)}
+              className="self-start"
+            />
           ) : null}
-        </Text>
+        </View>
       ) : null}
       {!licenseName ? (
         <Text size="sm" variant="muted">
