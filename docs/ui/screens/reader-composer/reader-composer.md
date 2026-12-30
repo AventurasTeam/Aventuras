@@ -1715,9 +1715,10 @@ and where they don't all fit the later ones stay out:
 
 An editor already in view holds its position. Like the re-pin, the move
 waits for scroll rest if a gesture is under way, and skips a reader with
-a jump pending or landing. Once the user has scrolled or jumped since
-the editor took focus or was last brought into view, a growth moves
-nothing, and a shrink never scrolls back up to it.
+a jump pending or landing. Once the user has scrolled or jumped away
+from the editor neither moves the reader, until they press in its text
+or open an editor again. Closing the keyboard changes the viewport both
+ways, since the composer returns before the keyboard's room does.
 
 **A chapter break mounting at the bottom.** A close's break mounts
 below its end row, and when that row is the tail it adds height under

@@ -502,13 +502,20 @@ describe('createScrollArbiter', () => {
     })
   })
 
-  describe('a viewport growing under an inline editor', () => {
+  describe('a viewport changing under an inline editor', () => {
     const grow = (a: ReturnType<typeof createScrollArbiter>, hasFocusedEditor = true) =>
       a.onViewportGrow({ hasFocusedEditor, scrollTop: 1_000 })
+    const shrink = (a: ReturnType<typeof createScrollArbiter>) =>
+      a.onViewportShrink({
+        hasFocusedEditor: true,
+        hasNewer: false,
+        distanceBeforePx: 0,
+        scrollTop: 1_000,
+      })
 
     it('reveals the focused editor, and nothing without one', () => {
       const a = createScrollArbiter()
-      a.onEditorFocused()
+      a.onEditorEntered()
       expect(grow(a)).toBe('editorReveal')
       expect(grow(a, false)).toBe('none')
     })
@@ -554,29 +561,39 @@ describe('createScrollArbiter', () => {
 
     it.each(userMoves)('leaves the reader where %s took it', (_, move) => {
       const a = createScrollArbiter()
-      a.onEditorFocused()
+      a.onEditorEntered()
       move(a)
-      expect(a.editorLeft).toBe(true)
+      expect(shrink(a)).toBe('none')
       expect(grow(a)).toBe('none')
     })
 
-    it('reveals again once a shrink brought the editor back or it took focus anew', () => {
+    it('reveals again once the user is back in the editor', () => {
       const a = createScrollArbiter()
       a.onWheel({ timeStamp: 0, deltaY: 40 })
-      a.recordProgrammaticWrite(1_200, 'autoscroll')
-      expect(grow(a)).toBe('none')
-      a.recordProgrammaticWrite(1_200, 'editorReveal')
+      a.onEditorEntered()
+      expect(shrink(a)).toBe('editorReveal')
       expect(grow(a)).toBe('editorReveal')
+    })
 
-      a.onWheel({ timeStamp: 1, deltaY: 40 })
-      expect(grow(a)).toBe('none')
-      a.onEditorFocused()
-      expect(grow(a)).toBe('editorReveal')
+    it.each([
+      [
+        'a wheel',
+        (a: ReturnType<typeof createScrollArbiter>) => a.onWheel({ timeStamp: 0, deltaY: 40 }),
+      ],
+      ['a key', (a: ReturnType<typeof createScrollArbiter>) => a.onScrollKey({ upward: false })],
+    ])('drops a reveal waiting for rest once %s scrolls on down', (_, move) => {
+      const a = createScrollArbiter()
+      a.onEditorEntered()
+      a.onTouchStart(1)
+      expect(shrink(a)).toBe('none')
+      a.onTouchEnd(0)
+      move(a)
+      expect(a.planRestFlush(restContext({ hasFocusedEditor: true })).kind).toBe('proceed')
     })
 
     it('waits for rest mid-gesture, and for a jump not at all', () => {
       const a = createScrollArbiter()
-      a.onEditorFocused()
+      a.onEditorEntered()
       a.onTouchStart(1)
       expect(grow(a)).toBe('none')
       a.onTouchEnd(0)
@@ -585,7 +602,7 @@ describe('createScrollArbiter', () => {
       })
 
       a.onPendingBottomSet()
-      a.onEditorFocused()
+      a.onEditorEntered()
       expect(grow(a)).toBe('none')
       a.onPendingBottomCleared()
       expect(a.planRestFlush(restContext({ hasFocusedEditor: true })).kind).toBe('proceed')
@@ -594,17 +611,10 @@ describe('createScrollArbiter', () => {
     // Growing at the bottom clamps scrollTop, and the keyboard's shrink follows at once.
     it("takes the growth's own clamp for no gesture, so the next shrink reveals at once", () => {
       const a = createScrollArbiter()
-      a.onEditorFocused()
+      a.onEditorEntered()
       grow(a)
       expect(a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 0 }).isEcho).toBe(true)
-      expect(
-        a.onViewportShrink({
-          hasFocusedEditor: true,
-          hasNewer: false,
-          distanceBeforePx: 0,
-          scrollTop: 1_000,
-        }),
-      ).toBe('editorReveal')
+      expect(shrink(a)).toBe('editorReveal')
     })
   })
 

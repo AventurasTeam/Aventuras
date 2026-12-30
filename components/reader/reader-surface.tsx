@@ -491,7 +491,6 @@ export function ReaderSurface({
         row: row.getBoundingClientRect(),
         caretTop: caretLineTop(active),
         view: el.getBoundingClientRect(),
-        editorLeft: arbiterRef.current.editorLeft,
       })
       if (deltaPx !== 0) writeScrollTop(el, el.scrollTop + deltaPx, 'editorReveal')
     },
@@ -598,7 +597,7 @@ export function ReaderSurface({
     const focused = el != null && focusedInRowEditor(el) != null
     if (focused === editorFocusedRef.current) return
     editorFocusedRef.current = focused
-    if (focused) arbiterRef.current.onEditorFocused()
+    if (focused) arbiterRef.current.onEditorEntered()
     void onEditorFocusRef.current(focused)
   }, [])
   // Every commit too: the spec fires no blur for an editor removed with focus.
@@ -609,7 +608,15 @@ export function ReaderSurface({
     if (win == null) return
     win.addEventListener('focus', syncEditorFocus, true)
     win.addEventListener('blur', syncEditorFocus, true)
+    const onPointerUp = (event: PointerEvent) => {
+      const el = scrollRef.current
+      if (el != null && event.target === focusedInRowEditor(el)) {
+        arbiterRef.current.onEditorEntered()
+      }
+    }
+    win.addEventListener('pointerup', onPointerUp, true)
     return () => {
+      win.removeEventListener('pointerup', onPointerUp, true)
       win.removeEventListener('focus', syncEditorFocus, true)
       win.removeEventListener('blur', syncEditorFocus, true)
     }

@@ -69,8 +69,6 @@ export type ScrollArbiter = {
   readonly autoscrollState: AutoscrollState
   readonly streamActive: boolean
   readonly lastDistance: number
-  /** A gesture or a jump moved the reader since the inline editor took focus or was revealed. */
-  readonly editorLeft: boolean
 
   recordProgrammaticWrite(scrollTop: number, owner: ScrollWriteOwner): void
   autoscrollApplied(distanceFromBottomPx: number): void
@@ -119,7 +117,8 @@ export type ScrollArbiter = {
     distanceBeforePx: number
     scrollTop: number
   }): ShrinkAction
-  onEditorFocused(): void
+  /** The inline editor took focus, or a press in its text came back to it after a scroll. */
+  onEditorEntered(): void
   onViewportGrow(input: { hasFocusedEditor: boolean; scrollTop: number }): GrowAction
   onChapterBreakMounted(input: {
     hasNewer: boolean
@@ -149,6 +148,7 @@ export function createScrollArbiter(): ScrollArbiter {
   let pendingWrite: { scrollTop: number; owner: ScrollWriteOwner } | null = null
   let pendingRepin: PendingRepin | null = null
   let pendingEditorReveal = false
+  // A gesture or a jump moved the reader since the inline editor was last entered.
   let editorLeft = false
   let smoothJumpCatchUp = false
 
@@ -215,13 +215,9 @@ export function createScrollArbiter(): ScrollArbiter {
     get lastDistance() {
       return lastDistance
     },
-    get editorLeft() {
-      return editorLeft
-    },
 
     recordProgrammaticWrite(scrollTop, owner) {
       pendingWrite = { scrollTop, owner }
-      if (owner === 'editorReveal') editorLeft = false
     },
 
     autoscrollApplied(distanceFromBottomPx) {
@@ -317,7 +313,7 @@ export function createScrollArbiter(): ScrollArbiter {
       const reverses = sign !== 0 && lastWheelSign !== 0 && sign !== lastWheelSign
       if (sign !== 0) lastWheelSign = sign
       wheelChainActive = true
-      editorLeft = true
+      leaveEditor()
       if (deltaY < 0) interruptAutoscroll()
       return {
         armWheelChain: true,
@@ -332,7 +328,7 @@ export function createScrollArbiter(): ScrollArbiter {
     },
 
     onScrollKey({ upward }) {
-      editorLeft = true
+      leaveEditor()
       if (upward) {
         interruptAutoscroll()
         return { stopBottomPin: true, stopLanding: true, stopAnchorHold: true }
@@ -460,6 +456,7 @@ export function createScrollArbiter(): ScrollArbiter {
     onViewportShrink({ hasFocusedEditor, hasNewer, distanceBeforePx, scrollTop }) {
       if (hasActiveJump()) return 'none'
       if (hasFocusedEditor) {
+        if (editorLeft) return 'none'
         if (isMidGesture()) {
           pendingEditorReveal = true
           return 'none'
@@ -474,7 +471,7 @@ export function createScrollArbiter(): ScrollArbiter {
       return 'startBottomPin'
     },
 
-    onEditorFocused() {
+    onEditorEntered() {
       editorLeft = false
     },
 

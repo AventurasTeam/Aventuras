@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
-import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { EARTH_GREGORIAN } from '@/lib/calendar'
 import type { CutOffMark, StoryEntry, SystemFailureMeta } from '@/lib/db'
@@ -1146,8 +1146,11 @@ export const GrowthRevealsAnEditorOpenedAfterAScroll: Story = {
   },
 }
 
-/** The keyboard going is a growth too, and leaves a reader scrolled off the editor where it is. */
-export const GrowthLeavesAReaderScrolledOffTheEditor: Story = {
+/**
+ * Back over a reader scrolled off the editor: the composer returns before the keyboard's room does,
+ * so the viewport shrinks and then grows. Neither pulls the reader back.
+ */
+export const KeyboardGoingLeavesAReaderScrolledOffTheEditor: Story = {
   args: { rows: OVERFLOW_ROWS },
   play: async () => {
     const scroller = readerScroller()
@@ -1161,10 +1164,36 @@ export const GrowthLeavesAReaderScrolledOffTheEditor: Story = {
     scroller.scrollTop -= 400
     await waitRest()
     const scrollTop = scroller.scrollTop
+    await resizeViewport(scroller, -150)
+    await waitRest()
+    expect(scroller.scrollTop).toBe(scrollTop)
     await resizeViewport(scroller, KEYBOARD_HEIGHT_PX)
     await waitRest()
     expect(rowHiddenPx('o7', scroller).below).toBeGreaterThan(100)
     expect(scroller.scrollTop).toBe(scrollTop)
+  },
+}
+
+/** A tap in the editor's text is a return to it: the keyboard it raises never hides its line. */
+export const ATapInTheEditorAfterAScrollShowsItsLine: Story = {
+  args: {
+    rows: OVERFLOW_ROWS.map((row) => (row.id === 'o7' ? { ...row, content: TALL_TEXT } : row)),
+  },
+  play: async () => {
+    const scroller = readerScroller()
+    await settleLanding(scroller)
+    const textarea = (await openEditor('o7')) as HTMLTextAreaElement
+    await waitFor(() => expect(textarea).toHaveFocus())
+    await waitRest()
+    dispatchTouch(scroller, 'touchstart')
+    dispatchTouch(scroller, 'touchmove')
+    dispatchTouch(scroller, 'touchend')
+    scroller.scrollTop += rowHiddenPx('o7', scroller).above + 1
+    await waitRest()
+    fireEvent.pointerUp(textarea)
+    textarea.setSelectionRange(480, 480)
+    await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX - 120)
+    expectCaretLineOnTop(textarea, scroller, 480)
   },
 }
 
