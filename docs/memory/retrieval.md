@@ -2108,8 +2108,10 @@ chapter_boost(h, matched_chapters) =
   else:
     1.0
 
-score(h) = (sim_blend × recency_factor + kw_boost) × chapter_boost(h, matched_chapters)
+score(h) = (sim_blend × recency_factor × pin_boost + kw_boost) × chapter_boost(h, matched_chapters)
 ```
+
+`pin_boost` is 1 at the happenings' default `k_pin` of 0.
 
 A revived row's `bypass_score` is applied before the multiplier.
 

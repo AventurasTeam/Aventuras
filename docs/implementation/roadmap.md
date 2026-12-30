@@ -980,7 +980,8 @@ own.
   onboarding card and the Diagnostics Hub have a cure of their own
   (`components/ui/focus-hand-off.ts`: focusable only while it holds the
   focus), which doesn't carry over: Radix's focus trap sets and relies
-  on that box. Measured on a static page in Chromium, not in a screen of
+  on that box. In those two, the keys still do nothing between a lost
+  focus and the next press. Measured on a static page in Chromium, not in a screen of
   the app. Found in the 2026-12-29 triage pass.
 
 - **M9.2 — The web Dialog and AlertDialog never animate their close.**
@@ -1529,8 +1530,9 @@ own.
   [`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md) promises
   rows as long as there is room for more than the header. Measured at
   Slice 7b.10 and its review (2026-12-29). A short desktop window gets
-  there too: it stops at 480 px high (`minHeight` in `electron/main.ts`),
-  and its page is no taller. In inspect a table had 74 px at 960 × 516,
+  there too: it stops at 480 px high (`minHeight` in `electron/main.ts`,
+  which also keeps it out of a quarter of a 1080p screen at 125 or 150 %
+  scale), and its page is no taller. In inspect a table had 74 px at 960 × 516,
   its header and a row and a half, so none is left by some 440, and
   simulating takes more. Page zoom (the View menu) takes more still: 5 px
   at 1280 × 772 zoomed to 173 % (Slice 7b.8's review, 2026-12-28, in

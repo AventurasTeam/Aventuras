@@ -228,7 +228,8 @@ commits which tokens swap, not the duration.
   is often the accent itself and vanishes into the fill.
 - **Offset.** None: the ring sits flush against the element's edge.
   A list row, which fills its scroller edge to edge, draws it inset,
-  since a scroller clips anything drawn outside it.
+  since a scroller clips anything drawn outside it; so does a banner's
+  link, whose box can meet the window's top edge.
 - **Applies to.** Any focusable interactive element — buttons,
   inputs, list rows, links, settings rows.
 

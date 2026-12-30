@@ -264,8 +264,9 @@ Same web/native split as Sheet / Popover / Skeleton:
 
 ## Z-index
 
-Toaster portal renders at **z-100**, above Sheet (z-50), Popover
-(z-50), and AlertDialog. The z-index strata are reserved as
+Toaster portal renders at **z-100**, above Sheet (z-50) and
+AlertDialog. A Popover's overlay stands at 100 too on web, and at 0
+on native. The z-index strata are reserved as
 structural slots in
 [`tokens.md → Structural slot families`](../foundations/tokens.md#structural-slot-families)
 and refine concrete values per primitive as they ship.
