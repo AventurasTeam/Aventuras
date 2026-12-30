@@ -13,35 +13,55 @@ import { Button } from '@/components/ui/button'
 import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
+import { useCardList, type CardForm } from '@/hooks/use-card-list'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { normalizeTerm } from '@/lib/keyword-terms'
 import type { CharacterDraft } from '@/lib/world'
 
 import { issueLabel } from '../world-copy'
 import type { Gate } from './fields'
 
-type StackablesEditorProps = Gate & {
-  control: Control<CharacterDraft>
-  trigger: UseFormTrigger<CharacterDraft>
-}
+type StackablesEditorProps = Gate &
+  CardForm<CharacterDraft> & {
+    control: Control<CharacterDraft>
+    trigger: UseFormTrigger<CharacterDraft>
+  }
 
 /** Quantities as editable rows: counts need direct entry (world.md → Carrying). */
 export function StackablesEditor({
   control,
   trigger,
+  getValues,
+  setValue,
   blocked,
   blockedReason,
 }: StackablesEditorProps) {
   const { fields, append, remove } = useFieldArray({ control, name: 'stackables' })
   const rows = useWatch({ control, name: 'stackables' }) ?? []
+  const revalidate = () => {
+    trigger('stackables').catch((error: unknown) => {
+      logger.error('app.world_stackables_revalidate_failed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+  }
+  // A save drops an emptied row, so the rows are told apart by their key as stored.
+  const { keys, placeOf, write } = useCardList({
+    form: { getValues, setValue },
+    list: 'stackables',
+    slots: fields.map((field) => field.id),
+    rows: fields.map((field, index) => rows[index] ?? field),
+    identify: (row) => ({ id: null, link: normalizeTerm(row.key) }),
+    revalidate,
+  })
   return (
     <View className="gap-2" testID="stackables">
       {fields.map((_, index) => {
         const key = rows[index]?.key.trim() ?? ''
+        const card = keys[index]!
         return (
-          // By index: RHF regenerates field ids on each reset (store patch, Save), which would
-          // remount the row being typed in. NumberInput's text buffer resyncs from its value.
-          <View key={index} className="flex-row items-start gap-2" testID={`stackable-${index}`}>
+          <View key={card} className="flex-row items-start gap-2" testID={`stackable-${index}`}>
             <Controller
               control={control}
               name={`stackables.${index}.key`}
@@ -51,7 +71,7 @@ export function StackablesEditor({
                 <View className="min-w-0 flex-1 gap-1">
                   <Input
                     value={f.value}
-                    onChangeText={f.onChange}
+                    onChangeText={write(card, index, 'key', f.onChange, { whole: true })}
                     onBlur={f.onBlur}
                     placeholder={t('world:carrying.stackableKeyPlaceholder')}
                     aria-label={t('world:carrying.stackableKey')}
@@ -75,7 +95,7 @@ export function StackablesEditor({
                 <View className="w-28">
                   <NumberInput
                     value={f.value}
-                    onChange={f.onChange}
+                    onChange={write(card, index, 'count', f.onChange)}
                     label={t('world:carrying.stackableCount')}
                     disabled={blocked}
                     disabledReason={blockedReason}
@@ -99,12 +119,10 @@ export function StackablesEditor({
                 disabled={blocked}
                 disabledReason={blockedReason}
                 onPress={() => {
-                  remove(index)
-                  trigger('stackables').catch((error: unknown) => {
-                    logger.error('app.world_stackables_revalidate_failed', {
-                      error: error instanceof Error ? error.message : String(error),
-                    })
-                  })
+                  const at = placeOf(card)
+                  if (at < 0) return
+                  remove(at)
+                  revalidate()
                 }}
               />
             </View>

@@ -57,3 +57,21 @@ export function useCardKeys(rows: readonly CardRow[]): string[] {
   setCards(next)
   return next.map((card) => card.key)
 }
+
+export type CardIdentity = Pick<CardRow, 'id' | 'link'>
+
+const unpicked = (row: CardIdentity) => row.id === null && row.link === ''
+
+/** Where the card `key` stands among rows a reset has made anew; -1 once its row is gone. */
+export function placeAfterReset(
+  cards: readonly Card[],
+  key: string,
+  now: readonly CardIdentity[],
+): number {
+  const card = cards.find((c) => c.key === key)
+  if (card === undefined) return -1
+  // Unpicked rows are told apart by their order alone, so only while none came or went.
+  if (unpicked(card) && cards.filter(unpicked).length !== now.filter(unpicked).length) return -1
+  const rows = now.map((row, i) => ({ ...row, slot: `now-${i}` }))
+  return matchCards(cards, rows).findIndex((c) => c.key === key)
+}

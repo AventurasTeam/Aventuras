@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { matchCards, type Card, type CardRow } from './use-card-keys'
+import { matchCards, placeAfterReset, type Card, type CardRow } from './use-card-keys'
 
 const row = (slot: string, id: string | null, link: string): CardRow => ({ slot, id, link })
 
@@ -99,5 +99,29 @@ describe('matchCards', () => {
       [row('s3', 'h9', 'kael'), row('s4', 'h1', 'mira')],
     )
     expect(both).toEqual(['h1', 's4'])
+  })
+})
+
+describe('placeAfterReset', () => {
+  const now = (id: string | null, link: string) => ({ id, link })
+  const drawn = (...rows: CardRow[]) => matchCards([], rows)
+
+  it('finds a card by its stored id, then by its link', () => {
+    const cards = drawn(row('s1', 'h1', 'kael'), row('s2', null, 'mira'))
+    const sorted = [now('h2', 'mira'), now('h1', 'kael')]
+    expect(placeAfterReset(cards, 'h1', sorted)).toBe(1)
+    expect(placeAfterReset(cards, 's2', sorted)).toBe(0)
+  })
+
+  it('says a card whose row went is gone', () => {
+    const cards = drawn(row('s1', 'h1', 'kael'), row('s2', 'h2', 'mira'))
+    expect(placeAfterReset(cards, 'h1', [now('h2', 'mira')])).toBe(-1)
+  })
+
+  it('tells unpicked cards apart by their order, and by nothing once their number changed', () => {
+    const cards = drawn(row('s1', null, ''), row('s2', null, ''))
+    expect(placeAfterReset(cards, 's2', [now('h1', 'kael'), now(null, ''), now(null, '')])).toBe(2)
+    expect(placeAfterReset(cards, 's2', [now(null, '')])).toBe(-1)
+    expect(placeAfterReset(cards, 's1', [now(null, '')])).toBe(-1)
   })
 })

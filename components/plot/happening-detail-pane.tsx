@@ -141,7 +141,7 @@ export function HappeningDetailPane({
     onRejected,
     onSession,
   })
-  const { control, trigger } = session.form
+  const { control, trigger, getValues, setValue } = session.form
 
   const [tab, setTab] = useCreateResetTab<HappeningTab>(
     createSeq,
@@ -217,6 +217,8 @@ export function HappeningDetailPane({
         <InvolvementsEditor
           control={control}
           trigger={trigger}
+          getValues={getValues}
+          setValue={setValue}
           entities={entities}
           blocked={blocked}
           blockedReason={blockedReason}
@@ -231,6 +233,8 @@ export function HappeningDetailPane({
           <AwarenessEditor
             control={control}
             trigger={trigger}
+            getValues={getValues}
+            setValue={setValue}
             entities={entities}
             entries={entries}
             blocked={blocked}

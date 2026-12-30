@@ -1,4 +1,11 @@
-import { createElement, useLayoutEffect, type ReactNode } from 'react'
+import {
+  createElement,
+  useImperativeHandle,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import type { TextInput } from 'react-native'
 
 import { rest } from './late-portals'
@@ -7,15 +14,27 @@ import { rest } from './late-portals'
 // in a later one. A test file hands `react-native` to `fakeReactNative` and points the text sync at
 // its native half.
 
-type FieldProps = Record<string, unknown> & { 'aria-label'?: string }
+type FieldProps = Record<string, unknown> & { 'aria-label'?: string; ref?: Ref<Instance> }
+
+/** One mounted native field: the props it was handed last, and the text it shows. */
+type Instance = { props: FieldProps; text: string }
 
 const fields = new Map<string | undefined, FieldProps>()
+const mounted = new Set<Instance>()
 let eventCount = 0
 
 function FakeTextInput(props: FieldProps): ReactNode {
+  const [instance] = useState<Instance>(() => ({
+    props,
+    text: String(props.defaultValue ?? ''),
+  }))
+  useImperativeHandle(props.ref, () => instance, [instance])
   useLayoutEffect(() => {
+    instance.props = props
+    mounted.add(instance)
     fields.set(props['aria-label'], props)
   })
+  useLayoutEffect(() => () => void mounted.delete(instance), [instance])
   return null
 }
 
@@ -24,7 +43,11 @@ export async function fakeReactNative(importOriginal: () => Promise<unknown>) {
   const rn = (await importOriginal()) as { Platform: object }
   return {
     ...rn,
-    codegenNativeCommands: () => ({ setTextAndSelection: () => {} }),
+    codegenNativeCommands: () => ({
+      setTextAndSelection: (host: Instance, _count: number, text: string) => {
+        host.text = text
+      },
+    }),
     TextInput: (props: FieldProps) => createElement(FakeTextInput, props),
     Platform: {
       ...rn.Platform,
@@ -49,6 +72,24 @@ export function typeInto(label: string, text: string): void {
 
 export function pressEnter(label: string, text: string): void {
   field(label).onSubmitEditing?.(event(text))
+}
+
+/**
+ * The field showing `text` now, held as the user holds it: typing reaches whatever that same field
+ * is handed at the time, however its place or its value has changed since.
+ */
+export function holdField(label: string, text: string) {
+  const held = [...mounted].find((f) => f.props['aria-label'] === label && f.text === text)
+  if (held === undefined) throw new Error(`no ${label} field showing "${text}"`)
+  return {
+    type(next: string): void {
+      held.text = next
+      const { onChange, onChangeText } = held.props as React.ComponentProps<typeof TextInput>
+      onChange?.(event(next))
+      onChangeText?.(next)
+    },
+    text: () => held.text,
+  }
 }
 
 const nextTask = () => new Promise<void>((resolve) => void setImmediate(resolve))

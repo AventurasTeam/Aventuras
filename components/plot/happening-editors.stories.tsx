@@ -99,6 +99,8 @@ function InvolvementsHarness() {
       <InvolvementsEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         blocked={false}
         onOpenEntity={onOpenEntity}
@@ -119,6 +121,8 @@ function AwarenessHarness() {
       <AwarenessEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         entries={ENTRIES}
         blocked={false}
@@ -148,6 +152,8 @@ function DuplicateInvolvementsHarness() {
       <InvolvementsEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         blocked={false}
         onOpenEntity={onOpenEntity}
@@ -177,6 +183,8 @@ function BlockedHarness() {
       <InvolvementsEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         blocked
         blockedReason={BLOCKED_REASON}
@@ -185,6 +193,8 @@ function BlockedHarness() {
       <AwarenessEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         entries={ENTRIES}
         blocked
@@ -218,6 +228,8 @@ function ClassifierShapedHarness() {
       <InvolvementsEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         blocked={false}
         onOpenEntity={onOpenEntity}
@@ -225,6 +237,8 @@ function ClassifierShapedHarness() {
       <AwarenessEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         entries={ENTRIES}
         blocked={false}
@@ -241,6 +255,8 @@ function ResetIdentityHarness() {
       <InvolvementsEditor
         control={form.control}
         trigger={form.trigger}
+        getValues={form.getValues}
+        setValue={form.setValue}
         entities={ENTITIES}
         blocked={false}
         onOpenEntity={onOpenEntity}

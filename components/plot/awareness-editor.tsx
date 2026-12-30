@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
-import { useCardKeys } from '@/hooks/use-card-keys'
+import { useCardList, type CardForm } from '@/hooks/use-card-list'
 import type { Entity } from '@/lib/db'
 import type { EntryRef } from '@/lib/entry-refs'
 import { t } from '@/lib/i18n'
@@ -24,7 +24,7 @@ import { DecayResistanceField } from './decay-resistance-field'
 import { LinkCard, revalidateLinks } from './link-card'
 import { issueLabel } from './plot-copy'
 
-export type AwarenessEditorProps = {
+export type AwarenessEditorProps = CardForm<HappeningDraft> & {
   control: Control<HappeningDraft>
   trigger: UseFormTrigger<HappeningDraft>
   entities: readonly Entity[]
@@ -40,6 +40,8 @@ export type AwarenessEditorProps = {
 export function AwarenessEditor({
   control,
   trigger,
+  getValues,
+  setValue,
   entities,
   entries,
   blocked,
@@ -49,12 +51,15 @@ export function AwarenessEditor({
   const { fields, append, remove } = useFieldArray({ control, name: 'awareness' })
   const rows = useWatch({ control, name: 'awareness' }) ?? []
   const taken = rows.map((r) => r.characterId).filter((id) => id !== '')
-  const keys = useCardKeys(
-    fields.map((field, index) => {
-      const row = rows[index]
-      return { slot: field.id, id: row?.id ?? null, link: row?.characterId ?? '' }
-    }),
-  )
+  const revalidate = () => revalidateLinks(trigger, 'awareness')
+  const { keys, placeOf, write } = useCardList({
+    form: { getValues, setValue },
+    list: 'awareness',
+    slots: fields.map((field) => field.id),
+    rows: fields.map((field, index) => rows[index] ?? { ...field, id: null }),
+    identify: (row) => ({ id: row.id, link: row.characterId }),
+    revalidate,
+  })
 
   return (
     <View className="gap-4">
@@ -63,9 +68,10 @@ export function AwarenessEditor({
       ) : null}
       {fields.map((field, index) => {
         const entity = entities.find((e) => e.id === rows[index]?.characterId)
+        const key = keys[index]!
         return (
           <LinkCard
-            key={keys[index]}
+            key={key}
             list="awareness"
             testID={`awareness-${index}`}
             entity={entity}
@@ -73,8 +79,10 @@ export function AwarenessEditor({
             blockedReason={blockedReason}
             onOpenEntity={onOpenEntity}
             onRemove={() => {
-              remove(index)
-              revalidateLinks(trigger, 'awareness')
+              const at = placeOf(key)
+              if (at < 0) return
+              remove(at)
+              revalidate()
             }}
           >
             <Controller
@@ -90,7 +98,9 @@ export function AwarenessEditor({
                 >
                   <EntityPicker
                     value={f.value === '' ? null : f.value}
-                    onChange={(id) => f.onChange(id ?? '')}
+                    onChange={(id) =>
+                      write(key, index, 'characterId', f.onChange, { whole: true })(id ?? '')
+                    }
                     entities={entities}
                     kinds={['character']}
                     excludeIds={taken.filter((id) => id !== f.value)}
@@ -111,7 +121,7 @@ export function AwarenessEditor({
                 <FormRow label={t('plot:fields.learnedAt')}>
                   <EntryRefPicker
                     value={f.value}
-                    onChange={f.onChange}
+                    onChange={write(key, index, 'learnedAtEntryId', f.onChange)}
                     entries={entries}
                     label={t('plot:fields.learnedAt')}
                     placeholder={t('plot:fields.learnedAtPlaceholder')}
@@ -132,7 +142,7 @@ export function AwarenessEditor({
                 >
                   <DecayResistanceField
                     value={f.value}
-                    onChange={f.onChange}
+                    onChange={write(key, index, 'decayResistance', f.onChange)}
                     label={t('plot:fields.decayResistance')}
                     disabled={blocked}
                     disabledReason={blockedReason}
@@ -148,7 +158,7 @@ export function AwarenessEditor({
                 <FormRow label={t('plot:fields.source')}>
                   <Input
                     value={f.value}
-                    onChangeText={f.onChange}
+                    onChangeText={write(key, index, 'source', f.onChange)}
                     placeholder={t('plot:fields.sourcePlaceholder')}
                     editable={!blocked}
                     accessibilityHint={blocked ? blockedReason : undefined}

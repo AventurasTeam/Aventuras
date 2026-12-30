@@ -2,6 +2,7 @@ import { useWatch, type Control, type UseFormTrigger } from 'react-hook-form'
 import { View } from 'react-native'
 
 import { Text } from '@/components/ui/text'
+import type { CardForm } from '@/hooks/use-card-list'
 import type { Entity, EntityKind } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import {
@@ -59,6 +60,8 @@ function LinkList({
 export function CharacterConnections({
   control,
   trigger,
+  getValues,
+  setValue,
   selfId,
   entities,
   lastSeen,
@@ -66,7 +69,8 @@ export function CharacterConnections({
   blocked,
   blockedReason,
 }: Shared &
-  Gate & {
+  Gate &
+  CardForm<CharacterDraft> & {
     control: Control<CharacterDraft>
     trigger: UseFormTrigger<CharacterDraft>
     lastSeen: string | null
@@ -104,6 +108,8 @@ export function CharacterConnections({
         <RelationshipsEditor
           control={control}
           trigger={trigger}
+          getValues={getValues}
+          setValue={setValue}
           selfId={selfId}
           entities={entities}
           {...gate}
