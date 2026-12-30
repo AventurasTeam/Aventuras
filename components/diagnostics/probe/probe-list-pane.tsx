@@ -278,8 +278,8 @@ export function ProbeListPane({
           shown: shown.length,
         })
   const controls = showsFilterRow(empty)
-  // `Delete` goes with its card, `Clear all captures` with its row, `Retry` as it reads. Not keyed by the rows: a
-  // capture that is written or evicted moves no focus.
+  // `Delete` goes with its card, `Clear all captures` with its row, `Retry` as it reads. Not keyed
+  // by the rows: a capture that is written or evicted moves no focus.
   const gone = rows?.some((row) => row.id === deletedId) === false ? deletedId : null
   const column = useRef<View>(null)
   useReclaimLostFocus(column, `${controls} ${state === 'failed'} ${gone}`)
