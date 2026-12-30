@@ -9,6 +9,7 @@ import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
+import { searchTerm } from '@/lib/keyword-terms'
 import { cn } from '@/lib/utils'
 
 type CalendarType = 'built-in' | 'custom'
@@ -106,10 +107,8 @@ type CalendarPickerProps = {
 // is a two-value chip and better served by reading the rows than by matching.
 function matchesCalendar(option: CalendarOption, query: string): boolean {
   if (query === '') return true
-  const needle = query.toLowerCase()
-  return (
-    option.name.toLowerCase().includes(needle) || option.tierPath.toLowerCase().includes(needle)
-  )
+  const needle = searchTerm(query)
+  return searchTerm(option.name).includes(needle) || searchTerm(option.tierPath).includes(needle)
 }
 
 export function CalendarPicker({

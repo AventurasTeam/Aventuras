@@ -16,6 +16,10 @@ handler isn't even called.
 - A hotkey that must fire from inside a field passes `capture: true`, so
   the listener runs on the way down, before the field sees the key. The
   save bar, the Actions menu and the rail's `Cmd/Ctrl+\` do.
+- A capture listener runs before the field or an inner layer can mark the
+  press as its own. One that must yield to them waits with `setTimeout(0)`
+  and then reads `event.defaultPrevented`, as `components/ui/sheet.tsx`
+  does for Escape.
 - Leave `capture` off for a hotkey a field should keep, a bare letter, say:
   in the bubble phase an RN-Web `TextInput` already swallows the key.
   `ignoreEditableTargets` matters only for editables that don't stop

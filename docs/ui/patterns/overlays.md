@@ -173,9 +173,13 @@ the other anchor reads fails typecheck rather than doing nothing:
   back, which it then swallows so the route doesn't pop. Set `false`
   for a sheet that must commit or cancel explicitly: a pending save,
   or an editor holding unsaved input. On web Esc dismisses a bottom
-  sheet too, the newest first, and a held one refuses it as it does a
-  scrim tap; the right anchor dismisses on Esc and an outside click as
-  a Radix dialog does.
+  sheet too, the newest first, from inside its text fields as well, and
+  a held one refuses it as it does a scrim tap. A field or a layer in
+  the sheet that handles Esc itself calls `preventDefault` and keeps it.
+  An Esc that ends an IME composition closes no overlay of any kind:
+  the root marks it as handled ahead of every layer
+  (`components/ui/ime-escape-guard.ts`). The right anchor
+  dismisses on Esc and an outside click as a Radix dialog does.
 - `onDismissRefused?: () => void` — bottom only. Called when a held
   sheet refuses a scrim tap, Android back or Escape on web, so an
   editor can raise
@@ -185,8 +189,10 @@ the other anchor reads fails typecheck rather than doing nothing:
   presented sheet's exit animation, whatever closed it, while this
   content is still mounted. A programmatic close is included, where
   `onOpenChange(false)` is silent as `open` was already set false.
-  For an action that opens another Sheet: gorhom restores a Sheet that
-  another covered, so the action waits for this one to be gone. A host
+  For an action that opens another Sheet: gorhom slides a Sheet away
+  when another opens over it and, once it is out, closes it for good
+  rather than bring it back later (5.2.14, run on web), so the action
+  waits for this one to be gone. A host
   that swaps the Sheet for a Popover on a tier change unmounts it
   mid-exit, which skips `onDismissed`, so it holds the action above the
   swap with `useHeldUntilDismissed` (`hooks/`), which also runs it when
@@ -225,10 +231,13 @@ Primitive-layer additions on top of that contract:
 - **Animation source.** Slide-in driven by motion tokens. Native
   parity is the [NativeWind transition followup](../foundations/motion.md#nativewind-transition--on-native)
   — Sheet's slide is the v1 surface forcing resolution.
-- **Gesture path.** Drag-to-dismiss is implemented via
-  `react-native-gesture-handler` (Expo iOS / Android only). Electron
-  has no gesture path and ignores the drag affordance; outside-click
-  - Escape remain the desktop dismiss surface.
+- **Gesture path.** Drag-to-dismiss is gorhom's, over
+  `react-native-gesture-handler`, on every platform: a short pull
+  springs back, a long one closes it. On native a bottom Sheet drags by
+  its handle or its content. On web and in a narrow Electron window it
+  drags by its handle alone, as a mouse selects text and presses
+  buttons in the content, and a list there scrolls by itself. An outside
+  click and Escape dismiss there too. The right anchor doesn't drag.
 - **Inert while closing.** A bottom Sheet's content stays mounted
   through its exit animation, about a second, and takes no pointer
   presses once its re-render after `open` turns false commits. A
@@ -237,6 +246,8 @@ Primitive-layer additions on top of that contract:
   on the row that holds focus. So a row that runs an action once per
   opening also takes `useOncePerOpening`'s claim, as `OverflowMenu`,
   `ActionsMenu`, Add provider and the JSON viewer's header action do.
+  A drag can't catch a Sheet on its way out after a close that its host
+  asked for, a pick or a save: the exit runs on under the finger.
 
 **Token consumption.** Surface tokens (`--bg-overlay`,
 `--border-strong`, scrim) and radius tokens (`--radius-lg` on the

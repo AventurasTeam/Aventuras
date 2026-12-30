@@ -488,3 +488,59 @@ describe('loadOpenStory', () => {
     expect(result).toEqual({ status: 'no-story' })
   })
 })
+
+// A save publishes to the open story as it lands, which can be while the branch is being read.
+describe('loadOpenStory over the open story', () => {
+  const settingsAt = (classifierCadence: number): StorySettings => ({
+    ...STORY_SETTINGS,
+    classifierCadence,
+  })
+  const holding = (storyId: string, cadence: number) => ({
+    storyId,
+    branchId: 'br_old',
+    definition: STORY_DEFINITION,
+    settings: settingsAt(cadence),
+  })
+  const saveLands = (cadence: number) =>
+    currentStoryStore.set({
+      ...currentStoryStore.getCurrentStory()!,
+      settings: settingsAt(cadence),
+    })
+
+  // `during` runs at the check after the entries read, so the settings are already read.
+  async function load(during: () => void = () => {}, held: ReturnType<typeof holding>) {
+    const { db, ctx } = await setup()
+    currentStoryStore.open(held)
+    await db.insert(stories).values({
+      id: 'story_1',
+      title: 'Aria',
+      createdAt: 1,
+      updatedAt: 1,
+      definition: STORY_DEFINITION,
+      settings: settingsAt(8),
+    })
+    await db.insert(branches).values({ id: 'br_1', storyId: 'story_1', name: 'main', createdAt: 1 })
+    let checks = 0
+    const result = await loadOpenStory('br_1', ctx, () => {
+      if (++checks === 2) during()
+      return true
+    })
+    expect(result).toMatchObject({ status: 'ok' })
+    return currentStoryStore.getCurrentStory()
+  }
+
+  it('keeps the settings a save published during the read', async () => {
+    const open = await load(() => saveLands(3), holding('story_1', 8))
+    expect(open).toMatchObject({ branchId: 'br_1', settings: { classifierCadence: 3 } })
+  })
+
+  it('reads the stored settings over an open story that no save touched', async () => {
+    const open = await load(undefined, holding('story_1', 5))
+    expect(open?.settings.classifierCadence).toBe(8)
+  })
+
+  it("takes nothing from another story's save during the read", async () => {
+    const open = await load(() => saveLands(3), holding('story_2', 5))
+    expect(open).toMatchObject({ storyId: 'story_1', settings: { classifierCadence: 8 } })
+  })
+})

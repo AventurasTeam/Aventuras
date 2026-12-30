@@ -127,7 +127,7 @@ function BestAndCopy({
         size="sm"
         accessibilityLabel={t('diagnostics:probe.sections.queries.view.copy', { name })}
         onPress={() => void copyText(text)}
-        className={isPhone ? 'min-h-touch' : undefined}
+        className={isPhone ? 'h-touch' : undefined}
       >
         <Text>{t('common:clipboard.copy')}</Text>
       </Button>

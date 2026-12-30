@@ -1,8 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test'
 
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,8 +21,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { registerImeEscapeGuard } from '@/components/ui/ime-escape-guard'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { modalScrimColor } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
 import { themes } from '@/lib/themes'
@@ -504,5 +514,82 @@ export const ScrimDark: Story = {
   play: async () => {
     await screen.findByRole('dialog', { name: 'Scrim' })
     expect(modalScrimColor()).toBe('rgba(0, 0, 0, 0.6)')
+  },
+}
+
+type Layer = 'Dialog' | 'AlertDialog' | 'Right Sheet' | 'Popover'
+const LAYERS: Layer[] = ['Dialog', 'AlertDialog', 'Right Sheet', 'Popover']
+
+function EveryRadixLayer() {
+  const [open, setOpen] = useState<Layer | null>(null)
+  const layer = (name: Layer) => ({
+    open: open === name,
+    onOpenChange: (next: boolean) => setOpen(next ? name : null),
+  })
+  const opener = (name: Layer) => (
+    <Button onPress={() => setOpen(name)}>
+      <Text>{`Open ${name}`}</Text>
+    </Button>
+  )
+  const field = <Input aria-label="Name" />
+  return (
+    <View className="items-start gap-3 p-8">
+      {opener('Dialog')}
+      <Dialog {...layer('Dialog')}>
+        <DialogContent>
+          <DialogTitle>Rename</DialogTitle>
+          {field}
+        </DialogContent>
+      </Dialog>
+      {opener('AlertDialog')}
+      <AlertDialog {...layer('AlertDialog')}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this?</AlertDialogTitle>
+          </AlertDialogHeader>
+          {field}
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              <Text>Cancel</Text>
+            </AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {opener('Right Sheet')}
+      <Sheet ariaLabel="Right Sheet" {...layer('Right Sheet')}>
+        <SheetContent anchor="right">{field}</SheetContent>
+      </Sheet>
+      <Popover ariaLabel="Popover">
+        <PopoverTrigger asChild>
+          <Button>
+            <Text>Open Popover</Text>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent>{field}</PopoverContent>
+      </Popover>
+    </View>
+  )
+}
+
+/** overlays.md: an Escape that ends an IME composition closes no layer; the root's guard sees to it. */
+export const CompositionEscapeClosesNoLayer: Story = {
+  render: () => <EveryRadixLayer />,
+  play: async () => {
+    const unregister = registerImeEscapeGuard()
+    try {
+      for (const name of LAYERS) {
+        await userEvent.click(screen.getByRole('button', { name: `Open ${name}` }))
+        const field = await screen.findByRole('textbox', { name: 'Name' })
+        await userEvent.click(field)
+        fireEvent.keyDown(field, { key: 'Escape', isComposing: true })
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        expect(screen.queryByRole('textbox', { name: 'Name' })).toBe(field)
+
+        await userEvent.keyboard('{Escape}')
+        await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull())
+      }
+    } finally {
+      unregister()
+    }
   },
 }

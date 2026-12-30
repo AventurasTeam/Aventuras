@@ -179,6 +179,19 @@ export const AcceptsCommaDecimalSeparator: Story = {
   },
 }
 
+// RN-Web blurs a one-line field a tick after Enter, so the check waits past that tick.
+export const EnterKeepsFocus: Story = {
+  play: async () => {
+    const input = await screen.findByTestId('number')
+    await retype(input, '42')
+    await userEvent.keyboard('{Enter}')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('42')
+    expect(reported()).toBe('42')
+  },
+}
+
 export const KeepsLeadingZeroWhileTyping: Story = {
   play: async () => {
     const input = await screen.findByTestId('number')

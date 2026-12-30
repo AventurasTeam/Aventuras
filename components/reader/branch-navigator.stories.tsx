@@ -586,6 +586,8 @@ export const EscInRenameKeepsNavigatorPhone: Story = {
     const field = await renameField()
     // touch.md: the phone tap floor; layout can land a hair under a whole pixel.
     expect(Math.round(field.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    // The height itself, not a floor over a shorter one, which a native row wouldn't count.
+    expect(getComputedStyle(field).minHeight).not.toBe('44px')
     await userEvent.keyboard('Renamed{Escape}')
     await expect(screen.queryByRole('textbox', { name: 'Branch name' })).toBeNull()
     await expect(screen.getByRole('button', { name: 'Main' })).toBeVisible()

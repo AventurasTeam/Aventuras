@@ -88,6 +88,20 @@ export const SaveComputesSeconds: StoryT = {
   },
 }
 
+export const StrayCharacterKeepsTheTime: StoryT = {
+  ...wrap,
+  args: { ...baseArgs },
+  play: async ({ args }) => {
+    const second = screen.getByLabelText('Second')
+    await userEvent.clear(second)
+    await userEvent.type(second, '45-')
+    await expect(second).toHaveValue('45')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await expect(args.onSave).toHaveBeenCalledWith(105)
+  },
+}
+
 // Opening and saving without touching a field must not write a delta.
 export const NoChangeSaveSuppressed: StoryT = {
   ...wrap,

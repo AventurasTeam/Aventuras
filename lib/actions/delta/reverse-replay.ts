@@ -704,15 +704,16 @@ function undoDelete(walk: UndoWalk, target: UndoTarget, liveLinks: LiveLinkFilte
   const { children: captured, cascadeKeys } = capturedChildren(entry.cascade, full)
 
   const rowData = deletedRow(full, cascadeKeys)
-  if (!liveLinks.keepsRow(delta.branchId, delta.targetTable, rowData)) {
+  const keepsRow = liveLinks.keepsRow(delta.branchId, delta.targetTable, rowData)
+  const children = keepsRow ? liveLinks.keptChildren(delta.branchId, captured) : []
+  const kept = new Set(children.flatMap((child) => child.rows))
+  for (const { table, rows } of captured)
+    for (const row of rows) if (!kept.has(row)) walk.skipped.push({ table, id: row.id as string })
+  if (!keepsRow) {
     walk.rowStates.set(target.key, { ref: target.ref, row: {}, presence: 'missing' })
     walk.skipped.push(target.ref)
     return
   }
-  const children = liveLinks.keptChildren(delta.branchId, captured)
-  const kept = new Set(children.flatMap((child) => child.rows))
-  for (const { table, rows } of captured)
-    for (const row of rows) if (!kept.has(row)) walk.skipped.push({ table, id: row.id as string })
   emitInsert(walk, target, rowData)
   walk.rowStates.set(target.key, { ref: target.ref, row: { ...rowData }, presence: 'live' })
 

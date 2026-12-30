@@ -455,7 +455,8 @@ via `escClearsQueryFirst: true`) follow
 [`SearchableOverlayList`](./searchable-overlay-list.md).
 Picker-specific: the footer composer, when open, Tabs through the
 `modelId` input → `Under:` dropdown → Cancel → Add; Enter inside
-`modelId` is Add (when both fields are valid); Esc is Cancel.
+`modelId` is Add (when both fields are valid); Esc is Cancel, which
+leaves the picker open and focuses the button that opened the form.
 
 ## Storybook
 

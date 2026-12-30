@@ -267,7 +267,7 @@ async function runLanding(landing: ProvidersLanding, deps: LandingDeps): Promise
     )
     return
   }
-  // gorhom restores a Sheet a later one covered: the next editor waits for the last to be gone.
+  // gorhom closes a Sheet a later one covers: the next editor waits for the last to be gone.
   await deps.editorsClosed
   await nextFrame()
   if (!deps.isCurrent()) return

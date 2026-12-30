@@ -329,6 +329,56 @@ export const KeepsClearOfTheWindowEdge: Story = {
   },
 }
 
+function GrowingContent() {
+  const [tall, setTall] = useState(true)
+  return (
+    <View style={{ height: tall ? 460 : 100 }}>
+      <Button variant="secondary" onPress={() => setTall((was) => !was)}>
+        <Text>Resize</Text>
+      </Button>
+    </View>
+  )
+}
+
+/** Low on the screen: content that shrinks moves under the trigger, and back over it as it grows. */
+export const TakesTheLargerRoomAsItGrows: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <View className="min-h-screen items-center justify-end pb-44">
+      <Popover ariaLabel="Growing">
+        <PopoverTrigger asChild>
+          <Button variant="secondary">
+            <Text>Open</Text>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent>
+          <GrowingContent />
+        </PopoverContent>
+      </Popover>
+    </View>
+  ),
+  play: async () => {
+    const trigger = screen.getByRole('button', { name: 'Open' })
+    await userEvent.click(trigger)
+    const card = await screen.findByRole('dialog', { name: 'Growing' })
+    const standsOver = () => {
+      const box = card.getBoundingClientRect()
+      expect(trigger.getBoundingClientRect().top - box.bottom).toBeCloseTo(TRIGGER_GAP_PX, 0)
+      // Its content, padding and border.
+      expect(box.height).toBeCloseTo(494, 0)
+    }
+    await waitFor(standsOver)
+    const resize = screen.getByRole('button', { name: 'Resize' })
+    await userEvent.click(resize)
+    await waitFor(() => {
+      const box = card.getBoundingClientRect()
+      expect(box.top - trigger.getBoundingClientRect().bottom).toBeCloseTo(TRIGGER_GAP_PX, 0)
+    })
+    await userEvent.click(resize)
+    await waitFor(standsOver)
+  },
+}
+
 /** Away from the edges the room moves nothing: the box lines up with its trigger. */
 export const LinesUpWithItsTrigger: Story = {
   parameters: { layout: 'fullscreen' },

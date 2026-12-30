@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
+import { Platform } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ThemeProvider } from '@/lib/themes'
@@ -17,11 +18,14 @@ vi.mock('react-native-reanimated', () => ({}))
 vi.mock('react-native-safe-area-context', () => ({}))
 vi.mock('react-native-screens', () => ({}))
 
-// The sheet stories' plays pin the scrim half; no web story drags, so drag-down is pinned here.
+// The sheet stories pin the scrim and web's drag by the handle; what native gets is pinned here.
 
 const wrapper = ({ children }: { children: ReactNode }) => <ThemeProvider>{children}</ThemeProvider>
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('useSheetDismissal', () => {
   it('turns drag-down off for a sheet that must stay open', () => {
@@ -43,6 +47,16 @@ describe('useSheetDismissal', () => {
     expect(result.current.enablePanDownToClose).toBe(false)
     rerender({ dismissible: true })
     expect(result.current.enablePanDownToClose).toBe(true)
+  })
+
+  it.each([
+    ['web', false],
+    ['android', true],
+    ['ios', true],
+  ] as const)('on %s lets a drag of the content move the sheet: %s', (os, drags) => {
+    vi.spyOn(Platform, 'OS', 'get').mockReturnValue(os)
+    const { result } = renderHook(() => useSheetDismissal(true), { wrapper })
+    expect(result.current.enableContentPanningGesture).toBe(drags)
   })
 })
 

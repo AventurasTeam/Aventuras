@@ -235,7 +235,7 @@ function UnreadableCard({
           time: formatCaptureTime(row.capturedAt, nowMs),
         })}
         // touch.md → Touch-target floor.
-        className={cn(phone && 'min-h-touch')}
+        className={cn(phone && 'h-touch')}
       >
         <Text className="text-danger">
           {`${t('diagnostics:probe.list.card.delete')}${LABEL_SLACK}`}

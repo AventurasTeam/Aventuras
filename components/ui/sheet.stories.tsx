@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
-import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { View, type TextInputKeyPressEvent } from 'react-native'
+import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
+import type { userEvent as VitestUserEvent } from 'vitest/browser'
 
 import { Button } from './button'
 import { Heading } from './heading'
@@ -390,6 +391,94 @@ export const EscapeHandledInsideStaysOpen: Story = {
   },
 }
 
+function FieldSheetHarness({
+  onKeyPress,
+  ...held
+}: {
+  onKeyPress?: (event: TextInputKeyPressEvent) => void
+  dismissable?: boolean
+  onDismissRefused?: () => void
+}) {
+  const [text, setText] = useState('')
+  return (
+    <View className="items-start gap-4 p-4" style={{ minHeight: 640 }}>
+      <Sheet ariaLabel="Field sheet">
+        <SheetTrigger asChild>
+          <Button>
+            <Text>Open sheet</Text>
+          </Button>
+        </SheetTrigger>
+        <SheetContent anchor="bottom" size="short" {...held}>
+          <Input aria-label="Note" value={text} onChangeText={setText} onKeyPress={onKeyPress} />
+        </SheetContent>
+      </Sheet>
+    </View>
+  )
+}
+
+async function openFieldSheet(): Promise<{ trigger: HTMLElement; field: HTMLElement }> {
+  const trigger = await openSheet()
+  const field = await screen.findByRole('textbox', { name: 'Note' }, BACKDROP_WAIT)
+  await userEvent.type(field, 'x')
+  expect(field).toHaveFocus()
+  return { trigger, field }
+}
+
+/** RN-Web's text field stops the keydown it hears, and Escape closes the Sheet from there too. */
+export const EscapeFromAFieldCloses: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <FieldSheetHarness />,
+  play: async () => {
+    const { trigger } = await openFieldSheet()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), BACKDROP_WAIT)
+  },
+}
+
+/** An edit held open raises its owner's guard from inside the field being edited. */
+export const EscapeFromAFieldReportsRefusal: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <FieldSheetHarness dismissable={false} onDismissRefused={escapeRefused} />,
+  play: async () => {
+    escapeRefused.mockClear()
+    const { trigger } = await openFieldSheet()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(escapeRefused).toHaveBeenCalledTimes(1), BACKDROP_WAIT)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  },
+}
+
+/** A field with an Escape of its own, a rename or a search, keeps it. */
+export const EscapeAFieldHandlesStaysOpen: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <FieldSheetHarness
+      onKeyPress={(event) => {
+        if (event.nativeEvent.key === 'Escape') event.preventDefault()
+      }}
+    />
+  ),
+  play: async () => {
+    const { trigger } = await openFieldSheet()
+    await userEvent.keyboard('{Escape}')
+    await new Promise((resolve) => setTimeout(resolve, SHEET_NO_CLOSE_MS))
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  },
+}
+
+/** An Escape that ends an IME composition belongs to the text, not to the Sheet. */
+export const EscapeEndingACompositionStaysOpen: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <FieldSheetHarness />,
+  play: async () => {
+    const { trigger, field } = await openFieldSheet()
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 229 })
+    await new Promise((resolve) => setTimeout(resolve, SHEET_NO_CLOSE_MS))
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  },
+}
+
 function StackedSheetsHarness() {
   return (
     <View className="items-start gap-4 p-4" style={{ minHeight: 640 }}>
@@ -653,6 +742,191 @@ export const ReopenDuringExit: Story = {
     expect(screen.getByText('Host closed')).toBeInTheDocument()
   },
 }
+
+const draggedChangeSpy = fn()
+const draggedPressSpy = fn()
+
+function CodeClosedHarness() {
+  const [open, setOpen] = useState(false)
+  return (
+    <View className="items-start gap-4 p-4" style={{ minHeight: 640 }}>
+      <Button onPress={() => setOpen(true)}>
+        <Text>Open</Text>
+      </Button>
+      <Button onPress={() => setOpen(false)}>
+        <Text>Close from code</Text>
+      </Button>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          draggedChangeSpy(next)
+          setOpen(next)
+        }}
+        ariaLabel="Dragged sheet"
+      >
+        <SheetContent anchor="bottom" size="medium">
+          <Text className="self-start">Dragged sheet body</Text>
+          <Button onPress={draggedPressSpy}>
+            <Text>In the sheet</Text>
+          </Button>
+        </SheetContent>
+      </Sheet>
+    </View>
+  )
+}
+
+async function openDraggedSheet(): Promise<HTMLElement> {
+  draggedChangeSpy.mockClear()
+  draggedPressSpy.mockClear()
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await waitForSheetAtRest(await screen.findByText('Dragged sheet body', {}, BACKDROP_WAIT))
+  return screen.getByRole('dialog', { name: 'Dragged sheet' })
+}
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+const HANDLE_ABOVE_CONTENT_PX = 12
+
+/** The mouse, pressed on the Sheet's handle. Pointer 1 is the mouse's: others can't be captured. */
+function grabHandle(sheet: HTMLElement) {
+  const { left, top, width } = sheet.getBoundingClientRect()
+  const x = left + width / 2
+  let y = top - HANDLE_ABOVE_CONTENT_PX
+  const target = document.elementFromPoint(x, y)!
+  const fire = (type: string, buttons: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        buttons,
+        clientX: x,
+        clientY: y,
+      }),
+    )
+  fire('pointerdown', 1)
+  return {
+    move: async (by: number) => {
+      for (let step = 0; step < 8; step++) {
+        y += by / 8
+        fire('pointermove', 1)
+        await nextFrame()
+      }
+    },
+    release: () => fire('pointerup', 0),
+  }
+}
+
+const draggedSheetGone = () =>
+  waitFor(
+    () => expect(screen.queryByText('Dragged sheet body')).not.toBeInTheDocument(),
+    BACKDROP_WAIT,
+  )
+
+/** A drag that stopped a close the host asked for would leave the Sheet up, its content dead. */
+export const CaughtByTheHandleStillLeaves: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <CodeClosedHarness />,
+  play: async () => {
+    const sheet = await openDraggedSheet()
+    await userEvent.click(screen.getByRole('button', { name: 'Close from code' }))
+    await new Promise((resolve) => setTimeout(resolve, EXIT_HEAD_START_MS))
+    const mouse = grabHandle(sheet)
+    await mouse.move(-160)
+    mouse.release()
+    await draggedSheetGone()
+    expect(draggedChangeSpy).not.toHaveBeenCalled()
+  },
+}
+
+/** Held before the host closes it: the release starts nothing, so the exit must run by itself. */
+export const HeldWhileItsHostClosesStillLeaves: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <CodeClosedHarness />,
+  play: async () => {
+    const sheet = await openDraggedSheet()
+    const mouse = grabHandle(sheet)
+    await mouse.move(60)
+    await userEvent.click(screen.getByRole('button', { name: 'Close from code' }))
+    await new Promise((resolve) => setTimeout(resolve, EXIT_HEAD_START_MS))
+    await mouse.move(-40)
+    mouse.release()
+    await draggedSheetGone()
+  },
+}
+
+/** An open Sheet follows its handle: let go near its rest it springs back, far down it closes. */
+export const DragSpringsBackOrCloses: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <CodeClosedHarness />,
+  play: async () => {
+    const sheet = await openDraggedSheet()
+    const resting = sheet.getBoundingClientRect().top
+    const nudge = grabHandle(sheet)
+    await nudge.move(60)
+    expect(sheet.getBoundingClientRect().top).toBeGreaterThan(resting + 20)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    nudge.release()
+    await waitFor(
+      () => expect(Math.abs(sheet.getBoundingClientRect().top - resting)).toBeLessThan(1),
+      BACKDROP_WAIT,
+    )
+
+    const pull = grabHandle(sheet)
+    await pull.move(sheet.getBoundingClientRect().height * 0.8)
+    pull.release()
+    await draggedSheetGone()
+    expect(draggedChangeSpy.mock.calls).toEqual([[false]])
+  },
+}
+
+/**
+ * overlays.md → Gesture path: on web only the handle drags. Only a real mouse selects text and makes
+ * a click; outside Vitest there is no driver for one.
+ */
+function mouseInTheContent(
+  act: (mouse: typeof VitestUserEvent, sheet: HTMLElement) => Promise<void>,
+): Story {
+  return {
+    parameters: { layout: 'fullscreen' },
+    render: () => <CodeClosedHarness />,
+    play: async () => {
+      const browser = await import('vitest/browser').catch(() => null)
+      if (browser == null) return
+      const sheet = await openDraggedSheet()
+      const resting = sheet.getBoundingClientRect().top
+      await act(browser.userEvent, sheet)
+      // Longer than the Sheet takes to spring back or to report a close.
+      await new Promise((resolve) => setTimeout(resolve, SHEET_NO_CLOSE_MS))
+      expect(draggedChangeSpy).not.toHaveBeenCalled()
+      expect(sheet.getBoundingClientRect().top).toBe(resting)
+    },
+  }
+}
+
+export const TheMouseSelectsTextInTheContent = mouseInTheContent(async (mouse) => {
+  const text = screen.getByText('Dragged sheet body')
+  const { width, height } = text.getBoundingClientRect()
+  await mouse.dragAndDrop(text, text, {
+    sourcePosition: { x: 1, y: height / 2 },
+    targetPosition: { x: width - 1, y: height / 2 },
+    steps: 8,
+  })
+  expect(window.getSelection()?.toString()).toBe('Dragged sheet body')
+})
+
+export const APressDraggedOffAButtonPressesNothing = mouseInTheContent(async (mouse, sheet) => {
+  const button = screen.getByRole('button', { name: 'In the sheet' })
+  const { width, height } = sheet.getBoundingClientRect()
+  await mouse.dragAndDrop(button, sheet, {
+    targetPosition: { x: width / 2, y: height - 8 },
+    steps: 8,
+  })
+  expect(draggedPressSpy).not.toHaveBeenCalled()
+  await mouse.click(button)
+  expect(draggedPressSpy).toHaveBeenCalledTimes(1)
+})
 
 function SwapHarness() {
   const [aOpen, setAOpen] = useState(false)

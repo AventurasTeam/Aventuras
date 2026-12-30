@@ -4,7 +4,7 @@ import { useRef, type RefObject } from 'react'
 import type { View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useReclaimLostFocus } from './focus-hand-off'
+import { reclaimLostFocus, useReclaimLostFocus } from './focus-hand-off'
 
 const platform = vi.hoisted(() => ({ OS: 'web' }))
 vi.mock('react-native', () => ({ Platform: platform }))
@@ -151,5 +151,42 @@ describe('useReclaimLostFocus', () => {
     focus('open')
     await change('capture', 'done')
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('reclaimLostFocus', () => {
+  function showCard() {
+    const { getByTestId, getByText } = render(
+      <>
+        <button>outside</button>
+        <div data-testid="card" />
+      </>,
+    )
+    const card = getByTestId('card')
+    return { card, outside: getByText('outside'), reclaim: () => reclaim(card) }
+  }
+  const reclaim = (card: HTMLElement) => act(() => reclaimLostFocus(card as unknown as View))
+
+  it('lends the card the focus the page has lost, until a press inside it', () => {
+    const { card, reclaim } = showCard()
+    reclaim()
+    expect(document.activeElement).toBe(card)
+    card.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    expect(card.hasAttribute('tabindex')).toBe(false)
+  })
+
+  it('leaves a control that has the focus with it', () => {
+    const { outside, reclaim } = showCard()
+    act(() => outside.focus())
+    reclaim()
+    expect(document.activeElement).toBe(outside)
+  })
+
+  it('does nothing on native', () => {
+    platform.OS = 'android'
+    const { card, reclaim } = showCard()
+    const focused = vi.spyOn(card, 'focus')
+    reclaim()
+    expect(focused).not.toHaveBeenCalled()
   })
 })

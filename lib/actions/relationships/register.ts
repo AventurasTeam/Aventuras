@@ -5,6 +5,7 @@ import { characterRelationships, characterRelationshipWriteSchema } from '@/lib/
 import { generateId } from '@/lib/ids'
 import { characterRelationshipsStore } from '@/lib/stores'
 
+import { cascadedDelete, defineCascade, translationCascade } from '../delta/delete-cascade'
 import { missingRef, MISSING_REF } from '../delta/live-refs'
 import {
   noopRefusal,
@@ -52,6 +53,30 @@ declare module '@/lib/actions/action-map' {
 }
 
 type Pair = { aId: string; bId: string; subjectIsA: boolean }
+
+const relationshipCascade = defineCascade(['translations'], (branchId, id, ctx) =>
+  translationCascade(ctx, branchId, [{ kind: 'character_relationship', ids: [id] }]),
+)
+
+function deleteOutcome(
+  ctx: DbCtx,
+  branchId: string,
+  current: CharacterRelationship,
+): Promise<HandlerOutcome> {
+  return cascadedDelete(ctx, relationshipCascade, {
+    table: 'character_relationships',
+    row: current,
+    deleteOp: ctx.db
+      .delete(characterRelationships)
+      .where(
+        and(
+          eq(characterRelationships.branchId, branchId),
+          eq(characterRelationships.id, current.id),
+        ),
+      )
+      .toSQL(),
+  })
+}
 
 // Read from the log's start, not the create's position: a redo re-inserts the create above
 // the deltas its snapshot absorbed, so the live row may hold a view the classifier filled in since.
@@ -232,27 +257,7 @@ const upsertHandler: ActionHandler = async (action, branchId, ctx, group) => {
   }
 
   // Nulling the last remaining POV would leave the row both-null (CHECK fails) → delete it.
-  if (kind === null && current[otherCol] === null) {
-    return {
-      status: 'ok',
-      targetTable: 'character_relationships',
-      targetId: current.id,
-      op: 'delete',
-      undoPayload: { ...current },
-      ops: [
-        ctx.db
-          .delete(characterRelationships)
-          .where(
-            and(
-              eq(characterRelationships.branchId, bid),
-              eq(characterRelationships.id, current.id),
-            ),
-          )
-          .toSQL(),
-      ],
-      patch: { op: 'delete', id: current.id },
-    }
-  }
+  if (kind === null && current[otherCol] === null) return deleteOutcome(ctx, bid, current)
 
   const set = { [povCol]: kind }
   return {
@@ -287,20 +292,7 @@ const deleteHandler: ActionHandler = async (action, branchId, ctx) => {
   // Only the user deletes a pair, and a pair already gone is the state they asked for; a
   // refusal would fail the rest of their Save with it.
   if (!current) return noopRefusal(`delete target relationship ${bid}:${id} not found`, 'restated')
-  return {
-    status: 'ok',
-    targetTable: 'character_relationships',
-    targetId: id,
-    op: 'delete',
-    undoPayload: { ...current },
-    ops: [
-      ctx.db
-        .delete(characterRelationships)
-        .where(and(eq(characterRelationships.branchId, bid), eq(characterRelationships.id, id)))
-        .toSQL(),
-    ],
-    patch: { op: 'delete', id },
-  }
+  return deleteOutcome(ctx, bid, current)
 }
 
 export function registerCharacterRelationships(): void {
@@ -317,6 +309,7 @@ export function registerCharacterRelationships(): void {
       deleteCharacterRelationship: deleteHandler,
     },
     patcher: (branchId, p) => characterRelationshipsStore.patch(branchId, p),
+    cascade: relationshipCascade,
     rowKeepingColumns: ['kind', 'inverseKind'],
     naturalKey: ['aId', 'bId'],
   })

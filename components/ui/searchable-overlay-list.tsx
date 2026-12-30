@@ -49,8 +49,14 @@ import { scheduleOnRN } from 'react-native-worklets'
 
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
+import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
-import { POPOVER_EDGE_GAP_PX, PopoverEdgeContent } from '@/components/ui/popover-edge-content'
+import {
+  POPOVER_EDGE_GAP_PX,
+  POPOVER_WEB_ROOM,
+  PopoverEdgeContent,
+  TRIGGER_GAP_PX,
+} from '@/components/ui/popover-edge-content'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { swallowKeyRepeats } from '@/components/ui/swallow-key-repeats'
@@ -184,17 +190,35 @@ const ROW_DESKTOP = 'min-h-control-md px-row-x-md py-row-y-md'
 const ROW_PHONE = 'min-h-control-lg px-row-x-md py-row-y-md'
 
 const OVERLAY_MAX_HEIGHT_PX = 480
-const TRIGGER_GAP_PX = 4
-
-// On web, the larger of the rooms under and over the trigger, less the edge content's margin. Radix
-// gives only the room on the side the list stands on: capped to that, a list that a search moved to
-// the small side would never leave it. The fallbacks hold until Radix has placed the content.
-const PLACED_SIDE_ROOM = 'var(--radix-popover-content-available-height, 100vh)'
-const OTHER_SIDE_ROOM = `100vh - var(--radix-popover-trigger-height, 0px) - ${2 * TRIGGER_GAP_PX}px - ${PLACED_SIDE_ROOM}`
 const OVERLAY_MAX_HEIGHT =
   Platform.OS === 'web'
-    ? (`min(${OVERLAY_MAX_HEIGHT_PX}px, max(${PLACED_SIDE_ROOM}, ${OTHER_SIDE_ROOM}) - ${POPOVER_EDGE_GAP_PX}px)` as unknown as number)
+    ? (`min(${OVERLAY_MAX_HEIGHT_PX}px, ${POPOVER_WEB_ROOM})` as unknown as number)
     : OVERLAY_MAX_HEIGHT_PX
+
+const INLINE_LIST_MAX_PX = 320
+// With less than this under its field, the inline list goes over it if there is more.
+const INLINE_LIST_FLIP_PX = 160
+
+type WindowRect = { x: number; y: number; width: number; height: number }
+
+// Web. By the room alone, never by the rows: typing cuts the list, and it would jump sides.
+function inlinePopoverStyle({ x, y, width, height }: WindowRect): ViewStyle {
+  const taken = TRIGGER_GAP_PX + POPOVER_EDGE_GAP_PX
+  const below = window.innerHeight - (y + height) - taken
+  const above = y - taken
+  const upwards = below < INLINE_LIST_FLIP_PX && above > below
+  return {
+    // The rect is the window's. RN's types don't know `fixed`.
+    position: 'fixed' as 'absolute',
+    ...(upwards
+      ? { bottom: window.innerHeight - y + TRIGGER_GAP_PX }
+      : { top: y + height + TRIGGER_GAP_PX }),
+    left: x,
+    width,
+    zIndex: 50,
+    maxHeight: Math.min(INLINE_LIST_MAX_PX, Math.max(upwards ? above : below, 0)),
+  }
+}
 
 const STATIC_STYLES = {
   flex1: { flex: 1 } as ViewStyle,
@@ -212,7 +236,7 @@ const STATIC_STYLES = {
     left: 0,
     right: 0,
     marginTop: 4,
-    maxHeight: 320,
+    maxHeight: INLINE_LIST_MAX_PX,
     zIndex: 50,
     elevation: 8,
   } satisfies ViewStyle,
@@ -823,6 +847,9 @@ function SheetNativeList<T>({
   )
 }
 
+// The Sheet's side border is drawn beneath its content, where a heading's fill would cover it.
+const SHEET_HEADING_INSET: ViewStyle = { marginHorizontal: StyleSheet.hairlineWidth }
+
 // Native side uses SectionList for free sticky headers when any section requests them.
 function RowListNative<T>({
   sections,
@@ -889,6 +916,7 @@ function RowListNative<T>({
       // Native has no group role: `headerLabel` names a node header's View itself.
       accessibilityLabel={typeof section.header === 'string' ? undefined : section.headerLabel}
       className="bg-bg-overlay px-row-x-md py-1"
+      style={variant === 'sheet' ? SHEET_HEADING_INSET : undefined}
     >
       {typeof section.header === 'string' ? (
         <Text variant="muted" size="xs" className="uppercase tracking-wide">
@@ -1521,7 +1549,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
 
   const onKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
-      if (Platform.OS !== 'web') return
+      if (Platform.OS !== 'web' || isComposing(e)) return
       const key = e.nativeEvent.key
       if (key === 'ArrowDown') {
         e.preventDefault?.()
@@ -1691,6 +1719,12 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
       role="dialog"
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      onEscapeKeyDown={(e) => {
+        // Radix hears Escape ahead of the search field, whose own Escape clears its query first.
+        const clearsFirst =
+          escClearsQueryFirst && list.query.length > 0 && (e.target as Element).id === searchId
+        if (clearsFirst) e.preventDefault()
+      }}
       onCloseAutoFocus={(e) => {
         // Don't reclaim focus another surface already took.
         const active = document.activeElement
@@ -1781,12 +1815,7 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
   const portalName = useId()
   const listboxId = useId()
   const rowIdPrefix = useId()
-  const [anchorRect, setAnchorRect] = useState<{
-    x: number
-    y: number
-    width: number
-    height: number
-  } | null>(null)
+  const [anchorRect, setAnchorRect] = useState<WindowRect | null>(null)
 
   useEffect(
     () => () => {
@@ -1910,7 +1939,7 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
 
   const onKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
-      if (Platform.OS !== 'web' || disabled) return
+      if (Platform.OS !== 'web' || disabled || isComposing(e)) return
       const key = e.nativeEvent.key
       if (key === 'ArrowDown') {
         e.preventDefault?.()
@@ -1934,17 +1963,9 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
     [disabled, moveHighlight, currentQuery, setQuery, escClearsQueryFirst, onSubmit],
   )
 
-  const webPopoverStyle: ViewStyle | undefined =
-    anchorRect != null
-      ? {
-          position: 'absolute',
-          top: anchorRect.y + anchorRect.height + 4,
-          left: anchorRect.x,
-          width: anchorRect.width,
-          zIndex: 50,
-          maxHeight: 320,
-        }
-      : undefined
+  // Null off the web, where nothing here is a window's.
+  const webPopoverStyle =
+    Platform.OS === 'web' && anchorRect != null ? inlinePopoverStyle(anchorRect) : undefined
 
   const popoverBody = (
     <>

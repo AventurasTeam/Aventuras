@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { isMouseBackInert } from '@/hooks/use-inert-mouse-back'
@@ -9,6 +9,7 @@ import { useTier } from '@/hooks/use-tier'
 import { __withTestUiLanguage } from '@/lib/i18n'
 
 import { Button } from './button'
+import { registerImeEscapeGuard } from './ime-escape-guard'
 import { SearchableOverlayList, type ScrollRequest, type Section } from './searchable-overlay-list'
 import { Text } from './text'
 
@@ -76,10 +77,12 @@ function InOverlayDemo({
   withFooter = false,
   empty = false,
   suppressOverlayRegistration,
+  escClearsQueryFirst,
 }: {
   withFooter?: boolean
   empty?: boolean
   suppressOverlayRegistration?: boolean
+  escClearsQueryFirst?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Country | null>(null)
@@ -92,6 +95,7 @@ function InOverlayDemo({
         ariaLabel="Country picker"
         searchPlaceholder="Search countries…"
         suppressOverlayRegistration={suppressOverlayRegistration}
+        escClearsQueryFirst={escClearsQueryFirst}
         sections={sections}
         onQueryChange={setQuery}
         renderTrigger={(p) => (
@@ -127,7 +131,7 @@ function InOverlayDemo({
   )
 }
 
-function AsTriggerDemo() {
+function AsTriggerDemo({ escClearsQueryFirst }: { escClearsQueryFirst?: boolean }) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Country | null>(null)
   const sections = useMemo(() => filterSections(query), [query])
@@ -141,6 +145,7 @@ function AsTriggerDemo() {
         valueLabel={picked?.name ?? ''}
         sections={sections}
         onQueryChange={setQuery}
+        escClearsQueryFirst={escClearsQueryFirst}
         renderRow={(row) => (
           <View className="flex-col">
             <Text size="sm" className="text-fg-primary">
@@ -477,6 +482,86 @@ export const ClosingClearsTheHighlight: Story = {
 
     await userEvent.keyboard('{Enter}')
     await expect(screen.getByText('picked: nothing')).toBeVisible()
+  },
+}
+
+async function escapeClearsThenCloses(field: HTMLElement, opener: HTMLElement) {
+  await userEvent.type(field, 'Fra')
+  await waitFor(() => expect(opener).toHaveAttribute('aria-expanded', 'true'))
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(field).toHaveValue(''))
+  // Longer than a Popover takes to go, so a close that was coming has landed.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  expect(opener).toHaveAttribute('aria-expanded', 'true')
+
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(opener).toHaveAttribute('aria-expanded', 'false'), LIST_WAIT)
+}
+
+async function overlayEscapeClearsThenCloses() {
+  const trigger = screen.getByRole('button', { name: 'Pick a country' })
+  await userEvent.click(trigger)
+  const search = await screen.findByRole('combobox', {}, LIST_WAIT)
+  await escapeClearsThenCloses(search, trigger)
+}
+
+/** searchable-overlay-list.md → Keyboard: Radix hears Escape first, and leaves this one alone. */
+export const EscapeClearsThePopoverListsQueryFirst: Story = {
+  render: () => <InOverlayDemo escClearsQueryFirst />,
+  play: overlayEscapeClearsThenCloses,
+}
+
+export const EscapeClearsThePhoneListsQueryFirst: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <InOverlayDemo escClearsQueryFirst />,
+  play: async () => {
+    await waitFor(() => expect(window.innerWidth).toBeLessThan(640))
+    await overlayEscapeClearsThenCloses()
+  },
+}
+
+export const EscapeClearsTheInlineListsQueryFirst: Story = {
+  render: () => <AsTriggerDemo escClearsQueryFirst />,
+  play: async () => {
+    const input = screen.getByRole('combobox')
+    await escapeClearsThenCloses(input, input)
+  },
+}
+
+// While an IME composes, its keys are its own: Escape, the arrows and Enter all work its candidates.
+async function compositionKeysLeaveTheListAlone(field: HTMLElement, opener: HTMLElement) {
+  await waitFor(() => expect(opener).toHaveAttribute('aria-expanded', 'true'))
+  const highlighted = field.getAttribute('aria-activedescendant')
+  for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+    fireEvent.keyDown(field, { key, isComposing: true })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(opener).toHaveAttribute('aria-expanded', 'true')
+    expect(field.getAttribute('aria-activedescendant')).toBe(highlighted)
+  }
+
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(opener).toHaveAttribute('aria-expanded', 'false'))
+}
+
+export const CompositionKeysLeaveTheInlineListAlone: Story = {
+  render: () => <AsTriggerDemo />,
+  play: async () => {
+    const input = screen.getByRole('combobox')
+    await userEvent.click(input)
+    await compositionKeysLeaveTheListAlone(input, input)
+  },
+}
+
+/** Radix hears Escape itself, ahead of the search field: the root's guard marks it first. */
+export const CompositionKeysLeaveThePopoverListAlone: Story = {
+  beforeEach: () => registerImeEscapeGuard(),
+  render: () => <InOverlayDemo />,
+  play: async () => {
+    const trigger = screen.getByRole('button', { name: 'Pick a country' })
+    await userEvent.click(trigger)
+    const search = await screen.findByRole('combobox')
+    await waitFor(() => expect(search).toHaveFocus())
+    await compositionKeysLeaveTheListAlone(search, trigger)
   },
 }
 

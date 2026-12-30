@@ -39,11 +39,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { FocusOrigin, OVERLAY_CLOSING } from '@/components/ui/focus-return'
+import { isComposing } from '@/components/ui/ime'
 import { InputComponentContext, type InputComponent } from '@/components/ui/input'
 import { LayerExitContext } from '@/components/ui/layer-exit'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { SCRIM_OPACITY, useScrimClass } from '@/components/ui/scrim'
 import { ScrollComponentContext, type ScrollComponent } from '@/components/ui/scroll-component'
+import { useExitProofGestures } from '@/components/ui/sheet-exit-gestures'
 import { TextClassContext } from '@/components/ui/text'
 import { POINTER_EVENTS_BOX_NONE, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { dismissKeyboard } from '@/lib/keyboard'
@@ -66,21 +68,23 @@ type SheetA11yValue = {
 
 const SheetA11yContext = createContext<SheetA11yValue | null>(null)
 
-// Web Escape for bottom sheets, newest first, as Android's back stack runs. A Radix layer inside
-// one (a Select, a Popover) marks the Escape it handled with preventDefault, so it closes alone.
+// Web Escape for bottom sheets, newest first, as Android's back stack runs. Heard on the way down,
+// as RN-Web's text field stops the keydown, and answered a tick later: a field or a Radix layer (a
+// Select, a Popover) marks an Escape it handled with preventDefault, so it closes alone.
 const escapeHandlers: (() => void)[] = []
 function handleEscape(event: KeyboardEvent) {
   const top = escapeHandlers.at(-1)
-  if (event.key !== 'Escape' || event.defaultPrevented || top == null) return
-  event.preventDefault()
-  top()
+  if (event.key !== 'Escape' || top == null || isComposing({ nativeEvent: event })) return
+  setTimeout(() => {
+    if (!event.defaultPrevented && escapeHandlers.includes(top)) top()
+  }, 0)
 }
 function pushEscapeHandler(handler: () => void): () => void {
-  if (escapeHandlers.length === 0) document.addEventListener('keydown', handleEscape)
+  if (escapeHandlers.length === 0) document.addEventListener('keydown', handleEscape, true)
   escapeHandlers.push(handler)
   return () => {
     escapeHandlers.splice(escapeHandlers.indexOf(handler), 1)
-    if (escapeHandlers.length === 0) document.removeEventListener('keydown', handleEscape)
+    if (escapeHandlers.length === 0) document.removeEventListener('keydown', handleEscape, true)
   }
 }
 
@@ -161,13 +165,14 @@ function SheetBackdrop({ dismissible, opacity, onRefusedPress, ...props }: Sheet
 
 type SheetDismissal = {
   enablePanDownToClose: boolean
+  enableContentPanningGesture: boolean
   backdropComponent: FC<BottomSheetBackdropProps>
 }
 
 /**
  * Spread onto a gorhom sheet: while `dismissible`, drag-down and a scrim press (the scrim spans
- * the window) both close it; otherwise neither does, and the press goes to `onRefusedPress`. A
- * flip while open takes effect at once. `onRefusedPress` must be stable: a new identity remounts
+ * the window) both close it; otherwise neither does, and the press goes to `onRefusedPress`. On web
+ * only the handle drags. A flip while open takes effect at once. `onRefusedPress` must be stable: a new identity remounts
  * the scrim.
  */
 export function useSheetDismissal(
@@ -187,7 +192,12 @@ export function useSheetDismissal(
     ),
     [dismissible, opacity, onRefusedPress],
   )
-  return { enablePanDownToClose: dismissible, backdropComponent }
+  return {
+    enablePanDownToClose: dismissible,
+    // A mouse selects text and presses buttons in the content; a drag of it would do both at once.
+    enableContentPanningGesture: Platform.OS !== 'web',
+    backdropComponent,
+  }
 }
 
 // Native-only swap, as for the input: gorhom's scroll view hands the gesture to the sheet's
@@ -195,6 +205,9 @@ export function useSheetDismissal(
 const SheetScrollComponent = (
   Platform.OS === 'web' ? ScrollView : BottomSheetScrollView
 ) as ScrollComponent
+
+// gorhom takes its handler hook as a prop; at module scope it stays out of the compiler's way.
+const EXIT_PROOF_DRAG = { gestureEventsHandlersHook: useExitProofGestures }
 
 type SheetAnchor = 'bottom' | 'right'
 type SheetSize = 'short' | 'medium' | 'tall' | 'auto'
@@ -463,6 +476,7 @@ function BottomSheetContent({
       snapPoints={snapPoints}
       enableDynamicSizing={enableDynamicSizing}
       {...dismissal}
+      {...EXIT_PROOF_DRAG}
       // 'extend' resolves to the sheet's own tallest detent. Every size here has
       // exactly one ('auto' has none), so it never grows anything — it earns its
       // keep only on 'tall', which at 95% already clears the keyboard and just
@@ -489,14 +503,15 @@ function BottomSheetContent({
       onChange={handleChange}
       onDismiss={() => {
         if (!isMountedRef.current) return
-        const reopen = isDismissingRef.current && latest.current.open
+        const hostClosed = isDismissingRef.current
         isDismissingRef.current = false
         isPresentedRef.current = false
         isSettledRef.current = false
         isDismissHeldRef.current = false
-        // This closure is the close's render, whose onOpenChange can't report against a reopen.
-        if (reopen) setReopenCount((n) => n + 1)
-        else onOpenChange(false)
+        // gorhom may call the open render's closure, whose onOpenChange would report again a close
+        // that the host made itself.
+        if (!hostClosed) onOpenChange(false)
+        else if (latest.current.open) setReopenCount((n) => n + 1)
         latest.current.onDismissed?.()
       }}
     >

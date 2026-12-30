@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent } from 'storybook/test'
+import { expect, fireEvent, screen, userEvent } from 'storybook/test'
 
 import { i18n } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
@@ -56,6 +56,19 @@ export const LiveEditAndEscape: Story = {
     await userEvent.keyboard('{Escape}')
     expect(await screen.findByRole('button', { name: 'Edit Aria Vex' })).toBeVisible()
     expect(screen.getByText('Value: Aria Vex')).toBeVisible()
+  },
+}
+
+/** An Escape that ends an IME composition drops the composition, not the edit. */
+export const EscapeEndingACompositionKeepsTheEdit: Story = {
+  render: () => <Controlled initial="Aria Vex" />,
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Aria Vex' }))
+    const input = await screen.findByDisplayValue('Aria Vex')
+    await userEvent.type(input, ' II')
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(screen.getByText('Value: Aria Vex II')).toBeVisible()
+    expect(input).toBeVisible()
   },
 }
 

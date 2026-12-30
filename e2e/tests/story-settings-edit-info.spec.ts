@@ -18,6 +18,7 @@ import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { storyRecovery } from '../locators/recovery'
+import { saveSession } from '../locators/save-session'
 import { storySettings } from '../locators/story-settings'
 import { wizard } from '../locators/wizard'
 
@@ -225,6 +226,44 @@ test.describe('story settings — the Edit info route', () => {
 
     // The segment dismissed down to the reader that was already below the
     // surface, so one more ← reaches the library rather than Story Settings.
+    await chrome.back(page).click()
+    await expect(home.newStory(page)).toBeVisible({ timeout: 10_000 })
+  })
+
+  // Real keys only: neither jsdom nor a story's play drives the browser's own undo stack.
+  test('Ctrl+Z after a Discard brings back no text that nobody typed', async () => {
+    const page = app.window
+    const title = await storyTitle(app, HERO_STORY)
+    await openEditInfo(page, title)
+    await storySettings.memoryTab(page).click()
+    const field = storySettings.loreBudget(page)
+    const before = await field.inputValue()
+    // Each digit deleted is a step that undo would put back.
+    expect(before.length, 'the seeded budget has digits to delete').toBeGreaterThan(1)
+
+    await field.click()
+    await page.keyboard.press('End')
+    for (let left = before.length; left > 0; left--) await page.keyboard.press('Backspace')
+    await page.keyboard.type('700')
+    await expect(field).toHaveValue('700')
+    await saveSession.saveBarDiscard(page).click()
+    await expect(field).toHaveValue(before)
+
+    await field.click()
+    for (let press = 0; press < 3; press++) {
+      await page.keyboard.press('Control+z')
+      await expect(field).toHaveValue(before)
+    }
+    await expect(storySettings.save(page)).toBeHidden()
+
+    // Typing after it is still undone.
+    await page.keyboard.press('End')
+    await page.keyboard.type('5')
+    await expect(field).toHaveValue(`${before}5`)
+    await page.keyboard.press('Control+z')
+    await expect(field).toHaveValue(before)
+    await expect(storySettings.save(page)).toBeHidden()
+
     await chrome.back(page).click()
     await expect(home.newStory(page)).toBeVisible({ timeout: 10_000 })
   })

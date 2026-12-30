@@ -186,6 +186,30 @@ export const CommitOnBlur: Story = {
   },
 }
 
+/** The browser's undo keeps the steps of a text the app cleared: a deleted word would come back. */
+export const UndoAfterACommitBringsBackNoText: Story = {
+  render: () => <Harness placeholder="Add tags…" />,
+  play: async ({ canvas }) => {
+    // Only a real key reaches the undo steps; outside Vitest there is no driver for one.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser == null) return
+    const { keyboard } = browser.userEvent
+    const input = canvas.getByRole('textbox')
+    input.focus()
+    for (const commit of ['{Enter}', ',']) {
+      await keyboard(`noir{Control>}{Backspace}{/Control}goth${commit}`)
+      await waitFor(() => expect(input).toHaveValue(''))
+      await keyboard('{Control>}z{/Control}')
+      expect(input).toHaveValue('')
+    }
+    expect(chipTexts()).toEqual(['goth'])
+    expect(input).toHaveFocus()
+    // Typing after it undoes as ever.
+    await keyboard('noir{Control>}{Backspace}z{/Control}')
+    expect(input).toHaveValue('noir')
+  },
+}
+
 export const PasteSplitsOnComma: Story = {
   render: () => <Harness placeholder="Paste comma-separated tags here" />,
   play: async () => {

@@ -3709,6 +3709,26 @@ wireframe state, and the wireframes still communicate the right UX
 shape. Surface again when wireframes are next on the touch list
 or when a visual-identity sweep ships.
 
+#### `Save` pressed right after the last key saves without it
+
+A key reaches the field at once and the host's text a render later, so a
+`Save` tapped in between stores the text without the last key. Measured on
+an Android emulator in the context-window editor, from key down to finger
+down: held to four slow cores, 9 of 10 at 80 ms, 10 of 10 at 150 ms, 6 of
+10 at 300 ms and none from 500 ms on; with all cores, 1 of 6 at 80 ms and
+none at 150 ms. A finger that leaves the keyboard for a button is seldom
+that fast.
+
+The rule that holds Enter back until the last key is answered
+([lesson](./implementation/lessons-learned/portal-controlled-textinput-caret.md#a-submit-waits-for-the-last-key))
+doesn't reach it: Enter comes through the field, which knows of the
+unanswered key, while `Save` is a button beside it whose handler closes
+over its render's text. What would cure it is a host that writes its draft
+into a ref in the change handler and saves from there. `useRowEditorWrite`
+keeps such a ref, `live`, and its editors don't save from it yet.
+
+**Revisit signal:** a last character lost on a slow phone.
+
 #### The hub's native row list: faults nobody has met in use
 
 All in `components/diagnostics/row-list.native.tsx`, found at Slice

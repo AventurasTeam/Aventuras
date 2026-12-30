@@ -38,7 +38,7 @@ export function EmptyWithAction({
         size="sm"
         onPress={onPress}
         // touch.md → Touch-target floor.
-        className={cn(phone && 'min-h-touch')}
+        className={cn(phone && 'h-touch')}
       >
         <Text>{`${label}${LABEL_SLACK}`}</Text>
       </Button>

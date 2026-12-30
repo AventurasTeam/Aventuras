@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import type { ProbeCapturePayload } from '@/lib/db'
+import { useDensity } from '@/lib/density'
 import { t } from '@/lib/i18n'
 import type { PanelLeaf, ProbeSimulation } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -93,6 +94,7 @@ function ValueRow({
 }: ValueRowProps): ReactElement {
   const { leaf, group, integer } = spec
   const phone = useTier() === 'phone'
+  const { resolved } = useDensity()
   const field = useRef<TextInput>(null)
   const label = leafLabel(leaf)
   const name = t('diagnostics:probe.simulate.panel.inputName', { group: groupLabel(group), label })
@@ -129,7 +131,7 @@ function ValueRow({
         onChange={(next) => onSet(leaf, next)}
         // `relative`: web paints an unpositioned field under the tint.
         // touch.md → Touch-target floor: a compact field is 40 px.
-        className={cn('relative ml-2 w-20 shrink-0', phone && 'min-h-touch')}
+        className={cn('relative ml-2 w-20 shrink-0', phone && resolved === 'compact' && 'h-touch')}
       />
       {/* Always there, so the input stays put as `↶` comes. Full row height: Android clips a hit
           slop at its parent's edge. */}
@@ -177,7 +179,7 @@ export function ValuesPanel({
             variant="secondary"
             size="sm"
             onPress={onUseCurrentBudgets}
-            className={cn('self-start', phone && 'min-h-touch')}
+            className={cn('self-start', phone && 'h-touch')}
           >
             <Text>
               {`${t('diagnostics:probe.simulate.panel.useCurrentBudgets')}${LABEL_SLACK}`}

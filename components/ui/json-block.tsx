@@ -39,7 +39,7 @@ export function JSONBlock({ data, text, copyLabel, className }: JSONBlockProps) 
           size="sm"
           accessibilityLabel={copyLabel}
           onPress={() => void copyText(formatted)}
-          className={isPhone ? 'min-h-touch' : undefined}
+          className={isPhone ? 'h-touch' : undefined}
         >
           <Text>{t('common:clipboard.copy')}</Text>
         </Button>

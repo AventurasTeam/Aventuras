@@ -58,7 +58,7 @@ export function RunAgedOut({ actionId }: { actionId: string }): ReactElement {
             size="sm"
             onPress={() => leaveDeadEnd(arrival)}
             // touch.md → Touch-target floor.
-            className={cn(phone && 'min-h-touch')}
+            className={cn(phone && 'h-touch')}
           >
             <Text>{`${label}${LABEL_SLACK}`}</Text>
           </Button>
@@ -90,7 +90,7 @@ export function EditUnplaced({ delta }: { delta: Delta | null }): ReactElement {
             })
           }
           // touch.md → Touch-target floor.
-          className={cn(phone && 'min-h-touch')}
+          className={cn(phone && 'h-touch')}
         >
           <Text>{`${t('diagnostics:turns.unplaced.openDeltas')}${LABEL_SLACK}`}</Text>
         </Button>

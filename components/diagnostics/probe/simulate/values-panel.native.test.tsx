@@ -32,6 +32,7 @@ vi.mock('@/components/ui/text', () => ({
 vi.mock('@/components/ui/button', () => ({ Button: () => null }))
 vi.mock('@/components/ui/heading', () => ({ Heading: () => null }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
+vi.mock('@/lib/density', () => ({ useDensity: () => ({ resolved: 'compact' }) }))
 
 afterEach(cleanup)
 

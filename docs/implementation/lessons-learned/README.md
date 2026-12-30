@@ -139,6 +139,10 @@ slice plans when relevant.
   — bridgeless timers fire from a Choreographer frame callback, so each
   yield costs up to a frame (8.3 ms at 120 Hz); yield a long loop by
   elapsed time, not per item.
+- [A native parent doesn't count a `min-height` over a shorter `height`](./yoga-min-height-over-a-shorter-height.md)
+  — Yoga sizes the parent by the child's `height`, so what follows
+  overlaps it; the tap floor on a control with a set height is
+  `h-touch`, not `min-h-touch`.
 - [expo-dom's boot script can run after the document's bundle on Android](./expo-dom-boot-script-races-the-bundle.md)
   — react-native-webview injects the host OS and first props from
   `onPageStarted`, so a fast bundle finds them missing and the document
@@ -173,6 +177,10 @@ slice plans when relevant.
   in a bottom Sheet on web, so writing it rewrites newer keys; route
   fields through `Input` / `Textarea`, never raw controlled TextInput in
   overlays, and set `value` in the change handler itself.
+- [The browser's undo replays old steps over a text the app wrote](./web-undo-replays-over-app-text.md)
+  — after a Discard, Ctrl+Z put deleted text back into the new one, on web
+  and desktop; `Input` and `Textarea` drop the steps with each write of
+  the app's, and only real keys show the fault.
 - [A Radix Slottable layer spreads a style array](./radix-slottable-style-array.md)
   — `AlertDialogContent` merges through an extra slot, so a style
   array becomes indexed keys the DOM rejects; pass

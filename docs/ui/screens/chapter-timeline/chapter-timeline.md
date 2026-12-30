@@ -130,7 +130,9 @@ Editable fields (zod-validated; types per
   injection per the data-model. Each saves cleaned (whitespace
   runs collapsed to one space, trimmed, NFC), a blank one drops, and one
   that differs from another only in case, spacing or Unicode form saves
-  once, its first spelling kept.
+  once, its first spelling kept. A stored pair like that stays until
+  the keywords themselves are edited, and dropping one of the two is an
+  edit.
 
 Read-only context shown alongside (not part of the form):
 

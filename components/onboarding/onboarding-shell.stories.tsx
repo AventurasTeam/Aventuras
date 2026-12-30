@@ -222,6 +222,8 @@ export const FocusStaysWhenBackUnmounts: Story = {
   args: { step: 2 },
   render: (args) => <ShellThatGoesBack {...args} />,
   play: async () => {
+    // Focusable at rest, it would take a click on its text, and Page Down would scroll nothing in it.
+    expect(card()).not.toHaveAttribute('tabindex')
     const back = button(COPY.back)
     back.focus()
     await userEvent.keyboard('{Enter}')

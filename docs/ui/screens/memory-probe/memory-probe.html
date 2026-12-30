@@ -734,7 +734,7 @@
         ${scoreSteps(type, r, P).map(([label, running]) => tr(label, n2(running))).join('')}${tr('<b>score</b>', `<b>${n2(r.score)}</b>`)}
         ${cut ? '' : tr(`diversity: × ${n2(P.div)}, then a penalty of ${n2(P.div * r.score - r.mmr)}`, r.mmr.toFixed(3)) + tr('against the minimum', P.min.toFixed(3)) + tr('rank', r.rank)}</table>
       <p class="res ${RES[r.res][1]}">${RES[r.res][0]}</p>${r.revived ? `<p class="fine">Exempted from the threshold: its similarity is at least ${n2(P.tau)}.</p>` : ''}
-      ${cut ? '<p class="fine">Cut before ranking, so it has no rank and no diversity step.</p>' : ''}${cut && S.capture !== 'deep' ? '<p class="fine">Never priced: only the rows the pre-filter keeps are.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
+      ${cut ? '<p class="fine">Cut before ranking, so it has no rank and no diversity step.</p>' : ''}${cut && S.capture !== 'deep' ? '<p class="fine">Never priced: only the rows the pre-filter keeps are.</p>' : `<h4>Text the ranker priced · ${r.tokens} tokens</h4><div class="row" style="margin-bottom:4px">${button('Copy', '', 'push')}</div><div class="pricetext">${PRICED[r.name] || r.name}</div>`}</div></div>`
   }
   // The pressed row, or the one an overlay control names.
   function openedRow() {

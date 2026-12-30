@@ -66,10 +66,12 @@ function Probe() {
   return null
 }
 
+const onOpenChange = vi.fn()
+
 function sheet(open: boolean, anchor: 'bottom' | 'right' = 'bottom') {
   return (
     <ThemeProvider>
-      <Sheet open={open} onOpenChange={() => {}}>
+      <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent anchor={anchor}>
           <Probe />
         </SheetContent>
@@ -83,6 +85,7 @@ const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 afterEach(() => {
   cleanup()
   modal.dismiss.mockReset()
+  onOpenChange.mockReset()
 })
 
 describe('a bottom Sheet’s word to the fields in it', () => {
@@ -127,6 +130,29 @@ describe('a bottom Sheet’s word to the fields in it', () => {
     act(() => modal.props?.onChange(0))
     expect(modal.dismiss).toHaveBeenCalledOnce()
     expect(leaving?.current).toBe(true)
+  })
+})
+
+describe('what a bottom Sheet reports once it is gone', () => {
+  it('nothing after a close its host asked for, from a callback of the open render either', async () => {
+    const { rerender } = render(sheet(true))
+    await tick()
+    act(() => modal.props?.onChange(0))
+    const fromTheOpenRender = modal.props?.onDismiss
+    rerender(sheet(false))
+    await tick()
+    expect(modal.dismiss).toHaveBeenCalledOnce()
+
+    act(() => fromTheOpenRender?.())
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('the close that a drag or the scrim made', async () => {
+    render(sheet(true))
+    await tick()
+    act(() => modal.props?.onChange(0))
+    act(() => modal.props?.onDismiss())
+    expect(onOpenChange.mock.calls).toEqual([[false]])
   })
 })
 

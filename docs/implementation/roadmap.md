@@ -458,7 +458,10 @@ each names.
   concrete rather than hypothetical — the seeded story's prompt now
   carries a Gregorian calendar section for a 360-day calendar, and
   it starts describing the real one the moment the registry consults
-  `vault_calendars`.
+  `vault_calendars`. The tier fields
+  (`components/wizard/tier-tuple-input.tsx`) take digits alone since
+  2026-12-30: a calendar whose tier starts below 0, which the schema
+  allows, couldn't be typed there.
 - **M8.3 — `import-dialog.stories.tsx` now imports the World and Plot import
   configs.** (2026-10-08) When M8.3 / M9.4 add more host stories, consider
   domain-owned `world-import.stories.tsx` / `plot-import.stories.tsx` next
@@ -971,6 +974,16 @@ own.
   toggle with its ring on the inner text and no phone floor. Sharing a
   primitive would change behaviour rather than dedupe, so it wants a
   call on one variant or two.
+
+- **M9.2 — On web a click on plain text in a dialog strands Page Down.**
+  Radix makes the content of a Dialog, an AlertDialog and a right-hand
+  Sheet focusable, so a click on text inside gives it the focus, and
+  Page Down and the arrow keys no longer reach a scroller within it. The
+  onboarding card and the Diagnostics Hub have a cure of their own
+  (`components/ui/focus-hand-off.ts`: focusable only while it holds the
+  focus), which doesn't carry over: Radix's focus trap sets and relies
+  on that box. Measured on a static page in Chromium, not in a screen of
+  the app. Found in the 2026-12-29 triage pass.
 
 - **M9.2 — The web Dialog and AlertDialog never animate their close.**
   Both primitives carry `animate-fade-in` and nothing on exit, while

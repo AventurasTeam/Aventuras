@@ -1,5 +1,5 @@
 import { useState, type Ref } from 'react'
-import type { TextInput } from 'react-native'
+import { Platform, type TextInput } from 'react-native'
 
 import { Input } from '@/components/ui/input'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
@@ -39,8 +39,16 @@ function parseNumberText(text: string, integer: boolean): number | null {
   return Number.isFinite(parsed) ? parsed : Number.NaN
 }
 
+// How `String()` writes a number under 0.000001: a form the parser refuses.
+const SMALL_NUMBER = /^(-?)(\d)(?:\.(\d+))?e-(\d+)$/
+
 function formatNumber(value: number | null): string {
-  return value == null || Number.isNaN(value) ? '' : String(value)
+  if (value == null || Number.isNaN(value)) return ''
+  const text = String(value)
+  const small = SMALL_NUMBER.exec(text)
+  if (small == null) return text
+  const [, sign, lead, fraction = '', exponent] = small
+  return `${sign}0.${'0'.repeat(Number(exponent) - 1)}${lead}${fraction}`
 }
 
 /**
@@ -88,6 +96,8 @@ export function NumberInput({
         placeholder={placeholder}
         editable={!disabled}
         inputMode={integer ? 'numeric' : 'decimal'}
+        // RN-Web blurs a one-line field on Enter; on native Done still closes the keyboard.
+        blurOnSubmit={Platform.OS === 'web' ? false : undefined}
         aria-invalid={invalid || unreadable}
         className={className}
       />
