@@ -118,7 +118,7 @@ So the sync takes the field's `onSubmitEditing`
 at once. Otherwise the submit waits for the same two answers as above,
 and what runs is the handler of the render that brought the answer: it
 closes over the whole text, a host that takes no submit by then runs
-nothing, and a second Enter meanwhile makes no second run.
+nothing, and a second Enter makes no second run until the first has run.
 
 - **On web a field that takes its Enter in `onKeyPress`**
   (`webSubmitOnEnter`, which keeps the focus) is covered by its
@@ -133,9 +133,15 @@ nothing, and a second Enter meanwhile makes no second run.
   `Save` tapped right after the last key stores the text without it.
 - **Nor is a commit on blur,** and Enter blurs a native field that doesn't
   set `submitBehavior`.
-- **The event is kept with `persist()`.** Its handler runs in a layout
-  effect, before the host's own: it can't rely on a ref that the host
-  writes in one.
+- **The event is kept with `persist()`.** Its handler runs in a passive
+  effect of the field, after every layout effect of that commit and before
+  the host's own passive ones: it can't rely on a ref that the host writes
+  in one of those. In a layout effect it lost a pick: a list over a field
+  writes the typed text to its host in a layout effect of its own, a
+  parent's and so later, over what the held Enter had just picked.
+- **What Enter picks has to be settled in the render of its text.** The
+  searchable list moved its highlight in an effect after it, and an Enter
+  in between picked by the text before the last key, `#12` for `#120`.
 
 On the emulator held to four slow cores, saved without the last key
 (2026-12-30):

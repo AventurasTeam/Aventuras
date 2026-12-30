@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 
 import type { ControlledTextSyncArgs } from './controlled-text-sync-types'
 import { LayerExitContext } from './layer-exit'
@@ -17,8 +17,9 @@ export function useHeldSubmit<Key>(
   const heldRef = useRef<{ key: Key; event: Parameters<SubmitHandler>[0] } | null>(null)
   const layerLeaving = useContext(LayerExitContext)
 
-  // After every render: an answer is not always a new `value`.
-  useLayoutEffect(() => {
+  // After every render: an answer is not always a new `value`. Passive, so that it follows every
+  // layout effect of the commit: a list writes the typed text to its host in one, over a pick.
+  useEffect(() => {
     const held = heldRef.current
     if (held === null || readAwaited().includes(held.key)) return
     heldRef.current = null
@@ -29,11 +30,13 @@ export function useHeldSubmit<Key>(
   if (onSubmitEditing === undefined) return undefined
   return (event) => {
     const awaited = readAwaited()
-    if (awaited.length === 0) {
+    // One that is answered and about to run takes this one in: they are one press to the user.
+    const key = awaited.at(-1) ?? heldRef.current?.key
+    if (key === undefined) {
       onSubmitEditing(event)
       return
     }
     event.persist()
-    heldRef.current = { key: awaited[awaited.length - 1]!, event }
+    heldRef.current = { key, event }
   }
 }
