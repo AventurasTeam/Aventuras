@@ -48,7 +48,7 @@ import type {
   RuntimeEntityType,
   EnumOption,
 } from '#lib/services/packs/types.ts'
-import { statement, type DbStatement, type SqlValue } from './dbStatement'
+import { statement, type DbStatement, type SqlValue } from '#lib/services/dbStatement.ts'
 import { hashContent, packTemplateHashes } from '#lib/services/packs/hash.ts'
 import { timeAnchorUpsert } from '#lib/services/storyTime/index.ts'
 import {
