@@ -74,3 +74,20 @@ describe('useSearchableList — a highlighted row gone disabled', () => {
     expect(result.current.highlightedId).toBe('a')
   })
 })
+
+describe('useSearchableList — a query seeded at the mount', () => {
+  it('highlights its first row, as a typed one does', () => {
+    const { result } = renderHook(() =>
+      useSearchableList<Data>(
+        {
+          sections: sectionsOf([['cosmology', 'cosmos']]),
+          onQueryChange: vi.fn(),
+          searchPlacement: 'as-trigger',
+        },
+        'cosmo',
+      ),
+    )
+
+    expect(result.current.highlightedId).toBe('cosmology')
+  })
+})

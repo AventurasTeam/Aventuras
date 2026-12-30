@@ -1753,7 +1753,8 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
     className,
   } = props
 
-  const list = useSearchableList(props)
+  // Seeded: a native field takes the text it mounts with, and drops one written right after.
+  const list = useSearchableList(props, valueLabel)
   const selectedRowIdsSet = useSelectedSet(props.selectedRowIds)
   // Pull stable function refs out of `list` so downstream useCallbacks don't depend on the
   // whole-object reference (which is new every render) — preserves Input focus across renders.
@@ -1836,7 +1837,9 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
   // EXTERNAL commit, when the consumer's valueLabel changes from a pick. The earlier
   // "reset to valueLabel on blur" actively undid the user's edits when they backspaced
   // and clicked away; preserving typed text is the standard combobox UX.
-  useEffect(() => {
+  // A layout effect: a key that landed before a passive one would be written away by the text
+  // from before it, since a consumer that takes each key as its value changes valueLabel too.
+  useLayoutEffect(() => {
     // Intentionally only watching valueLabel: typing / clearing updates query directly
     // via setQuery and must not re-trigger this sync. setQuery itself is stable (useCallback
     // with [onQueryChange] which is the consumer's stable setter).
@@ -1877,7 +1880,7 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
       if (row.disabled) return
       setOpen(false)
       onActivate(row)
-      // Input sync happens via the valueLabel useEffect once the consumer's state propagates —
+      // Input sync happens via the valueLabel effect once the consumer's state propagates —
       // works for both click-pick (after the blur timer's setOpen no-op) and Enter-pick.
     },
     [onActivate],
