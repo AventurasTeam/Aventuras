@@ -2191,7 +2191,7 @@ function ReaderComposerBody({
         />
       }
     >
-      <View className="flex-1 flex-row" onLayout={stripFold.onColumnLayout}>
+      <View className="flex-1 flex-row" {...stripFold.columnHost}>
         <KeyboardInsetColumn>
           {/* A height always: at 0 Android takes the WebView's focus, and the letters typed go
               nowhere. The keyboard squeezes the reader before the composer has yielded. */}

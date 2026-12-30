@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useStripFold } from './use-strip-fold'
 
+type Touch = Parameters<ReturnType<typeof useStripFold>['columnHost']['onTouchStartCapture']>[0]
+
 const keyboard = vi.hoisted(() => ({ height: 0 }))
 // The real hook hears nothing on web, which this project renders as.
 vi.mock('@/hooks/use-keyboard-height', () => ({ useKeyboardHeight: () => keyboard.height }))
@@ -15,13 +17,16 @@ vi.mock('react-native-safe-area-context', () => ({
 const laidOut = (height: number) =>
   ({ nativeEvent: { layout: { x: 0, y: 0, width: 360, height } } }) as LayoutChangeEvent
 
+const fingersDown = (count: number) =>
+  ({ nativeEvent: { touches: Array.from({ length: count }) } }) as Touch
+
 /** A 360 x 640 phone: a 300 dp keyboard leaves 224 of the column's 500 dp. */
 function mount({ open = 230, composer = 180 } = {}) {
   const hook = renderHook(() => useStripFold())
   const run = (step: (fold: ReturnType<typeof useStripFold>) => void) =>
     act(() => step(hook.result.current))
   run((fold) => {
-    fold.onColumnLayout(laidOut(500))
+    fold.columnHost.onLayout(laidOut(500))
     fold.stripHost.onLayout(laidOut(open))
     fold.onComposerLayout(laidOut(composer))
   })
@@ -34,7 +39,14 @@ function mount({ open = 230, composer = 180 } = {}) {
     focus: () => run((fold) => fold.onComposerFocus()),
     blur: () => run((fold) => fold.onComposerBlur()),
     toggle: () => run((fold) => fold.toggleCollapsed()),
-    touch: () => run((fold) => fold.stripHost.onTouchStart()),
+    // As the platform hands it down: through the column, then to the strip.
+    touch: (fingers = 1) =>
+      run((fold) => {
+        fold.columnHost.onTouchStartCapture(fingersDown(fingers))
+        fold.stripHost.onTouchStart()
+      }),
+    touchElsewhere: (fingers = 1) =>
+      run((fold) => fold.columnHost.onTouchStartCapture(fingersDown(fingers))),
     release: () => run((fold) => fold.stripHost.onTouchEnd()),
     cancelTouch: () => run((fold) => fold.stripHost.onTouchCancel()),
     layStrip: (height: number) => run((fold) => fold.stripHost.onLayout(laidOut(height))),
@@ -180,5 +192,25 @@ describe('useStripFold', () => {
     expect(h.collapsed()).toBe(true)
     h.cancelTouch()
     expect(h.collapsed()).toBe(false)
+  })
+  // A refresh draws the chips anew: the lift goes to a view that is gone.
+  it('folds again after a lift it never heard of', () => {
+    const h = mount()
+    h.touch()
+    h.focus()
+    h.touchElsewhere()
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(true)
+  })
+
+  it('holds for a finger still on the strip as another comes down', () => {
+    const h = mount()
+    h.focus()
+    h.touch()
+    h.touchElsewhere(2)
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(false)
+    h.release()
+    expect(h.collapsed()).toBe(true)
   })
 })

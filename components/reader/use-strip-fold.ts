@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { LayoutChangeEvent } from 'react-native'
+import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height'
@@ -45,7 +45,13 @@ export function useStripFold() {
     onComposerFocus: () => setComposerFocused(true),
     onComposerBlur: () => setComposerFocused(false),
     // Measured outside the column's keyboard padding. Hidden, a view measures 0.
-    onColumnLayout: (event: LayoutChangeEvent) => setColumnPx(heightOf(event)),
+    columnHost: {
+      onLayout: (event: LayoutChangeEvent) => setColumnPx(heightOf(event)),
+      // A refresh or a strip going takes the view a finger rests on, and the lift goes with it.
+      onTouchStartCapture: (event: GestureResponderEvent) => {
+        if (event.nativeEvent.touches.length === 1) setTouched(false)
+      },
+    },
     onComposerLayout: (event: LayoutChangeEvent) => {
       if (heightOf(event) > 0) setComposerPx(heightOf(event))
     },
