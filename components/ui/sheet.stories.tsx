@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
-import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { View, type TextInputKeyPressEvent } from 'react-native'
+import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from './button'
 import { Heading } from './heading'
@@ -385,6 +385,94 @@ export const EscapeHandledInsideStaysOpen: Story = {
     inner.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
     inner.focus()
     await userEvent.keyboard('{Escape}')
+    await new Promise((resolve) => setTimeout(resolve, SHEET_NO_CLOSE_MS))
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  },
+}
+
+function FieldSheetHarness({
+  onKeyPress,
+  ...held
+}: {
+  onKeyPress?: (event: TextInputKeyPressEvent) => void
+  dismissable?: boolean
+  onDismissRefused?: () => void
+}) {
+  const [text, setText] = useState('')
+  return (
+    <View className="items-start gap-4 p-4" style={{ minHeight: 640 }}>
+      <Sheet ariaLabel="Field sheet">
+        <SheetTrigger asChild>
+          <Button>
+            <Text>Open sheet</Text>
+          </Button>
+        </SheetTrigger>
+        <SheetContent anchor="bottom" size="short" {...held}>
+          <Input aria-label="Note" value={text} onChangeText={setText} onKeyPress={onKeyPress} />
+        </SheetContent>
+      </Sheet>
+    </View>
+  )
+}
+
+async function openFieldSheet(): Promise<{ trigger: HTMLElement; field: HTMLElement }> {
+  const trigger = await openSheet()
+  const field = await screen.findByRole('textbox', { name: 'Note' }, BACKDROP_WAIT)
+  await userEvent.type(field, 'x')
+  expect(field).toHaveFocus()
+  return { trigger, field }
+}
+
+/** RN-Web's text field stops the keydown it hears, and Escape closes the Sheet from there too. */
+export const EscapeFromAFieldCloses: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <FieldSheetHarness />,
+  play: async () => {
+    const { trigger } = await openFieldSheet()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), BACKDROP_WAIT)
+  },
+}
+
+/** An edit held open raises its owner's guard from inside the field being edited. */
+export const EscapeFromAFieldReportsRefusal: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <FieldSheetHarness dismissable={false} onDismissRefused={escapeRefused} />,
+  play: async () => {
+    escapeRefused.mockClear()
+    const { trigger } = await openFieldSheet()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(escapeRefused).toHaveBeenCalledTimes(1), BACKDROP_WAIT)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  },
+}
+
+/** A field with an Escape of its own, a rename or a search, keeps it. */
+export const EscapeAFieldHandlesStaysOpen: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <FieldSheetHarness
+      onKeyPress={(event) => {
+        if (event.nativeEvent.key === 'Escape') event.preventDefault()
+      }}
+    />
+  ),
+  play: async () => {
+    const { trigger } = await openFieldSheet()
+    await userEvent.keyboard('{Escape}')
+    await new Promise((resolve) => setTimeout(resolve, SHEET_NO_CLOSE_MS))
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  },
+}
+
+/** An Escape that ends an IME composition belongs to the text, not to the Sheet. */
+export const EscapeEndingACompositionStaysOpen: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => <FieldSheetHarness />,
+  play: async () => {
+    const { trigger, field } = await openFieldSheet()
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 229 })
     await new Promise((resolve) => setTimeout(resolve, SHEET_NO_CLOSE_MS))
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
   },

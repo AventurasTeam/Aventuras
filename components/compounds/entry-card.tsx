@@ -1308,7 +1308,9 @@ export function EntryCard({
             autoFocus={editStart.focus}
             aria-label={t('reader:entryCard.editContent')}
             onKeyPress={(e) => {
-              if (e.nativeEvent.key === 'Escape') onCancelEdit?.()
+              if (e.nativeEvent.key !== 'Escape') return
+              e.preventDefault?.()
+              onCancelEdit?.()
             }}
           />
           <View className="flex-row flex-wrap justify-end gap-2">

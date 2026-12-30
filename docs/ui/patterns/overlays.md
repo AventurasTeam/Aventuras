@@ -173,9 +173,11 @@ the other anchor reads fails typecheck rather than doing nothing:
   back, which it then swallows so the route doesn't pop. Set `false`
   for a sheet that must commit or cancel explicitly: a pending save,
   or an editor holding unsaved input. On web Esc dismisses a bottom
-  sheet too, the newest first, and a held one refuses it as it does a
-  scrim tap; the right anchor dismisses on Esc and an outside click as
-  a Radix dialog does.
+  sheet too, the newest first, from inside its text fields as well, and
+  a held one refuses it as it does a scrim tap. A field or a layer in
+  the sheet that handles Esc itself calls `preventDefault` and keeps it;
+  an Esc that ends an IME composition closes nothing. The right anchor
+  dismisses on Esc and an outside click as a Radix dialog does.
 - `onDismissRefused?: () => void` — bottom only. Called when a held
   sheet refuses a scrim tap, Android back or Escape on web, so an
   editor can raise

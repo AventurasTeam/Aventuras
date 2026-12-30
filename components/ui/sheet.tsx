@@ -39,6 +39,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { FocusOrigin, OVERLAY_CLOSING } from '@/components/ui/focus-return'
+import { isComposing } from '@/components/ui/ime'
 import { InputComponentContext, type InputComponent } from '@/components/ui/input'
 import { LayerExitContext } from '@/components/ui/layer-exit'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
@@ -66,21 +67,23 @@ type SheetA11yValue = {
 
 const SheetA11yContext = createContext<SheetA11yValue | null>(null)
 
-// Web Escape for bottom sheets, newest first, as Android's back stack runs. A Radix layer inside
-// one (a Select, a Popover) marks the Escape it handled with preventDefault, so it closes alone.
+// Web Escape for bottom sheets, newest first, as Android's back stack runs. Heard on the way down,
+// as RN-Web's text field stops the keydown, and answered a tick later: a field or a Radix layer (a
+// Select, a Popover) marks an Escape it handled with preventDefault, so it closes alone.
 const escapeHandlers: (() => void)[] = []
 function handleEscape(event: KeyboardEvent) {
   const top = escapeHandlers.at(-1)
-  if (event.key !== 'Escape' || event.defaultPrevented || top == null) return
-  event.preventDefault()
-  top()
+  if (event.key !== 'Escape' || top == null || isComposing({ nativeEvent: event })) return
+  setTimeout(() => {
+    if (!event.defaultPrevented && escapeHandlers.includes(top)) top()
+  }, 0)
 }
 function pushEscapeHandler(handler: () => void): () => void {
-  if (escapeHandlers.length === 0) document.addEventListener('keydown', handleEscape)
+  if (escapeHandlers.length === 0) document.addEventListener('keydown', handleEscape, true)
   escapeHandlers.push(handler)
   return () => {
     escapeHandlers.splice(escapeHandlers.indexOf(handler), 1)
-    if (escapeHandlers.length === 0) document.removeEventListener('keydown', handleEscape)
+    if (escapeHandlers.length === 0) document.removeEventListener('keydown', handleEscape, true)
   }
 }
 

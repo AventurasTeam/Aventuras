@@ -4,8 +4,11 @@ import { Platform, type TextInputKeyPressEvent } from 'react-native'
 // carry with isComposing already false.
 const IME_KEY_CODE = 229
 
-/** Whether a key press belongs to an IME composition, so its Enter confirms text, not a submit. */
-export function isComposing({ nativeEvent }: TextInputKeyPressEvent): boolean {
+/**
+ * Whether a key press belongs to an IME composition: its Enter confirms text, not a submit, and its
+ * Escape drops the composition, not the edit. A DOM event goes in as the `nativeEvent`.
+ */
+export function isComposing({ nativeEvent }: { nativeEvent: object }): boolean {
   return (
     ('isComposing' in nativeEvent && nativeEvent.isComposing === true) ||
     ('keyCode' in nativeEvent && nativeEvent.keyCode === IME_KEY_CODE)

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { CalendarClock, RefreshCw, RotateCw } from 'lucide-react-native'
 import { useEffect, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { cutOffNoticeText } from '@/components/reader/cut-off-copy'
 import { Icon } from '@/components/ui/icon'
@@ -229,6 +229,18 @@ export const EditMode: StoryT = {
     onContentChange: fn(),
     onCommitEdit: fn(),
     onCancelEdit: fn(),
+  },
+}
+
+/** Marked as handled, so a Sheet open over the card doesn't close on the same press. */
+export const EscapeCancelsTheEditAlone: StoryT = {
+  ...wrap,
+  args: { ...EditMode.args, onCancelEdit: fn() } as EntryCardProps,
+  play: async ({ args }) => {
+    const field = screen.getByRole('textbox')
+    const unhandled = fireEvent.keyDown(field, { key: 'Escape' })
+    expect(args.onCancelEdit).toHaveBeenCalledTimes(1)
+    expect(unhandled).toBe(false)
   },
 }
 

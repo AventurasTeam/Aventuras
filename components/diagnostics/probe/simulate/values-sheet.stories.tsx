@@ -228,9 +228,7 @@ export const ClosingKeepsTheEdit: Story = {
   play: async () => {
     const sheet = await openSheet()
     await retype(entities(sheet), '700')
-    // RN-Web's text field stops a keydown, so Escape is pressed from outside it
-    // (lessons-learned/rnweb-textinput-stops-keydown.md).
-    entities(sheet).blur()
+    await expect(entities(sheet)).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await expectNoDialog()
     await expect(openChanges).toHaveBeenCalledWith(false)
