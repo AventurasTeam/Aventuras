@@ -1320,8 +1320,11 @@ phone: over the keyboard the open strip and the composer may not both
 fit, and the composer, at the bottom, would go under it. There the strip
 folds to its heading while the composer has the keyboard, and opens
 again once the keyboard is down. The rule is the room and not a size: a
-large display size, a split screen, a large font or a growing draft
-makes a tall phone short, and where both fit nothing folds.
+large display size, a large font or a growing draft makes a tall phone
+short, and where both fit nothing folds. The lower half of a split
+screen is out of the rule's reach: Android lifts the window itself and
+the app hears of no keyboard, so nothing folds and `Send` loses its
+lowest 8 dp.
 
 - The fold isn't the user's: a strip they folded themselves stays folded
   after the keyboard, and one they open from the heading over the

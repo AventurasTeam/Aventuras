@@ -199,6 +199,8 @@ the column around it is what makes the room.
   the room is short the suggestion strip folds to its heading, then the
   textarea gives way
   ([`reader-composer.md → Next-turn suggestions`](../../screens/reader-composer/reader-composer.md#next-turn-suggestions)).
+  In the lower half of a split screen Android lifts the window itself and
+  reports no keyboard: nothing gives way, and Send loses its lowest 8 dp.
 
 Reader's autoscroll re-engagement on field blur returns the user
 to the latest entry.
