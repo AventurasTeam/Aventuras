@@ -33,6 +33,9 @@ export type { HubRowListProps, RowExpansion } from './row-list-shared'
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
 // to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
+// A focus that can't be reached still ends. Time since more rows measured, not tries: 250 rows take
+// a slow device about 6 s.
+const FOCUS_GIVE_UP_MS = 15_000
 // Android anchors a list again a frame or so after drawing it. Between VirtualizedList's own window
 // updates, every 50 ms from there: rows that share a render with one don't shift the window.
 const REATTACH_MS = 80
@@ -361,15 +364,32 @@ export function HubRowList<T>({
     followsTop,
   )
   const drawn = rows === items
-  const latest = useRef({ items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd })
+  const live = {
+    items,
+    drawn,
+    keyOf,
+    expandedId,
+    focusId,
+    onExpandedChange,
+    onFocusDone,
+    scrollEnd,
+  }
+  const latest = useRef(live)
   useLayoutEffect(() => {
-    latest.current = { items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd }
+    latest.current = live
   })
   // Every other aim stops 1 px short. VirtualizedList freezes its window from an insert until a
   // scroll event, and an aim that moves nothing sends none, so the row would never measure.
   const aimShort = useRef(0)
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
+  // On phone `onFocusDone` opens the row, and one never reached would show its Sheet when it next
+  // mounts. A row already open from the arrival, as on tablet, stays so.
+  const giveUpFocus = useCallback(() => {
+    const { expandedId: open, focusId: sought, onExpandedChange: change } = latest.current
+    endFocus.current?.()
+    if (open !== sought) change?.(null)
+  }, [])
 
   const data: readonly (T | typeof PAD)[] = padded ? [...rows, PAD] : rows
 
@@ -396,14 +416,25 @@ export function HubRowList<T>({
       latest.current.onFocusDone?.()
     }
     endFocus.current = end
+    let furthest = -1
+    let progressedAt = 0
+    const isStuck = () => {
+      const { scrollEnd: lowest } = latest.current
+      if (lowest > furthest) {
+        furthest = lowest
+        progressedAt = Date.now()
+      }
+      return Date.now() - progressedAt >= FOCUS_GIVE_UP_MS
+    }
     const attempt = () => {
       const index = indexOfFocus()
       if (index < 0) {
         end()
         return
       }
+      const stuck = isStuck()
       // FlatList throws for an index past the rows it has, and gets the newest a commit late.
-      if (!latest.current.drawn) {
+      if (!latest.current.drawn && !stuck) {
         timer = setTimeout(attempt, FOCUS_RETRY_MS)
         return
       }
@@ -421,6 +452,9 @@ export function HubRowList<T>({
           end()
           return
         }
+      } else if (stuck) {
+        giveUpFocus()
+        return
       } else {
         if (top === undefined) {
           listRef.current?.scrollToIndex({
@@ -439,7 +473,7 @@ export function HubRowList<T>({
     }
     attempt()
     return stop
-  }, [focusId, routeFocused, laidOut, cells])
+  }, [focusId, routeFocused, laidOut, cells, giveUpFocus])
 
   // Stable, so a row re-renders for its own changes alone.
   const changeExpanded = useCallback((id: string | null) => {
@@ -452,11 +486,7 @@ export function HubRowList<T>({
     scrollOffset.drag()
     stopFollowing()
     standOffTop.onDrag(true)
-    if (endFocus.current === null) return
-    endFocus.current()
-    // On phone `onFocusDone` opens the row, and one never reached would show its Sheet when it next
-    // mounts. A row already open from the arrival, as on tablet, stays so.
-    if (expandedId !== focusId) onExpandedChange?.(null)
+    if (endFocus.current !== null) giveUpFocus()
   }
 
   return (

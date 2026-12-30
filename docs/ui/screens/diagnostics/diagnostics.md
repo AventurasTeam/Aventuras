@@ -1814,7 +1814,9 @@ dependencies.
   `withTiming` (native). One-shot, started when the list reports the
   focus done, not at the arrival: a deep scroll on native outlasts
   1.5 s. The user's own scroll ends the focus early, and the tint then
-  starts on the row wherever it is.
+  starts on the row wherever it is. So does a search that can't reach
+  its row, after about 2 s on web and after 15 s without progress on
+  native: the list always comes back into sight.
 - **Virtualization** per [`patterns/lists.md`](../../patterns/lists.md).
   Row data comes from a paged query against the `deltas` table, 50 rows
   a page, the next page on an explicit `Load older`

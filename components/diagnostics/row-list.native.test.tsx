@@ -285,6 +285,19 @@ describe('an arrival on phone', () => {
     expect(openRows()).toEqual([])
   })
 
+  it('opens no Sheet for a row the list gave up on', () => {
+    vi.useFakeTimers()
+    flatList.failures = Infinity
+    render(<HubTab items={ITEMS} />)
+    layOut()
+    act(() => vi.advanceTimersByTime(20_000))
+    const aims = flatList.scrollToIndex.mock.calls.length
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(aims)
+    expect(openRows()).toEqual([])
+  })
+
   it.each([
     ['closes', 0, () => seen.get('d')?.onExpandedChange(false)],
     ['never opened, for a drag', 99, () => captured().onScrollBeginDrag?.()],
@@ -1012,6 +1025,46 @@ describe('the native hub row list', () => {
 
     expect(calls).toEqual(['done', 'open null'])
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+  })
+
+  // The Delta log hides its rows for the length of the search, so one without an end hides them for good.
+  it('gives a row up after 15 s that bring it no nearer, with none left to open', () => {
+    vi.useFakeTimers()
+    flatList.failures = Infinity
+    const calls: string[] = []
+    renderList({
+      focusId: 'd',
+      onFocusDone: () => calls.push('done'),
+      expandedId: null,
+      onExpandedChange: (id) => calls.push(`open ${id}`),
+    })
+    layOut()
+
+    act(() => vi.advanceTimersByTime(14_900))
+    expect(calls).toEqual([])
+
+    act(() => vi.advanceTimersByTime(200))
+    expect(calls).toEqual(['done', 'open null'])
+
+    flatList.scrollToIndex.mockClear()
+    act(() => vi.advanceTimersByTime(1000))
+    expect(flatList.scrollToIndex).not.toHaveBeenCalled()
+  })
+
+  it('goes on past 15 s while it still brings rows in, and counts from the last of them', () => {
+    vi.useFakeTimers()
+    flatList.failures = Infinity
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'd', onFocusDone })
+    layOut()
+    act(() => vi.advanceTimersByTime(10_000))
+    layOut(3000)
+
+    act(() => vi.advanceTimersByTime(14_900))
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(200))
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
   // Tablet's slot opens the row as the arrival applies, before the list has looked for it.
