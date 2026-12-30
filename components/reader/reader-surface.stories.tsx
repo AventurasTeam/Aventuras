@@ -1106,6 +1106,26 @@ export const TheCaretIsFoundInTheBoxsOwnStyles: Story = {
   },
 }
 
+const UNSPACED_TEXT = '次の角を曲がると、入ってきた扉はもう後ろになかった。'.repeat(80)
+
+/** A line may end between any two characters here, so a paragraph isn't one word up to its end. */
+export const TheCaretIsFoundInTextWithoutSpaces: Story = {
+  args: {
+    rows: OVERFLOW_ROWS.map((row) => (row.id === 'o14' ? { ...row, content: UNSPACED_TEXT } : row)),
+  },
+  play: async () => {
+    const scroller = readerScroller()
+    await settleLanding(scroller)
+    const textarea = (await openEditor('o14')) as HTMLTextAreaElement
+    await waitFor(() => expect(textarea).toHaveFocus())
+    await scrollToDistance(scroller, 0)
+    textarea.setSelectionRange(100, 100)
+    await waitRest()
+    await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
+    expectCaretLineOnTop(textarea, scroller, 100)
+  },
+}
+
 const RTL_TEXT = Array.from(
   { length: 24 },
   (_, i) => `الدور ${i + 1}: ينعطف الممر، والباب الذي دخلت منه لم يعد خلفك في هذه الليلة.`,
