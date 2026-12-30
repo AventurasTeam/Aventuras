@@ -24,7 +24,7 @@ describe('dropping an input’s undo steps', () => {
         seen.push(...records.map(({ oldValue }) => oldValue))
       })
       observer.observe(field, { attributeFilter: ['type'], attributeOldValue: true })
-      rerender(<Field text="1800" type={type} />)
+      // One render: React writes the type with the next, and would hide a lost one.
       rerender(<Field text="90" type={type} />)
       seen.push(...observer.takeRecords().map(({ oldValue }) => oldValue))
       const away = type === 'search' ? 'text' : 'search'
