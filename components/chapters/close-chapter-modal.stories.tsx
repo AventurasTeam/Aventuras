@@ -405,6 +405,10 @@ export const PickUpdatesTheTriggerAndCount: Story = {
       'aria-selected',
       'false',
     )
+    // color.md → Contrast targets: the pick's tint stays, and secondary text isn't drawn on it.
+    const excerpt = (id: string) => screen.getByTestId(`close-chapter-reply-${id}`).lastElementChild
+    await expect(excerpt('entry_65')).toHaveClass('text-fg-primary')
+    await expect(excerpt('entry_71')).toHaveClass('text-fg-secondary')
   },
 }
 
