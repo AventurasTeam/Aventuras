@@ -50,6 +50,9 @@ describe('loreDraftFrom', () => {
   })
 })
 
+const save = (row: Lore | null, draft: LoreDraft) =>
+  loreActions({ branchId: 'b1', row, draft, id: row?.id ?? 'lore_2', now: 5 })
+
 describe('loreActions', () => {
   it('creates with trimmed text, normalized keywords, cleaned tags and a blank category as null', () => {
     const [action] = loreActions({
@@ -134,6 +137,32 @@ describe('loreActions', () => {
     expect(loreActions({ branchId: 'b1', row, draft, id: row.id, now: 5 })).toEqual([])
   })
 
+  it('writes a category re-spaced over the stored text, and nothing while it is left alone', () => {
+    const row: Lore = { ...ROW, category: ' old  lore ' }
+    const loaded = loreDraftFrom(row)
+    expect(save(row, loaded)).toEqual([])
+    expect(save(row, { ...loaded, category: 'old lore' })).toMatchObject([
+      { payload: { patch: { category: 'old lore' } } },
+    ])
+    expect(save(row, { ...loaded, category: ' old  lore ' })).toEqual([])
+  })
+
+  it('writes a split accent retyped as one letter', () => {
+    const row: Lore = { ...ROW, category: 'Cafe\u0301' }
+    const draft = { ...loreDraftFrom(row), category: 'Caf\u00e9' }
+    expect(save(row, draft)).toMatchObject([{ payload: { patch: { category: 'Caf\u00e9' } } }])
+  })
+
+  it('writes nothing for an edit whose cleaned category is the stored one', () => {
+    expect(save(ROW, { ...loreDraftFrom(ROW), category: 'cosmology ' })).toEqual([])
+    for (const stored of [null, '', '  ']) {
+      const row: Lore = { ...ROW, category: stored }
+      for (const category of ['', ' ']) {
+        expect(save(row, { ...loreDraftFrom(row), category })).toEqual([])
+      }
+    }
+  })
+
   it('writes a re-cased keyword: its stored spelling changes though matching ignores case', () => {
     const draft = { ...loreDraftFrom(ROW), keywords: ['aetherium'] }
     const [update] = loreActions({ branchId: 'b1', row: ROW, draft, id: ROW.id, now: 5 })
@@ -180,8 +209,6 @@ describe('loreActions — clean term lists', () => {
     tags: ['old  lore', 'Ame\u0301lie'],
     keywords: ['the  sea of\tlight', 'Aethe\u0301rium'],
   }
-  const save = (row: Lore | null, draft: LoreDraft) =>
-    loreActions({ branchId: 'b1', row, draft, id: row?.id ?? 'lore_2', now: 5 })
   const updateWith = (patch: Record<string, unknown>) => [
     {
       kind: 'updateLore',
