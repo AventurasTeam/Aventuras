@@ -354,6 +354,30 @@ export const LinesUpWithItsTrigger: Story = {
   },
 }
 
+/** color.md → Focus. Radix's box takes the focus where the card holds nothing that can. */
+export const KeyboardFocusRingsTheCard: Story = {
+  render: () => (
+    <Popover ariaLabel="Read only">
+      <PopoverTrigger asChild>
+        <Button>
+          <Text>Open popover</Text>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <Text>Nothing here takes the focus.</Text>
+      </PopoverContent>
+    </Popover>
+  ),
+  play: async () => {
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    const card = await screen.findByRole('dialog', { name: 'Read only' })
+    await waitFor(() => expect(document.activeElement).toBe(card.parentElement))
+    expect(getComputedStyle(card.parentElement!).outlineStyle).toBe('none')
+    expect(getComputedStyle(card).boxShadow).toMatch(/0px 0px 0px 2px/)
+  },
+}
+
 /** principles.md → Stack-aware Return: the mouse's Back does nothing while a popover is up. */
 export const HoldsTheMouseBackWhileOpen: Story = {
   render: () => (
