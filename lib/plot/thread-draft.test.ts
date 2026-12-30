@@ -73,6 +73,20 @@ describe('threadActions', () => {
     ])
   })
 
+  it('writes a category typed with a split accent as the composed one', () => {
+    const draft = { ...threadDraftFrom(ROW), category: ' Cafe\u0301  life ' }
+    const [update] = threadActions({ branchId: 'br_1', row: ROW, draft, id: ROW.id, now: 1 })
+    expect(update).toMatchObject({ payload: { patch: { category: 'Caf\u00e9 life' } } })
+    const [create] = threadActions({ branchId: 'br_1', row: null, draft, id: 'thr_2', now: 1 })
+    expect(create).toMatchObject({ payload: { entry: { category: 'Caf\u00e9 life' } } })
+  })
+
+  it('emits nothing for an untouched category stored with a split accent', () => {
+    const row: Thread = { ...ROW, category: 'Cafe\u0301' }
+    const draft = threadDraftFrom(row)
+    expect(threadActions({ branchId: 'br_1', row, draft, id: row.id, now: 1 })).toEqual([])
+  })
+
   it('emits nothing when the draft equals the row', () => {
     expect(
       threadActions({

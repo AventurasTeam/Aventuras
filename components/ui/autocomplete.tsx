@@ -6,7 +6,7 @@ import {
   type Section,
 } from '@/components/ui/searchable-overlay-list'
 import { Text } from '@/components/ui/text'
-import { normalizeTerm, searchTerm } from '@/lib/keyword-terms'
+import { cleanTerm, normalizeTerm, searchTerm } from '@/lib/keyword-terms'
 import { cn } from '@/lib/utils'
 
 type AutocompleteProps = {
@@ -21,7 +21,8 @@ type AutocompleteProps = {
   /**
    * Fires when the user commits a value — picks a suggestion, presses Enter
    * on a match, or taps the tail-create row. The committed value has already
-   * been case-normalized (per `casingNormalization`) and trimmed.
+   * been case-normalized (per `casingNormalization`) and, unless it is an
+   * entry's own spelling, cleaned (`cleanTerm`).
    */
   onCommit?: (value: string) => void
   /**
@@ -37,7 +38,8 @@ type AutocompleteProps = {
    * `'as-typed'` — preserve the user's casing on commit. Use when the source
    * list is hint-only rather than canonical (e.g., tag lists where users may
    * intentionally re-case). A case-only variant of a source entry gets its own
-   * tail row after that entry; Enter still picks the entry.
+   * tail row after that entry; Enter still picks the entry. Accent composition
+   * and spacing make no variant.
    */
   casingNormalization?: 'canonical' | 'as-typed'
   /** Customize the tail-create row label. Default: `+ Add new: "<typed>"`. */
@@ -61,21 +63,19 @@ function defaultTailLabel(typed: string): string {
   return `+ Add new: "${typed}"`
 }
 
-// Casing-aware commit normalization. `canonical` matches an existing source
-// entry as terms compare (`normalizeTerm`) and returns the entry's own spelling;
-// `as-typed` returns the trimmed input verbatim.
+// An entry commits in its own spelling, which `canonical` also gives a case variant of it;
+// anything else as a term is stored.
 function normalizeCommit(
   raw: string,
   sourceList: readonly string[],
   mode: 'canonical' | 'as-typed',
 ): string | null {
-  const t = raw.trim()
-  if (!t) return null
-  if (mode === 'canonical' && !sourceList.includes(t)) {
-    const key = normalizeTerm(t)
-    return sourceList.find((s) => normalizeTerm(s) === key) ?? t
-  }
-  return t
+  const typed = cleanTerm(raw)
+  if (!typed) return null
+  if (sourceList.includes(raw)) return raw
+  if (mode === 'as-typed') return typed
+  const key = normalizeTerm(raw)
+  return sourceList.find((s) => normalizeTerm(s) === key) ?? typed
 }
 
 function renderAutocompleteRow(row: Row<AutocompleteRowData>): ReactNode {
@@ -102,7 +102,8 @@ export function Autocomplete({
 }: AutocompleteProps) {
   const sections = useMemo<Section<AutocompleteRowData>[]>(() => {
     const trimmed = value.trim()
-    const key = normalizeTerm(trimmed)
+    const typed = cleanTerm(value)
+    const key = normalizeTerm(value)
     let suggestions: string[]
     if (sourceList.length === 0) {
       suggestions = []
@@ -112,7 +113,7 @@ export function Autocomplete({
       // An exact match ranks first, same case before any case, so Enter on a whole entry commits
       // it rather than a longer one containing it. The sort is stable: source order within a rank.
       const needle = searchTerm(trimmed)
-      const rank = (s: string) => (s === trimmed ? 0 : searchTerm(s) === needle ? 1 : 2)
+      const rank = (s: string) => (cleanTerm(s) === typed ? 0 : searchTerm(s) === needle ? 1 : 2)
       suggestions = sourceList
         .filter((s) => searchTerm(s).includes(needle))
         .sort((a, b) => rank(a) - rank(b))
@@ -120,7 +121,7 @@ export function Autocomplete({
     // as-typed counts only a same-case entry as a match, so re-casing one is a deliberate pick.
     const matched =
       casingNormalization === 'as-typed'
-        ? sourceList.includes(trimmed)
+        ? sourceList.some((s) => cleanTerm(s) === typed)
         : sourceList.some((s) => normalizeTerm(s) === key)
     const showTail = trimmed.length > 0 && !matched
     const rows: Row<AutocompleteRowData>[] = suggestions.map((s) => ({
