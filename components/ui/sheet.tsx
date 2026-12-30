@@ -508,9 +508,9 @@ function BottomSheetContent({
         isPresentedRef.current = false
         isSettledRef.current = false
         isDismissHeldRef.current = false
-        // gorhom may call the open render's closure, whose onOpenChange would report again a close
-        // that the host made itself.
-        if (!hostClosed) onOpenChange(false)
+        // gorhom calls the closure of the render its close began in. The newest setter says nothing
+        // when the host has closed since, and reports the close when the host has reopened.
+        if (!hostClosed) latest.current.onOpenChange(false)
         else if (latest.current.open) setReopenCount((n) => n + 1)
         latest.current.onDismissed?.()
       }}
