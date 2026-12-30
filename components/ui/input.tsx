@@ -99,6 +99,7 @@ export function Input({
     defaultValue,
     onChange,
     onSubmitEditing,
+    onKeyPress: props.onKeyPress,
   })
   const fieldRef = mergeRefs(hostRef, ref)
   useClaimOverlayFieldFocus(props.autoFocus)

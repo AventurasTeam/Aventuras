@@ -120,6 +120,9 @@ and what runs is the handler of the render that brought the answer: it
 closes over the whole text, a host that takes no submit by then runs
 nothing, and a second Enter meanwhile makes no second run.
 
+- **On web a field that takes its Enter in `onKeyPress`**
+  (`webSubmitOnEnter`, which keeps the focus) is covered by its
+  `onSubmitEditing`: the held Enter runs that one, so both submit the same.
 - **A key typed after such an Enter** is left out, unless React renders it
   together with the answer.
 - **A field that goes takes its submit with it,** and so does a Sheet that

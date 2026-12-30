@@ -8,9 +8,15 @@ export type ControlledTextSyncArgs = {
   defaultValue: TextInputProps['defaultValue']
   onChange: TextInputProps['onChange']
   onSubmitEditing: TextInputProps['onSubmitEditing']
+  /** Left out by a multiline field, whose Enter is a line break. */
+  onKeyPress?: TextInputProps['onKeyPress']
 }
 
 export type ControlledTextSyncResult = {
   hostRef: Ref<TextInput> | undefined
-  fieldProps: Pick<TextInputProps, 'value' | 'defaultValue' | 'onChange' | 'onSubmitEditing'>
+  /** Spread last: it holds `onKeyPress` only where it wraps the one it was given. */
+  fieldProps: Pick<
+    TextInputProps,
+    'value' | 'defaultValue' | 'onChange' | 'onSubmitEditing' | 'onKeyPress'
+  >
 }
