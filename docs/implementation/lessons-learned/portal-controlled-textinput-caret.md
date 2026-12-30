@@ -58,9 +58,10 @@ How wide the window is depends on the portal. On a device every key
 reaches React at default priority, so the portal's effect waits for a
 later task and a key can land before it. `@rn-primitives/portal` hands on
 through a store, which is that one wait; `@gorhom/portal`'s reducer adds a
-second. On the emulator a Sheet lost keys in up to half the tries; a
-Dialog and a Popover did in one of 25 now and then, and a Dialog in 7 of
-25 for a word typed into the middle.
+second. On the emulator, held to slow cores, a Sheet lost keys in up to 13
+of 25 tries, and in 15 of 24 for a word typed into the middle. A Dialog
+and a Popover did in one of 25 now and then, and a Dialog in 7 of 25 for
+such a word.
 
 ## The fix
 
@@ -88,10 +89,12 @@ Once the last key is answered the two agree, or the host meant the
 difference: a clear button, a reset, a filled-in suggestion, a refused
 key.
 
-A Sheet that is closing never answers. gorhom drops every update from the
-moment a dismissal starts, while the field stays mounted and focused, so
-`Sheet` says so through `LayerExitContext`
-(`components/ui/layer-exit.ts`) and the sync leaves such a field alone.
+A Sheet that the app dismisses (a button, Back, Escape) never answers.
+gorhom drops every update from `dismiss()` on, while the field stays
+mounted and focused, so `Sheet` says so through `LayerExitContext`
+(`components/ui/layer-exit.ts`) and the sync leaves such a field alone. A
+drag or a tap on the scrim closes it without `dismiss()`, and updates go
+on until it is gone.
 
 **Web** (`controlled-text-sync.ts`) keeps a controlled field, since React
 DOM writes `value` back after every key. In a bottom Sheet, told by its
@@ -101,15 +104,28 @@ on. So nothing is written into the element while keys are under way, and
 its caret, composition and undo steps stand. Any other field is handed
 `value` as it comes.
 
+`app/dev/sheet.tsx` has the caret probes for a device: a synced field, a
+bare controlled one that still faults, and an uncontrolled one.
+
 ## Contract and known limits
 
 - **A host sets `value` in the change handler itself.** One that sets it
   later, after a timer, a promise or in its own transition, reads as
   refusing the key, and the key is taken back.
-- **A host that changes or refuses a key wins** once typing rests, in no
-  layer too: the field shows what the host holds. The caret stays where
-  native keeps it, in proportion on Android and counted from the end on
-  iOS; web puts it at the end. A push at rest puts it at the end.
+- **And it doesn't write it again from a passive effect.** A key that
+  lands before that effect is undone in the host by the text from before
+  it, and the sync shows what the host holds, with no layer needed. The
+  inline combobox did, which is how a Category is typed on a native
+  tablet: 8 of 10 tries came out wrong on slow cores. It syncs in a layout
+  effect now, which runs before the next key can.
+- **It gives a field its text at the mount.** One that opened empty and
+  was filled by an effect right after stayed empty on Android: the push
+  went out and never showed.
+- **A host that changes or refuses a key wins** once typing rests, also
+  where there is no layer: the field shows what the host holds. The caret
+  stays where native keeps it, in proportion on Android and counted from
+  the end on iOS (read in RN's source, not run); web puts it at the end. A
+  push at rest puts it at the end.
 - **In a bottom Sheet on web a refused key shows for a frame or two**
   before it goes, and takes a key typed meanwhile with it. One host is
   there: the reader's world-time editor, whose fields
@@ -118,8 +134,9 @@ its caret, composition and undo steps stand. Any other field is handed
 - **A write that a later key overtakes is lost in the host**, not in the
   sync: that key's event carries the text from before the write, and the
   host takes it. The window is one trip through the portal, or one event
-  round-trip where there is none. If the keys typed meanwhile end in the
-  written text, the field shows the text between for a commit.
+  round-trip where there is none. If the keys typed meanwhile spell the
+  written text, the write passes for their echo, and the field shows an
+  older text for a commit.
 - **Never keep the event.** React Native's renderer empties it after the
   handlers and uses the same object for the next one, so a kept event
   throws on `nativeEvent.eventCount` and can't tell two keys apart. A
@@ -132,6 +149,10 @@ its caret, composition and undo steps stand. Any other field is handed
   back, and the next key undoes that write. Such a key was refused, or its
   text was `value` already: `a`, `ab`, `a` within one render. The app has
   no `Suspense` boundary of its own.
+- **A render that throws answers too early.** React then renders again at
+  once with every update it holds, transitions included, also under an
+  error boundary. In a layer the older `value` then goes over the key. The
+  app has no error boundary, so a throw takes the whole screen.
 - `defaultValue` is frozen per mount. Re-keying the inner TextInput
   (e.g. flipping an adornment between `null` and a node) would
   restore stale text — already a banned pattern per
@@ -144,8 +165,9 @@ its caret, composition and undo steps stand. Any other field is handed
 
 ## How to apply
 
-A layer that keeps a field mounted while it hands nothing on provides
-`LayerExitContext`, as `Sheet` does.
+A layer over `@gorhom/portal` provides `LayerExitContext`, as `Sheet`
+does. Its ref reads true while the layer keeps a field mounted and hands
+nothing on.
 
 A field that keeps its own text and rewrites it from its `value`, as
 `NumberInput` does, meets the late commit whatever the sync does. It

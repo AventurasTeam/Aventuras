@@ -35,9 +35,9 @@ type Key = { text: string }
 // setTextAndSelection's "leave the caret to the field".
 const KEEP_CARET = -1
 
-// A host outside a portal answers a key commits late, so `value` can be older than the field's text:
-// RN never gets it, and it is pushed only once the last key is answered. A host that sets it later
-// than its change handler reads as refusing the key.
+// Through a portal `value` arrives commits late, so it can be older than the field's own text: RN
+// never gets it, and it is pushed only once the last key is answered. A host that sets it later than
+// its change handler reads as refusing the key.
 // Traces and limits: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
 export function useControlledTextSync({
   value,

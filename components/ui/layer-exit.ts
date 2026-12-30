@@ -1,4 +1,7 @@
 import { createContext, type RefObject } from 'react'
 
-/** Reads true once a layer is leaving and hands its children no new props; null outside such a layer. */
+/**
+ * From a layer whose portal hands children on late (gorhom's): reads true once it is leaving and
+ * hands them nothing new.
+ */
 export const LayerExitContext = createContext<RefObject<boolean> | null>(null)

@@ -379,11 +379,13 @@ with plain `useState`; pulling them into a form library buys nothing.
 
 A host sets an `Input`'s or a `Textarea`'s `value` in the change handler
 itself. One that waits, for a timer, a promise or a transition, reads as
-refusing the key, and the field takes it back
+refusing the key, and the field takes it back. One that writes it again
+from a passive effect undoes a key that landed in between
 ([why](./implementation/lessons-learned/portal-controlled-textinput-caret.md#contract-and-known-limits)).
 
-Convention-only: no lint rule tells a form cluster from an inline
-input, so review is what upholds this.
+Both are convention-only: no lint rule tells a form cluster from an
+inline input, or a late `value` from a prompt one, so review is what
+upholds them.
 
 ## pnpm and patches
 
