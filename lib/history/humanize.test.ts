@@ -102,10 +102,9 @@ describe('humanizeDelta', () => {
     targetName: 'Kael',
     otherName: (id) => NAMES[id] ?? null,
     entryLabel: (id: string) => (id === 'entry_47' ? 'entry #47' : null),
-    nowMs: 7_200_000,
   }
 
-  it('summarizes an update by its labels and carries source, entry and time', () => {
+  it('summarizes an update by its labels and carries source and entry', () => {
     const view = humanizeDelta(
       own(
         delta({
@@ -122,7 +121,6 @@ describe('humanizeDelta', () => {
       summary: 'Modified Traits, Drives',
       source: 'periodic_classifier',
       entry: { label: 'entry #47', id: 'entry_47' },
-      createdAtRelative: '2h ago',
     })
   })
 

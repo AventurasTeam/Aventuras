@@ -1711,7 +1711,6 @@ describe("upsertHappeningAwareness copying a row's pin owner", () => {
           targetName: 'The fire',
           otherName: (id) => (id === 'char_b' ? 'Bren' : null),
           entryLabel: () => null,
-          nowMs: 0,
         }),
       ).toMatchObject({ summary: 'Modified Decay resistance' })
     })

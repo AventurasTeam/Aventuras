@@ -1,6 +1,6 @@
 import { isPayloadMetaKey } from '@/lib/actions'
 import type { Delta } from '@/lib/db'
-import { relativeTimeLabel, t } from '@/lib/i18n'
+import { t } from '@/lib/i18n'
 import { isJsonObject } from '@/lib/json-object'
 
 import {
@@ -14,7 +14,10 @@ import type { HistoryRow, HistoryVia } from './link-rows'
 
 /** DeltaLogRow's `delta` prop, pre-formatted (patterns/delta-log-row.md → Compound API), with
  * `entryId` folded with the raw anchor its host presses with into `entry`. */
-export type HistoryRowView = {
+export type HistoryRowView = HumanizedDelta & { createdAtRelative: string }
+
+/** All of a row's words but its time, the one that goes out of date by itself. */
+export type HumanizedDelta = {
   id: string
   op: Delta['op']
   source: Delta['source']
@@ -24,7 +27,6 @@ export type HistoryRowView = {
   summary: string
   /** The pre-formatted `entry #n` and the raw anchor behind it; null when no label resolved. */
   entry: { label: string; id: string } | null
-  createdAtRelative: string
   actionId: string
 }
 
@@ -56,7 +58,6 @@ export type HumanizeContext = {
   /** The other end's display name, or null when it can't be resolved. */
   otherName: (id: string) => string | null
   entryLabel: (entryId: string) => string | null
-  nowMs: number
 }
 
 type LinkVia = Extract<HistoryVia, { kind: 'link' }>
@@ -116,7 +117,7 @@ function summary({ delta, via }: HistoryRow, context: HumanizeContext): string {
 }
 
 /** Humanizes a union row to a display row, from `undo_payload` keys. */
-export function humanizeDelta(row: HistoryRow, context: HumanizeContext): HistoryRowView {
+export function humanizeDelta(row: HistoryRow, context: HumanizeContext): HumanizedDelta {
   const { delta } = row
   const paths = changedPaths(delta)
   const entryLabel = delta.entryId == null ? null : context.entryLabel(delta.entryId)
@@ -130,7 +131,6 @@ export function humanizeDelta(row: HistoryRow, context: HumanizeContext): Histor
     summary: summary(row, context),
     entry:
       delta.entryId == null || entryLabel == null ? null : { label: entryLabel, id: delta.entryId },
-    createdAtRelative: relativeTimeLabel(delta.createdAt, context.nowMs),
     actionId: delta.actionId,
   }
 }

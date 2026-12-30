@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { View } from 'react-native'
 
 import { DeltaLogRow } from '@/components/compounds/delta-log-row'
@@ -34,6 +35,19 @@ type BodyProps = Pick<
   'rows' | 'status' | 'hasMore' | 'filtered' | 'sort' | 'onLoadMore' | 'onRetry' | 'onOpenEntry'
 >
 
+// Memoized: a minute that moves one row's time on would draw every loaded row again.
+const ListedRow = memo(function ListedRow({
+  row: { entry, ...row },
+  onOpenEntry,
+}: { row: HistoryRowView } & Pick<HistoryTabViewProps, 'onOpenEntry'>) {
+  return (
+    <DeltaLogRow
+      delta={{ ...row, entryId: entry?.label ?? null }}
+      onPress={entry != null ? () => onOpenEntry(entry.id) : undefined}
+    />
+  )
+})
+
 function HistoryBody({
   rows,
   status,
@@ -67,12 +81,8 @@ function HistoryBody({
     )
   return (
     <View>
-      {rows.map(({ entry, ...row }) => (
-        <DeltaLogRow
-          key={row.id}
-          delta={{ ...row, entryId: entry?.label ?? null }}
-          onPress={entry != null ? () => onOpenEntry(entry.id) : undefined}
-        />
+      {rows.map((row) => (
+        <ListedRow key={row.id} row={row} onOpenEntry={onOpenEntry} />
       ))}
       {hasMore ? (
         <View className="items-center pt-2">

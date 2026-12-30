@@ -184,7 +184,6 @@ describe('loadHistoryChunk', () => {
       targetName: 'Kael',
       otherName: () => null,
       entryLabel: () => null,
-      nowMs: 0,
     }
     for (const row of rows) {
       const { summary } = humanizeDelta(row, context)
@@ -594,7 +593,6 @@ describe('link-row union', () => {
       targetName: 'Aria',
       otherName: (id) => chunk.names[id] ?? null,
       entryLabel: () => null,
-      nowMs: 0,
     }
     expect(humanizeDelta(chunk.rows[0], context).summary).toBe('Modified Retrieval count, Source')
   })
@@ -860,7 +858,6 @@ describe('link-row union', () => {
         targetName: 'Aria',
         otherName: (id) => chunk.names[id] ?? null,
         entryLabel: () => null,
-        nowMs: 0,
       }
       expect(chunk.rows).toHaveLength(7)
       for (const row of chunk.rows) {

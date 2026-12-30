@@ -297,6 +297,24 @@ describe('HistoryTab over the link-row union', () => {
     expect(view.props?.rows[0].createdAtRelative).toBe('3m ago')
   })
 
+  it('draws nothing again in a minute that changes no time', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(VIEW_EDIT.createdAt + 3 * 60 * 60_000)
+    renderTab(
+      loader(() => [ON_ARIAS_TAB]),
+      'char_aria',
+    )
+    await pastCoalescing()
+    expect(view.props?.rows[0].createdAtRelative).toBe('3h ago')
+    view.renders = 0
+
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+
+    expect(view.renders).toBe(0)
+  })
+
   it("reads a deleted other end's name from the chunk once the working set no longer holds it", async () => {
     act(() => entitiesStore.patch(BRANCH, { op: 'delete', id: 'char_kael' }))
     const kaelDeleted: Delta = {
@@ -728,6 +746,38 @@ describe('HistoryTab change prose', () => {
     expect((await firstRow())?.summary).toBe('Modified Voice')
     await act(async () => walk.resolve(walked({ [VOICE.id]: VOICE_ENTRY })))
     await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(VOICE_PROSE))
+  })
+
+  // A row's prose is a diff and the list isn't virtualized, so a tick that did both would cost all of it.
+  it('words no prose again as minutes pass, nor a row whose time reads the same', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    const hours = 3 * 60 * 60_000
+    vi.setSystemTime(hours + 2 * 60_000)
+    const recent = { ...VOICE, id: 'delta_recent', createdAt: hours }
+    const older = { ...VOICE, id: 'delta_older', createdAt: 0 }
+    const diffs = createDiffCache({
+      walk: async () => walked({ [recent.id]: VOICE_ENTRY, [older.id]: HOARSE_ENTRY }),
+    })
+    renderTab(
+      loader(() => [own(recent), own(older)]),
+      'char_aria',
+      'entities',
+      { diffs },
+    )
+    // Not `waitFor`, which polls on the interval faked here.
+    for (let i = 0; i < 50 && view.props?.rows[1]?.summary !== HOARSE_PROSE; i += 1) await settle()
+    expect(view.props?.rows[1]?.summary).toBe(HOARSE_PROSE)
+    const [before, kept] = view.props?.rows ?? []
+    expect([before.createdAtRelative, kept.createdAtRelative]).toEqual(['2m ago', '3h ago'])
+    prose.contexts.length = 0
+
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+
+    expect(view.props?.rows[0]).toEqual({ ...before, createdAtRelative: '3m ago' })
+    expect(view.props?.rows[1]).toBe(kept)
+    expect(prose.contexts).toHaveLength(0)
   })
 
   it('hands the prose lookups that resolve no chapter and no world time', async () => {

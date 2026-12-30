@@ -56,7 +56,7 @@ export type { DiffTable, HistoryTable, RelationshipViewers } from './field-label
 export { hubRefIds, humanizeHubDelta } from './hub-humanize'
 export type { HubDeltaContext, HubDeltaRow } from './hub-humanize'
 export { humanizeDelta } from './humanize'
-export type { HistoryRowView } from './humanize'
+export type { HistoryRowView, HumanizedDelta } from './humanize'
 export { HISTORY_LINK_WATCH, memoizedLinkEndScan } from './link-ends'
 export type { HistoryLinkWatch, ScanLinkEnds } from './link-ends'
 export type { HistoryLinkTable, HistoryRow, HistoryVia, LinkSide } from './link-rows'
