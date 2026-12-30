@@ -295,6 +295,85 @@ const EP_PICKER_TITLE = t('embedder:title.epPicker', { model: HF_ID })
 const DOC_PREFIX = t('embedder:options.documentPrefix')
 
 /** Several graphs and providers: both selects at their defaults, prefixes behind `Advanced`. */
+// embedder-download.md → Mobile behaviour: the footer is reachable at every size.
+async function expectFooterInPanel(labels: readonly string[]): Promise<void> {
+  const panel = await screen.findByRole('dialog', {}, DIALOG_WAIT)
+  for (const name of labels) {
+    const button = within(panel).getByRole('button', { name })
+    await waitFor(() => {
+      const box = button.getBoundingClientRect()
+      const frame = panel.getBoundingClientRect()
+      expect(box.height).toBe(44)
+      expect(box.top).toBeGreaterThanOrEqual(frame.top)
+      expect(box.bottom).toBeLessThanOrEqual(frame.bottom)
+      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
+    })
+  }
+}
+
+/** Fails when something else is painted over the element's middle. */
+function expectUncovered(element: Element): void {
+  const box = element.getBoundingClientRect()
+  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+  expect(element.contains(hit)).toBe(true)
+}
+
+/** The scroller holding the source, revision and size lines. */
+function licenseFacts(): HTMLElement {
+  let node: HTMLElement | null = screen.getByText(t('embedder:license.sourceLabel').trim(), {
+    exact: false,
+  })
+  while (node !== null && !/auto|scroll/.test(getComputedStyle(node).overflowY)) {
+    node = node.parentElement
+  }
+  if (node === null) throw new Error('the license facts are in no scroller')
+  return node
+}
+
+const licenseFitStory = (
+  base: Story,
+  viewport: 'phone360' | 'mobile1',
+  size: { width: number; height: number },
+  factsScroll: boolean,
+): Story => ({
+  ...base,
+  globals: { viewport: { value: viewport } },
+  play: async () => {
+    await expect({ width: window.innerWidth, height: window.innerHeight }).toEqual(size)
+    await expectFooterInPanel([t('embedder:action.decline'), t('embedder:action.accept')])
+    const link = screen.queryByRole('link', { name: t('embedder:license.viewTerms') })
+    if (link !== null) expectUncovered(link)
+    // The license region gives way before the facts above it do.
+    const facts = licenseFacts()
+    await expect(facts.scrollHeight > facts.clientHeight + 1).toBe(factsScroll)
+    // It stops at its floor: the region stands right after the facts.
+    const region = facts.nextElementSibling
+    await expect(region?.getBoundingClientRect().height).toBeGreaterThanOrEqual(96)
+  },
+})
+
+const PHONE_360 = { width: 360, height: 800 }
+const SMALL_PHONE = { width: 320, height: 568 }
+
+export const License_ModelCardPhone360: Story = licenseFitStory(
+  License_ModelCardFallback,
+  'phone360',
+  PHONE_360,
+  false,
+)
+export const License_ModelCardSmallPhone: Story = licenseFitStory(
+  License_ModelCardFallback,
+  'mobile1',
+  SMALL_PHONE,
+  true,
+)
+export const License_LongTextSmallPhone: Story = licenseFitStory(
+  License_LongText,
+  'mobile1',
+  SMALL_PHONE,
+  false,
+)
+
 export const EpPicker_GraphsAndAdvanced: Story = {
   ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS), license: HF_ACCEPTED }),
   play: async () => {
@@ -821,6 +900,19 @@ export const Failed_EmbedderError: Story = {
     expect(
       within(dialog).queryByRole('button', { name: t('embedder:action.retry') }),
     ).not.toBeInTheDocument()
+  },
+}
+
+// A runtime's error text has no ceiling; the footer stays put and the text scrolls.
+export const Failed_LongDetailSmallPhone: Story = {
+  ...failed({
+    kind: 'card-fetch-failed',
+    message: 'at fetchCard (model-card.ts): socket closed before the response. '.repeat(30),
+  }),
+  globals: { viewport: { value: 'mobile1' } },
+  play: async () => {
+    await expect({ width: window.innerWidth, height: window.innerHeight }).toEqual(SMALL_PHONE)
+    await expectFooterInPanel([t('embedder:action.cancel'), t('embedder:action.retry')])
   },
 }
 

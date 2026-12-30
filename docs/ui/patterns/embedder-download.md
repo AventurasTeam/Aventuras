@@ -807,6 +807,12 @@ modal frame, and on a phone the frame stays above the soft keyboard
 The option fields of `ep-picker` and the import confirmation scroll
 above that footer.
 
+The footer stays inside the panel at every size from 320 × 568 up.
+Short of height, the license region gives way first, down to a floor,
+and only then do the source, revision, size and heading above it
+scroll. The notice and the terms link below it stay put. A failed
+state's text scrolls above the footer too.
+
 ## Accessibility
 
 Standard modal contract: focus trap inside the dialog while open;
