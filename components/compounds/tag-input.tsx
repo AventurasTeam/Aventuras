@@ -60,8 +60,6 @@ export function TagInput({
   useLayoutEffect(() => {
     newestTyped.current = typed
   })
-  // Android can report a Backspace on either side of the change it made, so the two are paired.
-  const unpaired = useRef<'press' | 'change' | null>(null)
   const [focused, setFocused] = useState(false)
   const undoRef = useUndoOfTypedTextOnly(typed)
 
@@ -85,9 +83,6 @@ export function TagInput({
 
   const handleChangeText = useCallback(
     (raw: string) => {
-      // A web key always comes before its change, and a Delete or a cut there has no press.
-      const shorter = Platform.OS !== 'web' && raw.length < newestTyped.current.length
-      unpaired.current = shorter && unpaired.current !== 'change' ? 'press' : null
       newestTyped.current = raw
       const hasSep = raw.includes(',') || raw.includes('\n')
       if (hasSep) {
@@ -109,14 +104,9 @@ export function TagInput({
 
   const handleKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
-      if (e.nativeEvent.key !== 'Backspace') return
-      if (unpaired.current === 'press') {
-        unpaired.current = null
-        return
-      }
+      const key = e.nativeEvent.key
       const empty = newestTyped.current === ''
-      if (!empty) unpaired.current = 'change'
-      if (!disabled && empty && value.length > 0) {
+      if (key === 'Backspace' && !disabled && empty && value.length > 0) {
         e.preventDefault?.()
         onChange(value.slice(0, -1))
       }

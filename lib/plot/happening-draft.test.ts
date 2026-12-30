@@ -368,32 +368,6 @@ describe('happeningActions', () => {
     expect(build(happeningDraftFrom(row, LINKS), row)).toEqual([])
   })
 
-  it('writes a category re-spaced over the stored text, and nothing while it is left alone', () => {
-    const row: Happening = { ...ROW, category: ' old  lore ' }
-    const loaded = happeningDraftFrom(row, LINKS)
-    expect(build(loaded, row)).toEqual([])
-    expect(build({ ...loaded, category: 'old lore' }, row)).toMatchObject([
-      { payload: { patch: { category: 'old lore' } } },
-    ])
-    expect(build({ ...loaded, category: ' old  lore ' }, row)).toEqual([])
-  })
-
-  it('writes a split accent retyped as one letter', () => {
-    const row: Happening = { ...ROW, category: 'Cafe\u0301' }
-    const draft = { ...happeningDraftFrom(row, LINKS), category: 'Caf\u00e9' }
-    expect(build(draft, row)).toMatchObject([{ payload: { patch: { category: 'Caf\u00e9' } } }])
-  })
-
-  it('writes nothing for an edit whose cleaned category is the stored one', () => {
-    expect(build({ ...happeningDraftFrom(ROW, LINKS), category: 'conflict ' })).toEqual([])
-    for (const stored of [null, '', '  ']) {
-      const row: Happening = { ...ROW, category: stored }
-      for (const category of ['', ' ']) {
-        expect(build({ ...happeningDraftFrom(row, LINKS), category }, row)).toEqual([])
-      }
-    }
-  })
-
   it('switches the anchor from an entry ref to free text as one patch', () => {
     const draft = {
       ...happeningDraftFrom(ROW, LINKS),

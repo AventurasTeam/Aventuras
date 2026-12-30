@@ -30,15 +30,9 @@ vi.mock('@gorhom/bottom-sheet', () => ({
 vi.mock('@rn-primitives/dialog', async () => {
   const { createContext, useContext } = await import('react')
   const Root = createContext({ open: false, onOpenChange: (_open: boolean) => {} })
-  type RootProps = { children: ReactNode; open: boolean; onOpenChange?: (open: boolean) => void }
   return {
-    // rn-primitives' controlled setter: silent when its own render already held that value.
-    Root: ({ children, open, onOpenChange }: RootProps) => (
-      <Root.Provider
-        value={{ open, onOpenChange: (next) => void (next !== open && onOpenChange?.(next)) }}
-      >
-        {children}
-      </Root.Provider>
+    Root: ({ children, ...root }: { children: ReactNode; open: boolean }) => (
+      <Root.Provider value={{ onOpenChange: () => {}, ...root }}>{children}</Root.Provider>
     ),
     useRootContext: () => useContext(Root),
     Portal: ({ children }: { children: ReactNode }) => children,
@@ -151,33 +145,6 @@ describe('what a bottom Sheet reports once it is gone', () => {
 
     act(() => fromTheOpenRender?.())
     expect(onOpenChange).not.toHaveBeenCalled()
-  })
-
-  // gorhom ends the person's close through the callback of the render it began in; the host's
-  // close of a sheet that still rises is held, so it never becomes a dismissal of our own.
-  it('nothing when its host closed it too, while the person’s close was under way', async () => {
-    const { rerender } = render(sheet(true))
-    await tick()
-    const fromWhenTheCloseBegan = modal.props?.onDismiss
-    rerender(sheet(false))
-    await tick()
-    expect(modal.dismiss).not.toHaveBeenCalled()
-
-    act(() => fromWhenTheCloseBegan?.())
-    expect(onOpenChange).not.toHaveBeenCalled()
-  })
-
-  it('the close, when its host reopened while the person’s exit ran', async () => {
-    const { rerender } = render(sheet(true))
-    await tick()
-    rerender(sheet(false))
-    await tick()
-    const fromWhenTheCloseBegan = modal.props?.onDismiss
-    rerender(sheet(true))
-    await tick()
-
-    act(() => fromWhenTheCloseBegan?.())
-    expect(onOpenChange.mock.calls).toEqual([[false]])
   })
 
   it('the close that a drag or the scrim made', async () => {

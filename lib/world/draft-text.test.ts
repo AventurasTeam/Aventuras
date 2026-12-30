@@ -55,15 +55,7 @@ describe('editedList', () => {
   it('writes nothing for a list left as stored, legacy spellings and case twins included', () => {
     const stored = ['iron  pact', 'Brave', 'brave', 'Ame\u0301lie']
     expect(editedTags(stored, stored)).toBeNull()
-  })
-
-  it('writes a stored term respelled in spacing or Unicode form alone', () => {
-    expect(editedTags(['iron pact'], ['iron  pact'])).toEqual(['iron pact'])
-    expect(editedTags(['Am\u00e9lie'], ['Ame\u0301lie'])).toEqual(['Am\u00e9lie'])
-  })
-
-  it('writes nothing for padding or a repeat added over a clean list', () => {
-    expect(editedTags([' tall ', 'tall'], ['tall'])).toBeNull()
+    expect(editedTags(['iron pact', 'Brave', 'brave', 'Am\u00e9lie'], stored)).toBeNull()
   })
 
   it('writes the list once a stored case twin is dropped, whichever of the two', () => {

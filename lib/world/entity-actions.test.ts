@@ -1104,54 +1104,33 @@ describe('entityActions — clean term lists', () => {
     })
   })
 
-  const legacy = () =>
-    kaelWith(
+  it('writes nothing for a draft that differs from a legacy row only in spacing or NFD form', () => {
+    const legacy = kaelWith(
       {
         traits: ['former  soldier', 'nai\u0308ve'],
         drives: ['find  the\tcrown', 'avenge Zoe\u0308'],
       },
       { tags: ['iron  pact', 'Ame\u0301lie'], keywords: ['the  grey\twolf', 'Ame\u0301lie  Vane'] },
     )
-  const legacyGuild = () => guildWith(['take  the\tpass', 'tax the cafe\u0301s'])
-
-  it('writes nothing for a legacy row whose lists are left alone', () => {
-    const row = legacy()
-    expect(saveCharacter(row, characterDraftFrom(row, [MIRA_LINK]))).toEqual([])
-    const guild = legacyGuild()
+    const asStored = characterDraftFrom(legacy, [MIRA_LINK])
+    expect(saveCharacter(legacy, asStored)).toEqual([])
+    expect(
+      saveCharacter(legacy, {
+        ...asStored,
+        tags: ['iron pact', 'Am\u00e9lie'],
+        keywords: ['the grey wolf', 'Am\u00e9lie Vane'],
+        traits: ['former soldier', 'na\u00efve'],
+        drives: ['find the crown', 'avenge Zo\u00eb'],
+      }),
+    ).toEqual([])
+    const guild = guildWith(['take  the\tpass', 'tax the cafe\u0301s'])
     expect(saveFaction(guild, factionDraftFrom(guild))).toEqual([])
-  })
-
-  // Each list's last chip, so the clean one lands where it stood and only its spelling differs.
-  it('writes each legacy list whose last term is removed and added again cleanly', () => {
-    const row = legacy()
-    const asStored = characterDraftFrom(row, [MIRA_LINK])
-    const traits = ['former  soldier', 'nai\u0308ve']
-    const drives = ['find  the\tcrown', 'avenge Zoe\u0308']
     expect(
-      updatePatch(saveCharacter(row, { ...asStored, tags: ['iron  pact', 'Am\u00e9lie'] })),
-    ).toEqual({ tags: ['iron pact', 'Am\u00e9lie'] })
-    expect(
-      updatePatch(
-        saveCharacter(row, { ...asStored, keywords: ['the  grey\twolf', 'Am\u00e9lie Vane'] }),
-      ),
-    ).toEqual({ keywords: ['the grey wolf', 'Am\u00e9lie Vane'] })
-    expect(
-      updatePatch(saveCharacter(row, { ...asStored, traits: ['former  soldier', 'na\u00efve'] })),
-    ).toEqual({ state: { ...KAEL_STATE, traits: ['former soldier', 'na\u00efve'], drives } })
-    expect(
-      updatePatch(
-        saveCharacter(row, { ...asStored, drives: ['find  the\tcrown', 'avenge Zo\u00eb'] }),
-      ),
-    ).toEqual({ state: { ...KAEL_STATE, traits, drives: ['find the crown', 'avenge Zo\u00eb'] } })
-    const guild = legacyGuild()
-    expect(
-      updatePatch(
-        saveFaction(guild, {
-          ...factionDraftFrom(guild),
-          agenda: ['take  the\tpass', 'tax the caf\u00e9s'],
-        }),
-      ),
-    ).toEqual({ state: { standing: 'feared', agenda: ['take the pass', 'tax the caf\u00e9s'] } })
+      saveFaction(guild, {
+        ...factionDraftFrom(guild),
+        agenda: ['take the pass', 'tax the caf\u00e9s'],
+      }),
+    ).toEqual([])
   })
 
   it("writes nothing for a twin chip beside its row's trait, and the trait once beside a new one", () => {

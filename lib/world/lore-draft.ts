@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import type { PipelineAction } from '@/lib/actions'
 import { INJECTION_MODES, type Lore, type NewLore } from '@/lib/db'
-import { cleanLabel, dedupeTerms, editedLabel } from '@/lib/keyword-terms'
+import { cleanLabel, dedupeTerms } from '@/lib/keyword-terms'
 
 import { editedList } from './draft-text'
 import { prioritySchema } from './entity-draft'
@@ -50,18 +50,18 @@ type LorePatch = Partial<
   Pick<Lore, 'title' | 'body' | 'category' | 'injectionMode' | 'priority' | 'keywords' | 'tags'>
 >
 
-/** Columns whose committed value differs from the draft; title and body compare trimmed. */
+/** Columns whose committed value differs from the draft, compared normalized to normalized. */
 function lorePatch(row: Lore, draft: LoreDraft): LorePatch {
   const patch: LorePatch = {}
   const title = draft.title.trim()
   if (title !== row.title.trim()) patch.title = title
   const body = draft.body.trim()
   if (body !== (row.body ?? '').trim()) patch.body = body
-  const category = editedLabel(draft.category, row.category)
-  if (category !== undefined) patch.category = category
+  const category = cleanLabel(draft.category)
+  if (category !== cleanLabel(row.category)) patch.category = category
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode
   if (draft.priority !== row.priority) patch.priority = draft.priority
-  // Over a clean list padding and an added repeat aren't edits; a re-cased term is.
+  // Padding and an added repeat aren't edits; a re-cased term or a dropped twin is.
   const keywords = editedList(draft.keywords, row.keywords, dedupeTerms)
   if (keywords !== null) patch.keywords = keywords
   const tags = editedList(draft.tags, row.tags, dedupeTerms)

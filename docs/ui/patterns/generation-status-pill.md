@@ -37,10 +37,9 @@ hidden` (see [Priority resolution](#priority-resolution)). The
   one place; consumers don't reinvent labels and drift apart.
 - **Tier-aware reshape** — phone collapses the active variant to
   icon-only per
-  [`mobile/touch.md → Status pill on phone`](../foundations/mobile/touch.md#status-pill-on-phone).
-  The error variant keeps a text at every width (the error copy is the
-  action prompt itself), the short one under 800 px of window width
-  ([Tier-aware render](#tier-aware-render)).
+  [`mobile/touch.md → Status pill on phone`](../foundations/mobile/touch.md#status-pill-on-phone)
+  and the error variant to a short text (the error copy is the action
+  prompt itself).
 
 ## Compound API
 
@@ -143,7 +142,7 @@ The compound owns phase → copy and error → copy:
 | `regenerating-summary`   | `regenerating summary…`                                                          |
 | `refreshing-suggestions` | `refreshing suggestions…`                                                        |
 
-| Error code          | Label                                          | Under 800 px        |
+| Error code          | Label                                          | On phone            |
 | ------------------- | ---------------------------------------------- | ------------------- |
 | `memory-incomplete` | `Memory incomplete — {{count}} row(s) pending` | `Memory incomplete` |
 | `swap-paused`       | `Embedder switch paused — waiting on you`      | `Switch paused`     |

@@ -11,7 +11,7 @@ import {
 } from '@/lib/db'
 import { isJsonObject } from '@/lib/json-object'
 
-import { listedLinkColumns, type DiffTable, type HistoryTable } from './field-labels'
+import { listedLinkColumns, type HistoryTable } from './field-labels'
 import { HISTORY_LINK_TABLES, type HistoryLinkTable, type HistoryVia } from './link-rows'
 
 // Omit per union member, so each arm keeps its table–side pairing.
@@ -103,18 +103,14 @@ const HOLDING_TABLES = ['entities', 'happenings'] as const
 export type HeldTable = HistoryLinkTable | 'translations'
 
 // Keys per delete-cascade.ts → PAYLOAD_KEY. Holders are the tables whose deletes cascade the row:
-// entity-cascade.ts, rowCascade, happeningCascade (register-happenings.ts), relationshipCascade
-// (relationships/register.ts).
+// entity-cascade.ts, rowCascade, happeningCascade (register-happenings.ts).
 export const HELD_BY: Readonly<
-  Record<HeldTable, { readonly key: string; readonly holders: readonly DiffTable[] }>
+  Record<HeldTable, { readonly key: string; readonly holders: readonly HistoryTable[] }>
 > = {
   character_relationships: { key: 'relationships', holders: ['entities'] },
   happening_involvements: { key: 'involvements', holders: HOLDING_TABLES },
   happening_awareness: { key: 'awareness', holders: HOLDING_TABLES },
-  translations: {
-    key: 'translations',
-    holders: ['entities', 'lore', 'threads', 'happenings', 'character_relationships'],
-  },
+  translations: { key: 'translations', holders: ['entities', 'lore', 'threads', 'happenings'] },
 }
 
 /**

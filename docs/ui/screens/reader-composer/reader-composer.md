@@ -1095,9 +1095,7 @@ dismissed by the next turn:
 - **Embedding staleness** in this story (per
   [`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui)).
   Pill copy: `Memory incomplete — N rows pending`, or
-  `Memory incomplete` under 800 px of window width
-  ([tier-aware render](../../patterns/generation-status-pill.md#tier-aware-render)).
-  Tap → routes to Story Settings ·
+  `Memory incomplete` on phone. Tap → routes to Story Settings ·
   Memory's resolution panel. The copy names the state
   rather than a cause: the trigger is a non-zero stale-row count, which
   an available embedder also produces (a cancelled swap re-flags every

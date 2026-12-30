@@ -162,22 +162,6 @@ describe.each(themes.map((theme) => [theme.id, theme] as const))('%s', (_id, the
     expect(worst.ratio, worst.at).toBeGreaterThanOrEqual(2.9)
   })
 
-  it("keeps a tinted strip cell's zero over 2.5:1 while a mouse presses it", () => {
-    const sunken = theme.colors['--bg-sunken']
-    const { channels, alpha } = tintOf(theme, '--tint-hover')
-    const dimmed = (color: string) => over(hexBytes(color), 0.8, sunken)
-    const worst = lowest(
-      TINT_STRENGTHS.map((strength) => {
-        const hovered = over(channels, alpha, recentTint(theme, strength, sunken))
-        return {
-          ratio: contrastRatio(dimmed(theme.colors[TINTED_SECOND_LINE]), dimmed(hovered)),
-          at: `strip cell at ${strength}, hovered and pressed`,
-        }
-      }),
-    )
-    expect(worst.ratio, worst.at).toBeGreaterThanOrEqual(2.5)
-  })
-
   it("keeps a breadcrumb segment, dimmed to 70% under a press, over muted's press floor", () => {
     const worst = lowest(
       SURFACES.map((surface) => ({

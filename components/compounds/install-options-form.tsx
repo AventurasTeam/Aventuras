@@ -32,11 +32,9 @@ export type InstallOptionsFormProps = {
   submitLabel: string
   /** testID of the submit button. Default `embedder-options-submit`. */
   submitTestID?: string
-  /** What the step says above its fields; it scrolls with them, above the actions. */
-  intro?: ReactNode
   /** Extra validity the host requires, such as an import's id rule, collision check and complete set. */
   canSubmit?: (values: InstallOptionsFormValues) => boolean
-  /** The first field, above the options (an import's `Model id`). Receives the form's control. */
+  /** Rendered first, above the options (an import's `Model id` field). Receives the form's control. */
   modelIdField?: (control: Control<InstallOptionsFormValues>) => ReactNode
   onSubmit: (values: InstallOptionsFormValues) => void
   onCancel: () => void
@@ -59,7 +57,6 @@ export function InstallOptionsForm({
   submitTestID = 'embedder-options-submit',
   canSubmit,
   modelIdField,
-  intro,
   onSubmit,
   onCancel,
 }: InstallOptionsFormProps) {
@@ -85,7 +82,6 @@ export function InstallOptionsForm({
         className="shrink web:-m-1"
         contentContainerClassName="gap-3 web:p-1"
       >
-        {intro}
         {modelIdField?.(control)}
         {graphs.length > 1 ? (
           <Controller

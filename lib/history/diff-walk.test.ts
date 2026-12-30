@@ -1281,22 +1281,6 @@ describe("walkTarget — a translation its parent's delete removed", () => {
     expect(result.entries.get(update.id)).toEqual(RETRANSLATED)
   })
 
-  it("seeds a relationship's translation from the copy the relationship's own delete holds", async () => {
-    const { relationshipId } = await seedRelationship()
-    const update = await retranslated('character_relationship', relationshipId, 'kind')
-    await act('act_del_rel', {
-      kind: 'deleteCharacterRelationship',
-      source: 'user_edit',
-      payload: { branchId: 'b1', id: relationshipId },
-    })
-    expect(await heldIds('act_del_rel', 'translations')).toEqual(['tr_1'])
-    expect(await t.db.select().from(translations)).toEqual([])
-
-    const result = await walkTarget(t.db, [update])
-
-    expect(result.entries.get(update.id)).toEqual(RETRANSLATED)
-  })
-
   it('rejects a translation with no row, no head delete and no holder', async () => {
     await t.db.insert(deltas).values(ghostTranslationUpdate)
     const update = await onlyUpdate('act_ghost')

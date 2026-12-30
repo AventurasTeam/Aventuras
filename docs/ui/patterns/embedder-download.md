@@ -813,11 +813,6 @@ and only then do the source, revision, size and heading above it
 scroll. The notice and the terms link below it stay put. A failed
 state's text scrolls above the footer too.
 
-It holds with the soft keyboard up. The steps with a text field (the
-id step, `ep-picker`, the import confirmation) scroll their title along
-with everything else above the footer, which leaves the focused field
-its room.
-
 ## Accessibility
 
 Standard modal contract: focus trap inside the dialog while open;

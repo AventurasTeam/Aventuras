@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
-import { useCardKeys } from '@/hooks/use-card-keys'
 import type { Entity, EntityKind } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import type { HappeningDraft } from '@/lib/plot'
@@ -45,12 +44,6 @@ export function InvolvementsEditor({
   const { fields, append, remove } = useFieldArray({ control, name: 'involvements' })
   const rows = useWatch({ control, name: 'involvements' }) ?? []
   const taken = rows.map((r) => r.entityId).filter((id) => id !== '')
-  const keys = useCardKeys(
-    fields.map((field, index) => {
-      const row = rows[index]
-      return { slot: field.id, id: row?.id ?? null, link: row?.entityId ?? '' }
-    }),
-  )
 
   return (
     <View className="gap-4">
@@ -63,8 +56,10 @@ export function InvolvementsEditor({
       {fields.map((field, index) => {
         const entity = entities.find((e) => e.id === rows[index]?.entityId)
         return (
+          // A committed row keys by its own id, not `field.id` — a reset (Save's rebase, a
+          // classifier patch) regenerates every `field.id`, remounting cards and dropping focus.
           <LinkCard
-            key={keys[index]}
+            key={rows[index]?.id ?? field.id}
             list="involvements"
             testID={`involvement-${index}`}
             entity={entity}

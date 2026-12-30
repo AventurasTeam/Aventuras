@@ -51,7 +51,7 @@ export function NewProfileDialog({
 }): ReactElement {
   // react-hook-form 7 keeps method references as values change, so compiled memos can go stale.
   'use no memo'
-  const { control, getValues, handleSubmit } = useForm<NewProfileForm>({
+  const { control, handleSubmit } = useForm<NewProfileForm>({
     defaultValues: { name: '', description: '' },
   })
   const name = useWatch({ control, name: 'name' })
@@ -59,8 +59,7 @@ export function NewProfileDialog({
   // Kept, so the refusal shows even when the store couldn't re-read the name that took it.
   const [refusedName, setRefusedName] = useState<string | null>(null)
 
-  const taken = refusedName === null ? takenNames : [...takenNames, refusedName]
-  const fault = nameFaultOf(name, taken)
+  const fault = nameFaultOf(name, refusedName === null ? takenNames : [...takenNames, refusedName])
   const reason =
     fault === 'empty'
       ? t('settings:profiles.create.nameRequired')
@@ -81,8 +80,7 @@ export function NewProfileDialog({
   })
 
   const create = () => {
-    // The form's own name: a held Enter can run with a render older than the last key.
-    if (nameFaultOf(getValues('name'), taken) !== null || creating) return
+    if (fault !== null || creating) return
     setCreating(true)
     void submit()
   }

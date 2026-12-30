@@ -110,14 +110,6 @@ describe('chapterActions', () => {
     ])
   })
 
-  it('writes a legacy keyword removed and added again in its clean spelling, and no untouched one', () => {
-    const row: ChapterDraftRow = { ...ROW, keywords: ['iron  pact', 'Ame\u0301lie'] }
-    expect(actionsFor(chapterDraftFrom(row), row)).toEqual([])
-    expect(
-      actionsFor({ ...chapterDraftFrom(row), keywords: ['iron  pact', 'Am\u00e9lie'] }, row),
-    ).toMatchObject([{ payload: { patch: { keywords: ['iron pact', 'Am\u00e9lie'] } } }])
-  })
-
   it('leaves stored twins when the Save edits another field', () => {
     const row: ChapterDraftRow = { ...ROW, keywords: ['Iron pact', 'iron pact'] }
     const [action] = actionsFor({ ...chapterDraftFrom(row), title: 'The Gate' }, row)

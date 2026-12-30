@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import type { PipelineAction } from '@/lib/actions'
 import type { Chapter } from '@/lib/db'
-import { dedupeTerms } from '@/lib/keyword-terms'
+import { cleanTerm, dedupeTerms } from '@/lib/keyword-terms'
 
 /** Draft-schema issue messages; each is a `chapters:validation.*` key the copy translates. */
 export const CHAPTER_ISSUE = {
@@ -56,14 +56,15 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i])
 }
 
-// A list still as stored is untouched; an edit counts by its folded form against the stored terms.
+// Terms compare one to one, unfolded, so dropping one of two stored twins is an edit.
 function editedKeywords(draft: readonly string[], stored: readonly string[]): string[] | null {
-  if (sameList(draft, stored)) return null
+  const was = stored.map(cleanTerm)
+  if (sameList(draft.map(cleanTerm), was)) return null
   const next = dedupeTerms(draft)
-  return sameList(next, stored) ? null : next
+  return sameList(next, was) ? null : next
 }
 
-/** Columns whose committed value differs from the draft; the text ones compare trimmed. */
+/** Columns whose committed value differs from the draft, compared normalized to normalized. */
 function chapterPatch(row: ChapterDraftRow, draft: ChapterDraft): ChapterPatch {
   const patch: ChapterPatch = {}
   const title = draft.title.trim()
@@ -72,7 +73,7 @@ function chapterPatch(row: ChapterDraftRow, draft: ChapterDraft): ChapterPatch {
   if (theme !== row.theme.trim()) patch.theme = theme
   const summary = draft.summary.trim()
   if (summary !== row.summary.trim()) patch.summary = summary
-  // Deduped under normalizeTerm (M4 C12): over a clean list padding and repeats aren't edits.
+  // Deduped under normalizeTerm (M4 C12): padding and repeats aren't edits, but a re-cased term is.
   const keywords = editedKeywords(draft.keywords, row.keywords)
   if (keywords !== null) patch.keywords = keywords
   return patch

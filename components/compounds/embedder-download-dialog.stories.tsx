@@ -294,6 +294,7 @@ export const License_TermsLinkDesktop: Story = termsLinkStory('desktop', 20)
 const EP_PICKER_TITLE = t('embedder:title.epPicker', { model: HF_ID })
 const DOC_PREFIX = t('embedder:options.documentPrefix')
 
+/** Several graphs and providers: both selects at their defaults, prefixes behind `Advanced`. */
 // embedder-download.md → Mobile behaviour: the footer is reachable at every size.
 async function expectFooterInPanel(labels: readonly string[]): Promise<void> {
   const panel = await screen.findByRole('dialog', {}, DIALOG_WAIT)
@@ -328,56 +329,6 @@ function licenseFacts(): HTMLElement {
   if (node === null) throw new Error('the license facts are in no scroller')
   return node
 }
-
-/** Fails unless the field's label, the whole field and its focus ring show in the step's scroller. */
-async function expectFieldInSight(field: HTMLElement): Promise<void> {
-  await waitFor(() => {
-    const box = field.getBoundingClientRect()
-    let node = field.parentElement
-    while (node !== null && !/auto|scroll/.test(getComputedStyle(node).overflowY)) {
-      node = node.parentElement
-    }
-    expect(node).not.toBeNull()
-    const scroller = node!.getBoundingClientRect()
-    const label = screen.getByText(field.getAttribute('aria-label')!).getBoundingClientRect()
-    expect(label.top).toBeGreaterThanOrEqual(scroller.top)
-    // The ring is 3 px and a scroller cuts what passes its edge.
-    expect(box.top - scroller.top).toBeGreaterThanOrEqual(3)
-    expect(scroller.bottom - box.bottom).toBeGreaterThanOrEqual(3)
-    expect(box.left - scroller.left).toBeGreaterThanOrEqual(3)
-    expect(scroller.right - box.right).toBeGreaterThanOrEqual(3)
-    for (const y of [box.top + 2, box.bottom - 2]) {
-      const hit = document.elementFromPoint(box.left + box.width / 2, y)
-      expect(field.contains(hit)).toBe(true)
-    }
-  })
-}
-
-// Web has no soft keyboard: the window here is the room one leaves on a phone.
-const keyboardUpStory = (
-  base: Story,
-  labels: readonly string[],
-  field: () => Promise<HTMLElement>,
-): Story => ({
-  ...base,
-  globals: { viewport: { value: 'keyboardUp320' } },
-  play: async () => {
-    await expect({ width: window.innerWidth, height: window.innerHeight }).toEqual({
-      width: 320,
-      height: 284,
-    })
-    await expectFooterInPanel(labels)
-    const input = await field()
-    // `Advanced` animates open, and a focus mid-way scrolls its clip instead of the step.
-    await Promise.all(document.getAnimations().map((animation) => animation.finished))
-    // Focused anew: a focus that moves scrolls the field into view, the dialog's own on open doesn't.
-    input.blur()
-    input.focus()
-    await expect(input).toHaveFocus()
-    await expectFieldInSight(input)
-    await expectFooterInPanel(labels)
-  },
-})
 
 const licenseFitStory = (
   base: Story,
@@ -423,7 +374,6 @@ export const License_LongTextSmallPhone: Story = licenseFitStory(
   false,
 )
 
-/** Several graphs and providers: both selects at their defaults, prefixes behind `Advanced`. */
 export const EpPicker_GraphsAndAdvanced: Story = {
   ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS), license: HF_ACCEPTED }),
   play: async () => {
@@ -966,27 +916,6 @@ export const Failed_LongDetailSmallPhone: Story = {
   },
 }
 
-export const HfInput_KeyboardUp: Story = keyboardUpStory(
-  story({ kind: 'hf-input' }),
-  [t('embedder:action.cancel'), t('embedder:action.continue')],
-  () => screen.findByRole('textbox', { name: t('embedder:hf.inputLabel') }, DIALOG_WAIT),
-)
-
-export const EpPicker_KeyboardUp: Story = keyboardUpStory(
-  story({
-    kind: 'ep-picker',
-    // A real id's length: its title runs to three lines here.
-    meta: { ...hfMeta, displayName: 'onnx-community/embeddinggemma-300m-ONNX' },
-    hf: hfSeed(HF_GRAPHS),
-    license: HF_ACCEPTED,
-  }),
-  [t('embedder:action.cancel'), t('embedder:options.continue')],
-  async () => {
-    await userEvent.click(await screen.findByText(t('embedder:options.advanced'), {}, DIALOG_WAIT))
-    return screen.findByRole('textbox', { name: DOC_PREFIX }, DIALOG_WAIT)
-  },
-)
-
 const IMPORT_ID = 'my-org/my-finetune'
 const importSubmit = () => screen.getByTestId('embedder-import-submit')
 const importIdField = () => screen.getByTestId('embedder-import-model-id')
@@ -1017,12 +946,6 @@ export const ImportConfirm_EmptyId: Story = {
     expect(within(dialog).queryByText(t('embedder:import.invalidId'))).not.toBeInTheDocument()
   },
 }
-
-export const ImportConfirm_KeyboardUp: Story = keyboardUpStory(
-  importConfirm(sampleBundle),
-  [t('embedder:action.cancel'), t('embedder:action.import')],
-  () => screen.findByTestId('embedder-import-model-id', {}, DIALOG_WAIT),
-)
 
 /** An id breaking the rule is refused as typed. */
 export const ImportConfirm_InvalidId: Story = {

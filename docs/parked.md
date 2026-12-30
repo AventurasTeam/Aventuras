@@ -3717,9 +3717,7 @@ an Android emulator in the context-window editor, from key down to finger
 down: held to four slow cores, 9 of 10 at 80 ms, 10 of 10 at 150 ms, 6 of
 10 at 300 ms and none from 500 ms on; with all cores, 1 of 6 at 80 ms and
 none at 150 ms. A finger that leaves the keyboard for a button is seldom
-that fast. The tag field has a kin of it on a slow Android phone: `to`,
-Enter and `s` within one render, before the clear reaches the field, give
-the tags `to` and `tos`.
+that fast.
 
 The rule that holds Enter back until the last key is answered
 ([lesson](./implementation/lessons-learned/portal-controlled-textinput-caret.md#a-submit-waits-for-the-last-key))

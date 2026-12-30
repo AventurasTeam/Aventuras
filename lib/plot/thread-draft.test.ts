@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Thread } from '@/lib/db'
 
-import { threadActions, threadDraftFrom, threadDraftSchema, type ThreadDraft } from './thread-draft'
+import { threadActions, threadDraftFrom, threadDraftSchema } from './thread-draft'
 
 const ROW: Thread = {
   id: 'thread_1',
@@ -85,35 +85,6 @@ describe('threadActions', () => {
     const row: Thread = { ...ROW, category: 'Cafe\u0301' }
     const draft = threadDraftFrom(row)
     expect(threadActions({ branchId: 'br_1', row, draft, id: row.id, now: 1 })).toEqual([])
-  })
-
-  const save = (row: Thread, draft: ThreadDraft) =>
-    threadActions({ branchId: 'br_1', row, draft, id: row.id, now: 1 })
-
-  it('writes a category re-spaced over the stored text, and nothing while it is left alone', () => {
-    const row: Thread = { ...ROW, category: ' old  lore ' }
-    const loaded = threadDraftFrom(row)
-    expect(save(row, loaded)).toEqual([])
-    expect(save(row, { ...loaded, category: 'old lore' })).toMatchObject([
-      { payload: { patch: { category: 'old lore' } } },
-    ])
-    expect(save(row, { ...loaded, category: ' old  lore ' })).toEqual([])
-  })
-
-  it('writes a split accent retyped as one letter', () => {
-    const row: Thread = { ...ROW, category: 'Cafe\u0301' }
-    const draft = { ...threadDraftFrom(row), category: 'Caf\u00e9' }
-    expect(save(row, draft)).toMatchObject([{ payload: { patch: { category: 'Caf\u00e9' } } }])
-  })
-
-  it('writes nothing for an edit whose cleaned category is the stored one', () => {
-    expect(save(ROW, { ...threadDraftFrom(ROW), category: 'mystery ' })).toEqual([])
-    for (const stored of [null, '', '  ']) {
-      const row: Thread = { ...ROW, category: stored }
-      for (const category of ['', ' ']) {
-        expect(save(row, { ...threadDraftFrom(row), category })).toEqual([])
-      }
-    }
   })
 
   it('emits nothing when the draft equals the row', () => {

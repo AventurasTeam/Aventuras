@@ -13,16 +13,17 @@ export function sameList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * What a save writes over `stored`: `draft` through `fold`, or null when there is nothing to write.
- * A list still as stored is untouched however uncleanly that is; an edit counts by its folded form
- * against the stored terms, so re-spacing one is an edit, and so is dropping one of two twins.
+ * What a save writes over `stored`: `draft` through `fold`, or null when the user left the list
+ * alone. Terms compare one to one, unfolded, so dropping one of two stored twins is an edit; the
+ * pair stays until there is one.
  */
 export function editedList(
   draft: readonly string[],
   stored: readonly string[],
   fold: (list: readonly string[]) => string[],
 ): string[] | null {
-  if (sameList(draft, stored)) return null
+  const was = stored.map(cleanTerm)
+  if (sameList(draft.map(cleanTerm), was)) return null
   const next = fold(draft)
-  return sameList(next, stored) ? null : next
+  return sameList(next, was) ? null : next
 }

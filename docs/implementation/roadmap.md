@@ -372,7 +372,9 @@ each names.
   translatable target (lore, thread, chapter and story-entry deletes
   take no key today; `register-happenings.ts` already notes translations
   aren't locked), and by `deltaLockKeys` for those tables. Cascade
-  coverage is also incomplete: `deleteStoryEntry` leaves the entry's
+  coverage is also incomplete: `deleteCharacterRelationship`, the
+  single-POV upsert that deletes a pair once nulling its last view
+  would leave both null, and `deleteStoryEntry` leave the rows'
   translations behind. A reversal's closure takes a removed row's
   translations, but a pair the planner deletes that the closure did not
   remove keeps them: a kept create whose user view was later cleared

@@ -82,7 +82,7 @@ export function DuplicateStoryDialog({
   // react-hook-form 7 keeps method references as values change, so compiled memos can go stale.
   'use no memo'
   // Read once: the host keys the dialog per open with these known, so nothing resets the form.
-  const { control, getValues, handleSubmit } = useForm<DuplicateForm>({
+  const { control, handleSubmit } = useForm<DuplicateForm>({
     defaultValues: {
       title: t('landing:duplicate.nameDefault', { title: sourceTitle }),
       branch: branches.current.id,
@@ -91,12 +91,10 @@ export function DuplicateStoryDialog({
   const title = useWatch({ control, name: 'title' })
   const copying = state.kind === 'copying'
   const refusal = state.kind === 'refused' ? state.reason : undefined
-  const ready = state.kind === 'ready' || state.kind === 'failed'
-  const canDuplicate = ready && title.trim() !== ''
+  const canDuplicate = (state.kind === 'ready' || state.kind === 'failed') && title.trim() !== ''
 
   const duplicate = () => {
-    // The form's own name: a held Enter can run with a render older than the last key.
-    if (!ready || getValues('title').trim() === '') return
+    if (!canDuplicate) return
     void handleSubmit((values) =>
       onDuplicate({ title: values.title, branch: branchOf(values.branch) }),
     )()

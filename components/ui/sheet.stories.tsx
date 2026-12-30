@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { View, type TextInputKeyPressEvent } from 'react-native'
 import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
 import type { userEvent as VitestUserEvent } from 'vitest/browser'
@@ -993,88 +993,5 @@ export const PresentDuringAnotherDismiss: Story = {
     expect(screen.queryByText('Sheet A body')).not.toBeInTheDocument()
     expect(screen.getByText('A closed')).toBeInTheDocument()
     expect(screen.getByText('B closed')).toBeInTheDocument()
-  },
-}
-
-const racedChangeSpy = fn()
-let reopenRacedSheet = () => {}
-
-function RacedCloseHarness() {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    reopenRacedSheet = () => setOpen(true)
-  }, [])
-  return (
-    <View className="items-start gap-4 p-4" style={{ minHeight: 640 }}>
-      <Button onPress={() => setOpen(true)}>
-        <Text>Open</Text>
-      </Button>
-      <Text>{open ? 'Host open' : 'Host closed'}</Text>
-      <Sheet
-        open={open}
-        onOpenChange={(next) => {
-          racedChangeSpy(next)
-          setOpen(next)
-        }}
-        ariaLabel="Raced sheet"
-      >
-        <SheetContent anchor="bottom" size="medium">
-          <Text>Raced sheet body</Text>
-        </SheetContent>
-      </Sheet>
-    </View>
-  )
-}
-
-const STILL_RISING_MS = 150
-const SECOND_CLOSE_MS = 60
-// Above a medium sheet at any height, so a press there lands on the scrim.
-const ABOVE_SHEET_PX = 60
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-async function openAndStillRising() {
-  racedChangeSpy.mockClear()
-  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
-  await pause(STILL_RISING_MS)
-}
-
-// No wait for the scrim to fade in, unlike `pressSheetScrim`: the sheet must still be rising.
-async function pressScrimNow() {
-  const coords = { clientX: window.innerWidth / 2, clientY: ABOVE_SHEET_PX }
-  const target = document.elementFromPoint(coords.clientX, coords.clientY) as HTMLElement
-  await userEvent.pointer([{ keys: '[MouseLeft]', target, coords }])
-}
-
-/** The person closes a rising Sheet twice over, by the scrim and by Escape: one report. */
-export const ClosedTwiceWhileRising: Story = {
-  parameters: { layout: 'fullscreen' },
-  render: () => <RacedCloseHarness />,
-  play: async () => {
-    await openAndStillRising()
-    await pressScrimNow()
-    await pause(SECOND_CLOSE_MS)
-    await userEvent.keyboard('{Escape}')
-    await pause(SHEET_NO_CLOSE_MS)
-    expect(screen.queryByText('Raced sheet body')).not.toBeInTheDocument()
-    expect(screen.getByText('Host closed')).toBeInTheDocument()
-    expect(racedChangeSpy.mock.calls).toEqual([[false]])
-  },
-}
-
-/** A host that reopens during that exit must not be left saying open with no Sheet on screen. */
-export const ReopenedWhileRisingAndClosing: Story = {
-  parameters: { layout: 'fullscreen' },
-  render: () => <RacedCloseHarness />,
-  play: async () => {
-    await openAndStillRising()
-    await userEvent.keyboard('{Escape}')
-    await pause(SECOND_CLOSE_MS)
-    await pressScrimNow()
-    await pause(STILL_RISING_MS)
-    reopenRacedSheet()
-    await pause(SHEET_NO_CLOSE_MS)
-    const shown = screen.queryByText('Raced sheet body') != null
-    expect(screen.getByText(shown ? 'Host open' : 'Host closed')).toBeInTheDocument()
   },
 }

@@ -114,7 +114,7 @@ function retiredReasonFor(status: Entity['status'], reason: string | null): stri
   return status === 'retired' ? blankToNull(reason ?? '') : null
 }
 
-/** The classifier's verbatim text must not read as a user edit: text compares trimmed. */
+/** Normalized on both sides: the classifier's verbatim text must not read as a user edit. */
 function columnPatch(row: Entity, draft: EntityBaseDraft): ColumnPatch {
   const patch: ColumnPatch = {}
   const name = draft.name.trim()

@@ -116,15 +116,9 @@ and Enter stored `13107`.
 So the sync takes the field's `onSubmitEditing`
 (`components/ui/held-submit.ts`). With no key unanswered the handler runs
 at once. Otherwise the submit waits for the same two answers as above,
-and what runs is the handler of the render that brought the answer: a
-host that takes no submit by then runs nothing, and a second Enter makes
-no second run until the first has run.
-
-That handler closes over the whole text where the field's `value` and the
-handler come from one render, as over a host's own state. It doesn't
-under react-hook-form: a `Controller` in a portal re-renders the field
-with the new value ahead of the screen that built the handler. So a submit
-there judges the form's own values (`getValues`), never a watched one.
+and what runs is the handler of the render that brought the answer: it
+closes over the whole text, a host that takes no submit by then runs
+nothing, and a second Enter makes no second run until the first has run.
 
 - **On web a field that takes its Enter in `onKeyPress`**
   (`webSubmitOnEnter`, which keeps the focus) is covered by its

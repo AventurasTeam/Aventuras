@@ -1762,10 +1762,9 @@ seeds its state from the first of these that exists:
    on the branch whose payload holds the row under its cascade key —
    `entities` under `relationships` for relationships, `entities` or
    `happenings` under `involvements` for involvements and under
-   `awareness` for awareness, and `entities`, `lore`, `threads`,
-   `happenings`, or `character_relationships` under `translations` for
-   `translations` (`HELD_BY`, the per-table holder map in
-   `lib/history/link-ends.ts`). It is a
+   `awareness` for awareness, and `entities`, `lore`, `threads`, or
+   `happenings` under `translations` for `translations` (`HELD_BY`, the
+   per-table holder map in `lib/history/link-ends.ts`). It is a
    second read, made only when the first two are absent: no forward
    write can re-create a deleted row, and only a reversal or a redo can
    restore one, either of which evicts the branch

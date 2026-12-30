@@ -75,7 +75,7 @@ export const inSheet: Layer = ({ children }) => (
     <LayerExitContext.Provider value={sheetLeaving}>{children}</LayerExitContext.Provider>
   </SheetPortal>
 )
-export const inDialog: Layer = ({ children }) => <DialogPortal>{children}</DialogPortal>
+const inDialog: Layer = ({ children }) => <DialogPortal>{children}</DialogPortal>
 const inPopoverOfSheet: Layer = ({ children }) => inSheet({ children: inDialog({ children }) })
 export const inSheetsThreeDeep: Layer = ({ children }) =>
   inSheet({ children: inSheet({ children: inSheet({ children }) }) })

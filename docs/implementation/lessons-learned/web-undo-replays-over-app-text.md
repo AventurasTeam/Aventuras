@@ -25,8 +25,8 @@ go with it. Measured in Chromium 147 with real keys:
 
 **Limits.**
 
-- A focused `<textarea>` the app rewrites keeps its old steps until it
-  loses the focus.
+- A focused `<textarea>` the app rewrites, the composer cleared by a send
+  among them, keeps its old steps until it loses the focus.
 - A host that changes or refuses a key drops the steps with it.
 
 **How to apply.** Text fields go through `Input` / `Textarea`; `TagInput`
