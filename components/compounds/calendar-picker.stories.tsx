@@ -334,6 +334,20 @@ export const VaultTailFires: Story = {
   },
 }
 
+/** The footer row is a control like any other: the app's ring, and a finger's height on a phone. */
+export const VaultTailOnAPhone: Story = {
+  ...VaultTailFires,
+  globals: { viewport: { value: 'phone390', isRotated: false }, density: 'compact' },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Earth/ }))
+    const tail = await screen.findByRole('link', { name: /Manage calendars in Vault/ })
+    await expect(tail.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    for (let step = 0; step < 12 && document.activeElement !== tail; step++) await userEvent.tab()
+    await expect(tail).toHaveFocus()
+    await expect(getComputedStyle(tail).boxShadow).toContain('inset')
+  },
+}
+
 /** The calendar's type chip reads in the UI language, not as the stored enum value. */
 export const TypeChipInAppliedLanguage: Story = {
   render: () => <CalendarPickerHarness />,
