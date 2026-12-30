@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
 }))
 
-import { database } from './database'
+import { database } from './database.ts'
 
 /** A row as the checkpoint select returns it, with the anchor columns the join contributes. */
 function row(overrides: Record<string, unknown> = {}) {

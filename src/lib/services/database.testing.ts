@@ -8,16 +8,16 @@ import type {
   StoryEntry,
   WorldStateRecord,
 } from '#lib/types/index.ts'
-import type { CreateStoryInput, TableName } from './database'
-import type { DbStatement } from './dbStatement'
+import type { CreateStoryInput, TableName } from './database.ts'
+import type { DbStatement } from './dbStatement.ts'
 
 /**
  * Real SQLite for tests of what a query does, standing in for both Tauri modules `database.ts`
  * uses. Every open is a new, migrated, in-memory database, so `database.close()` between tests
  * empties it.
  *
- *   vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing'))
- *   vi.mock('@tauri-apps/api/core', () => import('./database.testing'))
+ *   vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing.ts'))
+ *   vi.mock('@tauri-apps/api/core', () => import('./database.testing.ts'))
  */
 
 const migrationsDir = new URL('../../../src-tauri/migrations/', import.meta.url)

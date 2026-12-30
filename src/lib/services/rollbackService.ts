@@ -12,8 +12,8 @@ import type {
   WorldStateChangeRecord,
   WorldStateRecord,
 } from '#lib/types/index.ts'
-import { database } from './database'
-import type { DbStatement } from './dbStatement'
+import { database } from './database.ts'
+import type { DbStatement } from './dbStatement.ts'
 import {
   clockAfter,
   planReversal,

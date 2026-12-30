@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entry } from '#lib/types/index.ts'
-import { database } from './database'
-import { testLorebookEntry, testStory } from './database.testing'
+import { database } from './database.ts'
+import { testLorebookEntry, testStory } from './database.testing.ts'
 
-vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing'))
-vi.mock('@tauri-apps/api/core', () => import('./database.testing'))
+vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing.ts'))
+vi.mock('@tauri-apps/api/core', () => import('./database.testing.ts'))
 
 describe('lorebook entries in the database', () => {
   beforeEach(async () => {

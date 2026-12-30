@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
 }))
 
-import { database } from './database'
+import { database } from './database.ts'
 
 const REPEATED = JSON.stringify(['honest', 'confident', 'Honest', ' honest ', 'genuine'])
 const CLEAN = ['honest', 'confident', 'genuine']

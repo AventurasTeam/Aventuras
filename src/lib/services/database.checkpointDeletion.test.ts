@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { database } from './database'
-import { idsIn, testBranch, testCheckpoint, testStory, testStoryEntry } from './database.testing'
+import { database } from './database.ts'
+import { idsIn, testBranch, testCheckpoint, testStory, testStoryEntry } from './database.testing.ts'
 
-vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing'))
-vi.mock('@tauri-apps/api/core', () => import('./database.testing'))
+vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing.ts'))
+vi.mock('@tauri-apps/api/core', () => import('./database.testing.ts'))
 
 describe('deleting a checkpoint', () => {
   beforeEach(async () => {

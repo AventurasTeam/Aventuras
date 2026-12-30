@@ -18,8 +18,8 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
 }))
 
-import { database } from './database'
-import { statement, type DbStatement } from './dbStatement'
+import { database } from './database.ts'
+import { statement, type DbStatement } from './dbStatement.ts'
 
 function submittedStatements(): DbStatement[] {
   expect(mocks.invoke).toHaveBeenCalledOnce()

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { database, type TableName } from './database'
+import { database, type TableName } from './database.ts'
 import {
   idsIn,
   testBranch,
@@ -9,10 +9,10 @@ import {
   testLorebookEntry,
   testStory,
   testStoryEntry,
-} from './database.testing'
+} from './database.testing.ts'
 
-vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing'))
-vi.mock('@tauri-apps/api/core', () => import('./database.testing'))
+vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing.ts'))
+vi.mock('@tauri-apps/api/core', () => import('./database.testing.ts'))
 
 const TABLES: TableName[] = [
   'story_branches',
