@@ -1099,7 +1099,9 @@ The tab strip falls back to a Select
 - **Rows added above don't move the rows in view.** At the top of the
   list (on native, within 96 px of it, and while rows go on landing
   there faster than the list glides back up) a new row shows. On native
-  that waits, from the start of a drag, until the list rests. Scrolled
+  that waits, from the start of a drag, until the list rests, or until a
+  new touch, a cover or leaving the app shows that the finger has gone
+  (Android reports no end for a drag it takes away). Scrolled
   down, the row in view keeps its place: on web one owner restores the
   anchor row's offset after an insert or a size change above it, never
   mid-gesture and never through the engine's scroll anchoring; on native
@@ -1108,8 +1110,10 @@ The tab strip falls back to a Select
   number of rows can land at once, in a full buffer or below a first
   item that stays put. On both, a row that closes with its header above
   the view leaves the row after it in place, so a row pressed below an
-  open one stays under the finger. On native an
-  open row, or one an arrival is still scrolling to, holds the list at
+  open one stays under the finger. On native it ends there: under an open
+  row several screens tall, other rows and then a blank list can show
+  first ([parked](../../../parked.md#the-hubs-native-row-list-faults-nobody-has-met-in-use)).
+  On native an open row, or one an arrival is still scrolling to, holds the list at
   the top too: following would push the row out of the window and
   unmount its Sheet. It follows again once no row is open and the list
   is back at the top. Web follows at the top with a row open, since that

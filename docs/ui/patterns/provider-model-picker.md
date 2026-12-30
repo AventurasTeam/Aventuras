@@ -153,19 +153,19 @@ again, the trigger opens as before.
 │ 🔍  Search models…                       × │ ← sticky search bar
 ├────────────────────────────────────────────┤
 │ ⭐ Favorites                               │
-│   ⭐ claude-sonnet-4-7   [Anthropic] 🧠⚙   │
-│   ⭐ gpt-5               [OpenAI]    🧠⚙   │
+│ ⭐ claude-sonnet-4-7   [Anthropic] 🧠⚙ ✓   │
+│ ⭐ gpt-5               [OpenAI]    🧠⚙     │
 ├────────────────────────────────────────────┤
 │ Anthropic                       (4)    ↻  │ ← sticky section header
-│     claude-opus-4-7               🧠⚙ ☆   │
-│   ✓ claude-sonnet-4-7             🧠⚙ ⭐  │
-│     claude-sonnet-4-6             🧠⚙ ☆   │
-│     claude-haiku-4-5              🧠   ☆  │
+│ ☆  claude-opus-4-7                 🧠⚙     │
+│ ⭐ claude-sonnet-4-7               🧠⚙ ✓   │ ← the chosen model
+│ ☆  claude-sonnet-4-6               🧠⚙     │
+│ ☆  claude-haiku-4-5                🧠      │
 ├────────────────────────────────────────────┤
 │ OpenAI                          (3)    ↻  │
-│     gpt-5                         🧠⚙ ⭐  │
-│     gpt-5-mini                       ⚙ ☆  │
-│     gpt-4o-mini                      ⚙ ☆  │
+│ ⭐ gpt-5                           🧠⚙     │
+│ ☆  gpt-5-mini                        ⚙     │
+│ ☆  gpt-4o-mini                       ⚙     │
 ├────────────────────────────────────────────┤
 │ + Add custom model…                        │ ← sticky footer
 └────────────────────────────────────────────┘

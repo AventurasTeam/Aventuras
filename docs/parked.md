@@ -3709,10 +3709,11 @@ wireframe state, and the wireframes still communicate the right UX
 shape. Surface again when wireframes are next on the touch list
 or when a visual-identity sweep ships.
 
-#### The hub's native row list: three faults nobody has met in use
+#### The hub's native row list: faults nobody has met in use
 
 All in `components/diagnostics/row-list.native.tsx`, found at Slice
-7b.4's to 7b.6's Android checks and reviews (2026-12-24 to 2026-12-26):
+7b.4's to 7b.6's Android checks and reviews (2026-12-24 to 2026-12-26)
+and in the triage pass of 2026-12-29:
 
 - An arrival still looking for its row pulls the list back from a mouse
   wheel or a TalkBack scroll until it lands. A drag ends the search
@@ -3732,9 +3733,23 @@ All in `components/diagnostics/row-list.native.tsx`, found at Slice
   mounted and sizes the gap below them from an average height. Read from
   source, not tried. The fix is a patch to `VirtualizedList`: start that
   gap at the end of the row above it.
+- On a tablet, pressing a row under an open one several screens tall
+  shows other rows for up to 0.7 s, then a blank list for 0.8 to 2 s,
+  before the pressed row stands where it was. Seen in 4 of 4 recordings
+  of a debug build on the emulator; a body shorter than two screens moves
+  for one frame at most. Likely the correction comes once the list has
+  already moved its window to the wrong rows. Not traced.
+- While rows land in a burst at the top, a mouse wheel's or TalkBack's
+  scroll away from it is pulled back until half a second passes with no
+  new row: neither sends the begin-drag that ends the following.
+- A drag that Android takes away inside the app, with no touch of the
+  list after it, leaves the list where it stood: it stops showing new
+  rows until the next touch at its top. JavaScript hears nothing of the
+  cancel. A swipe up for Home, a cover and a new touch are handled.
 
-Routed from triage 2026-12-29. **Revisit signal:** someone uses a mouse,
-a keyboard or TalkBack on a deep arrival, or a React Native upgrade
+Routed from triage 2026-12-29. **Revisit signal:** a look at the hub on
+a release build on a tablet, someone using a mouse, a keyboard or
+TalkBack on a deep arrival or a live log, or a React Native upgrade that
 touches `MaintainVisibleScrollPositionHelper`.
 
 #### Patching `@gorhom/bottom-sheet`'s deprecated `pointerEvents` prop
