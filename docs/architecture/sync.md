@@ -58,20 +58,18 @@ connection writes.
 Root tables use `AFTER UPDATE OF <columns>`, which is where "what counts as an edit" is decided.
 Favourites, branch switches, retry and generation state, and a story's pack do not count: they
 describe how the item is used on that device. Tables holding a story's content count on every
-insert, update and delete, except `world_state_changes` (always written beside something counted),
-`world_state_snapshots` (not exported), `background_images`, `kept_separate` and `style_reviews`
-(written by the app after a counted narration). A pack's `pack_runtime_variables` do not count
-either: its export does not carry them, so a transfer could not deliver the edit the status would
-promise.
+insert, update and delete, except `story_world_state_changes` (always written beside something
+counted), `story_world_state_snapshots` (not exported), `story_backgrounds`,
+`story_duplicate_dismissals` and `story_style_reviews` (written by the app after a counted
+narration). A pack's `pack_runtime_variables` do not count either: its export does not carry them,
+so a transfer could not deliver the edit the status would promise.
 
-The same child-table triggers set `stories.updated_at`, for every story, and
-`preset_packs.updated_at`. Setting either is not an edit: neither column is in a root trigger's
-list.
+The same child-table triggers set `stories.updated_at`, for every story, and `packs.updated_at`.
+Setting either is not an edit: neither column is in a root trigger's list.
 
 A new table with a `story_id` or `pack_id` column must get the triggers or join the exclusion list
-in `sync/device.rs`. A test there reads the schema and fails on anything else, because a missing
-trigger shows no error: edits go uncounted and the item reads as in sync. The test migrates only up
-to 045, so a table added by a later migration is not checked until that pin moves.
+in `sync/device.rs`. A test there runs every migration, reads the schema and fails on anything else,
+because a missing trigger shows no error: edits go uncounted and the item reads as in sync.
 
 An edit that is reverted still reads as moved. That costs a question, never data.
 

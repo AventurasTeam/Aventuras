@@ -34,6 +34,8 @@ The database, the native layer that moves bytes around it, and the settings blob
   or `pack_id` column must give it the triggers or add it to the exclusion list in `sync/device.rs`,
   whose test fails otherwise. See [sync.md](sync.md) and
   [the decision](../decisions/2026-11-27-automatic-writes-dont-count.md).
+- **Names in the schema**: see
+  [uniform-schema-prefixes](../decisions/2026-12-29-uniform-schema-prefixes.md).
 - **Never `BEGIN` from the frontend**: `tauri-plugin-sql` runs every `execute()` on an arbitrary
   connection from an `sqlx` pool, and exposes no way to pin one (`Pool::connect` in the plugin's
   `wrapper.rs` takes no options). A `BEGIN` therefore opens a transaction that the following
@@ -47,28 +49,28 @@ The database, the native layer that moves bytes around it, and the settings blob
   components, as `deleteRuntimeVariableEverywhere` and its neighbours do.
 - **Entity writes exist as statements too.** Each write method for characters, locations, items,
   story beats and lorebook entries has a `…Statement` builder beside it, so a write and the State
-  Tracking record describing it can share one `database.transaction()`; `world_state_changes` takes
-  its `seq` from a subquery in the same insert. See [state-tracking.md](state-tracking.md).
+  Tracking record describing it can share one `database.transaction()`; `story_world_state_changes`
+  takes its `seq` from a subquery in the same insert. See [state-tracking.md](state-tracking.md).
 - **A read the batch depends on belongs inside it**, as a subquery. The runtime-variable writes
   reach their rows through `SELECT id FROM stories WHERE pack_id = ?` rather than resolving the ids
   first: the batch is atomic, the round trip that fed it was not, and a story assigned to the pack
   in between kept a variable the pack no longer had. `deleteBranch` does the same for the
   checkpoints the branch owns, and its subquery reads `story_entries`, which a later statement in
   the same batch deletes — so that statement's position in the list is load-bearing, not cosmetic.
-- **Trait lists are normalized by `termKey`** (`uniqueTerms`) on write and on load: the `characters`
-  and `character_vault` writers in `database.ts` dedupe, and the row mappers dedupe legacy rows. A
-  stored or imported value that is not an array reads as `[]`, except `translated_traits`, which
-  reads as `null` so the panel falls back to `traits`.
+- **Trait lists are normalized by `termKey`** (`uniqueTerms`) on write and on load: the
+  `story_characters` and `vault_characters` writers in `database.ts` dedupe, and the row mappers
+  dedupe legacy rows. A stored or imported value that is not an array reads as `[]`, except
+  `translated_traits`, which reads as `null` so the panel falls back to `traits`.
 - **Lorebook aliases and keywords are normalized by `termKey`** (`utils/lorebookTerms.ts`) on write
-  and on load: the `entries` and `lorebook_vault` writers in `database.ts` dedupe an entry's
-  `aliases` and `injection.keywords` (the vault entry's `aliases` and `keywords`), and `mapEntry`,
-  `getEntryPreviews` and `mapVaultLorebook` dedupe legacy rows. The story and vault stores run the
-  same pass on what they keep in memory, including the vault's three import paths, and the lorebook
-  file import returns the rows it stored with the pass applied, so the list on screen is the list
-  that was stored. It is per list: a keyword that repeats the entry's name or an alias is the
-  cleaner's and the merge's to drop, not the writers'. A stored `injection` that is not an object
-  reads as the default, and vault `entries` that are not a list read as `[]`.
-- **`style_reviews`** (migration 049): one row per reviewed narration; see
+  and on load: the `story_lorebook_entries` and `vault_lorebooks` writers in `database.ts` dedupe an
+  entry's `aliases` and `injection.keywords` (the vault entry's `aliases` and `keywords`), and
+  `mapEntry` and `mapVaultLorebook` dedupe legacy rows. The story and vault stores run the same pass
+  on what they keep in memory, including the vault's three import paths, and the lorebook file
+  import returns the rows it stored with the pass applied, so the list on screen is the list that
+  was stored. It is per list: a keyword that repeats the entry's name or an alias is the cleaner's
+  and the merge's to drop, not the writers'. A stored `injection` that is not an object reads as the
+  default, and vault `entries` that are not a list read as `[]`.
+- **`story_style_reviews`** (migration 049): one row per reviewed narration; see
   [style-reviews-live-on-entries](../decisions/2026-12-04-style-reviews-live-on-entries.md).
 - **`stories.retry_state` is a JSON blob**, so fields are added inside it rather than by migration —
   `embeddedImageIds`, `characterSnapshots`, `timeTracker` and `branchId` all arrived that way, as

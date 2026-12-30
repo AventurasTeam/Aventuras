@@ -99,14 +99,6 @@ describe('opening', () => {
 describe('imported chat', () => {
   it('drops the records of the story it replaces', () => {
     expect(bodyOf('importSTChat')).toContain('database.clearStoryEntries(')
-    const database = readFileSync(
-      fileURLToPath(new URL('../database.ts', import.meta.url)),
-      'utf-8',
-    )
-    const clear = database.slice(database.indexOf('async clearStoryEntries('))
-    expect(clear.slice(0, clear.indexOf('\n  }\n'))).toContain(
-      'DELETE FROM world_state_changes WHERE story_id = ? AND branch_id IS NULL',
-    )
   })
 
   it('starts tracking at its last entry', () => {

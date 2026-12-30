@@ -11,7 +11,11 @@ mod image_profiles;
 mod migration_patch;
 #[cfg(test)]
 mod reasoning_effort;
+#[cfg(test)]
+mod schema_indexes;
 mod sync;
+#[cfg(test)]
+mod table_rename_migration;
 #[cfg(test)]
 mod test_db;
 mod time_anchors;
@@ -328,6 +332,18 @@ pub(crate) fn migrations() -> Vec<Migration> {
             version: 49,
             description: "style_reviews",
             sql: include_str!("../migrations/049_style_reviews.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 50,
+            description: "prefix_table_names",
+            sql: include_str!("../migrations/050_prefix_table_names.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 51,
+            description: "rework_indexes_and_triggers",
+            sql: include_str!("../migrations/051_rework_indexes_and_triggers.sql"),
             kind: MigrationKind::Up,
         },
     ]

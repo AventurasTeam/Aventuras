@@ -370,9 +370,9 @@ carrying a `position` and a `branchId`. Almost everything else hangs off that li
   only while they are in the scene, and a rewrite of one it was not shown is dropped, so a returning
   character keeps what it accumulated.
 
-- **State Tracking** (Labs) records every world and lorebook change in `world_state_changes`, which
-  is what makes retry, time-travel delete and regenerate reversible (`rollbackService`) and lets a
-  checkpoint be rebuilt at a past entry. See [state-tracking.md](state-tracking.md).
+- **State Tracking** (Labs) records every world and lorebook change in `story_world_state_changes`,
+  which is what makes retry, time-travel delete and regenerate reversible (`rollbackService`) and
+  lets a checkpoint be rebuilt at a past entry. See [state-tracking.md](state-tracking.md).
 - **Checkpoints** are full state snapshots. A story's first turn takes one named "Story start"
   before it writes anything (`ensureStartCheckpoint`), so a branch can always go back to the
   beginning, with the edits made before playing. "Not played yet" means the last entry was written

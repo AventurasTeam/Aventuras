@@ -45,12 +45,12 @@ back marked them dead again whichever row was kept. For the lorebook the absorbe
 **aliases** on the survivor, which is what stops the same duplicate being re-created — except one
 the survivor's name already matches by `termKey`.
 
-**A dismissal is remembered, in `kept_separate`** (migration 037), keyed by normalized **name pair**
-and scoped to a branch. Names rather than ids, so a later rename cannot resurrect a settled
-decision; per pair rather than per group, because a group of three can reappear as a group of two
-once one member is merged away. The lore agent reads the same table — groups the user has closed
-never reach it — and its own `keep_separate` writes to it, so a decision made once is not re-argued
-by either side.
+**A dismissal is remembered, in `story_duplicate_dismissals`** (migration 037), keyed by normalized
+**name pair** and scoped to a branch. Names rather than ids, so a later rename cannot resurrect a
+settled decision; per pair rather than per group, because a group of three can reappear as a group
+of two once one member is merged away. The lore agent reads the same table — groups the user has
+closed never reach it — and its own `keep_separate` writes to it, so a decision made once is not
+re-argued by either side.
 
 ## Lore Management
 
@@ -113,14 +113,14 @@ one. Several things hold that down, and only the last is optional:
   list, after the tool had already answered `success: true`. A merge also carries `hiddenInfo` from
   every source, since the agent is never shown the field and cannot carry it itself.
 - **The entry tools do not take a `lorebookId`.** A story's lorebook is not an entity with an id —
-  it is the `entries` rows for a story and a branch, and the branch-resolved view of them is what
-  the service passes in. The id belongs to the Vault, where there really are several lorebooks to
-  choose between. Left in the schema it was not merely unused: a parameter that exists asks to be
-  filled, and a measured run invented `"lorebook_1"` on every call. `resolveTargetEntries` answers
-  an unknown id with an error, so every read and edit tool failed while `create_entry` — the one
-  that does not validate it — went through. An agent that can only create is an agent that only
-  grows the lorebook. It is stripped by `withoutFields`, the same mechanism that removes
-  `injectionMode`.
+  it is the `story_lorebook_entries` rows for a story and a branch, and the branch-resolved view of
+  them is what the service passes in. The id belongs to the Vault, where there really are several
+  lorebooks to choose between. Left in the schema it was not merely unused: a parameter that exists
+  asks to be filled, and a measured run invented `"lorebook_1"` on every call.
+  `resolveTargetEntries` answers an unknown id with an error, so every read and edit tool failed
+  while `create_entry` — the one that does not validate it — went through. An agent that can only
+  create is an agent that only grows the lorebook. It is stripped by `withoutFields`, the same
+  mechanism that removes `injectionMode`.
 - **Duplicate candidates are found in code, before the call** (see
   [Duplicate Entities](#duplicate-entities)), and go into the prompt as a worklist. Under **Require
   duplicate consolidation** (Advanced → Lore Management, off by default) `finish_lore_management`

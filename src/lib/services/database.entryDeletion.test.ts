@@ -1,61 +1,75 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WorldStateRecord } from '#lib/types/index.ts'
+import { database } from './database.ts'
+import {
+  idsIn,
+  testBranch,
+  testChange,
+  testChapter,
+  testCheckpoint,
+  testStory,
+  testStoryEntry,
+} from './database.testing.ts'
 
-const mocks = vi.hoisted(() => {
-  const execute = vi.fn(async () => ({ rowsAffected: 0 }))
-  const close = vi.fn(async () => {})
-  const connection = { execute, close }
-  const load = vi.fn(async () => connection)
-  const invoke = vi.fn(async () => [] as number[])
-  return { execute, close, load, invoke }
+vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing.ts'))
+vi.mock('@tauri-apps/api/core', () => import('./database.testing.ts'))
+
+const addRecord = (record: WorldStateRecord) =>
+  database.runStatement(database.worldStateRecordStatement(record))
+
+beforeEach(async () => {
+  await database.createStory(testStory())
+  await database.addStoryEntry(testStoryEntry({ id: 'e1', position: 0 }))
+  await database.addStoryEntry(testStoryEntry({ id: 'e2', position: 1 }))
 })
 
-vi.mock('@tauri-apps/plugin-sql', () => ({
-  default: { load: mocks.load },
-}))
+afterEach(async () => {
+  await database.close()
+})
 
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: mocks.invoke,
-}))
-
-import { database } from './database'
-
-function submittedStatements(): { sql: string; params: unknown[] }[] {
-  expect(mocks.invoke).toHaveBeenCalledOnce()
-  const [, payload] = mocks.invoke.mock.calls[0] as unknown as [
-    string,
-    { statements: { sql: string; params: unknown[] }[] },
-  ]
-  return payload.statements
-}
-
-const squashed = (sql: string) => sql.replace(/\s+/g, ' ').trim()
-
-describe('deleting entries without a rollback', () => {
+describe('deleting an entry without a rollback', () => {
   beforeEach(async () => {
-    await database.close()
-    vi.clearAllMocks()
+    const base = { storyId: 's1', branchId: null, entryId: 'e2', seq: 0, createdAt: 1 }
+    await addRecord(testChange({ id: 'change', entryId: 'e2' }))
+    await addRecord({ ...base, id: 'break', kind: 'break' })
+    await addRecord({ ...base, id: 'gap', kind: 'header', continuous: false, coverage: 'full' })
+    await addRecord({ ...base, id: 'header', kind: 'header', continuous: true, coverage: 'full' })
   })
 
-  afterEach(async () => {
-    await database.close()
+  it('moves its changes and breaks to the entry before', async () => {
+    await database.deleteEntriesWithDependents({ entryIds: ['e2'], recordsTo: 'e1' })
+
+    const records = await database.getWorldStateRecordsForStory('s1')
+    expect(records.map(({ id, entryId }) => ({ id, entryId }))).toEqual([
+      { id: 'change', entryId: 'e1' },
+      { id: 'break', entryId: 'e1' },
+      { id: 'gap', entryId: 'e1' },
+    ])
+    expect(idsIn('story_entries')).toEqual(['e1'])
   })
 
-  it("moves the entries' changes and breaks to the entry before, before deleting them", async () => {
-    await database.deleteEntriesWithDependents({ entryIds: ['e9'], recordsTo: 'e8' })
+  it('deletes them with it when there is no entry before', async () => {
+    await database.deleteEntriesWithDependents({ entryIds: ['e2'] })
 
-    const statements = submittedStatements()
-    expect(squashed(statements[0].sql)).toBe(
-      "UPDATE world_state_changes SET entry_id = ? WHERE (kind IN ('change', 'break') OR (kind = 'header' AND continuous = 0)) AND entry_id IN (?)",
-    )
-    expect(statements[0].params).toEqual(['e8', 'e9'])
-    expect(statements.at(-1)?.sql).toContain('DELETE FROM story_entries')
+    expect(idsIn('story_world_state_changes')).toEqual([])
+    expect(idsIn('story_entries')).toEqual(['e1'])
   })
+})
 
-  it('moves nothing without an entry to move to', async () => {
-    await database.deleteEntriesWithDependents({ entryIds: ['e1'] })
+describe('clearing a story for an imported chat', () => {
+  it("drops the main branch's entries with their chapters, checkpoints and records", async () => {
+    await database.addBranch(testBranch({ id: 'b1', forkEntryId: 'e1' }))
+    await database.addStoryEntry(testStoryEntry({ id: 'b1-entry', branchId: 'b1' }))
+    await addRecord(testChange({ id: 'b1-change', entryId: 'b1-entry', branchId: 'b1' }))
+    await addRecord(testChange({ id: 'change', entryId: 'e2' }))
+    await database.addChapter(testChapter({ id: 'ch1', startEntryId: 'e1', endEntryId: 'e2' }))
+    await database.createCheckpoint(testCheckpoint({ id: 'cp1', lastEntryId: 'e2' }))
 
-    expect(submittedStatements().some((s) => s.sql.includes('UPDATE world_state_changes'))).toBe(
-      false,
-    )
+    await database.clearStoryEntries('s1', ['cp1'])
+
+    expect(idsIn('story_entries')).toEqual(['b1-entry'])
+    expect(idsIn('story_world_state_changes')).toEqual(['b1-change'])
+    expect(idsIn('story_chapters')).toEqual([])
+    expect(idsIn('story_checkpoints')).toEqual([])
   })
 })

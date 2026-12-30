@@ -18,15 +18,14 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
 }))
 
-import { database } from './database'
+import { database } from './database.ts'
+import { statement, type DbStatement } from './dbStatement.ts'
 
-type Submitted = { sql: string; params: unknown[] }[]
-
-function submittedStatements(): Submitted {
+function submittedStatements(): DbStatement[] {
   expect(mocks.invoke).toHaveBeenCalledOnce()
   const [command, payload] = mocks.invoke.mock.calls[0]
   expect(command).toBe('db_transaction')
-  return (payload as { statements: Submitted }).statements
+  return (payload as { statements: DbStatement[] }).statements
 }
 
 const squashed = (sql: string) => sql.replace(/\s+/g, ' ').trim()
@@ -52,8 +51,8 @@ describe('writes sync does not count', () => {
     mocks.invoke.mockResolvedValueOnce([1, 4, 2, 1])
 
     const counts = await database.withoutSyncCounting('why', [
-      { sql: 'UPDATE a SET x = 1', params: [] },
-      { sql: 'DELETE FROM b', params: [] },
+      statement('UPDATE a SET x = 1', []),
+      statement('DELETE FROM b', []),
     ])
 
     const statements = submittedStatements()
@@ -83,7 +82,7 @@ describe('writes sync does not count', () => {
 
     const statements = submittedStatements()
     expect(statements[0].sql).toContain('sync_suspend')
-    expect(squashed(statements[1].sql)).toContain('UPDATE embedded_images SET')
+    expect(squashed(statements[1].sql)).toContain('UPDATE story_entry_images SET')
     expect(statements[1].params).toEqual(['Interrupted'])
   })
 
@@ -103,7 +102,7 @@ describe('writes sync does not count', () => {
     const statements = submittedStatements()
     expect(statements[0].sql).toContain('sync_suspend')
     expect(statements[1]).toEqual({
-      sql: 'DELETE FROM chapters WHERE id IN (?,?)',
+      sql: 'DELETE FROM story_chapters WHERE id IN (?,?)',
       params: ['c1', 'c2'],
     })
   })

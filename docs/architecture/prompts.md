@@ -151,8 +151,8 @@ every pack, imported ones included.)
 
 A custom pack is otherwise frozen at the baseline it was created from, so replacing its contents
 with a newer `.prompt.json` is the only way to update one. `importExportService.updatePackFromFile`
-does that **in place**: the `preset_packs` row is updated, never deleted, and only `pack_templates`
-and `pack_variables` are cleared and rewritten, in one transaction (`database.replacePackContents`).
+does that **in place**: the `packs` row is updated, never deleted, and only `pack_templates` and
+`pack_variables` are cleared and rewritten, in one transaction (`database.replacePackContents`).
 
 What that preserves is the point of doing it this way:
 

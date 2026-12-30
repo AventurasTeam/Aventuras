@@ -6,6 +6,7 @@ import type {
   WorldStateMarkType,
   WorldStateRecord,
 } from '#lib/types/index.ts'
+import type { SqlValue } from '#lib/services/dbStatement.ts'
 
 export const RECORD_COLUMNS = [
   'id',
@@ -30,7 +31,7 @@ const json = (value: unknown) => (value == null ? null : JSON.stringify(value))
 const parse = (value: unknown) => (typeof value === 'string' ? JSON.parse(value) : null)
 
 /** Column values in `RECORD_COLUMNS` order; `seq` is assigned by the insert. */
-export function recordToRow(record: WorldStateRecord): unknown[] {
+export function recordToRow(record: WorldStateRecord): SqlValue[] {
   const change = record.kind === 'change' ? record : null
   const header = record.kind === 'header' ? record : null
   return [
@@ -86,7 +87,7 @@ export function rowToRecord(row: Record<string, unknown>): WorldStateRecord {
   }
 }
 
-export function markToRow(mark: WorldStateMark): unknown[] {
+export function markToRow(mark: WorldStateMark): SqlValue[] {
   return [
     mark.id,
     mark.storyId,

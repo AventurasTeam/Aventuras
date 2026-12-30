@@ -701,15 +701,6 @@ export interface CreativeEntryState {
   symbolism: string | null
 }
 
-// Entry preview for listings (lighter than full Entry)
-export interface EntryPreview {
-  id: string
-  name: string
-  type: EntryType
-  description: string
-  aliases: string[]
-}
-
 // ===== Lore Management System (per design doc section 3.4) =====
 
 export type LoreChangeType = 'create' | 'update' | 'merge' | 'delete'

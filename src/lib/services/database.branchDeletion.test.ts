@@ -1,131 +1,133 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { database, type TableName } from './database.ts'
+import {
+  idsIn,
+  testBranch,
+  testChange,
+  testChapter,
+  testCheckpoint,
+  testLorebookEntry,
+  testStory,
+  testStoryEntry,
+} from './database.testing.ts'
 
-const mocks = vi.hoisted(() => {
-  const execute = vi.fn(async (_sql: string) => ({ rowsAffected: 0 }))
-  const close = vi.fn(async () => {})
-  const connection = { execute, close }
-  const load = vi.fn(async () => connection)
-  const invoke = vi.fn(async () => [] as number[])
-  return { execute, close, load, invoke }
-})
+vi.mock('@tauri-apps/plugin-sql', () => import('./database.testing.ts'))
+vi.mock('@tauri-apps/api/core', () => import('./database.testing.ts'))
 
-vi.mock('@tauri-apps/plugin-sql', () => ({
-  default: { load: mocks.load },
-}))
-
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: mocks.invoke,
-}))
-
-import { database } from './database'
-
-/** The statements of the single `db_transaction` batch the call under test submitted. */
-function submittedStatements(): { sql: string; params: unknown[] }[] {
-  expect(mocks.invoke).toHaveBeenCalledOnce()
-  const [command, payload] = mocks.invoke.mock.calls[0] as unknown as [
-    string,
-    { statements: { sql: string; params: unknown[] }[] },
-  ]
-  expect(command).toBe('db_transaction')
-  return payload.statements
-}
-
-/** Everything the connection runs on open; a delete issued outside the transaction would add to it. */
-const CONNECTION_SETUP = [
-  'PRAGMA foreign_keys = ON',
-  "DELETE FROM sync_suspend WHERE reason = 'migration'",
+const TABLES: TableName[] = [
+  'story_branches',
+  'story_entries',
+  'story_chapters',
+  'story_checkpoints',
+  'story_world_state_changes',
+  'story_characters',
+  'story_locations',
+  'story_items',
+  'story_beats',
+  'story_lorebook_entries',
 ]
 
-const squashed = (sql: string) => sql.replace(/\s+/g, ' ').trim()
+const everyId = () => TABLES.flatMap((table) => idsIn(table).map((id) => `${table}: ${id}`))
 
-describe('atomic branch deletion', () => {
+/** One row of everything a branch can own, each with an id that starts with the owner. */
+async function seedOwnedRows(owner: string, branchId: string | null) {
+  const own = (row: string) => ({ id: `${owner}-${row}`, storyId: 's1', branchId })
+  const entryId = `${owner}-entry`
+  await database.addStoryEntry(testStoryEntry({ ...own('entry'), position: 1 }))
+  await database.addChapter(
+    testChapter({ ...own('chapter'), startEntryId: entryId, endEntryId: entryId }),
+    { mark: false },
+  )
+  await database.createCheckpoint(
+    testCheckpoint({ id: `${owner}-checkpoint`, lastEntryId: entryId }),
+  )
+  await database.runStatement(
+    database.worldStateRecordStatement(testChange({ ...own('change'), entryId })),
+  )
+  await database.addCharacter({
+    ...own('character'),
+    name: 'Mira',
+    description: null,
+    relationship: null,
+    traits: [],
+    visualDescriptors: {},
+    portrait: null,
+    status: 'active',
+    metadata: null,
+  })
+  await database.addLocation({
+    ...own('location'),
+    name: 'Keep',
+    description: null,
+    visited: false,
+    current: false,
+    connections: [],
+    metadata: null,
+  })
+  await database.addItem({
+    ...own('item'),
+    name: 'Key',
+    description: null,
+    quantity: 1,
+    equipped: false,
+    location: 'inventory',
+    metadata: null,
+  })
+  await database.addStoryBeat({
+    ...own('beat'),
+    title: 'Escape',
+    description: null,
+    type: 'quest',
+    status: 'active',
+    triggeredAt: null,
+    metadata: null,
+  })
+  await database.addEntry(testLorebookEntry(own('lore')))
+}
+
+describe('deleting a branch', () => {
   beforeEach(async () => {
-    await database.close()
-    vi.clearAllMocks()
+    await database.createStory(testStory())
+    await seedOwnedRows('main', null)
+    for (const id of ['gone', 'kept']) {
+      await database.addBranch(testBranch({ id, forkEntryId: 'main-entry' }))
+      await seedOwnedRows(id, id)
+    }
+    // On an entry the branch inherits, so it does not go when the branch's own entries do.
+    await database.runStatement(
+      database.worldStateRecordStatement(
+        testChange({ id: 'gone-change-inherited', branchId: 'gone', entryId: 'main-entry' }),
+      ),
+    )
   })
 
   afterEach(async () => {
     await database.close()
   })
 
-  it('submits checkpoint cleanup and every branch delete in one transaction', async () => {
-    await database.deleteBranch('branch-1')
+  it('removes what belongs to it and nothing else', async () => {
+    const others = everyId().filter((id) => !id.includes(': gone'))
 
-    const statements = submittedStatements()
-    expect(statements.map((statement) => squashed(statement.sql))).toEqual([
-      'DELETE FROM checkpoints WHERE id IN ( SELECT c.id FROM checkpoints c ' +
-        'JOIN story_entries e ON e.id = c.last_entry_id WHERE e.branch_id = ?)',
-      'DELETE FROM chapters WHERE branch_id = ?',
-      'DELETE FROM world_state_changes WHERE branch_id = ?',
-      'DELETE FROM story_entries WHERE branch_id = ?',
-      'DELETE FROM characters WHERE branch_id = ?',
-      'DELETE FROM locations WHERE branch_id = ?',
-      'DELETE FROM items WHERE branch_id = ?',
-      'DELETE FROM story_beats WHERE branch_id = ?',
-      'DELETE FROM entries WHERE branch_id = ?',
-      'DELETE FROM branches WHERE id = ?',
-    ])
-    for (const statement of statements) {
-      expect(statement.params).toEqual(['branch-1'])
-    }
+    await database.deleteBranch('gone')
 
-    expect(mocks.execute.mock.calls.map(([sql]) => sql)).toEqual(CONNECTION_SETUP)
+    expect(everyId()).toEqual(others)
   })
 
-  it('takes no checkpoint ids from the caller', async () => {
-    await database.deleteBranch('branch-1')
-
-    // The whole point of the subselect: nothing the caller holds can widen or narrow the set.
-    for (const statement of submittedStatements()) {
-      expect(statement.params).toEqual(['branch-1'])
-    }
-  })
-
-  it('selects the branch-owned checkpoints through the entries it then deletes', async () => {
-    await database.deleteBranch('branch-1')
-
-    const statements = submittedStatements()
-    const checkpointDelete = statements.findIndex((statement) =>
-      statement.sql.includes('DELETE FROM checkpoints'),
+  it('leaves everything in place when it fails partway', async () => {
+    // Holds on to an entry of the branch, so deleting the entries fails.
+    await database.addChapter(
+      testChapter({
+        id: 'kept-blocker',
+        branchId: 'kept',
+        startEntryId: 'gone-entry',
+        endEntryId: 'kept-entry',
+      }),
+      { mark: false },
     )
-    const entriesDelete = statements.findIndex((statement) =>
-      statement.sql.includes('DELETE FROM story_entries'),
-    )
+    const before = everyId()
 
-    // Ownership is read from story_entries, so the read has to precede the delete that empties it.
-    expect(checkpointDelete).toBeGreaterThanOrEqual(0)
-    expect(checkpointDelete).toBeLessThan(entriesDelete)
-    expect(squashed(statements[checkpointDelete].sql)).toContain(
-      'JOIN story_entries e ON e.id = c.last_entry_id WHERE e.branch_id = ?',
-    )
-  })
+    await expect(database.deleteBranch('gone')).rejects.toThrow('FOREIGN KEY constraint failed')
 
-  it('spares a checkpoint anchored outside the branch', async () => {
-    await database.deleteBranch('branch-1')
-
-    const [checkpointDelete] = submittedStatements()
-    // An inherited checkpoint's anchor carries an ancestor's branch_id, which the predicate
-    // excludes; nothing widens the delete to every checkpoint the branch could see.
-    expect(squashed(checkpointDelete.sql)).toContain('WHERE e.branch_id = ?')
-    expect(squashed(checkpointDelete.sql)).not.toContain('story_id')
-  })
-
-  it('propagates a transaction failure without falling back to separate deletes', async () => {
-    mocks.invoke.mockRejectedValueOnce(new Error('branch delete failed'))
-
-    await expect(database.deleteBranch('branch-1')).rejects.toThrow('branch delete failed')
-
-    expect(mocks.invoke).toHaveBeenCalledOnce()
-    expect(mocks.execute.mock.calls.map(([sql]) => sql)).toEqual(CONNECTION_SETUP)
-  })
-
-  it('removes no checkpoint when a later statement fails', async () => {
-    mocks.invoke.mockRejectedValueOnce(new Error('entries delete failed'))
-
-    await expect(database.deleteBranch('branch-1')).rejects.toThrow('entries delete failed')
-
-    // One batch, so the checkpoint delete rolls back with everything after it; nothing is
-    // submitted separately that could have committed on its own.
-    expect(mocks.invoke).toHaveBeenCalledOnce()
+    expect(everyId()).toEqual(before)
   })
 })

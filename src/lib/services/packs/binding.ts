@@ -18,7 +18,7 @@ import { database } from '#lib/services/database.ts'
 import type { PresetPack, RuntimeVarsMap, RuntimeEntityType } from './types'
 
 /**
- * The built-in pack. `preset_packs` always contains it (`PackService.initialize` recreates it if
+ * The built-in pack. `packs` always contains it (`PackService.initialize` recreates it if
  * it is missing), so it is the one binding that is always available to fall back to.
  */
 export const DEFAULT_PACK_ID = 'default-pack'
@@ -32,7 +32,7 @@ export interface PackIdentity {
 /**
  * How sure we are that a local pack is *the* pack a story was written with.
  *
- * `name-only` exists because `preset_packs` has `UNIQUE(name)`: a name lookup returns at most
+ * `name-only` exists because `packs` has `UNIQUE(name)`: a name lookup returns at most
  * one candidate, which guarantees the match is unambiguous, not that it is right. Two people can
  * both publish a pack called "Grimdark". So a name-only hit is a suggestion to show the user,
  * never something to bind on silently.

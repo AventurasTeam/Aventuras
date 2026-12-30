@@ -8,5 +8,29 @@ it covers.
 
 - Migrations only go up. Don’t design, test or review for an older build opening a newer database.
   [no-downgrades](../../docs/decisions/2026-12-04-no-downgrades.md)
+- Prefix schema objects uniformly: tables and views by area, everything else by kind.
+  [uniform-schema-prefixes](../../docs/decisions/2026-12-29-uniform-schema-prefixes.md)
 
 <!-- END GENERATED: decisions -->
+
+## Changing a foreign key
+
+Don't rebuild the table the way migration 014 did. Every migration runs in a transaction, where
+`PRAGMA foreign_keys = OFF` does nothing, so dropping the old table also deletes the rows that
+reference it with `ON DELETE CASCADE`. `PRAGMA defer_foreign_keys` doesn't prevent that.
+
+Check what `ALTER TABLE` can do in the SQLite we bundle (`libsqlite3-sys` in `Cargo.lock`) before
+picking another way. As of 3.54.1 it can drop a foreign key that has a name, but can't add one to an
+existing column. Editing the table's definition through `PRAGMA writable_schema` worked there
+without rewriting any rows, but SQLite checks nothing for you:
+
+- Make the migration fail if the text to replace isn't found.
+- Run `PRAGMA writable_schema = RESET` after the edit, then make the migration fail if
+  `pragma_foreign_key_check` finds a row that breaks the new key. Without the reset, the check still
+  uses the old definition and finds nothing.
+- Follow it with an ordinary schema change, or connections that are already open won't notice.
+- Open the database in `database.testing.ts` with `defensive: false`. The app allows these edits,
+  but `node:sqlite` blocks them by default.
+
+Whichever way you use, test it with `migrated` and `migrate` from `test_db.rs`, with rows in the
+tables that reference this one, and check that they survive.

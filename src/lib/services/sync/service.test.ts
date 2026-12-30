@@ -214,7 +214,7 @@ describe('exportStoryToJson — known divergences from the .avt path', () => {
   })
 
   it('does not claim to carry a background image', async () => {
-    // The real value lives in `background_images` behind `getBackgroundForBranch`; `getStory`
+    // The real value lives in `story_backgrounds` behind `getBackgroundForBranch`; `getStory`
     // hardcodes `currentBgImage: null`. Mocking a value in here would pass against a shape the
     // production query cannot produce and make the payload look richer than it is.
     const p = await payload()

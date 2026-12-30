@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SyncEnvelope, SyncWebviewRequest } from '#lib/types/sync.ts'
+import { statement, type DbStatement } from '#lib/services/dbStatement.ts'
 
 const sync = {
   request: vi.fn(),
@@ -19,9 +20,9 @@ const db = {
   deleteVaultCharacter: vi.fn(),
   updateStory: vi.fn(),
   transaction: vi.fn(),
-  vaultCharacterReplaceStatement: vi.fn(() => ({ sql: 'REPLACE CHARACTER' })),
-  packSyncStatements: vi.fn(async () => [{ sql: 'REPLACE PACK' }]),
-  syncedTimeStatement: vi.fn(() => ({ sql: 'SET TIME' })),
+  vaultCharacterReplaceStatement: vi.fn(() => statement('REPLACE CHARACTER', [])),
+  packSyncStatements: vi.fn(async () => [statement('REPLACE PACK', [])]),
+  syncedTimeStatement: vi.fn(() => statement('SET TIME', [])),
 }
 const packs = {
   uniqueName: vi.fn(),
@@ -80,7 +81,7 @@ function envelope(over: Partial<SyncEnvelope> = {}): SyncEnvelope {
   }
 }
 
-function writes(): { sql: string; params?: unknown[] }[] {
+function writes(): DbStatement[] {
   return db.transaction.mock.calls.flatMap(([statements]) => statements)
 }
 

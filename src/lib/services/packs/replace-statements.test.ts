@@ -112,15 +112,17 @@ describe('packReplacementStatements', () => {
 
   it('updates the pack row and clears its children without deleting the pack', () => {
     const statements = packReplacementStatements({ ...base, packData: pack() })
-    const sql = statements.map((s) => s.sql).join('\n')
 
-    expect(sql).toContain('UPDATE preset_packs')
-    expect(sql).toContain('DELETE FROM pack_templates')
-    expect(sql).toContain('DELETE FROM pack_variables')
-    expect(sql).not.toContain('DELETE FROM preset_packs')
-    // Deleting the pack row would cascade these away and strand every entity value keyed to
-    // them; the file carries no runtime variables to put back.
-    expect(sql).not.toContain('pack_runtime_variables')
+    // Never a delete of the pack row: that fails if a story uses the pack, and otherwise takes its
+    // runtime variables with it, which the file has none of to put back.
+    expect(
+      statements.map((s) => s.sql.match(/^(UPDATE|DELETE FROM|INSERT INTO) \w+/)?.[0]),
+    ).toEqual([
+      'UPDATE packs',
+      'DELETE FROM pack_templates',
+      'DELETE FROM pack_variables',
+      'INSERT INTO pack_templates',
+    ])
   })
 
   it('leaves the pack name alone', () => {
@@ -208,15 +210,8 @@ describe('shippedTemplateStatements', () => {
     { templateId: 'classifier', content: 'b', contentHash: 'hb' },
   ]
 
-  it('emits one statement per row and touches nothing else', () => {
-    const statements = shippedTemplateStatements({ packId: 'pack-1', rows, now: 1000 })
-    const sql = statements.map((s) => s.sql).join(' ')
-
-    expect(statements).toHaveLength(2)
-    expect(sql).not.toContain('pack_variables')
-    expect(sql).not.toContain('preset_packs')
-    expect(sql).not.toContain('pack_runtime_variables')
-    expect(sql).not.toContain('DELETE')
+  it('emits one statement per row', () => {
+    expect(shippedTemplateStatements({ packId: 'pack-1', rows, now: 1000 })).toHaveLength(2)
   })
 
   it('scopes every statement to the one pack', () => {

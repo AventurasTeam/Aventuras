@@ -2,32 +2,20 @@
 //! blob. The application reads it through the SQL plugin, so the rules are checked here.
 
 use serde_json::{Value, json};
-use sqlx::sqlite::SqlitePoolOptions;
-use sqlx::{Row, SqlitePool};
+use sqlx::Row;
 
-/// Runs the migration over a `settings` table holding `image_profiles`, as one script, the way the
-/// plugin runs it, and returns the blob afterwards.
+use crate::test_db;
+
+/// Runs the migration over stored `image_profiles` and returns the blob afterwards.
 async fn migrate(profiles: Value) -> Value {
-    let pool: SqlitePool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-
-    sqlx::query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        .execute(&pool)
-        .await
-        .unwrap();
+    let pool = test_db::migrated(45).await;
     sqlx::query("INSERT INTO settings (key, value) VALUES ('image_profiles', ?)")
         .bind(profiles.to_string())
         .execute(&pool)
         .await
         .unwrap();
 
-    sqlx::raw_sql(include_str!("../migrations/046_comfy_workflow_paths.sql"))
-        .execute(&pool)
-        .await
-        .unwrap();
+    test_db::migrate(&pool, 46).await;
 
     let row = sqlx::query("SELECT value FROM settings WHERE key = 'image_profiles'")
         .fetch_one(&pool)

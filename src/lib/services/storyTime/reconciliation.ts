@@ -7,6 +7,7 @@
  */
 
 import type { Chapter, Checkpoint, StoryEntry, TimeAnchor, TimeTracker } from '#lib/types/index.ts'
+import { statement, type DbStatement } from '#lib/services/dbStatement.ts'
 import type { ReconciledTime } from './reconcile'
 import type { Boundary } from './boundaries'
 import { toMinutes } from './minutes'
@@ -155,18 +156,18 @@ export function fingerprintPreview(input: {
 
 export interface ReconciliationWriteDeps {
   /** Runs every statement as one unit, or none of them. */
-  transaction: (statements: { sql: string; params?: unknown[] }[]) => Promise<unknown>
+  transaction: (statements: DbStatement[]) => Promise<unknown>
   /** In-memory state, published only after the commit succeeds. */
   publish: (plan: ReconciliationPlan) => void
 }
 
 /** Storing an anchor, replacing any the entry already carries. */
-export function timeAnchorUpsert(anchor: TimeAnchor): { sql: string; params: unknown[] } {
-  return {
-    sql: `INSERT INTO time_anchors (id, story_id, entry_id, asserted_time, note, created_at)
+export function timeAnchorUpsert(anchor: TimeAnchor): DbStatement {
+  return statement(
+    `INSERT INTO story_time_anchors (id, story_id, entry_id, asserted_time, note, created_at)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(entry_id) DO UPDATE SET asserted_time = excluded.asserted_time, note = excluded.note`,
-    params: [
+    [
       anchor.id,
       anchor.storyId,
       anchor.entryId,
@@ -174,64 +175,71 @@ export function timeAnchorUpsert(anchor: TimeAnchor): { sql: string; params: unk
       anchor.note,
       anchor.createdAt,
     ],
-  }
+  )
 }
 
 /** The statements a plan writes, in the order they are applied. */
 export function reconciliationStatements(
   plan: ReconciliationPlan,
   entries: StoryEntry[],
-): { sql: string; params?: unknown[] }[] {
+): DbStatement[] {
   const metadataById = new Map(entries.map((entry) => [entry.id, entry.metadata ?? {}]))
-  const statements: { sql: string; params?: unknown[] }[] = []
+  const statements: DbStatement[] = []
 
   for (const time of plan.times) {
     const metadata = { ...metadataById.get(time.entryId), timeStart: time.start, timeEnd: time.end }
-    statements.push({
-      sql: 'UPDATE story_entries SET metadata = ? WHERE id = ?',
-      params: [JSON.stringify(metadata), time.entryId],
-    })
+    statements.push(
+      statement('UPDATE story_entries SET metadata = ? WHERE id = ?', [
+        JSON.stringify(metadata),
+        time.entryId,
+      ]),
+    )
   }
 
   for (const anchor of plan.anchors) statements.push(timeAnchorUpsert(anchor))
 
   for (const span of plan.chapterSpans) {
-    statements.push({
-      sql: 'UPDATE chapters SET start_time = ?, end_time = ? WHERE id = ?',
-      params: [
+    statements.push(
+      statement('UPDATE story_chapters SET start_time = ?, end_time = ? WHERE id = ?', [
         span.startTime ? JSON.stringify(span.startTime) : null,
         span.endTime ? JSON.stringify(span.endTime) : null,
         span.chapterId,
-      ],
-    })
+      ]),
+    )
   }
 
   for (const update of plan.checkpointClocks) {
-    statements.push({
-      sql: 'UPDATE checkpoints SET time_tracker_snapshot = ? WHERE id = ?',
-      params: [JSON.stringify(update.timeTracker), update.checkpointId],
-    })
+    statements.push(
+      statement('UPDATE story_checkpoints SET time_tracker_snapshot = ? WHERE id = ?', [
+        JSON.stringify(update.timeTracker),
+        update.checkpointId,
+      ]),
+    )
   }
 
   // One statement per chunk, touching only the entries that have a snapshot.
   for (let i = 0; i < plan.snapshotClocks.length; i += 300) {
     const chunk = plan.snapshotClocks.slice(i, i + 300)
-    statements.push({
-      sql: `UPDATE world_state_snapshots SET time_tracker_snapshot = CASE entry_id
+    statements.push(
+      statement(
+        `UPDATE story_world_state_snapshots SET time_tracker_snapshot = CASE entry_id
               ${chunk.map(() => 'WHEN ? THEN ?').join(' ')} END
             WHERE entry_id IN (${chunk.map(() => '?').join(', ')})`,
-      params: [
-        ...chunk.flatMap((u) => [u.entryId, JSON.stringify(u.timeTracker)]),
-        ...chunk.map((u) => u.entryId),
-      ],
-    })
+        [
+          ...chunk.flatMap((u) => [u.entryId, JSON.stringify(u.timeTracker)]),
+          ...chunk.map((u) => u.entryId),
+        ],
+      ),
+    )
   }
 
   if (plan.clock) {
-    statements.push({
-      sql: 'UPDATE stories SET time_tracker = ? WHERE id = (SELECT story_id FROM story_entries WHERE id = ?)',
-      params: [JSON.stringify(plan.clock), plan.times[plan.times.length - 1].entryId],
-    })
+    statements.push(
+      statement(
+        'UPDATE stories SET time_tracker = ? WHERE id = (SELECT story_id FROM story_entries WHERE id = ?)',
+        [JSON.stringify(plan.clock), plan.times[plan.times.length - 1].entryId],
+      ),
+    )
   }
 
   return statements

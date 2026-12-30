@@ -1,10 +1,5 @@
+import { statement, type DbStatement } from '#lib/services/dbStatement.ts'
 import type { PackExport } from './validation'
-
-/** A statement in the form `database.transaction` takes. */
-export interface Statement {
-  sql: string
-  params: unknown[]
-}
 
 const TEMPLATE_SQL = `INSERT INTO pack_templates (id, pack_id, template_id, content, content_hash, baseline_hash, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -25,20 +20,17 @@ export function packTemplateStatement(args: {
   content: string
   contentHash: string
   now: number
-}): Statement {
-  return {
-    sql: TEMPLATE_SQL,
-    params: [
-      args.id,
-      args.packId,
-      args.templateId,
-      args.content,
-      args.contentHash,
-      args.contentHash,
-      args.now,
-      args.now,
-    ],
-  }
+}): DbStatement {
+  return statement(TEMPLATE_SQL, [
+    args.id,
+    args.packId,
+    args.templateId,
+    args.content,
+    args.contentHash,
+    args.contentHash,
+    args.now,
+    args.now,
+  ])
 }
 
 /**
@@ -57,18 +49,11 @@ export function shippedTemplateStatement(args: {
   content: string
   contentHash: string
   now: number
-}): Statement {
-  return {
-    sql: 'UPDATE pack_templates SET content = ?, content_hash = ?, baseline_hash = ?, updated_at = ? WHERE pack_id = ? AND template_id = ?',
-    params: [
-      args.content,
-      args.contentHash,
-      args.contentHash,
-      args.now,
-      args.packId,
-      args.templateId,
-    ],
-  }
+}): DbStatement {
+  return statement(
+    'UPDATE pack_templates SET content = ?, content_hash = ?, baseline_hash = ?, updated_at = ? WHERE pack_id = ? AND template_id = ?',
+    [args.content, args.contentHash, args.contentHash, args.now, args.packId, args.templateId],
+  )
 }
 
 /** The statements returning a set of a pack's templates to the shipped text, as one batch. */
@@ -76,7 +61,7 @@ export function shippedTemplateStatements(args: {
   packId: string
   rows: { templateId: string; content: string; contentHash: string }[]
   now: number
-}): Statement[] {
+}): DbStatement[] {
   return args.rows.map((row) =>
     shippedTemplateStatement({ packId: args.packId, ...row, now: args.now }),
   )
@@ -94,24 +79,21 @@ export function packVariableStatement(args: {
   variable: PackExport['variables'][number]
   sortOrder: number
   now: number
-}): Statement {
+}): DbStatement {
   const { variable } = args
-  return {
-    sql: VARIABLE_SQL,
-    params: [
-      args.id,
-      args.packId,
-      variable.variableName,
-      variable.displayName,
-      variable.description ?? null,
-      variable.variableType,
-      variable.isRequired ? 1 : 0,
-      variable.sortOrder ?? args.sortOrder,
-      variable.defaultValue ?? null,
-      variable.enumOptions ? JSON.stringify(variable.enumOptions) : null,
-      args.now,
-    ],
-  }
+  return statement(VARIABLE_SQL, [
+    args.id,
+    args.packId,
+    variable.variableName,
+    variable.displayName,
+    variable.description ?? null,
+    variable.variableType,
+    variable.isRequired ? 1 : 0,
+    variable.sortOrder ?? args.sortOrder,
+    variable.defaultValue ?? null,
+    variable.enumOptions ? JSON.stringify(variable.enumOptions) : null,
+    args.now,
+  ])
 }
 
 /**
@@ -130,7 +112,7 @@ export function packReplacementStatements(args: {
   hashes: Map<string, string>
   ids: { templates: string[]; variables: string[] }
   now: number
-}): Statement[] {
+}): DbStatement[] {
   const { packId, packData, hashes, ids, now } = args
 
   if (ids.templates.length !== packData.templates.length) {
@@ -140,13 +122,15 @@ export function packReplacementStatements(args: {
     throw new Error('packReplacementStatements: one id required per variable')
   }
 
-  const statements: Statement[] = [
-    {
-      sql: 'UPDATE preset_packs SET description = ?, author = ?, updated_at = ? WHERE id = ?',
-      params: [packData.description ?? null, packData.author ?? null, now, packId],
-    },
-    { sql: 'DELETE FROM pack_templates WHERE pack_id = ?', params: [packId] },
-    { sql: 'DELETE FROM pack_variables WHERE pack_id = ?', params: [packId] },
+  const statements: DbStatement[] = [
+    statement('UPDATE packs SET description = ?, author = ?, updated_at = ? WHERE id = ?', [
+      packData.description ?? null,
+      packData.author ?? null,
+      now,
+      packId,
+    ]),
+    statement('DELETE FROM pack_templates WHERE pack_id = ?', [packId]),
+    statement('DELETE FROM pack_variables WHERE pack_id = ?', [packId]),
   ]
 
   packData.templates.forEach((template, i) => {

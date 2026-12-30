@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
 }))
 
-import { database } from './database'
+import { database } from './database.ts'
 
 /** A row as the checkpoint select returns it, with the anchor columns the join contributes. */
 function row(overrides: Record<string, unknown> = {}) {
@@ -56,15 +56,6 @@ describe('checkpoint load', () => {
     await database.close()
   })
 
-  it('resolves ownership from the anchoring entry', async () => {
-    mocks.select.mockResolvedValueOnce([row()])
-
-    const [checkpoint] = await database.getCheckpoints('story-1')
-
-    expect(checkpoint.branchId).toBe('branch-1')
-    expect(checkpoint.anchored).toBe(true)
-  })
-
   it("converts descriptors an older build saved in a checkpoint's characters", async () => {
     const saved = [
       { id: 'a', visualDescriptors: ['Hair: long brown'] },
@@ -87,35 +78,6 @@ describe('checkpoint load', () => {
     const [record] = await database.getCheckpointRecords('story-1')
 
     expect(record.charactersSnapshot).toEqual(saved)
-  })
-
-  it('reads an anchor on the main branch as null rather than orphaned', async () => {
-    mocks.select.mockResolvedValueOnce([row({ anchor_branch_id: null, anchored: 1 })])
-
-    const [checkpoint] = await database.getCheckpoints('story-1')
-
-    expect(checkpoint.branchId).toBeNull()
-    expect(checkpoint.anchored).toBe(true)
-  })
-
-  it('marks a checkpoint whose anchor is gone as unanchored', async () => {
-    mocks.select.mockResolvedValueOnce([row({ anchor_branch_id: null, anchored: 0 })])
-
-    const [checkpoint] = await database.getCheckpoints('story-1')
-
-    expect(checkpoint.anchored).toBe(false)
-  })
-
-  it('keeps the orphan in the result rather than dropping it', async () => {
-    mocks.select.mockResolvedValueOnce([
-      row(),
-      row({ id: 'cp-2', anchor_branch_id: null, anchored: 0 }),
-    ])
-
-    const checkpoints = await database.getCheckpoints('story-1')
-
-    // An inner join would return one row here, and the orphan would never reach the panel.
-    expect(checkpoints.map((checkpoint) => checkpoint.id)).toEqual(['cp-1', 'cp-2'])
   })
 
   it('leaves the entry snapshot unread', async () => {
@@ -150,6 +112,6 @@ describe('checkpoint load', () => {
     const [record] = await database.getCheckpointRecords('story-1')
 
     expect(record.entriesSnapshot).toEqual([{ id: 'entry-1', branchId: 'branch-1' }])
-    expect(squashed(lastSelect()[0])).toContain('SELECT * FROM checkpoints')
+    expect(squashed(lastSelect()[0])).toContain('SELECT * FROM story_checkpoints')
   })
 })

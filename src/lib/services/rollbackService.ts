@@ -12,7 +12,8 @@ import type {
   WorldStateChangeRecord,
   WorldStateRecord,
 } from '#lib/types/index.ts'
-import { database, type DbStatement } from './database'
+import { database } from './database.ts'
+import type { DbStatement } from './dbStatement.ts'
 import {
   clockAfter,
   planReversal,
@@ -120,11 +121,11 @@ function statementsFor(storyId: string, op: ReversalOp): DbStatement[] {
 }
 
 const TABLE = {
-  character: 'characters',
-  location: 'locations',
-  item: 'items',
+  character: 'story_characters',
+  location: 'story_locations',
+  item: 'story_items',
   story_beat: 'story_beats',
-  lorebook_entry: 'entries',
+  lorebook_entry: 'story_lorebook_entries',
 } as const satisfies Record<TrackedEntityType, string>
 
 export const DELETE_ROW: Record<TrackedEntityType, (id: string) => DbStatement> = {

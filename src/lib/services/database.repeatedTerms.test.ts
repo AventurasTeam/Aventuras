@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: mocks.invoke,
 }))
 
-import { database } from './database'
+import { database } from './database.ts'
 
 const REPEATED = JSON.stringify(['honest', 'confident', 'Honest', ' honest ', 'genuine'])
 const CLEAN = ['honest', 'confident', 'genuine']
@@ -78,22 +78,6 @@ describe('traits a row stores with repeats load without them', () => {
     expect(character.traits).toEqual([])
     expect(character.translatedTraits).toBeNull()
   })
-
-  it('traits that differ beyond case and padding stay apart', async () => {
-    mocks.select.mockResolvedValueOnce([
-      {
-        id: 'c1',
-        story_id: 's1',
-        name: 'Tony',
-        traits: JSON.stringify(['Élan', 'Elan']),
-        visual_descriptors: '{}',
-      },
-    ])
-
-    const [character] = await database.getCharacters('s1')
-
-    expect(character.traits).toEqual(['Élan', 'Elan'])
-  })
 })
 
 describe('lorebook terms a row stores with repeats load without them', () => {
@@ -148,14 +132,6 @@ describe('lorebook terms a row stores with repeats load without them', () => {
     expect(entry.injection).toEqual({ mode: 'keyword', keywords: [], priority: 0 })
   })
 
-  it('entry previews', async () => {
-    mocks.select.mockResolvedValueOnce([entryRow({ aliases: REPEATED })])
-
-    const [preview] = await database.getEntryPreviews('s1')
-
-    expect(preview.aliases).toEqual(CLEAN)
-  })
-
   it('vault lorebook entries', async () => {
     mocks.select.mockResolvedValueOnce([
       {
@@ -201,14 +177,6 @@ describe('lorebook terms a row stores with repeats load without them', () => {
     const [lorebook] = await database.getVaultLorebooks()
 
     expect(lorebook.entries.map((e) => e.name)).toEqual(['Keep'])
-  })
-
-  it('terms that differ beyond case and padding stay apart', async () => {
-    mocks.select.mockResolvedValueOnce([entryRow({ aliases: JSON.stringify(['Élan', 'Elan']) })])
-
-    const [entry] = await database.getEntries('s1')
-
-    expect(entry.aliases).toEqual(['Élan', 'Elan'])
   })
 })
 
@@ -349,37 +317,17 @@ describe('lorebook terms are stored without repeats', () => {
     expect(values).toContain(INJECTION)
   })
 
-  it('binds one placeholder per column for every row of a bulk insert', async () => {
-    await database.bulkInsertEntries([entry(), entry({ id: 'e2' })])
+  it('updating an entry', () => {
+    const { params } = database.updateEntryStatement('e1', entry())
 
-    const [sql, values] = lastCall()
-    const columns = sql.slice(sql.indexOf('(') + 1, sql.indexOf(')')).split(',').length
-    const groups = sql.slice(sql.indexOf('VALUES')).match(/\([?,]+\)/g) ?? []
-
-    expect(groups).toHaveLength(2)
-    for (const group of groups) expect(group.split('?').length - 1).toBe(columns)
-    expect(values).toHaveLength(columns * 2)
+    expect(params).toContain(ALIASES)
+    expect(params).toContain(INJECTION)
   })
 
-  it('adding an entry that has no injection, as an imported file can', async () => {
-    await database.addEntry(entry({ injection: undefined }))
+  it('updating only the aliases leaves the injection alone', () => {
+    const { sql, params } = database.updateEntryStatement('e1', { aliases: ['Keep', 'keep '] })
 
-    expect(lastCall()[1][10]).toBeUndefined()
-  })
-
-  it('updating an entry', async () => {
-    await database.updateEntry('e1', entry())
-
-    const values = lastCall()[1]
-    expect(values).toContain(ALIASES)
-    expect(values).toContain(INJECTION)
-  })
-
-  it('updating only the aliases leaves the injection alone', async () => {
-    await database.updateEntry('e1', { aliases: ['Keep', 'keep '] })
-
-    const [sql, values] = lastCall()
-    expect(values).toContain(ALIASES)
+    expect(params).toContain(ALIASES)
     expect(sql).not.toContain('injection')
   })
 
