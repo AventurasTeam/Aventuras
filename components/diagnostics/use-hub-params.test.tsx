@@ -4,10 +4,10 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { diagnosticsHubStore, type HubSelection } from '@/lib/stores'
 
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from './stories/hub-story-reads'
-import { stubNavigation } from './stories/stub-navigation'
 import { useHubParams, type HubRouteParams } from './use-hub-params'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.

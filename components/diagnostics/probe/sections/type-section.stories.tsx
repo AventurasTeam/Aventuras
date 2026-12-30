@@ -5,6 +5,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { Text } from '@/components/ui/text'
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { simulateCapture, type SimulationEdit } from '@/lib/probe'
@@ -16,7 +17,6 @@ import { rowsOf, shown, type RowFilterOption } from './score-rows'
 import { TypeSection, type TypeSectionData } from './type-section'
 import { box, OPEN_ROW_LIGHT } from '../../stories/row-frame'
 import { sheetAtRest } from '../../stories/sheet-at-rest'
-import { stubNavigation } from '../../stories/stub-navigation'
 import {
   button,
   expectNoDialog,

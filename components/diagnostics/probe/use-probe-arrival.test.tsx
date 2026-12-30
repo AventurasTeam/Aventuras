@@ -5,6 +5,7 @@ import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-libr
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
 import { CAPTURE_VERSION } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -27,7 +28,6 @@ import { __setProbeReads, type ProbeReads } from './reads'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
-import { stubNavigation } from '../stories/stub-navigation'
 
 // Stubbed: the chrome ships JSX or Flow the unit bundler can't load, and what is under test is
 // what an arrival does to the tab around it.

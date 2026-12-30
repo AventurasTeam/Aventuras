@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, type ComponentProps, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import type { Tier } from '@/hooks/use-tier'
 import { logger } from '@/lib/diagnostics'
 import { decodeCapture, decodeCaptureColumns } from '@/lib/probe'
@@ -31,7 +32,6 @@ import { withLeafSet } from './simulate/simulate-edit'
 import { SimulatedCapture } from './simulate/simulated-capture'
 import type { ValuesSheet } from './simulate/values-sheet'
 import type { OpenedCaptureRead } from './use-opened-capture'
-import { stubNavigation } from '../stories/stub-navigation'
 
 // Stubbed: the real package reaches react-native's Flow source, which the unit bundler can't parse.
 vi.mock('@react-navigation/native', async () => {

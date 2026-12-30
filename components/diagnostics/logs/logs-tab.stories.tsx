@@ -2,6 +2,7 @@ import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { waitForTier } from '@/hooks/tier-probe'
 import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
 import {
@@ -18,7 +19,6 @@ import { LogsTab } from './logs-tab'
 import { atTime, T0 } from '../stories/at-time'
 import { HUB_STORY_DB } from '../stories/hub-story-reads'
 import { sheetAtRest } from '../stories/sheet-at-rest'
-import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
   closeMenu,

@@ -4,6 +4,8 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
+
 import { useMinuteNow } from './use-minute-now'
 
 // Stubbed: importing the real package reaches react-native's Flow source, which the unit bundler
@@ -15,25 +17,7 @@ vi.mock('@react-navigation/native', async () => {
 
 type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
 
-function stubNavigation() {
-  const listeners = new Map<string, Set<() => void>>()
-  let focused = true
-  return {
-    isFocused: () => focused,
-    addListener: (event: string, cb: () => void) => {
-      const set = listeners.get(event) ?? new Set<() => void>()
-      set.add(cb)
-      listeners.set(event, set)
-      return () => set.delete(cb)
-    },
-    emit(event: 'focus' | 'blur') {
-      focused = event === 'focus'
-      act(() => listeners.get(event)?.forEach((cb) => cb()))
-    },
-  }
-}
-
-function renderNow(navigation = stubNavigation()) {
+function renderNow(navigation = stubNavigation(true)) {
   let renders = 0
   const hook = renderHook(
     () => {
@@ -42,7 +26,7 @@ function renderNow(navigation = stubNavigation()) {
     },
     {
       wrapper: ({ children }: { children: ReactNode }) => (
-        <NavigationContext.Provider value={navigation as unknown as NavigationValue}>
+        <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
           {children}
         </NavigationContext.Provider>
       ),
@@ -88,14 +72,14 @@ describe('useMinuteNow', () => {
 
   it('rests under a covering screen and catches up as it shows', () => {
     const { result, navigation, renders } = renderNow()
-    navigation.emit('blur')
+    act(() => navigation.emit('blur'))
     const covered = renders()
 
     pass(300_000)
     expect(renders()).toBe(covered)
     expect(result.current).toBe(1_000_000)
 
-    navigation.emit('focus')
+    act(() => navigation.emit('focus'))
     expect(result.current).toBe(1_300_000)
     pass(60_000)
     expect(result.current).toBe(1_360_000)

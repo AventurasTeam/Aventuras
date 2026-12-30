@@ -5,6 +5,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
 import { __resetDiagnosticsGate, clearBuffers, configureDiagnosticsGate } from '@/lib/diagnostics'
 import { diagnosticsHubStore, HUB_INITIAL_STATE, type HubState } from '@/lib/stores'
@@ -14,7 +15,6 @@ import { pushDetail, pushRun, pushTurn } from './turns-slot'
 import { __setDeltaLogReads } from '../delta-log/reads'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
-import { stubNavigation } from '../stories/stub-navigation'
 import { recordRun, storyRun } from '../stories/turn-fixtures'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.

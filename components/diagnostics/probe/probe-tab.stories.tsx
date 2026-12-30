@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
 import { STORY_SETTINGS_DEFAULTS } from '@/lib/db'
@@ -28,7 +29,6 @@ import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
 import { storiesDb } from '../stories/stories-db'
-import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
   expectPressed,

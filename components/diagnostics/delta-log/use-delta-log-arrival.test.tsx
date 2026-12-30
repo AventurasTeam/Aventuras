@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import type { Delta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { DeltaNameMap } from '@/lib/history'
@@ -19,7 +20,6 @@ import { __setDeltaLogReads, type DeltaLogReads } from './reads'
 import { useDeltaLogArrival } from './use-delta-log-arrival'
 import type { DeltaNameMaps } from './use-delta-name-maps'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
-import { stubNavigation } from '../stories/stub-navigation'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.
 vi.mock('@react-navigation/native', async () => {

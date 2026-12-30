@@ -13,6 +13,8 @@ import {
 } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
+
 import type { ExpansionProps, FocusProps, HubRowListProps, RowExpansion } from './row-list-shared'
 import { HubRowList } from './row-list.native'
 import { useListExpansion } from './use-list-expansion'
@@ -163,24 +165,6 @@ function renderRow(item: string, expansion: RowExpansion | undefined): ReactNode
 
 type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
 
-function stubNavigation(initiallyFocused: boolean) {
-  const listeners = new Map<string, Set<() => void>>()
-  let focused = initiallyFocused
-  return {
-    isFocused: () => focused,
-    addListener: (event: string, listener: () => void) => {
-      const set = listeners.get(event) ?? new Set<() => void>()
-      set.add(listener)
-      listeners.set(event, set)
-      return () => set.delete(listener)
-    },
-    emit(event: 'focus' | 'blur') {
-      focused = event === 'focus'
-      act(() => listeners.get(event)?.forEach((listener) => listener()))
-    },
-  }
-}
-
 function renderList(
   props: Partial<Pick<HubRowListProps<string>, 'items' | 'footer'>> &
     ExpansionProps &
@@ -192,7 +176,7 @@ function renderList(
     navigation === undefined ? (
       list
     ) : (
-      <NavigationContext.Provider value={navigation as unknown as NavigationValue}>
+      <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
         {list}
       </NavigationContext.Provider>
     ),
@@ -457,10 +441,10 @@ describe('the native hub row list', () => {
     layOut()
     expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
 
-    navigation.emit('blur')
+    act(() => navigation.emit('blur'))
     expect(scrollAnchor()).toBeUndefined()
 
-    navigation.emit('focus')
+    act(() => navigation.emit('focus'))
     expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
   })
 
@@ -506,7 +490,7 @@ describe('the native hub row list', () => {
     function followedList(items = ITEMS, navigation = stubNavigation(true)) {
       vi.useFakeTimers()
       const list = (rows: readonly string[], open: string | null = null) => (
-        <NavigationContext.Provider value={navigation as unknown as NavigationValue}>
+        <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
           <HubRowList
             items={rows}
             keyOf={(item) => item}
@@ -1230,14 +1214,14 @@ describe('the native hub row list', () => {
     layOut()
     act(() => vi.advanceTimersByTime(50))
 
-    navigation.emit('blur')
+    act(() => navigation.emit('blur'))
     act(() => vi.advanceTimersByTime(1000))
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
     act(() => captured().onScrollBeginDrag?.())
     expect(onFocusDone).not.toHaveBeenCalled()
 
     flatList.failures = 0
-    navigation.emit('focus')
+    act(() => navigation.emit('focus'))
     act(() => vi.advanceTimersByTime(50))
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(3)
     expect(onFocusDone).toHaveBeenCalledTimes(1)
@@ -1295,7 +1279,7 @@ describe('the native hub row list', () => {
     expect(flatList.scrollToIndex).not.toHaveBeenCalled()
     expect(onFocusDone).not.toHaveBeenCalled()
 
-    navigation.emit('focus')
+    act(() => navigation.emit('focus'))
 
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)
     act(() => vi.advanceTimersByTime(50))
@@ -1310,7 +1294,7 @@ describe('the native hub row list', () => {
 
     expect(onFocusDone).not.toHaveBeenCalled()
 
-    navigation.emit('focus')
+    act(() => navigation.emit('focus'))
 
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
