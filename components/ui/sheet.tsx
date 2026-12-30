@@ -489,14 +489,15 @@ function BottomSheetContent({
       onChange={handleChange}
       onDismiss={() => {
         if (!isMountedRef.current) return
-        const reopen = isDismissingRef.current && latest.current.open
+        const hostClosed = isDismissingRef.current
         isDismissingRef.current = false
         isPresentedRef.current = false
         isSettledRef.current = false
         isDismissHeldRef.current = false
-        // This closure is the close's render, whose onOpenChange can't report against a reopen.
-        if (reopen) setReopenCount((n) => n + 1)
-        else onOpenChange(false)
+        // gorhom may call the open render's closure, whose onOpenChange would report again a close
+        // that the host made itself.
+        if (!hostClosed) onOpenChange(false)
+        else if (latest.current.open) setReopenCount((n) => n + 1)
         latest.current.onDismissed?.()
       }}
     >
