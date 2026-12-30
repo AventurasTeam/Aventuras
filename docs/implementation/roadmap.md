@@ -713,8 +713,8 @@ own.
   hand-roll a web `title` behind a conditional wrapper, which remounts
   the control as the reason appears, and give native no reason at all:
   the toolbar's search `Input` (`components/compounds/toolbar.tsx`),
-  two in `components/compounds/calendar-picker.tsx` (the link-styled
-  `Pressable` and the wrapper around its select), and the import
+  two in `components/compounds/calendar-picker.tsx` (the `Edit in Vault`
+  `TextLink` and the wrapper around its select), and the import
   dialog's clipboard `SourceButton`, which takes a reason but doesn't
   pass it to `Button`. The Actions menu's rows show the native line
   (`components/compounds/actions-menu-row.tsx`). Widened from triage
@@ -960,14 +960,17 @@ own.
   2026-10-24 by the AI writer map's slice review. Routed from triage
   2026-10-25.
 - **M9.2 — Link-shaped actions disagree on focus ring and tap floor.**
-  Links draw `TextLink` or `InlineLink` (`components/ui/`). Two actions
+  Links draw `TextLink` or `InlineLink` (`components/ui/`). Three actions
   drawn like links are left: `TextToggle`
   (`components/compounds/entry-card-system.tsx`), a toggle with its ring
-  on the inner text and its phone floor in padding cancelled by margins,
-  and `Set as lead` (`components/reader/peek/peek-head.tsx`), a
+  on the inner text and its phone floor in padding cancelled by margins;
+  `Set as lead` (`components/reader/peek/peek-head.tsx`), a
   dashed-underlined button with its own ring, `hitSlop` and, on phone,
-  the head's height. Sharing a primitive would change behaviour rather
-  than dedupe, so it wants a call on one variant or two.
+  the head's height; and the reply's token count (`TokenText`,
+  `components/compounds/entry-card-tokens.tsx`), a dotted-underlined
+  toggle with its ring on the inner text and no phone floor. Sharing a
+  primitive would change behaviour rather than dedupe, so it wants a
+  call on one variant or two.
 
 - **M9.2 — The web Dialog and AlertDialog never animate their close.**
   Both primitives carry `animate-fade-in` and nothing on exit, while
