@@ -1106,6 +1106,42 @@ export const TheCaretIsFoundInTheBoxsOwnStyles: Story = {
   },
 }
 
+const RTL_TEXT = Array.from(
+  { length: 24 },
+  (_, i) => `الدور ${i + 1}: ينعطف الممر، والباب الذي دخلت منه لم يعد خلفك في هذه الليلة.`,
+).join(' ')
+
+/** Right-to-left text that scrolls has its scrollbar on the left, which `clientLeft` counts in. */
+export const TheCaretIsFoundBesideAScrollbarOnTheLeft: Story = {
+  args: {
+    rows: OVERFLOW_ROWS.map((row) => (row.id === 'o14' ? { ...row, content: RTL_TEXT } : row)),
+  },
+  play: async () => {
+    const scroller = readerScroller()
+    await settleLanding(scroller)
+    const textarea = (await openEditor('o14')) as HTMLTextAreaElement
+    await waitFor(() => expect(textarea).toHaveFocus())
+    expect(getComputedStyle(textarea).direction).toBe('rtl')
+    // The browser under test draws no scrollbars; a 1 px border and one of 40 px stand in.
+    Object.defineProperty(textarea, 'clientLeft', { value: 41 })
+    await scrollToDistance(scroller, 0)
+    textarea.setSelectionRange(700, 700)
+    textarea.scrollTop = 3 * LINE_PX
+    await waitRest()
+    await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
+    const startOfLine = (line: number) => {
+      const hit = document.caretPositionFromPoint(
+        textarea.getBoundingClientRect().right - 14,
+        scroller.getBoundingClientRect().top + (line - 0.25) * LINE_PX,
+      )
+      if (hit?.offsetNode !== textarea) throw new Error(`no editor text on line ${line}`)
+      return hit.offset
+    }
+    expect(startOfLine(1)).toBeLessThanOrEqual(700)
+    expect(startOfLine(2)).toBeGreaterThan(700)
+  },
+}
+
 function rowHiddenPx(id: string, scroller: HTMLElement): { above: number; below: number } {
   const row = entryRow(id).getBoundingClientRect()
   const view = scroller.getBoundingClientRect()

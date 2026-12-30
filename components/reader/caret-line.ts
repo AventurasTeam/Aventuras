@@ -11,9 +11,12 @@ export function caretLineTop(textarea: HTMLTextAreaElement): number {
   for (const name of copy.getAttributeNames()) {
     if (!COPIED_ATTRIBUTES.has(name)) copy.removeAttribute(name)
   }
-  // Its own scrollbar would take width the box's text may have.
+  // Its own scrollbar would take width the box's text may have. The borders are not `clientLeft`,
+  // which counts a scrollbar on the left in.
+  const { borderLeftWidth, borderRightWidth } = getComputedStyle(textarea)
+  const borders = parseFloat(borderLeftWidth) + parseFloat(borderRightWidth)
   copy.style.overflow = 'hidden'
-  copy.style.width = `${textarea.clientWidth + 2 * textarea.clientLeft}px`
+  copy.style.width = `${textarea.clientWidth + borders}px`
   copy.style.height = '0'
   copy.style.minHeight = '0'
   copy.style.maxHeight = 'none'
