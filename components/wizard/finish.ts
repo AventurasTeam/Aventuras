@@ -40,6 +40,7 @@ import {
   type InstalledModelInfo,
   type ModelFilesMissing,
 } from '@/lib/embedder'
+import { dedupeTerms } from '@/lib/keyword-terms'
 import {
   checkParentChain,
   cleanList,
@@ -211,7 +212,7 @@ function castEntityInput(
     name: draft.name,
     description: draft.description.trim().length > 0 ? draft.description : null,
     status: draft.status,
-    tags: cleanList(draft.tags),
+    tags: dedupeTerms(draft.tags),
   }
   switch (draft.kind) {
     case 'character':
@@ -401,7 +402,7 @@ export async function finishWizard(
         openingMetadata,
         leadId: lead?.id,
         cast: castRows,
-        lore: s.lore.map((row) => ({ ...row, tags: cleanList(row.tags) })),
+        lore: s.lore.map((row) => ({ ...row, tags: dedupeTerms(row.tags) })),
         embed: {
           config: embedConfig,
           exec: embedCtx.exec,

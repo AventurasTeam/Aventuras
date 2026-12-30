@@ -122,7 +122,7 @@ describe('liveLinkFilter', () => {
 
     const filter = await liveLinkFilter([del], ctx)
 
-    expect(ids(filter('b1', capturedBy(del)))).toMatchObject({
+    expect(ids(filter.keptChildren('b1', capturedBy(del)))).toMatchObject({
       character_relationships: ['rel_1'],
       translations: ['tr_rel', 'tr_own'],
     })
@@ -148,7 +148,7 @@ describe('liveLinkFilter', () => {
 
     const filter = await liveLinkFilter([del], ctx)
 
-    expect(ids(filter('b1', capturedBy(del)))).toMatchObject({
+    expect(ids(filter.keptChildren('b1', capturedBy(del)))).toMatchObject({
       character_relationships: [],
       translations: ['tr_lore_live'],
     })
@@ -167,7 +167,7 @@ describe('liveLinkFilter', () => {
 
     const filter = await liveLinkFilter([del], ctx)
 
-    expect(ids(filter('b1', capturedBy(del)))).toMatchObject({
+    expect(ids(filter.keptChildren('b1', capturedBy(del)))).toMatchObject({
       character_relationships: ['rel_live'],
     })
   })
@@ -210,7 +210,9 @@ describe('liveLinkFilter', () => {
 
     // entry_new is live now but the plan's create removes it; entry_old is gone but its delete
     // in the plan restores it.
-    expect(ids(filter('b1', capturedBy(del)))).toMatchObject({ translations: ['tr_old'] })
+    expect(ids(filter.keptChildren('b1', capturedBy(del)))).toMatchObject({
+      translations: ['tr_old'],
+    })
   })
 
   it('throws for a captured row naming a table nothing registered', async () => {

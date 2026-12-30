@@ -65,10 +65,13 @@ export function planHappenings(ctx: PlanContext): void {
       entryId: parentAnchor,
     })
 
+    // One row an entity, the first standing: Plot refuses to save a happening that holds two.
+    const involved = new Set<string>()
     for (const involvement of happening.involvements) {
       // Unrestricted by kind: happening_involvements is polymorphic (location, item, faction ok).
       const entityId = resolveRef(involvement.ref)
-      if (entityId == null) continue
+      if (entityId == null || involved.has(entityId)) continue
+      involved.add(entityId)
       planned.push({
         action: {
           kind: 'createHappeningInvolvement',

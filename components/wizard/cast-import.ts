@@ -2,7 +2,7 @@ import { wizardCastDraftSchema, type WizardCastDraft } from '@/lib/db'
 import { generateId } from '@/lib/ids'
 import { CAST_ID_PREFIX } from '@/lib/stores'
 import { CAST_SOFT_CAPS, type CastSuggestion } from '@/lib/wizard'
-import { checkParentChain } from '@/lib/world'
+import { checkParentChain, cleanList } from '@/lib/world'
 
 // AI-imported strings use the entity-state degradation bounds; arrays use the
 // lower wizard soft caps, with ARRAY_MAX as a hard backstop. The hand-typed
@@ -17,8 +17,8 @@ function clampStr(value: string, max: number): string {
   return value.slice(0, max)
 }
 
-function clampArr(value: readonly string[], softMax: number): string[] {
-  return value.slice(0, Math.min(softMax, ARRAY_MAX))
+function clampArr(value: readonly string[] | undefined, softMax: number): string[] {
+  return cleanList(value).slice(0, Math.min(softMax, ARRAY_MAX))
 }
 
 function norm(name: string): string {
@@ -147,8 +147,8 @@ export function resolveCastImports(
           description: s.description,
           status: s.status,
           voice: clampStr(s.speech ?? '', VOICE_MAX),
-          traits: clampArr(s.traits ?? [], CAST_SOFT_CAPS.traits),
-          drives: clampArr(s.drives ?? [], CAST_SOFT_CAPS.drives),
+          traits: clampArr(s.traits, CAST_SOFT_CAPS.traits),
+          drives: clampArr(s.drives, CAST_SOFT_CAPS.drives),
           visual: {
             physique: clampStr(s.visual?.physique ?? '', FIELD_MAX),
             face: clampStr(s.visual?.face ?? '', FIELD_MAX),
@@ -187,7 +187,7 @@ export function resolveCastImports(
           name: s.name,
           description: s.description,
           status: s.status,
-          agenda: clampArr(s.agenda ?? [], CAST_SOFT_CAPS.agenda),
+          agenda: clampArr(s.agenda, CAST_SOFT_CAPS.agenda),
           standing: clampStr(s.standing ?? '', FIELD_MAX),
         })
     }

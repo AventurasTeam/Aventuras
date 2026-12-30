@@ -1,6 +1,7 @@
 import type { PipelineAction } from '@/lib/actions'
 import { RETRIEVAL_COUNT, type Delta, type EntryMetadata } from '@/lib/db'
 import { t } from '@/lib/i18n'
+import { searchTerm } from '@/lib/keyword-terms'
 import { escapeRegExp } from '@/lib/regexp'
 import { oneLine } from '@/lib/text'
 
@@ -283,13 +284,13 @@ export function pathsMatchingLabel(table: DiffTable, term: string, side?: LinkSi
 
 /** A table's known field paths whose raw path or label holds `text`; a relationship's, sideless. */
 export function fieldPathsMatching(table: DiffTable, text: string): string[] {
-  const needle = searchText(text)
+  const needle = searchTerm(text)
   if (needle === '') return []
   const labels: Labels =
     table === 'character_relationships' ? sidelessRelationshipLabels(null) : LABELS[table]
   return Object.entries(labels)
     .filter(([path, label]) =>
-      [path, label()].some((spelling) => searchText(spelling).includes(needle)),
+      [path, label()].some((spelling) => searchTerm(spelling).includes(needle)),
     )
     .map(([path]) => path)
 }
@@ -387,15 +388,12 @@ export type RemovalSummaryTerm =
   | { kind: 'unknown' }
   | { kind: 'named'; name: string }
 
-/** `text` as a search compares it: trimmed, lower-cased, each whitespace run one space. */
-export const searchText = (text: string) => oneLine(text).toLocaleLowerCase()
-
 /**
- * Whether `needle`, as `searchText` gives it, begins at a word of `text` and may run across
+ * Whether `needle`, as `searchTerm` gives it, begins at a word of `text` and may run across
  * words: "when" and "removed when" start words of "Removed when", "moved" doesn't.
  */
 export function startsAWord(text: string, needle: string): boolean {
-  return needle !== '' && ` ${searchText(text)}`.includes(` ${needle}`)
+  return needle !== '' && ` ${searchTerm(text)}`.includes(` ${needle}`)
 }
 
 // The name between lead and tail, maybe partial ("Removed when Ka" names Ka, "…Kael w" names Kael).
@@ -413,9 +411,9 @@ function typedName(lead: string, tail: string, term: string): string | null {
  * → `named`; a word run of its wording → `any`; the unknown-end wording typed whole → `unknown`.
  */
 export function removalSummaryTerm(term: string): RemovalSummaryTerm | null {
-  const needle = searchText(term)
+  const needle = searchTerm(term)
   if (needle === '') return null
-  if (needle === searchText(t('history:summary.removedWithUnknown'))) return { kind: 'unknown' }
+  if (needle === searchTerm(t('history:summary.removedWithUnknown'))) return { kind: 'unknown' }
   const summary = slotPattern(t('history:summary.removedWith', { name: SLOT }))
   if (summary == null) return null
   const name = typedName(summary.lead, summary.tail, term)

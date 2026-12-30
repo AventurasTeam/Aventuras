@@ -156,8 +156,9 @@ export type DomainRegistration = {
    */
   rowKeepingColumns?: readonly [string, ...string[]]
   /**
-   * The table's unique key past its id and branch, in columns no update writes: a reversal finds a
-   * key's newer holder by its create (`docs/generation-pipeline.md` → Reverse-replay).
+   * The columns, past its id and branch, that no two rows may share, a unique index on them or not.
+   * No update writes them: a reversal finds a key's newer holder by its create
+   * (`docs/generation-pipeline.md` → Reverse-replay).
    */
   naturalKey?: readonly [string, ...string[]]
   /** Every array in a schema-backed column that declares one must be declared. */

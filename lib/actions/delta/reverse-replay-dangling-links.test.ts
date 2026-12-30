@@ -11,12 +11,18 @@ import {
   happenings,
   stories,
   translations,
+  type CharacterState,
   type Delta,
   type NewEntity,
   type NewTranslation,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { entitiesStore, generationStore } from '@/lib/stores'
+import {
+  entitiesStore,
+  generationStore,
+  happeningAwarenessStore,
+  happeningInvolvementsStore,
+} from '@/lib/stores'
 
 import { applyDeltaAction } from './apply-delta-action'
 import { reverseAndPruneDeltaRows, reverseReplayDeltas } from './reverse-replay'
@@ -87,6 +93,18 @@ async function undoHead(): Promise<void> {
   const all = (await ctx.db.select().from(deltas).orderBy(desc(deltas.logPosition))) as Delta[]
   const head = all[0].actionId
   const target = all.filter((d) => d.actionId === head)
+  await reverseAndPruneDeltaRows(await selectReversalSet(ctx, { branchId: 'b1', target }), ctx, {
+    keepRedoExact: false,
+  })
+}
+
+/** Reverses one action alone, as a rollback does that spares the writes after it. */
+async function undoOnly(actionId: string): Promise<void> {
+  const target = (await ctx.db
+    .select()
+    .from(deltas)
+    .where(eq(deltas.actionId, actionId))
+    .orderBy(desc(deltas.logPosition))) as Delta[]
   await reverseAndPruneDeltaRows(await selectReversalSet(ctx, { branchId: 'b1', target }), ctx, {
     keepRedoExact: false,
   })
@@ -315,6 +333,56 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
     ])
   })
 
+  it.each<[string, string[], { id: string }[]]>([
+    ['restores a translation of a relationship another delete puts back', [], [{ id: 'tr_1' }]],
+    ['skips a translation of a captured relationship the filter drops', ['char_lead'], []],
+  ])('%s', async (_case, removed, translated) => {
+    await passAction('act_rel')({
+      kind: 'upsertCharacterRelationship',
+      source: 'user_edit',
+      payload: {
+        branchId: 'b1',
+        subjectId: 'char_lead',
+        objectId: 'char_x',
+        kind: 'rival',
+        inverseKind: null,
+      },
+    })
+    const [rel] = await ctx.db.select().from(characterRelationships)
+    await passAction('act_tr')({
+      kind: 'createTranslation',
+      source: 'user_edit',
+      payload: { entry: translation('tr_1', 'character_relationship', rel.id) },
+    })
+    await passAction('act_drop_tr')({
+      kind: 'deleteTranslation',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'tr_1' },
+    })
+    await passAction('act_drop_x')({
+      kind: 'deleteEntity',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'char_x' },
+    })
+    // The relationship's other end goes by a delete the reversal spares.
+    for (const id of removed)
+      await passAction('act_other')({
+        kind: 'deleteEntity',
+        source: 'user_edit',
+        payload: { branchId: 'b1', id },
+      })
+
+    const target = (
+      (await ctx.db.select().from(deltas).orderBy(desc(deltas.logPosition))) as Delta[]
+    ).filter((d) => d.actionId === 'act_drop_x' || d.actionId === 'act_drop_tr')
+    await reverseAndPruneDeltaRows(await selectReversalSet(ctx, { branchId: 'b1', target }), ctx, {
+      keepRedoExact: false,
+    })
+
+    expect(await ctx.db.select({ id: translations.id }).from(translations)).toEqual(translated)
+    expect(await ctx.db.select().from(characterRelationships)).toHaveLength(translated.length)
+  })
+
   it('restores a link naming a row an earlier-reversed delete in the same plan restores', async () => {
     await ctx.db
       .insert(happenings)
@@ -377,6 +445,173 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
 
     expect(await ctx.db.select().from(happenings)).toEqual([])
     expect(await danglingInvolvements()).toEqual([])
+  })
+
+  it.each([
+    {
+      link: 'an awareness row',
+      create: {
+        kind: 'upsertHappeningAwareness',
+        source: 'user_edit',
+        payload: {
+          branchId: 'b1',
+          happeningId: 'hap_old',
+          characterId: 'char_x',
+          proseEntryId: null,
+        },
+      } satisfies PipelineAction,
+      remove: (id: string): PipelineAction => ({
+        kind: 'deleteHappeningAwareness',
+        source: 'user_edit',
+        payload: { branchId: 'b1', id },
+      }),
+      stored: () => ctx.db.select({ id: happeningAwareness.id }).from(happeningAwareness),
+      working: () => happeningAwarenessStore.getAwareness('b1').size,
+    },
+    {
+      link: 'an involvement',
+      create: {
+        kind: 'createHappeningInvolvement',
+        source: 'user_edit',
+        payload: {
+          entry: { id: 'hinv_1', branchId: 'b1', happeningId: 'hap_old', entityId: 'char_x' },
+        },
+      } satisfies PipelineAction,
+      remove: (id: string): PipelineAction => ({
+        kind: 'deleteHappeningInvolvement',
+        source: 'user_edit',
+        payload: { branchId: 'b1', id },
+      }),
+      stored: () => ctx.db.select({ id: happeningInvolvements.id }).from(happeningInvolvements),
+      working: () => happeningInvolvementsStore.getInvolvements('b1').size,
+    },
+  ])(
+    'restores no link row whose own far end is gone: $link',
+    async ({ create, remove, stored, working }) => {
+      happeningAwarenessStore.hydrate('b1', [])
+      happeningInvolvementsStore.hydrate('b1', [])
+      await ctx.db
+        .insert(happenings)
+        .values({ id: 'hap_old', branchId: 'b1', title: 'Old', createdAt: 1, updatedAt: 1 })
+      expect(await passAction('act_pair')(create)).toMatchObject({ status: 'ok' })
+      const [{ id }] = await stored()
+      expect(await passAction('act_delete')(remove(id))).toMatchObject({ status: 'ok' })
+      await passAction('act_close')({
+        kind: 'deleteHappening',
+        source: 'chapter_close',
+        payload: { branchId: 'b1', id: 'hap_old' },
+      })
+      expect(await ctx.db.select().from(happenings)).toEqual([])
+
+      await undoOnly('act_delete')
+
+      expect(await stored()).toEqual([])
+      expect(working()).toBe(0)
+      // The link's create goes too: no write is left in the log targeting the skipped row.
+      const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
+      expect(left).toEqual([{ actionId: 'act_close' }])
+    },
+  )
+
+  it('prunes the writes of a captured link it skips', async () => {
+    await ctx.db
+      .insert(happenings)
+      .values({ id: 'hap_n', branchId: 'b1', title: 'Old', createdAt: 1, updatedAt: 1 })
+    await passAction('act_pair')(linkToNew)
+    await passAction('act_delete')({
+      kind: 'deleteEntity',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'char_x' },
+    })
+    await passAction('act_close')({
+      kind: 'deleteHappening',
+      source: 'chapter_close',
+      payload: { branchId: 'b1', id: 'hap_n' },
+    })
+
+    await undoOnly('act_delete')
+
+    expect(await ctx.db.select().from(happeningInvolvements)).toEqual([])
+    const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
+    expect(left).toEqual([{ actionId: 'act_close' }])
+  })
+
+  it('refuses a CTRL-Z that would prune a skipped link, whose writes redo cannot restore', async () => {
+    await ctx.db
+      .insert(happenings)
+      .values({ id: 'hap_n', branchId: 'b1', title: 'Old', createdAt: 1, updatedAt: 1 })
+    await passAction('act_pair')(linkToNew)
+    await passAction('act_delete')({
+      kind: 'deleteHappeningInvolvement',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'hinv_n' },
+    })
+    // Removed with no delta, as no writer above a CTRL-Z's group removes a happening.
+    await ctx.db.delete(happenings)
+    const target = (await ctx.db
+      .select()
+      .from(deltas)
+      .where(eq(deltas.actionId, 'act_delete'))) as Delta[]
+
+    await expect(
+      reverseAndPruneDeltaRows(await selectReversalSet(ctx, { branchId: 'b1', target }), ctx, {
+        keepRedoExact: true,
+      }),
+    ).rejects.toMatchObject({ refusal: 'pruned-outside-redo' })
+    expect(await ctx.db.select().from(deltas)).toHaveLength(2)
+  })
+
+  it('restores a deleted link whose happening the same reversal restores', async () => {
+    await ctx.db
+      .insert(happenings)
+      .values({ id: 'hap_n', branchId: 'b1', title: 'Old', createdAt: 1, updatedAt: 1 })
+    await passAction('act_pair')(linkToNew)
+    const undone = passAction('act_undone')
+    await undone({
+      kind: 'deleteHappeningInvolvement',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'hinv_n' },
+    })
+    await undone({
+      kind: 'deleteHappening',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'hap_n' },
+    })
+
+    await undoOnly('act_undone')
+
+    const inv = await ctx.db.select({ id: happeningInvolvements.id }).from(happeningInvolvements)
+    expect(inv).toEqual([{ id: 'hinv_n' }])
+    expect(await danglingInvolvements()).toEqual([])
+  })
+
+  it('restores a character whose faction is gone, without it', async () => {
+    const state: CharacterState = {
+      visual: {},
+      traits: [],
+      drives: [],
+      current_location_id: null,
+      equipped_items: [],
+      inventory: [],
+      faction_id: 'fac_pact',
+      lastSeenAt: null,
+    }
+    await ctx.db.insert(entities).values([
+      { ...character('fac_pact', 'Iron Pact'), kind: 'faction' },
+      { ...character('char_member', 'Vorne'), state },
+    ])
+    const remove = (id: string): PipelineAction => ({
+      kind: 'deleteEntity',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id },
+    })
+    await passAction('act_member')(remove('char_member'))
+    await passAction('act_faction')(remove('fac_pact'))
+
+    await undoOnly('act_member')
+
+    const [member] = await ctx.db.select().from(entities).where(eq(entities.id, 'char_member'))
+    expect(member.state).toMatchObject({ faction_id: null })
   })
 
   it('reads the named rows in one query per table, however many links the undo restores', async () => {

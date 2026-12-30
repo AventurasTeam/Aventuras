@@ -7,6 +7,7 @@ import {
   deltas,
   entities,
   happeningAwareness,
+  happeningInvolvements,
   happenings,
   stories,
   translations,
@@ -20,6 +21,7 @@ import {
   entitiesStore,
   entriesStore,
   happeningAwarenessStore,
+  happeningInvolvementsStore,
   happeningsStore,
   resetAllStores,
 } from '@/lib/stores'
@@ -43,7 +45,7 @@ let ctx: DbCtx
 
 type Row = { id: string } & Record<string, unknown>
 
-/** A link table with a unique key: how the user and a pass write the pair, and its rows. */
+/** A link table that holds a pair once: how the user and a pass write the pair, and its rows. */
 type LinkTable = {
   user: (value: string, other?: string) => PipelineAction
   pass: (value: string, prose: string, other?: string) => PipelineAction
@@ -113,6 +115,48 @@ const awareness: LinkTable = {
   }),
   stored: () => ctx.db.select().from(happeningAwareness).orderBy(asc(happeningAwareness.id)),
   working: () => [...happeningAwarenessStore.getAwareness(B).values()],
+}
+
+let mintedInvolvements = 0
+
+const involve = (value: string, other: string) => ({
+  entry: {
+    id: `hinv_${++mintedInvolvements}`,
+    branchId: B,
+    happeningId: happeningOf(other),
+    entityId: KAEL,
+    role: value,
+  },
+})
+
+const involvements: LinkTable = {
+  // No upsert here: Plot's save updates the pair it finds and creates one it doesn't.
+  user: (value, other = MIRA) => {
+    const found = involvements.working().find((row) => row.happeningId === happeningOf(other))
+    return found === undefined
+      ? {
+          kind: 'createHappeningInvolvement',
+          source: 'user_edit',
+          payload: involve(value, other),
+        }
+      : {
+          kind: 'updateHappeningInvolvement',
+          source: 'user_edit',
+          payload: { branchId: B, id: found.id, patch: { role: value } },
+        }
+  },
+  pass: (value, prose, other = MIRA) => ({
+    kind: 'createHappeningInvolvement',
+    source: 'periodic_classifier',
+    payload: { ...involve(value, other), proseEntryId: prose },
+  }),
+  remove: (id) => ({
+    kind: 'deleteHappeningInvolvement',
+    source: 'user_edit',
+    payload: { branchId: B, id },
+  }),
+  stored: () => ctx.db.select().from(happeningInvolvements).orderBy(asc(happeningInvolvements.id)),
+  working: () => [...happeningInvolvementsStore.getInvolvements(B).values()],
 }
 
 const character = (id: string): NewEntity => ({
@@ -190,6 +234,7 @@ beforeEach(async () => {
   happeningsStore.hydrate(B, await ctx.db.select().from(happenings))
   characterRelationshipsStore.hydrate(B, [])
   happeningAwarenessStore.hydrate(B, [])
+  happeningInvolvementsStore.hydrate(B, [])
   entriesStore.hydrate(B, [])
 })
 
@@ -219,6 +264,7 @@ async function readded(link: LinkTable): Promise<{ first: Row; second: Row }> {
 describe.each([
   { table: 'character_relationships', link: relationships },
   { table: 'happening_awareness', link: awareness },
+  { table: 'happening_involvements', link: involvements },
 ])('a reversal of a delete whose pair was added again, on $table', ({ link }) => {
   it('CTRL-Z takes the newer pair out and restores the deleted one', async () => {
     const { first, second } = await readded(link)
@@ -370,6 +416,40 @@ describe.each([
   })
 })
 
+// A close's merge is the writer that adds an involvement to a happening the branch already has.
+it('leaves an entity involved once after a rollback that spares the close which added it again', async () => {
+  await turn(1)
+  await land(involvements.user('witness'), 'act_pair')
+  const first = await onlyRow(involvements)
+  await turn(2)
+  await land(involvements.remove(first.id), 'act_delete')
+  await reword('r1', 'r1 reworded')
+  await land(
+    {
+      kind: 'createHappeningInvolvement',
+      source: 'chapter_close',
+      payload: { ...involve('arsonist', MIRA), proseEntryId: 'r1' },
+    },
+    'act_close',
+    'r1',
+  )
+
+  await rollBackTo('u2')
+  await expectRows(involvements, [first])
+})
+
+// No index refuses a second involvement, so a branch can hold a pair twice from before.
+it('restores one of two involvements that stood together, leaving the other', async () => {
+  await land(involvements.pass('witness', 'r1'), 'act_twin_1')
+  await land(involvements.pass('arsonist', 'r1'), 'act_twin_2')
+  const twins = await involvements.stored()
+  expect(twins).toHaveLength(2)
+  await land(involvements.remove(twins[0].id), 'act_delete')
+
+  expect(await undoLastAction(B, ctx)).toEqual(OK)
+  await expectRows(involvements, twins)
+})
+
 /** What the confirm for undoing the action reads. */
 async function newerPairs(actionId: string): Promise<number> {
   const group = (await log()).filter((d) => d.actionId === actionId).reverse()
@@ -380,6 +460,7 @@ async function newerPairs(actionId: string): Promise<number> {
 describe.each([
   { table: 'character_relationships', link: relationships },
   { table: 'happening_awareness', link: awareness },
+  { table: 'happening_involvements', link: involvements },
 ])('the newer pairs undoing a delete takes out, on $table', ({ link }) => {
   it('counts the live pair added again since', async () => {
     await readded(link)

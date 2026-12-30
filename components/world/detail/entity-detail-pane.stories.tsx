@@ -1633,6 +1633,23 @@ export const PlacementPickerSearchesPlaces: Story = {
   },
 }
 
+/** A part ending in a capital sigma lowercases to the final form, unlike the same letter inside a name. */
+export const PlacementPickerFindsAPartEndingInACapitalSigma: Story = {
+  args: {
+    kind: 'location',
+    row: VARN,
+    entities: [...WITH_VARN, makeEntity({ id: 'loc_gate', kind: 'location', name: 'ΟΔΟΣΕΙΟ' })],
+  },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('tab', { name: /^Connections/ }, WAIT))
+    await userEvent.click(await screen.findByRole('button', { name: 'Part of: Unknown' }, WAIT))
+    const search = await screen.findByPlaceholderText('Search places…', {}, WAIT)
+    await userEvent.type(search, 'ΟΔΟΣ')
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1), WAIT)
+    await expect(screen.getByRole('option', { name: /ΟΔΟΣΕΙΟ/ })).toBeVisible()
+  },
+}
+
 /** A placed place can't go back to Unknown; an unplaced one is still offered as its parent. */
 export const PlacedPickerOffersNoUnknown: Story = {
   args: { kind: 'location', row: MARKET, entities: WITH_VARN },

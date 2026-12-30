@@ -31,8 +31,6 @@ type TagInputProps = {
 
   /** Total tags ceiling. When reached, the input visually disables; chip × still works. */
   maxCount?: number
-  /** Per-tag character cap. Applied to typing (`maxLength`) and to paste-split pieces (truncate). */
-  maxTagLength?: number
 }
 
 export function TagInput({
@@ -46,7 +44,6 @@ export function TagInput({
   className,
   inputClassName,
   maxCount,
-  maxTagLength,
 }: TagInputProps) {
   const [typed, setTyped] = useState('')
   const [focused, setFocused] = useState(false)
@@ -56,21 +53,15 @@ export function TagInput({
   const atCap = maxCount != null && value.length >= maxCount
   const inputEditable = !disabled && !atCap
 
-  // Commit the currently-typed value if non-empty + non-dupe.
-  // Always clears `typed` afterward — even on dedupe-rejection.
+  // Clears `typed` even when nothing commits (a blank, a dupe).
   // A disabled input keeps focus and still gets keys (RN-Web's readOnly doesn't stop
   // keydown), so it changes nothing here and in handleKeyPress; the typed text waits.
   const commitTyped = useCallback(() => {
     if (disabled) return
-    const trimmed = typed.trim()
-    if (!trimmed) {
-      if (typed !== '') setTyped('')
-      return
-    }
-    const next = commitOne(value, trimmed, maxCount, maxTagLength)
+    const next = commitOne(value, typed, maxCount)
     if (next !== null) onChange(next)
     setTyped('')
-  }, [disabled, typed, value, onChange, maxCount, maxTagLength])
+  }, [disabled, typed, value, onChange, maxCount])
 
   const handleChangeText = useCallback(
     (raw: string) => {
@@ -81,15 +72,15 @@ export function TagInput({
         const tail = raw.slice(lastSepIdx + 1)
         const pieces = splitIncoming(head)
         if (pieces.length > 0) {
-          const next = commitMany(value, pieces, maxCount, maxTagLength)
+          const next = commitMany(value, pieces, maxCount)
           if (next !== null) onChange(next)
         }
-        setTyped(maxTagLength != null ? tail.slice(0, maxTagLength) : tail)
+        setTyped(tail)
         return
       }
-      setTyped(maxTagLength != null ? raw.slice(0, maxTagLength) : raw)
+      setTyped(raw)
     },
-    [value, onChange, maxCount, maxTagLength],
+    [value, onChange, maxCount],
   )
 
   const handleKeyPress = useCallback(
@@ -150,7 +141,7 @@ export function TagInput({
   const wrapper = (
     <View className={wrapperClasses}>
       {value.map((tag, idx) => (
-        <Tag key={tag} removable onRemove={() => removeAt(idx)} disabled={disabled}>
+        <Tag key={`${idx}:${tag}`} removable onRemove={() => removeAt(idx)} disabled={disabled}>
           {tag}
         </Tag>
       ))}
@@ -169,7 +160,6 @@ export function TagInput({
         submitBehavior="submit"
         blurOnSubmit={false}
         returnKeyType="default"
-        maxLength={maxTagLength}
         className={inputClasses}
       />
     </View>

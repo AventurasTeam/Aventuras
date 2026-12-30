@@ -2,7 +2,6 @@ import type { Entity, EntityKind, InjectionMode } from '@/lib/db'
 import { dedupeTerms, normalizeTerm } from '@/lib/keyword-terms'
 import {
   addedNameKeyword,
-  cleanList,
   MERGE_SCALARS,
   mergedTerms,
   type MergeDeselections,
@@ -89,23 +88,16 @@ function deepEqual(a: unknown, b: unknown): boolean {
   )
 }
 
-/** null when the two sides hold the same set, order aside — nothing to choose between. */
-function partition(a: readonly string[], b: readonly string[]): TermPartition {
-  const aSet = new Set(a)
-  const bSet = new Set(b)
-  const onlyInA = a.filter((t) => !bSet.has(t)).sort()
-  const onlyInB = b.filter((t) => !aSet.has(t)).sort()
-  if (onlyInA.length === 0 && onlyInB.length === 0) return null
-  return { onlyInA, onlyInB, both: a.filter((t) => bSet.has(t)).sort() }
-}
-
 /** `normalizeTerm` key → the spelling the merge writes: `dedupeTerms`' clean first spelling. */
 function firstSpellings(terms: readonly string[]): Map<string, string> {
   return new Map(dedupeTerms(terms).map((term) => [normalizeTerm(term), term]))
 }
 
-/** `partition` by `normalizeTerm`: a case variant is one keyword, in A's spelling when shared. */
-function keywordPartition(a: readonly string[], b: readonly string[]): TermPartition {
+/**
+ * By `normalizeTerm`: a case variant is one term, in A's spelling when shared. Null when the two
+ * sides hold the same set, order aside, which leaves nothing to choose between.
+ */
+function partition(a: readonly string[], b: readonly string[]): TermPartition {
   const inA = firstSpellings(a)
   const inB = firstSpellings(b)
   const only = (side: Map<string, string>, other: Map<string, string>) =>
@@ -146,9 +138,8 @@ export function mergeChips(
 export function computeDivergence(a: EntitySummary, b: EntitySummary): DiffPayload {
   return {
     divergentScalars: SCALAR_FIELDS.filter((f) => a[f] !== b[f]),
-    // Cleaned as the merge writes them, so whitespace alone offers no choice.
-    tags: partition(cleanList(a.tags), cleanList(b.tags)),
-    keywords: keywordPartition(a.keywords, b.keywords),
+    tags: partition(a.tags, b.tags),
+    keywords: partition(a.keywords, b.keywords),
     stateDivergent: !deepEqual(a.state, b.state),
   }
 }

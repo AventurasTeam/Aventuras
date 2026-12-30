@@ -149,10 +149,6 @@ export const MaxCountReached: Story = {
   ),
 }
 
-export const MaxTagLength: Story = {
-  render: () => <Harness placeholder="Type a long tag — capped at 12 chars" maxTagLength={12} />,
-}
-
 export const CommitOnEnter: Story = {
   render: () => <Harness placeholder="Add tags…" />,
   play: async () => {
@@ -280,6 +276,17 @@ export const RemoveViaChipX: Story = {
       expect(screen.getByText('fantasy')).toBeInTheDocument()
       expect(screen.getByText('dystopia')).toBeInTheDocument()
     })
+  },
+}
+
+// A list stored before saves cleaned it can hold one term twice. Under one React key the removed
+// chip would stay on screen.
+export const RemovesOneOfTwoAlikeChips: Story = {
+  render: () => <Harness initial={['brave', 'tall', 'brave']} placeholder="Add tags…" />,
+  play: async ({ canvas }) => {
+    expect(chipTexts()).toEqual(['brave', 'tall', 'brave'])
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Remove' })[0]!)
+    await waitFor(() => expect(chipTexts()).toEqual(['tall', 'brave']))
   },
 }
 

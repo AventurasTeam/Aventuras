@@ -57,8 +57,11 @@ it("declares every delta-logged table's unique key", () => {
     if (keys.length > 0) unique[name] = keys
     if (entry.naturalKey !== undefined) declared[name] = [[...entry.naturalKey]]
   }
+  // Its key has no index: Plot's form and a close's merge hold an entity once per happening.
+  const { happening_involvements: involvement, ...indexed } = declared
+  expect(involvement).toEqual([['happeningId', 'entityId']])
   expect(unique).toEqual({
-    ...declared,
+    ...indexed,
     // No writer yet. Its key can move on an update, which the closure, reading creates, would miss.
     branch_era_flips: [['atWorldtime']],
   })

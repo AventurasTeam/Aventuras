@@ -1088,6 +1088,18 @@ describe('resolveCollision — merge tags and keywords', () => {
     expect(await entityRow('char_a')).toMatchObject({ tags: ['guard'], keywords: ['the guard'] })
   })
 
+  it("a merge's case-twin tag undoes to the canonical's own tags", async () => {
+    await setTerms('char_a', { tags: ['Brave'] })
+    await setTerms('char_b', { tags: ['brave', 'tall'] })
+
+    expect(await resolveCollision('b1', MERGE_B_INTO_A, ctx)).toEqual({ status: 'ok' })
+    expect(await entityRow('char_a')).toMatchObject({ tags: ['Brave', 'tall'] })
+
+    await undoAll()
+    expect(await entityRow('char_a')).toMatchObject({ tags: ['Brave'] })
+    expect(await entityRow('char_b')).toMatchObject({ tags: ['brave', 'tall'] })
+  })
+
   it('leaves out a deselected tag and keyword, whichever row held it', async () => {
     const resolution: MergeResolution = {
       ...MERGE_B_INTO_A,

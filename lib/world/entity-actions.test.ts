@@ -1146,6 +1146,24 @@ describe('entityActions — clean term lists', () => {
     ).toEqual({ state: { ...KAEL_STATE, traits: ['former soldier', 'scarred'] } })
   })
 
+  it('holds one tag per term whatever its case: in a create, an edit, and where a stored twin goes', () => {
+    const [create] = entityActions({
+      branchEntities: [],
+      kind: 'character',
+      row: null,
+      draft: { ...characterDraftFrom(null, []), name: 'Kael', tags: ['Brave', 'brave', 'tall'] },
+      relationships: [],
+      ...AT,
+    })
+    expect(create).toMatchObject({ payload: { entry: { tags: ['Brave', 'tall'] } } })
+    const row = kaelWith({}, { tags: ['Brave', 'brave'] })
+    const draft = characterDraftFrom(row, [MIRA_LINK])
+    expect(saveCharacter(row, draft)).toEqual([])
+    expect(updatePatch(saveCharacter(row, { ...draft, tags: ['brave'] }))).toEqual({
+      tags: ['brave'],
+    })
+  })
+
   it('writes nothing for a stored tag, drive or agenda item beside its twin, and each once when one is added', () => {
     const row = kaelWith(
       { drives: ['find the crown', 'find  the crown'] },

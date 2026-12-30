@@ -1,4 +1,5 @@
 import { inheritedEntryMetadata, type EntityKind, type EntryMetadata } from '@/lib/db'
+import { isStringArray } from '@/lib/json-object'
 
 import { lastTwoReplies } from './replies'
 import {
@@ -89,8 +90,7 @@ function priorScene(undoPayload: unknown): Partial<SceneFields> {
   if ('sceneEntities' in metadata) {
     const ids = metadata.sceneEntities
     if (ids === null) prior.sceneEntities = []
-    else if (Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
-      prior.sceneEntities = ids
+    else if (isStringArray(ids)) prior.sceneEntities = ids
   }
   if ('currentLocationId' in metadata) {
     const id = metadata.currentLocationId

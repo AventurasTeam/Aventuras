@@ -12,7 +12,7 @@ import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import type { Entity, EntityKind } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { normalizeTerm } from '@/lib/keyword-terms'
+import { searchTerm } from '@/lib/keyword-terms'
 import { collate, compareAge } from '@/lib/list-modules'
 
 import { PickerField } from './picker-field'
@@ -76,13 +76,13 @@ export function EntityPicker({
   const missing = hasValue && selected == null
 
   const sections = useMemo<Section<Entity>[]>(() => {
-    const needle = normalizeTerm(query)
+    const needle = searchTerm(query)
     const excluded = new Set(excludeIds ?? [])
     const eligible = entities.filter(
       (e) =>
         kinds.includes(e.kind) &&
         (!excluded.has(e.id) || e.id === value) &&
-        (needle === '' || normalizeTerm(e.name).includes(needle)),
+        (needle === '' || searchTerm(e.name).includes(needle)),
     )
     return KIND_ORDER.filter((kind) => kinds.includes(kind))
       .map((kind): Section<Entity> => {

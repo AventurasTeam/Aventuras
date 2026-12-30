@@ -28,6 +28,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { resetAllStores } from '@/lib/stores'
 
+import { lookup } from './__tests__/lookup'
 import { diffProse, type ProseTarget } from './diff-prose'
 import { walkTarget, type DiffCacheEntry } from './diff-walk'
 
@@ -84,11 +85,6 @@ async function walked(delta: Delta): Promise<DiffCacheEntry> {
   if (entry === undefined) throw new Error(`the walk resolved no entry for ${delta.id}`)
   return entry
 }
-
-const lookup =
-  (map: Readonly<Record<string, string>>) =>
-  (key: string): string | null =>
-    Object.hasOwn(map, key) ? map[key] : null
 
 const LIVE_NAMES = lookup({ char_aria: 'Aria', char_kael: 'Kael', char_mira: 'Mira' })
 const CHAPTER_LABELS = lookup({ chap_3: 'Chapter 3' })

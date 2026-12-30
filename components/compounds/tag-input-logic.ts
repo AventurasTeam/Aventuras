@@ -6,23 +6,19 @@ function dedupesAgainst(existing: readonly string[], candidate: string): boolean
 }
 
 /**
- * The chips with `candidate` added in its clean spelling (`cleanTerm`), cut to `maxTagLength`.
- * Null when the candidate is blank, matches a chip by `normalizeTerm`, or the chips are at
- * `maxCount`.
+ * The chips with `candidate` added in its clean spelling (`cleanTerm`). Null when the candidate is
+ * blank, matches a chip by `normalizeTerm`, or the chips are at `maxCount`.
  */
 export function commitOne(
   existing: readonly string[],
   candidate: string,
   maxCount: number | undefined,
-  maxTagLength: number | undefined,
 ): string[] | null {
   const cleaned = cleanTerm(candidate)
   if (!cleaned) return null
-  // A cut can land just after the space between two words.
-  const capped = maxTagLength != null ? cleaned.slice(0, maxTagLength).trimEnd() : cleaned
-  if (dedupesAgainst(existing, capped)) return null
+  if (dedupesAgainst(existing, cleaned)) return null
   if (maxCount != null && existing.length >= maxCount) return null
-  return [...existing, capped]
+  return [...existing, cleaned]
 }
 
 /**
@@ -33,11 +29,10 @@ export function commitMany(
   existing: readonly string[],
   candidates: readonly string[],
   maxCount: number | undefined,
-  maxTagLength: number | undefined,
 ): string[] | null {
   let next: string[] | null = null
   for (const c of candidates) {
-    next = commitOne(next ?? existing, c, maxCount, maxTagLength) ?? next
+    next = commitOne(next ?? existing, c, maxCount) ?? next
   }
   return next
 }

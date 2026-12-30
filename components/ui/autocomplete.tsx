@@ -6,6 +6,7 @@ import {
   type Section,
 } from '@/components/ui/searchable-overlay-list'
 import { Text } from '@/components/ui/text'
+import { normalizeTerm, searchTerm } from '@/lib/keyword-terms'
 import { cn } from '@/lib/utils'
 
 type AutocompleteProps = {
@@ -61,7 +62,7 @@ function defaultTailLabel(typed: string): string {
 }
 
 // Casing-aware commit normalization. `canonical` matches an existing source
-// entry case-insensitively and returns the entry's canonical case;
+// entry as terms compare (`normalizeTerm`) and returns the entry's own spelling;
 // `as-typed` returns the trimmed input verbatim.
 function normalizeCommit(
   raw: string,
@@ -71,7 +72,8 @@ function normalizeCommit(
   const t = raw.trim()
   if (!t) return null
   if (mode === 'canonical' && !sourceList.includes(t)) {
-    return sourceList.find((s) => s.toLowerCase() === t.toLowerCase()) ?? t
+    const key = normalizeTerm(t)
+    return sourceList.find((s) => normalizeTerm(s) === key) ?? t
   }
   return t
 }
@@ -100,7 +102,7 @@ export function Autocomplete({
 }: AutocompleteProps) {
   const sections = useMemo<Section<AutocompleteRowData>[]>(() => {
     const trimmed = value.trim()
-    const lc = trimmed.toLowerCase()
+    const key = normalizeTerm(trimmed)
     let suggestions: string[]
     if (sourceList.length === 0) {
       suggestions = []
@@ -109,16 +111,17 @@ export function Autocomplete({
     } else {
       // An exact match ranks first, same case before any case, so Enter on a whole entry commits
       // it rather than a longer one containing it. The sort is stable: source order within a rank.
-      const rank = (s: string) => (s === trimmed ? 0 : s.toLowerCase() === lc ? 1 : 2)
+      const needle = searchTerm(trimmed)
+      const rank = (s: string) => (s === trimmed ? 0 : searchTerm(s) === needle ? 1 : 2)
       suggestions = sourceList
-        .filter((s) => s.toLowerCase().includes(lc))
+        .filter((s) => searchTerm(s).includes(needle))
         .sort((a, b) => rank(a) - rank(b))
     }
     // as-typed counts only a same-case entry as a match, so re-casing one is a deliberate pick.
     const matched =
       casingNormalization === 'as-typed'
         ? sourceList.includes(trimmed)
-        : sourceList.some((s) => s.toLowerCase() === lc)
+        : sourceList.some((s) => normalizeTerm(s) === key)
     const showTail = trimmed.length > 0 && !matched
     const rows: Row<AutocompleteRowData>[] = suggestions.map((s) => ({
       id: s,

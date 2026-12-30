@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 
 import { storyEntries, type SystemFailureMeta } from '@/lib/db'
 import { generateId } from '@/lib/ids'
-import { entriesStore } from '@/lib/stores'
+import { entriesStore, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx } from '../types'
 
@@ -20,6 +20,17 @@ export async function clearSystemEntry(branchId: string, ctx: DbCtx): Promise<vo
     if (row.kind === 'system') entriesStore.patch(branchId, { op: 'delete', id: row.id })
 }
 
+// A redo puts its entries back at their old positions, and a card leaves the redo stack standing.
+function lastRedoPosition(branchId: string): number {
+  let last = 0
+  for (const { snapshots } of undoRedoStore.redoGroups(branchId))
+    for (const { delta, rowBeforeUndo } of snapshots) {
+      const position = delta.targetTable === 'story_entries' ? rowBeforeUndo?.position : undefined
+      if (typeof position === 'number') last = Math.max(last, position)
+    }
+  return last
+}
+
 export async function writeSystemEntry(
   args: { branchId: string; content: string; failure?: SystemFailureMeta },
   ctx: DbCtx,
@@ -34,7 +45,7 @@ export async function writeSystemEntry(
       .values({
         id,
         branchId: args.branchId,
-        position: sql<number>`(SELECT COALESCE(MAX(${storyEntries.position}), 0) + 1 FROM ${storyEntries} WHERE ${storyEntries.branchId} = ${args.branchId})`,
+        position: sql<number>`(SELECT MAX(COALESCE(MAX(${storyEntries.position}), 0), ${lastRedoPosition(args.branchId)}) + 1 FROM ${storyEntries} WHERE ${storyEntries.branchId} = ${args.branchId})`,
         kind: 'system',
         content: args.content,
         // worldTime 0 is inert: system entries are excluded from worldTime

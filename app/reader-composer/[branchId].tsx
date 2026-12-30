@@ -822,9 +822,9 @@ function ReaderComposerBody({
     [branchId, reload],
   )
 
-  // Only safe to call where nothing else changed: writeSystemEntry re-appends at
-  // MAX(position) + 1, so on a path that already swept entries this would park a
-  // stale failure over a branch it no longer describes.
+  // Only safe to call where nothing else changed: writeSystemEntry re-appends at the
+  // tail, so on a path that already swept entries this would park a stale failure
+  // over a branch it no longer describes.
   const restoreSystemTail = useCallback(
     async (dropped: DroppedSystemEntry | null) => {
       if (!dropped) return

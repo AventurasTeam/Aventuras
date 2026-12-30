@@ -167,6 +167,7 @@ export function registerHappeningInvolvements(): void {
       branchCol: happeningInvolvements.branchId,
     },
     columnSchemas: {},
+    naturalKey: ['happeningId', 'entityId'],
     handlers: {
       createHappeningInvolvement: createHandler,
       updateHappeningInvolvement: updateHandler,

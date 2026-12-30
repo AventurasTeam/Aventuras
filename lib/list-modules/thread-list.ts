@@ -1,8 +1,7 @@
 import type { Thread, ThreadStatus } from '@/lib/db'
-import { normalizeTerm } from '@/lib/keyword-terms'
 
 import { collate, compareAge } from './collate'
-import { textIncludes } from './search-text'
+import { fieldsMatch } from './search-text'
 import type { ListGrouping, ListQuery, ScopeField } from './types'
 
 // plot.md → Threads side: Active → Pending → Resolved → Failed.
@@ -30,9 +29,10 @@ const THREAD_FIELDS: readonly ScopeField<Thread, ThreadScopeKey>[] = [
 export const THREAD_SEARCH_SCOPE: readonly ThreadScopeKey[] = THREAD_FIELDS.map((f) => f.key)
 
 export function matchesThreadSearch(row: Thread, search: string): boolean {
-  const needle = normalizeTerm(search)
-  if (needle === '') return true
-  return THREAD_FIELDS.flatMap((f) => f.values(row)).some((field) => textIncludes(field, needle))
+  return fieldsMatch(
+    THREAD_FIELDS.flatMap((f) => f.values(row)),
+    search,
+  )
 }
 
 const TIER_RANK: Record<ThreadTier, number> = Object.fromEntries(

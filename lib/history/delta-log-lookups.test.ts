@@ -307,6 +307,38 @@ describe('loadDeltaLookups — names', () => {
     expect(viewers.get('rel_ab')).toEqual({ a: 'Aria', b: null })
   })
 
+  it("tells a relationship's two ends of one name apart by short id", async () => {
+    await t.db.insert(entities).values(
+      ['char_twin1', 'char_twin2'].map((id) => ({
+        id,
+        branchId: MAIN,
+        kind: 'character' as const,
+        name: 'Vorne',
+        status: 'active' as const,
+        injectionMode: 'auto' as const,
+        ...AT,
+      })),
+    )
+    await t.db.insert(characterRelationships).values({
+      id: 'rel_twins',
+      branchId: MAIN,
+      aId: 'char_twin1',
+      bId: 'char_twin2',
+      kind: 'ally',
+      ...AT,
+    })
+    const { viewers, targetNames } = await loadDeltaLookups(
+      t.db,
+      MAIN,
+      refs({ targets: [{ table: 'character_relationships', id: 'rel_twins' }] }),
+    )
+    expect(viewers.get('rel_twins')).toEqual({ a: 'Vorne (#twin1)', b: 'Vorne (#twin2)' })
+    // The filter matches a name as the target line shows it, so the line stays bare.
+    expect(targetNames.get('character_relationships:rel_twins')).toBe(
+      'Relationship · Vorne ↔ Vorne',
+    )
+  })
+
   it('leaves an end that resolves nowhere unnamed', async () => {
     await t.db.insert(characterRelationships).values({
       id: 'rel_az',

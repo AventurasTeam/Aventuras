@@ -286,6 +286,51 @@ describe('buildClassifierActions', () => {
     ).toEqual([['char_a', 'saw it', 1]])
   })
 
+  it('plans one involvement for an entity the happening names twice, the first', () => {
+    const { planned } = buildClassifierActions(
+      reply({
+        newCharacters: [
+          { handle: 'new:k', name: 'Kael', description: 'x', keywords: [], sourceTurn: 't1' },
+        ],
+        happenings: [
+          {
+            title: 'A',
+            sourceTurn: 't1',
+            involvements: [
+              { ref: 'char_a', role: 'witness' },
+              { ref: 'new:k', role: 'target' },
+              { ref: 'char_b', role: 'arsonist' },
+              { ref: 'char_a', role: 'bystander' },
+            ],
+            awareness: [],
+          },
+          {
+            title: 'B',
+            sourceTurn: 't2',
+            involvements: [{ ref: 'char_a', role: 'guest' }],
+            awareness: [],
+          },
+        ],
+      }),
+      {
+        ...base,
+        decisions: forCharacters(
+          new Map([['new:k', { kind: 'known', entityId: 'char_a', similarity: 0.9 }]]),
+        ),
+      },
+    )
+    expect(
+      planned
+        .filter((p) => p.action.kind === 'createHappeningInvolvement')
+        .map((p) => payloadOf<{ entry: { entityId: string; role: string | null } }>(p).entry)
+        .map(({ entityId, role }) => [entityId, role]),
+    ).toEqual([
+      ['char_a', 'witness'],
+      ['char_b', 'arsonist'],
+      ['char_a', 'guest'],
+    ])
+  })
+
   it('maps severity onto decay_resistance and stamps learned_at_entry_id', () => {
     const { planned } = buildClassifierActions(
       reply({

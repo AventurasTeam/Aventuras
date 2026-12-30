@@ -1831,22 +1831,33 @@ and a failed one fails the walk. The renderer names a ref from its
 host's live names first (World's and Plot's working set; for the
 Diagnostics Hub, a read of the row's own branch in the database, since
 its rows span branches), marks one those names lack `(deleted)` when
-the row renders, and disambiguates colliding namesake refs within a
-clause using the short ID already present on `old`/`new` (the
-disambiguation adds no `DiffCacheEntry` fields or DB queries; see
-[`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
+the row renders, and tells refs that read alike within a clause apart by
+the short ID of the ids already on `old`/`new` (which adds no
+`DiffCacheEntry` fields or DB queries; see
+[`world.md → Look-alikes`](./ui/screens/world/world.md#look-alikes--change-prose)).
 On the write side, term-list producers (`dedupeTerms`; `newTerms`, which
-keyword appends go through; World UI drafts via `cleanList`; merge term
-unions; the classifier; chapter close; the wizard's finish; and the
-`.avts` import, through World's create path) normalize stored spellings
-with `cleanTerm(s) = oneLine(s).normalize('NFC')`. `cleanList` drops
-blanks and repeats of one cleaned string, keeping the first;
-`dedupeTerms` drops blanks and keeps one spelling, the first, per
-normalized term, and `newTerms` does the same for the terms a list
-lacks. `entities/register.ts` keeps `termLists` `match: 'exact'` for
-`traits`, `drives`, and `agenda` so historical reverse-replay semantics
-stay unchanged. A write that cleans a term stored in an older spelling
-counts as that write's change to the term, as any respelling does
+keyword appends go through; World UI drafts; merge term unions; the
+classifier; chapter close; the wizard's finish; and the `.avts` import,
+through World's create path) normalize stored spellings with
+`cleanTerm(s) = oneLine(s).normalize('NFC')`. Entity and lore `tags` and
+`keywords` go through `dedupeTerms`, which drops blanks and keeps one
+spelling, the first, per normalized term, as a reversal matches them;
+`newTerms` does the same for the terms a list lacks. Traits, drives and
+agenda go through `cleanList`, which drops blanks and repeats of one
+cleaned string, keeping the first, so two that differ in case stay two.
+A row stored with two terms its list reads as one (two tags or keywords
+that differ in case, or a spacing twin or an exact repeat in any of these
+lists) keeps both until a save edits that list or a merge changes it.
+World's save compares a list with the stored one term by term, each
+through `cleanTerm` and unfolded, so dropping one of the two is an edit,
+and writes only what the user edited, so saving another field leaves
+them. An undo doesn't bring the dropped one back where a reversal sees
+one term: any such pair in tags or keywords, and an exact repeat in the
+other lists. `entities/register.ts`
+keeps `termLists` `match: 'exact'` for `traits`, `drives`, and `agenda`
+so historical reverse-replay semantics stay unchanged. A write that
+cleans a term stored in an older spelling counts as that write's change
+to the term, as any respelling does
 ([Reverse-replay](./generation-pipeline.md#reverse-replay)).
 
 Some writes change a row and log no delta: a reversal's ref clear (a

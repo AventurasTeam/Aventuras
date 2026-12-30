@@ -1439,10 +1439,12 @@ for `metadata` diagnostic blobs, `chapters`, `translations`,
 `character_relationships` (`side: null`, naming each viewer:
 `Aria's view: "rival" → "ally"` / `Kael's view: …`, falling back
 to `Character A's view` / `Character B's view` when unnamed), and
-all display-collision rules (NFC/whitespace cancellation,
-on-collision diff-centered term windows, whole terms where those still
-match, and `#<shortId>` namesake ref disambiguation across every table
-and `All branches`, with no extra `DiffCacheEntry` fields).
+all display-collision rules (`updated` for a field that still reads the
+same, on-collision diff-centered term windows, whole terms where those
+still match, and a `#<shortId>` on
+[refs and viewers that read alike](../world/world.md#look-alikes--change-prose)
+across every table and `All branches`, with no extra `DiffCacheEntry`
+fields).
 
 #### Row identity and branch attribution (`All branches` scope)
 

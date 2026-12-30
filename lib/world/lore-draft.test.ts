@@ -229,6 +229,22 @@ describe('loreActions — clean term lists', () => {
     )
   })
 
+  it('holds one tag per term whatever its case: in a create, an edit, and where a stored twin goes', () => {
+    const [create] = loreActions({
+      branchId: 'b1',
+      row: null,
+      draft: { ...loreDraftFrom(ROW), tags: ['Myth', 'myth', 'core'] },
+      id: 'lore_new',
+      now: 5,
+    })
+    expect(create).toMatchObject({ payload: { entry: { tags: ['Myth', 'core'] } } })
+    const row: Lore = { ...ROW, tags: ['Myth', 'myth'] }
+    expect(save(row, loreDraftFrom(row))).toEqual([])
+    expect(save(row, { ...loreDraftFrom(row), tags: ['myth'] })).toEqual(
+      updateWith({ tags: ['myth'] }),
+    )
+  })
+
   it('writes nothing for a stored tag list holding one tag twice, and the tag once when one is added', () => {
     const row: Lore = { ...ROW, tags: ['myth', 'myth'] }
     expect(save(row, loreDraftFrom(row))).toEqual([])

@@ -614,7 +614,7 @@ function MergeBody({
       <TermChips
         label={t('collisionDialog.tags')}
         terms={chips.tags}
-        isDeselected={(tag) => state.deselectedTags.includes(tag)}
+        isDeselected={(tag) => state.deselectedTags.includes(normalizeTerm(tag))}
         onToggle={(tag) => choose({ type: 'toggle-tag', tag })}
         disabled={submitting}
       />

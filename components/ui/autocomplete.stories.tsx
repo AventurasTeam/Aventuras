@@ -56,6 +56,20 @@ export const EmptySource: Story = {
   render: () => <ControlledAutocomplete placeholder="Type anything…" />,
 }
 
+/** A part ending in a capital sigma lowercases to the final form, unlike the same letter inside a name. */
+export const FindsAPartEndingInACapitalSigma: Story = {
+  render: () => (
+    <ControlledAutocomplete sourceList={['ΟΔΟΣΕΙΟ', 'Reiwa']} placeholder="Category…" />
+  ),
+  play: async ({ canvas }) => {
+    const input = await canvas.findByPlaceholderText('Category…')
+    await userEvent.click(input)
+    await userEvent.type(input, 'ΟΔΟΣ')
+    await expect(await screen.findByRole('option', { name: 'ΟΔΟΣΕΙΟ' })).toBeVisible()
+    await expect(screen.queryByRole('option', { name: 'Reiwa' })).toBeNull()
+  },
+}
+
 /**
  * `casingNormalization: 'canonical'` (default) — typing "reiwa"
  * commits as "Reiwa" against the canonical source list, with no tail row.
@@ -291,6 +305,31 @@ export const EnterOnWholeEntryCommitsIt: Story = {
     await screen.findByRole('option', { name: 'Lore' })
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(args.onCommit).toHaveBeenCalledWith('Lore'))
+  },
+}
+
+/** An accent typed as a letter and its mark is the entry's own: Enter takes it, with none to create. */
+export const EnterTakesADecomposedWholeEntry: Story = {
+  args: { onCommit: fn() },
+  render: ({ onCommit }) => (
+    <ControlledAutocomplete
+      sourceList={['Ancient Caf\u00e9', 'Caf\u00e9']}
+      placeholder="Category…"
+      onCommit={onCommit}
+    />
+  ),
+  play: async ({ canvas, args }) => {
+    const input = await canvas.findByPlaceholderText('Category…')
+    await userEvent.click(input)
+    await userEvent.type(input, 'cafe\u0301')
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual([
+        'Caf\u00e9',
+        'Ancient Caf\u00e9',
+      ]),
+    )
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledWith('Caf\u00e9'))
   },
 }
 

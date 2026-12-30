@@ -1,4 +1,4 @@
-import { isJsonObject } from '@/lib/json-object'
+import { isJsonObject, isStringArray } from '@/lib/json-object'
 
 import type { ProviderType } from './provider-wire'
 
@@ -26,7 +26,7 @@ export function readContextWindow(raw: Record<string, unknown>): number | undefi
 // OpenRouter lists the request parameters each model accepts.
 function supportedParameters(raw: Record<string, unknown>): readonly string[] | undefined {
   const value = raw.supported_parameters
-  return Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : undefined
+  return isStringArray(value) ? value : undefined
 }
 
 /**

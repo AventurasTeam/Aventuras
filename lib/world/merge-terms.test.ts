@@ -45,7 +45,7 @@ describe('mergedTerms', () => {
     ).toStrictEqual(['The Courier', 'grey wolf'])
   })
 
-  it('drops deselected tags by their cleaned text and keywords by their normalized key', () => {
+  it('drops deselected tags and keywords by their normalized key', () => {
     expect(
       mergedTerms(
         {
@@ -61,12 +61,12 @@ describe('mergedTerms', () => {
           },
         },
         {
-          deselectedTags: [' watch', 'Guard'],
+          deselectedTags: [' watch', 'GUARD'],
           deselectedKeywords: ['sergeant', 'THE GATE'],
           nameFromOther: false,
         },
       ),
-    ).toStrictEqual({ tags: ['guard', 'captain'], keywords: ['the guard', 'Captain Brannoc'] })
+    ).toStrictEqual({ tags: ['captain'], keywords: ['the guard', 'Captain Brannoc'] })
   })
 
   it('cleans blank, padded and repeated terms on either row', () => {
@@ -85,16 +85,16 @@ describe('mergedTerms', () => {
     ).toStrictEqual({ tags: ['guard', 'captain'], keywords: ['the guard', 'Captain'] })
   })
 
-  it("keeps two of the other row's tags that differ only in case", () => {
+  it("keeps a shared tag once, in the canonical's spelling, and the other row's case twins once", () => {
     expect(
       mergedTerms(
         {
-          canonical: { name: 'Kael', tags: ['guard'], keywords: [] },
-          other: { name: 'Kael', tags: ['Watch', 'watch'], keywords: [] },
+          canonical: { name: 'Kael', tags: ['Guard'], keywords: [] },
+          other: { name: 'Kael', tags: ['guard', 'Watch', 'watch'], keywords: [] },
         },
         NONE,
       ).tags,
-    ).toStrictEqual(['guard', 'Watch', 'watch'])
+    ).toStrictEqual(['Guard', 'Watch'])
   })
 })
 
@@ -223,23 +223,16 @@ describe('mergedTerms — legacy spellings', () => {
 })
 
 describe('mergeBaselineTerms', () => {
-  it("reads the canonical's lists as the union builds them: cleaned, repeated tags once, case variants of a keyword once", () => {
+  it("reads the canonical's lists as the union builds them: cleaned, case variants once", () => {
     expect(
       mergeBaselineTerms({
-        tags: [' iron  pact', 'iron pact', '', 'Ame\u0301lie'],
+        tags: [' iron  pact', 'Iron Pact', '', 'Ame\u0301lie'],
         keywords: ['the  courier', 'The Courier', 'Ame\u0301lie  Vane'],
       }),
     ).toStrictEqual({
       tags: ['iron pact', 'Am\u00e9lie'],
       keywords: ['the courier', 'Am\u00e9lie Vane'],
     })
-  })
-
-  it('keeps two tags that differ only in case', () => {
-    expect(mergeBaselineTerms({ tags: ['Guard', 'guard'], keywords: [] }).tags).toStrictEqual([
-      'Guard',
-      'guard',
-    ])
   })
 
   it('equals the merged lists of a merge that adds and drops no term', () => {

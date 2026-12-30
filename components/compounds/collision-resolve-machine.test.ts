@@ -94,6 +94,13 @@ describe('mergeReducer', () => {
       expect(after2.deselectedTags).toEqual([])
     })
 
+    // A chip's spelling changes with the canonical; the deselect follows the tag.
+    it('tracks a tag under its normalized form, whatever the spelling toggled', () => {
+      const after = mergeReducer(initial(), { type: 'toggle-tag', tag: ' Hero ' })
+      expect(after.deselectedTags).toEqual(['hero'])
+      expect(mergeReducer(after, { type: 'toggle-tag', tag: 'HERO' }).deselectedTags).toEqual([])
+    })
+
     it('accumulates multiple deselects', () => {
       const s1 = mergeReducer(initial(), { type: 'toggle-tag', tag: 'sword' })
       const s2 = mergeReducer(s1, { type: 'toggle-tag', tag: 'guard' })
@@ -182,7 +189,7 @@ describe('mergeResolution', () => {
   it('leaves out a pick whose field or chip no longer shows', () => {
     expect(
       mergeResolution(picked, diff(['description']), {
-        tags: ['sword', 'hero'],
+        tags: ['sword', 'HERO'],
         keywords: ['the wanderer', 'THE SWORDSMAN'],
       }),
     ).toEqual({

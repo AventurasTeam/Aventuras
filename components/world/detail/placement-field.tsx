@@ -15,7 +15,7 @@ import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import type { Entity } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { normalizeTerm } from '@/lib/keyword-terms'
+import { searchTerm } from '@/lib/keyword-terms'
 import { byName, type LocationDraft, type PlacePlacement } from '@/lib/world'
 
 import { issueLabel } from '../world-copy'
@@ -150,8 +150,8 @@ export function PlacementPicker({
   )
 
   const sections = useMemo<Section<PlacementRow>[]>(() => {
-    const needle = normalizeTerm(query)
-    const matches = (text: string) => needle === '' || normalizeTerm(text).includes(needle)
+    const needle = searchTerm(query)
+    const matches = (text: string) => needle === '' || searchTerm(text).includes(needle)
     const choices: Choice[] = offerUnknown ? ['unplaced', 'top'] : ['top']
     const excluded = new Set(excludeIds)
     const choiceRows = choices

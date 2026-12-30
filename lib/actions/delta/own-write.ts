@@ -1,6 +1,6 @@
 import type { Delta } from '@/lib/db'
 import { chunked } from '@/lib/db'
-import { isJsonObject } from '@/lib/json-object'
+import { isJsonObject, isStringArray } from '@/lib/json-object'
 import type { PlacePlacement } from '@/lib/world'
 
 import type { DbCtx } from '../types'
@@ -175,8 +175,7 @@ async function resultOf(
 /** A list value as terms: absent reads as empty; anything but strings isn't a list. */
 function termsOf(value: unknown): readonly string[] | undefined {
   if (value == null) return []
-  if (!Array.isArray(value) || !value.every((term) => typeof term === 'string')) return undefined
-  return value
+  return isStringArray(value) ? value : undefined
 }
 
 function listUndoneOn(

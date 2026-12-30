@@ -8,6 +8,15 @@ export function normalizeTerm(s: string): string {
   return oneLine(s).toLowerCase().normalize('NFC')
 }
 
+/**
+ * The one fold for a search: a row's text or the typed words as a substring match compares them.
+ * `normalizeTerm`, with a word's last sigma (`ς`) read as any other, or a name's part ending in a
+ * capital one finds nothing. Never a stored or a retrieval key.
+ */
+export function searchTerm(s: string): string {
+  return normalizeTerm(s).replaceAll('ς', 'σ')
+}
+
 /** A term as stored: whitespace runs collapsed to one space, trimmed, NFC. */
 export function cleanTerm(s: string): string {
   return oneLine(s).normalize('NFC')

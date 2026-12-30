@@ -14,7 +14,12 @@ import {
   generationStore,
   resetAllStores,
 } from '@/lib/stores'
-import { characterDraftFrom, locationDraftFrom } from '@/lib/world'
+import {
+  characterDraftFrom,
+  factionDraftFrom,
+  locationDraftFrom,
+  type EntitySaveInput,
+} from '@/lib/world'
 
 import { saveEntity } from './save-entity'
 import { __resetRegistry } from '../delta/registry'
@@ -823,4 +828,85 @@ describe('saveEntity — places', () => {
     )
     expect(stays).toEqual({ status: 'ok', id: 'char_mira' })
   })
+})
+
+type ListField = 'tags' | 'keywords' | 'traits' | 'drives' | 'agenda'
+
+const TWINS = [
+  ['a case twin', ['Brave', 'brave', 'tall']],
+  ['a spacing twin', ['iron pact', 'iron  pact', 'tall']],
+  ['an exact repeat', ['oak', 'oak', 'tall']],
+] as const
+
+// What the pane's form holds for a row: its draft, and the input the Save hands on.
+function formOf(row: Entity): EntitySaveInput {
+  return row.kind === 'faction'
+    ? { kind: 'faction', draft: factionDraftFrom(row) }
+    : { kind: 'character', draft: characterDraftFrom(row, []), relationships: [] }
+}
+
+function listRow(field: ListField, list: readonly string[]): NewEntity {
+  const base = character('char_twin', 'Kael')
+  if (field === 'tags' || field === 'keywords') return { ...base, [field]: [...list] }
+  if (field === 'agenda') return { ...base, kind: 'faction', state: { agenda: [...list] } }
+  return { ...base, state: { ...(base.state as CharacterState), [field]: [...list] } }
+}
+
+describe('saveEntity: stored twins in a list', () => {
+  const cases = (['tags', 'keywords', 'traits', 'drives', 'agenda'] as const).flatMap((field) =>
+    TWINS.flatMap(([twin, stored]) =>
+      [0, 1].map((drop) => ({ field, twin, stored, drop, which: drop + 1 })),
+    ),
+  )
+
+  it.each(cases)(
+    'writes $field without chip $which of $twin, and the row reopens so',
+    async ({ field, stored, drop }) => {
+      const { db, ctx } = await setup()
+      await db.insert(entities).values(listRow(field, stored))
+      entitiesStore.hydrate('br_1', (await db.select().from(entities)) as Entity[])
+      const row = await rowOf(db, 'char_twin')
+      const form = formOf(row)
+      const draft = form.draft as unknown as Record<ListField, string[]>
+      // The chip's own remove: by position.
+      const kept = draft[field].filter((_, i) => i !== drop)
+      draft[field] = kept
+
+      const result = await saveEntity({ ...form, branchId: 'br_1', row }, ctx)
+
+      expect(result.status).toBe('ok')
+      const reopened = formOf(await rowOf(db, 'char_twin')).draft as unknown as Record<
+        ListField,
+        string[]
+      >
+      expect(reopened[field]).toHaveLength(2)
+      expect(reopened[field][1]).toBe('tall')
+      expect(reopened[field][0]).toBe(kept[0].replace('  ', ' '))
+      expect(await deltaRows(db)).toHaveLength(1)
+    },
+  )
+
+  it.each(['tags', 'keywords', 'traits', 'drives', 'agenda'] as const)(
+    'leaves stored %s twins when the Save edits another field',
+    async (field) => {
+      const { db, ctx } = await setup()
+      const stored = ['Brave', 'brave', 'iron pact', 'iron  pact', 'oak', 'oak']
+      await db.insert(entities).values(listRow(field, stored))
+      entitiesStore.hydrate('br_1', (await db.select().from(entities)) as Entity[])
+      const row = await rowOf(db, 'char_twin')
+      const form = formOf(row)
+      form.draft.priority = 7
+
+      const result = await saveEntity({ ...form, branchId: 'br_1', row }, ctx)
+
+      expect(result.status).toBe('ok')
+      const reopened = formOf(await rowOf(db, 'char_twin')).draft as unknown as Record<
+        ListField,
+        string[]
+      >
+      expect(reopened[field]).toEqual(stored)
+      const [update] = await deltaRows(db)
+      expect(update.undoPayload).toEqual({ priority: 0 })
+    },
+  )
 })

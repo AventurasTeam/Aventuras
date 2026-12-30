@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { cleanList } from './draft-text'
+import { dedupeTerms } from '@/lib/keyword-terms'
+
+import { cleanList, editedList } from './draft-text'
+
+const editedTags = (draft: readonly string[], stored: readonly string[]) =>
+  editedList(draft, stored, dedupeTerms)
 
 describe('cleanList', () => {
   it('cleans each value: whitespace runs collapsed, trimmed, NFC', () => {
@@ -32,5 +37,48 @@ describe('cleanList', () => {
 
   it('keeps the order of first occurrence', () => {
     expect(cleanList(['b', 'a', 'b ', 'c', ' a'])).toEqual(['b', 'a', 'c'])
+  })
+})
+
+describe('editedList', () => {
+  it('writes one tag per term whatever its case, the first spelling, cleaned', () => {
+    expect(editedTags(['Brave', 'brave', ' tall  oak ', 'BRAVE'], ['tall oak'])).toEqual([
+      'Brave',
+      'tall oak',
+    ])
+  })
+
+  it('writes a tag respelled in case alone', () => {
+    expect(editedTags(['Brave'], ['brave'])).toEqual(['Brave'])
+  })
+
+  it('writes nothing for a list left as stored, legacy spellings and case twins included', () => {
+    const stored = ['iron  pact', 'Brave', 'brave', 'Ame\u0301lie']
+    expect(editedTags(stored, stored)).toBeNull()
+    expect(editedTags(['iron pact', 'Brave', 'brave', 'Am\u00e9lie'], stored)).toBeNull()
+  })
+
+  it('writes the list once a stored case twin is dropped, whichever of the two', () => {
+    const stored = ['Brave', 'brave', 'tall']
+    expect(editedTags(['Brave', 'tall'], stored)).toEqual(['Brave', 'tall'])
+    expect(editedTags(['brave', 'tall'], stored)).toEqual(['brave', 'tall'])
+  })
+
+  it('folds stored case twins into the list an edit writes', () => {
+    expect(editedTags(['Brave', 'brave', 'tall'], ['Brave', 'brave'])).toEqual(['Brave', 'tall'])
+  })
+
+  it("writes nothing for a case twin of the row's one tag", () => {
+    expect(editedTags(['Brave', 'brave'], ['Brave'])).toBeNull()
+  })
+
+  it('writes the list once a stored spacing twin or exact repeat is dropped', () => {
+    expect(editedTags(['iron pact'], ['iron pact', 'iron  pact'])).toEqual(['iron pact'])
+    expect(editedTags(['iron  pact'], ['iron pact', 'iron  pact'])).toEqual(['iron pact'])
+    expect(editedList(['brave'], ['brave', 'brave'], cleanList)).toEqual(['brave'])
+  })
+
+  it('writes nothing for a blank added to an empty list', () => {
+    expect(editedList([''], [], cleanList)).toBeNull()
   })
 })

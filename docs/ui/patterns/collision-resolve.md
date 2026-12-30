@@ -191,7 +191,7 @@ type Resolution =
       mode: 'merge'
       canonicalId: string
       fromOther: readonly ScalarField[]
-      deselectedTags: readonly string[] // as the chips show them, cleaned
+      deselectedTags: readonly string[] // normalizeTerm keys
       deselectedKeywords: readonly string[] // normalizeTerm keys
     }
   | {
@@ -215,10 +215,13 @@ The merge sends the terms the user dropped, never the final lists.
 The action builds those in the tick of its gate check, from the rows
 as they are then (`mergedTerms`, lib/world): the union of both rows' terms
 minus the dropped, each term cleaned (whitespace runs collapsed to one
-space, trimmed, NFC), keywords de-duplicated under the normalization
-`matchTerms` uses so a case variant does not survive as a second
-entry (a shared one in the canonical's spelling), tags de-duplicated
-exactly. When the two names differ, the name the merge doesn't keep
+space, trimmed, NFC) and each list de-duplicated under the
+normalization `matchTerms` uses, so a case variant does not survive as a
+second entry (a shared one in the canonical's spelling). A reversal
+matches both lists the same way
+([Reverse-replay](../../generation-pipeline.md#reverse-replay)), so
+undoing the merge leaves no tag or keyword behind. When the two names
+differ, the name the merge doesn't keep
 (the canonical's when `fromOther` holds `name`, else the
 non-canonical's) joins the keyword union, unless the merged row already
 answers to it through its kept name or a keyword in the union; a drop
@@ -255,22 +258,18 @@ type DiffPayload = {
   whitespace-normalized. The right way to converge cosmetic
   whitespace differences is to edit one side in the detail pane,
   not paper over divergence at the dialog level.
-- **Keywords** — partitioned like tags, but by `normalizeTerm`: a
-  case variant on the other side is the same keyword, and the
-  partition is `null` when both sides hold the same keywords under
-  normalization. Blanks drop. A keyword only one side holds shows in
-  that side's first spelling, cleaned; a shared one shows, and is
-  written, in the canonical's spelling. The deselect follows the
-  keyword, not its spelling. Unioned by the same rule. Tags still
-  compare exactly.
-  They are retrieval-targeted rather than decorative, so
+- **Tags and keywords** — partitioned into `onlyInA` / `onlyInB` /
+  `both` by `normalizeTerm`: a case variant on the other side is the
+  same term, and the partition is `null` when both sides hold the same
+  terms under normalization, order aside. Blanks drop. A term only one
+  side holds shows in that side's first spelling, cleaned; a shared one
+  shows, and is written, in the canonical's spelling. The deselect
+  follows the term, not its spelling. Unioned by the same rule.
+  Keywords are retrieval-targeted rather than decorative, so
   taking the canonical side's set alone would silently narrow what the
   merged entity can be matched by — the losing side's aliases are
   exactly the references prose already used for this character. See
   [`retrieval.md → Keywords schema`](../../memory/retrieval.md#keywords-schema).
-- **Tags** — partitioned into `onlyInA` / `onlyInB` / `both`, after
-  the cleaning and blank-drop the merge writes them with. `null` when
-  both sides have identical tag sets (order-independent).
 - **State** — structural deep-equal: sort keys, compare leaves.
 
 `divergentScalars` preserves a fixed field order
@@ -284,8 +283,8 @@ type MergeState = {
   canonicalId: string
   /** Fields taken from the non-canonical row. */
   fromOther: ReadonlySet<ScalarField>
+  /** `normalizeTerm` keys, so a deselect follows the term across spellings. */
   deselectedTags: string[]
-  /** `normalizeTerm` keys, so a deselect follows the keyword across spellings. */
   deselectedKeywords: string[]
 }
 
@@ -309,9 +308,9 @@ Transition rules:
   the canonical or other choices. The view says which: a pick of the
   canonical's column is `fromOther: false`.
 - **`toggle-keyword`** — same shape as `toggle-tag`, against
-  `deselectedKeywords`; the reducer normalizes the keyword to its
-  key.
-- **`toggle-tag`** — adds or removes a tag from `deselectedTags`.
+  `deselectedKeywords`.
+- **`toggle-tag`** — adds or removes a tag from `deselectedTags`,
+  normalized to its key.
   The chips are derived in the view, not stored: `mergedTerms` of
   the two rows with nothing dropped, so they show in the order the
   merge writes ([Resolution shape](#resolution-shape)).

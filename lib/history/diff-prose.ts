@@ -8,7 +8,7 @@ import {
 import { INJECTION_MODES, THREAD_STATUSES, type EntryMetadata } from '@/lib/db'
 import { deepEqual } from '@/lib/deep-equal'
 import { t } from '@/lib/i18n'
-import { isJsonObject } from '@/lib/json-object'
+import { isJsonObject, isStringArray } from '@/lib/json-object'
 import { cleanTerm } from '@/lib/keyword-terms'
 import { ENTITY_STATUSES } from '@/lib/world'
 
@@ -22,6 +22,7 @@ import {
   valueAt,
   type ProseFieldKind,
 } from './prose-fields'
+import { tellRefsApart, tellViewersApart, type Named } from './tell-apart'
 
 /** Whose labels a clause takes; a relationship row's `side` is the tab's end, null if unowned. */
 export type ProseTarget =
@@ -41,12 +42,14 @@ export type ProseContext = ProseTarget & {
   onMistyped: (path: string) => void
 }
 
-// One path's verdict: its change, SAME when its two sides are equal, UNWORDED when it has no
-// wording, or Mistyped at the path of a side that isn't its field's type (a group's own member).
+// One path's verdict: its change, SAME when its two sides are equal, RESPACED when they are stored
+// apart but read the same, UNWORDED when it has no wording, or Mistyped at the path of a side that
+// isn't its field's type (a group's own member).
 const SAME = Symbol('same')
+const RESPACED = Symbol('respaced')
 const UNWORDED = Symbol('unworded')
 type Mistyped = { readonly mistyped: string }
-type Change = string | typeof SAME | typeof UNWORDED | Mistyped
+type Change = string | typeof SAME | typeof RESPACED | typeof UNWORDED | Mistyped
 
 const mistypedAt = (path: string): Mistyped => ({ mistyped: path })
 const isMistyped = (value: unknown): value is Mistyped =>
@@ -76,9 +79,6 @@ type FilledKey =
   | 'history:prose.quantity'
   | 'history:prose.lastSeen'
   | 'history:prose.lastSeenNoPlace'
-  | 'history:prose.deletedName'
-  | 'history:prose.disambiguatedName'
-  | 'history:prose.deletedDisambiguatedName'
 
 function fill(key: FilledKey, values: Readonly<Record<string, string>>, count?: number): string {
   const options: Record<string, string | number> = { ...values }
@@ -117,7 +117,10 @@ function viewerName(id: string, entry: DiffCacheEntry, context: ProseContext): s
 function viewersOf(entry: DiffCacheEntry, context: ProseContext): RelationshipViewers | null {
   if (entry.pairIds === undefined) return null
   const [aId, bId] = entry.pairIds
-  return { a: viewerName(aId, entry, context), b: viewerName(bId, entry, context) }
+  return tellViewersApart(entry.pairIds, {
+    a: viewerName(aId, entry, context),
+    b: viewerName(bId, entry, context),
+  })
 }
 
 function labelOf(path: string, entry: DiffCacheEntry, context: ProseContext): string {
@@ -126,19 +129,32 @@ function labelOf(path: string, entry: DiffCacheEntry, context: ProseContext): st
   return fieldPathLabel(context.table, path, null, viewersOf(entry, context))
 }
 
+// NFC leaves a mark with no composed form a code point of its own, so every cut steps over marks.
+const MARK = /^\p{M}$/u
+const isMark = (char: string | undefined) => char !== undefined && MARK.test(char)
+
+function pastMarks(chars: readonly string[], at: number): number {
+  let end = at
+  while (isMark(chars[end])) end++
+  return end
+}
+
 const isWordStart = (chars: readonly string[], at: number) => at === 0 || chars[at - 1] === ' '
 
 function windowStart(chars: readonly string[], diff: number): number {
-  const lead = Math.max(0, diff - LONG_TEXT_LEAD)
+  let lead = Math.max(0, diff - LONG_TEXT_LEAD)
   for (let at = lead; at <= diff; at++) if (isWordStart(chars, at)) return at
+  while (lead > 0 && isMark(chars[lead])) lead--
   return lead
 }
 
 function cutSide(chars: readonly string[], start: number, diff: number): string {
   let end = chars.length
-  if (end - start > LONG_TEXT_MAX) {
-    end = start + LONG_TEXT_MAX
-    for (let at = start + LONG_TEXT_MAX; at > diff; at--) {
+  // A start moved back over many marks can leave the difference past the window.
+  const limit = Math.max(start + LONG_TEXT_MAX, diff + 1)
+  if (end > limit) {
+    end = pastMarks(chars, limit)
+    for (let at = limit; at > diff; at--) {
       if (chars[at] === ' ') {
         end = at
         break
@@ -157,7 +173,7 @@ function commonPrefixLength(a: readonly string[], b: readonly string[]): number 
 }
 
 // world.md → Long text, in code points of text `cleanTerm` composed, so no cut splits a surrogate
-// pair or a mark NFC composes.
+// pair.
 function cutLongText(before: string, after: string): [string, string] {
   const a = Array.from(before)
   const b = Array.from(after)
@@ -171,7 +187,7 @@ function textChange({ path, old, new: next }: At): Change {
   if (!isNullableString(old) || !isNullableString(next)) return mistypedAt(path)
   const before = cleanTerm(old ?? '')
   const after = cleanTerm(next ?? '')
-  if (before === after) return SAME
+  if (before === after) return before === '' || old === next ? SAME : RESPACED
   const [shownBefore, shownAfter] = cutLongText(before, after)
   return changed(
     before === '' ? none() : quoted(shownBefore),
@@ -239,21 +255,21 @@ function flagChange({ path, old, new: next }: At): Change {
   return changed(flagText(before), flagText(after))
 }
 
-const isTermList = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string')
-
 // An absent list is [], as world.md → Change prose compares it.
 function listOf(value: unknown): readonly string[] | undefined {
   if (value == null) return []
-  return isTermList(value) ? value : undefined
+  return isStringArray(value) ? value : undefined
 }
 
 function cutTerm(key: string): string {
   const chars = Array.from(key)
   if (chars.length <= LONG_TEXT_MAX) return key
-  const head = chars.slice(0, LONG_TEXT_MAX).join('')
-  const wordEnd = chars[LONG_TEXT_MAX] === ' ' ? head.length : head.lastIndexOf(' ')
-  return `${wordEnd > 0 ? head.slice(0, wordEnd) : head}${ellipsis()}`
+  const end = pastMarks(chars, LONG_TEXT_MAX)
+  const head = chars.slice(0, end).join('')
+  const wordEnd = chars[end] === ' ' ? head.length : head.lastIndexOf(' ')
+  const cut = wordEnd > 0 ? head.slice(0, wordEnd) : head
+  // Marks can carry the head to the term's end, leaving nothing off.
+  return cut === key ? key : `${cut}${ellipsis()}`
 }
 
 type ListDiff = {
@@ -351,12 +367,19 @@ function termListChange({ path, old, new: next }: At, context: ProseContext): Ch
   const match = termMatchOf(context.table, column, inner.length > 0 ? inner : undefined) ?? 'exact'
   // By display key: a spacing or NFD twin is one term here.
   const diff = listDiff(before.map(cleanTerm), after.map(cleanTerm), match)
-  return diff === null ? SAME : listText(diff, cutTerms(diff))
+  if (diff !== null) return listText(diff, cutTerms(diff))
+  // A set compare misses a dropped or added twin, which only the lengths show.
+  const unchanged = before.length === after.length && termChanges(before, after, match).size === 0
+  return unchanged ? SAME : RESPACED
 }
 
-const countText = (count: number | null | undefined) => (count == null ? none() : String(count))
+const countText = (count: number | null) => (count === null ? none() : String(count))
+
+const plus = (total: number | null, count: number | null | undefined) =>
+  count == null ? total : (total ?? 0) + count
 
 // A key's null in the old partial is a key absent before; a null partial is a record absent before.
+// Keys that read alike are one name, their counts summed: a chapter close folds them.
 function recordChange({ path, old, new: next }: At): Change {
   const after = next ?? {}
   if (!isJsonObject(after)) return mistypedAt(path)
@@ -364,98 +387,74 @@ function recordChange({ path, old, new: next }: At): Change {
   if (old == null) before = null
   else if (isJsonObject(old)) before = old
   else return mistypedAt(path)
-  const parts: string[] = []
-  for (const key of Object.keys(before ?? after)) {
-    const was = before !== null && Object.hasOwn(before, key) ? before[key] : null
+  const written = Object.keys(before ?? after)
+  const names = new Set(written.map(cleanTerm))
+  const totals = new Map<string, { was: number | null; now: number | null }>()
+  let moved = false
+  for (const key of new Set([...written, ...Object.keys(after)])) {
+    const name = cleanTerm(key)
+    if (!names.has(name)) continue
     const now = Object.hasOwn(after, key) ? after[key] : null
+    // The partial leaves out a key whose count held.
+    const held = before !== null && !Object.hasOwn(before, key)
+    const was = before === null ? null : held ? now : before[key]
     if (!isNullableNumber(was) || !isNullableNumber(now)) return mistypedAt(path)
-    if ((was ?? null) === (now ?? null)) continue
-    parts.push(
-      fill('history:prose.quantity', {
-        name: key,
-        change: changed(countText(was), countText(now)),
-      }),
-    )
+    if ((was ?? null) !== (now ?? null)) moved = true
+    const total = totals.get(name) ?? { was: null, now: null }
+    totals.set(name, { was: plus(total.was, was), now: plus(total.now, now) })
   }
-  return parts.length === 0 ? SAME : parts.join(t('history:prose.listSeparator'))
+  const parts = [...totals]
+    .filter(([, { was, now }]) => was !== now)
+    .map(([name, { was, now }]) =>
+      fill('history:prose.quantity', { name, change: changed(countText(was), countText(now)) }),
+    )
+  if (parts.length > 0) return parts.join(t('history:prose.listSeparator'))
+  return moved ? RESPACED : SAME
 }
 
-type BaseRef = { readonly label: string; readonly name: string; readonly deleted: boolean }
+type NullableId = string | null | undefined
 
 // A host's `liveName` answers for every row of the branch, so a ref it has no name for is gone.
-function baseRef(id: string, entry: DiffCacheEntry, context: ProseContext): BaseRef {
+function rowNamed(id: string, entry: DiffCacheEntry, context: ProseContext): Named {
   const live = context.liveName(id)
-  if (live !== null) return { label: live, name: live, deleted: false }
-  if (!Object.hasOwn(entry.names, id)) {
-    const unknown = t('history:unknownTarget')
-    return { label: unknown, name: unknown, deleted: false }
-  }
-  const name = entry.names[id]
-  return { label: fill('history:prose.deletedName', { name }), name, deleted: true }
+  if (live !== null) return { name: live, deleted: false, standIn: false }
+  if (Object.hasOwn(entry.names, id))
+    return { name: entry.names[id], deleted: true, standIn: false }
+  return { name: t('history:unknownTarget'), deleted: false, standIn: true }
 }
 
-const SHORT_ID_MIN = 4
-
-function idTail(id: string): string[] {
-  const underscore = id.indexOf('_')
-  return Array.from((underscore === -1 ? id : id.slice(underscore + 1)).replace(/-/g, ''))
-}
-
-// No prefix tells identical tails apart, so the full ids show.
-function shortIds(ids: readonly string[]): string[] {
-  const tails = ids.map(idTail)
-  const longest = Math.max(...tails.map((tail) => tail.length))
-  for (let length = SHORT_ID_MIN; ; length += 2) {
-    const prefixes = tails.map((tail) => tail.slice(0, length).join(''))
-    if (new Set(prefixes).size === ids.length) return prefixes
-    if (length >= longest) return [...ids]
-  }
+function labelNamed(label: string | null, unknown: string): Named {
+  const found = labelOrNull(label)
+  return { name: found ?? unknown, deleted: false, standIn: found === null }
 }
 
 type RefNamer = (id: string) => string
 
-/** world.md → Change prose, the ref bullet: ids whose base labels match each append a short id. */
-function refNamer(
-  ids: readonly (string | null | undefined)[],
-  entry: DiffCacheEntry,
-  context: ProseContext,
-): RefNamer {
-  const bases = new Map<string, BaseRef>()
-  for (const id of ids) {
-    if (id != null && id !== '' && !bases.has(id)) bases.set(id, baseRef(id, entry, context))
-  }
-  const byLabel = new Map<string, string[]>()
-  for (const [id, { label }] of bases) byLabel.set(label, [...(byLabel.get(label) ?? []), id])
-  const shortIdOf = new Map<string, string>()
-  for (const group of byLabel.values()) {
-    if (group.length < 2) continue
-    const shorts = shortIds(group)
-    for (const [at, id] of group.entries()) shortIdOf.set(id, shorts[at])
-  }
-  return (id) => {
-    const base = bases.get(id) ?? baseRef(id, entry, context)
-    const short = shortIdOf.get(id)
-    if (short === undefined) return base.label
-    return fill(
-      base.deleted ? 'history:prose.deletedDisambiguatedName' : 'history:prose.disambiguatedName',
-      { name: base.name, id: short },
-    )
-  }
+/** Names one clause's ids, told apart from each other and from the words for no row. */
+function namerOf(ids: readonly NullableId[], namedOf: (id: string) => Named): RefNamer {
+  const named = new Map<string, Named>()
+  for (const id of ids) if (id != null && id !== '') named.set(id, namedOf(id))
+  const labels = tellRefsApart(named)
+  return (id) => labels.get(id) ?? namedOf(id).name
 }
 
-function refText(id: string | null | undefined, name: RefNamer): string {
+const rowNamer = (ids: readonly NullableId[], entry: DiffCacheEntry, context: ProseContext) =>
+  namerOf(ids, (id) => rowNamed(id, entry, context))
+
+const entryNamer = (ids: readonly NullableId[], context: ProseContext) =>
+  namerOf(ids, (id) => labelNamed(context.entryLabel(id), t('history:unknownEntry')))
+
+const chapterNamer = (ids: readonly NullableId[], context: ProseContext) =>
+  namerOf(ids, (id) => labelNamed(context.chapterLabel(id), t('history:unknownChapter')))
+
+function refText(id: NullableId, name: RefNamer): string {
   return id == null || id === '' ? none() : name(id)
-}
-
-function entryText(id: string | null | undefined, context: ProseContext): string {
-  if (id == null || id === '') return none()
-  return context.entryLabel(id) ?? t('history:unknownEntry')
 }
 
 function rowRefChange({ path, old, new: next, entry }: At, context: ProseContext): Change {
   if (!isNullableString(old) || !isNullableString(next)) return mistypedAt(path)
   if (sameScalar(old, next)) return SAME
-  const name = refNamer([old, next], entry, context)
+  const name = rowNamer([old, next], entry, context)
   return changed(refText(old, name), refText(next, name))
 }
 
@@ -465,24 +464,21 @@ function refListChange({ path, old, new: next, entry }: At, context: ProseContex
   if (before === undefined || after === undefined) return mistypedAt(path)
   const diff = listDiff(before, after, 'exact')
   if (diff === null) return SAME
-  return listText(diff, refNamer([...diff.added, ...diff.removed], entry, context))
+  return listText(diff, rowNamer([...diff.added, ...diff.removed], entry, context))
 }
 
 function entryRefChange({ path, old, new: next }: At, context: ProseContext): Change {
   if (!isNullableString(old) || !isNullableString(next)) return mistypedAt(path)
   if (sameScalar(old, next)) return SAME
-  return changed(entryText(old, context), entryText(next, context))
-}
-
-function chapterText(id: string | null | undefined, context: ProseContext): string {
-  if (id == null || id === '') return none()
-  return labelOrNull(context.chapterLabel(id)) ?? t('history:unknownChapter')
+  const name = entryNamer([old, next], context)
+  return changed(refText(old, name), refText(next, name))
 }
 
 function chapterRefChange({ path, old, new: next }: At, context: ProseContext): Change {
   if (!isNullableString(old) || !isNullableString(next)) return mistypedAt(path)
   if (sameScalar(old, next)) return SAME
-  return changed(chapterText(old, context), chapterText(next, context))
+  const name = chapterNamer([old, next], context)
+  return changed(refText(old, name), refText(next, name))
 }
 
 const isNullableSeconds = (value: unknown): value is number | null | undefined =>
@@ -517,11 +513,11 @@ function seenOf(value: unknown): Seen | null | undefined {
 const sameSeen = (a: Seen | null, b: Seen | null) =>
   a === null || b === null ? a === b : a.entryId === b.entryId && a.locationId === b.locationId
 
-function seenText(seen: Seen | null, name: RefNamer, context: ProseContext): string {
+function seenText(seen: Seen | null, entryName: RefNamer, placeName: RefNamer): string {
   if (seen === null) return none()
-  const at = entryText(seen.entryId, context)
-  if (seen.locationId === null) return fill('history:prose.lastSeenNoPlace', { entry: at })
-  return fill('history:prose.lastSeen', { entry: at, place: name(seen.locationId) })
+  const entry = refText(seen.entryId, entryName)
+  if (seen.locationId === null) return fill('history:prose.lastSeenNoPlace', { entry })
+  return fill('history:prose.lastSeen', { entry, place: placeName(seen.locationId) })
 }
 
 // World time neither shows nor compares; a partial old takes the keys it lacks from new.
@@ -530,8 +526,9 @@ function lastSeenChange({ path, old, new: next, entry }: At, context: ProseConte
   const after = seenOf(next)
   if (before === undefined || after === undefined) return mistypedAt(path)
   if (sameSeen(before, after)) return SAME
-  const name = refNamer([before?.locationId, after?.locationId], entry, context)
-  return changed(seenText(before, name, context), seenText(after, name, context))
+  const entryName = entryNamer([before?.entryId, after?.entryId], context)
+  const placeName = rowNamer([before?.locationId, after?.locationId], entry, context)
+  return changed(seenText(before, entryName, placeName), seenText(after, entryName, placeName))
 }
 
 const PARENT = 'parent_location_id'
@@ -584,7 +581,7 @@ function placementChange({ entry }: At, context: ProseContext): Change {
   const after = placementOf(newState[PARENT], newState[UNPLACED])
   if (before === undefined || after === undefined) return mistypedAt(`state.${PARENT}`)
   if (placementKey(before) === placementKey(after)) return SAME
-  const name = refNamer([placementRef(before), placementRef(after)], entry, context)
+  const name = rowNamer([placementRef(before), placementRef(after)], entry, context)
   return changed(placementText(before, name), placementText(after, name))
 }
 
@@ -606,7 +603,7 @@ function collisionChange({ entry }: At, context: ProseContext): Change {
   const after = collisionPartner(next[COLLISION_FLAG], next[COLLISION_PARTNER])
   if (isMistyped(after)) return after
   if (before === after) return SAME
-  const name = refNamer([before, after], entry, context)
+  const name = rowNamer([before, after], entry, context)
   return changed(refText(before, name), refText(after, name))
 }
 
@@ -716,6 +713,8 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
   const clauses: string[] = []
   const groupsDone = new Set<ProseFieldKind>()
   let unworded = false
+  // Clauses that only name respaced fields say no more than the field-name summary.
+  let tells = false
   const expands = expandsMetadata(context.table, entry)
   let metadataAt: number | undefined
   let metadataRead = false
@@ -739,12 +738,16 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
     }
     if (change === UNWORDED) unworded = true
     else if (change !== SAME) {
-      clauses.push(fill('history:prose.clause', { field: labelOf(path, entry, context), change }))
+      const field = labelOf(path, entry, context)
+      const told = change === RESPACED ? t('history:prose.updated') : change
+      clauses.push(fill('history:prose.clause', { field, change: told }))
+      if (change !== RESPACED) tells = true
       if (expanded) metadataRead = true
     }
   }
   if (unworded) return null
-  if (metadataAt !== undefined && !metadataRead)
+  if (metadataAt !== undefined && !metadataRead) {
+    tells = true
     clauses.splice(
       metadataAt,
       0,
@@ -753,5 +756,6 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
         change: changed(none(), t('history:prose.recorded')),
       }),
     )
-  return clauses.length === 0 ? null : clauses.join(t('history:prose.separator'))
+  }
+  return tells ? clauses.join(t('history:prose.separator')) : null
 }

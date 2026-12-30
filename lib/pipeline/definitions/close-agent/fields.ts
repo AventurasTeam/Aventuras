@@ -1,4 +1,5 @@
 import { boundVoice, clampEmbeddedText } from '@/lib/classifier'
+import { isStringArray } from '@/lib/json-object'
 import { cleanTerm, dedupeTerms } from '@/lib/keyword-terms'
 import { boundStateText } from '@/lib/piggyback'
 import { CAST_SOFT_CAPS } from '@/lib/wizard'
@@ -37,13 +38,10 @@ export function sentText(value: string | undefined, field: BoundedField): SentTe
   return { sent: value, bounded: TEXT_BOUNDS[field](value) }
 }
 
-const isStringList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string')
-
 function stringList(json: string): string[] | undefined {
   try {
     const parsed: unknown = JSON.parse(json)
-    return isStringList(parsed) ? parsed : undefined
+    return isStringArray(parsed) ? parsed : undefined
   } catch {
     return undefined
   }
@@ -121,7 +119,7 @@ export function restatedText(stored: unknown, text: SentText): boolean {
  */
 export function restatedList(stored: unknown, list: SentList): boolean {
   if (sameValue(stored, list.raw)) return true
-  if (!isStringList(stored)) return false
+  if (!isStringArray(stored)) return false
   const cleaned = stored.map(cleanTerm).filter((term) => term !== '')
   return sameValue(cleaned, list.deduped) || sameValue(cleaned, list.entries)
 }
