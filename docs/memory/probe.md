@@ -508,11 +508,12 @@ it stores for every pool row.
 
 A deep capture is stored uncompressed because base64 text hardly packs:
 compressing it took most of the time of both writing and opening it, and
-at dim 768 saved about 30 % of its size. By the same bench, a compressed
-one took ~78 ms and ~135 ms to write, ~47 ms and ~88 ms to open, and
-~2.0 MB and ~3.9 MB to store. On the Android emulator's Hermes, in a
-non-dev bundle over 1,190 rows at dim 768 (these figures and the ones
-after them were measured before the cut rows held their text):
+at dim 768 saved about 30 % of its size. The figures from here to the
+end of the next paragraph were measured before the cut rows held their
+text and were priced. By the same bench, a compressed one took ~78 ms and
+~135 ms to write, ~47 ms and ~88 ms to open, and ~2.0 MB and ~3.9 MB to
+store. On the Android emulator's Hermes, in a non-dev bundle over 1,190
+rows at dim 768:
 
 | Emulator, dim 768                           | Compressed   | Uncompressed |
 | ------------------------------------------- | ------------ | ------------ |
@@ -531,10 +532,11 @@ The write is synchronous, on the JS thread, and runs before the
 capture's transaction opens, so the turn waits on it. Deep mode is
 per-capture opt-in, asked for one turn at a time with the reader's
 checkbox, which the Android app doesn't offer until the write and the
-opening have been measured on a phone. The lever left, if it ever needs
-to be cheaper, is storing vectors only for rows that survive the
-pre-filter, which would leave an edit that lifts a cut row without a
-result.
+opening have been measured on a phone. The larger lever left, if it ever
+needs to be cheaper, is counting the cut rows when a capture is
+simulated instead: their text is stored. Storing vectors only for rows
+that survive the pre-filter would save less, and leave an edit that lifts
+a cut row without a result.
 
 **Opening a capture** is priced by the same bench: it decodes each
 capture it wrote, in the parts `decodeCapture` runs and as the one call.

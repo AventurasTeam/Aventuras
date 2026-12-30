@@ -2046,8 +2046,7 @@ when extremely relevant to the current scene.
 The bypass term in the scoring function fixes this:
 
 ```
-bypass_score(c) = sim_blend(c) − τ_revive   when sim_blend(c) ≥ τ_revive
-                  0                          otherwise
+bypass_score(c) = sim_blend(c) − τ_revive   when sim_blend(c) ≥ τ_revive, else none
 ```
 
 A candidate whose embedding similarity to the current scene exceeds

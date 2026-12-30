@@ -88,7 +88,6 @@ export type TypeSimulation<T extends RetrievalType = RetrievalType> = ComputedTy
   Faithfulness<UnfaithfulReason<T>>
 
 export type SimulationResult = {
-  mode: ProbeCapturePayload['capture_mode']
   types: { [T in RetrievalType]: TypeSimulation<T> }
 }
 
@@ -423,8 +422,8 @@ function proveSims(payload: ProbeCapturePayload, type: RetrievalType): void {
   })
 }
 
-// A replay boosts a row by its flag and never reads the captured boost, which says as much unless
-// the pass ran with a boost of 0.
+// A replay boosts a row by its flag and never reads the captured boost: whether there was one has
+// to agree, which a pass with a boost of 0 can't tell.
 function proveKeywordFlags(payload: ProbeCapturePayload, type: RetrievalType): void {
   if (payload.params.ranker.kwBoost === 0) return
   for (const row of payload.pools[type]) {
@@ -562,5 +561,5 @@ export function simulateCapture(
       ? simulateLight(payload, type, budgets[type], ranker.minScoreThreshold)
       : simulateDeep(payload, edited, type),
   )
-  return { mode: payload.capture_mode, types: markTypes(payload, leaves, computed) }
+  return { types: markTypes(payload, leaves, computed) }
 }

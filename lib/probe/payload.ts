@@ -123,7 +123,8 @@ const identityOf = (c: Candidate): CaptureCandidateIdentity => {
   }
 }
 
-// The pass prices no pre-filtered row. A deep simulation can lift one, so a deep capture does.
+// The ranker leaves a pre-filtered row unpriced. A deep simulation can lift one, so a deep capture
+// prices it.
 const candidateOf = (
   t: CandidateTrace,
   mode: 'light' | 'deep',

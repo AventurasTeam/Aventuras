@@ -58,7 +58,6 @@ export {
   REDUNDANCY_WARN_THRESHOLD,
 } from './redundancy'
 export type { QueryRedundancyClass, RedundancyInvalidReason } from './redundancy'
-export { replayType } from './replay'
 export { buildCaptureSummary, captureSummarySchema, skippedForBudgetOf } from './summary'
 export type { CaptureSummary } from './summary'
 export {

@@ -57,19 +57,6 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
   }
 }
 
-// The payload without what format 10 added: every row's keyword flag, and a cut row's text and cost.
-const asFormat9 = (payload: ProbeCapturePayload): ProbeCapturePayload => ({
-  ...payload,
-  pools: Object.fromEntries(
-    RETRIEVAL_TYPES.map((type) => [
-      type,
-      payload.pools[type].map(({ keyword_hit: _, ...row }) =>
-        row.mmr_rank === null ? { ...row, display_text: null, tokens_estimated: null } : row,
-      ),
-    ]),
-  ) as ProbeCapturePayload['pools'],
-})
-
 /** The opening in the parts `decodeCapture` runs, each on its own, then as the one call. */
 function openingOf(payload: ProbeCapturePayload, gzipped: Uint8Array): string {
   const row = captureRowOf(payload, { payload: gzipped })
@@ -127,10 +114,6 @@ describe('probe capture cost', () => {
           const encodeMs = medianOf(encode)
           const json = encode()
           const gzipped = compressPayload(payload)
-          // What format 10 stores that 9 didn't, for probe.md → Deep mode.
-          const before = asFormat9(payload)
-          const added = json.length - new TextEncoder().encode(JSON.stringify(before)).length
-          const stored = gzipped.length - compressPayload(before).length
           const rows = RETRIEVAL_TYPES.flatMap((type) => payload.pools[type])
           const cut = rows.filter((row) => row.mmr_rank === null).length
           const pack = (): Uint8Array => gzipSync(json, mode === 'deep' ? { level: 0 } : {})
@@ -147,8 +130,7 @@ describe('probe capture cost', () => {
               `assemble=${assembleMs.toFixed(1)}ms  encode=${encodeMs.toFixed(1)}ms  ` +
               `gzip=${gzipMs.toFixed(1)}ms  assemble+encode+gzip=${combinedMs.toFixed(1)}ms  ` +
               `raw=${kb(json.length)}  gzipped=${kb(gzipped.length)}\n` +
-              `  dim=${dim} ${mode.padEnd(5)} format 10: +${added} B unpacked, +${stored} B stored ` +
-              `(${rows.length} rows, ${cut} cut before ranking; payload ${json.length} B)\n` +
+              `  dim=${dim} ${mode.padEnd(5)} ${rows.length} rows, ${cut} cut before ranking\n` +
               `  dim=${dim} ${mode.padEnd(5)} open: ${openingOf(payload, gzipped)}\n`,
           )
         }
@@ -172,7 +154,7 @@ describe('deep replay over the timing mix', () => {
       // The decoded capture, as a replay in the app gets it, never the frozen fixture.
       const { payload, storedSize } = decodeCapture(captureRowOf(fixture))
       // It ran at all, so the figure below is a replay's.
-      expect(simulateCapture(payload, {}).mode).toBe('deep')
+      expect(simulateCapture(payload, {}).types.happenings.faithful).toBe(true)
 
       const rebuildMs = medianOf(() => rebuildVectors(payload))
       const replayMs = medianOf(() => simulateCapture(payload, {}))

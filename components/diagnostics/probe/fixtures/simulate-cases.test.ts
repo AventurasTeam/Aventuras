@@ -23,7 +23,7 @@ type Moved = [id: string, flip: SimulatedRow['selectionFlip'], result: DropReaso
 
 type Expected = {
   mode: 'light' | 'deep'
-  /** The types that aren't simulated and faithful. */
+  /** The types that aren't faithful, each with its reason. */
   marks: Partial<Record<RetrievalType, UnfaithfulReason>>
   /** Every row whose seat or result changed. */
   moved: Moved[]
@@ -159,7 +159,7 @@ describe.each(ANSWERING)('%s', (name) => {
 
   it('is faithful, with no row changed, under an empty edit', () => {
     const result = simulateCapture(payload(), {})
-    expect(result.mode).toBe(mode)
+    expect(payload().capture_mode).toBe(mode)
     expect(statusesOf(result)).toEqual(ALL_FAITHFUL)
     expect(movedOf(result)).toEqual([])
   })

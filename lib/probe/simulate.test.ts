@@ -194,7 +194,6 @@ describe.each(FIXTURES)('identity — $name', (fixture) => {
       const sim = result.types[type]
       const production = oracleRank(fixture, type)
 
-      expect(result.mode).toBe(mode)
       expect(sim.faithful).toBe(true)
       expect(sim.selection).toEqual(seatsOf(production))
       expect(sim.funnel).toEqual(payload.funnels[type])
@@ -1017,7 +1016,8 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
 // A replay boosts by the flag alone, so with nothing edited such a row would show another score.
 describe('a deep capture whose keyword flag and boost disagree', () => {
   it.each(FIXTURES)('throws a plain Error naming the row, in $name', ({ deep }) => {
-    const { kwBoost } = deep.params.ranker
+    // Under a boost of 0 the two can't disagree: "a kwBoost edit over a capture taken at 0".
+    expect(deep.params.ranker.kwBoost).toBeGreaterThan(0)
     const rows = RETRIEVAL_TYPES.flatMap((type) => deep.pools[type].map((row) => ({ type, row })))
     expect(rows.length).toBeGreaterThan(0)
     for (const { type, row } of rows) {
@@ -1025,11 +1025,9 @@ describe('a deep capture whose keyword flag and boost disagree', () => {
       const thrown = thrownBy(() =>
         simulateCapture(withRow(deep, type, row.target_id, flipped), {}),
       )
-      if (kwBoost === 0) expect(thrown).toBeUndefined()
-      else
-        expect(String(thrown)).toBe(
-          `Error: capture ${type} row ${row.target_id} has a keyword_hit its kw_boost_value contradicts`,
-        )
+      expect(String(thrown)).toBe(
+        `Error: capture ${type} row ${row.target_id} has a keyword_hit its kw_boost_value contradicts`,
+      )
     }
   })
 })

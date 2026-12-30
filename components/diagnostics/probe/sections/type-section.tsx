@@ -274,7 +274,7 @@ function NoTable({
   notice,
   children,
   ...ofType
-}: MatchesProps & { notice: ReactNode; children?: ReactNode }): ReactElement {
+}: MatchesProps & { notice: ReactNode; children: ReactNode }): ReactElement {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="min-h-0 flex-1">
       <View className="px-3" style={SECTION}>

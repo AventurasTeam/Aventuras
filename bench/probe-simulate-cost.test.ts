@@ -11,7 +11,7 @@ import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 
 import { medianOf } from './fixture'
 
-// It moves no score before the pre-filter's cut, so it refuses nothing and pays every cosine.
+// It moves no score, so the same rows pass the pre-filter's cut, and it pays every cosine.
 const DIVERSITY: SimulationEdit = { ranker: { lambdaDiv: 0.6 } }
 const ONE_BUDGET: SimulationEdit = { budgets: { happenings: 1000 } }
 
