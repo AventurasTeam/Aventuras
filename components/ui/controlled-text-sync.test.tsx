@@ -135,8 +135,12 @@ describe.each(LAYERS)('a web field in %s whose text is held outside it', (_, Lay
     expect([field.value, host.text, written]).toEqual([typed, typed, []])
   })
 
-  it('keeps a word typed into the middle of the text, caret included', async () => {
-    const { field, host } = await mountField(Layer, { text: 'the town' })
+  it.each([
+    ['an Input', Input, 'INPUT'],
+    ['a Textarea', Textarea, 'TEXTAREA'],
+  ] as const)('keeps a word typed into the middle of %s, caret included', async (_, As, tag) => {
+    const { field, host } = await mountField(Layer, { text: 'the town', As })
+    expect(field.tagName).toBe(tag)
     field.setSelectionRange(4, 4)
     for (const char of 'old ') {
       typeFast(field, char)
@@ -175,23 +179,6 @@ describe('a web field whose answer takes a slow device long', () => {
     typeFast(field, 'to')
     const written = await writtenAtRest(field)
     expect([field.value, host.text, written]).toEqual(['to', 'to', []])
-  })
-})
-
-describe('a Textarea in a bottom Sheet on web', () => {
-  it('keeps a word typed into the middle of the text, caret included', async () => {
-    const { field, host } = await mountField(inSheet, { text: 'the town', As: Textarea })
-    field.setSelectionRange(4, 4)
-    for (const char of 'old ') {
-      typeFast(field, char)
-      await rest()
-    }
-    expect(field.tagName).toBe('TEXTAREA')
-    expect([field.value, host.text, field.selectionStart]).toEqual([
-      'the old town',
-      'the old town',
-      8,
-    ])
   })
 })
 
