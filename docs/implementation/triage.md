@@ -45,38 +45,6 @@ slice-planning gate forces its resolution before that slice is planned.
   closes alone: a capture-phase listener runs before that layer can mark
   the press as handled.
 
-- **Enter pressed right after the last key can save without that key,** in
-  a field whose text is held outside its layer and that submits on Enter.
-  The submit handler closes over the text of the last render, and a key's
-  text reaches the field's side of the portal a commit later. In a bottom
-  Sheet on every platform: a model's context window
-  (`components/app-settings/window-editor.tsx`), and by reading the input
-  window and Matryoshka editors beside it and the wizard's AI assist. By
-  reading, in a Dialog on Android too: a new branch's name
-  (`components/reader/branch-create-modal.tsx`), a provider's address
-  (`components/app-settings/add-provider.tsx`) and the embedder download's
-  model id. Older than the text sync's fix, beside which it was found
-  (2026-12-29).
-
-  On the emulator, `131072` and then Gboard's Enter in the context window
-  stored `13107`:
-
-  | Gap between the last key and Enter | Four slow cores | All cores |
-  | ---------------------------------- | --------------- | --------- |
-  | 40 ms                              | 8 of 10         | not run   |
-  | 80 ms                              | 5 of 10         | 0 of 8    |
-  | 150 ms                             | 4 of 10         | not run   |
-  | 400 ms                             | 0 of 5          | not run   |
-
-  In headless Chromium it saved without the key in 6 of 6 tries with no
-  gap, 4 of 6 at 10 ms with the CPU slowed six times, never from 30 ms up.
-  **Settled by** the shared sync holding a field's submit until its last
-  key is answered (`components/ui/controlled-text-sync.native.ts`, and web's
-  half in a bottom Sheet): the handler that arrives with the answer has the
-  whole text. By estimate 10 to 15 lines, for all seven fields and the next
-  one. Or by each field submitting the text of the event, or of a ref the
-  change handler sets, as `useRowEditorWrite` keeps one (`live`).
-
 - **A stray `-` or letter empties a calendar field.** In the wizard's
   Calendar step, or the reader's world-time editor, type `-` after `1990`:
   the field goes blank, and the year with it.
