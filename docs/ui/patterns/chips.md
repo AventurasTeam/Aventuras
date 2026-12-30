@@ -46,7 +46,7 @@ Used by:
   three severity-coded Chips (`warn` warning, `error` danger, `debug`
   neutral) in the Toolbar.FilterChips slot.
 - [Diagnostics Hub · Logs tab — Turn Tag chip](../screens/diagnostics/diagnostics.md#turn-tag-chip) —
-  accent-toned removable Tag (`Turn: tr_a3kf ×`) surfacing the
+  accent-toned removable Tag (`Turn: a3f81c ×`) surfacing the
   cross-tab-arrived `actionId` filter. First consumer of the
   Tag's `removable` slot on a filter row (vs the tag-input
   TagInput composition which also uses removable Tags inside the
@@ -196,7 +196,7 @@ Visual contract:
 | `accent`              | `border-accent bg-accent text-accent-fg`                   | status-pill **active phase** (paired with `leading`), entity lead badge (paired with a `Star` leading)                                             |
 | `recently-classified` | `bg-recently-classified-bg` fill + `text-fg-primary` label | recently-classified badge, full strength in both tiers ([`color.md → Recently-classified slot`](../foundations/color.md#recently-classified-slot)) |
 
-The semantic tones (`success` / `warning` / `danger` / `accent`) are filled: the tone token as background and border, its `-fg` pair as the label. A 12% tint carrying tone-colored `text-xs` reads softer but falls below 4.5:1 in the light themes, while each `-fg` pair is authored against its own tone to clear that bar. catppuccin-latte's `success` and `warning` pairs don't yet. `info` is the exception, an outline with no fill: on a card that is itself a button, a filled mark reads as a second one. Its label takes `--info-text`, which clears 4.5:1 on every surface ([`color.md → Text-on-background`](../foundations/color.md#text-on-background)). The active gen pill pairs `tone="accent"` with `leading={<Spinner size="sm" />}`; the error pill uses `tone="warning"` with no leading.
+The semantic tones (`success` / `warning` / `danger` / `accent`) are filled: the tone token as background and border, its `-fg` pair as the label. A 12% tint carrying tone-colored `text-xs` reads softer, but in every theme some tone falls below 4.5:1 on some surface, while each `-fg` pair is authored against its own tone and clears that bar in every theme. `info` is the exception, an outline with no fill: on a card that is itself a button, a filled mark reads as a second one. Its label takes `--info-text`, which clears 4.5:1 on every surface ([`color.md → Text-on-background`](../foundations/color.md#text-on-background)). The active gen pill pairs `tone="accent"` with `leading={<Spinner size="sm" />}`; the error pill uses `tone="warning"` with no leading.
 
 ## Implementation
 

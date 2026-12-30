@@ -1,8 +1,8 @@
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   assertAllowedDownloadUrl,
@@ -29,8 +29,16 @@ vi.mock('electron', () => ({
   },
 }))
 
+const tempDirs: string[] = []
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
 function freshRoot(): string {
-  return mkdtempSync(join(tmpdir(), 'embedders-root-'))
+  const dir = mkdtempSync(join(tmpdir(), 'embedders-root-'))
+  tempDirs.push(dir)
+  return dir
 }
 
 describe('sanitizeModelDirName', () => {

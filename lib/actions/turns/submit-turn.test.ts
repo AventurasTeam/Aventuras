@@ -57,11 +57,6 @@ vi.mock('@/lib/embedder/local/runtime', async (importOriginal) => {
   }
 })
 
-vi.mock('../embedder-swap/engine', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, startSwap: vi.fn(async () => 'completed' as const) }
-})
-
 // Lets a test observe the turn reaching the settle boundary; the real settle still runs.
 const settleProbe = vi.hoisted(() => ({ onEnter: null as (() => void) | null }))
 

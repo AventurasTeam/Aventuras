@@ -1,3 +1,4 @@
+/* eslint-disable import/no-duplicates -- the namespace type and the named values each need an import */
 // Not a runtime test (no .test.ts) — `pnpm typecheck` validates it. The public
 // per-store namespaces (generationStore, …) are plain selector/mutator objects;
 // a raw zustand vanilla handle must never leak onto the lib/stores surface. If

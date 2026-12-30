@@ -1,11 +1,12 @@
 import type { ChipTone } from '@/components/ui/chip'
 import { formatJSON } from '@/components/ui/json-block-format'
 import type { HttpCall } from '@/lib/diagnostics'
+import { sameMembers } from '@/lib/same-members'
 import { CALL_LOG_SLOT_DEFAULTS, type CallLogSlot, type StatusBucket } from '@/lib/stores'
 
 import { statusBucket } from '../format'
 import type { HubBadgeTone } from '../tab-badge'
-import { newestFirst, sameMembers } from '../tab-model'
+import { newestFirst } from '../tab-model'
 
 export type SourceOption = { value: string; label: string }
 

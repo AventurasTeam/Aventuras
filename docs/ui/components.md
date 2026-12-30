@@ -87,8 +87,9 @@ Documented precedents:
   axes. Bakes in default size + weight per level matching the
   MUI-style theme-driven typography pattern. Justified in the
   file's header comment.
-- **Select dispatcher** (`components/ui/select.tsx`, lands with
-  Phase 2 Group B impl) ships as a high-level public layer
+- **Select dispatcher**
+  ([`components/ui/select.tsx`](../../components/ui/select.tsx))
+  ships as a high-level public layer
   (`<Select options={...} />`) on top of the reshaped
   `react-native-reusables` baseline (which itself wraps
   `@rn-primitives/select`). The dispatcher resolves the
@@ -107,8 +108,8 @@ Documented precedents:
   primitive from literal sizing → density tokens is mechanical
   (className edit only, no API change).
 - **Input adornment slots + ARIA-driven error state**
-  ([`components/ui/input.tsx`](../../components/ui/input.tsx),
-  Phase 2 Group C). `leading` / `trailing` slots ship as augmented
+  ([`components/ui/input.tsx`](../../components/ui/input.tsx)).
+  `leading` / `trailing` slots ship as augmented
   API (concrete v1 consumers: search-info popover, password
   show/hide, API-key reveal). The wrapper-vs-bare render switch
   keeps the common case a single-node tree. Error styling
@@ -121,8 +122,8 @@ Documented precedents:
   comment per the
   [Input implementation contract](./patterns/forms.md#input-primitive).
 - **Textarea height envelope + cross-platform auto-grow**
-  ([`components/ui/textarea.tsx`](../../components/ui/textarea.tsx),
-  Phase 2 Group C). `rows` / `maxRows` define a min/max height
+  ([`components/ui/textarea.tsx`](../../components/ui/textarea.tsx)).
+  `rows` / `maxRows` define a min/max height
   envelope; web grows via `field-sizing-content`, native grows
   via `onContentSizeChange` clamped to the same envelope. The
   pure envelope math lives in
@@ -130,8 +131,8 @@ Documented precedents:
   without dragging in NativeWind / RN. Justified per the
   [Textarea implementation contract](./patterns/forms.md#textarea-primitive).
 - **Checkbox ARIA-driven error state**
-  ([`components/ui/checkbox.tsx`](../../components/ui/checkbox.tsx),
-  Phase 2 Group D). Error styling reads `aria-invalid` from props
+  ([`components/ui/checkbox.tsx`](../../components/ui/checkbox.tsx)).
+  Error styling reads `aria-invalid` from props
   and applies `border-danger` from JS rather than the CSS
   `aria-invalid:` Tailwind variant. Same reliability strategy as
   Input + Textarea — RN-Web doesn't always forward arbitrary
@@ -139,8 +140,8 @@ Documented precedents:
   element. Justified per the
   [Checkbox implementation contract](./patterns/forms.md#checkbox-primitive).
 - **Select.radio + Select.segment compose @rn-primitives/radio-group**
-  ([`components/ui/select.tsx`](../../components/ui/select.tsx),
-  Phase 2 Group D retrofit). Radio + segment render branches that
+  ([`components/ui/select.tsx`](../../components/ui/select.tsx)).
+  Radio + segment render branches that
   were previously hand-rolled with bare Pressable rows now use
   `@rn-primitives/radio-group` (Root + Item) for arrow-key
   navigation, roving tabindex, and ARIA role wiring. Standalone
@@ -148,8 +149,8 @@ Documented precedents:
   every wireframe consumer; if a non-description radio case ever
   surfaces, extend Select rather than duplicate the primitive.
 - **SwitchRow as the canonical boolean-setting shape**
-  ([`components/compounds/switch-row.tsx`](../../components/compounds/switch-row.tsx),
-  Phase 2 Group D). The pattern, not the standalone Switch, is the
+  ([`components/compounds/switch-row.tsx`](../../components/compounds/switch-row.tsx)).
+  The pattern, not the standalone Switch, is the
   canonical cross-platform shape for boolean settings — same row-tappable
   interaction on every tier, no fork between mobile and
   desktop. Standalone Switch stays exported as a building block
@@ -157,8 +158,8 @@ Documented precedents:
   the [SwitchRow pattern](./patterns/forms.md#switchrow-pattern).
 - **Density-bound dimensions on Switch + Checkbox**
   ([`components/ui/switch.tsx`](../../components/ui/switch.tsx),
-  [`components/ui/checkbox.tsx`](../../components/ui/checkbox.tsx),
-  Phase 2 Group D). Track + thumb dimensions on Switch and box +
+  [`components/ui/checkbox.tsx`](../../components/ui/checkbox.tsx)).
+  Track + thumb dimensions on Switch and box +
   check-icon on Checkbox read `useDensity()` and pick from a
   per-density map. Phone defaults to regular density (touch-friendly
   sizes); desktop defaults to compact (mouse-tight).
@@ -167,8 +168,8 @@ Documented precedents:
   touch, so the decision was reversed and recorded with a
   SUBTRACTED note in each file's header.
 - **Icon variant-prop sizing API + cssInterop color pipe**
-  ([`components/ui/icon.tsx`](../../components/ui/icon.tsx),
-  Phase 2 Group E). `size` accepts the iconography sizing tokens
+  ([`components/ui/icon.tsx`](../../components/ui/icon.tsx)).
+  `size` accepts the iconography sizing tokens
   (`'sm' | 'md' | 'lg'` → 16/20/24 per
   [`iconography.md → Sizing scale`](./foundations/iconography.md#sizing-scale))
   with a numeric escape hatch for the rare non-canonical case.
@@ -180,8 +181,8 @@ Documented precedents:
   `currentColor` only inherits via CSS, which RN doesn't have).
   `strokeWidth` defaults to 2 per the locked stroke contract.
 - **Avatar size scale tied to v1 wireframe use sites**
-  ([`components/ui/avatar.tsx`](../../components/ui/avatar.tsx),
-  Phase 2 Group E). Reshaped from the react-native-reusables
+  ([`components/ui/avatar.tsx`](../../components/ui/avatar.tsx)).
+  Reshaped from the react-native-reusables
   baseline (a single fixed `size-8` Radix-style triad). Sizes:
   `xs` (24 px, members-here mini-rows), `sm` (40 px, default row
   leading), `md` (96 px, the compact Overview portrait — peek body and
@@ -205,8 +206,8 @@ AvatarFallback` exports stay available for custom layouts.
   content (initials, kind glyph) inherits `text-fg-secondary` via
   `TextClassContext` for a quiet-disc reading.
 - **Spinner per-platform dispatch + slot-driven color**
-  ([`components/ui/spinner.tsx`](../../components/ui/spinner.tsx),
-  Phase 2 Group F). Web renders an SVG ring with `animate-spin` +
+  ([`components/ui/spinner.tsx`](../../components/ui/spinner.tsx)).
+  Web renders an SVG ring with `animate-spin` +
   `currentColor`; native delegates to RN's `<ActivityIndicator>`.
   Same dispatch shape as Sheet/Popover via `NativeOnlyAnimatedView`
   — the cross-cutting "NativeWind transition-\* on native"
@@ -222,8 +223,8 @@ AvatarFallback` exports stay available for custom layouts.
   plumbing to `<Spinner colorSlot={spinnerSlot} />`; the
   variant→slot table stays in Button.
 - **Skeleton per-platform animation + className-driven dimensions**
-  ([`components/ui/skeleton.tsx`](../../components/ui/skeleton.tsx),
-  Phase 2 Group F). Web uses Tailwind's `animate-pulse` (CSS
+  ([`components/ui/skeleton.tsx`](../../components/ui/skeleton.tsx)).
+  Web uses Tailwind's `animate-pulse` (CSS
   keyframes 1 → 0.5 → 1 over 2 s); native uses a reanimated
   `withRepeat` + `withTiming` opacity loop matching the same
   cadence. The web/native branch split happens at module
@@ -262,10 +263,9 @@ Documented precedents:
   primitive for heading semantics. The accessibility contract is
   restored, not degraded.
 
-Anti-pattern, surfaced retrospectively: phase 1 text.tsx
-originally subtracted `ROLE` / `ARIA_LEVEL` _without_ replacement,
-which was an a11y regression caught during phase 2 Group A
-implementation. The reconciliation that introduced the Heading
+Anti-pattern, surfaced retrospectively: text.tsx originally
+subtracted `ROLE` / `ARIA_LEVEL` _without_ replacement, which was
+an a11y regression. The reconciliation that introduced the Heading
 sibling brought the file back into policy compliance and
 motivated codifying this section.
 
@@ -328,8 +328,7 @@ Indicative shapes by primitive:
 - Skeleton → Default · Sizes.
 - Spinner → Default · Sizes · ThemeMatrix.
 
-Patterns get the same treatment when they reach Storybook in
-phase 3.
+Patterns get the same treatment.
 
 ### Density coverage
 
@@ -383,13 +382,12 @@ What stays untested deliberately:
   context-providing wrappers — visible in Storybook the moment a
   consumer uses them.
 
-Existing Vitest scope (in [`lib/`](../../lib/)) matches the
-third-category boundary: theme registry shape, color contrast
-math, CSS generator output, theme-hook state machine, themes-audit
-logic. No tests in
-[`components/ui/`](../../components/ui/) at the close of phase 1
-because Button and Text are mostly thin wrappers; phase 2's
-overlay primitives expect the same. Tests land when an
+Existing Vitest scope matches the third-category boundary. In
+[`lib/`](../../lib/): theme registry shape, color contrast math,
+CSS generator output, theme-hook state machine, themes-audit
+logic. In [`components/ui/`](../../components/ui/): the runtime
+logic a primitive owns, such as Textarea's height envelope, the
+slider's text parsing and the hit slops. Tests land when an
 Aventuras-runtime fragment emerges that warrants one (Button's
 spinner-color resolution is a candidate to backfill if it ever
 breaks).

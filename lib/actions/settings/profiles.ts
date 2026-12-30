@@ -9,6 +9,7 @@ import {
   modelProfileSchema,
 } from '@/lib/db'
 import { generateId } from '@/lib/ids'
+import { sameMembers } from '@/lib/same-members'
 import { appSettingsStore } from '@/lib/stores'
 
 import { AppSettingsStaleReferenceError, AppSettingsStaleViewError } from './errors'
@@ -19,7 +20,6 @@ import {
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
-  sameIds,
   type BatchGuard,
 } from './persist'
 import { profileNameGuard } from './profile-name-guard'
@@ -101,7 +101,7 @@ function deleteImpactGuard(profileId: string, liveAgents: readonly LiveAgentId[]
     violated: idSetsDiffer(assigned, confirmed),
     refusal: (row) => {
       const stored = LIVE_AGENT_IDS.filter((agent) => row.assignments[agent] === profileId)
-      return sameIds(stored, liveAgents)
+      return sameMembers(stored, liveAgents)
         ? null
         : (options) =>
             new AppSettingsStaleViewError(

@@ -1,6 +1,7 @@
 import { createInstance } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
+import { UI_NAMESPACES, type UiNamespace } from '@/lib/ui-namespaces'
 import chapters from '@/locales/en/chapters.json'
 import common from '@/locales/en/common.json'
 import diagnostics from '@/locales/en/diagnostics.json'
@@ -30,7 +31,7 @@ const resources = {
     storySettings,
     wizard,
     world,
-  },
+  } satisfies Record<UiNamespace, unknown>,
 } as const
 
 export const BUNDLED_UI_LANGUAGES: readonly string[] = Object.keys(resources)
@@ -43,21 +44,7 @@ void i18n.use(initReactI18next).init({
   resources,
   lng: 'en',
   fallbackLng: 'en',
-  ns: [
-    'chapters',
-    'common',
-    'diagnostics',
-    'embedder',
-    'history',
-    'landing',
-    'onboarding',
-    'plot',
-    'reader',
-    'settings',
-    'storySettings',
-    'wizard',
-    'world',
-  ],
+  ns: [...UI_NAMESPACES],
   defaultNS: 'common',
   returnNull: false,
   interpolation: { escapeValue: false },

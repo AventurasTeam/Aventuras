@@ -1,7 +1,29 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
 import { describe, expect, it } from 'vitest'
 
+import { UI_NAMESPACES } from '@/lib/ui-namespaces'
+
+import { hasCopy } from './__tests__/locale-keys'
 import { i18n, t } from './i18n'
-import { t as harnessT } from '../../e2e/harness/i18n'
+import { knownCopy } from '../../e2e/harness/i18n'
+
+const EN_DIR = fileURLToPath(new URL('../../locales/en', import.meta.url).href)
+
+/** Each locale file's namespace, with one key it holds. */
+const LOCALE_FILES = readdirSync(EN_DIR).map((file) => {
+  const namespace = file
+    .replace(/\.json$/, '')
+    .replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
+  const bundle: unknown = JSON.parse(readFileSync(`${EN_DIR}/${file}`, 'utf8'))
+  return { namespace, key: `${namespace}:${firstKey(bundle)}` }
+})
+
+function firstKey(node: unknown): string {
+  const [name, child] = Object.entries(node as Record<string, unknown>)[0]
+  return typeof child === 'string' ? name : `${name}.${firstKey(child)}`
+}
 
 describe('lib/i18n', () => {
   it('initializes synchronously with the en common namespace', () => {
@@ -29,12 +51,19 @@ describe('lib/i18n', () => {
     expect(t('storySettings:tabs.memory')).toBe('Memory')
   })
 
-  // The harness keeps its own namespace list; a locator on a missing one looks for the key itself.
-  it('registers the diagnostics namespace with the app and the E2E harness', () => {
-    expect(i18n.options.ns).toContain('diagnostics')
-    expect(t('diagnostics:tabs.calls')).toBe('Call log')
-    expect(harnessT('diagnostics:tabs.calls')).toBe('Call log')
+  it('lists a namespace for each locale file, and no other', () => {
+    expect([...UI_NAMESPACES].sort()).toEqual(LOCALE_FILES.map(({ namespace }) => namespace).sort())
   })
+
+  // A locator on a namespace the harness lacks looks for the key itself.
+  it.each(LOCALE_FILES)(
+    'resolves the $namespace namespace in the app and the E2E harness',
+    ({ namespace, key }) => {
+      expect(i18n.options.ns).toContain(namespace)
+      expect(hasCopy(key)).toBe(true)
+      expect(() => knownCopy(key)).not.toThrow()
+    },
+  )
 
   it('resolves the onboarding namespace', () => {
     expect(t('onboarding:shell.title')).toBe('Welcome to Aventuras')

@@ -4,6 +4,7 @@ import { STORY_OVERRIDE_TARGETS } from '@/lib/ai'
 import {
   APP_SETTINGS_SINGLETON_ID,
   appSettings,
+  readableJsonText,
   stories,
   type ModelProfile,
   type ProviderInstance,
@@ -54,12 +55,6 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-// Read as text past the column's JSON mapper: json_valid nulls a malformed blob in SQL, so one bad
-// blob reads as no settings and never fails the inspection.
-function validJsonText(column: AnyColumn): SQL<string | null> {
-  return sql<string | null>`CASE WHEN json_valid(${column}) THEN ${column} END`
-}
-
 // Plain property guards, never the settings schema: one wrong-shaped key must not hide a blocker.
 function parseJsonObject(text: string | null): JsonObject | null {
   if (text === null) return null
@@ -91,7 +86,7 @@ async function readSettingsRow(db: DbCtx['db']): Promise<SettingsRow | undefined
       profiles: appSettings.profiles,
       defaultProviderId: appSettings.defaultProviderId,
       embeddingProviderId: appSettings.embeddingProviderId,
-      defaultStorySettings: validJsonText(appSettings.defaultStorySettings),
+      defaultStorySettings: readableJsonText(appSettings.defaultStorySettings),
     })
     .from(appSettings)
     .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
@@ -101,7 +96,7 @@ async function readSettingsRow(db: DbCtx['db']): Promise<SettingsRow | undefined
 // The one scan the blockers and the impact both read, in the dialogs' recency order.
 async function readStoryScan(db: DbCtx['db']): Promise<ScannedStory[]> {
   return db
-    .select({ id: stories.id, title: stories.title, settings: validJsonText(stories.settings) })
+    .select({ id: stories.id, title: stories.title, settings: readableJsonText(stories.settings) })
     .from(stories)
     .where(and(ne(stories.status, 'draft'), isNotNull(stories.settings)))
     .orderBy(

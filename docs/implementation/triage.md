@@ -19,73 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **Story isolation leaks across files under
-  `--fileParallelism=false`.** Serializing puts every story file in one
-  page, and some app-level DOM state survives the file that set it.
-  Latent rather than active — nothing runs the suite serially — but it
-  means "run the browser project sequentially" is not available as a
-  debugging move, which is exactly the move a browser-project
-  regression calls for. See
-  [failed Storybook files with zero failed tests](lessons-learned/storybook-load-flake-zero-failed-tests.md)
-  for the parallel-run flake this sits next to; the two may share a
-  cause. **Anchor item — accumulating evidence, not yet actionable.**
-  Append observations rather than rewriting.
-
-  Evidence so far:
-  - 2026-08-24, raised at `384823d6`: the `Diagnostics On` story in
-    `app-actions-menu-pure.stories.tsx` failed 2/2, body carrying a
-    `data-density` attribute. Attributed to that story; both the
-    attribution and the mechanism are unconfirmed.
-  - 2026-08-25 at `edce17b8`, three full serial runs (96 files, 803
-    tests): green, then a failure in `Trigger Opens Overlay`
-    (`preset-browser.stories.tsx`), then green. `Diagnostics On` passed
-    all three; `components/compounds` alone is green 26/26. So it is
-    intermittent (~1 in 3), the failing story varies across
-    directories, and it is not one story's dependency. Root cause
-    unidentified — an overlay that fails to open suggests residual
-    pointer-events or portal state rather than `data-density`, which
-    every file sets for itself through the global decorator in
-    `.storybook/preview.tsx`.
-  - 2026-10-07, 4.5a: `Trigger Opens Overlay`
-    (`preset-browser.stories.tsx:49`) failed once in a 27-file parallel
-    run, on `findByText`'s 1 s default, and passed 3 of 3 alone.
-  - 2026-10-25, the 2026-10-24 triage pass: `Trigger Opens Overlay`
-    failed once in a full parallel Storybook run (145 files) at a
-    commit whose `components/wizard/` matched main's, and passed 3 of
-    3 alone. The other two full runs that day were green.
-  - 2026-12-20, the 2026-12-20 triage pass: whole-project runs abort
-    with the many-core signature
-    ([parked](../parked.md#the-storybook-project-aborts-on-many-core-machines)),
-    and six-chunk runs localised the two real story regressions that
-    pass met, so the trigger did not fire. The same pass made a nested
-    `ThemeProvider` and `DensityProvider` hand `data-theme`, `.dark` and
-    `data-density` back to their parent on unmount. A leftover
-    `data-density` on `<body>` is the residual state the 2026-08-24
-    observation named, so a serial run may behave differently now; it
-    was not re-run serially.
-  - 2026-12-25, CI on Slice 7b.5's second pull request (#925, run
-    51813085628, `2b3522ede`): the job went red with no failed test.
-    `Browser connection was closed while running tests` ended the run at
-    `entry-jump-veil.stories.tsx`, after 195 of 210 files and 3,336
-    passing tests. The run before it was green, and the same commit
-    passed all 210 files in six chunks on a 24-core machine.
-  - 2026-12-28 and 2026-12-29, CI again (runs 52399080749 and
-    52479970813): the same, after 218 of 237 and 189 of 245 files.
-
-  **Revisit trigger.** A browser-project regression that a parallel run
-  cannot localise. That is the moment the missing debugging move costs
-  something, and the moment a fourth serial run is worth what it takes
-  to get. Held rather than routed in the 2026-09-09 triage pass, which
-  did not re-run the suite serially — the evidence above is still as of
-  `edce17b8`.
-
-- **A native `Popover` would open behind a Dialog.**
-  `components/ui/popover.tsx` raises its overlay to 100 on web only; on
-  native it stays at 0, under a Dialog's 50, as the native `Select` did
-  before Slice 7.8 gave its layer 60. No Popover opens inside a Dialog
-  today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
-  same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the
@@ -94,37 +27,6 @@ slice-planning gate forces its resolution before that slice is planned.
   missed tap, a failed write, or a rewrite after the clear. Not
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
-
-- **The mock's `/models` route answers NanoGPT's key check.**
-  `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
-  `/models`, NanoGPT's key-check route `/personalized/v1/models`
-  included, so a NanoGPT `Test` at the mock always passes its key
-  check. No spec hits it today. Found at Slice 7.13's harness work
-  (2026-12-18). **Settled by** the first spec that drives NanoGPT
-  through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
-
-- **Three `electron/` test files leave their temp folders behind.**
-  `electron/embedder/downloads.test.ts` (`freshDir`, `embedder-dl-*`),
-  `electron/embedder/paths.test.ts` (`freshRoot`, `embedders-root-*`)
-  and `electron/bundle-path.test.ts` (its `beforeAll`,
-  `aventuras-bundle-path-*`) make folders under the system temp
-  directory, and none removes them afterwards: `downloads.test.ts`'s
-  `afterEach` releases held writes and closes its server, and its
-  `rmSync` calls are steps inside cases. On one machine on 2026-12-27,
-  after ten days: 84,738, 16,794 and 814 folders in that order, about
-  1.1 GB, in a `/tmp` that lives in RAM. Found at Slice 7b.1's review
-  (2026-12-23) for `bundle-path.test.ts`, the other two during Slice
-  7b.9 (2026-12-27). **Settled by** recording each folder and removing
-  it in an `afterEach`, as `electron/embedder/last-test.test.ts:27-37`
-  does; `bundle-path.test.ts`, whose one folder comes from its
-  `beforeAll`, needs an `afterAll`.
-
-- **Four model-card test titles read "answered NaN".** The status table
-  in `lib/embedder/download/model-card.test.ts` titles its cases with
-  `%i` (`:335`), which takes the row's target column, not its status, so
-  the four titles show `NaN` and the two metadata cases share one name.
-  Found at Slice 7b.1's review (2026-12-23). **Settled by** a title
-  that names the status column (`%s` for each column, or `$status`).
 
 - **A raw key in a valid URL's path stays readable in the call log.**
   `beginCall` stores a URL that parses through `redactUrl` alone
@@ -188,16 +90,6 @@ slice-planning gate forces its resolution before that slice is planned.
   - `fetch.test.ts` and `timeout-name.test.ts` (`lib/ai/transport/`)
     each fake a fetch that never answers.
 
-- **Two turn tests mock a module that doesn't exist.**
-  `lib/actions/turns/submit-turn.test.ts` and `regenerate-turn.test.ts`
-  mock `'../embedder-swap/engine'`, which from `lib/actions/turns/`
-  resolves to `lib/actions/embedder-swap/engine`; there is no such
-  file, so the mock (`startSwap` resolving `'completed'`) does
-  nothing and both suites pass without it. Found at Slice 7b.2's
-  planning (2026-12-23). **Settled by** pointing the mock at the real
-  module (`@/lib/embedder-swap`'s engine) or deleting it, whichever
-  the suites' swap cases need.
-
 - **A deep probe replay loses keyword hits on a capture taken with
   `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
   `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
@@ -256,21 +148,6 @@ slice-planning gate forces its resolution before that slice is planned.
     assert nothing, which `bench/probe-capture-cost.test.ts` does, and
     `useRowSheet` (`components/diagnostics/row-disclosure.tsx`) lists its
     users without the score table's Sheet.
-
-- **A turn-tree story failed once in CI and is unexplained.**
-  `Another Branchs Tree Opens At Its Newest Turn`
-  (`components/diagnostics/inspector/turn-tree.stories.tsx`) sets the
-  list's `scrollTop` to 900 and read 845 a moment later (run 52479971812,
-  2026-12-29, a job of 14 minutes where about 10 is usual). 55 px is five
-  rows measured 11 px under the list's estimate of 44, which would be its
-  own correction (`components/diagnostics/row-list-anchor.ts`) landing
-  after the scroll: a guess. 180 repeats, each on one core, passed at
-  `0e074b484`, and so did the story with the page blocked 60 to 400 ms
-  round the scroll event. None of the 20 other failed CI runs since 2026-09-27 whose
-  logs could be read holds it. The fragile part is the play's middle
-  step, which expects 900 right after the scroll, and not what the story
-  is about, the change of branch. **Settled by** reading the offset once
-  the list has rested, and asserting the change of branch against that.
 
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
@@ -354,20 +231,6 @@ slice-planning gate forces its resolution before that slice is planned.
   native. Those three wait for the first Sheet to be gone, which is right
   either way; whether another screen opens one over another wasn't looked
   for. **Settled by** running it on Android, then correcting the three.
-
-- **The probe's open settings table leaves a phone little room for a
-  type's rows.** It opens in a header that doesn't scroll, up to 192 dp
-  (`CAPPED` in
-  `components/diagnostics/probe/simulate/settings-line.tsx`). With seven
-  or more changes on a 360 dp wide emulator, a type's section keeps 58 dp
-  at 640 dp tall, its funnel line and no row; at 720 its filters and the
-  table's header, at 800 two rows. With one change it keeps 206 dp at 640.
-  Closing the line gives the room back. Measured at Slice 7b.10
-  (2026-12-29); the coordinator had ruled the cap. **Settled by** ruling
-  it fine, or by a lower cap on phone. A cap of 130 dp was tried: seven
-  changes then leave 62 dp more, which at 360 × 640 is the filters and a
-  cut header, still no row, and at 720 one row; three of the seven changes
-  are in sight in place of five, and one to three changes gain nothing.
 
 - **With the keyboard up, the values Sheet hides why its last input is
   bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light
@@ -547,17 +410,6 @@ slice-planning gate forces its resolution before that slice is planned.
   changes the text the crash-recovery screen shows (its story expects
   "Failed query"), or at the database boundary.
 
-- **Line references that Slice 7b.2 moved, in slices not built yet.** Its
-  code shifted lines that these docs cite: 7c.1
-  (`lib/db/index.ts:180`), 7c.4 and 7c.8
-  (`generation-context.test.ts:239`), and 7c.8 and Milestone 7c
-  (`lib/retrieval/run.ts`, `source-rows.ts` and
-  `per-turn-retrieval.ts`, about 30 lines on in the first, one in the
-  second and about 120 in the third). Found at Slice 7b.2's review
-  (2026-12-23).
-  **Settled by** each slice's planning, which reads the cited code anyway:
-  replace the number with the symbol's name.
-
 - **Change prose: two unresolved refs read alike.** Two different chapter
   ids the host can't resolve read
   `Chapter: Unknown chapter → Unknown chapter`, and two entry ids the
@@ -729,20 +581,6 @@ slice-planning gate forces its resolution before that slice is planned.
   limiting the root's transition to native, after a look at the web
   accordions that have it, and correcting line 81.
 
-- **The latte `Tag` pairs pass contrast, though canon says not.**
-  `docs/ui/patterns/chips.md:189` says catppuccin-latte's `success` and
-  `warning` pairs don't clear 4.5:1. Computed from the theme registry
-  (`lib/themes/core/registry.ts`) they are 4.91:1 and 6.27:1. Found in
-  Slice 7b.4 (2026-12-23). **Settled by** dropping the sentence.
-
-- **The E2E harness keeps its own namespace list.** `NAMESPACES`
-  (`e2e/harness/i18n.ts:18`) is a hand-kept copy of the app's `ns` list
-  (`lib/i18n/i18n.ts`), and nothing checks that they match:
-  `i18n.test.ts` asks for `diagnostics` alone. A locator on a missing
-  namespace looks for the key itself, unless it goes through
-  `knownCopy`, which throws for one. Found in Slice 7b.4 (2026-12-23).
-  **Settled by** a test comparing the two lists, or one shared list.
-
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
@@ -751,17 +589,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
   `collapsable={false}` on each, as the hub's chip and badge do.
-
-- **Two docs lines disagree with canon or the code.** Found in Slice
-  7b.4 (2026-12-23). **Settled by** correcting each:
-  - `docs/ui/patterns/README.md:65` cites "the Group C rule", which no
-    canon doc defines; the rule is
-    [Tab-strip overflow rule](../ui/patterns/tabs.md#tab-strip-overflow-rule).
-  - `docs/observability.md` →
-    [UI placement](../observability.md#ui-placement) says
-    `Open Diagnostics Hub` is reachable from every screen's top bar,
-    though the hub's own menu omits it
-    (`components/compounds/app-actions-menu.tsx`, `onHub`).
 
 - **An unbadged tab label sits 1 px lower than a badged one.** On
   desktop a badge makes its tab 2 px taller, and `TabsList` aligns tabs
@@ -842,28 +669,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
 
-- **The diagnostics wireframe and drawings differ from the app in small
-  ways.** Found at Slice 7b.4's review (2026-12-24). **Settled by**
-  correcting each:
-  - [Row state-aware visual](../ui/screens/diagnostics/diagnostics.md#row-state-aware-visual-tab-3)
-    says the in-flight dot fades out as the chip fades in; only the new
-    mark fades in (`StatusSlot`,
-    `components/diagnostics/call-log/call-log-row.tsx`).
-  - The wireframe's tablet tier draws the search beside the filters in
-    the Call log, Logs and Delta log toolbars at 768 px, where canon puts
-    the search on its own row below 1024 px
-    ([Cross-tier overflow rule](../ui/patterns/toolbar.md#cross-tier-overflow-rule)).
-  - The
-    [Two-pane shape](../ui/screens/diagnostics/diagnostics.md#two-pane-shape-per-turn-inspector)
-    drawing has a lowercase `warn`; a log row shows `WARN`.
-  - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
-    six characters after `act_` (`shortActionId`,
-    `components/diagnostics/format.ts`). So does
-    [`chips.md`](../ui/patterns/chips.md)'s Used by.
-  - The wireframe's master-off and no-story panes word their text
-    differently from the app's strings (`diagnostics:hub` in
-    `locales/en/diagnostics.json`).
-
 - **The tab Select's phone Sheet is too short for five options.**
   `autoSheetSize` (`components/ui/select.tsx`) picks `short`, 33% of the
   screen, for up to six options with no groups. On the Diagnostics Hub
@@ -894,16 +699,11 @@ slice-planning gate forces its resolution before that slice is planned.
   try with a list taller than the panel, and `ContextScrollView` if it
   sticks.
 
-- **`Toolbar` has four small faults.** All in
+- **`Toolbar` has three small faults.** All in
   `components/compounds/toolbar.tsx`, so on the screens that use it. The
-  first three found at Slice 7b.4's Android and desktop checks
+  first two found at Slice 7b.4's Android and desktop checks
   (2026-12-24), the last in Slice 7b.7 (2026-12-27). **Settled by** each
   one's own fix:
-  - `Toolbar.Search` names its input by the placeholder alone. On web
-    that is its accessible name, kept once text is typed; on Android the
-    placeholder is only a hint, with no `content-desc`. TalkBack wasn't
-    tried. The fix: an accessibility label on the input, after a TalkBack
-    listen.
   - The search's ⓘ button shows no keyboard focus on web: it has
     `outline-none` and no ring (`ScopeHelpTrigger`). The fix: the shared
     focus ring.
@@ -925,11 +725,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
   Android check and review (2026-12-24). **Settled by** each one's own
   fix:
-  - An arrival still looking for its row pulls the list back from a mouse
-    wheel or a TalkBack scroll until it lands. A drag ends the search
-    (`onScrollBeginDrag`), and neither of those scrolls sends a
-    begin-drag. Read from source, not tried on a device. The fix: end the
-    search on any scroll the list didn't make.
   - On a tablet, pressing a row below an open one whose header is off
     screen closes that row and throws the pressed header up by the
     closing body's height: 4,729 px on the emulator before an open row
@@ -942,13 +737,6 @@ slice-planning gate forces its resolution before that slice is planned.
     the 96 dp the follow reaches (`FOLLOW_TOP_DP`). Lines in one update
     keep the top. Found at Slice 7b.6's review (2026-12-26). The fix:
     follow for as long as the reader hasn't scrolled, not by distance.
-  - At a list's very end a landing can leave the row in view about one
-    row lower, 82 and 92 dp on the emulator, in 2 of 17 landings of ten
-    or fewer in the inspector's pane; the next scroll mends it. Likely
-    Android's: as measured rows shrink the content, its scroll view
-    clamps the offset and the anchoring then moves it again. Not traced.
-    Found at Slice 7b.6's review (2026-12-26). The fix: trace it first,
-    or rule it fine.
   - Rows that land while another screen covers the hub cost a scrolled
     list its place by as many once it shows: on the emulator, 40 log
     lines landed under App Settings, and the view came back on lines 40
@@ -967,12 +755,6 @@ slice-planning gate forces its resolution before that slice is planned.
     a Deltas row sends such arrivals, and Slice 7b.6 shipped it as it is
     (ruled 2026-12-25): only a long run's writes, mainly a chapter
     close's, reach that depth. The fix: not chosen.
-  - With a hardware keyboard, a row focused far above the view could keep
-    the list from coming to rest: FlatList keeps the rows around it
-    mounted, as it kept its first rows before Slice 7b.5's review, and
-    sizes the gap below them from an average height. Read from source,
-    not tried. The fix: start that gap at the end of the row above it, in
-    `VirtualizedList`, which is a patch.
 
 - **On desktop a long Delta log arrival shows before it has settled.**
   For about 250 ms it shows its first rows, some unnamed. The rows are
@@ -1032,15 +814,6 @@ slice-planning gate forces its resolution before that slice is planned.
   parked entry up: its resync, or `guardSubscribers`
   (`lib/diagnostics/core/guard-subscribers.ts`) on those stores.
 
-- **An emptied list isn't announced.** When a search or a filter hides
-  every row, the line that says so has no live region, so a screen
-  reader hears nothing unless it reads on. Every list screen shares it:
-  `ModuleList`, the story list, the History tabs, the Providers model
-  list, `EmptyState` and the hub's `FilterEmptyState`. Found at Slice
-  7b.4's review (2026-12-24), by reading. **Settled by** one
-  always-mounted status region per list whose text changes
-  ([the lesson](lessons-learned/android-flattens-live-regions.md)).
-
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
   (`components/ui/chip.tsx`), as
@@ -1082,31 +855,13 @@ slice-planning gate forces its resolution before that slice is planned.
     earlier pick: if the param's branch is gone, the selection falls to
     the story's current branch.
 
-- **Two small helpers are copied around.** Found at Slice 7b.4's review
-  (2026-12-24). **Settled by** one shared copy of each:
-  - `stubNavigation`, which drives a route's focus in a test, is in
-    `components/diagnostics/stories/stub-navigation.ts` and again in
-    `hooks/use-is-route-focused.test.tsx`,
-    `components/compounds/row-detail-frame.stories.tsx` and
-    `components/diagnostics/row-list.native.test.tsx`.
-  - `sameMembers`, which compares two selections in any order, is in
-    `components/diagnostics/tab-model.ts` and again in
-    `lib/actions/story-entries/scene-fields.ts` and
-    `components/compounds/scene-edit-form.tsx`.
-
-- **Two private `readableJson` variants stand beside the shared one.**
-  `lib/db/readable-json.ts` holds the `json_valid` guard, and
-  `lib/actions/stories/reset-settings.ts` and
-  `lib/stores/stories/stories.ts` each keep one of their own, the second
-  taking a `malformed` fallback the shared one lacks. Found in Slice 7b.5
-  (2026-12-25). **Settled by** pointing both at the shared one, which
-  grows that fallback, or saying why they stay.
-
-- **Every lint run prints two `import/no-duplicates` warnings.**
-  `lib/stores/__tests__/public-api.typecheck.ts` imports `@/lib/stores`
-  twice, as a type-only namespace and by name. Found in Slice 7b.5
-  (2026-12-25). **Settled by** one import, or a disable that says why
-  there are two.
+- **A route-focus stub for tests is copied around.** `stubNavigation`,
+  which drives a route's focus in a test, is in
+  `components/diagnostics/stories/stub-navigation.ts` and again in
+  `hooks/use-is-route-focused.test.tsx`,
+  `components/compounds/row-detail-frame.stories.tsx` and
+  `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
+  review (2026-12-24). **Settled by** one shared copy.
 
 - **World's and Plot's History can page from rows a refresh has already
   replaced.** Two races in `components/history/use-history-chunks.ts`,
@@ -1376,16 +1131,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [`color.md`](../ui/foundations/color.md) with it, or stronger fills in
   that theme.
 
-- **An entity chip in the reader can keep announcing a raw id on
-  Android.** `EntityChip` (`components/compounds/entry-card.tsx`) takes
-  the id as its `accessibilityLabel` while the entity doesn't resolve, and
-  none once it does. The chip is keyed by that id, so its view stays, and
-  Android never clears a label that is dropped
-  ([lesson](lessons-learned/android-keeps-a-dropped-label.md)). Found in
-  Slice 7b.6 (2026-12-26), by reading, not reproduced. **Settled by**
-  keying the chip's view by whether the entity resolves, or showing no
-  flow brings an id back to a name.
-
 - **A post-commit listener that throws an unprintable value stops the
   rest.** `logRewritten` (`lib/actions/delta/post-commit-hook.ts`) logs a
   listener's throw with `String(e)`, which itself throws on a
@@ -1512,22 +1257,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found in Slice 7b.7 (2026-12-27).
   **Settled by** ignoring a width of 0 there.
 
-- **A capture written into a full story shows the scrolled list a card
-  lower for one frame, on Android.** The probe tab's list holds the cards in
-  view as a capture lands on top (`useScrollAnchor`,
-  `components/diagnostics/probe/probe-list-pane.tsx`), and they end where
-  they were. On the way the whole list can drop by a card, 107 dp, for one
-  frame of 15 to 35 ms: on the emulator in 7 of 12 writes to a story at its
-  cap, those that left the content's height as it was, one plain card coming
-  and one going. React Native corrects the scroll in the frame that moves the
-  cards, but Android's `View.scrollTo` asks for a redraw only in the next. A
-  change of the content's height hides it, by redrawing the scroller at once
-  (inferred). Found at Slice 7b.7's load test (2026-12-27); a real phone
-  wasn't tried. **Settled by** making the height change with the rows: a
-  trial that switched the content's bottom padding between 12 and 13 dp
-  showed no such frame in 10 writes, but wrote a ref in render, so it needs
-  another form. Or by ruling it too brief to matter.
-
 - **The reader's embedder-failure card overflows a narrow phone.** On the
   emulator at 360 dp its action row, `Switch embedder`, `Retry` and
   `Dismiss`, is wider than the card (`components/compounds/entry-card.tsx`):
@@ -1568,13 +1297,9 @@ slice-planning gate forces its resolution before that slice is planned.
   With the window's content at 960 × 516, a quarter of a 1080p screen, the
   table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
   173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
-  emulated). Simulating takes more: on a phone's 360 × 592, which is
-  360 × 640 less the system bars, a type approximate for its keyword seats
-  has 0 px of table, against 49 in inspect (Slice 7b.10's review,
-  2026-12-29, in Chromium). On the emulator at 360 × 640 and font scale
-  1.3, one with its keyword matches open shows none of its table either,
-  not even the header. **Settled by** one scroller around the whole
-  pane at that height, a minimum window height, or ruling it fine.
+  emulated). A short phone's table is Milestone 9.5's
+  ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
+  **Settled by** a minimum window height.
 
 - **A Story Settings save whose re-read fails leaves the open story on its
   old settings.** `saveStorySettingsSession`
@@ -1629,20 +1354,6 @@ slice-planning gate forces its resolution before that slice is planned.
     21 times in a plain turn
     (`components/diagnostics/probe/use-story-probe-switch.ts`).
 
-- **`Not in the story now` can be wrong for a moment after a fork.** The tag
-  asks every branch the hub knows of, and the hub reads the list of branches
-  again only as it shows. Open the probe tab, leave the hub, fork at a turn in
-  the reader, undo that turn on the branch it came from and return: until the
-  list lands, the turn's capture reads as gone although the fork holds its
-  reply. That was 5 to 30 ms in a test, and it lasts until the next refresh if
-  reading the branches fails (`app.hub_selection_read_failed`). The rule is
-  `components/diagnostics/probe/standing.ts`, its branches
-  `use-standing-replies.ts`. The same rule takes a reply for gone when its
-  create delta is missing: nothing shipped removes one, but a compaction of
-  the delta log, or an import without it, would. Found at Slice 7b.7's review
-  (2026-12-27). **Settled by** holding the tag back while the branches are
-  being read again or couldn't be.
-
 - **A capture whose summary is damaged leaves nothing in Logs.**
   `readCaptureSummary` (`lib/probe/read.ts`) turns bad JSON, a missing version
   and a refused shape into one value and drops the reason. The card says
@@ -1670,15 +1381,6 @@ slice-planning gate forces its resolution before that slice is planned.
     [the card](../ui/screens/memory-probe/memory-probe.md#capture-cards) shows
     because an entry's number alone can't say which turn it was
     (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
-
-- **On iOS a new sort or filter could move the probe's list.** The list lets
-  go of React Native's `maintainVisibleContentPosition` in the commit of
-  another sort or filter (`useScrollAnchor`,
-  `components/diagnostics/probe/probe-list-pane.tsx`). Android forgets the
-  card it was holding; iOS keeps it, and moves the list by what that card
-  moved when the prop comes back (`RCTScrollViewComponentView.mm`). Read, and
-  run as a model, at Slice 7b.7's review (2026-12-27); iOS isn't built yet.
-  **Settled by** a look on the first iOS build.
 
 - **A second Story Settings screen can undo what the first one saved.** The
   Memory tab's knobs seed their draft once and compare it with the stored
@@ -1854,26 +1556,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-28). **Settled by** the state giving the gate's reason, as the
   app does.
 
-- **An Android activity recreation drops `No capture for this turn`.** With the
-  state standing, a change of font scale leaves the hub on the branch's list.
-  `useMissingCapture`'s `useReleaseOnLeave(missing, clear)`
-  (`components/diagnostics/probe/use-missing-capture.ts:69`) runs `clear` as the
-  old React root unmounts, before the new one runs. The JS runtime survives, so
-  the store would otherwise still hold the state. An opened capture survives the
-  same change, since nothing releases it on unmount. The hub's route clears the
-  state too (`useProbeEndsWithHub`, `use-probe-arrival.ts`), and a held arrival
-  goes the same way: read, not run.
-  The activity is recreated by font scale (seen), and by the same list by display
-  density and language (read, not run). The manifest's `configChanges` is
-  `keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize`,
-  so a change of keyboard, orientation, screen size or layout, UI mode or
-  smallest screen size doesn't recreate it. Whether folding a Galaxy Fold changes
-  its density is unknown. Found at Slice 7b.9's emulator pass (2026-12-28).
-  **Settled by** telling a root teardown from a leave: an app-wide signal raised
-  in `app/_layout.tsx` as the root goes, which `useReleaseOnLeave` and the
-  route's hook read before they release. Not tried, and whether it can be raised before the screens' own
-  cleanups run is the first thing to check.
-
 - **The entry card's head clearance stops at six actions.** `headClearance`
   (`components/compounds/entry-card.tsx:1026-1030`) gives `pr-44` to six and to
   anything above, where
@@ -1900,23 +1582,6 @@ slice-planning gate forces its resolution before that slice is planned.
   this is likely the hover tint. **Settled by** the tint applying only to a
   pointer that can hover, checked on a device.
 
-- **At font scale 1.3 the reader's branch button leaves the chip row.** On the
-  emulator the branch chip is in the phone's chip row at 1.0 and not at 1.3. By
-  reading, not checked by a swipe: the row is a horizontal scroller with no
-  indicator (`components/shells/screen-shell.tsx:275-285`) and the chip is last
-  in it, so it is likely scrolled out past `Browse`, not gone. Seen at Slice
-  7b.9's emulator pass (2026-12-28), not that slice's. **Settled by** a swipe
-  that finds it, then a sign that the row goes on, or ruling it fine.
-
-- **An opened capture's header wraps to two tall lines with a trailing `·`.** On
-  a phone, when the entry is a link and the branch name is long, the pointer line
-  wraps. A field and the dot after it wrap as one
-  (`components/diagnostics/probe/capture-header.tsx:68-80`), so the first line
-  ends on the dot, and both lines stand a touch target tall, the second for the
-  run chip (`:172`). Seen at Slice 7b.9's emulator pass (2026-12-28); the header
-  is Slice 7b.7's. **Settled by** separators that a wrap drops, or ruling it
-  fine.
-
 - **A press on the reader's probe action reads every entry of its branch
   twice on Android.** The press's lookup needs two or three rows and reads
   the whole branch (`components/diagnostics/probe/entry-capture.ts`, through
@@ -1935,14 +1600,6 @@ slice-planning gate forces its resolution before that slice is planned.
   positions within 4 of the entry, which a run of `system` entries can
   defeat; a real one asks for the next entry.
 
-- **The reader's text stands about 136 px too high for some frames after
-  `Updating memory…` goes, on Android.** The strip takes 52 dp from the
-  reader's native view. When it leaves, the view grows at once, but the page
-  still lays itself out for the smaller height, with a gap under the text.
-  Filmed on the emulator at Slice 7b.9's load test (2026-12-28), on `main`
-  too. **Settled by** the page following the view's height in the same
-  frame, or a strip that overlays the reader.
-
 - **Every row wrapper of the reader renders on each streamed chunk on
   desktop.** One prop is new each time, `onRetrySystemEntry`
   (`app/reader-composer/[branchId].tsx:1927`): its `useCallback` depends on
@@ -1952,21 +1609,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [another reason](lessons-learned/expo-dom-bridge-identity-and-rejections.md).
   Counted at Slice 7b.9's load test (2026-12-28), on `main` too. **Settled
   by** a stable callback.
-
-- **An opened capture's header grows about 0.1 s after it lands, on
-  Android.** At first it holds the entry's number, the branch and `Delete`,
-  then the full header once the capture is read
-  (`components/diagnostics/probe/capture-header.tsx`), which moves `Delete`
-  lower and further right. Seen on the emulator after a press in the reader,
-  at Slice 7b.9's load test (2026-12-28); whether opening from the list does
-  the same wasn't checked. **Settled by** the first header holding its final
-  height.
-
-- **`lib/stores/__tests__/public-api.typecheck.ts` lints with two
-  `import/no-duplicates` warnings,** at lines 9 and 29: it imports
-  `@/lib/stores` once as a type namespace and once by name. On `main` too.
-  Found at Slice 7b.9's final review (2026-12-28). **Settled by** an
-  exemption for that file, since it needs both imports.
 
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip

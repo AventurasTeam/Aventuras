@@ -242,13 +242,14 @@ export type MockLlm = {
   /**
    * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200, until a
    * `serveModelCatalog` call. `/models` 404s until either catalog opt-in and `/key` until this one,
-   * so a launch refresh stores nothing. Neither is recorded in `requests`.
+   * so a launch refresh stores nothing. Neither is recorded in `requests`. NanoGPT's key check,
+   * `GET /personalized/v1/models`, stays 404 after either opt-in, so its Test fails.
    */
   serveOpenRouterCatalog: (models: readonly MockCatalogModel[]) => void
   /**
    * From now on `GET …/models` answers `{ data: models }`, which the OpenRouter and the
    * OpenAI-compatible parsers both read; 404 until either catalog opt-in. `GET …/key` answers 404
-   * after it. Not recorded in `requests`.
+   * after it, and NanoGPT's key check as well. Not recorded in `requests`.
    */
   serveModelCatalog: (models: readonly MockCatalogModel[]) => void
   /**
@@ -376,6 +377,8 @@ export async function startMockLlm(): Promise<MockLlm> {
   const catalogBody = (url: string | undefined): string | null => {
     if (servedCatalog === null) return null
     const path = new URL(url ?? '/', 'http://mock.local').pathname
+    // NanoGPT's key check: serving the list here would pass its Test with any key.
+    if (path.endsWith('/personalized/v1/models')) return null
     if (path.endsWith('/models')) return JSON.stringify({ data: servedCatalog })
     if (serveKeyCheck && path.endsWith('/key')) return JSON.stringify({ data: { label: 'mock' } })
     return null

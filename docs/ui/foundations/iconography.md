@@ -333,7 +333,7 @@ is locked at 2 by convention.
 
 `lucide-react-native` package. Same icon names, RN-compatible
 component shape. Color-token runtime parity on native was
-characterized during phase 1 foundations bring-up
+characterized when the foundations were brought up
 ([`theming.md → Switching mechanism`](./theming.md#switching-mechanism));
 icon-color theming inherits from the same mechanism via the parent's
 `color` style and falls under the same contract.

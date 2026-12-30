@@ -186,13 +186,18 @@ function respond(req: IncomingMessage, res: ServerResponse): void {
   res.end(PAYLOAD)
 }
 
+const tempDirs: string[] = []
+
 afterEach(async () => {
   fsHook.holdWrites = null
   await new Promise<void>((resolve) => server.close(() => resolve()))
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
 function freshDir(): string {
-  return mkdtempSync(join(tmpdir(), 'embedder-dl-'))
+  const dir = mkdtempSync(join(tmpdir(), 'embedder-dl-'))
+  tempDirs.push(dir)
+  return dir
 }
 
 const CORE_FILES = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']

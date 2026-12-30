@@ -54,13 +54,7 @@ export function missingReferences(refs: References, held: HeldElements): Referen
   return providerIds.length > 0 || profileIds.length > 0 ? { providerIds, profileIds } : null
 }
 
-/** Whether two id lists hold the same ids, ignoring order and repeats, as SQL's `EXCEPT` does. */
-export function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  const held = new Set(b)
-  return new Set(a).size === held.size && a.every((id) => held.has(id))
-}
-
-/** `sameIds` negated, in SQL: true when either query returns a value the other doesn't. */
+/** `sameMembers` negated, in SQL: true when either query returns a value the other doesn't. */
 export function idSetsDiffer(a: SQL, b: SQL): SQL {
   return sql`(EXISTS (${a} EXCEPT ${b}) OR EXISTS (${b} EXCEPT ${a}))`
 }

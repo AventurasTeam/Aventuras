@@ -512,6 +512,13 @@ each names.
   deferred-constraint handling or per-row sequencing (single-action
   writes today are collision-free). Milestone 7c removes the `calendar`
   rail entry from Story Settings meanwhile; this slice brings it back.
+- **M8.3 — A flip-era action gives a reply seven actions, which don't fit
+  a narrow phone.** `EntryCard`'s head clearance stops at six, and below
+  360 px it closes the head up, but at comfortable density seven actions
+  cover the globe in a reader under 344 px even so (under 388 without
+  closing up). Unreachable until the reader passes `onFlipEra`.
+  The slice decides what gives. Found at Slice 7b.9 (2026-12-28); worked
+  out in the 2026-12-29 triage pass.
 - **M7.2 — The era-name input must snap a typed variant at Flip.**
   Its canonical casing
   ([`reader-composer.md`](../ui/screens/reader-composer/reader-composer.md))
@@ -922,6 +929,25 @@ own.
   which announces nothing even on a kept view, so the shared compound
   wants one always-mounted region whose text changes. The memory banner's
   and save bar's regions were fixed in the same pass.
+  Widened again from triage 2026-12-29: an emptied list isn't announced
+  either. When a search or a filter hides every row, the line that says
+  so has no live region: `ModuleList` (World, Plot and the reader's rail),
+  the story list, the History tabs, the Providers model list,
+  `EmptyState`, `FilterEmptyState` in the hub, `SearchableOverlayList`'s
+  empty line and the model picker's. The same always-mounted region
+  serves them. It must not wrap `FilterEmptyState`'s buttons, which an
+  atomic region would read out too. Found at Slice 7b.4's review
+  (2026-12-24), by reading.
+- **M9.2 — `Toolbar.Search` names its input by the placeholder alone.** On
+  web that is its accessible name and stays one once text is typed. On
+  Android the placeholder is only a hint, with no `content-desc`; it stays
+  on the node after typing, and whether TalkBack still speaks it then is
+  the open question. A label with the same words could make it say them
+  twice. Found at Slice 7b.4's Android check (2026-12-24). **Settled by** a
+  TalkBack listen on a toolbar's search with text in it: spoken, and there
+  is nothing to do; silent, and the input in
+  `components/compounds/toolbar.tsx` takes
+  `accessibilityLabel={placeholder}`. Routed from triage 2026-12-29.
 - **M9.2 — `PlacementPicker` copies `EntityPicker`'s row markup.**
   `PlacementPicker` (`components/world/detail/placement-field.tsx`)
   copies `EntityPicker`'s row markup; sharing it means exporting a row
@@ -1496,6 +1522,40 @@ own.
   variable, and `ReaderSurface` never receives `readerFontScale`), so a
   trigger keyed on width alone misses it. Found at Slice 7.9's review (2026-12-13), read
   from the code, not measured.
+- **M9.5 — The probe's sections leave a type's table no room on a short
+  phone.** Simulating at 360 × 592 (360 × 640 less the system bars), a
+  type approximate for its keyword seats has 0 px of table, against 49 in
+  inspect, so an Entities or Lore budget edit can't be read there; at font
+  scale 1.3 one with its keyword matches open shows none either, not even
+  the header. With the settings line open and seven or more changes, a
+  type's section keeps 58 dp at 360 × 640. `tableMinimum` gives the table
+  what is left, which can be nothing, where
+  [`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md) promises
+  rows as long as there is room for more than the header. Measured at
+  Slice 7b.10 and its review (2026-12-29). **Settled by** the section
+  scrolling whole below a height, the table keeping its first rows. That
+  nests a virtualized list in a scroller, so it needs a device at
+  360 × 640, font scale 1.0 and 1.3. Routed from triage 2026-12-29.
+- **M9.5 — The reader's text jumps for some frames as `Updating memory…`
+  goes, on Android.** The banner takes 52 dp above the reader's native
+  view (136 px on the emulator). When it leaves, the view grows at once,
+  but the page lays itself out for the new height some frames later, in
+  its own process, with a gap under the text meanwhile. The page can't
+  follow in the same frame. Filmed on the emulator at Slice 7b.9's load
+  test (2026-12-28), older than that slice. **Settled by** keeping the
+  view's height constant: the banner overlays the reader document, which
+  pads its own top by the banner's height, passed as a prop, so one layout
+  in one process moves the text and its bottom pin together. It touches
+  `ScreenShell` on all five surfaces, the bridge contract and the scroll
+  arbiter, and is judged by filming a pass that ends, pinned to the
+  bottom and scrolled up. Routed from triage 2026-12-29.
+- **M9.5 — Suggestion categories can't be reordered with TalkBack.** On
+  phone the drag handle in
+  `components/compounds/suggestion-categories-editor.tsx` has a role and a
+  label on a layout-only `View`, which Android flattens away, and dragging
+  is the only way to reorder there: no `Move up` or `Move down` exists.
+  Read in the 2026-12-29 triage pass, not run under TalkBack. **Settled
+  by** a TalkBack check, then move actions beside the handle.
 - **M9.5 — Bottom Sheets on web move no focus in and return none on close.**
   [`layout.md → Sheet`](../ui/foundations/mobile/layout.md#sheet) says sheets
   trap Tab focus; the primitive neither focuses into the Sheet nor restores

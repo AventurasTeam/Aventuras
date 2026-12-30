@@ -1,10 +1,11 @@
-import { eq, getTableColumns, sql, type SQL } from 'drizzle-orm'
-import type { AnySQLiteColumn, BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
+import { eq, getTableColumns, sql } from 'drizzle-orm'
+import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
 import {
   chapters,
+  readableJson,
   stories,
   type Story as StoryRow,
   type StoryDefinition,
@@ -71,17 +72,9 @@ function getStories(): StoriesSnapshot {
 
 type Db = BaseSQLiteDatabase<'async' | 'sync', unknown, typeof dbSchema>
 
-// json_valid first: the column's JSON mapper throws on a malformed blob, failing every row's read.
-// A malformed blob reads as `malformed` instead.
-function readableJson<T>(column: AnySQLiteColumn, malformed: SQL): SQL<T | null> {
-  return sql`CASE WHEN json_valid(${column}) THEN ${column} WHEN ${column} IS NOT NULL THEN ${malformed} END`.mapWith(
-    (text: string): T | null => JSON.parse(text) as T,
-  )
-}
-
 const storyRowColumns = {
   ...getTableColumns(stories),
-  definition: readableJson<StoryDefinition>(stories.definition, sql`NULL`),
+  definition: readableJson<StoryDefinition>(stories.definition),
   // Fails the schema as any corrupt blob does; NULL would read as a draft not yet given settings.
   settings: readableJson<StorySettings>(stories.settings, sql`'{}'`),
   // Tags have no recovery to badge: a malformed list reads as none, logged below.

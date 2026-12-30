@@ -6,7 +6,7 @@ and [`typography.md`](./typography.md). This file commits the
 base unit + spacing scale, component-internal padding tokens,
 radii vocabulary, depth metaphor (how surfaces communicate
 elevation), and the density toggle (three-density user setting,
-reinstated post-cut by Phase 2 Group B).
+[cut, then reinstated](#history--cut--reinstatement)).
 
 ## Base unit + spacing scale
 
@@ -384,7 +384,7 @@ wireframe; 2× visual-test footprint felt unaffordable for v1
 scope; "if mobile users ask for compact density post-v1" was
 listed as the signal for reinstatement.
 
-**Reinstated at Phase 2 Group B (2026-05-03)** for a different
+**Reinstated on 2026-05-03** for a different
 reason than the original signal anticipated: phone-tier sizing
 forced the variation onto us anyway (44 pt iOS HIG minimum on
 phone vs. denser desktop sizing). Once tier-responsive sizing

@@ -1,7 +1,8 @@
+import { sameMembers } from '@/lib/same-members'
 import { RUN_OUTCOMES, type RunOutcome, type TurnsSelection, type TurnsSlot } from '@/lib/stores'
 
 import { isExpanded, type ResidentTurns, type Turn } from './group-turns'
-import { sameMembers, toggled } from '../tab-model'
+import { toggled } from '../tab-model'
 
 /** Where an arrival puts the tab. */
 export type TurnsLanding = {

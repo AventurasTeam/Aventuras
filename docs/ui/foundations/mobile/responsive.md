@@ -137,17 +137,17 @@ in session 7's grouped consumer pass:
 
 - [`../../screens/reader-composer/branch-navigator/branch-navigator.md → Mobile expression`](../../screens/reader-composer/branch-navigator/branch-navigator.md#mobile-expression)
   — was `Mobile — bottom drawer` pre-foundations; rewritten to
-  Sheet (short, bottom) vocabulary in Group B.
+  Sheet (short, bottom) vocabulary.
 - [`../../screens/reader-composer/rollback-confirm/rollback-confirm.md → Mobile expression`](../../screens/reader-composer/rollback-confirm/rollback-confirm.md#mobile-expression)
   — was `Mobile` pre-foundations; renamed and prose updated to
-  cite the substrate explicitly. Same Group B commit.
+  cite the substrate explicitly.
 
 The reader-composer's scattered inline mentions
 (`../../screens/reader-composer/reader-composer.md` line 170
 "same affordance on desktop and mobile",
 [`../iconography.md`](../iconography.md) reference to "375 px
 mobile viewports") remain in place — they're now load-bearing
-under the substrate the foundations contract supplies. Group B
+under the substrate the foundations contract supplies. The pass
 added a new `## Mobile expression` section to reader-composer
 that consumes the substrate directly; the inline mentions stay
 as historical phrasing the substrate now backs. The forward-only

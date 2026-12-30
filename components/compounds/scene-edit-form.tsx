@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
 import type { EditDraft, EditFormHandle } from '@/hooks/use-edit-overlay-guard'
 import { t } from '@/lib/i18n'
+import { sameMembers } from '@/lib/same-members'
 
 type EntityOption = { id: string; name: string }
 
@@ -110,12 +111,6 @@ function Body({
       <View className="gap-3 pb-3">{children}</View>
     </ContextScrollView>
   )
-}
-
-function sameMembers(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false
-  const set = new Set(a)
-  return b.every((id) => set.has(id))
 }
 
 export function SceneEditForm({

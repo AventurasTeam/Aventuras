@@ -328,13 +328,13 @@ describe('fetchModelCard — hf-id path', () => {
   })
 
   it.each([
-    ['card metadata', 'api', 429],
-    ['card metadata', 'api', 403],
-    ['README', 'readme', 451],
-    ['license text', 'license', 429],
+    ['card metadata', 429, 'api'],
+    ['card metadata', 403, 'api'],
+    ['README', 451, 'readme'],
+    ['license text', 429, 'license'],
   ] as const)(
     'rejects a %s fetch answered %i with its status attached',
-    async (_what, target, status) => {
+    async (_what, status, target) => {
       stubFetch({ [target]: () => new Response('no', { status }) })
 
       const thrown = await fetchModelCard(hfSource).catch((error: unknown) => error)

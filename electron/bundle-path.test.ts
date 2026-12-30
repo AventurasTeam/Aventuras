@@ -1,16 +1,17 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { describe, expect, it, beforeAll } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { resolveBundlePath } from './bundle-path'
 
+let root: string
 let distRoot: string
 let indexHtml: string
 
 beforeAll(() => {
-  const root = mkdtempSync(join(tmpdir(), 'aventuras-bundle-path-'))
+  root = mkdtempSync(join(tmpdir(), 'aventuras-bundle-path-'))
   distRoot = join(root, 'dist')
   mkdirSync(join(distRoot, '_expo', 'static'), { recursive: true })
   indexHtml = join(distRoot, 'index.html')
@@ -21,6 +22,10 @@ beforeAll(() => {
   // The sibling the traversal guard's prefix compare must not admit.
   mkdirSync(join(root, 'dist-evil'), { recursive: true })
   writeFileSync(join(root, 'dist-evil', 'secret.txt'), 'x')
+})
+
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true })
 })
 
 describe('resolveBundlePath', () => {

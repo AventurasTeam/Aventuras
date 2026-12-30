@@ -72,7 +72,12 @@ and has since lost three runs to a near relative: `Browser connection
 was closed while running tests`, with no failed test and the last files
 never run (195 of 210 files had passed on 2026-12-25, 218 of 237 on
 2026-12-28, 189 of 245 on 2026-12-29). Runs 51813085628, 52399080749
-and 52479970813.
+and 52479970813. All three were one unsharded run and died past file
+188, while chunks of about 33 files always ran locally, so the length
+of the run is the likely trigger. That is unproven, and the cause of
+the lost connection is unknown. CI now runs the stories in two shards
+of about 120 files each; if one of them dies the same way, look past
+the run's length.
 
 ## How to apply
 
