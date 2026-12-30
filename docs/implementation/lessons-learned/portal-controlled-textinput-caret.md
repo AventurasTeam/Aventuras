@@ -129,9 +129,25 @@ nothing, and a second Enter meanwhile makes no second run.
   the app dismisses.
 - **On a screen that updates without a gap a refused key holds Enter
   back** until the next pause, since only the transition answers it.
+- **A button isn't covered.** Its `onPress` has the same closure, and
+  `Save` tapped right after the last key stores the text without it.
+- **Nor is a commit on blur,** and Enter blurs a native field that doesn't
+  set `submitBehavior`.
 - **The event is kept with `persist()`.** Its handler runs in a layout
   effect, before the host's own: it can't rely on a ref that the host
   writes in one.
+
+On the emulator held to four slow cores, saved without the last key
+(2026-12-30):
+
+| Gap after the last key | Enter before | Enter now | `Save` tapped |
+| ---------------------- | ------------ | --------- | ------------- |
+| 40 ms, a Sheet         | 9 of 10      | 0 of 10   | not run       |
+| 80 ms, a Sheet         | 8 of 10      | 0 of 10   | 9 of 10       |
+| 80 ms, a Dialog        | 6 of 10      | 0 of 10   | not run       |
+| 150 ms, a Sheet        | 10 of 10     | 0 of 10   | 10 of 10      |
+| 300 ms, a Sheet        | not run      | not run   | 6 of 10       |
+| 500 ms, a Sheet        | not run      | not run   | 0 of 6        |
 
 `app/dev/sheet.tsx` has the caret probes for a device: a synced field, a
 bare controlled one that still faults, and an uncontrolled one.
