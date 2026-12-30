@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   Platform,
   TextInput,
@@ -55,6 +55,11 @@ export function TagInput({
   maxCount,
 }: TagInputProps) {
   const [typed, setTyped] = useState('')
+  // Ahead of `typed` until the next render: on Android a key can come before the render of the last.
+  const newestTyped = useRef('')
+  useLayoutEffect(() => {
+    newestTyped.current = typed
+  })
   const [focused, setFocused] = useState(false)
   const undoRef = useUndoOfTypedTextOnly(typed)
 
@@ -78,6 +83,7 @@ export function TagInput({
 
   const handleChangeText = useCallback(
     (raw: string) => {
+      newestTyped.current = raw
       const hasSep = raw.includes(',') || raw.includes('\n')
       if (hasSep) {
         const lastSepIdx = Math.max(raw.lastIndexOf(','), raw.lastIndexOf('\n'))
@@ -99,7 +105,8 @@ export function TagInput({
   const handleKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
       const key = e.nativeEvent.key
-      if (key === 'Backspace' && !disabled && typed === '' && value.length > 0) {
+      const empty = typed === '' && newestTyped.current === ''
+      if (key === 'Backspace' && !disabled && empty && value.length > 0) {
         e.preventDefault?.()
         onChange(value.slice(0, -1))
       }

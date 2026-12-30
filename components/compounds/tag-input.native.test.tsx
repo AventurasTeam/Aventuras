@@ -85,3 +85,32 @@ describe.each([
     expect(field.props.value).toBe('town')
   })
 })
+
+describe('TagInput on Backspace', () => {
+  const backspace = (props: FieldProps) =>
+    props.onKeyPress?.(event<NonNullable<FieldProps['onKeyPress']>>({ key: 'Backspace' }))
+
+  it('keeps the last tag as it takes back a letter typed right before', () => {
+    render(<TagInput value={['noir', 'sea']} onChange={onChange} />)
+    burst((props) => {
+      props.onChangeText?.('t')
+      backspace(props)
+      props.onChangeText?.('')
+    })
+    expect(onChange).not.toHaveBeenCalled()
+
+    burst(backspace)
+    expect(onChange.mock.calls).toEqual([[['noir']]])
+  })
+
+  // Its list lacks the new tag still, so a removal from it would take two.
+  it('takes no tag right after Enter has made one of the text', () => {
+    render(<TagInput value={['noir']} onChange={onChange} />)
+    act(() => (field.props as FieldProps).onChangeText?.('sea'))
+    burst((props) => {
+      submit(props, 'sea')
+      backspace(props)
+    })
+    expect(onChange.mock.calls).toEqual([[['noir', 'sea']]])
+  })
+})
