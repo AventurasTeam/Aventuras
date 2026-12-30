@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { Platform } from 'react-native'
 
 import { LINK_WEB_CLASS, LINK_TEXT_CLASS } from '@/components/ui/link-classes'
 import { Text, type TextProps } from '@/components/ui/text'
@@ -24,7 +25,13 @@ export function InlineLink({ children, onPress, size, className }: InlineLinkPro
       accessibilityRole="link"
       onPress={onPress}
       {...webEnterProps(onPress)}
-      className={cn(LINK_TEXT_CLASS, LINK_WEB_CLASS, className)}
+      className={cn(
+        LINK_TEXT_CLASS,
+        LINK_WEB_CLASS,
+        // Each line box of a wrapped link draws the whole focus ring.
+        Platform.select({ web: 'box-decoration-clone' }),
+        className,
+      )}
     >
       {children}
     </Text>

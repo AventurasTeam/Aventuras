@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { expectFocusRing } from './focus-ring-probe'
@@ -49,5 +50,23 @@ export const PressedByKeyAndClick: Story = {
     await waitFor(() => expect(args.onPress).toHaveBeenCalledTimes(1))
     await userEvent.click(link())
     await waitFor(() => expect(args.onPress).toHaveBeenCalledTimes(2))
+  },
+}
+
+/** A link broken over two lines is ringed closed on each. */
+export const WrappedRingCloses: Story = {
+  render: (args) => (
+    <View className="w-40">
+      <Text size="sm" variant="muted">
+        Captures are off. Turn them on in <InlineLink {...args} />.
+      </Text>
+    </View>
+  ),
+  play: async () => {
+    // Two line boxes, or this story shows nothing.
+    await expect(link().getClientRects().length).toBe(2)
+    await expectFocusRing(link())
+    // The ring is a box-shadow, which a plain inline box cuts open at the break.
+    await expect(getComputedStyle(link()).getPropertyValue('box-decoration-break')).toBe('clone')
   },
 }
