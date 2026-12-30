@@ -2,12 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
-import { expectFocusRing } from '@/components/ui/focus-ring-probe'
-
+import { expectFocusRing } from './focus-ring-probe'
 import { TextLink } from './text-link'
 
 const meta: Meta<typeof TextLink> = {
-  title: 'Compounds/TextLink',
+  title: 'Primitives/TextLink',
   component: TextLink,
   args: { label: 'Open the license', onPress: fn() },
   decorators: [

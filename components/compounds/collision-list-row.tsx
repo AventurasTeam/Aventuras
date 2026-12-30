@@ -2,11 +2,11 @@ import { View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { t } from '@/lib/i18n'
 
 import { ListRow, type ListRowProps } from './list-row'
-import { TextLink } from './text-link'
 
 type CollisionListRowProps = {
   row: ListRowProps

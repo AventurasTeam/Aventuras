@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode, type Ref } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
-import { TextLink } from '@/components/compounds/text-link'
 import { Chip } from '@/components/ui/chip'
 import { SearchableOverlayList, type Section } from '@/components/ui/searchable-overlay-list'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'

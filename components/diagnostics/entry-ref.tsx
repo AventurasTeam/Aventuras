@@ -1,8 +1,8 @@
 import type { ReactElement } from 'react'
 
-import { TextLink } from '@/components/compounds/text-link'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { t } from '@/lib/i18n'
 
 /** An entry's label: a link back to it in the reader, or plain text where `open` is null. */

@@ -1,8 +1,8 @@
 import type { ReactElement } from 'react'
 import { View } from 'react-native'
 
-import { TextLink } from '@/components/compounds/text-link'
 import { Select, type SelectOption } from '@/components/ui/select'
+import { TextLink } from '@/components/ui/text-link'
 import { ONBOARDING_PROVIDER_TYPES, type OnboardingProviderType } from '@/lib/actions'
 import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
 import { t } from '@/lib/i18n'

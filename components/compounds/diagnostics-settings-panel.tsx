@@ -1,9 +1,9 @@
 import { View } from 'react-native'
 
 import { SwitchRow } from '@/components/compounds/switch-row'
-import { TextLink } from '@/components/compounds/text-link'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { t } from '@/lib/i18n'
 
 type ProbeStory = { title: string; onOpen: () => void }

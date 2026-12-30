@@ -2,8 +2,8 @@ import { type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
-import { TextLink } from '@/components/compounds/text-link'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { t } from '@/lib/i18n'
 
 const REPOSITORY_URL = 'https://github.com/AventurasTeam/Aventuras'

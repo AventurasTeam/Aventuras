@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { logger } from '@/lib/diagnostics'
 import {
   awaitModelCleanup,
@@ -84,7 +85,6 @@ import {
 } from './embedder-download-dialog-machine'
 import { InstallOptionsForm, type InstallOptionsFormValues } from './install-options-form'
 import ModelCardDocument from './model-card-document'
-import { TextLink } from './text-link'
 
 // Every outbound link here originates in remote model-card JSON, so the scheme
 // is checked before handing it to the OS — on Android an unvalidated scheme

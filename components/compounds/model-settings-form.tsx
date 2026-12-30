@@ -1,11 +1,11 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 
-import { TextLink } from '@/components/compounds/text-link'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { Textarea } from '@/components/ui/textarea'
 import { useTier } from '@/hooks/use-tier'
 import {

@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, View } from 'react-native'
 
-import { TextLink } from '@/components/compounds/text-link'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { useTier } from '@/hooks/use-tier'
 import { db } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'

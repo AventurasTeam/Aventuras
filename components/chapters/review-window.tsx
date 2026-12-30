@@ -4,7 +4,6 @@ import { View } from 'react-native'
 
 import { DeltaLogRow, type Delta, type DeltaOp } from '@/components/compounds/delta-log-row'
 import { ReasonButton } from '@/components/compounds/reason-button'
-import { TextLink } from '@/components/compounds/text-link'
 import {
   Accordion,
   AccordionContent,
@@ -25,6 +24,7 @@ import { ContextScrollView } from '@/components/ui/scroll-component'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import type { CloseReview, CloseReviewChange, CloseReviewNotApplied } from '@/lib/history'
