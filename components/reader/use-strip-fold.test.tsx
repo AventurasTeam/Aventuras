@@ -125,6 +125,19 @@ describe('useStripFold', () => {
     expect(h.collapsed()).toBe(true)
   })
 
+  it("keeps it open through a turn in an entry's editor on the same keyboard", () => {
+    const h = mount()
+    h.focus()
+    h.setKeyboard(300)
+    h.toggle()
+    h.blur()
+    h.layStrip(0)
+    h.layComposer(0)
+    expect(h.collapsed()).toBe(false)
+    h.focus()
+    expect(h.collapsed()).toBe(false)
+  })
+
   it("keeps the user's own fold as the keyboard goes", () => {
     const h = mount()
     h.toggle()
