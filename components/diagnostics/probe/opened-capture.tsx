@@ -90,7 +90,6 @@ function ReadyCapture({
   return (
     <SimulatedCapture
       open={open}
-      step={open.simulate}
       capture={capture}
       view={view}
       onViewChange={onViewChange}
@@ -135,6 +134,10 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
   const simulation = useSimulation(payload, simulate?.applied ?? null, held)
   useLogFailedSimulation(open, simulation.outcome)
   const captureKey = `${branchId}:${captureId}`
+  // The capture this hub last had the focus with. A covered one shares the slot, and draws the
+  // sections of no other until it is shown again.
+  const [shownKey, setShownKey] = useState(focused ? captureKey : null)
+  if (focused && shownKey !== captureKey) setShownKey(captureKey)
 
   const phone = useTier() === 'phone'
   const simulatedKey = phone && simulate !== null && payload !== null ? captureKey : null
@@ -153,19 +156,19 @@ export function OpenedCapture({ open }: { open: ProbeOpenCapture }): ReactElemen
         open={open}
         read={read}
         // Damage leaves no panel to open.
-        onOpenValues={
-          simulation.outcome?.kind === 'damaged' ? undefined : () => setValuesOpen(true)
-        }
+        onOpenValues={simulation.outcome?.kind === 'damaged' ? null : () => setValuesOpen(true)}
       />
       {/* Never a scroller: the sections scroll inside it, their table virtualized. */}
       <View key={captureKey} className="min-h-0 flex-1 overflow-hidden">
-        <CaptureBody
-          open={open}
-          read={read}
-          {...simulation}
-          valuesOpen={values.open}
-          onValuesOpenChange={setValuesOpen}
-        />
+        {shownKey === captureKey ? (
+          <CaptureBody
+            open={open}
+            read={read}
+            {...simulation}
+            valuesOpen={values.open}
+            onValuesOpenChange={setValuesOpen}
+          />
+        ) : null}
       </View>
     </View>
   )

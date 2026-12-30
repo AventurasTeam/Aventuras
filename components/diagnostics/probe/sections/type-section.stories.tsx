@@ -232,7 +232,7 @@ export const Happenings: Story = {
     const result = (name: string) => resultIn(rowNamed(table, name))
     await expect(result('The ledger traded')).toBe('✓ seated')
     await expect(result('The long inquest')).toBe('over budget')
-    await expect(result('The whole trial')).toBe('too large for the budget')
+    await expect(result('The whole trial')).toBe('too large for budget')
     await expect(nameColour(rowNamed(table, 'The ledger traded'))).toBe(OPEN_ROW_LIGHT.primary)
     await expect(nameColour(rowNamed(table, 'The long inquest'))).toBe(OPEN_ROW_LIGHT.muted)
   },
@@ -729,7 +729,7 @@ export const DrawsTheDataItIsHanded: Story = {
   ),
   play: async () => {
     const table = await tableOf('happenings')
-    await expect(resultIn(rowNamed(table, 'The ledger traded'))).toBe('too large for the budget')
+    await expect(resultIn(rowNamed(table, 'The ledger traded'))).toBe('too large for budget')
     await expect(section()).toHaveTextContent('0 of 0 tokens')
     // The capture's own rows skip two.
     await expect(section()).toHaveTextContent('7 skipped for budget')

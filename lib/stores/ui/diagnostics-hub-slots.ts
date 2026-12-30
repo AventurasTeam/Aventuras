@@ -148,12 +148,26 @@ export type ProbeView = {
   expanded: readonly string[]
 }
 
+/** A value the panel offers: the simulator also takes the decays and pin boosts that ship at 0. */
+export type PanelLeaf = Extract<
+  EditedLeaf,
+  | `retrievalBudgets.${RetrievalType}`
+  | 'ranker.minScoreThreshold'
+  | `ranker.weights.${'action' | 'digest' | 'summary' | 'direct'}`
+  | `ranker.lambda.${'entities' | 'happenings' | 'threads'}`
+  | 'ranker.kwBoost'
+  | 'ranker.chapterBoost'
+  | 'ranker.pinBoost.lore'
+  | 'ranker.tauRevive'
+  | 'ranker.lambdaDiv'
+>
+
 export type ProbeSimulation = {
   /**
    * What the inputs hold; a leaf absent here shows its captured value. `null` is an empty field,
    * `NaN` text that isn't a number.
    */
-  draft: Readonly<Partial<Record<EditedLeaf, number | null>>>
+  draft: Readonly<Partial<Record<PanelLeaf, number | null>>>
   /**
    * The last edit with no bad value (`draftProblems`). The tables show it or, while a value is bad,
    * the last result shown: this one may be a half-typed value that never showed.

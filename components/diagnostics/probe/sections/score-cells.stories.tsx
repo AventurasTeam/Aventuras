@@ -202,7 +202,7 @@ export const ResultsTakeTheirTone: Story = {
     // The theme lands in an effect, after the first commit.
     await waitFor(() => expect(inkOf(seated)).toBe('rgb(21, 128, 61)'), WAIT)
     await expect(inkOf(screen.getByText('over budget'))).toBe('rgb(172, 79, 9)')
-    await expect(inkOf(screen.getByText('too large for the budget'))).toBe('rgb(215, 37, 37)')
+    await expect(inkOf(screen.getByText('too large for budget'))).toBe('rgb(215, 37, 37)')
     for (const plain of ['below threshold', 'cut before ranking']) {
       await expect(inkOf(screen.getByText(plain))).toBe('rgb(113, 113, 122)')
     }
@@ -367,11 +367,11 @@ export const SecondLinesFitATallRow: Story = {
         ['100', 'was 200'],
       ],
       [
-        ['too large for the budget', 'DROPPED'],
+        ['too large for budget', 'DROPPED'],
         ['▼', '-0.91', 'was -0.28'],
         ['200', 'was 100'],
       ],
-      [['too large for the budget', 'CHANGED'], ['0.40'], ['5']],
+      [['too large for budget', 'CHANGED'], ['0.40'], ['5']],
       [['over budget'], ['0.40'], ['7', 'was 5']],
       [['over budget'], ['0.40'], ['5']],
     ])
@@ -466,7 +466,7 @@ export const AChangedRowSaysSo: Story = {
     await expect(word).toBeVisible()
     await expect(toneFills(changed)).toEqual([WARNING_FILL, WARNING_FILL])
     await expect(within(changed).getByRole('button')).toHaveAccessibleName(
-      'Another result, too large for the budget, changed, score 0.40, rank 5',
+      'Another result, too large for budget, changed, score 0.40, rank 5',
     )
   },
 }

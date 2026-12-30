@@ -8,7 +8,14 @@ import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
 import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 
-import { captureInput, failureCapture, seededDb, successCapture } from './__tests__/fixtures'
+import {
+  captureInput,
+  failureCapture,
+  packedRow,
+  seededDb,
+  storedRow,
+  successCapture,
+} from './__tests__/fixtures'
 import { CaptureDecodeError, compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import {
@@ -27,6 +34,7 @@ import {
   readCaptureSummary,
   storyCaptureTotalsQuery,
   type CaptureColumns,
+  type CaptureListRow,
   type CaptureRef,
   type CaptureRefRow,
   type StoryCaptureTotals,
@@ -47,7 +55,8 @@ async function writeCaptures(
 
 async function listOf(sqlite: DatabaseSync, branchId: string): Promise<CaptureColumns[]> {
   const q = branchCapturesQuery(branchId)
-  return (await queryAllOf(sqlite)(q.sql, q.params)).map((row) => decodeCaptureListRow(row))
+  const rows: readonly (readonly unknown[])[] = await queryAllOf(sqlite)(q.sql, q.params)
+  return rows.map((row) => decodeCaptureListRow(row as CaptureListRow))
 }
 
 async function totalsOf(sqlite: DatabaseSync, storyId: string): Promise<StoryCaptureTotals> {
@@ -63,12 +72,6 @@ function blobSize(sqlite: DatabaseSync, branchId: string, id: string): number {
 }
 
 /** The stored row, as an opened capture is read. */
-async function rowOf(sqlite: DatabaseSync, branchId: string, id: string) {
-  const q = captureQuery(branchId, id)
-  const [row] = await queryAllOf(sqlite)(q.sql, q.params)
-  return row
-}
-
 describe('decodeCapture', () => {
   afterEach(() => {
     vi.restoreAllMocks()
@@ -95,7 +98,7 @@ describe('decodeCapture', () => {
     })
     await writeProbeCapture({ runInTransaction }, testInput)
 
-    const decoded = decodeCapture(await rowOf(sqlite, 'br_a', 'pc_distinct'))
+    const decoded = decodeCapture(await storedRow(sqlite, 'br_a', 'pc_distinct'))
 
     expect(decoded.id).toBe('pc_distinct')
     expect(decoded.branchId).toBe('br_a')
@@ -118,7 +121,7 @@ describe('decodeCapture', () => {
       captureInput({ params: { ...RANKER_DEFAULTS, lambdaDiv: 0 } }),
     )
 
-    const row = await rowOf(sqlite, 'br_a', 'pc_1')
+    const row = await storedRow(sqlite, 'br_a', 'pc_1')
     expect(() => decodeCapture(row)).toThrow(/ranker param/i)
   })
 
@@ -153,7 +156,7 @@ describe('decodeCapture', () => {
     corrupt(corrupted)
     const bytes = compressPayload(corrupted as unknown as ProbeCapturePayload)
 
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(message)
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(message)
   })
 
   // replayType reads queries[i].source to pick each entry's blend weight, so an
@@ -170,7 +173,7 @@ describe('decodeCapture', () => {
       queries: [entry, ...payload.queries.slice(1)] as ProbeCapturePayload['queries'],
     })
 
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(message)
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(message)
   })
 
   // blendSims reads sims[i] against the slot of queries[i], so a candidate whose
@@ -195,7 +198,7 @@ describe('decodeCapture', () => {
       },
     })
 
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(message)
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(message)
   })
 
   it('accepts a candidate whose absent-query slots are null', () => {
@@ -206,7 +209,7 @@ describe('decodeCapture', () => {
       pools: { ...payload.pools, lore: [{ ...first, sims: [0.5, null, null] }, ...rest] },
     })
 
-    expect(decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes]).id).toBe('pc_1')
+    expect(decodeCapture(packedRow(bytes)).id).toBe('pc_1')
   })
 
   it.each<[string, unknown, RegExp]>([
@@ -220,7 +223,7 @@ describe('decodeCapture', () => {
       queries: [{ ...first, redundancy }, ...rest] as ProbeCapturePayload['queries'],
     })
 
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(message)
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(message)
   })
 
   it('rejects a capture whose first query has a non-numeric redundancy_k', () => {
@@ -231,7 +234,7 @@ describe('decodeCapture', () => {
       queries: [{ ...first, redundancy_k: '400' }, ...rest] as ProbeCapturePayload['queries'],
     })
 
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(
       /queries\[0\]\.redundancy_k must be a finite number or null/i,
     )
   })
@@ -239,9 +242,7 @@ describe('decodeCapture', () => {
   it('rejects a payload that decodes to something other than an object', () => {
     const bytes = compressPayload('not a capture' as unknown as ProbeCapturePayload)
 
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(
-      /must be an object/i,
-    )
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(/must be an object/i)
   })
 
   // One capture format: a payload from an older one has fields the current type
@@ -253,9 +254,7 @@ describe('decodeCapture', () => {
       capture_version: CAPTURE_VERSION - 1,
     })
 
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(
-      /format version/i,
-    )
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(/format version/i)
   })
 
   // The version guard has to run before the params guard: a capture whose
@@ -278,15 +277,13 @@ describe('decodeCapture', () => {
 
     // Arms the trap: the stale weight keys really would throw on their own.
     expect(() => assertRankerParams(v5.params.ranker)).toThrow(/weights\.summary/)
-    expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(
-      /format version/i,
-    )
+    expect(() => decodeCapture(packedRow(bytes))).toThrow(/format version/i)
   })
 
   it('refuses a payload that no longer matches its checksum', () => {
     const payload = buildCapturePayload(captureInput({ entryNumber: 12 }))
     const changed = compressPayload({ ...payload, entry_number: 13 })
-    const row = ['pc_flipped', 'br_a', 1000, 'light', null, changed.length, changed]
+    const row = packedRow(changed, 'pc_flipped')
     expect(decodeCapture(row).id).toBe('pc_flipped')
 
     changed.set(compressPayload(payload).subarray(-8, -4), changed.length - 8)
@@ -312,7 +309,7 @@ describe('decodeCapture', () => {
       .run(bytes, 'br_a', 'pc_v7')
 
     // The version reports, not the missing stage the shape guard would otherwise name.
-    const row = await rowOf(sqlite, 'br_a', 'pc_v7')
+    const row = await storedRow(sqlite, 'br_a', 'pc_v7')
     expect(() => decodeCapture(row)).toThrow(
       `capture pc_v7 is format version 7, expected ${CAPTURE_VERSION}`,
     )
@@ -336,7 +333,7 @@ describe('decodeCapture', () => {
     }
     const bytes = compressPayload(v8 as unknown as ProbeCapturePayload)
 
-    expect(() => decodeCapture(['pc_v8', 'br_a', 1000, 'deep', null, 100, bytes])).toThrow(
+    expect(() => decodeCapture(packedRow(bytes, 'pc_v8'))).toThrow(
       `capture pc_v8 is format version 8, expected ${CAPTURE_VERSION}`,
     )
   })
@@ -351,7 +348,7 @@ describe('decodeCapture', () => {
       tokenizer: { encoding: 'cl100k_base', version: '1' },
     })
 
-    const decoded = decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])
+    const decoded = decodeCapture(packedRow(bytes))
 
     expect(decoded.id).toBe('pc_1')
     expect(debug).toHaveBeenCalledWith(
@@ -720,10 +717,10 @@ describe('captureQuery', () => {
     })
 
     const q = captureQuery('br_a', 'pc_dup')
-    const rows = await queryAllOf(sqlite)(q.sql, q.params)
+    expect(await queryAllOf(sqlite)(q.sql, q.params)).toHaveLength(1)
 
-    expect(rows).toHaveLength(1)
-    expect(decodeCapture(rows[0])).toEqual({
+    const row = await storedRow(sqlite, 'br_a', 'pc_dup')
+    expect(decodeCapture(row)).toEqual({
       id: 'pc_dup',
       branchId: 'br_a',
       capturedAt: 4242,
@@ -732,7 +729,7 @@ describe('captureQuery', () => {
       storedSize: blobSize(sqlite, 'br_a', 'pc_dup'),
       payload: buildCapturePayload(input),
     })
-    const columns = decodeCaptureColumns(rows[0])
+    const columns = decodeCaptureColumns(row)
     expect(columns).toMatchObject({
       actionId: 'act_a',
       targetEntryId: 'ent_a',
@@ -756,8 +753,7 @@ describe('captureQuery', () => {
     await writeCaptures(runInTransaction, { id: 'pc_1', actionId: 'act_a' })
     sqlite.exec('UPDATE probe_captures SET payload = NULL')
 
-    const q = captureQuery('br_a', 'pc_1')
-    const [row] = await queryAllOf(sqlite)(q.sql, q.params)
+    const row = await storedRow(sqlite, 'br_a', 'pc_1')
 
     expect(decodeCaptureColumns(row)).toMatchObject({ actionId: 'act_a', storedSize: 0 })
     expect(() => decodeCapture(row)).toThrow(CaptureDecodeError)

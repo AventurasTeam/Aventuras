@@ -19,16 +19,16 @@ import { assertRankerParams, RankerParamsError } from './validate'
 
 /** Overrides merged per leaf over the captured params; an undefined leaf keeps the captured value. */
 export type SimulationEdit = {
-  budgets?: Partial<Record<RetrievalType, number>>
-  ranker?: {
-    weights?: Partial<QueryWeights>
-    lambda?: Partial<Record<RetrievalType, number>>
-    pinBoost?: Partial<Record<RetrievalType, number>>
-    lambdaDiv?: number
-    kwBoost?: number
-    tauRevive?: number
-    minScoreThreshold?: number
-    chapterBoost?: number
+  readonly budgets?: Readonly<Partial<Record<RetrievalType, number>>>
+  readonly ranker?: {
+    readonly weights?: Readonly<Partial<QueryWeights>>
+    readonly lambda?: Readonly<Partial<Record<RetrievalType, number>>>
+    readonly pinBoost?: Readonly<Partial<Record<RetrievalType, number>>>
+    readonly lambdaDiv?: number
+    readonly kwBoost?: number
+    readonly tauRevive?: number
+    readonly minScoreThreshold?: number
+    readonly chapterBoost?: number
   }
 }
 
@@ -163,8 +163,8 @@ function editedLeaves(payload: ProbeCapturePayload, edit: SimulationEdit): Set<E
   return edited
 }
 
-// Every ranker leaf but the threshold moves MMR's pick order, which needs deep's vectors.
-const needsVectors = (leaf: EditedLeaf): leaf is DeepOnlyLeaf =>
+/** Every ranker leaf but the threshold moves MMR's pick order, which needs deep's vectors. */
+export const needsVectors = (leaf: EditedLeaf): leaf is DeepOnlyLeaf =>
   leaf.startsWith('ranker.') && leaf !== 'ranker.minScoreThreshold'
 
 function refuseUnsimulatable(
@@ -408,6 +408,20 @@ function simulateLight(
 // walk read it is refused: no result holds it.
 const NO_COST = Infinity
 
+// A query has a vector for the whole pass or none of it, and the blend skips a null: a row that
+// lost one would re-rank to a plausible place.
+function proveSims(payload: ProbeCapturePayload, type: RetrievalType): void {
+  const rows = RETRIEVAL_TYPES.flatMap((t) => payload.pools[t])
+  payload.queries.forEach((_, query) => {
+    if (rows.every((row) => row.sims[query] === null)) return
+    const lacking = payload.pools[type].find((row) => row.sims[query] === null)
+    if (lacking === undefined) return
+    throw new Error(
+      `capture ${type} row ${lacking.target_id} lacks a similarity the capture has for query ${query}`,
+    )
+  })
+}
+
 function simulateDeep(
   payload: ProbeCapturePayload,
   edited: ProbeCapturePayload,
@@ -415,6 +429,7 @@ function simulateDeep(
 ): ComputedType | TypeRefusal {
   // Proved first, so a row with no stored cost is one the capture cut, never one that lost it.
   rankOrder(payload, type)
+  proveSims(payload, type)
   const replayed = replayType(edited, type, { countTokens: () => NO_COST })
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
   const rows: SimulatedRow[] = []

@@ -12,6 +12,7 @@ import {
   __resetCaptureChanges,
   capturesChanged,
   compressPayload,
+  type CaptureRow,
   type StoredCapture,
 } from '@/lib/probe'
 import { diagnosticsHubStore, withCaptureOpen } from '@/lib/stores'
@@ -29,11 +30,11 @@ vi.mock('@react-navigation/native', async () => {
 const onDecode = vi.hoisted(() => vi.fn<() => void>())
 vi.mock('@/lib/probe', async (importOriginal) => {
   const probe = await importOriginal<{
-    decodeCapture: (raw: readonly unknown[]) => StoredCapture
+    decodeCapture: (raw: CaptureRow) => StoredCapture
   }>()
   return {
     ...probe,
-    decodeCapture: (raw: readonly unknown[]) => {
+    decodeCapture: (raw: CaptureRow) => {
       onDecode()
       return probe.decodeCapture(raw)
     },
@@ -252,7 +253,7 @@ describe('the capture it reads', () => {
   })
 
   it('stays failed while its retry is in flight', async () => {
-    let land: (found: readonly unknown[]) => void = () => {}
+    let land: (found: CaptureRow) => void = () => {}
     capture
       .mockRejectedValueOnce(new Error('busy'))
       .mockReturnValueOnce(new Promise((resolve) => (land = resolve)))

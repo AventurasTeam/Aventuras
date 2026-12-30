@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import type { Entity, EntityKind, ThreadStatus } from '@/lib/db'
-import { buildEntityViews } from '@/lib/world'
+import { NO_ENTITY_VIEWS } from '@/lib/world'
 
 import { RANKER_DEFAULTS } from './constants'
 import { blendSims, rankAll, rankPerType, walkBudget, type WalkRow } from './ranker'
@@ -890,8 +890,6 @@ describe('walkBudget', () => {
 // The probe captures these beside the scores, and the light simulator re-walks stored scores on the
 // promise that no ranking reads them.
 describe('rankPerType — what a row was', () => {
-  const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
-
   // Two rows a 25-token budget splits: the first seats, the second can't.
   const shared = (id: string, n: number) => ({
     id,
@@ -907,7 +905,12 @@ describe('rankPerType — what a row was', () => {
   const entity = (n: number, kind: EntityKind, status: Entity['status']): Candidate => ({
     ...shared(`en_${n}`, n),
     kind: 'entity',
-    entity: { ...NO_VIEWS.kinded(`en_${n}`, kind), name: `en_${n}`, description: null, status },
+    entity: {
+      ...NO_ENTITY_VIEWS.kinded(`en_${n}`, kind),
+      name: `en_${n}`,
+      description: null,
+      status,
+    },
   })
   const thread = (n: number, status: ThreadStatus): Candidate => ({
     ...shared(`th_${n}`, n),

@@ -36,6 +36,7 @@ import {
   sectionSelect,
   serve,
   simulateFrame,
+  spokenStatus,
   strip,
   TABLET,
   TABLET_FLOOR,
@@ -202,7 +203,7 @@ async function expectNamedInTheLine({ marks, line }: Inexact): Promise<void> {
     expect(drawn).toEqual(RETRIEVAL_TYPES.filter((type) => marks[type] !== undefined))
     // The counts stand beside the names, also as zeros.
     expect(lineCounts()).toHaveLength(3)
-    const [counts, ...named] = diffLine().getAttribute('aria-label')!.split('. ')
+    const [counts, ...named] = spokenStatus().getAttribute('aria-label')!.split('. ')
     expect(counts).toMatch(/^\d+ newly seated, \d+ newly dropped, \d+ changed$/)
     expect(named.join('. ')).toBe(line)
   }, WAIT)
@@ -374,6 +375,7 @@ const overABadBudget = (tier: Tier, play: () => Promise<void>): Story => ({
     await enterSimulate()
     await expectShown(() => badBudget()!)
     await expectToned(badBudget()!, 'warning')
+    await expect(spokenStatus()).toHaveAccessibleName(badBudget()!.textContent!)
     await expect(queryDiffLine()).toBeNull()
     await expect(box(badBudget()!).bottom).toBeLessThanOrEqual(box(strip() ?? sectionSelect()).top)
     await expectCapturedRowsUnmarked()
@@ -421,6 +423,9 @@ const overALostCost = (tier: Tier): Story => ({
     await enterSimulate()
     const words = t('diagnostics:probe.capture.unreadable.damaged')
     await expectShown(() => within(opened()).getByText(words))
+    await expect(spokenStatus()).toHaveAccessibleName(words)
+    // All the room the sections had, for words that scroll where they don't fit.
+    await expect(box(spokenStatus()).bottom).toBeCloseTo(box(opened()).bottom, 0)
     await expect(strip()).toBeNull()
     await expect(queryButton('Capture section')).toBeNull()
     await expect(screen.queryByTestId('capture-section-body')).toBeNull()

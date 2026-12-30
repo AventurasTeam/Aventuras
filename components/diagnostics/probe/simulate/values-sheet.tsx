@@ -7,7 +7,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 
-import { DiffLine, type DiffLineProps } from './diff-line'
+import { DiffCountsLine, type DiffLineProps } from './diff-line'
 
 /**
  * The values panel on phone. Its heading repeats the diff line's counts: the keyboard lifts the
@@ -21,8 +21,8 @@ export function ValuesSheet({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Drawn compact in the heading once an edit is applied. Null: no result to compare. */
-  diff: Omit<DiffLineProps, 'compact'> | null
+  /** Its counts are drawn in the heading once an edit is applied. Null: no result to compare. */
+  diff: DiffLineProps | null
   /** The values panel. */
   children: ReactNode
 }): ReactElement {
@@ -39,7 +39,7 @@ export function ValuesSheet({
           {/* Under the title: beside it they'd wrap as they grow. Their line is kept while there are
               none, or the input being typed in would move as they come. */}
           {diff?.edited ? (
-            <DiffLine {...diff} compact />
+            <DiffCountsLine counts={diff.counts} />
           ) : (
             <Text aria-hidden size="xs">
               {'\u00A0'}

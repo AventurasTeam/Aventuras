@@ -165,6 +165,7 @@ export type {
   DeltaLogSlot,
   DeltaTimeRange,
   LogsSlot,
+  PanelLeaf,
   ProbeFilter,
   ProbeOpen,
   ProbeOpenCapture,

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProbeCapturePayload } from '@/lib/db'
 import { simulateCapture, SimulationRefusedError, type SimulationEdit } from '@/lib/probe'
 import { RETRIEVAL_TYPES, type QuerySlot } from '@/lib/retrieval'
-import { EMPTY_SIMULATION, type ProbeSimulation } from '@/lib/stores'
+import { EMPTY_SIMULATION, type PanelLeaf, type ProbeSimulation } from '@/lib/stores'
 
 import {
   capturedValue,
@@ -15,7 +15,6 @@ import {
   withBudgetsFilled,
   withLeafRestored,
   withLeafSet,
-  type PanelLeaf,
 } from './simulate-edit'
 import { buildFixtureCapture } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'

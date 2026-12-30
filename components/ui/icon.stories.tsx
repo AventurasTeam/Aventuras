@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react-native'
 import { View } from 'react-native'
+import { expect } from 'storybook/test'
 
 import { themes } from '@/lib/themes'
 
@@ -70,6 +71,36 @@ export const Sizes: Story = {
       </View>
     </View>
   ),
+}
+
+const LONG_WORDS = 'The brass key to the drowned archive that nobody at the west gate will miss'
+
+/** A row out of room takes it from the words: an icon that gave way would leave its column. */
+export const KeepsItsSizeBesideLongWords: Story = {
+  render: () => (
+    <View testID="rows" style={{ width: 160 }}>
+      {(['sm', 'md', 'lg'] as const).map((size) => (
+        <View key={size} className="flex-row items-center gap-2">
+          <Icon as={Settings} size={size} />
+          <Text size="sm" className="shrink">
+            {LONG_WORDS}
+          </Text>
+        </View>
+      ))}
+    </View>
+  ),
+  play: async ({ canvas }) => {
+    const glyphs = canvas.getByTestId('rows').querySelectorAll('svg')
+    const drawn = Array.from(glyphs, (glyph) => {
+      const { width, height } = glyph.getBoundingClientRect()
+      return [width, height]
+    })
+    await expect(drawn).toEqual([
+      [16, 16],
+      [20, 20],
+      [24, 24],
+    ])
+  },
 }
 
 const VOCAB_GROUPS: { title: string; items: { icon: typeof Settings; label: string }[] }[] = [

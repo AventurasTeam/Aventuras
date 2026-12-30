@@ -34,7 +34,9 @@ function OpenHeader({ build }: { build: Build }): ReactElement {
   return (
     <View className="min-h-screen bg-bg-base">
       <TierMark />
-      {open?.kind === 'capture' ? <CaptureHeader open={open} read={read} /> : null}
+      {open?.kind === 'capture' ? (
+        <CaptureHeader open={open} read={read} onOpenValues={null} />
+      ) : null}
     </View>
   )
 }

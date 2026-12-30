@@ -31,14 +31,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ranker's constants become tunable
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
 
-- **The simulator trusts one row's nulled `sims` value.** A null is also
-  what a query with no vector leaves, on every row of the pool, so a deep
-  replay blends that row over its other queries, selects differently and
-  says so nowhere (`lib/probe/simulate.ts`). Only a writer bug can store
-  such a row, since a read checks the blob's checksum. Found at Slice
-  7b.8's review (2026-12-28). **Settled by** comparing a row's nulls with
-  its pool's.
-
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
   `document` in the bubble phase, and an RN-Web `TextInput` stops the
@@ -122,16 +114,6 @@ slice-planning gate forces its resolution before that slice is planned.
   either way; whether another screen opens one over another wasn't looked
   for. **Settled by** running it on Android, then correcting the three.
 
-- **With the keyboard up, the values Sheet hides why its last input is
-  bad.** On a phone, type 2 into `Diversity`, or -0.5 into a light
-  capture's `Lowest score`: the border turns red, and the range line under
-  it is cut off over some 48 dp of empty Sheet. The diff line that says a
-  value can't be used is under the Sheet too, and the Sheet's heading keeps
-  the earlier counts, so nothing in sight says why. One swipe brings the
-  line up. Seen on the emulator at 411 × 914 and 360 × 640 at Slice
-  7b.10's review (2026-12-29). **Settled by** scrolling a bad row's range
-  line into view, or by ruling it fine.
-
 - **A very small value reopens marked bad in the probe's values panel.**
   `0.0000001` typed as a decay is in range and is applied. Once the field
   is mounted again, by the phone's Sheet reopening or a switch of the
@@ -186,74 +168,6 @@ slice-planning gate forces its resolution before that slice is planned.
   cost of cut rows in a deep capture, a change of its format, at about
   15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
   per row, not timed), or by ruling what is left fine.
-
-- **`Simulate` announces nothing when it has no result to show.** On a
-  damaged capture, or over a captured budget the ranker can't use, the
-  focus moves to `Done` and no live region changes: the damaged words
-  (`components/diagnostics/probe/unreadable-capture.tsx`) and the notice
-  (`probe-notice.tsx` beside it) are in none. So a screen reader says
-  "Done", and the person has to read on to learn that there is no result.
-  Once the budget is mended, the first result's line comes with its text
-  already in it, which
-  [stays silent](lessons-learned/android-flattens-live-regions.md) too.
-  Both cases run on web with an observer on every live region, at Slice
-  7b.10's review (2026-12-29); no screen reader was tried. **Settled by**
-  keeping the diff line's region mounted while a step stands, and giving it
-  the notice's or the damage's words.
-
-- **Simulate's types let a few untrue states compile.** None is reachable
-  today; each tightening compiled when tried. Found at Slice 7b.10's review
-  (2026-12-29). Paths are under `components/diagnostics/probe/` unless they
-  start with `lib/`. The three that matter most:
-  - `SectionsSimulation` (`sections/capture-sections.tsx:29-33`) takes
-    `outcome` and `exactness`, and the second follows from the first. A
-    result that refused a type beside `ALL_EXACT` compiles, and its section
-    then shows no `✕` and no notice.
-  - `ProbeSimulation.draft` (`lib/stores/ui/diagnostics-hub-slots.ts:156`)
-    takes all 24 leaves an edit has, while the panel's check covers its 18.
-    A bad value in one of the other six is applied, and a sound capture
-    reads as damaged. `applied` (`:161`) can be written to as well.
-  - `CaptureHeaderView`'s props (`capture-header.tsx:159-172`) let
-    `simulating` stand beside `settings`, which draws the settings line in
-    simulate. `CaptureHeader`'s `onOpenValues` is optional, so a host that
-    forgets it leaves the phone without the panel.
-
-  The rest: `DiffLineProps` wants counts where nothing was compared;
-  `DriftRow.key` is any string; `SimulatedCapture` takes `open` and its own
-  `simulate`; `ValuesPanel` takes `currentBudgets` and
-  `onUseCurrentBudgets`; `LeafSpec.deepOnly` repeats the engine's
-  `needsVectors`; `withSimulateLeft` names no capture. **Settled by**
-  folding each in when its file is next edited, or dropping it.
-
-- **A group row's chevron shrinks beside a label that wraps.** The `Icon`
-  in `components/diagnostics/probe/sections/group-row.tsx` has no
-  `shrink-0`. At 320 px, `Held and loose items (2 held · 1 loose)` takes
-  two lines and its chevron draws 15.3 px wide instead of 16; a longer
-  label took it to 12. Measured in Storybook in Slice 7b.10
-  (2026-12-29). **Settled by** `shrink-0` on that icon.
-
-- **The score table cuts one result label in DejaVu Sans,** the default
-  sans on some Linux systems. `too large for the budget` measures 143.8 px
-  there, and the `result` column (152 px, `WIDTHS` in
-  `components/diagnostics/probe/sections/score-columns.ts`) leaves it 136.
-  Liberation Sans and Noto Sans fit. Found in Slice 7b.8 (2026-12-27).
-  **Settled by** a `result` of 160, which takes 8 px from the name on a
-  phone.
-
-- **Repeated helpers in the probe's and the ranker's tests.** Left by the
-  simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
-  **Settled by** folding each when its file is next edited:
-  - `simulate.test.ts` holds `keywordView` and `boostView`, one function
-    twice, and shares `fixtureNamed` with `sim-fixtures.test.ts`.
-  - Five test files build an empty `NO_VIEWS`, whose home is `lib/world`.
-  - The ranker, parity, payload and sim-fixtures tests each keep their own
-    candidate builders.
-  - `CaptureRow` (`lib/probe/replay.ts`) and `PoolRow` (`parity.test.ts`)
-    are both `CaptureCandidate`, `ALL_TYPES` in `payload.test.ts` is
-    `RETRIEVAL_TYPES`, and a ternary in `per-turn-retrieval.ts` spells out
-    `TYPE_OF_KIND`.
-  - `e2e/harness/db.ts` reads the latest capture with two near-identical
-    queries.
 
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
@@ -543,33 +457,6 @@ slice-planning gate forces its resolution before that slice is planned.
     last character
     ([lesson](lessons-learned/android-text-subpixel-wrap.md)).
 
-- **The probe tab doesn't fit a very short window.** Neither its empty
-  states nor its loading line scrolls, and at desktop width a hub 250 px high
-  cuts the loading line off, one 200 px high the empty state too. At phone
-  width the list has no height at all in a hub 300 to 380 px high, under the
-  status line and the filter row. The app is locked to portrait on phone, so
-  this mainly means very short desktop windows: Electron sets a minimum width
-  and no height (`electron/main.ts`). Found in Slice 7b.7 (2026-12-27), in
-  stories. An opened capture runs out sooner, since its header stands above
-  the sections: a type's table then shrinks away, and nothing scrolls to it.
-  With the window's content at 960 × 516, a quarter of a 1080p screen, the
-  table has 74 px, its header and a row and a half; at 1280 × 772 zoomed to
-  173 % it has 5 (Slice 7b.8's review, 2026-12-28, in Chromium, the zoom
-  emulated). A short phone's table is Milestone 9.5's
-  ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
-  **Settled by** a minimum window height.
-
-- **Opening a capture draws it in a covered hub too.** Two hubs can stand
-  on the stack over the one probe slot, and the lower one follows what the
-  upper one opens, `Selected` included, in the same commit: 7,747
-  component mounts against 3,869, and for a deep capture on a desktop a
-  longest block of 100 ms against 79 (`ReadyCapture`,
-  `components/diagnostics/probe/opened-capture.tsx`). It takes a hub, a
-  reader pushed over it and the hub again. By reckoning, a first opening
-  on the Android emulator would pass 500 ms. Measured in Slice 7b.8's
-  review (2026-12-28). **Settled by** drawing no sections in a hub that
-  hasn't had the focus with that capture, or leaving it.
-
 - **Accent links don't follow `color.md`'s hover rule.**
   [Hover](../ui/foundations/color.md#hover) says an inline link's underline
   appears on hover and its colour stays. About's links, App Settings' probe
@@ -582,17 +469,6 @@ slice-planning gate forces its resolution before that slice is planned.
   default-dark and 4.34:1 in latte, computed at that slice's review.
   **Settled by** changing the sentence or the links, and a floor for accent as
   text.
-
-- **The two decoders of a capture's row pass for each other.**
-  `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
-  both take `readonly unknown[]` and return `CaptureColumns`, over queries
-  whose columns come in different orders. Fed each other's rows they
-  compile, throw nothing and give a sound capture as damaged. Both callers
-  are right today, and Slice 7b.9's own reads take a labelled row
-  (`CaptureRefRow`). Found at Slice 7b.7's review (2026-12-27).
-  **Settled by** a labelled tuple per query as its decoder's parameter,
-  tried at that review: three files, and eight type errors to settle, six
-  of them in tests.
 
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip

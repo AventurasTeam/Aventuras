@@ -1,4 +1,10 @@
-import type { CaptureColumns, CapturePointer, CaptureRef, StoryCaptureTotals } from '@/lib/probe'
+import type {
+  CaptureColumns,
+  CapturePointer,
+  CaptureRef,
+  CaptureRow,
+  StoryCaptureTotals,
+} from '@/lib/probe'
 
 import type { ProbeReads } from '../probe/reads'
 
@@ -53,13 +59,13 @@ export function createProbeStoryReads(initial: readonly CaptureColumns[]): {
   addRow: (row: CaptureColumns) => void
   deleteRow: (captureId: string) => void
   /** The raw `captureQuery` row served for the id on the branch it names; null serves no row. */
-  setCapture: (captureId: string, row: readonly unknown[] | null) => void
+  setCapture: (captureId: string, row: CaptureRow | null) => void
   setFailing: (read: keyof ProbeReads, failing: boolean) => void
   /** How often each read was asked, the failed ones included. */
   calls: Readonly<Record<keyof ProbeReads, number>>
 } {
   let rows = initial
-  const raw = new Map<string, readonly unknown[] | null>()
+  const raw = new Map<string, CaptureRow | null>()
   const failing = new Set<keyof ProbeReads>()
   const calls = { list: 0, totals: 0, capture: 0, exists: 0, byAction: 0, latestForEntry: 0 }
 

@@ -11,8 +11,10 @@ import {
   type RetrievalSuccess,
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
+import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 
 import type { CaptureFailure, CaptureOutcome, PassNotStarted } from '../payload'
+import { captureQuery, type CaptureRow } from '../read'
 import type { CaptureWriteInput } from '../writer'
 
 // Every scored field distinct: a same-valued pair (0, false, 0.605 == 0.605)
@@ -105,6 +107,19 @@ export async function seededDb() {
   return db
 }
 
+/** The `captureQuery` row of a capture the test wrote. */
+export async function storedRow(
+  sqlite: DatabaseSync,
+  branchId: string,
+  id: string,
+): Promise<CaptureRow> {
+  const q = captureQuery(branchId, id)
+  const rows: readonly (readonly unknown[])[] = await queryAllOf(sqlite)(q.sql, q.params)
+  const row = rows.at(0)
+  if (row === undefined) throw new Error(`capture ${id} was not stored`)
+  return row as CaptureRow
+}
+
 // Callers override only what they're testing.
 export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): CaptureWriteInput => ({
   id: 'pc_1',
@@ -125,6 +140,20 @@ export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): Captur
   outcome: successCapture(),
   ...overrides,
 })
+
+/** A `captureQuery` row over packed `bytes`; what else it holds is of no matter to `decodeCapture`. */
+export const packedRow = (bytes: Uint8Array, id = 'pc_1'): CaptureRow => [
+  id,
+  'br_a',
+  1000,
+  'light',
+  null,
+  bytes.byteLength,
+  bytes,
+  null,
+  'act_1',
+  'ent_1',
+]
 
 /** `record` less `field`: a decoded payload is a cast, so a stored one can lack a required field. */
 export const without = <T extends object>(record: T, field: string): T =>

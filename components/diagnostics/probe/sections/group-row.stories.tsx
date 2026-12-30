@@ -205,6 +205,27 @@ export const TheTagFollowsTheName: Story = {
   },
 }
 
+const LONG_GROUP = 'Active and in-scene entities of the drowned archive at the west gate (12)'
+
+/** Else a group's label would start left of the plain rows' beside it. */
+export const AWrappingLabelLeavesTheChevronItsWidth: Story = {
+  globals: PHONE,
+  render: () => (
+    <View className="bg-bg-base">
+      <TierMark />
+      <GroupRow label={LONG_GROUP} tokens={1320} onToggle={() => {}} />
+      <GroupRow label={LONG_LABEL} tokens={20} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const [group, plain] = [LONG_GROUP, LONG_LABEL].map((label) => screen.getByText(label))
+    await expect(box(group!).height).toBeGreaterThan(30)
+    await expect(box(rowOf(LONG_GROUP).querySelector('svg')!).width).toBe(16)
+    await expect(box(group!).left).toBe(box(plain!).left)
+  },
+}
+
 /** Compact, so only the phone floor makes 44 px. */
 export const PhoneTapTarget: Story = {
   globals: { ...PHONE, density: 'compact' },

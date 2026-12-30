@@ -20,7 +20,13 @@ import {
 } from '@/lib/retrieval'
 import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 
-import { captureInput, failureCapture, successCapture, without } from './__tests__/fixtures'
+import {
+  captureInput,
+  failureCapture,
+  packedRow,
+  successCapture,
+  without,
+} from './__tests__/fixtures'
 import { compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import { decodeCapture } from './read'
@@ -243,7 +249,7 @@ describe('assertCaptureShape', () => {
   /** The stored capture opened: the same guard, on what the unpack gives back. */
   const opened = (payload: Record<string, unknown>) => {
     const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
-    return decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])
+    return decodeCapture(packedRow(bytes))
   }
 
   it.each([
@@ -945,7 +951,7 @@ describe('assertCaptureShape — the keyword settings', () => {
     expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
     expect(() => assertCaptureShape(payload)).toThrow(message)
     const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
-    const row = ['pc_1', 'br_a', 1000, 'light', null, 100, bytes]
+    const row = packedRow(bytes)
     expect(() => decodeCapture(row)).toThrow(CaptureShapeError)
     expect(() => decodeCapture(row)).toThrow(message)
   })

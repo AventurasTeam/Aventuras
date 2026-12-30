@@ -719,11 +719,11 @@ budget and can't supply a missing one; under a bad budget, that type's
 `tokens_used` and `type_budget` need only be a number or null, whatever
 the sign. A query's `redundancy` pair has to be numbers or null and no
 more, so that a capture with a bad pair opens and says so. A pool row's
-fields are each proven alone: whether they agree with each other is the
-simulator's to test, so a row a writer bug left at odds with itself can
-still open and then make a simulation throw. A deep row's vector is
-proven to be a string and decoded by none of this; a replay refuses one
-it can't read by the row's id.
+fields are each proven alone: whether they agree with each other, and
+with other rows', is the simulator's to test, so a row a writer bug left
+at odds with itself can still open and then make a simulation throw. A
+deep row's vector is proven to be a string and decoded by none of this; a
+replay refuses one it can't read by the row's id.
 
 ### Non-simulatable parameters
 

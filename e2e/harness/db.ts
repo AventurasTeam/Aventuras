@@ -249,8 +249,18 @@ export async function vecCounts(
   return counts
 }
 
-const LATEST_CAPTURE_SQL = `SELECT payload FROM probe_captures
+const LATEST_CAPTURE_SQL = `SELECT action_id, summary, payload FROM probe_captures
    WHERE branch_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1`
+
+async function latestCaptureColumns(
+  page: Page,
+  branchId: string,
+): Promise<{ actionId: string; summary: string; payload: Uint8Array } | null> {
+  const [row] = await queryApp(page, LATEST_CAPTURE_SQL, [branchId])
+  if (row === undefined) return null
+  const [actionId, summary, payload] = row as [string, string, Uint8Array]
+  return { actionId, summary, payload }
+}
 
 // Payload is a gzipped blob; queryApp's evaluate bridge returns the BLOB column as a real
 // Uint8Array (Playwright has serialized typed arrays since 1.44), so it gunzips directly.
@@ -258,25 +268,20 @@ export async function latestCapture(
   page: Page,
   branchId: string,
 ): Promise<ProbeCapturePayload | null> {
-  const rows = await queryApp(page, LATEST_CAPTURE_SQL, [branchId])
-  const blob = rows[0]?.[0] as Uint8Array | undefined
-  if (blob === undefined) return null
-  const json = new TextDecoder().decode(gunzipSync(blob))
+  const row = await latestCaptureColumns(page, branchId)
+  if (row === null) return null
+  const json = new TextDecoder().decode(gunzipSync(row.payload))
   return JSON.parse(json) as ProbeCapturePayload
 }
-
-const LATEST_CAPTURE_ROW_SQL = `SELECT action_id, summary FROM probe_captures
-   WHERE branch_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1`
 
 // The row's own columns beside latestCapture's payload: `summary` is the raw JSON text.
 export async function latestCaptureRow(
   page: Page,
   branchId: string,
 ): Promise<{ actionId: string; summary: string }> {
-  const rows = await queryApp(page, LATEST_CAPTURE_ROW_SQL, [branchId])
-  expect(rows.length, `a capture on ${branchId}`).toBe(1)
-  const [actionId, summary] = rows[0]!
-  return { actionId: actionId as string, summary: summary as string }
+  const row = await latestCaptureColumns(page, branchId)
+  if (row === null) throw new Error(`no capture on ${branchId}`)
+  return { actionId: row.actionId, summary: row.summary }
 }
 
 // latestCapture reads newest-first, so waiting for target_entry_id to move off the previous

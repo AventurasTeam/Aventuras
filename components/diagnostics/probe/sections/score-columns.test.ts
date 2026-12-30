@@ -311,7 +311,7 @@ describe('results', () => {
     ['not_dropped', '✓ seated', 'success', false],
     ['below_threshold', 'below threshold', null, true],
     ['over_budget', 'over budget', 'warning', true],
-    ['candidate_too_large', 'too large for the budget', 'danger', true],
+    ['candidate_too_large', 'too large for budget', 'danger', true],
     ['pre_filtered', 'cut before ranking', null, true],
   ])('says %s as "%s"', (drop_reason, label, tone, muted) => {
     const row = rowWith(captured('happenings', 'hp_seated'), { drop_reason })
@@ -474,7 +474,7 @@ describe('a result compared with the capture', () => {
       { budgets: { happenings: 1 } },
       'hp_oldvow',
       'The old vow, revived, over budget, score 0.08, rank 6',
-      'The old vow, revived, too large for the budget, changed, score 0.08, rank 6',
+      'The old vow, revived, too large for budget, changed, score 0.08, rank 6',
     ],
     [
       'a revival mark that went',

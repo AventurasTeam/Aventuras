@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { packFloat32, type Entity, type ProbeCapturePayload, type ThreadStatus } from '@/lib/db'
+import {
+  packFloat32,
+  type CaptureCandidate,
+  type Entity,
+  type ProbeCapturePayload,
+  type ThreadStatus,
+} from '@/lib/db'
 import {
   countTokens,
   rankPerType,
@@ -15,7 +21,7 @@ import {
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
-import { buildEntityViews, emptyEntityView } from '@/lib/world'
+import { emptyEntityView, NO_ENTITY_VIEWS } from '@/lib/world'
 
 import {
   captureInput,
@@ -23,6 +29,7 @@ import {
   querySlots,
   seededDb,
   settings,
+  storedRow,
   successCapture,
   without,
 } from './__tests__/fixtures'
@@ -36,11 +43,9 @@ import {
   twoSeatFixture,
 } from './__tests__/sim-fixtures'
 import { buildCapturePayload } from './payload'
-import { captureQuery, decodeCapture } from './read'
+import { decodeCapture } from './read'
 import { replayType } from './replay'
 import { writeProbeCapture } from './writer'
-
-type PoolRow = ProbeCapturePayload['pools']['happenings'][number]
 
 const CHAPTER_ID = 'ch_closed'
 const BOOSTED_ENTRY_IDS = new Set(['ent_h0', 'ent_h4'])
@@ -393,8 +398,7 @@ async function storedPayload(
   // nothing to replay and every comparison below would compare two empties.
   expect(written).toBe('written')
 
-  const q = captureQuery('br_a', 'pc_parity')
-  const [row] = await queryAllOf(sqlite)(q.sql, q.params)
+  const row = await storedRow(sqlite, 'br_a', 'pc_parity')
   return decodeCapture(row).payload
 }
 
@@ -724,7 +728,7 @@ describe('replayType', () => {
   // Named rather than left to cosine: a zero-length vector is neither unit-norm
   // nor the same dimension as its neighbours, so the failure it does produce
   // identifies no row — and a pool of one takes no pairwise similarity at all.
-  it.each<[string, (row: PoolRow) => PoolRow, string]>([
+  it.each<[string, (row: CaptureCandidate) => CaptureCandidate, string]>([
     ['absent', ({ vector: _, ...rest }) => rest, 'carries no vector'],
     ['empty', (row) => ({ ...row, vector: '' }), 'carries no vector'],
     ['null', (row) => ({ ...row, vector: null as unknown as string }), 'carries no vector'],
@@ -855,8 +859,7 @@ describe('replayType', () => {
         ),
       }),
     )
-    const q = captureQuery('br_a', 'pc_light')
-    const [row] = await queryAllOf(sqlite)(q.sql, q.params)
+    const row = await storedRow(sqlite, 'br_a', 'pc_light')
 
     expect(() => replayType(decodeCapture(row).payload, 'happenings')).toThrow(/deep capture/)
   })
@@ -907,8 +910,7 @@ describe('parity — a pass whose rows decay', () => {
       captureInput({ id: 'pc_decay', outcome: successCapture(outcome, 'deep') }),
     )
     expect(written).toBe('written')
-    const q = captureQuery('br_a', 'pc_decay')
-    const [row] = await queryAllOf(sqlite)(q.sql, q.params)
+    const row = await storedRow(sqlite, 'br_a', 'pc_decay')
     const payload = decodeCapture(row).payload
 
     for (const type of ['happenings', 'entities', 'threads'] as const)
@@ -919,7 +921,6 @@ describe('parity — a pass whose rows decay', () => {
 // The ranker reads none of these, but the candidate types require them, so a replay rebuilds each
 // candidate from its row and a row without its kind's field is a corrupt capture.
 describe('replayType — what a row was', () => {
-  const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
   const spec = (n: number) => ({
     renderedText: PROSE[n],
     sims: [0.82, 0.74, 0.69],
@@ -939,7 +940,12 @@ describe('replayType — what a row was', () => {
     kind: 'entity',
     id,
     displayName: `Name of ${id}`,
-    entity: { ...NO_VIEWS.kinded(id, kind), name: `Name of ${id}`, description: null, status },
+    entity: {
+      ...NO_ENTITY_VIEWS.kinded(id, kind),
+      name: `Name of ${id}`,
+      description: null,
+      status,
+    },
   })
   const thread = (n: number, id: string, status: ThreadStatus): Candidate => ({
     ...spec(n),
@@ -979,7 +985,7 @@ describe('replayType — what a row was', () => {
   const editRows = (
     payload: ProbeCapturePayload,
     type: Kinded,
-    edit: (row: PoolRow) => PoolRow,
+    edit: (row: CaptureCandidate) => CaptureCandidate,
   ): ProbeCapturePayload => ({
     ...payload,
     pools: { ...payload.pools, [type]: payload.pools[type].map(edit) },
@@ -1075,7 +1081,7 @@ describe('replayType — what a row was', () => {
     ],
   ])('refuses a %s row with %s', async (type, _label, damage, message) => {
     const { payload } = await stored(type)
-    const tampered = editRows(payload, type, (row) => ({ ...row, ...damage }) as PoolRow)
+    const tampered = editRows(payload, type, (row) => ({ ...row, ...damage }) as CaptureCandidate)
 
     expect(() => replayType(tampered, type)).toThrow(message)
   })
@@ -1086,7 +1092,7 @@ describe('replayType — what a row was', () => {
     ['threads', 'staged', /capture row th_debt carries no thread status/],
   ])("refuses a %s row carrying '%s', the other kind's status", async (type, status, message) => {
     const { payload } = await stored(type)
-    const tampered = editRows(payload, type, (row) => ({ ...row, status }) as PoolRow)
+    const tampered = editRows(payload, type, (row) => ({ ...row, status }) as CaptureCandidate)
 
     expect(() => replayType(tampered, type)).toThrow(message)
   })

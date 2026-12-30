@@ -1,4 +1,4 @@
-import { buildEntityViews } from '@/lib/world'
+import { NO_ENTITY_VIEWS } from '@/lib/world'
 
 import type { StructuralFloor } from '../pools'
 import { buildQueryStack, type QueryStack } from '../queries'
@@ -116,7 +116,7 @@ export function retrievalSuccess(over: RetrievalSuccessOverrides = {}): Retrieva
       alwaysEntities: [],
       alwaysLore: [],
       alwaysThreads: [],
-      views: buildEntityViews([], { sceneEntities: [], currentLocationId: null }),
+      views: NO_ENTITY_VIEWS,
       seatedIds: new Set(),
       ...over.floor,
     },

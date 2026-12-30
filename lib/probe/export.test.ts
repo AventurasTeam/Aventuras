@@ -24,6 +24,9 @@ function openedCapture(over: Parameters<typeof captureInput>[0] = {}): StoredCap
     payload.failure_reason,
     bytes.byteLength,
     bytes,
+    null,
+    input.actionId,
+    input.targetEntryId,
   ])
 }
 

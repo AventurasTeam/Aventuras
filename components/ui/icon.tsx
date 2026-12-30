@@ -57,7 +57,8 @@ export function Icon({
     <IconComponent
       size={resolvedSize}
       strokeWidth={strokeWidth}
-      className={cn('text-fg-primary', textClass, className)}
+      // Web lets a flex row squeeze an svg; native draws it at its size.
+      className={cn('text-fg-primary web:shrink-0', textClass, className)}
       {...props}
     />
   )

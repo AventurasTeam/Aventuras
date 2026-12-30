@@ -1,4 +1,5 @@
 import type { ProbeCapturePayload } from '@/lib/db'
+import type { CaptureRow } from '@/lib/probe'
 
 import { captureRowOf } from './build-capture'
 import { CAPTURES } from './captures'
@@ -8,6 +9,6 @@ export function lightCapturePayload(): ProbeCapturePayload {
   return CAPTURES.light()
 }
 
-export function lightCaptureRow(over?: Parameters<typeof captureRowOf>[1]): readonly unknown[] {
+export function lightCaptureRow(over?: Parameters<typeof captureRowOf>[1]): CaptureRow {
   return captureRowOf(lightCapturePayload(), over)
 }

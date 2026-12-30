@@ -17,6 +17,7 @@ import {
   compressPayload,
   decodeCapture,
   type CaptureOutcome,
+  type CaptureRow,
   type StoredCapture,
 } from '@/lib/probe'
 import {
@@ -721,10 +722,6 @@ export function buildFixtureCapture(options: CaptureBuildOptions = {}): ProbeCap
   return deepFreeze(options.patch === undefined ? payload : options.patch(payload))
 }
 
-/**
- * Positional row: id, branch_id, captured_at, capture_mode, failure_reason, stored_size, payload
- * (`decodeCapture` reads up to here), summary, action_id, target_entry_id.
- */
 export function captureRowOf(
   payload: ProbeCapturePayload,
   over: Partial<{
@@ -736,7 +733,7 @@ export function captureRowOf(
     summary: string
     payload: Uint8Array | null
   }> = {},
-): readonly unknown[] {
+): CaptureRow {
   const {
     id = 'pc_fixture',
     branchId = payload.branch_id,

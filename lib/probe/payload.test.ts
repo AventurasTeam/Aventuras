@@ -23,6 +23,7 @@ import {
   countTokens,
   rankPerType,
   RANKER_DEFAULTS,
+  RETRIEVAL_TYPES,
   TOKENIZER_IDENTITY,
   type Candidate,
   type EntityRow,
@@ -34,7 +35,7 @@ import {
   type ThreadRow,
 } from '@/lib/retrieval'
 import { perType, retrievalPartial, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
-import { buildEntityViews, listedAncestorNames } from '@/lib/world'
+import { listedAncestorNames, NO_ENTITY_VIEWS } from '@/lib/world'
 
 import {
   captureInput,
@@ -60,18 +61,10 @@ const zeroFunnel = {
   type_budget: 0,
 }
 
-const ALL_TYPES: readonly RetrievalType[] = [
-  'entities',
-  'lore',
-  'happenings',
-  'threads',
-  'chapters',
-]
-
 // TOTAL over RetrievalType: an unreached type is an empty pool and a zeroed
 // funnel, never an absent key. `except` lists types the caller asserts itself.
 const expectEmptyPools = (payload: ProbeCapturePayload, except: readonly RetrievalType[] = []) => {
-  for (const type of ALL_TYPES) {
+  for (const type of RETRIEVAL_TYPES) {
     if (except.includes(type)) continue
     expect(payload.pools[type]).toEqual([])
     expect(payload.funnels[type]).toEqual(zeroFunnel)
@@ -1395,8 +1388,6 @@ describe('the action excerpt', () => {
   })
 })
 
-const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
-
 // What each row was at capture time, which no score says (probe.md → What gets captured).
 describe('what a captured candidate was', () => {
   const shared = (id: string, renderedText: string) => ({
@@ -1419,7 +1410,7 @@ describe('what a captured candidate was', () => {
     ...shared(id, renderedText),
     kind: 'entity',
     entity: {
-      ...NO_VIEWS.kinded(id, kind),
+      ...NO_ENTITY_VIEWS.kinded(id, kind),
       name: id,
       description: null,
       status,

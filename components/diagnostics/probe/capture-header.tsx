@@ -369,7 +369,7 @@ export function CaptureHeader({
   open: ProbeOpenCapture
   read: OpenedCaptureRead
   /** Opens the values Sheet. Without it no `Values ↑` is drawn; with it, on phone alone. */
-  onOpenValues?: () => void
+  onOpenValues: (() => void) | null
 }): ReactElement {
   const { branchId, captureId, entryNumber } = open
   const selection = diagnosticsHubStore.useHub((state) => state.selection)
@@ -422,9 +422,7 @@ export function CaptureHeader({
             ? {
                 onDone: leaveSimulate,
                 ready:
-                  decoded === null
-                    ? null
-                    : { onOpenSettings: openStorySettings, onOpenValues: onOpenValues ?? null },
+                  decoded === null ? null : { onOpenSettings: openStorySettings, onOpenValues },
               }
             : null
         }

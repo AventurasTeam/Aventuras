@@ -7,6 +7,7 @@ import { t } from '@/lib/i18n'
 import type { RetrievalType } from '@/lib/retrieval'
 
 import type { DiffCounts } from './row-change'
+import { FigureText } from '../sections/figure-text'
 import { typeLabel } from '../sections/type-label'
 
 export type DiffLineProps = {
@@ -17,8 +18,6 @@ export type DiffLineProps = {
   counts: DiffCounts
   approximate: readonly RetrievalType[]
   refused: readonly RetrievalType[]
-  /** The three counts alone, on one line. */
-  compact?: boolean
 }
 
 /** Spoken apart from what is drawn: a screen reader would make "−2 dropped" a negative number. */
@@ -65,38 +64,36 @@ function saidWhole({ edited, badValue, counts, approximate, refused }: DiffLineP
   return { items: [...items, ...more], spoken: [spoken, ...more].join('. ') }
 }
 
+/** The line's words for the live region that holds it. */
+export const spokenDiff = (props: DiffLineProps): string => saidWhole(props).spoken
+
 /**
  * What an edit changed over the whole capture, which types it can't answer exactly, and whether a
  * bad value holds the answer to a newer one.
  */
 export function DiffLine(props: DiffLineProps): ReactElement {
-  const { counts, compact = false } = props
-  const { items, spoken } = compact ? saidCounts(counts) : saidWhole(props)
+  const { items } = saidWhole(props)
   return (
-    // Kept by Fabric, or Android has no node to announce from
-    // (lessons-learned/android-flattens-live-regions.md).
-    <View
-      accessible
-      collapsable={false}
-      role="status"
-      // The compact one shows over the whole line, which announces for both.
-      aria-live={compact ? 'off' : 'polite'}
-      aria-label={spoken}
-      testID="probe-diff-line"
-      className={compact ? undefined : 'flex-row flex-wrap px-3 pt-2'}
-    >
-      {compact ? (
-        <Text size="xs" numberOfLines={1}>
-          {`${items.join(SEPARATOR)}${LABEL_SLACK}`}
+    <View testID="probe-diff-line" className="flex-row flex-wrap px-3 pt-2">
+      {/* A text each, so the line breaks between two items and inside only one longer than itself. */}
+      {items.map((item, index) => (
+        <Text key={index} size="sm" className="max-w-full shrink">
+          {`${item}${index < items.length - 1 ? TIED_SEPARATOR : ''}${LABEL_SLACK}`}
         </Text>
-      ) : (
-        // A text each, so the line breaks between two items and inside only one longer than itself.
-        items.map((item, index) => (
-          <Text key={index} size="sm" className="max-w-full shrink">
-            {`${item}${index < items.length - 1 ? TIED_SEPARATOR : ''}${LABEL_SLACK}`}
-          </Text>
-        ))
-      )}
+      ))}
     </View>
+  )
+}
+
+/** The three counts alone, on one line. No live region: the whole line behind the Sheet has one. */
+export function DiffCountsLine({ counts }: Pick<DiffLineProps, 'counts'>): ReactElement {
+  const { items, spoken } = saidCounts(counts)
+  return (
+    <FigureText
+      testID="probe-diff-line"
+      size="xs"
+      numberOfLines={1}
+      line={{ text: items.join(SEPARATOR), spoken }}
+    />
   )
 }

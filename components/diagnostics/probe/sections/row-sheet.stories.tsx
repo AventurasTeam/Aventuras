@@ -383,7 +383,7 @@ export const OverBudgetIsAmber = resultIn(
 export const TooLargeIsRed = resultIn(
   () => CAPTURES.scored(),
   'hp_big',
-  'too large for the budget',
+  'too large for budget',
   'rgb(215, 37, 37)',
 )
 export const BelowThresholdIsPlain = resultIn(

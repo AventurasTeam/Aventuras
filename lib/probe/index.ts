@@ -43,9 +43,11 @@ export {
 } from './read'
 export type {
   CaptureColumns,
+  CaptureListRow,
   CapturePointer,
   CaptureRef,
   CaptureRefRow,
+  CaptureRow,
   CaptureSummaryRead,
   StoredCapture,
   StoryCaptureTotals,
@@ -60,7 +62,12 @@ export { replayType } from './replay'
 export type { ReplayOptions } from './replay'
 export { buildCaptureSummary, captureSummarySchema, skippedForBudgetOf } from './summary'
 export type { CaptureSummary } from './summary'
-export { mergeRankerParams, simulateCapture, SimulationRefusedError } from './simulate'
+export {
+  mergeRankerParams,
+  needsVectors,
+  simulateCapture,
+  SimulationRefusedError,
+} from './simulate'
 export type {
   EditedLeaf,
   SimulatedRow,

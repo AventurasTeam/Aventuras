@@ -12,7 +12,7 @@ import { HubView } from '../../hub-view'
 import { box } from '../../stories/row-frame'
 import { sheetAtRest } from '../../stories/sheet-at-rest'
 import {
-  announcementsOf,
+  announcements,
   bodyRows,
   cellText,
   CHANGES,
@@ -42,6 +42,7 @@ import {
   strip,
   TABLET,
   TABLET_FLOOR,
+  spokenStatus,
   tableOf,
   toneOf,
   typeEdit,
@@ -253,7 +254,7 @@ export const AnEmptiedBudgetKeepsTheResultShown = over(SIM_CASES.dropTwo, async 
   const drawn = () => bodyRows(table).map((row) => row.textContent)
   const before = drawn()
   await expect(diffLine()).toHaveTextContent('No differences. These are the captured values.')
-  const announced = announcementsOf(diffLine())
+  const announced = announcements()
 
   // From 1200 through 120, 12 and 1, each a budget the panel would apply, each inside the pause.
   await userEvent.click(valueInput(ENTITIES))
@@ -553,6 +554,10 @@ export const PhonePanelIsASheet: Story = {
       const sheet = await openValues()
       await typeEdit(SIM_CASES.dropTwo.edit)
       await expectCounts([0, 2, 0], () => within(sheet).getByTestId('probe-diff-line'))
+      // The region behind the open Sheet is what announces an edit made in it.
+      await expect(spokenStatus()).toHaveAccessibleName(
+        '0 newly seated, 2 newly dropped, 0 changed',
+      )
       await closeValues()
 
       await expectCounts([0, 2, 0])

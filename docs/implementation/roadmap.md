@@ -1509,19 +1509,26 @@ own.
   trigger keyed on width alone misses it. Found at Slice 7.9's review (2026-12-13), read
   from the code, not measured.
 - **M9.5 — The probe's sections leave a type's table no room on a short
-  phone.** Simulating at 360 × 592 (360 × 640 less the system bars), a
-  type approximate for its keyword seats has 0 px of table, against 49 in
-  inspect, so an Entities or Lore budget edit can't be read there; at font
-  scale 1.3 one with its keyword matches open shows none either, not even
-  the header. With the settings line open and seven or more changes, a
-  type's section keeps 58 dp at 360 × 640. `tableMinimum` gives the table
-  what is left, which can be nothing, where
+  phone or window.** Simulating at 360 × 592 (360 × 640 less the system
+  bars), a type approximate for its keyword seats has 0 px of table,
+  against 49 in inspect, so an Entities or Lore budget edit can't be read
+  there; at font scale 1.3 one with its keyword matches open shows none
+  either, not even the header. With the settings line open and seven or
+  more changes, a type's section keeps 58 dp at 360 × 640.
+  `tableMinimum` gives the table what is left, which can be nothing, where
   [`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md) promises
   rows as long as there is room for more than the header. Measured at
-  Slice 7b.10 and its review (2026-12-29). **Settled by** the section
-  scrolling whole below a height, the table keeping its first rows. That
-  nests a virtualized list in a scroller, so it needs a device at
-  360 × 640, font scale 1.0 and 1.3. Routed from triage 2026-12-29.
+  Slice 7b.10 and its review (2026-12-29). A short desktop window gets
+  there too: it stops at 480 px high (`minHeight` in `electron/main.ts`),
+  and its page is no taller. In inspect a table had 74 px at 960 × 516,
+  its header and a row and a half, so none is left by some 440, and
+  simulating takes more. Page zoom (the View menu) takes more still: 5 px
+  at 1280 × 772 zoomed to 173 % (Slice 7b.8's review, 2026-12-28, in
+  Chromium, the zoom emulated). **Settled by** the section scrolling whole
+  below a height, the table keeping its first rows. That nests a
+  virtualized list in a scroller, so it needs a device at 360 × 640, font
+  scale 1.0 and 1.3, and a desktop window at its lowest. Routed from
+  triage 2026-12-29.
 - **M9.5 — The reader's text jumps for some frames as `Updating memory…`
   goes, on Android.** The banner takes 52 dp above the reader's native
   view (136 px on the emulator). When it leaves, the view grows at once,

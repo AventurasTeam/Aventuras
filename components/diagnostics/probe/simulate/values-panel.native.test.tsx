@@ -45,11 +45,10 @@ it('leaves the input alone as `↶` is pressed', () => {
       params={params}
       draft={{ 'retrievalBudgets.entities': 700 }}
       problems={{}}
-      currentBudgets={null}
       deepOffered
       onSet={() => {}}
       onRestore={onRestore}
-      onUseCurrentBudgets={() => {}}
+      onUseCurrentBudgets={null}
     />,
   )
   fireEvent.click(screen.getByRole('button', { name: /^Back to the captured/ }))

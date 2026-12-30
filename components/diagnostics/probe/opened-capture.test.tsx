@@ -94,12 +94,13 @@ vi.mock('./simulate/diff-line', () => ({
     lined = props
     return <div data-testid="diff-line" />
   },
+  spokenDiff: () => '',
 }))
 let sheet: ComponentProps<typeof ValuesSheet> | null = null
 vi.mock('./simulate/values-sheet', () => ({
   ValuesSheet: (props: ComponentProps<typeof ValuesSheet>) => {
     sheet = props
-    return null
+    return <div data-testid="values-sheet" />
   },
 }))
 vi.mock('./simulate/values-panel', () => ({ ValuesPanel: () => null }))
@@ -319,7 +320,7 @@ describe('a step on the opened capture', () => {
     render(drawn())
     const sections = screen.getByTestId('sections')
     expect(sections.parentElement).toBe(pane().lastElementChild)
-    expect(screen.getByTestId('diff-line').nextElementSibling).toBe(sections)
+    expect(screen.getByTestId('diff-line').parentElement?.nextElementSibling).toBe(sections)
     expect(lined?.edited).toBe(true)
     expect(handed?.capture).toBe(read.capture)
     expect(handed?.view).toEqual({ section: 'selected', rowFilter: 'changes', expanded: [] })
@@ -350,7 +351,7 @@ describe('a step on the opened capture', () => {
     act(leaveStep)
     rerender(drawn())
     expect(handed?.simulation).toBeUndefined()
-    expect(sections.previousElementSibling).toBeNull()
+    expect(sections.previousElementSibling?.childElementCount).toBe(0)
     expect(screen.getByTestId('sections')).toBe(sections)
     expect(sectionMounts).toBe(1)
   })
@@ -434,13 +435,30 @@ describe('a step on the opened capture', () => {
     const second = readOf(SIM_CASES.dropTwo)
     useOpenedCapture.mockReturnValue(second)
     rerender(drawn())
-    expect(handed?.capture).toBe(second.capture)
-    expect(handed?.simulation).toBeUndefined()
+    expect(screen.queryByTestId('sections')).toBeNull()
 
     act(() => navigation.emit('focus'))
+    expect(handed?.capture).toBe(second.capture)
     const entities = handed?.simulation?.outcome?.result.types.entities
     if (entities?.status !== 'simulated') throw new Error('Entities has no result')
     expect(entities.rows[0]?.captured).toBe(second.capture.payload.pools.entities[0])
+  })
+
+  // Two hubs draw one slot, and the one below would lay out a table nobody sees.
+  it('draws no sections for a capture opened while covered, and draws them as the focus returns', () => {
+    openInSlot(OPEN)
+    navigation.reset(false)
+    useOpenedCapture.mockReturnValue(soundRead())
+    render(drawn())
+    expect(headed?.open.captureId).toBe('pc_1')
+    expect(screen.queryByTestId('sections')).toBeNull()
+
+    act(() => navigation.emit('focus'))
+    expect(screen.queryByTestId('sections')).not.toBeNull()
+
+    act(() => navigation.emit('blur'))
+    expect(screen.queryByTestId('sections')).not.toBeNull()
+    expect(sectionMounts).toBe(1)
   })
 
   it('says a simulation found damage, and offers no values for it', () => {
@@ -450,7 +468,7 @@ describe('a step on the opened capture', () => {
     expect(pane().textContent).toBe('Unreadable: this capture is damaged')
     expect(screen.queryByTestId('sections')).toBeNull()
     expect(screen.queryByTestId('diff-line')).toBeNull()
-    expect(headed?.onOpenValues).toBeUndefined()
+    expect(headed?.onOpenValues).toBeNull()
     // The capture itself was read well enough to open: the step isn't dropped.
     expect(openNow().simulate).toEqual(STEP)
   })
@@ -623,8 +641,7 @@ describe('the notice over a refused captured budget', () => {
     const draft = { 'retrievalBudgets.lore': 150, 'retrievalBudgets.entities': null }
     const body = (badValue: boolean) => (
       <SimulatedCapture
-        open={OPEN}
-        step={{ draft, applied: {} }}
+        open={{ ...OPEN, simulate: { draft, applied: {} } }}
         outcome={{ kind: 'refused', field: 'retrievalBudgets.lore' }}
         badValue={badValue}
         edited={false}
@@ -735,7 +752,6 @@ describe('a value typed into the panel', () => {
     expect(handed?.view).toBe(before.view)
     expect(handed?.onViewChange).toBe(before.onViewChange)
     expect(handed?.simulation?.outcome).toBe(before.simulation?.outcome)
-    expect(handed?.simulation?.exactness).toBe(before.simulation?.exactness)
     expect(handed?.simulation?.edited).toBe(false)
     expect(handed?.simulation?.badValue).toBe(false)
   })
@@ -770,6 +786,24 @@ describe('the values Sheet', () => {
       expect(headed?.open.captureId).toBe(captureId)
       expect(sheet?.open).toBe(false)
     }
+  })
+
+  it('is gone once an edit finds the capture damaged', () => {
+    vi.useFakeTimers()
+    const redraw = drawOpen()
+    expect(screen.queryByTestId('values-sheet')).not.toBeNull()
+    act(() =>
+      diagnosticsHubStore.setSlot('probe', (slot) =>
+        withSimulation(slot, 'pc_1', (step) => ({
+          ...step,
+          applied: { ranker: { minScoreThreshold: Number.NaN } },
+        })),
+      ),
+    )
+    redraw()
+    act(() => vi.advanceTimersByTime(250))
+    expect(pane().textContent).toBe('Unreadable: this capture is damaged')
+    expect(screen.queryByTestId('values-sheet')).toBeNull()
   })
 
   it('is closed when the same capture is simulated again', () => {

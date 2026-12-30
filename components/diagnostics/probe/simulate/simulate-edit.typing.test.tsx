@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NumberInput } from '@/components/compounds/number-input'
 import type { ProbeCapturePayload } from '@/lib/db'
 import type { SimulationEdit } from '@/lib/probe'
-import { EMPTY_SIMULATION, type ProbeSimulation } from '@/lib/stores'
+import { EMPTY_SIMULATION, type PanelLeaf, type ProbeSimulation } from '@/lib/stores'
 
-import { draftProblems, shownValue, withLeafSet, type PanelLeaf } from './simulate-edit'
+import { draftProblems, shownValue, withLeafSet } from './simulate-edit'
 import { buildFixtureCapture } from '../fixtures/build-capture'
 import { CAPTURES } from '../fixtures/captures'
 

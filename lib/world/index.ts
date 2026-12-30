@@ -113,7 +113,7 @@ export type {
   PlaceTree,
   PlaceTreeRow,
 } from './location-map'
-export { buildEntityViews, emptyEntityView } from './entity-views'
+export { buildEntityViews, emptyEntityView, NO_ENTITY_VIEWS } from './entity-views'
 export type {
   CharacterStateView,
   EntityRef,

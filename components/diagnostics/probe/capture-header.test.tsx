@@ -13,6 +13,7 @@ import {
   compressPayload,
   decodeCapture,
   decodeCaptureColumns,
+  type CaptureRow,
 } from '@/lib/probe'
 import {
   diagnosticsHubStore,
@@ -171,10 +172,9 @@ vi.mock('@/lib/actions', async (importOriginal) => ({
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const WORDS = 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.'
 const CAPTURED_AT = new Date(2026, 11, 22, 14, 22, 7).getTime()
-const STORED_SIZE_AT = 5
 
 /** `pc_1` as `captureQuery` gives it: entry #46 of chapter 4, 97 KB. */
-function rawRow(damagedSummary?: string, words: string = WORDS): readonly unknown[] {
+function rawRow(damagedSummary?: string, words: string = WORDS): CaptureRow {
   const payload: ProbeCapturePayload = {
     ...lightCapturePayload(),
     action_id: ACTION_ID,
@@ -183,7 +183,7 @@ function rawRow(damagedSummary?: string, words: string = WORDS): readonly unknow
     chapter_number: 4,
     action_excerpt: words,
   }
-  const row = lightCaptureRow({
+  const [id, branchId, capturedAt, mode, failure, , ...rest] = lightCaptureRow({
     id: 'pc_1',
     branchId: 'br_main',
     capturedAt: CAPTURED_AT,
@@ -192,10 +192,10 @@ function rawRow(damagedSummary?: string, words: string = WORDS): readonly unknow
     summary: damagedSummary ?? JSON.stringify(buildCaptureSummary(payload)),
     payload: compressPayload(payload),
   })
-  return row.map((value, index) => (index === STORED_SIZE_AT ? 97_000 : value))
+  return [id, branchId, capturedAt, mode, failure, 97_000, ...rest]
 }
 
-const readyRead = (row: readonly unknown[]): OpenedCaptureRead => ({
+const readyRead = (row: CaptureRow): OpenedCaptureRead => ({
   status: 'ready',
   columns: decodeCaptureColumns(row),
   capture: decodeCapture(row),
@@ -230,7 +230,7 @@ function renderInHub(ui: ReactNode) {
 
 function renderHeader(): void {
   openInSlot('pc_1')
-  renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow())} />)
+  renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow())} onOpenValues={null} />)
 }
 
 const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
@@ -356,12 +356,14 @@ describe('CaptureHeader', () => {
     const stored = `Aria waits.\n${'a'.repeat(108)}`
     const read = readyRead(rawRow(undefined, stored))
     expect(headerFields(OPEN, read).excerpt).toBe(stored)
-    renderInHub(<CaptureHeader open={OPEN} read={read} />)
+    renderInHub(<CaptureHeader open={OPEN} read={read} onOpenValues={null} />)
     expect(screen.getByText(`“Aria waits. ${'a'.repeat(108)}…”`)).toBeTruthy()
   })
 
   it('draws no excerpt line for words that are only space', () => {
-    renderInHub(<CaptureHeader open={OPEN} read={readyRead(rawRow(undefined, ' \n '))} />)
+    renderInHub(
+      <CaptureHeader open={OPEN} read={readyRead(rawRow(undefined, ' \n '))} onOpenValues={null} />,
+    )
     expect(screen.queryByText(/“/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
   })
@@ -418,7 +420,9 @@ describe('CaptureHeader', () => {
     const tab = (opened: boolean) => (
       <>
         <List />
-        {opened ? <CaptureHeader open={OPEN} read={readyRead(rawRow())} /> : null}
+        {opened ? (
+          <CaptureHeader open={OPEN} read={readyRead(rawRow())} onOpenValues={null} />
+        ) : null}
       </>
     )
     const { rerender } = renderInHub(tab(false))
@@ -464,7 +468,7 @@ describe('CaptureHeader', () => {
     ],
     ['is damaged', () => ({ status: 'damaged', columns: decodeCaptureColumns(rawRow()) })],
   ])('offers no Export while the capture %s', (_state, read) => {
-    renderInHub(<CaptureHeader open={OPEN} read={read()} />)
+    renderInHub(<CaptureHeader open={OPEN} read={read()} onOpenValues={null} />)
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
   })
@@ -542,7 +546,7 @@ function SlotHeader({
   onOpenValues,
 }: {
   read: OpenedCaptureRead
-  onOpenValues?: () => void
+  onOpenValues: (() => void) | null
 }) {
   const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
   return open?.kind === 'capture' ? (
@@ -552,7 +556,10 @@ function SlotHeader({
 
 async function renderInSlot(
   read: OpenedCaptureRead,
-  { step = false, onOpenValues }: { step?: boolean; onOpenValues?: () => void } = {},
+  {
+    step = false,
+    onOpenValues = null,
+  }: { step?: boolean; onOpenValues?: (() => void) | null } = {},
 ): Promise<void> {
   await pickStory()
   openInSlot('pc_1')
@@ -734,7 +741,7 @@ describe('the settings line', () => {
     await pickStory()
     await rehydrateStories(storiesDb([{ id: 'story_tower', title: 'The Tower of Aria', settings }]))
     openInSlot('pc_1')
-    renderInHub(<CaptureHeader open={open} read={read} />)
+    renderInHub(<CaptureHeader open={open} read={read} onOpenValues={null} />)
   }
 
   it.each<[string, () => unknown, string]>([

@@ -19,7 +19,13 @@ import { seatsUnder } from './selected-model'
 import { SelectedSection } from './selected-section'
 import { TypeSection } from './type-section'
 import { ProbeNotice } from '../probe-notice'
-import { sectionMarks, type Exactness, type TypeExactness } from '../simulate/exactness'
+import {
+  ALL_EXACT,
+  exactnessOf,
+  sectionMarks,
+  type Exactness,
+  type TypeExactness,
+} from '../simulate/exactness'
 import type { SimulatedOutcome } from '../simulate/outcome'
 import { minimumsOf, rowChanges } from '../simulate/row-change'
 import { simulateRowFilters, type EmptyChanges } from '../simulate/row-filters'
@@ -29,8 +35,6 @@ export const PANEL_WIDTH = 288
 export type SectionsSimulation = {
   /** Null: no result to compare. Every section draws the captured rows, unmarked. */
   outcome: SimulatedOutcome | null
-  /** `ALL_EXACT` while `outcome` is null. */
-  exactness: Exactness
   /** False until an edit has been applied: picks the empty table's wording, with `badValue`. */
   edited: boolean
   /** The draft holds a value that can't be used, so `outcome` isn't its result. */
@@ -45,6 +49,8 @@ type CaptureSectionsProps = {
   onViewChange: (view: ProbeView) => void
   simulation?: SectionsSimulation
 }
+
+type OpenSectionProps = CaptureSectionsProps & { exactness: Exactness }
 
 const PANEL_COLUMN: ViewStyle = { width: PANEL_WIDTH }
 
@@ -98,12 +104,12 @@ function InexactNotice({
 function noticeOver(
   payload: ProbeCapturePayload,
   type: RetrievalType,
-  exact: TypeExactness | undefined,
+  exact: TypeExactness,
 ): ReactElement | undefined {
   if (payload.failure_reason !== null) {
     return <FailedNotice payload={payload} capped={rankedTypes(payload).has(type)} />
   }
-  if (exact?.kind !== 'approximate') return undefined
+  if (exact.kind !== 'approximate') return undefined
   return (
     <CappedNotice>
       <InexactNotice exact={exact} />
@@ -117,7 +123,8 @@ function OpenType({
   view,
   onViewChange,
   simulation,
-}: CaptureSectionsProps & { type: RetrievalType }): ReactElement {
+  exactness,
+}: OpenSectionProps & { type: RetrievalType }): ReactElement {
   const { payload } = capture
   const simulating = simulation !== undefined
   const outcome = simulation?.outcome ?? null
@@ -139,7 +146,7 @@ function OpenType({
           ),
     [compared, type, outcome, edited, badValue],
   )
-  const exact = simulation?.exactness[type]
+  const exact = exactness[type]
   return (
     <TypeSection
       capture={capture}
@@ -149,7 +156,7 @@ function OpenType({
       filterOptions={filterOptions}
       data={compared?.data}
       compare={compared?.compare}
-      refused={exact?.kind === 'refused' ? <InexactNotice exact={exact} /> : undefined}
+      refused={exact.kind === 'refused' ? <InexactNotice exact={exact} /> : undefined}
       notice={noticeOver(payload, type, exact)}
     />
   )
@@ -160,7 +167,8 @@ function OpenSection({
   view,
   onViewChange,
   simulation,
-}: CaptureSectionsProps): ReactElement {
+  exactness,
+}: OpenSectionProps): ReactElement {
   const { payload } = capture
   const { section } = view
   // None at all for a good capture: a section may leave room around a notice that draws nothing.
@@ -195,6 +203,7 @@ function OpenSection({
       view={view}
       onViewChange={onViewChange}
       simulation={simulation}
+      exactness={exactness}
     />
   )
 }
@@ -213,6 +222,8 @@ export function CaptureSections({
 }: CaptureSectionsProps): ReactElement {
   const tier = useTier()
   const panel = simulation?.panel ?? null
+  const outcome = simulation?.outcome ?? null
+  const exactness = useMemo(() => (outcome === null ? ALL_EXACT : exactnessOf(outcome)), [outcome])
   // Per mount: two hubs can be on the stack.
   const panelId = useId()
   // Not `TabsContent`, whose `Tabs` root would have to come and go with the tier, remounting the
@@ -232,7 +243,7 @@ export function CaptureSections({
         <SectionStrip
           value={view.section}
           onValueChange={(section) => onViewChange({ ...view, section })}
-          marks={simulation === undefined ? undefined : sectionMarks(simulation.exactness)}
+          marks={simulation === undefined ? undefined : sectionMarks(exactness)}
           panelId={panelId}
         />
       </View>
@@ -262,6 +273,7 @@ export function CaptureSections({
             view={view}
             onViewChange={onViewChange}
             simulation={simulation}
+            exactness={exactness}
           />
         </View>
       </View>

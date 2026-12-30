@@ -537,7 +537,7 @@ decay and pin, which the ranker forces for it.
   already picked lands here: the diversity step lowers a score, it never
   drops a row.
 - `over budget` — it needed more tokens than were left.
-- `too large for the budget` — it alone needs more than the type's whole
+- `too large for budget` — it alone needs more than the type's whole
   budget.
 - `cut before ranking` — outside the pre-filter's cut. These rows are the
   most of a large pool, so `All` and `Dropped` list them last.
@@ -784,7 +784,11 @@ narrow screen it breaks between these parts, and inside only one longer
 than the line. Once the capture has been read it is there for as long as
 it is simulated, unless something stands in its place: the notice over a
 [captured budget that can't be used](#values-panel), or the words for a
-capture [found damaged at `Simulate`](#when-a-result-isnt-exact).
+capture [found damaged at `Simulate`](#when-a-result-isnt-exact). A
+screen reader hears whichever of the three stands there, as it comes
+under an open capture and as it changes. What already stands there as
+the capture is drawn, on a return to one left in simulate, isn't
+announced.
 
 With nothing edited, and only then, it reads "No differences. These are
 the captured values." An edit that moves nothing shows its three zeros.
@@ -862,7 +866,9 @@ half-typed budget isn't run.
 
 A value out of range marks its input. So does an empty field, text that
 isn't a number, and a fraction where a whole number is wanted. Every such
-input is marked at once, each with its range. On a deep capture, when
+input is marked at once, each with its range under its label. The range
+is in the input's own row, so that on phone the keyboard never hides it
+while the input shows. On a deep capture, when
 every query it has would weigh 0, their weights are marked too, with one
 line that one of them has to be above 0: every row's similarities would
 blend to 0, so only a keyword match would still score and there is nothing
