@@ -114,7 +114,8 @@ const CellsContext = createContext<Cells | null>(null)
 type ScrollOffset = {
   get: () => number
   set: (offset: number) => void
-  onDrag: (fingerDown: boolean) => void
+  onDrag: (down: boolean) => void
+  fingerDown: () => boolean
   /** Dragged since it was last at the top; reaching it under the finger doesn't count. */
   dragged: () => boolean
   /** Near enough to the top to follow, and not dragged since it was last there. */
@@ -139,6 +140,7 @@ function createScrollOffset(): ScrollOffset {
       fingerDown = down
       settle()
     },
+    fingerDown: () => fingerDown,
     dragged: () => dragged,
     followsTop: () => !dragged && offset <= FOLLOW_TOP_DP,
   }
@@ -549,7 +551,10 @@ export function HubRowList<T>({
           endDragAtTop()
           standOffTop.onDrag(false)
         }}
-        onMomentumScrollEnd={() => setDragging(false)}
+        // Sent as any glide ends, the one that a drag breaks off too.
+        onMomentumScrollEnd={() => {
+          if (!scrollOffset.fingerDown()) setDragging(false)
+        }}
         // The row is below the last measured one, where the content ends. An estimate from the
         // average height can stop so far above it that no more rows render.
         onScrollToIndexFailed={() => {

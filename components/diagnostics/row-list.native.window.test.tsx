@@ -151,8 +151,11 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
     latest.current = props
     native.scrollTo = moveTo
     native.drag = () => {
+      const glided = rising.current
       rising.current = false
       props.onScrollBeginDrag({ nativeEvent: {} })
+      // The end of any glide is reported as a fling's is, here with the finger down.
+      if (glided) props.onMomentumScrollEnd({ nativeEvent: {} })
     }
     native.release = () => {
       props.onScrollEndDrag({ nativeEvent: {} })
@@ -643,11 +646,11 @@ describe("the native hub row list's render window", () => {
     it('leaves a drag alone from its start, near the top as it is there', () => {
       const list = mountList(80)
       burst(list, 3)
-      settle(2000)
+      expect(native.offset).toBeGreaterThan(0)
       act(() => native.drag())
       scrollTo(60)
       burst(list, 1)
-      // Row 83 stood across the view's top, and the finger goes on from where it was.
+      // Row 83 stood just above the view, and the finger goes on from where it was.
       expect(rowAtTop()).toEqual({ row: 'row 82', y: 0 })
       scrollTo(native.offset + 400)
       act(() => native.release())
