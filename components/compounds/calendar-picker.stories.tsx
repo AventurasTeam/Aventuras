@@ -116,6 +116,7 @@ function CalendarPickerHarness({
   showEditAction = true,
   disabled,
   disabledReason,
+  onEditInVault = fn(),
 }: {
   initialId?: string
   layout?: 'stacked' | 'side-by-side'
@@ -123,6 +124,7 @@ function CalendarPickerHarness({
   showEditAction?: boolean
   disabled?: boolean
   disabledReason?: string
+  onEditInVault?: () => void
 }) {
   const [selectedId, setSelectedId] = useState(initialId)
   const summary = SUMMARY_BY_ID[selectedId] ?? EARTH_SUMMARY
@@ -137,7 +139,7 @@ function CalendarPickerHarness({
         showVaultTail={showVaultTail}
         showEditAction={showEditAction}
         onManageInVault={fn()}
-        onEditInVault={fn()}
+        onEditInVault={onEditInVault}
         disabled={disabled}
         disabledReason={disabledReason}
       />
@@ -210,6 +212,8 @@ export const Wizard: Story = {
   ),
 }
 
+const editWhileGenerating = fn()
+
 /**
  * Edit-restrictions gate — generation in flight. Picker trigger +
  * Edit action both disabled with a tooltip; the summary stays
@@ -217,9 +221,21 @@ export const Wizard: Story = {
  */
 export const DisabledByGeneration: Story = {
   render: () => (
-    <CalendarPickerHarness disabled disabledReason="Generation is in flight. Cancel to edit." />
+    <CalendarPickerHarness
+      disabled
+      disabledReason="Generation is in flight. Cancel to edit."
+      onEditInVault={editWhileGenerating}
+    />
   ),
   play: async () => {
+    editWhileGenerating.mockClear()
+    const edit = screen.getByRole('link', { name: t('common:calendarPicker.editInVault') })
+    await expect(edit).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(edit, { pointerEventsCheck: 0 })
+    edit.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(editWhileGenerating).not.toHaveBeenCalled()
+
     const trigger = screen.getByRole('button', { name: /Earth/ })
     const triggerContent = trigger.firstElementChild
     if (triggerContent == null) throw new Error('expected calendar trigger content')

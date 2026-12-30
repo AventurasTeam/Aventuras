@@ -78,6 +78,12 @@ export const PhoneFloor: Story = {
   globals: { viewport: { value: 'phone390' } },
   play: async () => {
     await waitFor(() => expect(getComputedStyle(link()).minHeight).toBe('44px'))
+    const middle = (element: Element) => {
+      const { top, height } = element.getBoundingClientRect()
+      return top + height / 2
+    }
+    // The label sits in the middle of the grown box, not at its top.
+    await expect(middle(screen.getByText('Open the license'))).toBeCloseTo(middle(link()), 0)
   },
 }
 

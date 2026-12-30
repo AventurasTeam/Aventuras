@@ -79,6 +79,12 @@ export const LongCollisionTarget: Story = {
       />
     </View>
   ),
+  play: async () => {
+    const box = (element: HTMLElement) => element.getBoundingClientRect()
+    const strip = screen.getByRole('group', { name: 'Collision warning' })
+    const resolve = screen.getByRole('button', { name: 'Resolve →' })
+    await expect(box(resolve).right).toBeLessThanOrEqual(box(strip).right)
+  },
 }
 
 export const WithKindIcon: Story = {

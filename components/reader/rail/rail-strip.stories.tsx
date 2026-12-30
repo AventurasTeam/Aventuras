@@ -258,6 +258,11 @@ export const TabOrder: Story = {
 /** Hover lights its own zone only, and leaves the tint under it untouched. */
 export const HoverPerZone: Story = {
   play: async () => {
+    // state-contrast.test.ts works a pressed cell's count at this dim.
+    for (const cell of screen.getAllByRole('button', { name: /character/i })) {
+      await expect(cell).toHaveClass('active:opacity-80')
+    }
+
     const hoverBg = (category: StripCategory) =>
       getComputedStyle(screen.getByTestId(`rail-strip-hover-${category}`)).backgroundColor
     const tintBg = () =>

@@ -226,6 +226,22 @@ export const TintedSecondLine: Story = {
   },
 }
 
+// state-contrast.test.ts works a filled row's text at this dim.
+export const FilledRowsDimTo90: Story = {
+  render: () => (
+    <View style={{ width: 360 }}>
+      <ListRow label="Aiko" selected onPress={fn()} />
+      <ListRow label="Kael" recentlyClassified="fresh" onPress={fn()} />
+    </View>
+  ),
+  play: async () => {
+    for (const name of ['Aiko', 'Kael']) {
+      const row = screen.getByRole('button', { name })
+      await expect(row).toHaveClass('hover:opacity-90', 'active:opacity-90')
+    }
+  },
+}
+
 export const Selected: Story = {
   render: () => (
     <ListRow

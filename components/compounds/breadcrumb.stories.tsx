@@ -33,6 +33,8 @@ export const SubHeader: Story = {
     ],
   },
   play: async ({ args }) => {
+    // state-contrast.test.ts works a pressed segment's text at this dim.
+    await expect(screen.getByRole('link', { name: 'Characters' })).toHaveClass('active:opacity-70')
     await userEvent.click(screen.getByRole('link', { name: 'Characters' }))
     await waitFor(() => expect(args.segments[0].onPress).toHaveBeenCalled())
     expect(screen.queryByRole('link', { name: 'Kael' })).toBeNull()
