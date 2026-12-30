@@ -5,7 +5,12 @@ import { diagnosticsHubStore, generationStore } from '@/lib/stores'
 
 import type { StandingFacts } from './standing'
 import { useDeltaLogRefresh } from '../delta-log/use-delta-log-refresh'
-import { boundariesKey, boundariesQuery, type BoundariesRead } from '../turn-boundaries-query'
+import {
+  boundariesKey,
+  boundariesQuery,
+  changesBoundaries,
+  type BoundariesRead,
+} from '../turn-boundaries-query'
 import { useHubDiagnostics } from '../use-hub-diagnostics'
 
 type Reads = StandingFacts['reads']
@@ -94,5 +99,5 @@ export function useStandingRefresh(): void {
       void client.cancelQueries(own).then(() => client.invalidateQueries(own))
     }
   }, [client, branchIds])
-  useDeltaLogRefresh(refresh, { onRunEnd: true })
+  useDeltaLogRefresh(refresh, { onRunEnd: true, wants: changesBoundaries })
 }

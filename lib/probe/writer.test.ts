@@ -1,3 +1,5 @@
+import type { DatabaseSync } from 'node:sqlite'
+
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProbeCapturePayload } from '@/lib/db'
@@ -21,7 +23,12 @@ import {
 import { decompressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import { buildCaptureSummary, captureSummarySchema } from './summary'
-import { writeProbeCapture, type CaptureWriteDeps, type CaptureWriteInput } from './writer'
+import {
+  CAPTURE_CAP,
+  writeProbeCapture,
+  type CaptureWriteDeps,
+  type CaptureWriteInput,
+} from './writer'
 
 describe('writeProbeCapture', () => {
   // The counts are module state: a failing case would leave its own to the next.
@@ -235,6 +242,42 @@ describe('writeProbeCapture', () => {
     expect(st1Rows.map((r) => r.id)).toContain('pc_100')
     expect(st2Rows.map((r) => r.id)).toEqual(['pc_other_0', 'pc_other_1', 'pc_other_2'])
   })
+
+  // By its time the capture written under it would be the oldest, and evict itself.
+  it.each([
+    ['', () => {}],
+    // It may renumber the rows, and a backup's copy is made by one.
+    [', after a VACUUM too', (sqlite: DatabaseSync) => sqlite.exec('VACUUM')],
+  ])(
+    'keeps a capture written under a clock set back, and evicts the first written%s',
+    async (_label, between) => {
+      const { sqlite, runInTransaction } = await seededDb()
+      for (let i = 0; i < CAPTURE_CAP; i++) {
+        await writeProbeCapture(
+          { runInTransaction },
+          captureInput({ id: `pc_${i}`, capturedAt: 10_000 + i }),
+        )
+      }
+      // A gap in the row numbers, as a user's delete leaves.
+      sqlite.exec("DELETE FROM probe_captures WHERE id = 'pc_50'")
+      between(sqlite)
+
+      for (const id of ['pc_back_1', 'pc_back_2']) {
+        await writeProbeCapture({ runInTransaction }, captureInput({ id, capturedAt: 1_000 }))
+      }
+
+      const ids = sqlite.prepare('SELECT id FROM probe_captures ORDER BY captured_at').all() as {
+        id: string
+      }[]
+      expect(ids).toHaveLength(CAPTURE_CAP)
+      expect(
+        ids
+          .slice(0, 3)
+          .map(({ id }) => id)
+          .sort(),
+      ).toEqual(['pc_1', 'pc_back_1', 'pc_back_2'])
+    },
+  )
 
   it('does not fail the turn when the write fails, and logs why', async () => {
     const runInTransaction = vi.fn().mockRejectedValue(new Error('UNIQUE constraint failed'))

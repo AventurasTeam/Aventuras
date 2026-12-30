@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { settingsTabHref } from '@/components/app-settings/settings-links'
@@ -9,6 +9,7 @@ import { useCaptureTotals } from '@/components/diagnostics/probe/use-capture-tot
 import { useFailedCaptureWrites } from '@/components/diagnostics/probe/use-failed-capture-writes'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
+import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
@@ -186,6 +187,9 @@ export function ProbeSection({
   const failedWrites = useFailedCaptureWrites(storyId)
   // The question ends with what it asks about, or a later capture would open it again.
   if (clearing && nothingToClear(totals)) setClearing(false)
+  // The confirm hands the focus back to its button, which then disables under it.
+  const root = useRef<View>(null)
+  useReclaimLostFocus(root, nothingToClear(totals) ? 'none' : 'some')
   // Held through a save: a flip back while the write is out is an edit once it lands.
   if (edit === stored && !session.saving) setEdit(null)
 
@@ -209,7 +213,7 @@ export function ProbeSection({
 
   return (
     // One element: a closed dialog's root still draws a View, which the host's gap would space out.
-    <View>
+    <View ref={root} className="web:outline-none">
       <ProbeSectionView
         gateOn={effectiveEnabled}
         probeOn={draft}

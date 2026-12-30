@@ -8,9 +8,10 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react'
-import { PixelRatio, Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
+import { Platform, ScrollView, View, type ScrollViewProps } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { useReclaimLostFocus } from '@/components/ui/focus-hand-off'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import type { CaptureColumns } from '@/lib/probe'
@@ -21,8 +22,8 @@ import { ClearCapturesConfirm, DeleteCaptureConfirm } from './capture-confirms'
 import { CaptureEmpty, captureEmptyKind, capturesElsewhere, showsFilterRow } from './capture-empty'
 import { CaptureFilterRow } from './capture-filter-row'
 import { visibleCaptures } from './capture-list-model'
+import { EmptyWithAction } from './empty-with-action'
 import { FailedWritesLine } from './failed-writes-line'
-import { ReadFailed } from './read-failed'
 import { notInStoryNow, type StandingFacts } from './standing'
 import { StatusLine } from './status-line'
 import { useCaptureList, type CaptureListRead } from './use-capture-list'
@@ -31,6 +32,7 @@ import { useFailedCaptureWrites } from './use-failed-capture-writes'
 import { useStandingFacts } from './use-standing-replies'
 import { useStoryProbeSwitch, type ProbeSwitch } from './use-story-probe-switch'
 import { useStorySettingsLink } from './use-story-settings-link'
+import { followTopThreshold } from '../follow-top'
 import { formatCaptureTime } from '../format'
 
 /**
@@ -134,16 +136,6 @@ function useDrawnRows(rows: readonly CaptureColumns[]): readonly CaptureColumns[
   return rowsWithin(rows, reached)
 }
 
-// About a card: while the newest is still in view, a new one shows, as in the hub's row list.
-const FOLLOW_TOP_DP = 96
-
-function anchorToFirstInView() {
-  // Android compares it with physical pixels, iOS with points.
-  const autoscrollToTopThreshold =
-    Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
-  return { minIndexForVisible: 0, autoscrollToTopThreshold }
-}
-
 /** Native keeps the cards in view in place as rows change above them; a browser does by itself. */
 function useScrollAnchor(
   arrangement: string,
@@ -155,7 +147,9 @@ function useScrollAnchor(
   useEffect(() => setAnchoredIn(arrangement), [arrangement])
   return {
     maintainVisibleContentPosition:
-      laidOut && anchoredIn === arrangement ? anchorToFirstInView() : undefined,
+      laidOut && anchoredIn === arrangement
+        ? { minIndexForVisible: 0, autoscrollToTopThreshold: followTopThreshold() }
+        : undefined,
     onContentSizeChange: (_, height) => {
       if (height > 0) setLaidOut(true)
     },
@@ -194,6 +188,27 @@ function CaptureCards({
   const list = useTopOfArrangement(arrangement)
   // A card's time asks only which day and year it is.
   const dayMs = new Date(landedAt).setHours(0, 0, 0, 0)
+  // Native has no such roles, and its scroll anchor holds on to a direct child of the scroller.
+  const web = Platform.OS === 'web'
+  const cards = drawn.map((row) => {
+    const card = (
+      <ListedCard
+        key={row.id}
+        row={row}
+        tagged={notInStoryNow(row, facts)}
+        dayMs={dayMs}
+        onDelete={onDelete}
+      />
+    )
+    if (!web) return card
+    // By place among the rows: one not drawn yet can stand before a card that is.
+    const place = rows.indexOf(row) + 1
+    return (
+      <div key={row.id} role="listitem" aria-setsize={rows.length} aria-posinset={place}>
+        {card}
+      </div>
+    )
+  })
   return (
     <ScrollView
       ref={list}
@@ -203,15 +218,13 @@ function CaptureCards({
       contentContainerClassName="gap-2 px-3 pb-3"
       {...anchor}
     >
-      {drawn.map((row) => (
-        <ListedCard
-          key={row.id}
-          row={row}
-          tagged={notInStoryNow(row, facts)}
-          dayMs={dayMs}
-          onDelete={onDelete}
-        />
-      ))}
+      {web ? (
+        <div role="list" className="flex flex-col gap-2">
+          {cards}
+        </div>
+      ) : (
+        cards
+      )}
     </ScrollView>
   )
 }
@@ -237,6 +250,7 @@ export function ProbeListPane({
   const { totals } = totalsRead
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletedId, setDeletedId] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
   const [askedOn, setAskedOn] = useState(branchId)
   // Each question ends with what it asks about, or a later list would open it again.
@@ -263,10 +277,16 @@ export function ProbeListPane({
           branchRows: rows.length,
           shown: shown.length,
         })
+  const controls = showsFilterRow(empty)
+  // `Delete` goes with its card and `Clear all captures` with its row. Not keyed by the rows: a
+  // capture that is written or evicted moves no focus.
+  const gone = rows?.some((row) => row.id === deletedId) === false ? deletedId : null
+  const column = useRef<View>(null)
+  useReclaimLostFocus(column, `${controls} ${gone}`)
 
   return (
     <>
-      <View className="min-h-0 flex-1 gap-3 pt-3">
+      <View ref={column} className="min-h-0 flex-1 gap-3 pt-3 web:outline-none">
         <View className="px-3">
           <StatusLine
             probe={probe}
@@ -275,7 +295,7 @@ export function ProbeListPane({
             onOpenStorySettings={openStorySettings}
           />
         </View>
-        {showsFilterRow(empty) ? (
+        {controls ? (
           <CaptureFilterRow
             filter={filter}
             sort={sort}
@@ -295,10 +315,10 @@ export function ProbeListPane({
         ) : null}
         {state === 'loading' ? <LoadingLine /> : null}
         {state === 'failed' ? (
-          <ReadFailed
+          <EmptyWithAction
             title={t('diagnostics:probe.list.failed')}
-            retryLabel={t('diagnostics:probe.list.retry')}
-            onRetry={() => {
+            label={t('diagnostics:probe.list.retry')}
+            onPress={() => {
               list.retry()
               totalsRead.retry()
             }}
@@ -331,6 +351,7 @@ export function ProbeListPane({
               }
         }
         onClose={() => setDeletingId(null)}
+        onDeleted={setDeletedId}
       />
       {totals !== null ? (
         <ClearCapturesConfirm

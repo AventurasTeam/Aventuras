@@ -19,7 +19,7 @@ import { messageOf } from '@/lib/thrown'
 
 import { CaptureHeader } from './capture-header'
 import { slotStillNames, withViewOf } from './capture-view'
-import { ReadFailed } from './read-failed'
+import { EmptyWithAction } from './empty-with-action'
 import type { SimulationOutcome } from './simulate/outcome'
 import { draftProblems } from './simulate/simulate-edit'
 import { SimulatedCapture } from './simulate/simulated-capture'
@@ -111,10 +111,10 @@ function CaptureBody({
       return <ReadyCapture open={open} capture={read.capture} {...state} />
     case 'failed':
       return (
-        <ReadFailed
+        <EmptyWithAction
           title={t('diagnostics:probe.capture.failed')}
-          retryLabel={t('diagnostics:probe.capture.retry')}
-          onRetry={read.retry}
+          label={t('diagnostics:probe.capture.retry')}
+          onPress={read.retry}
         />
       )
     case 'older-version':

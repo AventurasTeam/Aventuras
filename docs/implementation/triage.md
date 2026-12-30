@@ -19,15 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **`Clear model cache` did not take on Android.** In Slice 7.12's
-  Android check (2026-12-17, the slot's AVD, debug APK) a
-  `Clear model cache` tap left the pulled device database with the
-  provider's `cachedModels` still holding `embeddingDim 768`, so the
-  implementer emptied them by editing the database. Unexplained: a
-  missed tap, a failed write, or a rewrite after the clear. Not
-  reproduced. **Settled by** repeating the tap on a device and reading
-  the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
-
 - **A deep probe replay loses keyword hits on a capture taken with
   `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
   `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
@@ -789,24 +780,6 @@ slice-planning gate forces its resolution before that slice is planned.
   first Back only steps the push back (played in a harness at the slice's
   review).
 
-- **A jump between hub tabs drops the keyboard focus.** The pressed chip,
-  `↗` or button unmounts with its tab, and the arrival opens or selects
-  its row without focusing it, so on desktop the focus is on the page,
-  though the next Tab goes on from there. Noted in Slice 7b.4, still so
-  in Slice 7b.6 (2026-12-26). In Slice 7b.7 (2026-12-27) the probe tab
-  gained the case: opening a capture hides the card that was pressed, and
-  Back takes the capture's own controls away. A `Delete` on an unreadable
-  card takes its own button away with the card. Story Settings has one with no
-  jump: `Clear all captures` disables as the count reaches 0, and the focus
-  falls to the page
-  ([lesson](lessons-learned/rnweb-disabled-under-focus-blurs.md)), seen in a
-  story (2026-12-27). In Slice 7b.9 (2026-12-28, stories): `Show all captures`
-  goes with the state it leaves, and the next Tab starts at the top bar; and
-  "This turn's capture isn't written yet." turns into the capture with no press,
-  which drops a focus on that button and tells a screen reader nothing.
-  **Settled by** focusing the arrived row, and a stable
-  container for the button, or ruling them fine.
-
 - **Catppuccin-latte's state fills are faint as marks.** The outcome dots
   and the gantt's bars in the per-turn inspector take the fills, as
   `color.md` has `bg-` do, and in this theme an aborted run's dot stands
@@ -885,14 +858,6 @@ slice-planning gate forces its resolution before that slice is planned.
     last character
     ([lesson](lessons-learned/android-text-subpixel-wrap.md)).
 
-- **The rule that a list follows its top is written twice.** Within 96 dp
-  of the top a native list shows a new row at once, and the threshold is
-  points on iOS and physical pixels on Android: `FOLLOW_TOP_DP` and its
-  conversion stand in `components/diagnostics/row-list.native.tsx` and in
-  `components/diagnostics/probe/probe-list-pane.tsx`. Left by Slice 7b.7
-  (2026-12-27), whose plan kept the shared list's files closed.
-  **Settled by** one helper for both when either is next edited.
-
 - **The probe tab doesn't fit a very short window.** Neither its empty
   states nor its loading line scrolls, and at desktop width a hub 250 px high
   cuts the loading line off, one 200 px high the empty state too. At phone
@@ -908,67 +873,6 @@ slice-planning gate forces its resolution before that slice is planned.
   emulated). A short phone's table is Milestone 9.5's
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
-
-- **Opening the hub again reads the probe tab's data twice.** The route bumps
-  the focus tick in an effect of its own (`app/diagnostics/index.tsx`), which
-  runs after its tab's hooks have mounted and sent their reads. They take the
-  tick for a return to the hub, cancel and read again
-  (`components/diagnostics/probe/use-capture-changes.ts`,
-  `components/diagnostics/delta-log/use-delta-log-refresh.ts`). It takes a hub
-  that opens on a story it still holds, so every opening after the first. On a
-  story of six branches that is 2 list reads, 2 totals reads and 12 branch
-  reads in place of 1, 1 and 6, and the loading line stays a little longer.
-  The six branch reads block the emulator's JS thread for 138 ms, so there is
-  presumably a second such block, not measured. The Delta log and the per-turn
-  inspector share the second hook, so they should do the same. Counted in a
-  test at Slice 7b.7's review (2026-12-27). **Settled by** hooks that ignore
-  the tick of the opening they mounted in, or by the route: Slice 7b.4's doc
-  has the first focus bump the tick, so that contract would change with it.
-
-- **The probe tab does a little work a turn doesn't need.** Counted in a test
-  over a real turn, 100 captures and six branches, at Slice 7b.7's review
-  (2026-12-27); nothing shows on screen. **Settled by** each one's own fix,
-  or ruling them fine:
-  - The tag's six branch reads run after every settled burst of writes: three
-    times in a plain turn, eight in one that closes a chapter. Only entries
-    and their creates can change the answer, so 12 of 18 reads, and 42 of 48,
-    find nothing new
-    (`components/diagnostics/probe/use-standing-replies.ts`). The fix: refresh
-    on writes to entries alone, which the delta events would have to say.
-  - A hub covered by the reader still renders its list pane three or four
-    times a turn, reading nothing: the live runs are read from the generation
-    store whether the hub shows or not (the same file).
-  - The story's whole settings are parsed at every render of the list pane,
-    21 times in a plain turn
-    (`components/diagnostics/probe/use-story-probe-switch.ts`).
-
-- **A capture whose summary is damaged leaves nothing in Logs.**
-  `readCaptureSummary` (`lib/probe/read.ts`) turns bad JSON, a missing version
-  and a refused shape into one value and drops the reason. The card says
-  "Unreadable: this capture is damaged" and doesn't open, so
-  `app.probe_capture_damaged` never fires for it. The writer doesn't check
-  what it stores against that shape either: if a later change to the summary
-  and its schema disagreed, every new card would read as damaged with no line
-  saying why. Found at Slice 7b.7's review (2026-12-27), reproduced in a test;
-  no writer produces one today. **Settled by** one line per capture with a
-  fixed reason or the refused fields' paths, never the parse error's text,
-  which quotes the summary and so the user's words.
-
-- **The probe's list says little to a screen reader.** Found at Slice 7b.7's
-  review (2026-12-27), in stories; TalkBack wasn't tried. **Settled by** each
-  one's own fix:
-  - The hub's other lists have a list role, items and "n of m" on web
-    (`components/diagnostics/row-list.tsx`), and the Logs' and Call log's
-    chips stand in a named group. The probe's cards are loose buttons, and its
-    three filter chips have no group
-    (`components/diagnostics/probe/probe-list-pane.tsx`,
-    `capture-filter-row.tsx`). On native the scroller holds its place by its
-    direct children, so a wrapper around the cards is for web alone.
-  - A card's name is its entry, time and mode, and its tag or failure. It
-    leaves out the action's first words, which
-    [the card](../ui/screens/memory-probe/memory-probe.md#capture-cards) shows
-    because an entry's number alone can't say which turn it was
-    (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
 
 - **A `Disclosure`'s summary isn't spoken.** Its toggle row
   (`components/compounds/disclosure.tsx`) is named by `label` alone, so
@@ -1039,17 +943,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-28). **Settled by** drawing no sections in a hub that
   hasn't had the focus with that capture, or leaving it.
 
-- **The probe's drawn total is smaller than one of its cards.** `4.6 MB`
-  for 47 captures stands over a deep card of 5.7 MB, and `9.6 MB` for 100
-  is too small as well. It was off before deep captures were stored
-  uncompressed. The places: `memory-probe.md` (the list's drawing and its
-  `On` line), `memory-probe.html` (the status lines and the clear
-  confirm), `story-settings.html`, and the stories and tests that draw the
-  same line (`status-line.stories.tsx`, `probe-tab.stories.tsx`,
-  `capture-confirms.test.tsx`, `probe-section.stories.tsx`). Found in
-  Slice 7b.8 (2026-12-28). **Settled by** one total that holds the cards
-  drawn, in all of them.
-
 - **A held Space flips a `MultiSelect` row on every repeat.** `OptionRow`'s Space
   handler (`components/ui/multi-select.tsx:395`) has no `event.repeat` guard, so
   each auto-repeat toggles the option again and where it ends depends on how
@@ -1092,24 +985,6 @@ slice-planning gate forces its resolution before that slice is planned.
   this is likely the hover tint. **Settled by** the tint applying only to a
   pointer that can hover, checked on a device.
 
-- **A press on the reader's probe action reads every entry of its branch
-  twice on Android.** The press's lookup needs two or three rows and reads
-  the whole branch (`components/diagnostics/probe/entry-capture.ts`, through
-  `readTurnBoundaries`), about 27 ms per 1,000 entries on the emulator. In
-  the same press the probe's list, hidden behind the arrival, reads every
-  branch of the story (`useStandingFacts`,
-  `components/diagnostics/probe/probe-list-pane.tsx`, Slice 7b.7's). Reads
-  are synchronous there, so nothing is drawn while they run. Found at Slice
-  7b.9's load test (2026-12-28). The lookup now waits until the hub is
-  drawn, but the list's reads still run with the hub's first render: by
-  estimate that block passes 500 ms again near 10,000 entries in a story.
-  **Settled by** a read of the pressed entry's neighbours, and the list
-  reading only once it is shown. The first was tried beside the yield: on a
-  branch of 7,935 entries the answer came at 444 ms in that trial, where the
-  shipped yield alone takes 702 (first press, median). The trial read the
-  positions within 4 of the entry, which a run of `system` entries can
-  defeat; a real one asks for the next entry.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the
@@ -1122,51 +997,12 @@ slice-planning gate forces its resolution before that slice is planned.
   composer's height on Android. **Settled by** the strip, the composer or
   both giving way while an entry is edited.
 
-- **`No capture for this turn` can give three reasons that aren't so.** In a
-  duplicated story: a copy keeps the Probe switch and its replies' action ids
-  and starts with no captures, so a turn from before the copy says that the
-  probe was off, or that the capture was replaced, deleted or never saved, while
-  it stands in the original. And on a fork, for a user action with no reply
-  there (forked at that action, or its reply deleted on the fork): the parent
-  can hold a capture taken for it, and the lookup asks the action's own branch
-  alone. The three reasons are
-  [canon's](../ui/screens/memory-probe/memory-probe.md#from-reader-composer),
-  older than Slice 7b.9, whose review found this (2026-12-28; both lookups run,
-  the screen read). **Settled by** a fourth sentence in canon, the wireframe and
-  the copy, for instance "A copy or a fork starts with none.", or ruling it
-  fine.
-
-- **"The newest capture" is the newest by the device's clock.** With the clock
-  set back between two takes, a press on a user action whose new reply still
-  streams opens the discarded take, and at the cap a capture can be evicted by
-  its own write (`latestCaptureForEntryQuery`, `lib/probe/read.ts`; the
-  eviction's order in `lib/probe/writer.ts` is older). An answered turn goes by
-  its action id and is never affected. Forced in a test at Slice 7b.9's review
-  (2026-12-28), never seen. **Settled by** ruling it fine, or an order that
-  doesn't rest on the clock.
-
-- **A trap for whoever lets one entry be deleted alone.** The probe's lookup
-  takes the row after a user action for its reply (`captureQuestFor`,
-  `components/diagnostics/probe/entry-capture.ts`), which holds while the
-  card's × rolls back everything below. `deleteStoryEntry` is registered and
-  nothing dispatches it: with it, a user action whose reply and next user action
-  are both gone opens the later turn's capture. Run at Slice 7b.9's review
-  (2026-12-28), over 15,000 random stories with no other wrong answer.
-  **Settled by** checking whose reply the row is, in the slice that offers such
-  a delete.
-
 - **The App Settings link to a story's Probe switch lets an unbroken title
   run off the pane.** A story title of 81 characters with no break passes the
   right edge on tablet and phone; one with spaces wraps. Seen in a story at
   Slice 7b.9 (2026-12-27, `ProbeStoryLink`,
   `components/compounds/diagnostics-settings-panel.tsx`). **Settled by** letting
   the link's text break anywhere.
-
-- **Two small shapes of the probe are written twice.** `NoCapture`
-  (`components/diagnostics/probe/no-capture.tsx`) repeats the layout of
-  `read-failed.tsx`: `EmptyState`, a button with the phone's floor, a scroller.
-  The second shape, a listener registry, has one home now. Found at Slice
-  7b.9's review (2026-12-28). **Settled by** one component.
 
 - **The App Settings link to a story's Probe switch copies two links, and
   its blank-title fallback a third time.** `ProbeStoryLink`

@@ -23,7 +23,7 @@ import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 import { captureInput, failureCapture, successCapture, without } from './__tests__/fixtures'
 import { compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
-import { decodeCapture, decodeCaptures } from './read'
+import { decodeCapture } from './read'
 import {
   assertCaptureShape,
   assertRankerParams,
@@ -240,10 +240,10 @@ describe('assertCaptureShape', () => {
     structural_floor: [FLOOR_ROW],
   })
 
-  // The list path: a refused payload stays listed, and deletable, as corrupt.
-  const listed = (payload: Record<string, unknown>) => {
+  /** The stored capture opened: the same guard, on what the unpack gives back. */
+  const opened = (payload: Record<string, unknown>) => {
     const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
-    return decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
+    return decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])
   }
 
   it.each([
@@ -253,7 +253,7 @@ describe('assertCaptureShape', () => {
     const payload = build()
 
     expect(() => assertCaptureShape(payload)).not.toThrow()
-    expect(listed(payload).ok).toHaveLength(1)
+    expect(opened(payload).id).toBe('pc_1')
   })
 
   it.each<[string, () => Record<string, unknown>]>([
@@ -278,7 +278,7 @@ describe('assertCaptureShape', () => {
     const payload = build()
 
     expect(() => assertCaptureShape(payload)).not.toThrow()
-    expect(listed(payload).ok).toHaveLength(1)
+    expect(opened(payload).id).toBe('pc_1')
   })
 
   it.each<[string, () => Record<string, unknown>, RegExp]>([
@@ -501,16 +501,13 @@ describe('assertCaptureShape', () => {
       () => injecting([INJECTION, { ...INJECTION, seated: undefined }]),
       /keyword_injections\[1\]\.seated must be a boolean/,
     ],
-  ])('refuses %s, into the corrupt lane', (_label, build, message) => {
+  ])('refuses %s, stored or not', (_label, build, message) => {
     const payload = build()
 
     expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
     expect(() => assertCaptureShape(payload)).toThrow(message)
-    const { ok, corrupt } = listed(payload)
-    expect(ok).toEqual([])
-    expect(corrupt).toHaveLength(1)
-    expect(corrupt[0].error).toBeInstanceOf(CaptureShapeError)
-    expect(corrupt[0].error.message).toMatch(message)
+    expect(() => opened(payload)).toThrow(CaptureShapeError)
+    expect(() => opened(payload)).toThrow(message)
   })
 
   it.each<[string, unknown]>([
@@ -718,7 +715,7 @@ describe('assertCaptureShape', () => {
 
         expect(shapeError(withField(whole(), field, undefined)).field).toBe(field)
         // An edit can repair a bad budget; it can't supply a key the simulator's merge never walks.
-        expect(listed(withField(whole(), field, null)).ok).toHaveLength(1)
+        expect(opened(withField(whole(), field, null)).id).toBe('pc_1')
       },
     )
 
@@ -845,7 +842,7 @@ describe('assertCaptureShape', () => {
         ['half a pair', { redundancy: null }],
         ['a k of 40', { redundancy_k: 40 }],
       ])('opens a capture whose redundancy holds %s', (_label, over) => {
-        expect(listed(asking([{ ...EMITTED, ...over }])).ok).toHaveLength(1)
+        expect(opened(asking([{ ...EMITTED, ...over }])).id).toBe('pc_1')
       })
     })
 
@@ -887,7 +884,7 @@ describe('assertCaptureShape', () => {
 
       // A replay refuses it by the row's id; inspect reads no vector, so the capture stays readable.
       it("opens a capture whose vector isn't base64, decoding none", () => {
-        expect(listed(withField(deep(), VECTOR, '!!!!')).ok).toHaveLength(1)
+        expect(opened(withField(deep(), VECTOR, '!!!!')).id).toBe('pc_1')
       })
 
       it('asks a light capture for none', () => {
@@ -942,20 +939,16 @@ describe('assertCaptureShape — the keyword settings', () => {
     ['a string cascadeMaxDepth', withKeyword({ cascadeMaxDepth: '2' }), `${DEPTH}, got "2"`],
     ['a fractional cascadeMaxDepth', withKeyword({ cascadeMaxDepth: 1.5 }), `${DEPTH}, got 1.5`],
     ['a zero cascadeMaxDepth', withKeyword({ cascadeMaxDepth: 0 }), `${DEPTH}, got 0`],
-  ])(
-    'refuses a payload whose params carry %s, into the corrupt lane',
-    (_label, params, message) => {
-      const payload = { ...built, params }
+  ])('refuses a payload whose params carry %s, stored or not', (_label, params, message) => {
+    const payload = { ...built, params }
 
-      expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
-      expect(() => assertCaptureShape(payload)).toThrow(message)
-      const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
-      const { ok, corrupt } = decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
-      expect(ok).toHaveLength(0)
-      expect(corrupt.map((c) => c.id)).toEqual(['pc_1'])
-      expect(corrupt[0].error.message).toContain(message)
-    },
-  )
+    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+    expect(() => assertCaptureShape(payload)).toThrow(message)
+    const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
+    const row = ['pc_1', 'br_a', 1000, 'light', null, 100, bytes]
+    expect(() => decodeCapture(row)).toThrow(CaptureShapeError)
+    expect(() => decodeCapture(row)).toThrow(message)
+  })
 
   // The params record is proven first, or a null one would reach the read as a TypeError.
   it('reports a null params record as such', () => {

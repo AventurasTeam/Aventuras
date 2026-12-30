@@ -129,11 +129,12 @@ export const diagnostics = {
         ),
       ),
 
-  // The probe's cards: a card that opens is one button, named by its entry, its time and its mode.
+  // The probe's cards: a card that opens is one button, its entry first in its name. From the start,
+  // since the name also holds the action's first words, which can name another entry.
   captureCard: (page: Page, entryNumber: number): Locator =>
     page
       .getByRole('button', {
-        name: new RegExp(`${escapeRegExp(knownCopy('entryRef', { n: entryNumber }))}(?!\\d)`),
+        name: new RegExp(`^${escapeRegExp(knownCopy('entryRef', { n: entryNumber }))}(?!\\d)`),
       })
       .filter({ visible: true }),
   // The empty state of a story with its switch on and no capture on any branch.

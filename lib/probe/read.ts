@@ -7,8 +7,6 @@ import { decompressPayload } from './compress'
 import { captureSummarySchema, type CaptureSummary } from './summary'
 import { assertCaptureShape, assertRankerParams } from './validate'
 
-export type CorruptCapture = { id: string; branchId: string; error: Error }
-
 export type StoredCapture = {
   id: string
   branchId: string
@@ -23,7 +21,8 @@ export type StoredCapture = {
 export type CaptureSummaryRead =
   | { state: 'readable'; summary: CaptureSummary }
   | { state: 'older-version' }
-  | { state: 'damaged' }
+  /** `reason`, for the log: a fixed word or the refused fields' paths, never the summary's text. */
+  | { state: 'damaged'; reason: string }
 
 /** A capture's row without its payload. */
 export type CaptureColumns = {
@@ -54,19 +53,6 @@ export type StoryCaptureTotals = {
   /** Null with no captures, or when that capture's summary can't be read. */
   oldest: CapturePointer | null
   newest: CapturePointer | null
-}
-
-/** Newest first. Story-scoped, matching the per-story cap the writer enforces. */
-export function capturesForStoryQuery(storyId: string): RowQuery {
-  return rowQuery(
-    `SELECT pc.id, pc.branch_id, pc.captured_at, pc.capture_mode, pc.failure_reason,
-            length(pc.payload) AS stored_size, pc.payload
-       FROM probe_captures pc
-       JOIN branches b ON b.id = pc.branch_id
-      WHERE b.story_id = ?
-      ORDER BY pc.captured_at DESC, pc.id DESC`,
-    [storyId],
-  )
 }
 
 // A stale version throws: there is one capture format, and a payload written by an
@@ -124,52 +110,29 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
   return { id, branchId, capturedAt, captureMode, failureReason, storedSize, payload: decoded }
 }
 
-/**
- * `decodeCapture` over many rows, a bad row set apart from the good ones. `decodeCapture` itself
- * throws: an opened capture that is damaged has to say so.
- */
-export function decodeCaptures(rows: readonly (readonly unknown[])[]): {
-  ok: StoredCapture[]
-  corrupt: CorruptCapture[]
-} {
-  const ok: StoredCapture[] = []
-  const corrupt: CorruptCapture[] = []
-  for (const row of rows) {
-    try {
-      ok.push(decodeCapture(row))
-    } catch (error) {
-      const [id, branchId] = row as [string, string]
-      corrupt.push({
-        id,
-        branchId,
-        error: error instanceof Error ? error : new Error(String(error)),
-      })
-    }
-  }
-  return { ok, corrupt }
-}
-
-const DAMAGED: CaptureSummaryRead = { state: 'damaged' }
-
-function parsedJson(text: unknown): unknown {
-  if (typeof text !== 'string') return undefined
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
+const damaged = (reason: string): CaptureSummaryRead => ({ state: 'damaged', reason })
 
 /** A `summary` column as read. Never throws, so one bad row can't fail a list. */
 export function readCaptureSummary(text: unknown): CaptureSummaryRead {
-  const value = parsedJson(text)
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return DAMAGED
+  if (typeof text !== 'string') return damaged('not-text')
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return damaged('bad-json')
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return damaged('not-an-object')
+  }
   // Ahead of the schema: an older format may lack a field it requires, and would read as damage.
   const version: unknown = (value as Record<string, unknown>).capture_version
-  if (typeof version !== 'number') return DAMAGED
+  if (typeof version !== 'number') return damaged('no-version')
   if (version !== CAPTURE_VERSION) return { state: 'older-version' }
   const parsed = captureSummarySchema.safeParse(value)
-  return parsed.success ? { state: 'readable', summary: parsed.data } : DAMAGED
+  if (parsed.success) return { state: 'readable', summary: parsed.data }
+  // The two failure fields are refused as a pair, on no path of their own.
+  const paths = parsed.error.issues.map(({ path }) => path.join('.') || 'failure_stage')
+  return damaged(paths.join(','))
 }
 
 /** One branch's captures, newest first, for `decodeCaptureListRow`. Reads no payload. */
@@ -335,13 +298,16 @@ export function captureByActionQuery(storyId: string, actionId: string): RowQuer
   )
 }
 
-/** The newest capture on `branchId` whose target is `targetEntryId`, for `decodeCaptureRef`. */
+/**
+ * The last capture written on `branchId` whose target is `targetEntryId`, for `decodeCaptureRef`.
+ * By rowid, as the writer evicts: a clock set back must not hide the take just made.
+ */
 export function latestCaptureForEntryQuery(branchId: string, targetEntryId: string): RowQuery {
   return rowQuery(
     `SELECT branch_id, id, target_entry_id
        FROM probe_captures
       WHERE branch_id = ? AND target_entry_id = ?
-      ORDER BY captured_at DESC, id DESC
+      ORDER BY rowid DESC
       LIMIT 1`,
     [branchId, targetEntryId],
   )

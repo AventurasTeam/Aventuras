@@ -4,7 +4,12 @@ import { useCallback, useEffect } from 'react'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
 import { useDeltaLogRefresh } from '../delta-log/use-delta-log-refresh'
-import { boundariesKey, boundariesQuery, type BoundariesRead } from '../turn-boundaries-query'
+import {
+  boundariesKey,
+  boundariesQuery,
+  changesBoundaries,
+  type BoundariesRead,
+} from '../turn-boundaries-query'
 
 export type { BoundariesRead }
 
@@ -40,7 +45,8 @@ export function useBoundariesRefresh(
     // Cancel first: with no data yet, a refetch alone joins a read that may predate the write.
     void client.cancelQueries(own).then(() => client.invalidateQueries(own))
   }, [client, branchId])
-  useDeltaLogRefresh(refresh)
+  // With no read landed any write asks again: after a failed one, nothing else would for a while.
+  useDeltaLogRefresh(refresh, { wants: read === null ? undefined : changesBoundaries })
 
   const covered = !useIsRouteFocused()
   // As text, so an entry the next read lacks too leaves it unchanged and asks for no third.

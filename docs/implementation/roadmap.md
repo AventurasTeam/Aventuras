@@ -1552,6 +1552,17 @@ own.
   `ScreenShell` on all five surfaces, the bridge contract and the scroll
   arbiter, and is judged by filming a pass that ends, pinned to the
   bottom and scrolled up. Routed from triage 2026-12-29.
+- **M9.5 — A press on the reader's probe action can block for half a
+  second in a very long story, on Android.** The probe tab's list, hidden
+  behind the capture that opens, reads every branch of the story in the
+  hub's first render, and reads are synchronous there. By estimate that
+  block passes 500 ms near 10,000 entries in a story. The lookup of the
+  pressed entry no longer adds to it. Reading only once the list shows
+  isn't free: the opened capture's header takes its tag and its entry link
+  from the same facts, so both would come later still. Found at Slice
+  7b.9's load test (2026-12-28). **Settled by** a phone measurement on a
+  long story first, then a lighter read for the header alone. Routed from
+  triage 2026-12-29.
 - **M9.5 — Suggestion categories can't be reordered with TalkBack.** On
   phone the drag handle in
   `components/compounds/suggestion-categories-editor.tsx` has a role and a

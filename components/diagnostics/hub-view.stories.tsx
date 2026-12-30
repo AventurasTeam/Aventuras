@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import {
@@ -413,6 +414,80 @@ export const PhoneSelectorRowOnAnchoredTabsOnly: Story = {
 
 // CI runs plays several times slower than local.
 const WAIT = { timeout: 5000 }
+
+/** A body whose one control opens another tab, as the inspector's `↗` does. */
+function jumpBody(to: HubTabId): ComponentType {
+  return function JumpBody() {
+    return (
+      <Button onPress={() => diagnosticsHubStore.openTab(to)}>
+        <Text>{`to ${to}`}</Text>
+      </Button>
+    )
+  }
+}
+
+const JUMPING_ENTRIES: readonly HubTabEntry[] = STUB_ENTRIES.map((entry) => {
+  if (entry.id === 'calls') return { ...entry, Body: jumpBody('logs') }
+  if (entry.id === 'logs') return { ...entry, Body: jumpBody('calls') }
+  return entry
+})
+const jump = (to: HubTabId) => screen.getByRole('button', { name: `to ${to}` })
+const twoFrames = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  )
+
+/** What was pressed goes with its tab: the body takes the focus, so Tab goes on inside it. */
+export const AJumpToAnotherTabLeavesTheFocusInItsBody: Story = {
+  args: { entries: JUMPING_ENTRIES },
+  beforeEach: () => diagnosticsHubStore.openTab('calls'),
+  play: async () => {
+    await waitForTier('desktop')
+    jump('logs').focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(jump('calls')).toBeVisible(), WAIT)
+    await waitFor(() => expect(body()).toHaveFocus(), WAIT)
+    // No ring round the whole body.
+    await expect(getComputedStyle(body()).outlineColor).toBe('rgba(0, 0, 0, 0)')
+
+    await userEvent.tab()
+    await expect(jump('calls')).toHaveFocus()
+    // Focusable for the hand-off alone: a click beside the controls must not land on it.
+    await expect(body()).not.toHaveAttribute('tabindex')
+  },
+}
+
+/** A press on the strip keeps the focus there, and a tab opened with none held takes none. */
+export const ATabStripPressKeepsItsFocus: Story = {
+  args: { entries: JUMPING_ENTRIES },
+  beforeEach: () => diagnosticsHubStore.openTab('calls'),
+  play: async () => {
+    await waitForTier('desktop')
+    diagnosticsHubStore.openTab('logs')
+    await waitFor(() => expect(jump('calls')).toBeVisible(), WAIT)
+    await twoFrames()
+    await expect(document.body).toHaveFocus()
+
+    await userEvent.click(tab('calls'))
+    await waitFor(() => expect(jump('logs')).toBeVisible(), WAIT)
+    await twoFrames()
+    await expect(tab('calls')).toHaveFocus()
+  },
+}
+
+/** The phone's Select takes its focus back as it closes, over the body of the tab picked in it. */
+export const PhoneATabPickKeepsTheSelectsFocus: Story = {
+  globals: PHONE,
+  args: { entries: JUMPING_ENTRIES },
+  beforeEach: () => diagnosticsHubStore.openTab('calls'),
+  play: async () => {
+    await waitForTier('phone')
+    await userEvent.click(tabSelect()!)
+    await userEvent.click(await screen.findByRole('option', { name: /^Logs/ }, WAIT))
+    await waitFor(() => expect(jump('calls')).toBeVisible(), WAIT)
+    await waitFor(() => expect(tabSelect()).toHaveFocus(), WAIT)
+  },
+}
 const ARRIVAL_TURN = 'act_fa400001'
 
 function resetCapture(): void {

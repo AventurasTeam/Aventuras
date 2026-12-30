@@ -23,6 +23,7 @@ import {
 import { __setProbeReads, type ProbeReads } from './reads'
 import { useMissingCapture } from './use-missing-capture'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.
@@ -60,15 +61,19 @@ const PRESSED = {
 const WRITTEN: CaptureRef = { branchId: 'br_main', id: 'pc_48', targetEntryId: 'entry_48' }
 const OPENED = { kind: 'capture', branchId: 'br_main', captureId: 'pc_48', entryNumber: 48 }
 
-const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
+/** The branch's, as it stands at each read. */
+const boundaries: Record<string, readonly TurnBoundary[]> = {}
+const logReads = createDeltaLogStoryReads([], {}, boundaries).reads
+const turnAt = vi.fn<DeltaLogReads['turnAt']>()
 const byAction = vi.fn<ProbeReads['byAction']>()
 const latestForEntry = vi.fn<ProbeReads['latestForEntry']>()
 
 beforeEach(() => {
-  turnBoundaries.mockReset().mockResolvedValue(ROWS)
+  boundaries.br_main = ROWS
+  turnAt.mockReset().mockImplementation(logReads.turnAt)
   byAction.mockReset().mockResolvedValue(null)
   latestForEntry.mockReset().mockResolvedValue(null)
-  __setDeltaLogReads({ turnBoundaries })
+  __setDeltaLogReads({ turnAt, entryPosition: logReads.entryPosition })
   __setProbeReads({ byAction, latestForEntry })
 })
 
@@ -90,16 +95,17 @@ const stand = (over: { unanswered?: boolean; entryNumber?: number } = {}) =>
 const signal = () => act(() => capturesChanged())
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 const expectOpened = () => waitFor(() => expect(slot().open).toMatchObject(OPENED))
-/** Every look begins with one read of the branch's boundaries. */
-const looks = () => turnBoundaries.mock.calls.length
+/** Every look begins with one read of the pressed entry's turn. */
+const looks = () => turnAt.mock.calls.length
 
 /** The tab's call, over the slot that every mounted hub shares. */
 function renderBody(navigation = stubNavigation(true)) {
-  const { unmount } = renderHook(
-    () => {
-      const open = diagnosticsHubStore.useHub((state) => state.slots.probe.open)
-      useMissingCapture(open?.kind === 'missing' ? open : null, 'story_tower')
-    },
+  const { result, unmount } = renderHook(
+    () =>
+      useMissingCapture(
+        diagnosticsHubStore.useHub((state) => state.slots.probe.open),
+        'story_tower',
+      ),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
         <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
@@ -109,6 +115,8 @@ function renderBody(navigation = stubNavigation(true)) {
     },
   )
   return {
+    /** Whether the capture that stands is one no press asked for. */
+    turned: () => result.current,
     leave: unmount,
     cover: () => act(() => navigation.emit('blur')),
     // Together, as the hub's route bumps the tick in its focus effect.
@@ -138,12 +146,32 @@ describe('the second look', () => {
     expect(latestForEntry).toHaveBeenLastCalledWith('br_main', 'entry_48')
   })
 
+  it('says so while the capture it opened stands, and not of one a press opens', async () => {
+    const { turned } = renderBody()
+    stand()
+    await settle()
+    expect(turned()).toBe(false)
+    latestForEntry.mockResolvedValue(WRITTEN)
+    signal()
+    await expectOpened()
+    await waitFor(() => expect(turned()).toBe(true))
+
+    // Back, and a press on its card.
+    change(withListShown)
+    expect(turned()).toBe(false)
+    change((current) =>
+      withCaptureOpen(current, { branchId: 'br_main', captureId: 'pc_48', entryNumber: 48 }),
+    )
+    expect(slot().open).toMatchObject(OPENED)
+    expect(turned()).toBe(false)
+  })
+
   // On Android the look starts once the failed turn has been reversed, its user action included.
   it("opens a failed turn's capture, though its user action is gone by then", async () => {
     renderBody()
     stand()
     await settle()
-    turnBoundaries.mockResolvedValue(ROWS.slice(0, 2))
+    boundaries.br_main = ROWS.slice(0, 2)
     latestForEntry.mockResolvedValue(WRITTEN)
     signal()
     await expectOpened()
@@ -210,7 +238,7 @@ describe('the second look', () => {
     stand()
     await settle()
     const before = slot()
-    turnBoundaries.mockRejectedValueOnce(new Error('the database is busy'))
+    turnAt.mockRejectedValueOnce(new Error('the database is busy'))
     signal()
     await settle()
     expect(error.mock.calls).toEqual([
@@ -265,7 +293,7 @@ describe('the second look', () => {
 
   // Open on a branch that isn't the selected one, it would be pushed nowhere.
   it('opens no capture of another branch', async () => {
-    turnBoundaries.mockResolvedValue([...ROWS, entry(49, 'ai_reply', 'act_run48')])
+    boundaries.br_main = [...ROWS, entry(49, 'ai_reply', 'act_run48')]
     byAction.mockResolvedValue({ ...WRITTEN, branchId: 'br_fork' })
     renderBody()
     stand()

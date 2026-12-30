@@ -57,6 +57,8 @@ const onPhone: Story['render'] = (args) => (
   </View>
 )
 
+const WORDS = '“Aria reaches for the locked drawer and looks up at Kael.”'
+
 const lines = (card: HTMLElement) => Array.from(card.children, (line) => line.textContent)
 const card = () => screen.getByRole('button')
 
@@ -65,11 +67,11 @@ export const Default: Story = {
   play: async ({ args }) => {
     await expect(lines(card())).toEqual([
       'ch. 4 · entry #46·14:22:07·light·97 KB',
-      '“Aria reaches for the locked drawer and looks up at Kael.”',
+      WORDS,
       '4 entities · 3 lore · 4 happenings · 1 thread · 1 chapter summary',
       '3,965 / 5,500 tokens · 2 skipped for budget',
     ])
-    await expect(card()).toHaveAccessibleName('entry #46, 14:22:07, light')
+    await expect(card()).toHaveAccessibleName(`entry #46, 14:22:07, light, ${WORDS}`)
     await expect(screen.getByText('light').parentElement).not.toHaveClass('border')
 
     await userEvent.click(screen.getByText('3,965 / 5,500 tokens · 2 skipped for budget'))
@@ -110,7 +112,9 @@ export const Deep: Story = {
       box(screen.getByText('Not in the story now').parentElement!).height,
     )
     await expect(screen.getByText('5.7 MB')).toBeVisible()
-    await expect(card()).toHaveAccessibleName(/^entry #\d+, 14:22:07, deep, Not in the story now$/)
+    await expect(card()).toHaveAccessibleName(
+      'entry #44, 14:22:07, deep, “I ask Kael who else has read the diary.”, Not in the story now',
+    )
   },
 }
 
@@ -121,7 +125,9 @@ export const NotInTheStoryNow: Story = {
     await expect(lines(card())[0]).toBe(
       'ch. 4 · entry #46·14:22:07·light·97 KBNot in the story now',
     )
-    await expect(card()).toHaveAccessibleName('entry #46, 14:22:07, light, Not in the story now')
+    await expect(card()).toHaveAccessibleName(
+      `entry #46, 14:22:07, light, ${WORDS}, Not in the story now`,
+    )
   },
 }
 
@@ -142,7 +148,7 @@ export const Failed: Story = {
     await expect(surface).toHaveClass('border-l-danger', 'bg-bg-raised')
     await expect(surface.querySelector('.bg-danger')).toBeNull()
     await expect(card()).toHaveAccessibleName(
-      /^entry #\d+, 14:22:07, light, Not in the story now, Failed \(unexpected · KNN & pools\): SQLITE_BUSY: database is locked$/,
+      'entry #42, 14:22:07, light, “We go down to the crypt before the lamps are lit.”, Not in the story now, Failed (unexpected · KNN & pools): SQLITE_BUSY: database is locked',
     )
   },
 }
@@ -211,7 +217,10 @@ export const FailedDetailOverLinesIsJoined: Story = {
     const joined =
       'Failed (embedder init · embedding sync): The call has been rejected. → Caused by: the model file is missing'
     await expect(lines(card()).at(-1)).toBe(joined)
-    await expect(card()).toHaveAttribute('aria-label', `entry #46, 14:22:07, light, ${joined}`)
+    await expect(card()).toHaveAttribute(
+      'aria-label',
+      `entry #46, 14:22:07, light, “Aria reaches for the locked drawer, hesitates, and looks up at Kael.”, ${joined}`,
+    )
   },
 }
 
@@ -239,6 +248,7 @@ export const NoExcerpt: Story = {
   play: async () => {
     await expect(lines(card())).toHaveLength(3)
     await expect(screen.queryByText(/“/)).toBeNull()
+    await expect(card()).toHaveAccessibleName('entry #38, 14:22:07, light')
   },
 }
 
@@ -271,7 +281,7 @@ export const OlderDayShowsItsDate: Story = {
   args: { row: { ...READABLE, capturedAt: at(21, 9, 5, 3) } },
   play: async () => {
     await expect(screen.getByText('21 Dec 09:05:03')).toBeVisible()
-    await expect(card()).toHaveAccessibleName('entry #46, 21 Dec 09:05:03, light')
+    await expect(card()).toHaveAccessibleName(`entry #46, 21 Dec 09:05:03, light, ${WORDS}`)
   },
 }
 

@@ -145,7 +145,8 @@ function ReadableCard({
   const entry = formatEntryRef(summary.entry_number)
   const tag = tagged ? t('diagnostics:probe.list.card.tag') : null
   const failure = failureLine(row, summary)
-  const excerpt = excerptLabel(summary.action_excerpt)
+  const words = excerptLabel(summary.action_excerpt)
+  const excerpt = words === '' ? null : t('diagnostics:probe.list.card.excerpt', { text: words })
   const name = t('diagnostics:probe.list.card.name', {
     entry,
     time: formatCaptureTime(row.capturedAt, nowMs),
@@ -156,7 +157,7 @@ function ReadableCard({
       <Pressable
         role="button"
         accessibilityRole="button"
-        accessibilityLabel={cardName(name, [tag, failure])}
+        accessibilityLabel={cardName(name, [excerpt, tag, failure])}
         onPress={onOpen}
         className={PRESS_CLASS}
       >
@@ -176,9 +177,9 @@ function ReadableCard({
             </View>
           ) : null}
         </View>
-        {excerpt !== '' ? (
+        {excerpt !== null ? (
           <Text size="sm" numberOfLines={1}>
-            {t('diagnostics:probe.list.card.excerpt', { text: excerpt })}
+            {excerpt}
           </Text>
         ) : null}
         {failure !== null ? (

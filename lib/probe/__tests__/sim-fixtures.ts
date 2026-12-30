@@ -36,7 +36,7 @@ import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 import { loadChapterRanges } from '@/lib/retrieval/source-rows'
 import { buildEntityViews } from '@/lib/world'
 
-import { capturesForStoryQuery, decodeCapture } from '../read'
+import { captureQuery, decodeCapture } from '../read'
 import { writeProbeCapture } from '../writer'
 import { captureInput, queryStack, seededDb, settings, successCapture } from './fixtures'
 
@@ -232,14 +232,13 @@ async function captureBoth(
     if (written !== 'written')
       throw new Error(`fixture ${name}: the ${mode} capture was ${written}`)
   }
-  const q = capturesForStoryQuery('st_1')
-  const rows = await queryAllOf(seeded.sqlite)(q.sql, q.params)
-  const payloadOf = (id: string): ProbeCapturePayload => {
-    const row = rows.find((r) => r[0] === id)
+  const payloadOf = async (id: string): Promise<ProbeCapturePayload> => {
+    const q = captureQuery('br_a', id)
+    const [row] = await queryAllOf(seeded.sqlite)(q.sql, q.params)
     if (row === undefined) throw new Error(`fixture ${name}: capture ${id} was not stored`)
     return decodeCapture(row).payload
   }
-  return { light: payloadOf(ids.light), deep: payloadOf(ids.deep) }
+  return { light: await payloadOf(ids.light), deep: await payloadOf(ids.deep) }
 }
 
 const GENEROUS_BUDGET = 100_000

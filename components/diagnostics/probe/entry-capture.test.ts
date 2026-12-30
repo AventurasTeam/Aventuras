@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TurnBoundary } from '@/lib/history'
 
 import {
-  captureNumberOf,
   captureQuestFor,
   lookUpEntryCapture,
   type CaptureQuest,
@@ -11,6 +10,7 @@ import {
 } from './entry-capture'
 import { __setProbeReads, type ProbeReads } from './reads'
 import { __setDeltaLogReads, type DeltaLogReads } from '../delta-log/reads'
+import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 
 function row(
   kind: TurnBoundary['kind'],
@@ -104,28 +104,23 @@ describe('captureQuestFor', () => {
   })
 })
 
-describe('captureNumberOf', () => {
-  it("is the position of the capture's own target", () => {
-    expect(captureNumberOf(TOWER, 'entry_46', 47)).toBe(46)
-    expect(captureNumberOf(TOWER, 'entry_46', 46)).toBe(46)
-  })
-
-  it("is the pressed entry's when no row holds the target", () => {
-    expect(captureNumberOf(TOWER, 'entry_system', 47)).toBe(47)
-  })
-})
-
 describe('lookUpEntryCapture', () => {
-  const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
+  /** The fork's, as it stands at each read. */
+  const boundaries: Record<string, readonly TurnBoundary[]> = {}
+  const standIn = createDeltaLogStoryReads([], {}, boundaries).reads
+  const turnAt = vi.fn<DeltaLogReads['turnAt']>()
+  const entryPosition = vi.fn<DeltaLogReads['entryPosition']>()
   const byAction = vi.fn<ProbeReads['byAction']>()
   const latestForEntry = vi.fn<ProbeReads['latestForEntry']>()
 
   beforeEach(() => {
-    turnBoundaries.mockReset().mockResolvedValue([...TOWER])
+    boundaries.br_fork = TOWER
+    turnAt.mockReset().mockImplementation(standIn.turnAt)
+    entryPosition.mockReset().mockImplementation(standIn.entryPosition)
     byAction.mockReset().mockResolvedValue(null)
     latestForEntry.mockReset().mockResolvedValue(null)
-    // Any other read of either port rejects, one that reads a payload or a summary included.
-    __setDeltaLogReads({ turnBoundaries })
+    // Any other read of either port rejects: one of the whole branch, a payload or a summary.
+    __setDeltaLogReads({ turnAt, entryPosition })
     __setProbeReads({ byAction, latestForEntry })
   })
 
@@ -162,14 +157,14 @@ describe('lookUpEntryCapture', () => {
         entryNumber: 46,
       })
 
-      expect(turnBoundaries).toHaveBeenCalledExactlyOnceWith('br_fork')
+      expect(turnAt).toHaveBeenCalledExactlyOnceWith('br_fork', `entry_${entryNumber}`)
       expect(byAction).toHaveBeenCalledExactlyOnceWith('story_tower', 'act_standing')
       expect(latestForEntry).not.toHaveBeenCalled()
     },
   )
 
   it("finds an unanswered action's newest capture, by its branch", async () => {
-    turnBoundaries.mockResolvedValue([...TOWER, row('user_action', 48, 'act_live')])
+    boundaries.br_fork = [...TOWER, row('user_action', 48, 'act_live')]
     latestForEntry.mockResolvedValue({
       branchId: 'br_fork',
       id: 'pc_live',
@@ -203,11 +198,11 @@ describe('lookUpEntryCapture', () => {
   })
 
   it('says of an action with none whether it is still unanswered', async () => {
-    turnBoundaries.mockResolvedValue([
+    boundaries.br_fork = [
       ...TOWER,
       row('user_action', 48, 'act_b'),
       row('user_action', 49, 'act_live'),
-    ])
+    ]
 
     await expect(lookUpEntryCapture(pressed(48))).resolves.toStrictEqual(missing(48, false))
     await expect(lookUpEntryCapture(pressed(49))).resolves.toStrictEqual(missing(49, true))
@@ -241,13 +236,20 @@ describe('lookUpEntryCapture', () => {
   })
 
   it.each<[string, () => void, number]>([
-    ['the rows', () => turnBoundaries.mockRejectedValue(new Error('disk gone')), 47],
+    ['the turn', () => turnAt.mockRejectedValue(new Error('disk gone')), 47],
     ['the capture by action', () => byAction.mockRejectedValue(new Error('disk gone')), 47],
     ['the capture by entry', () => latestForEntry.mockRejectedValue(new Error('disk gone')), 48],
   ])("rejects with its read's own error when it can't read %s", async (_, fail, number) => {
-    turnBoundaries.mockResolvedValue([...TOWER, row('user_action', 48, 'act_live')])
+    boundaries.br_fork = [...TOWER, row('user_action', 48, 'act_live')]
     fail()
 
     await expect(lookUpEntryCapture(pressed(number))).rejects.toThrow('disk gone')
+  })
+
+  it("rejects when it can't read the number of the capture it found", async () => {
+    byAction.mockResolvedValue({ branchId: 'br_main', id: 'pc_1', targetEntryId: 'entry_46' })
+    entryPosition.mockRejectedValue(new Error('disk gone'))
+
+    await expect(lookUpEntryCapture(pressed(47))).rejects.toThrow('disk gone')
   })
 })

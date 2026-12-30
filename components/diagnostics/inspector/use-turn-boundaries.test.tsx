@@ -5,11 +5,13 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { PipelineAction } from '@/lib/actions'
 import { logRewritten } from '@/lib/actions/delta/post-commit-hook'
 import { createQueryClient } from '@/lib/cache'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
+import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
 
 import { useBoundariesFailed, useBoundariesRefresh, useTurnBoundaries } from './use-turn-boundaries'
 import { __setDeltaLogReads, deltaLogReads, type DeltaLogReads } from '../delta-log/reads'
@@ -22,7 +24,11 @@ vi.mock('@react-navigation/native', async () => {
   return { NavigationContext: createContext<unknown>(undefined) }
 })
 
-const database = vi.hoisted(() => ({ readTurnBoundaries: vi.fn() }))
+const database = vi.hoisted(() => ({
+  readTurnBoundaries: vi.fn(),
+  readTurnAt: vi.fn(),
+  readEntryPosition: vi.fn(),
+}))
 vi.mock('@/lib/history', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   ...database,
@@ -52,7 +58,12 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   __setDeltaLogReads()
+  __resetBus()
 })
+
+function emitWrite(kind: PipelineAction['kind']): void {
+  pipelineEventBus.emit({ type: 'delta_emitted', action: { kind } as PipelineAction })
+}
 
 function swapBoundaries() {
   const turnBoundaries = vi.fn<DeltaLogReads['turnBoundaries']>()
@@ -97,6 +108,17 @@ describe('deltaLogReads.turnBoundaries', () => {
     await expect(deltaLogReads.turnBoundaries('br_main')).rejects.toThrow(
       'deltaLogReads.turnBoundaries has no stand-in',
     )
+  })
+
+  it("reads one entry's turn and position from the app database", async () => {
+    database.readTurnAt.mockResolvedValue([REPLY])
+    database.readEntryPosition.mockResolvedValue(3)
+
+    await expect(deltaLogReads.turnAt('br_main', 'entry_3')).resolves.toEqual([REPLY])
+    await expect(deltaLogReads.entryPosition('br_main', 'entry_3')).resolves.toBe(3)
+
+    expect(database.readTurnAt).toHaveBeenCalledExactlyOnceWith(db, 'br_main', 'entry_3')
+    expect(database.readEntryPosition).toHaveBeenCalledExactlyOnceWith(db, 'br_main', 'entry_3')
   })
 
   it("answers a story's from the record it was given, as it stands at the read", async () => {
@@ -328,6 +350,39 @@ describe('useBoundariesRefresh', () => {
     act(() => logRewritten('br_main'))
 
     await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
+  })
+
+  it("reads again for a turn's reply, and for no other write of the turn", async () => {
+    const read = swapBoundaries()
+      .mockResolvedValueOnce([OPENING])
+      .mockResolvedValue([OPENING, REPLY])
+    const { result } = renderBody()
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+
+    act(() => {
+      emitWrite('bumpAwarenessRetrieval')
+      emitWrite('updateStoryEntryMetadata')
+    })
+    await settle(250)
+    expect(read).toHaveBeenCalledTimes(1)
+
+    act(() => emitWrite('createStoryEntry'))
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
+  })
+
+  // The tree has no names until one lands, and no retry of its own.
+  it('reads again after any write while its first read has failed', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const read = swapBoundaries()
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue([OPENING])
+    const { result } = renderBody()
+    await waitFor(() => expect(logger.error).toHaveBeenCalled())
+    await settle(250)
+    expect(read).toHaveBeenCalledTimes(1)
+
+    act(() => emitWrite('bumpAwarenessRetrieval'))
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
   })
 
   // With no data yet, a refetch alone joins the read in flight, which predates the write.

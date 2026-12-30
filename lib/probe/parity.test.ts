@@ -36,7 +36,7 @@ import {
   twoSeatFixture,
 } from './__tests__/sim-fixtures'
 import { buildCapturePayload } from './payload'
-import { capturesForStoryQuery, decodeCapture } from './read'
+import { captureQuery, decodeCapture } from './read'
 import { replayType } from './replay'
 import { writeProbeCapture } from './writer'
 
@@ -393,7 +393,7 @@ async function storedPayload(
   // nothing to replay and every comparison below would compare two empties.
   expect(written).toBe('written')
 
-  const q = capturesForStoryQuery('st_1')
+  const q = captureQuery('br_a', 'pc_parity')
   const [row] = await queryAllOf(sqlite)(q.sql, q.params)
   return decodeCapture(row).payload
 }
@@ -855,7 +855,7 @@ describe('replayType', () => {
         ),
       }),
     )
-    const q = capturesForStoryQuery('st_1')
+    const q = captureQuery('br_a', 'pc_light')
     const [row] = await queryAllOf(sqlite)(q.sql, q.params)
 
     expect(() => replayType(decodeCapture(row).payload, 'happenings')).toThrow(/deep capture/)
@@ -907,7 +907,7 @@ describe('parity — a pass whose rows decay', () => {
       captureInput({ id: 'pc_decay', outcome: successCapture(outcome, 'deep') }),
     )
     expect(written).toBe('written')
-    const q = capturesForStoryQuery('st_1')
+    const q = captureQuery('br_a', 'pc_decay')
     const [row] = await queryAllOf(sqlite)(q.sql, q.params)
     const payload = decodeCapture(row).payload
 

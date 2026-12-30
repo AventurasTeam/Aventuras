@@ -6,7 +6,7 @@ import {
   type RouteProp,
 } from '@react-navigation/native'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { useCallback, useEffect, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, type ReactElement } from 'react'
 
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { HubView } from '@/components/diagnostics/hub-view'
@@ -39,8 +39,15 @@ export default function DiagnosticsHubRoute(): ReactElement {
   useEffect(() => {
     void rehydrateStories(db)
   }, [])
+  // The tabs read as they mount. A hub that Android recreates under another screen mounts unfocused,
+  // and its first focus is a return.
+  const opening = useRef(navigation.isFocused())
   useFocusEffect(
     useCallback(() => {
+      if (opening.current) {
+        opening.current = false
+        return
+      }
       diagnosticsHubStore.bumpFocusTick()
     }, []),
   )

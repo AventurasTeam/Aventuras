@@ -5,6 +5,7 @@ import { act, cleanup, render, renderHook, waitFor } from '@testing-library/reac
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { PipelineAction } from '@/lib/actions'
 import { createQueryClient } from '@/lib/cache'
 import {
   __resetDiagnosticsGate,
@@ -76,6 +77,10 @@ const liveRun = (actionId: string): RunState => ({
 function startTake(): void {
   turnCaptureSink.beginTurn({ actionId: 'act_take', kind: 'per-turn', branchId: 'br_main' })
   generationStore.startRun(liveRun('act_take'))
+}
+
+function emitWrite(kind: PipelineAction['kind']): void {
+  pipelineEventBus.emit({ type: 'delta_emitted', action: { kind } as PipelineAction })
 }
 
 function emitRunComplete(): void {
@@ -353,6 +358,22 @@ describe('useStandingRefresh', () => {
     await waitFor(() =>
       expect(result.current.reads.get('br_main')?.issuedAt).toBeGreaterThan(endedAt),
     )
+  })
+
+  it("asks each branch again for a turn's reply, and for no other write of the turn", async () => {
+    const read = swapBoundaries().mockResolvedValue([])
+    await landed(renderRefreshed)
+    read.mockClear()
+
+    act(() => {
+      emitWrite('bumpAwarenessRetrieval')
+      emitWrite('updateStoryEntryMetadata')
+    })
+    await settle(300)
+    expect(read).not.toHaveBeenCalled()
+
+    act(() => emitWrite('createStoryEntry'))
+    await waitFor(() => expect(read.mock.calls).toEqual([['br_main'], ['br_fork']]))
   })
 
   it('starts a first read still in flight again, as it may predate the run', async () => {

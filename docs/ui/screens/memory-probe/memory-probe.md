@@ -87,7 +87,7 @@ captures, so nothing here waits for a running turn.
 │ Memory probe (12) │ Per-turn inspector │ Call log │ …                           │
 │ Story [Aria's Descent ▾]   Branch [main ▾]                                      │
 ├─────────────────────────────────────────────────────────────────────────────────┤
-│ Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB                      │ ← status line
+│ Probe on · 47 of 100 captures · 12 on this branch · 14 MB                       │ ← status line
 │ [All] [Failed] [Deep]   Sort [Newest ▾]                    [Clear all captures] │ ← filter row
 ├─────────────────────────────────────────────────────────────────────────────────┤
 │  ┌───────────────────────────────────────────────────────────────────────────┐  │
@@ -112,7 +112,7 @@ its top; further down, the cards in view keep their place.
 
 ### Status line
 
-- **On:** `Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB`.
+- **On:** `Probe on · 47 of 100 captures · 12 on this branch · 14 MB`.
   The cap and the size are the story's, across its branches; the size is
   what the captures take on disk.
 - **At the cap** it adds `each new capture replaces the oldest`.
@@ -165,8 +165,9 @@ Each card has:
   one. The seconds tell a failed take from a retry within the minute.
 - **The action's first words,** ending in `…` when they were cut. Entry
   numbers are reused after a rollback, so the number alone can't say which
-  turn this was. Two takes of one action share its words; the time and the
-  tag below tell those apart.
+  turn this was, and the card's accessible name holds the words too. Two
+  takes of one action share them; the time and the tag below tell those
+  apart.
 - **Counts:** rows seated per type, in fixed order (entities, lore,
   happenings, threads, chapter summaries).
 - **Budget line:** tokens used of the five budgets' total, and the rows
@@ -995,16 +996,19 @@ whichever half was pressed.
 
 With no such capture the tab says **No capture for this turn**, "The
 probe was off when it ran, its capture was replaced at the cap or
-deleted, or it failed to save", with `Show all captures`, which shows the
-list under `All`. The turn's own story and branch are selected, and the
-top bar names the pressed entry ([Surfaces](#surfaces)).
+deleted, or it failed to save. A copied story or a new branch starts with
+none.", with `Show all captures`, which shows the list under `All`. The
+second sentence covers a turn that did write one: a copied story takes no
+captures along, and on a fork a user action with no reply is looked for
+on its own branch alone. The turn's own story and branch are selected,
+and the top bar names the pressed entry ([Surfaces](#surfaces)).
 
 The newest user action, while no reply answers it, can be pressed before
 its capture exists. While its turn runs, the state says "This turn's
-capture isn't written yet." in place of the three reasons, and opens the
-capture by itself once it is written. That holds for a turn that fails
-too: its user action is gone then, and its capture is titled by that
-entry's number all the same.
+capture isn't written yet." in place of the reasons, and opens the
+capture by itself once it is written, which a screen reader is told. That
+holds for a turn that fails too: its user action is gone then, and its
+capture is titled by that entry's number all the same.
 
 **Deep.** A small `Deep` checkbox beside Send, shown under the same two
 switches, captures the next turn in

@@ -602,7 +602,7 @@ describe("the Probe section's stats", () => {
         id: 'cap_damaged',
         capturedAt,
         storedSize: 15_000,
-        summary: { state: 'damaged' },
+        summary: { state: 'damaged', reason: 'bad-json' },
       })
       installProbe([taken(46, 4), damaged])
       mountSection()

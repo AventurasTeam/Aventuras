@@ -48,9 +48,9 @@ const storySettingsLink = vi.hoisted(() => vi.fn((_storyId: string) => () => {})
 vi.mock('./use-story-settings-link', () => ({ useStorySettingsLink: storySettingsLink }))
 vi.mock('./status-line', () => ({ StatusLine: () => null }))
 vi.mock('./failed-writes-line', () => ({ FailedWritesLine: () => null }))
-vi.mock('./read-failed', () => ({
-  ReadFailed: ({ title, onRetry }: { title: string; onRetry: () => void }) => (
-    <button onClick={onRetry}>{title}</button>
+vi.mock('./empty-with-action', () => ({
+  EmptyWithAction: ({ title, onPress }: { title: string; onPress: () => void }) => (
+    <button onClick={onPress}>{title}</button>
   ),
 }))
 vi.mock('./capture-filter-row', () => ({
@@ -119,7 +119,7 @@ vi.mock('./capture-confirms', () => ({
 
 type ControlsShown = Pick<ProbeSlot, 'filter' | 'sort'>
 /** What one commit left on screen: the controls, and the cards or the words in their place. */
-type Commit = ControlsShown & { cards: string[]; text: string }
+type Commit = ControlsShown & { cards: string[]; places: string[]; text: string }
 
 let controls: ControlsShown = { filter: 'all', sort: 'newest' }
 let commits: Commit[] = []
@@ -129,9 +129,16 @@ let onCardRender: (count: number) => void = () => {}
 
 const cardsNow = () =>
   Array.from(document.querySelectorAll('article'), (card) => card.dataset.id ?? '')
+/** What a screen reader says of each card's place: `n of m`. */
+const placesNow = () =>
+  Array.from(
+    document.querySelectorAll('[role="list"] > [role="listitem"]'),
+    (item) => `${item.getAttribute('aria-posinset')} of ${item.getAttribute('aria-setsize')}`,
+  )
 // A function declaration: the mocks above reach it.
 function noteCommit(): void {
-  commits.push({ ...controls, cards: cardsNow(), text: document.body.textContent ?? '' })
+  const text = document.body.textContent ?? ''
+  commits.push({ ...controls, cards: cardsNow(), places: placesNow(), text })
 }
 
 const LOADING = /^Loading the captures…/
@@ -623,6 +630,25 @@ describe('which cards are drawn', () => {
     expect(commits.map(({ cards }) => cards).find((cards) => cards.length > 0)).toEqual(
       ALL_IDS.slice(0, 10),
     )
+  })
+
+  it('says the place of each among all the rows, the ones not drawn yet included', async () => {
+    const placed = (ids: readonly string[]) => ids.map((id) => `${ALL_IDS.indexOf(id) + 1} of 25`)
+    await showMany()
+    expect(commits.find(({ cards }) => cards.length > 0)?.places).toEqual(
+      placed(ALL_IDS.slice(0, 10)),
+    )
+
+    // What the filter before had drawn stands past rows that wait.
+    setControls({ filter: 'failed' })
+    await settle()
+    expect(placesNow()).toEqual(FAILED_IDS.map((_, index) => `${index + 1} of 12`))
+    forget()
+    setControls({ filter: 'all' })
+    expect(commits.find(({ filter }) => filter === 'all')?.places.slice(10)).toEqual(
+      placed(FAILED_IDS.slice(5)),
+    )
+    expect(placesNow()).toEqual(placed(ALL_IDS))
   })
 
   it('is never fewer than were there as the data changes', async () => {

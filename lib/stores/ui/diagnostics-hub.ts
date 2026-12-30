@@ -82,7 +82,7 @@ export type HubState = {
   selection: HubSelection
   arrival: PendingArrival | null
   slots: Readonly<HubSlots>
-  /** Advanced each time the hub route gains focus, for code with no navigation context. */
+  /** Advanced each time the hub route shows again, for code with no navigation context. */
   focusTick: number
   /** Each tab's `HubTabBadge` spoken text: its newest live report. */
   badgeLabels: Readonly<Partial<Record<HubTabId, string>>>
