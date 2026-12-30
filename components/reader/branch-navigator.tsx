@@ -302,9 +302,7 @@ function NavigatorBody({
       </View>
       {paused ? (
         <View role="status" className="rounded-sm bg-bg-sunken px-row-x-md py-row-y-sm">
-          <Text size="xs" variant="secondary">
-            {t('reader:branches.paused')}
-          </Text>
+          <Text size="xs">{t('reader:branches.paused')}</Text>
         </View>
       ) : null}
       <ContextScrollView
