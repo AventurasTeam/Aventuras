@@ -118,7 +118,7 @@ export function SpellcheckTextarea({
   }
 
   return (
-    <View ref={containerRef} className="relative shrink">
+    <View ref={containerRef} className="relative min-h-touch shrink">
       <Textarea value={value} onScroll={handleScroll} {...textareaProps} />
 
       {/* box-none restores pointer-events on the direct child only, so the root Text opts back
