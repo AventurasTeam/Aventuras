@@ -334,7 +334,10 @@ regardless of scroll position.
   expands a panel directly below within the composer when tapped, no
   Portal and no overlay. The panel caps at ~5 rows with internal
   scroll so a long provider list can't push the Cancel / Add row
-  off-screen. The standard project `Select` is **not** used here —
+  off-screen. On native the list and the keyboard never stand
+  together, which would cover the models and that row: opening the
+  list sends the keyboard away, and a keyboard coming back closes the
+  list. The standard project `Select` is **not** used here —
   on phone its Sheet would nest inside the picker's own Sheet (banned
   by [`overlays.md`](./overlays.md)) and would land behind the
   Input's keyboard regardless. Default: current selection's provider

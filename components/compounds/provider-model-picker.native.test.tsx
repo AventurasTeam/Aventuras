@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { ScrollViewProps } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,10 +9,21 @@ import { t } from '@/lib/i18n'
 
 import { ProviderModelPicker } from './provider-model-picker'
 
+const keyboard = vi.hoisted(() => ({ dismiss: vi.fn(), shown: new Set<() => void>() }))
 // This project resolves react-native to RN Web, so the native branch needs its platform pinned.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<{ Platform: object }>()
-  return { ...rn, Platform: { ...rn.Platform, OS: 'android', select: () => undefined } }
+  return {
+    ...rn,
+    Platform: { ...rn.Platform, OS: 'android', select: () => undefined },
+    Keyboard: {
+      dismiss: keyboard.dismiss,
+      addListener: (event: string, listener: () => void) => {
+        if (event === 'keyboardDidShow') keyboard.shown.add(listener)
+        return { remove: () => keyboard.shown.delete(listener) }
+      },
+    },
+  }
 })
 // Stubbed: each ships JSX or native code the unit bundler can't load, and none is under test.
 vi.mock('lucide-react-native', () => ({
@@ -60,7 +71,10 @@ vi.mock('@/components/ui/searchable-overlay-list', async () => {
   }
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
 const PROVIDERS = ['Anthropic', 'OpenRouter', 'Local'].map((name) => ({
   id: name.toLowerCase(),
@@ -95,5 +109,30 @@ describe("the custom model's `Under:` list in a phone Sheet", () => {
         .map((option) => option.textContent),
     ).toEqual(['Anthropic', 'OpenRouter', 'Local'])
     expect(scroll.dataset.persistTaps).toBe('handled')
+  })
+
+  // A keyboard and the open list together leave the form's buttons and the models no room.
+  it('never stands open beside the keyboard', () => {
+    render(
+      <ProviderModelPicker
+        value={null}
+        onChange={() => {}}
+        providers={PROVIDERS}
+        favorites={[]}
+        onFavoriteToggle={() => {}}
+        onAddCustom={() => {}}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: t('modelPicker.addCustomExpand') }))
+    const under = screen.getByRole('button', { name: 'Anthropic' })
+
+    fireEvent.click(under)
+    expect(keyboard.dismiss).toHaveBeenCalledOnce()
+    fireEvent.click(under)
+    expect(keyboard.dismiss).toHaveBeenCalledOnce()
+
+    fireEvent.click(under)
+    act(() => keyboard.shown.forEach((shown) => shown()))
+    expect(screen.queryByRole('option')).toBeNull()
   })
 })

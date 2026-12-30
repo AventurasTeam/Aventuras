@@ -20,7 +20,7 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Keyboard, Platform, Pressable, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { focusOnWeb } from '@/components/ui/focus-hand-off'
@@ -423,6 +423,12 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
   const [open, setOpen] = useState(false)
   const listId = useId()
   const selected = providers.find((p) => p.id === value)
+  // A phone has no room for the keyboard and this list together: each sends the other away.
+  useEffect(() => {
+    if (!open || Platform.OS === 'web') return undefined
+    const sub = Keyboard.addListener('keyboardDidShow', () => setOpen(false))
+    return () => sub.remove()
+  }, [open])
   const options = (
     <ContextScrollView keyboardShouldPersistTaps="handled">
       {providers.map((p) => {
@@ -458,7 +464,10 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onPress={() => setOpen((v) => !v)}
+        onPress={() => {
+          if (!open && Platform.OS !== 'web') Keyboard.dismiss()
+          setOpen(!open)
+        }}
         className="h-control-md flex-row items-center justify-between gap-2 rounded-md border border-border bg-bg-base px-3"
       >
         <Text size="sm" className="text-fg-primary" numberOfLines={1}>
