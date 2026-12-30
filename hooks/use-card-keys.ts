@@ -1,0 +1,59 @@
+import { useState } from 'react'
+
+export type CardRow = {
+  /** The form's id for the row: kept through appends and removals, new at every reset. */
+  slot: string
+  /** The stored row's id, or null for one not stored yet. */
+  id: string | null
+  /** What the row links to, one card to a value in its list; '' while unpicked. */
+  link: string
+}
+
+export type Card = CardRow & { key: string }
+
+// Tried in this order, each over every row still without a card.
+const SAME_CARD: readonly ((card: Card, row: CardRow) => boolean)[] = [
+  (card, row) => card.slot === row.slot,
+  (card, row) => row.id !== null && card.id === row.id,
+  (card, row) => row.link !== '' && card.link === row.link,
+  // Unpicked rows are never stored, so a reset hands them back in order.
+  (card, row) => card.id === null && card.link === '' && row.id === null && row.link === '',
+]
+
+export function matchCards(previous: readonly Card[], rows: readonly CardRow[]): Card[] {
+  const free = [...previous]
+  const found = new Map<CardRow, Card>()
+  for (const same of SAME_CARD) {
+    for (const row of rows) {
+      if (found.has(row)) continue
+      const at = free.findIndex((card) => same(card, row))
+      if (at < 0) continue
+      found.set(row, free[at]!)
+      free.splice(at, 1)
+    }
+  }
+  const used = new Set(previous.map((card) => card.key))
+  return rows.map((row) => {
+    const own = row.id ?? row.slot
+    return { ...row, key: found.get(row)?.key ?? (used.has(own) ? row.slot : own) }
+  })
+}
+
+const sameRows = (cards: readonly Card[], rows: readonly CardRow[]) =>
+  cards.length === rows.length &&
+  rows.every((row, i) => {
+    const card = cards[i]!
+    return card.slot === row.slot && card.id === row.id && card.link === row.link
+  })
+
+/**
+ * A key per row of a link list that outlives the form's resets, which renew its `slot` and give a
+ * row just saved its `id`: the card stays mounted, with its focus and what is being typed.
+ */
+export function useCardKeys(rows: readonly CardRow[]): string[] {
+  const [cards, setCards] = useState(() => matchCards([], rows))
+  if (sameRows(cards, rows)) return cards.map((card) => card.key)
+  const next = matchCards(cards, rows)
+  setCards(next)
+  return next.map((card) => card.key)
+}

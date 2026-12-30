@@ -631,7 +631,8 @@
      top-bar to a phone-only chip strip below; rail force-
      collapsed to edge strip; gen-pill text label hidden, or short on
      a sticky error.
-     Tablet (640-1023 px) inherits desktop chrome verbatim.
+     Tablet (640-1023 px) inherits desktop chrome, bar a sticky
+     error's short text under 800 px.
      ========================================================= */
 
   /* Phone tier — < 640 px container */
@@ -644,7 +645,6 @@
     .crumb-primary { max-width: none; flex: 1; }
     /* gen-pill becomes icon-only while a run is active; a sticky error keeps a short text */
     #gen-label { display: none; }
-    .gen-status.error #gen-label-short { display: inline; }
     /* rail not present in-place on phone — accessed via the Browse chip in the
        phone chip strip below the top-bar. No right-edge strip; Browse is
        bottom-anchored visually (chip in strip, sheet from bottom) so trigger
@@ -702,6 +702,12 @@
   @container reader (max-width: 589px) {
     .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
     .bubble-meta .tok-display { flex-basis: 100%; }
+  }
+
+  /* A sticky error's short text: under 800 px its sentence leaves the title and chips no room. */
+  @container viewport (max-width: 799px) {
+    .gen-status.error #gen-label { display: none; }
+    .gen-status.error #gen-label-short { display: inline; }
   }
 
   /* Tablet tier — 640-1023 px container — desktop chrome density. */
@@ -1821,7 +1827,7 @@
     'error-stale': 'Memory incomplete — 12 rows pending',
   };
 
-  // A sticky error's label on phone; the accessible name stays the whole one.
+  // A sticky error's label under 800 px; the accessible name stays the whole one.
   const errorShortLabels = {
     'error-swap-paused': 'Switch paused',
     'error-stale': 'Memory incomplete',

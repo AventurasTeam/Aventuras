@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
+import { useCardKeys } from '@/hooks/use-card-keys'
 import type { Entity } from '@/lib/db'
 import type { EntryRef } from '@/lib/entry-refs'
 import { t } from '@/lib/i18n'
@@ -48,6 +49,12 @@ export function AwarenessEditor({
   const { fields, append, remove } = useFieldArray({ control, name: 'awareness' })
   const rows = useWatch({ control, name: 'awareness' }) ?? []
   const taken = rows.map((r) => r.characterId).filter((id) => id !== '')
+  const keys = useCardKeys(
+    fields.map((field, index) => {
+      const row = rows[index]
+      return { slot: field.id, id: row?.id ?? null, link: row?.characterId ?? '' }
+    }),
+  )
 
   return (
     <View className="gap-4">
@@ -57,9 +64,8 @@ export function AwarenessEditor({
       {fields.map((field, index) => {
         const entity = entities.find((e) => e.id === rows[index]?.characterId)
         return (
-          // A committed row keys by its own id, not `field.id` — see InvolvementsEditor.
           <LinkCard
-            key={rows[index]?.id ?? field.id}
+            key={keys[index]}
             list="awareness"
             testID={`awareness-${index}`}
             entity={entity}

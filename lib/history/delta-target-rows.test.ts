@@ -411,6 +411,16 @@ describe('readNamingRows', () => {
     await expectNamed('translations', 'trans_debt', 'Translation · The debt (es)')
   })
 
+  it("names a translation a relationship's delete took with it", async () => {
+    await db.insert(deltas).values(
+      deleted(5, 'character_relationships', 'rel_zed', {
+        ...relationship('rel_zed', 'char_kael', 'char_aria'),
+        translations: [translation('trans_rel_zed', 'character_relationship', 'rel_zed', 'fr')],
+      }),
+    )
+    await expectNamed('translations', 'trans_rel_zed', 'Translation · Kael ↔ Aria (fr)')
+  })
+
   it("takes the later of a row's own delete and a parent's copy", async () => {
     const holding = (id: string, language: string) => ({
       title: 'Lost',

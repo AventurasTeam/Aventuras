@@ -28,6 +28,18 @@ export function cleanLabel(s: string | null): string | null {
 }
 
 /**
+ * The label a save writes over `stored`, or undefined to leave the row alone. A draft still holding
+ * the stored text is untouched however uncleanly it is stored; an edit counts by its clean form
+ * against that text, so re-spacing a stored label is one.
+ */
+export function editedLabel(draft: string, stored: string | null): string | null | undefined {
+  if (draft === (stored ?? '')) return undefined
+  const next = cleanLabel(draft)
+  if (next === stored || (next === null && cleanLabel(stored) === null)) return undefined
+  return next
+}
+
+/**
  * retrieval.md → Keywords schema: longest entity or lore keyword a model may store, by `cleanTerm`.
  * Longer is dropped or refused, never cut (a name or short phrase); user terms are unbounded.
  */

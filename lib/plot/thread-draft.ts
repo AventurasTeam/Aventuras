@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import type { PipelineAction } from '@/lib/actions'
 import { INJECTION_MODES, THREAD_STATUSES, type NewThread, type Thread } from '@/lib/db'
-import { cleanLabel } from '@/lib/keyword-terms'
+import { cleanLabel, editedLabel } from '@/lib/keyword-terms'
 import { blankToNull } from '@/lib/text'
 
 import { PLOT_ISSUE } from './issues'
@@ -44,7 +44,8 @@ type ThreadPatch = Partial<
 
 /**
  * Columns whose committed value differs from the draft; empty when nothing changed. Compares
- * normalized-to-normalized — the classifier writes untrimmed free text into committed rows.
+ * normalized-to-normalized (category aside: `editedLabel`) — the classifier writes untrimmed free
+ * text into committed rows.
  */
 export function threadPatch(row: Thread, draft: ThreadDraft): ThreadPatch {
   const patch: ThreadPatch = {}
@@ -52,8 +53,8 @@ export function threadPatch(row: Thread, draft: ThreadDraft): ThreadPatch {
   if (title !== row.title.trim()) patch.title = title
   const description = blankToNull(draft.description)
   if (description !== blankToNull(row.description ?? '')) patch.description = description
-  const category = cleanLabel(draft.category)
-  if (category !== cleanLabel(row.category)) patch.category = category
+  const category = editedLabel(draft.category, row.category)
+  if (category !== undefined) patch.category = category
   if (draft.icon !== row.icon) patch.icon = draft.icon
   if (draft.status !== row.status) patch.status = draft.status
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode

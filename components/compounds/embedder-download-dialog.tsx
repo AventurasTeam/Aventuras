@@ -5,6 +5,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react'
 import { Controller, type Control } from 'react-hook-form'
@@ -132,6 +133,10 @@ type EmbedderDownloadDialogViewProps = {
 export function EmbedderDownloadDialogView(props: EmbedderDownloadDialogViewProps) {
   const { open, onOpenChange, state, portalHost } = props
   const [hfInputValue, setHfInputValue] = useState('')
+  // A keyboard leaves a phone no room to pin a title over a field, so those steps scroll theirs.
+  const titleScrolls =
+    state.kind === 'hf-input' || state.kind === 'ep-picker' || state.kind === 'import-confirm'
+  const title = <Header state={state} />
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* 560px overrides the primitive's sm:max-w-lg (≈512px) per
@@ -144,8 +149,13 @@ export function EmbedderDownloadDialogView(props: EmbedderDownloadDialogViewProp
         hideCloseButton
         scrollable={false}
       >
-        <Header state={state} />
-        <Body {...props} hfInputValue={hfInputValue} onHfInputChange={setHfInputValue} />
+        {titleScrolls ? null : title}
+        <Body
+          {...props}
+          scrolledTitle={titleScrolls ? title : null}
+          hfInputValue={hfInputValue}
+          onHfInputChange={setHfInputValue}
+        />
         <Footer {...props} hfInputValue={hfInputValue} />
       </DialogContent>
     </Dialog>
@@ -224,6 +234,7 @@ function failedTitle(reason: FailReason): string {
 
 function Body(
   props: EmbedderDownloadDialogViewProps & {
+    scrolledTitle: ReactNode
     hfInputValue: string
     onHfInputChange: (value: string) => void
   },
@@ -232,11 +243,20 @@ function Body(
   switch (state.kind) {
     case 'hf-input':
       return (
-        <HfInputBody
-          value={props.hfInputValue}
-          onChange={props.onHfInputChange}
-          onSubmit={props.onSubmitHfInput}
-        />
+        // Gives way to a soft keyboard. Web clips scroller edges: the inset, margin-cancelled,
+        // clears the field's 3px focus ring.
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          className="shrink grow-0 web:-m-1"
+          contentContainerClassName="gap-4 web:p-1"
+        >
+          {props.scrolledTitle}
+          <HfInputBody
+            value={props.hfInputValue}
+            onChange={props.onHfInputChange}
+            onSubmit={props.onSubmitHfInput}
+          />
+        </ScrollView>
       )
     case 'resolving':
       return <ResolvingBody />
@@ -255,6 +275,7 @@ function Body(
     case 'ep-picker':
       return (
         <EpPickerBody
+          title={props.scrolledTitle}
           hf={state.hf}
           executionProviders={props.executionProviders}
           onConfirmOptions={props.onConfirmOptions}
@@ -264,6 +285,7 @@ function Body(
     case 'import-confirm':
       return (
         <ImportConfirmBody
+          title={props.scrolledTitle}
           bundle={state.bundle}
           values={state.values}
           failure={state.failure}
@@ -509,30 +531,35 @@ function toHfOptions(values: InstallOptionsFormValues): HfInstallOptions {
 }
 
 function EpPickerBody({
+  title,
   hf,
   executionProviders,
   onConfirmOptions,
   onCancel,
 }: {
+  title: ReactNode
   hf: HfSeed
   executionProviders: readonly ExecutionProviderName[]
   onConfirmOptions: (options: HfInstallOptions) => void
   onCancel: () => void
 }) {
   return (
-    <View className="shrink gap-3">
-      <Text variant="secondary" size="sm">
-        {t('embedder:options.hint')}
-      </Text>
-      <InstallOptionsForm
-        defaultValues={{ ...hf.options, modelId: hf.model.id }}
-        graphs={hf.model.graphs}
-        executionProviders={executionProviders}
-        submitLabel={t('embedder:options.continue')}
-        onSubmit={(values) => onConfirmOptions(toHfOptions(values))}
-        onCancel={onCancel}
-      />
-    </View>
+    <InstallOptionsForm
+      intro={
+        <>
+          {title}
+          <Text variant="secondary" size="sm">
+            {t('embedder:options.hint')}
+          </Text>
+        </>
+      }
+      defaultValues={{ ...hf.options, modelId: hf.model.id }}
+      graphs={hf.model.graphs}
+      executionProviders={executionProviders}
+      submitLabel={t('embedder:options.continue')}
+      onSubmit={(values) => onConfirmOptions(toHfOptions(values))}
+      onCancel={onCancel}
+    />
   )
 }
 
@@ -626,6 +653,7 @@ function ImportModelIdField({
 }
 
 function ImportConfirmBody({
+  title,
   bundle,
   values,
   failure,
@@ -634,6 +662,7 @@ function ImportConfirmBody({
   onConfirmImport,
   onCancel,
 }: {
+  title: ReactNode
   bundle: ImportBundle
   values: ImportValues
   failure: ImportFailure | null
@@ -644,71 +673,68 @@ function ImportConfirmBody({
 }) {
   const problem = importSetProblem(bundle.files)
   return (
-    <View className="shrink gap-3">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        className="shrink"
-        contentContainerClassName="gap-3"
-      >
-        <Text variant="secondary" size="sm">
-          {t('embedder:import.attestation')}
-        </Text>
-        <View className="gap-1">
-          <Text size="sm" variant="muted">
-            {t('embedder:import.filesLabel')}
+    <InstallOptionsForm
+      intro={
+        <>
+          {title}
+          <Text variant="secondary" size="sm">
+            {t('embedder:import.attestation')}
           </Text>
-          {bundle.files.map((f) => (
-            <Text key={f.name} size="sm">
-              {t('embedder:import.fileRow', {
-                name: f.name,
-                size: byteSizeLabel(f.sizeBytes),
-              })}
-            </Text>
-          ))}
-        </View>
-        {problem !== null ? (
           <View className="gap-1">
-            <Text size="sm" className="text-danger">
-              {t('embedder:import.incompleteSet')}
+            <Text size="sm" variant="muted">
+              {t('embedder:import.filesLabel')}
             </Text>
-            <Text size="sm" className="text-danger">
-              {importSetProblemLine(problem)}
-            </Text>
+            {bundle.files.map((f) => (
+              <Text key={f.name} size="sm">
+                {t('embedder:import.fileRow', {
+                  name: f.name,
+                  size: byteSizeLabel(f.sizeBytes),
+                })}
+              </Text>
+            ))}
           </View>
-        ) : null}
-        {failure !== null ? (
-          <View className="gap-1 rounded-md border border-danger p-3">
-            <Text size="sm" className="text-danger">
-              {importFailureLead(failure, executionProviders.length <= 1)}
-            </Text>
-            <TechnicalDetail detail={failure.message} />
-          </View>
-        ) : null}
-      </ScrollView>
-      <InstallOptionsForm
-        defaultValues={{ ...values.options, modelId: values.modelId, graphRepoPath: '' }}
-        executionProviders={executionProviders}
-        submitLabel={t('embedder:action.import')}
-        submitTestID="embedder-import-submit"
-        canSubmit={(form) =>
-          problem === null && isValidModelId(form.modelId) && findCollision(form.modelId) === null
-        }
-        modelIdField={(control) => (
-          <ImportModelIdField control={control} findCollision={findCollision} />
-        )}
-        onSubmit={(form) =>
-          onConfirmImport({
-            modelId: form.modelId,
-            options: {
-              ep: form.ep,
-              documentPrefix: form.documentPrefix,
-              queryPrefix: form.queryPrefix,
-            },
-          })
-        }
-        onCancel={onCancel}
-      />
-    </View>
+          {problem !== null ? (
+            <View className="gap-1">
+              <Text size="sm" className="text-danger">
+                {t('embedder:import.incompleteSet')}
+              </Text>
+              <Text size="sm" className="text-danger">
+                {importSetProblemLine(problem)}
+              </Text>
+            </View>
+          ) : null}
+          {failure !== null ? (
+            <View className="gap-1 rounded-md border border-danger p-3">
+              <Text size="sm" className="text-danger">
+                {importFailureLead(failure, executionProviders.length <= 1)}
+              </Text>
+              <TechnicalDetail detail={failure.message} />
+            </View>
+          ) : null}
+        </>
+      }
+      defaultValues={{ ...values.options, modelId: values.modelId, graphRepoPath: '' }}
+      executionProviders={executionProviders}
+      submitLabel={t('embedder:action.import')}
+      submitTestID="embedder-import-submit"
+      canSubmit={(form) =>
+        problem === null && isValidModelId(form.modelId) && findCollision(form.modelId) === null
+      }
+      modelIdField={(control) => (
+        <ImportModelIdField control={control} findCollision={findCollision} />
+      )}
+      onSubmit={(form) =>
+        onConfirmImport({
+          modelId: form.modelId,
+          options: {
+            ep: form.ep,
+            documentPrefix: form.documentPrefix,
+            queryPrefix: form.queryPrefix,
+          },
+        })
+      }
+      onCancel={onCancel}
+    />
   )
 }
 

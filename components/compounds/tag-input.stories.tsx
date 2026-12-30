@@ -328,6 +328,16 @@ export const BackspaceOnEmptyRemovesLast: Story = {
   },
 }
 
+/** Forward Delete empties the field with no Backspace of its own: the next one still takes a tag. */
+export const BackspaceAfterDeleteRemovesLast: Story = {
+  render: () => <Harness initial={['sci-fi', 'fantasy']} placeholder="Add tags…" />,
+  play: async () => {
+    await userEvent.type(screen.getByRole('textbox'), 'a{Home}{Delete}{Backspace}')
+    await waitFor(() => expect(screen.queryByText('fantasy')).not.toBeInTheDocument())
+    expect(screen.getByText('sci-fi')).toBeInTheDocument()
+  },
+}
+
 export const DisabledBlocksInput: Story = {
   args: {
     value: ['sci-fi', 'fantasy'],

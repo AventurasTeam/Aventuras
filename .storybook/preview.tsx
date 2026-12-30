@@ -90,6 +90,12 @@ const preview: Preview = {
     viewport: {
       options: {
         ...MINIMAL_VIEWPORTS,
+        // What an emulator's soft keyboard leaves of a 320 x 568 window.
+        keyboardUp320: {
+          name: 'Phone 320, keyboard up',
+          styles: { width: '320px', height: '284px' },
+          type: 'mobile',
+        },
         phone360: {
           name: 'Phone 360',
           styles: { width: '360px', height: '800px' },
