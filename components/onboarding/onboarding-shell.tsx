@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
-import { Platform, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button } from '@/components/ui/button'
@@ -80,7 +80,6 @@ export function OnboardingShell({
           <View
             ref={cardRef}
             testID="onboarding-card"
-            tabIndex={Platform.OS === 'web' ? -1 : undefined}
             className={cn(
               'bg-bg-base web:outline-none',
               isPhone

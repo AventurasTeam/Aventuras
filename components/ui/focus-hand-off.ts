@@ -8,14 +8,6 @@ export function focusOnWeb(region: View | null): void {
   if (Platform.OS === 'web') (region as unknown as HTMLElement | null)?.focus()
 }
 
-// A focused footer control that disables or unmounts drops focus on <body> (web): hand it to the
-// card, which stays mounted. Focus anywhere else is left alone.
-export function reclaimLostFocus(card: View | null): void {
-  if (Platform.OS !== 'web') return
-  const active = document.activeElement
-  if (active === null || active === document.body) focusOnWeb(card)
-}
-
 // Focusable only until the focus moves on or a press lands in it: a click beside the controls of a
 // focusable region focuses the region, and Page Down then scrolls nothing inside it.
 function lendFocus(region: HTMLElement): void {
@@ -34,6 +26,14 @@ function lendFocus(region: HTMLElement): void {
   region.focus({ preventScroll: true })
   // A hidden region takes no focus, and so never blurs.
   if (document.activeElement !== region) release()
+}
+
+// A focused footer control that disables or unmounts drops focus on <body> (web): lend it to the
+// card, which stays mounted. Focus anywhere else is left alone.
+export function reclaimLostFocus(card: View | null): void {
+  if (Platform.OS !== 'web' || card === null) return
+  const active = document.activeElement
+  if (active === null || active === document.body) lendFocus(card as unknown as HTMLElement)
 }
 
 /**
