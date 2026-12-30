@@ -165,13 +165,14 @@ function SheetBackdrop({ dismissible, opacity, onRefusedPress, ...props }: Sheet
 
 type SheetDismissal = {
   enablePanDownToClose: boolean
+  enableContentPanningGesture: boolean
   backdropComponent: FC<BottomSheetBackdropProps>
 }
 
 /**
  * Spread onto a gorhom sheet: while `dismissible`, drag-down and a scrim press (the scrim spans
- * the window) both close it; otherwise neither does, and the press goes to `onRefusedPress`. A
- * flip while open takes effect at once. `onRefusedPress` must be stable: a new identity remounts
+ * the window) both close it; otherwise neither does, and the press goes to `onRefusedPress`. On web
+ * only the handle drags. A flip while open takes effect at once. `onRefusedPress` must be stable: a new identity remounts
  * the scrim.
  */
 export function useSheetDismissal(
@@ -191,7 +192,12 @@ export function useSheetDismissal(
     ),
     [dismissible, opacity, onRefusedPress],
   )
-  return { enablePanDownToClose: dismissible, backdropComponent }
+  return {
+    enablePanDownToClose: dismissible,
+    // A mouse selects text and presses buttons in the content; a drag of it would do both at once.
+    enableContentPanningGesture: Platform.OS !== 'web',
+    backdropComponent,
+  }
 }
 
 // Native-only swap, as for the input: gorhom's scroll view hands the gesture to the sheet's
