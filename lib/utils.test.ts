@@ -43,6 +43,17 @@ describe('runAction', () => {
     expect(toastErrorSpy).not.toHaveBeenCalled()
   })
 
+  it('logs the cause beside a message that only names what failed', async () => {
+    const failed = new Error('Reverse-replay failed', { cause: new Error('database is locked') })
+    runAction(Promise.reject(failed), { event: 'reader.rollback_failed' })
+    await flush()
+
+    expect(errorSpy).toHaveBeenCalledWith('reader.rollback_failed', {
+      error: 'Reverse-replay failed',
+      cause: 'database is locked',
+    })
+  })
+
   it('logs a failed query as its cause, never its SQL or parameters', async () => {
     const failed = new DrizzleQueryError(
       'select "title" from "stories" where "id" = ?',

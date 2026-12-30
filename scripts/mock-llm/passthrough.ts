@@ -10,6 +10,7 @@ import {
 } from './respond/wire'
 import { toolLaneOf } from './routing'
 import type { Upstream } from './state'
+import { messageOf } from '../../lib/thrown'
 
 export type PassthroughResult = {
   status: number
@@ -139,7 +140,7 @@ export async function passthrough(opts: {
       signal,
     })
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err)
+    const detail = messageOf(err)
     if (!res.headersSent) {
       res.writeHead(502, { ...CORS_HEADERS, 'content-type': 'application/json' })
       res.end(

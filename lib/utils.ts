@@ -2,7 +2,7 @@ import { clsx, type ClassValue } from 'clsx'
 import { extendTailwindMerge } from 'tailwind-merge'
 
 import { logger, type LogKind } from '@/lib/diagnostics'
-import { messageOf } from '@/lib/thrown'
+import { causeMessageOf, messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 // Custom token families registered with tailwind-merge so `cn()`
@@ -78,10 +78,11 @@ type RunActionOptions = {
  *  log through the diagnostics gate and optionally surface a toast. Replaces bare `void action(...)`. */
 export function runAction(promise: Promise<unknown>, options: RunActionOptions): void {
   void promise.catch((err: unknown) => {
-    logger.error(options.event, {
-      ...options.context,
-      error: messageOf(err),
-    })
+    const error = messageOf(err)
+    const cause = causeMessageOf(err)
+    // A failed query's message is its cause's already.
+    const ownCause = cause !== undefined && cause !== error ? { cause } : undefined
+    logger.error(options.event, { ...options.context, error, ...ownCause })
     if (options.toastMessage != null) toast.error(options.toastMessage)
   })
 }

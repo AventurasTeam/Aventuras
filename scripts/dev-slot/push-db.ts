@@ -3,6 +3,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 
 import { adb, APP_ID } from './adb'
 import { isSqliteFile } from './sqlite-file'
+import { messageOf } from '../../lib/thrown'
 
 // `pnpm device:push-db <file>`: replaces the debug install's database. The app must have run once
 // and be debuggable; a release APK installed over it keeps the data. ANDROID_SERIAL is required:
@@ -94,7 +95,7 @@ function main(): void {
   } catch (err) {
     const leftover = removeStaged(serial)
     if (leftover === null) throw err
-    throw new Error(`${err instanceof Error ? err.message : String(err)}; ${leftover}`)
+    throw new Error(`${messageOf(err)}; ${leftover}`)
   }
   const leftover = removeStaged(serial)
   if (leftover !== null) throw new Error(`the database was copied, but ${leftover}`)

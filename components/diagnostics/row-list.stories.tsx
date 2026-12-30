@@ -8,9 +8,9 @@ import { expect, fireEvent, fn, screen, spyOn, userEvent, waitFor, within } from
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { stubNavigation } from '@/hooks/stub-navigation'
 
 import { HubRowList, type RowExpansion } from './row-list'
-import { stubNavigation } from './stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }

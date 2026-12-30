@@ -17,6 +17,7 @@ import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { seedHeroFork } from '@/lib/actions'
 import { db, HERO_FORK, reseedDevDatabase, runInTransaction, type ReseedSummary } from '@/lib/db'
+import { messageOf } from '@/lib/thrown'
 
 type Status =
   | { phase: 'idle' }
@@ -24,8 +25,6 @@ type Status =
   | { phase: 'done'; tables: number; rows: number }
   | { phase: 'error'; message: string }
   | { phase: 'forkFailed'; cause: string }
-
-const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 export default function ReseedDevRoute() {
   const [status, setStatus] = useState<Status>({ phase: 'idle' })

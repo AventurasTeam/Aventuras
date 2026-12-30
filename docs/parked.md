@@ -4696,29 +4696,18 @@ Inferred from the code; never seen. **Revisit signal:** a `database is
 locked` failure in that spec. Raised in the 2026-11-07 triage pass,
 unverified.
 
-#### Test factories and the error-message idiom repeat per file
+#### Test factories repeat per file
 
 The `run()` and `entry()` factories repeat across `hooks` tests: the
 terminal stub appears in 28 files, and more than 12 define their own
-`entry`. The `error instanceof Error ? …` log field has 40 or more sites
-and no shared helper. Each needs a new home and a sweep of files on
-main. Raised 2026-11-02 by Slice 5.1's closing review. Counted
-2026-11-04: `terminal: Promise.resolve()` sits in 29 files, 5 of them in
-`hooks/`; 33 files define an `entry` factory; the `instanceof Error`
-idiom has 134 lines in 90 non-test files, with six private helpers
-already (`use-history-chunks.ts`, `save-session.tsx`,
-`use-row-save-session.ts`, `model-card.ts`, and two in
-`electron/embedder`, which compiles apart).
+`entry`. Each needs a new home and a sweep of files on main. Raised
+2026-11-02 by Slice 5.1's closing review. Counted 2026-11-04:
+`terminal: Promise.resolve()` sits in 29 files, 5 of them in `hooks/`;
+33 files define an `entry` factory. Counted again 2026-12-30: the
+terminal stub is in 45 test files, 5 of them in `hooks/`.
 `lib/db/__tests__/test-db.ts` is the precedent for a shared test helper.
 Parked 2026-11-04; the signal is a slice that already touches most of
-those sites, since a sweep of about 90 files nears the review cap.
-Since 2026-11-22 `lib/thrown.ts` holds `messageOf`, and `attempt` for a
-hook whose try block would hold a value block, and every private copy
-outside `electron/` uses it. The inline idiom is left in 143 lines of 97
-non-test files, four of them in `electron/`, which keeps its own. A
-sweep converts the exact idiom only: a fixed-string fallback, a
-stack-first message and the bare `String(e)` log fields read
-differently.
+those sites.
 
 The same family, routed from triage 2026-11-26: **Older test seeds skip the row types.** Some suites build seed rows
 as untyped literals held together by `as const`, such as

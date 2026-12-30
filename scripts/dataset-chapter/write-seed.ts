@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util'
 
 import { exportStorySeed } from './seed-export'
 import { buildSeedSteps } from '../../lib/db/devtools/seed-dataset'
+import { messageOf } from '../../lib/thrown'
 import { resolveDevSlot } from '../dev-slot/resolve'
 import { DATASET_SEED_PATH, seedAppRefs } from '../seed/dataset-story'
 
@@ -53,6 +54,6 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  console.error(`[dataset:export-seed] ${err instanceof Error ? err.message : String(err)}`)
+  console.error(`[dataset:export-seed] ${messageOf(err)}`)
   process.exitCode = 1
 })

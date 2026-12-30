@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { IconAction } from '@/components/ui/icon-action'
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import {
   __resetDiagnosticsGate,
@@ -36,7 +37,6 @@ import {
   OPEN_ROW_LIGHT,
   spread,
 } from '../stories/row-frame'
-import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }

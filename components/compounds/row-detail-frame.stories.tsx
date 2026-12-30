@@ -8,6 +8,7 @@ import { z } from 'zod'
 
 import { TabsContent } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { useRowSaveSession } from '@/hooks/use-row-save-session'
 import type { AvtsFile } from '@/lib/avts'
 import { logger } from '@/lib/diagnostics'
@@ -163,28 +164,7 @@ export const JsonViewerClosesOnRowSwitch: Story = {
   },
 }
 
-/** Just the slice useIsRouteFocused reads, with blur and focus driven from a play. */
-function stubNavigation() {
-  const listeners = new Map<string, Set<() => void>>()
-  let focused = true
-  return {
-    value: {
-      isFocused: () => focused,
-      addListener: (event: string, listener: () => void) => {
-        const set = listeners.get(event) ?? new Set<() => void>()
-        set.add(listener)
-        listeners.set(event, set)
-        return () => set.delete(listener)
-      },
-    },
-    emit(event: 'focus' | 'blur') {
-      focused = event === 'focus'
-      listeners.get(event)?.forEach((listener) => listener())
-    },
-  }
-}
-
-const screenNavigation = stubNavigation()
+const screenNavigation = stubNavigation(true)
 
 /** Portaled, the viewer would paint over a pushed screen: blur closes it, and focus leaves it shut. */
 export const JsonViewerClosesOnScreenBlur: Story = {

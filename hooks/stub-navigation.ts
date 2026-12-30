@@ -1,4 +1,4 @@
-/** Just the slice `useIsRouteFocused` reads, with blur and focus driven from a play. */
+/** Just the slice `useIsRouteFocused` reads, with blur and focus driven by hand. */
 export function stubNavigation(initiallyFocused: boolean) {
   const listeners = new Map<string, Set<() => void>>()
   let focused = initiallyFocused
@@ -20,5 +20,6 @@ export function stubNavigation(initiallyFocused: boolean) {
       focused = event === 'focus'
       listeners.get(event)?.forEach((listener) => listener())
     },
+    listenerCount: () => (listeners.get('focus')?.size ?? 0) + (listeners.get('blur')?.size ?? 0),
   }
 }

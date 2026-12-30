@@ -2,6 +2,7 @@ import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { waitForTier } from '@/hooks/tier-probe'
 import type { Delta } from '@/lib/db'
 import { diagnosticsHubStore, type DeltaLogSlot } from '@/lib/stores'
@@ -14,7 +15,6 @@ import { storyDelta } from '../stories/delta-fixtures'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
-import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
   closeMenu,

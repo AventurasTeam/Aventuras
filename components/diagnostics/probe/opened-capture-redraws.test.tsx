@@ -6,6 +6,7 @@ import { Profiler, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import type { StoredCapture } from '@/lib/probe'
 import {
   diagnosticsHubStore,
@@ -23,7 +24,6 @@ import { SIM_CASES } from './fixtures/simulate-cases'
 import { OpenedCapture } from './opened-capture'
 import { withLeafSet } from './simulate/simulate-edit'
 import type { OpenedCaptureRead } from './use-opened-capture'
-import { stubNavigation } from '../stories/stub-navigation'
 
 const drawn = vi.hoisted(() => ({ rows: vi.fn<(label: string) => void>() }))
 

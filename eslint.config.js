@@ -105,6 +105,13 @@ const SYNTAX_BANS = [
     message:
       'Wildcard imports are banned. Use named imports. Exception: @rn-primitives/*. See .claude/rules/code.md.',
   },
+  // A Drizzle query error's own message is the SQL and its bound values.
+  {
+    selector:
+      "ConditionalExpression[test.operator='instanceof'][test.right.name='Error'][consequent.property.name='message'][alternate.callee.name='String']",
+    message:
+      "Use messageOf from @/lib/thrown (electron/: electron/embedder/thrown): the inline form logs a failed query's SQL and parameters instead of its cause.",
+  },
   // RN's default "never" spends the first tap while a field is focused on dismissing the keyboard.
   {
     selector:

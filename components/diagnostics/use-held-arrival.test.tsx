@@ -4,11 +4,11 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import type { DbCtx } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { diagnosticsHubStore, type HubTabId, type PendingArrival } from '@/lib/stores'
 
-import { stubNavigation } from './stories/stub-navigation'
 import { useHeldArrival } from './use-held-arrival'
 
 // The real package reaches react-native's Flow source; each hub's navigation comes via context.

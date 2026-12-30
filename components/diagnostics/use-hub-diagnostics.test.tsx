@@ -4,6 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import {
   __resetDiagnosticsGate,
   clearBuffers,
@@ -11,7 +12,6 @@ import {
   turnCaptureSink,
 } from '@/lib/diagnostics'
 
-import { stubNavigation } from './stories/stub-navigation'
 import { useHubDiagnostics } from './use-hub-diagnostics'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.

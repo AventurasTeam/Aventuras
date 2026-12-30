@@ -19,14 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **A route-focus stub for tests is copied around.** `stubNavigation`,
-  which drives a route's focus in a test, is in
-  `components/diagnostics/stories/stub-navigation.ts` and again in
-  `hooks/use-is-route-focused.test.tsx`,
-  `components/compounds/row-detail-frame.stories.tsx` and
-  `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
-  review (2026-12-24). **Settled by** one shared copy.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the

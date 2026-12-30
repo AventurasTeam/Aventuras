@@ -4,7 +4,8 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { stubNavigation } from './stories/stub-navigation'
+import { stubNavigation } from '@/hooks/stub-navigation'
+
 import { useReleaseOnLeave } from './use-release-on-leave'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.

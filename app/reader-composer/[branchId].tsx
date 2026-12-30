@@ -248,6 +248,7 @@ import {
   storiesStore,
 } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 import { runAction } from '@/lib/utils'
 import { needsLead, resolveLead } from '@/lib/world'
@@ -1051,7 +1052,7 @@ function ReaderComposerBody({
           await reload().catch((err: unknown) =>
             logger.error('pipeline.submit_resync_failed', {
               branchId,
-              error: err instanceof Error ? err.message : String(err),
+              error: messageOf(err),
             }),
           )
         } else if (leadRefusalOf(result)) {
@@ -1168,7 +1169,7 @@ function ReaderComposerBody({
           logger.error('pipeline.regenerate_threw', {
             branchId,
             entryId: targetId,
-            error: ran.error instanceof Error ? ran.error.message : String(ran.error),
+            error: messageOf(ran.error),
           })
           toast.error(t('reader:regenerateFailed'))
           // Reload: a DeltaReplayError can commit, then fail its store sync. A committed clear
@@ -1250,7 +1251,7 @@ function ReaderComposerBody({
                 branchId,
                 entryId: targetId,
                 outcome: result.outcome,
-                error: err instanceof Error ? err.message : String(err),
+                error: messageOf(err),
               })
               toast.error(t('reader:regenerateFailed'))
             },
@@ -1466,7 +1467,7 @@ function ReaderComposerBody({
         logger.error('action_layer.rollback_counts_threw', {
           branchId,
           entryId: targetId,
-          error: err instanceof Error ? err.message : String(err),
+          error: messageOf(err),
         })
         toast.error(t('reader:rollbackFailed'))
         return
@@ -1564,7 +1565,7 @@ function ReaderComposerBody({
         logger.error('pipeline.regenerate_counts_threw', {
           branchId: startedBranchId,
           entryId,
-          error: err instanceof Error ? err.message : String(err),
+          error: messageOf(err),
         })
         toast.error(t('reader:regenerateFailed'))
         return
@@ -1596,7 +1597,7 @@ function ReaderComposerBody({
           logger.error('reader.regenerate_failed', {
             branchId: startedBranchId,
             entryId,
-            error: err instanceof Error ? err.message : String(err),
+            error: messageOf(err),
           })
           toast.error(t('reader:regenerateFailed'))
         }
@@ -1670,9 +1671,9 @@ function ReaderComposerBody({
         logger.error('pipeline.suggestion_refresh_threw', {
           branchId: startedBranchId,
           entryId: startedEntryId,
-          error: e instanceof Error ? e.message : String(e),
+          error: messageOf(e),
         })
-        fail({ kind: 'orchestrator', detail: e instanceof Error ? e.message : String(e) })
+        fail({ kind: 'orchestrator', detail: messageOf(e) })
       })
   }, [terminalEntry, openForBranch, branchId, isDispatchBlocked])
 
@@ -1790,7 +1791,7 @@ function ReaderComposerBody({
             logger.error('reader.branch_switch_threw', {
               branchId,
               toBranchId,
-              error: error instanceof Error ? error.message : String(error),
+              error: messageOf(error),
             })
             // The action's abandon test: a reader that lost focus or unmounted shows nothing.
             if (isCurrentRequest()) toast.error(t('reader:branches.switchFailed'))
@@ -1811,7 +1812,7 @@ function ReaderComposerBody({
       } catch (error) {
         logger.error('reader.branch_rename_threw', {
           branchId: id,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
         toast.error(t('reader:branches.renameFailed'))
       }

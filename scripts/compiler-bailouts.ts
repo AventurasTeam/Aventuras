@@ -5,6 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import fg from 'fast-glob'
 
+import { messageOf } from '../lib/thrown'
+
 // React Compiler skips a component it can't trust and says nothing: builds run it at
 // panicThreshold 'NONE'. This sweep runs the build's own compiler at 'all_errors', which turns
 // each skip into an error, and ratchets the result against a checked-in baseline.
@@ -40,7 +42,7 @@ export async function compilerBailout(source: string, filename: string): Promise
     })
     return null
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = messageOf(error)
     // Past the "Found N errors:" header, the first line names the reason.
     const lines = message.split('\n').filter((line) => line.trim() !== '')
     return lines.find((line) => !/^Found \d+ errors?:/.test(line)) ?? message

@@ -11,7 +11,7 @@ import type { FailedWritesLine } from '@/components/diagnostics/probe/failed-wri
 import { captureRow, readableSummary } from '@/components/diagnostics/probe/fixtures/capture-rows'
 import { __setProbeReads } from '@/components/diagnostics/probe/reads'
 import { createProbeStoryReads } from '@/components/diagnostics/stories/probe-story-reads'
-import { stubNavigation } from '@/components/diagnostics/stories/stub-navigation'
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { saveStorySettingsSession, type StorySettingsSessionPatch } from '@/lib/actions'
 import { createQueryClient } from '@/lib/cache'
 import {

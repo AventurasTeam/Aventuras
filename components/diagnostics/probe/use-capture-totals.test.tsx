@@ -5,6 +5,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { createQueryClient } from '@/lib/cache'
 import { logger } from '@/lib/diagnostics'
 import {
@@ -19,7 +20,6 @@ import { captureRow } from './fixtures/capture-rows'
 import { __setProbeReads, type ProbeReads } from './reads'
 import { useCaptureTotals, type CaptureTotalsRead } from './use-capture-totals'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
-import { stubNavigation } from '../stories/stub-navigation'
 
 // The real package reaches react-native's Flow source, which the unit bundler can't parse.
 vi.mock('@react-navigation/native', async () => {

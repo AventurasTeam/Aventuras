@@ -4,13 +4,13 @@ import type { ReactNode } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { expect, screen, waitFor } from 'storybook/test'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { PhaseEvent, TurnCapture } from '@/lib/diagnostics'
 
 import { PhaseGantt, PhaseGanttView } from './phase-gantt'
 import { T0 } from '../stories/at-time'
 import { box, centre, spread } from '../stories/row-frame'
-import { stubNavigation } from '../stories/stub-navigation'
 import { pause, PHONE, WAIT } from '../stories/tab-plays'
 import { storyRun } from '../stories/turn-fixtures'
 

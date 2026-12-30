@@ -34,6 +34,7 @@ import { logger } from '@/lib/diagnostics'
 import { listInstalledLocal, resolveEmbedderGate, type InstalledModelInfo } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, wizardStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 import { runAction } from '@/lib/utils'
 
@@ -78,7 +79,7 @@ async function resolveEntryGate(): Promise<GateState> {
   try {
     installedLocal = await listInstalledLocal()
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = messageOf(err)
     logger.error('embedder.list_installed_failed', { error: message })
     return { status: 'unresolved', message }
   }
@@ -134,7 +135,7 @@ export default function WizardRoute() {
       .catch((err: unknown) => {
         // Fail closed: leaving `gate` at 'pending' renders no modal at all,
         // silently turning the hard gate into no gate.
-        const message = err instanceof Error ? err.message : String(err)
+        const message = messageOf(err)
         logger.error('embedder.gate_resolve_failed', { error: message })
         if (gateRunRef.current === run) setGate({ status: 'unresolved', message })
       })

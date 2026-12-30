@@ -5,11 +5,11 @@ import type { ComponentProps, ReactNode } from 'react'
 import { View } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { HubView } from './hub-view'
 import { createHubStoryReads, HUB_STORY_DB } from './stories/hub-story-reads'
-import { stubNavigation } from './stories/stub-navigation'
 
 // Stubbed: each reaches native code, or every tab's body, which this view's own rules don't need.
 vi.mock('@react-navigation/native', async () => {

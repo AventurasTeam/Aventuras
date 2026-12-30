@@ -7,6 +7,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { watchDownloads } from '@/components/compounds/download-probe'
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
 import type { PipelineAction } from '@/lib/actions'
@@ -56,7 +57,6 @@ import { box } from '../stories/row-frame'
 import { sheetAtRest } from '../stories/sheet-at-rest'
 import { announcements, closeValues, openValues, spokenStatus } from '../stories/simulate-plays'
 import { storiesDb } from '../stories/stories-db'
-import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
   expectNoDialog,

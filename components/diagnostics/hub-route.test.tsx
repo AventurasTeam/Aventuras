@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DiagnosticsHubRoute from '@/app/diagnostics'
+import { stubNavigation } from '@/hooks/stub-navigation'
 import { db, STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
 import {
   chapterOverlaysStore,
@@ -17,7 +18,6 @@ import {
 
 import type { HubViewProps } from './hub-view'
 import { createHubStoryReads, HUB_STORY_DB } from './stories/hub-story-reads'
-import { stubNavigation } from './stories/stub-navigation'
 import type { HubTabEntry } from './tabs'
 import type { HubRouteParams } from './use-hub-params'
 
