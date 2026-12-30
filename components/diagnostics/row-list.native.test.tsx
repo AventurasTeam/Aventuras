@@ -626,6 +626,15 @@ describe('the native hub row list', () => {
       expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
     })
 
+    // iOS ends each drag it takes away, and tells of a second finger on the list as a touch start.
+    it('keeps the hold on iOS through a second finger', () => {
+      platform.OS = 'ios'
+      followedList()
+      act(() => captured().onScrollBeginDrag?.())
+      act(() => captured().onTouchStart?.())
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+    })
+
     // A tap that stops a fling takes the event that says the list rests with it.
     it.each([
       ['the finger lifts there', () => scrollTo(0), () => {}],

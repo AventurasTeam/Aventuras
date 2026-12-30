@@ -561,7 +561,8 @@ export function HubRowList<T>({
           standOffTop.onScroll(event)
           setLeftTop(laidOut && event.nativeEvent.contentOffset.y > OVERSCAN_VIEWS * viewHeight)
         }}
-        onTouchStart={endLostDrag}
+        // iOS ends each drag, and tells of a second finger here too.
+        onTouchStart={Platform.OS === 'android' ? endLostDrag : undefined}
         onScrollBeginDrag={onScrollBeginDrag}
         onScrollEndDrag={() => {
           scrollOffset.onDrag(false)
