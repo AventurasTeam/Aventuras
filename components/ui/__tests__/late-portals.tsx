@@ -15,7 +15,8 @@ import { create } from 'zustand'
 import { LayerExitContext } from '../layer-exit'
 
 // As their libraries write them: each hands its children on from a passive effect, @gorhom/portal
-// (a bottom Sheet) through a reducer, @rn-primitives/portal (native's Dialog, Popover) through a store.
+// (a bottom Sheet) through a reducer, @rn-primitives/portal (native's Dialog and Popover) through a
+// store.
 type Portaled = ReadonlyMap<string, ReactNode>
 const SheetPortalContext = createContext<Dispatch<[string, ReactNode]>>(() => {})
 
@@ -75,11 +76,7 @@ export const inSheet: Layer = ({ children }) => (
   </SheetPortal>
 )
 const inDialog: Layer = ({ children }) => <DialogPortal>{children}</DialogPortal>
-const inPopoverOfSheet: Layer = ({ children }) => (
-  <SheetPortal>
-    <DialogPortal>{children}</DialogPortal>
-  </SheetPortal>
-)
+const inPopoverOfSheet: Layer = ({ children }) => inSheet({ children: inDialog({ children }) })
 export const inSheetsThreeDeep: Layer = ({ children }) =>
   inSheet({ children: inSheet({ children: inSheet({ children }) }) })
 

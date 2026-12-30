@@ -155,16 +155,13 @@ async function mountField(
     </PortalHosts>,
   )
   await rest()
-  const leave = () => {
-    sheetLeaving.current = true
-  }
   const remount = async () => {
     native = new NativeField(host.text)
     flushSync(() => setMount(1))
     await rest()
     return native
   }
-  return { native, host, leave, remount }
+  return { native, host, remount }
 }
 
 /** A key as a discrete event: its update renders before anything else runs. */
@@ -186,6 +183,11 @@ async function typeAsAndroid(native: NativeField, text: string) {
     await new Promise((resolve) => setImmediate(resolve))
   }
 }
+
+const TYPISTS: [string, (native: NativeField, text: string) => void | Promise<void>][] = [
+  ['typed fast', typeFast],
+  ['handed on as Android does', typeAsAndroid],
+]
 
 beforeAll(() => {
   // React's own scheduling is what these tests are about, and `act` replaces it.
@@ -250,26 +252,18 @@ describe('useControlledTextSync on native', () => {
 })
 
 describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) => {
-  it('keeps every key of a fast typist, and writes nothing over them', async () => {
+  it.each(TYPISTS)('keeps every key %s, and writes nothing over them', async (_pace, type) => {
     const { native, host } = await mountField(Layer)
-    typeFast(native, 'old port')
+    await type(native, 'old port')
     await rest()
     expect([native.text, host.text]).toEqual(['old port', 'old port'])
     expect(native.rewrites).toEqual([])
   })
 
-  it('keeps keys React Native hands on at default priority', async () => {
-    const { native, host } = await mountField(Layer)
-    await typeAsAndroid(native, 'old port')
-    await rest()
-    expect([native.text, host.text]).toEqual(['old port', 'old port'])
-    expect(native.rewrites).toEqual([])
-  })
-
-  it('keeps a word typed into the middle of the text, caret included', async () => {
+  it.each(TYPISTS)('keeps a word %s into the middle, caret included', async (_pace, type) => {
     const { native, host } = await mountField(Layer, { text: 'the town' })
     native.caret = 4
-    typeFast(native, 'old ')
+    await type(native, 'old ')
     await rest()
     expect([native.text, host.text, native.caret]).toEqual(['the old town', 'the old town', 8])
     expect(native.rewrites).toEqual([])
@@ -380,15 +374,6 @@ describe.each(LAYERS)('a field in %s whose text is held outside it', (_, Layer) 
 
 // The device: every key came at default priority, in a task of its own.
 describe.each(LAYERS)('a field in %s that gets its keys as Android hands them on', (_, Layer) => {
-  it('keeps a word typed into the middle of the text, caret included', async () => {
-    const { native, host } = await mountField(Layer, { text: 'the town' })
-    native.caret = 4
-    await typeAsAndroid(native, 'old ')
-    await rest()
-    expect([native.text, host.text, native.caret]).toEqual(['the old town', 'the old town', 8])
-    expect(native.rewrites).toEqual([])
-  })
-
   it('keeps keys that go back over an earlier text', async () => {
     const { native, host } = await mountField(Layer)
     await typeAsAndroid(native, 'ab<<ac<b')
@@ -452,9 +437,9 @@ describe.each(LAYERS)('keys React takes together in %s on a screen that streams'
 
 describe('a bottom Sheet that closes mid-word', () => {
   it('keeps the keys that land while it leaves, though it hands no value on', async () => {
-    const { native, host, leave } = await mountField(inSheet)
+    const { native, host } = await mountField(inSheet)
     typeFast(native, 'to')
-    leave()
+    sheetLeaving.current = true
     typeFast(native, 'w')
     await rest()
     typeFast(native, 'n')

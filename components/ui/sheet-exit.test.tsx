@@ -66,11 +66,11 @@ function Probe() {
   return null
 }
 
-function sheet(open: boolean) {
+function sheet(open: boolean, anchor: 'bottom' | 'right' = 'bottom') {
   return (
     <ThemeProvider>
       <Sheet open={open} onOpenChange={() => {}}>
-        <SheetContent anchor="bottom" size="medium">
+        <SheetContent anchor={anchor}>
           <Probe />
         </SheetContent>
       </Sheet>
@@ -133,15 +133,7 @@ describe('a bottom Sheet’s word to the fields in it', () => {
 describe('a right-anchored Sheet', () => {
   it('has no word for its fields: it is a Dialog, whose portal hands on to its end', async () => {
     leaving = { current: true }
-    render(
-      <ThemeProvider>
-        <Sheet open onOpenChange={() => {}}>
-          <SheetContent anchor="right">
-            <Probe />
-          </SheetContent>
-        </Sheet>
-      </ThemeProvider>,
-    )
+    render(sheet(true, 'right'))
     await tick()
     expect(leaving).toBeNull()
   })
