@@ -9,6 +9,7 @@ import {
 import { codegenNativeCommands, type TextInput } from 'react-native'
 
 import type { ControlledTextSyncArgs, ControlledTextSyncResult } from './controlled-text-sync-types'
+import { useHeldSubmit } from './held-submit'
 import { LayerExitContext } from './layer-exit'
 
 type ChangeEvent = Parameters<NonNullable<ComponentProps<typeof TextInput>['onChange']>>[0]
@@ -37,12 +38,13 @@ const KEEP_CARET = -1
 
 // Through a portal `value` arrives commits late, so it can be older than the field's own text: RN
 // never gets it, and it is pushed only once the last key is answered. A host that sets it later than
-// its change handler reads as refusing the key.
+// its change handler reads as refusing the key. A submit waits for the same answer.
 // Traces and limits: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
 export function useControlledTextSync({
   value,
   defaultValue,
   onChange,
+  onSubmitEditing,
 }: ControlledTextSyncArgs): ControlledTextSyncResult {
   const hostRef = useRef<TextInput | null>(null)
   const [initialText] = useState(() => value ?? defaultValue)
@@ -85,5 +87,14 @@ export function useControlledTextSync({
     textInputCommands.setTextAndSelection(host, eventCountRef.current, value, caret, caret)
   }, [value, passedKey, layerLeaving])
 
-  return { hostRef, fieldProps: { defaultValue: initialText, onChange: handleChange } }
+  const handleSubmitEditing = useHeldSubmit(() => awaitedRef.current, onSubmitEditing)
+
+  return {
+    hostRef,
+    fieldProps: {
+      defaultValue: initialText,
+      onChange: handleChange,
+      onSubmitEditing: handleSubmitEditing,
+    },
+  }
 }

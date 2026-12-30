@@ -91,12 +91,14 @@ export function Input({
   value,
   defaultValue,
   onChange,
+  onSubmitEditing,
   ...props
 }: InputProps) {
   const { hostRef, fieldProps } = useControlledTextSync({
     value,
     defaultValue,
     onChange,
+    onSubmitEditing,
   })
   const fieldRef = mergeRefs(hostRef, ref)
   useClaimOverlayFieldFocus(props.autoFocus)

@@ -106,6 +106,30 @@ on. So nothing is written into the element while keys are under way, and
 its caret, composition and undo steps stand. Any other field is handed
 `value` as it comes.
 
+## A submit waits for the last key
+
+The keys are safe in the field and in the host, and Enter could still save
+without the last one: the submit handler closes over the text of its
+render, and through a portal that render is older than the key. `131072`
+and Enter stored `13107`.
+
+So the sync takes the field's `onSubmitEditing`
+(`components/ui/held-submit.ts`). With no key unanswered the handler runs
+at once. Otherwise the submit waits for the same two answers as above,
+and what runs is the handler of the render that brought the answer: it
+closes over the whole text, a host that takes no submit by then runs
+nothing, and a second Enter meanwhile makes no second run.
+
+- **A key typed after such an Enter** is left out, unless React renders it
+  together with the answer.
+- **A field that goes takes its submit with it,** and so does a Sheet that
+  the app dismisses.
+- **On a screen that updates without a gap a refused key holds Enter
+  back** until the next pause, since only the transition answers it.
+- **The event is kept with `persist()`.** Its handler runs in a layout
+  effect, before the host's own: it can't rely on a ref that the host
+  writes in one.
+
 `app/dev/sheet.tsx` has the caret probes for a device: a synced field, a
 bare controlled one that still faults, and an uncontrolled one.
 
@@ -139,10 +163,11 @@ bare controlled one that still faults, and an uncontrolled one.
   round-trip where there is none. If the keys typed meanwhile spell the
   written text, the write passes for their echo, and the field shows an
   older text for a commit.
-- **Never keep the event.** React Native's renderer empties it after the
-  handlers and uses the same object for the next one, so a kept event
-  throws on `nativeEvent.eventCount` and can't tell two keys apart. A
-  react-dom test doesn't show it unless its field does the same.
+- **Never keep the event** without `persist()`. React Native's renderer
+  empties it after the handlers and uses the same object for the next one,
+  so a kept event throws on `nativeEvent.eventCount` and can't tell two
+  keys apart. A react-dom test doesn't show it unless its field does the
+  same.
 - `LayerExitContext` doesn't cross `@rn-primitives/portal`, so a field in
   a Popover or Dialog opened from a Sheet isn't told that the Sheet is
   closing under it. No screen has one.
