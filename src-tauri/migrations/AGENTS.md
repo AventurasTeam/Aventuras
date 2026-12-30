@@ -24,8 +24,10 @@ picking another way. As of 3.54.1 it can drop a foreign key that has a name, but
 existing column. Editing the table's definition through `PRAGMA writable_schema` worked there
 without rewriting any rows, but SQLite checks nothing for you:
 
-- Make the migration fail if the text to replace isn't found, or if `pragma_foreign_key_check` finds
-  a row that breaks the new key.
+- Make the migration fail if the text to replace isn't found.
+- Run `PRAGMA writable_schema = RESET` after the edit, then make the migration fail if
+  `pragma_foreign_key_check` finds a row that breaks the new key. Without the reset, the check still
+  uses the old definition and finds nothing.
 - Follow it with an ordinary schema change, or connections that are already open won't notice.
 - Open the database in `database.testing.ts` with `defensive: false`. The app allows these edits,
   but `node:sqlite` blocks them by default.
