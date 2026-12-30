@@ -45,3 +45,22 @@ pub async fn open_rw_pool(app: &AppHandle, busy_timeout: Duration) -> Result<Sql
         .await
         .map_err(|e| format!("failed to open database: {e}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::test_db::migrated;
+
+    /// Nothing in the app turns foreign keys on: sqlx does, for every connection it opens.
+    /// Migration 014 looks like it turns them off and on again, but SQLite ignores that pragma
+    /// inside a transaction, and each migration runs in one.
+    #[tokio::test]
+    async fn foreign_keys_are_on_after_every_migration() {
+        let pool = migrated(i64::MAX).await;
+
+        let on: bool = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(on);
+    }
+}
