@@ -44,7 +44,7 @@ describe('style reviews in the database', () => {
   })
 
   it('deletes a review with its entry', async () => {
-    await database.insertStyleReview(review)
+    await expect(database.insertStyleReview(review)).resolves.toBe(true)
 
     await database.deleteEntriesWithDependents({ entryIds: ['e1'] })
 
