@@ -167,7 +167,6 @@ export const CountsAndCap: Story = {
   },
 }
 
-/** A cell expands and switches; the chevron and the empty region only expand. */
 const emptyCounts = (character: RecentlyClassified | undefined): RailStripModel => ({
   counted: [
     { category: 'character', count: 0, tint: character },
@@ -196,6 +195,7 @@ export const FreshZeroCount: Story = tintedZero('fresh')
 
 export const FadingZeroCount: Story = tintedZero('fading')
 
+/** A cell expands and switches; the chevron and the empty region only expand. */
 export const HitZones: Story = {
   play: async ({ args }) => {
     await userEvent.click(

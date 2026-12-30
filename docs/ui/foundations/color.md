@@ -264,7 +264,7 @@ Per-surface recipe — each rule names exactly which token swaps:
 - **Ghost buttons, unselected chips and unfilled tags.**
   `bg → --tint-hover`.
 - **Filled controls** (a toned or selected `Chip`, a filled `Tag`, the
-  destructive button, a selected or freshly classified list row). The
+  destructive button, a selected or freshly classified `ListRow`). The
   whole control dims to 90%.
 - **Inputs (not focused).** `border: --border → --border-strong`.
   Background unchanged.
@@ -285,8 +285,8 @@ Neutral surfaces take `--tint-press` on every tier, filled controls dim
 to 90%, and the primary button takes `--accent-hover`. There is no
 `--accent-active` slot. The exceptions: a `Select`'s or `MultiSelect`'s
 trigger takes `--tint-hover`, a `Select`'s rows take `--bg-sunken`, and a
-breadcrumb segment, a rail strip cell and a picker row's icon toggle dim
-whole.
+breadcrumb segment, a rail strip cell, a picker row's icon toggle and a
+search field's clear × dim whole.
 
 A link inside a sentence draws no press of its own. The floors text holds
 here are under [Text under hover and press](#text-under-hover-and-press).

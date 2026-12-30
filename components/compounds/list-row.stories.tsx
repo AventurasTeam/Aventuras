@@ -204,10 +204,6 @@ export const InSceneAndRecentlyClassified: Story = {
   ),
 }
 
-/**
- * Selected state — depressed-surface background. Master-detail
- * surfaces use this for the currently-loaded detail row.
- */
 /** color.md → Recently-classified slot: a tinted row's second line moves up a tier from muted. */
 export const TintedSecondLine: Story = {
   render: () => (
@@ -242,6 +238,10 @@ export const FilledRowsDimTo90: Story = {
   },
 }
 
+/**
+ * Selected state — depressed-surface background. Master-detail
+ * surfaces use this for the currently-loaded detail row.
+ */
 export const Selected: Story = {
   render: () => (
     <ListRow

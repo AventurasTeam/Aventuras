@@ -460,9 +460,8 @@ The compound stacks two children:
      `collision.resolveDisabledReason` as its tooltip and a11y hint.
 
 The strip's tap surfaces are separate from the row's `Pressable`.
-On phone, the strip's two children stack vertically if the layout
-overflows; on tablet+ they sit on one row with the link taking
-remaining width.
+Its two children sit on one row on every tier; a long name wraps beside
+`Resolve →`.
 
 ### Accessibility
 
