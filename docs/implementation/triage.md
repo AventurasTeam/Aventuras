@@ -19,18 +19,6 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **A deep probe replay loses keyword hits on a capture taken with
-  `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
-  `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
-  `kwBoost` of 0 every hit reads as none, and a simulated `kwBoost`
-  edit comes back marked faithful but wrong. Unreachable while every
-  capture records the frozen `RANKER_DEFAULTS` (`kwBoost` 0.1), and
-  `assertRankerParams` accepts 0. Found at Slice 7b.2's planning
-  (2026-12-23). **Settled by** storing a hit flag per row, or marking
-  a `kwBoost` edit not exact when the captured value is 0, once the
-  ranker's constants become tunable
-  ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
-
 - **Escape doesn't close a bottom Sheet while one of its text fields has
   the focus, on web.** `components/ui/sheet.tsx` listens for it on
   `document` in the bubble phase, and an RN-Web `TextInput` stops the
@@ -116,26 +104,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-29), older than it. **Settled by** preventing the default
   in `NumberInput`'s `onKeyPress`, as
   `components/reader/branch-rename-input.tsx` does, or by ruling it fine.
-
-- **A deep edit in the probe still refuses a type whose result needs the
-  cost of a cut row.** A deep capture stores a row cut before ranking
-  without its text or token cost, so `simulateCapture` refuses a type when
-  an edit lifts such a row and it doesn't end `below threshold`. Measured
-  at Slice 7b.10 (2026-12-29) over a hand-written story of 41 chapters,
-  embedded with the app's MiniLM and brought to the similarity and pins of
-  a chapter the app's classifier wrote (every pin at 1): of 672 single
-  edits that could move Happenings, 35 refuse it, and 448 did before the
-  slice narrowed the rule.
-  With a model that finds all texts alike nothing is gained, since nearly
-  every kept row then clears the minimum. EmbeddingGemma wasn't measured:
-  count the kept rows at or above the minimum in one deep capture of a long
-  story on it. Two cases are refused though they need no new field: a row
-  whose keyword match the keyword budget cut has its cost in
-  `keyword_injections`, and under a budget below the type's own overhead
-  any row is too large, whatever it costs. **Settled by** storing the
-  cost of cut rows in a deep capture, a change of its format, at about
-  15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
-  per row, not timed), or by ruling what is left fine.
 
 - **A route-focus stub for tests is copied around.** `stubNavigation`,
   which drives a route's focus in a test, is in
