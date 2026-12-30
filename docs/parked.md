@@ -721,6 +721,24 @@ are built.
 
 ### Data-model (parked)
 
+#### A happening a deleted chapter brings back lacks a character merged since
+
+A chapter's close merges happening A into B, with Wren in A. In World the
+user merges Wren into her twin, then deletes the chapter. A returns
+without the twin, both as involved and as aware; B keeps the twin. Run
+on main and with the cure for links an undo leaves out (2026-12-30).
+Undoing the merge of the two characters gives Wren back her part in A.
+
+No small addition reaches it, by reading: the log doesn't say which
+character was kept, so a delete's payload would need a marker (a new
+format); the twin's link needs a create of its own, and a reversal logs
+no writes today; a re-run's journal can put a delta back but not take one
+away. By estimate 80 to 120 lines.
+
+**Revisit signal:** a user misses a character in a happening after a
+chapter's delete (adding them there in Plot mends it), or a change to the
+delta log's payload format for another reason.
+
 #### A chapter update's undo payload keeps unchanged columns
 
 `updateChapter` (`lib/actions/chapters/register.ts`) records every
