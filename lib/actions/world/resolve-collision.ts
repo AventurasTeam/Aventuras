@@ -11,6 +11,7 @@ import {
   happeningInvolvementsStore,
   happeningsStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import {
   COLLISION_PAIR_MISS,
   collisionPairOf,
@@ -273,7 +274,7 @@ export async function resolveCollision(
   } catch (error) {
     logger.error('action_layer.collision_resolve_failed', {
       ...context,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

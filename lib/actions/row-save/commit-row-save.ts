@@ -1,6 +1,7 @@
 import { logger } from '@/lib/diagnostics'
 import { generateId, type SubstitutablePrefix } from '@/lib/ids'
 import { generationStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import {
   PARENT_CHAIN_BROKEN,
   PARENT_CYCLE,
@@ -143,7 +144,7 @@ export async function commitRowSave(
   } catch (error) {
     logger.error(`action_layer.${rowKind}_save_failed`, {
       ...context,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

@@ -45,6 +45,7 @@ import {
   happeningsStore,
   threadsStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { resolveLeadLogged } from '@/lib/world'
 
 import { buildClassifierContext } from './classifier-context'
@@ -405,7 +406,7 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
           // A failed attempt lands nothing; unrecorded, the branch stays running until boot.
           logger.warn(
             'classifier.failure_record_retried',
-            { branchId: ctx.branchId, error: e instanceof Error ? e.message : String(e) },
+            { branchId: ctx.branchId, error: messageOf(e) },
             { actionId: ctx.actionId },
           )
           await recordFailure(ctx, error.detail)
@@ -421,7 +422,7 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
           // Left running, the branch is held until a boot resets it.
           logger.warn(
             'classifier.interrupt_restore_retried',
-            { branchId: ctx.branchId, error: e instanceof Error ? e.message : String(e) },
+            { branchId: ctx.branchId, error: messageOf(e) },
             { actionId: ctx.actionId },
           )
           await writeStatus(ctx, status)

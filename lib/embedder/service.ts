@@ -10,6 +10,7 @@ import {
   type SqlOp,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import { l2Normalize } from './local/pooling'
 import { embedLocal } from './local/runtime'
@@ -176,7 +177,7 @@ export async function embedRowsToVecOps(
   } catch (error) {
     // Surface DDL failures as a typed call error so the wizard's Finish catch
     // renders the graceful failure surface instead of a raw exec rejection.
-    const message = error instanceof Error ? error.message : String(error)
+    const message = messageOf(error)
     throw new EmbedderCallError(`vec table ensure failed: ${message}`, error)
   }
 
@@ -228,7 +229,7 @@ export async function testEmbedder(
     return {
       ok: false,
       kind: 'init',
-      message: error instanceof Error ? error.message : String(error),
+      message: messageOf(error),
     }
   }
 }

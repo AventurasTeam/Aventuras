@@ -146,7 +146,7 @@ async function runCrashRecovery(ctx: DbCtx): Promise<void> {
     recovery = await recoverInFlightRuns(ctx)
   } catch (err) {
     logger.error('bootstrap.recovery_failed', {
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
   }
   // A branch's own orphan: state: 'running' outlived the process that wrote it.
@@ -160,7 +160,7 @@ async function runCrashRecovery(ctx: DbCtx): Promise<void> {
       await resetStuckClassifierRunState(ctx, recovery.failures)
     } catch (err) {
       logger.error('bootstrap.classifier_running_reset_failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: messageOf(err),
       })
     }
   }
@@ -171,7 +171,7 @@ async function runCrashRecovery(ctx: DbCtx): Promise<void> {
     heldStoryIds = await readHeldClassifierStoryIds(ctx)
   } catch (err) {
     logger.error('bootstrap.classifier_hold_read_failed', {
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
   }
   recoveryReportStore.publish({
@@ -200,7 +200,7 @@ async function normalizeBeforeLoad(ctx: DbCtx): Promise<NormalizeOutcome> {
   try {
     return await normalizeAppSettingsRow(ctx)
   } catch (err) {
-    return { status: 'failed', error: err instanceof Error ? err.message : String(err) }
+    return { status: 'failed', error: messageOf(err) }
   }
 }
 

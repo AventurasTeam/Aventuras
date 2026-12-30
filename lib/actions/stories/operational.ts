@@ -41,6 +41,7 @@ import {
   type OpenFailureKind,
   type OpenStory,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { warmTokenEncoder } from '@/lib/tokens'
 
 import { readRecentEntries } from '../story-entries/recent-window'
@@ -163,7 +164,7 @@ export async function readBranchWorkingSet(
     logger.error('action_layer.story_open_failed', {
       storyId: row.storyId,
       kind: 'definition-corrupt',
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
     storiesStore.setOpenFailure({ storyId: row.storyId, kind: 'definition-corrupt' })
     return { status: 'failed', kind: 'definition-corrupt' }
@@ -176,7 +177,7 @@ export async function readBranchWorkingSet(
     logger.error('action_layer.story_open_failed', {
       storyId: row.storyId,
       kind: 'settings-corrupt',
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
     storiesStore.setOpenFailure({ storyId: row.storyId, kind: 'settings-corrupt' })
     return { status: 'failed', kind: 'settings-corrupt' }
@@ -352,7 +353,7 @@ export async function openStory(
   await touchStoryOpened(id, ctx, nowMs).catch((err: unknown) => {
     logger.error('action_layer.story_touch_failed', {
       storyId: id,
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
   })
   return { status: 'ok', branchId }

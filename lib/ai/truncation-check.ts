@@ -1,6 +1,7 @@
 import type { LanguageModelUsage } from 'ai'
 
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import type { ProviderInstance } from '../db'
 import { tokenFiguresOf } from './usage-figures'
@@ -65,7 +66,7 @@ export function checkInputTokens(input: {
     // Inside a call's attempt: a throw here would fail, and retry, a call that succeeded.
     logger.warn(
       'provider.truncation_notice_failed',
-      { providerId, modelId, error: error instanceof Error ? error.message : String(error) },
+      { providerId, modelId, error: messageOf(error) },
       opts,
     )
   }

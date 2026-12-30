@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 type ClipboardWrite = (text: string) => Promise<boolean>
@@ -33,7 +34,7 @@ export async function copyText(
     written = await write(text)
   } catch (error: unknown) {
     logger.error('app.clipboard_copy_failed', {
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     written = false
   }

@@ -13,6 +13,7 @@ import {
   type dbSchema,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 export type OpenFailureKind = 'definition-corrupt' | 'settings-corrupt'
 export type OpenFailure = { storyId: string; kind: OpenFailureKind }
@@ -103,7 +104,7 @@ export async function rehydrateStories(db: Db): Promise<boolean> {
   } catch (err) {
     // A transient read failure keeps the current store (the write already committed).
     logger.error('bootstrap.stories_hydrate_failed', {
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
     return false
   }

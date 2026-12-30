@@ -1,5 +1,6 @@
 import { embeddingTargetKey, type DbCtx, type EmbeddedFieldRow, type SqlOp } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import type { InstalledModelInfo } from './installed'
 import { embedderReadDim, type EmbedderConfigResolution } from './resolve-config'
@@ -165,7 +166,7 @@ export function createDrainController(deps: DrainDeps) {
         } catch (error) {
           // Per batch, not per pass: one un-embeddable row must not block the rows
           // behind it. Failed rows keep embedding_stale = 1 and retry next pass.
-          firstError ??= error instanceof Error ? error.message : String(error)
+          firstError ??= messageOf(error)
           failedRows += isolateOnFailure
             ? await isolateBatch(storyId, resolution.config, batch)
             : batch.length
@@ -198,7 +199,7 @@ export function createDrainController(deps: DrainDeps) {
       // batch — nothing was drained, so it is a plain backoff-and-retry.
       logger.warn('embedder.drain_failed', {
         storyId,
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       })
       backoffIdx = Math.min(backoffIdx + 1, BACKOFF_MS.length - 1)
       // A stop() mid-flight must not re-arm a zombie retry loop on the dead controller.

@@ -1,5 +1,6 @@
 import type { Entity } from '@/lib/db'
 import { MalformedPlaceholderError, type IdBiMap } from '@/lib/ids'
+import { messageOf } from '@/lib/thrown'
 import { TOP_LEVEL } from '@/lib/world'
 
 import { isCreateHandle, unwrapBracket } from './tags'
@@ -211,7 +212,7 @@ function resolveField<K extends DroppedRefField>(
     block[field] = resolve(value)
   } catch (e) {
     delete block[field]
-    failures.push({ field, detail: e instanceof Error ? e.message : String(e) })
+    failures.push({ field, detail: messageOf(e) })
   }
 }
 

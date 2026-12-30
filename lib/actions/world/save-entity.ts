@@ -2,6 +2,7 @@ import type { Entity } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { readSceneSource } from '@/lib/pipeline'
 import { CAST_ID_PREFIX, entitiesStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import {
   entityActions,
   placeSaveRefusal,
@@ -70,7 +71,7 @@ export async function saveEntity(args: SaveEntityArgs, ctx: DbCtx): Promise<Enti
     if (!committing)
       logger.error('action_layer.entity_save_failed', {
         ...context,
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       })
     throw error
   }
