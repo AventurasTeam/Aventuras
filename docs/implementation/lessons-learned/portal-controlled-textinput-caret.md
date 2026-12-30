@@ -180,7 +180,7 @@ bare controlled one that still faults, and an uncontrolled one.
 - **In a bottom Sheet on web a refused key shows for a frame or two**
   before it goes, and takes a key typed meanwhile with it. One host is
   there: the reader's world-time editor, whose fields
-  (`TierTupleInput`) empty on a stray `-`. Elsewhere on web it goes
+  (`TierTupleInput`) drop a stray `-`. Elsewhere on web it goes
   before it is drawn.
 - **A write that a later key overtakes is lost in the host**, not in the
   sync: that key's event carries the text from before the write, and the

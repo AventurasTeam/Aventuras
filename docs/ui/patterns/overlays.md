@@ -231,10 +231,12 @@ Primitive-layer additions on top of that contract:
 - **Animation source.** Slide-in driven by motion tokens. Native
   parity is the [NativeWind transition followup](../foundations/motion.md#nativewind-transition--on-native)
   — Sheet's slide is the v1 surface forcing resolution.
-- **Gesture path.** Drag-to-dismiss is implemented via
-  `react-native-gesture-handler` (Expo iOS / Android only). Electron
-  has no gesture path and ignores the drag affordance; outside-click
-  - Escape remain the desktop dismiss surface.
+- **Gesture path.** Drag-to-dismiss is gorhom's, over
+  `react-native-gesture-handler`, on every platform. On web and in a
+  narrow Electron window the mouse drags a bottom Sheet as a finger
+  does, by its handle or its content: a short pull springs back, a long
+  one closes it. An outside click and Escape dismiss there too. The
+  right anchor doesn't drag.
 - **Inert while closing.** A bottom Sheet's content stays mounted
   through its exit animation, about a second, and takes no pointer
   presses once its re-render after `open` turns false commits. A
