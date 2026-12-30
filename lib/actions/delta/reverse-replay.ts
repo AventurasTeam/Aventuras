@@ -17,13 +17,13 @@ import { messageOf } from '@/lib/thrown'
 import { withPlacement } from '@/lib/world'
 
 import type { DbCtx } from '../types'
-import { capturedChildren, vecSweepIdsOps, vecTableLister } from './delete-cascade'
+import { capturedChildren, capturesTable, vecSweepIdsOps, vecTableLister } from './delete-cascade'
 import { applyUndoPayload } from './delta-encoding'
-import { deletedRow, heldKey, type HeldRow } from './held-rows'
+import { deletedRow, heldKey, type HeldKey, type HeldRow } from './held-rows'
 import { journalsToDrop, type JournalHead } from './journal-drop'
 import { withKeyLocks } from './key-lock'
 import { liveLinkFilter, type LiveLinkFilter } from './live-link-filter'
-import type { RefPath } from './live-refs'
+import type { LiveRef, RefPath } from './live-refs'
 import {
   editPayloadAt,
   loadChains,
@@ -278,6 +278,8 @@ type HeldCopy = {
   removed: boolean
   /** Removed by its create's undo, so an older undo in the set cannot bring it back. */
   removedByCreate: boolean
+  /** A link this walk left out, which the holder's logged payload lacks. */
+  readonly adopted: boolean
 }
 
 /**
@@ -361,11 +363,13 @@ function rebuiltPayload(holder: Delta, copies: readonly HeldCopy[]): Record<stri
     const key = cascadeKeys[i]
     // A payload predating a cascade table stays without it.
     if (!Object.hasOwn(original, key)) return
-    payload[key] = rows.flatMap((row) => {
+    const held = rows.flatMap((row) => {
       const copy = byRow.get(heldKey(table, row.id as string))
       if (copy === undefined) return [row]
       return copy.removed ? [] : [copy.row]
     })
+    const adopted = copies.filter((c) => c.adopted && !c.removed && c.held.table === table)
+    payload[key] = [...held, ...adopted.map((c) => c.row)]
   })
   return payload
 }
@@ -499,6 +503,8 @@ type UndoWalk = {
   readonly inSet: ReadonlySet<string>
   readonly rowStates: Map<string, RowState>
   /** Links the live-link filter left out: absent once the plan has run. */
+  readonly leftOut: Set<HeldKey>
+  /** The left-out links no delete took in, so their other writes are pruned. */
   readonly skipped: RowRef[]
   // A row a delete outside the set holds takes its undo on that delete's payload copy; a
   // holder inside the set is newer, so its undo has already put the row back.
@@ -591,8 +597,12 @@ async function heldCopyOf(walk: UndoWalk, target: RowTarget): Promise<HeldCopy |
   const held = walk.set.held.byRow.get(heldId)
   if (!held || walk.inSet.has(held.holder.id)) return undefined
   if (!isAbsent(await rowStateOf(walk, target))) return undefined
-  const copy: HeldCopy = { held, row: { ...held.row }, removed: false, removedByCreate: false }
-  walk.heldCopies.set(heldId, copy)
+  return holdCopy(walk, held, false)
+}
+
+function holdCopy(walk: UndoWalk, held: HeldRow, adopted: boolean): HeldCopy {
+  const copy = { held, row: { ...held.row }, removed: false, removedByCreate: false, adopted }
+  walk.heldCopies.set(heldKey(held.table, held.id), copy)
   return copy
 }
 
@@ -698,22 +708,56 @@ function undoHeldCreate(
   walk.reowned.set(delta.id, oldestKeepingWrite(userEdits, userKept).actionId)
 }
 
+// The delete outside the set that holds the row, or that this walk has moved it to.
+function holderOutsideSet(walk: UndoWalk, key: HeldKey): Delta | undefined {
+  const holder = (walk.heldCopies.get(key)?.held ?? walk.set.held.byRow.get(key))?.holder
+  return holder && !walk.inSet.has(holder.id) ? holder : undefined
+}
+
+// The oldest delete holding a dead end, as its cascade would have captured the link: from a newer
+// one, that one's CTRL-Z would have to move it on. None if some end is in no delete.
+function adopterOf(walk: UndoWalk, table: string, deadEnds: readonly LiveRef[]): Delta | undefined {
+  const holders = deadEnds.map((ref) => holderOutsideSet(walk, heldKey(ref.table, ref.id)))
+  const [oldest] = holders
+    .filter((holder) => holder !== undefined)
+    .sort((a, b) => a.logPosition - b.logPosition)
+  if (oldest === undefined || holders.includes(undefined)) return undefined
+  const cascade = resolveByTable(oldest.targetTable)?.cascade
+  return capturesTable(cascade, oldest.undoPayload ?? {}, table) ? oldest : undefined
+}
+
+function leaveOut(
+  walk: UndoWalk,
+  table: string,
+  row: Record<string, unknown>,
+  deadEnds: readonly LiveRef[],
+): void {
+  const id = row.id as string
+  walk.leftOut.add(heldKey(table, id))
+  const holder = adopterOf(walk, table, deadEnds)
+  if (holder === undefined) walk.skipped.push({ table, id })
+  else holdCopy(walk, { table, id, holder, place: 'captured', row }, true)
+}
+
 function undoDelete(walk: UndoWalk, target: UndoTarget, liveLinks: LiveLinkFilter): void {
   const { delta, entry } = target
   const full = (delta.undoPayload ?? {}) as Record<string, unknown>
   const { children: captured, cascadeKeys } = capturedChildren(entry.cascade, full)
 
   const rowData = deletedRow(full, cascadeKeys)
-  const keepsRow = liveLinks.keepsRow(delta.branchId, delta.targetTable, rowData)
+  const deadEnds = liveLinks.deadEnds(delta.branchId, delta.targetTable, rowData)
+  const keepsRow = deadEnds.length === 0
+  // First, so the rows it captured find where it went.
+  if (!keepsRow) {
+    walk.rowStates.set(target.key, { ref: target.ref, row: {}, presence: 'missing' })
+    leaveOut(walk, delta.targetTable, rowData, deadEnds)
+  }
   const children = keepsRow ? liveLinks.keptChildren(delta.branchId, captured) : []
   const kept = new Set(children.flatMap((child) => child.rows))
   for (const { table, rows } of captured)
-    for (const row of rows) if (!kept.has(row)) walk.skipped.push({ table, id: row.id as string })
-  if (!keepsRow) {
-    walk.rowStates.set(target.key, { ref: target.ref, row: {}, presence: 'missing' })
-    walk.skipped.push(target.ref)
-    return
-  }
+    for (const row of rows)
+      if (!kept.has(row)) leaveOut(walk, table, row, liveLinks.deadEnds(delta.branchId, table, row))
+  if (!keepsRow) return
   emitInsert(walk, target, rowData)
   walk.rowStates.set(target.key, { ref: target.ref, row: { ...rowData }, presence: 'live' })
 
@@ -872,6 +916,7 @@ async function buildUndoOps(
     writeBranchId,
     inSet: new Set(set.rows.map((r) => r.id)),
     rowStates: new Map(),
+    leftOut: new Set(),
     skipped: [],
     heldCopies: new Map(),
     ops: [],
@@ -882,11 +927,11 @@ async function buildUndoOps(
     survivors: new Map(),
   }
   const listVecTables = vecTableLister(ctx)
-  const liveLinks = await liveLinkFilter(
-    set.rows,
-    ctx,
-    ({ table, id }) => walk.rowStates.get(rowKey(table, writeBranchId, id))?.presence === 'live',
-  )
+  const liveLinks = await liveLinkFilter(set.rows, ctx, ({ table, id }) => {
+    if (walk.leftOut.has(heldKey(table, id))) return 'left-out'
+    const state = walk.rowStates.get(rowKey(table, writeBranchId, id))
+    return state?.presence === 'live' ? 'restored' : undefined
+  })
 
   const transient = transientRows(set.rows)
   for (const delta of set.rows) {
@@ -914,6 +959,14 @@ async function buildUndoOps(
     throw new ReversalIntegrityError(
       'pruned-outside-redo',
       `${stranded.targetTable}:${stranded.targetId} ends absent; pruning ${stranded.id} would leave redo inexact`,
+      set.rows[0]?.actionId ?? 'reversal',
+    )
+  // Redo puts the delete back with the link in its payload and leaves the holder's as rewritten.
+  const adopted = [...walk.heldCopies.values()].find((copy) => copy.adopted)
+  if (options.keepRedoExact && adopted)
+    throw new ReversalIntegrityError(
+      'held-in-redo',
+      `${adopted.held.table}:${adopted.held.id} moves into ${adopted.held.holder.id}, which redo would not take it out of`,
       set.rows[0]?.actionId ?? 'reversal',
     )
   const survivorRewrites = settledSurvivors(walk, strandedWrites)

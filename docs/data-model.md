@@ -3134,11 +3134,13 @@ keeps is re-owned to the oldest such write, as a `user_edit` with no
 entry. A reversal can also change a delta it does not replay: reversing
 a write to a row that a delete still in the log holds applies the undo
 to that delete's `undo_payload` copy, and prunes the delete when the
-row was its target; a relationship the reversal leaves absent takes
-its other logged writes with it; a relationship, awareness row,
+row was its target; a link whose far end is still gone moves into the
+delete that holds that end; a relationship the reversal leaves absent
+takes its other logged writes with it; a relationship, awareness row,
 involvement or translation the reversal restores takes one added again
-since, with its writes; and a surviving later delta on a reversed row gets its prior
-value rewritten as if the reversed delta had never been written, since an undo reverts only its own write
+since, with its writes; and a surviving later delta on a reversed row
+gets its prior value rewritten as if the reversed delta had never been
+written, since an undo reverts only its own write
 ([`generation-pipeline.md → Reverse-replay`](./generation-pipeline.md#reverse-replay)).
 Forward writes only ever append; only a reversal prunes or edits, and
 what it edits is a delete's payload, a kept create's owner or a
