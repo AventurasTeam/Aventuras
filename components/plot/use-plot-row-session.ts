@@ -48,11 +48,12 @@ export function usePlotRowSession<Draft extends FieldValues>({
   onSession,
 }: PlotRowSessionOptions<Draft>): RowSaveSession<Draft> {
   const commit = useCallback(
-    async (draft: Draft): Promise<RowCommitResult> => {
+    async (draft: Draft, created: (rowKey: string) => void): Promise<RowCommitResult> => {
       const result = await onSave(draft)
       if (result.status === 'rejected') {
         return { status: 'rejected', reason: saveRejectionText(result.code) }
       }
+      if (rowId == null) created(result.id)
       // The write landed: a throwing handler must not read as a failed save, or a retry
       // would create the row twice.
       try {
@@ -66,7 +67,7 @@ export function usePlotRowSession<Draft extends FieldValues>({
       }
       return { status: 'ok' }
     },
-    [kind, onSave, onSaved],
+    [kind, rowId, onSave, onSaved],
   )
   return useRowSaveSession<Draft>({
     rowKey: rowId ?? `create:${kind}:${createSeq}`,

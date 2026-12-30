@@ -730,8 +730,8 @@ each adds its own (C8). The seeded stories have piggyback on
     toggle renders enabled and saves through the session, a stored `on`
     switched to a patch carrying `piggybackMode: 'off'` (a
     `PiggybackToggleSaves` story beside `MentionedPlacesToggleSaves`);
-    `ThresholdPresetChipWritesTokens`, which pins the whole patch, gains
-    the key; it disables with the panel in
+    `ThresholdPresetChipWritesTokens` stays as it is: an untouched
+    `piggybackMode` isn't in the patch; it disables with the panel in
     `Disabled`; a record slot renders under the toggle and a status slot
     after `Create mentioned places`, and with neither slot the section
     renders as before.

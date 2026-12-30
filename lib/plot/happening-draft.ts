@@ -8,6 +8,7 @@ import type {
   NewHappening,
   NewHappeningInvolvement,
 } from '@/lib/db'
+import { cleanLabel } from '@/lib/keyword-terms'
 import { blankToNull } from '@/lib/text'
 
 import { PLOT_ISSUE } from './issues'
@@ -145,8 +146,8 @@ export function happeningPatch(row: Happening, draft: HappeningDraft): Happening
   if (title !== row.title.trim()) patch.title = title
   const description = blankToNull(draft.description)
   if (description !== blankToNull(row.description ?? '')) patch.description = description
-  const category = blankToNull(draft.category)
-  if (category !== blankToNull(row.category ?? '')) patch.category = category
+  const category = cleanLabel(draft.category)
+  if (category !== cleanLabel(row.category)) patch.category = category
   if (draft.icon !== row.icon) patch.icon = draft.icon
   const temporal = blankToNull(draft.temporal)
   // A blank-but-non-null committed temporal (classifier writes verbatim) still trips
@@ -255,7 +256,7 @@ export function happeningActions({
       branchId,
       title: draft.title.trim(),
       description: blankToNull(draft.description),
-      category: blankToNull(draft.category),
+      category: cleanLabel(draft.category),
       icon: draft.icon,
       temporal: blankToNull(draft.temporal),
       occurredAtEntryId: draft.occurredAtEntryId,

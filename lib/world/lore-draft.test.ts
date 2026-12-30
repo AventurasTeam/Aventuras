@@ -120,6 +120,20 @@ describe('loreActions', () => {
     expect(update).toMatchObject({ payload: { patch: { category: 'Cosmology' } } })
   })
 
+  it('writes a category typed with a split accent as the composed one', () => {
+    const draft = { ...loreDraftFrom(ROW), category: ' Cafe\u0301  life ' }
+    const [update] = loreActions({ branchId: 'b1', row: ROW, draft, id: ROW.id, now: 5 })
+    expect(update).toMatchObject({ payload: { patch: { category: 'Caf\u00e9 life' } } })
+    const [create] = loreActions({ branchId: 'b1', row: null, draft, id: 'lore_2', now: 5 })
+    expect(create).toMatchObject({ payload: { entry: { category: 'Caf\u00e9 life' } } })
+  })
+
+  it('emits nothing for an untouched category stored with a split accent', () => {
+    const row: Lore = { ...ROW, category: 'Cafe\u0301' }
+    const draft = loreDraftFrom(row)
+    expect(loreActions({ branchId: 'b1', row, draft, id: row.id, now: 5 })).toEqual([])
+  })
+
   it('writes a re-cased keyword: its stored spelling changes though matching ignores case', () => {
     const draft = { ...loreDraftFrom(ROW), keywords: ['aetherium'] }
     const [update] = loreActions({ branchId: 'b1', row: ROW, draft, id: ROW.id, now: 5 })

@@ -763,7 +763,8 @@ acceptable, entry-ref pickers.
     the typed value doesn't exactly match any source entry
     (case-insensitive comparison; under `as-typed`, case-sensitive,
     so a case-only variant gets the row after the entry it varies
-    and re-casing is a deliberate pick). Visually distinct from
+    and re-casing is a deliberate pick; a split accent or a doubled
+    space is no variant there either). Visually distinct from
     suggestions (e.g., separator above + muted "+ Add new" label
     prefix).
 
@@ -780,7 +781,8 @@ acceptable, entry-ref pickers.
   to hit a known value. An accent typed as a letter and its mark, or a
   doubled space, is no difference either, as for every term.
 - **Match on whitespace-trimmed value** — leading/trailing
-  whitespace ignored for matching; commit value is also trimmed.
+  whitespace ignored for matching; a new value commits as every term
+  is stored: trimmed, single-spaced, its accents composed.
 
 ### Default Enter behavior
 
@@ -789,7 +791,7 @@ acceptable, entry-ref pickers.
   any case, so Enter on a whole entry commits it rather than a longer
   entry that contains it.
 - **No matching suggestions** → treat as `+ Add new` and commit
-  the trimmed typed text.
+  the typed text, cleaned as above.
 
 Empty input is a no-op on Enter — the consuming form decides
 whether the field is required (and disables its submit button

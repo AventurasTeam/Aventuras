@@ -151,6 +151,21 @@ describe('a title put back while its save is out', () => {
   })
 })
 
+describe('an edit begun while a save of another column is out', () => {
+  it('leaves the saved column clean, and one put back on its old value an edit', async () => {
+    const session = mountPanel()
+    session.type('about-title', 'New')
+    session.startSave()
+    session.type('about-description', 'Two couriers.')
+    await session.land()
+    expect(session.dirtyFields()).toEqual(['description'])
+
+    session.type('about-title', 'Old')
+    expect(field('about-title').value).toBe('Old')
+    expect(session.dirtyFields()).toEqual(['title', 'description'])
+  })
+})
+
 describe('About beside another screen of the story', () => {
   it('stays clean over a column that screen saves while a title save is out', async () => {
     const session = mountPanel()

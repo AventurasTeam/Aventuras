@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -9,6 +9,8 @@ import {
   type ErrorState,
 } from '@/components/compounds/generation-status-pill'
 import { TruncatedText } from '@/components/compounds/truncated-text'
+import { BranchChip } from '@/components/reader/branch-chip'
+import { ChapterChip } from '@/components/reader/chapter-chip'
 import { TimeChip } from '@/components/reader/time-chip'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
@@ -363,7 +365,22 @@ export const InStoryLongTitle: Story = {
   },
 }
 
-const PHONE_ERRORS = [
+const READER_CHIPS = (
+  <>
+    <ChapterChip number={14} />
+    <TimeChip
+      seconds={0}
+      // As long as the built-in calendar writes one.
+      frame={{
+        calendar: EARTH_GREGORIAN,
+        origin: { year: 2024, month: 9, day: 28, hour: 22, minute: 45, second: 0 },
+      }}
+    />
+    <BranchChip count={3} currentName="main" />
+  </>
+)
+
+const STICKY_ERRORS = [
   {
     error: { code: 'memory-incomplete', pendingRows: 27 },
     name: t('chrome.generationStatusPill.error.memoryIncomplete', { count: 27 }),
@@ -372,12 +389,13 @@ const PHONE_ERRORS = [
 ] satisfies { error: ErrorState; name: string }[]
 
 function errorBars() {
-  return PHONE_ERRORS.map(({ error, name }) => {
+  return STICKY_ERRORS.map(({ error, name }) => {
     const bar = within(screen.getByTestId(`bar-${error.code}`))
     const box = (el: Element) => el.getBoundingClientRect()
     return {
       pill: bar.getByRole('button', { name }),
       title: box(bar.getByText(LONG_TITLE)),
+      branch: bar.queryByTestId('branch-chip'),
       settings: box(bar.getByRole('button', { name: t('chrome.storySettings') })),
       actions: box(bar.getByRole('button', { name: t('chrome.actions') })),
     }
@@ -385,8 +403,12 @@ function errorBars() {
 }
 
 // One bar per sticky error, over a title that takes whatever room the bar leaves it.
-function phoneErrorPill(width: number, play: Story['play'], rootFontPx = 16): Story {
-  const phone = `phone${width}`
+function errorPill(
+  width: number,
+  play: Story['play'],
+  { rootFontPx = 16, centerExtras }: { rootFontPx?: number; centerExtras?: ReactNode } = {},
+): Story {
+  const phone = `bar${width}`
   return {
     globals: { viewport: { value: phone } },
     parameters: {
@@ -406,12 +428,13 @@ function phoneErrorPill(width: number, play: Story['play'], rootFontPx = 16): St
     },
     render: () => (
       <View>
-        {PHONE_ERRORS.map(({ error }) => (
+        {STICKY_ERRORS.map(({ error }) => (
           <View key={error.code} testID={`bar-${error.code}`} style={{ height: 200 }}>
             <ScreenShell
               variant="in-story"
               title={<TruncatedText className="font-semibold">{LONG_TITLE}</TruncatedText>}
               chapterProgress={progressAt(50)}
+              centerExtras={centerExtras}
               statusSlot={<GenerationStatusPill error={error} onErrorTap={noop} />}
               onBack={noop}
               onOpenStorySettings={noop}
@@ -443,11 +466,11 @@ const titleAndActionsKeepTheirRoom: Story['play'] = () => {
 }
 
 /** A sticky error's pill is short on a phone: the title stays readable and Actions in the bar. */
-export const InStoryPhoneErrorPillAt320 = phoneErrorPill(320, titleAndActionsKeepTheirRoom)
-export const InStoryPhoneErrorPillAt360 = phoneErrorPill(360, titleAndActionsKeepTheirRoom)
+export const InStoryPhoneErrorPillAt320 = errorPill(320, titleAndActionsKeepTheirRoom)
+export const InStoryPhoneErrorPillAt360 = errorPill(360, titleAndActionsKeepTheirRoom)
 
 /** Text the bar has no room for, a larger font's here, cuts the pill's label, never the icons. */
-export const InStoryPhoneErrorPillAtDoubleText = phoneErrorPill(
+export const InStoryPhoneErrorPillAtDoubleText = errorPill(
   320,
   () => {
     for (const { pill, settings, actions } of errorBars()) {
@@ -458,8 +481,71 @@ export const InStoryPhoneErrorPillAtDoubleText = phoneErrorPill(
       expect(actions.right).toBeLessThanOrEqual(window.innerWidth)
     }
   },
-  32,
+  { rootFontPx: 32 },
 )
+
+const nothingLiesOnTheChips: Story['play'] = () => {
+  for (const { pill, title, branch, settings, actions } of errorBars()) {
+    const chip = branch!.getBoundingClientRect()
+    expect(title.width).toBeGreaterThanOrEqual(40)
+    expect(chip.right).toBeLessThanOrEqual(pill.getBoundingClientRect().left)
+    expect(branch).toContainElement(
+      document.elementFromPoint(chip.right - 4, chip.top + chip.height / 2) as HTMLElement,
+    )
+    expect(pill.getBoundingClientRect().right).toBeLessThanOrEqual(settings.left)
+    expect(actions.right).toBeLessThanOrEqual(window.innerWidth)
+    const label = pill.firstElementChild!
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+  }
+}
+
+/** A wide bar holds the reader's chips beside the title, and the pill gives way to both. */
+export const InStoryTabletErrorPillAt640 = errorPill(640, nothingLiesOnTheChips, {
+  centerExtras: READER_CHIPS,
+})
+export const InStoryTabletErrorPillAt700 = errorPill(700, nothingLiesOnTheChips, {
+  centerExtras: READER_CHIPS,
+})
+/** The narrowest bar that shows the whole sentence. */
+export const InStoryTabletErrorPillAt800 = errorPill(800, nothingLiesOnTheChips, {
+  centerExtras: READER_CHIPS,
+})
+
+/** A run keeps its words at every width that shows chips in the bar. */
+export const InStoryTabletRunningPillAt640: Story = {
+  globals: { viewport: { value: 'bar640' } },
+  parameters: InStoryTabletErrorPillAt640.parameters,
+  render: () => (
+    <ScreenShell
+      variant="in-story"
+      title={<TruncatedText className="font-semibold">{LONG_TITLE}</TruncatedText>}
+      chapterProgress={progressAt(50)}
+      centerExtras={READER_CHIPS}
+      statusSlot={
+        <GenerationStatusPill
+          activePhase="closing-chapter"
+          beforeTurn
+          onCancel={noop}
+          onErrorTap={noop}
+        />
+      }
+      onBack={noop}
+      onOpenStorySettings={noop}
+      onOpenActions={noop}
+    >
+      <BodyPlaceholder label="closing-chapter" />
+    </ScreenShell>
+  ),
+  play: async () => {
+    const phase = t('chrome.generationStatusPill.phase.closingChapterBeforeTurn')
+    const pill = await screen.findByRole('button', { name: phase })
+    expect(window.innerWidth).toBe(640)
+    expect(pill).toHaveTextContent(phase)
+    expect(screen.getByTestId('branch-chip').getBoundingClientRect().right).toBeLessThanOrEqual(
+      pill.getBoundingClientRect().left,
+    )
+  },
+}
 
 export const WithBanners: Story = {
   render: () => (

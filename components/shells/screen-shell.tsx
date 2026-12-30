@@ -212,22 +212,21 @@ export function ScreenShell({
           )}
         >
           {leftSlot}
-          <View className="min-w-0 flex-1 flex-row items-center gap-3">
+          <View className="min-w-0 flex-1 flex-row items-center gap-2">
             {/* 16 px text on a 16 px line is shorter than the font: Android cuts the descenders. */}
             <TextClassContext.Provider value="text-fg-primary !leading-[20px] translate-y-[0.08em]">
               {/* Grows without inline extras, so a title's % max-width resolves against the bar. */}
               <View
                 className={cn(
                   'min-w-0 flex-shrink flex-row items-center',
-                  inlineCenterExtras == null && 'grow',
+                  inlineCenterExtras == null ? 'grow' : 'mr-1',
                 )}
               >
                 {title}
               </View>
             </TextClassContext.Provider>
-            {inlineCenterExtras != null ? (
-              <View className="flex-row items-center gap-2">{inlineCenterExtras}</View>
-            ) : null}
+            {/* No box round them: in the title's row, the time chip shortens along with it. */}
+            {inlineCenterExtras}
           </View>
           {rightCluster}
         </View>

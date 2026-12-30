@@ -10,7 +10,7 @@ export const POPOVER_EDGE_GAP_PX = 8
 
 // Radix stops its content flush with the window, and rn-primitives forwards no `collisionPadding`:
 // the box inside that content carries the room as a margin of `POPOVER_EDGE_GAP_PX`. None faces
-// the trigger, or Radix's content would cover its edge and take the presses there.
+// the trigger, or the box would stand off it. global.css gives a press on the margin to the page.
 const WEB_EDGE_MARGIN =
   'mx-2 max-w-[calc(100vw-16px)] [[data-side=bottom]>&]:mb-2 [[data-side=top]>&]:mt-2'
 

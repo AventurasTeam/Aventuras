@@ -2,8 +2,7 @@ import { z } from 'zod'
 
 import type { PipelineAction } from '@/lib/actions'
 import { INJECTION_MODES, type Lore, type NewLore } from '@/lib/db'
-import { dedupeTerms } from '@/lib/keyword-terms'
-import { blankToNull } from '@/lib/text'
+import { cleanLabel, dedupeTerms } from '@/lib/keyword-terms'
 
 import { editedList } from './draft-text'
 import { prioritySchema } from './entity-draft'
@@ -58,8 +57,8 @@ function lorePatch(row: Lore, draft: LoreDraft): LorePatch {
   if (title !== row.title.trim()) patch.title = title
   const body = draft.body.trim()
   if (body !== (row.body ?? '').trim()) patch.body = body
-  const category = blankToNull(draft.category)
-  if (category !== blankToNull(row.category ?? '')) patch.category = category
+  const category = cleanLabel(draft.category)
+  if (category !== cleanLabel(row.category)) patch.category = category
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode
   if (draft.priority !== row.priority) patch.priority = draft.priority
   // Padding and an added repeat aren't edits; a re-cased term or a dropped twin is.
@@ -88,7 +87,7 @@ export function loreActions({ branchId, row, draft, id, now }: LoreActionArgs): 
       branchId,
       title: draft.title.trim(),
       body: draft.body.trim(),
-      category: blankToNull(draft.category),
+      category: cleanLabel(draft.category),
       injectionMode: draft.injectionMode,
       priority: draft.priority,
       keywords: dedupeTerms(draft.keywords),

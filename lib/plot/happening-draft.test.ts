@@ -355,6 +355,19 @@ describe('happeningActions', () => {
     expect(build(happeningDraftFrom(rawRow, rawLinks), rawRow, rawLinks)).toEqual([])
   })
 
+  it('writes a category typed with a split accent as the composed one', () => {
+    const draft = { ...happeningDraftFrom(ROW, LINKS), category: ' Cafe\u0301  life ' }
+    expect(build(draft)).toMatchObject([{ payload: { patch: { category: 'Caf\u00e9 life' } } }])
+    expect(build(draft, null)[0]).toMatchObject({
+      payload: { entry: { category: 'Caf\u00e9 life' } },
+    })
+  })
+
+  it('emits nothing for an untouched category stored with a split accent', () => {
+    const row: Happening = { ...ROW, category: 'Cafe\u0301' }
+    expect(build(happeningDraftFrom(row, LINKS), row)).toEqual([])
+  })
+
   it('switches the anchor from an entry ref to free text as one patch', () => {
     const draft = {
       ...happeningDraftFrom(ROW, LINKS),

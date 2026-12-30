@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import type { PipelineAction } from '@/lib/actions'
 import { INJECTION_MODES, THREAD_STATUSES, type NewThread, type Thread } from '@/lib/db'
+import { cleanLabel } from '@/lib/keyword-terms'
 import { blankToNull } from '@/lib/text'
 
 import { PLOT_ISSUE } from './issues'
@@ -51,8 +52,8 @@ export function threadPatch(row: Thread, draft: ThreadDraft): ThreadPatch {
   if (title !== row.title.trim()) patch.title = title
   const description = blankToNull(draft.description)
   if (description !== blankToNull(row.description ?? '')) patch.description = description
-  const category = blankToNull(draft.category)
-  if (category !== blankToNull(row.category ?? '')) patch.category = category
+  const category = cleanLabel(draft.category)
+  if (category !== cleanLabel(row.category)) patch.category = category
   if (draft.icon !== row.icon) patch.icon = draft.icon
   if (draft.status !== row.status) patch.status = draft.status
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode
@@ -83,7 +84,7 @@ export function threadActions({
       branchId,
       title: draft.title.trim(),
       description: blankToNull(draft.description),
-      category: blankToNull(draft.category),
+      category: cleanLabel(draft.category),
       icon: draft.icon,
       status: draft.status,
       injectionMode: draft.injectionMode,

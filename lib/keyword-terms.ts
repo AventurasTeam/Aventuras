@@ -1,4 +1,4 @@
-import { oneLine } from '@/lib/text'
+import { blankToNull, oneLine } from '@/lib/text'
 
 /**
  * The shape every keyword term is compared under: single-spaced, lowercased, NFC. Outside `lib/retrieval` so every
@@ -20,6 +20,11 @@ export function searchTerm(s: string): string {
 /** A term as stored: whitespace runs collapsed to one space, trimmed, NFC. */
 export function cleanTerm(s: string): string {
   return oneLine(s).normalize('NFC')
+}
+
+/** An optional label as stored: through `cleanTerm`, null when blank. */
+export function cleanLabel(s: string | null): string | null {
+  return blankToNull(cleanTerm(s ?? ''))
 }
 
 /**

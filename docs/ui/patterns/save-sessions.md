@@ -241,8 +241,10 @@ end.** The write can land under a field changed again meanwhile, one put
 back on its stored value included: that reads clean until the store shows
 the written one, and is an edit again after it. With such an edit the leave
 stays behind the guard's modal; without one it goes, whether the write
-landed or failed with nothing left to save. A change that saves the same,
-a space typed after a name, is no edit. When a settings write lands but its
+landed or failed with nothing left to save. A create's Save is no
+exception: its row opens with what was typed since the Save still in the
+form, as edits over it. On a settings surface, a
+change that saves the same, a space typed after a name, is no edit. When a settings write lands but its
 store can't be re-read, the screen can't tell the two apart, so any field
 changed meanwhile keeps the leave. Over one that reads clean the modal's
 Save would write nothing: it disables and says the screen is out of date,

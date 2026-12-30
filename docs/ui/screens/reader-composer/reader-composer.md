@@ -168,7 +168,8 @@ inside the template.
 - **Top-bar time chip** — small clock icon + label, after the chapter
   chip. Hidden only with no active calendar, when the formatter can't
   render the time, or on an empty label. Renders the formatter's output
-  as opaque text. `max-width: 260px` with ellipsis on overflow; a
+  as opaque text. `max-width: 260px` with ellipsis on overflow, and in
+  the top bar's row it shortens along with the title; a
   truncated label opens in full in the
   [tap-to-tooltip popover](../../foundations/mobile/touch.md#tap-to-tooltip-on-inert-chrome-text),
   on a 44 px touch target. Becomes interactive (click → popover) when

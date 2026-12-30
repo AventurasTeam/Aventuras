@@ -333,6 +333,35 @@ export const EnterTakesADecomposedWholeEntry: Story = {
   },
 }
 
+/** as-typed too: only a re-casing is another entry, and it commits with the accent composed. */
+export const AsTypedTakesADecomposedEntryAsItsOwn: Story = {
+  args: { onCommit: fn() },
+  render: ({ onCommit }) => (
+    <ControlledAutocomplete
+      sourceList={['Ancient Caf\u00e9', 'CAF\u00c9', 'Caf\u00e9']}
+      casingNormalization="as-typed"
+      placeholder="Category…"
+      onCommit={onCommit}
+    />
+  ),
+  play: async ({ canvas, args }) => {
+    const input = await canvas.findByPlaceholderText('Category…')
+    await userEvent.click(input)
+    await userEvent.type(input, 'Cafe\u0301')
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').map((row) => row.textContent)).toEqual([
+        'Caf\u00e9',
+        'CAF\u00c9',
+        'Ancient Caf\u00e9',
+      ]),
+    )
+    await userEvent.clear(input)
+    await userEvent.type(input, 'cafe\u0301')
+    await userEvent.click(await screen.findByRole('option', { name: /Add new/ }))
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledWith('caf\u00e9'))
+  },
+}
+
 /** A list holding two casings of one entry commits the one picked. */
 export const PickingACaseVariantCommitsThePick: Story = {
   args: { onCommit: fn() },

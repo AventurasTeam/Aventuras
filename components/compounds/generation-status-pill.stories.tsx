@@ -52,6 +52,22 @@ export const ActiveReasoning: Story = {
   },
 }
 
+/** color.md → Focus: the app's ring on the pill, not the browser's outline round its box. */
+export const KeyboardFocusRingsTheRunningPill: Story = {
+  render: () => (
+    <GenerationStatusPill activePhase="reasoning" onCancel={onCancel} onErrorTap={onErrorTap} />
+  ),
+  play: async () => {
+    const pill = screen.getByRole('button', {
+      name: t('chrome.generationStatusPill.phase.reasoning'),
+    })
+    await userEvent.tab()
+    expect(pill).toHaveFocus()
+    expect(getComputedStyle(pill).outlineColor).toBe('rgba(0, 0, 0, 0)')
+    await waitFor(() => expect(getComputedStyle(pill).boxShadow).toMatch(/0px 0px 0px 2px/))
+  },
+}
+
 export const ActiveRecallingMemory: Story = {
   render: () => (
     <GenerationStatusPill

@@ -572,8 +572,9 @@ namespace.
   scroll continues. Per [`layout.md → Container conventions`](../foundations/mobile/layout.md#container-conventions).
 - **Anchor positioning** — collision-aware via rn-primitives;
   flips to the opposite side or shifts when viewport edge would
-  clip, and stops 8 px short of that edge, inside the safe area on
-  native.
+  clip. On web it stops 8 px short of every edge. On native it does so
+  at the sides, inside the safe area; one low on the screen can still
+  end flush with the bottom.
 
 **Behavior contract.** Dismissal surfaces, scroll-locking semantics,
 and stacking rules are canonical in

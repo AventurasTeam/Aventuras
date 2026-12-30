@@ -609,6 +609,19 @@
   outline: none;
 }
 
+/* The room a popover keeps to the window's edge is no part of it: a press there is one outside.
+ * `!important` for the inline `auto` Radix sets over a modal; its `none`, on a popover under one,
+ * holds for the card too. */
+[data-radix-popper-content-wrapper]:has(> [role='dialog']) {
+  pointer-events: none;
+}
+[data-radix-popper-content-wrapper] > [role='dialog']:not([style*='pointer-events: none']) {
+  pointer-events: none !important;
+}
+[data-radix-popper-content-wrapper] > [role='dialog']:not([style*='pointer-events: none']) > * {
+  pointer-events: auto;
+}
+
 /* Themed scrollbars — Chromium (Electron) and Firefox.
  *
  * Defaults look bad on dark themes (white-on-black tracks, mismatch

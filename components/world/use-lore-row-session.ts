@@ -42,11 +42,12 @@ export function useLoreRowSession({
   onSession,
 }: LoreRowSessionOptions): RowSaveSession<LoreDraft> {
   const commit = useCallback(
-    async (draft: LoreDraft): Promise<RowCommitResult> => {
+    async (draft: LoreDraft, created: (rowKey: string) => void): Promise<RowCommitResult> => {
       const result = await onSave(draft)
       if (result.status === 'rejected') {
         return { status: 'rejected', reason: saveRejectionText(result.code) }
       }
+      if (rowId == null) created(result.id)
       // The write landed: a throwing onSaved must not read as failed, or a retry creates it twice.
       try {
         onSaved(result.id)
@@ -58,7 +59,7 @@ export function useLoreRowSession({
       }
       return { status: 'ok' }
     },
-    [onSave, onSaved],
+    [rowId, onSave, onSaved],
   )
   return useRowSaveSession<LoreDraft>({
     rowKey: rowId ?? `create:lore:${createSeq}`,

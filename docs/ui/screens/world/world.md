@@ -1097,8 +1097,8 @@ Two fields, no sub-sections.
   illustrative, not enumerated). On focus, a popover surfaces
   existing categories from this branch's lore as autocomplete
   suggestions, keeping casual taxonomy consistent without forcing
-  an enum. A category saves exactly as typed or picked, casing
-  included. Empty = `— uncategorized —` placeholder.
+  an enum. A category saves as typed or picked, casing included,
+  its spacing and split accents cleaned as a keyword's are. Empty = `— uncategorized —` placeholder.
 - **Body textarea** — grows with its content from 12 rows and
   scrolls internally past 40, per the
   [Textarea primitive](../../patterns/forms.md#textarea-primitive)'s

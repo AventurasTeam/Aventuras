@@ -537,6 +537,7 @@ export const AFailedReadOffersRetry: Story = {
     await expectPointer('ch. 4·entry #46·main·22 Dec 14:22:07·light·97 KB')
     await expect(within(opened()).queryByText(FAILED)).toBeNull()
     await expect(exportButton()).toBeVisible()
+    await waitFor(() => expect(opened()).toHaveFocus(), WAIT)
   },
 }
 
