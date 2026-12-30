@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { isMouseBackInert } from '@/hooks/use-inert-mouse-back'
@@ -477,6 +477,42 @@ export const ClosingClearsTheHighlight: Story = {
 
     await userEvent.keyboard('{Enter}')
     await expect(screen.getByText('picked: nothing')).toBeVisible()
+  },
+}
+
+// While an IME composes, its keys are its own: Escape, the arrows and Enter all work its candidates.
+async function compositionKeysLeaveTheListAlone(field: HTMLElement, opener: HTMLElement) {
+  await waitFor(() => expect(opener).toHaveAttribute('aria-expanded', 'true'))
+  const highlighted = field.getAttribute('aria-activedescendant')
+  for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+    fireEvent.keyDown(field, { key, isComposing: true })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(opener).toHaveAttribute('aria-expanded', 'true')
+    expect(field.getAttribute('aria-activedescendant')).toBe(highlighted)
+  }
+
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(opener).toHaveAttribute('aria-expanded', 'false'))
+}
+
+export const CompositionKeysLeaveTheInlineListAlone: Story = {
+  render: () => <AsTriggerDemo />,
+  play: async () => {
+    const input = screen.getByRole('combobox')
+    await userEvent.click(input)
+    await compositionKeysLeaveTheListAlone(input, input)
+  },
+}
+
+/** Radix hears Escape itself, ahead of the search field. */
+export const CompositionKeysLeaveThePopoverListAlone: Story = {
+  render: () => <InOverlayDemo />,
+  play: async () => {
+    const trigger = screen.getByRole('button', { name: 'Pick a country' })
+    await userEvent.click(trigger)
+    const search = await screen.findByRole('combobox')
+    await waitFor(() => expect(search).toHaveFocus())
+    await compositionKeysLeaveTheListAlone(search, trigger)
   },
 }
 

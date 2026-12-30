@@ -310,6 +310,8 @@ non-disabled rows of `sections`.
 - `Esc` — with `escClearsQueryFirst` false (the default) it closes
   in one press; with it true, a non-empty query is cleared first
   and a second `Esc` closes.
+- While an IME composes, `Esc`, `Enter` and the arrows belong to it: the
+  list neither closes, picks nor moves its highlight.
 
 **Activation and close.** A row-body press or `Enter` closes the
 overlay first, then calls `onActivate(row)` — closing first

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Platform, Pressable, type TextInputKeyPressEvent, View } from 'react-native'
 
 import { Icon } from '@/components/ui/icon'
+import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
@@ -88,7 +89,7 @@ export function InlineEditableName({
   }, [onChange, value])
 
   const handleKeyPress = (e: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web') return
+    if (Platform.OS !== 'web' || isComposing(e)) return
     const key = e.nativeEvent.key
     if (key === 'Escape') {
       e.preventDefault?.()

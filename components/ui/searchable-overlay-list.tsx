@@ -49,6 +49,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
+import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { POPOVER_EDGE_GAP_PX, PopoverEdgeContent } from '@/components/ui/popover-edge-content'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
@@ -1521,7 +1522,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
 
   const onKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
-      if (Platform.OS !== 'web') return
+      if (Platform.OS !== 'web' || isComposing(e)) return
       const key = e.nativeEvent.key
       if (key === 'ArrowDown') {
         e.preventDefault?.()
@@ -1691,6 +1692,9 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
       role="dialog"
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      onEscapeKeyDown={(e) => {
+        if (isComposing({ nativeEvent: e })) e.preventDefault()
+      }}
       onCloseAutoFocus={(e) => {
         // Don't reclaim focus another surface already took.
         const active = document.activeElement
@@ -1910,7 +1914,7 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
 
   const onKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
-      if (Platform.OS !== 'web' || disabled) return
+      if (Platform.OS !== 'web' || disabled || isComposing(e)) return
       const key = e.nativeEvent.key
       if (key === 'ArrowDown') {
         e.preventDefault?.()

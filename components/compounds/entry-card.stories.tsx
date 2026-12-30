@@ -244,6 +244,16 @@ export const EscapeCancelsTheEditAlone: StoryT = {
   },
 }
 
+/** An Escape that ends an IME composition drops the composition, not the edit. */
+export const EscapeEndingACompositionKeepsTheEdit: StoryT = {
+  ...wrap,
+  args: { ...EditMode.args, onCancelEdit: fn() } as EntryCardProps,
+  play: async ({ args }) => {
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape', isComposing: true })
+    expect(args.onCancelEdit).not.toHaveBeenCalled()
+  },
+}
+
 /** The head turn's action: the reply below it answers text that is being rewritten. */
 export const EditModeWithRegen: StoryT = {
   ...wrap,

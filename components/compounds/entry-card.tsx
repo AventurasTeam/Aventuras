@@ -44,6 +44,7 @@ import {
 } from '@/components/ui/dialog'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
+import { isComposing } from '@/components/ui/ime'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
 import { TextLink } from '@/components/ui/text-link'
@@ -1308,7 +1309,7 @@ export function EntryCard({
             autoFocus={editStart.focus}
             aria-label={t('reader:entryCard.editContent')}
             onKeyPress={(e) => {
-              if (e.nativeEvent.key !== 'Escape') return
+              if (e.nativeEvent.key !== 'Escape' || isComposing(e)) return
               e.preventDefault?.()
               onCancelEdit?.()
             }}

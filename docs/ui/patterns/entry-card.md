@@ -551,7 +551,8 @@ When `editing === true`:
 - `onContentChange(next)` fires on each keystroke.
 - **Inline Save / Cancel buttons** render right-aligned below the
   textarea, wired to `onCommitEdit` / `onCancelEdit`. Esc-to-cancel
-  also bound on the textarea.
+  also bound on the textarea; an Esc that ends an IME composition
+  cancels nothing.
 - A committed edit of an entry carrying a
   [cut-off notice](#cut-off-notice) clears it: the text is the user's
   now.
