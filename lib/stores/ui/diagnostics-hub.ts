@@ -4,7 +4,7 @@ import { createStore } from 'zustand/vanilla'
 import type { DbCtx } from '@/lib/db'
 import { guardSubscribers } from '@/lib/diagnostics'
 
-import { applyArrival, failInProbe, landInProbe } from './diagnostics-hub-arrival'
+import { applyArrival, consumeHeld, failInProbe, landInProbe } from './diagnostics-hub-arrival'
 import {
   nextSelectionSeq,
   noteSelection,
@@ -185,10 +185,8 @@ export const diagnosticsHubStore = {
   },
   /** Never rejects; resolves once its read has landed or been dropped. Replaces a held arrival. */
   arrive: (arrival: HubArrival, db: DbCtx['db']): Promise<void> => applyArrival(store, arrival, db),
-  /** Clears the arrival its caller applied; one that landed since stays held. */
-  consumeArrival: (held: PendingArrival): void => {
-    store.setState((state) => (state.arrival === held ? { arrival: null } : state))
-  },
+  /** Clears the arrival its caller held, settled since or not; one made since stays held. */
+  consumeArrival: (held: PendingArrival): void => consumeHeld(store, held),
   /** Never rejects. Lands only while `held` is still the held arrival. */
   landProbeArrival: (
     held: Extract<PendingArrival, { tab: 'probe' }>,

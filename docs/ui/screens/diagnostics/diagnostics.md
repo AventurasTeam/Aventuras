@@ -75,7 +75,8 @@ re-reads nothing until master is turned on.
 While another story is being read, a story-anchored tab shows
 `Loading the story…` in place of its body. A read that fails, or finds
 no such story or branch, goes back to the earlier pick, or to "Pick a
-story" when there was none.
+story" when there was none. The pick that a `story` or `branch` param
+falls back to is then re-read, as on opening.
 
 The picker lists the stories that have a current branch. A switch
 applies at once, with no confirmation, since nothing in the hub is
@@ -531,9 +532,7 @@ The selected run (or, at turn-scope, any child) may be in-flight
 - **Calls / Logs / Deltas** — rows append live at their section's top,
   and the rows in view keep their place, however many land at once: on
   native, those that landed under an open Sheet come in as one update
-  when it closes. Rows that landed while another screen covered the hub
-  are the exception on native
-  ([Implementation notes (Call log)](#implementation-notes-call-log)).
+  when it closes.
 - **Child row** — neutral pulsing dot; the outcome dot fades in over
   ~200ms on resolve (uuid identity preserved). A turn whose per-turn run
   completed but whose classifier is still running shows a completed
@@ -576,10 +575,16 @@ still exist. Open the source tab to inspect them.
 [Open Call log]   [Open Logs]   [Open Delta log]
 ```
 
+In the other cases the buffer may still hold the run's capture. While it
+does the run hasn't aged out, and the title says instead `Turn 92b07e
+can't be shown here: its branch couldn't be opened.` The rest of the
+state is the same.
+
 The state takes the detail pane, with the tree beside it still in use
 and its selected row still marked; on phone it is pushed as a detail is,
 and with no story picked it fills the tab. It stands until the next
-press in the tab, a phone's Back included, or until the tab is left.
+press in the tab, a phone's Back included, or until the tab or the hub is
+left.
 
 A **user-edit delta** in Tab 5 with no run capture has no run to land
 on. Its `actionId` chip targets the **turn whose span in the log holds
@@ -708,10 +713,14 @@ handled by progressive push:
   below it where the row is too narrow.
 - An arrival pushes what it opens, its aged-out state included
   ([Cross-tab nav](#cross-tab-nav-per-turn-inspector)); the sub-title
-  then reads `turn <short id> aged out`. A selection that ages out under
+  then reads `turn <short id> aged out`, or `turn <short id> not shown`
+  while the buffer still holds the run. A selection that ages out under
   the pushed detail leaves it pushed, with the note, and the sub-title
   reads `nothing selected`. A selection the picked branch doesn't hold is
-  no detail to show: the push steps back to the tree.
+  no detail to show: the push steps back to the tree. With no story
+  picked, or one being read, only an arrival's state is pushed, so a
+  story deleted under a detail leaves the tab picker and the story row
+  up.
 - Only the phone form pushes. A window that widens to two panes steps
   the detail back, and shows it beside the tree.
 - Detail sub-sections: gantt scrolls horizontally when needed; Calls /
@@ -1088,21 +1097,31 @@ The tab strip falls back to a Select
   (`expandedId`), so a row scrolled out and back, or the hub closed
   and reopened, keeps it.
 - **Rows added above don't move the rows in view.** At the top of the
-  list (on native, within 96 px of it) a new row shows. Scrolled down,
-  the row in view keeps its place: on web one owner restores the anchor
-  row's offset after an insert or a size change above it, never
+  list (on native, within 96 px of it, and while rows go on landing
+  there faster than the list glides back up) a new row shows. On native
+  that waits, from the start of a drag, until the list rests, or until a
+  new touch, a cover or leaving the app shows that the finger has gone
+  (Android reports no end for a drag it takes away). Scrolled
+  down, the row in view keeps its place: on web one owner restores the
+  anchor row's offset after an insert or a size change above it, never
   mid-gesture and never through the engine's scroll anchoring; on native
   `FlatList`'s `maintainVisibleContentPosition` holds it, and the list's
   mounted rows are made to follow the row at the top of the view, so any
   number of rows can land at once, in a full buffer or below a first
-  item that stays put. On native an
-  open row, or one an arrival is still scrolling to, holds the list at
+  item that stays put. On both, a row that closes with its header above
+  the view leaves the row after it in place, so a row pressed below an
+  open one stays under the finger. On native it ends there: under an open
+  row several screens tall, other rows and then a blank list can show
+  first ([parked](../../../parked.md#the-hubs-native-row-list-faults-nobody-has-met-in-use)).
+  On native an open row, or one an arrival is still scrolling to, holds the list at
   the top too: following would push the row out of the window and
   unmount its Sheet. It follows again once no row is open and the list
   is back at the top. Web follows at the top with a row open, since that
   row stays mounted. Rows that landed while another screen covered the
-  hub come in as it shows, and there a scrolled native list loses its
-  place by as many: Android anchors no list it isn't drawing.
+  hub come in as it shows, and the row in view keeps its place through
+  those too. Android anchors no list it isn't drawing, so a native list
+  that is scrolled, or holds a row open, takes them a few frames after it
+  shows.
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
@@ -1690,9 +1709,10 @@ later.
 **Auto-emphasis without accordion**: Tab 5 has no inline expand.
 Focus-row emphasis is a scroll into view, then a transient ~1.5s
 ease-out background tint that fades to normal, starting when the scroll
-is done. After the fade, the row is visually indistinct from neighbors.
-The Turn Tag chip, the scroll and the tint together communicate the
-arrival.
+is done. The loading line stands until then: the list scrolls out of
+sight, so none of the rows it passes show. After the fade, the row is
+visually indistinct from neighbors. The Turn Tag chip, the scroll and the
+tint together communicate the arrival.
 
 Inbound broad (`actionId=X` only): apply filter, preserve other
 filters, empty-state with clear-buttons if intersection is
@@ -1743,10 +1763,10 @@ Turn tag too.
 **A failed load** follows
 [World's History tab](../world/world.md#history-tab). When the first
 page can't be read, "The delta log couldn't be read" shows in place of
-the list, with `[Retry]`. A failed refresh keeps the rows. A failed
-`Load older` keeps them too, toasts, and leaves the button. Names that
-can't be read leave a row what it showed, at first its table's word,
-until the next refresh.
+the list, with `[Retry]`, which reads the tab's badge again too. A
+failed refresh keeps the rows. A failed `Load older` keeps them too,
+toasts, and leaves the button. Names that can't be read leave a row what
+it showed, at first its table's word, until the next refresh.
 
 #### State persistence (Delta log)
 
@@ -1799,7 +1819,9 @@ dependencies.
   `withTiming` (native). One-shot, started when the list reports the
   focus done, not at the arrival: a deep scroll on native outlasts
   1.5 s. The user's own scroll ends the focus early, and the tint then
-  starts on the row wherever it is.
+  starts on the row wherever it is. So does a search that can't reach
+  its row, after about 2 s on web and after 15 s without progress on
+  native: the list always comes back into sight.
 - **Virtualization** per [`patterns/lists.md`](../../patterns/lists.md).
   Row data comes from a paged query against the `deltas` table, 50 rows
   a page, the next page on an explicit `Load older`
@@ -1812,8 +1834,11 @@ dependencies.
   regains focus. The list reads from the top down to its last loaded
   row, so that row stays and the loaded rows grow with the writes above
   it; once that row is gone, it reads at least as many rows as it had
-  loaded. The old rows stay up until the new ones land. Under another
-  screen the hub reads nothing for a write: the focus catches it up.
+  loaded. The old rows stay up until the new ones land. A refresh that
+  comes during a read lets it land and show, then reads once more, so a
+  slow read still shows under a long run. The badge, the rows' names and
+  the per-turn inspector refresh the same way. Under another screen the
+  hub reads nothing for a write: the focus catches it up.
 - **Branch toggle nudge** on cross-tab arrival: implementation
   hooks the same arrival-handling code path that nudges
   multi-select chips, just operating on the branch-segment
@@ -1843,10 +1868,10 @@ switches the tab. Into Tabs 1, 2 and 5 it is held until the tab's body
 consumes it, and an arrival into the per-turn inspector also moves
 the story selection to the run's or the delta's branch (an aged-out
 run has none, and leaves the selection). A newer arrival replaces an
-unconsumed one, and switching tab or picking a story or branch drops
-it. Only a hub on the focused screen consumes an arrival or acts on a
-row's focus; a hub covered by another screen leaves both for when it
-is focused again. A covered hub rests altogether: it hears no captured
+unconsumed one, and switching tab, picking a story or branch, or leaving
+the hub drops it, a hub popped from under another screen included. Only
+a hub on the focused screen consumes an arrival or acts on a row's focus;
+a hub covered by another screen leaves both for when it is focused again. A covered hub rests altogether: it hears no captured
 call, log line, run or write, its timeline and pulsing dots stand still,
 and it catches up as it shows again.
 

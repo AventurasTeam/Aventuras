@@ -76,12 +76,17 @@ export function DeltaLogHubRow({
             <View
               className={cn(
                 'flex-row flex-wrap items-center gap-x-2 gap-y-1',
-                // Android clips the chip's hit slop to this line. `content-center`, since a
-                // wrapping line otherwise sits at the floor's top.
+                // `content-center`, since a wrapping line otherwise sits at the floor's top.
                 phone ? 'min-h-touch content-center' : 'pt-1',
               )}
             >
-              {showActionChip ? <TurnChip delta={delta} /> : null}
+              {showActionChip ? (
+                // Android clips the chip's hit slop to its parent: the line's floor is no help
+                // once it wraps, so the chip has a box of its own.
+                <View className={cn(phone && 'min-h-touch justify-center')}>
+                  <TurnChip delta={delta} />
+                </View>
+              ) : null}
               {entry !== null ? <EntryRef {...entry} /> : null}
               {trailingAction !== undefined ? (
                 // Android clips the action's hit slop to this box, so on phone it takes the floor too.

@@ -1,3 +1,4 @@
+import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -13,6 +14,7 @@ import { storyDelta } from '../stories/delta-fixtures'
 import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 import { createProbeStoryReads } from '../stories/probe-story-reads'
+import { stubNavigation } from '../stories/stub-navigation'
 import {
   button,
   closeMenu,
@@ -125,6 +127,7 @@ const ON_ALL = [
 const SCOPE_EMPTY = 'No deltas in this scope yet — turns produce deltas after the classifier runs.'
 const NO_MATCH = 'No deltas match your filters'
 const FAILED = "The delta log couldn't be read"
+const LOADING = 'Loading the delta log…'
 
 const positionsTo = (count: number) => Array.from({ length: count }, (_, index) => index + 1)
 
@@ -384,8 +387,57 @@ export const ClearFilterLandsOnTheRow: Story = {
       within(tint.parentElement!).getByTestId('delta-log-row').getAttribute('aria-label'),
     ).toBe('create Entity · Row 20')
     await expectAtTheTop(() => rowNamed('create Entity · Row 20'))
+    await expect(rowNamed('create Entity · Row 20')).toBeVisible()
+    await expect(screen.queryByText(LOADING)).toBeNull()
     await expect(slotNow()).toMatchObject({ search: '', focus: null, actionId: 'act_f00d0001' })
     await waitFor(() => expect(screen.queryByTestId('diagnostics-focus-tint')).toBeNull(), WAIT)
+  },
+}
+
+/** Under another screen a list never sets off for its row, so what shows meanwhile holds still. */
+const coveredHub = stubNavigation(false)
+
+/** On its way to the arrival's row the list is out of sight and takes no press. */
+export const AnArrivalUnderWayShowsTheLoadingLine: Story = {
+  decorators: [
+    (Story) => (
+      <NavigationContext.Provider value={coveredHub.value as never}>
+        <Story />
+      </NavigationContext.Provider>
+    ),
+  ],
+  beforeEach: () => {
+    coveredHub.reset(false)
+    // Row 120 is the eleventh, so a page past it leaves some for `Load older`.
+    const rows = longRows(130)
+    installLog(createDeltaLogStoryReads(rows, LONG_NAMES))
+    writeSlot({ focus: { row: rows[119], hiddenBy: null } })
+  },
+  play: async () => {
+    await waitFor(() => expect(deltaRows().length).toBeGreaterThan(5), WAIT)
+    await expectText(LOADING)
+    const list = deltaRows()[0].closest('[aria-hidden="true"]')!
+    await expect(getComputedStyle(list).opacity).toBe('0')
+    const hitAt = (target: Element) => {
+      const { left, top, width, height } = target.getBoundingClientRect()
+      return document.elementFromPoint(left + width / 2, top + height / 2)
+    }
+    // Not in what is pressed, but still in the list, so a wheel or a drag scrolls it.
+    const row = deltaRows()[3]
+    await expect(row.contains(hitAt(row))).toBe(false)
+    await expect(list.contains(hitAt(row))).toBe(true)
+    // By its style: the rows above it still take their heights, which moves it about.
+    const loadOlder = screen.getByRole('button', { name: 'Load older', hidden: true })
+    await expect(getComputedStyle(loadOlder).pointerEvents).toBe('none')
+    // Nor can Tab reach what nobody sees.
+    const reachable = [row, loadOlder].flatMap((part) => [
+      part,
+      ...Array.from(part.querySelectorAll<HTMLElement>('[tabindex], a, button')),
+    ])
+    for (const stop of reachable) {
+      stop.focus()
+      await expect(document.activeElement).not.toBe(stop)
+    }
   },
 }
 

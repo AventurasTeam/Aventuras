@@ -78,7 +78,8 @@ export function useCaptureList(branchId: string | null): CaptureListRead {
     if (branchId === null) return
     const own = { queryKey: listKey(branchId), exact: true }
     // Cancel first: with no data yet, a refetch alone joins a read that may predate the change.
-    // Nothing older is in flight by then, so another reader's new read is joined, not restarted.
+    // One signal calls every reader in one task, so nothing older is in flight by then, and another
+    // reader's new read is joined, not restarted. Readers on timers of their own need `readSince`.
     void client
       .cancelQueries(own)
       .then(() => client.invalidateQueries(own, { cancelRefetch: false }))

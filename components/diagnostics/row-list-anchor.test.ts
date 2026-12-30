@@ -676,6 +676,49 @@ describe('createScrollOwner', () => {
       return { scrollTo, growB, rest }
     }
 
+    /** A finger down over rows of 100, row c at the top of the view, and 60 px owed to it. */
+    function owedOverRows() {
+      const keys = [...'abcdefghijklmnopqrst']
+      const starts = keys.map((_, index) => index * 100)
+      const { scroller, owner, scrollTo, insert } = listOf(starts, keys)
+      const { target, lift } = liftableTouch()
+      owner.onRender(keys)
+      owner.holdTouch(target)
+      scrollTo(250)
+      insert('new', 0, 60)
+      const order = ['new', ...keys]
+      /** As the list tells it: the measurement, then the render it leads to. */
+      const resize = (key: string, delta: number) => {
+        const index = order.indexOf(key)
+        owner.onMeasure({ index, key }, delta)
+        for (let at = index + 1; at < starts.length; at += 1) starts[at]! += delta
+        owner.onRender(order)
+      }
+      const rest = () => {
+        lift()
+        vi.advanceTimersByTime(400)
+        return scroller.scrollTop
+      }
+      return { scrollTo, resize, rest }
+    }
+
+    it('owes all of it past a row that closed in view meanwhile', () => {
+      const { scrollTo, resize, rest } = owedOverRows()
+      resize('e', -40)
+      scrollTo(1010)
+      scrollTo(890)
+      expect(rest()).toBe(950)
+    })
+
+    it('owes what a row took by closing above the reader, though it opened below him', () => {
+      const { scrollTo, resize, rest } = owedOverRows()
+      resize('e', 900)
+      scrollTo(1950)
+      resize('e', -900)
+      scrollTo(1830)
+      expect(rest()).toBe(990)
+    })
+
     it('owes what a row took by closing, though it opened in the same gesture', () => {
       const { scrollTo, growB, rest } = heldOverRows()
       scrollTo(150)

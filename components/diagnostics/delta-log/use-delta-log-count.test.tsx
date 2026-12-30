@@ -87,7 +87,7 @@ function withClient(client = createQueryClient()) {
 }
 
 function renderCount(initial: DeltaLogScope | null) {
-  return renderHook(({ scope }: { scope: DeltaLogScope | null }) => useDeltaLogCount(scope), {
+  return renderHook(({ scope }: { scope: DeltaLogScope | null }) => useDeltaLogCount(scope).count, {
     wrapper: withClient(),
     initialProps: { scope: initial },
   })
@@ -242,7 +242,7 @@ describe('useDeltaLogCount', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const count = swapCount().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(7)
     const { result } = renderHook(
-      () => ({ badge: useDeltaLogCount(MAIN), tab: useDeltaLogCount(MAIN) }),
+      () => ({ badge: useDeltaLogCount(MAIN).count, tab: useDeltaLogCount(MAIN).count }),
       { wrapper: withClient() },
     )
     await waitFor(() => expect(error).toHaveBeenCalled())
@@ -255,66 +255,59 @@ describe('useDeltaLogCount', () => {
     await waitFor(() => expect(result.current).toStrictEqual({ badge: 7, tab: 7 }))
   })
 
-  it('reads again for a write that lands while a count is in flight', async () => {
-    let landOlder: (count: number) => void = () => {}
-    const count = swapCount()
-      .mockResolvedValueOnce(12)
-      .mockReturnValueOnce(new Promise<number>((resolve) => (landOlder = resolve)))
-      .mockResolvedValue(14)
-    const { result } = renderCount(MAIN)
-    await waitFor(() => expect(result.current).toBe(12))
-    act(() => logRewritten('br_main'))
-    await waitFor(() => expect(count).toHaveBeenCalledTimes(2))
-
-    act(() => logRewritten('br_main'))
-
-    await waitFor(() => expect(result.current).toBe(14))
-    await act(async () => landOlder(13))
-    await settle()
-    expect(result.current).toBe(14)
-  })
-
-  // With no data yet, a refetch alone joins the read in flight, which predates the write.
-  it('reads again for a write that lands while the first count is in flight', async () => {
+  it('shows a count that a write came during, then counts once more', async () => {
     let landOlder: (count: number) => void = () => {}
     const count = swapCount()
       .mockReturnValueOnce(new Promise<number>((resolve) => (landOlder = resolve)))
-      .mockResolvedValue(8)
+      .mockReturnValue(new Promise<number>(() => {}))
     const { result } = renderCount(MAIN)
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1))
-
     act(() => logRewritten('br_main'))
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)))
+    expect(count).toHaveBeenCalledTimes(1)
 
-    await waitFor(() => expect(result.current).toBe(8))
     await act(async () => landOlder(7))
     await settle()
-    expect(result.current).toBe(8)
+    expect(result.current).toBe(7)
     expect(count).toHaveBeenCalledTimes(2)
   })
 
-  it('logs no failure for a first count that a write supersedes', async () => {
-    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
-    let failOlder: (reason: Error) => void = () => {}
-    const count = swapCount()
-      .mockReturnValueOnce(new Promise<number>((_, reject) => (failOlder = reject)))
-      .mockResolvedValue(8)
-    const { result } = renderCount(MAIN)
-    await waitFor(() => expect(count).toHaveBeenCalledTimes(1))
+  // On real timers: each reader has its own, and what runs between the two is what counts.
+  it('counts once on a burst that two readers hear', async () => {
+    const count = swapCount().mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(7), 20)),
+    )
+    const { result } = renderHook(
+      () => ({ badge: useDeltaLogCount(MAIN).count, tab: useDeltaLogCount(MAIN).count }),
+      { wrapper: withClient() },
+    )
+    await waitFor(() => expect(result.current).toStrictEqual({ badge: 7, tab: 7 }))
+    expect(count).toHaveBeenCalledTimes(1)
+
     act(() => logRewritten('br_main'))
-    await waitFor(() => expect(result.current).toBe(8))
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
+    expect(count).toHaveBeenCalledTimes(2)
+  })
 
-    await act(async () => failOlder(new Error('busy')))
+  it('logs nothing for a count that fails once its readers have gone', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    let fail: (reason: Error) => void = () => {}
+    const count = swapCount().mockReturnValue(new Promise<number>((_, reject) => (fail = reject)))
+    const { unmount } = renderCount(MAIN)
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(1))
+
+    unmount()
+    await act(async () => fail(new Error('busy')))
     await settle()
-
     expect(error).not.toHaveBeenCalled()
   })
 
-  // Each reader hears the burst, so the later one's read supersedes the earlier one's.
+  // Each reader hears the burst, and the later one joins the read of the earlier one.
   it('logs a refresh that fails once for its two readers', async () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const count = swapCount().mockResolvedValue(7)
     const { result } = renderHook(
-      () => ({ badge: useDeltaLogCount(MAIN), tab: useDeltaLogCount(MAIN) }),
+      () => ({ badge: useDeltaLogCount(MAIN).count, tab: useDeltaLogCount(MAIN).count }),
       { wrapper: withClient() },
     )
     await waitFor(() => expect(result.current).toStrictEqual({ badge: 7, tab: 7 }))
@@ -375,5 +368,7 @@ describe('DeltaLogBadge', () => {
     await waitFor(() =>
       expect(count).toHaveBeenLastCalledWith({ kind: 'branch', branchId: 'br_fork' }),
     )
+    // Landed too: TanStack's own timer would else outlive the file's window.
+    expect(await screen.findByText('deltas 0 neutral')).not.toBeNull()
   })
 })

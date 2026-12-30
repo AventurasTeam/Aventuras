@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { UI_NAMESPACES } from '@/lib/ui-namespaces'
 
@@ -166,5 +166,72 @@ describe('lib/i18n', () => {
     expect(t('plot:fields.icons.shield')).toBe('Shield')
     expect(t('plot:fields.icons.coins')).toBe('Coins')
     expect(t('plot:fields.icons.book')).toBe('Book')
+  })
+})
+
+describe('number and date formats', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    vi.useRealTimers()
+  })
+
+  const date = (day: number) => t('relativeTime.date', { date: new Date(2026, 0, day, 9, 5) })
+  const tokens = (count: number) => t('chapters:tokens.full', { count })
+
+  // i18next's own cache keys on the values too, and releases nothing.
+  it('builds no further formatter for further values of a format already used', () => {
+    date(1)
+    tokens(1)
+    // Spies that build the real thing: a formatter built here fails the count, not the output.
+    const { DateTimeFormat, NumberFormat } = Intl
+    const dates = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (locale, options) {
+      return new DateTimeFormat(locale, options)
+    })
+    const numbers = vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (locale, options) {
+      return new NumberFormat(locale, options)
+    })
+
+    expect([date(2), date(3)]).toEqual(['2 Jan, 09:05', '3 Jan, 09:05'])
+    expect([tokens(1234), tokens(5678)]).toEqual(['1,234 tok', '5,678 tok'])
+
+    expect(dates).not.toHaveBeenCalled()
+    expect(numbers).not.toHaveBeenCalled()
+  })
+
+  // A formatter fixes its zone as it is built, and the reader can travel with the app open.
+  it('writes a date in the zone the device is in now, not the one it started in', () => {
+    const at = new Date(Date.UTC(2026, 0, 2, 3, 20))
+    vi.stubEnv('TZ', 'Asia/Kathmandu')
+    expect(t('relativeTime.date', { date: at })).toBe('2 Jan, 09:05')
+
+    vi.stubEnv('TZ', 'America/New_York')
+
+    expect(t('relativeTime.date', { date: at })).toBe('1 Jan, 22:20')
+  })
+
+  it('tells apart two zones that stand on one clock today', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30) })
+    vi.stubEnv('TZ', 'Europe/London')
+    expect(t('relativeTime.date', { date: new Date(Date.UTC(2026, 6, 1, 12)) })).toBe(
+      '1 Jul, 13:00',
+    )
+
+    vi.stubEnv('TZ', 'Africa/Abidjan')
+
+    expect(t('relativeTime.date', { date: new Date(Date.UTC(2026, 6, 2, 12)) })).toBe(
+      '2 Jul, 12:00',
+    )
+  })
+
+  // After a plain number, so a formatter kept for the locale alone would answer for these.
+  it('keeps apart the formats a string writes its own options for', () => {
+    tokens(1)
+
+    expect(t('reader:tokenPanel.fromCache', { n: 1234, share: 0.42 })).toBe(
+      'From cache 1,234 (42%)',
+    )
+    expect(t('settings:providers.models.window.chip.millionsLabel', { value: 1500 })).toBe('1500M')
+    expect(tokens(1500)).toBe('1,500 tok')
   })
 })

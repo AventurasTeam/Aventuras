@@ -136,8 +136,8 @@ const key = (row: Delta): string => `${row.branchId}:${row.id}`
 
 const down = (from: number): number[] => Array.from({ length: from }, (_, i) => from - i)
 
-async function pages(query: Omit<DeltaLogQuery, 'cursor'>): Promise<Delta[][]> {
-  const read: Delta[][] = []
+async function pages(query: Omit<DeltaLogQuery, 'cursor'>): Promise<(readonly Delta[])[]> {
+  const read: (readonly Delta[])[] = []
   let cursor: DeltaLogCursor | null = null
   do {
     if (read.length === 20) throw new Error('the cursor does not advance')

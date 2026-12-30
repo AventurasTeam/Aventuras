@@ -10,8 +10,10 @@ import {
   type RefObject,
 } from 'react'
 import {
+  AppState,
   FlatList,
   PixelRatio,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -24,7 +26,7 @@ import {
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
-import { followTopThreshold } from './follow-top'
+import { FOLLOW_TOP_DP, followTopThreshold } from './follow-top'
 import { ListRow, type HubRowListProps } from './row-list-shared'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
@@ -32,6 +34,12 @@ export type { HubRowListProps, RowExpansion } from './row-list-shared'
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
 // to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
+// A focus that can't be reached still ends: 15 s of tries since more rows measured, where 250 rows
+// take a slow device about 6 s. Not by the clock, which goes on while a background app's timers rest.
+const FOCUS_GIVE_UP_TRIES = 300
+// Android anchors a list again a frame or so after drawing it. Between VirtualizedList's own window
+// updates, every 50 ms from there: rows that share a render with one don't shift the window.
+const REATTACH_MS = 80
 // Two viewports either side: the default 21 would mount well over a hundred rows.
 const OVERSCAN_VIEWS = 2
 const WINDOW_SIZE = 1 + 2 * OVERSCAN_VIEWS
@@ -39,16 +47,23 @@ const WINDOW_SIZE = 1 + 2 * OVERSCAN_VIEWS
 const INITIAL_ROWS = 10
 const INITIAL_ROWS_SHORT = 40
 
+// Longer than the glide back to the top takes.
+const FOLLOW_ON_MS = 500
+// Past any offset, and within the 32-bit integer Android reads it as.
+const FROM_ANYWHERE = 2 ** 30
+
 const styles = StyleSheet.create({ list: { flex: 1 } })
 
 /**
- * Keeps the rows in view through inserts above; near the top, unless held, the list follows.
+ * Keeps the rows in view through inserts above; near the top, unless held, the list follows. While
+ * `following` it does so from anywhere: rows that land during the glide back push it out of reach.
  * `topIndex` is for the render window (`useDrawnRows`), and native never gets it (`renderScroll`).
  */
-function scrollAnchor(topIndex: number, holding: boolean) {
+function scrollAnchor(topIndex: number, holding: boolean, following: boolean) {
   // The threshold's key is left out: Android reads one that is present, null included, as a number.
   if (holding) return { minIndexForVisible: topIndex }
-  return { minIndexForVisible: topIndex, autoscrollToTopThreshold: followTopThreshold() }
+  const autoscrollToTopThreshold = following ? FROM_ANYWHERE : followTopThreshold()
+  return { minIndexForVisible: topIndex, autoscrollToTopThreshold }
 }
 
 /**
@@ -67,32 +82,69 @@ function renderScroll({
   )
 }
 
+type Place = { top: number; bottom: number }
+
 type Cells = {
   top: (key: string) => number | undefined
   bottom: (key: string) => number | undefined
-  set: (key: string, top: number, bottom: number) => void
+  set: (key: string, place: Place) => void
   drop: (key: string) => void
+  /** Hears each mounted cell whose height changes, one listener at a time. */
+  onResize: (listener: (was: Place, is: Place) => void) => void
 }
 
 /** Where each mounted cell sits. */
 function createCells(): Cells {
-  const cells = new Map<string, { top: number; bottom: number }>()
+  const cells = new Map<string, Place>()
+  let resized: Parameters<Cells['onResize']>[0] = () => {}
   return {
     top: (key) => cells.get(key)?.top,
     bottom: (key) => cells.get(key)?.bottom,
-    set: (key, top, bottom) => void cells.set(key, { top, bottom }),
+    set: (key, place) => {
+      const was = cells.get(key)
+      cells.set(key, place)
+      if (was && was.bottom - was.top !== place.bottom - place.top) resized(was, place)
+    },
     drop: (key) => void cells.delete(key),
+    onResize: (listener) => void (resized = listener),
   }
 }
 
 const CellsContext = createContext<Cells | null>(null)
 
-type ScrollOffset = { get: () => number; set: (offset: number) => void }
+type ScrollOffset = {
+  get: () => number
+  set: (offset: number) => void
+  onDrag: (down: boolean) => void
+  fingerDown: () => boolean
+  /** Dragged since it was last at the top; reaching it under the finger doesn't count. */
+  dragged: () => boolean
+  /** Near enough to the top to follow, and not dragged since it was last there. */
+  followsTop: () => boolean
+}
 
 // Behind a function, as the cells are: written straight into state, the compiler skips the list.
 function createScrollOffset(): ScrollOffset {
   let offset = 0
-  return { get: () => offset, set: (next) => void (offset = next) }
+  let fingerDown = false
+  let dragged = false
+  const settle = () => {
+    dragged = fingerDown || (dragged && offset > 0)
+  }
+  return {
+    get: () => offset,
+    set: (next) => {
+      offset = next
+      settle()
+    },
+    onDrag: (down) => {
+      fingerDown = down
+      settle()
+    },
+    fingerDown: () => fingerDown,
+    dragged: () => dragged,
+    followsTop: () => !dragged && offset <= FOLLOW_TOP_DP,
+  }
 }
 
 /** FlatList's own cell, which also says where it sits while it's mounted. */
@@ -107,15 +159,16 @@ function MeasuredCell<T>({
   useLayoutEffect(() => () => cells?.drop(cellKey), [cells, cellKey])
   const report = (event: LayoutChangeEvent) => {
     const { y, height } = event.nativeEvent.layout
-    cells?.set(cellKey, y, y + height)
+    cells?.set(cellKey, { top: y, bottom: y + height })
     onLayout?.(event)
   }
   return <View {...cell} onLayout={report} />
 }
 
 /**
- * Keeps a held list just off its top. Exactly at the edge of its first row, Android's rounding can
- * anchor to the spacer a burst of inserts leaves above it, which never moves: the view goes blank.
+ * Keeps a held list just off its top, on Android alone. Exactly at the edge of its first row, its
+ * rounding can anchor to the spacer a burst of inserts leaves above it, which never moves: the view
+ * goes blank.
  */
 function useStandOffTop<T>(
   listRef: RefObject<FlatList<T> | null>,
@@ -127,7 +180,7 @@ function useStandOffTop<T>(
   const offset = useRef(0)
   const dragging = useRef(false)
   const step = useCallback(() => {
-    if (!held || dragging.current || offset.current > 0) return
+    if (Platform.OS !== 'android' || !held || dragging.current || offset.current > 0) return
     listRef.current?.scrollToOffset({ offset: 1, animated: false })
   }, [held, listRef])
   useEffect(() => {
@@ -158,6 +211,8 @@ type DrawnRows<T> = {
   aiming: boolean
   /** An empty row follows the last. */
   padded: boolean
+  /** The newest row the list is still on its way up to; null once it has had the time. */
+  followed: string | null
 }
 
 /**
@@ -171,7 +226,9 @@ function useDrawnRows<T>(
   topIndexOf: (rows: readonly T[]) => number,
   /** False while nothing shifts the window: the new rows then go in at once. */
   anchored: boolean,
-): DrawnRows<T> {
+  /** Whether a row that lands now is followed to the top, `following` one already or not. */
+  followsTop: (following: boolean) => boolean,
+): DrawnRows<T> & { stopFollowing: () => void } {
   // Compiled, `topIndexOf` would keep its first answer: what it reads changes with no render.
   'use no memo'
   const [drawn, setDrawn] = useState<DrawnRows<T>>({
@@ -179,8 +236,9 @@ function useDrawnRows<T>(
     topIndex: 0,
     aiming: false,
     padded: false,
+    followed: null,
   })
-  const { rows, topIndex: aimed, aiming, padded } = drawn
+  const { rows, topIndex: aimed, aiming, padded, followed } = drawn
   if (rows !== items && !aiming) {
     const moved = (index: number) => {
       const [was, is] = [rows[index], items[index]]
@@ -188,16 +246,58 @@ function useDrawnRows<T>(
     }
     const topIndex = topIndexOf(rows)
     if (anchored && topIndex !== aimed && (moved(topIndex) || moved(aimed))) {
-      setDrawn({ rows, topIndex, aiming: true, padded })
+      setDrawn({ rows, topIndex, aiming: true, padded, followed })
     } else {
       const count = rows.length + (padded ? 1 : 0)
-      setDrawn({ rows: items, topIndex: aimed, aiming: false, padded: items.length === count })
+      const newest = items[0]
+      const landed = newest !== undefined && moved(0)
+      setDrawn({
+        rows: items,
+        topIndex: aimed,
+        aiming: false,
+        padded: items.length === count,
+        followed: !landed ? followed : followsTop(followed !== null) ? keyOf(newest) : null,
+      })
     }
   }
   useLayoutEffect(() => {
     if (aiming) setDrawn((current) => ({ ...current, aiming: false }))
   }, [aiming])
-  return drawn
+  const stopFollowing = useCallback(
+    () =>
+      setDrawn((current) => (current.followed === null ? current : { ...current, followed: null })),
+    [],
+  )
+  useEffect(() => {
+    if (followed === null) return
+    const timer = setTimeout(stopFollowing, FOLLOW_ON_MS)
+    return () => clearTimeout(timer)
+  }, [followed, stopFollowing])
+  return { ...drawn, stopFollowing }
+}
+
+/**
+ * `items` as they last were while the list was attached. Detached, Android anchors nothing, so what
+ * lands under another screen waits until it does again, and the rows in view keep their place. With
+ * no place to keep, `atTop`, it comes in as the list shows.
+ */
+function useAttachedItems<T>(
+  items: readonly T[],
+  routeFocused: boolean,
+  atTop: () => boolean,
+): readonly T[] {
+  // Compiled, `atTop` would keep its first answer: what it reads changes with no render.
+  'use no memo'
+  const [attached, setAttached] = useState(routeFocused)
+  if (attached !== routeFocused && (!routeFocused || atTop())) setAttached(routeFocused)
+  useEffect(() => {
+    if (!routeFocused) return
+    const timer = setTimeout(() => setAttached(true), REATTACH_MS)
+    return () => clearTimeout(timer)
+  }, [routeFocused])
+  const [held, setHeld] = useState(items)
+  if (attached && held !== items) setHeld(items)
+  return attached ? items : held
 }
 
 /** Fills its parent, which gives it a bounded height. Rows keep their place for inserts above. */
@@ -213,6 +313,15 @@ export function HubRowList<T>({
 }: HubRowListProps<T>): ReactElement {
   const listRef = useRef<FlatList<T | typeof PAD>>(null)
   const routeFocused = useIsRouteFocused()
+  const [scrollOffset] = useState(createScrollOffset)
+  // FlatList unmounts a row that newer ones push out of its window, taking a phone's Sheet with it,
+  // so the list stays by the open row, and by the one an arrival is about to open.
+  const holding = items.some((item) => {
+    const key = keyOf(item)
+    return key === expandedId || key === focusId
+  })
+  const atTop = () => !holding && scrollOffset.get() <= FOLLOW_TOP_DP
+  const attachedItems = useAttachedItems(items, routeFocused, atTop)
   const [viewHeight, setViewHeight] = useState<number | null>(null)
   const [contentHeight, setContentHeight] = useState(0)
   const laidOut = viewHeight !== null
@@ -220,7 +329,8 @@ export function HubRowList<T>({
   // Once it fits, its first rows stay rendered: unanchored, an insert pushes the last row past the
   // render window until its next update, so an open row's Sheet would go and come back.
   const [hasFit, setHasFit] = useState(false)
-  const fits = laidOut && contentHeight > 0 && !scrolls && items.length <= INITIAL_ROWS_SHORT
+  const fits =
+    laidOut && contentHeight > 0 && !scrolls && attachedItems.length <= INITIAL_ROWS_SHORT
   if (!hasFit && fits) setHasFit(true)
   // FlatList keeps its first rows mounted however far down it is, and sizes the gap below them from
   // an average height. A row leaving the window can then move the content, the anchoring moves it
@@ -230,14 +340,13 @@ export function HubRowList<T>({
   const scrollEnd = laidOut ? Math.max(0, contentHeight - viewHeight) : 0
   const [cells] = useState(createCells)
   // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that can't
-  // scroll sends none, nor does one detached under another screen, nor one shown again by the very
-  // commit that brings the rows it missed: so it anchors from the commit after.
+  // scroll sends none, nor does one detached under another screen, nor one told to anchor by the very
+  // commit that brings the rows: so it anchors from the commit after.
   const anchors = scrolls && routeFocused
   const [anchorsSince, setAnchorsSince] = useState(anchors)
   useLayoutEffect(() => setAnchorsSince(anchors), [anchors])
   const anchored = anchors && anchorsSince
 
-  const [scrollOffset] = useState(createScrollOffset)
   const topIndexOf = (shown: readonly T[]) => {
     // In whole pixels, as Android picks its own anchor.
     const offset = PixelRatio.getPixelSizeForLayoutSize(scrollOffset.get())
@@ -246,24 +355,57 @@ export function HubRowList<T>({
     )
     return Math.max(0, index)
   }
-  const { rows, topIndex, padded } = useDrawnRows(items, keyOf, topIndexOf, anchored)
-  const drawn = rows === items
-  const latest = useRef({ items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd })
+  // Android holds the first view on screen by its own top: a tall row that closes to end above the
+  // view would take the rows being read up with it. The row after it is held instead, or, if that
+  // wasn't in view, its own header brought there, as `row-list-anchor.ts` does on web.
   useLayoutEffect(() => {
-    latest.current = { items, drawn, keyOf, onExpandedChange, onFocusDone, scrollEnd }
+    cells.onResize((was, is) => {
+      const offset = scrollOffset.get()
+      const endsAbove = was.bottom > offset && is.bottom - is.top <= offset - was.top
+      if (!endsAbove || viewHeight === null) return
+      const nextInView = was.bottom < offset + viewHeight
+      const to = nextInView ? offset + is.bottom - was.bottom : is.top
+      listRef.current?.scrollToOffset({ offset: to, animated: false })
+    })
+  }, [cells, scrollOffset, viewHeight])
+  // From a drag's start until the list rests, a fling included: a row landing near the top then
+  // would pull the list back under the finger.
+  const [dragging, setDragging] = useState(false)
+  const followsTop = (following: boolean) => !holding && (following || scrollOffset.followsTop())
+  const { rows, topIndex, padded, followed, stopFollowing } = useDrawnRows(
+    attachedItems,
+    keyOf,
+    topIndexOf,
+    anchored,
+    followsTop,
+  )
+  const drawn = rows === items
+  const live = {
+    items,
+    drawn,
+    keyOf,
+    expandedId,
+    focusId,
+    onExpandedChange,
+    onFocusDone,
+    scrollEnd,
+  }
+  const latest = useRef(live)
+  useLayoutEffect(() => {
+    latest.current = live
   })
   // Every other aim stops 1 px short. VirtualizedList freezes its window from an insert until a
   // scroll event, and an aim that moves nothing sends none, so the row would never measure.
   const aimShort = useRef(0)
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
-
-  // FlatList unmounts a row that newer ones push out of its window, taking a phone's Sheet with it,
-  // so the list stays by the open row, and by the one an arrival is about to open.
-  const holding = items.some((item) => {
-    const key = keyOf(item)
-    return key === expandedId || key === focusId
-  })
+  // On phone `onFocusDone` opens the row, and one never reached would show its Sheet when it next
+  // mounts. A row already open from the arrival, as on tablet, stays so.
+  const giveUpFocus = useCallback(() => {
+    const { expandedId: open, focusId: sought, onExpandedChange: change } = latest.current
+    endFocus.current?.()
+    if (open !== sought) change?.(null)
+  }, [])
 
   const data: readonly (T | typeof PAD)[] = padded ? [...rows, PAD] : rows
 
@@ -290,6 +432,14 @@ export function HubRowList<T>({
       latest.current.onFocusDone?.()
     }
     endFocus.current = end
+    let furthest = -1
+    let triesSince = 0
+    const isStuck = () => {
+      const { scrollEnd: lowest } = latest.current
+      triesSince = lowest > furthest ? 0 : triesSince + 1
+      furthest = Math.max(furthest, lowest)
+      return triesSince >= FOCUS_GIVE_UP_TRIES
+    }
     const attempt = () => {
       const index = indexOfFocus()
       if (index < 0) {
@@ -301,6 +451,7 @@ export function HubRowList<T>({
         timer = setTimeout(attempt, FOCUS_RETRY_MS)
         return
       }
+      const stuck = isStuck()
       const { items: rows, keyOf: keyOfRow, scrollEnd: lowest } = latest.current
       const top = cells.top(focusId)
       // Content ends with the rows measured so far. An aim past that is final only once the last
@@ -315,6 +466,9 @@ export function HubRowList<T>({
           end()
           return
         }
+      } else if (stuck) {
+        giveUpFocus()
+        return
       } else {
         if (top === undefined) {
           listRef.current?.scrollToIndex({
@@ -333,7 +487,7 @@ export function HubRowList<T>({
     }
     attempt()
     return stop
-  }, [focusId, routeFocused, laidOut, cells])
+  }, [focusId, routeFocused, laidOut, cells, giveUpFocus])
 
   // Stable, so a row re-renders for its own changes alone.
   const changeExpanded = useCallback((id: string | null) => {
@@ -343,12 +497,30 @@ export function HubRowList<T>({
   }, [])
   const singleOpen = expandedId !== undefined && onExpandedChange !== undefined
   const onScrollBeginDrag = () => {
+    scrollOffset.onDrag(true)
+    setDragging(true)
+    stopFollowing()
     standOffTop.onDrag(true)
-    if (endFocus.current === null) return
-    endFocus.current()
-    // On phone `onFocusDone` opens the row, and one never reached would show its Sheet when it next
-    // mounts. A row already open from the arrival, as on tablet, stays so.
-    if (expandedId !== focusId) onExpandedChange?.(null)
+    if (endFocus.current !== null) giveUpFocus()
+  }
+  // Android reports no end for a drag it takes away, a swipe up for Home among them. So whatever
+  // shows that the finger has gone ends the hold: a new touch, a cover, the app left.
+  const endLostDrag = useCallback(() => {
+    scrollOffset.onDrag(false)
+    setDragging(false)
+  }, [scrollOffset])
+  useEffect(() => {
+    if (!routeFocused) endLostDrag()
+  }, [routeFocused, endLostDrag])
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') endLostDrag()
+    })
+    return () => subscription.remove()
+  }, [endLostDrag])
+  // A tap that stops a fling drops its `onMomentumScrollEnd`: back at the top, a drag is over too.
+  const endDragAtTop = () => {
+    if (!scrollOffset.dragged()) setDragging(false)
   }
 
   return (
@@ -375,7 +547,9 @@ export function HubRowList<T>({
         }}
         ListFooterComponent={footer === undefined ? null : <>{footer}</>}
         keyboardShouldPersistTaps="handled"
-        maintainVisibleContentPosition={anchored ? scrollAnchor(topIndex, holding) : undefined}
+        maintainVisibleContentPosition={
+          anchored ? scrollAnchor(topIndex, holding || dragging, followed !== null) : undefined
+        }
         renderScrollComponent={renderScroll}
         windowSize={WINDOW_SIZE}
         initialNumToRender={leftTop ? 0 : firstRows}
@@ -383,11 +557,22 @@ export function HubRowList<T>({
         onContentSizeChange={(_, height) => setContentHeight(height)}
         onScroll={(event) => {
           scrollOffset.set(event.nativeEvent.contentOffset.y)
+          endDragAtTop()
           standOffTop.onScroll(event)
           setLeftTop(laidOut && event.nativeEvent.contentOffset.y > OVERSCAN_VIEWS * viewHeight)
         }}
+        // iOS ends each drag, and tells of a second finger here too.
+        onTouchStart={Platform.OS === 'android' ? endLostDrag : undefined}
         onScrollBeginDrag={onScrollBeginDrag}
-        onScrollEndDrag={() => standOffTop.onDrag(false)}
+        onScrollEndDrag={() => {
+          scrollOffset.onDrag(false)
+          endDragAtTop()
+          standOffTop.onDrag(false)
+        }}
+        // Sent as any glide ends, the one that a drag breaks off too.
+        onMomentumScrollEnd={() => {
+          if (!scrollOffset.fingerDown()) setDragging(false)
+        }}
         // The row is below the last measured one, where the content ends. An estimate from the
         // average height can stop so far above it that no more rows render.
         onScrollToIndexFailed={() => {

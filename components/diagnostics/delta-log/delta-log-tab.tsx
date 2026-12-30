@@ -3,10 +3,12 @@ import { View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { cursorOf, deltaRowKey, type DeltaLogScope } from '@/lib/history'
 import { t } from '@/lib/i18n'
 import { diagnosticsHubStore, type DeltaLogFocus } from '@/lib/stores'
+import { cn } from '@/lib/utils'
 
 import { DeltaLogEmpty } from './delta-log-empty'
 import { DeltaLogHubRow } from './delta-log-hub-row'
@@ -88,6 +90,9 @@ function LoadOlder({ pages }: { pages: DeltaLogPages }): ReactElement {
   )
 }
 
+// `inert` keeps Tab out on web; RN's own types don't know it.
+const UNREACHABLE: object = { style: POINTER_EVENTS_NONE, inert: true }
+
 function DeltaLogList({
   views,
   focus,
@@ -107,32 +112,49 @@ function DeltaLogList({
     return () => clearTimeout(timer)
   }, [tintKey])
   const focusKey = focus === null ? null : deltaRowKey(focus.row)
+  // On its way to the row the list shows others that it passes, some with no name read yet. Out of
+  // sight, not unmounted: it has to lay out to land.
+  const underWay = focus !== null
+  // On what the list holds, not on the list: a drag on it still ends its search.
+  const unreachable = underWay ? UNREACHABLE : undefined
   return (
     <View className="min-h-0 flex-1">
-      <HubRowList
-        items={views}
-        keyOf={viewKeyOf}
-        renderRow={(view, row) => (
-          <FocusTint active={view.key === tintKey}>
-            <DeltaLogHubRow
-              view={view}
-              expanded={row?.expanded ?? false}
-              onExpandedChange={row?.onExpandedChange ?? NO_EXPANSION_CHANGE}
-              showActionChip
-            />
-          </FocusTint>
-        )}
-        expandedId={openKey}
-        onExpandedChange={setOpenKey}
-        focusId={focusKey}
-        onFocusDone={() => {
-          if (focus === null) return
-          // Also reported for a row that has left the list.
-          if (views.some((view) => view.key === focusKey)) setTintKey(focusKey)
-          dropFocus(focus)
-        }}
-        footer={footer}
-      />
+      <View
+        className={cn('min-h-0 flex-1', underWay && 'opacity-0')}
+        aria-hidden={underWay || undefined}
+      >
+        <HubRowList
+          items={views}
+          keyOf={viewKeyOf}
+          renderRow={(view, row) => (
+            <FocusTint active={view.key === tintKey}>
+              <View {...unreachable}>
+                <DeltaLogHubRow
+                  view={view}
+                  expanded={row?.expanded ?? false}
+                  onExpandedChange={row?.onExpandedChange ?? NO_EXPANSION_CHANGE}
+                  showActionChip
+                />
+              </View>
+            </FocusTint>
+          )}
+          expandedId={openKey}
+          onExpandedChange={setOpenKey}
+          focusId={focusKey}
+          onFocusDone={() => {
+            if (focus === null) return
+            // Also reported for a row that has left the list.
+            if (views.some((view) => view.key === focusKey)) setTintKey(focusKey)
+            dropFocus(focus)
+          }}
+          footer={footer === undefined ? undefined : <View {...unreachable}>{footer}</View>}
+        />
+      </View>
+      {underWay ? (
+        <View className="absolute inset-x-0 top-0" style={POINTER_EVENTS_NONE}>
+          <LoadingLine />
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -142,11 +164,13 @@ function DeltaLogBody({
   applying,
   empty,
   pages,
+  onRetry,
   children,
 }: {
   applying: boolean
   empty: ReturnType<typeof deltaLogEmptyState>
   pages: DeltaLogPages
+  onRetry: () => void
   children: ReactNode
 }): ReactNode {
   if (applying) return <LoadingLine />
@@ -157,7 +181,7 @@ function DeltaLogBody({
     return (
       <FilterEmptyState
         title={t('diagnostics:deltas.failed')}
-        actions={[{ label: t('diagnostics:deltas.retry'), onPress: pages.retry }]}
+        actions={[{ label: t('diagnostics:deltas.retry'), onPress: onRetry }]}
       />
     )
   }
@@ -183,7 +207,6 @@ export function DeltaLogTab(): ReactElement | null {
   )
   const pages = useDeltaLogPages({
     request,
-    version,
     mapsFor,
     through: focus === null ? null : cursorOf(focus.row),
   })
@@ -194,14 +217,20 @@ export function DeltaLogTab(): ReactElement | null {
   useFocusEnd(slot.focus, scope !== null && (focus === null || focusRowMissing))
   // Here, not in the list: the names it has read outlive a change of filter.
   const views = useDeltaRowViews(pages.rows, { branchLabels: slot.scope === 'all' })
-  const count = useDeltaLogCount(scope)
+  const { count, retry: retryCount } = useDeltaLogCount(scope)
   const empty = deltaLogEmptyState({ slot, focus, rows: pages.rows.length, count })
+
+  // The badge's count can have failed with the page, and nothing else would read it for a while.
+  const retry = () => {
+    pages.retry()
+    retryCount()
+  }
 
   if (scope === null) return null
   return (
     <View className="flex-1 gap-3 pt-3">
       <DeltaLogToolbar />
-      <DeltaLogBody applying={applying} empty={empty} pages={pages}>
+      <DeltaLogBody applying={applying} empty={empty} pages={pages} onRetry={retry}>
         <DeltaLogList
           views={views}
           focus={focus}

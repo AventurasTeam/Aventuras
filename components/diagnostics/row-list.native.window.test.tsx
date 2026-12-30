@@ -35,6 +35,11 @@ const native = vi.hoisted(() => ({
   commits: 0,
   layoutHandlers: new WeakMap<Element, (event: LayoutEvent) => void>(),
   scrollTo: (_y: number): void => {},
+  /** How far a frame of the glide back to the top goes. */
+  glide: 0,
+  drag: (): void => {},
+  /** The finger lifts, and the list comes to rest where it is. */
+  release: (): void => {},
 }))
 
 function measure(content: Element): Box[] {
@@ -83,6 +88,9 @@ type ScrollViewProps = {
   onLayout: (event: LayoutEvent) => void
   onContentSizeChange: (width: number, height: number) => void
   onScroll: (event: object) => void
+  onScrollBeginDrag: (event: object) => void
+  onScrollEndDrag: (event: object) => void
+  onMomentumScrollEnd: (event: object) => void
 }
 
 /**
@@ -121,7 +129,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
       latest.current.onContentSizeChange(400, contentHeight())
     }
     if (rising.current) {
-      moveTo(native.offset - 100)
+      moveTo(native.offset - native.glide)
       rising.current = native.offset > 0
     }
     if (!scrolled.current || !native.attached) return
@@ -142,6 +150,17 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
     native.commits += 1
     latest.current = props
     native.scrollTo = moveTo
+    native.drag = () => {
+      const glided = rising.current
+      rising.current = false
+      props.onScrollBeginDrag({ nativeEvent: {} })
+      // The end of any glide is reported as a fling's is, here with the finger down.
+      if (glided) props.onMomentumScrollEnd({ nativeEvent: {} })
+    }
+    native.release = () => {
+      props.onScrollEndDrag({ nativeEvent: {} })
+      props.onMomentumScrollEnd({ nativeEvent: {} })
+    }
     const from = native.offset
     // Counted over the views mounted, spacers too, where the list counts its rows.
     const held = native.boxes
@@ -155,7 +174,8 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
         : undefined
     const shift = held && heldNow ? heldNow.top - held.top : 0
     moveTo(from + shift)
-    if (shift !== 0 && from <= (anchor?.autoscrollToTopThreshold ?? -1)) rising.current = true
+    // A shift ends a glide under way; only one from near enough to the top starts another.
+    if (shift !== 0) rising.current = from <= (anchor?.autoscrollToTopThreshold ?? -1)
     if (anchor === undefined) anchored.current = false
     anchorIndex.current = anchor?.minIndexForVisible ?? 0
   })
@@ -222,6 +242,7 @@ vi.mock('react-native', async () => {
   })
   const VirtualizedList = listModule.default as ListComponent
   return {
+    AppState: { addEventListener: () => ({ remove: () => {} }) },
     Platform,
     PixelRatio: { getPixelSizeForLayoutSize: (dp: number) => dp },
     ScrollView: NativeScrollView,
@@ -245,13 +266,20 @@ vi.mock('@react-navigation/native', async () => {
 type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
 
 const settle = (ms = 1000) => act(() => vi.advanceTimersByTime(ms))
+/** A render per frame, and one ahead of the first: an act renders once for all the timers it runs. */
+const settleByFrame = (ms = 400) => {
+  settle(1)
+  for (let at = 0; at < ms; at += FRAME_MS) settle(FRAME_MS)
+}
 
 /** A list of `count` rows, newest first, in a buffer that drops its oldest past the cap. */
 function mountList(
   count: number,
-  expandedId: string | null = null,
+  initiallyOpen: string | null = null,
   heightOf: (row: string) => number = () => ROW_HEIGHT,
+  openHeight = OPEN_HEIGHT,
 ) {
+  let expandedId = initiallyOpen
   let made = 0
   const make = (rows: number) => Array.from({ length: rows }, () => `row ${++made}`).reverse()
   let items = make(count)
@@ -272,7 +300,7 @@ function mountList(
         items={items}
         keyOf={(row) => row}
         renderRow={(row, expansion) => (
-          <span data-row={row} data-height={expansion?.expanded ? OPEN_HEIGHT : heightOf(row)} />
+          <span data-row={row} data-height={expansion?.expanded ? openHeight : heightOf(row)} />
         )}
         expandedId={expandedId}
         onExpandedChange={() => {}}
@@ -293,6 +321,10 @@ function mountList(
       rerender(list())
     },
     onFocusDone,
+    open(row: string | null) {
+      expandedId = row
+      rerender(list())
+    },
     /** An arrival whose filters let more rows in: they and the focus come in one commit. */
     widenWithFocus(rows: number, index: number) {
       items = items.flatMap((row) => [row, ...make(rows)])
@@ -344,6 +376,12 @@ function rowAtTop(): { row: string | undefined; y: number } {
   }
 }
 
+/** How far the row starts from the view's top. */
+function yOf(row: string): number | undefined {
+  const box = native.boxes.find(({ element }) => element.querySelector(`[data-row="${row}"]`))
+  return box && box.top - native.offset
+}
+
 const rowElement = (row: string) => document.querySelector(`[data-row="${row}"]`)
 
 /** How much of the view no row covers. */
@@ -362,6 +400,7 @@ beforeEach(() => {
   native.attached = true
   native.boxes = []
   native.commits = 0
+  native.glide = 100
 })
 
 afterEach(() => {
@@ -542,6 +581,98 @@ describe("the native hub row list's render window", () => {
     expect(commitsOf(() => list.arrive())).toBe(1)
   })
 
+  // Android holds the row that closes, by its top far above the view.
+  it('keeps a pressed row where it is as the open one above it closes', () => {
+    const list = mountList(80, 'row 60', undefined, 4000)
+    // Row 60 is the 21st: 1200 px down. The view starts 3600 px into it, over its last 400.
+    for (const y of [600, 1200, 2400, 3600, 4800]) scrollTo(y)
+    expect(yOf('row 58')).toBe(460)
+
+    list.open('row 58')
+    settle()
+    expect(yOf('row 58')).toBe(460)
+    expect(blankHeight()).toBe(0)
+
+    // The next one down closes at the view's top, where Android holds it itself.
+    scrollTo(native.offset + 460)
+    list.open('row 57')
+    settle()
+    expect(rowAtTop()).toEqual({ row: 'row 58', y: 0 })
+  })
+
+  it('brings the header of a row that closes around the whole view to its top', () => {
+    const list = mountList(80, 'row 60', undefined, 4000)
+    // Down past it and back: the content ends with the rows measured so far.
+    for (let y = 600; y <= 7200; y += 600) scrollTo(y)
+    scrollTo(2400)
+    // The row mounts again as that act ends, so its place is told in the next.
+    settle()
+    list.open(null)
+    settle()
+    // The rows below it were out of the window, and each settle commits one batch.
+    for (let batch = 0; batch < 20; batch += 1) settle()
+    expect(rowAtTop()).toEqual({ row: 'row 60', y: 0 })
+    expect(blankHeight()).toBe(0)
+  })
+
+  describe('at the top, as rows land faster than the glide back', () => {
+    // Three frames between two rows: the glide makes up half a row's height.
+    const burst = (list: ReturnType<typeof mountList>, rows = 20) => {
+      native.glide = 10
+      for (let row = 0; row < rows; row += 1) {
+        list.arrive()
+        settle(50)
+      }
+    }
+
+    it('follows all of them', () => {
+      const list = mountList(80)
+      burst(list)
+      expect(native.offset).toBeGreaterThan(300)
+      settle(2000)
+      expect(rowAtTop()).toEqual({ row: 'row 100', y: 0 })
+    })
+
+    it('lets the reader go at a drag, past the rows that still follow near the top', () => {
+      const list = mountList(80)
+      burst(list, 3)
+      act(() => native.drag())
+      scrollTo(600)
+      const before = rowAtTop()
+      burst(list)
+      settle(2000)
+      expect(rowAtTop()).toEqual(before)
+    })
+
+    it('leaves a drag alone from its start, near the top as it is there', () => {
+      const list = mountList(80)
+      burst(list, 3)
+      expect(native.offset).toBeGreaterThan(0)
+      act(() => native.drag())
+      scrollTo(60)
+      burst(list, 1)
+      // Row 83 stood just above the view, and the finger goes on from where it was.
+      expect(rowAtTop()).toEqual({ row: 'row 82', y: 0 })
+      scrollTo(native.offset + 400)
+      act(() => native.release())
+      const before = rowAtTop()
+      burst(list)
+      settle(2000)
+      expect(rowAtTop()).toEqual(before)
+    })
+
+    it('holds the reader who has left the top once the last row is half a second old', () => {
+      const list = mountList(80)
+      burst(list, 3)
+      settle(500)
+      scrollTo(600)
+      const before = rowAtTop()
+      burst(list)
+      settle(2000)
+      expect(rowAtTop()).toEqual(before)
+    })
+  })
+
   // A misjudged gap above can send a row out of the window and back for ever, at some offsets only.
   it('comes to rest wherever it is scrolled to, below rows shorter than the ones it has measured', () => {
     const SHORT = 50
@@ -621,20 +752,79 @@ describe("the native hub row list's render window", () => {
       const list = mountList(count)
       for (let to = 0; to < y; to += 600) scrollTo(to)
       scrollTo(y)
+      const before = rowAtTop()
 
       list.cover(true)
       settle()
       list.uncoverWith(200)
       settle()
+      if (y > 0) expect(rowAtTop()).toEqual(before)
       expect(blankHeight()).toBe(0)
 
-      const before = rowAtTop()
       list.arrive(40)
       settle()
       if (y > 0) expect(rowAtTop()).toEqual(before)
       expect(blankHeight()).toBe(0)
     },
   )
+
+  it('keeps the rows in view through what lands under another screen, one cover after another', () => {
+    const list = mountList(200)
+    for (const y of [600, 1200, 1500]) scrollTo(y)
+    const before = rowAtTop()
+
+    for (let cover = 0; cover < 2; cover += 1) {
+      list.cover(true)
+      for (let row = 0; row < 40; row += 1) {
+        list.arrive()
+        settle(50)
+      }
+      list.cover(false)
+      settleByFrame()
+      expect(rowAtTop()).toEqual(before)
+      // Under all that landed, or the rows never came in.
+      expect(native.offset).toBe(1500 + 40 * (cover + 1) * ROW_HEIGHT)
+      expect(blankHeight()).toBe(0)
+    }
+    list.arrive()
+    settle()
+    expect(rowAtTop()).toEqual(before)
+  })
+
+  it('shows what landed under another screen at once in a list left at its top', () => {
+    const list = mountList(200)
+    list.cover(true)
+    list.arrive(40)
+    settle()
+    list.cover(false)
+    expect(rowAtTop()).toEqual({ row: 'row 240', y: 0 })
+    settleByFrame()
+    expect(rowAtTop()).toEqual({ row: 'row 240', y: 0 })
+  })
+
+  it('keeps a row open at the top mounted through what lands under another screen', () => {
+    const list = mountList(200, 'row 200')
+    const mounted = rowElement('row 200')
+    list.cover(true)
+    list.arrive(200)
+    settle()
+    list.cover(false)
+    settleByFrame()
+    expect(rowElement('row 200')).toBe(mounted)
+  })
+
+  it('lands on a row that came in under another screen with its focus', () => {
+    const list = mountList(200)
+    scrollTo(600)
+    list.cover(true)
+    const row = list.widenWithFocus(1, 1)
+    settle()
+    expect(list.onFocusDone).not.toHaveBeenCalled()
+    list.cover(false)
+    settleByFrame(1000)
+    expect(list.onFocusDone).toHaveBeenCalledTimes(1)
+    expect(rowAtTop()).toEqual({ row, y: 0 })
+  })
 })
 
 type Range = { first: number; last: number }

@@ -5,17 +5,19 @@ import { onLogRewritten, type PipelineAction } from '@/lib/actions'
 import { pipelineEventBus } from '@/lib/pipeline'
 import { diagnosticsHubStore } from '@/lib/stores'
 
+import { stamp } from '../read-since'
+
 /** How long the log must hold still before its readers read it again. */
 export const DELTA_LOG_REFRESH_MS = 150
 
 /**
  * Calls `onRefresh` once per burst of a run's writes, a reversal or a redo, and after the hub
- * regains focus (`onRunEnd`: at a run's end too). `wants` picks the writes that count; all do
- * without it. A user's own save sends no event. Focus comes from the hub store: a badge in the
- * phone Select's portal has no navigation context.
+ * regains focus (`onRunEnd`: at a run's end too), with the `stamp` of the last of them. `wants`
+ * picks the writes that count; all do without it. A user's own save sends no event. Focus comes
+ * from the hub store: a badge in the phone Select's portal has no navigation context.
  */
 export function useDeltaLogRefresh(
-  onRefresh: () => void,
+  onRefresh: (since: number) => void,
   options?: { onRunEnd?: boolean; wants?: (action: PipelineAction) => boolean },
 ): void {
   const wants = options?.wants
@@ -26,8 +28,9 @@ export function useDeltaLogRefresh(
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const schedule = useCallback(() => {
+    const since = stamp()
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => latest.current.onRefresh(), DELTA_LOG_REFRESH_MS)
+    timer.current = setTimeout(() => latest.current.onRefresh(since), DELTA_LOG_REFRESH_MS)
   }, [])
   // Apart from the subscriptions' cleanup: a covered hub has none, and a tick still schedules there.
   useEffect(() => () => clearTimeout(timer.current), [])

@@ -6,6 +6,7 @@ import type { TurnBoundary } from '@/lib/history'
 import { attempt, messageOf } from '@/lib/thrown'
 
 import { deltaLogReads } from './delta-log/reads'
+import { stamped } from './read-since'
 
 export type BoundariesRead = {
   /** When the read was sent: an entry it lacks may have been written since. */
@@ -23,7 +24,7 @@ export function changesBoundaries({ kind }: PipelineAction): boolean {
   return kind === 'createStoryEntry'
 }
 
-// Logged in the shared fetch, not per reader; a read the next refresh supersedes stays quiet.
+// Logged in the shared fetch, not per reader. Aborted once its last reader has gone.
 async function readBoundaries(branchId: string, signal: AbortSignal): Promise<BoundariesRead> {
   const issuedAt = Date.now()
   const read = await attempt(() => deltaLogReads.turnBoundaries(branchId))
@@ -41,7 +42,7 @@ async function readBoundaries(branchId: string, signal: AbortSignal): Promise<Bo
 export function boundariesQuery(branchId: string | null) {
   return queryOptions({
     queryKey: boundariesKey(branchId),
-    queryFn: branchId === null ? skipToken : ({ signal }) => readBoundaries(branchId, signal),
+    queryFn: branchId === null ? skipToken : stamped((signal) => readBoundaries(branchId, signal)),
     // A cached read heard no refresh while another tab or branch showed, or the hub was closed.
     staleTime: 0,
     // Each read has its own time, so sharing would walk every entry and never find two equal.

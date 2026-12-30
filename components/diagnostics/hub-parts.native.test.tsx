@@ -48,6 +48,8 @@ vi.mock('react-native', async (importOriginal) => {
     },
   }
 })
+// Resolved for Android, where the slack is a hair space; the module reads the platform as it loads.
+vi.mock('@/components/ui/android-label-slack', () => ({ LABEL_SLACK: '\u200A' }))
 vi.mock('react-native-reanimated', async () => {
   const { useState } = await import('react')
   return {
@@ -219,6 +221,13 @@ describe('ActionIdChip on native', () => {
     render(<ActionIdChip actionId={actionId} />)
 
     expect(screen.getByRole('img', { name }).dataset.accessible).toBe('true')
+  })
+
+  // Android can wrap the last character of a text sized to its content out of view.
+  it('ends the short id in a hair of slack', () => {
+    const { container } = render(<ActionIdChip actionId={ACTION_ID} />)
+
+    expect(container.textContent).toBe('3f9a2c\u200A')
   })
 
   it('gives a pressable chip the chip hit slop for the density', () => {

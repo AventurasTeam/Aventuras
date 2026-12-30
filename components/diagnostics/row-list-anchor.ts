@@ -290,13 +290,17 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     },
     /**
      * Each measurement, also one that changes nothing. A row the scroll mounted had an estimate or
-     * an old height: owed, those shifts would add up to a jump at rest, so they go by.
+     * an old height: owed, those shifts would add up to a jump at rest, so they go by. So does any
+     * height below the row held: it is never owed, so the rows under it weren't pushed by it.
      */
     onMeasure({ index, key }: Pick<VirtualItem, 'index' | 'key'>, delta: number): void {
-      if (!scrolledIn.delete(key) || anchor === null) return
-      wentBy.set(key, (wentBy.get(key) ?? 0) + delta)
+      const first = scrolledIn.delete(key)
+      if (anchor === null || (delta === 0 && !first)) return
       const { key: held, start, end } = anchor
       const at = indexOf(held)
+      const below = at >= 0 && index > at
+      if (!first && !below) return
+      wentBy.set(key, (wentBy.get(key) ?? 0) + delta)
       if (index > at) return
       anchor = { key: held, start: index < at ? start + delta : start, end: end + delta }
     },

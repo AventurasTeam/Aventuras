@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useEntryIndex } from '@/hooks/use-entry-index'
+import { useMinuteNow } from '@/hooks/use-minute-now'
 import { formatEntryRef } from '@/lib/entry-refs'
 import {
   deltaRowKey,
@@ -13,12 +14,14 @@ import {
   type DiffOutcome,
   type HistoryOp,
   type HistoryRow,
+  type HistoryRowView,
   type HistorySort,
   type HistoryTable,
+  type HumanizedDelta,
   type ProseContext,
   type ProseTarget,
 } from '@/lib/history'
-import { t } from '@/lib/i18n'
+import { relativeTimeLabel, t } from '@/lib/i18n'
 import { entitiesStore, generationStore, happeningsStore } from '@/lib/stores'
 
 import { HistoryTabView } from './history-tab-view'
@@ -151,6 +154,27 @@ function changeProse(
   })
 }
 
+type WordedRow = { view: HumanizedDelta; createdAt: number }
+
+/**
+ * Adds each row's time. A row keeps its object while its time reads the same, and the list its own
+ * while every row's does: the tab draws all its loaded rows, and a minute changes few.
+ */
+function createRowTimes(
+  worded: readonly WordedRow[],
+): (nowMs: number) => readonly HistoryRowView[] {
+  let last: readonly HistoryRowView[] = []
+  return (nowMs) => {
+    const next = worded.map(({ view, createdAt }, i) => {
+      const createdAtRelative = relativeTimeLabel(createdAt, nowMs)
+      const held = last.at(i)
+      return held?.createdAtRelative === createdAtRelative ? held : { ...view, createdAtRelative }
+    })
+    if (next.some((row, i) => row !== last[i])) last = next
+    return last
+  }
+}
+
 function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: HistoryTabProps) {
   const [searchInput, setSearchInput] = useState('')
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DEBOUNCE_MS)
@@ -188,8 +212,7 @@ function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: H
   // Read as the other ends are, so a ref the store holds on another branch reads (deleted).
   const refNames = useStoreNames(branchId, refIds)
   const name = historyTargetName(row) ?? t('history:unknownTarget')
-  const { rows, mistyped } = useMemo(() => {
-    const nowMs = Date.now()
+  const { worded, mistyped } = useMemo(() => {
     const entryLabel = (entryId: string) => {
       const ref = entryIndex.index.get(entryId)
       return ref == null ? null : formatEntryRef(ref.position)
@@ -209,13 +232,15 @@ function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: H
         targetName: name,
         otherName,
         entryLabel,
-        nowMs,
       })
       const outcome = outcomes.get(deltaRowKey(historyRow.delta))
       const prose = changeProse(historyRow, outcome, targetTable, lookups)
-      return prose == null ? view : { ...view, summary: prose }
+      return {
+        view: prose == null ? view : { ...view, summary: prose },
+        createdAt: historyRow.delta.createdAt,
+      }
     })
-    return { rows: shown, mistyped: found }
+    return { worded: shown, mistyped: found }
   }, [
     chunks.rows,
     chunks.names,
@@ -228,6 +253,9 @@ function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: H
     outcomes,
   ])
   useMistypedWarnings(mistyped)
+  const nowMs = useMinuteNow()
+  const timesOf = useMemo(() => createRowTimes(worded), [worded])
+  const rows = useMemo(() => timesOf(nowMs), [timesOf, nowMs])
 
   return (
     <HistoryTabView

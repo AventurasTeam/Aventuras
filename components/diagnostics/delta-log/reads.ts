@@ -36,7 +36,7 @@ export type DeltaLogReads = {
   turnBoundaries: (branchId: string) => Promise<TurnBoundary[]>
   turnAt: (branchId: string, entryId: string) => Promise<TurnBoundary[]>
   entryPosition: (branchId: string, entryId: string) => Promise<number | null>
-  turnDeltas: (query: Parameters<typeof readTurnDeltas>[1]) => Promise<Delta[]>
+  turnDeltas: (query: Parameters<typeof readTurnDeltas>[1]) => Promise<readonly Delta[]>
 }
 
 const DATABASE_READS: DeltaLogReads = {

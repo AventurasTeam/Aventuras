@@ -121,6 +121,7 @@ describe('turnsBack', () => {
     const { probe, calls, logs, deltas, turns } = HUB_INITIAL_STATE.slots
     const others: HubState = {
       ...HUB_INITIAL_STATE,
+      selection: { status: 'ready', storyId: 'story_tower', branchId: 'br_main', branches: [] },
       slots: {
         probe: {
           ...probe,
@@ -144,6 +145,32 @@ describe('turnsBack', () => {
       slots: { ...others.slots, turns: { ...turns, detailPushed: true } },
     }
     expect(turnsBack.isPushed(pushed)).toBe(true)
+  })
+
+  // The shell swaps the tab for its own prompt, so a push left standing hides the story picker.
+  it("pushes nothing with no story picked, but a held arrival's state", () => {
+    const { turns } = HUB_INITIAL_STATE.slots
+    const pushed: HubState = {
+      ...HUB_INITIAL_STATE,
+      slots: { ...HUB_INITIAL_STATE.slots, turns: { ...turns, detailPushed: true } },
+    }
+    expect(turnsBack.isPushed(pushed)).toBe(false)
+    const resolving: HubState = {
+      ...pushed,
+      selection: { status: 'resolving', storyId: 'story_tower', branchId: null },
+    }
+    expect(turnsBack.isPushed(resolving)).toBe(false)
+
+    const agedOut: HubState['arrival'] = {
+      tab: 'turns',
+      actionId: 'act_0dd5ee01',
+      targetBranchId: null,
+      resolution: 'aged-out',
+    }
+    expect(turnsBack.isPushed({ ...pushed, arrival: agedOut })).toBe(true)
+    expect(turnsBack.isPushed({ ...resolving, arrival: agedOut })).toBe(true)
+    const otherTabs: HubState['arrival'] = { tab: 'deltas', actionId: 'act_0dd5ee01' }
+    expect(turnsBack.isPushed({ ...pushed, arrival: otherTabs })).toBe(false)
   })
 
   it('steps the detail back and keeps the selection', () => {
@@ -179,6 +206,14 @@ describe('the subtitle', () => {
     diagnosticsHubStore.setSlot('turns', (current) => pushRun(current, PASS.actionId))
     await arriveAtAGoneRun()
     await expectSubtitle('turn 0dd5ee aged out')
+  })
+
+  it('names a run whose capture is still held as not shown, not aged out', async () => {
+    // Its branch is gone, so nothing can open it, though the buffer still holds it.
+    recordRun(storyRun({ actionId: 'act_7777beef', branchId: 'br_gone', startedAt: NOON }))
+    await diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_7777beef' }, HUB_STORY_DB)
+    expect(diagnosticsHubStore.getHub().arrival).toMatchObject({ resolution: 'aged-out' })
+    await expectSubtitle('turn 7777be not shown')
   })
 
   it("keeps to the selection while a run's arrival is pending, not while an edit's is", async () => {

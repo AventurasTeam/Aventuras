@@ -44,7 +44,7 @@ function useSearchedLog({ search, branchIds, version }: Props) {
     }),
     [search, branchIds],
   )
-  return useDeltaLogPages({ request, version, mapsFor, through: null })
+  return useDeltaLogPages({ request, mapsFor, through: null })
 }
 
 describe('the maps a list read loads', () => {

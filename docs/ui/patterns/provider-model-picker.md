@@ -153,19 +153,19 @@ again, the trigger opens as before.
 │ 🔍  Search models…                       × │ ← sticky search bar
 ├────────────────────────────────────────────┤
 │ ⭐ Favorites                               │
-│   ⭐ claude-sonnet-4-7   [Anthropic] 🧠⚙   │
-│   ⭐ gpt-5               [OpenAI]    🧠⚙   │
+│ ⭐ claude-sonnet-4-7   [Anthropic] 🧠⚙ ✓   │
+│ ⭐ gpt-5               [OpenAI]    🧠⚙     │
 ├────────────────────────────────────────────┤
 │ Anthropic                       (4)    ↻  │ ← sticky section header
-│     claude-opus-4-7               🧠⚙ ☆   │
-│   ✓ claude-sonnet-4-7             🧠⚙ ⭐  │
-│     claude-sonnet-4-6             🧠⚙ ☆   │
-│     claude-haiku-4-5              🧠   ☆  │
+│ ☆  claude-opus-4-7                 🧠⚙     │
+│ ⭐ claude-sonnet-4-7               🧠⚙ ✓   │ ← the chosen model
+│ ☆  claude-sonnet-4-6               🧠⚙     │
+│ ☆  claude-haiku-4-5                🧠      │
 ├────────────────────────────────────────────┤
 │ OpenAI                          (3)    ↻  │
-│     gpt-5                         🧠⚙ ⭐  │
-│     gpt-5-mini                       ⚙ ☆  │
-│     gpt-4o-mini                      ⚙ ☆  │
+│ ⭐ gpt-5                           🧠⚙     │
+│ ☆  gpt-5-mini                        ⚙     │
+│ ☆  gpt-4o-mini                       ⚙     │
 ├────────────────────────────────────────────┤
 │ + Add custom model…                        │ ← sticky footer
 └────────────────────────────────────────────┘
@@ -245,14 +245,12 @@ Custom-add lives in the sticky footer (below), not the header.
    override of `false` hides a detected icon and a custom id the user
    flagged shows its icons.
 
-The currently-selected row carries a `bg-bg-sunken` surface tint via
-the substrate's `selectedRowIds` prop (see
-[`searchable-overlay-list.md → Filter, keyboard, focus & lifecycle`](./searchable-overlay-list.md#filter-keyboard-focus--lifecycle)) —
-the same affordance Select uses for customContent rows. No inline
-glyph: the tint reads cleanly at the row level and frees the leading
-position for the favorite toggle. When the same model surfaces in
-both the Favorites strip and its provider section, both mirrors tint
-together.
+The currently-selected row ends in a check via the substrate's
+`selectedRowIds` prop (see
+[`searchable-overlay-list.md → Filter, keyboard, focus & lifecycle`](./searchable-overlay-list.md#filter-keyboard-focus--lifecycle)).
+It stands trailing, after the capability icons, so the leading position
+stays the favorite toggle's. When the same model surfaces in both the
+Favorites strip and its provider section, both mirrors carry it.
 
 **Embedding models aren't offered.** Every host of the picker fills a
 generation slot, so a model whose resolved `embedding` capability is

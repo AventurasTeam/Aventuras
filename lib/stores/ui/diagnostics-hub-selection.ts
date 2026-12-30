@@ -78,27 +78,32 @@ function restore(api: HubStoreApi, extra: EndWrite): void {
   api.setState((state) => ({ selection: settled, ...extra('restored', state) }))
 }
 
+/** Ends a `resolving` selection that came to nothing on the settled one. */
+function fallBack(
+  api: HubStoreApi,
+  step: SelectionReadStep,
+  extra: EndWrite,
+  db: DbCtx['db'],
+): Promise<void> {
+  restore(api, extra)
+  // A hub that opened on the param skipped its refresh, so the pick coming back is unread.
+  return step === 'param' ? refreshReadySelection(api, db) : Promise.resolve()
+}
+
 // A param or pick falls back to the earlier selection: the log alone says it came to nothing.
 function foundNothing(
   api: HubStoreApi,
   step: SelectionReadStep,
   requested: RequestedIds,
   extra: EndWrite,
-): void {
+  db: DbCtx['db'],
+): Promise<void> {
   logger.warn('app.hub_selection_not_found', { step, ...requested })
-  restore(api, extra)
+  return fallBack(api, step, extra, db)
 }
 
-function readFailed(
-  api: HubStoreApi,
-  seq: number,
-  step: SelectionReadStep,
-  requested: RequestedIds,
-  error: unknown,
-  extra: EndWrite,
-): void {
+function warnReadFailed(step: SelectionReadStep, requested: RequestedIds, error: unknown): void {
   logger.warn('app.hub_selection_read_failed', { step, ...requested, error: messageOf(error) })
-  if (!superseded(seq)) restore(api, extra)
 }
 
 /**
@@ -120,19 +125,18 @@ export async function resolveBranchSelection(
       open?.branchId === branchId ? open.storyId : await port.readBranchStoryId(db, branchId)
     if (superseded(seq)) return
     if (storyId === null) {
-      foundNothing(api, step, { branchId }, extra)
-      return
+      return foundNothing(api, step, { branchId }, extra, db)
     }
     const branches = await port.readStoryBranches(db, storyId)
     if (superseded(seq)) return
     if (!hasBranch(branches, branchId)) {
-      foundNothing(api, step, { branchId }, extra)
-      return
+      return foundNothing(api, step, { branchId }, extra, db)
     }
     const next: ReadySelection = { status: 'ready', storyId, branchId, branches }
     api.setState((state) => ({ selection: next, ...extra('ready', state) }))
   } catch (error) {
-    readFailed(api, seq, step, { branchId }, error, extra)
+    warnReadFailed(step, { branchId }, error)
+    if (!superseded(seq)) return fallBack(api, step, extra, db)
   }
 }
 
@@ -149,18 +153,17 @@ async function resolveStorySelection(
     const branchId = row?.currentBranchId ?? (await port.readStoryCurrentBranchId(db, storyId))
     if (superseded(seq)) return
     if (branchId === null) {
-      foundNothing(api, step, { storyId }, NO_EXTRA)
-      return
+      return foundNothing(api, step, { storyId }, NO_EXTRA, db)
     }
     const branches = await port.readStoryBranches(db, storyId)
     if (superseded(seq)) return
     if (!hasBranch(branches, branchId)) {
-      foundNothing(api, step, { storyId }, NO_EXTRA)
-      return
+      return foundNothing(api, step, { storyId }, NO_EXTRA, db)
     }
     api.setState({ selection: { status: 'ready', storyId, branchId, branches } })
   } catch (error) {
-    readFailed(api, seq, step, { storyId }, error, NO_EXTRA)
+    warnReadFailed(step, { storyId }, error)
+    if (!superseded(seq)) return fallBack(api, step, NO_EXTRA, db)
   }
 }
 
@@ -194,7 +197,7 @@ export async function rereadInPlace(
           : NONE,
     })
   } catch (error) {
-    readFailed(api, seq, step, { storyId, branchId }, error, NO_EXTRA)
+    warnReadFailed(step, { storyId, branchId }, error)
   }
 }
 

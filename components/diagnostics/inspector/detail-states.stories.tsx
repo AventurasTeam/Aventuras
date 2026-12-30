@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { __resetDiagnosticsGate, clearBuffers, configureDiagnosticsGate } from '@/lib/diagnostics'
 import type { TurnBoundary } from '@/lib/history'
 import { diagnosticsHubStore } from '@/lib/stores'
 
@@ -15,7 +16,7 @@ import { T0 } from '../stories/at-time'
 import { storyDelta } from '../stories/delta-fixtures'
 import { box } from '../stories/row-frame'
 import { button, findButton, PHONE, resetHub, WAIT } from '../stories/tab-plays'
-import { runScope, storyRun, turnScope } from '../stories/turn-fixtures'
+import { recordRun, runScope, storyRun, turnScope } from '../stories/turn-fixtures'
 
 const PER_TURN = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const CLASSIFIER = 'act_b71e0488-2c11-4d3e-8f60-7a9b8c6d5e4f'
@@ -356,6 +357,30 @@ export const RunAgedOutOnPhone: Story = {
       await expect(box(button(name)).height).toBeGreaterThanOrEqual(44)
       await expect(box(button(name)).right).toBeLessThanOrEqual(window.innerWidth)
     }
+  },
+}
+
+/** The run's branch couldn't be opened: its capture is still held, so it isn't called aged out. */
+export const RunStillHeldButNotShown: Story = {
+  beforeEach: () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+    recordRun(REPLY)
+    return () => {
+      clearBuffers()
+      __resetDiagnosticsGate()
+    }
+  },
+  render: agedOutArrival,
+  play: async () => {
+    await expect(
+      await screen.findByText(
+        "Turn 3f9a2c can't be shown here: its branch couldn't be opened.",
+        {},
+        WAIT,
+      ),
+    ).toBeVisible()
+    await expect(screen.queryByText(/aged out/)).toBeNull()
+    await expect(button('Open Call log')).toBeVisible()
   },
 }
 

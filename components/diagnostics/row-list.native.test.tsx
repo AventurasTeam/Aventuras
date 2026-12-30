@@ -49,6 +49,8 @@ type CapturedProps = {
   onScroll?: (event: { nativeEvent: { contentOffset: { y: number } } }) => void
   onScrollBeginDrag?: () => void
   onScrollEndDrag?: () => void
+  onMomentumScrollEnd?: () => void
+  onTouchStart?: () => void
   onScrollToIndexFailed?: (info: ScrollToIndexFailure) => void
 }
 
@@ -212,6 +214,9 @@ function layOut(contentHeight = 2000) {
   })
 }
 
+const scrollTo = (y: number) =>
+  act(() => captured().onScroll?.({ nativeEvent: { contentOffset: { y } } }))
+
 beforeEach(() => {
   flatList.props = null
   flatList.scrollToIndex.mockReset()
@@ -279,6 +284,19 @@ describe('an arrival on phone', () => {
     act(() => captured().onScrollBeginDrag?.())
     act(() => vi.advanceTimersByTime(5000))
 
+    expect(openRows()).toEqual([])
+  })
+
+  it('opens no Sheet for a row the list gave up on', () => {
+    vi.useFakeTimers()
+    flatList.failures = Infinity
+    render(<HubTab items={ITEMS} />)
+    layOut()
+    act(() => vi.advanceTimersByTime(20_000))
+    const aims = flatList.scrollToIndex.mock.calls.length
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(aims)
     expect(openRows()).toEqual([])
   })
 
@@ -356,6 +374,7 @@ describe('an open row on phone', () => {
     layOut()
 
     act(() => captured().onScrollBeginDrag?.())
+    act(() => captured().onScrollEndDrag?.())
 
     expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
   })
@@ -480,6 +499,176 @@ describe('the native hub row list', () => {
     expect(scrollAnchor()).toStrictEqual({ autoscrollToTopThreshold: 96 })
   })
 
+  describe('following at the top', () => {
+    // Past any offset, yet within the 32 bits Android reads.
+    const FOLLOWS_FROM_ANYWHERE = { autoscrollToTopThreshold: 2 ** 30 }
+
+    function followedList(items = ITEMS, navigation = stubNavigation(true)) {
+      vi.useFakeTimers()
+      const list = (rows: readonly string[], open: string | null = null) => (
+        <NavigationContext.Provider value={navigation as unknown as NavigationValue}>
+          <HubRowList
+            items={rows}
+            keyOf={(item) => item}
+            renderRow={renderRow}
+            expandedId={open}
+            onExpandedChange={() => {}}
+          />
+        </NavigationContext.Provider>
+      )
+      const { rerender } = render(list(items))
+      layOut()
+      let shown: readonly string[] = items
+      const land = (row: string, open: string | null = null) => {
+        shown = [row, ...shown]
+        rerender(list(shown, open))
+      }
+      return { land, update: () => rerender(list([...shown])) }
+    }
+
+    it('goes on through landings closer together than the glide back, and half a second more', () => {
+      const { land } = followedList()
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+
+      land('new 1')
+      scrollTo(300)
+      act(() => vi.advanceTimersByTime(400))
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+      act(() => vi.advanceTimersByTime(499))
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+      act(() => vi.advanceTimersByTime(1))
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+
+      land('new 3')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    it.each([
+      ['no farther than 96 dp from it', () => scrollTo(97)],
+      [
+        'not after a drag, until the list is back at its top',
+        () => {
+          act(() => captured().onScrollBeginDrag?.())
+          scrollTo(60)
+          act(() => captured().onScrollEndDrag?.())
+          act(() => captured().onMomentumScrollEnd?.())
+        },
+      ],
+    ])('starts at the top: %s', (_, leave) => {
+      const { land } = followedList()
+      leave()
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      scrollTo(0)
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+    })
+
+    it('ends at a drag', () => {
+      const { land } = followedList()
+      land('new 1')
+      act(() => captured().onScrollBeginDrag?.())
+      scrollTo(60)
+      act(() => captured().onScrollEndDrag?.())
+      act(() => captured().onMomentumScrollEnd?.())
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    // A row that landed as the drag began can pull the list to its top under the finger.
+    it('follows nothing from a drag until the list rests, at its top meanwhile or not', () => {
+      const { land } = followedList()
+      act(() => captured().onScrollBeginDrag?.())
+      scrollTo(0)
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+      scrollTo(300)
+      act(() => captured().onScrollEndDrag?.())
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+
+      act(() => captured().onMomentumScrollEnd?.())
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      land('new 3')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    function leaveTheApp() {
+      const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+      visible.mockReturnValue('visible')
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    }
+
+    // Android sends no end for a drag it takes away, as a swipe up for Home does.
+    it.each<[string, (navigation: ReturnType<typeof stubNavigation>) => void]>([
+      ['a new touch of the list', () => act(() => captured().onTouchStart?.())],
+      [
+        'another screen over it',
+        (navigation) => {
+          act(() => void navigation.emit('blur'))
+          act(() => void navigation.emit('focus'))
+        },
+      ],
+      ['the app leaving the screen', leaveTheApp],
+    ])('lets go of a drag that never ends at %s', (_, sign) => {
+      const navigation = stubNavigation(true)
+      const { land } = followedList(ITEMS, navigation)
+      act(() => captured().onScrollBeginDrag?.())
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+
+      sign(navigation)
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+    })
+
+    // iOS ends each drag it takes away, and tells of a second finger on the list as a touch start.
+    it('keeps the hold on iOS through a second finger', () => {
+      platform.OS = 'ios'
+      followedList()
+      act(() => captured().onScrollBeginDrag?.())
+      act(() => captured().onTouchStart?.())
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+    })
+
+    // A tap that stops a fling takes the event that says the list rests with it.
+    it.each([
+      ['the finger lifts there', () => scrollTo(0), () => {}],
+      ['it comes back there', () => scrollTo(300), () => scrollTo(0)],
+    ])('follows again at the top with no word that the list rests: %s', (_, before, after) => {
+      const { land } = followedList()
+      act(() => captured().onScrollBeginDrag?.())
+      before()
+      act(() => captured().onScrollEndDrag?.())
+      after()
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
+    })
+
+    it('is not kept up by a change to a row that is there', () => {
+      const { land, update } = followedList()
+      land('new 1')
+      act(() => vi.advanceTimersByTime(400))
+      update()
+      act(() => vi.advanceTimersByTime(100))
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    it('gives way to an open row, and does not come back with its closing', () => {
+      const { land } = followedList()
+      land('new 1')
+      land('new 2', 'new 1')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+      scrollTo(300)
+      land('new 3')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+  })
+
   it('renders only the new row when one lands above, and only the two an opening changes', () => {
     const rendered: string[] = []
     const countRow = (item: string): ReactNode => {
@@ -512,8 +701,6 @@ describe('the native hub row list', () => {
 
   // Android takes a spacer as its anchor when the view starts exactly on the row under it.
   describe('holding at the top', () => {
-    const scrollTo = (y: number) =>
-      act(() => captured().onScroll?.({ nativeEvent: { contentOffset: { y } } }))
     const OFF_THE_TOP = [{ offset: 1, animated: false }]
 
     it('stands just off the top from the hold on, once laid out', () => {
@@ -587,6 +774,17 @@ describe('the native hub row list', () => {
       rerender(list('b'))
 
       expect(flatList.scrollToOffset.mock.calls).toEqual([OFF_THE_TOP])
+    })
+
+    // A bounce past the top sends offsets below 0, and only Android's rounding needs the step.
+    it('leaves a held list on iOS alone, a bounce past its top included', () => {
+      platform.OS = 'ios'
+      renderList({ expandedId: 'b', onExpandedChange: vi.fn() })
+      layOut()
+      scrollTo(-30)
+      scrollTo(0)
+
+      expect(flatList.scrollToOffset).not.toHaveBeenCalled()
     })
 
     it('leaves a list that follows at the top', () => {
@@ -911,6 +1109,67 @@ describe('the native hub row list', () => {
 
     expect(calls).toEqual(['done', 'open null'])
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+  })
+
+  // The Delta log hides its rows while the search runs, so one without an end hides them for good.
+  it('gives a row up after 15 s that bring it no nearer, with none left to open', () => {
+    vi.useFakeTimers()
+    flatList.failures = Infinity
+    const calls: string[] = []
+    renderList({
+      focusId: 'd',
+      onFocusDone: () => calls.push('done'),
+      expandedId: null,
+      onExpandedChange: (id) => calls.push(`open ${id}`),
+    })
+    layOut()
+
+    act(() => vi.advanceTimersByTime(14_900))
+    expect(calls).toEqual([])
+
+    act(() => vi.advanceTimersByTime(200))
+    expect(calls).toEqual(['done', 'open null'])
+
+    flatList.scrollToIndex.mockClear()
+    act(() => vi.advanceTimersByTime(1000))
+    expect(flatList.scrollToIndex).not.toHaveBeenCalled()
+  })
+
+  it('goes on past 15 s while it still brings rows in, and counts from the last of them', () => {
+    vi.useFakeTimers()
+    flatList.failures = Infinity
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'd', onFocusDone })
+    layOut()
+    act(() => vi.advanceTimersByTime(10_000))
+    layOut(3000)
+
+    act(() => vi.advanceTimersByTime(14_900))
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(200))
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  // Android runs no timers for an app in the background, while its clock goes on.
+  it('goes on with a search the app was away from for longer than that', () => {
+    vi.useFakeTimers()
+    flatList.failures = 5
+    const calls: string[] = []
+    renderList({
+      focusId: 'd',
+      onFocusDone: () => calls.push('done'),
+      expandedId: null,
+      onExpandedChange: (id) => calls.push(`open ${id}`),
+    })
+    layOut()
+    act(() => vi.advanceTimersByTime(100))
+
+    vi.setSystemTime(Date.now() + 20_000)
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(calls).toEqual(['done'])
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(6)
   })
 
   // Tablet's slot opens the row as the arrival applies, before the list has looked for it.

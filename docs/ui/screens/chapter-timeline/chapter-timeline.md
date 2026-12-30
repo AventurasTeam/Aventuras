@@ -595,9 +595,9 @@ trigger's single-line truncation; …"
   before truncation. Gives the user a real read of each option,
   not a single-line tease.
 
-The currently-selected row carries a subtle background tint (matches
-the established selected-row styling elsewhere in the app); no
-explicit `✓` glyph is needed because the picker trigger directly
+The currently-selected row carries a subtle background tint, where a
+dropdown's or a searchable list's carries a check. No `✓` glyph is
+needed here because the picker trigger directly
 above the panel already shows the current selection in full — the
 dropdown is for _changing_ the selection, not re-confirming it.
 

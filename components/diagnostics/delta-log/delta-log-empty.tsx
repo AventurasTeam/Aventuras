@@ -4,7 +4,7 @@ import type { Delta } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { diagnosticsHubStore, type DeltaLogSlot } from '@/lib/stores'
 
-import { clearDeltaLogFilters, WINDOW_SLACK_MS, withDeltaShown } from './delta-log-slot'
+import { clearDeltaLogFilters, withDeltaShown } from './delta-log-slot'
 import { FilterEmptyState } from '../filter-empty-state'
 import { shortActionId } from '../format'
 import type { TabEmptyState } from '../tab-model'
@@ -17,9 +17,8 @@ function setDeltas(update: (slot: DeltaLogSlot) => DeltaLogSlot): void {
 function showFocusRow(row: Delta): void {
   const { selection } = diagnosticsHubStore.getHub()
   const branchId = selection.status === 'ready' ? selection.branchId : row.branchId
-  const readBy = Date.now() + WINDOW_SLACK_MS
   setDeltas((current) => ({
-    ...withDeltaShown(current, row, branchId, readBy),
+    ...withDeltaShown(current, row, branchId, Date.now()),
     search: '',
     focus: { row, hiddenBy: null },
   }))

@@ -146,7 +146,7 @@
       .pmp-section-head .more { margin-left: auto; color: var(--ink-faint); cursor: pointer; font-weight: 400; }
       .pmp-row { padding: 5px 10px; font-size: 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; border-bottom: 1px dotted var(--line-soft); font-family: ui-monospace, monospace; }
       .pmp-row:hover { background: var(--bg-region); }
-      .pmp-row.selected { background: var(--bg-sunken, #ececec); }
+      .pmp-row.selected::after { content: '✓'; color: var(--ink-muted); }
       .pmp-row .m-id { flex: 1; min-width: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .pmp-row .caps { display: inline-flex; gap: 4px; min-width: 26px; justify-content: flex-end; }
       .pmp-row .fav-toggle { color: var(--ink-faint); cursor: pointer; font-size: 13px; user-select: none; font-family: system-ui, sans-serif; }

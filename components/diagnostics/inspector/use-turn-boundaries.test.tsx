@@ -288,12 +288,13 @@ describe('useTurnBoundaries', () => {
     return { failed, seen }
   }
 
-  it('stays failed through a retry, one a later write cancels too, until a read lands', async () => {
+  it('stays failed through a retry that a later write came during, until a read lands', async () => {
     vi.spyOn(logger, 'error').mockImplementation(() => {})
+    let failRetry: (reason: Error) => void = () => {}
     let land: (rows: TurnBoundary[]) => void = () => {}
     const read = swapBoundaries()
       .mockRejectedValueOnce(new Error('busy'))
-      .mockReturnValueOnce(new Promise<TurnBoundary[]>(() => {}))
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>((_, reject) => (failRetry = reject)))
       .mockReturnValueOnce(new Promise<TurnBoundary[]>((resolve) => (land = resolve)))
     const { failed, seen } = renderFailed()
     await waitFor(() => expect(failed.result.current).toBe(true))
@@ -301,10 +302,10 @@ describe('useTurnBoundaries', () => {
 
     act(() => logRewritten('br_main'))
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
-    await settle()
-    expect(failed.result.current).toBe(true)
-
     act(() => logRewritten('br_main'))
+    await settle(250)
+    expect(read).toHaveBeenCalledTimes(2)
+    await act(async () => failRetry(new Error('busy')))
     await waitFor(() => expect(read).toHaveBeenCalledTimes(3))
     await settle()
     expect(failed.result.current).toBe(true)
@@ -312,18 +313,6 @@ describe('useTurnBoundaries', () => {
 
     await act(async () => land([OPENING]))
     await waitFor(() => expect(failed.result.current).toBe(false))
-  })
-
-  it('does not count a first read that a write cancelled as a failure', async () => {
-    const read = swapBoundaries().mockReturnValue(new Promise<TurnBoundary[]>(() => {}))
-    const { seen } = renderFailed()
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
-
-    act(() => logRewritten('br_main'))
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
-    await settle()
-
-    expect(seen).not.toContain(true)
   })
 
   it('keeps the last good read through a refresh that failed', async () => {
@@ -385,23 +374,37 @@ describe('useBoundariesRefresh', () => {
     await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
   })
 
-  // With no data yet, a refetch alone joins the read in flight, which predates the write.
-  it('drops a first read that a write overtook, and logs nothing when it fails', async () => {
-    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
-    let failOlder: (reason: Error) => void = () => {}
+  it('lands a first read that a write came during, then reads once more', async () => {
+    let landOlder: (rows: TurnBoundary[]) => void = () => {}
+    let landNewer: (rows: TurnBoundary[]) => void = () => {}
     const read = swapBoundaries()
-      .mockReturnValueOnce(new Promise<TurnBoundary[]>((_, reject) => (failOlder = reject)))
-      .mockResolvedValue([OPENING, REPLY])
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>((resolve) => (landOlder = resolve)))
+      .mockReturnValueOnce(new Promise<TurnBoundary[]>((resolve) => (landNewer = resolve)))
     const { result } = renderBody()
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    act(() => logRewritten('br_main'))
+    await settle(250)
+    expect(read).toHaveBeenCalledTimes(1)
+
+    await act(async () => landOlder([OPENING]))
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING]))
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    await act(async () => landNewer([OPENING, REPLY]))
+    await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
+  })
+
+  it('reads once on a burst that two hubs hear', async () => {
+    const read = swapBoundaries().mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve([OPENING]), 20)),
+    )
+    const client = createQueryClient()
+    const hubs = [renderBody({ client }), renderBody({ client })]
+    for (const { result } of hubs) await waitFor(() => expect(result.current).not.toBeNull())
+    expect(read).toHaveBeenCalledTimes(1)
 
     act(() => logRewritten('br_main'))
-    await waitFor(() => expect(result.current?.rows).toEqual([OPENING, REPLY]))
-    await act(async () => failOlder(new Error('busy')))
-    await settle()
-
-    expect(error).not.toHaveBeenCalled()
-    expect(result.current?.rows).toEqual([OPENING, REPLY])
+    await settle(300)
+    expect(read).toHaveBeenCalledTimes(2)
   })
 
   /** The body with its first read held, and a rerender that names one entry. */

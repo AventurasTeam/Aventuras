@@ -10,7 +10,7 @@ import { scopeOf, type TurnsScope } from './group-turns'
 import { pressTurns } from './press-turns'
 import { runKindLabel, turnLabel } from './run-labels'
 import { stepBack } from './turns-slot'
-import { useBranchTurns } from './use-branch-turns'
+import { useBranchTurns, useRunHeld } from './use-branch-turns'
 import { useTurnBoundaries, type BoundariesRead } from './use-turn-boundaries'
 import { shortActionId } from '../format'
 import type { HubTabEntry } from '../tabs'
@@ -30,6 +30,7 @@ function useSubtitle(): string {
   const selection = diagnosticsHubStore.useHub((state) => state.slots.turns.selection)
   const held = useHeldArrival('turns')
   const read = useTurnBoundaries(branchId)
+  const runHeld = useRunHeld(held?.actionId ?? null)
   // It names no run, and the top bar can't tell when the body's reads end.
   if (held !== null && held.actionId === undefined) return t('diagnostics:turns.unplaced.subtitle')
   // Only a user edit's plan reads the last two.
@@ -44,7 +45,10 @@ function useSubtitle(): string {
           edit: { status: 'loading' },
         })
   if (plan?.kind === 'run-aged-out') {
-    return t('diagnostics:turns.subtitle.agedOutRun', { id: shortActionId(plan.actionId) })
+    const id = { id: shortActionId(plan.actionId) }
+    return runHeld
+      ? t('diagnostics:turns.subtitle.unopenedRun', id)
+      : t('diagnostics:turns.subtitle.agedOutRun', id)
   }
   const scope = scopeOf(turns, selection)
   return scope === null ? t('diagnostics:turns.subtitle.none') : scopeName(scope, read)
@@ -59,9 +63,14 @@ function TurnsSubtitle(): ReactElement {
   )
 }
 
-/** The phone's pushed detail; the two-pane forms never push. */
+/**
+ * The phone's pushed detail; the two-pane forms never push. With no story picked the shell draws over
+ * the tab, so only an arrival's state, which keeps the tab drawn, counts as pushed.
+ */
 export const turnsBack: NonNullable<HubTabEntry['back']> = {
-  isPushed: (state) => state.slots.turns.detailPushed,
+  isPushed: (state) =>
+    state.slots.turns.detailPushed &&
+    (state.selection.status === 'ready' || state.arrival?.tab === 'turns'),
   stepBack: () => pressTurns(stepBack),
   Subtitle: TurnsSubtitle,
 }

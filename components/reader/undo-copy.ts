@@ -320,7 +320,6 @@ function humanized(delta: Delta, via: HistoryRow['via'], table: HistoryTable, na
       targetName: name,
       otherName: () => null,
       entryLabel: () => null,
-      nowMs: 0,
     },
   )
 }
@@ -371,7 +370,6 @@ function confirmLine(delta: Delta, names: UndoNames, rows: UndoRowSource): strin
       targetName: name,
       otherName: () => otherName,
       entryLabel: () => null,
-      nowMs: 0,
     },
   )
   return t('reader:undo.row', {

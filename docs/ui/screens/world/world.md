@@ -714,7 +714,10 @@ the compound.
   Between triggers, a search, filter or next chunk reuses the link rows
   found at the last one, since finding them reads every delete on the
   branch; other ends' names are read on every load.
-  A `Load older` pressed while a refetch runs loads after it lands.
+  A refetch reads down to the last loaded row, so that row stays and the
+  loaded rows grow with the new ones. The rows stay up until it lands,
+  and a trigger that comes meanwhile refetches once more after it. A
+  `Load older` pressed while a refetch runs loads after it lands.
 - **A row with a live entry opens it.** `entry #n` is the label of the
   anchor, and pressing the row opens that entry in the reader, through
   the pane's unsaved-changes guard. A row whose anchor is deleted or off

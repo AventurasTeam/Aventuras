@@ -644,8 +644,7 @@ convention, and the expectation that subsystems route through
   `delta_log_count_failed` (error, `use-delta-log-count.ts` beside it:
   the count behind the tab's badge and empty states rejected, with
   `branchIds` and `error`; the badge keeps its last number, or shows
-  none before a first count, and a read that the next refresh superseded
-  logs nothing), `delta_lookups_failed` (error, `use-delta-lookups.ts`:
+  none before a first count), `delta_lookups_failed` (error, `use-delta-lookups.ts`:
   one branch's names and labels couldn't be read, with `branchId` and
   `error`; its rows keep what they showed, at first the table's word
   alone and no entry, and the branch isn't read again until the next
@@ -660,7 +659,7 @@ convention, and the expectation that subsystems route through
   stand, rejected, with `branchId` and `error`; the last good read stays.
   Before a first one every entry label is its placeholder, and no capture
   of the story is tagged `Not in the story now`. The next refresh reads
-  again, and a read that one superseded logs nothing),
+  again),
   `turn_deltas_failed` (error,
   `components/diagnostics/inspector/use-turn-deltas.ts`: the read behind
   the inspector's Deltas section rejected, with

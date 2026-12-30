@@ -1,4 +1,17 @@
-import type { Translation } from '@/lib/db'
+import type {
+  BranchEraFlip,
+  Chapter,
+  CharacterRelationship,
+  Entity,
+  EntryAsset,
+  Happening,
+  HappeningAwareness,
+  HappeningInvolvement,
+  Lore,
+  StoryEntry,
+  Thread,
+  Translation,
+} from '@/lib/db'
 import { t } from '@/lib/i18n'
 
 import { linkTableLabel, type DiffTable } from './field-labels'
@@ -15,8 +28,23 @@ export function targetKey(table: DiffTable, id: string): TargetKey {
   return `${table}:${id}`
 }
 
+type TableRows = {
+  entities: Entity
+  lore: Lore
+  threads: Thread
+  happenings: Happening
+  character_relationships: CharacterRelationship
+  happening_involvements: HappeningInvolvement
+  happening_awareness: HappeningAwareness
+  story_entries: StoryEntry
+  chapters: Chapter
+  translations: Translation
+  branch_era_flips: BranchEraFlip
+  entry_assets: EntryAsset
+}
+
 /** The columns each table's display name reads. */
-export const NAMING_COLUMNS: Readonly<Record<DiffTable, readonly string[]>> = {
+export const NAMING_COLUMNS = {
   entities: ['name'],
   lore: ['title'],
   threads: ['title'],
@@ -29,7 +57,7 @@ export const NAMING_COLUMNS: Readonly<Record<DiffTable, readonly string[]>> = {
   translations: ['targetKind', 'targetId', 'language'],
   branch_era_flips: ['eraName'],
   entry_assets: ['entryId', 'role'],
-}
+} as const satisfies { readonly [T in DiffTable]: readonly (keyof TableRows[T])[] }
 
 /** Each translation `target_kind`'s table. */
 const TRANSLATION_TABLES: Readonly<Record<Translation['targetKind'], DiffTable>> = {

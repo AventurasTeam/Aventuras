@@ -65,7 +65,7 @@ export type DeltaLogQuery = {
   limit?: number
 }
 
-export type DeltaLogPage = { rows: Delta[]; next: DeltaLogCursor | null }
+export type DeltaLogPage = { readonly rows: readonly Delta[]; next: DeltaLogCursor | null }
 
 const ORDER: Readonly<Record<DeltaLogScope['kind'], SQL[]>> = {
   branch: [desc(deltas.logPosition)],
@@ -228,7 +228,7 @@ export async function readTurnDeltas(
     actionIds: readonly string[]
     userEdits: { from: number; to: number | null } | null
   },
-): Promise<Delta[]> {
+): Promise<readonly Delta[]> {
   const wanted = or(
     actionIds.length === 0 ? undefined : inArray(deltas.actionId, [...actionIds]),
     userEdits == null

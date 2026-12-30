@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { View } from 'react-native'
 
 import { DeltaLogRow } from '@/components/compounds/delta-log-row'
@@ -10,11 +11,11 @@ import { Text } from '@/components/ui/text'
 import { HISTORY_OPS, type HistoryOp, type HistoryRowView, type HistorySort } from '@/lib/history'
 import { t } from '@/lib/i18n'
 
-import type { HistoryStatus } from './use-history-chunks'
+import type { PagedStatus } from './use-paged-rows'
 
 export type HistoryTabViewProps = {
   rows: readonly HistoryRowView[]
-  status: HistoryStatus
+  status: PagedStatus
   hasMore: boolean
   /** A search or op filter is applied to `rows`, so an empty list reads as "no match". */
   filtered: boolean
@@ -33,6 +34,19 @@ type BodyProps = Pick<
   HistoryTabViewProps,
   'rows' | 'status' | 'hasMore' | 'filtered' | 'sort' | 'onLoadMore' | 'onRetry' | 'onOpenEntry'
 >
+
+// Memoized: a minute that moves one row's time on would draw every loaded row again.
+const ListedRow = memo(function ListedRow({
+  row: { entry, ...row },
+  onOpenEntry,
+}: { row: HistoryRowView } & Pick<HistoryTabViewProps, 'onOpenEntry'>) {
+  return (
+    <DeltaLogRow
+      delta={{ ...row, entryId: entry?.label ?? null }}
+      onPress={entry != null ? () => onOpenEntry(entry.id) : undefined}
+    />
+  )
+})
 
 function HistoryBody({
   rows,
@@ -67,12 +81,8 @@ function HistoryBody({
     )
   return (
     <View>
-      {rows.map(({ entry, ...row }) => (
-        <DeltaLogRow
-          key={row.id}
-          delta={{ ...row, entryId: entry?.label ?? null }}
-          onPress={entry != null ? () => onOpenEntry(entry.id) : undefined}
-        />
+      {rows.map((row) => (
+        <ListedRow key={row.id} row={row} onOpenEntry={onOpenEntry} />
       ))}
       {hasMore ? (
         <View className="items-center pt-2">
