@@ -729,6 +729,13 @@ without the twin, both as involved and as aware; B keeps the twin. Run
 on main and with the cure for links an undo leaves out (2026-12-30).
 Undoing the merge of the two characters gives Wren back her part in A.
 
+Running the close again leaves A beside B in Plot, as after a plain
+delete: the merge deleted Wren, and the close's guard
+(`userDeletedHappeningLink`) reads her part in A as a link the user took
+off. They merge again only once the reply they come from is reworded.
+Counting a merge otherwise needs the same marker as below, to tell it
+from a delete.
+
 No small addition reaches it, by reading: the log doesn't say which
 character was kept, so a delete's payload would need a marker (a new
 format); the twin's link needs a create of its own, and a reversal logs
