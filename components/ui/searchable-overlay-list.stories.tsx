@@ -9,6 +9,7 @@ import { useTier } from '@/hooks/use-tier'
 import { __withTestUiLanguage } from '@/lib/i18n'
 
 import { Button } from './button'
+import { registerImeEscapeGuard } from './ime-escape-guard'
 import { SearchableOverlayList, type ScrollRequest, type Section } from './searchable-overlay-list'
 import { Text } from './text'
 
@@ -551,8 +552,9 @@ export const CompositionKeysLeaveTheInlineListAlone: Story = {
   },
 }
 
-/** Radix hears Escape itself, ahead of the search field. */
+/** Radix hears Escape itself, ahead of the search field: the root's guard marks it first. */
 export const CompositionKeysLeaveThePopoverListAlone: Story = {
+  beforeEach: () => registerImeEscapeGuard(),
   render: () => <InOverlayDemo />,
   play: async () => {
     const trigger = screen.getByRole('button', { name: 'Pick a country' })

@@ -19,6 +19,7 @@ import { RailViewportWatcher } from '@/components/reader/rail/rail-viewport-watc
 import { openSetWindow } from '@/components/reader/set-window'
 import { SettingsRecoveryScreen } from '@/components/shells/settings-recovery-screen'
 import { CrashRecoveryModalHost } from '@/components/story/crash-recovery-modal-host'
+import { registerImeEscapeGuard } from '@/components/ui/ime-escape-guard'
 import { registerKeyRepeatGuard } from '@/components/ui/key-repeat-guard'
 import { ABOVE_SHEETS_PORTAL_HOST } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/toast'
@@ -111,6 +112,7 @@ export default function RootLayout() {
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
+  useEffect(() => registerImeEscapeGuard(), [])
   // Not on mount: before the settings load, the gate drops main's buffered records and no key is
   // registered to scrub the always-recorded ones. Keyed on leaving loading: no reset resubscribes.
   const bootLeftLoading = phase !== 'loading'
