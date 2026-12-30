@@ -4,7 +4,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::test_db::{memory_pool, run_migrations};
+    use crate::test_db::{migrate, migrated};
     use serde_json::Value;
     use sqlx::{Row, SqlitePool};
 
@@ -22,8 +22,7 @@ mod tests {
     /// A database at migration 040 holding the fixture's entries, existing records and
     /// checkpoints, then upgraded through 041.
     async fn upgraded(fixture: &Value) -> SqlitePool {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 40).await;
+        let pool = migrated(40).await;
 
         for story in ["s1", "s2"] {
             sqlx::query(
@@ -99,7 +98,7 @@ mod tests {
             .unwrap();
         }
 
-        run_migrations(&pool, 40, 41).await;
+        migrate(&pool, 41).await;
         pool
     }
 

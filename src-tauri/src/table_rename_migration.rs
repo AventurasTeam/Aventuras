@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::test_db::{memory_pool, run_migrations};
+    use crate::test_db::{migrate, migrated};
     use sqlx::{AssertSqlSafe, SqlitePool};
 
     const RENAMED: &[(&str, &str)] = &[
@@ -53,8 +53,7 @@ mod tests {
 
     /// Migration 049's schema with a row in every table to be renamed, some of them synced.
     async fn filled() -> SqlitePool {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 49).await;
+        let pool = migrated(49).await;
         exec(
             &pool,
             "INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s', 'S', 0, 0);
@@ -107,7 +106,7 @@ mod tests {
 
     /// Runs the renames as the app does, releasing the hold on sync counting after them.
     async fn upgrade(pool: &SqlitePool) {
-        run_migrations(pool, 49, 50).await;
+        migrate(pool, 50).await;
         exec(pool, "DELETE FROM sync_suspend").await;
     }
 

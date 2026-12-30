@@ -461,7 +461,7 @@ fn uuid_v4() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_db::{memory_pool, run_migrations};
+    use crate::test_db::migrated;
     use sqlx::Row;
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -644,8 +644,7 @@ mod tests {
 
     /// The current schema, holding the story and entries the mapped images belong to.
     async fn test_pool() -> SqlitePool {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, i64::MAX).await;
+        let pool = migrated(i64::MAX).await;
         sqlx::raw_sql(
             "INSERT INTO stories (id, title, created_at, updated_at)
                VALUES ('new-story', 'T', 0, 0);

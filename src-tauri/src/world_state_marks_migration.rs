@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::test_db::{memory_pool, run_migrations};
+    use crate::test_db::{migrate, migrated};
     use sqlx::{Row, SqlitePool};
 
     async fn exec(pool: &SqlitePool, sql: &'static str) {
@@ -10,8 +10,7 @@ mod tests {
     }
 
     async fn upgraded() -> SqlitePool {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 40).await;
+        let pool = migrated(40).await;
         exec(
             &pool,
             "INSERT INTO stories (id, title, created_at, updated_at) VALUES
@@ -55,7 +54,7 @@ mod tests {
                ('ch', 's1', 2, 'e2', 'e2', 1, '', 350);",
         )
         .await;
-        run_migrations(&pool, 40, 41).await;
+        migrate(&pool, 41).await;
         pool
     }
 

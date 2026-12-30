@@ -88,7 +88,7 @@ async fn hold_suspend(pool: &SqlitePool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{assign_new_device_id, hold_suspend};
-    use crate::test_db::{memory_pool, run_migrations};
+    use crate::test_db::{migrate, migrated};
     use sqlx::{Row, SqlitePool};
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -108,8 +108,7 @@ mod tests {
     }
 
     async fn schema() -> SqlitePool {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 45).await;
+        let pool = migrated(45).await;
         exec(&pool, "UPDATE sync_device SET device_id = 'me'").await;
         pool
     }
@@ -156,8 +155,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_migration_creates_one_self_device() {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 45).await;
+        let pool = migrated(45).await;
         let rows: Vec<String> =
             sqlx::query_scalar("SELECT device_id FROM sync_device WHERE is_self = 1")
                 .fetch_all(&pool)
@@ -169,8 +167,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_backfill_only_moves_stories_forward() {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 43).await;
+        let pool = migrated(43).await;
         exec(
             &pool,
             "INSERT INTO stories (id, title, created_at, updated_at) VALUES
@@ -181,7 +178,7 @@ mod tests {
                ('c', 'new', 'narration', '', 0, 100);",
         )
         .await;
-        run_migrations(&pool, 43, 45).await;
+        migrate(&pool, 45).await;
         let rows = sqlx::query("SELECT id, updated_at FROM stories")
             .fetch_all(&pool)
             .await
@@ -335,15 +332,13 @@ mod tests {
 
     #[tokio::test]
     async fn holding_suspend_before_the_sync_tables_exist_does_nothing() {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 43).await;
+        let pool = migrated(43).await;
         hold_suspend(&pool).await.unwrap();
     }
 
     #[tokio::test]
     async fn migrating_leaves_only_the_migration_hold() {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, i64::MAX).await;
+        let pool = migrated(i64::MAX).await;
         assert_eq!(
             count(
                 &pool,
@@ -364,8 +359,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_database_from_before_045_is_held_after_migrating() {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 44).await;
+        let pool = migrated(44).await;
         exec(
             &pool,
             "INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s', 'S', 0, 0);
@@ -377,7 +371,7 @@ mod tests {
                VALUES ('t', 'p', 'x', '', '', 0, 0);",
         )
         .await;
-        run_migrations(&pool, 44, i64::MAX).await;
+        migrate(&pool, i64::MAX).await;
         let pack_time = "SELECT updated_at FROM packs WHERE id = 'p'";
         assert_eq!(story_time(&pool).await, 0);
         assert_eq!(count(&pool, pack_time).await, 0);
@@ -434,8 +428,7 @@ mod tests {
     #[tokio::test]
     async fn every_story_and_pack_table_is_counted_or_excluded() {
         // The whole list, not `schema()`'s pinned prefix: a later migration's table must be seen.
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, i64::MAX).await;
+        let pool = migrated(i64::MAX).await;
         assert_eq!(uncovered_tables(&pool).await, BTreeSet::new());
 
         exec(&pool, "DROP TRIGGER sync_edit_story_chapters_del").await;
@@ -462,8 +455,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_backup_older_than_the_tables_is_left_alone() {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, 43).await;
+        let pool = migrated(43).await;
         assign_new_device_id(&pool).await.unwrap();
     }
 }

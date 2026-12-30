@@ -7,13 +7,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::test_db::{memory_pool, run_migrations};
+    use crate::test_db::migrated;
     use sqlx::{Row, SqlitePool};
 
     /// The current schema, holding a story with two entries.
     async fn test_pool() -> SqlitePool {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, i64::MAX).await;
+        let pool = migrated(i64::MAX).await;
         sqlx::raw_sql(
             "INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s1', 'S', 0, 0);
              INSERT INTO story_entries (id, story_id, type, content, position, created_at) VALUES

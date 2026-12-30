@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::test_db::{memory_pool, run_migrations};
+    use crate::test_db::{migrate, migrated};
     use sqlx::SqlitePool;
 
     /// Left with their old names, because rebuilding them is slow.
@@ -16,12 +16,6 @@ mod tests {
         /// Made by a PRIMARY KEY or UNIQUE constraint, so it has no name of its own.
         automatic: bool,
         columns: Vec<String>,
-    }
-
-    async fn migrated(through: i64) -> SqlitePool {
-        let pool = memory_pool().await;
-        run_migrations(&pool, 0, through).await;
-        pool
     }
 
     async fn indexes(pool: &SqlitePool) -> Vec<Index> {
@@ -124,7 +118,7 @@ mod tests {
         }
         let pool = migrated(50).await;
         let before = triggers(&pool).await;
-        run_migrations(&pool, 50, 51).await;
+        migrate(&pool, 51).await;
         assert_eq!(before, triggers(&pool).await);
 
         let misnamed: Vec<String> = sqlx::query_scalar(
