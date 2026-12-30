@@ -187,8 +187,10 @@ the other anchor reads fails typecheck rather than doing nothing:
   presented sheet's exit animation, whatever closed it, while this
   content is still mounted. A programmatic close is included, where
   `onOpenChange(false)` is silent as `open` was already set false.
-  For an action that opens another Sheet: gorhom restores a Sheet that
-  another covered, so the action waits for this one to be gone. A host
+  For an action that opens another Sheet: gorhom slides a Sheet away
+  when another opens over it and, once it is out, closes it for good
+  rather than bring it back later (5.2.14, run on web), so the action
+  waits for this one to be gone. A host
   that swaps the Sheet for a Popover on a tier change unmounts it
   mid-exit, which skips `onDismissed`, so it holds the action above the
   swap with `useHeldUntilDismissed` (`hooks/`), which also runs it when

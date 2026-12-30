@@ -112,7 +112,7 @@ function SheetMenu({
               onSelect={() => {
                 if (!claimPick()) return
                 setOpen(false)
-                // gorhom restores a Sheet another one covered, so an entry that opens its own
+                // gorhom closes a Sheet when another opens over it, so an entry that opens its own
                 // waits for this one's exit animation to end.
                 if (entry.opensSheet === true) afterDismiss.hold(entry.onPress)
                 else entry.onPress()

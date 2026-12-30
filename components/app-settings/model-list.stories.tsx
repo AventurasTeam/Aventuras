@@ -1419,7 +1419,7 @@ export const SecondLandingReplacesTheOpenEditor: Story = {
 }
 
 // The same on phone: the second Sheet presents only once the first's exit ends, and closing it
-// doesn't bring the first back (gorhom restores a Sheet a later one covered).
+// doesn't bring the first back.
 export const SecondLandingOnPhoneWaitsForTheFirstSheet: Story = {
   globals: PHONE,
   render: () => <LandingHost />,

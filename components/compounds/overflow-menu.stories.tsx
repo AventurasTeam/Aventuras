@@ -178,7 +178,7 @@ const OPENS_SHEET_ENTRIES: OverflowMenuEntry[] = [
   { key: 'lead', label: 'Set as lead', onPress: fn() },
 ]
 
-/** gorhom restores a covered Sheet, so a sheet-opening entry waits for the menu's dismissal. */
+/** gorhom closes a covered Sheet, so a sheet-opening entry waits for the menu's dismissal. */
 export const OpensSheetAfterDismissPhone: Story = {
   globals: { viewport: { value: 'mobile1' } },
   args: { entries: OPENS_SHEET_ENTRIES.map((entry) => ({ ...entry, onPress: fn() })) },
