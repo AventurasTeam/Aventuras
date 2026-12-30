@@ -76,13 +76,24 @@ export function placeAfterReset(
   return matchCards(cards, rows).findIndex((c) => c.key === key)
 }
 
-/** `next` in the order `shown` holds it, what `shown` lacks at the end, as `next` had it. */
+/**
+ * `next` in the order `shown` holds it, what `shown` lacks at the end, as `next` had it. A row is
+ * known by its stored id, and by its link where `shown` has it unstored: an edit can change the link.
+ */
 export function inShownOrder<Row>(
   next: readonly Row[],
   shown: readonly Row[],
   linkOf: (row: Row) => string,
+  idOf: (row: Row) => string | null = () => null,
 ): Row[] {
-  const at = new Map(shown.map((row, i) => [linkOf(row), i]))
-  const place = (row: Row) => at.get(linkOf(row)) ?? shown.length
+  const stored = new Set(next.map(idOf).filter((id) => id !== null))
+  const byId = new Map<string, number>()
+  const byLink = new Map<string, number>()
+  shown.forEach((row, i) => {
+    const id = idOf(row)
+    if (id !== null && stored.has(id)) byId.set(id, i)
+    else byLink.set(linkOf(row), i)
+  })
+  const place = (row: Row) => byId.get(idOf(row) ?? '') ?? byLink.get(linkOf(row)) ?? shown.length
   return [...next].sort((a, b) => place(a) - place(b))
 }

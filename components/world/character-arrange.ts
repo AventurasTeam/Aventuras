@@ -9,7 +9,12 @@ export function arrangeCharacterDraft(
 ): CharacterDraft {
   return {
     ...values,
-    relationships: inShownOrder(values.relationships, shown.relationships, (r) => r.otherId),
+    relationships: inShownOrder(
+      values.relationships,
+      shown.relationships,
+      (r) => r.otherId,
+      (r) => r.cardKey,
+    ),
     stackables: inShownOrder(values.stackables, shown.stackables, (s) => normalizeTerm(s.key)),
   }
 }

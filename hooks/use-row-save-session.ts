@@ -375,10 +375,11 @@ export function useRowSaveSession<Draft extends FieldValues>({
         setSaveError(null)
         const ask = confirmed ? null : (confirmBeforeCommit?.(draft) ?? null)
         if (ask != null) return { status: 'confirm', ask }
-        const { rowKey: writtenFrom, values: startValues } = appliedRef.current
-        const stored: Record<string, unknown> = startValues
+        const { rowKey: writtenFrom } = appliedRef.current
+        // Against what was shown: a list only standing in another order than stored isn't written.
+        const shown: Record<string, unknown> = shownRef.current
         writingRef.current = Object.fromEntries(
-          Object.entries(draft).filter(([field, value]) => !sameValue(value, stored[field])),
+          Object.entries(draft).filter(([field, value]) => !sameValue(value, shown[field])),
         )
         const result = await commit(draft, (key) => {
           // The form has moved on, and holds another row's draft.

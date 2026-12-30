@@ -81,14 +81,21 @@ export function pressEnter(label: string, text: string): void {
 export function holdField(label: string, text: string) {
   const held = [...mounted].find((f) => f.props['aria-label'] === label && f.text === text)
   if (held === undefined) throw new Error(`no ${label} field showing "${text}"`)
+  const stillThere = () => {
+    if (!mounted.has(held)) throw new Error(`the ${label} field held is gone`)
+  }
   return {
     type(next: string): void {
+      stillThere()
       held.text = next
       const { onChange, onChangeText } = held.props as React.ComponentProps<typeof TextInput>
       onChange?.(event(next))
       onChangeText?.(next)
     },
-    text: () => held.text,
+    text(): string {
+      stillThere()
+      return held.text
+    },
   }
 }
 

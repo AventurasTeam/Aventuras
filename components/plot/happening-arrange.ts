@@ -8,7 +8,17 @@ export function arrangeHappeningDraft(
 ): HappeningDraft {
   return {
     ...values,
-    involvements: inShownOrder(values.involvements, shown.involvements, (r) => r.entityId),
-    awareness: inShownOrder(values.awareness, shown.awareness, (r) => r.characterId),
+    involvements: inShownOrder(
+      values.involvements,
+      shown.involvements,
+      (r) => r.entityId,
+      (r) => r.id,
+    ),
+    awareness: inShownOrder(
+      values.awareness,
+      shown.awareness,
+      (r) => r.characterId,
+      (r) => r.id,
+    ),
   }
 }

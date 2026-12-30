@@ -137,6 +137,22 @@ describe('a list the session keeps in the order it shows', () => {
     expect(pane.session().dirty).toBe(false)
   })
 
+  it('takes every row that passes add while a save of another field is out', async () => {
+    const pane = open(draftOf(link('Mira'), link('Vorne')))
+    pane.edit([link('Mira'), link('Vorne'), link('Brannoc')])
+    await pane.save()
+    act(() => pane.session().form.setValue('title', 'Kael Vane', { shouldDirty: true }))
+    const stored = [link('Brannoc'), link('Mira'), link('Vorne')]
+
+    await pane.saveAfterRender(() => {
+      pane.show('kael', { title: 'Kael Vane', links: [link('Anya'), ...stored] })
+      pane.show('kael', { title: 'Kael Vane', links: [link('Anya'), ...stored, link('Zed')] })
+    })
+
+    expect(pane.names()).toEqual(['Mira', 'Vorne', 'Brannoc', 'Anya', 'Zed'])
+    expect(pane.session().dirty).toBe(false)
+  })
+
   it('takes a row a pass adds at the end, and drops one it removes, reading clean', () => {
     const pane = open(draftOf(link('Mira'), link('Vorne')))
 

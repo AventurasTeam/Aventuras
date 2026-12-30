@@ -31,4 +31,18 @@ describe('arrangeHappeningDraft', () => {
     expect(arranged.involvements).toEqual([involvement('mira'), involvement('kael')])
     expect(arranged.awareness).toEqual([awareness('mira'), awareness('kael')])
   })
+
+  it('keeps a stored card in its place while it names another entity', () => {
+    const values = draft({
+      involvements: [involvement('kael'), involvement('mira')],
+      awareness: [awareness('kael'), awareness('mira')],
+    })
+    const shown = draft({
+      involvements: [{ ...involvement('mira'), entityId: 'sage' }, involvement('kael')],
+      awareness: [{ ...awareness('mira'), characterId: 'sage' }, awareness('kael')],
+    })
+    const arranged = arrangeHappeningDraft(values, shown)
+    expect(arranged.involvements).toEqual([involvement('mira'), involvement('kael')])
+    expect(arranged.awareness).toEqual([awareness('mira'), awareness('kael')])
+  })
 })

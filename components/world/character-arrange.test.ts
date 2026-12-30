@@ -17,6 +17,12 @@ describe('arrangeCharacterDraft', () => {
     expect(arrangeCharacterDraft(values, shown).relationships).toEqual([link('mira'), link('bran')])
   })
 
+  it('keeps a stored relationship in its place while its card names another character', () => {
+    const values = draft({ relationships: [link('bran'), link('mira')] })
+    const shown = draft({ relationships: [{ ...link('mira'), otherId: 'sage' }, link('bran')] })
+    expect(arrangeCharacterDraft(values, shown).relationships).toEqual([link('mira'), link('bran')])
+  })
+
   it('keeps quantities in the places shown, a key matched as it is stored', () => {
     // A stored record reads its integer-like keys first.
     const values = draft({

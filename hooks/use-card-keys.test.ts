@@ -145,4 +145,19 @@ describe('inShownOrder', () => {
       'zed',
     ])
   })
+
+  it('finds a stored row by its id where the shown one links elsewhere by now', () => {
+    const at = (id: string | null, link: string) => ({ id, link })
+    const next = [at('1', 'bran'), at('2', 'mira'), at('3', 'sage')]
+    const shown = [at('2', 'vorne'), at(null, 'sage'), at('1', 'bran')]
+
+    const arranged = inShownOrder(
+      next,
+      shown,
+      (r) => r.link,
+      (r) => r.id,
+    )
+
+    expect(arranged.map((r) => r.id)).toEqual(['2', '3', '1'])
+  })
 })
