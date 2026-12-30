@@ -32,6 +32,7 @@ import {
   openEmbedderSwapDialog,
   recoveryReportStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 import { EmbeddingUpgradeDialog } from './embedding-upgrade-dialog'
@@ -151,7 +152,7 @@ export function EmbeddingUpgradeHost({
           storyId,
           stale,
           unreadable,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
         // The decline is on disk either way, so deferring would promise a next-open
         // prompt that the recorded decline prevents.

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { generationStore, readStoryChapterNumbers } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 type ChapterNumbers = ReadonlyMap<string, number>
 
@@ -13,7 +14,7 @@ async function readNumbers(): Promise<ChapterNumbers> {
     return await readStoryChapterNumbers(db)
   } catch (error) {
     logger.warn('app.story_chapter_numbers_read_failed', {
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

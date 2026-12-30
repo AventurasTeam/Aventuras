@@ -26,6 +26,7 @@ import { describeCallRetryError, type GenerateStructuredResult } from '@/lib/ai'
 import { copyText } from '@/lib/clipboard'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
 import { AiAssistDiscardDialog } from './ai-assist-discard-dialog'
@@ -292,7 +293,7 @@ export function AiAssist<T, P = unknown>(props: AiAssistProps<T, P>) {
       result = await call(controller.signal)
     } catch (err) {
       if (requestSeqRef.current !== seq) return
-      const detail = err instanceof Error ? err.message : String(err)
+      const detail = messageOf(err)
       logger.error('provider.wizard_assist_threw', { modelId, error: detail })
       setAssist({
         kind: 'failure',

@@ -25,6 +25,7 @@ import type { Entity, EntityKind } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { generateId } from '@/lib/ids'
+import { messageOf } from '@/lib/thrown'
 import type { CharacterDraft } from '@/lib/world'
 
 import { issueLabel, relationshipDescription } from '../world-copy'
@@ -66,7 +67,7 @@ export function RelationshipsEditor({
   const revalidate = () => {
     trigger('relationships').catch((error: unknown) => {
       logger.error('app.world_relationships_revalidate_failed', {
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       })
     })
   }

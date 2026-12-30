@@ -16,6 +16,7 @@ import {
   readBranchStoryId,
   type OpenStory,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { isInStoryRoute, isStoryRoute } from './story-stack'
 import { dropStackRoutes } from './use-replace-story-stack'
@@ -92,7 +93,7 @@ export function useOpenRouteStory(): {
         logger.error('app.story_leave_cancel_failed', {
           storyId: busy.storyId,
           branchId: busy.branchId,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       },
     )

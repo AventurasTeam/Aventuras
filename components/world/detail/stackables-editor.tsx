@@ -17,6 +17,7 @@ import { useCardList, type CardForm } from '@/hooks/use-card-list'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { normalizeTerm } from '@/lib/keyword-terms'
+import { messageOf } from '@/lib/thrown'
 import type { CharacterDraft } from '@/lib/world'
 
 import { issueLabel } from '../world-copy'
@@ -42,7 +43,7 @@ export function StackablesEditor({
   const revalidate = () => {
     trigger('stackables').catch((error: unknown) => {
       logger.error('app.world_stackables_revalidate_failed', {
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       })
     })
   }

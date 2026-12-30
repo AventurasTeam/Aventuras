@@ -8,6 +8,7 @@ import type { Entity } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import type { HappeningDraft } from '@/lib/plot'
+import { messageOf } from '@/lib/thrown'
 
 type LinkList = 'involvements' | 'awareness'
 
@@ -72,7 +73,7 @@ export function revalidateLinks(trigger: UseFormTrigger<HappeningDraft>, list: L
   trigger(list).catch((error: unknown) => {
     logger.error('app.plot_link_revalidate_failed', {
       list,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
   })
 }

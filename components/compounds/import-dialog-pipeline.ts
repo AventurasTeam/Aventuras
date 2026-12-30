@@ -3,6 +3,7 @@ import type { ZodType } from 'zod'
 
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 
 export type ReadSource = 'file' | 'clipboard'
 
@@ -220,7 +221,7 @@ export function useImportPipeline<T>({
         if (!(error instanceof EmptyClipboardError)) {
           logger.warn('app.import_read_failed', {
             source,
-            error: error instanceof Error ? error.message : String(error),
+            error: messageOf(error),
           })
         }
         setState({ kind: 'meta-error', copy: getReadErrorCopy(source, error) })

@@ -6,6 +6,7 @@ import type { EditResult, EditSession } from '@/components/reader/reader-documen
 import { STORY_ENTRY_REJECTION } from '@/lib/actions'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 
 import { useRowSessionGuard } from './use-row-session-guard'
 
@@ -83,7 +84,7 @@ export function useInlineEditGuard({
         proceed()
       } catch (error) {
         logger.error('reader.edit_guard_leave_failed', {
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       }
     }
@@ -141,7 +142,7 @@ export function useInlineEditGuard({
       .commit()
       .catch((err: unknown): EditResult => {
         logger.error('reader.edit_guard_commit_threw', {
-          error: err instanceof Error ? err.message : String(err),
+          error: messageOf(err),
         })
         return { ok: false }
       })

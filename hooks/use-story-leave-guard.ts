@@ -16,6 +16,7 @@ import {
   isStoryBusy,
   type TxState,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { isUnsavedPopArmed, registerStoryLeavePop } from './leave-guard-chain'
 import { storyBeneath } from './story-stack'
@@ -115,7 +116,7 @@ export function useStoryLeaveGuard(
         logger.error('app.story_leave_cancel_failed', {
           storyId,
           branchId,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       },
     )

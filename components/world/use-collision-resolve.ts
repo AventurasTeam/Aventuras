@@ -21,6 +21,7 @@ import {
   happeningsStore,
   translationsStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 import {
   collisionPairOf,
@@ -65,7 +66,7 @@ async function readStamped(
     logger.error('app.world_collision_held_read_failed', {
       branchId,
       ids,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }
@@ -287,7 +288,7 @@ export function useCollisionResolve(
           branchId,
           mode: resolution.mode,
           ids: pair.sides.map((side) => side.id),
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
         return refuse(COLLISION_REJECTION.failed)
       }

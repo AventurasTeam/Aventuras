@@ -13,6 +13,7 @@ import {
   type CloseResult,
   type DeferredWorkKind,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 const DEFERRED_WORK_COPY = {
@@ -51,7 +52,7 @@ async function committedClose(actionId: string, rerun: boolean): Promise<CloseRe
     logger.warn('app.close_result_read_failed', {
       branchId,
       actionId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     const chapter = chaptersStore.getLatest(branchId)
     return chapter == null

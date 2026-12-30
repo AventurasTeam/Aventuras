@@ -15,6 +15,7 @@ import {
   type RunState,
   type TxState,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 /** The run Send's Cancel and composer describe: a turn, or Send's owed work (its chain). */
 export function findSendRun(txState: TxState, branchId: string): RunState | undefined {
@@ -159,14 +160,14 @@ export async function reportSendThrow(
   writeEntry: (detail: string) => Promise<void>,
   handBack: () => void,
 ): Promise<void> {
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = messageOf(error)
   logger.error('pipeline.submit_failed', { branchId, error: detail })
   try {
     await writeEntry(detail)
   } catch (entryError) {
     logger.error('pipeline.submit_failure_entry_failed', {
       branchId,
-      error: entryError instanceof Error ? entryError.message : String(entryError),
+      error: messageOf(entryError),
     })
     handBack()
   }

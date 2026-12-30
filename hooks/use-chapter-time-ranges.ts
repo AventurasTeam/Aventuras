@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { db, readChapterTimeRanges, type ChapterTimeRanges } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { useBranchTailId } from './use-branch-tail-id'
 
@@ -15,7 +16,7 @@ async function readRanges(branchId: string): Promise<ChapterTimeRanges> {
   } catch (error) {
     logger.warn('app.chapter_time_ranges_read_failed', {
       branchId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

@@ -17,6 +17,7 @@ import {
   generationStore,
   type CloseModalRequest,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { CloseChapterModalView, type CloseModalRow } from './close-chapter-modal-view'
 
@@ -35,7 +36,7 @@ async function readLogged<T>(
     logger[read === 'series' ? 'error' : 'warn']('app.close_modal_read_failed', {
       branchId,
       read,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

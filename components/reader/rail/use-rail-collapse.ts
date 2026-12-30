@@ -5,6 +5,7 @@ import { AppSettingsStaleStoreError, setReaderRailCollapsed } from '@/lib/action
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, readerRailStore, type AppSettingsSnapshot } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 const ctx = { db, runInTransaction }
 
@@ -45,7 +46,7 @@ export function useRailCollapse(): {
         }
         logger.error('reader.rail_pref_write_failed', {
           collapsed: next,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       })
   }, [])

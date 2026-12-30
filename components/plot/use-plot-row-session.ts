@@ -10,6 +10,7 @@ import {
 import type { PlotSaveResult } from '@/lib/actions'
 import { logger } from '@/lib/diagnostics'
 import type { PlotKind } from '@/lib/list-modules'
+import { messageOf } from '@/lib/thrown'
 
 import { saveFailureText, saveRejectionText } from './plot-copy'
 
@@ -65,7 +66,7 @@ export function usePlotRowSession<Draft extends FieldValues>({
         logger.error('app.plot_saved_handler_failed', {
           kind,
           id: result.id,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       }
       return { status: 'ok' }

@@ -5,6 +5,7 @@ import { logger } from '@/lib/diagnostics'
 import type { BootRecoveryReport } from '@/lib/pipeline'
 import { loadRecoveryStoryNames, type RecoveryStoryNames } from '@/lib/recovery'
 import { recoveryReportStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { CrashRecoveryModal } from './crash-recovery-modal'
 
@@ -26,7 +27,7 @@ export function CrashRecoveryModalHost() {
       .catch((error: unknown) => {
         if (cancelled) return
         logger.warn('bootstrap.recovery_story_names_failed', {
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       })
       .finally(() => {

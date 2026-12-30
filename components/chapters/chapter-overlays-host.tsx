@@ -103,7 +103,7 @@ async function readReviewSources(branchId: string, chapterId: string): Promise<R
     logger.error('app.close_review_read_failed', {
       branchId,
       chapterId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

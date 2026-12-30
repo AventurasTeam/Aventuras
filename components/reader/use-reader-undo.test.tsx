@@ -1140,8 +1140,8 @@ describe('useReaderUndo — a re-run undone with no journal to write back', () =
 // A store sync that failed after the undo committed: the close is undone whatever the error says.
 describe('useReaderUndo — a re-run undone, then its store sync fails', () => {
   const syncFailure = (rerun?: DeltaReplayError['rerun']) =>
-    new DeltaReplayError('store sync boom', {
-      cause: 'store sync boom',
+    new DeltaReplayError('Post-commit patch sync failed', {
+      cause: new Error('store sync boom'),
       actionId: 'act_rerun',
       stage: 'store-sync',
       rerun,
@@ -1537,7 +1537,7 @@ describe('useReaderUndo — a refusal that settles after the reader unmounted', 
     expect(toasts).toEqual([])
   })
 
-  async function undoThrows(unmountFirst: boolean) {
+  async function undoThrows(unmountFirst: boolean, error = new Error('boom')) {
     actions.readUndoTarget.mockResolvedValue(TURN)
     let failUndo!: (error: Error) => void
     actions.undoLastAction.mockReturnValue(
@@ -1550,11 +1550,11 @@ describe('useReaderUndo — a refusal that settles after the reader unmounted', 
     await settle()
     expect(actions.undoLastAction).toHaveBeenCalledTimes(1)
     if (unmountFirst) r.unmount()
-    await act(async () => failUndo(new Error('boom')))
+    await act(async () => failUndo(error))
     await settle()
   }
 
-  async function redoThrows(unmountFirst: boolean) {
+  async function redoThrows(unmountFirst: boolean, error = new Error('boom')) {
     undoRedoStore.pushRedoGroup(
       __redoGroupForTest(
         'b1',
@@ -1573,7 +1573,7 @@ describe('useReaderUndo — a refusal that settles after the reader unmounted', 
     await settle()
     expect(actions.redoLastAction).toHaveBeenCalledTimes(1)
     if (unmountFirst) r.unmount()
-    await act(async () => failRedo(new Error('boom')))
+    await act(async () => failRedo(error))
     await settle()
   }
 
@@ -1593,6 +1593,24 @@ describe('useReaderUndo — a refusal that settles after the reader unmounted', 
       { kind: 'reader.redo_failed', level: 'error', fields: { error: 'boom' } },
     ])
     expect(toasts).toEqual([])
+  })
+
+  it.each([
+    ['undo', undoThrows, 'reader.undo_failed'],
+    ['redo', redoThrows, 'reader.redo_failed'],
+  ] as const)('logs why the %s replay failed, not its fixed text', async (_op, throws, kind) => {
+    await throws(
+      true,
+      new DeltaReplayError('Reverse-replay failed', {
+        cause: new Error('database is locked'),
+        actionId: 'act_turn',
+        stage: 'transaction',
+      }),
+    )
+
+    expect(logged(kind)).toEqual([
+      { kind, level: 'error', fields: { error: 'database is locked' } },
+    ])
   })
 
   it('still toasts an undo that throws while the reader is mounted', async () => {

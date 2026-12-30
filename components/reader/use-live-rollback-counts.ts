@@ -1,6 +1,7 @@
 import { useSettleReread } from '@/hooks/use-settle-reread'
 import type { RollbackCounts, StoryEntryRejection } from '@/lib/actions'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 /**
  * Recounts an open rollback or regenerate confirm whenever the settle count exceeds the
@@ -45,7 +46,7 @@ export function useLiveRollbackCounts({
           logger.error('reader.rollback_recount_failed', {
             branchId,
             entryId: targetId,
-            error: error instanceof Error ? error.message : String(error),
+            error: messageOf(error),
           })
         },
       )

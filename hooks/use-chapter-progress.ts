@@ -5,6 +5,7 @@ import { chapterProgressOf, type ChapterProgress } from '@/lib/chapters'
 import { db, openRegionSeries, type OpenRegionRow } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { currentStoryStore, generationStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { useBranchTailId } from './use-branch-tail-id'
 
@@ -17,7 +18,7 @@ async function readSeries(branchId: string): Promise<readonly OpenRegionRow[]> {
   } catch (error) {
     logger.warn('app.chapter_progress_read_failed', {
       branchId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

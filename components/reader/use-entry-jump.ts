@@ -5,6 +5,7 @@ import type { DbCtx, StoryEntry } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { entriesStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 import type { JumpClass } from './reader-slice'
@@ -70,7 +71,7 @@ function reportJumpFailure(
   logger.error('reader.entry_jump_failed', {
     branchId,
     entryId,
-    error: error instanceof Error ? error.message : String(error),
+    error: messageOf(error),
   })
   if (!superseded) toast.error(t('reader:jumpFailed'))
 }

@@ -13,6 +13,7 @@ import {
   happeningInvolvementsStore,
   loreStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 import { deleteRejectionText, entityDeleteCopy, loreDeleteCopy } from './delete-copy'
@@ -102,7 +103,7 @@ export function useWorldDelete(
         logger.error('app.world_delete_failed', {
           branchId,
           id: target.row.id,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
         toast.error(t('world:delete.failed'))
       },

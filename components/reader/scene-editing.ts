@@ -6,6 +6,7 @@ import { updateEntrySceneFields, type DbCtx } from '@/lib/actions'
 import type { Entity, StoryEntry } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { resolveHeadTurn } from '@/lib/head-turn'
+import { messageOf } from '@/lib/thrown'
 import { placeModes } from '@/lib/world'
 
 /** An id the panel may mention, resolved to a display name where the row survives. */
@@ -103,7 +104,7 @@ export function useSceneEditing(
         logger.error('action_layer.scene_edit_failed', {
           branchId,
           entryId,
-          error: err instanceof Error ? err.message : String(err),
+          error: messageOf(err),
         })
         return { ok: false }
       }

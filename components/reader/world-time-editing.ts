@@ -11,6 +11,7 @@ import { getCalendar, type CalendarFrame, type TierTuple } from '@/lib/calendar'
 import type { StoryEntry } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 export type WorldTimeEditing = {
@@ -67,7 +68,7 @@ export function useWorldTimeEditing(
         logger.error('action_layer.world_time_edit_failed', {
           branchId,
           entryId,
-          error: err instanceof Error ? err.message : String(err),
+          error: messageOf(err),
         })
       }
       return { ok: false }

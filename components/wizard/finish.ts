@@ -41,6 +41,7 @@ import {
   type ModelFilesMissing,
 } from '@/lib/embedder'
 import { dedupeTerms } from '@/lib/keyword-terms'
+import { messageOf } from '@/lib/thrown'
 import {
   checkParentChain,
   cleanList,
@@ -440,7 +441,7 @@ export async function finishWizard(
   } catch (err) {
     logger.warn('action_layer.wizard_live_session_cleanup_failed', {
       storyId,
-      error: err instanceof Error ? err.message : String(err),
+      error: messageOf(err),
     })
   }
   // Past the commit, so neither a non-ok status nor a throw may surface as a
@@ -448,7 +449,7 @@ export async function finishWizard(
   // "couldn't create the story" toast would invite a retry that mints a second.
   const openFailure = await openStory(storyId, ctx, navigate, nowMs).then(
     (result) => (result.status === 'ok' ? null : result.status),
-    (err: unknown) => (err instanceof Error ? err.message : String(err)),
+    (err: unknown) => messageOf(err),
   )
   if (openFailure != null) {
     logger.error('action_layer.wizard_open_after_create_failed', {

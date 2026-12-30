@@ -22,6 +22,7 @@ import {
 } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { generationStore, undoRedoStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 import { describeRedoTarget, describeUndoGroup, type UndoDescription } from '@/lib/undo'
 
@@ -89,7 +90,7 @@ function rowLines(target: Target, branchId: string): string[] {
 function logImpactReadFailed(branchId: string, err: unknown): void {
   logger.error('reader.undo_impact_read_failed', {
     branchId,
-    error: err instanceof Error ? err.message : String(err),
+    error: messageOf(err),
   })
 }
 
@@ -272,7 +273,7 @@ export function useReaderUndo({
         })
         .catch((err: unknown) => {
           logger.error(op === 'redo' ? 'reader.redo_failed' : 'reader.undo_failed', {
-            error: err instanceof Error ? err.message : String(err),
+            error: describeDeltaReplayError(err)?.detail ?? messageOf(err),
           })
           if (aliveRef.current)
             toast.error(
@@ -302,7 +303,7 @@ export function useReaderUndo({
         logger.error('reader.undo_failed', {
           branchId,
           committed: true,
-          error: e instanceof Error ? e.message : String(e),
+          error: describeDeltaReplayError(e)?.detail ?? messageOf(e),
         })
         return undone
       })
@@ -454,7 +455,7 @@ export function useReaderUndo({
         (err: unknown) =>
           logger.error('reader.undo_target_read_failed', {
             branchId,
-            error: err instanceof Error ? err.message : String(err),
+            error: messageOf(err),
           }),
       )
     },

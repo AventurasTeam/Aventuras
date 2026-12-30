@@ -25,6 +25,7 @@ import {
   loreStore,
   threadsStore,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 export type RowSignalsSnapshot = {
   recentlyClassified: RecentlyClassifiedSignals
@@ -56,7 +57,7 @@ async function readSignalWindow(
   } catch (error) {
     logger.warn('app.row_signals_read_failed', {
       branchId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     throw error
   }

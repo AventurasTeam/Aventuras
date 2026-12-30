@@ -77,7 +77,7 @@ async function clearedOrToasted(deps: DismissDeps): Promise<boolean> {
   } catch (error: unknown) {
     logger.error('reader.system_entry_dismiss_failed', {
       branchId: deps.branchId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     toast.error(t('reader:systemEntry.dismissFailed'))
     return false
@@ -435,7 +435,7 @@ export async function retryPassEntry(deps: {
   try {
     result = await deps.runPass()
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err)
+    const detail = messageOf(err)
     return deps.rewrite({ held: false, error: { kind: 'orchestrator', detail } })
   }
   if (result.outcome === 'completed') return deps.committed()
@@ -516,7 +516,7 @@ export async function retryCloseEntry(deps: {
   try {
     run = await (deps.closePick == null ? deps.runClose() : deps.runPicked(deps.closePick))
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err)
+    const detail = messageOf(err)
     // A fresh restart validates the pick again, even when the throw came after the reserve.
     return deps.rewriteClose({ kind: 'orchestrator', detail }, deps.closePick)
   }

@@ -3,6 +3,7 @@ import { useEffect, type JSX } from 'react'
 import { db } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { currentStoryStore, rehydrateStories, type OpenStory } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { useLeaveFailedStoryOpen } from './use-leave-failed-story-open'
 import { useOpenRouteStory } from './use-open-route-story'
@@ -37,7 +38,7 @@ export function useColdOpenStory(
       .catch((err: unknown) => {
         logger.error(`app.${surface}_story_load_failed`, {
           branchId,
-          error: err instanceof Error ? err.message : String(err),
+          error: messageOf(err),
         })
         if (current) leaveFailedOpen()
       })

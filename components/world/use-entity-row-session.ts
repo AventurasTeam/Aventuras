@@ -11,6 +11,7 @@ import {
 import type { EntitySaveResult } from '@/lib/actions'
 import type { EntityKind } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 import type { EntityBaseDraft } from '@/lib/world'
 
 import {
@@ -109,7 +110,7 @@ export function useEntityRowSession<Draft extends EntityDraft>({
         logger.error('app.entity_saved_handler_failed', {
           kind,
           id: result.id,
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         })
       }
       return { status: 'ok' }
