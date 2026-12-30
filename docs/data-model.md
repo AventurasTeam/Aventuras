@@ -1333,8 +1333,10 @@ is added to the `deltas.target_table` enum (line above).
 **Lifecycle on retirement.** Retired characters (per
 [retirement semantics](#characterstate-shape) — soft status change,
 not delete) keep their relationship rows as historical fact. UI dims
-or badges retired participants. No `ON DELETE CASCADE` since
-character entities aren't hard-deleted in v1.
+or badges retired participants. Deleting a character deletes the rows
+it takes part in, on either side, with their translations. The action
+layer does that, not an SQL `ON DELETE CASCADE`, so the delete's undo
+payload holds the rows and an undo puts them back.
 
 **Branch forking copies relationships.** Like every other
 branch-scoped table, fork copies the rows to the new branch; branches
