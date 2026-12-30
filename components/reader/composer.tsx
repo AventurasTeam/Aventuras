@@ -48,6 +48,8 @@ type ComposerProps = {
   deep?: DeepRequestControl
   onSend: (rawText: string, mode: ComposerMode) => void
   onCancel: () => void
+  onFocus?: () => void
+  onBlur?: () => void
 }
 
 type ComposerHandle = {
@@ -97,6 +99,8 @@ export const Composer = forwardRef(function Composer(
     deep,
     onSend,
     onCancel,
+    onFocus,
+    onBlur,
   }: ComposerProps,
   ref: ForwardedRef<ComposerHandle>,
 ) {
@@ -173,13 +177,17 @@ export const Composer = forwardRef(function Composer(
   }
 
   return (
-    <View className="gap-2" testID="composer">
+    <View className="shrink gap-2" testID="composer">
       <SpellcheckTextarea
         value={text}
         onChangeText={setText}
         editable={!disabled}
         placeholder={t('reader:composerPlaceholder')}
         lints={lints}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        // Where the keyboard leaves too little room the field gives way, and scrolls inside.
+        className="min-h-touch shrink"
       />
 
       {/* Raw text, not the stored wrapped form: the wrap's subject word and punctuation are

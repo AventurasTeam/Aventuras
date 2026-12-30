@@ -148,6 +148,7 @@ import {
   branchDeleteBlockedReason,
   useBranchDeleteConfirm,
 } from '@/components/reader/use-branch-delete-confirm'
+import { useComposerYield } from '@/components/reader/use-composer-yield'
 import { useDeepRequest } from '@/components/reader/use-deep-request'
 import { useEmptyAfterRowsSignal } from '@/components/reader/use-empty-after-rows-signal'
 import { useLiveRollbackCounts } from '@/components/reader/use-live-rollback-counts'
@@ -156,6 +157,7 @@ import { useReaderDispatch } from '@/components/reader/use-reader-dispatch'
 import { useReaderEntryJump } from '@/components/reader/use-reader-entry-jump'
 import { useReaderSlice } from '@/components/reader/use-reader-slice'
 import { useReaderUndo } from '@/components/reader/use-reader-undo'
+import { useStripFold } from '@/components/reader/use-strip-fold'
 import { useSystemEntryRetry } from '@/components/reader/use-system-entry-retry'
 import { useWorldTimeEditing } from '@/components/reader/world-time-editing'
 import { WorldTimeEditSheet } from '@/components/reader/worldtime-edit-sheet'
@@ -504,7 +506,7 @@ function ReaderComposerBody({
     closeSceneEdit,
   } = useSceneEditing(branchId, entries, holdsLiveEdge, branchEntities, ctx)
 
-  const [stripCollapsed, setStripCollapsed] = useState(false)
+  const stripFold = useStripFold()
   const [stripError, setStripError] = useState<PipelineError | null>(null)
   const terminalEntry = findSuggestionAnchor(entries) ?? null
   const suggestionsEnabled = openForBranch?.settings.suggestionsEnabled ?? false
@@ -588,6 +590,8 @@ function ReaderComposerBody({
   const handleEditSession = useCallback(async (session: EditSession | null) => {
     setEditSession(session)
   }, [])
+
+  const { composerYields, reportEditorFocus, takeRoomBack } = useComposerYield(tier)
 
   // reader-document.md → Edit mode: the draft survives its row leaving the slice.
   const editingRow = useMemo(
@@ -1615,8 +1619,6 @@ function ReaderComposerBody({
     composerRef.current?.restoreDraft(text, 'free')
   }, [])
 
-  const handleToggleStripCollapsed = useCallback(() => setStripCollapsed((prev) => !prev), [])
-
   const handleCancelSuggestions = useCallback(() => {
     void awaitRunTerminal(SUGGESTION_REFRESH_KIND, branchId, 'cancel')
   }, [branchId])
@@ -1692,7 +1694,8 @@ function ReaderComposerBody({
     // A boot took any open editor with it: what waited on the old document resolves as clean.
     editRequests.resetAll()
     setEditSession(null)
-  }, [editRequests, resetSliceToTail])
+    takeRoomBack()
+  }, [editRequests, resetSliceToTail, takeRoomBack])
 
   const handleFirstPaint = useCallback(async () => {
     documentPaintedRef.current = true
@@ -2098,6 +2101,7 @@ function ReaderComposerBody({
     onSetWindow: handleSetWindow,
     onEntryLanded: handleEntryLanded,
     onEditSession: handleEditSession,
+    onEditorFocus: reportEditorFocus,
   }
 
   return (
@@ -2187,9 +2191,11 @@ function ReaderComposerBody({
         />
       }
     >
-      <View className="flex-1 flex-row">
+      <View className="flex-1 flex-row" {...stripFold.columnHost}>
         <KeyboardInsetColumn>
-          <View className="flex-1">
+          {/* A height always: at 0 Android takes the WebView's focus, and the letters typed go
+              nowhere. The keyboard squeezes the reader before the composer has yielded. */}
+          <View className="min-h-px flex-1">
             {placeholder ? (
               <View className="flex-1 items-center justify-center">
                 <EmptyState title={placeholder.title} subtext={placeholder.subtext} />
@@ -2226,46 +2232,60 @@ function ReaderComposerBody({
             )}
             <EntryJumpVeil veil={entryJumpVeil} />
           </View>
-          {stripVisible ? (
-            <SuggestionStrip
-              contentClassName="mx-auto w-full max-w-[860px]"
-              phase={stripPhase}
-              collapsed={stripCollapsed}
-              chips={chips}
-              categories={suggestionCategories}
-              errorMessage={stripErrorMessage}
-              errorFix={guardedStripFix}
-              errorAside={stripSetWindow}
-              canRefresh={canRefreshSuggestions && refreshHoldReason == null}
-              refreshDisabledReason={refreshHoldReason}
-              onTapChip={handleTapChip}
-              onRefresh={handleRefreshSuggestions}
-              onCancel={handleCancelSuggestions}
-              onToggleCollapsed={handleToggleStripCollapsed}
-              disabled={headReversalBlocked}
-            />
-          ) : null}
-          <View className="border-t border-border px-6 pb-3.5 pt-3">
-            <View className="mx-auto w-full max-w-[860px]">
-              <Composer
-                ref={composerRef}
-                modesEnabled={modesEnabled}
-                isGenerating={isGenerating}
-                disabled={!hydrationSucceeded || swapPending}
-                sendBlocked={actionsBlocked}
-                disabledReason={composerDisabledReason({
-                  hydrationSucceeded,
-                  swapPending,
-                  gateReason,
-                })}
-                leadMissingReason={leadMissingReason}
-                deep={affordances.deep ? deepControl : undefined}
-                onSend={(rawText, mode) => {
-                  const wrapped = wrapComposerText(rawText, { mode, pov: wrapPov, leadName })
-                  void runSubmit(wrapped, mode, { text: rawText, mode })
-                }}
-                onCancel={handleCancelComposer}
-              />
+          {/* Hidden, never unmounted: the draft and the mode live in the composer. */}
+          <View className={composerYields ? 'hidden' : 'shrink'}>
+            {stripVisible ? (
+              <View {...stripFold.stripHost}>
+                <SuggestionStrip
+                  contentClassName="mx-auto w-full max-w-[860px]"
+                  phase={stripPhase}
+                  collapsed={stripFold.collapsed}
+                  chips={chips}
+                  categories={suggestionCategories}
+                  errorMessage={stripErrorMessage}
+                  errorFix={guardedStripFix}
+                  errorAside={stripSetWindow}
+                  canRefresh={canRefreshSuggestions && refreshHoldReason == null}
+                  refreshDisabledReason={refreshHoldReason}
+                  onTapChip={handleTapChip}
+                  onRefresh={() => stripFold.refreshInSight(handleRefreshSuggestions)}
+                  onCancel={handleCancelSuggestions}
+                  onToggleCollapsed={stripFold.toggleCollapsed}
+                  disabled={headReversalBlocked}
+                />
+              </View>
+            ) : null}
+            <View
+              onLayout={stripFold.onComposerLayout}
+              className="shrink border-t border-border px-6 pb-3.5 pt-3"
+            >
+              <View className="mx-auto w-full max-w-[860px] shrink">
+                <Composer
+                  ref={composerRef}
+                  modesEnabled={modesEnabled}
+                  isGenerating={isGenerating}
+                  disabled={!hydrationSucceeded || swapPending}
+                  sendBlocked={actionsBlocked}
+                  disabledReason={composerDisabledReason({
+                    hydrationSucceeded,
+                    swapPending,
+                    gateReason,
+                  })}
+                  leadMissingReason={leadMissingReason}
+                  deep={affordances.deep ? deepControl : undefined}
+                  onSend={(rawText, mode) => {
+                    const wrapped = wrapComposerText(rawText, { mode, pov: wrapPov, leadName })
+                    void runSubmit(wrapped, mode, { text: rawText, mode })
+                  }}
+                  onCancel={handleCancelComposer}
+                  // The keyboard a tap here raises can beat the document's own blur over the bridge.
+                  onFocus={() => {
+                    takeRoomBack()
+                    stripFold.onComposerFocus()
+                  }}
+                  onBlur={stripFold.onComposerBlur}
+                />
+              </View>
             </View>
           </View>
         </KeyboardInsetColumn>

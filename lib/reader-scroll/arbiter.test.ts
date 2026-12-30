@@ -502,6 +502,122 @@ describe('createScrollArbiter', () => {
     })
   })
 
+  describe('a viewport changing under an inline editor', () => {
+    const grow = (a: ReturnType<typeof createScrollArbiter>, hasFocusedEditor = true) =>
+      a.onViewportGrow({ hasFocusedEditor, scrollTop: 1_000 })
+    const shrink = (a: ReturnType<typeof createScrollArbiter>) =>
+      a.onViewportShrink({
+        hasFocusedEditor: true,
+        hasNewer: false,
+        distanceBeforePx: 0,
+        scrollTop: 1_000,
+      })
+
+    it('reveals the focused editor, and nothing without one', () => {
+      const a = createScrollArbiter()
+      a.onEditorEntered()
+      expect(grow(a)).toBe('editorReveal')
+      expect(grow(a, false)).toBe('none')
+    })
+
+    const userMoves: [string, (a: ReturnType<typeof createScrollArbiter>) => void][] = [
+      [
+        'a drag',
+        (a) => {
+          a.onTouchStart(1)
+          a.onTouchMove(1)
+          a.onTouchEnd(0)
+        },
+      ],
+      ['a wheel up', (a) => a.onWheel({ timeStamp: 0, deltaY: -40 })],
+      ['a wheel down', (a) => a.onWheel({ timeStamp: 0, deltaY: 40 })],
+      ['a scroll key up', (a) => a.onScrollKey({ upward: true })],
+      ['a scroll key down', (a) => a.onScrollKey({ upward: false })],
+      [
+        'a scrollbar press',
+        (a) => {
+          a.onPointerDown({
+            onScroller: true,
+            offsetX: 805,
+            clientWidth: 800,
+            overflows: true,
+            button: 0,
+            pointerType: 'mouse',
+          })
+          a.onScrollbarDragEnd()
+        },
+      ],
+      ['a jump to the bottom', (a) => a.onSmoothJumpToBottom({ now: 0 })],
+      ['a slice swap to the bottom', (a) => a.onLandAtBottom({ now: 0 })],
+      [
+        'a jump to an entry',
+        (a) => {
+          a.onJumpPending()
+          a.onLandingStarted()
+          a.onLandingStopped()
+        },
+      ],
+    ]
+
+    it.each(userMoves)('leaves the reader where %s took it', (_, move) => {
+      const a = createScrollArbiter()
+      a.onEditorEntered()
+      move(a)
+      expect(shrink(a)).toBe('none')
+      expect(grow(a)).toBe('none')
+    })
+
+    it('reveals again once the user is back in the editor', () => {
+      const a = createScrollArbiter()
+      a.onWheel({ timeStamp: 0, deltaY: 40 })
+      a.onEditorEntered()
+      expect(shrink(a)).toBe('editorReveal')
+      expect(grow(a)).toBe('editorReveal')
+    })
+
+    it.each([
+      [
+        'a wheel',
+        (a: ReturnType<typeof createScrollArbiter>) => a.onWheel({ timeStamp: 0, deltaY: 40 }),
+      ],
+      ['a key', (a: ReturnType<typeof createScrollArbiter>) => a.onScrollKey({ upward: false })],
+    ])('drops a reveal waiting for rest once %s scrolls on down', (_, move) => {
+      const a = createScrollArbiter()
+      a.onEditorEntered()
+      a.onTouchStart(1)
+      expect(shrink(a)).toBe('none')
+      a.onTouchEnd(0)
+      move(a)
+      expect(a.planRestFlush(restContext({ hasFocusedEditor: true })).kind).toBe('proceed')
+    })
+
+    it('waits for rest mid-gesture, and for a jump not at all', () => {
+      const a = createScrollArbiter()
+      a.onEditorEntered()
+      a.onTouchStart(1)
+      expect(grow(a)).toBe('none')
+      a.onTouchEnd(0)
+      expect(a.planRestFlush(restContext({ hasFocusedEditor: true }))).toEqual({
+        kind: 'editorReveal',
+      })
+
+      a.onPendingBottomSet()
+      a.onEditorEntered()
+      expect(grow(a)).toBe('none')
+      a.onPendingBottomCleared()
+      expect(a.planRestFlush(restContext({ hasFocusedEditor: true })).kind).toBe('proceed')
+    })
+
+    // Growing at the bottom clamps scrollTop, and the keyboard's shrink follows at once.
+    it("takes the growth's own clamp for no gesture, so the next shrink reveals at once", () => {
+      const a = createScrollArbiter()
+      a.onEditorEntered()
+      grow(a)
+      expect(a.onScroll({ scrollTop: 1_000, distanceFromBottomPx: 0 }).isEcho).toBe(true)
+      expect(shrink(a)).toBe('editorReveal')
+    })
+  })
+
   describe('wheel-chain liveness and post-commit grace', () => {
     it('stays live across slow commits and requests a grace re-arm on landing start', () => {
       const a = createScrollArbiter()

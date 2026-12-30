@@ -65,7 +65,11 @@ export function SpellcheckTextarea({
     : []
 
   const handleScroll = (event: TextInputScrollEvent) => {
-    setScrollOffsetY(event.nativeEvent.contentOffset.y)
+    // On web this is the DOM's own scroll event, which carries no offset.
+    const { contentOffset } = event.nativeEvent as Partial<TextInputScrollEvent['nativeEvent']>
+    setScrollOffsetY(
+      contentOffset?.y ?? (event.currentTarget as unknown as HTMLTextAreaElement).scrollTop,
+    )
     onScroll?.(event)
   }
 
@@ -118,7 +122,7 @@ export function SpellcheckTextarea({
   }
 
   return (
-    <View ref={containerRef} className="relative">
+    <View ref={containerRef} className="relative min-h-touch shrink">
       <Textarea value={value} onScroll={handleScroll} {...textareaProps} />
 
       {/* box-none restores pointer-events on the direct child only, so the root Text opts back

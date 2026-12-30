@@ -19,14 +19,4 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-- **On a 320 dp phone the reader has no height while the keyboard is up.**
-  On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
-  row, the open suggestions strip, the composer and the keyboard fill the
-  screen, so an entry's editor just opened from its pencil is out of sight
-  until the keyboard is hidden. By reading, `KeyboardInsetColumn`
-  (`app/reader-composer/[branchId].tsx`) pads for the keyboard, and only the
-  reader in it gives way: the strip and the composer keep their height. Not
-  tried with the strip collapsed. Seen at Slice 7b.9's emulator check
-  (2026-12-28), not compared with `main`; that slice doesn't change the
-  composer's height on Android. **Settled by** the strip, the composer or
-  both giving way while an entry is edited.
+Nothing is queued.

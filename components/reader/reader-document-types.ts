@@ -152,4 +152,9 @@ export type ReaderSurfaceProps = {
    * keystroke. Must settle, never reject.
    */
   onEditSession: (session: EditSession | null) => Promise<void>
+  /**
+   * Whether the inline editor has focus, on each change. A document unmounted or reloaded under a
+   * focused editor reports nothing. Must settle, never reject.
+   */
+  onEditorFocus: (focused: boolean) => Promise<void>
 }

@@ -35,6 +35,7 @@ import {
   computeScrollMetrics,
   createLandingMachine,
   createScrollArbiter,
+  editorRevealDelta,
   isDownwardScrollKey,
   isUpwardScrollKey,
   NEAR_BOTTOM_THRESHOLD_PX,
@@ -44,6 +45,7 @@ import {
   type ScrollWriteOwner,
 } from '@/lib/reader-scroll'
 
+import { caretLineTop } from './caret-line'
 import type { ChapterBreak } from './chapter-breaks'
 import { keptSubmissionText } from './composer-draft'
 import type {
@@ -440,6 +442,7 @@ export function ReaderSurface({
     onSetWindow,
     onEntryLanded,
     onEditSession,
+    onEditorFocus,
   } = shown
   const shownRef = useRef(shown)
   useLayoutEffect(() => {
@@ -484,8 +487,12 @@ export function ReaderSurface({
       const active = focusedInRowEditor(el)
       if (active == null) return
       const row = active.closest('[data-entry-row]') ?? active
-      const hiddenPx = row.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
-      if (hiddenPx > 0) writeScrollTop(el, el.scrollTop + hiddenPx, 'editorReveal')
+      const deltaPx = editorRevealDelta({
+        row: row.getBoundingClientRect(),
+        caretTop: caretLineTop(active),
+        view: el.getBoundingClientRect(),
+      })
+      if (deltaPx !== 0) writeScrollTop(el, el.scrollTop + deltaPx, 'editorReveal')
     },
     [writeScrollTop],
   )
@@ -579,6 +586,41 @@ export function ReaderSurface({
       reportedEntryId == null ? null : { entryId: reportedEntryId, dirty: editDirty },
     )
   }, [reportedEntryId, editDirty])
+
+  const onEditorFocusRef = useRef(onEditorFocus)
+  useLayoutEffect(() => {
+    onEditorFocusRef.current = onEditorFocus
+  })
+  const editorFocusedRef = useRef(false)
+  const syncEditorFocus = useCallback(() => {
+    const el = scrollRef.current
+    const focused = el != null && focusedInRowEditor(el) != null
+    if (focused === editorFocusedRef.current) return
+    editorFocusedRef.current = focused
+    if (focused) arbiterRef.current.onEditorEntered()
+    void onEditorFocusRef.current(focused)
+  }, [])
+  // Every commit too: the spec fires no blur for an editor removed with focus.
+  useEffect(syncEditorFocus)
+  // Captured on the window, which also hears its own: a native view taking focus blurs that alone.
+  useEffect(() => {
+    const win = scrollRef.current?.ownerDocument.defaultView
+    if (win == null) return
+    win.addEventListener('focus', syncEditorFocus, true)
+    win.addEventListener('blur', syncEditorFocus, true)
+    const onPointerUp = (event: PointerEvent) => {
+      const el = scrollRef.current
+      if (el != null && event.target === focusedInRowEditor(el)) {
+        arbiterRef.current.onEditorEntered()
+      }
+    }
+    win.addEventListener('pointerup', onPointerUp, true)
+    return () => {
+      win.removeEventListener('pointerup', onPointerUp, true)
+      win.removeEventListener('focus', syncEditorFocus, true)
+      win.removeEventListener('blur', syncEditorFocus, true)
+    }
+  }, [syncEditorFocus])
 
   // A branchKey change drops edit state; the reader remounts per branch, so this backstops it
   // (reader-composer.md → Loaded-set model).
@@ -1217,8 +1259,8 @@ export function ReaderSurface({
     [armRest],
   )
 
-  // Dual ResizeObserver: viewport (band / shrink re-pin / editor reveal / button hide on growth) +
-  // contentRef (liveContentHeight pre-break baseline + button sync on late layout).
+  // Dual ResizeObserver: viewport (band / shrink re-pin / editor reveal either way / button hide on
+  // growth) + contentRef (liveContentHeight pre-break baseline + button sync on late layout).
   useEffect(() => {
     const el = scrollRef.current
     const contentEl = contentRef.current
@@ -1254,6 +1296,12 @@ export function ReaderSurface({
           })
           if (action === 'editorReveal') revealFocusedEditor(el)
           else if (action === 'startBottomPin') startBottomPin()
+        } else if (el.clientHeight > previousClientHeight) {
+          const action = arbiterRef.current.onViewportGrow({
+            hasFocusedEditor: focusedInRowEditor(el) != null,
+            scrollTop: el.scrollTop,
+          })
+          if (action === 'editorReveal') revealFocusedEditor(el)
         }
       }
       if (!arbiterRef.current.ownsViewport) syncJumpButton()

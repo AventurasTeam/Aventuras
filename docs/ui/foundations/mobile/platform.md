@@ -195,10 +195,24 @@ the column around it is what makes the room.
   visible scroll region per
   [`reader-composer.md → Scroll behavior`](../../screens/reader-composer/reader-composer.md#scroll-behavior).
 - Composer textarea sits directly above the keyboard.
-- Send button and mode picker remain visible above the keyboard.
+- Send button and mode picker remain visible above the keyboard: where
+  the room is short the suggestion strip folds to its heading, then the
+  textarea gives way
+  ([`reader-composer.md → Next-turn suggestions`](../../screens/reader-composer/reader-composer.md#next-turn-suggestions)).
+  In the lower half of a split screen Android lifts the window itself and
+  reports no keyboard: nothing gives way, and Send loses its lowest 8 dp.
 
 Reader's autoscroll re-engagement on field blur returns the user
 to the latest entry.
+
+**Editing an entry (reader phone).** The composer and the suggestion
+panel leave while the keyboard is up for an entry's inline editor, so the
+reader has all the room above the keyboard, per
+[`reader-composer.md → Mobile expression`](../../screens/reader-composer/reader-composer.md#mobile-expression).
+The keyboard starts to rise before they have left, and on a small phone
+that would squeeze the reader's WebView to no height. Android takes the
+focus from a view of no height, and the letters typed then reach nothing,
+so the reader keeps a height of at least 1 dp.
 
 ## Sheet drag-dismiss thresholds
 

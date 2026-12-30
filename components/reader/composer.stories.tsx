@@ -51,6 +51,19 @@ export const SendBlocked: Story = {
   },
 }
 
+/** The reader shares its room out by these: the strip's fold, and what an entry's editor takes. */
+export const FocusReportsUp: Story = {
+  args: { modesEnabled: true, isGenerating: false, onFocus: fn(), onBlur: fn() },
+  play: async ({ args, canvas }) => {
+    expect(args.onFocus).not.toHaveBeenCalled()
+    await userEvent.click(canvas.getByRole('textbox'))
+    expect(args.onFocus).toHaveBeenCalledTimes(1)
+    expect(args.onBlur).not.toHaveBeenCalled()
+    await userEvent.tab()
+    expect(args.onBlur).toHaveBeenCalledTimes(1)
+  },
+}
+
 /** An empty draft disables Send with nothing to explain, so the gate's reason stays off it. */
 export const EmptyDraftShowsNoReason: Story = {
   args: {

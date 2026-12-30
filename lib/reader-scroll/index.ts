@@ -6,6 +6,7 @@ export {
 } from './arbiter'
 export type {
   GestureBreakOutcome,
+  GrowAction,
   PointerDownOutcome,
   RestFlushPlan,
   ScrollArbiter,
@@ -17,6 +18,7 @@ export type {
 } from './arbiter'
 export { createAutoscrollMachine } from './autoscroll'
 export type { AutoscrollMachine, AutoscrollState } from './autoscroll'
+export { editorRevealDelta } from './editor-reveal'
 export { createLandingMachine, JUMP_LANDING_GAP_PX, WHEEL_CHAIN_GAP_MS } from './landing'
 export type { LandingFrame, LandingMachine, LandingSettle, LandingStep } from './landing'
 export { rowAtOffset } from './row-at-offset'

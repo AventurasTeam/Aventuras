@@ -514,6 +514,11 @@ Inside the textarea, Ctrl/Cmd-Z is the textarea's own undo.
 - `Flip era…` and `Set lead character…`;
 - a system entry's `Dismiss` and copy.
 
+On a phone Send and the chips are out of sight, not held, while the soft
+keyboard is up for the editor: the
+[composer gives its room](#mobile-expression) to the text. Closing the
+keyboard brings them back with the edit still open.
+
 **A row leaving the loaded set** (the window; leaving only the slice
 keeps the draft) by any other path closes its editor and drops the
 draft. A redo that restores the row shows the row, not the old
@@ -1292,7 +1297,8 @@ state — it is not an anchor, so the previous reply's chips hold.
   and gains `Set window` beside it (routed from the in-memory error's
   `providerId` and `modelId` to
   [App Settings](../app-settings/app-settings.md#context-window))
-- `collapsed` — user hid the list via chevron; chrome remains
+- `collapsed` — user hid the list via chevron, or it
+  [folded for the keyboard](#next-turn-suggestions); chrome remains
 - `hidden` — user disabled suggestions in Story Settings
   (`stories.settings.suggestionsEnabled = false`); panel never
   appears
@@ -1308,6 +1314,30 @@ truncated because a tap inserts the chip's text into the composer
 verbatim — a clipped chip would hand the writer mangled input. The
 prompt's "one or two sentences" runs 120-200 characters, so a
 compliant model never reaches either cap.
+
+**Folding for the soft keyboard.** The cap isn't enough on a short
+phone: over the keyboard the open strip and the composer may not both
+fit, and the composer, at the bottom, would go under it. There the strip
+folds to its heading while the composer has the keyboard, and opens
+again once the keyboard is down. The rule is the room and not a size: a
+large display size, a large font or a growing draft makes a tall phone
+short, and where both fit nothing folds. The lower half of a split
+screen is out of the rule's reach: Android lifts the window itself and
+the app hears of no keyboard, so nothing folds and `Send` loses its
+lowest 8 dp.
+
+- The fold isn't the user's: a strip they folded themselves stays folded
+  after the keyboard, and one they open from the heading over the
+  keyboard stays open until it goes, at the composer's cost.
+- It neither folds nor opens under a finger on the strip, so a tap on a
+  chip always inserts its text.
+- ⟳ on a strip folded this way closes the keyboard as the refresh
+  starts, so the strip opens on the run, and on its chips or its
+  failure. The draft stays, and has gone along as the guidance. Over an
+  open strip, and over one the user folded, ⟳ leaves the keyboard up.
+- Where the heading and the composer still don't fit, the composer's
+  text field gives way, down to a line, and scrolls inside. A long draft
+  does so on any phone, and `Send` stays in sight.
 
 **Not a `loading` state: the per-turn lock.** While a per-turn
 pipeline is in flight, the strip locks chip taps and the refresh
@@ -1672,15 +1702,30 @@ it there if the banner lands while it still runs; past the settle,
 without the re-pin, the reply's last lines would stay hidden for the
 whole pass. A draft that grows the composer is another trigger.
 Further from the bottom the user keeps their position, and a
-viewport that grows needs nothing. An entry's inline editor that has
-focus doesn't re-pin: on Android the keyboard opening under it
-shrinks the viewport, and pinning the bottom then would push the
-editor up under the top bar. The reader instead scrolls just far
-enough to bring the editor's row, Save and Cancel included, back
-into view (waiting for scroll rest if mid-gesture, and skipping while
-a jump is pending or landing), since Android's WebView never scrolls
-a focused field into view itself; an editor already in view holds
-its position.
+viewport that grows needs nothing unless an inline editor has focus.
+
+**Viewport change under an inline editor.** With an entry's inline
+editor in focus the reader doesn't re-pin: on Android the keyboard
+opening under the editor shrinks the viewport, and pinning the bottom
+then would push the editor up under the top bar. The reader brings the
+editor into view instead, since the keyboard opening doesn't make
+Android's WebView do it. It does so on each shrink, and on each growth,
+as the [composer gives its room](#mobile-expression) right after the
+keyboard took the reader's. Three things come into view, in this order,
+and where they don't all fit the later ones stay out:
+
+1. the caret's line, so that what is typed shows, and a line the user
+   has just tapped never moves out of sight. An editor opens with the
+   caret at the start of its text;
+2. the row's bottom, with Save and Cancel;
+3. the row's top.
+
+An editor already in view holds its position. Like the re-pin, the move
+waits for scroll rest if a gesture is under way, and skips a reader with
+a jump pending or landing. Once the user has scrolled or jumped away
+from the editor neither moves the reader, until they press in its text
+or open an editor again. Closing the keyboard changes the viewport both
+ways, since the composer returns before the keyboard's room does.
 
 **A chapter break mounting at the bottom.** A close's break mounts
 below its end row, and when that row is the tail it adds height under
@@ -2255,7 +2300,20 @@ specifics below.
   the visible scroll region per the existing scroll-behavior
   rule. Composer textarea sits directly above the keyboard; send
   button and mode picker remain visible. Suggestion panel moves
-  up with the composer (it's content, not chrome).
+  up with the composer (it's content, not chrome), and folds to its
+  heading where the two
+  [don't both fit](#next-turn-suggestions).
+- **An entry's editor takes the composer's room.** The top bar, the
+  suggestion panel, the composer and the keyboard leave a small phone's
+  reader no height at all. So from the moment an
+  [inline editor](#inline-edit-session) has focus under the soft
+  keyboard, the suggestion panel and the composer take no room, on every
+  phone. They return as that keyboard goes, by Back, Save, Cancel or
+  otherwise, and not before: Save and Cancel close the editor first, and
+  the two would flash above a keyboard on its way down. They stay
+  mounted, so the draft, the mode and a ticked `Deep` are as they were.
+  The composer's own focus never hides it, nor does a dialog's or a
+  Sheet's field.
 - **Per-entry action icons** stay always-visible-muted per the
   [icon-actions visibility rule](../../patterns/icon-actions.md#visibility--always-rendered-color-tiered-brighten-on-hover);
   no tier-specific change. Touch users see the icons at the muted
