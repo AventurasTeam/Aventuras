@@ -21,6 +21,7 @@ idiom, [modern-code.md](modern-code.md) wins.
   resolve, and there is no `$lib`. `local/lib-import-exists` enforces this where `check` cannot;
   what TypeScript lets through is in
   [overview.md → Importing `src/lib`](../architecture/overview.md#importing-srclib).
+- A file in the same folder can be imported as `./name.ts` instead, also with its extension.
 - Import a service through its `index.ts`, not its internals.
 
 ## Defaults
