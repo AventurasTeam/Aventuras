@@ -31,10 +31,10 @@ type SearchableListProps<T> = Pick<
 >
 
 /** Query and keyboard-highlight state, shared by the substrate's two shapes. */
-export function useSearchableList<T>(props: SearchableListProps<T>) {
+export function useSearchableList<T>(props: SearchableListProps<T>, initialQuery = '') {
   const { onQueryChange, sections, valueLabel, searchPlacement } = props
 
-  const [query, setQueryState] = useState('')
+  const [query, setQueryState] = useState(initialQuery)
   const setQuery = useCallback(
     (next: string) => {
       setQueryState(next)
@@ -54,8 +54,9 @@ export function useSearchableList<T>(props: SearchableListProps<T>) {
   // non-disabled row; empty highlights nothing. We track the previous query so the
   // rule only fires on actual query transitions — without this, every other render
   // (e.g. after an ArrowDown manually set the highlight) would force-reset it to null
-  // for empty queries and wipe the user's keyboard navigation.
-  const prevQueryRef = useRef(query)
+  // for empty queries and wipe the user's keyboard navigation. It starts empty, so a seeded
+  // query highlights as a typed one does.
+  const prevQueryRef = useRef('')
   useEffect(() => {
     const queryChanged = prevQueryRef.current !== query
     prevQueryRef.current = query
