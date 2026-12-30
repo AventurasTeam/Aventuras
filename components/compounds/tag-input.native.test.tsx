@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
-import type { ComponentProps, ReactNode } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import type { TextInput } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { commitPendingText } from '@/components/ui/pending-text'
 
 import { TagInput } from './tag-input'
 
@@ -131,6 +133,66 @@ describe('TagInput on the hardware Back', () => {
     rerender(<TagInput value={[]} onChange={onChange} disabled />)
 
     expect(pressBack()).toBe(false)
+  })
+})
+
+/** A row under the app's root, as the layout wires it, with buttons outside the field. */
+function Row({ onPress }: { onPress: (row: { title: string; tags: string[] }) => void }) {
+  const [title, setTitle] = useState('Tower')
+  const [tags, setTags] = useState(['noir'])
+  return (
+    <div onTouchStart={commitPendingText}>
+      <button onClick={() => onPress({ title, tags })}>Back</button>
+      <button onClick={() => onPress({ title, tags })}>Save</button>
+      <button onClick={() => setTitle('Keep')}>Rename</button>
+      <TagInput value={tags} onChange={setTags} />
+    </div>
+  )
+}
+
+// RN Web's responder system reads the first changed touch of any touch event.
+const touch = (target: Element) =>
+  fireEvent.touchStart(target, { changedTouches: [{ identifier: 0, target }] })
+
+/** The touch, then the press its lift makes: the render in between is the app's too. */
+const tap = (name: string) => {
+  const target = screen.getByText(name)
+  touch(target)
+  fireEvent.click(target)
+}
+
+describe('TagInput on a touch outside it', () => {
+  it('has the tag in the row before the back arrow acts', () => {
+    const pressed = vi.fn()
+    render(<Row onPress={pressed} />)
+    type('half')
+
+    tap('Back')
+
+    expect(pressed.mock.calls).toEqual([[{ title: 'Tower', tags: ['noir', 'half'] }]])
+  })
+
+  it('has it beside another change when Save acts', () => {
+    const pressed = vi.fn()
+    render(<Row onPress={pressed} />)
+    tap('Rename')
+    type('half')
+
+    tap('Save')
+
+    expect(pressed.mock.calls).toEqual([[{ title: 'Keep', tags: ['noir', 'half'] }]])
+  })
+
+  it('changes nothing on a touch inside the field, and still enters on the next outside', () => {
+    render(<TagInput value={['noir']} onChange={onChange} />)
+    type('half')
+
+    touch(screen.getByText('noir'))
+    act(() => commitPendingText())
+    expect(onChange).not.toHaveBeenCalled()
+
+    act(() => commitPendingText())
+    expect(onChange.mock.calls).toEqual([[['noir', 'half']]])
   })
 })
 

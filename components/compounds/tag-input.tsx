@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   BackHandler,
   Platform,
@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 
 import { leaveCommitProps } from '@/components/ui/leave-commit'
+import { holdPendingText, pendingTextProps } from '@/components/ui/pending-text'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Tag } from '@/components/ui/tag'
 import { useUndoOfTypedTextOnly } from '@/components/ui/undo-steps'
@@ -126,18 +127,24 @@ export function TagInput({
     [disabled, value, onChange],
   )
 
-  // Leaving unmounts the field before any blur commits, and no surface's guard counts text still
-  // in it: the first way out enters the tag and stays.
+  // No surface's guard counts text still in the field, and leaving unmounts it before any blur: a
+  // way out, and on Android any touch elsewhere, enters the tag first.
   const pending = !disabled && commitMany(value, splitIncoming(typed), maxCount) !== null
 
+  const fieldId = useId()
   useEffect(() => {
     if (Platform.OS !== 'android' || !pending) return undefined
+    const commit = () => commitText(newestTyped.current)
+    const release = holdPendingText(fieldId, commit)
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      commitText(newestTyped.current)
+      commit()
       return true
     })
-    return () => sub.remove()
-  }, [pending, commitText])
+    return () => {
+      release()
+      sub.remove()
+    }
+  }, [pending, commitText, fieldId])
 
   useWindowCloseGuard(pending, (proceed) => {
     // A dirtier surface asked first, and its dialog's focus already entered the tag.
@@ -192,7 +199,7 @@ export function TagInput({
   )
 
   const wrapper = (
-    <View className={wrapperClasses}>
+    <View className={wrapperClasses} {...pendingTextProps(fieldId)}>
       {value.map((tag, idx) => (
         <Tag key={`${idx}:${tag}`} removable onRemove={() => removeAt(idx)} disabled={disabled}>
           {tag}

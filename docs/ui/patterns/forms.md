@@ -900,13 +900,21 @@ commit policy.
   order; a piece that duplicates an earlier piece of the same paste
   is a dupe too.
 
-**Leaving with a tag half typed.** Android's hardware Back, and a
-desktop window's close or reload, would unmount the field before a
-blur commits, past a leave guard that sees a clean row. While the
-field holds text that would add a tag, the first of those enters it
-and stays; the next one leaves, asking as any dirty surface does. A
-blank or duplicate holds nothing. A browser tab can't be answered by
-the app, so it shows its own leave prompt.
+**Leaving with a tag half typed.** A leave guard sees only entered
+tags, and a way out that doesn't blur the field would drop the rest.
+While the field holds text that would add a tag:
+
+- on Android, a touch anywhere outside the field enters it before the
+  touched button acts, since a button there takes no focus. A back
+  arrow then asks as for any dirty surface, and `Save` stores the tag.
+  The app's root hears the touch (`components/ui/pending-text.ts`), so
+  no screen wires anything;
+- Android's hardware Back, and a desktop window's close or reload,
+  enter it and stay; the next one leaves, asking if there is something
+  to ask about. A browser tab can't be answered by the app, so it
+  shows its own leave prompt.
+
+A blank or duplicate holds nothing.
 
 **Removal triggers:**
 
