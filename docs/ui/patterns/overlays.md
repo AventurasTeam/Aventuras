@@ -235,9 +235,9 @@ Primitive-layer additions on top of that contract:
   `react-native-gesture-handler`, on every platform: a short pull
   springs back, a long one closes it. On native a bottom Sheet drags by
   its handle or its content. On web and in a narrow Electron window it
-  drags by its handle alone, a Select's list too, as a mouse selects
-  text and presses buttons in the content. An outside click and Escape
-  dismiss there too. The right anchor doesn't drag.
+  drags by its handle alone, as a mouse selects text and presses
+  buttons in the content, and a list there scrolls by itself. An outside
+  click and Escape dismiss there too. The right anchor doesn't drag.
 - **Inert while closing.** A bottom Sheet's content stays mounted
   through its exit animation, about a second, and takes no pointer
   presses once its re-render after `open` turns false commits. A
