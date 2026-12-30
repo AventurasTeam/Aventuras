@@ -34,7 +34,13 @@ export function Banner({ message, ctaLabel, onCta, className }: BannerProps) {
         {message}
       </Text>
       {/* The margins take the phone floor's 44 px back to 24, so the box stays inside the bar. */}
-      <TextLink label={ctaLabel} onPress={onCta} className="-my-2.5" textClassName="font-medium" />
+      <TextLink
+        label={ctaLabel}
+        onPress={onCta}
+        // Inset: on a phone the box meets the window's top edge; the padding keeps it off the text.
+        className="-my-2.5 px-1 focus-visible:ring-inset"
+        textClassName="font-medium"
+      />
     </View>
   )
 }

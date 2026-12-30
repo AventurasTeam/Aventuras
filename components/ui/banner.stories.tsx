@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Banner } from './banner'
-import { expectFocusRing } from './focus-ring-probe'
+import { expectInsetFocusRing } from './focus-ring-probe'
 
 const meta: Meta<typeof Banner> = {
   title: 'UI/Banner',
@@ -31,7 +31,8 @@ export const CtaByKeyAndClick: StoryT = {
     // default-light's --fg-primary.
     await expect(label.color).toBe('rgb(10, 10, 10)')
     await expect(label.textDecorationLine).toBe('underline')
-    await expectFocusRing(cta())
+    // Inset: the bar stands at the window's top edge, which cuts an outer ring off.
+    await expectInsetFocusRing(cta())
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(args.onCta).toHaveBeenCalledTimes(1))
     await userEvent.click(cta())
