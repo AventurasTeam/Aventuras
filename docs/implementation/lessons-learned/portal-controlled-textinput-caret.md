@@ -155,6 +155,14 @@ On the emulator held to four slow cores, saved without the last key
 | 300 ms, a Sheet        | not run      | not run   | 6 of 10       |
 | 500 ms, a Sheet        | not run      | not run   | 0 of 6        |
 
+A commit outside the sync, with no portal at all, has a shorter form of
+this fault on Android: each key renders in a task of its own, and an Enter
+can come before it. `TagInput` made the tag `tow` of `town` in 5 of 10
+tries at 40 ms on slow cores. The event brings the field's own text, so
+such a commit takes that one and never its state. A blur's event has no
+text on native, where the `onEndEditing` right after it does:
+`leaveCommitProps` (`components/ui/leave-commit.ts`) picks the right one.
+
 `app/dev/sheet.tsx` has the caret probes for a device: a synced field, a
 bare controlled one that still faults, and an uncontrolled one.
 

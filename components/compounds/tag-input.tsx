@@ -1,11 +1,19 @@
 import { useCallback, useRef, useState } from 'react'
-import { Platform, TextInput, View, type TextInputKeyPressEvent } from 'react-native'
+import {
+  Platform,
+  TextInput,
+  View,
+  type BlurEvent,
+  type TextInputKeyPressEvent,
+  type TextInputSubmitEditingEvent,
+} from 'react-native'
 
+import { leaveCommitProps } from '@/components/ui/leave-commit'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Tag } from '@/components/ui/tag'
 import { cn } from '@/lib/utils'
 
-import { commitMany, commitOne, splitIncoming } from './tag-input-logic'
+import { commitMany, splitIncoming } from './tag-input-logic'
 
 type TagInputProps = {
   /** Controlled value — committed tags. */
@@ -53,15 +61,19 @@ export function TagInput({
   const atCap = maxCount != null && value.length >= maxCount
   const inputEditable = !disabled && !atCap
 
-  // Clears `typed` even when nothing commits (a blank, a dupe).
+  // `text` is the event's: a key right before it has no render yet, and a separator may still stand
+  // in it. Clears `typed` even when nothing commits (a blank, a dupe).
   // A disabled input keeps focus and still gets keys (RN-Web's readOnly doesn't stop
   // keydown), so it changes nothing here and in handleKeyPress; the typed text waits.
-  const commitTyped = useCallback(() => {
-    if (disabled) return
-    const next = commitOne(value, typed, maxCount)
-    if (next !== null) onChange(next)
-    setTyped('')
-  }, [disabled, typed, value, onChange, maxCount])
+  const commitText = useCallback(
+    (text: string) => {
+      if (disabled) return
+      const next = commitMany(value, splitIncoming(text), maxCount)
+      if (next !== null) onChange(next)
+      setTyped('')
+    },
+    [disabled, value, onChange, maxCount],
+  )
 
   const handleChangeText = useCallback(
     (raw: string) => {
@@ -94,14 +106,16 @@ export function TagInput({
     [disabled, typed, value, onChange],
   )
 
-  const handleSubmitEditing = useCallback(() => {
-    commitTyped()
-  }, [commitTyped])
+  const handleSubmitEditing = useCallback(
+    (e: TextInputSubmitEditingEvent) => commitText(e.nativeEvent.text),
+    [commitText],
+  )
 
-  const handleBlur = useCallback(() => {
+  const leaveProps = leaveCommitProps(commitText)
+  const handleBlur = (e: BlurEvent) => {
     setFocused(false)
-    commitTyped()
-  }, [commitTyped])
+    leaveProps.onBlur?.(e)
+  }
 
   const handleFocus = useCallback(() => {
     setFocused(true)
@@ -153,6 +167,7 @@ export function TagInput({
         onSubmitEditing={handleSubmitEditing}
         onFocus={handleFocus}
         onBlur={handleBlur}
+        onEndEditing={leaveProps.onEndEditing}
         editable={inputEditable}
         aria-label={label}
         placeholder={value.length === 0 ? placeholder : undefined}
