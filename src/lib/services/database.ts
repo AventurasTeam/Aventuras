@@ -1081,9 +1081,10 @@ class DatabaseService {
   // Character operations
   async getCharacters(storyId: string): Promise<Character[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM story_characters WHERE story_id = ?', [
-      storyId,
-    ])
+    const results = await db.select<any[]>(
+      'SELECT * FROM story_characters WHERE story_id = ? ORDER BY rowid',
+      [storyId],
+    )
     return results.map(this.mapCharacter)
   }
 
@@ -1095,8 +1096,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM story_characters WHERE story_id = ? AND branch_id IS NULL'
-        : 'SELECT * FROM story_characters WHERE story_id = ? AND branch_id = ?',
+        ? 'SELECT * FROM story_characters WHERE story_id = ? AND branch_id IS NULL ORDER BY rowid'
+        : 'SELECT * FROM story_characters WHERE story_id = ? AND branch_id = ? ORDER BY rowid',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapCharacter)
@@ -1224,9 +1225,10 @@ class DatabaseService {
   // Location operations
   async getLocations(storyId: string): Promise<Location[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM story_locations WHERE story_id = ?', [
-      storyId,
-    ])
+    const results = await db.select<any[]>(
+      'SELECT * FROM story_locations WHERE story_id = ? ORDER BY rowid',
+      [storyId],
+    )
     return results.map(this.mapLocation)
   }
 
@@ -1238,8 +1240,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM story_locations WHERE story_id = ? AND branch_id IS NULL'
-        : 'SELECT * FROM story_locations WHERE story_id = ? AND branch_id = ?',
+        ? 'SELECT * FROM story_locations WHERE story_id = ? AND branch_id IS NULL ORDER BY rowid'
+        : 'SELECT * FROM story_locations WHERE story_id = ? AND branch_id = ? ORDER BY rowid',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapLocation)
@@ -1343,9 +1345,10 @@ class DatabaseService {
   // Item operations
   async getItems(storyId: string): Promise<Item[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM story_items WHERE story_id = ?', [
-      storyId,
-    ])
+    const results = await db.select<any[]>(
+      'SELECT * FROM story_items WHERE story_id = ? ORDER BY rowid',
+      [storyId],
+    )
     return results.map(this.mapItem)
   }
 
@@ -1357,8 +1360,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM story_items WHERE story_id = ? AND branch_id IS NULL'
-        : 'SELECT * FROM story_items WHERE story_id = ? AND branch_id = ?',
+        ? 'SELECT * FROM story_items WHERE story_id = ? AND branch_id IS NULL ORDER BY rowid'
+        : 'SELECT * FROM story_items WHERE story_id = ? AND branch_id = ? ORDER BY rowid',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapItem)
@@ -1501,9 +1504,10 @@ class DatabaseService {
   // Story beats operations
   async getStoryBeats(storyId: string): Promise<StoryBeat[]> {
     const db = await this.getDb()
-    const results = await db.select<any[]>('SELECT * FROM story_beats WHERE story_id = ?', [
-      storyId,
-    ])
+    const results = await db.select<any[]>(
+      'SELECT * FROM story_beats WHERE story_id = ? ORDER BY rowid',
+      [storyId],
+    )
     return results.map(this.mapStoryBeat)
   }
 
@@ -1515,8 +1519,8 @@ class DatabaseService {
     const db = await this.getDb()
     const results = await db.select<any[]>(
       branchId === null
-        ? 'SELECT * FROM story_beats WHERE story_id = ? AND branch_id IS NULL'
-        : 'SELECT * FROM story_beats WHERE story_id = ? AND branch_id = ?',
+        ? 'SELECT * FROM story_beats WHERE story_id = ? AND branch_id IS NULL ORDER BY rowid'
+        : 'SELECT * FROM story_beats WHERE story_id = ? AND branch_id = ? ORDER BY rowid',
       branchId === null ? [storyId] : [storyId, branchId],
     )
     return results.map(this.mapStoryBeat)
