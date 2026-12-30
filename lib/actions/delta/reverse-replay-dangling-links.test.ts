@@ -110,6 +110,15 @@ async function undoOnly(actionId: string): Promise<void> {
   })
 }
 
+/** The ids an action's delete holds under a cascade key of its payload. */
+async function heldBy(actionId: string, key: string): Promise<string[]> {
+  const [{ undoPayload }] = await ctx.db
+    .select({ undoPayload: deltas.undoPayload })
+    .from(deltas)
+    .where(eq(deltas.actionId, actionId))
+  return (undoPayload?.[key] as { id: string }[]).map(({ id }) => id)
+}
+
 async function danglingInvolvements(): Promise<unknown[]> {
   const [inv, hap, ent] = await Promise.all([
     ctx.db.select().from(happeningInvolvements),
@@ -450,6 +459,7 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
   it.each([
     {
       link: 'an awareness row',
+      key: 'awareness',
       create: {
         kind: 'upsertHappeningAwareness',
         source: 'user_edit',
@@ -470,6 +480,7 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
     },
     {
       link: 'an involvement',
+      key: 'involvements',
       create: {
         kind: 'createHappeningInvolvement',
         source: 'user_edit',
@@ -487,7 +498,7 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
     },
   ])(
     'restores no link row whose own far end is gone: $link',
-    async ({ create, remove, stored, working }) => {
+    async ({ key, create, remove, stored, working }) => {
       happeningAwarenessStore.hydrate('b1', [])
       happeningInvolvementsStore.hydrate('b1', [])
       await ctx.db
@@ -507,13 +518,14 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
 
       expect(await stored()).toEqual([])
       expect(working()).toBe(0)
-      // The link's create goes too: no write is left in the log targeting the skipped row.
+      // The link's create stays: the close's delete holds the skipped row, to bring it back.
       const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
-      expect(left).toEqual([{ actionId: 'act_close' }])
+      expect(left).toEqual([{ actionId: 'act_pair' }, { actionId: 'act_close' }])
+      expect(await heldBy('act_close', key)).toEqual([id])
     },
   )
 
-  it('prunes the writes of a captured link it skips', async () => {
+  it('keeps the writes of a captured link it skips, which the other delete now holds', async () => {
     await ctx.db
       .insert(happenings)
       .values({ id: 'hap_n', branchId: 'b1', title: 'Old', createdAt: 1, updatedAt: 1 })
@@ -533,10 +545,11 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
 
     expect(await ctx.db.select().from(happeningInvolvements)).toEqual([])
     const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
-    expect(left).toEqual([{ actionId: 'act_close' }])
+    expect(left).toEqual([{ actionId: 'act_pair' }, { actionId: 'act_close' }])
+    expect(await heldBy('act_close', 'involvements')).toEqual(['hinv_n'])
   })
 
-  it('prunes the writes of a translation captured by a relationship delete it skips', async () => {
+  it('keeps the writes of a translation whose relationship it skips, held with it', async () => {
     await passAction('act_rel')({
       kind: 'upsertCharacterRelationship',
       source: 'user_edit',
@@ -569,7 +582,13 @@ describe('undoing a delete whose link names a row a later reversal removed', () 
 
     expect(await ctx.db.select().from(translations)).toEqual([])
     const left = await ctx.db.select({ actionId: deltas.actionId }).from(deltas)
-    expect(left).toEqual([{ actionId: 'act_drop_x' }])
+    expect(left).toEqual([
+      { actionId: 'act_rel' },
+      { actionId: 'act_tr' },
+      { actionId: 'act_drop_x' },
+    ])
+    expect(await heldBy('act_drop_x', 'relationships')).toEqual([rel.id])
+    expect(await heldBy('act_drop_x', 'translations')).toEqual(['tr_1'])
   })
 
   it('refuses a CTRL-Z that would prune a skipped link, whose writes redo cannot restore', async () => {

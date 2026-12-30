@@ -620,7 +620,19 @@ export async function selectReversalSet(ctx: DbCtx, seed: ReversalSeed): Promise
   })
 }
 
-/** Row keys for the rows the set writes or clears a ref in, and for every delete holding one. */
+// A row the set restores may name one a delete outside it holds: the planner moves it there.
+function deadEndHolders({ rows, held }: ReversalSet): Delta[] {
+  const inSet = new Set(rows.map((d) => d.id))
+  return [...held.byRow.values()]
+    .filter((h) => inSet.has(h.holder.id))
+    .flatMap((h) => columnRefs(h.table, h.row))
+    .flatMap((ref) => held.byRow.get(heldKey(ref.table, ref.id))?.holder ?? [])
+}
+
+/**
+ * Row keys for the rows the set writes or clears a ref in, for every delete holding one, and for
+ * every delete holding a row one it restores names.
+ */
 export function reversalLockKeys(set: ReversalSet): RowLockKey[] {
   const written = [
     ...set.rows,
@@ -634,5 +646,5 @@ export function reversalLockKeys(set: ReversalSet): RowLockKey[] {
     const held = set.held.byRow.get(heldKey(d.targetTable, d.targetId))
     return held ? [held.holder] : []
   })
-  return deltaLockKeys([...written, ...holders])
+  return deltaLockKeys([...written, ...holders, ...deadEndHolders(set)])
 }

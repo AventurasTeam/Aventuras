@@ -12,10 +12,10 @@ type Row = Readonly<Record<string, unknown>>
 
 export type LiveLinkFilter = {
   /**
-   * Whether a delete's own row, back in its table, would name only live rows. Its columns alone: a
-   * place or a character outlives its parent or faction, a ref the planner clears.
+   * The dead rows a delete's own row, or a captured one the filter dropped, would name. Its columns
+   * alone: a place or a character outlives its parent or faction, a ref the planner clears.
    */
-  readonly keepsRow: (branchId: string, table: string, row: Row) => boolean
+  readonly deadEnds: (branchId: string, table: string, row: Row) => LiveRef[]
   /** The captured children naming only live rows. */
   readonly keptChildren: (branchId: string, children: Children) => Children
 }
@@ -37,14 +37,14 @@ const size = (children: Children) => children.reduce((n, child) => n + child.row
 
 /**
  * Drops a deleted or captured row naming a row that is dead once the plan has run, cascading to
- * captured rows naming those. Liveness: the row's oldest delta in the plan (a create removes it, a
- * delete restores it), else this undo's own restores or `restored` (those of the walk's newer
- * undos, a captured row among them), else the DB.
+ * captured rows naming those. Liveness: dead if `settled` says the walk left the row out; else its
+ * oldest delta in the plan (a create removes it, a delete restores it); else this undo's own
+ * restores or those `settled` knows of the walk's newer undos; else the DB.
  */
 export async function liveLinkFilter(
   rows: readonly Delta[],
   ctx: DbCtx,
-  restored: (ref: LiveRef) => boolean = () => false,
+  settled: (ref: LiveRef) => 'restored' | 'left-out' | undefined = () => undefined,
 ): Promise<LiveLinkFilter> {
   const fate = new Map<string, Delta>()
   for (const delta of rows) {
@@ -96,15 +96,19 @@ export async function liveLinkFilter(
   }
 
   const livesWith = (branchId: string, restoredHere: ReadonlySet<HeldKey>) => (ref: LiveRef) => {
+    const walked = settled(ref)
+    if (walked === 'left-out') return false
     const key = refKey(ref.table, branchId, ref.id)
     const last = fate.get(key)
     if (last) return last.op === 'delete'
-    return restoredHere.has(heldKey(ref.table, ref.id)) || restored(ref) || live.has(key)
+    return restoredHere.has(heldKey(ref.table, ref.id)) || walked === 'restored' || live.has(key)
   }
 
   return {
-    keepsRow: (branchId, table, row) =>
-      columnRefs(table, row).every(livesWith(branchId, new Set())),
+    deadEnds: (branchId, table, row) => {
+      const isLive = livesWith(branchId, new Set())
+      return columnRefs(table, row).filter((ref) => !isLive(ref))
+    },
     keptChildren: (branchId, children) => {
       let kept = children
       for (;;) {

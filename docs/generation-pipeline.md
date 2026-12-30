@@ -1969,7 +1969,8 @@ user view has since been cleared, or a copy a delete holds that the
 undo strips or whose delete it prunes (below) — takes its other logged
 creates and updates with it, pruned in the same transaction, so no
 write left in the log targets a row that is gone. So does a link the
-live-link filter leaves out (below), a relationship or not. The prune
+live-link filter leaves out (below), a relationship or not, when no
+other delete takes it in. The prune
 passes over deletes: the pair's own delete is already pruned as its
 holder, and a delete that captured it still holds other rows. CTRL-Z
 and redo refuse such a reversal instead (below). Restoring column by
@@ -2125,12 +2126,14 @@ own — until nothing new joins, except a row naming another through a
 closure; the forward guard `missingRef`, which turns a link write
 naming a dead row into a no-op
 ([`cadence.md → User edits and classifier writes`](./memory/cadence.md#user-edits-and-classifier-writes));
-and the live-link filter, which drops a restored link whose far end is
-gone, be it a deleted link's own row or one a delete captured. A row
-another of the set's deletes puts back first counts as there. For a
-captured one it is now a backstop for payloads written before this rule;
-a deleted link's own row meets it when a close the reversal spares has
-since deleted the happening it names. In that registry an involvement
+and the live-link filter, which leaves out a restored link whose far end
+is gone, be it a deleted link's own row or one a delete captured, and
+hands it to the delete that holds that end (below). A row another of the
+set's deletes puts back first counts as there, unless the filter left it
+out too. A link meets the filter when a close the reversal spares has
+since deleted the happening it names, or when a chapter's delete brings
+back a happening the close merged away and the user has since deleted a
+character in its cast. In that registry an involvement
 names its happening and its entity, awareness its
 happening and its character, a relationship both its characters, and a
 translation its target by `target_kind`. Two references sit inside a
@@ -2158,9 +2161,10 @@ holds goes anyway. A row the set doesn't remove but that is gone
 anyway, deleted by a write outside it, counts as removed too: an undo
 or a redo never leaves either field naming a row that doesn't exist,
 and writes null instead, as the live-link filter drops a restored link
-whose far end is gone. A prose edit's sweep that undoes a membership
-whose earlier faction the user has deleted since so leaves the
-character with none. CTRL-Z's redo puts a cleared reference back
+whose far end is gone, though no delete takes the reference in, so it
+doesn't return with the row it named. A prose edit's sweep that undoes a
+membership whose earlier faction the user has deleted since so leaves
+the character with none. CTRL-Z's redo puts a cleared reference back
 with the named row (below). Every `create` and `update`
 of a removed row joins the set, whatever its source; a `delete` of it
 never does, as the next paragraph covers. A table registering
@@ -2207,6 +2211,26 @@ the delete can be undone only after the edit is, once the prose the
 fact came from is back. The cost is narrow: a pass that runs between
 the two undos cannot re-derive a link naming the still-deleted row,
 and that link stays lost.
+
+**A link left out goes to the delete that holds its far end.** While
+that end is gone the link is absent, not dangling. It moves into the
+`undo_payload` of the delete still in the log that holds the end, among
+the rows that delete captured, and keeps its logged writes. The undo
+that brings the end back then brings the link too, on a branch forked in
+between as well. Nothing else of that delete's action is done over: a
+[merge](./ui/screens/world/world.md#merge) of two characters re-creates
+on the kept one only the links live when it ran, so one that moves into
+the merged character's delete returns on that character when the merge
+is undone, and the kept one never gets it. Older undos in the same
+reversal apply to the copy there, as to any held row. With both ends
+gone it goes to the older of the two deletes: newest-first undo then
+reaches it with the other end already back, so no CTRL-Z has to move it
+on. A reversal that undoes the older one first moves it to the newer. A
+translation follows the row it names, a relationship left out by the
+same reversal included. A link is lost, its writes pruned with it, only
+when an end is in no delete, or when the older delete's payload has no
+key for the link's table, as one logged before its cascade took that
+table has not.
 
 An undo of an update whose row is absent and that no delete holds
 writes nothing, and the delta is pruned with the set. Only the row-blind
@@ -2255,12 +2279,14 @@ chapter-close consolidation's upserts name the surviving happening, so
 its deletes prune. A row a delete holds among the rows a CTRL-Z's redo
 would restore, or a row a delete holds whose parent or faction the
 reversal clears and redo would restore (below): it would need a newer
-non-classifier delete still in the log, which CTRL-Z picks first. A row
+non-classifier delete still in the log, which CTRL-Z picks first. The
+same refusal meets a link a CTRL-Z would move into another delete, since
+redo would put it back in its own and leave it in both. A row
 the closure reaches by reference with no `create` in the log, which
 only a writer outside the log could make: the wizard, a seed or an
-import. And a pair a CTRL-Z leaves absent, or a link it filters out,
-whose other writes the prune above would take: redo restores only its
-snapshot, so an update whose undo deleted the pair redoes onto no row
+import. And a pair a CTRL-Z leaves absent, or a link it filters out that
+no delete takes in, whose other writes the prune above would take: redo
+restores only its snapshot, so an update whose undo deleted the pair redoes onto no row
 yet re-logs, its next CTRL-Z reporting an undo that changed nothing.
 Only `write-back`
 is reachable today, and only at boot recovery of a pass or a close

@@ -161,6 +161,15 @@ export function capturedChildren(
   }
 }
 
+/** Whether a delete's payload has a place for captured rows of `table`; an older one may not. */
+export function capturesTable(
+  cascade: Cascade | undefined,
+  undoPayload: Record<string, unknown>,
+  table: string,
+): boolean {
+  return (cascade?.tables.includes(table) ?? false) && Object.hasOwn(undoPayload, payloadKey(table))
+}
+
 type ChildPatch = { table: string; patch: StorePatch }
 
 function deletePatches(table: string, rows: Rows): ChildPatch[] {
