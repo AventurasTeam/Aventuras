@@ -30,7 +30,7 @@
   - With [Slice 7c.8](./08-memory-headroom.md) (C3):
     `components/story-settings/memory-knob-sections.tsx`,
     `memory-knobs.ts`, `memory-knobs-panel.tsx` and the route's Memory
-    branch (`app/story-settings/[storyId].tsx:299-315`), different
+    branch (`app/story-settings/[storyId].tsx:298-314`), different
     sections of each: 7c.8 adds `summarySlot` to
     `RetrievalBudgetsSection`, `budgetTotalOf` to `memory-knobs.ts` and
     `budgetsSummary` to `MemoryKnobsPanel` (C3). And the estimator's
@@ -216,9 +216,9 @@ canon wins.
   `Create mentioned places`. The
   section's other props stay `MemoryKnobSectionProps`; with neither slot
   it renders what Story Defaults needs (7c.9) and reads no store and no
-  database. `MemoryKnobsPanel` (`memory-knobs-panel.tsx:22-28`) gains
+  database. `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`) gains
   the same two optional props and passes them through, as it passes
-  `embedder` (`:27,68`).
+  `embedder` (`:30,77`).
 - **The section's order** is canon's, less `classifierContextEntries`,
   which stays under Prompt context where the code has it
   (`memory-knob-sections.tsx:244-260`; canon edit below): cadence and
@@ -523,7 +523,7 @@ maps, and writes nothing. It works with no story open.
 - **The link** calls the wired component's `onOpenEntry(entryId)`,
   which the route builds as
   `session.requestLeave(() => surfaceNavigate(readerHref(branchId, entryId)))`,
-  the breadcrumb's path (`[storyId].tsx:335`). A dirty tab asks first
+  the breadcrumb's path (`[storyId].tsx:334`). A dirty tab asks first
   (C1); the reader beneath is reused and lands on the entry
   (`app/reader-composer/[branchId].tsx:1896-1905`), or one is pushed
   when none is. A pushed reader opens the story when it isn't the open
@@ -537,7 +537,7 @@ maps, and writes nothing. It works with no story open.
 
 ### The route's Memory branch
 
-`app/story-settings/[storyId].tsx:299-315` passes, when
+`app/story-settings/[storyId].tsx:298-314` passes, when
 `currentBranchId` (`:208`) is set:
 
 - `recordSlot`: `PiggybackRecord` with `branchId`, the stored
@@ -972,7 +972,7 @@ code, on `main`; the others hold if the other slice landed first.
   (C1), so the two reads run whenever Story Settings is open. They are
   two small queries keyed on settles; recommended: no visibility gate.
   If planning wants one, the route already derives it for the embedder
-  block, `activeTab === 'memory'` (`[storyId].tsx:309`).
+  block, `activeTab === 'memory'` (`[storyId].tsx:308`).
 
 ## Implementation notes
 

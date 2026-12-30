@@ -292,6 +292,13 @@ export const PhoneRequestsHostOverlay: Story = {
 
 const HEAD_META = { ...BASE_META, reasoning: 'She counts the doors.' }
 
+const FIVE_ACTIONS = [
+  'editEntry',
+  'regenerate',
+  'branchFromHere',
+  'openProbe',
+  'deleteEntry',
+] as const
 const SIX_ACTIONS = [
   'editEntry',
   'regenerate',
@@ -303,13 +310,16 @@ const SIX_ACTIONS = [
 type HeadButton = 'showReasoning' | 'showState' | (typeof SIX_ACTIONS)[number]
 const headButton = (key: HeadButton) => t(`reader:entryCard.${key}`)
 
-// The width of each head's book, in reading order.
-function headGlyphs(): number[] {
+// Each head, in reading order: its book's width (0 without one) and how far in its brain stands.
+function headGlyphs(): { glyph: number; brain: number }[] {
   return screen.getAllByRole('button', { name: headButton('showReasoning') }).map((brain) => {
     // IconAction draws the button in a wrapper of its own.
-    const glyph = brain.parentElement?.parentElement?.querySelector(':scope > svg')
-    if (glyph == null) throw new Error('no glyph in the head')
-    return glyph.getBoundingClientRect().width
+    const line = brain.parentElement?.parentElement
+    if (line == null) throw new Error('no head line')
+    return {
+      glyph: line.querySelector(':scope > svg')?.getBoundingClientRect().width ?? 0,
+      brain: brain.getBoundingClientRect().left - line.getBoundingClientRect().left,
+    }
   })
 }
 
@@ -328,22 +338,20 @@ function takesAPress(button: HTMLElement): boolean {
   return points.every(([px, py]) => button.contains(document.elementFromPoint(px, py)))
 }
 
-// In the reader and not on a bare card: the scrollbar's gutter takes 10 px of the head's room.
-function sixActionsLeaveTheHeadFree(
-  width: number,
-  { glyph, ...gaps }: { glyph: number; betweenIcons: number; betweenActions: number },
-): Story {
-  const phone = `phone${width}`
+// A window of its own width, for a play that measures what a reader of `reader` px draws in it. In
+// the reader and not on a bare card: the scrollbar's gutter takes 10 px of the head's room.
+function readerIn(windowPx: number, reader = windowPx): Partial<Story> {
+  const name = `window${windowPx}`
   return {
     // Comfortable's 28 px buttons make the widest head.
-    globals: { viewport: { value: phone }, density: 'comfortable' },
+    globals: { viewport: { value: name }, density: 'comfortable' },
     parameters: {
       layout: 'fullscreen',
       viewport: {
         options: {
-          [phone]: {
-            name: phone,
-            styles: { width: `${width}px`, height: '844px' },
+          [name]: {
+            name,
+            styles: { width: `${windowPx}px`, height: '844px' },
             type: 'mobile',
           },
         },
@@ -352,11 +360,32 @@ function sixActionsLeaveTheHeadFree(
     // Past the meta decorator's border, which narrows the reader by 2 px.
     decorators: [
       (Story) => (
-        <div style={{ position: 'fixed', inset: 0 }}>
+        <div style={{ position: 'fixed', top: 0, bottom: 0, left: 0, width: reader }}>
           <Story />
         </div>
       ),
     ],
+  }
+}
+
+async function expectReader(windowPx: number, reader: number) {
+  await waitFor(() => expect(rowButton('open', headButton('editEntry')).offsetWidth).toBe(28))
+  expect(window.innerWidth).toBe(windowPx)
+  const scroller = scrollerOf('open')
+  expect(scroller.offsetWidth).toBe(reader)
+  expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(10)
+}
+
+type HeadGaps = { glyph: number; betweenIcons: number; betweenActions: number }
+
+// The open region's reply has six actions while the probe is on, a closed chapter's five.
+function actionsLeaveTheHeadFree(
+  width: number,
+  gaps: { five: HeadGaps; six: HeadGaps },
+  { windowPx = width }: { windowPx?: number } = {},
+): Story {
+  return {
+    ...readerIn(windowPx, width),
     args: {
       probeActions: true,
       closeHereEntryIds: { open: true },
@@ -367,12 +396,7 @@ function sixActionsLeaveTheHeadFree(
     },
     beforeEach: () => () => document.documentElement.style.removeProperty('--reader-font-scale'),
     play: async () => {
-      const button = (key: HeadButton) => rowButton('open', headButton(key))
-      const box = (key: HeadButton) => button(key).getBoundingClientRect()
-      await waitFor(() => expect(box('editEntry').width).toBe(28))
-      expect(window.innerWidth).toBe(width)
-      const scroller = scrollerOf('open')
-      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(10)
+      await expectReader(windowPx, width)
 
       // Default and largest reader font: the icons' sizes don't follow it.
       for (const [scale, prose] of [
@@ -382,30 +406,115 @@ function sixActionsLeaveTheHeadFree(
         document.documentElement.style.setProperty('--reader-font-scale', scale)
         expect(getComputedStyle(within(entryRow('open')).getByText('open.')).fontSize).toBe(prose)
 
-        for (const key of ['showReasoning', 'showState', ...SIX_ACTIONS] as const) {
-          expect(box(key).width).toBe(28)
-          expect(takesAPress(button(key)), key).toBe(true)
+        const [closed, open, streaming] = headGlyphs()
+        for (const [id, actions, expected, head] of [
+          ['closed', FIVE_ACTIONS, gaps.five, closed],
+          ['open', SIX_ACTIONS, gaps.six, open],
+        ] as const) {
+          const button = (key: HeadButton) => rowButton(id, headButton(key))
+          const box = (key: HeadButton) => button(key).getBoundingClientRect()
+          for (const key of ['showReasoning', 'showState', ...actions] as const) {
+            expect(box(key).width).toBe(28)
+            expect(takesAPress(button(key)), `${id} ${key}`).toBe(true)
+          }
+          expect({
+            glyph: head.glyph,
+            betweenIcons: box('showState').left - box('showReasoning').right,
+            betweenActions: box('regenerate').left - box('editEntry').right,
+          }).toEqual(expected)
         }
-        expect({
-          betweenIcons: box('showState').left - box('showReasoning').right,
-          betweenActions: box('regenerate').left - box('editEntry').right,
-        }).toEqual(gaps)
-        // Its neighbours, a closed chapter's reply and a streaming one, keep the book.
-        expect(headGlyphs()).toEqual([16, glyph, 16])
+        // A reply of five actions commits with its brain where it streamed.
+        expect(streaming).toEqual(closed)
       }
     },
   }
 }
 
-const CLOSED_UP = { glyph: 0, betweenIcons: 0, betweenActions: 0 }
 const SPACED = { glyph: 16, betweenIcons: 8, betweenActions: 2 }
+const EDGE_TO_EDGE = { glyph: 16, betweenIcons: 0, betweenActions: 0 }
+const NARROW = { five: EDGE_TO_EDGE, six: { ...EDGE_TO_EDGE, glyph: 0 } }
+const ROOMY = { five: SPACED, six: SPACED }
 
-/** Below 360 px a reply with six actions closes its head up, so none of them covers the globe. */
-export const SixActionsLeaveTheHeadFreeAt320 = sixActionsLeaveTheHeadFree(320, CLOSED_UP)
-export const SixActionsLeaveTheHeadFreeAt340 = sixActionsLeaveTheHeadFree(340, CLOSED_UP)
-export const SixActionsLeaveTheHeadFreeAt359 = sixActionsLeaveTheHeadFree(359, CLOSED_UP)
-export const SixActionsLeaveTheHeadFreeAt360 = sixActionsLeaveTheHeadFree(360, SPACED)
-export const SixActionsLeaveTheHeadFreeAt390 = sixActionsLeaveTheHeadFree(390, SPACED)
+/** Below 360 px a head closes up, and drops its book from six actions, so none covers the globe. */
+export const ActionsLeaveTheHeadFreeAt320 = actionsLeaveTheHeadFree(320, NARROW)
+export const ActionsLeaveTheHeadFreeAt340 = actionsLeaveTheHeadFree(340, NARROW)
+export const ActionsLeaveTheHeadFreeAt359 = actionsLeaveTheHeadFree(359, NARROW)
+export const ActionsLeaveTheHeadFreeAt360 = actionsLeaveTheHeadFree(360, ROOMY)
+export const ActionsLeaveTheHeadFreeAt390 = actionsLeaveTheHeadFree(390, ROOMY)
+/** The reader's own width decides: beside the rail it is narrow in a window that isn't. */
+export const ActionsLeaveTheHeadFreeBesideTheRail = actionsLeaveTheHeadFree(345, NARROW, {
+  windowPx: 646,
+})
+
+const COUNTED_META = {
+  ...HEAD_META,
+  promptSections: { instructions: 1_830, history: 8_858 },
+  reasoningEstimate: 1_284,
+}
+
+// The longest count a turn is likely to show, beside or under a full cluster.
+function countInAReaderOf(width: number, place: 'beside' | 'under'): Story {
+  const windowPx = 700
+  return {
+    ...readerIn(windowPx, width),
+    args: {
+      probeActions: true,
+      closeHereEntryIds: { open: true },
+      rows: [
+        entry({
+          id: 'open',
+          kind: 'ai_reply',
+          content: 'open.',
+          position: 1,
+          contentTokens: 356,
+          metadata: COUNTED_META,
+        }),
+      ],
+    },
+    play: async () => {
+      await expectReader(windowPx, width)
+      const count = within(entryRow('open')).getByText(/^~10,688 → ~356 \(\+~1,284 reasoning\)$/)
+      const countBox = count.getBoundingClientRect()
+      const globe = rowButton('open', headButton('showState')).getBoundingClientRect()
+      const edit = rowButton('open', headButton('editEntry')).getBoundingClientRect()
+      // Its leading is its size, so 12 px is one line; only a phone's toggle is a full tap high.
+      expect(countBox.height).toBe(12)
+      expect(count.closest('[role=button]')?.getBoundingClientRect().height).toBe(12)
+      if (place === 'under') {
+        expect(countBox.top).toBeGreaterThanOrEqual(globe.bottom)
+        expect(countBox.top).toBeGreaterThanOrEqual(edit.bottom)
+        return
+      }
+      expect(countBox.left - globe.right).toBe(8)
+      expect(countBox.top).toBeLessThan(globe.bottom)
+      expect(countBox.right).toBeLessThanOrEqual(edit.left)
+    },
+  }
+}
+
+/** Beside the rail the reader is short of room for the count while the window isn't a phone's. */
+export const CountUnderTheIconsInANarrowReader = countInAReaderOf(400, 'under')
+export const CountUnderTheIconsAt589 = countInAReaderOf(589, 'under')
+export const CountBesideTheIconsAt590 = countInAReaderOf(590, 'beside')
+
+/** Opening the rail narrows a reader that stays mounted: its heads follow without a window resize. */
+export const CountMovesUnderTheIconsAsTheReaderNarrows: Story = {
+  ...countInAReaderOf(640, 'beside'),
+  play: async (context) => {
+    await countInAReaderOf(640, 'beside').play?.(context)
+    const box = scrollerOf('open').closest<HTMLElement>('[style*="position: fixed"]')
+    if (box == null) throw new Error('no reader box')
+    box.style.width = '400px'
+    const globe = rowButton('open', headButton('showState'))
+    await waitFor(() => {
+      const count = within(entryRow('open')).getByText(/^~10,688/)
+      expect(count.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        globe.getBoundingClientRect().bottom,
+      )
+    })
+    expect(window.innerWidth).toBe(700)
+  },
+}
 
 /**
  * `Save & regenerate` is a compose seam the compound layer cannot reach: the
@@ -1778,9 +1887,16 @@ const LONG_REPLY = Array.from(
   (_, i) => `Paragraph ${i + 1}. ${REPLY_TEXT.repeat(4)}`,
 ).join('\n\n')
 
-// A phone reader partway through the last reply, its head above the viewport, as the reply streams,
+const PHONE_390 = { width: 390, globals: { viewport: { value: 'phone390' } } }
+// Storybook's own size for a story that names no viewport.
+const DESKTOP = { width: 1200, globals: {} }
+
+// A reader partway through the last reply, its head above the viewport, as the reply streams,
 // commits with its count, and then has its chapter closed (a cluster of six actions, then of five).
-function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
+function replyHoldsTheReadingLine(
+  reasoning: string,
+  { width, globals }: typeof PHONE_390 | typeof DESKTOP,
+): Story {
   const reply = entry({
     id: 'reply',
     kind: 'ai_reply',
@@ -1795,7 +1911,7 @@ function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
   })
   const committed = { rows: [...OVERFLOW_ROWS, reply], streaming: null, tailEntryId: 'reply' }
   return {
-    globals: { viewport: { value: 'phone390' } },
+    globals,
     parameters: { layout: 'fullscreen' },
     args: {
       rows: OVERFLOW_ROWS,
@@ -1814,10 +1930,10 @@ function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
     play: async () => {
       const scroller = readerScroller()
       await settleLanding(scroller)
-      await scrollToDistance(scroller, 300)
+      await scrollToDistance(scroller, 200)
       const lineTop = () => screen.getByText(/^Paragraph 9\./).getBoundingClientRect().top
       const before = lineTop()
-      expect(window.innerWidth).toBe(390)
+      expect(window.innerWidth).toBe(width)
 
       await pressNextStep(scroller)
       expect(rowButton('reply', t('reader:entryCard.openProbe'))).toBeInTheDocument()
@@ -1837,9 +1953,19 @@ function phoneReplyHoldsTheReadingLine(reasoning: string): Story {
 }
 
 /** The count lands with the reply's row: nothing a phone reader is reading moves. */
-export const PhoneCommitHoldsTheReadingLine = phoneReplyHoldsTheReadingLine('She counts the doors.')
+export const PhoneCommitHoldsTheReadingLine = replyHoldsTheReadingLine(
+  'She counts the doors.',
+  PHONE_390,
+)
 /** With no reasoning the streaming head holds no icon button, and is as tall all the same. */
-export const PhoneCommitHoldsTheReadingLineWithoutReasoning = phoneReplyHoldsTheReadingLine('')
+export const PhoneCommitHoldsTheReadingLineWithoutReasoning = replyHoldsTheReadingLine(
+  '',
+  PHONE_390,
+)
+export const DesktopCommitHoldsTheReadingLineWithoutReasoning = replyHoldsTheReadingLine(
+  '',
+  DESKTOP,
+)
 
 export const OlderBoundaryShimmer: Story = {
   args: { hasOlder: true },
@@ -1902,6 +2028,29 @@ export const EmbedderFailure: Story = {
       }),
     ],
     systemFixLabel: t('reader:systemEntry.switchEmbedder'),
+  },
+}
+
+/** A fix, Retry and Dismiss don't fit one line on a phone: the row wraps inside the card. */
+export const EmbedderFailureWrapsOnAPhone: Story = {
+  ...readerIn(360),
+  args: EmbedderFailure.args,
+  play: async () => {
+    const names = [t('reader:systemEntry.switchEmbedder'), /Retry/, /Dismiss/]
+    const row = within(entryRow('e6'))
+    const buttons = await waitFor(() => names.map((name) => row.getByRole('button', { name })))
+    expect(window.innerWidth).toBe(360)
+    const scroller = scrollerOf('e6')
+    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+    const card = entryRow('e6').querySelector('.reader-entry-card')
+    if (card == null) throw new Error('no card')
+    for (const button of buttons) {
+      // Inside the card's own padding, and clear of the tap area of `Details` under the row.
+      expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+        card.getBoundingClientRect().right - 17,
+      )
+      expect(takesAPress(button)).toBe(true)
+    }
   },
 }
 

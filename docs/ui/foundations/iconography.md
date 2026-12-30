@@ -267,6 +267,12 @@ implementation has the canonical reference.
 | Add / new / `+` buttons | `Plus`      |
 | Filter (chip / button)  | `Filter`    |
 | Time chip / clock       | `Clock`     |
+| Refresh / retry         | `RefreshCw` |
+
+`RefreshCw`, two arrows round, fetches again or runs again what failed.
+Regenerating a reply takes `RotateCw`, one arrow
+([Per-entry actions](#per-entry-actions)): it replaces text that is
+there.
 
 ## Per-entry icon row composition
 
@@ -290,14 +296,27 @@ apply.
 
 ### Flat 5-icon row
 
-When the 5th icon is active, the row stays **flat — no overflow
-menu introduced.** Width budget at 20 px (`--icon-md`) icons +
-8 px gaps: 5 × 20 + 4 × 8 = **132 px** total. Comfortable on
-desktop and on 375 px mobile viewports next to entry prose; the
-everyday case (no era-flip) is 4 icons = 104 px. A reply in the open
-region adds `Close chapter here`: 5 icons = 132 px, or 6 = 160 px with
-eras on. The probe action adds one while the probe is on: 6 = 160 px on
-such a reply, or 7 = 188 px with eras on too, still flat.
+However many it shows, the row stays **flat — no overflow menu
+introduced.** Its width is that of the actions' boxes, not of the glyphs
+in them: a 16 px icon (`--icon-sm`) stands in a box of 22, 24 or 28 px
+(`--icon-action-h-sm`), by density, and the boxes stand 2 px apart. A
+reply has four actions, and one more each for flip era, the probe and
+`Close chapter here`:
+
+| Actions | Compact | Regular | Comfortable |
+| ------- | ------- | ------- | ----------- |
+| 4       | 94 px   | 102 px  | 118 px      |
+| 5       | 118 px  | 128 px  | 148 px      |
+| 6       | 142 px  | 154 px  | 178 px      |
+| 7       | 166 px  | 180 px  | 208 px      |
+
+The row lies over the card's head, and
+[EntryCard → Head layout](../patterns/entry-card.md#head-layout) says
+what gives in a narrow reader. Up to six actions leave the head's icons
+free from 320 px up. Seven don't at comfortable density: they cover the
+globe in a reader of 360 to 387 px, and in one under 344 px although the
+head closes up there. No reader shows seven yet, since flip era arrives
+with eras (M8.3), which decides what gives.
 
 Rejected at session 5: the 4-inline + per-entry-overflow-menu
 refactor (introduces a new pattern) and the 4-inline + chip-class

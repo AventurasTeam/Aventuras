@@ -213,4 +213,35 @@ describe('useProviderDrafts with its sections', () => {
     expect(probe().drafts.held.size).toBe(0)
     expect(probe().session.snapshot.dirtyFields).toEqual([])
   })
+
+  // Saved trimmed, the name is the stored one: nothing is unsaved.
+  it('lets a leave go over a space typed after the name while its Save is out', async () => {
+    const gate = Promise.withResolvers<void>()
+    mount(
+      vi.fn(async (_ops: AppSettingsOp[]) => {
+        await gate.promise
+        await hydrateAppSettings(async () => ({
+          ...APP_SETTINGS_DEFAULTS,
+          providers: [{ ...LOCAL, displayName: 'Local 2' }, CLOUD],
+        }))
+      }),
+    )
+    edit(LOCAL, { displayName: 'Local 2' })
+    let saving: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saving = probe().session.save()
+    })
+    edit(LOCAL, { displayName: 'Local 2 ' })
+    const proceed = vi.fn<() => void>()
+    act(() => probe().session.requestLeave(proceed))
+    expect(proceed).not.toHaveBeenCalled()
+    await act(async () => {
+      gate.resolve()
+      await saving
+    })
+
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+    expect(proceed).toHaveBeenCalledTimes(1)
+    expect(probe().session.pendingLeave).toBe(false)
+  })
 })

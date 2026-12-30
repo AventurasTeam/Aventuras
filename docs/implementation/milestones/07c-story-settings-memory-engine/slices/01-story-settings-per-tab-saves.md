@@ -147,7 +147,7 @@ and this summary differ, canon wins.
   does. The `getColumnPatch` channel and the `confirm` outcome are
   there.
 - **The per-tab rule is the core's `singleDirtyTab`**
-  (`save-session-core.tsx:75-76,205-222,250-257`): a second dirty tab
+  (`save-session-core.tsx:75-76,231-248,276-283`): a second dirty tab
   throws in dev and logs
   `action_layer.story_settings_cross_tab_dirty` in production. App
   Settings turns it on
@@ -157,15 +157,15 @@ and this summary differ, canon wins.
   move onto one (criterion 11).
 - **A stale-store save keeps the drafts, as today.** When a save lands
   but the store re-read fails, the session keeps the drafts dirty and
-  still releases a queued switch (`save-session-core.tsx:417-422`). App
-  Settings' `resetOnStaleStore` stays off here: its sections hold a
-  draft only once edited and write only what changed, while Memory,
-  Authoring aids and Models copy the stored values into state
-  (`memory-knobs-panel.tsx:40`, `authoring-aids-panel.tsx:63-67`,
-  `models-panel.tsx:215`) and write their whole slice
-  (`save-session.tsx:129-132`). Reset from a stale store, the next Save
-  of any field on the tab would write the old values over the save that
-  landed.
+  still releases a queued switch, unless an edit landed while the write
+  was out (`save-session-core.tsx:494-513`). Today that leaves
+  About alone dirty: such a save hands the settings it wrote to the
+  story's row (`lib/actions/stories/update-story-settings.ts`), and the
+  settings sections hold a field only while it differs from the row
+  (`components/story-settings/use-held-edits.ts`, `probe-section.tsx`),
+  so they read clean by themselves. About's columns still read old
+  there. App Settings' `resetOnStaleStore` stays off here; whether to
+  turn it on is in [Open questions](#open-questions).
 - **The per-tab check lets such a section through.** A released switch
   leaves the saved tab dirty behind the shown one, so the next tab to
   turn dirty would throw. The core marks the sections a stale-store save
@@ -185,7 +185,7 @@ and this summary differ, canon wins.
 - **One shell.** `barBelowPanes`
   (`components/shells/settings-shell.tsx:54-58,73,115,129`) is the old
   phone placement, which Story Settings' route alone asks for
-  (`[storyId].tsx:395`); it goes (below).
+  (`[storyId].tsx:394`); it goes (below).
 
 ### First task: the hook, with no behaviour change
 
@@ -222,7 +222,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 ### The guarded entry: `requestTab` (C1)
 
 - **Every press and every arriving link calls it:** the rail
-  (`[storyId].tsx:392`), the phone's back from a tab to the list
+  (`[storyId].tsx:391`), the phone's back from a tab to the list
   (`:229-232`, reached from the chrome `←` and from Android back through
   `useMasterDetailBack`, `:236`), the breadcrumb's settings segment
   (`:343`), the status pill's jump to Memory (`:385`), and a `tab`
@@ -233,15 +233,15 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   shown Models tab still lands (The `slot`, below).
 - **Otherwise it asks the session.** It calls the leave request with a
   proceed that runs `selectTab(id, slot)`. The session runs that proceed
-  at once when it is clean
-  (`components/settings/save-session-core.tsx:503-512`), so the entry
+  at once when it is clean and no save is out
+  (`components/settings/save-session-core.tsx:552-561`), so the entry
   knows the switch was deferred when its proceed hasn't run by the time
   the leave request returns. Then, at once, it writes `tab` back to
   `activeTab` and `slot` empty.
 - **The phone's collapse to the list is guarded.** On phone with a tab
   selected, back calls `requestTab(null)`; on every other tier back
   leaves the surface through the dirty guard as today
-  (`[storyId].tsx:225,231`).
+  (`[storyId].tsx:224,230`).
 
 ### The plain select: `selectTab` (C1)
 
@@ -261,9 +261,9 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   rather than pushing, so a switch adds no history entry.
 - **Only what the guard released calls it:** the switch a leave request
   queued, and the pin below. A queued switch runs in the same tick as
-  Discard or as a save's end (`save-session-core.tsx:451-463,528-531`,
-  and the stale and unreadable settles at `:419-428`), before the
-  sections have published clean from their effects (`:651-665`). Sent
+  Discard or as a save's end (`save-session-core.tsx:494-512,577-580`,
+  and the unreadable settle at `:465-471`), before the
+  sections have published clean from their effects (`:708-722`). Sent
   back through the guard it would raise the prompt a second time over a
   clean session.
 - The route calls `selectTab` nowhere itself.
@@ -345,8 +345,9 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   the session dirty, and pins the tab last shown; on the tab list it
   never does, so a guarded back with Discard or Save leaves the user on
   the list.
-- `isDirty` is the route's own (`[storyId].tsx:222`); the session gains
-  nothing.
+- The hook reads dirtiness from `session.snapshot.dirtyFields`, not from
+  `holdsLeave`, which is true over a clean session too while a save is
+  out. The session gains nothing.
 
 ### Phone: the bar on the tab's pane (C1)
 
@@ -371,13 +372,13 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 - **Panels stay mounted** (`settings-shell.tsx:107-113`). A clean
   tab's draft is its stored values, a Cancel keeps the dirty tab's
   draft, and the embedder block keeps its state. Its `active` keeps
-  reading `activeTab` (`[storyId].tsx:309`): each change from hidden to
+  reading `activeTab` (`[storyId].tsx:308`): each change from hidden to
   shown rescans the installed models, and a press on the shown Memory
   tab rescans nothing.
 - **The run gate is unchanged.** Every field and Save disable while a run
   is in flight (`[storyId].tsx:209-215`); the prompt's Save disables
   with the gate's reason and Discard and Cancel stay live
-  (`components/story-settings/save-session-chrome.tsx:60-75`). A tab
+  (`components/story-settings/save-session-chrome.tsx:60-77`). A tab
   change during a run is allowed, as today, and raises the prompt when
   dirty.
 
@@ -403,10 +404,10 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   shell's `PlaceholderTab` story opens on `pack`
   (`settings-shell.stories.tsx:166,173`); each takes a registered id.
 - **The panel switch.** The route's `landsLater` fallback
-  (`[storyId].tsx:316-321`) goes, since every rail tab has a panel; the
+  (`[storyId].tsx:315-320`) goes, since every rail tab has a panel; the
   chain ends on the missing-story state, which only a Memory tab with no
   story id could reach. The Advanced branch joins the chain. These edits
-  stay outside the Memory branch (`:299-315`), which 7c.3 and 7c.8 edit.
+  stay outside the Memory branch (`:298-314`), which 7c.3 and 7c.8 edit.
 
 ### The Advanced tab (R6.1)
 
@@ -484,7 +485,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   hidden until M8 and M8.3.
 - Code comments this slice makes wrong: the shell's `saveBar` and
   `barBelowPanes` prop docs (`settings-shell.tsx:52-58`); the route's
-  back comment, "within-session, unguarded" (`[storyId].tsx:227-228`),
+  back comment, "within-session, unguarded" (`[storyId].tsx:226-227`),
   and its parameter and select comments (`:157-158`, `:164-166`); and in
   `tabs.ts` the ones on the tab select and on `syncTabParam`'s
   render-time sync (`:62-65`, `:74-77`).
@@ -497,13 +498,13 @@ slice finds is this PR's to fix, except the three sentences on unsaved
 drafts in Retrieval budgets, which are
 [Slice 7c.8](./08-memory-headroom.md)'s. This PR adds one clause to
 [story-settings.md → Save session](../../../../ui/screens/story-settings/story-settings.md#save-session):
-after a stale store the fields keep what was saved, and the tab still
-reads as unsaved until the story is re-read.
+after a stale store the fields keep what was saved, and the About tab
+still reads as unsaved until the story is re-read.
 
 ### What this slice leaves for 7c.2, 7c.3 and 7c.8
 
 - **For 7c.2, which follows.** The route parts 7c.2 edits stay as they
-  are today: the Generation branch (`[storyId].tsx:280-288`), `onCommit`
+  are today: the Generation branch (`[storyId].tsx:279-287`), `onCommit`
   (`:75-83`), where 7c.2 maps its `'needs lead'` refusal, the
   `hasTurns` read and its `confirmFlagged` handoff (`:102-132`), which
   7c.2 also hands to `StorySettingsSurface`, the split between
@@ -513,7 +514,7 @@ reads as unsaved until the story is re-read.
   row. 7c.2 builds on the tab hook and reads `activeTab`; it calls
   neither entry.
 - **For 7c.3 and 7c.8, unordered.** The Memory branch
-  (`[storyId].tsx:299-315`) keeps whatever props either has given it
+  (`[storyId].tsx:298-314`) keeps whatever props either has given it
   (`recordSlot` and `statusSlot`; `budgetsSummary`), and `activeTab`
   stays the name of the tab the shell shows, which 7c.8's headroom line
   reads as `active` (criteria 27 and 28).
@@ -535,7 +536,7 @@ on the list with no bar, and the list's five rows.
   `useSetWindowPush()` in `components/story-settings/set-window.ts`,
   goes through the session's leave request as C1's link-out rule has
   it. Slice 7c.8 builds it and points the Models panel's inline push
-  (`models-panel.tsx:271-278`) at it.
+  (`models-panel.tsx:266-273`) at it.
 - The override form, the row landing inside the Models panel, the slot's
   parser and its link builder. This slice changes only when the slot is
   handed over.
@@ -613,14 +614,15 @@ The route, the session and the shell:
     thirteen tests there that hold two dirty tabs put their sections on
     one tab, or go where they are about order across tabs, which
     `save-session-state.test.ts` keeps. A commit that throws the
-    stale-store error keeps the draft, runs a queued switch, and lets a
+    stale-store error keeps the draft, runs a queued switch when nothing
+    was edited meanwhile, and lets a
     section on another tab turn dirty without a throw; the next Save
     commits both sections in one write; once both read clean, a second
     dirty tab throws again. And with the real `MemoryKnobsPanel` (its
     sections stubbed) over the real action on a test database: after a
     stale-store save of one knob, a Save of another leaves the first
-    one's value in the row, which turning `resetOnStaleStore` on turns
-    red (mutation check). The rest change only at the two tab ids above
+    one's value in the row, whichever way the Open question on
+    `resetOnStaleStore` goes. The rest change only at the two tab ids above
     and where Open questions' session items say so.
 12. The shared shell's stories, with plays at the phone tier: with no tab
     open, a supplied bar is not visible; with a tab open, exactly one bar
@@ -824,20 +826,17 @@ tab }`, changing Story Settings' exported snapshot type with this
   embedder switch), not on a turn. Recommended: show it labelled "Updated", as R6.1 asks;
   a "last played" time would be `last_opened_at`, which the story list
   already shows.
-- **A leave taken during a save can skip the guard after a revert.**
-  `requestLeave`'s clean fast path
-  (`components/settings/save-session-core.tsx:503-512`) proceeds while a
-  commit is in flight if the draft was reverted to the stored value
-  during the write. On a route leave the reverted value is lost and the
-  written one lands; on a tab switch nothing is lost, but the old tab
-  republishes dirty. The window is a revert within the write (tens of
-  milliseconds). Found during Slice 7.4's
-  CodeRabbit review (2026-12-06). Owner: Milestone 7c's Slice 7c.1, which
-  reworks Story Settings' session for per-tab saves. **Settled by**
-  queueing a leave while `committing`, and counting a committed but not
-  persisted section as still dirty in the post-write release, with tests
-  on both surfaces. Routed here from the triage inbox (2026-12-20); this
-  slice's `requestTab` calls `requestLeave`.
+- **Whether Story Settings resets on a stale store, as App Settings
+  does.** `resetOnStaleStore` stayed off because a reset re-read the old
+  settings, and the next Save wrote them over the save that had landed.
+  Both halves are gone (2026-12-29): the row takes what such a save
+  wrote, and a section writes only the fields it holds. What is left is
+  About, whose columns read old in the row until the next re-read: a
+  reset would show the old title, clean, over the saved one, as App
+  Settings' does over its own stale store. Turned on, the marked
+  sections, `singleDirtyTab`'s exception for them and the clause this
+  slice adds to story-settings.md all fall away. Not decided: this
+  slice's planning rules it.
 
 ## Implementation notes
 

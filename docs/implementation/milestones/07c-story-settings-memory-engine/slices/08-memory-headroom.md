@@ -431,10 +431,10 @@ owns the estimate's lifecycle.
   in `components/story-settings/memory-knobs.ts`: the five summed,
   null when any fails `KNOB_RULES.budget`. The plain line uses it.
 - **`budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode`** on
-  `MemoryKnobsPanel` (`memory-knobs-panel.tsx:22-28`). The panel owns
-  the draft (`:40`), so the route can't build a node from it; the panel
+  `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`). The panel owns
+  the draft (`:43-44`), so the route can't build a node from it; the panel
   calls this with its live draft and passes the result as `summarySlot`,
-  as it passes `embedder` (`:68`).
+  as it passes `embedder` (`:77`).
 - These three names are read by 7c.9 and sit in files 7c.3 also
   edits; they are not renamed after this slice.
 
@@ -446,19 +446,19 @@ owns the estimate's lifecycle.
   `openSetWindow` (`components/reader/set-window.ts:71-81`) with the
   link `settingsWindowEditHref` builds for the ref, Story Settings'
   session's `requestLeave`
-  (`components/settings/save-session-core.tsx:503-512`) as the guard and
+  (`components/settings/save-session-core.tsx:552-561`) as the guard and
   `router.push` as the open. Clean, it pushes at once; dirty, the
   Unsaved changes dialog decides. `openSetWindow` never throws at its
   caller: it logs `reader.set_window_failed` and toasts. The fields it
   logs are the ref, as the truncation toast's are
-  (`app/_layout.tsx:115`). No story-leave modal: a push to App Settings
+  (`app/_layout.tsx:116`). No story-leave modal: a push to App Settings
   isn't leaving the story under Milestone 7's leave rule (its C4).
 - **The line's link** shows in `unknownWindow` only, with the resolved
   narrative target's provider and model as the ref.
 - **Shared with the Models tab's override row**, which pushes the same
   link inline: `setWindowFor(target)` in
-  `components/story-settings/models-panel.tsx:271-278`, handed to the
-  form as `onSetWindow` (`:358`). This slice moves that push into
+  `components/story-settings/models-panel.tsx:266-273`, handed to the
+  form as `onSetWindow` (`:353`). This slice moves that push into
   `useSetWindowPush` and hands the row the function it returns.
   `setWindowFor` goes, and with it the panel's `useRouter`,
   `useStorySettingsSaveSession`, `openSetWindow` and
@@ -469,7 +469,7 @@ owns the estimate's lifecycle.
 
 ### The route
 
-- **The Memory branch** (`app/story-settings/[storyId].tsx:299-315`)
+- **The Memory branch** (`app/story-settings/[storyId].tsx:298-314`)
   passes `budgetsSummary`, which renders `MemoryHeadroomLine` with the
   story id, the current branch (`:208`), the stored settings and
   definition from the panel data (`:200-203`), the draft, and `active`.

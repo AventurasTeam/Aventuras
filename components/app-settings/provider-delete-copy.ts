@@ -3,7 +3,7 @@ import type {
   ProviderDeletionImpact,
   ProviderDeletionStory,
 } from '@/lib/actions'
-import { t } from '@/lib/i18n'
+import { shownStoryTitle, t } from '@/lib/i18n'
 
 export type ProviderDeleteCopy =
   | { kind: 'blocker'; title: string; lines: readonly string[] }
@@ -12,14 +12,12 @@ export type ProviderDeleteCopy =
 // app-settings.md → Provider menu (⋯): up to three titles, then `+<K> more`.
 const MAX_TITLES = 3
 
-function shownTitle(title: string): string {
-  return title.trim().length > 0 ? title : t('settings:providers.delete.untitled')
-}
-
 function titlesOf(stories: readonly ProviderDeletionStory[]): string {
   const quoted = stories
     .slice(0, MAX_TITLES)
-    .map((story) => t('settings:providers.delete.quotedTitle', { title: shownTitle(story.title) }))
+    .map((story) =>
+      t('settings:providers.delete.quotedTitle', { title: shownStoryTitle(story.title) }),
+    )
   const rest = stories.length - MAX_TITLES
   return (
     rest > 0 ? [...quoted, t('settings:providers.delete.moreTitles', { count: rest })] : quoted

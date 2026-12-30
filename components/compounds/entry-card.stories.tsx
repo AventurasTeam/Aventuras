@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { CalendarClock, RefreshCw, RotateCw } from 'lucide-react-native'
 import { useEffect, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { cutOffNoticeText } from '@/components/reader/cut-off-copy'
+import { Icon } from '@/components/ui/icon'
 import { expectThemeSelection } from '@/components/ui/selection-probe'
 import { Text } from '@/components/ui/text'
 import { EARTH_GREGORIAN } from '@/lib/calendar'
@@ -11,6 +13,7 @@ import { t } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 
 import { EntryCard, type EntryCardProps } from './entry-card'
+import { readerBandOf } from './entry-card-head'
 
 const baseProps = {
   // Host-resolved in the reader; stories state it outright. The two phone-fork stories
@@ -424,7 +427,7 @@ export const CutOffNoticeContentFilter: StoryT = {
   },
 }
 
-/** Editing hides the brain, the reasoning and the action cluster, not the notice. */
+/** Editing hides the head's toggles, their panels and the action cluster, not the notice. */
 export const CutOffNoticeWhileEditing: StoryT = {
   ...wrap,
   args: {
@@ -471,8 +474,10 @@ export const CutOffNoticeActionWhileDisabled: StoryT = {
   },
 }
 
+// A card in a 360 px reader: less the scrollbar's 10 px gutter and the row's 28 px either side.
+const PHONE_CARD_PX = 360 - 10 - 2 * 28
 const phoneWidthDecorator = (Story: () => ReactElement) => (
-  <View testID="phone-frame" style={{ width: 360 }}>
+  <View testID="phone-frame" style={{ width: PHONE_CARD_PX }}>
     <Story />
   </View>
 )
@@ -499,7 +504,7 @@ export const CutOffNoticePhoneWidth: StoryT = {
     const textRect = text.getBoundingClientRect()
     const glyphRect = glyph.getBoundingClientRect()
     const lineHeight = parseFloat(getComputedStyle(text).lineHeight)
-    // The sentence is long enough to wrap at 360px.
+    // The sentence is long enough to wrap at a phone card's width.
     expect(textRect.height).toBeGreaterThan(lineHeight * 1.5)
     expect(glyphRect.left).toBeLessThan(textRect.left)
     expect(Math.abs(glyphRect.top - textRect.top)).toBeLessThan(lineHeight)
@@ -1370,7 +1375,10 @@ function expectPhoneTapZone(button: HTMLElement) {
   expect(button.contains(document.elementFromPoint(x, rect.bottom - 1))).toBe(true)
 }
 
-/** At phone width: the toggles take the 44 px tap floor, open or closed, and a long URL wraps. */
+/**
+ * At phone width: the toggles take the 44 px tap floor, open or closed, and a long URL and a row of
+ * three buttons wrap.
+ */
 export const SystemPhoneWidth: StoryT = {
   decorators: [phoneWidthDecorator],
   args: {
@@ -1380,6 +1388,7 @@ export const SystemPhoneWidth: StoryT = {
     heldText: HELD_LONG,
     detail: LONG_DETAIL,
     onCopy: fn(),
+    fixAction: { label: t('reader:systemEntry.switchEmbedder'), onPress: fn() },
     onRetry: fn(),
     onDismiss: fn(),
   },
@@ -3548,6 +3557,63 @@ export const CloseChapterHereHeld: StoryT = {
   },
 }
 
+const GLYPHS = { regenerate: RotateCw, flipEra: CalendarClock, retry: RefreshCw } as const
+
+function GlyphReference({ children }: { children: ReactElement }) {
+  return (
+    <View className="gap-4">
+      {children}
+      {(Object.keys(GLYPHS) as (keyof typeof GLYPHS)[]).map((glyph) => (
+        <View key={glyph} testID={`glyph-${glyph}`}>
+          <Icon as={GLYPHS[glyph]} size="sm" />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+// lucide's native build puts no name in the DOM, so a glyph is told by the paths it draws.
+const drawnIn = (el: Element) =>
+  Array.from(el.querySelectorAll('svg path')).map((path) => path.getAttribute('d'))
+function expectGlyph(name: string | RegExp, glyph: keyof typeof GLYPHS) {
+  const drawn = drawnIn(screen.getByRole('button', { name }))
+  expect(drawn.length).toBeGreaterThan(0)
+  expect(drawn).toEqual(drawnIn(screen.getByTestId(`glyph-${glyph}`)))
+}
+
+/** iconography.md → Per-entry actions: ↻ is one arrow round, and flip era a calendar's clock. */
+export const ClusterGlyphs: StoryT = {
+  args: { ...baseProps, ...aiEntry },
+  render: (args) => (
+    <GlyphReference>
+      <EntryCard {...args} />
+    </GlyphReference>
+  ),
+  play: async () => {
+    await screen.findByRole('button', { name: t('reader:entryCard.regenerate') })
+    expectGlyph(t('reader:entryCard.regenerate'), 'regenerate')
+    expectGlyph(t('reader:entryCard.flipEra'), 'flipEra')
+  },
+}
+
+/** `Save & regenerate` takes ↻'s glyph; a system entry's `Retry` runs failed work again instead. */
+export const RegenerateAndRetryGlyphs: StoryT = {
+  args: { ...EditModeWithRegen.args },
+  render: (args) => (
+    <GlyphReference>
+      <View className="gap-4">
+        <EntryCard {...args} />
+        <EntryCard kind="system" tier="desktop" content={SYSTEM_CONTENT} onRetry={fn()} />
+      </View>
+    </GlyphReference>
+  ),
+  play: async () => {
+    await screen.findByRole('button', { name: /Save & regenerate/ })
+    expectGlyph(/Save & regenerate/, 'regenerate')
+    expectGlyph(/Retry/, 'retry')
+  },
+}
+
 const PHONE_390 = {
   parameters: {
     layout: 'fullscreen',
@@ -3616,20 +3682,21 @@ export const FiveActionsPhoneClearHead: StoryT = {
 }
 
 /**
- * The clearance grows with the actions: pr-28 fits four, pr-36 five, pr-44 six. The tier keeps the
+ * The clearance grows with the actions, through the seven a reply can show. The tier keeps the
  * count beside the icons, and the width makes it need the room.
  */
 export const HeadClearanceFollowsTheActionCount: StoryT = {
   ...PHONE_390,
   render: () => (
     <View className="gap-4">
-      {[4, 5, 6].map((actions) => (
+      {[4, 5, 6, 7].map((actions) => (
         <View key={actions} testID={`actions-${actions}`}>
           <EntryCard
             {...baseProps}
             {...aiEntry}
             tier="tablet"
-            onFlipEra={actions === 6 ? fn() : undefined}
+            onFlipEra={actions >= 6 ? fn() : undefined}
+            onOpenProbe={actions === 7 ? fn() : undefined}
             onCloseChapterHere={actions >= 5 ? fn() : undefined}
           />
         </View>
@@ -3637,7 +3704,7 @@ export const HeadClearanceFollowsTheActionCount: StoryT = {
     </View>
   ),
   play: async () => {
-    for (const actions of [4, 5, 6]) {
+    for (const actions of [4, 5, 6, 7]) {
       const card = within(await screen.findByTestId(`actions-${actions}`))
       const edit = card.getByRole('button', { name: t('reader:entryCard.editEntry') })
       await waitFor(() => expect(edit.getBoundingClientRect().width).toBe(28))
@@ -3652,8 +3719,7 @@ export const HeadClearanceFollowsTheActionCount: StoryT = {
 
 const OPEN_PROBE = t('reader:entryCard.openProbe')
 
-// Without flip era, which the reader never passes: with it a reply shows seven actions, one more
-// than the head's clearance fits.
+// Without flip era, which the reader never passes.
 const probeProps = { ...baseProps, onFlipEra: undefined, onOpenProbe: fn() }
 
 function expectInOrder(...names: string[]) {
@@ -3916,7 +3982,7 @@ function ReplyHeads({ tier, width }: { tier: EntryCardProps['tier']; width: numb
       {(Object.keys(REPLY_HEADS) as ReplyHead[]).map((head) => (
         // The reader's own row margins (ROW_FRAME_CLASS).
         <View key={head} testID={`head-${head}`} className="px-7 py-2">
-          <EntryCard {...REPLY_HEADS[head]} tier={tier} />
+          <EntryCard {...REPLY_HEADS[head]} tier={tier} readerBand={readerBandOf(width)} />
         </View>
       ))}
     </View>
@@ -4007,7 +4073,7 @@ function countBesideTheIcons(tier: 'tablet' | 'desktop'): StoryT {
       }
       expect(headHeights()).toEqual({
         streaming: 53,
-        'streaming-no-reasoning': 41,
+        'streaming-no-reasoning': 53,
         committed: 53,
         closed: 53,
         'plain-count': 53,
@@ -4021,6 +4087,33 @@ function countBesideTheIcons(tier: 'tablet' | 'desktop'): StoryT {
 /** Above phone the count stays beside the icons. */
 export const TabletCountSitsBesideTheIcons = countBesideTheIcons('tablet')
 export const DesktopCountSitsBesideTheIcons = countBesideTheIcons('desktop')
+
+// The panels a head's toggles open wait for the editor to close, so a toggle would do nothing.
+function editingLeavesNoToggles(tier: 'phone' | 'desktop'): StoryT {
+  return {
+    ...wrap,
+    globals: tier === 'phone' ? { viewport: { value: 'phone390' } } : {},
+    args: {
+      ...replyHeadArgs,
+      tier,
+      editing: true,
+      onContentChange: fn(),
+      onCommitEdit: fn(),
+      onCancelEdit: fn(),
+    },
+    play: async () => {
+      expect(await screen.findByText(LONG_COUNT)).toBeVisible()
+      const names = screen
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label') ?? b.textContent)
+      expect(names).toEqual([t('cancel'), t('save')])
+    },
+  }
+}
+
+/** While its text is edited a reply's head has the count as plain text and no toggle. */
+export const EditModeHeadHasNoToggles = editingLeavesNoToggles('desktop')
+export const EditModeHeadHasNoTogglesOnPhone = editingLeavesNoToggles('phone')
 
 const hitAt = (el: Element, edge: 'top' | 'bottom') => {
   const rect = el.getBoundingClientRect()

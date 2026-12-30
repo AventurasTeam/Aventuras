@@ -66,10 +66,24 @@ describe('wizard session/draft actions', () => {
     expect(draftRow.state.definition.title).toBe('Draft title')
   })
 
-  it('saveStoryDraft with no title uses an Untitled placeholder', async () => {
-    const { storyId } = await saveStoryDraft(emptyWorkingState(), ctx, 1)
+  it.each(['', '   '])(
+    'saveStoryDraft with a blank title (%j) uses an Untitled placeholder',
+    async (title) => {
+      const s = emptyWorkingState()
+      s.definition.title = title
+      const { storyId } = await saveStoryDraft(s, ctx, 1)
+      const [story] = await ctx.db.select().from(stories).where(eq(stories.id, storyId))
+      expect(story.title).toBe('Untitled story')
+    },
+  )
+
+  it('saveStoryDraft trims the title on the card, as Finish does, and keeps it as typed to resume', async () => {
+    const s = emptyWorkingState()
+    s.definition.title = ' Aria '
+    const { storyId } = await saveStoryDraft(s, ctx, 1)
     const [story] = await ctx.db.select().from(stories).where(eq(stories.id, storyId))
-    expect(story.title).toBe('Untitled story')
+    expect(story.title).toBe('Aria')
+    expect((await loadDraft(storyId, ctx))?.state.definition.title).toBe(' Aria ')
   })
 
   it('loadDraft round-trips the persisted working-state', async () => {

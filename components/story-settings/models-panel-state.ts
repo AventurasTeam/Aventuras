@@ -122,6 +122,18 @@ function sameOverride(a: ModelOverride, b: ModelOverride): boolean {
   )
 }
 
+/** Whether Save writes the same for both rows of a slot; a row that doesn't parse writes nothing. */
+export function savesSameRow(
+  target: StoryOverrideTarget,
+  a: OverrideRow | undefined,
+  b: OverrideRow | undefined,
+): boolean {
+  if (a === undefined || b === undefined) return a === b
+  const parsedA = parseRow(target, a)
+  const parsedB = parseRow(target, b)
+  return parsedA.ok && parsedB.ok && sameOverride(parsedA.override, parsedB.override)
+}
+
 /** The slots Save would change, in rail order; a row that doesn't parse counts. */
 export function rowsDirtyTargets(
   rows: OverrideRows,

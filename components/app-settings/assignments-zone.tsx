@@ -17,9 +17,10 @@ import {
   assignmentOps,
   loreMgmtToolCallingOff,
   storedAssignment,
+  unsavedAssignments,
   type AssignmentsDraft,
 } from './profiles-panel-state'
-import { useAppSettingsSection } from './save-session'
+import { useAppSettingsSaveSession, useAppSettingsSection } from './save-session'
 
 /** A row's handle, for a landing on it. */
 export type AssignmentRowHandle = { scrollIntoViewAndFocus: () => void }
@@ -129,6 +130,13 @@ export function AssignmentsZone({
   const options: SelectOption[] = profiles
     .filter((profile) => profile.kind === 'agent')
     .map((profile) => ({ value: profile.id, label: profile.name }))
+  const { saving } = useAppSettingsSaveSession()
+  // Held through a save: a pick put back while the write is out is an edit once it lands.
+  useEffect(() => {
+    if (saving) return
+    const unsaved = unsavedAssignments(draft, stored)
+    if (unsaved !== draft) onDraftChange(unsaved)
+  }, [saving, draft, stored, onDraftChange])
   const changed = assignmentOps(stored, draft)
   const fault = assignmentFault(draft, profiles)
   useAppSettingsSection({
@@ -151,17 +159,6 @@ export function AssignmentsZone({
   const valueOf = (agent: LiveAgentId): string | null =>
     draft[agent] ?? storedAssignment(stored, agent)
 
-  // A row picked back to its stored profile leaves the draft, so it follows the store again.
-  const pick = (agent: LiveAgentId, profileId: string) => {
-    const next: Partial<Record<LiveAgentId, string>> = {}
-    for (const other of LIVE_AGENT_IDS) {
-      const drafted = draft[other]
-      if (other !== agent && drafted !== undefined) next[other] = drafted
-    }
-    if (profileId !== storedAssignment(stored, agent)) next[agent] = profileId
-    onDraftChange(next)
-  }
-
   return (
     <View testID="assignments-zone" className="gap-3">
       <View className="gap-1">
@@ -178,7 +175,7 @@ export function AssignmentsZone({
           agent={agent}
           value={valueOf(agent)}
           options={options}
-          onPick={(profileId) => pick(agent, profileId)}
+          onPick={(profileId) => onDraftChange({ ...draft, [agent]: profileId })}
           warning={
             agent === 'lore-mgmt' && loreMgmtToolCallingOff(valueOf(agent), modelOf, providers)
           }

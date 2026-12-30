@@ -42,9 +42,10 @@ describe('lib/stores public surface', () => {
     expect(typeof isStoryBusy).toBe('function')
   })
 
-  it('exposes the app-settings read-model selectors', () => {
+  it('exposes the app-settings read-model selectors + the saved-flags mutator', () => {
     expect(typeof appSettingsStore.useAppSettings).toBe('function')
     expect(typeof appSettingsStore.getAppSettings).toBe('function')
+    expect(typeof appSettingsStore.applyDiagnostics).toBe('function')
   })
 
   it('exposes the navigation selectors + mutators', () => {
@@ -61,9 +62,10 @@ describe('lib/stores public surface', () => {
     expect(typeof entitiesStore.getByKind).toBe('function')
   })
 
-  it('exposes the stories selectors + open-failure mutators', () => {
+  it('exposes the stories selectors + open-failure and saved-settings mutators', () => {
     expect(typeof storiesStore.useStories).toBe('function')
     expect(typeof storiesStore.getStories).toBe('function')
+    expect(typeof storiesStore.applySettings).toBe('function')
     expect(typeof storiesStore.setOpenFailure).toBe('function')
     expect(typeof storiesStore.clearOpenFailure).toBe('function')
   })

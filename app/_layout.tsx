@@ -28,6 +28,7 @@ import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
 import { useOpenStoryLifetime } from '@/hooks/use-open-story-lifetime'
 import { appStackOf, type StackContainer } from '@/hooks/use-replace-story-stack'
+import { clearSharedFiles } from '@/lib/avts'
 import {
   registerRejectionHandler,
   setTruncationSetWindowHandler,
@@ -114,6 +115,10 @@ export default function RootLayout() {
   // registered to scrub the always-recorded ones. Keyed on leaving loading: no reset resubscribes.
   const bootLeftLoading = phase !== 'loading'
   useEffect(() => (bootLeftLoading ? subscribeMainProcessLogs() : undefined), [bootLeftLoading])
+  // Then too, so a failure is logged under the stored gate.
+  useEffect(() => {
+    if (bootLeftLoading) clearSharedFiles()
+  }, [bootLeftLoading])
   // The truncation toast's `Set window` goes through the focused route's unsaved-edit guard. It
   // settles: the toast calls it with no catch, so a throw would skip the toast's dismiss.
   useEffect(() => {

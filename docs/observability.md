@@ -224,11 +224,17 @@ convention, and the expectation that subsystems route through
   which a sound log never produces),
   `app_settings_reread_failed` (error,
   `lib/stores/app-settings/app-settings.ts`: a settings write's store
-  re-read failed, with `error`; the store keeps what it showed. With no
+  re-read failed, with `error`; the store keeps what it showed, but for
+  [an off-write's flag](#wipe-semantics). With no
   row the write matched nothing, so it throws as not saved; otherwise
   the write landed and the store is stale. Boot's load logs
   `bootstrap.app_settings_hydrate_failed` instead, and reads a missing
   row as the defaults),
+  `story_settings_reread_failed` (error,
+  `lib/actions/stories/update-story-settings.ts`: a Story Settings save
+  landed, the stories' re-read failed (`bootstrap.stories_hydrate_failed`)
+  and so did the read of its own row, with `storyId` and `error`; the
+  save reads as a stale store, not as failed),
   `pending_close_check_failed` (warn: a prose reversal could not read
   whether a manual close pick's end entry survived, so the pick is kept
   for the boundary to refuse),
@@ -507,7 +513,10 @@ convention, and the expectation that subsystems route through
   `clipboard_copy_failed` (a copy whose write threw) and
   `clipboard_unavailable` (warn, a copy on web with no Clipboard API),
   both from `lib/clipboard`; the user sees the copy-failed toast after
-  either. `providers_landing_dropped` (warn,
+  either. `shared_files_clear_failed` (warn,
+  `lib/avts/save-file.native.ts`: the last file shared from a phone
+  couldn't be removed from the app's cache, with `error`).
+  `providers_landing_dropped` (warn,
   `components/app-settings/providers-panel.tsx`: a Providers landing
   stopped short, its section, row or `+ Add custom model id` not
   mounted in time or its row gone after a refresh, with `cause`
@@ -1641,7 +1650,11 @@ same write resets the
 Diagnostics Hub's view state (`diagnosticsHubStore.reset()`, in
 `lib/stores`, which `lib/diagnostics` can't import), so the hub's
 tab, filters, expansion, story pick and any held arrival go with the
-buffers; a write that didn't land touches neither. Keep the action
+buffers; a write that didn't land touches neither. An off-write that
+landed but whose re-read failed turns the store's flag off itself
+(`appSettingsStore.applyDiagnostics`) before it wipes, so the gate
+closes with it: capture and probe captures would otherwise go on until a
+later settings write's re-read. Keep the action
 pure (no `__DEV__` guard inside `setDiagnosticsEnabled` so unit tests
 can exercise buffer clearing directly); in `__DEV__` builds the master
 switch in App Settings · Diagnostics renders checked and locked,
@@ -1785,7 +1798,9 @@ The in-memory-only stance changes the privacy profile materially.
 - **A file shared from a phone** (a capture's export, or any `.avts`
   file) also leaves a copy in the app's own cache, which stays after
   the share, whatever becomes of the capture or the story, until the
-  system or the user clears it. Other apps can't read it there.
+  next share or the next start of the app. It isn't removed as the share
+  sheet closes, since the receiving app may not have read it by then.
+  Other apps can't read it there.
 
 **A probe capture's export** saves its payload whole, story text
 included, to a file of the user's

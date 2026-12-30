@@ -13,7 +13,7 @@ import {
 } from '@/lib/actions'
 import { db, runInTransaction, type AppSettingsDiagnostics } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { t } from '@/lib/i18n'
+import { shownStoryTitle, t } from '@/lib/i18n'
 import { appSettingsStore, currentStoryStore, rehydrateStories, storiesStore } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
@@ -75,8 +75,7 @@ export function DiagnosticsTabPanel({
           story == null
             ? undefined
             : {
-                title:
-                  story.title.trim() === '' ? t('settings:embedding.remove.untitled') : story.title,
+                title: shownStoryTitle(story.title),
                 onOpen: () => navigate(storySettingsTabHref(story.id, 'memory')),
               }
         }

@@ -42,6 +42,33 @@ describe('storiesStore', () => {
   })
 })
 
+describe('storiesStore.applySettings', () => {
+  it("sets the named story's settings alone, on its row alone", async () => {
+    storiesStore.__reset()
+    const { db } = await createTestDb()
+    for (const id of ['story_saved', 'story_other']) {
+      await db.insert(stories).values({
+        id,
+        title: id,
+        status: 'active',
+        createdAt: 1,
+        updatedAt: 1,
+        settings: STORY_SETTINGS_DEFAULTS,
+      })
+    }
+    await rehydrateStories(db)
+    const before = storiesStore.getStories().rows
+    const settings = { ...STORY_SETTINGS_DEFAULTS, probe_mode_active: true }
+
+    storiesStore.applySettings('story_saved', settings)
+
+    const byId = (rows: typeof before, id: string) => rows.find((row) => row.id === id)
+    const after = storiesStore.getStories().rows
+    expect(byId(after, 'story_saved')).toEqual({ ...byId(before, 'story_saved'), settings })
+    expect(byId(after, 'story_other')).toBe(byId(before, 'story_other'))
+  })
+})
+
 describe('rehydrateStories', () => {
   afterEach(() => {
     vi.restoreAllMocks()

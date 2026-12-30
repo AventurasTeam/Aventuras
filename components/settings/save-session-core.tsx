@@ -101,8 +101,16 @@ export type SaveSessionApi<TTab extends string> = {
   discard: () => void
   /** Resets every section registered with `owner`. Ignored while a commit is in flight. */
   discardOwner: (owner: string) => void
+  /** Runs `proceed` now, or queues it while `holdsLeave`. */
   requestLeave: (proceed: () => void) => void
+  /** An edit is unsaved, a save is out or a leave waits: what a surface's navigation guard arms on. */
+  holdsLeave: boolean
   pendingLeave: boolean
+  /**
+   * The waiting leave is over an edit no Save can write: made while a save was out whose store
+   * re-read failed, it reads clean beside the old value. Discard and Cancel alone answer it.
+   */
+  unsavableLeave: boolean
   resolveLeave: (outcome: 'save' | 'discard' | 'cancel') => void
   pendingConfirmation: boolean
   resolveConfirmation: (outcome: 'save' | 'cancel') => void
@@ -163,6 +171,10 @@ type SessionState<TTab extends string> = {
   committing: boolean
   /** The definitional-change confirmation is up: a save parked behind it, then its commit. */
   confirming: boolean
+  /** A save landed under an edit: once the sections republish, the waiting leave goes or stays. */
+  deciding: boolean
+  /** The last save that landed couldn't re-read the store. */
+  storeStale: boolean
   /**
    * Waiting leave intents, oldest first. A list: a window close and a back-navigation can both
    * be outstanding, and dropping one strands it — main keeps holding a close nobody confirms.
@@ -181,6 +193,18 @@ function dirtyIds(sections: readonly SectionDirtyState<string>[]): Set<string> {
   return new Set(sections.filter((s) => s.dirtyFields.length > 0).map((s) => s.id))
 }
 
+// A save that is out holds a leave too, until its end: a draft put back on the stored value reads
+// clean while another value is being written. So does a leave that waits, since its dialog can stay
+// up over a session that reads clean, and a second leave would go past it.
+function mustHoldLeave(state: SessionState<string>): boolean {
+  return (
+    state.committing ||
+    state.deciding ||
+    state.intents.length > 0 ||
+    dirtyIds(state.sections).size > 0
+  )
+}
+
 export function createSaveSession<TTab extends string, TContribution, TPayload>(
   config: SaveSessionConfig<TTab, TContribution, TPayload>,
 ): {
@@ -196,6 +220,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     sections: [],
     committing: false,
     confirming: false,
+    deciding: false,
+    storeStale: false,
     intents: [],
   }
 
@@ -328,6 +354,13 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
       }
     }, [update])
 
+    // After the sections' own effects, so a draft put back over the written value has published.
+    useEffect(() => {
+      if (!state.deciding || !stateRef.current.deciding) return
+      update((prev) => ({ ...prev, deciding: false }))
+      if (dirtyIds(stateRef.current.sections).size === 0) settleIntents()
+    }, [state.deciding, settleIntents, update])
+
     // `confirmed` is the user's consent; only `resolveConfirmation` passes true.
     const commit = useCallback(
       async (confirmed: boolean): Promise<SaveOutcome> => {
@@ -338,9 +371,10 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // Clean sections are skipped: every panel stays mounted, so reading all would write a
         // never-visited tab's mount-time values over whatever changed them since.
         const dirty = dirtyIds(stateRef.current.sections)
-        // Nothing to write: the session is clean, so a waiting leave is already satisfied.
+        // Nothing to write: the session is clean, so a waiting leave is already satisfied, unless
+        // it is an `unsavableLeave`.
         if (dirty.size === 0) {
-          settleIntents()
+          if (!stateRef.current.storeStale) settleIntents()
           return { status: 'noop' }
         }
 
@@ -365,8 +399,10 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // edit made while the write was in flight isn't re-derived away after it.
         const committed = new Map<string, unknown>()
         let storeStale = false
+        // The outcome of a save whose drafts need no check after it.
+        let ended: SaveOutcome | null = null
 
-        update((prev) => ({ ...prev, committing: true }))
+        update((prev) => ({ ...prev, committing: true, deciding: false }))
         try {
           // One merged write, not a commit per section: a failure part-way through
           // N writes would strand the earlier ones with no undo.
@@ -401,40 +437,45 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
               sectionId: blocked.invalidSectionId,
               cause: 'stale-reference',
             })
-            return blocked.invalidReason == null
-              ? { status: 'invalid' }
-              : { status: 'invalid', reason: blocked.invalidReason }
+            ended =
+              blocked.invalidReason == null
+                ? { status: 'invalid' }
+                : { status: 'invalid', reason: blocked.invalidReason }
+          } else {
+            try {
+              onSaveFailed?.(error)
+            } catch (handlerError) {
+              // Isolated so commit never rejects: every caller fires it with `void`.
+              logger.error(kind('save_failed_handler_failed'), {
+                error: messageOf(handlerError),
+                saveError: messageOf(error),
+              })
+            }
+            // Also on disk, and the store is current — the stored result just no longer parses,
+            // so the surface drops to its corrupt state and there is nothing left to re-save.
+            if (errorKind === 'unreadable') {
+              ended = { status: 'committed', stillDirty: false, storeStale: false }
+            } else if (errorKind === 'stale-store') storeStale = true
+            else ended = { status: 'rejected', error }
           }
-          try {
-            onSaveFailed?.(error)
-          } catch (handlerError) {
-            // Isolated so commit never rejects: every caller fires it with `void`.
-            logger.error(kind('save_failed_handler_failed'), {
-              error: messageOf(handlerError),
-              saveError: messageOf(error),
-            })
-          }
-          // Written, only the re-read failed: drafts stay (a reset would re-derive them from
-          // pre-save store values), but a waiting leave must not be refused.
-          if (errorKind === 'stale-store' && !resetOnStaleStore) {
-            settleIntents()
-            return { status: 'committed', stillDirty: true, storeStale: true }
-          }
-          // Also on disk, and the store is current — the stored result just no longer parses,
-          // so the surface drops to its corrupt state and there is nothing left to re-save.
-          if (errorKind === 'unreadable') {
-            settleIntents()
-            return { status: 'committed', stillDirty: false, storeStale: false }
-          }
-          if (errorKind !== 'stale-store') return { status: 'rejected', error }
-          storeStale = true
         } finally {
           update((prev) => ({ ...prev, committing: false }))
+        }
+
+        if (ended != null) {
+          // With nothing written, drafts put back on the stored values leave nothing to ask about.
+          if (ended.status === 'committed' || dirtyIds(stateRef.current.sections).size === 0) {
+            settleIntents()
+          }
+          return ended
         }
 
         // Written: nothing below may report a save failure, and each step is isolated so one
         // can't strand the rest. A section whose draft didn't move re-derives from the store.
         const persisted = new Set<string>()
+        // Maybe unsaved where it reads clean: a draft put back on the old value does until the
+        // store shows the written one. Live registrations only, so an unmounted one holds nothing.
+        const moved = new Set<string>()
         for (const [id, entry] of callbacksRef.current.entries()) {
           if (!committed.has(id)) continue
           try {
@@ -442,13 +483,17 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
               ? entry.current.getDraftSnapshot()
               : entry.current.getContribution()
             if (sameDraft(draft, committed.get(id))) persisted.add(id)
+            else moved.add(id)
           } catch (error) {
             // Treat an unreadable draft as changed: skipping a reset costs a stale
             // save bar, resetting one the user has moved on from costs their edit.
+            moved.add(id)
             logger.error(kind('reset_check_failed'), { sectionId: id, error: messageOf(error) })
           }
         }
-        resetSections(persisted)
+        // Kept over a stale store: a reset would re-derive them from pre-save values.
+        const keepsDrafts = storeStale && !resetOnStaleStore
+        if (!keepsDrafts) resetSections(persisted)
         // A stale store already reported through onSaveFailed; a "saved" toast would contradict it.
         if (!storeStale) {
           try {
@@ -457,11 +502,15 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
             logger.error(kind('post_commit_failed'), { error: messageOf(error) })
           }
         }
-        // Any save satisfies a waiting leave (the back arrow stays live mid-commit), but only
-        // once clean: an edit that landed mid-write is unsaved, and proceeding would drop it.
-        const stillDirty = [...dirtyIds(stateRef.current.sections)].some((id) => !persisted.has(id))
-        if (!stillDirty) settleIntents()
-        return { status: 'committed', stillDirty, storeStale }
+        // Any save satisfies a waiting leave (the back arrow stays live mid-commit), but not over
+        // an edit that landed mid-write: it is unsaved, and proceeding would drop it. A current
+        // store tells which edits those are; over a stale one, every draft that moved counts.
+        const edited =
+          moved.size > 0 ||
+          [...dirtyIds(stateRef.current.sections)].some((id) => !persisted.has(id))
+        update((prev) => ({ ...prev, storeStale, deciding: edited && !storeStale }))
+        if (!edited) settleIntents()
+        return { status: 'committed', stillDirty: edited || keepsDrafts, storeStale }
       },
       [onCommit, onSaved, onSaveFailed, resetSections, settleIntents, update],
     )
@@ -502,7 +551,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
 
     const requestLeave = useCallback(
       (proceed: () => void) => {
-        if (dirtyIds(stateRef.current.sections).size === 0) {
+        if (!mustHoldLeave(stateRef.current)) {
           proceed()
           return
         }
@@ -560,6 +609,10 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
       [commit, update],
     )
 
+    const holdsLeave = mustHoldLeave(state)
+    const pendingLeave = state.intents.length > 0
+    const unsavableLeave =
+      pendingLeave && state.storeStale && !state.committing && snapshot.dirtyFields.length === 0
     const api = useMemo<SaveSessionApi<TTab>>(
       () => ({
         snapshot,
@@ -568,7 +621,9 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         discard,
         discardOwner,
         requestLeave,
-        pendingLeave: state.intents.length > 0,
+        holdsLeave,
+        pendingLeave,
+        unsavableLeave,
         resolveLeave,
         pendingConfirmation: state.confirming,
         resolveConfirmation,
@@ -577,11 +632,13 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         snapshot,
         state.committing,
         state.confirming,
-        state.intents,
+        pendingLeave,
+        unsavableLeave,
         save,
         discard,
         discardOwner,
         requestLeave,
+        holdsLeave,
         resolveLeave,
         resolveConfirmation,
       ],

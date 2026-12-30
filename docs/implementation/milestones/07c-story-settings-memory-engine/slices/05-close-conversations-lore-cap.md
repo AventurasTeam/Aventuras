@@ -242,7 +242,7 @@ half only in the call's system parameter.
 - **The config key.** `closeLoreCreateCap` in `appSettingsConfigSchema`
   (`app-settings-schema.ts:213-234`):
   `z.number().int().min(0).max(20).default(3)`. Hydration parses every
-  row through it (`lib/stores/app-settings/app-settings.ts:111`), and
+  row through it (`lib/stores/app-settings/app-settings.ts:114`), and
   so does 7c.9's operation before it writes (C4). The bounds are
   exported from `lib/db` as `CLOSE_LORE_CREATE_CAP_MIN` (0) and
   `CLOSE_LORE_CREATE_CAP_MAX` (20), the names 7c.9's operation and
@@ -250,7 +250,7 @@ half only in the call's system parameter.
 - **The default and the store.** `closeLoreCreateCap: 3` in
   `APP_SETTINGS_DEFAULTS` (`app-settings-defaults.ts:44-59`), and the
   field in the store's `DEFAULT_SNAPSHOT` and `getAppSettings`
-  (`app-settings.ts:37-52,64-82`). A top-level key.
+  (`app-settings.ts:39-54,67-85`). A top-level key.
 - **The constant goes.** `LORE_CREATE_CAP` and its "no setting for it
   yet" comment (`close-agent/lore-tools.ts:26-27`).
 - **No writer and no control** (C4). Until 7c.9 lands nothing in the
@@ -271,7 +271,7 @@ half only in the call's system parameter.
   so a change made during a close reaches the next close. Nothing is
   parked, and no earlier phase reads the cap. The live store is out of
   reach: a lint fence bans `appSettingsStore` under
-  `lib/pipeline/definitions/` (`eslint.config.js:369-399`).
+  `lib/pipeline/definitions/` (`eslint.config.js:386-416`).
 - **Carried to every part.** `ToolContext` gains `loreCreateCap: number`
   (`close-agent/tool.ts:35-51`), which `toolContextOf` copies
   (`close-agent/dispatch.ts:52-66`), so a task's start (through

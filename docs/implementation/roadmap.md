@@ -513,10 +513,10 @@ each names.
   writes today are collision-free). Milestone 7c removes the `calendar`
   rail entry from Story Settings meanwhile; this slice brings it back.
 - **M8.3 — A flip-era action gives a reply seven actions, which don't fit
-  a narrow phone.** `EntryCard`'s head clearance stops at six, and below
-  360 px it closes the head up, but at comfortable density seven actions
-  cover the globe in a reader under 344 px even so (under 388 without
-  closing up). Unreachable until the reader passes `onFlipEra`.
+  a narrow phone.** `EntryCard` counts the head's clearance for seven, and
+  below 360 px it closes the head up, but at comfortable density seven
+  actions cover the globe in a reader under 344 px even so (under 388
+  without closing up). Unreachable until the reader passes `onFlipEra`.
   The slice decides what gives. Found at Slice 7b.9 (2026-12-28); worked
   out in the 2026-12-29 triage pass.
 - **M7.2 — The era-name input must snap a typed variant at Flip.**

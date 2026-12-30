@@ -176,20 +176,36 @@ export function assignmentOps(
   })
 }
 
-/** After a delete made on the tab: rows naming the profile leave the draft and read stored again. */
-export function assignmentsAfterDelete(
+/** The draft less the picks `drops` names; the same object when it names none. */
+function withoutPicks(
   draft: AssignmentsDraft,
-  deletedProfileId: string,
+  drops: (agent: LiveAgentId, profileId: string) => boolean,
 ): AssignmentsDraft {
   let dropped = false
   const kept: Partial<Record<LiveAgentId, string>> = {}
   for (const agent of LIVE_AGENT_IDS) {
     const profileId = draft[agent]
     if (profileId === undefined) continue
-    if (profileId === deletedProfileId) dropped = true
+    if (drops(agent, profileId)) dropped = true
     else kept[agent] = profileId
   }
   return dropped ? kept : draft
+}
+
+/** After a delete made on the tab: rows naming the profile leave the draft and read stored again. */
+export function assignmentsAfterDelete(
+  draft: AssignmentsDraft,
+  deletedProfileId: string,
+): AssignmentsDraft {
+  return withoutPicks(draft, (_agent, profileId) => profileId === deletedProfileId)
+}
+
+/** A row picked back to its stored profile leaves the draft, so it follows the store again. */
+export function unsavedAssignments(
+  draft: AssignmentsDraft,
+  stored: Readonly<Record<string, string>>,
+): AssignmentsDraft {
+  return withoutPicks(draft, (agent, profileId) => profileId === storedAssignment(stored, agent))
 }
 
 /** A row only the unsaved draft gives the profile: the draft pick goes, and the row reads `backTo`. */

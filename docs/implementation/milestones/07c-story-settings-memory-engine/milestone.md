@@ -183,21 +183,21 @@ a draft survives a tab switch
 (`components/shells/settings-shell.tsx:107-113`), the route
 selects a tab with no guard (`app/story-settings/[storyId].tsx:167-173`),
 and a save merges every dirty section into one write
-(`components/settings/save-session-core.tsx:370-393`, the core App
+(`components/settings/save-session-core.tsx:406-429`, the core App
 Settings shares).
 
 - **One tab is dirty at a time (R1).** A change of tab while the
   session is dirty goes through the session's leave request, which
   raises Save, Discard or Cancel and runs the change once the session is
-  clean (`save-session-core.tsx:503-538`). The guard needs no change in
+  clean (`save-session-core.tsx:552-587`). The guard needs no change in
   the core: a commit already merges only dirty sections
-  (`:340,374-375`), and with one tab dirty those are the tab's own. The
+  (`:373,410-411`), and with one tab dirty those are the tab's own. The
   core's `singleDirtyTab` checks the rule, throwing in dev on a second
   dirty tab; App Settings turns it on, and 7c.1 turns it on for Story
   Settings.
 - **One guarded entry selects a tab for the user:** `requestTab`, which
   takes a tab id and an optional slot. Every press and every arriving
-  link calls it: the rail (`[storyId].tsx:392`), the
+  link calls it: the rail (`[storyId].tsx:391`), the
   phone's back from a tab to the list (`:229-232`), the breadcrumb's
   settings segment (`:343`), the status pill's jump to Memory (`:385`),
   and a `tab` parameter arriving on the mounted screen (`:159-161`). It
@@ -208,12 +208,12 @@ Settings shares).
   the route's existing select. The tab the shell shows stays
   `activeTab`; other slices read it under that name. A
   queued switch runs in the same tick as Discard or as a save's end
-  (`save-session-core.tsx:451-463,528-531`), before the sections have
+  (`save-session-core.tsx:494-512,577-580`), before the sections have
   published clean, so sent back through the guard it would raise the
   prompt a second time over a clean session.
 - **A parameter that arrives while dirty is deferred, not held.** The
   session tells nobody when a queued leave is cancelled
-  (`save-session-core.tsx:522-527,548-553`), so the route can't restore a
+  (`save-session-core.tsx:571-576,597-602`), so the route can't restore a
   parameter on Cancel. Instead, when a switch is deferred the route
   sets `tab` back to the shown tab at once, and the queued switch sets
   it forward when it runs. The sync runs in an effect, after the
@@ -236,9 +236,11 @@ Settings shares).
   `slot` parameter empty, so a slot can't outlive the switch it came
   with and doesn't come back as a second arrival.
 - **A save that lands with a stale store keeps the drafts,** as today.
-  `resetOnStaleStore`, which App Settings sets, stays off: Story
-  Settings' sections write their whole slice, so a draft reset to the
-  stale store would write the old values over the save at the next one.
+  `resetOnStaleStore`, which App Settings sets, stays off unless 7c.1's
+  [Open question](./slices/01-story-settings-per-tab-saves.md#open-questions)
+  turns it on: such a save now hands its settings to the story's row, and
+  a section writes only the fields it holds, so a reset would no longer
+  write the old values over the save.
   The core's per-tab check skips a section such a save left dirty.
 - **On phone the bar sits on the tab's own pane,** and the collapse to
   the tab list is guarded. The shell puts the bar below both panes on
@@ -253,17 +255,23 @@ Settings shares).
   narrowed past the phone breakpoint, or a folded device, would show the
   tab list over a dirty tab with no bar.
 - **Panels stay mounted.** A clean tab's draft is its stored values, so
-  nothing is lost, and the embedder block keeps its state.
+  nothing is lost, and the embedder block keeps its state. A section on
+  the settings keys holds a field only once it is edited
+  (`components/story-settings/use-held-edits.ts`), so another screen's
+  save shows through a clean tab and isn't written back. An edit that
+  would save what is stored, a space typed after a label, reads clean,
+  so it gives way to that save too. About keeps a baseline instead, and
+  a column with no edit follows the store the same way.
 - **What a section may assume.** A section on one tab reads stored
   values for everything another tab owns. 7c.8's headroom line reads
   the Memory tab's draft, the stored `definition` and the stored
   narrative override.
 - **A link out asks first.** A control that leaves the screen from a
   dirty tab goes through the session's leave request: the breadcrumb
-  does today (`[storyId].tsx:335`), and 7c.3's `entry #n` links and
+  does today (`[storyId].tsx:334`), and 7c.3's `entry #n` links and
   7c.8's `Set window` do the same. The Models panel's `Set window` on an
   override row is the same push, written inline
-  (`components/story-settings/models-panel.tsx:271-278`). The shared
+  (`components/story-settings/models-panel.tsx:266-273`). The shared
   form is `useSetWindowPush()` in
   `components/story-settings/set-window.ts`, which returns a function
   taking one reference, a provider id and a model id together, as the
@@ -293,18 +301,18 @@ contributes a settings patch and a column patch and nothing else
 (`components/story-settings/save-session.tsx:47`).
 
 - **A section can patch the definition.** `SectionRegistration`
-  (`save-session.tsx:119-167`) gains
+  (`save-session.tsx:119-169`) gains
   `getDefinitionPatch?: () => Partial<StoryDefinition>`, under the
   contract `getColumnPatch` has: top-level keys, each value replaced
   whole, disjoint across sections, checked by `reportKeyCollision`
   (`:25-45`). `StorySettingsSessionPatch` gains `definition?`.
 - **The definition is written with the rest.**
   `saveStorySettingsSession`
-  (`lib/actions/stories/update-story-settings.ts:79-141`) writes the
+  (`lib/actions/stories/update-story-settings.ts:108-181`) writes the
   definition keys in the transaction that writes settings and columns
   and refuses unknown keys as it does for settings. It parses the
   definition it reads back, then patches the open story's `definition`
-  beside its `settings` (`:138-139`). A run reads the open story's
+  beside its `settings` (`:81-85`). A run reads the open story's
   definition (`lib/pipeline/definitions/generation-context.ts:388`), so
   without that patch the next turn would use the old one.
 - **A missing or unreadable definition is a state, not a crash.** The
@@ -339,9 +347,10 @@ contributes a settings patch and a column patch and nothing else
   current branch before taking the lock, reads the stored definition
   and the lead inside it, and keeps its gate check after those reads,
   with the write tracked from that same tick
-  (`update-story-settings.ts:94-100`), so a run reserved right after
-  waits for it. It takes no other lock, so the lock's order rule holds.
-  A save with no definition takes no lock.
+  (`update-story-settings.ts:123-134`), so a run reserved right after
+  waits for it. Inside the lock it takes its turn among the story's
+  saves, which holds no other, so the lock's order rule holds. A save
+  with no definition takes that turn alone.
 - **One read of the branch's lead, refreshed by every writer.** A
   story that isn't open has its lead and its characters only in the
   database, and a lead write there fires no signal a screen can hear.
@@ -363,7 +372,7 @@ contributes a settings patch and a column patch and nothing else
   toast (`[storyId].tsx:79,97-98`). The new reason is its own member
   and the route maps it to the lead copy. The shared core already turns
   one kind of commit error into `invalid`, App Settings' stale reference
-  (`save-session-core.tsx:394-407`); 7c.2 adds an error class and a
+  (`save-session-core.tsx:430-460`); 7c.2 adds an error class and a
   commit-error kind of its own, `refused`, on the same path with its own
   log cause, so the session reports the refusal as neither `rejected`
   nor a stale reference. The bar shows only a section's own published reason, and
@@ -373,7 +382,7 @@ contributes a settings patch and a column patch and nothing else
 - **One tab, two sections.** The Generation panel owns the definition
   draft and hands its `mode` to the Composer controls as a prop, where
   Authoring aids reads the stored one today
-  (`components/story-settings/authoring-aids-panel.tsx:138-140`); that
+  (`components/story-settings/authoring-aids-panel.tsx:166-168`); that
   panel's `definition` prop becomes `mode`. No session API crosses
   sections. The core orders a tab's sections by `rank`, then by id;
   7c.2 gives the definition section the rank that puts it first.
@@ -404,7 +413,7 @@ contributes a settings patch and a column patch and nothing else
   (`components/compounds/app-actions-menu.tsx:96-102`,
   `components/compounds/story-tools-group.ts:16`), which is also where
   the gate reason comes from, and Story Settings passes it only for an
-  open story (`[storyId].tsx:364-372`). 7c.2 builds the group whenever
+  open story (`[storyId].tsx:363-371`). 7c.2 builds the group whenever
   a story is in scope and gives it the gate reason and whether the
   branch has a character as inputs of their own. Each of the five
   screens that show the menu over a story passes its own gate reason as
@@ -423,7 +432,7 @@ The five Memory sections already take a draft, a baseline and a change
 handler and read no store
 (`components/story-settings/memory-knob-sections.tsx:27-36`). One
 session section owns their keys, in a panel bound to Story Settings'
-session (`components/story-settings/memory-knobs-panel.tsx:44-52`).
+session (`components/story-settings/memory-knobs-panel.tsx:48-60`).
 
 - **`piggybackMode` joins the Memory knobs' draft** (7c.3). It becomes
   a key of `MemoryKnobsDraft`
@@ -440,8 +449,8 @@ session (`components/story-settings/memory-knobs-panel.tsx:44-52`).
   `ClassifierCadenceSection` gains two optional props, each a node:
   `recordSlot`, rendered under the toggle, and `statusSlot`, rendered
   at the section's end. `MemoryKnobsPanel` passes them through as it passes
-  `embedder` (`memory-knobs-panel.tsx:27,68`), and the route supplies
-  them in its Memory branch (`[storyId].tsx:299-315`) with the story's
+  `embedder` (`memory-knobs-panel.tsx:30,77`), and the route supplies
+  them in its Memory branch (`[storyId].tsx:298-314`) with the story's
   current branch and run gate. Story Settings fills them with the
   piggyback record and with the status block and `Run classifier now`;
   these read the database and the generation store, and sit outside the
@@ -451,7 +460,7 @@ session (`components/story-settings/memory-knobs-panel.tsx:44-52`).
   that replaces its plain total line. `budgetTotalOf` in
   `memory-knobs.ts` takes the draft's budgets and returns their sum, or
   null while one is invalid. The headroom line needs the draft, which
-  `MemoryKnobsPanel` owns (`memory-knobs-panel.tsx:40`), so the panel
+  `MemoryKnobsPanel` owns (`memory-knobs-panel.tsx:43-44`), so the panel
   takes `budgetsSummary`, a function from the draft to the node it puts
   in the slot, and the route supplies it. Story Defaults, which
   composes the sections itself, passes its own node: the total against
@@ -537,13 +546,13 @@ suggestion categories have no writer, and the lore cap is a constant.
 - **The Composer controls are one component for two hosts.** Story
   Defaults has no story and no mode, and Authoring aids is bound to
   Story Settings' session and gates on the story's mode
-  (`authoring-aids-panel.tsx:110-132,138-168`). 7c.9 lifts the four
+  (`authoring-aids-panel.tsx:147-160,166-197`). 7c.9 lifts the four
   Composer controls into `ComposerControls`
   (`components/story-settings/composer-controls.tsx`), which takes
   `value`, `onChange`, an optional `mode`, and `disabled` with its
   reason. `mode` is a story mode or one of the two problems Authoring
   aids reports today, a missing definition and an unrecognized mode
-  (`authoring-aids-panel.tsx:138-154`). With no mode nothing is gated
+  (`authoring-aids-panel.tsx:166-182`). With no mode nothing is gated
   on it, and the wrap POV control shows first person when no default is
   stored. Its copy says the default reaches new adventure stories only:
   a creative story always starts in third person
@@ -589,7 +598,7 @@ Consumer: 7c.9.
 - **The lore cap is stored.** `app_settings.close_lore_create_cap`,
   integer, `NOT NULL DEFAULT 3`; `closeLoreCreateCap` in the config
   schema, the defaults and the store's field lists
-  (`lib/stores/app-settings/app-settings.ts:37-52,64-82`), with its
+  (`lib/stores/app-settings/app-settings.ts:39-54,67-85`), with its
   bounds exported from `lib/db` as `CLOSE_LORE_CREATE_CAP_MIN` and
   `CLOSE_LORE_CREATE_CAP_MAX` for 7c.9's operation and control. The
   constant goes (`lib/pipeline/definitions/close-agent/lore-tools.ts:27`).
@@ -732,13 +741,13 @@ slice reads the earlier one's result.
 - **`components/story-settings/memory-panel.tsx`.** This milestone
   doesn't edit the file: the classifier's slots are on the knobs panel
   (C3). The route's Memory branch hands it `active`
-  (`[storyId].tsx:309`), which rescans the installed models each time the
+  (`[storyId].tsx:308`), which rescans the installed models each time the
   tab is shown; 7c.1, 7c.3 and 7c.8 keep it.
 - **`locales/en/story-settings.json`.** This milestone adds keys, removes
   five dead ones (7c.1) and renames none.
 - **Run-time settings reads.** A phase reads the run's snapshot,
   `ctx.runSettings.appSettings`, and a lint fence bans the live store
-  under `lib/pipeline/definitions/` (`eslint.config.js:369-399`). 7c.5's
+  under `lib/pipeline/definitions/` (`eslint.config.js:386-416`). 7c.5's
   lore cap reads it there; 7c.6's window resolve and 7c.7's run read
   through the existing reads (`periodic-classifier.ts:191`,
   `chapter-close-metadata-call.ts:100`).
@@ -1168,7 +1177,8 @@ regenerated on top of the other. Slice 7b.5 added none.
     three.
   - **A stale-store save keeps Story Settings' drafts** (C1, 7c.1). Ruled
     a reset first, as App Settings' does, and reversed the same day: the
-    review ran it, and the next Save undid the one that had landed.
+    review ran it, and the next Save undid the one that had landed. That
+    no longer happens (2026-12-29), so 7c.1's planning rules it again.
 - **Unaudited.** The contract audit ran its two rechecks and stopped,
   as planned. Nothing rechecked the second recheck's four suggestions,
   applied after it: the lead query keyed on the settle counter with a

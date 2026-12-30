@@ -559,7 +559,7 @@ slice-planning gate forces its resolution before that slice is planned.
   80 ms, so a worn switch may reach it where a hand doesn't. Text typed
   in the reader's composer goes with the reader (read, not run). Each
   press queues a leave and the answer runs them all
-  (`components/settings/save-session-core.tsx:321`,
+  (`components/settings/save-session-core.tsx:330`,
   `hooks/use-row-save-session.ts:299`). Those three routes call
   `router.back()` and ask as the pop is held, so the dialog comes late;
   App Settings and Chapter Timeline ask first, and there only two
@@ -584,7 +584,7 @@ slice-planning gate forces its resolution before that slice is planned.
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
   label is lost: `components/reader/branch-navigator.tsx:443` (the
-  current-branch check) and `components/compounds/entry-card.tsx:490`
+  current-branch check) and `components/compounds/entry-card.tsx:495`
   (the break warning). Read from source, not checked on a device.
   `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
@@ -605,21 +605,6 @@ slice-planning gate forces its resolution before that slice is planned.
   control take the ring in the tone's label colour, as a filled `Tag`'s ×
   does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
   the same ring per severity.
-
-- **A stale off-write leaves capture and the hub running.** When turning
-  diagnostics off commits but the settings re-read fails
-  (`AppSettingsStaleStoreError`), `setDiagnosticsEnabled`
-  (`lib/actions/settings/diagnostics.ts`) clears the buffers and resets
-  the hub while the store, and so the live gate, still reads on. Capture
-  goes on and a hub link can pick a story again. A later settings write
-  whose re-read succeeds turns the gate off with no second wipe, so
-  turning diagnostics back on shows what was captured and picked in
-  between. The toast asks for a restart, which clears both. Found at
-  Slice 7b.4's review (2026-12-24). **Settled by** wiping both whenever
-  the live gate goes from on to off, which replaces the rule that the
-  off-write wipes
-  ([Wipe semantics](../observability.md#wipe-semantics)), or by ruling
-  the restart enough.
 
 - **A web popover can end flush against the window's edge.**
   `PopoverContent` (`components/ui/popover.tsx`) has no collision
@@ -936,31 +921,12 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** the same rule there: this cursor is a log position
   alone, so a lower bound on the query is enough.
 
-- **A failed refresh leaves old rows with no mark, in the Delta log, both
-  History tabs and the per-turn inspector.** The rows stay up as if they
-  were current
-  (`components/diagnostics/delta-log/use-delta-log-pages.ts`,
-  `components/history/use-history-chunks.ts`, and in the inspector's
-  Deltas section `components/diagnostics/inspector/use-turn-deltas.ts`).
-  After an undo or a rollback whose re-read fails, a removed delta stays
-  listed and can be opened until the next read. The entries' read behind
-  the inspector's tree labels
-  (`components/diagnostics/inspector/use-turn-boundaries.ts`) keeps its
-  last one too, so a removed entry keeps its label. Its Deltas section
-  takes a turn's span from that same read, so while it is stale a new
-  turn's list leaves out the user's edits, with a count and no word, and
-  after an undo, a rollback or a regenerate an edit can show under the
-  turn that is gone. For the last two, reading the entries again with the
-  deltas covers every case; ending an open span at the next entry's
-  create covers a regenerate alone. It takes a failed
-  read of the local database; the failure is logged, and the next write
-  reads again, in the Delta log and the inspector a focus too. The Delta
-  log's Retry, after a first read that failed, brings back the rows but
-  not the tab's badge, which waits for the same.
-  Found in Slice 7b.5 (2026-12-25); the inspector's by CodeRabbit on #932
-  (2026-12-26). **Settled by** keeping the rows under a muted line that
-  says they may be out of date, with Retry, in all five at once, so that
-  they stay alike.
+- **The Delta log's `Retry` leaves the tab's badge unread.** After a first
+  read that failed, `Retry` brings back the rows but not the badge, which
+  waits for the next write or focus
+  (`components/diagnostics/delta-log/delta-log-tab.tsx`,
+  `use-delta-log-count.ts` beside it). Found in Slice 7b.5 (2026-12-25).
+  **Settled by** `Retry` reading the count again too.
 
 - **A Delta log or inspector read slower than the gap between two bursts
   of writes never lands.** A refresh replaces the one in flight
@@ -1145,31 +1111,6 @@ slice-planning gate forces its resolution before that slice is planned.
   test. No shipped listener is known to throw one. **Settled by** `messageOf`
   from `@/lib/thrown` in both, as `lib/probe/changes.ts` has.
 
-- **A link to a story's Story Settings can pop another story's running
-  reader without asking.** `useSurfaceNavigate`
-  (`hooks/use-surface-navigate.ts`) returns to a Story Settings already on
-  the stack by popping every screen above it, and never asks whose they
-  are. The story-leave guard holds a pop only while its own screen is
-  focused (`hooks/use-story-leave-guard.ts`), and the focused screen is
-  then the one with the link. A screen with unsaved work still asks: that
-  guard isn't tied to the focus (`hooks/use-unsaved-changes-guard.ts`). So
-  with story S's Story Settings on the stack, story T's reader running
-  above it and the link to S pressed above both, T's reader goes with no
-  `Cancel & leave`. Once T's last screen is off the stack the open story
-  is cleared (`hooks/use-open-story-lifetime.ts`) while its run is still
-  live. Two places have it: the probe tab's links to Story Settings ·
-  Memory (`components/diagnostics/probe/use-story-settings-link.ts`) and
-  Embedding models' rows in App Settings
-  (`components/compounds/embedding-models-panel.tsx`). It is rare: opening
-  T drops S's screens unless one holds unsaved work
-  (`hooks/use-replace-story-stack.ts`), and leaving such a screen asks
-  first, so it takes a save that landed over a store that couldn't be
-  re-read (`components/settings/save-session-core.tsx`). Slice 7b.9's fix
-  to the leave guard (R7) doesn't change it. Found planning Slice 7b.7
-  (2026-12-27), by reading, not reproduced. **Settled by** a fix in
-  `useSurfaceNavigate`: push where another story's screen stands between,
-  as `useAboveStoryNavigate` does off the open story's stack.
-
 - **A link inside a sentence has no touch-target rule.**
   [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
   names rows, form inputs, `Chip` and `IconAction`. A link drawn as a
@@ -1245,46 +1186,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-27), whose plan kept the shared list's files closed.
   **Settled by** one helper for both when either is next edited.
 
-- **Back to a long form screen moves its scroll up.** On desktop, Story
-  Settings · Memory left at its bottom through `Open probe →` came back
-  176 px higher (`scrollTop` 1278, then 1102), so the Probe section the
-  user left is mostly out of view. For one frame as the screen shows again
-  its form rows are laid out taller, and the browser moves the scroll as
-  they settle. The Actions menu's hub row does the same. The likely cause,
-  read and not traced: `FormRow` (`components/compounds/form-row.tsx`)
-  measures a width of 0 while the screen is `display: none`, reads it as
-  narrow and stacks its label over its control until it measures again.
-  Found in Slice 7b.7 (2026-12-27).
-  **Settled by** ignoring a width of 0 there.
-
-- **The reader's embedder-failure card overflows a narrow phone.** On the
-  emulator at 360 dp its action row, `Switch embedder`, `Retry` and
-  `Dismiss`, is wider than the card (`components/compounds/entry-card.tsx`):
-  `Dismiss` runs past the card's edge and is cut at the screen's, and a
-  horizontal scrollbar shows over the suggestions. Seen at Slice 7b.7's
-  emulator pass (2026-12-27), not that slice's. **Settled by** letting the
-  action row wrap.
-
-- **The `Memory incomplete` pill crowds the title out of a narrow phone's
-  top bar.** On the emulator at 360 dp,
-  `Memory incomplete — 27 rows pending` leaves the reader's story title no
-  more than `…`, and cuts Story Settings' breadcrumb to `/ Story ..`, which
-  is gone at font scale 1.3. The pill
-  (`components/compounds/generation-status-pill.tsx`) keeps an error's text
-  on phone on purpose
-  ([generation-status-pill.md](../ui/patterns/generation-status-pill.md)),
-  taking it for a short sentence. Seen at Slice 7b.7's emulator pass
-  (2026-12-27), not that slice's. At 320 dp the reader's Actions button goes
-  too, pushed off the screen's right edge by `29 rows pending`, so its menu
-  can't be opened while the pill shows; at 360 dp it is there. By reading,
-  the same cause: the bar's right cluster
-  (`components/shells/screen-shell.tsx:133-167`) doesn't shrink, so once the
-  title has given all its width the cluster runs past the edge, Actions
-  last. Seen at Slice 7b.9's emulator check (2026-12-28), not compared with
-  `main`; that slice changes neither the bar nor the pill. **Settled by** a
-  shorter text on phone. Ruling the title's loss fine would still leave the
-  button lost at 320 dp.
-
 - **The probe tab doesn't fit a very short window.** Neither its empty
   states nor its loading line scrolls, and at desktop width a hub 250 px high
   cuts the loading line off, one 200 px high the empty state too. At phone
@@ -1300,26 +1201,6 @@ slice-planning gate forces its resolution before that slice is planned.
   emulated). A short phone's table is Milestone 9.5's
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
-
-- **A Story Settings save whose re-read fails leaves the open story on its
-  old settings.** `saveStorySettingsSession`
-  (`lib/actions/stories/update-story-settings.ts`) commits, then throws the
-  stale-store error when `rehydrateStories` fails, before it hands the
-  saved settings to the open story. The user reads "Saved, but this screen
-  is out of date. Reload to see the current values.", and until that reload
-  the open story runs on the old value of every setting. For the probe that
-  means a switch turned off goes on capturing: the retrieval phase reads it
-  from the open story. A switch flipped back while such a save is out is lost
-  too: the screen shows it off and clean, and on again once the store has
-  caught up. Raised by CodeRabbit on Slice 7b.7 (2026-12-27),
-  checked by reading. **Settled by** handing `settings`, parsed from the
-  committed row, to the open story before the throw. That leaves a second
-  fault in the same case, older than the slice and read, not reproduced
-  (Slice 7b.7, #941): the `stale-store` branch of `commit`
-  (`components/settings/save-session-core.tsx`) releases a waiting leave
-  without looking for an edit made while the write was out, so that edit
-  is lost. **Settled by** comparing the drafts with what was committed
-  before it releases one, as the clean path below it does.
 
 - **Opening the hub again reads the probe tab's data twice.** The route bumps
   the focus tick in an effect of its own (`app/diagnostics/index.tsx`), which
@@ -1382,23 +1263,15 @@ slice-planning gate forces its resolution before that slice is planned.
     because an entry's number alone can't say which turn it was
     (`capture-card.tsx`). Tests and the E2E spec look a card up by that name.
 
-- **A second Story Settings screen can undo what the first one saved.** The
-  Memory tab's knobs seed their draft once and compare it with the stored
-  value (`components/story-settings/memory-knobs-panel.tsx`), so when another
-  screen saves one, this one counts as edited, with the old value, and its
-  `Save` writes that back, with every other knob beside it. The Generation
-  tab's authoring aids are written the same way (`authoring-aids-panel.tsx`).
-  Reached by `Edit info` in the story list, then the
-  breadcrumb's story title to the reader, then its `Memory incomplete` pill,
-  which pushes a second Story Settings on top
-  (`app/reader-composer/[branchId].tsx`) where the other links return to the
-  one on the stack (`hooks/use-surface-navigate.ts`). The Probe switch beside
-  the knobs had the same fault and follows the stored value now. While it
-  counts as edited, the screen underneath also holds the leave guards. Found
-  at Slice 7b.7's review (2026-12-27): the switch reproduced in a test, the
-  knobs and the route by reading. **Settled by** drafts that exist only while
-  they differ from what is stored, which Slice 7c.1's one save session per tab
-  expects of a clean tab, and by the pill's link through `useSurfaceNavigate`.
+- **A second Story Settings screen can undo what the first one saved.** No
+  panel does any more: each holds only what was edited. The second screen
+  is still pushed, by the reader's `Memory incomplete` pill
+  (`app/reader-composer/[branchId].tsx`) and the two fix buttons of a
+  failure entry (`components/reader/system-entry-actions.tsx`), where the
+  other links return to the one on the stack
+  (`hooks/use-surface-navigate.ts`). Found at Slice 7b.7's review
+  (2026-12-27), by reading. **Settled by** those three through
+  `useSurfaceNavigate`.
 
 - **A `Disclosure`'s summary isn't spoken.** Its toggle row
   (`components/compounds/disclosure.tsx`) is named by `label` alone, so
@@ -1503,25 +1376,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** changing the sentence or the links, and a floor for accent as
   text.
 
-- **A file shared from a phone stays in the app's cache.** `saveJsonFile`'s
-  native side (`lib/avts/save-file.native.ts`) writes the file to `Paths.cache`,
-  opens the share sheet and never removes it, and nothing else in the app clears
-  that directory. So a probe capture's export leaves the story text it holds
-  there after the sheet closes, shared or not, until the system or the user
-  clears the cache; deleting the capture or the story doesn't touch the copy.
-  Every `.avts` export has done the same since before the probe's.
-  [Privacy](../observability.md#privacy) says so. Read, not run. Found at
-  Slice 7b.9 (2026-12-28). **Settled by** removing the file once the share sheet
-  closes, after checking on a device that the receiving app has read it by then,
-  and taking the sentence out of Privacy.
-
-- **The reader's wireframe leaves the composer live in a paused embedder
-  swap.** `reader-composer.html`'s `error-swap-paused` state keeps Send live,
-  and `Deep` with it, while the app disables the whole composer for as long as a
-  swap is pending (`app/reader-composer/[branchId].tsx:2260`, `swapPending`).
-  Seen by running the wireframe at Slice 7b.9 (2026-12-28). **Settled by** the
-  state holding the composer as the app does.
-
 - **The two decoders of a capture's row pass for each other.**
   `decodeCaptureListRow` and `decodeCaptureColumns` (`lib/probe/read.ts`)
   both take `readonly unknown[]` and return `CaptureColumns`, over queries
@@ -1532,47 +1386,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a labelled tuple per query as its decoder's parameter,
   tried at that review: three files, and eight type errors to settle, six
   of them in tests.
-
-- **`iconography.md` names two glyphs the entry card doesn't draw.** Its
-  [Per-entry actions](../ui/foundations/iconography.md#per-entry-actions)
-  table, and the row composition under it, give `RotateCw` for regenerate
-  and `CalendarClock` for flip era. `EntryCard`
-  (`components/compounds/entry-card.tsx`) draws `RefreshCw` and
-  `ArrowLeftRight`. Found planning Slice 7b.9 (2026-12-27). The row
-  composition's
-  [width budget](../ui/foundations/iconography.md#flat-5-icon-row) is off too:
-  it counts 20 px icons with 8 px gaps, and the card draws 16 px icons in boxes
-  of 22, 24 or 28 px, 2 px apart (`components/compounds/entry-card.tsx:1420`,
-  `global.css`'s `--icon-action-h-sm`), so six actions take 178 px at
-  comfortable density, not 160. **Settled by** one of the two following the
-  other, the budget with the glyphs.
-
-- **The branch navigator wireframe's delete confirm gives a reason of its
-  own.** Its blocked line reads "Unavailable while generating."
-  (`docs/ui/screens/reader-composer/branch-navigator/branch-navigator.html:527`),
-  where the app gives the generation gate's reason
-  (`components/reader/use-branch-delete-confirm.ts:41-45`), such as
-  "Generation is in flight. Cancel to edit." Found at Slice 7b.9
-  (2026-12-28). **Settled by** the state giving the gate's reason, as the
-  app does.
-
-- **The entry card's head clearance stops at six actions.** `headClearance`
-  (`components/compounds/entry-card.tsx:1026-1030`) gives `pr-44` to six and to
-  anything above, where
-  [entry-card.md](../ui/patterns/entry-card.md#action-cluster) has the padding
-  grow with the number of actions shown, to keep the cluster's room clear. Seven
-  need more, `pr-52` by the function's own sums. Unreachable while the reader
-  passes no `onFlipEra`. Found at Slice 7b.9 (2026-12-28). **Settled by**
-  whoever wires flip era widening it.
-
-- **A reply without reasoning grows as it commits.** The streaming card's head
-  has no globe, so its line is the glyph and the count, shorter than the
-  committed card's icon action wherever nothing sets the line's height. Measured
-  above phone width in stories at Slice 7b.9 (2026-12-28): at comfortable density
-  the head goes from 41 to 53 px, against the head's own comment that a commit
-  never changes the layout (`components/compounds/entry-card.tsx:1224`). Older
-  than that slice. **Settled by** a floor of one icon action on the head line at
-  every width that lacks one.
 
 - **On Android a card's action keeps its grey pressed square after a touch.**
   Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the
@@ -1600,16 +1413,6 @@ slice-planning gate forces its resolution before that slice is planned.
   positions within 4 of the entry, which a run of `system` entries can
   defeat; a real one asks for the next entry.
 
-- **Every row wrapper of the reader renders on each streamed chunk on
-  desktop.** One prop is new each time, `onRetrySystemEntry`
-  (`app/reader-composer/[branchId].tsx:1927`): its `useCallback` depends on
-  the `onRetry` of `useSystemEntryActions`, which changes with every chunk.
-  All 50 wrappers render, none of the cards inside. Android renders the
-  cards too, for
-  [another reason](lessons-learned/expo-dom-bridge-identity-and-rejections.md).
-  Counted at Slice 7b.9's load test (2026-12-28), on `main` too. **Settled
-  by** a stable callback.
-
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
   row, the open suggestions strip, the composer and the keyboard fill the
@@ -1621,30 +1424,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-28), not compared with `main`; that slice doesn't change the
   composer's height on Android. **Settled by** the strip, the composer or
   both giving way while an entry is edited.
-
-- **A phone reply's token count takes taps over the first line of its text.**
-  The count has a line of its own on a phone, and its toggle reaches the 44 px
-  tap floor by lying over the top 12 px of the reply's first line, as wide as
-  the count is (`COUNT_LINE_CLASS`, `components/compounds/entry-card.tsx`). On
-  the emulator, with real touches: a tap there opens the token panel, a swipe
-  begun there scrolls as anywhere, and a long press there selects nothing,
-  while one lower on the same line selects its word. Chromium also hands the
-  toggle taps on the prose just below, down to about 20 px (2 to 8 on `main`,
-  whose toggle has no floor), and a rich reply that begins with a `<summary>`
-  loses the top of it. Found at Slice 7b.9, measured at its review
-  (2026-12-28). **Settled by** ruling it fine, a 32 px toggle that stops at the
-  text (under [the floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)),
-  or a taller count line, at 12 px more on every reply's head.
-
-- **A reader beside an expanded Browse rail is as narrow as a phone's, and its
-  token count still sits beside the icons.** The count takes its own line by the
-  window's tier (`countOwnLine`, `components/compounds/entry-card.tsx`), and in a
-  desktop window of about 640 to 767 px the rail, expanded by hand, leaves the
-  reader some 340 to 470 px. In a story of the real surface at 700 px, on a reply
-  with reasoning: 3 lines with five actions, as on `main`, and 7 with the probe's
-  sixth. Not on Android, whose document reads its own width (by reading). Found
-  at Slice 7b.9's review (2026-12-28). **Settled by** deciding the count's line
-  from the reader's own width.
 
 - **`No capture for this turn` can give three reasons that aren't so.** In a
   duplicated story: a copy keeps the Probe switch and its replies' action ids
@@ -1699,21 +1478,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/compounds/diagnostics-settings-panel.tsx`) repeats
   `ExternalLink` (`about-settings-panel.tsx`) and
   `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
-  padding, hover and a disabled state. The fallback to `Untitled story` in
-  `diagnostics-tab-panel.tsx` is also in `embedding-status-list.tsx` and
-  `remove-local-model-copy.ts`. Found at Slice 7b.9's final review
-  (2026-12-28). **Settled by** one text-link compound, and one helper that
-  names a story.
-
-- **On a 320 px phone five entry actions cover the edge of the globe.** On a
-  reply with reasoning, at comfortable density, in the reader with its
-  10 px scrollbar gutter, the pencil lies over the right 8 of the globe's
-  28 px: a press on the globe's centre lands, one on that edge doesn't.
-  Clear from 328 px. Two cards have five: a reply in the open region with
-  the probe off, by reading the same on `main`, and a closed chapter's
-  reply with the probe on, new with Slice 7b.9 (by reading, four actions on
-  `main`). Measured in stories at that slice's final review (2026-12-28).
-  The rule that closes the head up below 360 px
-  ([entry-card.md](../ui/patterns/entry-card.md#per-kind-structure)) is for
-  six actions alone. **Settled by** that rule for five actions too, at the
-  price of the book on a closed chapter's card.
+  padding, hover and a disabled state. The fallback has one helper now.
+  Found at Slice 7b.9's final review (2026-12-28). **Settled by** one
+  text-link compound.

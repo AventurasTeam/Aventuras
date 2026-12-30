@@ -129,11 +129,12 @@ export function ScreenShell({
   const inlineCenterExtras = !isPhone ? centerExtras : null
   const chipStripCenterExtras = isPhone ? centerExtras : null
 
-  // Right cluster — derived from variant + hideSelfReferentialIcon.
+  // Right cluster — derived from variant + hideSelfReferentialIcon. The status slot gives way
+  // before the icons, which don't shrink. No overflow clip: it would cut the pill's focus ring.
   const rightCluster = (
-    <View className="flex-row items-center gap-1">
+    <View className="min-w-0 shrink flex-row items-center gap-1">
       {isInStory && statusSlot != null ? (
-        <View className="mr-1 flex-row items-center gap-2">{statusSlot}</View>
+        <View className="mr-1 min-w-0 shrink flex-row items-center gap-2">{statusSlot}</View>
       ) : null}
       {isAppRoot && !hideSelfReferentialIcon ? (
         <IconAction

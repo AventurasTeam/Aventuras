@@ -2,7 +2,10 @@
 import { NavigationContext } from '@react-navigation/native'
 import { renderHook } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
+import { branchesStore, currentStoryStore, resetAllStores } from '@/lib/stores'
 
 import { routePathname, stackIndexOfPath, useSurfaceNavigate } from './use-surface-navigate'
 
@@ -233,5 +236,84 @@ describe('useSurfaceNavigate — a link to a screen already on the stack', () =>
     )
     expect(dispatch).not.toHaveBeenCalled()
     expect(router.dismiss).toHaveBeenCalledWith(1)
+  })
+})
+
+// principles.md → Stack-aware Return: such a pop would skip the open story's leave guards.
+describe("useSurfaceNavigate — another story's screen beneath the open story's", () => {
+  const library = { key: 'l', name: 'index' }
+  const settingsOf = (storyId: string) => ({
+    key: `ss-${storyId}`,
+    name: 'story-settings/[storyId]',
+    params: { storyId },
+  })
+  const readerOf = (branchId: string) => ({
+    key: `r-${branchId}`,
+    name: 'reader-composer/[branchId]',
+    params: { branchId },
+  })
+  const hub = { key: 'hub', name: 'diagnostics/index' }
+  const LINK = '/story-settings/story_1?tab=memory'
+
+  function openStory(storyId: string, branchId: string) {
+    currentStoryStore.set({
+      storyId,
+      branchId,
+      definition: storyDefinitionSchema.parse({
+        mode: 'adventure',
+        narration: 'second',
+        genre: { label: 'Fantasy', promptBody: '' },
+        tone: { label: 'Wry', promptBody: '' },
+        setting: '',
+        calendarSystemId: 'gregorian',
+        worldTimeOrigin: { year: 0 },
+      }),
+      settings: STORY_SETTINGS_DEFAULTS,
+    })
+  }
+
+  function follow(routes: readonly { name: string }[]) {
+    const dispatch = vi.fn()
+    const { result } = renderHook(() => useSurfaceNavigate(), {
+      wrapper: withNavigation(() => ({ index: routes.length - 1, routes }), dispatch),
+    })
+    result.current(LINK)
+    return dispatch
+  }
+
+  function expectPopped(dispatch: ReturnType<typeof follow>, count: number) {
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'SET_PARAMS', source: 'ss-story_1' }),
+    )
+    expect(router.dismiss).toHaveBeenCalledExactlyOnceWith(count)
+    expect(router.push).not.toHaveBeenCalled()
+  }
+
+  afterEach(() => resetAllStores())
+
+  it("opens a second one over the open story's, and leaves the first one's params alone", () => {
+    openStory('story_2', 'br_2')
+    const dispatch = follow([library, settingsOf('story_1'), readerOf('br_2'), hub])
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(LINK)
+    expect(router.dismiss).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it("pops to the open story's own, over its reader on another branch", () => {
+    openStory('story_1', 'br_1')
+    branchesStore.hydrate('story_1', [
+      { id: 'br_fork', name: 'fork', parentBranchId: null, forkEntryId: null, createdAt: 0 },
+    ])
+    expectPopped(follow([library, settingsOf('story_1'), readerOf('br_fork'), hub]), 2)
+  })
+
+  it('pops with no story open', () => {
+    expectPopped(follow([library, settingsOf('story_1'), readerOf('br_2'), hub]), 2)
+  })
+
+  it("pops when the open story's screens are all beneath it", () => {
+    openStory('story_2', 'br_2')
+    expectPopped(follow([library, readerOf('br_2'), settingsOf('story_1'), hub]), 1)
   })
 })

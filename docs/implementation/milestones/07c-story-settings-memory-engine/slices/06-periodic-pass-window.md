@@ -165,7 +165,7 @@ write writes the status, except a failed resolve.
   classifier override resolves to its own model and that model's window.
 - **No live settings read.** The resolve reads through the `cfg`
   binding of `periodic-classifier.ts:191`, the run's own app settings
-  (`ctx.runSettings.appSettings`). `eslint.config.js:370-386` refuses an
+  (`ctx.runSettings.appSettings`). `eslint.config.js:387-403` refuses an
   `appSettingsStore` import in every source file under
   `lib/pipeline/definitions/` but one, so in the two this slice adds.
 - **A failed resolve** fails the phase before `running`: the status

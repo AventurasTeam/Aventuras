@@ -38,7 +38,7 @@
   .vp-stage-wrap { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 100%; min-height: 0; flex: 1; }
   .vp-stage-meta { font-size: 11px; color: var(--ink-muted); font-family: monospace; }
   .vp-stage-meta strong { color: var(--ink); }
-  .viewport { container-type: inline-size; background: var(--bg-region); border: 1px solid var(--line); border-radius: 4px; width: 100%; max-width: var(--vp-width, 1280px); transition: max-width 0.25s ease; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+  .viewport { container: viewport / inline-size; background: var(--bg-region); border: 1px solid var(--line); border-radius: 4px; width: 100%; max-width: var(--vp-width, 1280px); transition: max-width 0.25s ease; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
 
   /* phone chip strip — surfaces below the top-bar at phone tier; chapter / time / branch chips
      migrate here from the top-bar per navigation.md → Reader chip strip. The Browse chip
@@ -120,6 +120,7 @@
   .gen-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s infinite; }
   .gen-status.error { border-color: #b45309; background: #b45309; color: #fff; }
   .gen-status.error .dot { background: var(--warn); animation: none; }
+  #gen-label-short { display: none; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(74,168,136,0.5);} 70% { box-shadow: 0 0 0 5px rgba(74,168,136,0);} 100% { box-shadow: 0 0 0 0 rgba(74,168,136,0);} }
 
   /* cancel popover anchored to the active status pill — see principles.md → Edit restrictions */
@@ -421,8 +422,9 @@
   /* main */
   main { display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
   /* entries-wrap is the relative anchor for the floating scroll chrome (jump buttons).
-     .entries scrolls inside it; .scroll-chrome floats over the visible scroll viewport. */
-  .entries-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+     .entries scrolls inside it; .scroll-chrome floats over the visible scroll viewport.
+     The reader's own width lays out an entry's head (entry-card.md → Head layout). */
+  .entries-wrap { container: reader / inline-size; flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
   .entries { flex: 1; overflow: auto; padding: 20px 28px; max-width: 860px; margin: 0 auto; width: 100%; box-sizing: border-box; }
 
   /* boundary shimmer — permanent edge skeleton above / below the document's slice */
@@ -570,6 +572,11 @@
   /* the draft and the mode picker stay live through every gate (principles.md -> What's not gated);
      a turn refuses only Send, regen and Deep */
   .composer.generating .regen-btn { opacity: 0.45; pointer-events: none; }
+  /* an embedder switch disables the whole composer, the draft and the mode picker too, and a line
+     under it says why (principles.md -> Composer mode) */
+  .composer-reason { display: none; font-size: 11px; color: var(--ink-muted); }
+  .composer.disabled .composer-reason { display: block; }
+  .composer.disabled .composer-input, .composer.disabled .mode-picker, .composer.disabled .regen-btn { opacity: 0.45; pointer-events: none; }
   /* Deep capture of the next turn: only while the probe is on at app + story level. */
   .deep-check { display: none; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-muted); cursor: pointer; }
   body[data-probe="on"] .deep-check { display: inline-flex; }
@@ -621,7 +628,8 @@
      Phone tier (< 640 px) collapses chrome per the foundations
      contract: chapter / time / branch chips migrate from the
      top-bar to a phone-only chip strip below; rail force-
-     collapsed to edge strip; gen-pill text label hidden.
+     collapsed to edge strip; gen-pill text label hidden, or short on
+     a sticky error.
      Tablet (640-1023 px) inherits desktop chrome verbatim.
      ========================================================= */
 
@@ -633,8 +641,9 @@
     .crumb-time { display: none; }
     #branch-chip { display: none; }
     .crumb-primary { max-width: none; flex: 1; }
-    /* gen-pill becomes icon-only */
+    /* gen-pill becomes icon-only while a run is active; a sticky error keeps a short text */
     #gen-label { display: none; }
+    .gen-status.error #gen-label-short { display: inline; }
     /* rail not present in-place on phone — accessed via the Browse chip in the
        phone chip strip below the top-bar. No right-edge strip; Browse is
        bottom-anchored visually (chip in strip, sheet from bottom) so trigger
@@ -643,9 +652,6 @@
     aside.right { display: none; }
     /* surface the phone chip strip below the top-bar */
     .phone-chip-strip { display: flex; }
-    /* the token count takes its own line under the meta line's icons, clear of the entry actions */
-    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
-    .bubble-meta .tok-display { flex-basis: 100%; }
     /* peek head shows ← back instead of × on phone — sheets dismiss via handle
        / backdrop, so the head's left-side back navigates within the sheet
        (return to rail row-list state) rather than dismissing. Desktop × stays. */
@@ -684,6 +690,17 @@
       margin: 8px auto 0;
       flex-shrink: 0;
     }
+  }
+
+  /* The token count takes its own line under the meta line's icons, clear of the entry actions:
+     on phone, and in any reader short of room for it, as one beside an open rail can be. */
+  @container viewport (max-width: 639px) {
+    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
+    .bubble-meta .tok-display { flex-basis: 100%; }
+  }
+  @container reader (max-width: 589px) {
+    .bubble-meta { flex-wrap: wrap; row-gap: 8px; }
+    .bubble-meta .tok-display { flex-basis: 100%; }
   }
 
   /* Tablet tier — 640-1023 px container — desktop chrome density. */
@@ -934,6 +951,7 @@
     <div class="gen-status" id="gen-pill" title="Click to cancel">
       <span class="dot"></span>
       <span id="gen-label">generating narrative&hellip;</span>
+      <span id="gen-label-short"></span>
       <div class="gen-cancel-popover" id="gen-cancel-popover">
         <button class="gen-cancel-action" id="gen-cancel-action">Cancel generation</button>
       </div>
@@ -1301,6 +1319,7 @@
             <div class="cancel-btn hidden" id="cancel-btn">&times; Cancel</div>
           </div>
         </div>
+        <div class="composer-reason" id="composer-reason"></div>
       </div>
     </div>
   </main>
@@ -1776,6 +1795,7 @@
   // gen state → status pill + streaming entry + composer send/cancel + memory-run banner
   const genStatus = document.getElementById('gen-pill');
   const genLabel = document.getElementById('gen-label');
+  const genLabelShort = document.getElementById('gen-label-short');
   const streamingEntry = document.getElementById('streaming-entry');
   const composer = document.getElementById('composer');
   const sendBtn = document.getElementById('send-btn');
@@ -1800,7 +1820,13 @@
     'error-stale': 'Memory incomplete — 12 rows pending',
   };
 
-  const errorStates = new Set(['error-swap-paused', 'error-stale']);
+  // A sticky error's label on phone; the accessible name stays the whole one.
+  const errorShortLabels = {
+    'error-swap-paused': 'Switch paused',
+    'error-stale': 'Memory incomplete',
+  };
+
+  const errorStates = new Set(Object.keys(errorShortLabels));
 
   // No v1 phase is non-blocking: updating-memory and chapter-close hold the gate like the
   // rest, keep the accent fill and the slot, and own the cancel; the banner shows beside them
@@ -1880,6 +1906,14 @@
     deepCheck.title = reason ?? deepHint;
   }
 
+  // The one gate that holds the draft too: a switch refuses the turn the user would write.
+  const SWITCH_HOLDS = 'Unavailable while the embedder switch finishes.';
+  const composerReason = document.getElementById('composer-reason');
+  function setComposerDisabled(reason) {
+    composer.classList.toggle('disabled', reason != null);
+    composerReason.textContent = reason ?? '';
+  }
+
   function setGenState(state) {
     genState = state;
     // A turn running means Send already ran the deferred work ahead of it.
@@ -1887,14 +1921,18 @@
     const label = genPhaseLabels[state];
     const isError = errorStates.has(state);
     const memoryRun = memoryRuns[state];
-    setSendWaiting(memoryRun ? memoryRun.sendWaits : null);
+    const switchHolds = state === 'error-swap-paused' ? SWITCH_HOLDS : null;
+    setComposerDisabled(switchHolds);
+    setSendWaiting(switchHolds ?? memoryRun?.sendWaits ?? null);
     if (label) {
       genStatus.classList.add('visible');
       genStatus.classList.toggle('error', isError);
       genLabel.textContent = label;
+      genLabelShort.textContent = errorShortLabels[state] ?? '';
 
       if (isError) {
-        // Error state: sticky pill, error-tinted, no streaming, composer stays normal.
+        // Error state: sticky pill, error-tinted, no streaming. The composer stays live, but for
+        // a paused embedder switch, which disables it whole.
         // Tap routes to Settings (here we just open the cancel popover with a Settings action).
         streamingEntry.classList.remove('visible');
         composer.classList.remove('generating');
@@ -1965,7 +2003,7 @@
       'before-turn': memoryRuns['updating-memory'],
       'before-turn-close': memoryRuns['chapter-close'],
     }[state] ?? memoryRun;
-    setDeepHeld(waitsOn ? waitsOn.sendWaits : turnStates.has(state) ? 'Generation is in flight. Cancel to edit.' : null);
+    setDeepHeld(switchHolds ?? (waitsOn ? waitsOn.sendWaits : turnStates.has(state) ? 'Generation is in flight. Cancel to edit.' : null));
     document.querySelectorAll('[data-gen]').forEach(b => {
       b.classList.toggle('active', b.dataset.gen === state);
     });

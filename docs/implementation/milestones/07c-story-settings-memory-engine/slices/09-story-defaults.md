@@ -175,12 +175,12 @@ authoritative; it carries R6.5 and R6.8.
 The seams this slice builds on:
 
 - **The section hook is `useAppSettingsSection`**
-  (`components/app-settings/save-session.tsx:140-178`): `id`, `tab`,
+  (`components/app-settings/save-session.tsx:142-180`): `id`, `tab`,
   `rank`, `dirtyFields`, `getOps`, `getDraftSnapshot`, `invalidReason`
   and `reset`. The session reads `getOps` once, to build the write, and
   compares `getDraftSnapshot()` before the commit and after it; a
   section whose draft didn't move is reset
-  (`components/settings/save-session-core.tsx:372-393,435-451`).
+  (`components/settings/save-session-core.tsx:408-429,473-496`).
   `getDraftSnapshot` is required, and each section here returns its
   draft.
 - **Sections order by tab, `rank`, then `id`**
@@ -293,8 +293,8 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
 - **`ComposerControls`**, in
   `components/story-settings/composer-controls.tsx`, holds the four
   controls lifted out of `AuthoringAidsPanel`
-  (`components/story-settings/authoring-aids-panel.tsx:216-270`, gated
-  at `:147-158`): composer modes, wrap POV, suggestions and suggestions
+  (`components/story-settings/authoring-aids-panel.tsx:247-303`, gated
+  at `:175-186`): composer modes, wrap POV, suggestions and suggestions
   per turn, with their test ids and copy keys unchanged. Props:
   - `value: ComposerPrefs`, where `ComposerPrefs` is
     `Pick<StorySettings, 'composerModesEnabled' | 'composerWrapPov' | 'suggestionsEnabled' | 'suggestionCount'>`,
@@ -302,14 +302,14 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
   - `onChange: (next: ComposerPrefs) => void`;
   - `mode?: StoryMode | ComposerModeProblem`, where
     `ComposerModeProblem` is `'missing' | 'unrecognized'`, today's two
-    problem copies (`authoring-aids-panel.tsx:138-154`), declared and
+    problem copies (`authoring-aids-panel.tsx:166-182`), declared and
     exported here; if Slice 7c.2 landed first, it moves here from
     `authoring-aids-panel.tsx`, where 7c.2 declared it, and its
     importers follow;
   - `disabled?: boolean` and `disabledReason?: string`, the host's run
     gate.
 - **The gates move with the controls.** `modesGateHint` and
-  `wrapPovInert` (`:149-158`) become the component's. With `mode`
+  `wrapPovInert` (`:177-186`) become the component's. With `mode`
   absent nothing gates on mode: the modes switch is live and wrap POV
   is inert only while modes and suggestions are both off. `creative`
   and the two problems gate as today. With `mode` absent, wrap POV's
@@ -318,7 +318,7 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
   `locales/en/story-settings.json`.
 - **`AuthoringAidsPanel` renders it** with the four values it holds
   today and its mode: the one it derives from its `definition` prop
-  today (`:138-140`), or, once Slice 7c.2 has landed, its
+  today (`:156-158`), or, once Slice 7c.2 has landed, its
   `mode: StoryMode | ComposerModeProblem` prop, which replaces
   `definition`. It keeps its session registration, flagged wrap POV,
   the categories editor, the suggestions gate on the editor and
@@ -339,9 +339,9 @@ unit-tested:
 - **A draft is held only once edited,** as the Providers and Profiles
   tabs hold theirs (`components/app-settings/use-provider-drafts.ts:25-45`):
   with none held, a section shows the store's values and reads clean,
-  and its `reset` drops the held one. A draft seeded into state at
-  mount, as `MemoryKnobsPanel` seeds its own
-  (`memory-knobs-panel.tsx:40`), would turn this tab dirty with no edit:
+  and its `reset` drops the held one. `MemoryKnobsPanel` holds its own
+  the same way (`components/story-settings/use-held-edits.ts`). A draft
+  seeded into state at mount would turn this tab dirty with no edit:
   a Save whose re-read failed re-seeds it from the old values, and the
   next write that re-reads the store moves the baseline under it.
 - **The Memory draft and its operation, with the knobs' own helpers.**
@@ -360,7 +360,7 @@ unit-tested:
 - **An operation holds only what changed,** as the Providers and Profiles
   tabs' sections build theirs
   (`components/app-settings/provider-draft-section.tsx:42-48`,
-  `assignments-zone.tsx:141-143`). The session compares drafts after the
+  `assignments-zone.tsx:149-151`). The session compares drafts after the
   commit, never operations, so a diff the reload empties does no harm.
   Writing the whole group instead would undo a save: one that lands with
   a failed re-read leaves the store behind the row and resets the draft
@@ -796,7 +796,7 @@ new):
 
 - **Whether the default palette dims with the default suggestions
   switch off.** Story Settings dims its editor
-  (`authoring-aids-panel.tsx:283`), but a default palette still seeds a
+  (`authoring-aids-panel.tsx:316`), but a default palette still seeds a
   story that turns suggestions on later, and canon's Story Defaults
   section names no gate. Recommended: not dimmed. Developer, at
   planning.

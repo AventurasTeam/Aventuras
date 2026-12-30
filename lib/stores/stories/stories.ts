@@ -24,6 +24,8 @@ type StoriesSnapshot = {
 
 type StoriesState = StoriesSnapshot & {
   apply: (rows: StoryRow[]) => void
+  /** Settings known to be on disk, after a save whose re-read failed. */
+  applySettings: (storyId: string, settings: StorySettings) => void
   setOpenFailure: (failure: OpenFailure) => void
   clearOpenFailure: (storyId: string, expectedKind?: OpenFailureKind) => void
   __reset: () => void
@@ -43,6 +45,8 @@ const store = createStore<StoriesState>()((set) => ({
           : Object.fromEntries(retainedFailures)
       return { rows, openFailures }
     }),
+  applySettings: (storyId, settings) =>
+    set((s) => ({ rows: s.rows.map((row) => (row.id === storyId ? { ...row, settings } : row)) })),
   setOpenFailure: ({ storyId, kind }) =>
     set((s) => ({ openFailures: { ...s.openFailures, [storyId]: kind } })),
   clearOpenFailure: (storyId, expectedKind) =>
@@ -119,6 +123,7 @@ const api = store.getState()
 export const storiesStore = {
   useStories,
   getStories,
+  applySettings: api.applySettings,
   setOpenFailure: api.setOpenFailure,
   clearOpenFailure: api.clearOpenFailure,
   __reset: api.__reset,

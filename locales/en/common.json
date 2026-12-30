@@ -3,6 +3,7 @@
   "cancel": "Cancel",
   "close": "Close",
   "save": "Save",
+  "untitledStory": "Untitled story",
   "disabledWithReason": "{{label}}, {{reason}}",
   "countSuffix": "({{value}})",
   "labelWithCount": "{{label}} ({{value}})",
@@ -193,7 +194,9 @@
       "error": {
         "memoryIncomplete_one": "Memory incomplete — {{count}} row pending",
         "memoryIncomplete_other": "Memory incomplete — {{count}} rows pending",
-        "swapPaused": "Embedder switch paused — waiting on you"
+        "memoryIncompleteShort": "Memory incomplete",
+        "swapPaused": "Embedder switch paused — waiting on you",
+        "swapPausedShort": "Switch paused"
       },
       "cancelGeneration": "Cancel generation",
       "cancelChapterClose": "Cancel chapter close",
@@ -475,7 +478,8 @@
     "title": "Unsaved changes",
     "body": "You have unsaved changes on this screen. Save them, discard them, or stay here.",
     "discard": "Discard",
-    "save": "Save"
+    "save": "Save",
+    "screenStale": "This screen is out of date, so the last change can't be saved from here."
   },
   "storyLeave": {
     "title": "Generation in flight",

@@ -15,6 +15,7 @@ import {
   parseRow,
   rowsDirtyTargets,
   rowsOf,
+  savesSameRow,
   type OverrideRow,
   type OverrideRows,
 } from './models-panel-state'
@@ -341,6 +342,27 @@ describe('rowsDirtyTargets', () => {
     expect(
       rowsDirtyTargets({ narrative: edited(row, { customJsonText: '[1]' }) }, STORED),
     ).toStrictEqual(['narrative'])
+  })
+})
+
+describe('savesSameRow', () => {
+  const rowWith = (customJsonText: string) =>
+    edited(rowAt(rowsOf({ narrative: { providerId: 'prov-1', modelId: 'a' } }), 'narrative'), {
+      customJsonText,
+    })
+
+  it('reads custom JSON by its value, not by its text', () => {
+    expect(savesSameRow('narrative', rowWith('{"k":1,"j":2}'), rowWith('{ "j": 2, "k": 1 }'))).toBe(
+      true,
+    )
+    expect(savesSameRow('narrative', rowWith('{"k":1}'), rowWith('{"k":2}'))).toBe(false)
+  })
+
+  it('tells a row from no row, and never matches one that does not parse', () => {
+    expect(savesSameRow('narrative', undefined, undefined)).toBe(true)
+    expect(savesSameRow('narrative', rowWith(''), undefined)).toBe(false)
+    expect(savesSameRow('narrative', undefined, rowWith(''))).toBe(false)
+    expect(savesSameRow('narrative', rowWith('[1]'), rowWith('[1]'))).toBe(false)
   })
 })
 

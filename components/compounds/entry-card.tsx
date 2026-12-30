@@ -1,12 +1,13 @@
 import {
   AlertTriangle,
-  ArrowLeftRight,
   Book,
   Brain,
+  CalendarClock,
   GitBranch,
   Globe,
   Pencil,
   RefreshCw,
+  RotateCw,
   ScanSearch,
   SeparatorHorizontal,
   Trash2,
@@ -61,6 +62,7 @@ import {
 } from '@/lib/piggyback'
 import { cn } from '@/lib/utils'
 
+import { entryCardHead, type ReaderBand } from './entry-card-head'
 import { heldControl, turnStartControl } from './entry-card-hold'
 import { DetailsDisclosure, HeldTextQuote } from './entry-card-system'
 import {
@@ -189,6 +191,9 @@ type EntryCardProps = {
   /** Resolved by the host, not by a hook here: one window subscription for the whole
    *  list instead of one per card, so a resize re-renders rows only across a boundary. */
   tier: Tier
+  /** The width of the reader around the card, which the head lays out by; a host resolves it once,
+   *  as it does `tier`. Defaults to `wide`. */
+  readerBand?: ReaderBand
 
   // edit-restrictions (uniform):
   disabled?: boolean
@@ -1016,29 +1021,18 @@ function CutOffNoticeLine({ text, action, tier }: CutOffNoticeContent & { tier: 
   )
 }
 
-// On a 320 px phone six 28 px actions, the head's icons, which don't shrink, and the reader's 10 px
-// scrollbar gutter fit only edge to edge and without the book. From 360 px they fit as they are;
-// max-* includes its own width.
-const SIX_ACTIONS_NARROW = { gaps: 'max-[359.98px]:gap-0', glyph: 'max-[359.98px]:hidden' }
-
-// Clears the cluster at comfortable density, its widest: 28 px actions 2 px apart at right-2 over
-// the card's p-4, so pr-28 fits four and each further action needs 30 px more.
-function headClearance(actionCount: number): string {
-  if (actionCount <= 4) return 'pr-28'
-  return actionCount === 5 ? 'pr-36' : 'pr-44'
-}
-
-// `empty:hidden`: no count, no line. The toggle's 44 px phone tap floor ends at the icons' line and
-// lies over the body, margins cancelling its padding: z-10 keeps it above a rich entry's host.
-const COUNT_LINE_CLASS = cn(
-  'z-10 mb-3 flex-row empty:hidden',
-  '[&>[role=button]]:-mb-6 [&>[role=button]]:-mt-2 [&>[role=button]]:pb-6 [&>[role=button]]:pt-2',
-)
+// `empty:hidden`: no count, no line.
+const COUNT_LINE_CLASS = 'z-10 mb-3 flex-row empty:hidden'
+// The toggle's 44 px phone tap floor ends at the icons' line and lies over the body, margins
+// cancelling its padding: the line's z-10 keeps it above a rich entry's host.
+const COUNT_TAP_FLOOR_CLASS =
+  '[&>[role=button]]:-mb-6 [&>[role=button]]:-mt-2 [&>[role=button]]:pb-6 [&>[role=button]]:pt-2'
 
 export function EntryCard({
   kind,
   content,
   tier,
+  readerBand = 'wide',
   worldTimeLabel,
   worldTimeRaw,
   onEditTime,
@@ -1169,8 +1163,12 @@ export function EntryCard({
     delete: onDelete != null && kind !== 'opening',
   }
   const clusterCount = Object.values(cluster).filter(Boolean).length
-  // Beside the icons a phone's six actions leave the count a few px (entry-card.md → Per-kind structure).
-  const countOwnLine = tier === 'phone' && kind !== 'user_action' && kind !== 'system'
+  const head = entryCardHead({
+    metaLine: kind !== 'user_action' && kind !== 'system',
+    tier,
+    band: readerBand,
+    actions: showActions ? clusterCount : 0,
+  })
   const tokenCount =
     kind === 'streaming' ? (
       <Text size="xs" variant="muted" className="leading-none">
@@ -1180,7 +1178,7 @@ export function EntryCard({
       <TokenText
         meta={meta}
         replyEstimate={replyEstimate}
-        pressable={hasBreakdown}
+        pressable={hasBreakdown && !editing}
         expanded={tokensExpanded}
         onToggle={() => setTokensExpanded((v) => !v)}
       />
@@ -1188,7 +1186,6 @@ export function EntryCard({
   // Holds the label rather than a boolean so the footer receives it narrowed.
   const worldTimeFooterLabel =
     kind !== 'system' && kind !== 'streaming' ? worldTimeLabel : undefined
-  const narrow = showActions && clusterCount >= 6 ? SIX_ACTIONS_NARROW : undefined
 
   return (
     <View
@@ -1198,15 +1195,7 @@ export function EntryCard({
       // as a turn commits and unshade it as the run settles.
       className={cn('relative w-full rounded-lg border p-4', KIND_BUBBLE[kind], className)}
     >
-      <View
-        className={cn(
-          'mb-2 flex-row items-center gap-2',
-          // The streaming card has no globe, so its glyph alone would make a shorter line.
-          countOwnLine && 'min-h-icon-action-sm',
-          showActions && headClearance(clusterCount),
-          narrow?.gaps,
-        )}
-      >
+      <View className={cn('mb-2 flex-row items-center', head.line)}>
         {kind === 'user_action' ? (
           <View className="rounded-sm bg-fg-primary px-2 py-0.5">
             <Text size="xs" className="font-medium text-bg-base">
@@ -1222,10 +1211,10 @@ export function EntryCard({
           </>
         ) : (
           // ai_reply / opening / streaming share one header anatomy so the commit swap only
-          // exchanges slot contents, never the layout, except for SIX_ACTIONS_NARROW below 360 px.
+          // exchanges slot contents, never the layout, but for a glyph the actions leave no room.
           <>
-            <Icon as={Book} size="sm" className={cn('shrink-0 text-fg-muted', narrow?.glyph)} />
-            {hasReasoning ? (
+            {head.glyph ? <Icon as={Book} size="sm" className="shrink-0 text-fg-muted" /> : null}
+            {hasReasoning && !editing ? (
               kind === 'streaming' && streamingPhase === 'reasoning' ? (
                 <Pulsing>
                   <IconAction
@@ -1250,7 +1239,7 @@ export function EntryCard({
                 />
               )
             ) : null}
-            {hasState ? (
+            {hasState && !editing ? (
               <IconAction
                 icon={Globe}
                 label={t(
@@ -1267,11 +1256,15 @@ export function EntryCard({
                 onPress={() => setStateExpanded((v) => !v)}
               />
             ) : null}
-            {countOwnLine ? null : tokenCount}
+            {head.countOwnLine ? null : tokenCount}
           </>
         )}
       </View>
-      {countOwnLine ? <View className={COUNT_LINE_CLASS}>{tokenCount}</View> : null}
+      {head.countOwnLine ? (
+        <View className={cn(COUNT_LINE_CLASS, tier === 'phone' && COUNT_TAP_FLOOR_CLASS)}>
+          {tokenCount}
+        </View>
+      ) : null}
 
       {/* Collapsed by default while streaming too — the pulsing brain signals
           thinking; expanding shows the reasoning stream live. */}
@@ -1345,7 +1338,7 @@ export function EntryCard({
                 disabled={saveAndRegenGated || turnStartReason != null || !editDirty}
                 disabledReason={saveAndRegenReason}
               >
-                <Icon as={RefreshCw} size="sm" />
+                <Icon as={RotateCw} size="sm" />
                 <Text>{t('reader:entryCard.saveAndRegenerate')}</Text>
               </Button>
             ) : null}
@@ -1365,7 +1358,7 @@ export function EntryCard({
           <NarrativeContent text={content} />
           {heldText != null ? <HeldTextQuote text={heldText} onCopy={onCopy} tier={tier} /> : null}
           {(fixAction != null || onRetry != null || onDismiss != null) && (
-            <View className="flex-row gap-2">
+            <View className="flex-row flex-wrap gap-2">
               {fixAction != null ? (
                 <Button
                   variant="secondary"
@@ -1417,7 +1410,7 @@ export function EntryCard({
       ) : null}
 
       {showActions ? (
-        <View className={cn('absolute right-2 top-4 flex-row items-center gap-0.5', narrow?.gaps)}>
+        <View className={cn('absolute right-2 top-4 flex-row items-center', head.actions)}>
           {cluster.edit ? (
             <IconAction
               icon={Pencil}
@@ -1430,7 +1423,7 @@ export function EntryCard({
           ) : null}
           {cluster.regen ? (
             <IconAction
-              icon={RefreshCw}
+              icon={RotateCw}
               label={t('reader:entryCard.regenerate')}
               size="sm"
               onPress={onRegen}
@@ -1450,7 +1443,7 @@ export function EntryCard({
           ) : null}
           {cluster.flipEra ? (
             <IconAction
-              icon={ArrowLeftRight}
+              icon={CalendarClock}
               label={t('reader:entryCard.flipEra')}
               size="sm"
               onPress={onFlipEra}

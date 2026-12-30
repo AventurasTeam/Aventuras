@@ -728,16 +728,16 @@ per-entry. Format:
 
 `📚  [🧠]  [🌐]  <prompt-tok> → <reply-tok> (+<reasoning-tok> reasoning)`
 
-That is the parts' order. Where each one sits at a given tier is the card's:
-[EntryCard → Per-kind structure](../../patterns/entry-card.md#per-kind-structure).
+That is the parts' order. Where each one sits at a given width is the card's:
+[EntryCard → Head layout](../../patterns/entry-card.md#head-layout).
 
 - **Narrative glyph** (📚 placeholder, finalized in visual identity).
   Replaces a text "AI reply" label so the meta row stays compact at
   narrow widths and doesn't compete with the per-entry action cluster
   for horizontal space. Symbolizes the narrative voice / narrator
-  rather than the AI provider. Left out below 360 px on a card with six
-  actions, which would otherwise cover the globe
-  ([EntryCard → Per-kind structure](../../patterns/entry-card.md#per-kind-structure)).
+  rather than the AI provider. Left out in a reader under 360 px on a
+  card with six actions or more, which would otherwise cover the globe
+  ([EntryCard → Head layout](../../patterns/entry-card.md#head-layout)).
 - **Brain icon** (🧠 placeholder). Clickable — toggles an italic,
   muted, left-bordered reasoning body expansion **above** the content
   (chronological order: think, then speak). Absent when the provider
@@ -1093,8 +1093,9 @@ dismissed by the next turn:
 
 - **Embedding staleness** in this story (per
   [`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui)).
-  Pill copy: `Memory incomplete — N rows pending`. Tap → routes to
-  Story Settings · Memory's resolution panel. The copy names the state
+  Pill copy: `Memory incomplete — N rows pending`, or
+  `Memory incomplete` on phone. Tap → routes to Story Settings ·
+  Memory's resolution panel. The copy names the state
   rather than a cause: the trigger is a non-zero stale-row count, which
   an available embedder also produces (a cancelled swap re-flags every
   row).
@@ -2173,8 +2174,9 @@ specifics below.
 - **Branch chip popover** binds to **Sheet (short, bottom)** on
   phone; primitive specced in
   [branch-navigator → Mobile expression](./branch-navigator/branch-navigator.md#mobile-expression).
-- **Status pill on phone** is icon-only (the desktop label
-  `reasoning…` doesn't fit narrow chrome). Tap reveals current
+- **Status pill on phone** is icon-only while a run is active (the
+  desktop label `reasoning…` doesn't fit narrow chrome), and a sticky
+  error's text is short. Tap reveals current
   phase plus cancel in a Popover anchored to the pill per
   [touch.md → Status pill on phone](../../foundations/mobile/touch.md#status-pill-on-phone).
   Same cancel-pipeline flow as desktop.

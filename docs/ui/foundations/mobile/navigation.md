@@ -256,9 +256,11 @@ on phone. Auto-hides when idle, shows during pipeline phases.
 
 The pill's desktop expression carries a text label
 (`reasoning…`, `generating narrative…`). Phone's narrower top bar
-doesn't accommodate the label — the pill renders icon-only on
+doesn't accommodate the label — an active pill renders icon-only on
 phone, with **tap revealing the current phase + cancel popover**
-(same flow as desktop, narrower expression).
+(same flow as desktop, narrower expression). A sticky error shows a
+short text instead
+([`generation-status-pill.md → Tier-aware render`](../../patterns/generation-status-pill.md#tier-aware-render)).
 
 The exact tap behavior + cancel-popover layout is **session 5**
 (touch grammar) territory. Session 2 affirms the pill is

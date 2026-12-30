@@ -67,6 +67,22 @@ const EMBEDDING_STATUS_FORGET = [
   },
 ]
 
+// A mirror's value setters: anywhere else one would show what was never saved.
+const SAVED_SETTINGS_MUTATORS = [
+  {
+    object: 'storiesStore',
+    property: 'applySettings',
+    message:
+      'Only the Story Settings save publishes settings by hand, for a commit whose re-read failed. See docs/code-conventions.md → Syncing a store after a write.',
+  },
+  {
+    object: 'appSettingsStore',
+    property: 'applyDiagnostics',
+    message:
+      'Only setDiagnosticsEnabled publishes its flag by hand, for an off-write whose re-read failed. See docs/observability.md → Wipe semantics.',
+  },
+]
+
 const EXPO_SQLITE_IMPORT = {
   name: 'expo-sqlite',
   allowTypeImports: true,
@@ -208,6 +224,7 @@ module.exports = defineConfig([
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
+        ...SAVED_SETTINGS_MUTATORS,
       ],
 
       // lib/* modules expose a public API via index.ts; any importer
@@ -465,6 +482,7 @@ module.exports = defineConfig([
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
+        ...SAVED_SETTINGS_MUTATORS,
       ],
     },
   },
@@ -479,6 +497,7 @@ module.exports = defineConfig([
         ...BRANCH_DROP_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
+        ...SAVED_SETTINGS_MUTATORS,
       ],
     },
   },
@@ -493,6 +512,7 @@ module.exports = defineConfig([
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
+        ...SAVED_SETTINGS_MUTATORS,
       ],
     },
   },
@@ -508,6 +528,7 @@ module.exports = defineConfig([
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
+        ...SAVED_SETTINGS_MUTATORS,
       ],
     },
   },
@@ -523,6 +544,7 @@ module.exports = defineConfig([
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
         ...EMBEDDING_STATUS_FORGET,
+        ...SAVED_SETTINGS_MUTATORS,
       ],
     },
   },
@@ -538,6 +560,23 @@ module.exports = defineConfig([
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
+        ...SAVED_SETTINGS_MUTATORS,
+      ],
+    },
+  },
+
+  // A settings save hands its own store what it wrote when the re-read after it failed.
+  {
+    files: ['lib/actions/stories/update-story-settings.ts', 'lib/actions/settings/diagnostics.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...RUN_MUTATORS,
+        ...CLOSE_RECORD_MUTATORS,
+        ...BRANCH_DROP_MUTATORS,
+        ...RERUN_RECORD_MUTATORS,
+        ...CLOSE_PROGRESS_MUTATORS,
+        ...EMBEDDING_STATUS_FORGET,
       ],
     },
   },

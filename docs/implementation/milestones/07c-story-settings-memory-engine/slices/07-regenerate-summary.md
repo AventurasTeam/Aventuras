@@ -37,7 +37,7 @@
     orchestrator's event handling, the summary type, and
     `eslint.config.js`, where this slice adds one name to the list at
     `:55-58` and 7b.1 narrows the `no-console` override at
-    `:411-427`) and
+    `:428-444`) and
     [Slice 7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md)
     (the reader's undo copy tests).
   - The two `blockedBy` literals this slice widens sit in files Slices
@@ -52,7 +52,7 @@
   `e2e/harness/` (own helpers only, C8); `docs/ui/component-inventory.md`,
   its own rows; `eslint.config.js` with Milestone 7b's
   [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md),
-  whose edit is to the settings-store rule (`:371`, `:382`).
+  whose edit is to the settings-store rule (`:388`, `:399`).
 - **Size:** about 18 tasks. The kind, its declaration and the five
   pinned tests 1; the progress event, its run state and fence 1; the
   metadata call parameterised 1; the shared part cut 1; the run's phase
@@ -282,7 +282,7 @@ parts) under `REGEN_METADATA_SITE`.
   which is what the function's rule asks
   (`chapter-close-metadata-call.ts:89-92`).
 - **No live settings.** The phase's file imports no `appSettingsStore`:
-  `eslint.config.js:369-399` bans it under `lib/pipeline/definitions/`.
+  `eslint.config.js:386-416` bans it under `lib/pipeline/definitions/`.
   An App Settings edit made mid-run reaches the next run, never this
   one's later calls.
 - **The parts.** `cutChapterRangeParts` on the row's range and the

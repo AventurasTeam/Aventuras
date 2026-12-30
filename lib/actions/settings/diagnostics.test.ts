@@ -130,6 +130,27 @@ describe('diagnostics toggle actions', () => {
     expect(getDiagnosticsSnapshot().logEntries).toEqual([])
   })
 
+  it('stops capture for a landed off-write whose re-read fails', async () => {
+    const live = () => appSettingsStore.getAppSettings().diagnostics
+    configureDiagnosticsGate({
+      isEnabled: () => live().enabled,
+      isDebugEnabled: () => live().debug_level_enabled,
+    })
+    await setDiagnosticsEnabled(true, { db, runInTransaction })
+    await setDebugLevelEnabled(true, { db, runInTransaction })
+    logger.warn('pipeline.run_aborted')
+    expect(getDiagnosticsSnapshot().logEntries).toHaveLength(1)
+    breakTheReRead(sqlite)
+
+    await expect(setDiagnosticsEnabled(false, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+
+    expect(live()).toEqual({ enabled: false, debug_level_enabled: true })
+    logger.warn('pipeline.run_aborted')
+    expect(getDiagnosticsSnapshot().logEntries).toEqual([])
+  })
+
   it('saves nothing and keeps the buffers when there is no row to write', async () => {
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
     logger.warn('pipeline.run_aborted')
@@ -196,7 +217,7 @@ describe('the hub store on a diagnostics write', () => {
     expect(diagnosticsHubStore.getHub()).toBe(before)
   })
 
-  it('is left as it was by a landed on-write whose re-read fails', async () => {
+  it('is left as it was, and capture off, by a landed on-write whose re-read fails', async () => {
     populateHub()
     const before = diagnosticsHubStore.getHub()
     breakTheReRead(sqlite)
@@ -206,6 +227,7 @@ describe('the hub store on a diagnostics write', () => {
     )
 
     expect(diagnosticsHubStore.getHub()).toBe(before)
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
   })
 
   it('is left as it was by an off-write that saved nothing', async () => {

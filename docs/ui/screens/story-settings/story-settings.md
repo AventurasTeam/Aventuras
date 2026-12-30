@@ -1291,7 +1291,8 @@ and the Generation tab's [lead](#orthogonal-axes) write at once,
 outside the session. A write that lands but can't be read back is
 saved, not failed, here as in App Settings: a stale store warns
 `Saved, but this screen is out of date. Reload to see the current values.`,
-and settings that no longer parse toast
+while the open story goes on with the settings that were saved; and
+settings that no longer parse toast
 `Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.`
 as an error, since editing can't go on until they're reset.
 

@@ -203,6 +203,31 @@ export const ErrorSwapPaused: Story = {
   },
 }
 
+// A phone's bar has no room for the sentence, so the pill shows its lead and speaks the whole.
+function phoneError(error: ErrorState, label: string, name: string): Story {
+  return {
+    globals: { viewport: { value: 'phone390' } },
+    args: { error, onErrorTap: fn() },
+    play: async ({ args }) => {
+      const pill = await screen.findByRole('button', { name })
+      expect(pill).toHaveTextContent(new RegExp(`^${label}$`))
+      await userEvent.click(pill)
+      expect(args.onErrorTap).toHaveBeenCalledWith(error.code)
+    },
+  }
+}
+
+export const PhoneErrorEmbedder = phoneError(
+  { code: 'memory-incomplete', pendingRows: 142 },
+  t('chrome.generationStatusPill.error.memoryIncompleteShort'),
+  t('chrome.generationStatusPill.error.memoryIncomplete', { count: 142 }),
+)
+export const PhoneErrorSwapPaused = phoneError(
+  { code: 'swap-paused' },
+  t('chrome.generationStatusPill.error.swapPausedShort'),
+  t('chrome.generationStatusPill.error.swapPaused'),
+)
+
 export const ActivePlusError: Story = {
   render: () => (
     <View className="gap-2">

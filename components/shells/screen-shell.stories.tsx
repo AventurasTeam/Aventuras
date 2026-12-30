@@ -3,7 +3,10 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { GenerationStatusPill } from '@/components/compounds/generation-status-pill'
+import {
+  GenerationStatusPill,
+  type ErrorState,
+} from '@/components/compounds/generation-status-pill'
 import { TruncatedText } from '@/components/compounds/truncated-text'
 import { TimeChip } from '@/components/reader/time-chip'
 import { Tag } from '@/components/ui/tag'
@@ -312,6 +315,104 @@ export const InStoryLongTitle: Story = {
     expect(await screen.findByRole('dialog', { name: 'Full text' })).toHaveTextContent(LONG_TITLE)
   },
 }
+
+const PHONE_ERRORS = [
+  {
+    error: { code: 'memory-incomplete', pendingRows: 27 },
+    name: t('chrome.generationStatusPill.error.memoryIncomplete', { count: 27 }),
+  },
+  { error: { code: 'swap-paused' }, name: t('chrome.generationStatusPill.error.swapPaused') },
+] satisfies { error: ErrorState; name: string }[]
+
+function errorBars() {
+  return PHONE_ERRORS.map(({ error, name }) => {
+    const bar = within(screen.getByTestId(`bar-${error.code}`))
+    const box = (el: Element) => el.getBoundingClientRect()
+    return {
+      pill: bar.getByRole('button', { name }),
+      title: box(bar.getByText(LONG_TITLE)),
+      settings: box(bar.getByRole('button', { name: t('chrome.storySettings') })),
+      actions: box(bar.getByRole('button', { name: t('chrome.actions') })),
+    }
+  })
+}
+
+// One bar per sticky error, over a title that takes whatever room the bar leaves it.
+function phoneErrorPill(width: number, play: Story['play'], rootFontPx = 16): Story {
+  const phone = `phone${width}`
+  return {
+    globals: { viewport: { value: phone } },
+    parameters: {
+      viewport: {
+        options: {
+          [phone]: {
+            name: phone,
+            styles: { width: `${width}px`, height: '844px' },
+            type: 'mobile',
+          },
+        },
+      },
+    },
+    beforeEach: () => {
+      document.documentElement.style.fontSize = `${rootFontPx}px`
+      return () => document.documentElement.style.removeProperty('font-size')
+    },
+    render: () => (
+      <View>
+        {PHONE_ERRORS.map(({ error }) => (
+          <View key={error.code} testID={`bar-${error.code}`} style={{ height: 200 }}>
+            <ScreenShell
+              variant="in-story"
+              title={<TruncatedText className="font-semibold">{LONG_TITLE}</TruncatedText>}
+              chapterProgress={progressAt(50)}
+              statusSlot={<GenerationStatusPill error={error} onErrorTap={noop} />}
+              onBack={noop}
+              onOpenStorySettings={noop}
+              onOpenActions={noop}
+            >
+              <BodyPlaceholder label={error.code} />
+            </ScreenShell>
+          </View>
+        ))}
+      </View>
+    ),
+    play: async (context) => {
+      await screen.findAllByRole('button', { name: t('chrome.actions') })
+      expect(window.innerWidth).toBe(width)
+      await play?.(context)
+    },
+  }
+}
+
+const titleAndActionsKeepTheirRoom: Story['play'] = () => {
+  for (const { pill, title, settings, actions } of errorBars()) {
+    expect(title.width).toBeGreaterThanOrEqual(40)
+    expect(title.right).toBeLessThanOrEqual(pill.getBoundingClientRect().left)
+    expect(pill.getBoundingClientRect().right).toBeLessThanOrEqual(settings.left)
+    expect(actions.right).toBeLessThanOrEqual(window.innerWidth)
+    const label = pill.firstElementChild!
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+  }
+}
+
+/** A sticky error's pill is short on a phone: the title stays readable and Actions in the bar. */
+export const InStoryPhoneErrorPillAt320 = phoneErrorPill(320, titleAndActionsKeepTheirRoom)
+export const InStoryPhoneErrorPillAt360 = phoneErrorPill(360, titleAndActionsKeepTheirRoom)
+
+/** Text the bar has no room for, a larger font's here, cuts the pill's label, never the icons. */
+export const InStoryPhoneErrorPillAtDoubleText = phoneErrorPill(
+  320,
+  () => {
+    for (const { pill, settings, actions } of errorBars()) {
+      const label = pill.firstElementChild!
+      expect(label.scrollWidth).toBeGreaterThan(label.clientWidth)
+      expect(label.getBoundingClientRect().right).toBeLessThan(pill.getBoundingClientRect().right)
+      expect(pill.getBoundingClientRect().right).toBeLessThanOrEqual(settings.left)
+      expect(actions.right).toBeLessThanOrEqual(window.innerWidth)
+    }
+  },
+  32,
+)
 
 export const WithBanners: Story = {
   render: () => (

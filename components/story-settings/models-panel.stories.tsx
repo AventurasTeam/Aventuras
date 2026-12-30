@@ -13,7 +13,7 @@ import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
-import type { StorySettingsSessionPatch } from '@/lib/actions'
+import { StorySettingsStaleStoreError, type StorySettingsSessionPatch } from '@/lib/actions'
 import type { StoryOverrideTarget } from '@/lib/ai'
 import {
   APP_SETTINGS_DEFAULTS,
@@ -133,6 +133,18 @@ function StatefulHarness({ settings: initial, onCommit }: HarnessProps) {
     <Frame onCommit={commit}>
       <ModelsPanel settings={current} />
     </Frame>
+  )
+}
+
+/** The story's row, for the stories in which another screen saves it. */
+const storedRow = externalCell(settings())
+
+function RowHarness({ onCommit }: HarnessProps) {
+  return (
+    <Harness
+      settings={useSyncExternalStore(storedRow.subscribe, storedRow.get)}
+      onCommit={onCommit}
+    />
   )
 }
 
@@ -729,6 +741,103 @@ export const SaveRederivesFromRefreshedSettings: Story = {
     expect(
       within(narrative).getByRole('button', { name: selectedModel('seed/fast') }),
     ).toBeVisible()
+  },
+}
+
+const FAST_REF = { providerId: 'prov-1', modelId: 'seed/fast' }
+const NARRATIVE_REF = { providerId: 'prov-1', modelId: 'seed/narrative' }
+
+// A second Story Settings screen of the story can be open under or over this one.
+export const AnotherScreensOverridesShowThrough: Story = {
+  render: (args) => <RowHarness {...args} />,
+  beforeEach: () => storedRow.set(settings({ narrative: FAST_REF })),
+  play: async () => {
+    const narrative = await rowOf('narrative')
+    expect(
+      within(narrative).getByRole('button', { name: selectedModel('seed/fast') }),
+    ).toBeVisible()
+
+    storedRow.set(settings({ classifier: FAST_REF }))
+    await waitFor(() => expect(narrative).toHaveTextContent(SENTINEL), WAIT)
+    expect(
+      within(await rowOf('classifier')).getByRole('button', { name: selectedModel('seed/fast') }),
+    ).toBeVisible()
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+
+    storedRow.set(settings({ classifier: { ...FAST_REF, maxOutput: 512 } }))
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('model-row-classifier-summary')).toHaveTextContent(
+          t('storySettings:models.summary.tokens', { value: 512 }),
+        ),
+      WAIT,
+    )
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+  },
+}
+
+// `models` is stored whole, so what another screen changed must be in the write as it stands now.
+export const SaveKeepsAnotherScreensOverrides: Story = {
+  render: (args) => <RowHarness {...args} />,
+  beforeEach: () => storedRow.set(settings({ translation: FAST_REF })),
+  play: async ({ args }) => {
+    await pickModel(await rowOf('narrative'), 'seed/fast')
+    storedRow.set(settings({ classifier: NARRATIVE_REF }))
+    await rowOf('classifier')
+    expect(await screen.findByTestId('save-bar')).toHaveTextContent(COPY.narrativeField)
+    expect(screen.getByTestId('save-bar')).not.toHaveTextContent(COPY.classifierField)
+    expect(screen.getByTestId('save-bar')).not.toHaveTextContent(COPY.translationField)
+
+    await save()
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.onCommit).toHaveBeenCalledWith({
+      settings: { models: { narrative: FAST_REF, classifier: NARRATIVE_REF } },
+    })
+  },
+}
+
+// Its own Save resets nothing here, so the row it edited has to let go of the edit by itself.
+export const ARowSavedOverAStaleStoreFollowsTheStoryAgain: Story = {
+  render: (args) => <RowHarness {...args} />,
+  args: {
+    onCommit: fn(async (patch: StorySettingsSessionPatch) => {
+      storedRow.set({ ...storedRow.get(), ...patch.settings })
+      throw new StorySettingsStaleStoreError()
+    }),
+  },
+  beforeEach: () => storedRow.set(settings({ narrative: { ...FAST_REF, maxOutput: 512 } })),
+  play: async ({ args }) => {
+    await expandSettings('narrative')
+    await typeAndBlur('narrative', 'maxOutput', COPY.maxOutput, '700')
+    await save()
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1), WAIT)
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument(), WAIT)
+
+    storedRow.set(settings({ narrative: { ...FAST_REF, maxOutput: 900 } }))
+    const input = await sliderInput('narrative', 'maxOutput', COPY.maxOutput)
+    await waitFor(() => expect(input).toHaveValue('900'), WAIT)
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+  },
+}
+
+// Retyped with other spacing it saves the same, so the slot reads clean: kept, it would turn into an
+// edit once the other screen saves, and undo that.
+export const RetypedCustomJsonGivesWayToAnotherScreensSave: Story = {
+  render: (args) => <RowHarness {...args} />,
+  beforeEach: () =>
+    storedRow.set(settings({ narrative: { ...FAST_REF, customJson: { top_k: 1 } } })),
+  play: async () => {
+    await expandSettings('narrative')
+    const customJson = await openCustomJson('narrative')
+    await replaceCustomJson(customJson, '{"top_k":1 }')
+    storedRow.set(settings({ ...storedRow.get().models, classifier: FAST_REF }))
+    await rowOf('classifier')
+    expect(customJson).toHaveValue('{"top_k":1 }')
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+
+    storedRow.set(settings({ narrative: { ...FAST_REF, customJson: { top_k: 2 } } }))
+    await waitFor(() => expect(customJson).toHaveValue('{\n  "top_k": 2\n}'), WAIT)
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
   },
 }
 

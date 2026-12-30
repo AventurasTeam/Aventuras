@@ -1,6 +1,6 @@
 import { type AppSettingsDiagnostics, appSettings } from '@/lib/db'
 import { clearBuffers } from '@/lib/diagnostics'
-import { diagnosticsHubStore } from '@/lib/stores'
+import { appSettingsStore, diagnosticsHubStore } from '@/lib/stores'
 
 import { AppSettingsStaleStoreError } from './errors'
 import { jsonMergeObject } from './json-write'
@@ -18,8 +18,10 @@ export async function setDiagnosticsEnabled(value: boolean, ctx: DbCtx): Promise
   try {
     await persist(ctx, { enabled: value })
   } catch (error) {
-    // A stale off-write landed: clear as off means, though the store still shows on.
+    // A stale off-write landed. The gate reads the store, so capture, the hub's links and the
+    // probe's disk writes would go on until a later re-read.
     if (!value && error instanceof AppSettingsStaleStoreError) {
+      appSettingsStore.applyDiagnostics({ enabled: false })
       clearBuffers()
       diagnosticsHubStore.reset()
     }

@@ -2,6 +2,10 @@ import { CommonActions, NavigationContext } from '@react-navigation/native'
 import { useRouter, type Href } from 'expo-router'
 import { useCallback, useContext } from 'react'
 
+import { branchesStore, currentStoryStore } from '@/lib/stores'
+
+import { isInStoryRoute, isStoryRoute, storyOnStack } from './story-stack'
+
 type StackRoute = { key?: string; name: string; params?: object }
 
 const dynamicSegment = (segment: string) => /^\[(.+)\]$/.exec(segment)?.[1]
@@ -45,8 +49,23 @@ export function stackIndexOfPath(routes: readonly StackRoute[], path: string): n
 }
 
 /**
+ * Whether popping back to `routes[index]`, another story's screen, takes one of the open story's
+ * off the stack: its leave guard holds a pop only while it is focused.
+ */
+function dropsOpenStory(routes: readonly StackRoute[], index: number): boolean {
+  const open = currentStoryStore.getCurrentStory()
+  if (open == null || !isInStoryRoute(routes[index].name)) return false
+  const { storyId, branchId } = open
+  const branches = branchesStore.getBranches(storyId)
+  return (
+    !isStoryRoute(routes[index], storyId, branchId, branches) &&
+    storyOnStack(routes.slice(index + 1), storyId, branchId, branches)
+  )
+}
+
+/**
  * Matches against the leaf routes of the stack containing the screen (the root Stack for
- * in-story surfaces); pushes when no navigator is found.
+ * in-story surfaces); pushes when no navigator is found, or when the pop would drop the open story.
  */
 export function useSurfaceNavigate(): (path: string) => void {
   // useContext, not useNavigation: the latter throws outside a navigator (e.g. Storybook).
@@ -60,6 +79,10 @@ export function useSurfaceNavigate(): (path: string) => void {
         return
       }
       const match = stackIndexOfPath(state.routes, path)
+      if (match !== -1 && dropsOpenStory(state.routes, match)) {
+        router.push(path as Href)
+        return
+      }
       // A matched screen is reused, and dismiss carries no params: the link's go on first.
       const route = state.routes[match] as StackRoute | undefined
       const params = route == null ? null : linkParams(route, path)

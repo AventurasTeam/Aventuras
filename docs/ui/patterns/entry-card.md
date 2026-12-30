@@ -8,8 +8,8 @@ body, in-place edit, and a muted world-time footer.
 Sister patterns:
 
 - [`icon-actions.md`](./icon-actions.md) — the per-entry action
-  cluster (top-right, opacity 0.55 → 1.0 on hover) follows this
-  pattern.
+  cluster (top-right, in a receded colour that brightens on hover)
+  follows this pattern.
 - [`save-sessions.md`](./save-sessions.md) — host-level save bar
   for the in-place edit flow; EntryCard exposes
   `onCommitEdit / onCancelEdit` for the host to bind.
@@ -38,6 +38,9 @@ type EntryCardProps = {
   kind: StoryEntry['kind'] | 'streaming'
   content: string
   worldTimeLabel?: string
+
+  tier: Tier // the host resolves it once for the whole list
+  readerBand?: 'narrow' | 'medium' | 'wide' // the reader's own width, see "Head layout" below; default wide
 
   onEdit?: () => void
   onDelete?: () => void // not for opening (block-delete) or system/streaming
@@ -137,21 +140,35 @@ Two structural choices:
 Streaming is deliberately not visually distinguished: the swap to
 the committed `ai_reply` row should not re-frame the card.
 
-On phone the meta line's token count takes a line of its own under the
-icons, clear of the action cluster, on `ai_reply`, `opening` and
-`streaming` alike; a card with no count draws no such line, and the head
-keeps one height as a reply streams, commits and has its chapter closed.
-
 `opening` renders identically to `ai_reply` for visual treatment;
 the discriminator only affects available actions. See
 [data-model.md → Opening entry](../../data-model.md#opening-entry)
 for the underlying invariant.
 
-Below 360 px a card with six actions closes its head up: the actions
-stand edge to edge, so do the brain and the globe, and the glyph is left
-out. Six actions would otherwise cover the globe there, and the glyph is
-the one icon in the line that does nothing. A card with fewer actions, or
-with none, keeps its glyph and its gaps.
+### Head layout
+
+The action cluster lies over the head's right end, so the two share the
+card's width. One function decides how, `entryCardHead`
+(`components/compounds/entry-card-head.ts`), for the meta line of
+`ai_reply`, `opening` and `streaming` alike.
+
+- **One height.** The meta line is one icon action high at every width,
+  whatever it holds, so the head keeps its height as a reply streams,
+  commits and has its chapter closed.
+- **The reader's width decides, not the window's.** An open Browse rail
+  can leave a narrow reader in a wide window. The reader measures itself
+  and passes every card one of three bands, `wide` from 590 px, `medium`
+  from 360 and `narrow` below, so a resize re-renders the rows only as
+  it crosses a boundary.
+- **The token count** stands beside the icons in a wide reader. On phone,
+  and in any reader under 590 px, it takes a line of its own under them,
+  clear of the action cluster; a card with no count draws no such line.
+- **Under 360 px the head closes up.** The meta line's icons stand edge
+  to edge, and so do the actions, on every card rather than the crowded
+  ones alone: with five actions or fewer, the brain then stays put as a
+  reply commits. From six actions up, which would still cover the globe
+  at 320 px, the glyph goes too, the one icon in the line that does
+  nothing.
 
 ## Reasoning expansion
 
@@ -491,7 +508,8 @@ theirs; it has no icon of its own. It is pressable only when the entry
 has `promptSections` or `classifierCall`, and plain text otherwise:
 unlike the globe's, nothing sits behind this tap on an entry without
 sections. Its spoken label names the prompt, reply and reasoning counts
-and says it opens the breakdown.
+and says it opens the breakdown. On phone its tap area is 44 px high and
+lies over the top 12 px of the text below it, for the count's width.
 
 **State:** internal `tokensExpanded: boolean`, default `false`, no
 external override, as the other two. The panel opens under the
@@ -543,9 +561,11 @@ When `editing === true`:
   pattern, not a per-entry control. A host that needs cross-entry
   dirty-state tracking can mount its own SaveBar at detail-pane
   level in parallel.
-- Brain, reasoning body, and action cluster are hidden during
-  edit. The entry is in edit-mode focus, and the reader holds its
-  other entries' actions meanwhile
+- The brain, the globe, the bodies the head's toggles open and the
+  action cluster are hidden during edit, and the token count is plain
+  text: no toggle stands there for a panel that waits on the editor. The
+  entry is in edit-mode focus, and the reader holds its other entries'
+  actions meanwhile
   ([`reader-composer.md → Inline edit session`](../screens/reader-composer/reader-composer.md#inline-edit-session)).
 - Reasoning text is NOT editable. Only `content`. Reasoning is
   generation provenance.
@@ -771,8 +791,9 @@ inside the trailing block leaves the prose whole and shows no notice
 A `system` entry is a pipeline failure or notice
 ([`reader-composer.md → Transient pipeline failures`](../screens/reader-composer/reader-composer.md#transient-pipeline-failures--system-entries-in-chat)),
 and its card stacks, top to bottom: the description, the held-text
-quote, the buttons, the Details disclosure. Nothing below the buttons
-can push them down, so opening the detail never moves them.
+quote, the buttons, the Details disclosure. The buttons wrap where a
+narrow card can't hold them on one line. Nothing below them can push
+them down, so opening the detail never moves them.
 
 **Held-text quote.** When the entry keeps the turn's text
 (`metadata.systemFailure.submission`, passed as `heldText` when its
@@ -965,8 +986,8 @@ one copy. It sits before delete as `Close chapter here`
 and opens the
 [chapter-close modal](../screens/chapter-timeline/chapter-timeline.md#chapter-close-modal)
 with the entry picked as the end. The right padding of the head line
-beside the cluster grows with the number of actions shown, to keep the
-cluster's room clear.
+beside the cluster grows with the number of actions shown, through the
+seven a reply can have, to keep the cluster's room clear.
 
 `probe` is conditional on the probe being on: the host passes
 `onOpenProbe` only while the app's diagnostics gate and the story's own
@@ -979,10 +1000,10 @@ and opens the
 [memory probe](../screens/memory-probe/memory-probe.md#from-reader-composer)
 on the capture behind the turn.
 
-Position: absolute top-right of bubble; opacity 0.55 default,
-1.0 on hover or focus per the
-[icon-actions pattern](./icon-actions.md). Cluster gap and
-density-aware sizing inherit from icon-actions.
+Position: absolute top-right of bubble. The icons recede by colour, not
+by opacity, and brighten on hover or focus
+([icon-actions → Visibility](./icon-actions.md#visibility--always-rendered-color-tiered-brighten-on-hover)).
+Cluster gap and density-aware sizing inherit from icon-actions.
 
 **During a pass or a close.** Head reversals pass through either
 ([`principles.md → Edit restrictions during in-flight generation`](../principles.md#edit-restrictions-during-in-flight-generation)),
