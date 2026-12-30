@@ -195,7 +195,10 @@ the column around it is what makes the room.
   visible scroll region per
   [`reader-composer.md → Scroll behavior`](../../screens/reader-composer/reader-composer.md#scroll-behavior).
 - Composer textarea sits directly above the keyboard.
-- Send button and mode picker remain visible above the keyboard.
+- Send button and mode picker remain visible above the keyboard: where
+  the room is short the suggestion strip folds to its heading, then the
+  textarea gives way
+  ([`reader-composer.md → Next-turn suggestions`](../../screens/reader-composer/reader-composer.md#next-turn-suggestions)).
 
 Reader's autoscroll re-engagement on field blur returns the user
 to the latest entry.

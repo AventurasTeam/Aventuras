@@ -1297,7 +1297,8 @@ state — it is not an anchor, so the previous reply's chips hold.
   and gains `Set window` beside it (routed from the in-memory error's
   `providerId` and `modelId` to
   [App Settings](../app-settings/app-settings.md#context-window))
-- `collapsed` — user hid the list via chevron; chrome remains
+- `collapsed` — user hid the list via chevron, or it
+  [folded for the keyboard](#next-turn-suggestions); chrome remains
 - `hidden` — user disabled suggestions in Story Settings
   (`stories.settings.suggestionsEnabled = false`); panel never
   appears
@@ -1313,6 +1314,23 @@ truncated because a tap inserts the chip's text into the composer
 verbatim — a clipped chip would hand the writer mangled input. The
 prompt's "one or two sentences" runs 120-200 characters, so a
 compliant model never reaches either cap.
+
+**Folding for the soft keyboard.** The cap isn't enough on a short
+phone: over the keyboard the open strip and the composer may not both
+fit, and the composer, at the bottom, would go under it. There the strip
+folds to its heading while the composer has the keyboard, and opens
+again once the keyboard is down. The rule is the room and not a size: a
+large display size, a split screen, a large font or a growing draft
+makes a tall phone short, and where both fit nothing folds.
+
+- The fold isn't the user's: a strip they folded themselves stays folded
+  after the keyboard, and one they open from the heading over the
+  keyboard stays open until it goes, at the composer's cost.
+- It neither folds nor opens under a finger on the strip, so a tap on a
+  chip always inserts its text.
+- Where the heading and the composer still don't fit, the composer's
+  text field gives way, down to a line, and scrolls inside. A long draft
+  does so on any phone, and `Send` stays in sight.
 
 **Not a `loading` state: the per-turn lock.** While a per-turn
 pipeline is in flight, the strip locks chip taps and the refresh
@@ -2274,7 +2292,9 @@ specifics below.
   the visible scroll region per the existing scroll-behavior
   rule. Composer textarea sits directly above the keyboard; send
   button and mode picker remain visible. Suggestion panel moves
-  up with the composer (it's content, not chrome).
+  up with the composer (it's content, not chrome), and folds to its
+  heading where the two
+  [don't both fit](#next-turn-suggestions).
 - **An entry's editor takes the composer's room.** The top bar, the
   suggestion panel, the composer and the keyboard leave a small phone's
   reader no height at all. So from the moment an

@@ -51,13 +51,16 @@ export const SendBlocked: Story = {
   },
 }
 
-/** The reader takes the composer's focus as the end of the room it gives an entry's editor. */
+/** The reader shares its room out by these: the strip's fold, and what an entry's editor takes. */
 export const FocusReportsUp: Story = {
-  args: { modesEnabled: true, isGenerating: false, onFocus: fn() },
+  args: { modesEnabled: true, isGenerating: false, onFocus: fn(), onBlur: fn() },
   play: async ({ args, canvas }) => {
     expect(args.onFocus).not.toHaveBeenCalled()
     await userEvent.click(canvas.getByRole('textbox'))
     expect(args.onFocus).toHaveBeenCalledTimes(1)
+    expect(args.onBlur).not.toHaveBeenCalled()
+    await userEvent.tab()
+    expect(args.onBlur).toHaveBeenCalledTimes(1)
   },
 }
 

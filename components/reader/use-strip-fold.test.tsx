@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import type { LayoutChangeEvent } from 'react-native'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useStripFold } from './use-strip-fold'
+
+const keyboard = vi.hoisted(() => ({ height: 0 }))
+// The real hook hears nothing on web, which this project renders as.
+vi.mock('@/hooks/use-keyboard-height', () => ({ useKeyboardHeight: () => keyboard.height }))
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
+}))
+
+const laidOut = (height: number) =>
+  ({ nativeEvent: { layout: { x: 0, y: 0, width: 360, height } } }) as LayoutChangeEvent
+
+/** A 360 x 640 phone: a 300 dp keyboard leaves 224 of the column's 500 dp. */
+function mount({ open = 230, composer = 180 } = {}) {
+  const hook = renderHook(() => useStripFold())
+  const run = (step: (fold: ReturnType<typeof useStripFold>) => void) =>
+    act(() => step(hook.result.current))
+  run((fold) => {
+    fold.onColumnLayout(laidOut(500))
+    fold.stripHost.onLayout(laidOut(open))
+    fold.onComposerLayout(laidOut(composer))
+  })
+  return {
+    collapsed: () => hook.result.current.collapsed,
+    setKeyboard: (height: number) => {
+      keyboard.height = height
+      hook.rerender()
+    },
+    focus: () => run((fold) => fold.onComposerFocus()),
+    blur: () => run((fold) => fold.onComposerBlur()),
+    toggle: () => run((fold) => fold.toggleCollapsed()),
+    touch: () => run((fold) => fold.stripHost.onTouchStart()),
+    release: () => run((fold) => fold.stripHost.onTouchEnd()),
+    cancelTouch: () => run((fold) => fold.stripHost.onTouchCancel()),
+    layStrip: (height: number) => run((fold) => fold.stripHost.onLayout(laidOut(height))),
+    layComposer: (height: number) => run((fold) => fold.onComposerLayout(laidOut(height))),
+  }
+}
+
+beforeEach(() => {
+  keyboard.height = 0
+})
+
+afterEach(cleanup)
+
+describe('useStripFold', () => {
+  it("folds while the composer has the keyboard, and opens as it's gone", () => {
+    const h = mount()
+    expect(h.collapsed()).toBe(false)
+    h.focus()
+    expect(h.collapsed()).toBe(false)
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(true)
+    h.setKeyboard(0)
+    expect(h.collapsed()).toBe(false)
+  })
+
+  // 224 dp over the keyboard, of which the reader keeps 1.
+  it('stays open where the strip and the composer both fit', () => {
+    const fits = mount({ open: 40, composer: 182 })
+    fits.focus()
+    fits.setKeyboard(300)
+    expect(fits.collapsed()).toBe(false)
+
+    keyboard.height = 0
+    const short = mount({ open: 41, composer: 182 })
+    short.focus()
+    short.setKeyboard(300)
+    expect(short.collapsed()).toBe(true)
+  })
+
+  it('folds once a growing draft takes its room', () => {
+    const h = mount({ open: 40, composer: 160 })
+    h.focus()
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(false)
+    h.layComposer(200)
+    expect(h.collapsed()).toBe(true)
+  })
+
+  it('takes a hidden strip or composer for no room gained', () => {
+    const h = mount({ open: 120, composer: 120 })
+    h.layStrip(0)
+    h.layComposer(0)
+    h.focus()
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(true)
+  })
+
+  it("stays open for a keyboard that isn't the composer's", () => {
+    const h = mount()
+    h.focus()
+    h.blur()
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(false)
+  })
+
+  it('waits for the keyboard to go once the composer has lost focus', () => {
+    const h = mount()
+    h.focus()
+    h.setKeyboard(300)
+    h.blur()
+    expect(h.collapsed()).toBe(true)
+    h.setKeyboard(0)
+    expect(h.collapsed()).toBe(false)
+  })
+
+  it('leaves a strip opened over the keyboard open until that keyboard goes', () => {
+    const h = mount()
+    h.focus()
+    h.setKeyboard(300)
+    h.toggle()
+    expect(h.collapsed()).toBe(false)
+    h.layComposer(200)
+    expect(h.collapsed()).toBe(false)
+
+    h.setKeyboard(0)
+    expect(h.collapsed()).toBe(false)
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(true)
+  })
+
+  it("keeps the user's own fold as the keyboard goes", () => {
+    const h = mount()
+    h.toggle()
+    h.focus()
+    h.setKeyboard(300)
+    h.setKeyboard(0)
+    expect(h.collapsed()).toBe(true)
+
+    h.setKeyboard(300)
+    h.toggle()
+    expect(h.collapsed()).toBe(false)
+    h.toggle()
+    h.setKeyboard(0)
+    expect(h.collapsed()).toBe(true)
+  })
+
+  it('opens a strip the user had folded, over the keyboard and after it', () => {
+    const h = mount()
+    h.toggle()
+    h.focus()
+    h.setKeyboard(300)
+    h.toggle()
+    h.layStrip(230)
+    expect(h.collapsed()).toBe(false)
+    h.setKeyboard(0)
+    expect(h.collapsed()).toBe(false)
+  })
+
+  it('never folds or opens under a finger on the strip', () => {
+    const h = mount()
+    h.focus()
+    h.touch()
+    h.setKeyboard(300)
+    expect(h.collapsed()).toBe(false)
+    h.release()
+    expect(h.collapsed()).toBe(true)
+
+    h.touch()
+    h.setKeyboard(0)
+    expect(h.collapsed()).toBe(true)
+    h.cancelTouch()
+    expect(h.collapsed()).toBe(false)
+  })
+})

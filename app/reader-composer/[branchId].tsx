@@ -157,6 +157,7 @@ import { useReaderDispatch } from '@/components/reader/use-reader-dispatch'
 import { useReaderEntryJump } from '@/components/reader/use-reader-entry-jump'
 import { useReaderSlice } from '@/components/reader/use-reader-slice'
 import { useReaderUndo } from '@/components/reader/use-reader-undo'
+import { useStripFold } from '@/components/reader/use-strip-fold'
 import { useSystemEntryRetry } from '@/components/reader/use-system-entry-retry'
 import { useWorldTimeEditing } from '@/components/reader/world-time-editing'
 import { WorldTimeEditSheet } from '@/components/reader/worldtime-edit-sheet'
@@ -505,7 +506,7 @@ function ReaderComposerBody({
     closeSceneEdit,
   } = useSceneEditing(branchId, entries, holdsLiveEdge, branchEntities, ctx)
 
-  const [stripCollapsed, setStripCollapsed] = useState(false)
+  const stripFold = useStripFold()
   const [stripError, setStripError] = useState<PipelineError | null>(null)
   const terminalEntry = findSuggestionAnchor(entries) ?? null
   const suggestionsEnabled = openForBranch?.settings.suggestionsEnabled ?? false
@@ -1618,8 +1619,6 @@ function ReaderComposerBody({
     composerRef.current?.restoreDraft(text, 'free')
   }, [])
 
-  const handleToggleStripCollapsed = useCallback(() => setStripCollapsed((prev) => !prev), [])
-
   const handleCancelSuggestions = useCallback(() => {
     void awaitRunTerminal(SUGGESTION_REFRESH_KIND, branchId, 'cancel')
   }, [branchId])
@@ -2192,7 +2191,7 @@ function ReaderComposerBody({
         />
       }
     >
-      <View className="flex-1 flex-row">
+      <View className="flex-1 flex-row" onLayout={stripFold.onColumnLayout}>
         <KeyboardInsetColumn>
           {/* A height always: at 0 Android takes the WebView's focus, and the letters typed go
               nowhere. The keyboard squeezes the reader before the composer has yielded. */}
@@ -2234,28 +2233,33 @@ function ReaderComposerBody({
             <EntryJumpVeil veil={entryJumpVeil} />
           </View>
           {/* Hidden, never unmounted: the draft and the mode live in the composer. */}
-          <View className={composerYields ? 'hidden' : undefined}>
+          <View className={composerYields ? 'hidden' : 'shrink'}>
             {stripVisible ? (
-              <SuggestionStrip
-                contentClassName="mx-auto w-full max-w-[860px]"
-                phase={stripPhase}
-                collapsed={stripCollapsed}
-                chips={chips}
-                categories={suggestionCategories}
-                errorMessage={stripErrorMessage}
-                errorFix={guardedStripFix}
-                errorAside={stripSetWindow}
-                canRefresh={canRefreshSuggestions && refreshHoldReason == null}
-                refreshDisabledReason={refreshHoldReason}
-                onTapChip={handleTapChip}
-                onRefresh={handleRefreshSuggestions}
-                onCancel={handleCancelSuggestions}
-                onToggleCollapsed={handleToggleStripCollapsed}
-                disabled={headReversalBlocked}
-              />
+              <View {...stripFold.stripHost}>
+                <SuggestionStrip
+                  contentClassName="mx-auto w-full max-w-[860px]"
+                  phase={stripPhase}
+                  collapsed={stripFold.collapsed}
+                  chips={chips}
+                  categories={suggestionCategories}
+                  errorMessage={stripErrorMessage}
+                  errorFix={guardedStripFix}
+                  errorAside={stripSetWindow}
+                  canRefresh={canRefreshSuggestions && refreshHoldReason == null}
+                  refreshDisabledReason={refreshHoldReason}
+                  onTapChip={handleTapChip}
+                  onRefresh={handleRefreshSuggestions}
+                  onCancel={handleCancelSuggestions}
+                  onToggleCollapsed={stripFold.toggleCollapsed}
+                  disabled={headReversalBlocked}
+                />
+              </View>
             ) : null}
-            <View className="border-t border-border px-6 pb-3.5 pt-3">
-              <View className="mx-auto w-full max-w-[860px]">
+            <View
+              onLayout={stripFold.onComposerLayout}
+              className="shrink border-t border-border px-6 pb-3.5 pt-3"
+            >
+              <View className="mx-auto w-full max-w-[860px] shrink">
                 <Composer
                   ref={composerRef}
                   modesEnabled={modesEnabled}
@@ -2275,7 +2279,11 @@ function ReaderComposerBody({
                   }}
                   onCancel={handleCancelComposer}
                   // The keyboard a tap here raises can beat the document's own blur over the bridge.
-                  onFocus={takeRoomBack}
+                  onFocus={() => {
+                    takeRoomBack()
+                    stripFold.onComposerFocus()
+                  }}
+                  onBlur={stripFold.onComposerBlur}
                 />
               </View>
             </View>
