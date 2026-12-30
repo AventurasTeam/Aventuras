@@ -161,7 +161,13 @@ export function CalendarPicker({
                 accessibilityRole="link"
                 onPress={manage}
                 {...webEnterProps(manage)}
-                className="px-row-x-md py-row-y-md hover:bg-tint-hover active:bg-tint-press"
+                className={cn(
+                  'px-row-x-md py-row-y-md hover:bg-tint-hover active:bg-tint-press',
+                  tier === 'phone' && 'min-h-touch justify-center',
+                  Platform.select({
+                    web: 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
+                  }),
+                )}
               >
                 <Text size="sm" className="font-medium">
                   {t('common:calendarPicker.manageInVault')}
@@ -170,7 +176,7 @@ export function CalendarPicker({
             )
           }
         : undefined,
-    [showVaultTail, onManageInVault],
+    [showVaultTail, onManageInVault, tier],
   )
 
   const select = (

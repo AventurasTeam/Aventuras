@@ -2,6 +2,7 @@ import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
 import type { RedoGroup } from '@/lib/actions'
+import { guardSubscribers } from '@/lib/diagnostics'
 
 type UndoRedoState = {
   /** Newest group last. A branch with nothing to redo has no entry. */
@@ -9,6 +10,7 @@ type UndoRedoState = {
 }
 
 const store = createStore<UndoRedoState>()(() => ({ stacks: new Map() }))
+guardSubscribers(store)
 
 const stackOf = (branchId: string): readonly RedoGroup[] | undefined =>
   store.getState().stacks.get(branchId)
@@ -47,4 +49,5 @@ export const undoRedoStore = {
   /** Test seam: the branches holding a non-empty stack. */
   __branches: (): readonly string[] => [...store.getState().stacks.keys()],
   __reset: (): void => store.setState({ stacks: new Map() }),
+  __subscribe: (listener: () => void): (() => void) => store.subscribe(listener),
 }

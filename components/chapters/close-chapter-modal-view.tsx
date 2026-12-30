@@ -182,7 +182,13 @@ function ReplyRow({
           </Text>
         ) : null}
       </View>
-      <Text size="sm" variant="secondary" numberOfLines={2} className="italic">
+      {/* color.md → Contrast targets: secondary isn't a text colour on the sunken surface. */}
+      <Text
+        size="sm"
+        variant={selected ? 'default' : 'secondary'}
+        numberOfLines={2}
+        className="italic"
+      >
         {row.excerpt}
       </Text>
     </Pressable>

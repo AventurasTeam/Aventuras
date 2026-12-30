@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
+  BackHandler,
   Platform,
   TextInput,
   View,
@@ -9,9 +10,11 @@ import {
 } from 'react-native'
 
 import { leaveCommitProps } from '@/components/ui/leave-commit'
+import { holdPendingText, pendingTextProps } from '@/components/ui/pending-text'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Tag } from '@/components/ui/tag'
 import { useUndoOfTypedTextOnly } from '@/components/ui/undo-steps'
+import { useWindowCloseGuard } from '@/hooks/use-window-close-guard'
 import { cn } from '@/lib/utils'
 
 import { commitMany, splitIncoming } from './tag-input-logic'
@@ -124,6 +127,31 @@ export function TagInput({
     [disabled, value, onChange],
   )
 
+  // No surface's guard counts text still in the field, and leaving unmounts it before any blur: a
+  // way out, and on Android any touch elsewhere, enters the tag first.
+  const pending = !disabled && commitMany(value, splitIncoming(typed), maxCount) !== null
+
+  const fieldId = useId()
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !pending) return undefined
+    const commit = () => commitText(newestTyped.current)
+    const release = holdPendingText(fieldId, commit)
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      commit()
+      return true
+    })
+    return () => {
+      release()
+      sub.remove()
+    }
+  }, [pending, commitText, fieldId])
+
+  useWindowCloseGuard(pending, (proceed) => {
+    // A dirtier surface asked first, and its dialog's focus already entered the tag.
+    if (newestTyped.current === '') proceed()
+    else commitText(newestTyped.current)
+  })
+
   const handleSubmitEditing = useCallback(
     (e: TextInputSubmitEditingEvent) => commitText(e.nativeEvent.text),
     [commitText],
@@ -171,7 +199,7 @@ export function TagInput({
   )
 
   const wrapper = (
-    <View className={wrapperClasses}>
+    <View className={wrapperClasses} {...pendingTextProps(fieldId)}>
       {value.map((tag, idx) => (
         <Tag key={`${idx}:${tag}`} removable onRemove={() => removeAt(idx)} disabled={disabled}>
           {tag}

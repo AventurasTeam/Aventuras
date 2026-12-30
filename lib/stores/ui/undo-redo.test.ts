@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { __redoGroupForTest, type RedoGroup } from '@/lib/actions'
+import { allowSubscriberFaults } from '@/lib/diagnostics/__tests__/subscriber-faults'
 
 import { undoRedoStore } from './undo-redo'
 
@@ -15,6 +16,23 @@ const group = (branchId: string, actionId: string): RedoGroup =>
   __redoGroupForTest(branchId, [], actionId)
 
 describe('undoRedoStore: one stack per branch', () => {
+  // A write clears the redo stack between its commit and its store patches.
+  it("keeps a subscriber's throw from the writer", () => {
+    allowSubscriberFaults()
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    undoRedoStore.pushRedoGroup(group('A', 'act_a'))
+    const unsubscribe = undoRedoStore.__subscribe(() => {
+      throw new Error('subscriber')
+    })
+
+    expect(() => undoRedoStore.clear('A')).not.toThrow()
+
+    expect(undoRedoStore.hasRedo('A')).toBe(false)
+    expect(report).toHaveBeenCalledOnce()
+    unsubscribe()
+    report.mockRestore()
+  })
+
   it("pushes a group onto its own branch's stack", () => {
     const onA = group('A', 'act_a')
     const onB = group('B', 'act_b')

@@ -21,6 +21,7 @@ import { SettingsRecoveryScreen } from '@/components/shells/settings-recovery-sc
 import { CrashRecoveryModalHost } from '@/components/story/crash-recovery-modal-host'
 import { registerImeEscapeGuard } from '@/components/ui/ime-escape-guard'
 import { registerKeyRepeatGuard } from '@/components/ui/key-repeat-guard'
+import { commitPendingText } from '@/components/ui/pending-text'
 import { ABOVE_SHEETS_PORTAL_HOST } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/toast'
 import '@/global.css'
@@ -165,7 +166,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* eslint-disable-next-line react-native/no-inline-styles -- GestureHandlerRootView isn't NativeWind-wrapped; documented full-screen root pattern. */}
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={commitPendingText}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <KeyboardProvider>
             <AndroidResizeMode />

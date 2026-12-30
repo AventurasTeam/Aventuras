@@ -99,7 +99,7 @@ A subscriber's fault never reaches the code that writes. Zustand runs
 a store's subscribers inside the write, React's included, so
 `guardSubscribers` (`lib/diagnostics/core/guard-subscribers.ts`)
 catches what each one throws, for `diagnosticsStore`, the hub's
-view-state store and every branch working-set store
+view-state store, the undo/redo store and every branch working-set store
 (`createWorkingSetStore`) alike: the write stands, the subscribers
 after it still hear of it, and the one that threw misses that update.
 The fault goes to `console.error`, not `logger`, which writes to a

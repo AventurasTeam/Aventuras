@@ -581,6 +581,15 @@ deferred past v1. **Settled by** keying the scroller by the arrangement
 on iOS, so another sort mounts a list at its top with no old anchor, and
 a look on the first iOS build. Routed from triage 2026-12-29.
 
+#### iOS bring-up: a diagnostics list dragged off its top holds
+
+A drag that ends without a glide leaves the list held, so new rows
+arrive out of sight: `components/diagnostics/row-list.native.tsx` heals
+this on Android alone. **Settled by** the same heal on iOS, checked on
+the first iOS build: open the Logs tab, drag the list slowly down off
+its top, lift without a flick, and let new rows arrive. Read, not run.
+Routed from triage 2026-12-29.
+
 ### Deferred design sessions
 
 #### Chunking long embedded text
@@ -4562,6 +4571,32 @@ That fold's rule is the room, so it could name a least height for the
 reader too. Then the strip would start folded on such a phone, and
 opening it would be the user's own choice. **Revisit signal:** a report
 of a reader too small to read in, or a tester on such a phone.
+
+#### A native tablet Select's list is as narrow as its trigger
+
+A dropdown `Select` on a native tablet holds its list to the trigger's
+width, so a longer option wraps. Web sizes the list to its rows
+([`forms.md → Select primitive`](./ui/patterns/forms.md#select-primitive)).
+**Revisit signal:** a tablet dropdown whose options wrap under its
+trigger. Routed from triage 2026-12-29.
+
+#### A fork made as the hub refreshes can stay unlisted
+
+The Diagnostics Hub re-reads its story's branches when it is shown
+again. A branch picked while that read is out drops it
+(`pickBranchSelection`, `lib/stores/ui/diagnostics-hub-selection.ts`),
+so a fork made since the last read is missing from the picker until the
+next one. **Settled by** the pick starting the dropped refresh again.
+Steps: fork a branch, return to the hub and pick another branch before
+the list has updated. Read, not run. **Revisit signal:** a fork missing
+from the hub's picker. Routed from triage 2026-12-29.
+
+#### The Delta log filter's placeholder is cut at large font scale
+
+At a system font scale of 1.8 the filter field's placeholder loses its
+top on Android. Seen once, in passing, on the emulator: Diagnostics Hub,
+Delta log tab. **Revisit signal:** seen again, or a pass over large
+text. Routed from triage 2026-12-29.
 
 ### Code structure (parked)
 
