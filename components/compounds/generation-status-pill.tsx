@@ -1,4 +1,5 @@
 import { useRef, type ComponentRef } from 'react'
+import { Platform, useWindowDimensions } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import type { ThemeColorSlots } from '@/lib/themes'
+import { cn } from '@/lib/utils'
 
 type GenerationPhase =
   | 'reasoning'
@@ -77,7 +79,10 @@ function phaseCopy(phase: GenerationPhase, beforeTurn: boolean): string {
   }
 }
 
-// `short` is a phone's label, whose bar has no room for the sentence.
+// Under it an error's sentence (~250 px) leaves the reader's title and chips no room beside it.
+const ERROR_SENTENCE_MIN_WIDTH = 800
+
+// `short` is the label under `ERROR_SENTENCE_MIN_WIDTH`.
 function errorCopy(error: ErrorState): { full: string; short: string } {
   switch (error.code) {
     case 'memory-incomplete':
@@ -119,6 +124,7 @@ export function GenerationStatusPill({
   onErrorTap,
 }: GenerationStatusPillProps) {
   const isPhone = useTier() === 'phone'
+  const { width } = useWindowDimensions()
   const triggerRef = useRef<ComponentRef<typeof PopoverTrigger>>(null)
 
   // Priority: blocking phase > error state > background phase > hidden.
@@ -143,7 +149,17 @@ export function GenerationStatusPill({
     if (onCancel == null) return tag
     return (
       <Popover ariaLabel={phase}>
-        <PopoverTrigger ref={triggerRef} accessibilityLabel={phase} hitSlop={TAG_HIT_SLOP}>
+        <PopoverTrigger
+          ref={triggerRef}
+          accessibilityLabel={phase}
+          hitSlop={TAG_HIT_SLOP}
+          className={cn(
+            'rounded-full',
+            Platform.select({
+              web: 'outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+            }),
+          )}
+        >
           {tag}
         </PopoverTrigger>
         <PopoverContent>
@@ -172,7 +188,7 @@ export function GenerationStatusPill({
       >
         {/* Its own Text, not a string label: one line that ends in an ellipsis as the bar runs out. */}
         <Text size="xs" numberOfLines={1} className="shrink">
-          {`${isPhone ? short : full}${LABEL_SLACK}`}
+          {`${width < ERROR_SENTENCE_MIN_WIDTH ? short : full}${LABEL_SLACK}`}
         </Text>
       </Tag>
     )

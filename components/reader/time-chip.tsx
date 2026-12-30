@@ -19,7 +19,8 @@ export function TimeChip({ seconds, frame }: TimeChipProps): ReactElement | null
       testID="time-chip"
       role="group"
       aria-label={t('chapters:time.label', { time: label })}
-      className="h-control-xs max-w-[260px] flex-row items-center gap-1.5"
+      // Shortens in the bar's row alone: the phone's strip scrolls.
+      className="h-control-xs max-w-[260px] flex-row items-center gap-1.5 sm:min-w-16 sm:shrink"
     >
       <Icon as={Clock} size="sm" className="text-fg-muted" />
       <TruncatedText size="xs" variant="muted" containerClassName="min-h-touch justify-center">

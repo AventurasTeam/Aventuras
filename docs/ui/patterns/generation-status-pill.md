@@ -218,7 +218,7 @@ open state.
 
 ```tsx
 <Tag tone="warning" accessibilityLabel={full} onPress={() => onErrorTap(error.code)}>
-  {isPhone ? short : full}
+  {width < 800 ? short : full}
 </Tag>
 ```
 
@@ -236,7 +236,9 @@ consumer decides what a code is worth routing to. Per
 Uses `useTier()` from `hooks/use-tier.ts`.
 
 - **Desktop / tablet** — full text label + leading spinner on
-  active; full text label on error.
+  active; on error the full sentence from 800 px of window width up,
+  the short text below. The reader's chips share this bar, and beside
+  the sentence (about 250 px) a narrower one has no room for the title.
 - **Phone — active variant** — leading spinner only, no children
   label. Tap opens the same Popover content. Pill width is
   icon-sized; phone chrome can't fit the text label.
@@ -246,9 +248,12 @@ Uses `useTier()` from `hooks/use-tier.ts`.
   and push Actions off the bar.
 
 The pill's slot is the one part of the top bar's right cluster that
-shrinks. A label the bar has no room for, in a longer language or at a
-large font scale, stays on one line and ends in an ellipsis; the icon
-actions beside it keep their size and place.
+shrinks. On phone, an error label the bar has no room for, in a longer
+language or at a large font scale, stays on one line and ends in an
+ellipsis; the icon actions beside it keep their size and place. On
+tablet and desktop the title and the time chip shorten first. The
+chapter and branch chips never do, so a label longer still would lie on
+them.
 
 Same Popover primitive on every tier — `touch.md` mandates "Popover,
 not Sheet" because the content is tiny (single Cancel button) and
