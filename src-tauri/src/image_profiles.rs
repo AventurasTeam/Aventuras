@@ -4,23 +4,13 @@
 
 #[cfg(test)]
 mod tests {
+    use crate::test_db;
     use serde_json::{Value, json};
-    use sqlx::sqlite::SqlitePoolOptions;
     use sqlx::{Row, SqlitePool};
 
-    /// Runs the migration over a `settings` table holding `rows`, as one script, the way the
-    /// plugin runs it.
+    /// Runs the migration over settings holding `rows`.
     async fn migrate(rows: &[(&str, Value)]) -> SqlitePool {
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .unwrap();
-
-        sqlx::query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            .execute(&pool)
-            .await
-            .unwrap();
+        let pool = test_db::migrated(41).await;
         for (key, value) in rows {
             sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?)")
                 .bind(key)
@@ -30,10 +20,7 @@ mod tests {
                 .unwrap();
         }
 
-        sqlx::raw_sql(include_str!("../migrations/042_image_profiles.sql"))
-            .execute(&pool)
-            .await
-            .unwrap();
+        test_db::migrate(&pool, 42).await;
 
         pool
     }
