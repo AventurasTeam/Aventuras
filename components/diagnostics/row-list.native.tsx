@@ -114,22 +114,32 @@ const CellsContext = createContext<Cells | null>(null)
 type ScrollOffset = {
   get: () => number
   set: (offset: number) => void
-  drag: () => void
-  /** Near enough to the top to follow, and not dragged since it was last at the top. */
+  onDrag: (fingerDown: boolean) => void
+  /** Dragged since it was last at the top; reaching it under the finger doesn't count. */
+  dragged: () => boolean
+  /** Near enough to the top to follow, and not dragged since it was last there. */
   followsTop: () => boolean
 }
 
 // Behind a function, as the cells are: written straight into state, the compiler skips the list.
 function createScrollOffset(): ScrollOffset {
   let offset = 0
+  let fingerDown = false
   let dragged = false
+  const settle = () => {
+    dragged = fingerDown || (dragged && offset > 0)
+  }
   return {
     get: () => offset,
     set: (next) => {
       offset = next
-      if (offset <= 0) dragged = false
+      settle()
     },
-    drag: () => void (dragged = true),
+    onDrag: (down) => {
+      fingerDown = down
+      settle()
+    },
+    dragged: () => dragged,
     followsTop: () => !dragged && offset <= FOLLOW_TOP_DP,
   }
 }
@@ -355,6 +365,9 @@ export function HubRowList<T>({
       listRef.current?.scrollToOffset({ offset: to, animated: false })
     })
   }, [cells, scrollOffset, viewHeight])
+  // From a drag's start until the list rests, a fling included: a row landing near the top then
+  // would pull the list back under the finger.
+  const [dragging, setDragging] = useState(false)
   const followsTop = (following: boolean) => !holding && (following || scrollOffset.followsTop())
   const { rows, topIndex, padded, followed, stopFollowing } = useDrawnRows(
     attachedItems,
@@ -481,10 +494,15 @@ export function HubRowList<T>({
   }, [])
   const singleOpen = expandedId !== undefined && onExpandedChange !== undefined
   const onScrollBeginDrag = () => {
-    scrollOffset.drag()
+    scrollOffset.onDrag(true)
+    setDragging(true)
     stopFollowing()
     standOffTop.onDrag(true)
     if (endFocus.current !== null) giveUpFocus()
+  }
+  // A tap that stops a fling drops its `onMomentumScrollEnd`: back at the top, a drag is over too.
+  const endDragAtTop = () => {
+    if (!scrollOffset.dragged()) setDragging(false)
   }
 
   return (
@@ -512,7 +530,7 @@ export function HubRowList<T>({
         ListFooterComponent={footer === undefined ? null : <>{footer}</>}
         keyboardShouldPersistTaps="handled"
         maintainVisibleContentPosition={
-          anchored ? scrollAnchor(topIndex, holding, followed !== null) : undefined
+          anchored ? scrollAnchor(topIndex, holding || dragging, followed !== null) : undefined
         }
         renderScrollComponent={renderScroll}
         windowSize={WINDOW_SIZE}
@@ -521,11 +539,17 @@ export function HubRowList<T>({
         onContentSizeChange={(_, height) => setContentHeight(height)}
         onScroll={(event) => {
           scrollOffset.set(event.nativeEvent.contentOffset.y)
+          endDragAtTop()
           standOffTop.onScroll(event)
           setLeftTop(laidOut && event.nativeEvent.contentOffset.y > OVERSCAN_VIEWS * viewHeight)
         }}
         onScrollBeginDrag={onScrollBeginDrag}
-        onScrollEndDrag={() => standOffTop.onDrag(false)}
+        onScrollEndDrag={() => {
+          scrollOffset.onDrag(false)
+          endDragAtTop()
+          standOffTop.onDrag(false)
+        }}
+        onMomentumScrollEnd={() => setDragging(false)}
         // The row is below the last measured one, where the content ends. An estimate from the
         // average height can stop so far above it that no more rows render.
         onScrollToIndexFailed={() => {

@@ -1098,7 +1098,8 @@ The tab strip falls back to a Select
   and reopened, keeps it.
 - **Rows added above don't move the rows in view.** At the top of the
   list (on native, within 96 px of it, and while rows go on landing
-  there faster than the list glides back up) a new row shows. Scrolled
+  there faster than the list glides back up) a new row shows. On native
+  that waits, from the start of a drag, until the list rests. Scrolled
   down, the row in view keeps its place: on web one owner restores the
   anchor row's offset after an insert or a size change above it, never
   mid-gesture and never through the engine's scroll anchoring; on native

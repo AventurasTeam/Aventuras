@@ -49,6 +49,7 @@ type CapturedProps = {
   onScroll?: (event: { nativeEvent: { contentOffset: { y: number } } }) => void
   onScrollBeginDrag?: () => void
   onScrollEndDrag?: () => void
+  onMomentumScrollEnd?: () => void
   onScrollToIndexFailed?: (info: ScrollToIndexFailure) => void
 }
 
@@ -372,6 +373,7 @@ describe('an open row on phone', () => {
     layOut()
 
     act(() => captured().onScrollBeginDrag?.())
+    act(() => captured().onScrollEndDrag?.())
 
     expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
   })
@@ -543,7 +545,12 @@ describe('the native hub row list', () => {
       ['no farther than 96 dp from it', () => scrollTo(97)],
       [
         'not after a drag, until the list is back at its top',
-        () => act(() => captured().onScrollBeginDrag?.()),
+        () => {
+          act(() => captured().onScrollBeginDrag?.())
+          scrollTo(60)
+          act(() => captured().onScrollEndDrag?.())
+          act(() => captured().onMomentumScrollEnd?.())
+        },
       ],
     ])('starts at the top: %s', (_, leave) => {
       const { land } = followedList()
@@ -559,10 +566,44 @@ describe('the native hub row list', () => {
       const { land } = followedList()
       land('new 1')
       act(() => captured().onScrollBeginDrag?.())
-      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
       scrollTo(60)
+      act(() => captured().onScrollEndDrag?.())
+      act(() => captured().onMomentumScrollEnd?.())
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
       land('new 2')
       expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    // A row that landed as the drag began can pull the list to its top under the finger.
+    it('follows nothing from a drag until the list rests, at its top meanwhile or not', () => {
+      const { land } = followedList()
+      act(() => captured().onScrollBeginDrag?.())
+      scrollTo(0)
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+      scrollTo(300)
+      act(() => captured().onScrollEndDrag?.())
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+
+      act(() => captured().onMomentumScrollEnd?.())
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      land('new 3')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    // A tap that stops a fling takes the event that says the list rests with it.
+    it.each([
+      ['the finger lifts there', () => scrollTo(0), () => {}],
+      ['it comes back there', () => scrollTo(300), () => scrollTo(0)],
+    ])('follows again at the top with no word that the list rests: %s', (_, before, after) => {
+      const { land } = followedList()
+      act(() => captured().onScrollBeginDrag?.())
+      before()
+      act(() => captured().onScrollEndDrag?.())
+      after()
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
     })
 
     it('is not kept up by a change to a row that is there', () => {

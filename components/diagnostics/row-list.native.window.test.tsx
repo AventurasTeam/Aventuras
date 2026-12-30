@@ -38,6 +38,8 @@ const native = vi.hoisted(() => ({
   /** How far a frame of the glide back to the top goes. */
   glide: 0,
   drag: (): void => {},
+  /** The finger lifts, and the list comes to rest where it is. */
+  release: (): void => {},
 }))
 
 function measure(content: Element): Box[] {
@@ -87,6 +89,8 @@ type ScrollViewProps = {
   onContentSizeChange: (width: number, height: number) => void
   onScroll: (event: object) => void
   onScrollBeginDrag: (event: object) => void
+  onScrollEndDrag: (event: object) => void
+  onMomentumScrollEnd: (event: object) => void
 }
 
 /**
@@ -149,6 +153,10 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
     native.drag = () => {
       rising.current = false
       props.onScrollBeginDrag({ nativeEvent: {} })
+    }
+    native.release = () => {
+      props.onScrollEndDrag({ nativeEvent: {} })
+      props.onMomentumScrollEnd({ nativeEvent: {} })
     }
     const from = native.offset
     // Counted over the views mounted, spacers too, where the list counts its rows.
@@ -626,6 +634,23 @@ describe("the native hub row list's render window", () => {
       burst(list, 3)
       act(() => native.drag())
       scrollTo(600)
+      const before = rowAtTop()
+      burst(list)
+      settle(2000)
+      expect(rowAtTop()).toEqual(before)
+    })
+
+    it('leaves a drag alone from its start, near the top as it is there', () => {
+      const list = mountList(80)
+      burst(list, 3)
+      settle(2000)
+      act(() => native.drag())
+      scrollTo(60)
+      burst(list, 1)
+      // Row 83 stood across the view's top, and the finger goes on from where it was.
+      expect(rowAtTop()).toEqual({ row: 'row 82', y: 0 })
+      scrollTo(native.offset + 400)
+      act(() => native.release())
       const before = rowAtTop()
       burst(list)
       settle(2000)
