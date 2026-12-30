@@ -125,6 +125,26 @@ export const ClearingAFieldShowsEmptyNotNaN: Story = {
   },
 }
 
+// A tier counts whole units, so the field can't hold a sign, a point or a letter: a stray one is
+// dropped and leaves the number as it was.
+export const StrayCharactersLeaveTheNumber: Story = {
+  render: () => <Harness calendar={EARTH_GREGORIAN} value={EARTH_GREGORIAN.exampleStartValue} />,
+  play: async () => {
+    const yearInput = screen.getByLabelText('Year')
+    expect(yearInput).toHaveValue('2024')
+    for (const stray of ['-', 'x', '.', ' ']) {
+      await userEvent.type(yearInput, stray)
+      expect(yearInput).toHaveValue('2024')
+    }
+    await userEvent.type(yearInput, '5')
+    expect(yearInput).toHaveValue('20245')
+
+    await userEvent.clear(yearInput)
+    await userEvent.type(yearInput, '-')
+    expect(yearInput).toHaveValue('')
+  },
+}
+
 function SwapHarness() {
   const [calendar, setCalendar] = useState<CalendarSystem>(EARTH_GREGORIAN)
   const [value, setValue] = useState<TierTuple>({

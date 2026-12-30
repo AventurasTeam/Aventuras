@@ -92,7 +92,8 @@ export function TierTupleInput({
                   editable={disabled ? false : undefined}
                   value={displayValue(currentValue)}
                   onChangeText={(text) => {
-                    const parsed = text.trim() === '' ? Number.NaN : Number(text)
+                    const digits = text.replace(/\D/g, '')
+                    const parsed = digits === '' ? Number.NaN : Number(digits)
                     onChange({ ...value, [tier.name]: parsed })
                   }}
                   onBlur={() => markTouched(tier.name)}

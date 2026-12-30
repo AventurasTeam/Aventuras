@@ -173,6 +173,8 @@ narrow viewports):
 
 - **Tier without `labels`** → numeric input. Validates per the
   tier's `rollover` (range computed cascading from coarser tiers).
+  Whole numbers from 0 up: anything typed or pasted that isn't a digit
+  is dropped, as in the lore row's priority.
 - **Tier with `labels`** → dropdown rendering the labeled values.
   Selection writes the underlying integer value into the tuple.
 
