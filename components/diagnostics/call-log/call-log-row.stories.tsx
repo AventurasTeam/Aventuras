@@ -1117,6 +1117,11 @@ export const LargestTextOnPhone: Story = {
     await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'regular'), WAIT)
     for (const row of await screen.findAllByTestId(CALL_ROW, {}, WAIT)) scaleTexts(row, 1.8)
     await expectCellsWrapUnderTheChip()
+    // Wrapped, `ERR` opens the second line: its slot grows with it, or it would run off the edge.
+    const [failed] = screen.getAllByTestId(CALL_ROW)
+    const edge = within(failed!).getByText(CLOCK).getBoundingClientRect().left
+    const mark = stateMark(failed!, 'Failed').getBoundingClientRect()
+    await expect(mark.left).toBeGreaterThanOrEqual(edge)
   },
 }
 

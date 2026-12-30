@@ -92,7 +92,7 @@ function StatusSlot({ call }: { call: HttpCall }): ReactElement {
   return (
     // The chip's height in every state, so a call that completes doesn't grow its row. In px: `ERR`
     // at the widest density outgrows a rem width on native, where a rem is 14.
-    <View className="h-control-xs w-[56px] shrink-0 items-center justify-center">
+    <View className="h-control-xs min-w-[56px] shrink-0 items-center justify-center">
       <FadeOnChange value={call.state}>
         <StatusMark call={call} />
       </FadeOnChange>
