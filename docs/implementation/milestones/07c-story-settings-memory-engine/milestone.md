@@ -235,13 +235,12 @@ Settings shares).
   where nobody sees it. Every select rewrites the landing and writes the
   `slot` parameter empty, so a slot can't outlive the switch it came
   with and doesn't come back as a second arrival.
-- **A save that lands with a stale store keeps the drafts,** as today.
-  `resetOnStaleStore`, which App Settings sets, stays off unless 7c.1's
-  [Open question](./slices/01-story-settings-per-tab-saves.md#open-questions)
-  turns it on: such a save now hands its settings to the story's row, and
-  a section writes only the fields it holds, so a reset would no longer
-  write the old values over the save.
-  The core's per-tab check skips a section such a save left dirty.
+- **A save that lands with a stale store hands over all it wrote.** The
+  action gives the story's row the settings and the columns it wrote, so
+  every section reads the saved values, and 7c.1 turns on
+  `resetOnStaleStore`, as App Settings has it. A writer that joins this
+  save hands its part over too, 7c.2's definition among them: left out,
+  the reset would show the old value, clean, over the saved one.
 - **On phone the bar sits on the tab's own pane,** and the collapse to
   the tab list is guarded. The shell puts the bar below both panes on
   phone for a caller that passes `barBelowPanes`
@@ -734,10 +733,9 @@ slice reads the earlier one's result.
 
 - **What App Settings runs on too.** 7c.1 removes `barBelowPanes` from
   `components/shells/settings-shell.tsx`; 7c.1 and 7c.2 edit the shared
-  save session (`components/settings/`), 7c.1 for the per-tab check's
-  stale-store case and the session items its Open questions carry, and
-  7c.2 for the confirm note and the typed refusal. App Settings' stories
-  and session tests hold them.
+  save session (`components/settings/`), 7c.1 for the session items its
+  Open questions carry, and 7c.2 for the confirm note and the typed
+  refusal. App Settings' stories and session tests hold them.
 - **`components/story-settings/memory-panel.tsx`.** This milestone
   doesn't edit the file: the classifier's slots are on the knobs panel
   (C3). The route's Memory branch hands it `active`
@@ -1178,7 +1176,9 @@ regenerated on top of the other. Slice 7b.5 added none.
   - **A stale-store save keeps Story Settings' drafts** (C1, 7c.1). Ruled
     a reset first, as App Settings' does, and reversed the same day: the
     review ran it, and the next Save undid the one that had landed. That
-    no longer happens (2026-12-29), so 7c.1's planning rules it again.
+    no longer happens (2026-12-29), and 7c.1's planning ruled the reset
+    back (2026-12-30), with the save handing About's columns to the
+    story's row beside its settings.
 - **Unaudited.** The contract audit ran its two rechecks and stopped,
   as planned. Nothing rechecked the second recheck's four suggestions,
   applied after it: the lead query keyed on the settle counter with a

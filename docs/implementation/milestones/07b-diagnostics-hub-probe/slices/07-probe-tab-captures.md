@@ -182,8 +182,8 @@ and canon differ, canon wins.
   [Save session](../../../../ui/screens/story-settings/story-settings.md#save-session);
   [save-sessions.md → Session semantics](../../../../ui/patterns/save-sessions.md#session-semantics)
 - [Milestone 7c → C1](../../07c-story-settings-memory-engine/milestone.md#c1--story-settings-saves-per-tab):
-  "A link out asks first" and "A save that lands with a stale store keeps
-  the drafts", which bind the Probe section whichever lands first; its
+  "A link out asks first" and "A save that lands with a stale store hands
+  over all it wrote", which bind the Probe section whichever lands first; its
   [C3](../../07c-story-settings-memory-engine/milestone.md#c3--the-memory-tabs-sections-serve-two-hosts)
   on the Probe switch
 - [observability.md → Store ownership and gate wiring](../../../../observability.md#store-ownership-and-gate-wiring),

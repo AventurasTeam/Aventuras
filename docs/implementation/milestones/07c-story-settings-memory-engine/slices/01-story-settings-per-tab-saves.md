@@ -29,9 +29,9 @@
 - **Gated by C9:** cleared. R1 landed with Milestone 7's canon batch
   (2026-12-03) and R6.1 with this milestone's pass (2026-12-04).
 - **Edits files App Settings runs on:** the settings shell and its
-  stories, and, for the per-tab check's stale-store case and the session
-  items in Open questions, the shared core and its snapshot. App
-  Settings' own stories and tests hold them (criterion 12).
+  stories, and, for the session items in Open questions, the shared core
+  and its snapshot. App Settings' own stories and tests hold them
+  (criterion 12).
 - **Shares files with Slice 7c.2, which follows, so no pair:** the
   route `app/story-settings/[storyId].tsx`,
   `components/story-settings/tabs.ts`, the session
@@ -155,26 +155,23 @@ and this summary differ, canon wins.
   doesn't. This slice does, once every switch is guarded: a check, not
   the guard. Thirteen of the session's tests hold two dirty tabs and
   move onto one (criterion 11).
-- **A stale-store save keeps the drafts, as today.** When a save lands
-  but the store re-read fails, the session keeps the drafts dirty and
-  still releases a queued switch, unless an edit landed while the write
-  was out (`save-session-core.tsx:494-513`). Today that leaves
-  About alone dirty: such a save hands the settings it wrote to the
-  story's row (`lib/actions/stories/update-story-settings.ts`), and the
-  settings sections hold a field only while it differs from the row
-  (`components/story-settings/use-held-edits.ts`, `probe-section.tsx`),
-  so they read clean by themselves. About's columns still read old
-  there. App Settings' `resetOnStaleStore` stays off here; whether to
-  turn it on is in [Open questions](#open-questions).
-- **The per-tab check lets such a section through.** A released switch
-  leaves the saved tab dirty behind the shown one, so the next tab to
-  turn dirty would throw. The core marks the sections a stale-store save
-  wrote, and `singleDirtyTab` skips a pair that holds a marked one; the
-  mark goes when the section reads clean. The bar lists both tabs'
-  fields until then, and the next Save writes both, the first one's
-  values unchanged. While the mark stands, a tab change or a leave still
-  asks, over changes that are already saved. Accepted: Save answers it
-  and re-reads the store.
+- **A stale-store save hands over all it wrote, and resets.** When a save
+  lands but the store re-read fails, the action hands the settings it
+  wrote to the story's row (`publishUnread`,
+  `lib/actions/stories/update-story-settings.ts`). About's columns join
+  them, so every section reads the saved values and is clean, and a
+  released switch leaves no dirty tab behind it. With that,
+  `resetOnStaleStore` comes on, as App Settings has it, and the core
+  needs no exception. An edit made while the write was out stays an edit
+  over the saved value, one put back on the old value included, and
+  keeps the leave waiting; Save writes it.
+- **So does a save whose settings no longer parse.** When the re-read
+  fails and the action's own read finds unreadable settings, the row
+  takes them as read, with the columns, and the screen drops to its
+  corrupt state, as it does when the re-read lands. Today the row keeps
+  the old settings: the tab stays dirty behind the released switch, and
+  the next one to turn dirty would throw. The open story takes nothing,
+  as today.
 - **No shared tab-switch guard.** App Settings' hook
   (`components/app-settings/use-app-settings-tabs.ts:64-95`) calls the
   session's leave request itself, and applies a link once and clears its
@@ -496,10 +493,10 @@ Both landed: R1 with Milestone 7's canon batch (2026-12-03), R6.1 with
 this milestone's pass (2026-12-04). A line either left stale that this
 slice finds is this PR's to fix, except the three sentences on unsaved
 drafts in Retrieval budgets, which are
-[Slice 7c.8](./08-memory-headroom.md)'s. This PR adds one clause to
-[story-settings.md → Save session](../../../../ui/screens/story-settings/story-settings.md#save-session):
-after a stale store the fields keep what was saved, and the About tab
-still reads as unsaved until the story is re-read.
+[Slice 7c.8](./08-memory-headroom.md)'s. This PR widens one sentence of
+[code-conventions.md → Syncing a store after a write](../../../../code-conventions.md#syncing-a-store-after-a-write):
+the Story Settings save hands the story's row the settings and the
+columns it wrote, not the settings alone.
 
 ### What this slice leaves for 7c.2, 7c.3 and 7c.8
 
@@ -546,9 +543,8 @@ on the list with no bar, and the list's five rows.
   Translation tab (M8).
 - Story export (M9.4) and raw editing (`Edit raw — coming later`).
 - Story Defaults ([Slice 7c.9](./09-story-defaults.md)).
-- Any change to the session core beyond the per-tab check's stale-store
-  case (Scope: in) and the ones Open questions routes here: C1's guard
-  needs none.
+- Any change to the session core beyond the ones Open questions routes
+  here: C1's guard and the stale-store case need none.
 - Actions-menu entries for Story Settings: canon has none (the line
   above is a canon fix).
 
@@ -613,25 +609,36 @@ The route, the session and the shell:
     `save-session.test.tsx` has a second tab turning dirty throw. The
     thirteen tests there that hold two dirty tabs put their sections on
     one tab, or go where they are about order across tabs, which
-    `save-session-state.test.ts` keeps. A commit that throws the
-    stale-store error keeps the draft, runs a queued switch when nothing
-    was edited meanwhile, and lets a
-    section on another tab turn dirty without a throw; the next Save
-    commits both sections in one write; once both read clean, a second
-    dirty tab throws again. And with the real `MemoryKnobsPanel` (its
-    sections stubbed) over the real action on a test database: after a
-    stale-store save of one knob, a Save of another leaves the first
-    one's value in the row, whichever way the Open question on
-    `resetOnStaleStore` goes. The rest change only at the two tab ids above
-    and where Open questions' session items say so.
+    `save-session-state.test.ts` keeps. It sets `resetOnStaleStore` too:
+    the test that has a stale store keep the draft expects its reset.
+    The rest change only at the two tab ids above and where Open
+    questions' session items say so.
+
+    Over the real action on a test database, with the store's re-read
+    failing, once alone and once with every read after it:
+    - The real `AboutPanel` (its fields stubbed): a new title saved from a
+      waiting switch shows the new title, reads clean, runs the switch,
+      and a section on another tab then turns dirty without a throw. The
+      title put back on its old value while that save is out reads dirty
+      and keeps the switch waiting; Save writes it and runs the switch.
+    - The real `MemoryKnobsPanel` (its sections stubbed): after such a
+      save of one knob, a Save of another leaves the first one's value in
+      the row.
+    - With the stored settings unreadable and the store's re-read alone
+      failing, the panel data turns `corrupt`, the session is clean, and
+      the switch runs.
+
+    In the action's own tests, such a save leaves the story's row with
+    every column it wrote, a favorite as the row stores it, and no other
+    story's row changed.
+
 12. The shared shell's stories, with plays at the phone tier: with no tab
     open, a supplied bar is not visible; with a tab open, exactly one bar
     shows, inside the detail pane, at the frame's bottom; the desktop
     story and `DraftSurvivesTabSwitch` still pass. `StoryPhoneRows`
     shows the phone list's five rows under the two headers. App
     Settings' shell stories and session tests pass unedited, but for
-    what Open questions' session items change: it resets on a stale
-    store, so no section of its is ever marked.
+    what Open questions' session items change.
 13. `grep -rn "barBelowPanes" app components docs/ui` finds nothing, and
     no branch of the shell renders the bar below both panes (review
     check against the diff).
@@ -693,8 +700,9 @@ E2E, on the seeded launch, asserting the database first:
 Canon:
 
 24. `story-settings.md`'s Actions-menu line says Story Settings
-    contributes nothing to the contextual zone, and the inventory's
-    `SettingsShell` row no longer names `barBelowPanes`;
+    contributes nothing to the contextual zone, the inventory's
+    `SettingsShell` row no longer names `barBelowPanes`, and
+    `code-conventions.md` says the save hands the row its columns too;
     `pnpm lint:docs` passes.
 
 Device:
@@ -826,17 +834,10 @@ tab }`, changing Story Settings' exported snapshot type with this
   embedder switch), not on a turn. Recommended: show it labelled "Updated", as R6.1 asks;
   a "last played" time would be `last_opened_at`, which the story list
   already shows.
-- **Whether Story Settings resets on a stale store, as App Settings
-  does.** `resetOnStaleStore` stayed off because a reset re-read the old
-  settings, and the next Save wrote them over the save that had landed.
-  Both halves are gone (2026-12-29): the row takes what such a save
-  wrote, and a section writes only the fields it holds. What is left is
-  About, whose columns read old in the row until the next re-read: a
-  reset would show the old title, clean, over the saved one, as App
-  Settings' does over its own stale store. Turned on, the marked
-  sections, `singleDirtyTab`'s exception for them and the clause this
-  slice adds to story-settings.md all fall away. Not decided: this
-  slice's planning rules it.
+- **Whether Story Settings resets on a stale store.** Ruled at planning
+  (2026-12-30): it does, and the save hands About's columns to the row
+  too (Scope: in). A reset alone would show the old title, clean, over
+  the saved one.
 
 ## Implementation notes
 
