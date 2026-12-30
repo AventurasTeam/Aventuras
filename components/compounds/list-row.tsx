@@ -94,7 +94,7 @@ export function ListRow({
       ) : null}
       {inScene ? (
         <View
-          className="absolute bottom-0 left-0 top-0 w-[3px] bg-success"
+          className="absolute bottom-0 left-0 top-0 w-[3px] bg-success-mark"
           aria-hidden
           style={POINTER_EVENTS_NONE}
         />

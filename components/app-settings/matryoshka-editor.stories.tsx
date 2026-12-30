@@ -211,7 +211,9 @@ export const BadgeWarnsWhenEveryRungIsAtOrAboveNative: Story = {
       'Matryoshka · 1536, 2048: every dimension is at or above the native 1536, so none applies — click to configure'
     await expect(badge).toHaveAttribute('aria-label', name)
     await expect(badge.closest('[title]')).toHaveAttribute('title', name)
-    await expect(within(badge).getByTestId('matryoshka-badge-warning')).toBeInTheDocument()
+    await expect(within(badge).getByTestId('matryoshka-badge-warning')).toHaveClass(
+      'bg-warning-mark',
+    )
     await expect(badge).toHaveClass('border-warning')
   },
 }

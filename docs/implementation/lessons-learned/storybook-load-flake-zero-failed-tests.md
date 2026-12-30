@@ -81,8 +81,8 @@ the run's length.
 
 ## How to apply
 
-- Treat `pnpm test:run` as the gate in CI. Locally on a many-core
-  machine, run the browser project in chunks instead (a directory or
+- CI runs the unit and the browser project apart, each in shards. Locally
+  on a many-core machine, run the browser project in chunks too (a directory or
   a slice of `git ls-files '*.stories.tsx'` per `vitest run --project
 storybook`), and run all of them: the three whole-project runs that
   did complete in that measurement each caught two real story

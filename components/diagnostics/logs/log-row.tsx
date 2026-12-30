@@ -2,6 +2,7 @@ import { useMemo, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
+import { breakable, WORD_BREAK } from '@/components/ui/breakable'
 import { JSONBlock } from '@/components/ui/json-block'
 import { formatJSON } from '@/components/ui/json-block-format'
 import { Text } from '@/components/ui/text'
@@ -16,7 +17,7 @@ import {
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { formatClock } from '../format'
+import { formatClock, formatSessionDate } from '../format'
 import {
   PhoneRow,
   RowControls,
@@ -25,7 +26,7 @@ import {
   useRowSheet,
   type RowActionProps,
 } from '../row-disclosure'
-import { RowChip, RowText } from '../row-text'
+import { BodyLine, RowChip, RowText } from '../row-text'
 import { logLevelTone } from './logs-model'
 
 export type LogRowProps = {
@@ -76,16 +77,18 @@ function KindText({
       <RowText variant="muted" className="font-mono font-normal">
         {`${subsystemOf(kind)}.`}
       </RowText>
+      {WORD_BREAK}
       <Text size="xs" className="font-mono font-normal text-fg-primary">
-        {eventNameOf(kind)}
+        {breakable(eventNameOf(kind))}
       </Text>
     </Text>
   )
 }
 
-function LogFields({ fields }: { fields: Readonly<Record<string, unknown>> }): ReactElement {
+function LogBody({ entry: { kind, emittedAt, fields } }: { entry: LogEntry }): ReactElement {
   return (
     <View className="gap-1">
+      <BodyLine>{`${kind} · ${formatSessionDate(emittedAt)}`}</BodyLine>
       <JSONBlock data={fields} />
       {Object.keys(fields).length === 0 ? (
         <Text size="xs" variant="muted">
@@ -134,7 +137,7 @@ function WideLogRow({
           trailingAction={trailingAction}
         />
       }
-      content={<LogFields fields={entry.fields} />}
+      content={<LogBody entry={entry} />}
     />
   )
 }
@@ -172,7 +175,7 @@ function PhoneLogRow({
             editHint={false}
             headerAction={sheetAction}
           >
-            <LogFields fields={entry.fields} />
+            <LogBody entry={entry} />
           </JSONViewer>
         ) : null
       }

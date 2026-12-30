@@ -26,20 +26,12 @@ const SAMPLE_OBJECT = {
   source: 'provider:anthropic-main',
 }
 
-/** Copy shares the text's top inset, so it never sits flush on a divider above the block. */
 export const Basic: Story = {
   render: () => (
     <View className="w-96 p-4">
       <JSONBlock data={SAMPLE_OBJECT} />
     </View>
   ),
-  play: async () => {
-    const copy = await screen.findByRole('button', { name: 'Copy' })
-    const text = screen.getByText(/"attempt": 2/)
-    const inset = parseFloat(getComputedStyle(text).paddingTop)
-    expect(inset).toBeGreaterThan(0)
-    expect(copy.getBoundingClientRect().top - text.getBoundingClientRect().top).toBe(inset)
-  },
 }
 
 export const CopiesFormattedJson: Story = {
@@ -86,6 +78,22 @@ export const NestedObject: Story = {
       />
     </View>
   ),
+}
+
+/** An embedder's reply: its vector wraps as one line, not a number to a line. */
+export const NumberArray: Story = {
+  render: () => (
+    <View className="w-96 p-4">
+      <JSONBlock
+        data={{ index: 0, embedding: Array.from({ length: 48 }, (_, i) => (i - 24) / 128) }}
+      />
+    </View>
+  ),
+  play: async () => {
+    const shown = screen.getByText(/"embedding"/)
+    await expect(shown.textContent!.split('\n')).toHaveLength(4)
+    await expect(shown.scrollWidth).toBeLessThanOrEqual(shown.clientWidth)
+  },
 }
 
 export const CircularReference: Story = {
@@ -174,25 +182,35 @@ export const CopyLabelNamesItsBlock: Story = {
 }
 
 const nextPress = fn()
+// One word, broken wherever a line ends, so its lines show how wide the text may run.
+const LONG_WORD = 'x'.repeat(400)
 
-/** A one-line block with a press right under it, no gap between. */
-function OneLineOverARow() {
+/** A one-line block with a press right under it, no gap between, and a block of full lines. */
+function BlocksOverARow() {
   return (
     <View className="w-full p-4">
       <JSONBlock data={{}} />
       <Pressable accessibilityRole="button" onPress={nextPress}>
         <Text>Next row</Text>
       </Pressable>
+      <JSONBlock text={LONG_WORD} copyLabel="Copy long word" />
       <TierMark />
     </View>
   )
 }
 
-/** The Copy button, and the box of the one-line block it sits on. */
-function oneLineBoxes() {
-  const copy = screen.getByRole('button', { name: 'Copy' }).getBoundingClientRect()
-  const block = screen.getByText('{}').parentElement!.getBoundingClientRect()
-  return { copy, block }
+const boxOf = (element: Element) => element.getBoundingClientRect()
+
+/** A block found by its text: its own box, its button's, and its text's lines. */
+function partsOf(text: string, copyName: string) {
+  const shown = screen.getByText(text)
+  const lines = document.createRange()
+  lines.selectNodeContents(shown)
+  return {
+    copy: boxOf(screen.getByRole('button', { name: copyName })),
+    block: boxOf(shown.parentElement!),
+    lines: Array.from(lines.getClientRects()),
+  }
 }
 
 /** Presses whatever is on top at a point, as a finger would. */
@@ -200,55 +218,66 @@ async function pressAt(x: number, y: number): Promise<void> {
   await userEvent.click(document.elementFromPoint(x, y)!)
 }
 
-const PHONE_ONE_LINE = {
-  parameters: { layout: 'fullscreen' },
-  render: () => <OneLineOverARow />,
-  beforeEach: () => {
-    nextPress.mockClear()
-    const write = spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
-    return () => write.mockRestore()
-  },
-  play: async () => {
-    await waitForTier('phone', { timeout: 5000 })
-    const { copy, block } = oneLineBoxes()
-    // Past the block, the button would be under whatever follows.
-    await expect(copy.bottom).toBeLessThanOrEqual(block.bottom)
-    await expect(copy.height).toBeGreaterThanOrEqual(44)
-
-    const next = screen.getByRole('button', { name: 'Next row' }).getBoundingClientRect()
-    await pressAt(copy.left + copy.width / 2, next.top + 1)
-    await expect(nextPress).toHaveBeenCalledTimes(1)
-    await expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
-
-    await pressAt(copy.left + copy.width / 2, copy.bottom - 1)
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('{}'))
-    await expect(nextPress).toHaveBeenCalledTimes(1)
-  },
-} satisfies Story
-
-export const PhoneOneLineBlock: Story = {
-  ...PHONE_ONE_LINE,
-  globals: { viewport: { value: 'mobile1' } },
-}
-
-export const PhoneOneLineBlockCompact: Story = {
-  ...PHONE_ONE_LINE,
-  globals: { viewport: { value: 'mobile1' }, density: 'compact' },
-}
-
-/** The floor is the phone's alone: the button and a one-line block keep their size elsewhere. */
-function keepsItsSize(tier: 'tablet' | 'desktop', button: number): Story {
+/** Copy's own line: over the text, which runs the block's width, and all of it a press. */
+function holdsItsButton(
+  tier: 'phone' | 'tablet' | 'desktop',
+  buttonHeight: number,
+  density?: 'compact',
+): Story {
   return {
-    globals: { viewport: { value: tier } },
-    render: () => <OneLineOverARow />,
+    parameters: { layout: 'fullscreen' },
+    globals: {
+      viewport: { value: tier === 'phone' ? 'mobile1' : tier },
+      ...(density && { density }),
+    },
+    render: () => <BlocksOverARow />,
+    beforeEach: () => {
+      nextPress.mockClear()
+      const write = spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+      return () => write.mockRestore()
+    },
     play: async () => {
       await waitForTier(tier, { timeout: 5000 })
-      const { copy, block } = oneLineBoxes()
-      await expect([Math.round(copy.height), Math.round(block.height)]).toEqual([button, 40])
+      if (density) {
+        await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), {
+          timeout: 5000,
+        })
+      }
+      const short = partsOf('{}', 'Copy')
+      const long = partsOf(LONG_WORD, 'Copy long word')
+      for (const { copy, block, lines } of [short, long]) {
+        await expect(Math.round(copy.height)).toBe(buttonHeight)
+        // Room for the 2 px focus ring, which a scroller at the block's edges would clip.
+        await expect(block.right - copy.right).toBeGreaterThanOrEqual(2)
+        await expect(copy.top - block.top).toBeGreaterThanOrEqual(2)
+        await expect(copy.bottom).toBeLessThanOrEqual(lines[0]!.top)
+        await expect(lines[0]!.left).toBe(block.left)
+      }
+      await expect(long.lines.length).toBeGreaterThan(1)
+      // Within a character of the block's edge, from the first line on.
+      const character = 8
+      await expect(long.block.right - long.lines[0]!.right).toBeLessThan(character)
+
+      const { copy } = short
+      const x = copy.left + copy.width / 2
+      await pressAt(x, boxOf(screen.getByRole('button', { name: 'Next row' })).top + 1)
+      await expect(nextPress).toHaveBeenCalledTimes(1)
+      await expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
+
+      for (const [times, y] of [copy.top + 1, copy.bottom - 1].entries()) {
+        await pressAt(x, y)
+        await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(times + 1))
+      }
+      await expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith('{}')
+      await expect(nextPress).toHaveBeenCalledTimes(1)
     },
   }
 }
 
-export const TabletOneLineBlock: Story = keepsItsSize('tablet', 40)
+export const PhoneHoldsItsButton: Story = holdsItsButton('phone', 44)
 
-export const DesktopOneLineBlock: Story = keepsItsSize('desktop', 36)
+export const PhoneHoldsItsButtonCompact: Story = holdsItsButton('phone', 44, 'compact')
+
+export const TabletHoldsItsButton: Story = holdsItsButton('tablet', 40)
+
+export const DesktopHoldsItsButton: Story = holdsItsButton('desktop', 36)

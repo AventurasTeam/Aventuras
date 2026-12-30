@@ -83,14 +83,14 @@ function TriggerValue({ value, parent }: { value: PlacePlacement; parent: Entity
 function PlacementRowView({ row }: { row: PlacementRow }) {
   if (row.kind === 'choice')
     return (
-      <View className="w-full flex-row items-center">
+      <View className="min-w-0 flex-1 flex-row items-center">
         <Text size="sm" numberOfLines={1}>
           {CHOICE_LABEL[row.choice]()}
         </Text>
       </View>
     )
   return (
-    <View className="w-full flex-row items-center gap-2">
+    <View className="min-w-0 flex-1 flex-row items-center gap-2">
       <View className="shrink-0">
         <EntityKindIcon kind="location" />
       </View>

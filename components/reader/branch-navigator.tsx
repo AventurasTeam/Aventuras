@@ -440,7 +440,13 @@ function NavigatorRow({
 
 function BranchMarker({ current }: { current: boolean }) {
   return current ? (
-    <View role="img" aria-label={t('reader:branches.current')} className="w-4 items-center">
+    // The press around it reads the label (lessons-learned/android-flattens-labelled-views.md).
+    <View
+      collapsable={false}
+      role="img"
+      aria-label={t('reader:branches.current')}
+      className="w-4 items-center"
+    >
       <Icon as={Check} size="sm" />
     </View>
   ) : (

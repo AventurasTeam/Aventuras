@@ -19,13 +19,14 @@ import {
   useSyncExternalStore,
   type Ref,
 } from 'react'
-import { Platform, Pressable, ScrollView, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
+import { ContextScrollView } from '@/components/ui/scroll-component'
 import {
   SearchableOverlayList,
   type Row,
@@ -192,7 +193,9 @@ type PickerRowProps = {
 function PickerRow({ row, onFavoriteToggle }: PickerRowProps) {
   const { modelRef, providerName, capabilities, isFavorite, source, brokenFavorite } = row.data
   return (
-    <View className="w-full flex-row items-center gap-2">
+    // Not `w-full`: a View doesn't shrink, so the list's check on a selected row would stand past
+    // the row's edge.
+    <View className="min-w-0 flex-1 flex-row items-center gap-2">
       <FavoriteToggle isFavorite={isFavorite} onToggle={() => onFavoriteToggle(modelRef)} />
       {brokenFavorite ? (
         <View testID="model-picker-broken-favorite">
@@ -382,7 +385,7 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
   const listId = useId()
   const selected = providers.find((p) => p.id === value)
   const options = (
-    <ScrollView keyboardShouldPersistTaps="handled">
+    <ContextScrollView keyboardShouldPersistTaps="handled">
       {providers.map((p) => {
         const isSelected = p.id === value
         return (
@@ -407,7 +410,7 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
           </Pressable>
         )
       })}
-    </ScrollView>
+    </ContextScrollView>
   )
   return (
     <View className="flex-col">

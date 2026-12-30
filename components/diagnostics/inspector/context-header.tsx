@@ -9,7 +9,7 @@ import { t } from '@/lib/i18n'
 import type { RunOutcome } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
-import { EMPTY_MARK, formatClock, shortActionId } from '../format'
+import { EMPTY_MARK, formatSessionDate, shortActionId } from '../format'
 import type { Turn, TurnsScope } from './group-turns'
 import {
   outcomeLabel,
@@ -59,7 +59,7 @@ function TurnFields({ turn, read }: { turn: Turn; read: BoundariesRead | null })
       </Field>
       <Field>
         <Text size="sm" variant="secondary" className="font-mono">
-          {`${formatClock(turn.runs[0].startedAt)}${LABEL_SLACK}`}
+          {`${formatSessionDate(turn.runs[0].startedAt)}${LABEL_SLACK}`}
         </Text>
       </Field>
       <Field last>
@@ -127,7 +127,7 @@ function RunFields({ run, read }: { run: TurnCapture; read: BoundariesRead | nul
       <TargetField key={target.kind} target={target} />
       <Field>
         <Text size="sm" variant="secondary" className="font-mono">
-          {`${formatClock(run.startedAt)}${LABEL_SLACK}`}
+          {`${formatSessionDate(run.startedAt)}${LABEL_SLACK}`}
         </Text>
       </Field>
       <Field last>

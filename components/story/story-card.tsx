@@ -136,7 +136,10 @@ export function StoryCard({
         className={cn(
           'flex-1 flex-col gap-1.5 p-4 pl-5',
           'active:bg-tint-press',
-          Platform.select({ web: 'cursor-pointer hover:bg-tint-hover' }),
+          // Inset, on the card's own corners: the card clips what is drawn outside them.
+          Platform.select({
+            web: 'cursor-pointer rounded-lg outline-none hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
+          }),
         )}
       >
         {genreLabel != null ? (
@@ -196,7 +199,9 @@ export function StoryCard({
         hitSlop={8}
         className={cn(
           'group/star absolute left-[22px] top-[40px] rounded-sm',
-          Platform.select({ web: 'cursor-pointer outline-none' }),
+          Platform.select({
+            web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+          }),
         )}
       >
         <Icon

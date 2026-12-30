@@ -116,7 +116,7 @@ export function SaveBar({
           collapsable={false}
           className="min-w-0 shrink flex-row items-center gap-2"
         >
-          <View className="h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
+          <View className="h-2 w-2 shrink-0 rounded-full bg-warning-mark" aria-hidden />
           <Text size="xs" numberOfLines={1} className="shrink">
             <Text size="xs" className="font-semibold text-fg-primary">
               {t('saveBar.unsavedChanges', { count })}

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { waitForTier } from '@/hooks/tier-probe'
+import { viewportSettled, waitForTier } from '@/hooks/tier-probe'
 import { diagnosticsHubStore, type ProbeFilter, type ProbeSort } from '@/lib/stores'
 
 import { CaptureFilterRow } from './capture-filter-row'
@@ -150,6 +150,31 @@ export const TheFiltersStandInANamedGroup: Story = {
   },
 }
 
+/** At the narrowest phone the picker and the sort still share a line: the sort's value is cut. */
+export const PhoneSharesItsFirstLine: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await expect(window.innerWidth).toBe(320)
+    const first = [await findButton('Branch'), sortTrigger()]
+    await expect(spread(first.map(middleOf))).toBeLessThan(1)
+    await expect(box(first[0]!).width).toBe(144)
+    await expect(box(first[1]!).right).toBeLessThanOrEqual(window.innerWidth - 11.5)
+    // The value gives way inside the trigger, not the caret.
+    const caret = first[1]!.querySelector('svg')!
+    await expect(box(caret).right).toBeLessThan(box(first[1]!).right)
+    await expect(first[1]!).toHaveAccessibleName('Sort: Newest')
+
+    // Its list isn't held to that width: each order stays on one line, in the window.
+    await viewportSettled()
+    await userEvent.click(first[1]!)
+    const list = await screen.findByRole('listbox', {}, WAIT)
+    const lineOf = (order: string) => box(within(list).getByText(order)).height
+    await expect(lineOf('Skipped for budget')).toBe(lineOf('Size'))
+    await expect(box(list).right).toBeLessThanOrEqual(window.innerWidth)
+  },
+}
+
 /** One filter at a time, each press naming its own. */
 export const ChipsReportTheirFilter: Story = {
   play: async () => {
@@ -171,7 +196,7 @@ export const ChipsReportTheirFilter: Story = {
 /** Canon's four orders, newest first, by the value the slot stores. */
 export const SortReportsItsValue: Story = {
   play: async () => {
-    await expect(sortTrigger()).toHaveTextContent('Newest')
+    await expect(sortTrigger()).toHaveAccessibleName('Sort: Newest')
     await userEvent.click(sortTrigger())
     const target = await screen.findByRole('option', { name: 'Skipped for budget' }, WAIT)
     await expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
@@ -184,7 +209,7 @@ export const SortReportsItsValue: Story = {
     await userEvent.click(target)
     await waitFor(() => expect(onSort.mock.calls).toEqual([['skipped']]), WAIT)
     await waitFor(() => expect(screen.queryByRole('option')).toBeNull(), WAIT)
-    await expect(sortTrigger()).toHaveTextContent('Skipped for budget')
+    await expect(sortTrigger()).toHaveAccessibleName('Sort: Skipped for budget')
     await expect(onFilter).not.toHaveBeenCalled()
   },
 }

@@ -125,8 +125,8 @@ Props:
 - `onChange: (value: string) => void`
 - `placeholder: string` — short, truncation-safe under ~25
   characters per the scope pattern.
-- `scope: string[]` — the searchable field names; surfaces as
-  the focus-tooltip content (web) and the ⓘ help-popover content.
+- `scope: string[]` — the searchable field names, shown in the ⓘ
+  help popover.
 - `disabled?: boolean`, `disabledReason?: string` — uniform with
   Input and other gated controls.
 
@@ -135,9 +135,7 @@ trailing={<ScopeHelpPopoverTrigger scope={...}/>}/>`. Trailing
 icon opens a Popover on every tier showing the scope as a
 labeled list — Sheet would be overkill for an info-tooltip-shaped
 affordance (no decision to make, no list to scroll, just a few
-fields to glance at). Web also gets a focus-tooltip below the
-input fading after 2 s; native skips the focus-tooltip and
-relies on the ⓘ trigger as the discovery affordance.
+fields to glance at).
 
 Default width: `flex-1` to fill available space at desktop, full
 width at narrow tiers per the overflow rule. Consumers can
@@ -180,8 +178,9 @@ Props:
 - `disabled?: boolean`
 
 Trigger renders compact: `[Sort: <selected.label> ▾]` if `label`
-provided, else bare `[<selected.label> ▾]`. Hugs content;
-right-aligned at desktop, wraps onto the second row at narrow
+provided, else bare `[<selected.label> ▾]`. Hugs its longest option,
+so a pick never resizes it, and cuts its value on a line too narrow for
+that; right-aligned at desktop, wraps onto the second row at narrow
 tiers.
 
 Phone: opens via Sheet (short) per the existing tier-aware Select
@@ -301,9 +300,12 @@ locked.
 
 ### Density coupling
 
-- Phone: `min-h-control-lg` per row — meets the 44 px touch floor
-  on the search input and sort trigger.
-- Tablet/Desktop: `min-h-control-md`.
+- Rows carry no height of their own: the
+  [height contract](#height-contract--primary-input-vs-secondary-chrome-cluster)
+  sizes each control from the density tokens. On phone the chips and the
+  sort trigger reach the
+  [44 px touch floor](../foundations/mobile/touch.md#touch-target-floor-on-phone)
+  by `hitSlop`.
 - Vertical gap between rows at narrow tier: `gap-2` (8 px) — enough
   to separate visually, tight enough that the toolbar doesn't
   dominate.

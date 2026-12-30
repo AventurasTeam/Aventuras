@@ -813,6 +813,11 @@ own.
   wants, so one roving-focus hook would serve all three. `docs/ui` has
   no keyboard rule for an in-flow listbox; the pass writes one. Routed
   from triage 2026-11-21, raised in 5.10's PR 2 review.
+  `MultiSelect`'s rows belong here too: each is its own tab stop and
+  handles Space alone, where
+  [`multi-select.md`](../ui/patterns/multi-select.md)
+  says the arrow keys move the row focus. Found by reading in the
+  2026-12-29 triage pass.
 - **M9.2 — Focus-ring canon drift.** Routed from triage 2026-10-09,
   corrected 2026-12-24.
   [`color.md → Focus`](../ui/foundations/color.md#focus) draws a 2px
@@ -1134,7 +1139,7 @@ own.
   16 px rem. Slice 7.7 widened its own model row's `×` gap after an
   Android tap on a chip's edge removed the row. Found at Slice 7.7's
   review (2026-12-16). **Settled by** shrinking the slop, widening the
-  gaps, or rewording the doc to what the code does. Routed from the triage inbox (2026-12-20) to the slop device pass above. The tightest pair found: `components/reader/branch-navigator.tsx` puts Rename beside the destructive Delete at `gap-1` (3.5 dp on native) with 10 dp of side slop each. EntryCard's clusters render in RN-Web, which drops slop.
+  gaps, or rewording the doc to what the code does. Routed from the triage inbox (2026-12-20) to the slop device pass above. Two more, tried on the emulator (2026-12-29): the Delta log's scope segment and its `Time` sort stand 7 dp apart and each reaches 4 dp out, so a tap 3 dp under the segment opens the sort. The tightest pair found: `components/reader/branch-navigator.tsx` puts Rename beside the destructive Delete at `gap-1` (3.5 dp on native) with 10 dp of side slop each. EntryCard's clusters render in RN-Web, which drops slop.
 - **M9.5 — `IconAction`s in the reader document sit under the phone
   tap floor.** `IconAction` reaches 44 px through `hitSlop`, which
   RN-Web drops outright, so inside the reader document (Electron, and
@@ -1166,29 +1171,7 @@ own.
   Verified on routing: the defensive floor touch.md promises at the input
   wrapper doesn't exist at any size, so `md` and TagInput drop to 40 px
   under a compact density override, reachable since Slice 7.9 wired the
-  density setting; and `Select`'s `sm` and `xs` triggers sit under the floor on
-  phone today (World and Plot category selects, the composer's mode
-  select, the detail tabs, the rail category select, the toolbar sort at
-  36 px). The Diagnostics Hub adds three `sm` ones in
-  `components/diagnostics/`: the tab Select (`hub-tab-strip.tsx`), the
-  story Select (`selector-strip.tsx`) and `HubBranchPicker`'s default
-  size (`branch-picker.tsx`), which is meant for phone filter rows.
-  Found in Slice 7b.4 (2026-12-23).
-- **M9.5 — `Select`'s radio rows, segment and `md` trigger have no phone-tier
-  touch floor.** `components/ui/select.tsx` (the `RadioBranch` items,
-  around `:654-675`) carry no `min-h-touch`; at compact a single-line
-  row computes to about 34 px, under
-  [`touch.md`](../ui/foundations/mobile/touch.md)'s floor for a
-  tappable list row (computed from the classes, not measured). The
-  segment's `min-h-control-md` (`:599`) and the `md` trigger's
-  `h-control-md` (`:64`, `:70`) are 40 px at compact, where touch.md
-  floors phone controls at 44 at every density: measured at about
-  39 dp on the slot emulator, on Appearance's Reader font size segment
-  and Theme trigger (onboarding's Step 1 reuses the Theme one). Found
-  while implementing Slice 7.9 (2026-12-13); the segment and trigger
-  by its review. **Settled by** the row, segment and trigger taking
-  the floor on phone, as `SwitchRow` does; the M9.5 phone-floor entry
-  in the roadmap covers the `sm` and `xs` triggers. Routed from the triage inbox (2026-12-20): the fix pattern is `SwitchRow`'s phone `min-h-touch`. All three fall short only at compact density on phone; `scene-edit-form.tsx`'s forced radio rows, with no description, are a live case.
+  density setting.
 - **M9.5 — `FormRow`'s error line is announced to no one.**
   `components/compounds/form-row.tsx` renders a validation error as
   plain `text-xs text-danger` text below the control: no live region, and

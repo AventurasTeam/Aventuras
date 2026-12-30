@@ -6,7 +6,8 @@ import { Text } from '@/components/ui/text'
 import type { HttpCall } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 
-import { formatDuration } from '../format'
+import { formatDuration, formatSessionDate } from '../format'
+import { BodyLine } from '../row-text'
 import { callSections, type BodyDisplay, type CallSection } from './call-log-model'
 
 type BodyNote = Extract<BodyDisplay, { kind: 'note' }>['note']
@@ -113,6 +114,7 @@ function Section({ section }: { section: CallSection }): ReactElement {
 export function CallLogExpansion({ call }: { call: HttpCall }): ReactElement {
   return (
     <View className="gap-1">
+      <BodyLine>{formatSessionDate(call.startedAt)}</BodyLine>
       {callSections(call).map((section) => (
         <Section key={section.kind} section={section} />
       ))}

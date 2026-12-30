@@ -172,7 +172,7 @@ export function EntryRefPicker({
         </PickerField>
       )}
       renderRow={(row) => (
-        <View className="w-full flex-row items-center gap-2">
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
           <Tag tone="soft">{formatEntryRef(row.data.position)}</Tag>
           <Text size="xs" variant="muted">
             {t(`entryKind.${row.data.kind}`)}

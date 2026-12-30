@@ -10,7 +10,7 @@ import { db } from '@/lib/db'
 import { diagnosticsHubStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
-import { ActionIdChip } from './action-id-chip'
+import { ActionIdChip, ActionIdChipRoom } from './action-id-chip'
 
 // `HH:MM:SS` and no wider: a call's first line on a 320 px phone has no room to spare. A minimum,
 // as Android's font size grows the text and not the column.
@@ -143,8 +143,8 @@ export function RowDisclosure({
 }
 
 /**
- * The two-line row, all of it the press. The chip lies over the first line's end as the
- * press's sibling, so that line's cells have to end short of it.
+ * The two-line row, all of it the press. The chip lies over the first line's end as the press's
+ * sibling, so the line holds its room, and a cell that doesn't fit beside it wraps under.
  */
 export function PhoneRow({
   testID,
@@ -171,7 +171,10 @@ export function PhoneRow({
         onPress={onPress}
         className={PHONE_PRESS_CLASS}
       >
-        <View className="flex-row items-center gap-1">{firstLine}</View>
+        <View className="flex-row items-start gap-1">
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">{firstLine}</View>
+          {showActionChip ? <ActionIdChipRoom actionId={actionId} /> : null}
+        </View>
         {secondLine}
       </Pressable>
       {showActionChip ? (

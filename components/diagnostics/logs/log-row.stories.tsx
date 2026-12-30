@@ -42,6 +42,7 @@ import { stubNavigation } from '../stories/stub-navigation'
 const WAIT = { timeout: 5000 }
 const LOG_ROW = 'diagnostics-log-row'
 const CLOCK = '14:02:17'
+const DAY_MS = 86_400_000
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 // Far apart in width in a proportional font.
 const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
@@ -55,6 +56,10 @@ const SHEET_TITLE = `Log fields · provider.reply_cut_off · ${CLOCK}`
 // As long as the app's longest kinds, 48 characters.
 const LONG_EVENT = 'regenerate_follow_up_sweep_rejected'
 const LONG_KIND = `action_layer.${LONG_EVENT}` as const
+
+// 35 characters, and its break by width alone would fall in `failed`.
+const PARSE_EVENT = 'suggestions_parse_failed'
+const PARSE_KIND = `classifier.${PARSE_EVENT}` as const
 
 type HarnessProps = {
   showActionChip?: boolean
@@ -222,6 +227,34 @@ export const ExpandsItsFields: Story = {
     await userEvent.click(trigger)
     await waitFor(() => expect(within(row).queryByText(/"cause": "unknown"/)).toBeNull(), WAIT)
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+/** The same clock on two days: closed they read alike, and what each opens says its day. */
+const seedTwoDays = () => {
+  atTime(T0 - DAY_MS, () => logger.warn(LONG_KIND, { a: 1 }))
+  atTime(T0, () => logger.warn(LONG_KIND, { a: 2 }))
+}
+
+async function expectBodyNamesItself(body: HTMLElement, day: string, json: RegExp): Promise<void> {
+  const line = await within(body).findByText(`${LONG_KIND} · ${day} ${CLOCK}`, {}, WAIT)
+  await waitFor(() => expect(line).toBeVisible(), WAIT)
+  await expect(line).toHaveClass('text-fg-muted')
+  await expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth)
+  await expect(box(line).bottom).toBeLessThanOrEqual(box(within(body).getByText(json)).top)
+}
+
+/** The body opens with what the row cuts and leaves out: the kind whole, and the day. */
+export const OpenedRowNamesItsKindAndDay: Story = {
+  beforeEach: seedTwoDays,
+  play: async () => {
+    const [yesterday, today] = await logRows(2)
+    await expect(triggerOf(today!)).toHaveAccessibleName(/^14:02:17 WARN/)
+    await expect(triggerOf(yesterday!)).toHaveAccessibleName(/^14:02:17 WARN/)
+    await userEvent.click(triggerOf(yesterday!))
+    await expectBodyNamesItself(yesterday!, '22 Dec', /"a": 1/)
+    await userEvent.click(triggerOf(today!))
+    await expectBodyNamesItself(today!, '23 Dec', /"a": 2/)
   },
 }
 
@@ -435,6 +468,61 @@ async function expectAlignedColumns(density: string, chipInset: number) {
   return chips
 }
 
+/** An element's text as its lines draw it, read a character at a time. */
+function drawnLines(element: HTMLElement): string[] {
+  const lines = new Map<number, string>()
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+    for (const [index, character] of [...text.textContent!].entries()) {
+      const range = document.createRange()
+      range.setStart(text, index)
+      range.setEnd(text, index + 1)
+      const top = Math.round(range.getBoundingClientRect().top)
+      lines.set(top, (lines.get(top) ?? '') + character)
+    }
+  }
+  return [...lines.values()]
+}
+
+const seedLongKinds = () =>
+  atTime(T0, () => {
+    logger.warn(LONG_KIND, { a: 1 })
+    logger.warn(PARSE_KIND, { a: 1 })
+  })
+
+/** A kind too long for its column breaks after a `.` or a `_`, and its text stays as it is. */
+export const LongKindBreaksAtASeparator: Story = {
+  beforeEach: seedLongKinds,
+  play: async () => {
+    const rows = await logRows(2)
+    for (const [index, [kind, event]] of [
+      [LONG_KIND, LONG_EVENT],
+      [PARSE_KIND, PARSE_EVENT],
+    ].entries()) {
+      const text = kindOf(rows[index]!, event!)
+      const lines = drawnLines(text)
+      await expect(lines).toHaveLength(2)
+      await expect(lines[0]).toMatch(/[._]$/)
+      await expect(lines.join('')).toBe(kind)
+      await expect(text.textContent).toBe(kind)
+      await expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight)
+    }
+  },
+}
+
+/** The same across a phone's row, where only the longest kinds need a second line. */
+export const PhoneLongKindBreaksAtASeparator: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  beforeEach: seedLongKinds,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const [long] = await logRows(2)
+    const lines = drawnLines(kindOf(long!, LONG_EVENT))
+    await expect(lines).toHaveLength(2)
+    await expect(lines[0]).toMatch(/[._]$/)
+  },
+}
+
 /** Columns line up and rows keep one height, whatever level, kind and chip each row has. */
 export const ColumnsAlignAcrossRows: Story = {
   globals: { density: 'compact' },
@@ -482,6 +570,10 @@ export const NarrowPaneShrinksTheKind: Story = {
       await expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth)
       await expect(box(row).width).toBe(460)
     }
+    // The prefix is a line's end too, once the first word of the event no longer fits beside it.
+    const lines = drawnLines(kindOf(rows[3]!, LONG_EVENT))
+    await expect(lines[0]).toBe('action_layer.')
+    for (const line of lines.slice(0, -1)) await expect(line).toMatch(/[._]$/)
   },
 }
 
@@ -687,6 +779,18 @@ export const PhoneRowShape: Story = {
     await userEvent.tab()
     await expect(press).toHaveFocus()
     await waitFor(() => expect(getComputedStyle(press).boxShadow).toContain('inset'), WAIT)
+  },
+}
+
+/** The Sheet's body opens with the same line. */
+export const PhoneSheetNamesItsKindAndDay: Story = {
+  globals: PHONE,
+  beforeEach: seedTwoDays,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const [yesterday] = await logRows(2)
+    await userEvent.click(triggerOf(yesterday!))
+    await expectBodyNamesItself(await screen.findByRole('dialog', {}, WAIT), '22 Dec', /"a": 1/)
   },
 }
 

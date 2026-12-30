@@ -451,7 +451,8 @@ The compound stacks two children:
 
 1. `<ListRow {...row} />` — the existing primitive, untouched.
 2. `<View>` strip — `Tag tone="warning"` overlay surface, padded,
-   with two children:
+   with a 3 px `bg-warning-mark` stripe down its left edge, and two
+   children:
    - `<Pressable onPress={collision.onJumpToOther}>` rendering
      `⚠ Collides with <otherName>` (link styling, underlined).
    - `<Button>` labeled `Resolve →` (compact / secondary variant),

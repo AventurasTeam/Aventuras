@@ -563,7 +563,8 @@
   "selector": {
     "story": "Story",
     "branch": "Branch",
-    "pickStory": "Pick a story"
+    "pickStory": "Pick a story",
+    "noStories": "No stories yet"
   },
   "hub": {
     "title": "Diagnostics",

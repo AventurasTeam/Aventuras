@@ -244,7 +244,7 @@ export const ATurnListsItsRuns: Story = {
     await expect(reason).toHaveClass('italic', 'text-fg-muted')
     await expect(aborted).not.toHaveTextContent('ProviderStream')
     await expect(mark(aborted, 'aborted')).toBeVisible()
-    await expect(mark(aborted, 'aborted')).toHaveClass('bg-warning')
+    await expect(mark(aborted, 'aborted')).toHaveClass('bg-warning-mark')
 
     // A long reason is cut to its line, and a run with nothing to say keeps its id at the edge.
     recordStray('act_e7e7e7', 'failed', 'the provider closed the stream before a reply '.repeat(4))
@@ -298,7 +298,7 @@ export const AHiddenRunKeepsItsHeaderDot: Story = {
       'completed',
       'failed',
     ])
-    await expect(mark(header, 'failed')).toHaveClass('bg-danger')
+    await expect(mark(header, 'failed')).toHaveClass('bg-danger-mark')
     await expect(mark(header, 'failed').offsetWidth).toBe(8)
 
     diagnosticsHubStore.setSlot('turns', (slot) => ({ ...slot, outcomes: ['completed'] }))
@@ -574,7 +574,7 @@ export const TheDotResolvesInPlace: Story = {
     await expect(fadesSeen).toEqual([])
 
     atTime(T0 + 8400, () => turnCaptureSink.endTurn('act_a1a1a1', 'completed'))
-    await waitFor(() => expect(mark(row, 'completed')).toHaveClass('bg-success'), WAIT)
+    await waitFor(() => expect(mark(row, 'completed')).toHaveClass('bg-success-mark'), WAIT)
     await waitFor(() => expect(fadesSeen).toEqual(['start 0.2s', 'end 0.2s']), WAIT)
     await expect(within(row).queryByRole('img', { name: 'in flight' })).toBeNull()
     await expect(within(row).getByText('8.40s')).toBeVisible()

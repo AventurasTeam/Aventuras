@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { Heading } from '@/components/ui/heading'
+import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { Icon } from '@/components/ui/icon'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
@@ -28,6 +29,7 @@ import { QuietSheetBackground, QuietSheetHandle, useSheetDismissal } from '@/com
 import { Text, TextClassContext } from '@/components/ui/text'
 import { POINTER_EVENTS_BOX_NONE, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
+import { useDensity, type DensityValue } from '@/lib/density'
 import { dismissKeyboard, isKeyboardVisible } from '@/lib/keyboard'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
@@ -56,7 +58,7 @@ function Value({
     <Text
       size="sm"
       variant={empty ? 'muted' : 'default'}
-      className={cn('flex-1', className)}
+      className={cn('flex-auto', className)}
       numberOfLines={1}
     >
       {display}
@@ -72,6 +74,19 @@ const TRIGGER_SIZE_HEIGHT: Record<TriggerSize, string> = {
   md: 'h-control-md',
 }
 
+// touch.md → Touch-target floor.
+const PHONE_FLOOR = 'min-h-touch'
+
+// The floor as one height. Over a shorter height, Yoga leaves a min-height out of the parent's
+// size: what follows overlaps the trigger, and a scroller cuts it.
+function phoneTriggerHeight(size: TriggerSize, density: DensityValue): string {
+  // `xs` stays level with the chips beside it and takes their hit slop instead.
+  if (size === 'xs') return TRIGGER_SIZE_HEIGHT.xs
+  // The one height that reaches the floor by itself, and passes it at comfortable.
+  if (size === 'md' && density !== 'compact') return TRIGGER_SIZE_HEIGHT.md
+  return 'h-touch'
+}
+
 function Trigger({
   className,
   children,
@@ -81,11 +96,15 @@ function Trigger({
   children?: ReactNode
   size?: TriggerSize
 }) {
+  const isPhone = useTier() === 'phone'
+  const density = useDensity().resolved
+  const chipSlop = useChipHitSlop()
   return (
     <SelectBase.Trigger
+      hitSlop={size === 'xs' ? chipSlop : undefined}
       className={cn(
         'flex flex-row items-center justify-between gap-2 rounded-md border border-border bg-bg-base px-3 active:bg-tint-hover',
-        TRIGGER_SIZE_HEIGHT[size],
+        isPhone ? phoneTriggerHeight(size, density) : TRIGGER_SIZE_HEIGHT[size],
         Platform.select({
           web: 'whitespace-nowrap outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:pointer-events-none [&_svg]:shrink-0',
         }),
@@ -100,9 +119,7 @@ function Trigger({
   )
 }
 
-type ContentSheetSize = 'short' | 'medium'
-
-// Matches the sheet body's p-4 so the padding below the last row reads the same
+// Matches the rows' pb-4 so the padding below the last row reads the same
 // above a nav bar as it does on a device without one.
 const SHEET_CONTENT_PADDING_PX = 16
 
@@ -110,25 +127,29 @@ function sheetSafeBottomStyle(bottomInset: number): ViewStyle | undefined {
   return bottomInset > 0 ? { paddingBottom: SHEET_CONTENT_PADDING_PX + bottomInset } : undefined
 }
 
-const SHEET_HEIGHT_PCT: Record<ContentSheetSize, `${number}%`> = {
-  short: '33%',
-  medium: '60%',
-}
+// forms.md → Phone-tier dropdown surface.
+const SHEET_MAX_WINDOW_SHARE = 0.6
 
 // Native layer sits between Dialog's overlay (z-50) and the Toaster (z-100) in the root portal
 // host: a Select from a dialog opens over it; a toast shows over the Select (toast.md → Z-index).
 const ABOVE_DIALOG: ViewStyle = { zIndex: 60 }
 
+const SHEET_BORDER_PX = StyleSheet.hairlineWidth
+
+// The heading stays while a list past the cap scrolls under it.
+const STICKY_HEADING = [0]
+
+// Its fill would cover the sheet's side border, which is drawn beneath the content.
+const HEADING_INSET: ViewStyle = { marginHorizontal: SHEET_BORDER_PX }
+
 function PhoneSheetContent({
   className,
   children,
-  sheetSize = 'short',
   portalHost,
   label,
 }: {
   className?: string
   children?: ReactNode
-  sheetSize?: ContentSheetSize
   portalHost?: string
   label?: string
 }) {
@@ -136,10 +157,11 @@ function PhoneSheetContent({
   useRegisteredOverlay(open)
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
+  const { height: windowHeight } = useWindowDimensions()
   const dismissal = useSheetDismissal(true)
+  const hasHeading = label != null && label.length > 0
 
   const sheetRef = useRef<BottomSheet>(null)
-  const snapPoints = useMemo(() => [SHEET_HEIGHT_PCT[sheetSize]], [sheetSize])
 
   // gorhom learns the keyboard only from show/hide events, so a sheet opened over a raised one
   // lands under it. Not awaited like sheet.tsx: the index must follow `open` (below).
@@ -151,7 +173,7 @@ function PhoneSheetContent({
     () => ({
       backgroundColor: theme.colors['--bg-overlay'],
       borderColor: theme.colors['--border-strong'],
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: SHEET_BORDER_PX,
     }),
     [theme],
   )
@@ -184,12 +206,12 @@ function PhoneSheetContent({
             // `open` says otherwise. Its own animate-on-mount path waits for
             // layout; this must be the initial index for that to run.
             index={open ? 0 : -1}
-            snapPoints={snapPoints}
-            enableDynamicSizing={false}
+            enableDynamicSizing
+            maxDynamicContentSize={Math.round(windowHeight * SHEET_MAX_WINDOW_SHARE)}
             {...dismissal}
-            // One detent at 33%/60%, so 'extend' resolves to the position the
-            // sheet already holds and grows nothing. 'interactive' lifts it by
-            // the keyboard height instead — same call sheet.tsx makes below 'tall'.
+            // One detent, so 'extend' resolves to the position the sheet
+            // already holds and grows nothing. 'interactive' lifts it by the
+            // keyboard height instead — same call sheet.tsx makes below 'tall'.
             keyboardBehavior="interactive"
             keyboardBlurBehavior="restore"
             // 'adjustPan' deliberately — see sheet.tsx for why 'adjustResize'
@@ -207,27 +229,32 @@ function PhoneSheetContent({
             onClose={() => onOpenChange(false)}
           >
             <TextClassContext.Provider value="text-fg-primary">
-              {/* Edge-to-edge draws under the nav bar; without the inset the
-                  last option and the tail action sit behind it. */}
-              <View
-                className={cn('flex-1 p-4', className)}
-                style={sheetSafeBottomStyle(insets.bottom)}
+              <SelectBase.Content
+                disablePositioningStyle
+                position="popper"
+                className={cn('flex-1 outline-none', className)}
               >
-                <SelectBase.Content
-                  disablePositioningStyle
-                  position="popper"
-                  className="flex-1 outline-none"
+                {/* gorhom sizes the sheet by this scroll view's content alone, so the
+                    heading and every padding sit inside it. */}
+                <BottomSheetScrollView
+                  keyboardShouldPersistTaps="handled"
+                  stickyHeaderIndices={hasHeading ? STICKY_HEADING : undefined}
                 >
-                  {label != null && label.length > 0 && (
-                    <Heading level={2} className="mb-3">
-                      {label}
-                    </Heading>
+                  {hasHeading && (
+                    <View className="bg-bg-overlay px-4 pb-3 pt-4" style={HEADING_INSET}>
+                      <Heading level={2}>{label}</Heading>
+                    </View>
                   )}
-                  <BottomSheetScrollView keyboardShouldPersistTaps="handled" className="flex-1">
+                  {/* Edge-to-edge draws under the nav bar; without the inset the
+                      last option and the tail action sit behind it. */}
+                  <View
+                    className={cn('px-4 pb-4', !hasHeading && 'pt-4')}
+                    style={sheetSafeBottomStyle(insets.bottom)}
+                  >
                     <SelectBase.Viewport>{children}</SelectBase.Viewport>
-                  </BottomSheetScrollView>
-                </SelectBase.Content>
-              </View>
+                  </View>
+                </BottomSheetScrollView>
+              </SelectBase.Content>
             </TextClassContext.Provider>
           </BottomSheet>
         </View>
@@ -248,9 +275,9 @@ function PopoverContent({
   className?: string
   portalHost?: string
 }) {
-  // Web stretches the popover to the trigger via --radix-select-trigger-width
-  // and clamps height via max-h-52; native has no equivalent so we derive both
-  // from the measured trigger + window + insets. avoidCollisions in the native
+  // Radix gives web the trigger's width and the room round it as CSS variables;
+  // native has no equivalent so we derive both from the measured trigger +
+  // window + insets. avoidCollisions in the native
   // primitive only clamps the top against screen bounds, leaving content to
   // overflow without scrolling — drive maxHeight ourselves so the inner
   // ScrollView clamps and actually scrolls.
@@ -298,8 +325,9 @@ function PopoverContent({
                 style={contentStyle}
                 className={cn(
                   'relative z-[100] min-w-[8rem] rounded-md border border-border bg-bg-overlay',
+                  // At least the trigger's width; past 24rem and the window's edges a row wraps.
                   Platform.select({
-                    web: 'max-h-52 animate-fade-in overflow-y-auto overflow-x-hidden',
+                    web: 'max-h-[var(--radix-select-content-available-height)] min-w-[max(8rem,var(--radix-select-trigger-width))] max-w-[min(24rem,var(--radix-select-content-available-width))] animate-fade-in overflow-y-auto overflow-x-hidden',
                     native: 'p-1',
                   }),
                   className,
@@ -315,9 +343,7 @@ function PopoverContent({
                     position === 'popper' &&
                       cn(
                         'w-full',
-                        Platform.select({
-                          web: 'h-[var(--radix-select-trigger-height)] w-[var(--radix-select-trigger-width)]',
-                        }),
+                        Platform.select({ web: 'h-[var(--radix-select-trigger-height)]' }),
                       ),
                   )}
                 >
@@ -345,25 +371,18 @@ function PopoverContent({
 }
 
 function Content({
-  sheetSize,
   label,
   ...props
 }: ComponentProps<typeof SelectBase.Content> & {
   className?: string
   portalHost?: string
-  sheetSize?: ContentSheetSize
   label?: string
 }) {
   const tier = useTier()
   const usesSheet = Platform.OS !== 'web' && tier === 'phone'
   if (usesSheet) {
     return (
-      <PhoneSheetContent
-        className={props.className}
-        sheetSize={sheetSize}
-        portalHost={props.portalHost}
-        label={label}
-      >
+      <PhoneSheetContent className={props.className} portalHost={props.portalHost} label={label}>
         {props.children}
       </PhoneSheetContent>
     )
@@ -413,7 +432,8 @@ function Item({
               <Icon as={Check} size="md" className="shrink-0" />
             </SelectBase.ItemIndicator>
           </View>
-          <SelectBase.ItemText className="select-none text-base text-fg-primary" />
+          {/* min-w-0: a word longer than the list breaks instead of running out of it. */}
+          <SelectBase.ItemText className="min-w-0 select-none text-base text-fg-primary" />
         </>
       )}
       {children as ReactNode}
@@ -488,8 +508,6 @@ export type SelectOption = {
 
 export type SelectMode = 'segment' | 'radio' | 'dropdown'
 
-type SelectSheetSize = 'short' | 'medium' | 'auto'
-
 export type SelectProps = {
   options: SelectOption[]
   value: string | undefined
@@ -501,12 +519,6 @@ export type SelectProps = {
    * `'dropdown'` (8+, or mobile, or grouped).
    */
   mode?: SelectMode
-  /**
-   * Mobile sheet height: `'short'` (33 %), `'medium'` (60 %), or
-   * `'auto'` (sized by option count). Only applies when `mode`
-   * resolves to `'dropdown'` on the phone.
-   */
-  sheetSize?: SelectSheetSize
   placeholder?: string
   /**
    * Field label. On phone (when `mode` resolves to `'dropdown'`),
@@ -527,8 +539,8 @@ export type SelectProps = {
 
   /**
    * Trigger height tier: `'xs'` (dense controls), `'sm'` (compact form), `'md'` (default form
-   * row). Phone Sheet sizing follows `sheetSize`, not this. `segment` honours `'xs'` alone and
-   * keeps the `md` floor at any other; ignored for `radio`.
+   * row). `segment` honours `'xs'` alone and keeps the `md` floor at any other; ignored for
+   * `radio`.
    */
   size?: TriggerSize
 
@@ -561,12 +573,6 @@ export function resolveMode(
   const segmentMax = tier === 'phone' ? 2 : 3
   if (options.length <= segmentMax) return 'segment'
   return 'dropdown'
-}
-
-function autoSheetSize(options: SelectOption[]): ContentSheetSize {
-  if (options.some((o) => o.group)) return 'medium'
-  if (options.length > 6) return 'medium'
-  return 'short'
 }
 
 function groupOptions(options: SelectOption[]): {
@@ -610,7 +616,10 @@ function SegmentBranch({
   label,
   size,
 }: SelectProps) {
-  const sizing = SEGMENT_CLASS[size === 'xs' ? 'xs' : 'form']
+  const dense = size === 'xs'
+  const sizing = SEGMENT_CLASS[dense ? 'xs' : 'form']
+  const isPhone = useTier() === 'phone'
+  const chipSlop = useChipHitSlop()
   return (
     <RadioGroupBase.Root
       value={value ?? NO_RADIO_VALUE}
@@ -618,6 +627,8 @@ function SegmentBranch({
       disabled={disabled}
       aria-label={label}
       accessibilityHint={disabled ? disabledReason : undefined}
+      // Its hidden overflow would cut the cells' slop off at its own edge.
+      hitSlop={dense ? chipSlop : undefined}
       className={cn(
         // A floor, not a height: a label that wraps grows the row instead of clipping.
         sizing.root,
@@ -633,9 +644,23 @@ function SegmentBranch({
             key={opt.value}
             value={opt.value}
             disabled={optDisabled ?? undefined}
+            // Past the group's 1 px border. The cells touch: slop between two would hand the edge of
+            // one to the next.
+            hitSlop={
+              dense
+                ? {
+                    top: chipSlop.top + 1,
+                    bottom: chipSlop.bottom + 1,
+                    left: i === 0 ? chipSlop.left : 0,
+                    right: i === options.length - 1 ? chipSlop.right : 0,
+                  }
+                : undefined
+            }
             className={cn(
               'items-center justify-center',
               sizing.cell,
+              // Not on the group, where it would replace `min-h-control-md`: 48 px at comfortable.
+              isPhone && !dense && PHONE_FLOOR,
               i > 0 && 'border-l border-l-border-strong',
               selected ? 'bg-accent' : 'active:bg-tint-press',
               Platform.select({
@@ -666,6 +691,7 @@ function RadioBranch({
   className,
   label,
 }: SelectProps) {
+  const isPhone = useTier() === 'phone'
   return (
     <RadioGroupBase.Root
       value={value ?? NO_RADIO_VALUE}
@@ -684,7 +710,9 @@ function RadioBranch({
             value={opt.value}
             disabled={optDisabled ?? undefined}
             className={cn(
-              'flex-row items-start gap-3 rounded-md border bg-bg-base px-row-x-md py-row-y-md',
+              'flex-row gap-3 rounded-md border bg-bg-base px-row-x-md py-row-y-md',
+              opt.description ? 'items-start' : 'items-center',
+              isPhone && PHONE_FLOOR,
               selected ? 'border-accent' : 'border-border active:bg-tint-press',
               Platform.select({
                 web: cn(
@@ -697,7 +725,9 @@ function RadioBranch({
           >
             <View
               className={cn(
-                'mt-0.5 size-4 items-center justify-center rounded-full border-2',
+                'size-4 items-center justify-center rounded-full border-2',
+                // On the label's line, not the row's middle.
+                opt.description && 'mt-0.5',
                 selected ? 'border-accent bg-accent' : 'border-border-strong bg-bg-base',
               )}
             >
@@ -730,7 +760,6 @@ function DropdownBranch({
   onValueChange,
   disabled,
   disabledReason,
-  sheetSize,
   placeholder,
   label,
   className,
@@ -740,10 +769,10 @@ function DropdownBranch({
   triggerRef,
 }: SelectProps) {
   const selected = options.find((o) => o.value === value)
-  const resolvedSheetSize: ContentSheetSize =
-    sheetSize === undefined || sheetSize === 'auto' ? autoSheetSize(options) : sheetSize
   return (
     <Root
+      // Root is a box of its own round the trigger, so the line's width caps it here.
+      className="max-w-full"
       value={selected ? { value: selected.value, label: selected.label } : EMPTY_VALUE}
       onValueChange={(opt) => {
         if (opt) onValueChange(opt.value)
@@ -769,13 +798,7 @@ function DropdownBranch({
           <Value placeholder={placeholder} />
         )}
       </Trigger>
-      <Content
-        sheetSize={resolvedSheetSize}
-        label={label}
-        className={
-          renderRow != null ? (Platform.select({ web: 'max-h-96' }) ?? undefined) : undefined
-        }
-      >
+      <Content label={label}>
         {groupOptions(options).map((group) => (
           <Group key={group.name ?? '__ungrouped__'}>
             {group.name != null ? <Label>{group.name}</Label> : null}

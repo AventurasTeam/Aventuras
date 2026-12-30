@@ -7,6 +7,8 @@ module.exports = {
     './.storybook/**/*.{js,jsx,ts,tsx}',
   ],
   presets: [require('nativewind/preset')],
+  // touch.md → Hover translation: a touch leaves `:hover` on what it pressed.
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     extend: {
       // Text and icons read a slot of their own: a semantic fill needn't pass as text on a surface.
@@ -15,6 +17,13 @@ module.exports = {
         warning: { DEFAULT: 'var(--warning-text)' },
         danger: { DEFAULT: 'var(--danger-text)' },
         info: { DEFAULT: 'var(--info-text)' },
+      },
+      // A state's mark with no label on it: a fill needn't stand 3:1 off a surface either.
+      backgroundColor: {
+        success: { mark: 'var(--success-text)' },
+        warning: { mark: 'var(--warning-text)' },
+        danger: { mark: 'var(--danger-text)' },
+        info: { mark: 'var(--info-text)' },
       },
       colors: {
         bg: {
@@ -124,6 +133,8 @@ module.exports = {
         // Chrome bar (top app bar) — structural container, not a tap
         // target, so it has its own height token above the control floor.
         'bar-md': 'var(--bar-h-md)',
+        // The phone tap floor, as in minHeight.
+        touch: '44px',
       },
       // Mirror as widths for square (icon-button-shaped) controls.
       width: {

@@ -2,6 +2,7 @@ import { Info, Search as SearchIcon } from 'lucide-react-native'
 import { Children, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, Pressable, View, type LayoutChangeEvent } from 'react-native'
 
+import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -52,7 +53,9 @@ function ScopeHelpTrigger({ scope, disabled }: { scope: readonly string[]; disab
           hitSlop={12}
           className={cn(
             'p-1',
-            Platform.select({ web: 'cursor-pointer outline-none' }),
+            Platform.select({
+              web: 'cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+            }),
             disabled && 'opacity-50',
           )}
         >
@@ -137,28 +140,29 @@ function ToolbarSort({ value, onChange, options, label, disabled, className }: T
       // The `label` prop also drives the phone Sheet title — gives
       // the bottom-sheet a meaningful header when sorting on phone.
       label={label}
-      renderTrigger={({ selected, placeholder }) => {
-        const valueText = selected?.label ?? placeholder ?? ''
-        if (label != null) {
-          return (
-            <View className="flex-row items-center gap-1">
-              <Text size="sm" variant="muted">
-                {`${label}:`}
-              </Text>
-              {/* Reserve the widest-label width so the trigger (and the popover
-                  that mirrors its width) doesn't resize between selections. */}
-              <Text size="sm" className="min-w-[5.5rem] text-fg-primary">
-                {valueText}
-              </Text>
+      renderTrigger={({ selected, placeholder }) => (
+        <View className="min-w-0 shrink flex-row items-center gap-1">
+          {label != null ? (
+            <Text size="sm" variant="muted">
+              {`${label}:`}
+            </Text>
+          ) : null}
+          <View className="min-w-0 shrink">
+            {/* Every option, unseen, holds the widest one's width, so a pick doesn't resize the
+                trigger. */}
+            <View aria-hidden className="h-0 overflow-hidden">
+              {options.map((option) => (
+                <Text key={option.value} size="sm" numberOfLines={1}>
+                  {`${option.label}${LABEL_SLACK}`}
+                </Text>
+              ))}
             </View>
-          )
-        }
-        return (
-          <Text size="sm" className="text-fg-primary">
-            {valueText}
-          </Text>
-        )
-      }}
+            <Text size="sm" numberOfLines={1} className="text-fg-primary">
+              {selected?.label ?? placeholder ?? ''}
+            </Text>
+          </View>
+        </View>
+      )}
     />
   )
 }

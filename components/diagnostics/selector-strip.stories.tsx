@@ -123,6 +123,15 @@ export const PickingAStorySelectsItsCurrentBranch: Story = {
   },
 }
 
+/** With no story to pick, the picker says so and doesn't open. */
+export const NoStoriesToPick: Story = {
+  args: { stories: [] },
+  play: async () => {
+    expect(storyTrigger()).toHaveTextContent('No stories yet')
+    expect(storyTrigger()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
 /** Criterion 15: a branch pick moves the ready selection, with no read. */
 export const PickingABranchMovesTheSelection: Story = {
   play: async () => {
@@ -239,6 +248,8 @@ export const PhoneRowHasNoBranchPicker: Story = {
     await waitForTier('phone')
     const story = storyTrigger()
     expect(story).toHaveTextContent('Pick a story')
+    // touch.md → Touch-target floor.
+    expect(story.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     expect(screen.queryByRole('button', { name: 'Branch' })).not.toBeInTheDocument()
     expect(screen.queryByText('Story')).not.toBeInTheDocument()
 

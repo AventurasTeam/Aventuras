@@ -70,7 +70,8 @@ Caret on the right.
 `<state>` auto-computes from the selection vs the option set:
 
 - `all` — every option selected. An empty option list also reads `all`:
-  nothing is filtered out.
+  nothing is filtered out. Its trigger is disabled, since there is
+  nothing to open.
 - `none` — zero of one or more options selected.
 - `N of M` — partial selection (e.g., `4 of 8`).
 
@@ -94,6 +95,10 @@ Per-tier dispatch matches the rest of the project's overlay system
 - **Desktop / tablet**: anchored Popover.
 - **Phone**: Sheet (medium). Sheet's internal scroll handles
   list overflow.
+
+On web the Popover stays at every width, as
+[Select](./forms.md#auto-derivation-cascade)'s does, since a narrow
+desktop window still has a mouse; the Sheet is native's.
 
 Behind the scenes the trigger reads `useTier()` to pick the surface.
 
@@ -123,7 +128,7 @@ Two text-link buttons, both rendered always, **disabled-when-moot**:
 
 The disabled-when-moot rule doubles as state visualization:
 both buttons enabled = mixed selection state; one enabled = at
-an extreme; neither = no options.
+an extreme.
 
 Other affordances considered and ruled out for v1:
 
@@ -145,7 +150,7 @@ and a `<Text>` label on the right. The whole row is the tap target
 Row chrome:
 
 - Density-aware row padding (`px-row-x-md py-row-y-md`).
-- Hover (web) / active (every tier): `bg-bg-raised`.
+- Hover (web): `bg-tint-hover`. Active (every tier): `bg-tint-press`.
 - Disabled rows: `opacity-50`, taps blocked.
 
 The MultiSelect host can pass per-option disabled state to gate
@@ -227,8 +232,9 @@ Props (sketch):
 - `onChange: (next: string[]) => void` — fires on every toggle and
   on Select-all / Clear-all activations.
 - `disabled?: boolean` — whole-control disable.
-- `disabledReason?: string` — title-tooltip parity with other
-  gated controls (consistent with Input / Select).
+- `disabledReason?: string` — a web tooltip over the trigger and, on
+  native, its accessibility hint, as other gated controls have
+  (consistent with Input / Select).
 - `triggerClassName?: string` — class override for the trigger
   (consumer customization for the `all` state, etc.).
 
@@ -249,13 +255,14 @@ Props (sketch):
 - **Keyboard handling.**
   - Desktop: trigger opens on Space/Enter; overlay closes on
     Esc; arrow keys move row focus; Space/Enter toggles focused
-    row.
+    row, once however long the key is held.
   - Phone: standard Sheet keyboard handling per
     [`overlays.md → Sheet — Keyboard handling`](./overlays.md#sheet--keyboard-handling).
 - **Touch-target floor on phone.** Rows render at
   `min-h-control-lg` (44px) inside the Sheet to meet the touch
   floor, even though the Checkbox primitive itself is smaller —
-  the row's tappable area meets the floor.
+  the row's tappable area meets the floor. `Select all` and
+  `Clear all` are 44 px high there.
 
 ## Storybook
 

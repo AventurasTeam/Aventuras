@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { expectCheckInside } from '@/components/ui/selected-check-probe'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -314,6 +315,24 @@ export const FavoriteRowCarriesProviderTag: Story = {
     await expect(tag.right).toBeLessThanOrEqual(caps.left)
     await expect(within(await providerRow(ref)).queryByText('OpenAI')).toBeNull()
   },
+}
+
+/** The selected row keeps its check inside its own padding, in the popover and the phone's Sheet. */
+async function expectCheckInsideItsRow(): Promise<void> {
+  const ref: ModelRef = { providerId: 'anthropic', modelId: 'claude-sonnet-4-7' }
+  await userEvent.click(screen.getByRole('button', { name: selectedModel(ref.modelId) }))
+  for (const row of [await favoriteRow(ref), await providerRow(ref)]) await expectCheckInside(row)
+}
+
+export const SelectedRowShowsItsCheck: Story = {
+  render: () => <DemoPicker />,
+  play: expectCheckInsideItsRow,
+}
+
+export const SelectedRowShowsItsCheckOnPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <DemoPicker />,
+  play: expectCheckInsideItsRow,
 }
 
 const MISSING_ID = 'claude-removed-model'

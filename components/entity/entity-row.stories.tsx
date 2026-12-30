@@ -59,7 +59,7 @@ export const Active: Story = {
     const statusText = screen.getByText('active')
     expect(statusText).toHaveClass('text-fg-muted')
     expect(statusText.parentElement).toHaveClass('bg-bg-base')
-    expect(canvasElement.querySelector('.left-0.bg-success')).toBeNull()
+    expect(canvasElement.querySelector('.left-0.bg-success-mark')).toBeNull()
     expect(canvasElement.querySelector('.bg-recently-classified-bg')).toBeNull()
   },
 }
@@ -78,7 +78,7 @@ export const LeadInSceneFresh: Story = {
     expect(lead?.querySelector('svg')).not.toBeNull()
     // The active status pill keeps the default tone, so the two never read alike.
     expect(screen.getByText('active').parentElement).not.toHaveClass('bg-accent')
-    expect(canvasElement.querySelector('.left-0.bg-success')).not.toBeNull()
+    expect(canvasElement.querySelector('.left-0.bg-success-mark')).not.toBeNull()
     expect(screen.getByRole('button', { name: 'Kael' })).toHaveClass('bg-recently-classified-bg')
     await userEvent.click(screen.getByRole('button', { name: 'Kael' }))
     await waitFor(() => expect(args.onPress).toHaveBeenCalled())
@@ -108,7 +108,7 @@ export const Staged: Story = {
   play: async ({ canvasElement }) => {
     expect(screen.getByText('staged')).toHaveClass('text-success-fg')
     // The staged pill is itself success-toned; the stripe selector must not false-match it here.
-    expect(canvasElement.querySelector('.left-0.bg-success')).toBeNull()
+    expect(canvasElement.querySelector('.left-0.bg-success-mark')).toBeNull()
   },
 }
 

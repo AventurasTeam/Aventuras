@@ -10,9 +10,9 @@ import { PulseDot } from '../pulse-dot'
 import { outcomeLabel } from './run-labels'
 
 const OUTCOME_CLASS: Readonly<Record<RunOutcome, string>> = {
-  completed: 'bg-success',
-  aborted: 'bg-warning',
-  failed: 'bg-danger',
+  completed: 'bg-success-mark',
+  aborted: 'bg-warning-mark',
+  failed: 'bg-danger-mark',
 }
 
 /** A run's outcome in one dot, pulsing while the run is in flight. */

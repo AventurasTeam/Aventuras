@@ -45,6 +45,27 @@ export const Default: Story = {
   },
 }
 
+/** color.md → Non-text contrast: the stripe has no label, so it takes the mark, not the fill. */
+export const StripeIsTheWarningMark: Story = {
+  render: () => (
+    <View style={{ width: 360 }}>
+      <CollisionListRow row={baseRow} collision={baseCollision} />
+    </View>
+  ),
+  play: async () => {
+    const strip = screen.getByRole('group', { name: 'Collision warning' })
+    const stripe = strip.querySelector('.bg-warning-mark')!
+    const [outer, box] = [strip.getBoundingClientRect(), stripe.getBoundingClientRect()]
+    expect([box.left, box.top, box.width, box.height]).toEqual([
+      outer.left,
+      outer.top,
+      3,
+      outer.height,
+    ])
+    expect(getComputedStyle(strip).borderLeftWidth).toBe('0px')
+  },
+}
+
 export const LongCollisionTarget: Story = {
   render: () => (
     <View style={{ width: 360 }}>

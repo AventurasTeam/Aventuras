@@ -271,16 +271,17 @@ button) and **opens via Sheet** — bottom sheets are the native
 mobile pattern for value-pick from a list; web-style anchored
 popovers are absent from native mobile UIs.
 
-Sheet size auto-derives from option shape:
+The Sheet fits its content: as tall as its heading and rows, so a
+list that fits shows every row, up to 60% of the screen. Past that the
+rows scroll under the heading, which stays. A few flat options make a
+Sheet (short), and a long or grouped list a Sheet (medium), in the
+terms of
+[`layout.md → Sheet`](../foundations/mobile/layout.md#sheet). A richer
+row or trigger goes through Select's `renderRow` / `renderTrigger`
+extension points.
 
-- **Sheet (short)** for flat lists of short labels (≤ ~6 options,
-  no `group` field, no `description`). Default for the dropdown
-  branch on phone.
-- **Sheet (medium)** for grouped lists or option counts where short
-  feels cramped (~7+ options, or any options carrying a `group`
-  field). Auto-applied; `sheetSize` prop overrides. A richer row or
-  trigger goes through Select's `renderRow` / `renderTrigger`
-  extension points.
+On web the Popover stays at every width, since a narrow desktop window
+still has a mouse; the Sheet is native's.
 
 Tablet keeps the desktop anchored Popover — no edge-clipping risk
 at tablet widths. Segment and radio render modes are unchanged at
@@ -337,8 +338,7 @@ The Trigger button exposes three height variants:
 `size` is exposed on the public `<Select>` props. Default `md`,
 unchanged from prior behavior. The dropdown content surface (anchored
 popover on tablet/desktop, Sheet on phone) is unaffected by Trigger
-size — Sheet sizing derives from option count per the
-[cardinality cascade](#auto-derivation-cascade).
+size, and the Sheet is sized by its content.
 
 In `segment` mode `xs` alone counts: it lowers the group's floor to
 `xs` and drops the equal cell widths, for a segment that sits in a
@@ -347,6 +347,16 @@ toolbar's secondary cluster (the Diagnostics Hub's
 Any other size leaves the segment at its default floor, `md`. Either is a
 floor, not a height: a label that wraps still grows the group. `radio`
 mode has no trigger and ignores `size`.
+
+On phone every mode reaches the
+[44 px touch floor](../foundations/mobile/touch.md#touch-target-floor-on-phone)
+at every density. An `sm` trigger is 44 px high, and so is an `md` one,
+but for its own 48 px at comfortable. That is the trigger's one height,
+not a `min-height` over a shorter one, which a native parent leaves out
+of its own size. A segment's cells and radio rows have no height of
+their own and take the floor as a `min-height`. `xs` keeps its height,
+level with the chips beside it, and reaches past it by the Chip's
+`hitSlop`.
 
 `lg` is intentionally absent — Select-as-hero-CTA isn't a v1 shape;
 buttons cover that role. See the
@@ -399,27 +409,31 @@ Implementation shape:
   reshaped over [`@rn-primitives/select`](https://www.npmjs.com/package/@rn-primitives/select)
   per [`components.md` reshape rules](../components.md#sourcing--react-native-reusables-as-baseline).
 - **Phone-tier Sheet bridge.** `SelectPrimitive.Content` dispatches
-  on `useTier()`: phone renders sheet-style chrome (bottom-anchored
-  panel with drag handle visual, scrim, slide-in animation) inside
-  `SelectBase.Portal` + `SelectBase.Overlay`, with
+  on `useTier()`. Native phone draws gorhom's inline `BottomSheet`
+  inside `SelectBase.Portal`, with
   `SelectBase.Content disablePositioningStyle` overriding the
   baseline anchor-positioning math. The phone branch can't reuse
-  our `<Sheet>` primitive directly because Sheet's portal bridges
-  Dialog's RootContext, not Select's; items inside would throw
-  "compound components rendered outside the Select component".
-  Tablet / desktop renders the rn-primitives select Portal /
-  Overlay / Content (anchored popover, reusables baseline).
-  Phone Sheet dismisses via tap-outside (Overlay), back-press,
-  and drag-down — the gesture pattern is duplicated locally
-  rather than shared with Sheet because the unmount-safety
-  property each pattern relies on (fresh dragOffset per open) is
-  satisfied independently by each primitive's portal returning
-  null on close. A future Sheet refactor could extract the
-  gesture+animation pattern into a shared portal-less shell.
-- **Native scroll wrap.** Reusables baseline ships scroll-free on
-  native (Viewport is a Fragment); reshape wraps it in
-  `<ScrollView>` with viewport-fraction max-height. Web inherits
-  baseline `max-h-52` + ScrollUpButton / ScrollDownButton.
+  our `<Sheet>` primitive: that is gorhom's `BottomSheetModal`, open by
+  Dialog's RootContext, and it portals once more, past Select's
+  context, so items inside would throw "compound components rendered
+  outside the Select component". The two share their parts instead: the
+  background, the handle and `useSheetDismissal`, which is the scrim
+  with its tap and the drag-down. Android back closes it by
+  `SelectBase.Content`'s own handler. The portal mounts it fresh on
+  each open. Tablet, desktop and web at every width draw the
+  rn-primitives select Portal / Overlay / Content (anchored popover,
+  reusables baseline).
+- **Popover height.** On web and native alike the list takes the room
+  between its trigger and the window's edge, on the roomier side, and
+  scrolls past that. Web reads it from Radix
+  (`--radix-select-content-available-height`) and marks the hidden rows
+  with ScrollUpButton / ScrollDownButton; on native, where the reusables
+  baseline ships scroll-free (Viewport is a Fragment), the reshape
+  measures it and wraps the rows in a `<ScrollView>`.
+- **Popover width.** On web the list is at least as wide as its trigger.
+  A longer row widens it, up to 24rem and the window's edges, and wraps
+  past that; a trigger wider than 24rem keeps the list at its own width.
+  On a native tablet the list takes the trigger's width.
 - **Virtualization** lives inside Autocomplete via
   `@tanstack/react-virtual` (web) + `FlatList` (native phone
   Sheet). The dropdown stays virtualized regardless of source-list

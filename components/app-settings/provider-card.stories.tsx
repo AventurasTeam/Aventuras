@@ -1408,6 +1408,10 @@ export const BatchLimitOnACompatibleCard: Story = {
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
     expect(c.queryByRole('textbox', { name: BATCH.label })).toBeNull()
     const headers = c.getByRole('button', { name: FIELD.headers })
+    // No summary, so nothing to describe either with.
+    for (const toggle of [disclosure, headers]) {
+      await expect(toggle).not.toHaveAttribute('aria-describedby')
+    }
     expect(disclosure.getBoundingClientRect().top).toBeGreaterThan(
       headers.getBoundingClientRect().top,
     )

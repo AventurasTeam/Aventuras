@@ -46,8 +46,10 @@ Story  [The Tower of Aria ▾]   Branch  [main ▾]
 ```
 
 Single source of truth for "which story are we inspecting"; the
-three story-anchored tabs subscribe to it. App-global tabs ignore
-the selector and don't show it. It sits under the tabs, not above
+three story-anchored tabs subscribe to it. With no story to pick, its
+Story picker is disabled and reads "No stories yet", and so does the
+tab's body, in place of "Pick a story". App-global tabs
+ignore the selector and don't show it. It sits under the tabs, not above
 them, so a switch between a story-anchored tab and an app-global one
 never moves the tab strip.
 
@@ -149,7 +151,7 @@ pane renders one run or the whole turn depending on selection.
 #### Two-pane shape (Per-turn inspector)
 
 ```
-┌─ Outcome [completed][aborted][failed] ──┬─ entry #47 · 14:02:18 · 3 runs ──────────┐
+┌─ Outcome [completed][aborted][failed] ──┬─ entry #47 · 23 Dec 14:02:18 · 3 runs ───┐
 │ ▾ entry #47 · 14:02:18          3 runs  │                                          │
 │    [●] per-turn      8.40s → entry #47  │  Timeline                                │
 │    [●] classifier    1.20s #44–47       │  [gantt bars — all runs on one axis]     │
@@ -329,10 +331,11 @@ metadata intact), so recent runs' outputs stay inspectable in Calls.
 A thin header strip shows the selection's identity always:
 
 ```
-entry #47 · 14:02:18 · 3 runs                               (turn-scope)
-chapter close · 92b07e · failed · ch. 3 · 14:01:34 · 2.10s  (run-scope)
+entry #47 · 23 Dec 14:02:18 · 3 runs                               (turn-scope)
+chapter close · 92b07e · failed · ch. 3 · 23 Dec 14:01:34 · 2.10s  (run-scope)
 ```
 
+The time carries its date, which the tree's rows leave out.
 Turn-scope: anchor entry, time, run-count. Run-scope: kind, `actionId`
 (monospace), outcome badge (severity-coded
 [Tag](../../patterns/chips.md#tag--pill-labeled-content)), formatted
@@ -349,7 +352,7 @@ run.
 Gantt-style horizontal bars positioned by `phaseEvents`:
 
 ```
-0.00s           1.05s                    2.10s
+           0.00s          1.05s         2.10s
 pre        ▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0.09s
 retrieval  ░▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0.46s
 narrative  ░░░░░▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░   0.80s
@@ -644,7 +647,7 @@ Tab 3 / Tab 4 ambient-signal rule).
 
 - **No story selected** — hub-level rule; the
   [story selector strip](#story-selector) shows the "Pick a story"
-  empty state.
+  empty state, or "No stories yet" with none to pick.
 - **No turn on the picked branch**: "No turns captured on this branch
   yet — trigger a turn to start." The outcome chips stay above it, as
   they do above the next one.
@@ -840,7 +843,9 @@ takes its open Sheet with it.
 
 #### Row expansion — tablet+ (Call log)
 
-One row opens at a time. The expanded body renders
+One row opens at a time. The expanded body's first line is the call's
+start with its date, muted (`23 Dec 14:02:17`), since the row says the
+clock alone. Under it the body renders
 [`JSONBlock`](../../patterns/data.md#json-content-block--inline-use)s,
 each with its own Copy, that adapt per state. A body holding a JSON
 object or array shows as parsed, so a repeated key or an integer past
@@ -919,7 +924,9 @@ https://api.anthropic.com/v1/messages
 
 Top line: time, method, status slot, duration, and the actionId chip
 at the row's right end. Bottom line: URL (full, scheme and query
-included, no truncate), spanning the whole row under the chip. A
+included, no truncate), spanning the whole row under the chip. Cells
+that don't fit beside the chip, at a large font size or in a narrow
+pane, take a line of their own between the two, never under the chip. A
 not-captured row's duration is muted as on desktop: time to headers,
 named `time to headers`.
 
@@ -1130,7 +1137,8 @@ Visual treatment:
 - **Kind** — `ui-monospace`. Sub-namespace prefix (`classifier.`)
   renders muted, except on an open row; suffix (`delta_clamped`)
   renders at `--fg-primary`. Conveys the namespace/event split
-  visually. A long kind wraps to a second line rather than clipping.
+  visually. A long kind wraps to a second line rather than clipping,
+  breaking after a `.` or a `_`, on phone too.
 - **Fields preview** — `ui-monospace`, `--fg-muted` (except on an
   open row): the `fields` object as one line of JSON, in its own key
   order, truncated with ellipsis at column width. Past 300 characters
@@ -1153,13 +1161,15 @@ per-entry; multi-open creates dense vertical noise on a list that
 may carry hundreds of rows. The open row looks as
 [on the Call log](#open-row-call-log-and-logs).
 
-Expanded body renders a `JSONBlock` containing the full `fields`
-JSON:
+Expanded body opens with a muted line, the whole kind and the time with
+its date, since a narrow row cuts the kind and no row shows the day.
+Under it, a `JSONBlock` containing the full `fields` JSON:
 
 ```
 ┌────────────────────────────────────────────────────┐
 │ [▾] 14:02:17  WARN  …                              │
 ├────────────────────────────────────────────────────┤
+│ provider.reply_cut_off · 23 Dec 14:02:17           │
 │                                          [📋 Copy] │
 │ {                                                  │
 │   "cause": "unknown",                              │
@@ -1874,7 +1884,8 @@ in-memory ring-buffer wipe semantics from
   state is reached by direct route navigation, or by turning the
   switch off in an App Settings above the hub and going back to it.
 - **No story picked, or one still being read** — the shell's own lines,
-  "Pick a story" and `Loading the story…`
+  "Pick a story" ("No stories yet" with none to pick) and
+  `Loading the story…`
   ([Story selector](#story-selector)).
 - **Master ON + buffers empty** — each tab's own copy, in its Empty
   states: [Per-turn inspector](#empty-states-per-turn-inspector),

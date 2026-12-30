@@ -29,14 +29,17 @@ export function CollisionListRow({ row, collision }: CollisionListRowProps) {
       <View
         role="group"
         accessibilityLabel={t('collisionRow.warning')}
-        className={cn(
-          'relative flex-row items-center gap-3 overflow-hidden border-l-[3px] border-warning px-row-x-md py-row-y-sm',
-        )}
+        className="relative flex-row items-center gap-3 overflow-hidden px-row-x-md py-row-y-sm"
       >
         <View
           aria-hidden
           style={POINTER_EVENTS_NONE}
           className="absolute inset-0 bg-warning opacity-[.12]"
+        />
+        <View
+          aria-hidden
+          style={POINTER_EVENTS_NONE}
+          className="absolute bottom-0 left-0 top-0 w-[3px] bg-warning-mark"
         />
         <Pressable
           onPress={collision.onJumpToOther}

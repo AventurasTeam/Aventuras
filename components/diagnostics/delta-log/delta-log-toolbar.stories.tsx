@@ -290,7 +290,7 @@ export const DesktopStacksAt1024WithATag: Story = {
   },
 }
 
-/** One line would leave the input 159 px here, so the tag still stacks it. */
+/** Short of the width the tag needs for one line, it still stacks. */
 export const DesktopStacksAt1072WithATag: Story = {
   beforeEach: () => writeSlot({ actionId: 'act_dddddd00' }),
   render: atWidth(1072),
@@ -519,7 +519,7 @@ export const ScopeTimeAndTagWriteTheSlot: Story = {
     await userEvent.click(await screen.findByRole('option', { name: 'Last 1h' }, WAIT))
     await waitFor(() => expect(slotNow().timeRange).toBe('1h'), WAIT)
     await waitFor(() => expect(screen.queryByRole('option')).toBeNull(), WAIT)
-    await expect(timeTrigger()).toHaveTextContent('Last 1h')
+    await expect(timeTrigger()).toHaveAccessibleName('Time: Last 1h')
 
     await userEvent.click(button('Remove'))
     await waitFor(() => expect(screen.queryByText('Turn: a1b2c3')).toBeNull(), WAIT)

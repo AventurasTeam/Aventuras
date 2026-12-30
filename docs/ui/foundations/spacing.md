@@ -176,9 +176,9 @@ padding but the tappable row never drops below 44 px (see
 post-density-reinstatement — visible size handles it on the
 default densities for each tier. Components may still use
 density-aware `hitSlop` for sub-`xs`-sized affordances (`Chip`,
-reader strip chips, and `IconAction` at `--control-h-xs` /
-`--icon-action-h-*`) where visible size is intentionally small,
-scaling vertical slop up at `compact` so the 44 px phone vertical
+`Select` at `xs`, reader strip chips, and `IconAction` at
+`--control-h-xs` / `--icon-action-h-*`) where visible size is
+intentionally small, scaling vertical slop up at `compact` so the 44 px phone vertical
 floor holds across every density (with Android's parent-bounds
 clipping respected by containers such as `--bar-h-md` = 48 px at
 `compact`).

@@ -82,4 +82,9 @@ describe('cn with the phone tap floor', () => {
     )
     expect(cn('min-h-0', 'min-h-touch')).toBe('min-h-touch')
   })
+
+  it('lets a later height replace the floor, and the floor replace an earlier one', () => {
+    expect(cn('h-touch', 'h-10')).toBe('h-10')
+    expect(cn('h-control-sm', 'h-touch')).toBe('h-touch')
+  })
 })

@@ -29,6 +29,7 @@ import {
   box,
   centre,
   chevronTurn,
+  expectCellsClearTheChip,
   expectCentredInChip,
   expectHoverTint,
   expectOneLineAtFontScale,
@@ -38,6 +39,7 @@ import {
   isBefore,
   OPEN_ROW_DARK,
   OPEN_ROW_LIGHT,
+  scaleTexts,
   spread,
 } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
@@ -46,6 +48,7 @@ import { stubNavigation } from '../stories/stub-navigation'
 const WAIT = { timeout: 5000 }
 const CALL_ROW = 'diagnostics-call-row'
 const CLOCK = '14:02:17'
+const DAY_MS = 86_400_000
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages'
 const MODELS_URL = 'https://api.anthropic.com/v1/models?limit=1000'
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
@@ -79,6 +82,7 @@ type BeginOptions = {
   requestBody?: string | null
   /** null: the call belongs to no run. */
   actionId?: string | null
+  startedAt?: number
 }
 
 function beginCall({
@@ -86,8 +90,9 @@ function beginCall({
   url = MESSAGES_URL,
   requestBody = REQUEST_BODY,
   actionId = ACTION_ID,
+  startedAt = T0,
 }: BeginOptions = {}): string {
-  return atTime(T0, () =>
+  return atTime(startedAt, () =>
     httpCallSink.beginCall({
       method,
       url,
@@ -268,7 +273,9 @@ async function expectCopies(row: HTMLElement, blocks: [string, RegExp][]): Promi
   for (const [index, [name, content]] of blocks.entries()) {
     const button = within(row).getByRole('button', { name })
     await expect(button).toContainElement(copies[index]!)
-    await expect(button.closest('.absolute')!.nextElementSibling).toHaveTextContent(content)
+    const text = within(row).getByText(content)
+    await expect(text.parentElement).toContainElement(button)
+    await expect(box(button).bottom).toBeLessThanOrEqual(box(text).top)
   }
 }
 
@@ -430,6 +437,39 @@ export const ExpansionShowsRequestAndResponse: Story = {
       ['Copy response', /"status": 200/],
       ['Copy response body', /"text": "Hi there"/],
     ])
+  },
+}
+
+async function expectBodyNamesItsDay(body: HTMLElement): Promise<void> {
+  const line = await within(body).findByText(`22 Dec ${CLOCK}`, {}, WAIT)
+  await waitFor(() => expect(line).toBeVisible(), WAIT)
+  await expect(line).toHaveClass('text-fg-muted')
+  const request = within(body).getByText(/"method": "POST"/)
+  await expect(box(line).bottom).toBeLessThanOrEqual(box(request).top)
+}
+
+/** The row says the clock alone, so its body opens with the day. */
+export const OpenedRowNamesItsDay: Story = {
+  beforeEach: () => {
+    beginCall({ startedAt: T0 - DAY_MS })
+  },
+  play: async () => {
+    const row = await callRow()
+    await expect(within(row).getByText(CLOCK)).toBeVisible()
+    await userEvent.click(rowTrigger(row))
+    await expectBodyNamesItsDay(row)
+  },
+}
+
+/** The Sheet's body opens with the same line. */
+export const PhoneSheetNamesItsDay: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  beforeEach: () => {
+    beginCall({ startedAt: T0 - DAY_MS })
+  },
+  play: async () => {
+    await userEvent.click(rowTrigger(await callRow()))
+    await expectBodyNamesItsDay(await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT))
   },
 }
 
@@ -1018,6 +1058,65 @@ export const PhoneRowFrameComfortable: Story = {
   beforeEach: seedPhoneRows,
   play: async () => {
     await expectPhoneRows('comfortable')
+  },
+}
+
+/** `seedPhoneRows`' two rows: the one with the wide chip and cells wraps, the other needs none. */
+async function expectCellsWrapUnderTheChip(): Promise<void> {
+  const [failed, noRun] = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+  const parts = [
+    {
+      row: failed!,
+      method: 'DELETE',
+      status: 'Failed',
+      duration: '<0.01s',
+      run: `Turn ${WIDE_ID}`,
+      lines: 2,
+    },
+    { row: noRun!, method: 'POST', status: '200', duration: '1.84s', run: 'No turn', lines: 1 },
+  ]
+  for (const { row, method, status, duration, run, lines } of parts) {
+    const find = within(row)
+    const taken = await expectCellsClearTheChip(
+      row,
+      [
+        find.getByText(CLOCK),
+        find.getByText(method),
+        stateMark(row, status),
+        find.getByText(duration),
+      ],
+      find.getByLabelText(run),
+      find.getByText(MESSAGES_URL),
+    )
+    await expect(taken).toBe(lines)
+    const room = rowTrigger(row).querySelector('[aria-hidden="true"]')!
+    await expect(getComputedStyle(room).opacity).toBe('0')
+    await expect(rowTrigger(row)).toHaveAccessibleName(
+      `${CLOCK} ${method} ${status} ${duration} ${MESSAGES_URL}`,
+    )
+  }
+}
+
+/** The inspector's pane at its narrowest, at the widest density: the duration takes a second line. */
+export const StackedRowInTheNarrowestPane: Story = {
+  globals: { viewport: { value: 'tablet' }, density: 'comfortable' },
+  args: { stacked: true, paneWidth: 300 },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'comfortable'), WAIT)
+    await expectCellsWrapUnderTheChip()
+  },
+}
+
+/** A 360 px phone near Android's largest font size, where the chip grows with its row's text. */
+export const LargestTextOnPhone: Story = {
+  globals: { viewport: { value: 'phone390' }, density: 'regular' },
+  args: { paneWidth: 360 },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'regular'), WAIT)
+    for (const row of await screen.findAllByTestId(CALL_ROW, {}, WAIT)) scaleTexts(row, 1.8)
+    await expectCellsWrapUnderTheChip()
   },
 }
 

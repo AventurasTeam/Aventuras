@@ -15,10 +15,11 @@ import {
 } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { escapeRegExp } from '@/lib/regexp'
-import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
+import { diagnosticsHubStore, rehydrateStories, storiesStore, type HubTabId } from '@/lib/stores'
 
 import { HubView } from './hub-view'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from './stories/hub-story-reads'
+import { storiesDb } from './stories/stories-db'
 import { HubTabBadge } from './tab-badge'
 import { HUB_TABS, type HubTabEntry } from './tabs'
 
@@ -43,6 +44,7 @@ const BADGE_COUNTS: Record<HubTabId, number> = { probe: 1, turns: 2, calls: 12, 
 const STUB_PUSHED = 'stub-pushed'
 const LOADING = 'Loading the story…'
 const PICK_A_STORY = 'Pick a story'
+const NO_STORIES = 'No stories yet'
 
 // A plain spy: Storybook restores every fn() before each story, implementation included.
 const stepBackCalls = fn()
@@ -109,13 +111,19 @@ const meta: Meta<typeof HubView> = {
       </View>
     ),
   ],
-  beforeEach: () => {
+  beforeEach: async () => {
     reads = createHubStoryReads(FIXTURE)
     diagnosticsHubStore.reset()
     diagnosticsHubStore.__setReads(reads)
+    await rehydrateStories(
+      storiesDb([
+        { id: 'story_tower', title: 'The Tower of Aria', currentBranchId: 'br_tower_main' },
+      ]),
+    )
     return () => {
       diagnosticsHubStore.reset()
       diagnosticsHubStore.__setReads()
+      storiesStore.__reset()
     }
   },
 }
@@ -294,6 +302,20 @@ export const CoveredHubStillPrompts: Story = {
     expect(diagnosticsHubStore.getHub().arrival).toEqual({ tab: 'deltas', actionId: 'act_1' })
     expect(within(body()).getByText(PICK_A_STORY)).toBeInTheDocument()
     expect(stubBodyOf('deltas')).toBeNull()
+  },
+}
+
+/** With no story to pick, the picker and the body under it say the same. */
+export const NoStoriesToPick: Story = {
+  play: async () => {
+    expect(storyRow()).toHaveTextContent(PICK_A_STORY)
+    expect(within(body()).getByText(PICK_A_STORY)).toBeInTheDocument()
+
+    // A draft with no branch can't be picked, so it is no story here.
+    await rehydrateStories(storiesDb([{ id: 'story_draft', title: 'Unfinished', status: 'draft' }]))
+    await waitFor(() => expect(storyRow()).toHaveTextContent(NO_STORIES))
+    expect(within(body()).getByText(NO_STORIES)).toBeInTheDocument()
+    expect(screen.queryByText(PICK_A_STORY)).toBeNull()
   },
 }
 

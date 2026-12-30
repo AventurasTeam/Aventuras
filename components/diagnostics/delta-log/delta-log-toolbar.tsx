@@ -22,7 +22,7 @@ import { HubBranchPicker } from '../branch-picker'
 import { TurnTag } from '../turn-tag'
 
 // Beside a Turn tag and the longest chip labels, one line leaves the search input the bar's width
-// less 913 px: 160 px at 1073, and the rest is room for a wider system font.
+// less 883 px: 160 px at 1043, and the rest is room for a wider system font.
 const TAGGED_ONE_LINE_MIN_WIDTH = 1088
 
 function setDeltas(update: (slot: DeltaLogSlot) => DeltaLogSlot): void {
@@ -95,7 +95,7 @@ export function DeltaLogToolbar(): ReactElement {
             />
           ) : null}
           {phone ? (
-            // Unbounded, the trigger is as wide as its branch name on web and collapses on native.
+            // Unbounded, the trigger is as wide as its branch name.
             <View className="w-36">
               <HubBranchPicker size="xs" />
             </View>

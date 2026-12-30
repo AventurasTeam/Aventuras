@@ -26,8 +26,7 @@ Used by:
   matching the app default)
 - [Story list pin star](../screens/story-list/story-list.md#story-card--text-first)
   (☆/★ pin toggle inline before each story-card title — applies
-  the visibility rule via existing muted-opacity, brighten-on-hover
-  styling)
+  the visibility rule: muted at rest, brighter on hover)
 - [World per-row import affordance](../screens/world/world.md#per-row-import)
   and [Plot manual creation](../screens/plot/plot.md#manual-creation--per-row-import)
   (`[+]` add icon on the EntityListPane kind-selector row — tooltip
@@ -149,11 +148,11 @@ different defaults:
 - **Inline single-icon affordances inside content rows** (not
   in an action cluster) — e.g., the favorite star inline-before
   the title on a [Story Card](./story-card.md#favorite-star--visibility-exception).
-  These follow a hover-reveal rest state (~25% opacity at rest
-  for the unfavorited state) to avoid competing with the title's
-  visual weight. Documented as the canonical exception; new
+  These rest at `--fg-muted`, the tier below an action cluster's,
+  and brighten on hover or focus, so they don't compete with the
+  title's visual weight. Documented as the canonical exception; new
   inline-content single-icon affordances should consider the
-  same shape rather than the always-visible-muted default.
+  same shape.
 
 The pattern is specifically about **discrete actions associated
 with a row in a list**.

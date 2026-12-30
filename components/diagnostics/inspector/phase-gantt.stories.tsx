@@ -116,7 +116,7 @@ export const OneRun: Story = {
       'retrieval, 0.46s',
       'narrative, 9.54s',
     ])
-    await expect(narrative).toHaveClass('bg-info')
+    await expect(narrative).toHaveClass('bg-info-mark')
     await expect(shareOf(narrative).start).toBeCloseTo(0.046, 2)
     await expect(shareOf(narrative).width).toBeCloseTo(0.954, 2)
 
@@ -341,8 +341,41 @@ export const FailedBar: Story = {
   },
   play: async () => {
     const failed = await findBar('classify, 2.10s, failed')
-    await expect(failed).toHaveClass('bg-danger')
+    await expect(failed).toHaveClass('bg-danger-mark')
     await expect(failed.querySelector('.animate-hub-pulse')).toBeNull()
+  },
+}
+
+/** Latte's own info fill is 1.81:1 on the track: a bar takes the state's text colour there. */
+export const BarsStandOutInLatte: Story = {
+  globals: { theme: 'catppuccin-latte' },
+  args: {
+    runs: [
+      storyRun({
+        actionId: PER_TURN,
+        kind: 'per-turn',
+        startedAt: T0,
+        endedAt: T0 + 2100,
+        outcome: 'failed',
+        outcomeReason: 'The model timed out',
+        phaseEvents: [
+          enter('retrieval', 0),
+          exit('retrieval', 1000, 1000),
+          enter('narrative', 1000),
+        ],
+      }),
+    ],
+  },
+  play: async () => {
+    const done = await findBar('retrieval, 1.00s')
+    const failed = await findBar('narrative, 1.10s, failed')
+    await waitFor(
+      () => expect(getComputedStyle(done).backgroundColor).toBe('rgb(2, 95, 132)'),
+      WAIT,
+    )
+    await expect(getComputedStyle(failed).backgroundColor).toBe('rgb(177, 13, 48)')
+    const track = done.parentElement!.parentElement!
+    await expect(getComputedStyle(track).backgroundColor).toBe('rgb(204, 208, 218)')
   },
 }
 
@@ -365,7 +398,7 @@ export const TruncatedBar: Story = {
   },
   play: async () => {
     const truncated = await findBar('narrative, 1.20s')
-    await expect(truncated).toHaveClass('bg-info')
+    await expect(truncated).toHaveClass('bg-info-mark')
     await expect(shareOf(truncated).start + shareOf(truncated).width).toBeCloseTo(1, 2)
     await expect(truncated.querySelector('.animate-hub-pulse')).toBeNull()
     await expect(screen.getByText('1.70s')).toBeVisible()

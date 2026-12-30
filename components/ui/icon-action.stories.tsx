@@ -37,6 +37,17 @@ export const Variants: Story = {
       <IconAction icon={Globe} label="Show world state, not all of it applied" variant="alert" />
     </View>
   ),
+  play: async ({ canvasElement }) => {
+    const alert = within(canvasElement).getByRole('button', {
+      name: 'Show world state, not all of it applied',
+    })
+    const dot = alert.querySelector('[aria-hidden]:not(svg)')!
+    // One colour for the glyph and its dot: the fill alone fails 3:1 on some surfaces.
+    await expect(dot).toHaveClass('bg-danger-mark')
+    await expect(getComputedStyle(dot).backgroundColor).toBe(
+      getComputedStyle(alert.querySelector('svg path, svg circle')!).stroke,
+    )
+  },
 }
 
 export const Sizes: Story = {

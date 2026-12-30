@@ -255,44 +255,12 @@ slice-planning gate forces its resolution before that slice is planned.
   - `e2e/harness/db.ts` reads the latest capture with two near-identical
     queries.
 
-- **Some labels are never spoken on Android.** React Native flattens a
-  `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
-  label is lost: `components/reader/branch-navigator.tsx:443` (the
-  current-branch check) and `components/compounds/entry-card.tsx:495`
-  (the break warning). Read from source, not checked on a device.
-  `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
-  them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
-  `collapsable={false}` on each, as the hub's chip and badge do.
-
-- **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
-  on its text (64 px on web) stops every line short of the button, which
-  covers only the first ones; in a phone Sheet that is a sizeable share
-  of the width. Inside the JSON viewer on web the button also sits flush
-  with the scroller's edge, which clips the right 2 px of its focus
-  ring. On Android at font scale 1.3 the column is too narrow: it stays
-  56 dp while the button grows to 59.4, so `Copy` covers up to 3.8 dp of
-  the text beside it (seen on the probe's scan text, measured in Slice
-  7b.8, 2026-12-28). Found in Slice 7b.4 and its review (2026-12-24).
-  **Settled by** giving the button a line of its own, off the edge, or
-  leaving it.
-
-- **A `MultiSelect` with no options still opens.** Its trigger reads
-  `all`, and a press opens a small popover (a Sheet on phone) holding
-  `Select all` and `Clear all`, both disabled, and no rows. The Call
-  log's Source filter does this until a call with a source is in the
-  buffer. The hub's Story picker, a `Select`, opens an empty list the
-  same way while no story has a current branch. Found in Slice 7b.4
-  (2026-12-24). **Settled by** not opening either, or a line saying
-  there is nothing to pick.
-
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
-  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas.
-  The `MultiSelect` option rows (`components/ui/multi-select.tsx`)
-  follow it on `--bg-overlay`, also `#ffffff`, so their hover changes
-  nothing, while `ListRow` and the hub rows hover with `--tint-hover`.
-  Found in Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
-  `--tint-hover`, and the option rows moving to it.
+  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas,
+  while `ListRow` and the hub rows hover with `--tint-hover`. Found in
+  Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
+  `--tint-hover`.
 
 - **Muted text on a pressed row falls below its floor.** Under
   `--tint-press` over the canvas, `--fg-muted` is under `color.md`'s 3:1
@@ -304,49 +272,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [defers the pressed state](../ui/foundations/color.md#active--pressed-state).
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
-
-- **The tab Select's phone Sheet is too short for five options.**
-  `autoSheetSize` (`components/ui/select.tsx`) picks `short`, 33% of the
-  screen, for up to six options with no groups. On the Diagnostics Hub
-  "Delta log" is below the fold at the default density, and at
-  comfortable density "Logs" and its badge are too, even as the active
-  tab. Nothing hints at more rows, though the list scrolls to them. Found
-  at Slice 7b.4's Android check (2026-12-24). The probe tab's sort has four
-  options and hides the last, `Size`, the same way (Slice 7b.7's emulator
-  pass at 360 dp, 2026-12-27). **Settled by** sizing the Sheet by its rows'
-  height, or each host passing `sheetSize`.
-
-- **The model picker's provider list may not scroll by touch on phone.**
-  `ProviderInlinePicker`
-  (`components/compounds/provider-model-picker.tsx:385`) scrolls its
-  180 px panel with React Native's plain `ScrollView`, inside the
-  picker's phone Sheet, where such a view may never get the drag
-  ([the lesson](lessons-learned/plain-scrollview-in-sheet.md)). Read from
-  source, not tried. Found in Slice 7b.4 (2026-12-24). **Settled by** a
-  try with a list taller than the panel, and `ContextScrollView` if it
-  sticks.
-
-- **`Toolbar` has three small faults.** All in
-  `components/compounds/toolbar.tsx`, so on the screens that use it. The
-  first two found at Slice 7b.4's Android and desktop checks
-  (2026-12-24), the last in Slice 7b.7 (2026-12-27). **Settled by** each
-  one's own fix:
-  - The search's ⓘ button shows no keyboard focus on web: it has
-    `outline-none` and no ring (`ScopeHelpTrigger`). The fix: the shared
-    focus ring.
-  - Coming back to a covered screen on desktop, a wide toolbar paints its
-    two-line layout for a frame or more, then jumps to one line. The
-    covered screen is `display: none`, so the likely cause, read from the
-    code, is `onLayout` reporting width 0, which reads as narrow. An
-    entity list pane pins `narrow` and is spared, and the delta log's
-    toolbar, which measures itself, already ignores a width of 0. The
-    fix: ignore a width of 0.
-  - `Toolbar.Sort` reserves 5.5rem for its value, which its comment calls
-    the widest label's width. The probe tab's `Skipped for budget` is
-    wider, so its trigger resizes with the choice, and on phone that can
-    drop the sort under the branch picker, onto a third line of the filter
-    row: on web at 360 and 375 px, and on the emulator at 360 dp at font
-    scale 1.3, not at 1.0. The fix: a width from the options' own labels.
 
 - **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
@@ -402,23 +327,6 @@ slice-planning gate forces its resolution before that slice is planned.
   - A row is opened and closed and the reader scrolls up: the list lands
     26 px off.
 
-- **A phone call row's duration slides under its run chip at very large
-  text.** With Android's font size at 1.8 on a 360 px phone, or 1.5 at
-  320 px, the first line's cells (`PhoneCallRow`,
-  `components/diagnostics/call-log/call-log-row.tsx`) grow under the chip
-  that lies over the line's end. Simulated in Chromium; at 1.3 on the
-  emulator nothing comes near it. The Sheet still shows the duration.
-  Found at Slice 7b.4's review (2026-12-24). **Settled by** a second line
-  for the chip, or a cap on how far these cells grow.
-
-- **A long log kind breaks inside a word.** In the Logs row's fixed kind
-  column (`KIND_COLUMN_CLASS`, `components/diagnostics/logs/log-row.tsx`)
-  the second line starts wherever the width ends:
-  `classifier.suggestions_parse_fa` / `iled`. Canon asks for the wrap and
-  doesn't say where it falls. Found at Slice 7b.4's desktop check
-  (2026-12-24). **Settled by** a break opportunity after each `.` and
-  `_`.
-
 - **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
   pressable `Chip` that is filled dims whole to 90%
   (`components/ui/chip.tsx`), as
@@ -430,22 +338,6 @@ slice-planning gate forces its resolution before that slice is planned.
   from the theme registry at Slice 7b.4's review (2026-12-24). **Settled
   by** a hover and press that leave the label alone, or ruling both too
   brief for the floor.
-
-- **A provider embedder's reply opens as one very tall text.** The AI SDK
-  asks for `encoding_format: float`, and `JSONBlock` prints each number
-  on a line of its own, so a reply for up to 96 texts
-  (`MAX_EMBED_BATCH_ROWS`, `lib/ai/embedding.ts`) is one text node of 0.4
-  to 2.4 million px. Opening one of 3.1 MB in the Call log took 785 ms in
-  desktop Chromium; Android wasn't tried. Found at Slice 7b.4's review
-  (2026-12-24). **Settled by** printing an array of numbers on one line,
-  or capping what a block draws while Copy keeps the whole.
-
-- **Call log and Logs show no date.** Rows from different days, or from
-  the hour a clock change repeats, read the same `HH:MM:SS`, which canon
-  asks for, and neither the expansion nor the Sheet says the day. It
-  takes an app left open past midnight. Found at Slice 7b.4's review
-  (2026-12-24). **Settled by** the full date in the expansion and the
-  Sheet, or in a tooltip on the time.
 
 - **The hub's selection has two rare gaps.** Both in
   `lib/stores/ui/diagnostics-hub-selection.ts` and
@@ -488,44 +380,6 @@ slice-planning gate forces its resolution before that slice is planned.
     `Load older` then skips a row, and a refresh that fails clears the
     list. The window is about 0.5 ms, after a change of sort, filter or
     search as a run settles.
-
-- **A bare dropdown `Select` shows no value on native.** Its default
-  value text is `flex-1` (`Value`, `components/ui/select.tsx`), which by
-  Yoga's rules gets no width in a trigger sized by its content, so one
-  with neither a set width nor a `renderTrigger` reads empty. Computed,
-  not seen on a device. Found in Slice 7b.5 (2026-12-25), where the
-  delta log's phone branch picker takes a set width. **Settled by** a
-  look on a device, then a value that keeps its own width.
-
-- **An `xs` `Select` stands under the phone's touch floor.** Neither its
-  dropdown trigger nor its segment (`components/ui/select.tsx`) has a
-  `hitSlop`, so at `xs` they are `control-xs` high, under the 44 px floor
-  that the chips and `MultiSelect` triggers beside them reach through
-  theirs. The delta log's filter row holds three: `Toolbar.Sort`
-  (`components/compounds/toolbar.tsx`), which renders `Select`'s own
-  trigger; the scope segment; and on phone the branch picker
-  (`HubBranchPicker size="xs"` in `delta-log-toolbar.tsx`). The probe
-  tab's holds two, the branch picker and the sort
-  (`components/diagnostics/probe/capture-filter-row.tsx`), 35 to 36 dp high
-  on the emulator at 360 dp (Slice 7b.7, 2026-12-27). Found in Slice 7b.5
-  (2026-12-25), by reading. **Settled by** a hit slop in
-  `select.tsx`, on the dropdown trigger and the segment. It would settle
-  "The hub's own pickers are under the touch floor on phone", below, too.
-
-- **On web a `MultiSelect` at phone width opens a popover.**
-  [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
-  says a Sheet on phone, and `components/ui/multi-select.tsx` draws one
-  on native alone (`usesSheet`). Found in Slice 7b.5 (2026-12-25).
-  **Settled by** the Sheet on web too, or canon saying web keeps the
-  popover.
-
-- **`Tag`'s Android slack has no test.** `components/ui/tag.tsx` appends
-  `ANDROID_LABEL_SLACK` to a string label on Android, and the whole unit
-  project stays green without it, so it could be lost unseen. What is
-  pinned is `DeltaLogRow`'s use of the constant
-  (`delta-log-row.native.test.tsx`) and the per-turn inspector's of its
-  sibling `LABEL_SLACK`. Found in Slice 7b.5 (2026-12-25), still so in
-  Slice 7b.6 (2026-12-26). **Settled by** a native case for `Tag`.
 
 - **World's and Plot's History drop their oldest loaded row on a new
   delta.** Under `Newest first` a refresh reads as many rows as are
@@ -610,15 +464,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `resolution` of its own beside `ready` and `aged-out`, which changes
   C2 and `PendingArrival`.
 
-- **A two-line call row's duration can slip under its run chip in the
-  narrowest tablet window.** At 640 px the per-turn inspector's pane is
-  300 px, 20 px under the 320 px phone the row was sized for
-  (`PhoneCallRow`, `components/diagnostics/call-log/call-log-row.tsx`). By
-  adding up its cells the overlap is about 5 px at regular density, up to
-  a window of about 645 px, and 13 px at comfortable, up to about 653 px.
-  Found planning Slice 7b.6 (2026-12-25). **Settled by** the same fix as
-  the row's overlap at very large text, above.
-
 - **A story deleted under the inspector's pushed detail hides the phone's
   pickers.** The hub's refresh drops the selection, so the shell shows
   "Pick a story" and unmounts the tab, whose pushed detail stays in its
@@ -630,17 +475,6 @@ slice-planning gate forces its resolution before that slice is planned.
   meanwhile, whose title reads `Diagnostics · nothing selected` and whose
   first Back only steps the push back (played in a harness at the slice's
   review).
-
-- **Catppuccin-latte's state fills are faint as marks.** The outcome dots
-  and the gantt's bars in the per-turn inspector take the fills, as
-  `color.md` has `bg-` do, and in this theme an aborted run's dot stands
-  at 2.31:1 on the canvas and 1.70:1 on the selected row, a completed
-  one's at 2.96 and 2.17, and a finished bar at 1.81 on its track. Every
-  other theme clears 3:1. Computed at Slice 7b.6's review (2026-12-26).
-  The Call log's status marks use the same map. **Settled by** the
-  `-text` colours for marks this small, a line in
-  [`color.md`](../ui/foundations/color.md) with it, or stronger fills in
-  that theme.
 
 - **A link inside a sentence has no touch-target rule.**
   [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
@@ -725,64 +559,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([the bullet](./roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
   **Settled by** a minimum window height.
 
-- **A `Disclosure`'s summary isn't spoken.** Its toggle row
-  (`components/compounds/disclosure.tsx`) is named by `label` alone, so
-  a screen reader doesn't hear `summary`: the endpoint and the batch
-  limit in `provider-card.tsx`, the summary in `model-settings-form.tsx`,
-  and the probe's `never embedded` and `1 seated · 1 cut`. Found in Slice
-  7b.8 (2026-12-27), by reading. **Settled by** putting the summary in
-  the row's accessible name.
-
-- **The hub's own pickers are under the touch floor on phone.** The tab
-  picker (`components/diagnostics/hub-tab-strip.tsx`) and the story
-  picker (`selector-strip.tsx`) are a `size="sm"` Select, 40 px high at
-  the phone's default density, with no
-  [44 px floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone).
-  Found in Slice 7b.8 (2026-12-27), by reading, not measured. **Settled
-  by** the hit slop that "An `xs` `Select` stands under the phone's touch
-  floor", above, asks of `select.tsx`, or by `min-h-touch` on both, as the
-  probe's section Select has.
-
-- **A one-line `JSONBlock`'s `Copy` hangs under what follows it on tablet
-  and desktop.** `components/ui/json-block.tsx` makes room for the button
-  on phone alone. Elsewhere the button starts 12 px down a 40 px block,
-  so what follows paints over its lower part: in the call log and the
-  logs 31 of its 40 px take a tap (31 of 36 on desktop). Measured in
-  Chromium in Slice 7b.8 (2026-12-27). **Settled by** a block at every
-  tier that holds the button.
-
-- **The JSON viewer's phone stories never paint its body.** The harness
-  roots in `components/compounds/json-viewer.stories.tsx` have no full
-  height, which the phone Sheet sizes against, so it draws about 139 px
-  tall. The stories check the header alone, and a check of the body there
-  would prove nothing. Measured in Slice 7b.8 (2026-12-27). **Settled
-  by** `min-h-screen` on the roots, as `row-sheet.stories.tsx` has.
-
-- **On web an open `Select` shows four options and a bit, whatever room
-  there is.** `components/ui/select.tsx` caps the web list at `max-h-52`.
-  The probe's section Select has seven options: at tablet and phone width
-  it shows four, with hundreds of px free under it, and the scroll arrow
-  cuts the lower part of the fourth's text. Since Slice 7b.10 marks a
-  section, the mark's words can be on an option out of sight. Native works
-  its height out from the window. Seen in Slice 7b.8's pictures
-  (2026-12-27). **Settled by** a cap from the room there is, as Radix's
-  `--radix-select-content-available-height` gives it, and an arrow that
-  covers no text.
-
-- **The shared `Disclosure` has no focus ring of its own.**
-  `components/compounds/disclosure.tsx` leaves keyboard focus to the
-  browser's outline, where [`color.md`](../ui/foundations/color.md#focus)
-  gives every focus a 2 px ring in `--focus-ring`. Seen on the probe's
-  `Keyword matches` in Slice 7b.8's pictures (2026-12-27): in Default Light
-  a black outline, in Default Dark none that can be seen. Chromium draws it
-  `rgb(16, 16, 16)` on a surface of `rgb(14, 15, 16)`, over the block's
-  border, so the border goes as the focus comes. The rest is by reading:
-  the probe's `Keyword scan text`, a provider card's three blocks and the
-  model settings form's custom JSON are the same component, and nothing in
-  the app sets a `color-scheme`, which would give the outline a light
-  colour. **Settled by** the ring's classes on the toggle row, inset, since
-  the probe's block sits in a scroller that would clip an outer one.
-
 - **Opening a capture draws it in a covered hub too.** Two hubs can stand
   on the stack over the one probe slot, and the lower one follows what the
   upper one opens, `Selected` included, in the same commit: 7,747
@@ -793,16 +569,6 @@ slice-planning gate forces its resolution before that slice is planned.
   on the Android emulator would pass 500 ms. Measured in Slice 7b.8's
   review (2026-12-28). **Settled by** drawing no sections in a hub that
   hasn't had the focus with that capture, or leaving it.
-
-- **A held Space flips a `MultiSelect` row on every repeat.** `OptionRow`'s Space
-  handler (`components/ui/multi-select.tsx:395`) has no `event.repeat` guard, so
-  each auto-repeat toggles the option again and where it ends depends on how
-  long the key was held. The app-wide guard
-  (`components/ui/key-repeat-guard.ts`) lets these through, since they land on
-  the row the press began on. The reader's `Deep` box had the same handler until
-  its review. Read, not run. Found at Slice 7b.9 (2026-12-28). **Settled by**
-  the guard `components/reader/deep-check.tsx` has: `preventDefault` on every
-  Space keydown, the repeats included, and a toggle only when `!event.repeat`.
 
 - **Accent links don't follow `color.md`'s hover rule.**
   [Hover](../ui/foundations/color.md#hover) says an inline link's underline
@@ -827,14 +593,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a labelled tuple per query as its decoder's parameter,
   tried at that review: three files, and eight type errors to settle, six
   of them in tests.
-
-- **On Android a card's action keeps its grey pressed square after a touch.**
-  Seen on the reader's cards at Slice 7b.9's emulator pass (2026-12-28): the
-  globe stays tinted with its panel closed again. By reading, not checked: the
-  cards are a web document in a WebView, where `components/ui/icon-action.tsx:33`
-  adds `hover:bg-tint-hover`, and a touch can leave `:hover` on what it hit, so
-  this is likely the hover tint. **Settled by** the tint applying only to a
-  pointer that can hover, checked on a device.
 
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip

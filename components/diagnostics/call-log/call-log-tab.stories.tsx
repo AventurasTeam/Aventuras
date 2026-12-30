@@ -184,10 +184,10 @@ export const FilterRowTones: Story = {
     await openMenu('Status: all', '1xx')
     const dots = {
       '1xx': 'bg-fg-muted',
-      '2xx': 'bg-success',
-      '3xx': 'bg-info',
-      '4xx': 'bg-warning',
-      '5xx': 'bg-danger',
+      '2xx': 'bg-success-mark',
+      '3xx': 'bg-info-mark',
+      '4xx': 'bg-warning-mark',
+      '5xx': 'bg-danger-mark',
     }
     for (const [bucket, dotClass] of Object.entries(dots)) {
       const dot = option(bucket).querySelector('.size-2')

@@ -32,9 +32,9 @@ export const Tones: Story = {
   ),
   play: async () => {
     const fills = await screen.findAllByTestId('chapter-progress-fill')
-    expect(fills[0]).toHaveClass('bg-success')
-    expect(fills[1]).toHaveClass('bg-warning')
-    expect(fills[2]).toHaveClass('bg-danger')
+    expect(fills[0]).toHaveClass('bg-success-mark')
+    expect(fills[1]).toHaveClass('bg-warning-mark')
+    expect(fills[2]).toHaveClass('bg-danger-mark')
     expect(new Set(fills.map((fill) => getComputedStyle(fill).backgroundColor)).size).toBe(3)
     await waitFor(() => expect(fills[0].getBoundingClientRect().width).toBe(70))
   },

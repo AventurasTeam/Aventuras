@@ -1,7 +1,8 @@
 import { X } from 'lucide-react-native'
-import { Fragment, useCallback, useId, type ReactNode } from 'react'
+import { useCallback, useId, type ReactNode } from 'react'
 import { Platform, View, type ViewStyle } from 'react-native'
 
+import { breakable } from '@/components/ui/breakable'
 import { Button } from '@/components/ui/button'
 import { IconAction } from '@/components/ui/icon-action'
 import { JSONBlock } from '@/components/ui/json-block'
@@ -37,7 +38,7 @@ type JSONViewerProps = {
 ) &
   (
     | {
-        /** Object to pretty-print. Stringified with `JSON.stringify(_, null, 2)`. */
+        /** Object to pretty-print, as `JSONBlock` does. */
         data: unknown
         children?: never
       }
@@ -50,19 +51,6 @@ type JSONViewerProps = {
 
 // A style, not a class: NativeWind never registered gorhom's scroll view.
 const FILL: ViewStyle = { flex: 1 }
-
-// Lets a long kind or host break after a separator: whole, it takes a line of its own and pushes
-// the time past the second. `<wbr>` on web, as it stays out of the text.
-function breakable(title: string): ReactNode {
-  const parts = title.split(/(?<=[._/])/)
-  if (Platform.OS !== 'web') return parts.join('\u200B')
-  return parts.map((part, index) => (
-    <Fragment key={index}>
-      {index > 0 ? <wbr /> : null}
-      {part}
-    </Fragment>
-  ))
-}
 
 export function JSONViewer({
   open,

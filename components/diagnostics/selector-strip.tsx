@@ -31,7 +31,12 @@ export function HubSelectorStripView({
       mode="dropdown"
       size="sm"
       label={t('diagnostics:selector.story')}
-      placeholder={t('diagnostics:selector.pickStory')}
+      placeholder={
+        stories.length > 0
+          ? t('diagnostics:selector.pickStory')
+          : t('diagnostics:selector.noStories')
+      }
+      disabled={stories.length === 0}
       options={stories.map((story) => ({ value: story.id, label: story.title }))}
       value={storyId ?? undefined}
       onValueChange={onPickStory}
@@ -58,11 +63,19 @@ export function HubSelectorStripView({
   )
 }
 
-/** The strip over the stories store's rows; a story with no current branch can't be picked. */
+// A story with no current branch can't be picked.
+const isPickable = (row: { currentBranchId: string | null }) => row.currentBranchId != null
+
+/** Whether the strip's Story picker has anything to offer. */
+export function useHasPickableStory(): boolean {
+  return storiesStore.useStories((s) => s.rows.some(isPickable))
+}
+
+/** The strip over the stories store's rows. */
 export function HubSelectorStrip(): ReactElement {
   const rows = storiesStore.useStories((s) => s.rows)
   const stories = rows
-    .filter((row) => row.currentBranchId != null)
+    .filter(isPickable)
     .map((row) => ({ id: row.id, title: row.title }))
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
   return (

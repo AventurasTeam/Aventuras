@@ -63,6 +63,11 @@ tap is the control's action (a cell expands onto its category, the
 chevron expands), so the tooltip text opens on a long press instead
 ([reader-composer.md → Collapsed state](../../screens/reader-composer/reader-composer.md#collapsed-state--compact-persistent-dashboard)).
 
+On web the build holds the rule: a `hover:` class applies only where the
+pointer can hover (`hoverOnlyWhenSupported` in `tailwind.config.js`).
+Without it a tap leaves what it pressed hovered, on Android in the
+reader's document, which is a web page there too.
+
 This generalizes the existing scattered "touch has no hover state"
 rules into one place and applies them uniformly. Per-surface docs
 that reference the pattern continue to reference
@@ -190,13 +195,16 @@ The contract:
 - **Form input controls on phone** likewise enforce a 44 px floor
   via `--control-h-md` at regular density (the phone default) plus
   a defensive floor at the input wrapper. Compact override
-  squeezes inner padding but not below the 44 px floor.
-- **Dense-chrome `Chip` and `IconAction` controls** reach the 44 px
-  vertical floor through density-aware `hitSlop` rather than
-  inflating visible height — at `compact` density (`--control-h-xs`
-  = 32 px; `--icon-action-h-sm/md/lg` = 22/24/28 px), vertical slop
-  scales up via `useDensity()` (`top`/`bottom` 6 px on `Chip` and
-  reader strip chips; 11/10/8 px on `IconAction`) while horizontal
+  squeezes inner padding but not below the 44 px floor. A `Select`
+  takes the floor in every mode and size but `xs`
+  ([`forms.md → Trigger sizes`](../../patterns/forms.md#trigger-sizes)).
+- **Dense-chrome `Chip`, `Select` `xs` and `IconAction` controls**
+  reach the 44 px vertical floor through density-aware `hitSlop`
+  rather than inflating visible height — at `compact` density
+  (`--control-h-xs` = 32 px; `--icon-action-h-sm/md/lg` = 22/24/28 px),
+  vertical slop scales up via `useDensity()` (`top`/`bottom` 6 px on
+  `Chip`, `Select` `xs` and reader strip chips; 11/10/8 px on
+  `IconAction`) while horizontal
   slop stays bounded so adjacent controls in `gap-2` rows or icon
   clusters never overlap. Note that RN Web ignores `hitSlop`
   (desktop/mouse) and Android clips `hitSlop` to parent bounds;

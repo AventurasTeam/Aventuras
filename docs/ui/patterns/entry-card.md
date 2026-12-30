@@ -183,8 +183,8 @@ brain toggles. No external override prop.
 
 **Animation (deferred to a polish pass):**
 
-The v1 implementation toggles render via `display: none` — instant
-show/hide. The animation specs below are the target for the polish
+The v1 implementation mounts a body as it opens and unmounts it as it
+closes — instant show/hide. The animation specs below are the target for the polish
 pass; the contract for parent virtualization (deterministic layout
 transition, measurable) holds either way because instant is also
 deterministic.
@@ -193,8 +193,7 @@ deterministic.
   measured-height clamp.
 - Native: reanimated worklet on a shared `expanded` value with
   `withTiming(expanded ? measured : 0, { duration: 200 })`.
-- Reasoning body uses `display: none` when collapsed so it
-  doesn't take layout space and doesn't measure.
+- A collapsed reasoning body takes no layout space and isn't measured.
 
 **Scroll-anchor concern (parent's responsibility, not
 EntryCard's).** The reasoning body sits above content; expanding

@@ -141,7 +141,7 @@ export function IconAction({
         {variant === 'alert' ? (
           <View
             aria-hidden
-            className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-danger"
+            className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-danger-mark"
           />
         ) : null}
       </Pressable>
