@@ -1,53 +1,36 @@
-const TEXT_STYLES = [
-  'direction',
-  'fontFamily',
-  'fontFeatureSettings',
-  'fontSize',
-  'fontStyle',
-  'fontWeight',
-  'letterSpacing',
-  'lineHeight',
-  'overflowWrap',
-  'paddingBottom',
-  'paddingLeft',
-  'paddingRight',
-  'paddingTop',
-  'tabSize',
-  'textAlign',
-  'textIndent',
-  'whiteSpace',
-  'wordBreak',
-  'wordSpacing',
-] as const
+const COPIED_ATTRIBUTES = new Set(['class', 'dir', 'style'])
 
 /**
  * The top of the line a textarea's caret stands on, in viewport coordinates, with the box's padding
- * over it and held to the box. The DOM gives no geometry for a textarea's text, so a copy is laid
- * out.
+ * over it and held to the box. The DOM gives no geometry for a textarea's text, so a copy of the
+ * box measures it. The copy takes its size of text from the box's classes: Android's WebView applies
+ * the system's font scale once more to a computed size set on another element.
  */
 export function caretLineTop(textarea: HTMLTextAreaElement): number {
-  const doc = textarea.ownerDocument
-  const style = getComputedStyle(textarea)
-  const copy = doc.createElement('div')
-  for (const name of TEXT_STYLES) copy.style[name] = style[name]
-  copy.style.boxSizing = 'border-box'
-  copy.style.width = `${textarea.clientWidth}px`
+  const copy = textarea.cloneNode() as HTMLTextAreaElement
+  for (const name of copy.getAttributeNames()) {
+    if (!COPIED_ATTRIBUTES.has(name)) copy.removeAttribute(name)
+  }
+  // Its own scrollbar would take width the box's text may have.
+  copy.style.overflow = 'hidden'
+  copy.style.width = `${textarea.clientWidth + 2 * textarea.clientLeft}px`
+  copy.style.height = '0'
+  copy.style.minHeight = '0'
+  copy.style.maxHeight = 'none'
   copy.style.position = 'fixed'
-  copy.style.top = '0'
-  copy.style.left = '0'
   copy.style.visibility = 'hidden'
+  textarea.after(copy)
 
-  const { value, selectionEnd: caret } = textarea
+  const { value, selectionStart, selectionEnd, selectionDirection } = textarea
+  const caret = selectionDirection === 'backward' ? selectionStart : selectionEnd
+  copy.value = ''
+  const oneLine = copy.scrollHeight
   // The rest of the word goes along: it decides which line the word is on.
-  const mark = doc.createElement('span')
-  mark.textContent = /^\S+/.exec(value.slice(caret))?.[0] ?? '\u200b'
-  copy.append(value.slice(0, caret), mark)
-  doc.body.append(copy)
-  const lineOffset = mark.getClientRects()[0].top - copy.getBoundingClientRect().top
+  copy.value = value.slice(0, caret) + (/^\S+/.exec(value.slice(caret))?.[0] ?? '')
+  const linesAbove = copy.scrollHeight - oneLine
   copy.remove()
 
   const box = textarea.getBoundingClientRect()
-  const textTop = box.top + textarea.clientTop - textarea.scrollTop
-  const lineTop = textTop + lineOffset - parseFloat(style.paddingTop)
+  const lineTop = box.top + textarea.clientTop - textarea.scrollTop + linesAbove
   return Math.min(Math.max(lineTop, box.top), box.bottom)
 }

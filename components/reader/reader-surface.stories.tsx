@@ -1010,6 +1010,11 @@ function lineStartAt(textarea: HTMLElement, scroller: HTMLElement, y: number): n
   return hit.offset
 }
 
+function expectCaretLineOnTop(textarea: HTMLElement, scroller: HTMLElement, caret: number) {
+  expect(lineStartAt(textarea, scroller, 0.75 * LINE_PX)).toBeLessThanOrEqual(caret)
+  expect(lineStartAt(textarea, scroller, 1.75 * LINE_PX)).toBeGreaterThan(caret)
+}
+
 /**
  * An editor taller than the room over the keyboard: the caret's line shows, on top, and Save only
  * where both fit. Typing would else go into a line out of sight.
@@ -1043,8 +1048,7 @@ export const ShrinkWhileEditingATallEntryShowsTheCaret: Story = {
       textarea.scrollTop = scrolledPx
       await waitRest()
       await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
-      expect(lineStartAt(textarea, scroller, 0.75 * LINE_PX)).toBeLessThanOrEqual(caret)
-      expect(lineStartAt(textarea, scroller, 1.75 * LINE_PX)).toBeGreaterThan(caret)
+      expectCaretLineOnTop(textarea, scroller, caret)
       expect(saveHiddenPx()).toBeGreaterThan(0)
       // The box's padding stays over its first line.
       if (caret === 0) expect(boxTop()).toBeGreaterThan(-10)
@@ -1056,6 +1060,49 @@ export const ShrinkWhileEditingATallEntryShowsTheCaret: Story = {
     await waitRest()
     await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
     expect(saveHiddenPx()).toBeLessThanOrEqual(0)
+  },
+}
+
+/**
+ * The caret is found by the box's own classes, so a style nobody listed counts too. On Android that
+ * is the system's font scale, which the WebView applies again to any font size it is given.
+ */
+export const TheCaretIsFoundInTheBoxsOwnStyles: Story = {
+  args: {
+    rows: OVERFLOW_ROWS.map((row) => (row.id === 'o14' ? { ...row, content: TALL_TEXT } : row)),
+  },
+  play: async () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = 'textarea { text-transform: uppercase }'
+    document.head.append(sheet)
+    const added: Element[] = []
+    const watcher = new MutationObserver((records) =>
+      records.forEach((record) => record.addedNodes.forEach((node) => added.push(node as Element))),
+    )
+    try {
+      const scroller = readerScroller()
+      await settleLanding(scroller)
+      const textarea = (await openEditor('o14')) as HTMLTextAreaElement
+      await waitFor(() => expect(textarea).toHaveFocus())
+      await scrollToDistance(scroller, 0)
+      textarea.setSelectionRange(320, 700, 'backward')
+      await waitRest()
+      watcher.observe(document.body, { childList: true, subtree: true })
+      await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
+      expectCaretLineOnTop(textarea, scroller, 320)
+
+      const copies = added.filter((node) => node instanceof HTMLTextAreaElement)
+      expect(copies.length).toBeGreaterThan(0)
+      for (const copy of copies) {
+        expect(copy.isConnected).toBe(false)
+        expect(copy.getAttributeNames().sort()).toEqual(['class', 'dir', 'style'])
+      }
+      expect(textarea).toHaveFocus()
+      expect(textarea.selectionStart).toBe(320)
+    } finally {
+      watcher.disconnect()
+      sheet.remove()
+    }
   },
 }
 
