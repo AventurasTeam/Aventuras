@@ -69,5 +69,5 @@ export const home = {
     home.appBanner(page).getByText(t(APP_BANNER[variant].message), { exact: true }),
 
   appBannerCta: (page: Page, variant: AppBannerVariant): Locator =>
-    home.appBanner(page).getByRole('button', { name: t(APP_BANNER[variant].cta), exact: true }),
+    home.appBanner(page).getByRole('link', { name: t(APP_BANNER[variant].cta), exact: true }),
 }

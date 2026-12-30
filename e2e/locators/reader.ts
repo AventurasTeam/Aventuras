@@ -211,15 +211,18 @@ export const reader = {
   // A config-resolver failure's fix row (system-entry-actions.tsx, useConfigFixAction).
   assignProfileFix: (page: Page): Locator =>
     page.getByRole('button', { name: t('reader:systemEntry.assignProfile') }),
-  // `Fix profile` is both a system entry's fix and a cut-off notice's link: scope it to a row.
+  // A system entry's fix.
   fixProfile: (page: Page): Locator =>
     page.getByRole('button', { name: t('reader:systemEntry.fixProfile') }),
   // Every `Fix profile` reads this on a slot the story overrides (system-entry-actions.tsx).
   fixStoryOverride: (page: Page): Locator =>
     page.getByRole('button', { name: t('reader:systemEntry.fixOverride'), exact: true }),
-  // A window failure's fix; a window cut-off notice's link shares the name, so it takes a row.
+  // A window failure's fix.
   setWindow: (entry: Locator): Locator =>
     entry.getByRole('button', { name: t('reader:systemEntry.setWindow'), exact: true }),
+  // A cut-off notice's fix on an ai_reply row: a link, where a system entry's fix is a button.
+  cutOffFix: (row: Locator, fix: 'fixProfile' | 'setWindow'): Locator =>
+    row.getByRole('link', { name: t(`reader:systemEntry.${fix}`), exact: true }),
   // An ai_reply row's cut-off notice (entry-card.tsx); `limit` fills causes whose copy names it.
   cutOffNotice: (
     page: Page,

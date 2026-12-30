@@ -43,7 +43,7 @@ export function TextLink({
       hitSlop={hitSlop}
       className={cn(
         // Capped: a label with no break would otherwise size the box past its host.
-        'max-w-full',
+        'max-w-full rounded-sm',
         LINK_WEB_CLASS,
         // touch.md → Touch-target floor.
         isPhone && 'min-h-touch justify-center',

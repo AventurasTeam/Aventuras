@@ -92,6 +92,7 @@ want.
 Subtle warn-tinted background (light amber on light themes; deep
 amber-on-charcoal on dark themes), thin top + bottom border,
 ~10 px vertical padding, full-width across the story-list main
-column. Icon glyph `⚠` precedes the copy; CTA is an underlined
-link-styled inline word/phrase. Specific tokens land with the
-themes pass.
+column. Icon glyph `⚠` precedes the copy; the CTA is a link after it
+([`color.md → Hover`](../foundations/color.md#hover)). On phone it
+takes the 44 px tap floor, inside the bar, so a one-line bar stands
+4 px taller. Specific tokens land with the themes pass.

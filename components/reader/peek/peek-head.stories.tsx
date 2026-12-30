@@ -275,6 +275,28 @@ export const FootPhoneFloor: Story = {
   },
 }
 
+// The foot's padding around a 20 px line, or the phone tap floor.
+const footLink = (viewport: string, height: number): StoryObj<typeof PeekHead> => ({
+  render: () => <PeekFoot category="character" onOpenInPanel={fn()} />,
+  globals: { viewport: { value: viewport } },
+  play: async () => {
+    const link = screen.getByRole('link', { name: 'Open in World panel →' })
+    await waitFor(() => expect(link.getBoundingClientRect().height).toBe(height))
+    const label = getComputedStyle(screen.getByText('Open in World panel →'))
+    // default-light's --fg-primary.
+    await expect(label.color).toBe('rgb(10, 10, 10)')
+    await expect(label.textDecorationLine).toBe('underline')
+    await expect(label.fontWeight).toBe('500')
+  },
+})
+
+/** color.md → Links: the foot's link draws as one, at each tier. */
+export const FootLinkPhone: StoryObj<typeof PeekHead> = footLink('phone390', 44)
+
+export const FootLinkTablet: StoryObj<typeof PeekHead> = footLink('tablet', 28)
+
+export const FootLinkDesktop: StoryObj<typeof PeekHead> = footLink('desktop', 28)
+
 const onOpenPlot = fn()
 
 /** Threads and happenings escalate to the Plot panel. */

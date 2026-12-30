@@ -751,7 +751,8 @@ An `ai_reply` whose story text ended early carries `metadata.cutOff`
 ([`data-model.md → Entry metadata shape`](../../data-model.md#entry-metadata-shape)),
 and the card shows it as one muted, warning-tinted line under the
 prose, above the world-time footer. The host builds the copy from the
-cause and passes the route as an inline link:
+cause and passes the route, drawn as a link after the sentence; on
+phone it takes the 44 px tap floor without moving anything:
 
 - **`max-output`**: "Cut off at the narrative profile's 4,096-token max
   output." with `Fix profile`, the route the reader's configuration

@@ -45,8 +45,9 @@ wrappers.
 primary text, underlined, the focus ring, `--tint-hover` and
 `--tint-press` behind it, the phone tap floor and `disabled`. Every
 standalone link draws it (the About tab's, the hub's, onboarding's,
-`Set window`, `Edit in Vault`, the collision row's jump). A link inside a
-sentence is `InlineLink`. Recipe:
+`Set window`, `Edit in Vault`, the collision row's jump, the app
+banner's call to action, the cut-off notice's fix, the peek's foot). A
+link inside a sentence is `InlineLink`. Recipe:
 [`color.md → Hover`](./foundations/color.md#hover).
 
 The bottom `Sheet` renders gorhom's `BottomSheetBackdrop`, the scrim,
