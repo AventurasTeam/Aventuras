@@ -1381,6 +1381,7 @@ export const TheLinkReturnsToStorySettingsOnMemory: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)
     await enterSimulate()
+    await expect(settingsLink()).toHaveClass('active:bg-tint-press')
     await userEvent.click(settingsLink()!)
     await expect(settingsDispatch.mock.calls).toEqual([
       [

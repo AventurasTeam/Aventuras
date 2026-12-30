@@ -136,6 +136,7 @@ audit reports but never fails. The
 | `--success-text` / `--warning-text` / `--danger-text` / `--info-text` × each `--bg-*` surface | AA 4.5:1    | AA 4.5:1 | state text and icons on cards, sunken boxes and overlays. A theme's `--warning-text` also clears it on the 12% warning tint over `--bg-overlay`, the import dialog's banners                                                                                                                                                                                                                                                                                                                                                                                       |
 | `--fg-primary` × `--selection-bg`                                                             | AA 4.5:1    | AA 4.5:1 | text under text-selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `--fg-primary` × `--recently-classified-bg`                                                   | AA 4.5:1    | AA 4.5:1 | row content with the classifier tint applied                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--fg-secondary` × `--recently-classified-bg`                                                 | AA 4.5:1    | 3:1      | a tinted row's second line, in place of muted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 The body-prose **AAA 7:1** target is reach-where-feasible.
 Opinionated palettes that fall short of it remain valid —
@@ -178,6 +179,35 @@ these.
   by intent.
 - `--recently-classified-bg` × `--bg-base` — intentionally subtle;
   the tint must whisper, not shout.
+
+### Text under hover and press
+
+The floors above hold at rest and in every state that stays: a selected
+row, an open row's header. A state that stays and paints a state-layer
+tint sets its text in `--fg-primary`, which clears 4.5:1 under either tint over
+`--bg-base`, `--bg-raised` and `--bg-overlay`, and not over
+`--bg-sunken`, where Latte's reads 3.94 under press.
+
+Hover and press pass, as does a list's keyboard cursor, which wears the
+hover tint. Text may dip there, never below a floor for its role:
+
+| Role             | Under hover | Under press | Lowest today, hover and press                                |
+| ---------------- | ----------- | ----------- | ------------------------------------------------------------ |
+| `--fg-primary`   | 4.4         | 3.9         | 4.43 and 3.94: Latte on `--bg-sunken`                        |
+| `--fg-secondary` | 3.45        | 3.05        | 3.47 and 3.09: Latte on `--bg-sunken`, not a pairing at rest |
+| `--fg-muted`     | 2.35        | 1.95        | 2.40 and 1.98: Cyberpunk on `--bg-overlay`                   |
+| `--<state>-text` | 3.5         | 2.9         | 3.52 and 2.91: Default Light's success text on `--bg-sunken` |
+
+A filled control dims to 90% in both states, and keeps 4:1 for its label,
+or for the primary text of a filled row (lowest today 4.03, Parchment's
+success label). A breadcrumb segment dims to 70% under a press and stays
+over muted's 1.95.
+
+Each floor sits a hair under the lowest reading of any theme on the four
+surfaces, so a higher one would fail what ships. Raising one takes a
+change of theme colour, tint or recipe; text that must hold more in these
+states goes to `--fg-primary`. `lib/themes/core/state-contrast.test.ts`
+holds these over the ten themes.
 
 ## State treatments
 
@@ -229,20 +259,37 @@ Per-surface recipe — each rule names exactly which token swaps:
 - **Secondary buttons.** `border: --border → --border-strong`.
   Background and foreground unchanged. (Stays subtle to keep
   secondary visually below primary on hover.)
-- **List rows.** `bg: transparent → --bg-raised`. Text unchanged.
+- **List rows.** `bg: transparent → --tint-hover`. Text unchanged. A
+  dropdown `Select`'s rows take `--bg-sunken`, their checked surface too.
+- **Ghost buttons, unselected chips and unfilled tags.**
+  `bg → --tint-hover`.
+- **Filled controls** (a toned or selected `Chip`, a filled `Tag`, the
+  destructive button, a selected or freshly classified `ListRow`). The
+  whole control dims to 90%.
 - **Inputs (not focused).** `border: --border → --border-strong`.
   Background unchanged.
-- **Inline links.** Underline appears (text-decoration). Color
-  unchanged — no `--link-hover` slot.
+- **Links.** Underlined at rest, in `--fg-primary`: touch has no
+  hover, and colour alone doesn't mark a link. A link that is a
+  control of its own hovers with `--tint-hover` behind it; one inside a
+  sentence changes nothing but the pointer. Neither changes colour, so
+  there is no `--link-hover` slot. A link role alone doesn't make a link
+  in this sense: a row of its list (`Manage calendars in Vault`) and a
+  breadcrumb trail's segments keep their own recipes, a segment's
+  underline appearing on hover.
+  `--accent` isn't a text colour, so it has no text floor.
 - **Disabled controls.** No hover effect.
 
 ### Active / pressed state
 
-**Deferred.** No `--accent-active` slot. Most modern UI doesn't
-distinguish hover from active visually beyond a motion-driven tap
-pulse; if a real need surfaces,
-[`motion.md`](./motion.md) is the better landing pad than adding
-a color slot here.
+Neutral surfaces take `--tint-press` on every tier, filled controls dim
+to 90%, and the primary button takes `--accent-hover`. There is no
+`--accent-active` slot. The exceptions: a `Select`'s or `MultiSelect`'s
+trigger takes `--tint-hover`, a `Select`'s rows take `--bg-sunken`, and a
+breadcrumb segment, a rail strip cell, a picker row's icon toggle and a
+search field's clear × dim whole.
+
+A link inside a sentence draws no press of its own. The floors text holds
+here are under [Text under hover and press](#text-under-hover-and-press).
 
 ## Accent-derivation algorithm
 
@@ -556,6 +603,16 @@ invisible on most palettes; 0.7 doesn't read as decay; 0.5 is the
 perceptual midpoint that works across light + dark + opinionated
 themes without per-theme tuning.
 
+### Secondary lines on a tinted row
+
+Muted text on the tint falls under 3:1 in Cyberpunk (1.98) and Aventuras
+(2.64), and the tint is a state that stays. So while a row is tinted,
+fresh or fading, what it would draw muted takes `--fg-secondary`: a
+`ListRow` description, and a zero count on the rail strip. That holds 3:1
+over every surface in the ten themes (lowest 3.68, Cyberpunk's fresh
+tint), and 2.9:1 under hover and press (lowest 2.97, Cyberpunk's strip
+cell). `lib/themes/core/state-contrast.test.ts` holds both.
+
 ### Detail-pane "Recently classified" badge
 
 The row tint is mirrored in the entity detail pane as a "Recently
@@ -572,8 +629,8 @@ The slot value should:
   and the tint must read).
 - Stay subtle enough that long lists with multiple recently-classified
   rows don't visually shout.
-- Support `--fg-primary` × `--recently-classified-bg` ≥ 4.5:1 —
-  text on the row must remain readable.
+- Support `--fg-primary` × `--recently-classified-bg` ≥ 4.5:1 and
+  `--fg-secondary` ≥ 3:1 — text on the row must remain readable.
 
 The audit utility surfaces the bg × bg-base value but doesn't
 gate; "subtle but visible" is judgment.

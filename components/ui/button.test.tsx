@@ -52,6 +52,16 @@ describe("Button's accessibility state", () => {
   })
 })
 
+describe('a destructive button', () => {
+  // lib/themes/core/state-contrast.test.ts works a filled control's label at this dim.
+  it('dims to 90% under hover and press', () => {
+    render(<Button variant="destructive" />)
+    const classes = (pressable.props as { className: string }).className.split(' ')
+    expect(classes).toContain('hover:opacity-90')
+    expect(classes).toContain('active:opacity-90')
+  })
+})
+
 describe("Button's native label", () => {
   it('reads its text children on native, so Android can clear busy once it loads', () => {
     platform.OS = 'android'

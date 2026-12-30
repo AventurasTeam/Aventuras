@@ -4,6 +4,7 @@ import { Platform, Pressable, View } from 'react-native'
 import { Chip } from '@/components/ui/chip'
 import { SearchableOverlayList, type Section } from '@/components/ui/searchable-overlay-list'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
@@ -383,27 +384,14 @@ function EditAction({
   disabledReason?: string
 }) {
   const button = (
-    <Pressable
-      accessibilityRole="link"
+    <TextLink
+      label={label}
       onPress={onPress}
-      {...webEnterProps(disabled ? undefined : onPress)}
       disabled={disabled}
-      // className-only disabled styling still takes a web click; the style gates it.
-      style={disabled ? POINTER_EVENTS_NONE : undefined}
-      className={cn(
-        'self-start rounded-sm py-1',
-        !disabled &&
-          cn(
-            'active:opacity-70',
-            Platform.select({ web: 'cursor-pointer hover:opacity-70' }) ?? '',
-          ),
-        disabled && 'opacity-50',
-      )}
-    >
-      <Text size="xs" className="font-medium text-accent">
-        {label}
-      </Text>
-    </Pressable>
+      size="xs"
+      className="self-start py-1"
+      textClassName="font-medium"
+    />
   )
   if (disabled && disabledReason && Platform.OS === 'web') {
     return (

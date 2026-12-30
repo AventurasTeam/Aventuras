@@ -4,15 +4,16 @@ import { Platform, Pressable, View } from 'react-native'
 import { EntityKindIcon } from '@/components/entity/entity-kind-icon'
 import { ENTITY_STATUS_TONE } from '@/components/entity/entity-row'
 import { Avatar } from '@/components/ui/avatar'
+import { LINK_TEXT_CLASS } from '@/components/ui/link-classes'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { injectionHelpText, type InjectionHelp } from '@/components/world/injection-help'
 import { useTier } from '@/hooks/use-tier'
 import type { CalendarSystem } from '@/lib/calendar'
 import type { Entity, InjectionMode } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import { cn } from '@/lib/utils'
 import type { ChipPreview } from '@/lib/world'
 
@@ -63,7 +64,7 @@ function NotDescribed() {
       <Text size="sm" variant="muted">
         {t('world:overview.notDescribed')}
       </Text>
-      <Text size="sm" className="text-accent">
+      <Text size="sm" className={LINK_TEXT_CLASS}>
         {t('world:overview.add')}
       </Text>
     </View>
@@ -108,22 +109,13 @@ export function Region({
 }
 
 export function EntityLink({ entity, onPress }: { entity: Entity; onPress: () => void }) {
-  const isPhone = useTier() === 'phone'
   return (
-    <Pressable
-      accessibilityRole="link"
+    <TextLink
+      label={entity.name}
       onPress={onPress}
-      {...webEnterProps(onPress)}
-      className={cn(
-        'shrink',
-        isPhone && PHONE_TOUCH_FLOOR,
-        Platform.select({ web: 'cursor-pointer' }),
-      )}
-    >
-      <Text size="sm" className="underline decoration-dotted">
-        {entity.name}
-      </Text>
-    </Pressable>
+      className="shrink"
+      textClassName="decoration-dotted"
+    />
   )
 }
 

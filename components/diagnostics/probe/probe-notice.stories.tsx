@@ -3,8 +3,8 @@ import type { ReactElement } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, within } from 'storybook/test'
 
+import { InlineLink } from '@/components/ui/inline-link'
 import { Text } from '@/components/ui/text'
-import { webEnterProps } from '@/lib/keyboard'
 
 import { ProbeNotice } from './probe-notice'
 
@@ -34,15 +34,9 @@ function Sentence({
   return (
     <Text size="sm" className="text-fg-primary">
       {before}
-      <Text
-        size="sm"
-        accessibilityRole="link"
-        onPress={open}
-        {...webEnterProps(open)}
-        className="text-fg-primary underline"
-      >
+      <InlineLink size="sm" onPress={open}>
         {link}
-      </Text>
+      </InlineLink>
       {after}
     </Text>
   )

@@ -158,6 +158,18 @@ export const OpenRouterKeyLink: Story = {
   args: { type: 'openrouter' },
   play: async () => {
     await expect(await pressKeyLink('openrouter')).toBe('https://openrouter.ai/keys')
+
+    const link = screen.getByRole('link', { name: keyLinkName('openrouter') })
+    const label = within(link).getByText(keyLinkName('openrouter'))
+    // default-light's --fg-primary.
+    await expect(getComputedStyle(label).color).toBe('rgb(10, 10, 10)')
+    // A real pointer: synthetic events don't set :hover. Outside Vitest there is none.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser == null) return
+    await browser.userEvent.hover(link)
+    await waitFor(() => expect(getComputedStyle(link).backgroundColor).toMatch(/ \/ 0\.12\)$/))
+    await expect(getComputedStyle(link).opacity).toBe('1')
+    await browser.userEvent.unhover(link)
   },
 }
 

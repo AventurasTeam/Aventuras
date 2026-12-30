@@ -501,7 +501,7 @@ export const WindowDetected: Story = {
   play: async ({ args }) => {
     const line = await fieldOf('window')
     expect(line).toHaveTextContent('Context window 65,536 · detected')
-    await userEvent.click(within(line).getByRole('button', { name: COPY.setWindow }))
+    await userEvent.click(within(line).getByRole('link', { name: COPY.setWindow }))
     expect(args.onSetWindow).toHaveBeenCalledTimes(1)
     expect(args.onSetWindow).toHaveBeenCalledWith({ providerId: 'prov-compat', modelId: 'local-a' })
   },
@@ -512,7 +512,7 @@ export const WindowSetByYou: Story = {
   play: async ({ args }) => {
     const line = await fieldOf('window')
     expect(line).toHaveTextContent('Context window 32,768 · set by you')
-    await userEvent.click(within(line).getByRole('button', { name: COPY.setWindow }))
+    await userEvent.click(within(line).getByRole('link', { name: COPY.setWindow }))
     expect(args.onSetWindow).toHaveBeenCalledWith({ providerId: 'prov-compat', modelId: 'local-b' })
   },
 }
@@ -522,7 +522,7 @@ export const WindowUnknown: Story = {
   play: async ({ args }) => {
     const line = await fieldOf('window')
     expect(line).toHaveTextContent('Context window unknown · set it in Providers')
-    await userEvent.click(within(line).getByRole('button', { name: COPY.setWindow }))
+    await userEvent.click(within(line).getByRole('link', { name: COPY.setWindow }))
     expect(args.onSetWindow).toHaveBeenCalledWith({ providerId: 'prov-compat', modelId: 'local-c' })
   },
 }
@@ -533,7 +533,7 @@ export const WindowWithoutLink: Story = {
   play: async () => {
     const line = await fieldOf('window')
     expect(line).toHaveTextContent('Context window 65,536 · detected')
-    expect(within(line).queryByRole('button', { name: COPY.setWindow })).not.toBeInTheDocument()
+    expect(within(line).queryByRole('link', { name: COPY.setWindow })).not.toBeInTheDocument()
   },
 }
 
@@ -543,8 +543,11 @@ export const WindowLinkPhone: Story = {
   args: { initial: draft(LOCAL_A), width: 340 },
   play: async () => {
     const line = await fieldOf('window')
-    const link = within(line).getByRole('button', { name: COPY.setWindow })
+    const link = within(line).getByRole('link', { name: COPY.setWindow })
     expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    // default-light's --fg-primary.
+    expect(getComputedStyle(within(link).getByText(COPY.setWindow)).color).toBe('rgb(10, 10, 10)')
+    expect(link).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-focus-ring')
   },
 }
 
@@ -745,7 +748,7 @@ export const Disabled: Story = {
     expect(customJson.closest('[title]')).toHaveAttribute('title', COPY.inFlight)
     // Navigation, not an edit: the link stays live while the form is disabled.
     const line = await fieldOf('window')
-    expect(within(line).getByRole('button', { name: COPY.setWindow })).toBeEnabled()
+    expect(within(line).getByRole('link', { name: COPY.setWindow })).toBeEnabled()
   },
 }
 

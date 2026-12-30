@@ -347,7 +347,10 @@ export const NativeCollapsed: Story = {
     const header = inCard().getByRole('button', { name: headerLabel(ANTHROPIC) })
     await expect(header).toBeVisible()
     await expect(header).toHaveAttribute('aria-expanded', 'false')
-    await expect(inCard().getByText(t('settings:providers.card.defaultBadge'))).toBeVisible()
+    const badge = inCard().getByText(t('settings:providers.card.defaultBadge'))
+    await expect(badge).toBeVisible()
+    // default-light's --fg-secondary.
+    await expect(getComputedStyle(badge).color).toBe('rgb(82, 82, 82)')
     await expect(inCard().queryByRole('textbox', { name: FIELD.name })).not.toBeInTheDocument()
     await userEvent.click(header)
     await expect(await inCard().findByRole('textbox', { name: FIELD.name }, WAIT)).toHaveValue(

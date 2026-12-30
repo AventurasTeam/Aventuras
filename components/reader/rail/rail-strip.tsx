@@ -47,7 +47,7 @@ export function RailStrip({ model, onExpand, onExpandTo, expandRef }: RailStripP
           onPress={() => onExpandTo(cell.category)}
         >
           <Icon as={KIND_GLYPHS[cell.category]} size="sm" />
-          <Text size="xs" variant={cell.count === 0 ? 'muted' : 'default'} className="font-medium">
+          <Text size="xs" variant={countVariant(cell)} className="font-medium">
             {formatStripCount(cell.count)}
           </Text>
         </StripCell>
@@ -68,6 +68,12 @@ export function RailStrip({ model, onExpand, onExpandTo, expandRef }: RailStripP
       <EmptyRegion testID="rail-strip-empty" className="flex-1" onPress={onExpand} />
     </View>
   )
+}
+
+// A zero is muted, a tier up on a tint (color.md → Recently-classified slot).
+function countVariant({ count, tint }: { count: number; tint: RecentlyClassified | undefined }) {
+  if (count !== 0) return 'default'
+  return tint == null ? 'muted' : 'secondary'
 }
 
 type EmptyRegionProps = { testID?: string; className: string; onPress: () => void }

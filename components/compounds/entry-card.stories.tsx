@@ -370,12 +370,59 @@ export const CutOffNoticeMaxOutput: StoryT = {
     expectNoticeBetweenProseAndFooter(NOTICE_MAX_OUTPUT)
     expect(screen.queryByRole('button', { name: /dismiss/i })).not.toBeInTheDocument()
     // The phone tap floor stays off desktop, where the grown box would reach the block above.
-    const link = screen.getByRole('button', { name: 'Fix profile' })
+    const link = screen.getByRole('link', { name: 'Fix profile' })
     expect(link.getBoundingClientRect().height).toBeLessThan(44)
     await userEvent.click(link)
     await waitFor(() => expect(args.cutOffNotice?.action?.onPress).toHaveBeenCalledTimes(1))
   },
 }
+
+/** color.md → Links: the notice's fix is a link; Enter follows it. */
+export const CutOffNoticeActionByKey: StoryT = {
+  ...wrap,
+  args: {
+    ...baseProps,
+    ...aiEntry,
+    cutOffNotice: { text: NOTICE_MAX_OUTPUT, action: { label: FIX_PROFILE, onPress: fn() } },
+  },
+  play: async ({ args }) => {
+    const label = getComputedStyle(screen.getByText(FIX_PROFILE))
+    // default-light's --fg-primary.
+    await expect(label.color).toBe('rgb(10, 10, 10)')
+    await expect(label.textDecorationLine).toBe('underline')
+    screen.getByRole('link', { name: FIX_PROFILE }).focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.cutOffNotice?.action?.onPress).toHaveBeenCalledTimes(1))
+  },
+}
+
+// A sentence of one line, so the link's box is what could move the notice's row.
+const noticeHeights = (
+  viewport: string,
+  tier: 'phone' | 'tablet' | 'desktop',
+  link: number,
+): StoryT => ({
+  ...wrap,
+  globals: { viewport: { value: viewport } },
+  args: {
+    ...baseProps,
+    ...aiEntry,
+    tier,
+    cutOffNotice: { text: 'Cut off.', action: { label: FIX_PROFILE, onPress: fn() } },
+  },
+  play: async () => {
+    const fix = screen.getByRole('link', { name: FIX_PROFILE })
+    await waitFor(() => expect(fix.getBoundingClientRect().height).toBe(link))
+    // The row holding the sentence and the link: one 16 px line at every tier.
+    await expect(fix.parentElement!.getBoundingClientRect().height).toBe(16)
+  },
+})
+
+export const CutOffNoticePhoneHeights: StoryT = noticeHeights('phone390', 'phone', 44)
+
+export const CutOffNoticeTabletHeights: StoryT = noticeHeights('tablet', 'tablet', 16)
+
+export const CutOffNoticeDesktopHeights: StoryT = noticeHeights('desktop', 'desktop', 16)
 
 /** Cut where the prompt and reply filled the window: the host passes no action. */
 export const CutOffNoticeWindow: StoryT = {
@@ -388,7 +435,7 @@ export const CutOffNoticeWindow: StoryT = {
   play: async () => {
     await expect(screen.getByText(NOTICE_WINDOW)).toBeVisible()
     expectNoticeBetweenProseAndFooter(NOTICE_WINDOW)
-    expect(screen.queryByRole('button', { name: 'Fix profile' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Fix profile' })).not.toBeInTheDocument()
   },
 }
 
@@ -402,7 +449,7 @@ export const CutOffNoticeUnknown: StoryT = {
   },
   play: async ({ args }) => {
     await expect(screen.getByText(NOTICE_UNKNOWN)).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: 'Fix profile' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Fix profile' }))
     await waitFor(() => expect(args.cutOffNotice?.action?.onPress).toHaveBeenCalledTimes(1))
   },
 }
@@ -413,7 +460,7 @@ export const CutOffNoticeInterrupted: StoryT = {
   args: { ...baseProps, ...aiEntry, cutOffNotice: { text: NOTICE_INTERRUPTED } },
   play: async () => {
     await expect(screen.getByText(NOTICE_INTERRUPTED)).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Fix profile' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Fix profile' })).not.toBeInTheDocument()
   },
 }
 
@@ -423,7 +470,7 @@ export const CutOffNoticeContentFilter: StoryT = {
   args: { ...baseProps, ...aiEntry, cutOffNotice: { text: NOTICE_CONTENT_FILTER } },
   play: async () => {
     await expect(screen.getByText(NOTICE_CONTENT_FILTER)).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Fix profile' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Fix profile' })).not.toBeInTheDocument()
   },
 }
 
@@ -444,7 +491,7 @@ export const CutOffNoticeWhileEditing: StoryT = {
       screen.getByRole('textbox', { name: t('reader:entryCard.editContent') }),
     ).toBeVisible()
     expect(screen.getByText(NOTICE_MAX_OUTPUT)).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Fix profile' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Fix profile' })).toBeVisible()
     // Under the editor's Save / Cancel row, above the footer.
     const save = screen.getByRole('button', { name: t('save') })
     const notice = screen.getByText(NOTICE_MAX_OUTPUT)
@@ -469,7 +516,7 @@ export const CutOffNoticeActionWhileDisabled: StoryT = {
     cutOffNotice: { text: NOTICE_MAX_OUTPUT, action: { label: FIX_PROFILE, onPress: fn() } },
   },
   play: async ({ args }) => {
-    await userEvent.click(screen.getByRole('button', { name: 'Fix profile' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Fix profile' }))
     await waitFor(() => expect(args.cutOffNotice?.action?.onPress).toHaveBeenCalledTimes(1))
   },
 }
@@ -510,7 +557,7 @@ export const CutOffNoticePhoneWidth: StoryT = {
     expect(Math.abs(glyphRect.top - textRect.top)).toBeLessThan(lineHeight)
 
     // docs/ui/foundations/mobile/touch.md: the reader is a web document on native, so no hitSlop.
-    const link = screen.getByRole('button', { name: FIX_PROFILE })
+    const link = screen.getByRole('link', { name: FIX_PROFILE })
     const linkRect = link.getBoundingClientRect()
     const labelRect = within(link).getByText(FIX_PROFILE).getBoundingClientRect()
     expect(linkRect.height).toBeGreaterThanOrEqual(44)
@@ -570,7 +617,7 @@ export const CutOffNoticeOnlyOnAiReply: StoryT = {
     for (const kind of ['user_action', 'opening', 'streaming', 'system']) {
       expect(screen.queryByText(`Notice on ${kind}`)).not.toBeInTheDocument()
     }
-    expect(screen.getAllByRole('button', { name: 'Fix profile' })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: 'Fix profile' })).toHaveLength(1)
   },
 }
 

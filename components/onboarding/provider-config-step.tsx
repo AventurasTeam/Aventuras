@@ -9,6 +9,7 @@ import { focusOnWeb } from '@/components/ui/focus-hand-off'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import type { OnboardingProviderType } from '@/lib/actions'
 import type { TestProviderResult } from '@/lib/ai'
@@ -21,7 +22,6 @@ import { ONBOARDING_KEY_URLS } from './key-urls'
 import type { ProviderCheckFailure, ProviderFields } from './onboarding-machine'
 import { hasProviderFieldFault, type ProviderFieldFaults } from './provider-step'
 import { StepHeading } from './step-heading'
-import { StepLink } from './step-link'
 
 export type ProviderConfigStepProps = {
   type: OnboardingProviderType
@@ -214,9 +214,10 @@ export function ProviderConfigStep({
       </FormRow>
 
       {keyUrl === null ? null : (
-        <StepLink
+        <TextLink
           label={t('onboarding:providerConfig.keyLink', { provider })}
           onPress={() => openKeyPage(keyUrl)}
+          className="self-start"
         />
       )}
 

@@ -1,11 +1,10 @@
-import { Platform, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
-import { cn } from '@/lib/utils'
 
 import { ListRow, type ListRowProps } from './list-row'
 
@@ -41,16 +40,11 @@ export function CollisionListRow({ row, collision }: CollisionListRowProps) {
           style={POINTER_EVENTS_NONE}
           className="absolute bottom-0 left-0 top-0 w-[3px] bg-warning-mark"
         />
-        <Pressable
+        <TextLink
+          label={t('collisionRow.collidesWith', { name: collision.otherName })}
           onPress={collision.onJumpToOther}
-          accessibilityRole="link"
-          {...webEnterProps(collision.onJumpToOther)}
-          className={cn('shrink', Platform.select({ web: 'cursor-pointer' }))}
-        >
-          <Text size="sm" className="underline">
-            {t('collisionRow.collidesWith', { name: collision.otherName })}
-          </Text>
-        </Pressable>
+          className="shrink"
+        />
         <View className="ml-auto">
           <Button
             variant="secondary"

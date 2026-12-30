@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { logger } from '@/lib/diagnostics'
 import {
   awaitModelCleanup,
@@ -51,7 +52,6 @@ import {
   type ResolvedHfModel,
 } from '@/lib/embedder'
 import { byteSizeLabel, t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import { appSettingsStore } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
 import { messageOf } from '@/lib/thrown'
@@ -286,7 +286,12 @@ function Body(
     case 'declined':
       return null
     case 'failed':
-      return <FailedBody reason={state.reason} executionProviders={props.executionProviders} />
+      return (
+        // The technical detail has no ceiling, so it scrolls above the footer.
+        <ScrollView keyboardShouldPersistTaps="handled" className="shrink grow-0">
+          <FailedBody reason={state.reason} executionProviders={props.executionProviders} />
+        </ScrollView>
+      )
   }
 }
 
@@ -351,6 +356,9 @@ function CardFetchBody({ source }: { source: string }) {
   )
 }
 
+// Short of height, the license region gives way to this floor first, then what stands above it.
+const REGION_GIVES_WAY = 'min-h-24 shrink-[1000]'
+
 // Model cards are markdown + embedded HTML; standard license text stays in the
 // mono ScrollView above because markdown rendering would reflow its
 // hard-wrapped plain text. The WebView owns its scrolling on native, so the
@@ -378,6 +386,7 @@ function ModelCardRegion({ markdown, sourceUrl }: { markdown: string; sourceUrl:
     <View
       className={cn(
         'relative overflow-hidden rounded-md border border-border bg-bg-sunken',
+        REGION_GIVES_WAY,
         Platform.select({ web: 'h-[40vh]', default: 'h-96' }),
       )}
     >
@@ -413,33 +422,39 @@ function LicenseBody({
 }: ModelCardResult) {
   const isModelCard = licenseKind === 'model-card'
   return (
-    <View className="gap-3">
-      <View className="gap-1">
-        <Text size="sm">
-          <Text variant="muted">{t('embedder:license.sourceLabel')}</Text>
-          {meta.source}
-        </Text>
-        <Text size="sm">
-          <Text variant="muted">{t('embedder:license.revisionLabel')}</Text>
-          {meta.revision}
-        </Text>
-        <Text size="sm">
-          <Text variant="muted">{t('embedder:license.sizeLabel')}</Text>
-          {t('embedder:license.sizeValue', {
-            size: byteSizeLabel(meta.sizeBytes),
-            count: meta.fileCount,
-          })}
-        </Text>
-      </View>
-      <Text size="sm" className="font-semibold">
-        {isModelCard
-          ? t('embedder:license.modelCardHeading', {
-              name: licenseName || t('embedder:license.unspecified'),
-            })
-          : t('embedder:license.licenseHeading', {
-              name: licenseName || t('embedder:license.noneSpecified'),
+    <View className="shrink gap-3">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        className="shrink grow-0"
+        contentContainerClassName="gap-3"
+      >
+        <View className="gap-1">
+          <Text size="sm">
+            <Text variant="muted">{t('embedder:license.sourceLabel')}</Text>
+            {meta.source}
+          </Text>
+          <Text size="sm">
+            <Text variant="muted">{t('embedder:license.revisionLabel')}</Text>
+            {meta.revision}
+          </Text>
+          <Text size="sm">
+            <Text variant="muted">{t('embedder:license.sizeLabel')}</Text>
+            {t('embedder:license.sizeValue', {
+              size: byteSizeLabel(meta.sizeBytes),
+              count: meta.fileCount,
             })}
-      </Text>
+          </Text>
+        </View>
+        <Text size="sm" className="font-semibold">
+          {isModelCard
+            ? t('embedder:license.modelCardHeading', {
+                name: licenseName || t('embedder:license.unspecified'),
+              })
+            : t('embedder:license.licenseHeading', {
+                name: licenseName || t('embedder:license.noneSpecified'),
+              })}
+        </Text>
+      </ScrollView>
       {isModelCard ? (
         <ModelCardRegion markdown={licenseText} sourceUrl={meta.source} />
       ) : (
@@ -448,6 +463,7 @@ function LicenseBody({
           accessibilityLabel={t('embedder:license.a11yRegion')}
           className={cn(
             'rounded-md border border-border bg-bg-sunken',
+            REGION_GIVES_WAY,
             Platform.select({ web: 'max-h-[40vh]', default: 'max-h-96' }),
           )}
           // Padding must live on the content container: on the scroll container
@@ -461,23 +477,18 @@ function LicenseBody({
         </ScrollView>
       )}
       {isModelCard && licenseName ? (
-        <Text size="sm" variant="muted">
-          {t('embedder:license.modelCardNotice')}
+        <View className="gap-1">
+          <Text size="sm" variant="muted">
+            {t('embedder:license.modelCardNotice')}
+          </Text>
           {licenseLink ? (
-            <>
-              {' '}
-              <Text
-                size="sm"
-                className="text-accent underline"
-                accessibilityRole="link"
-                onPress={() => openExternalUrl(licenseLink)}
-                {...webEnterProps(() => openExternalUrl(licenseLink))}
-              >
-                {t('embedder:license.viewTerms')}
-              </Text>
-            </>
+            <TextLink
+              label={t('embedder:license.viewTerms')}
+              onPress={() => openExternalUrl(licenseLink)}
+              className="self-start"
+            />
           ) : null}
-        </Text>
+        </View>
       ) : null}
       {!licenseName ? (
         <Text size="sm" variant="muted">

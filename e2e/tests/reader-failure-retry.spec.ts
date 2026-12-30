@@ -224,7 +224,7 @@ test.describe('reader — a reply cut off at its length limit', () => {
     })
     await expect(reader.cutOffNotice(page, replyId, 'unknown')).toBeVisible()
     // The route wires the profile fix into the notice; canon offers it for `unknown`.
-    await expect(reader.row(page, replyId).locator(reader.fixProfile(page))).toBeVisible()
+    await expect(reader.cutOffFix(reader.row(page, replyId), 'fixProfile')).toBeVisible()
     expect(await systemFailures(branchId)).toEqual([])
   })
 })

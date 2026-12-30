@@ -295,8 +295,9 @@ lowercase `#rrggbb`, matching the silent-fallback posture above).
 - **`'use dom'` WebViews (`ReaderDocument`, `ModelCardDocument`).**
   Native hosts forward `accentOverride` alongside `themeId` into
   each WebView's inner `<ThemeProvider>` so mobile jump-landing
-  tints (`--selection-bg` + `--landed-tint-share`) and model-card
-  links (`--accent`) honor the user's override.
+  tints (`--selection-bg` + `--landed-tint-share`) and the focus
+  ring on a model card's links (`--focus-ring`) honor the user's
+  override.
 
 **When the active theme is not accent-overridable**,
 `accentOverride` is ignored — the theme's hand-authored accent

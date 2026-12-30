@@ -137,36 +137,6 @@ slice-planning gate forces its resolution before that slice is planned.
   15 to 20 ms a capture for 300 rows (worked out from the ranker's cost
   per row, not timed), or by ruling what is left fine.
 
-- **`color.md`'s list-row hover doesn't show in `default-light`.** Its
-  [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
-  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas,
-  while `ListRow` and the hub rows hover with `--tint-hover`. Found in
-  Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
-  `--tint-hover`.
-
-- **Muted text on a pressed row falls below its floor.** Under
-  `--tint-press` over the canvas, `--fg-muted` is under `color.md`'s 3:1
-  floor in default-dark, parchment, tokyo-night, cyberpunk and aventuras
-  (2.60 at the lowest), and `--fg-secondary` under 4.5:1 in
-  catppuccin-latte (4.08), on every canvas row that presses with that
-  tint. An open hub row's header, its text primary, reads 4.19 there
-  while pressed. `color.md`
-  [defers the pressed state](../ui/foundations/color.md#active--pressed-state).
-  Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
-  primary text while pressed, or ruling a press too brief for the floors.
-
-- **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
-  pressable `Chip` that is filled dims whole to 90%
-  (`components/ui/chip.tsx`), as
-  [chips.md](../ui/patterns/chips.md#chip--square-toggleable) asks. Over
-  the canvas that takes the label below `color.md`'s floor: `success` in
-  default-light (4.19), parchment (4.08) and catppuccin-latte (4.15),
-  `warning` in default-light and parchment (4.22), and `danger` in
-  default-light (4.32), fallen-down (4.35) and aventuras (4.21). Computed
-  from the theme registry at Slice 7b.4's review (2026-12-24). **Settled
-  by** a hover and press that leave the label alone, or ruling both too
-  brief for the floor.
-
 - **A route-focus stub for tests is copied around.** `stubNavigation`,
   which drives a route's focus in a test, is in
   `components/diagnostics/stories/stub-navigation.ts` and again in
@@ -174,42 +144,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/compounds/row-detail-frame.stories.tsx` and
   `components/diagnostics/row-list.native.test.tsx`. Found at Slice 7b.4's
   review (2026-12-24). **Settled by** one shared copy.
-
-- **A link inside a sentence has no touch-target rule.**
-  [Touch-target floor on phone](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)
-  names rows, form inputs, `Chip` and `IconAction`. A link drawn as a
-  nested `Text` can reach the 44 px floor by neither `hitSlop` nor a
-  minimum height: it is a span of its paragraph, and its target is the
-  line it sits on. The app has five. Slice 7b.7 added four and shipped
-  them so: `Story Settings · Memory` in the probe tab's status line
-  (`components/diagnostics/probe/status-line.tsx`) and in its probe-off
-  empty state (`capture-empty.tsx`), `Logs` in its failed-write line
-  (`failed-writes-line.tsx`), and `App Settings · Diagnostics` in Story
-  Settings' gate-off hint (`components/story-settings/probe-section.tsx`).
-  On the emulator at 360 dp their lines are 14, 21, 18 and 18 dp high in
-  that order, and each took its first tap. The last wraps there: a screen
-  reader gets the whole link, but its rectangle covers the first line
-  alone, `App`, though a tap on the second lands too. With the keyboard the
-  four show the browser's own focus outline, 1 px, where
-  [`color.md`](../ui/foundations/color.md) gives every focus the 2 px ring
-  (measured on three of them in stories). The fifth is older:
-  `View license terms` in the embedder download dialog
-  (`components/compounds/embedder-download-dialog.tsx`). Found planning
-  Slice 7b.7 (2026-12-27). **Settled by** a rule in `touch.md` for a link
-  inside a sentence, and one shared part that draws it by that rule.
-
-- **Accent links don't follow `color.md`'s hover rule.**
-  [Hover](../ui/foundations/color.md#hover) says an inline link's underline
-  appears on hover and its colour stays. About's links, App Settings' probe
-  link, the model settings' `Set window`, the embedder dialog's license link and
-  a model card's links are underlined at rest and draw no hover change.
-  Onboarding's `StepLink` is underlined at rest and dims to 70 % on hover, and
-  the calendar picker's `Edit in Vault` is never underlined and dims the same
-  way. Read, not run. Found at Slice 7b.9 (2026-12-28). Their colour has no row
-  of its own there either: as text on `--bg-base`, accent stands at 3.71:1 in
-  default-dark and 4.34:1 in latte, computed at that slice's review.
-  **Settled by** changing the sentence or the links, and a floor for accent as
-  text.
 
 - **On a 320 dp phone the reader has no height while the keyboard is up.**
   On the emulator (320 by 711 dp, comfortable density) the top bar, the chip
@@ -222,19 +156,3 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-28), not compared with `main`; that slice doesn't change the
   composer's height on Android. **Settled by** the strip, the composer or
   both giving way while an entry is edited.
-
-- **The App Settings link to a story's Probe switch lets an unbroken title
-  run off the pane.** A story title of 81 characters with no break passes the
-  right edge on tablet and phone; one with spaces wraps. Seen in a story at
-  Slice 7b.9 (2026-12-27, `ProbeStoryLink`,
-  `components/compounds/diagnostics-settings-panel.tsx`). **Settled by** letting
-  the link's text break anywhere.
-
-- **The App Settings link to a story's Probe switch copies two links, and
-  its blank-title fallback a third time.** `ProbeStoryLink`
-  (`components/compounds/diagnostics-settings-panel.tsx`) repeats
-  `ExternalLink` (`about-settings-panel.tsx`) and
-  `components/onboarding/step-link.tsx`'s `StepLink`, which differ in
-  padding, hover and a disabled state. The fallback has one helper now.
-  Found at Slice 7b.9's final review (2026-12-28). **Settled by** one
-  text-link compound.

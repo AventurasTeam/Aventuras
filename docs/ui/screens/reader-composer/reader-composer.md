@@ -1835,7 +1835,9 @@ Vertical anatomy, top to bottom:
    renders the
    [kind glyph](../../patterns/entity.md#entity-kind-indicators--icons-not-text)
    plus a count of that kind's rows in the latest entry's
-   `metadata.sceneEntities`. Count `0` renders with muted text;
+   `metadata.sceneEntities`. Count `0` renders with muted text,
+   secondary while the cell is tinted
+   ([`color.md`](../../foundations/color.md#secondary-lines-on-a-tinted-row));
    counts greater than 9 render as `9+` to keep cell width
    stable.
 3. **Group separator.** A small vertical gap (~4–6px) telegraphs

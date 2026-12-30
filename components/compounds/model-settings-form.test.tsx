@@ -30,6 +30,7 @@ vi.mock('@/components/compounds/provider-model-picker', () => ({
 }))
 
 // None of these loads in the unit project (Flow, JSX in node_modules), and the star needs none.
+vi.mock('@/lib/keyboard', () => ({ webEnterProps: () => undefined }))
 vi.mock('@/components/ui/slider', () => ({ Slider: () => null }))
 vi.mock('@/components/ui/select', () => ({ Select: () => null }))
 vi.mock('./disclosure', () => ({ Disclosure: () => null }))

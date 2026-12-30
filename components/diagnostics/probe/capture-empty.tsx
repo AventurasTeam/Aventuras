@@ -2,9 +2,9 @@ import type { ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
+import { InlineLink } from '@/components/ui/inline-link'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import type { StoryCaptureTotals } from '@/lib/probe'
 
 import type { ProbeSwitch } from './use-story-probe-switch'
@@ -65,14 +65,9 @@ function ProbeOffState({ onOpenStorySettings }: { onOpenStorySettings: () => voi
     <View className="items-center px-6 py-6">
       <Text className="text-center font-medium text-fg-primary">
         {before}
-        <Text
-          accessibilityRole="link"
-          onPress={onOpenStorySettings}
-          {...webEnterProps(onOpenStorySettings)}
-          className="font-medium text-fg-primary underline"
-        >
+        <InlineLink size="base" onPress={onOpenStorySettings} className="font-medium">
           {t('diagnostics:probe.list.status.storySettings')}
-        </Text>
+        </InlineLink>
         {`${after ?? ''}${LABEL_SLACK}`}
       </Text>
     </View>

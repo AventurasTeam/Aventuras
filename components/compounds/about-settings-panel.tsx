@@ -1,12 +1,10 @@
 import { type ReactElement } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Text } from '@/components/ui/text'
-import { useTier } from '@/hooks/use-tier'
+import { TextLink } from '@/components/ui/text-link'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
-import { cn } from '@/lib/utils'
 
 const REPOSITORY_URL = 'https://github.com/AventurasTeam/Aventuras'
 const LICENCE_URL = 'https://github.com/AventurasTeam/Aventuras/blob/main/LICENSE.md'
@@ -17,35 +15,6 @@ export type AboutSettingsPanelProps = {
   /** null where the platform gives none (the browser web export). */
   osVersion: string | null
   onOpenUrl: (url: string) => void
-}
-
-type ExternalLinkProps = {
-  label: string
-  url: string
-  onOpenUrl: (url: string) => void
-}
-
-function ExternalLink({ label, url, onOpenUrl }: ExternalLinkProps): ReactElement {
-  const isPhone = useTier() === 'phone'
-  const open = () => onOpenUrl(url)
-  return (
-    <Pressable
-      accessibilityRole="link"
-      onPress={open}
-      {...webEnterProps(open)}
-      className={cn(
-        'self-start py-2 active:opacity-70',
-        isPhone && 'min-h-touch justify-center',
-        Platform.select({
-          web: 'cursor-pointer outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-focus-ring',
-        }),
-      )}
-    >
-      <Text size="sm" className="text-accent underline">
-        {label}
-      </Text>
-    </Pressable>
-  )
 }
 
 export function AboutSettingsPanel({
@@ -69,14 +38,18 @@ export function AboutSettingsPanel({
         </Text>
       </FormRow>
       <FormRow label={t('settings:about.licence')}>
-        <ExternalLink
+        <TextLink
           label={t('settings:about.licenceName')}
-          url={LICENCE_URL}
-          onOpenUrl={onOpenUrl}
+          onPress={() => onOpenUrl(LICENCE_URL)}
+          className="self-start py-2"
         />
       </FormRow>
       <FormRow label={t('settings:about.repository')}>
-        <ExternalLink label={REPOSITORY_URL} url={REPOSITORY_URL} onOpenUrl={onOpenUrl} />
+        <TextLink
+          label={REPOSITORY_URL}
+          onPress={() => onOpenUrl(REPOSITORY_URL)}
+          className="self-start py-2"
+        />
       </FormRow>
     </View>
   )

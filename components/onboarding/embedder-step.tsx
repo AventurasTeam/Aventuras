@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { focusOnWeb } from '@/components/ui/focus-hand-off'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { embedGateBody } from '@/components/wizard/embedder-gate-blocked'
 import type { CatalogEntry } from '@/lib/ai'
 import { EMBEDDER_CATALOG, getCatalogEntry } from '@/lib/embedder'
@@ -15,7 +16,6 @@ import { cn } from '@/lib/utils'
 
 import type { EmbedderChoice, EmbedderProbeFailure, Step4Refusal } from './onboarding-machine'
 import { StepHeading } from './step-heading'
-import { StepLink } from './step-link'
 
 export type EmbedderStepProps = {
   value: EmbedderChoice
@@ -177,10 +177,11 @@ export function EmbedderStep({
         ) : null}
       </View>
 
-      <StepLink
+      <TextLink
         label={t('onboarding:embedder.advancedSetup')}
         onPress={onAdvancedSetup}
         disabled={disabled}
+        className="self-start"
       />
     </View>
   )

@@ -2355,8 +2355,8 @@ export const CutOffNoticeFixProfile: Story = {
     await expect(
       within(row).getByText("Cut off at the narrative profile's 4,096-token max output."),
     ).toBeVisible()
-    expect(within(row).queryByRole('button', { name: SET_WINDOW })).not.toBeInTheDocument()
-    await userEvent.click(within(row).getByRole('button', { name: 'Fix profile' }))
+    expect(within(row).queryByRole('link', { name: SET_WINDOW })).not.toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('link', { name: 'Fix profile' }))
     await waitFor(() => expect(args.onFixCutOff).toHaveBeenCalledTimes(1))
     expect(args.onSetWindow).not.toHaveBeenCalled()
   },
@@ -2376,7 +2376,7 @@ export const CutOffNoticeUnknownFixProfile: Story = {
         'The server stopped the reply at its own limit. Setting a max output on the profile overrides it.',
       ),
     ).toBeVisible()
-    await userEvent.click(within(row).getByRole('button', { name: 'Fix profile' }))
+    await userEvent.click(within(row).getByRole('link', { name: 'Fix profile' }))
     await waitFor(() => expect(args.onFixCutOff).toHaveBeenCalledTimes(1))
   },
 }
@@ -2395,7 +2395,7 @@ export const CutOffNoticeShortOfMaxOutput: Story = {
         "The server stopped the reply at its own limit, short of the narrative profile's 4,096-token max output.",
       ),
     ).toBeVisible()
-    await userEvent.click(within(row).getByRole('button', { name: 'Fix profile' }))
+    await userEvent.click(within(row).getByRole('link', { name: 'Fix profile' }))
     await waitFor(() => expect(args.onFixCutOff).toHaveBeenCalledTimes(1))
   },
 }
@@ -2411,11 +2411,11 @@ export const CutOffNoticeWindowSetWindow: Story = {
   play: async ({ args }) => {
     const row = entryRow('e6')
     await expect(within(row).getByText(WINDOW_NOTICE)).toBeVisible()
-    expect(within(row).queryByRole('button', { name: 'Fix profile' })).not.toBeInTheDocument()
-    await userEvent.click(within(row).getByRole('button', { name: SET_WINDOW }))
+    expect(within(row).queryByRole('link', { name: 'Fix profile' })).not.toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('link', { name: SET_WINDOW }))
     await waitFor(() => expect(args.onSetWindow).toHaveBeenCalledTimes(1))
     expect(args.onSetWindow).toHaveBeenLastCalledWith(WINDOW_MODEL_REF)
-    await userEvent.click(within(entryRow('e3')).getByRole('button', { name: SET_WINDOW }))
+    await userEvent.click(within(entryRow('e3')).getByRole('link', { name: SET_WINDOW }))
     await waitFor(() => expect(args.onSetWindow).toHaveBeenCalledTimes(2))
     expect(args.onSetWindow).toHaveBeenLastCalledWith(undefined)
     expect(args.onFixCutOff).not.toHaveBeenCalled()
@@ -2431,7 +2431,7 @@ export const CutOffNoticeWindowWithoutFixLabel: Story = {
   play: async ({ args }) => {
     const row = entryRow('e6')
     await expect(within(row).getByText(WINDOW_NOTICE)).toBeVisible()
-    await userEvent.click(within(row).getByRole('button', { name: SET_WINDOW }))
+    await userEvent.click(within(row).getByRole('link', { name: SET_WINDOW }))
     await waitFor(() => expect(args.onSetWindow).toHaveBeenCalledTimes(1))
     expect(args.onSetWindow).toHaveBeenLastCalledWith(WINDOW_MODEL_REF)
   },
@@ -2449,7 +2449,7 @@ export const CutOffNoticeWithoutFixLabel: Story = {
         'The server stopped the reply at its own limit. Setting a max output on the profile overrides it.',
       ),
     ).toBeVisible()
-    expect(within(row).queryByRole('button', { name: 'Fix profile' })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('link', { name: 'Fix profile' })).not.toBeInTheDocument()
   },
 }
 

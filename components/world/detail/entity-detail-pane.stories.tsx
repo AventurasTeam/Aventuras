@@ -401,7 +401,12 @@ export const LocationFieldRouting: Story = {
     ).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Open Veil’s Hollow' }))
     await expect(args.onOpenEntity).toHaveBeenCalledWith('loc_hollow')
-    await expect(screen.getByRole('link', { name: 'Kael' })).toBeVisible()
+    const kael = screen.getByRole('link', { name: 'Kael' })
+    await expect(kael).toBeVisible()
+    await expect(kael).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-focus-ring')
+    await expect(getComputedStyle(within(kael).getByText('Kael')).textDecorationStyle).toBe(
+      'dotted',
+    )
     // Mira stands in Veil’s Hollow, the Blade lies nowhere: neither belongs to the market.
     await expect(screen.queryByRole('link', { name: 'Mira' })).toBeNull()
     await expect(screen.getByRole('link', { name: 'Old key' })).toBeVisible()

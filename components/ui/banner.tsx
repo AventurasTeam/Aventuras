@@ -1,8 +1,9 @@
 import { TriangleAlert } from 'lucide-react-native'
-import { Platform, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { cn } from '@/lib/utils'
 
@@ -32,20 +33,8 @@ export function Banner({ message, ctaLabel, onCta, className }: BannerProps) {
       <Text size="sm" className="flex-1 text-fg-primary">
         {message}
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={ctaLabel}
-        onPress={onCta}
-        className={cn(
-          Platform.select({
-            web: 'cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
-          }),
-        )}
-      >
-        <Text size="sm" className="font-medium text-fg-primary underline">
-          {ctaLabel}
-        </Text>
-      </Pressable>
+      {/* The margins take the phone floor's 44 px back to 24, so the box stays inside the bar. */}
+      <TextLink label={ctaLabel} onPress={onCta} className="-my-2.5" textClassName="font-medium" />
     </View>
   )
 }

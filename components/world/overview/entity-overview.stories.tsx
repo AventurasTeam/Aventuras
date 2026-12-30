@@ -4,6 +4,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { EARTH_GREGORIAN } from '@/lib/calendar'
 import type { CharacterState, Entity } from '@/lib/db'
+import { t } from '@/lib/i18n'
 
 import { EntityOverview, type OverviewVariant } from './entity-overview'
 
@@ -379,6 +380,10 @@ export const SparseRetired: Story = {
   play: async () => {
     await expect(await screen.findByText('— killed by Vorne', {}, WAIT)).toBeVisible()
     await expect(screen.getAllByText('— not yet described —')).toHaveLength(8)
+    const add = getComputedStyle(screen.getAllByText(t('world:overview.add'))[0]!)
+    // default-light's --fg-primary.
+    await expect(add.color).toBe('rgb(10, 10, 10)')
+    await expect(add.textDecorationLine).toBe('underline')
     await expect(screen.queryByText('Always injected')).not.toBeInTheDocument()
     const names = buttonNames()
     await expect(names.length).toBeGreaterThan(0)

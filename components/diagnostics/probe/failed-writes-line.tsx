@@ -1,8 +1,8 @@
 import type { ReactElement } from 'react'
 
+import { InlineLink } from '@/components/ui/inline-link'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 
 import { ProbeNotice } from './probe-notice'
 
@@ -33,15 +33,9 @@ export function FailedWritesLine({
         {onOpenLogs === undefined ? (
           logs
         ) : (
-          <Text
-            size="sm"
-            accessibilityRole="link"
-            onPress={onOpenLogs}
-            {...webEnterProps(onOpenLogs)}
-            className="text-fg-primary underline"
-          >
+          <InlineLink size="sm" onPress={onOpenLogs}>
             {logs}
-          </Text>
+          </InlineLink>
         )}
         {after}
       </Text>

@@ -125,8 +125,9 @@ with no standard text (proprietary tags like `gemma`,
 `license: other`, or none) falls back to the model card body at
 the catalog entry's pinned `huggingfaceRevision`, with the region
 retitled `Model card — license: <tag>` and the card's
-`license_link` rendered as a link when present (a repo-relative link
-opens in the repo at the pinned revision). See
+`license_link` rendered when present as a link on its own line under
+the review notice (a repo-relative link opens in the repo at the pinned
+revision). See
 [model-management.md → Download flow](../../memory/model-management.md#download-flow).
 
 ```
@@ -805,6 +806,12 @@ modal frame, and on a phone the frame stays above the soft keyboard
 ([overlays.md → Dialog — height and scroll](./overlays.md#dialog--height-and-scroll)).
 The option fields of `ep-picker` and the import confirmation scroll
 above that footer.
+
+The footer stays inside the panel at every size from 320 × 568 up.
+Short of height, the license region gives way first, down to a floor,
+and only then do the source, revision, size and heading above it
+scroll. The notice and the terms link below it stay put. A failed
+state's text scrolls above the footer too.
 
 ## Accessibility
 

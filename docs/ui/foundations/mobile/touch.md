@@ -211,6 +211,12 @@ The contract:
   top-bar containers (`--bar-h-md` = 48 px at `compact`) already
   clear 44 px, and compact phone hosts around `Chip` or `IconAction`
   should avoid clipping below 44 px.
+- **A link inside a sentence has no floor.** It is a span of its
+  paragraph and its target is the line it sits on, which WCAG 2.5.8
+  exempts for that reason. It takes the link recipe and the focus ring
+  ([`color.md → Hover`](../color.md#hover)). A link that stands alone is
+  a control, and takes the floor. Where the sentence is the only way to
+  it on a phone, the action gets a control of its own.
 - **Tablet+desktop respect the user's density override fully**.
   Smaller controls there are still touchable on tablet,
   mouse-actionable on desktop.

@@ -35,7 +35,11 @@ vi.mock('react-native', () => {
     useLayoutEffect(noteCommit)
     return <div>{children}</div>
   }
-  return { View: Box, ScrollView, Platform: { OS: 'web' } }
+  return {
+    View: Box,
+    ScrollView,
+    Platform: { OS: 'web', select: (options: { web?: unknown }) => options.web },
+  }
 })
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,

@@ -453,16 +453,15 @@ The compound stacks two children:
 2. `<View>` strip — `Tag tone="warning"` overlay surface, padded,
    with a 3 px `bg-warning-mark` stripe down its left edge, and two
    children:
-   - `<Pressable onPress={collision.onJumpToOther}>` rendering
-     `⚠ Collides with <otherName>` (link styling, underlined).
+   - `<TextLink>` labeled `⚠ Collides with <otherName>`, calling
+     `collision.onJumpToOther`; on phone it takes the tap floor.
    - `<Button>` labeled `Resolve →` (compact / secondary variant),
      wired to `collision.onResolve`, or disabled with
      `collision.resolveDisabledReason` as its tooltip and a11y hint.
 
 The strip's tap surfaces are separate from the row's `Pressable`.
-On phone, the strip's two children stack vertically if the layout
-overflows; on tablet+ they sit on one row with the link taking
-remaining width.
+Its two children sit on one row on every tier; a long name wraps beside
+`Resolve →`.
 
 ### Accessibility
 

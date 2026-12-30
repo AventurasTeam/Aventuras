@@ -1,15 +1,15 @@
 import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform, View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { useTier } from '@/hooks/use-tier'
 import { db } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
 import { byteSizeLabel, t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import type { CaptureColumns } from '@/lib/probe'
 import {
   diagnosticsHubStore,
@@ -110,29 +110,6 @@ function ModeField({ mode }: { mode: CaptureColumns['captureMode'] }): ReactElem
 /** The header's buttons; a new one goes before `Delete`. */
 export function CaptureActionRow({ children }: { children: ReactNode }): ReactElement {
   return <View className="flex-row flex-wrap items-center gap-2">{children}</View>
-}
-
-function SettingsLink({ onPress }: { onPress: () => void }): ReactElement {
-  const phone = useTier() === 'phone'
-  return (
-    <Pressable
-      accessibilityRole="link"
-      onPress={onPress}
-      {...webEnterProps(onPress)}
-      className={cn(
-        'rounded-sm',
-        // touch.md → Touch-target floor.
-        phone && 'min-h-touch justify-center',
-        Platform.select({
-          web: 'cursor-pointer outline-none hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-focus-ring',
-        }),
-      )}
-    >
-      <Text size="sm" className="underline">
-        {`${t('diagnostics:probe.list.status.storySettings')}${LABEL_SLACK}`}
-      </Text>
-    </Pressable>
-  )
 }
 
 export function CaptureHeaderView({
@@ -300,7 +277,10 @@ export function CaptureHeaderView({
               <Text>{`${t('diagnostics:probe.simulate.header.done')}${LABEL_SLACK}`}</Text>
             </Button>
             {simulating.ready === null ? null : (
-              <SettingsLink onPress={simulating.ready.onOpenSettings} />
+              <TextLink
+                label={t('diagnostics:probe.list.status.storySettings')}
+                onPress={simulating.ready.onOpenSettings}
+              />
             )}
             {phone && simulating.ready !== null && simulating.ready.onOpenValues !== null ? (
               <Button

@@ -204,6 +204,40 @@ export const InSceneAndRecentlyClassified: Story = {
   ),
 }
 
+/** color.md → Recently-classified slot: a tinted row's second line moves up a tier from muted. */
+export const TintedSecondLine: Story = {
+  render: () => (
+    <View style={{ width: 360 }}>
+      <ListRow label="Kael" description="Just classified." recentlyClassified="fresh" />
+      <ListRow label="Mira" description="Classified earlier." recentlyClassified="fading" />
+      <ListRow label="Vex" description="Not classified." />
+    </View>
+  ),
+  play: async () => {
+    const colorOf = (text: string) => getComputedStyle(screen.getByText(text)).color
+    // default-light's --fg-secondary, then its --fg-muted.
+    await expect(colorOf('Just classified.')).toBe('rgb(82, 82, 82)')
+    await expect(colorOf('Classified earlier.')).toBe('rgb(82, 82, 82)')
+    await expect(colorOf('Not classified.')).toBe('rgb(113, 113, 122)')
+  },
+}
+
+// state-contrast.test.ts works a filled row's text at this dim.
+export const FilledRowsDimTo90: Story = {
+  render: () => (
+    <View style={{ width: 360 }}>
+      <ListRow label="Aiko" selected onPress={fn()} />
+      <ListRow label="Kael" recentlyClassified="fresh" onPress={fn()} />
+    </View>
+  ),
+  play: async () => {
+    for (const name of ['Aiko', 'Kael']) {
+      const row = screen.getByRole('button', { name })
+      await expect(row).toHaveClass('hover:opacity-90', 'active:opacity-90')
+    }
+  },
+}
+
 /**
  * Selected state — depressed-surface background. Master-detail
  * surfaces use this for the currently-loaded detail row.

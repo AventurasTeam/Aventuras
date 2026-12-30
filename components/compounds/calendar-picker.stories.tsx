@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
-import { __withTestUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage, t } from '@/lib/i18n'
 
 import { CalendarPicker, type CalendarOption, type CalendarSummaryData } from './calendar-picker'
 
@@ -116,6 +116,7 @@ function CalendarPickerHarness({
   showEditAction = true,
   disabled,
   disabledReason,
+  onEditInVault = fn(),
 }: {
   initialId?: string
   layout?: 'stacked' | 'side-by-side'
@@ -123,6 +124,7 @@ function CalendarPickerHarness({
   showEditAction?: boolean
   disabled?: boolean
   disabledReason?: string
+  onEditInVault?: () => void
 }) {
   const [selectedId, setSelectedId] = useState(initialId)
   const summary = SUMMARY_BY_ID[selectedId] ?? EARTH_SUMMARY
@@ -137,7 +139,7 @@ function CalendarPickerHarness({
         showVaultTail={showVaultTail}
         showEditAction={showEditAction}
         onManageInVault={fn()}
-        onEditInVault={fn()}
+        onEditInVault={onEditInVault}
         disabled={disabled}
         disabledReason={disabledReason}
       />
@@ -210,6 +212,8 @@ export const Wizard: Story = {
   ),
 }
 
+const editWhileGenerating = fn()
+
 /**
  * Edit-restrictions gate — generation in flight. Picker trigger +
  * Edit action both disabled with a tooltip; the summary stays
@@ -217,9 +221,21 @@ export const Wizard: Story = {
  */
 export const DisabledByGeneration: Story = {
   render: () => (
-    <CalendarPickerHarness disabled disabledReason="Generation is in flight. Cancel to edit." />
+    <CalendarPickerHarness
+      disabled
+      disabledReason="Generation is in flight. Cancel to edit."
+      onEditInVault={editWhileGenerating}
+    />
   ),
   play: async () => {
+    editWhileGenerating.mockClear()
+    const edit = screen.getByRole('link', { name: t('common:calendarPicker.editInVault') })
+    await expect(edit).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(edit, { pointerEventsCheck: 0 })
+    edit.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(editWhileGenerating).not.toHaveBeenCalled()
+
     const trigger = screen.getByRole('button', { name: /Earth/ })
     const triggerContent = trigger.firstElementChild
     if (triggerContent == null) throw new Error('expected calendar trigger content')
@@ -327,6 +343,27 @@ export const TypeChipInAppliedLanguage: Story = {
     const trigger = await screen.findByRole('button', { name: /Earth.*eingebaut/ })
     await userEvent.click(trigger)
     expect(await screen.findByRole('option', { name: /Stardate.*eingebaut/ })).toBeInTheDocument()
+  },
+}
+
+/** `Edit in Vault` is a link: primary text, underlined, a tint under the pointer and no dim. */
+export const EditInVaultIsALink: Story = {
+  render: () => <CalendarPickerHarness />,
+  play: async () => {
+    const link = await screen.findByRole('link', { name: t('common:calendarPicker.editInVault') })
+    const label = getComputedStyle(within(link).getByText(t('common:calendarPicker.editInVault')))
+    // default-light's --fg-primary.
+    await expect(label.color).toBe('rgb(10, 10, 10)')
+    await expect(label.textDecorationLine).toBe('underline')
+    await expect(link).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-focus-ring')
+
+    // A real pointer: synthetic events don't set :hover. Outside Vitest there is none.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser == null) return
+    await browser.userEvent.hover(link)
+    await waitFor(() => expect(getComputedStyle(link).backgroundColor).toMatch(/ \/ 0\.12\)$/))
+    await expect(getComputedStyle(link).opacity).toBe('1')
+    await browser.userEvent.unhover(link)
   },
 }
 

@@ -1,10 +1,11 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { Textarea } from '@/components/ui/textarea'
 import { useTier } from '@/hooks/use-tier'
 import {
@@ -24,7 +25,6 @@ import {
 import type { ModelSettings, ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
-import { cn } from '@/lib/utils'
 
 import { Disclosure } from './disclosure'
 import { FormRow } from './form-row'
@@ -116,7 +116,6 @@ function WindowLine({
   onSetWindow?: (ref: ModelRef) => void
   testID?: string
 }): ReactElement {
-  const isPhone = useTier() === 'phone'
   const figure = generationWindow(providers, model.providerId, model.modelId)
   const text =
     figure.source === 'unknown'
@@ -130,22 +129,13 @@ function WindowLine({
     <View testID={testID} className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
       <Note>{text}</Note>
       {onSetWindow !== undefined ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={linkLabel}
+        <TextLink
+          label={linkLabel}
           onPress={() => onSetWindow(model)}
+          size="xs"
+          textClassName="font-medium"
           hitSlop={8}
-          className={cn(
-            isPhone && 'min-h-touch justify-center',
-            Platform.select({
-              web: 'cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
-            }),
-          )}
-        >
-          <Text size="xs" className="font-medium text-accent underline">
-            {linkLabel}
-          </Text>
-        </Pressable>
+        />
       ) : null}
     </View>
   )

@@ -46,6 +46,7 @@ import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
+import { TextLink } from '@/components/ui/text-link'
 import { Textarea } from '@/components/ui/textarea'
 import { useEditOverlayGuard } from '@/hooks/use-edit-overlay-guard'
 import type { Tier } from '@/hooks/use-tier'
@@ -990,30 +991,15 @@ function CutOffNoticeLine({ text, action, tier }: CutOffNoticeContent & { tier: 
           {text}
         </Text>
         {action != null ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
+          <TextLink
+            label={action.label}
             onPress={action.onPress}
-            className={cn(
-              'group/fix-profile',
-              // 44 px phone tap floor; margins cancel the padding so nothing moves. Bottom stops
-              // inside the footer's 12 px gap: the footer paints over anything past it.
-              tier === 'phone' && '-mb-3 -mt-4 pb-3 pt-4',
-              Platform.select({ web: 'cursor-pointer outline-none' }),
-            )}
-          >
-            <Text
-              size="xs"
-              className={cn(
-                'font-medium text-fg-primary underline',
-                Platform.select({
-                  web: 'rounded-sm group-focus-visible/fix-profile:ring-2 group-focus-visible/fix-profile:ring-focus-ring',
-                }),
-              )}
-            >
-              {action.label}
-            </Text>
-          </Pressable>
+            size="xs"
+            // 44 px phone tap floor; margins cancel the padding so nothing moves. Bottom stops
+            // inside the footer's 12 px gap: the footer paints over anything past it.
+            className={tier === 'phone' ? '-mb-3 -mt-4 pb-3 pt-4' : undefined}
+            textClassName="font-medium"
+          />
         ) : null}
       </View>
     </View>

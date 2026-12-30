@@ -84,7 +84,7 @@ function RadioRow({ label, selected, suggested, preview, onSelect }: RadioRowPro
         </Text>
       ) : null}
       {suggested ? (
-        <Text size="xs" className="text-accent">
+        <Text size="xs" variant="secondary">
           {t('wizard:memoryCost.suggested')}
         </Text>
       ) : null}

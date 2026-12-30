@@ -273,7 +273,7 @@ test.describe('context window — a turn over a configured window', () => {
       before,
     )
 
-    await reader.setWindow(reader.row(page, replyId)).click()
+    await reader.cutOffFix(reader.row(page, replyId), 'setWindow').click()
     // App Settings opens above the busy story: a leave guard holding the push would keep the URL
     // on the reader.
     await page.waitForURL(/\/settings/)
