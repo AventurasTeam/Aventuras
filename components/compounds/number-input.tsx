@@ -39,8 +39,16 @@ function parseNumberText(text: string, integer: boolean): number | null {
   return Number.isFinite(parsed) ? parsed : Number.NaN
 }
 
+// How `String()` writes a number under 0.000001: a form the parser refuses.
+const SMALL_NUMBER = /^(-?)(\d)(?:\.(\d+))?e-(\d+)$/
+
 function formatNumber(value: number | null): string {
-  return value == null || Number.isNaN(value) ? '' : String(value)
+  if (value == null || Number.isNaN(value)) return ''
+  const text = String(value)
+  const small = SMALL_NUMBER.exec(text)
+  if (small == null) return text
+  const [, sign, lead, fraction = '', exponent] = small
+  return `${sign}0.${'0'.repeat(Number(exponent) - 1)}${lead}${fraction}`
 }
 
 /**
