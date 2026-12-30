@@ -1,7 +1,15 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import {
+  startTransition,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react'
 import { codegenNativeCommands, type TextInput } from 'react-native'
 
 import type { ControlledTextSyncArgs, ControlledTextSyncResult } from './controlled-text-sync-types'
+import { LayerExitContext } from './layer-exit'
 
 type ChangeEvent = Parameters<NonNullable<ComponentProps<typeof TextInput>['onChange']>>[0]
 
@@ -21,17 +29,16 @@ const textInputCommands = codegenNativeCommands<TextInputCommands>({
   supportedCommands: ['setTextAndSelection'],
 })
 
-// Inside a portal (@rn-primitives/dialog — every Sheet/Select form), the
-// consumer's state lives outside the portal, so a controlled `value` reaches
-// the mounted TextInput one commit late. RN's internal sync effect sees the
-// mismatch in that intermediate commit and rewrites the native text with a
-// current event count — native accepts the revert and the caret snaps one
-// position left on any mid-string edit. So: never hand `value` to the native
-// TextInput. Track native text via onChange; push imperatively (the same
-// setTextAndSelection command RN's own clear() uses) only when `value`
-// genuinely diverges — clear buttons, resets, programmatic fills. While the
-// field is being typed in, native text is authoritative.
-// Full bisect: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
+// An object, so that two keys with the same text stay two.
+type Key = { text: string }
+
+// setTextAndSelection's "leave the caret to the field".
+const KEEP_CARET = -1
+
+// Through a portal `value` arrives commits late, so it can be older than the field's own text: RN
+// never gets it, and it is pushed only once the last key is answered. A host that sets it later than
+// its change handler reads as refusing the key.
+// Traces and limits: docs/implementation/lessons-learned/portal-controlled-textinput-caret.md
 export function useControlledTextSync({
   value,
   defaultValue,
@@ -39,28 +46,44 @@ export function useControlledTextSync({
 }: ControlledTextSyncArgs): ControlledTextSyncResult {
   const hostRef = useRef<TextInput | null>(null)
   const [initialText] = useState(() => value ?? defaultValue)
-  const lastNativeTextRef = useRef(initialText ?? '')
+  const nativeTextRef = useRef(initialText ?? '')
   const eventCountRef = useRef(0)
+  // Oldest first; a key leaves once it is answered.
+  const awaitedRef = useRef<Key[]>([])
+  const [passedKey, setPassedKey] = useState<Key | null>(null)
+  const layerLeaving = useContext(LayerExitContext)
 
   const handleChange = (event: ChangeEvent) => {
-    lastNativeTextRef.current = event.nativeEvent.text
+    // React Native empties the event after its handlers and uses it again: copy, never keep it.
+    const key: Key = { text: event.nativeEvent.text }
+    nativeTextRef.current = key.text
     eventCountRef.current = event.nativeEvent.eventCount
+    awaitedRef.current.push(key)
+    // A transition renders once nothing more urgent is left, every portal's effect included: the
+    // answer has arrived by then, or there is none.
+    startTransition(() => setPassedKey(key))
     onChange?.(event)
   }
 
+  // An echo is an answer too: a screen that streams can keep the transition waiting.
   useLayoutEffect(() => {
-    if (typeof value !== 'string' || value === lastNativeTextRef.current) return
-    lastNativeTextRef.current = value
+    const awaited = awaitedRef.current
+    awaited.splice(0, awaited.findIndex((key) => key.text === value) + 1)
+  }, [value])
+
+  useLayoutEffect(() => {
+    const awaited = awaitedRef.current
+    const typing = awaited.length > 0
+    awaited.splice(0, awaited.findIndex((key) => key === passedKey) + 1)
+    if (awaited.length > 0) return
+    if (typeof value !== 'string' || value === nativeTextRef.current) return
+    if (layerLeaving?.current === true) return
+    nativeTextRef.current = value
     const host = hostRef.current
     if (host == null) return
-    textInputCommands.setTextAndSelection(
-      host,
-      eventCountRef.current,
-      value,
-      value.length,
-      value.length,
-    )
-  }, [value])
+    const caret = typing ? KEEP_CARET : value.length
+    textInputCommands.setTextAndSelection(host, eventCountRef.current, value, caret, caret)
+  }, [value, passedKey, layerLeaving])
 
   return { hostRef, fieldProps: { defaultValue: initialText, onChange: handleChange } }
 }
