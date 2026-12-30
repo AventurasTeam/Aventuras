@@ -51,6 +51,16 @@ export const SendBlocked: Story = {
   },
 }
 
+/** The reader takes the composer's focus as the end of the room it gives an entry's editor. */
+export const FocusReportsUp: Story = {
+  args: { modesEnabled: true, isGenerating: false, onFocus: fn() },
+  play: async ({ args, canvas }) => {
+    expect(args.onFocus).not.toHaveBeenCalled()
+    await userEvent.click(canvas.getByRole('textbox'))
+    expect(args.onFocus).toHaveBeenCalledTimes(1)
+  },
+}
+
 /** An empty draft disables Send with nothing to explain, so the gate's reason stays off it. */
 export const EmptyDraftShowsNoReason: Story = {
   args: {

@@ -590,9 +590,7 @@ function ReaderComposerBody({
     setEditSession(session)
   }, [])
 
-  const { composerYields, reportEditorFocus } = useComposerYield(tier)
-  // The keyboard a composer tap raises can beat the document's own blur across the bridge.
-  const handleComposerFocus = useCallback(() => void reportEditorFocus(false), [reportEditorFocus])
+  const { composerYields, reportEditorFocus, takeRoomBack } = useComposerYield(tier)
 
   // reader-document.md → Edit mode: the draft survives its row leaving the slice.
   const editingRow = useMemo(
@@ -1697,8 +1695,8 @@ function ReaderComposerBody({
     // A boot took any open editor with it: what waited on the old document resolves as clean.
     editRequests.resetAll()
     setEditSession(null)
-    void reportEditorFocus(false)
-  }, [editRequests, reportEditorFocus, resetSliceToTail])
+    takeRoomBack()
+  }, [editRequests, resetSliceToTail, takeRoomBack])
 
   const handleFirstPaint = useCallback(async () => {
     documentPaintedRef.current = true
@@ -2196,7 +2194,9 @@ function ReaderComposerBody({
     >
       <View className="flex-1 flex-row">
         <KeyboardInsetColumn>
-          <View className="flex-1">
+          {/* A height always: at 0 Android takes the WebView's focus, and the letters typed go
+              nowhere. The keyboard squeezes the reader before the composer has yielded. */}
+          <View className="min-h-px flex-1">
             {placeholder ? (
               <View className="flex-1 items-center justify-center">
                 <EmptyState title={placeholder.title} subtext={placeholder.subtext} />
@@ -2274,7 +2274,8 @@ function ReaderComposerBody({
                     void runSubmit(wrapped, mode, { text: rawText, mode })
                   }}
                   onCancel={handleCancelComposer}
-                  onFocus={handleComposerFocus}
+                  // The keyboard a tap here raises can beat the document's own blur over the bridge.
+                  onFocus={takeRoomBack}
                 />
               </View>
             </View>

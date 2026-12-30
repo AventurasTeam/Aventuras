@@ -571,9 +571,10 @@ When `editing === true`:
   generation provenance.
 
 **Cross-tier:** identical on phone and desktop. Textarea spans
-full content width. Mobile keyboard pushes the textarea up via
-existing form-row patterns. No sheet, no modal — keeps the edit
-in narrative flow.
+full content width. On a phone the composer gives the editor its room
+while the soft keyboard is up
+([`reader-composer.md → Mobile expression`](../screens/reader-composer/reader-composer.md#mobile-expression)).
+No sheet, no modal — keeps the edit in narrative flow.
 
 **Mobile contract:** the host's `<ScrollView>` MUST set
 `keyboardShouldPersistTaps="handled"`. Without it, the first tap

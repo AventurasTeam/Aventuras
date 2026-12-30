@@ -514,6 +514,11 @@ Inside the textarea, Ctrl/Cmd-Z is the textarea's own undo.
 - `Flip era…` and `Set lead character…`;
 - a system entry's `Dismiss` and copy.
 
+On a phone Send and the chips are out of sight, not held, while the soft
+keyboard is up for the editor: the
+[composer gives its room](#mobile-expression) to the text. Closing the
+keyboard brings them back with the edit still open.
+
 **A row leaving the loaded set** (the window; leaving only the slice
 keeps the draft) by any other path closes its editor and drops the
 draft. A redo that restores the row shows the row, not the old
@@ -1672,15 +1677,29 @@ it there if the banner lands while it still runs; past the settle,
 without the re-pin, the reply's last lines would stay hidden for the
 whole pass. A draft that grows the composer is another trigger.
 Further from the bottom the user keeps their position, and a
-viewport that grows needs nothing. An entry's inline editor that has
-focus doesn't re-pin: on Android the keyboard opening under it
-shrinks the viewport, and pinning the bottom then would push the
-editor up under the top bar. The reader instead scrolls just far
-enough to bring the editor's row, Save and Cancel included, back
-into view (waiting for scroll rest if mid-gesture, and skipping while
-a jump is pending or landing), since Android's WebView never scrolls
-a focused field into view itself; an editor already in view holds
-its position.
+viewport that grows needs nothing unless an inline editor has focus.
+
+**Viewport change under an inline editor.** With an entry's inline
+editor in focus the reader doesn't re-pin: on Android the keyboard
+opening under the editor shrinks the viewport, and pinning the bottom
+then would push the editor up under the top bar. The reader brings the
+editor into view instead, since the keyboard opening doesn't make
+Android's WebView do it. It does so on each shrink, and on each growth,
+as the [composer gives its room](#mobile-expression) right after the
+keyboard took the reader's. Three things come into view, in this order,
+and where they don't all fit the later ones stay out:
+
+1. the caret's line, so that what is typed shows, and a line the user
+   has just tapped never moves out of sight. An editor opens with the
+   caret at the start of its text;
+2. the row's bottom, with Save and Cancel;
+3. the row's top.
+
+An editor already in view holds its position. Like the re-pin, the move
+waits for scroll rest if a gesture is under way, and skips a reader with
+a jump pending or landing. Once the user has scrolled or jumped since
+the editor took focus or was last brought into view, a growth moves
+nothing, and a shrink never scrolls back up to it.
 
 **A chapter break mounting at the bottom.** A close's break mounts
 below its end row, and when that row is the tail it adds height under
@@ -2256,6 +2275,17 @@ specifics below.
   rule. Composer textarea sits directly above the keyboard; send
   button and mode picker remain visible. Suggestion panel moves
   up with the composer (it's content, not chrome).
+- **An entry's editor takes the composer's room.** The top bar, the
+  suggestion panel, the composer and the keyboard leave a small phone's
+  reader no height at all. So from the moment an
+  [inline editor](#inline-edit-session) has focus under the soft
+  keyboard, the suggestion panel and the composer take no room, on every
+  phone. They return as that keyboard goes, by Back, Save, Cancel or
+  otherwise, and not before: Save and Cancel close the editor first, and
+  the two would flash above a keyboard on its way down. They stay
+  mounted, so the draft, the mode and a ticked `Deep` are as they were.
+  The composer's own focus never hides it, nor does a dialog's or a
+  Sheet's field.
 - **Per-entry action icons** stay always-visible-muted per the
   [icon-actions visibility rule](../../patterns/icon-actions.md#visibility--always-rendered-color-tiered-brighten-on-hover);
   no tier-specific change. Touch users see the icons at the muted

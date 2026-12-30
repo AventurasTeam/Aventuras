@@ -23,6 +23,7 @@ function mount(tier: Tier = 'phone') {
     setTier: (next: Tier) => hook.rerender({ tier: next }),
     focusEditor: (focused: boolean) =>
       act(async () => hook.result.current.reportEditorFocus(focused)),
+    takeRoomBack: () => act(() => hook.result.current.takeRoomBack()),
   }
 }
 
@@ -52,11 +53,32 @@ describe('useComposerYield', () => {
 
   it("stays for a keyboard no entry's editor holds", async () => {
     const h = mount()
-    h.setKeyboard(true)
-    expect(h.yields()).toBe(false)
-
     await h.focusEditor(true)
     await h.focusEditor(false)
+    h.setKeyboard(true)
+    expect(h.yields()).toBe(false)
+  })
+
+  // Save and Cancel take the editor away under a keyboard still on its way down.
+  it('waits for the keyboard to go once the editor has lost focus', async () => {
+    const h = mount()
+    await h.focusEditor(true)
+    h.setKeyboard(true)
+    await h.focusEditor(false)
+    expect(h.yields()).toBe(true)
+
+    h.setKeyboard(false)
+    expect(h.yields()).toBe(false)
+
+    h.setKeyboard(true)
+    expect(h.yields()).toBe(false)
+  })
+
+  it('takes the room back at once when asked, with the keyboard still up', async () => {
+    const h = mount()
+    await h.focusEditor(true)
+    h.setKeyboard(true)
+    await h.takeRoomBack()
     expect(h.yields()).toBe(false)
   })
 

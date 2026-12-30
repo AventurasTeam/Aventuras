@@ -45,6 +45,7 @@ import {
   type ScrollWriteOwner,
 } from '@/lib/reader-scroll'
 
+import { caretLineTop } from './caret-line'
 import type { ChapterBreak } from './chapter-breaks'
 import { keptSubmissionText } from './composer-draft'
 import type {
@@ -486,11 +487,12 @@ export function ReaderSurface({
       const active = focusedInRowEditor(el)
       if (active == null) return
       const row = active.closest('[data-entry-row]') ?? active
-      const deltaPx = editorRevealDelta(
-        row.getBoundingClientRect(),
-        el.getBoundingClientRect(),
-        !arbiterRef.current.editorLeft,
-      )
+      const deltaPx = editorRevealDelta({
+        row: row.getBoundingClientRect(),
+        caretTop: caretLineTop(active),
+        view: el.getBoundingClientRect(),
+        editorLeft: arbiterRef.current.editorLeft,
+      })
       if (deltaPx !== 0) writeScrollTop(el, el.scrollTop + deltaPx, 'editorReveal')
     },
     [writeScrollTop],

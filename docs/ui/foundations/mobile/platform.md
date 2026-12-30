@@ -200,6 +200,15 @@ the column around it is what makes the room.
 Reader's autoscroll re-engagement on field blur returns the user
 to the latest entry.
 
+**Editing an entry (reader phone).** The composer and the suggestion
+panel leave while the keyboard is up for an entry's inline editor, so the
+reader has all the room above the keyboard, per
+[`reader-composer.md → Mobile expression`](../../screens/reader-composer/reader-composer.md#mobile-expression).
+The keyboard starts to rise before they have left, and on a small phone
+that would squeeze the reader's WebView to no height. Android takes the
+focus from a view of no height, and the letters typed then reach nothing,
+so the reader keeps a height of at least 1 dp.
+
 ## Sheet drag-dismiss thresholds
 
 Session 3's Sheet primitive supports drag-down-to-dismiss for

@@ -992,6 +992,167 @@ export const ShrinkWhileEditingRevealsTheEditor: Story = {
   },
 }
 
+const LINE_PX = 28
+// Over ten lines in the 860 px card, so the text scrolls inside its box.
+const TALL_TEXT = Array.from(
+  { length: 24 },
+  (_, i) =>
+    `Turn ${i + 1}: the corridor bends, and the door you came by is behind you no longer.${i === 4 ? '\n\n' : ' '}`,
+).join('')
+
+/** The offset of the character at the start of the line drawn `y` px down the reader's view. */
+function lineStartAt(textarea: HTMLElement, scroller: HTMLElement, y: number): number {
+  const hit = document.caretPositionFromPoint(
+    textarea.getBoundingClientRect().left + 13,
+    scroller.getBoundingClientRect().top + y,
+  )
+  if (hit?.offsetNode !== textarea) throw new Error(`no editor text at ${y}`)
+  return hit.offset
+}
+
+/**
+ * An editor taller than the room over the keyboard: the caret's line shows, on top, and Save only
+ * where both fit. Typing would else go into a line out of sight.
+ */
+export const ShrinkWhileEditingATallEntryShowsTheCaret: Story = {
+  args: {
+    rows: OVERFLOW_ROWS.map((row) => (row.id === 'o14' ? { ...row, content: TALL_TEXT } : row)),
+  },
+  play: async () => {
+    const scroller = readerScroller()
+    await settleLanding(scroller)
+    const textarea = (await openEditor('o14')) as HTMLTextAreaElement
+    await waitFor(() => expect(textarea).toHaveFocus())
+    const save = within(entryRow('o14')).getByRole('button', { name: t('save') })
+    const saveHiddenPx = () =>
+      save.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom
+
+    const boxTop = () => textarea.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    await scrollToDistance(scroller, 0)
+    // Its first letter would fit at the end of the line before; the word doesn't.
+    const intoAWrappedWord = lineStartAt(textarea, scroller, boxTop() + 13 + 1.5 * LINE_PX) + 1
+
+    for (const [caret, scrolledPx] of [
+      [0, 0],
+      [intoAWrappedWord, 0],
+      [320, 0],
+      [480, 3 * LINE_PX],
+    ]) {
+      await scrollToDistance(scroller, 0)
+      textarea.setSelectionRange(caret, caret)
+      textarea.scrollTop = scrolledPx
+      await waitRest()
+      await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
+      expect(lineStartAt(textarea, scroller, 0.75 * LINE_PX)).toBeLessThanOrEqual(caret)
+      expect(lineStartAt(textarea, scroller, 1.75 * LINE_PX)).toBeGreaterThan(caret)
+      expect(saveHiddenPx()).toBeGreaterThan(0)
+      // The box's padding stays over its first line.
+      if (caret === 0) expect(boxTop()).toBeGreaterThan(-10)
+      await resizeViewport(scroller, KEYBOARD_HEIGHT_PX)
+    }
+
+    textarea.setSelectionRange(TALL_TEXT.length, TALL_TEXT.length)
+    textarea.scrollTop = textarea.scrollHeight
+    await waitRest()
+    await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
+    expect(saveHiddenPx()).toBeLessThanOrEqual(0)
+  },
+}
+
+function rowHiddenPx(id: string, scroller: HTMLElement): { above: number; below: number } {
+  const row = entryRow(id).getBoundingClientRect()
+  const view = scroller.getBoundingClientRect()
+  return { above: view.top - row.top, below: row.bottom - view.bottom }
+}
+
+/** The composer hiding over the keyboard gives the reader room back: the editor's top returns. */
+export const GrowthWhileEditingRevealsTheEditor: Story = {
+  args: { rows: OVERFLOW_ROWS },
+  play: async () => {
+    const scroller = readerScroller()
+    await settleLanding(scroller)
+    const textarea = await openEditor('o7')
+    await waitFor(() => expect(textarea).toHaveFocus())
+    await waitRest()
+    await resizeViewport(scroller, -430)
+    expect(rowHiddenPx('o7', scroller).above).toBeGreaterThan(20)
+    await resizeViewport(scroller, 310)
+    expect(rowHiddenPx('o7', scroller).above).toBeLessThanOrEqual(1)
+    expect(rowHiddenPx('o7', scroller).below).toBeLessThanOrEqual(1)
+  },
+}
+
+/** A scroll before the editor opened doesn't count: the composer can hide before a first shrink. */
+export const GrowthRevealsAnEditorOpenedAfterAScroll: Story = {
+  args: { rows: OVERFLOW_ROWS },
+  play: async () => {
+    const scroller = readerScroller()
+    await settleLanding(scroller)
+    scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }))
+    const textarea = await openEditor('o7')
+    await waitFor(() => expect(textarea).toHaveFocus())
+    scroller.scrollTop += rowHiddenPx('o7', scroller).below - 100
+    await waitRest()
+    expect(rowHiddenPx('o7', scroller).below).toBeCloseTo(100, 0)
+    await resizeViewport(scroller, 30)
+    expect(rowHiddenPx('o7', scroller).below).toBeLessThanOrEqual(1)
+  },
+}
+
+/** The keyboard going is a growth too, and leaves a reader scrolled off the editor where it is. */
+export const GrowthLeavesAReaderScrolledOffTheEditor: Story = {
+  args: { rows: OVERFLOW_ROWS },
+  play: async () => {
+    const scroller = readerScroller()
+    await settleLanding(scroller)
+    const textarea = await openEditor('o7')
+    await waitFor(() => expect(textarea).toHaveFocus())
+    await waitRest()
+    await resizeViewport(scroller, -KEYBOARD_HEIGHT_PX)
+    await waitRest()
+    scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -400, bubbles: true }))
+    scroller.scrollTop -= 400
+    await waitRest()
+    const scrollTop = scroller.scrollTop
+    await resizeViewport(scroller, KEYBOARD_HEIGHT_PX)
+    await waitRest()
+    expect(rowHiddenPx('o7', scroller).below).toBeGreaterThan(100)
+    expect(scroller.scrollTop).toBe(scrollTop)
+  },
+}
+
+/** The host hides the composer by these: each change, whichever way the focus went. */
+export const EditorFocusReportsChanges: Story = {
+  args: { rows: OVERFLOW_ROWS, onEditorFocus: fn(async () => {}) },
+  play: async ({ args }) => {
+    const report = args.onEditorFocus as ReturnType<typeof fn>
+    await settleLanding(readerScroller())
+    expect(report).not.toHaveBeenCalled()
+    const textarea = await openEditor('o14')
+    await waitFor(() => expect(report.mock.calls).toEqual([[true]]))
+
+    // A native view taking focus blurs the document and leaves its activeElement alone.
+    const hasFocus = Document.prototype.hasFocus
+    Document.prototype.hasFocus = () => false
+    try {
+      window.dispatchEvent(new Event('blur'))
+      expect(report.mock.calls).toEqual([[true], [false]])
+    } finally {
+      Document.prototype.hasFocus = hasFocus
+    }
+    window.dispatchEvent(new Event('focus'))
+    expect(report.mock.calls).toEqual([[true], [false], [true]])
+
+    screen.getByRole('button', { name: t('cancel') }).focus()
+    expect(report.mock.calls.slice(3)).toEqual([[false]])
+    textarea.focus()
+    expect(report.mock.calls.slice(3)).toEqual([[false], [true]])
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(textarea.isConnected).toBe(false))
+    await waitFor(() => expect(report.mock.calls.slice(5)).toEqual([[false]]))
+  },
+}
+
 /**
  * On native the composer is a native view: tapping it leaves the reader document's activeElement
  * on an open editor but takes the document's focus, so the re-pin applies again.
