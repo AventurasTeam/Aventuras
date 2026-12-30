@@ -458,7 +458,10 @@ each names.
   concrete rather than hypothetical — the seeded story's prompt now
   carries a Gregorian calendar section for a 360-day calendar, and
   it starts describing the real one the moment the registry consults
-  `vault_calendars`.
+  `vault_calendars`. The tier fields
+  (`components/wizard/tier-tuple-input.tsx`) take digits alone since
+  2026-12-30: a calendar whose tier starts below 0, which the schema
+  allows, couldn't be typed there.
 - **M8.3 — `import-dialog.stories.tsx` now imports the World and Plot import
   configs.** (2026-10-08) When M8.3 / M9.4 add more host stories, consider
   domain-owned `world-import.stories.tsx` / `plot-import.stories.tsx` next
