@@ -55,15 +55,19 @@ const NUMBER_OPTIONS = [
   'useGrouping',
 ] as const satisfies readonly (keyof Intl.NumberFormatOptions | RoundingOption)[]
 
-// A formatter fixes the zone it is built in, so a changed one needs another. Its offset stands in
-// for its name, which costs nearly a formatter to read.
-const zoneOffset = () => new Date().getTimezoneOffset()
+// A formatter fixes the zone it is built in, so a changed one needs another. The zone's name costs
+// nearly a formatter to read, so its offsets now, in winter and in summer stand in for it.
+function zoneOffsets(): string {
+  const now = new Date()
+  const inMonth = (month: number) => new Date(now.getFullYear(), month, 1).getTimezoneOffset()
+  return `${now.getTimezoneOffset()} ${inMonth(0)} ${inMonth(6)}`
+}
 
 /** One formatter per locale and options, and per value of `setting` where the device has a say. */
 function keptBy<F>(
   names: readonly string[],
   build: (locale: string | undefined, options: object) => F,
-  setting: () => number | null = () => null,
+  setting: () => string = () => '',
 ): (locale: string | undefined, handed: Readonly<Record<string, unknown>>) => F {
   const kept = new Map<string, F>()
   return (locale, handed) => {
@@ -88,7 +92,7 @@ export function addIntlFormats(instance: I18n): void {
   const dates = keptBy(
     DATE_OPTIONS,
     (locale, options) => new Intl.DateTimeFormat(locale, options),
-    zoneOffset,
+    zoneOffsets,
   )
   const numbers = keptBy(
     NUMBER_OPTIONS,

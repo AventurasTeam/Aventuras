@@ -173,6 +173,7 @@ describe('number and date formats', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
+    vi.useRealTimers()
   })
 
   const date = (day: number) => t('relativeTime.date', { date: new Date(2026, 0, day, 9, 5) })
@@ -207,6 +208,20 @@ describe('number and date formats', () => {
     vi.stubEnv('TZ', 'America/New_York')
 
     expect(t('relativeTime.date', { date: at })).toBe('1 Jan, 22:20')
+  })
+
+  it('tells apart two zones that stand on one clock today', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30) })
+    vi.stubEnv('TZ', 'Europe/London')
+    expect(t('relativeTime.date', { date: new Date(Date.UTC(2026, 6, 1, 12)) })).toBe(
+      '1 Jul, 13:00',
+    )
+
+    vi.stubEnv('TZ', 'Africa/Abidjan')
+
+    expect(t('relativeTime.date', { date: new Date(Date.UTC(2026, 6, 2, 12)) })).toBe(
+      '2 Jul, 12:00',
+    )
   })
 
   // After a plain number, so a formatter kept for the locale alone would answer for these.
