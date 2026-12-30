@@ -453,8 +453,8 @@ The compound stacks two children:
 2. `<View>` strip — `Tag tone="warning"` overlay surface, padded,
    with a 3 px `bg-warning-mark` stripe down its left edge, and two
    children:
-   - `<Pressable onPress={collision.onJumpToOther}>` rendering
-     `⚠ Collides with <otherName>` (link styling, underlined).
+   - `<TextLink>` labeled `⚠ Collides with <otherName>`, calling
+     `collision.onJumpToOther`; on phone it takes the tap floor.
    - `<Button>` labeled `Resolve →` (compact / secondary variant),
      wired to `collision.onResolve`, or disabled with
      `collision.resolveDisabledReason` as its tooltip and a11y hint.

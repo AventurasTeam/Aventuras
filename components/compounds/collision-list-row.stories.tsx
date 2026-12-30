@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { EntityKindIcon } from '@/components/entity/entity-kind-icon'
+import { expectFocusRing } from '@/components/ui/focus-ring-probe'
 import { Text } from '@/components/ui/text'
 import { themes } from '@/lib/themes'
 
@@ -159,3 +160,35 @@ export const ResolveDisabledWithReason: Story = {
     )
   },
 }
+
+const jumpLink = () => screen.getByRole('link', { name: '⚠ Collides with Kael' })
+
+/** color.md → Links: the jump link rings on Tab, and Enter and a click each jump once. */
+export const JumpLinkByKeyAndClick: Story = {
+  args: { row: baseRow, collision: { ...baseCollision, onJumpToOther: fn() } },
+  play: async ({ args }) => {
+    await expectFocusRing(jumpLink())
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.collision.onJumpToOther).toHaveBeenCalledTimes(1))
+    await userEvent.click(jumpLink())
+    await waitFor(() => expect(args.collision.onJumpToOther).toHaveBeenCalledTimes(2))
+  },
+}
+
+// The strip is as tall as its Resolve button and padding, at each tier's density.
+const heightStory = (viewport: string, link: number, strip: number): Story => ({
+  args: { row: baseRow, collision: baseCollision },
+  globals: { viewport: { value: viewport } },
+  play: async () => {
+    const box = (element: HTMLElement) => element.getBoundingClientRect().height
+    await waitFor(() => expect(box(jumpLink())).toBe(link))
+    await expect(box(screen.getByRole('group', { name: 'Collision warning' }))).toBe(strip)
+  },
+})
+
+/** touch.md → Touch-target floor: the link takes 44 px, inside a strip its button already sets. */
+export const PhoneStripHeight: Story = heightStory('phone390', 44, 64)
+
+export const TabletStripHeight: Story = heightStory('tablet', 20, 64)
+
+export const DesktopStripHeight: Story = heightStory('desktop', 20, 52)
