@@ -619,32 +619,26 @@ async function addRelationship(testId: string, name: RegExp) {
   return card.getByRole('textbox', { name: 'Your view' })
 }
 
-/** A new card stays open and keeps the focus as its save lands, though the list re-sorts it. */
-export const NewRelationshipCardsKeepFocusThroughSave: Story = {
+/** A save moves no card: the re-sorted links arrive, and the list keeps the order it shows. */
+export const NewRelationshipCardsKeepTheirPlacesThroughSave: Story = {
   args: { links: [MIRA_LINK], storesLinks: true },
   play: async () => {
     await userEvent.click(await screen.findByRole('tab', { name: /^Connections/ }, WAIT))
-    await userEvent.click(await screen.findByRole('button', { name: /^Mira/ }, WAIT))
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Delete relationship with Mira' }, WAIT),
-    )
-    const vorne = await addRelationship('relationship-0', /Vorne/)
+    const vorne = await addRelationship('relationship-1', /Vorne/)
     await userEvent.type(vorne, 'foe')
-    const sage = await addRelationship('relationship-1', /The Ashen Sage/)
+    const sage = await addRelationship('relationship-2', /The Ashen Sage/)
     await userEvent.type(sage, 'men')
 
     await userEvent.keyboard('{Control>}s{/Control}')
     await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument(), WAIT)
     await userEvent.keyboard('tor')
 
-    // Sorted by name, the Sage now stands first.
-    const first = within(screen.getByTestId('relationship-0'))
-    await expect(first.getByRole('textbox', { name: 'Your view' })).toBe(sage)
+    const viewIn = (testId: string) =>
+      within(screen.getByTestId(testId)).getByRole('textbox', { name: 'Your view' })
+    await expect(viewIn('relationship-1')).toBe(vorne)
+    await expect(viewIn('relationship-2')).toBe(sage)
     await expect(sage).toHaveFocus()
     await expect(sage).toHaveValue('mentor')
-    await expect(
-      within(screen.getByTestId('relationship-1')).getByRole('textbox', { name: 'Your view' }),
-    ).toBe(vorne)
     await expect(vorne).toHaveValue('foe')
   },
 }

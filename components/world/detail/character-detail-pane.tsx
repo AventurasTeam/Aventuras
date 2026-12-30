@@ -5,6 +5,7 @@ import { useWatch } from 'react-hook-form'
 import { TabsContent } from '@/components/ui/tabs'
 import { characterDraftFrom, characterDraftSchema, stateOf, type CharacterDraft } from '@/lib/world'
 
+import { arrangeCharacterDraft } from '../character-arrange'
 import { CarryingTab } from '../tabs/carrying-tab'
 import { CharacterConnections } from '../tabs/connections-tab'
 import { CharacterIdentity } from '../tabs/identity-tab'
@@ -46,6 +47,7 @@ export function CharacterDetailPane({
     rowId: row?.id ?? null,
     createSeq,
     values,
+    arrange: arrangeCharacterDraft,
     resolver,
     fieldLabel,
     issueText: entityIssueText,

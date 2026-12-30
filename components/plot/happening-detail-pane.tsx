@@ -34,6 +34,7 @@ import type { RecentlyClassified } from '@/lib/row-signals'
 
 import { AwarenessEditor } from './awareness-editor'
 import { CommonKnowledgeNotice } from './common-knowledge-notice'
+import { arrangeHappeningDraft } from './happening-arrange'
 import { InvolvementsEditor } from './involvements-editor'
 import {
   categoryTailLabel,
@@ -133,6 +134,7 @@ export function HappeningDetailPane({
     rowId: row?.id ?? null,
     createSeq,
     values,
+    arrange: arrangeHappeningDraft,
     resolver,
     fieldLabel: happeningFieldLabel,
     issueText: happeningIssueText,

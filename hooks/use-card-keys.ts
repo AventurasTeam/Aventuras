@@ -75,3 +75,14 @@ export function placeAfterReset(
   const rows = now.map((row, i) => ({ ...row, slot: `now-${i}` }))
   return matchCards(cards, rows).findIndex((c) => c.key === key)
 }
+
+/** `next` in the order `shown` holds it, what `shown` lacks at the end, as `next` had it. */
+export function inShownOrder<Row>(
+  next: readonly Row[],
+  shown: readonly Row[],
+  linkOf: (row: Row) => string,
+): Row[] {
+  const at = new Map(shown.map((row, i) => [linkOf(row), i]))
+  const place = (row: Row) => at.get(linkOf(row)) ?? shown.length
+  return [...next].sort((a, b) => place(a) - place(b))
+}

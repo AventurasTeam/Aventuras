@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { matchCards, placeAfterReset, type Card, type CardRow } from './use-card-keys'
+import { inShownOrder, matchCards, placeAfterReset, type Card, type CardRow } from './use-card-keys'
 
 const row = (slot: string, id: string | null, link: string): CardRow => ({ slot, id, link })
 
@@ -123,5 +123,26 @@ describe('placeAfterReset', () => {
     expect(placeAfterReset(cards, 's2', [now('h1', 'kael'), now(null, ''), now(null, '')])).toBe(2)
     expect(placeAfterReset(cards, 's2', [now(null, '')])).toBe(-1)
     expect(placeAfterReset(cards, 's1', [now(null, '')])).toBe(-1)
+  })
+})
+
+describe('inShownOrder', () => {
+  const order = (next: string[], shown: string[]) => inShownOrder(next, shown, (name) => name)
+
+  it('keeps the order shown, whatever order the rows come in', () => {
+    expect(order(['bran', 'mira', 'vorne'], ['mira', 'vorne', 'bran'])).toEqual([
+      'mira',
+      'vorne',
+      'bran',
+    ])
+  })
+
+  it('puts what was not shown at the end, in the order it came, and drops what is gone', () => {
+    expect(order(['anya', 'bran', 'vorne', 'zed'], ['vorne', 'mira'])).toEqual([
+      'vorne',
+      'anya',
+      'bran',
+      'zed',
+    ])
   })
 })

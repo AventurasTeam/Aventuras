@@ -184,6 +184,8 @@ type HarnessProps = {
   savedThrows?: boolean
   /** An update's save stays out, its rows already patched, until F8. */
   holdSave?: boolean
+  /** A save's link rows come back in the reverse of the draft's order. */
+  storesReversed?: boolean
   initialTab?: HappeningTab
   onSave: (draft: HappeningDraft) => void
   onRejected: (reason: string) => void
@@ -206,6 +208,7 @@ function Harness({
   saveResult,
   savedThrows = false,
   holdSave = false,
+  storesReversed = false,
   initialTab,
   onSave,
   onRejected,
@@ -247,7 +250,13 @@ function Harness({
         created.current.set(result.id, draft)
       } else {
         setRow(savedRow(row, result.id, draft))
-        setLinks(savedLinks(result.id, draft))
+        const saved = savedLinks(result.id, draft)
+        if (storesReversed) {
+          setLinks({
+            involvements: [...saved.involvements].reverse(),
+            awareness: [...saved.awareness].reverse(),
+          })
+        } else setLinks(saved)
         await new Promise<void>((resolve) => {
           if (holdSave) release.current = resolve
           else setTimeout(resolve, 0)
@@ -255,7 +264,7 @@ function Harness({
       }
       return result
     },
-    [onSave, saveResult, row, holdSave],
+    [onSave, saveResult, row, holdSave, storesReversed],
   )
 
   const onSaved = useCallback(
@@ -771,6 +780,25 @@ export const NewAwarenessCardsKeepFocusThroughSave: Story = {
     expect(sourceOf(await linkCard('awareness-1'))).toBe(sage)
     expect(sage).toHaveFocus()
     expect(sage).toHaveValue('told')
+  },
+}
+
+/** A save that stores the rows in another order moves no card. */
+export const LinkCardsKeepTheirPlacesThroughSave: Story = {
+  args: { links: AMBUSH_LINKS, storesReversed: true },
+  play: async () => {
+    await openTab('Involvements')
+    const kael = roleOf(await linkCard('involvement-0'))
+    const market = roleOf(await addLink('involvement-1', 'involvement', /Night Market/))
+    await userEvent.type(market, 'sta')
+
+    await saveByKey()
+    await userEvent.keyboard('ll')
+
+    expect(roleOf(await linkCard('involvement-0'))).toBe(kael)
+    expect(roleOf(await linkCard('involvement-1'))).toBe(market)
+    expect(market).toHaveFocus()
+    expect(market).toHaveValue('stall')
   },
 }
 

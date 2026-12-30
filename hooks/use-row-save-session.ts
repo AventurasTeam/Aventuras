@@ -44,6 +44,11 @@ export type RowSaveSessionOptions<Draft extends FieldValues> = {
    * fields, keeps touched ones; memoize by row identity to skip the deep-compare fallback.
    */
   values: Draft
+  /**
+   * `values` with its lists in the order `shown` holds them, so a save or a re-read of the row moves
+   * nothing under the hand; a row switch takes `values` as it comes. Stable identity.
+   */
+  arrange?: (values: Draft, shown: Draft) => Draft
   resolver: Resolver<Draft>
   /** Top-level field name → the user-recognizable label the save bar lists. */
   fieldLabel: (field: string) => string
@@ -184,6 +189,7 @@ function firstIssue(node: object): string | null {
 export function useRowSaveSession<Draft extends FieldValues>({
   rowKey,
   values,
+  arrange,
   resolver,
   fieldLabel,
   issueText,
@@ -225,6 +231,8 @@ export function useRowSaveSession<Draft extends FieldValues>({
   // Oldest first: a window close and a back can both be outstanding.
   const intentsRef = useRef<(() => void)[]>([])
   const appliedRef = useRef({ rowKey, values })
+  // The baseline the form last took, arranged: Discard keeps its order.
+  const shownRef = useRef(values)
   // The render snapshot trails a trigger(), an edit or a reset by a render; the subscription sees
   // every emission, so a Save or leave raised in the same tick reads the form as it is.
   const errorsRef = useRef<object>(errors)
@@ -283,6 +291,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
       if (!busyRef.current) setPendingConfirm(null)
       writingRef.current = null
       if (created == null) {
+        shownRef.current = values
         form.reset(values)
         return
       }
@@ -292,7 +301,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
     // whichever array row shifted into the index.
     const current: Record<string, unknown> = form.getValues()
     const touched: Record<string, unknown> = form.formState.dirtyFields
-    const merged: Record<string, unknown> = { ...values }
+    const next = arrange?.(values, current as Draft) ?? values
+    shownRef.current = next
+    const merged: Record<string, unknown> = { ...next }
     const writing = writingRef.current ?? {}
     for (const field of Object.keys(current)) {
       // Put back on its old value while a save writes another, a field reads untouched.
@@ -305,7 +316,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
     }
     const hadIssues = Object.keys(errorsRef.current).length > 0
     // Two resets rebase the draft on the refreshed row, so a patch matching the draft reads clean.
-    form.reset(values, { keepErrors: true })
+    form.reset(next, { keepErrors: true })
     form.reset(merged as Draft, { keepDefaultValues: true, keepErrors: true })
     // Re-checked against the refreshed values, so an invalid draft never looks writable.
     if (hadIssues) {
@@ -313,7 +324,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
         logger.error('app.row_save_validate_failed', { error: messageOf(error) })
       })
     }
-  }, [rowKey, values, form, setPendingConfirm])
+  }, [rowKey, values, arrange, form, setPendingConfirm])
 
   // Set in a layout effect, so the re-render it causes follows the reset above and lands before paint.
   const [formRowKey, setFormRowKey] = useState(rowKey)
@@ -391,8 +402,9 @@ export function useRowSaveSession<Draft extends FieldValues>({
       const stored = appliedRef.current.values
       // A store row that landed mid-commit is a truer baseline than the draft that was sent.
       const refreshed = !sameValue(stored, valuesAtStart)
-      const baseline = refreshed ? stored : draft
       const current: Record<string, unknown> = form.getValues()
+      const baseline = refreshed ? (arrange?.(stored, current as Draft) ?? stored) : draft
+      shownRef.current = baseline
       const touched: Record<string, unknown> = form.formState.dirtyFields
       const sent: Record<string, unknown> = draft
       // Any move off the draft is a mid-commit edit, a revert to the original included; only after
@@ -407,7 +419,7 @@ export function useRowSaveSession<Draft extends FieldValues>({
       form.reset({ ...baseline, ...kept }, { keepDefaultValues: true, keepErrors: true })
       return false
     },
-    [form],
+    [form, arrange],
   )
 
   const attempt = useCallback(
@@ -477,8 +489,8 @@ export function useRowSaveSession<Draft extends FieldValues>({
     if (busyRef.current) return
     setSaveError(null)
     setPendingConfirm(null)
-    form.reset(values)
-  }, [form, values, setPendingConfirm])
+    form.reset(arrange?.(values, shownRef.current) ?? values)
+  }, [form, values, arrange, setPendingConfirm])
 
   const resolveConfirm = useCallback(
     (outcome: 'save' | 'cancel') => {
