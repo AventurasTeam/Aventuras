@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+
+import { matchCards, type Card, type CardRow } from './use-card-keys'
+
+const row = (slot: string, id: string | null, link: string): CardRow => ({ slot, id, link })
+
+// Each step is the list as one render holds it.
+function keysThrough(...steps: CardRow[][]): string[][] {
+  let cards: Card[] = []
+  return steps.map((rows) => {
+    cards = matchCards(cards, rows)
+    return cards.map((card) => card.key)
+  })
+}
+
+describe('matchCards', () => {
+  it('keeps a new card’s key as the save of its row brings an id', () => {
+    const [, added, saved] = keysThrough(
+      [row('s1', null, '')],
+      [row('s1', null, 'kael')],
+      [row('s2', 'h1', 'kael')],
+    )
+    expect(added).toEqual(['s1'])
+    expect(saved).toEqual(['s1'])
+  })
+
+  it('keeps it through a reset that stores nothing yet', () => {
+    const [, again] = keysThrough([row('s1', null, 'kael')], [row('s2', null, 'kael')])
+    expect(again).toEqual(['s1'])
+  })
+
+  it('tells two new cards apart, whatever order the stored rows come in', () => {
+    const [, saved] = keysThrough(
+      [row('s1', null, 'kael'), row('s2', null, 'mira')],
+      [row('s3', 'h2', 'mira'), row('s4', 'h1', 'kael')],
+    )
+    expect(saved).toEqual(['s2', 's1'])
+  })
+
+  it('gives a new card beside a removed one a key of its own', () => {
+    const [, removed, added, saved] = keysThrough(
+      [row('s1', 'h1', 'kael')],
+      [],
+      [row('s2', null, 'mira')],
+      [row('s3', 'h2', 'mira')],
+    )
+    expect(removed).toEqual([])
+    expect(added).toEqual(['s2'])
+    expect(saved).toEqual(['s2'])
+  })
+
+  it('leaves committed rows their own when a patch adds or removes one', () => {
+    const [first, added, dropped] = keysThrough(
+      [row('s1', 'h1', 'kael'), row('s2', 'h2', 'mira')],
+      [row('s3', 'h0', 'watch'), row('s4', 'h1', 'kael'), row('s5', 'h2', 'mira')],
+      [row('s6', 'h0', 'watch'), row('s7', 'h2', 'mira')],
+    )
+    expect(first).toEqual(['h1', 'h2'])
+    expect(added).toEqual(['h0', 'h1', 'h2'])
+    expect(dropped).toEqual(['h0', 'h2'])
+  })
+
+  it('keeps the key as a card’s link changes and as that stores a new row', () => {
+    const [, picked, saved] = keysThrough(
+      [row('s1', 'h1', 'kael')],
+      [row('s1', 'h1', 'mira')],
+      [row('s2', 'h9', 'mira')],
+    )
+    expect(picked).toEqual(['h1'])
+    expect(saved).toEqual(['h1'])
+  })
+
+  it('keeps a committed card through a discard of its changed link', () => {
+    const [, , discarded] = keysThrough(
+      [row('s1', 'h1', 'kael')],
+      [row('s1', 'h1', 'mira')],
+      [row('s2', 'h1', 'kael')],
+    )
+    expect(discarded).toEqual(['h1'])
+  })
+
+  it('keeps unpicked cards in order through a reset', () => {
+    const [, again] = keysThrough(
+      [row('s1', null, ''), row('s2', null, '')],
+      [row('s3', null, ''), row('s4', null, '')],
+    )
+    expect(again).toEqual(['s1', 's2'])
+  })
+
+  it('drops the removed one of two unpicked cards, not the other', () => {
+    const [, left] = keysThrough([row('s1', null, ''), row('s2', null, '')], [row('s2', null, '')])
+    expect(left).toEqual(['s2'])
+  })
+
+  it('never hands two cards one key when a stored id comes back beside its old card', () => {
+    const [, , both] = keysThrough(
+      [row('s1', 'h1', 'kael')],
+      [row('s2', 'h9', 'kael')],
+      [row('s3', 'h9', 'kael'), row('s4', 'h1', 'mira')],
+    )
+    expect(both).toEqual(['h1', 's4'])
+  })
+})

@@ -20,6 +20,7 @@ import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { useCardKeys } from '@/hooks/use-card-keys'
 import type { Entity, EntityKind } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -53,14 +54,21 @@ export function RelationshipsEditor({
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
   // Both characters of a pair key its card by the row id, and a same-kind row switch keeps
   // this editor mounted, so the other character would open on the card left expanded.
+  // A create's save only names the character: its cards stay as they are.
   const [openFor, setOpenFor] = useState(selfId)
   if (openFor !== selfId) {
     setOpenFor(selfId)
-    setOpen(new Set())
+    if (openFor !== null) setOpen(new Set())
   }
+  // Read through `field` too: a just-added row may reach `rows` a render late.
+  const keys = useCardKeys(
+    fields.map((field, index) => {
+      const row = rows[index] ?? field
+      return { slot: field.id, id: row.cardKey, link: row.otherId }
+    }),
+  )
   // A key that left the draft (Delete, undo, classifier removal) may return, and must return
-  // collapsed. Prune only keys seen in `rows`: a just-added one may reach `rows` a render late.
-  const keys = rows.map((r) => r.cardKey)
+  // collapsed. Prune only keys seen before: the one Add just opened is not among them yet.
   const [seen, setSeen] = useState(keys)
   if (keys.length !== seen.length || keys.some((key, i) => key !== seen[i])) {
     setSeen(keys)
@@ -99,9 +107,7 @@ export function RelationshipsEditor({
         const name =
           other?.name ??
           (row?.otherId ? t('world:entityMissing') : t('world:relationships.unnamed'))
-        // Not `field.id`: react-hook-form regenerates it on every reset (a store patch, each Save),
-        // which would collapse and remount the card being edited.
-        const key = row?.cardKey ?? field.id
+        const key = keys[index]!
         const expanded = open.has(key)
         const status =
           other != null && other.status !== 'active' ? t(`world:status.${other.status}`) : null

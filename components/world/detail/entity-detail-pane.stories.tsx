@@ -191,6 +191,8 @@ type HarnessProps = {
   saveResult?: EntitySaveResult
   /** The row's stored links; Kael's by default. */
   links?: RelationshipLink[]
+  /** A save stores the draft's relationships, name-sorted as the route reads them. */
+  storesLinks?: boolean
   /** The branch's entities; the shared cast by default. */
   entities?: readonly Entity[]
   /** Where the story is, which the place rules read. */
@@ -212,6 +214,7 @@ function Harness({
   leadId = 'char_kael',
   saveResult,
   links,
+  storesLinks = false,
   entities = ENTITIES,
   story = NOWHERE,
   onSave,
@@ -225,6 +228,7 @@ function Harness({
   const [row, setRow] = useState(initialRow)
   const [blocked, setBlocked] = useState(initialBlocked)
   const [createSeq, setCreateSeq] = useState(0)
+  const [stored, setStored] = useState<RelationshipLink[] | null>(null)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F2') setBlocked((prev) => !prev)
@@ -241,7 +245,7 @@ function Harness({
     () => ({
       branchId: 'br_1',
       entities,
-      relationships: links ?? (row?.id === 'char_kael' ? KAEL_LINKS : NO_LINKS),
+      relationships: stored ?? links ?? (row?.id === 'char_kael' ? KAEL_LINKS : NO_LINKS),
       involvements: row?.id === 'char_kael' ? KAEL_INVOLVEMENTS : NO_INVOLVEMENTS,
       entryIndex: ENTRY_INDEX,
       worldTime: 1000 + 2 * DAY,
@@ -249,14 +253,29 @@ function Harness({
       leadId,
       story,
     }),
-    [row, links, leadId, entities, story],
+    [row, stored, links, leadId, entities, story],
   )
   const save = useCallback(
     async (input: EntitySaveInput): Promise<EntitySaveResult> => {
       onSave(input)
+      if (storesLinks && input.kind === 'character') {
+        const nameOf = (id: string) => entities.find((e) => e.id === id)?.name ?? ''
+        setStored(
+          input.draft.relationships
+            .map((r) => ({
+              rowId:
+                input.relationships.find((l) => l.otherId === r.otherId)?.rowId ??
+                `rel_new_${r.otherId}`,
+              otherId: r.otherId,
+              selfToOther: r.selfToOther.trim() || null,
+              otherToSelf: r.otherToSelf.trim() || null,
+            }))
+            .sort((a, b) => nameOf(a.otherId).localeCompare(nameOf(b.otherId))),
+        )
+      }
       return saveResult ?? { status: 'ok', id: row?.id ?? `${kind}_new` }
     },
-    [onSave, saveResult, row, kind],
+    [onSave, saveResult, storesLinks, entities, row, kind],
   )
   const selectSaved = useCallback(
     (id: string) => {
@@ -589,6 +608,66 @@ export const RelationshipSaveSendsTheDraft: Story = {
       }),
       relationships: [MIRA_LINK],
     })
+  },
+}
+
+async function addRelationship(testId: string, name: RegExp) {
+  await userEvent.click(screen.getByRole('button', { name: 'Add relationship' }))
+  const card = within(await screen.findByTestId(testId, {}, WAIT))
+  await userEvent.click(card.getByRole('button', { name: /^Character/ }))
+  await userEvent.click(await screen.findByRole('option', { name }))
+  return card.getByRole('textbox', { name: 'Your view' })
+}
+
+/** A new card stays open and keeps the focus as its save lands, though the list re-sorts it. */
+export const NewRelationshipCardsKeepFocusThroughSave: Story = {
+  args: { links: [MIRA_LINK], storesLinks: true },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('tab', { name: /^Connections/ }, WAIT))
+    await userEvent.click(await screen.findByRole('button', { name: /^Mira/ }, WAIT))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Delete relationship with Mira' }, WAIT),
+    )
+    const vorne = await addRelationship('relationship-0', /Vorne/)
+    await userEvent.type(vorne, 'foe')
+    const sage = await addRelationship('relationship-1', /The Ashen Sage/)
+    await userEvent.type(sage, 'men')
+
+    await userEvent.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument(), WAIT)
+    await userEvent.keyboard('tor')
+
+    // Sorted by name, the Sage now stands first.
+    const first = within(screen.getByTestId('relationship-0'))
+    await expect(first.getByRole('textbox', { name: 'Your view' })).toBe(sage)
+    await expect(sage).toHaveFocus()
+    await expect(sage).toHaveValue('mentor')
+    await expect(
+      within(screen.getByTestId('relationship-1')).getByRole('textbox', { name: 'Your view' }),
+    ).toBe(vorne)
+    await expect(vorne).toHaveValue('foe')
+  },
+}
+
+export const CreateKeepsItsNewRelationshipCardOpen: Story = {
+  args: { row: null, storesLinks: true },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Unnamed' }, WAIT))
+    await userEvent.type(await screen.findByPlaceholderText('Unnamed', {}, WAIT), 'Nera{Enter}')
+    await userEvent.click(await screen.findByRole('tab', { name: /^Connections/ }, WAIT))
+    await screen.findByRole('button', { name: 'Add relationship' }, WAIT)
+    const view = await addRelationship('relationship-0', /Vorne/)
+    await userEvent.type(view, 'fo')
+
+    await userEvent.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument(), WAIT)
+    await userEvent.keyboard('e')
+
+    await expect(
+      within(screen.getByTestId('relationship-0')).getByRole('textbox', { name: 'Your view' }),
+    ).toBe(view)
+    await expect(view).toHaveFocus()
+    await expect(view).toHaveValue('foe')
   },
 }
 
