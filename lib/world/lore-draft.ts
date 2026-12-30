@@ -50,7 +50,7 @@ type LorePatch = Partial<
   Pick<Lore, 'title' | 'body' | 'category' | 'injectionMode' | 'priority' | 'keywords' | 'tags'>
 >
 
-/** Columns whose committed value differs from the draft, normalized to normalized (category aside). */
+/** Columns whose committed value differs from the draft; title and body compare trimmed. */
 function lorePatch(row: Lore, draft: LoreDraft): LorePatch {
   const patch: LorePatch = {}
   const title = draft.title.trim()
@@ -61,7 +61,7 @@ function lorePatch(row: Lore, draft: LoreDraft): LorePatch {
   if (category !== undefined) patch.category = category
   if (draft.injectionMode !== row.injectionMode) patch.injectionMode = draft.injectionMode
   if (draft.priority !== row.priority) patch.priority = draft.priority
-  // Padding and an added repeat aren't edits; a re-cased term or a dropped twin is.
+  // Over a clean list padding and an added repeat aren't edits; a re-cased term is.
   const keywords = editedList(draft.keywords, row.keywords, dedupeTerms)
   if (keywords !== null) patch.keywords = keywords
   const tags = editedList(draft.tags, row.tags, dedupeTerms)

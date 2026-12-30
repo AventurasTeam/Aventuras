@@ -251,15 +251,19 @@ describe('loreActions — clean term lists', () => {
     )
   })
 
-  it('writes nothing for a draft that differs from a legacy row only in spacing or NFD form', () => {
+  it('writes nothing for a legacy row whose lists are left alone', () => {
     expect(save(LEGACY, loreDraftFrom(LEGACY))).toEqual([])
-    expect(
-      save(LEGACY, {
-        ...loreDraftFrom(LEGACY),
-        tags: ['old lore', 'Am\u00e9lie'],
-        keywords: ['the sea of light', 'Aeth\u00e9rium'],
-      }),
-    ).toEqual([])
+  })
+
+  it('writes a legacy term removed and added again in its clean spelling', () => {
+    const loaded = loreDraftFrom(LEGACY)
+    // The last chip, so the clean one lands where it stood and only its spelling differs.
+    expect(save(LEGACY, { ...loaded, tags: ['old  lore', 'Am\u00e9lie'] })).toEqual(
+      updateWith({ tags: ['old lore', 'Am\u00e9lie'] }),
+    )
+    expect(save(LEGACY, { ...loaded, keywords: ['the  sea of\tlight', 'Aeth\u00e9rium'] })).toEqual(
+      updateWith({ keywords: ['the sea of light', 'Aeth\u00e9rium'] }),
+    )
   })
 
   it("writes nothing for a twin chip beside its row's tag, and the tag once beside a new one", () => {
