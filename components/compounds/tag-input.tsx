@@ -105,13 +105,13 @@ export function TagInput({
   const handleKeyPress = useCallback(
     (e: TextInputKeyPressEvent) => {
       const key = e.nativeEvent.key
-      const empty = typed === '' && newestTyped.current === ''
+      const empty = newestTyped.current === ''
       if (key === 'Backspace' && !disabled && empty && value.length > 0) {
         e.preventDefault?.()
         onChange(value.slice(0, -1))
       }
     },
-    [disabled, typed, value, onChange],
+    [disabled, value, onChange],
   )
 
   const handleSubmitEditing = useCallback(
