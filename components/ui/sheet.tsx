@@ -45,6 +45,7 @@ import { LayerExitContext } from '@/components/ui/layer-exit'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { SCRIM_OPACITY, useScrimClass } from '@/components/ui/scrim'
 import { ScrollComponentContext, type ScrollComponent } from '@/components/ui/scroll-component'
+import { useExitProofGestures } from '@/components/ui/sheet-exit-gestures'
 import { TextClassContext } from '@/components/ui/text'
 import { POINTER_EVENTS_BOX_NONE, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { dismissKeyboard } from '@/lib/keyboard'
@@ -198,6 +199,9 @@ export function useSheetDismissal(
 const SheetScrollComponent = (
   Platform.OS === 'web' ? ScrollView : BottomSheetScrollView
 ) as ScrollComponent
+
+// gorhom takes its handler hook as a prop; at module scope it stays out of the compiler's way.
+const EXIT_PROOF_DRAG = { gestureEventsHandlersHook: useExitProofGestures }
 
 type SheetAnchor = 'bottom' | 'right'
 type SheetSize = 'short' | 'medium' | 'tall' | 'auto'
@@ -466,6 +470,7 @@ function BottomSheetContent({
       snapPoints={snapPoints}
       enableDynamicSizing={enableDynamicSizing}
       {...dismissal}
+      {...EXIT_PROOF_DRAG}
       // 'extend' resolves to the sheet's own tallest detent. Every size here has
       // exactly one ('auto' has none), so it never grows anything — it earns its
       // keep only on 'tall', which at 95% already clears the keyboard and just

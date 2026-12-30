@@ -239,6 +239,8 @@ Primitive-layer additions on top of that contract:
   on the row that holds focus. So a row that runs an action once per
   opening also takes `useOncePerOpening`'s claim, as `OverflowMenu`,
   `ActionsMenu`, Add provider and the JSON viewer's header action do.
+  A drag can't catch a Sheet on its way out after a close that its host
+  asked for, a pick or a save: the exit runs on under the finger.
 
 **Token consumption.** Surface tokens (`--bg-overlay`,
 `--border-strong`, scrim) and radius tokens (`--radius-lg` on the
