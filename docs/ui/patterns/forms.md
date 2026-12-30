@@ -907,6 +907,8 @@ While the field holds text that would add a tag:
 - on Android, a touch anywhere outside the field enters it before the
   touched button acts, since a button there takes no focus. A back
   arrow then asks as for any dirty surface, and `Save` stores the tag.
+  A drag that only scrolls the page enters it too, as the finger's
+  lift comes too late to tell the two apart before the button acts.
   The app's root hears the touch (`components/ui/pending-text.ts`), so
   no screen wires anything;
 - Android's hardware Back, and a desktop window's close or reload,
