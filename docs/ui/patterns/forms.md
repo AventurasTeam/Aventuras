@@ -900,6 +900,14 @@ commit policy.
   order; a piece that duplicates an earlier piece of the same paste
   is a dupe too.
 
+**Leaving with a tag half typed.** Android's hardware Back, and a
+desktop window's close or reload, would unmount the field before a
+blur commits, past a leave guard that sees a clean row. While the
+field holds text that would add a tag, the first of those enters it
+and stays; the next one leaves, asking as any dirty surface does. A
+blank or duplicate holds nothing. A browser tab can't be answered by
+the app, so it shows its own leave prompt.
+
 **Removal triggers:**
 
 - **× on chip** — removes that chip via Tag's `removable` slot.

@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  BackHandler,
   Platform,
   TextInput,
   View,
@@ -12,6 +13,7 @@ import { leaveCommitProps } from '@/components/ui/leave-commit'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Tag } from '@/components/ui/tag'
 import { useUndoOfTypedTextOnly } from '@/components/ui/undo-steps'
+import { useWindowCloseGuard } from '@/hooks/use-window-close-guard'
 import { cn } from '@/lib/utils'
 
 import { commitMany, splitIncoming } from './tag-input-logic'
@@ -123,6 +125,25 @@ export function TagInput({
     },
     [disabled, value, onChange],
   )
+
+  // Leaving unmounts the field before any blur commits, and no surface's guard counts text still
+  // in it: the first way out enters the tag and stays.
+  const pending = !disabled && commitMany(value, splitIncoming(typed), maxCount) !== null
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !pending) return undefined
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      commitText(newestTyped.current)
+      return true
+    })
+    return () => sub.remove()
+  }, [pending, commitText])
+
+  useWindowCloseGuard(pending, (proceed) => {
+    // A dirtier surface asked first, and its dialog's focus already entered the tag.
+    if (newestTyped.current === '') proceed()
+    else commitText(newestTyped.current)
+  })
 
   const handleSubmitEditing = useCallback(
     (e: TextInputSubmitEditingEvent) => commitText(e.nativeEvent.text),

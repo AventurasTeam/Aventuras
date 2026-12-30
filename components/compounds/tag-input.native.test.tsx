@@ -9,10 +9,17 @@ import { TagInput } from './tag-input'
 type FieldProps = ComponentProps<typeof TextInput>
 
 const field = vi.hoisted(() => ({ props: {} as Record<string, unknown> }))
+const back = vi.hoisted(() => ({ handlers: [] as (() => boolean)[] }))
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<{ Platform: object }>()
   return {
     ...rn,
+    BackHandler: {
+      addEventListener: (_: string, handler: () => boolean) => {
+        back.handlers.push(handler)
+        return { remove: () => back.handlers.splice(back.handlers.indexOf(handler), 1) }
+      },
+    },
     Platform: {
       ...rn.Platform,
       OS: 'android',
@@ -83,6 +90,47 @@ describe.each([
     burst((props) => commit(props, 'town'))
     expect(onChange).not.toHaveBeenCalled()
     expect(field.props.value).toBe('town')
+  })
+})
+
+/** The hardware Back as Android deals it: the newest listener first, true ends it there. */
+const pressBack = () => {
+  let taken = false
+  act(() => {
+    taken = back.handlers.at(-1)?.() ?? false
+  })
+  return taken
+}
+const type = (text: string) => act(() => (field.props as FieldProps).onChangeText?.(text))
+
+describe('TagInput on the hardware Back', () => {
+  it('enters a half-typed tag and takes that press alone', () => {
+    render(<TagInput value={['noir']} onChange={onChange} />)
+    type('tow')
+
+    expect(pressBack()).toBe(true)
+    expect(onChange.mock.calls).toEqual([[['noir', 'tow']]])
+    expect(pressBack()).toBe(false)
+  })
+
+  it.each([
+    ['nothing typed', ''],
+    ['only blanks', '  '],
+    ['a tag it already has', 'noir'],
+  ])('leaves the press alone with %s', (_, text) => {
+    render(<TagInput value={['noir']} onChange={onChange} />)
+    type(text)
+
+    expect(pressBack()).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('leaves the press alone while disabled', () => {
+    const { rerender } = render(<TagInput value={[]} onChange={onChange} />)
+    type('tow')
+    rerender(<TagInput value={[]} onChange={onChange} disabled />)
+
+    expect(pressBack()).toBe(false)
   })
 })
 
