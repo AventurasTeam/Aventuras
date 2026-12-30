@@ -818,6 +818,27 @@ describe('the selection', () => {
     },
   )
 
+  it.each<[string, HubParam]>([
+    ['branch', { kind: 'branch', branchId: 'br_b2' }],
+    ['story', { kind: 'story', storyId: 's2' }],
+  ])(
+    "reads the kept pick's branches again for a %s param whose own read throws",
+    async (_, param) => {
+      await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+      await forkSince(db)
+      const held = holdRead('readStoryBranches', 's2')
+
+      const pending = diagnosticsHubStore.selectFromParam(param, db)
+      await held.reached
+      held.reject(new Error('disk gone'))
+      await pending
+
+      expect(shape(selection())).toStrictEqual(
+        ready('s1', 'br_main', ['br_main', 'br_fork', 'br_new']),
+      )
+    },
+  )
+
   it('reads nothing more for a pick that finds nothing: the hub read the one it keeps', async () => {
     await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
     const reads = spiedReads()
@@ -1273,7 +1294,7 @@ describe('the selection order', () => {
       diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_b2' }, db),
     ).resolves.toBeUndefined()
 
-    expect(selection()).toBe(picked)
+    expect(selection()).toStrictEqual(picked)
     expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
       step: 'param',
       branchId: 'br_b2',
