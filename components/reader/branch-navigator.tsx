@@ -74,7 +74,7 @@ const SHEET_ARM: Arm = {
   root: 'flex-1 gap-2',
   row: 'min-h-control-lg',
   list: { flex: 1 },
-  renameInput: 'min-h-touch',
+  renameInput: 'h-touch',
 }
 
 type RenameEdit = { id: string; session: number }

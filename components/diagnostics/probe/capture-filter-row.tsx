@@ -67,7 +67,7 @@ export function CaptureFilterRow({
       disabled={clearDisabled}
       onPress={onClear}
       // touch.md → Touch-target floor.
-      className={cn('ml-auto', phone && 'min-h-touch')}
+      className={cn('ml-auto', phone && 'h-touch')}
     >
       <Text className="text-danger">{`${t('diagnostics:probe.list.clearAll')}${LABEL_SLACK}`}</Text>
     </Button>

@@ -150,7 +150,7 @@ export function CaptureHeaderView({
 }): ReactElement {
   const phone = useTier() === 'phone'
   // touch.md → Touch-target floor.
-  const actionClass = cn(phone && 'min-h-touch')
+  const actionClass = cn(phone && 'h-touch')
   const doneRef = useRef<View>(null)
   const simulateRef = useRef<View>(null)
   const deleteRef = useRef<View>(null)

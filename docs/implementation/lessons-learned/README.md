@@ -139,6 +139,10 @@ slice plans when relevant.
   — bridgeless timers fire from a Choreographer frame callback, so each
   yield costs up to a frame (8.3 ms at 120 Hz); yield a long loop by
   elapsed time, not per item.
+- [A native parent doesn't count a `min-height` over a shorter `height`](./yoga-min-height-over-a-shorter-height.md)
+  — Yoga sizes the parent by the child's `height`, so what follows
+  overlaps it; the tap floor on a control with a set height is
+  `h-touch`, not `min-h-touch`.
 - [expo-dom's boot script can run after the document's bundle on Android](./expo-dom-boot-script-races-the-bundle.md)
   — react-native-webview injects the host OS and first props from
   `onPageStarted`, so a fast bundle finds them missing and the document

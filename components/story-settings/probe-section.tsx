@@ -105,7 +105,7 @@ export function ProbeSectionView({
   onClear,
 }: ProbeSectionViewProps): ReactElement {
   // touch.md → Touch-target floor.
-  const buttonClass = useTier() === 'phone' ? 'min-h-touch' : undefined
+  const buttonClass = useTier() === 'phone' ? 'h-touch' : undefined
   return (
     <View className="gap-3">
       <Heading level={3}>{t('storySettings:memory.probe.heading')}</Heading>
