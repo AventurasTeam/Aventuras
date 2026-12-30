@@ -50,6 +50,7 @@ type CapturedProps = {
   onScrollBeginDrag?: () => void
   onScrollEndDrag?: () => void
   onMomentumScrollEnd?: () => void
+  onTouchStart?: () => void
   onScrollToIndexFailed?: (info: ScrollToIndexFailure) => void
 }
 
@@ -502,16 +503,18 @@ describe('the native hub row list', () => {
     // Past any offset, yet within the 32 bits Android reads.
     const FOLLOWS_FROM_ANYWHERE = { autoscrollToTopThreshold: 2 ** 30 }
 
-    function followedList(items = ITEMS) {
+    function followedList(items = ITEMS, navigation = stubNavigation(true)) {
       vi.useFakeTimers()
       const list = (rows: readonly string[], open: string | null = null) => (
-        <HubRowList
-          items={rows}
-          keyOf={(item) => item}
-          renderRow={renderRow}
-          expandedId={open}
-          onExpandedChange={() => {}}
-        />
+        <NavigationContext.Provider value={navigation as unknown as NavigationValue}>
+          <HubRowList
+            items={rows}
+            keyOf={(item) => item}
+            renderRow={renderRow}
+            expandedId={open}
+            onExpandedChange={() => {}}
+          />
+        </NavigationContext.Provider>
       )
       const { rerender } = render(list(items))
       layOut()
@@ -590,6 +593,37 @@ describe('the native hub row list', () => {
       expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
       land('new 3')
       expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+    })
+
+    function leaveTheApp() {
+      const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+      visible.mockReturnValue('visible')
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    }
+
+    // Android sends no end for a drag it takes away, as a swipe up for Home does.
+    it.each<[string, (navigation: ReturnType<typeof stubNavigation>) => void]>([
+      ['a new touch of the list', () => act(() => captured().onTouchStart?.())],
+      [
+        'another screen over it',
+        (navigation) => {
+          act(() => void navigation.emit('blur'))
+          act(() => void navigation.emit('focus'))
+        },
+      ],
+      ['the app leaving the screen', leaveTheApp],
+    ])('lets go of a drag that never ends at %s', (_, sign) => {
+      const navigation = stubNavigation(true)
+      const { land } = followedList(ITEMS, navigation)
+      act(() => captured().onScrollBeginDrag?.())
+      land('new 1')
+      expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+
+      sign(navigation)
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+      land('new 2')
+      expect(scrollAnchor()).toStrictEqual(FOLLOWS_FROM_ANYWHERE)
     })
 
     // A tap that stops a fling takes the event that says the list rests with it.

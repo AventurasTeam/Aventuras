@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import {
+  AppState,
   FlatList,
   PixelRatio,
   Platform,
@@ -502,6 +503,21 @@ export function HubRowList<T>({
     standOffTop.onDrag(true)
     if (endFocus.current !== null) giveUpFocus()
   }
+  // Android reports no end for a drag it takes away, a swipe up for Home among them. So whatever
+  // shows that the finger has gone ends the hold: a new touch, a cover, the app left.
+  const endLostDrag = useCallback(() => {
+    scrollOffset.onDrag(false)
+    setDragging(false)
+  }, [scrollOffset])
+  useEffect(() => {
+    if (!routeFocused) endLostDrag()
+  }, [routeFocused, endLostDrag])
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') endLostDrag()
+    })
+    return () => subscription.remove()
+  }, [endLostDrag])
   // A tap that stops a fling drops its `onMomentumScrollEnd`: back at the top, a drag is over too.
   const endDragAtTop = () => {
     if (!scrollOffset.dragged()) setDragging(false)
@@ -545,6 +561,7 @@ export function HubRowList<T>({
           standOffTop.onScroll(event)
           setLeftTop(laidOut && event.nativeEvent.contentOffset.y > OVERSCAN_VIEWS * viewHeight)
         }}
+        onTouchStart={endLostDrag}
         onScrollBeginDrag={onScrollBeginDrag}
         onScrollEndDrag={() => {
           scrollOffset.onDrag(false)

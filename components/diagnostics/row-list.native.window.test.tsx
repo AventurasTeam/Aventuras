@@ -242,6 +242,7 @@ vi.mock('react-native', async () => {
   })
   const VirtualizedList = listModule.default as ListComponent
   return {
+    AppState: { addEventListener: () => ({ remove: () => {} }) },
     Platform,
     PixelRatio: { getPixelSizeForLayoutSize: (dp: number) => dp },
     ScrollView: NativeScrollView,
