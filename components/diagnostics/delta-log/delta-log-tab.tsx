@@ -90,6 +90,9 @@ function LoadOlder({ pages }: { pages: DeltaLogPages }): ReactElement {
   )
 }
 
+// `inert` keeps Tab out on web; RN's own types don't know it.
+const UNREACHABLE: object = { style: POINTER_EVENTS_NONE, inert: true }
+
 function DeltaLogList({
   views,
   focus,
@@ -113,7 +116,7 @@ function DeltaLogList({
   // sight, not unmounted: it has to lay out to land.
   const underWay = focus !== null
   // On what the list holds, not on the list: a drag on it still ends its search.
-  const takesNoPress = underWay ? POINTER_EVENTS_NONE : undefined
+  const unreachable = underWay ? UNREACHABLE : undefined
   return (
     <View className="min-h-0 flex-1">
       <View
@@ -125,7 +128,7 @@ function DeltaLogList({
           keyOf={viewKeyOf}
           renderRow={(view, row) => (
             <FocusTint active={view.key === tintKey}>
-              <View style={takesNoPress}>
+              <View {...unreachable}>
                 <DeltaLogHubRow
                   view={view}
                   expanded={row?.expanded ?? false}
@@ -144,7 +147,7 @@ function DeltaLogList({
             if (views.some((view) => view.key === focusKey)) setTintKey(focusKey)
             dropFocus(focus)
           }}
-          footer={footer === undefined ? undefined : <View style={takesNoPress}>{footer}</View>}
+          footer={footer === undefined ? undefined : <View {...unreachable}>{footer}</View>}
         />
       </View>
       {underWay ? (

@@ -429,6 +429,15 @@ export const AnArrivalUnderWayShowsTheLoadingLine: Story = {
     // By its style: the rows above it still take their heights, which moves it about.
     const loadOlder = screen.getByRole('button', { name: 'Load older', hidden: true })
     await expect(getComputedStyle(loadOlder).pointerEvents).toBe('none')
+    // Nor can Tab reach what nobody sees.
+    const reachable = [row, loadOlder].flatMap((part) => [
+      part,
+      ...Array.from(part.querySelectorAll<HTMLElement>('[tabindex], a, button')),
+    ])
+    for (const stop of reachable) {
+      stop.focus()
+      await expect(document.activeElement).not.toBe(stop)
+    }
   },
 }
 
