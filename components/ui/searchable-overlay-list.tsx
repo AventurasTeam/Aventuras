@@ -1720,7 +1720,10 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       onEscapeKeyDown={(e) => {
-        if (isComposing({ nativeEvent: e })) e.preventDefault()
+        // Radix hears Escape ahead of the search field, whose own Escape clears its query first.
+        const clearsFirst =
+          escClearsQueryFirst && list.query.length > 0 && (e.target as Element).id === searchId
+        if (clearsFirst || isComposing({ nativeEvent: e })) e.preventDefault()
       }}
       onCloseAutoFocus={(e) => {
         // Don't reclaim focus another surface already took.
