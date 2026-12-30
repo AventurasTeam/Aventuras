@@ -15,26 +15,20 @@ it covers.
 
 ## Changing a foreign key
 
-Don't copy migration 014. Every migration runs in a transaction, where `PRAGMA foreign_keys = OFF`
-does nothing, so dropping a table to rebuild it also deletes the rows that reference it with
-`ON DELETE CASCADE`. `PRAGMA defer_foreign_keys` doesn't prevent that.
+Don't rebuild the table the way migration 014 did. Every migration runs in a transaction, where
+`PRAGMA foreign_keys = OFF` does nothing, so dropping the old table also deletes the rows that
+reference it with `ON DELETE CASCADE`. `PRAGMA defer_foreign_keys` doesn't prevent that.
 
-Edit the constraint in place instead, which keeps the table's rows, indexes and triggers:
+Check what `ALTER TABLE` can do in the SQLite we bundle (`libsqlite3-sys` in `Cargo.lock`) before
+picking another way. As of 3.54.1 it can drop a foreign key that has a name, but can't add one to an
+existing column. Editing the table's definition through `PRAGMA writable_schema` worked there
+without rewriting any rows, but SQLite checks nothing for you:
 
-```sql
-PRAGMA writable_schema = ON;
-UPDATE sqlite_schema SET sql = replace(sql, '<old clause>', '<new clause>')
-  WHERE type = 'table' AND name = '<table>';
-PRAGMA writable_schema = RESET;
--- Connections that are already open only notice an ordinary schema change.
-CREATE TABLE reload_schema (x);
-DROP TABLE reload_schema;
-```
+- Make the migration fail if the text to replace isn't found, or if `pragma_foreign_key_check` finds
+  a row that breaks the new key.
+- Follow it with an ordinary schema change, or connections that are already open won't notice.
+- Open the database in `database.testing.ts` with `defensive: false`. The app allows these edits,
+  but `node:sqlite` blocks them by default.
 
-- Copy the old clause from a migrated database, not from the migration that created it: renames
-  rewrite it, and a clause that doesn't match changes nothing without an error.
-- Existing rows aren't checked against the new constraint, so fix any that break it first.
-- Test it with `migrated` and `migrate` from `test_db.rs`, with rows in the tables that reference
-  this one. Check that they survive, that the new constraint is enforced, and that
-  `PRAGMA foreign_key_check` and `PRAGMA integrity_check` pass.
-- `database.testing.ts` has to open its database with `defensive: false` to run such a migration.
+Whichever way you use, test it with `migrated` and `migrate` from `test_db.rs`, with rows in the
+tables that reference this one, and check that they survive.
