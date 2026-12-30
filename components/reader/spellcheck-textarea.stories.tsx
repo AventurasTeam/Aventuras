@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import type { Lint } from 'harper.js'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 
 import { SpellcheckTextarea } from './spellcheck-textarea'
 
@@ -33,8 +33,8 @@ const meta: Meta<typeof SpellcheckTextarea> = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-function EditableDemo({ lints }: { lints: Lint[] }) {
-  const [value, setValue] = useState(SAMPLE_TEXT)
+function EditableDemo({ lints, text = SAMPLE_TEXT }: { lints: Lint[]; text?: string }) {
+  const [value, setValue] = useState(text)
   return (
     <View className="max-w-xl">
       <SpellcheckTextarea value={value} onChangeText={setValue} lints={lints} />
@@ -98,5 +98,29 @@ export const LintedDraftLeavesTextareaClickable: Story = {
     expect(topmostAtCenterOf(mirrorOf(canvasElement, 'quick'))).toBe(textarea)
     const lint = mirrorOf(canvasElement, 'brwn')
     expect(topmostAtCenterOf(lint)).toBe(lint)
+  },
+}
+
+const LINE_PX = 20
+const LONG_TEXT = Array.from({ length: 16 }, (_, i) => `Line ${i + 1}`).join('\n')
+const LINE_9 = LONG_TEXT.indexOf('Line 9')
+
+/** A draft of over ten lines scrolls inside the field; each underline stays under its word. */
+export const UnderlinesFollowTheFieldsScroll: Story = {
+  render: () => (
+    <EditableDemo
+      text={LONG_TEXT}
+      lints={[fakeLint(LINE_9, LINE_9 + 6, 'Possible spelling mistake.')]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const field = canvasElement.querySelector('textarea')
+    if (field == null) throw new Error('no field')
+    const lint = mirrorOf(canvasElement, 'Line 9')
+    const lineOf = (el: HTMLElement) =>
+      Math.ceil((el.getBoundingClientRect().top - field.getBoundingClientRect().top) / LINE_PX)
+    expect(lineOf(lint)).toBe(9)
+    field.scrollTop = 5 * LINE_PX
+    await waitFor(() => expect(lineOf(lint)).toBe(4))
   },
 }
