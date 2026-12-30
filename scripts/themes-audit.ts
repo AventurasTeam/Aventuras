@@ -33,6 +33,7 @@ export const AUDIT_PAIRS = {
     ...SEMANTIC_TEXT.flatMap((fg) => SURFACES.map((bg): Pair => ({ fg, bg, aaFloor: 4.5 }))),
     { fg: '--fg-primary', bg: '--selection-bg', aaFloor: 4.5 },
     { fg: '--fg-primary', bg: '--recently-classified-bg', aaFloor: 4.5 },
+    { fg: '--fg-secondary', bg: '--recently-classified-bg', aaFloor: 3, aaaTarget: 4.5 },
   ] satisfies Pair[],
   nonText: [
     { fg: '--focus-ring', bg: '--bg-base', floor: 3 },

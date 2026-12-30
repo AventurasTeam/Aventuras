@@ -4,6 +4,7 @@ import { expect, fn, screen, userEvent, within } from 'storybook/test'
 
 import { t } from '@/lib/i18n'
 import type { RailStripModel, StripCategory } from '@/lib/reader-rail'
+import type { RecentlyClassified } from '@/lib/row-signals'
 
 import { railDataFixture } from './rail-story-fixtures'
 import { RAIL_STRIP_WIDTH_PX, RailStrip } from './rail-strip'
@@ -167,6 +168,34 @@ export const CountsAndCap: Story = {
 }
 
 /** A cell expands and switches; the chevron and the empty region only expand. */
+const emptyCounts = (character: RecentlyClassified | undefined): RailStripModel => ({
+  counted: [
+    { category: 'character', count: 0, tint: character },
+    { category: 'item', count: 0, tint: undefined },
+  ],
+  quickAccess: MIXED.quickAccess,
+})
+
+// default-light's --fg-secondary on a tinted zero, its --fg-muted on an untinted one.
+const tintedZero = (tint: RecentlyClassified): Story => ({
+  args: { model: emptyCounts(tint) },
+  play: async () => {
+    const colorOf = (category: StripCategory) => {
+      const cell = screen.getByRole('button', {
+        name: t(`reader:rail.strip.${category}`, { count: 0 }),
+      })
+      return getComputedStyle(within(cell).getByText('0')).color
+    }
+    await expect(colorOf('character')).toBe('rgb(82, 82, 82)')
+    await expect(colorOf('item')).toBe('rgb(113, 113, 122)')
+  },
+})
+
+/** color.md → Recently-classified slot: a zero on a tint moves up a tier from muted. */
+export const FreshZeroCount: Story = tintedZero('fresh')
+
+export const FadingZeroCount: Story = tintedZero('fading')
+
 export const HitZones: Story = {
   play: async ({ args }) => {
     await userEvent.click(

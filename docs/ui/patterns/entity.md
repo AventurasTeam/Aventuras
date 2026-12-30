@@ -512,6 +512,9 @@ didn't change. Manual user edits (peek-drawer pencil edits,
 World-panel form saves) do **not** fire the tint — the rule is
 classifier-output, not write-event.
 
+While a row is tinted its muted second line takes secondary text, per
+[`color.md → Secondary lines on a tinted row`](../foundations/color.md#secondary-lines-on-a-tinted-row).
+
 **Where it applies:** any list-pane row the classifier touches —
 entities and lore (World panel + Browse rail), threads and
 happenings (Plot panel). Same tint, same color, same decay rule

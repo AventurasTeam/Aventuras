@@ -33,6 +33,11 @@ const FILLED = [
   ['--fg-primary', '--recently-classified-bg'],
 ] as const
 
+// What a tinted row draws its second line in, in place of muted.
+const TINTED_SECOND_LINE = '--fg-secondary'
+// Fresh, then fading.
+const TINT_STRENGTHS = [1, 0.5] as const
+
 const hex = (channels: number[]) =>
   `#${channels.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}`
 
@@ -53,6 +58,9 @@ function tintedSurface(theme: Theme, tint: '--tint-hover' | '--tint-press', surf
   const { channels, alpha } = tintOf(theme, tint)
   return over(channels, alpha, theme.colors[surface])
 }
+
+const recentTint = (theme: Theme, strength: number, under: string) =>
+  over(hexBytes(theme.colors['--recently-classified-bg']), strength, under)
 
 const lowest = (ratios: { ratio: number; at: string }[]) =>
   ratios.reduce((low, next) => (next.ratio < low.ratio ? next : low))
@@ -100,6 +108,58 @@ describe.each(themes.map((theme) => [theme.id, theme] as const))('%s', (_id, the
       ),
     )
     expect(worst.ratio, worst.at).toBeGreaterThanOrEqual(4)
+  })
+
+  it("keeps a tinted row's second line at 3:1 on the fresh tint and on the fading one", () => {
+    const worst = lowest(
+      SURFACES.flatMap((surface) =>
+        TINT_STRENGTHS.map((strength) => ({
+          ratio: contrastRatio(
+            theme.colors[TINTED_SECOND_LINE],
+            recentTint(theme, strength, theme.colors[surface]),
+          ),
+          at: `${surface} under the tint at ${strength}`,
+        })),
+      ),
+    )
+    expect(worst.ratio, worst.at).toBeGreaterThanOrEqual(3)
+  })
+
+  it("keeps a tinted row's second line over 2.9:1 under hover and press", () => {
+    const text = theme.colors[TINTED_SECOND_LINE]
+    const sunken = theme.colors['--bg-sunken']
+    const dimmed = (fill: string, share: number, surface: string) =>
+      contrastRatio(over(hexBytes(text), share, surface), over(hexBytes(fill), share, surface))
+    const fresh = theme.colors['--recently-classified-bg']
+    const worst = lowest([
+      // A fresh row is filled, as is a selected one that is fading: both dim to 90%.
+      ...SURFACES.flatMap((surface) =>
+        [fresh, recentTint(theme, 0.5, sunken)].map((fill) => ({
+          ratio: dimmed(fill, 0.9, theme.colors[surface]),
+          at: `${fill} filled, dimmed over ${surface}`,
+        })),
+      ),
+      // A fading row that isn't selected takes the state tint under its own.
+      ...SURFACES.flatMap((surface) =>
+        (['--tint-hover', '--tint-press'] as const).map((tint) => ({
+          ratio: contrastRatio(text, recentTint(theme, 0.5, tintedSurface(theme, tint, surface))),
+          at: `fading on ${surface} under ${tint}`,
+        })),
+      ),
+      // The rail strip's cell, on sunken: hover lays its tint over the cell's, a press dims it to 80%.
+      ...TINT_STRENGTHS.flatMap((strength) => {
+        const fill = recentTint(theme, strength, sunken)
+        const { channels, alpha } = tintOf(theme, '--tint-hover')
+        return [
+          {
+            ratio: contrastRatio(text, over(channels, alpha, fill)),
+            at: `strip cell at ${strength}, hovered`,
+          },
+          { ratio: dimmed(fill, 0.8, sunken), at: `strip cell at ${strength}, pressed` },
+        ]
+      }),
+    ])
+    expect(worst.ratio, worst.at).toBeGreaterThanOrEqual(2.9)
   })
 
   it("keeps a breadcrumb segment, dimmed to 70% under a press, over muted's press floor", () => {

@@ -117,7 +117,13 @@ export function ListRow({
           {meta}
         </View>
         {description != null ? (
-          <Text nativeID={descriptionId} variant="muted" size="sm" numberOfLines={2}>
+          <Text
+            nativeID={descriptionId}
+            // Muted text is under 3:1 on the tint in some themes (color.md → Recently-classified slot).
+            variant={recentlyClassified != null ? 'secondary' : 'muted'}
+            size="sm"
+            numberOfLines={2}
+          >
             {description}
           </Text>
         ) : null}

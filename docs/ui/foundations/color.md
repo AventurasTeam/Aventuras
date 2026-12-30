@@ -136,6 +136,7 @@ audit reports but never fails. The
 | `--success-text` / `--warning-text` / `--danger-text` / `--info-text` × each `--bg-*` surface | AA 4.5:1    | AA 4.5:1 | state text and icons on cards, sunken boxes and overlays. A theme's `--warning-text` also clears it on the 12% warning tint over `--bg-overlay`, the import dialog's banners                                                                                                                                                                                                                                                                                                                                                                                       |
 | `--fg-primary` × `--selection-bg`                                                             | AA 4.5:1    | AA 4.5:1 | text under text-selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `--fg-primary` × `--recently-classified-bg`                                                   | AA 4.5:1    | AA 4.5:1 | row content with the classifier tint applied                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--fg-secondary` × `--recently-classified-bg`                                                 | AA 4.5:1    | 3:1      | a tinted row's second line, in place of muted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 The body-prose **AAA 7:1** target is reach-where-feasible.
 Opinionated palettes that fall short of it remain valid —
@@ -182,8 +183,8 @@ these.
 ### Text under hover and press
 
 The floors above hold at rest and in every state that stays: a selected
-row, an open row's header. A state that stays and paints a tint sets its
-text in `--fg-primary`, which clears 4.5:1 under either tint over
+row, an open row's header. A state that stays and paints a state-layer
+tint sets its text in `--fg-primary`, which clears 4.5:1 under either tint over
 `--bg-base`, `--bg-raised` and `--bg-overlay`, and not over
 `--bg-sunken`, where Latte's reads 3.94 under press.
 
@@ -601,6 +602,16 @@ invisible on most palettes; 0.7 doesn't read as decay; 0.5 is the
 perceptual midpoint that works across light + dark + opinionated
 themes without per-theme tuning.
 
+### Secondary lines on a tinted row
+
+Muted text on the tint falls under 3:1 in Cyberpunk (1.98) and Aventuras
+(2.64), and the tint is a state that stays. So while a row is tinted,
+fresh or fading, what it would draw muted takes `--fg-secondary`: a
+`ListRow` description, and a zero count on the rail strip. That holds 3:1
+over every surface in the ten themes (lowest 3.68, Cyberpunk's fresh
+tint), and 2.9:1 under hover and press (lowest 2.97, Cyberpunk's strip
+cell). `lib/themes/core/state-contrast.test.ts` holds both.
+
 ### Detail-pane "Recently classified" badge
 
 The row tint is mirrored in the entity detail pane as a "Recently
@@ -617,8 +628,8 @@ The slot value should:
   and the tint must read).
 - Stay subtle enough that long lists with multiple recently-classified
   rows don't visually shout.
-- Support `--fg-primary` × `--recently-classified-bg` ≥ 4.5:1 —
-  text on the row must remain readable.
+- Support `--fg-primary` × `--recently-classified-bg` ≥ 4.5:1 and
+  `--fg-secondary` ≥ 3:1 — text on the row must remain readable.
 
 The audit utility surfaces the bg × bg-base value but doesn't
 gate; "subtle but visible" is judgment.
