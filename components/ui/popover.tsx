@@ -21,7 +21,12 @@ import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { FocusOrigin } from '@/components/ui/focus-return'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
-import { POPOVER_EDGE_GAP_PX, PopoverEdgeContent } from '@/components/ui/popover-edge-content'
+import {
+  POPOVER_EDGE_GAP_PX,
+  POPOVER_WEB_ROOM,
+  PopoverEdgeContent,
+  TRIGGER_GAP_PX,
+} from '@/components/ui/popover-edge-content'
 import { TextClassContext } from '@/components/ui/text'
 import { useInertMouseBack } from '@/hooks/use-inert-mouse-back'
 import { cn } from '@/lib/utils'
@@ -123,7 +128,7 @@ type PopoverContentProps = Omit<
 function PopoverContent({
   className,
   align = 'center',
-  sideOffset = 4,
+  sideOffset = TRIGGER_GAP_PX,
   portalHost,
   accessibilityRole = 'dialog',
   dismissable = true,
@@ -200,13 +205,9 @@ function PopoverContent({
                 {...webProps}
                 className={cn(
                   'z-50 w-72 rounded-md border border-border bg-bg-overlay p-4 outline-none',
-                  // Web fade-in — native uses reanimated FadeIn. Radix's available height caps it,
-                  // less the edge content's margin, as nativeMaxHeight does on native: Electron
-                  // sets no minimum window height.
-                  // Content taller than the cap scrolls rather than spilling past the border.
-                  Platform.select({
-                    web: 'max-h-[calc(var(--radix-popover-content-available-height)-8px)] animate-fade-in overflow-y-auto',
-                  }),
+                  // Web fade-in — native uses reanimated FadeIn. Content taller than the cap
+                  // NativeAwareContent sets scrolls rather than spilling past the border.
+                  Platform.select({ web: 'animate-fade-in overflow-y-auto' }),
                   className,
                 )}
                 {...props}
@@ -231,6 +232,8 @@ function HeldBack({ held }: { held: boolean }): null {
   return null
 }
 
+const WEB_ROOM_CAP: ViewStyle = { maxHeight: POPOVER_WEB_ROOM as unknown as number }
+
 // Wraps PopoverPrimitive.Content with native-only screen-position awareness:
 // flips above the trigger when there's more room up than down, and caps height
 // to the larger of (space below, space above). rn-primitives/popover's built-in
@@ -252,7 +255,8 @@ function NativeAwareContent(props: ComponentProps<typeof PopoverPrimitive.Conten
   const nativeMaxHeight = Math.floor(Math.max(spaceBelow, spaceAbove))
 
   const mergedStyle = useMemo<ViewStyle | undefined>(() => {
-    if (Platform.OS === 'web') return props.style as ViewStyle | undefined
+    // Electron sets no minimum window height, so web is capped too.
+    if (Platform.OS === 'web') return { ...WEB_ROOM_CAP, ...(props.style as ViewStyle | undefined) }
     return { maxHeight: nativeMaxHeight, ...(props.style as ViewStyle | undefined) }
   }, [nativeMaxHeight, props.style])
 

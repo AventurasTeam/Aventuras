@@ -51,7 +51,11 @@ import { FocusOrigin } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
 import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
-import { POPOVER_EDGE_GAP_PX, PopoverEdgeContent } from '@/components/ui/popover-edge-content'
+import {
+  POPOVER_WEB_ROOM,
+  PopoverEdgeContent,
+  TRIGGER_GAP_PX,
+} from '@/components/ui/popover-edge-content'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { swallowKeyRepeats } from '@/components/ui/swallow-key-repeats'
@@ -185,16 +189,9 @@ const ROW_DESKTOP = 'min-h-control-md px-row-x-md py-row-y-md'
 const ROW_PHONE = 'min-h-control-lg px-row-x-md py-row-y-md'
 
 const OVERLAY_MAX_HEIGHT_PX = 480
-const TRIGGER_GAP_PX = 4
-
-// On web, the larger of the rooms under and over the trigger, less the edge content's margin. Radix
-// gives only the room on the side the list stands on: capped to that, a list that a search moved to
-// the small side would never leave it. The fallbacks hold until Radix has placed the content.
-const PLACED_SIDE_ROOM = 'var(--radix-popover-content-available-height, 100vh)'
-const OTHER_SIDE_ROOM = `100vh - var(--radix-popover-trigger-height, 0px) - ${2 * TRIGGER_GAP_PX}px - ${PLACED_SIDE_ROOM}`
 const OVERLAY_MAX_HEIGHT =
   Platform.OS === 'web'
-    ? (`min(${OVERLAY_MAX_HEIGHT_PX}px, max(${PLACED_SIDE_ROOM}, ${OTHER_SIDE_ROOM}) - ${POPOVER_EDGE_GAP_PX}px)` as unknown as number)
+    ? (`min(${OVERLAY_MAX_HEIGHT_PX}px, ${POPOVER_WEB_ROOM})` as unknown as number)
     : OVERLAY_MAX_HEIGHT_PX
 
 const STATIC_STYLES = {
