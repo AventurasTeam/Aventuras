@@ -1,7 +1,7 @@
 import { replaceEqualDeep, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
-import { logger } from '@/lib/diagnostics'
+import { isDiagnosticsEnabled, logger } from '@/lib/diagnostics'
 import type { CaptureColumns } from '@/lib/probe'
 import { attempt, messageOf } from '@/lib/thrown'
 
@@ -26,6 +26,8 @@ function listKey(branchId: string | null): readonly (string | null)[] {
 const damageLogged = new Set<string>()
 
 function logDamage(rows: readonly CaptureColumns[]): void {
+  // The logger would drop the line, and the capture would count as logged.
+  if (!isDiagnosticsEnabled()) return
   for (const { id, branchId, summary } of rows) {
     if (summary.state !== 'damaged' || damageLogged.has(id)) continue
     damageLogged.add(id)

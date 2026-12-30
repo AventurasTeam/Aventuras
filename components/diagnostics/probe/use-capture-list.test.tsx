@@ -3,10 +3,10 @@ import { NavigationContext } from '@react-navigation/native'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/lib/cache'
-import { logger } from '@/lib/diagnostics'
+import { __resetDiagnosticsGate, configureDiagnosticsGate, logger } from '@/lib/diagnostics'
 import { __resetCaptureChanges, capturesChanged, type CaptureColumns } from '@/lib/probe'
 import { diagnosticsHubStore } from '@/lib/stores'
 
@@ -26,8 +26,14 @@ type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value'
 
 const ON_FORK = captureRow({ id: 'pc_fork', branchId: 'br_fork' })
 
+const recordDiagnostics = (on: boolean) =>
+  configureDiagnosticsGate({ isEnabled: () => on, isDebugEnabled: () => false })
+
+beforeEach(() => recordDiagnostics(true))
+
 afterEach(() => {
   cleanup()
+  __resetDiagnosticsGate()
   vi.useRealTimers()
   vi.restoreAllMocks()
   __setProbeReads()
@@ -176,6 +182,22 @@ describe('useCaptureList', () => {
     await waitFor(() => expect(result.current.rows).toHaveLength(3))
     const second = { branchId: 'br_main', captureId: 'pc_refused', reason: 'tokens_used' }
     expect(error.mock.calls.slice(1)).toEqual([['app.probe_summary_damaged', second]])
+  })
+
+  it('logs a damaged summary once diagnostics are on, though it was read while they were off', async () => {
+    const error = quietErrors()
+    recordDiagnostics(false)
+    const summary = { state: 'damaged', reason: 'bad-json' } as const
+    const { calls } = swapReads(captureRow({ id: 'pc_read_while_off', summary }))
+    const { result } = renderList('br_main')
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+
+    // The spy stands before the gate: a call from the time they were off is one the logger drops.
+    error.mockClear()
+    recordDiagnostics(true)
+    signal()
+    await waitFor(() => expect(calls.list).toBe(2))
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(1))
   })
 
   it('reads the branch it moved to on a signal', async () => {
