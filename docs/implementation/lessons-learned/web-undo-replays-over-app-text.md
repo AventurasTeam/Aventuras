@@ -29,7 +29,9 @@ go with it. Measured in Chromium 147 with real keys:
   among them, keeps its old steps until it loses the focus.
 - A host that changes or refuses a key drops the steps with it.
 
-**How to apply.** Text fields go through `Input` / `Textarea`; `TagInput`'s
-own `TextInput` has no such drop. A story or a jsdom test can't show the
-fault: its keys never reach the undo stack. It takes Playwright's keyboard
-(`e2e/tests/story-settings-edit-info.spec.ts`).
+**How to apply.** Text fields go through `Input` / `Textarea`; `TagInput`
+holds a raw `TextInput`, so it calls the hook itself. Neither a story's own
+`userEvent` nor a jsdom test shows the fault: their keys never reach the
+undo stack. It takes a real keyboard: Playwright's
+(`e2e/tests/story-settings-edit-info.spec.ts`), or the one of
+`vitest/browser` in a story (`tag-input.stories.tsx`).

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   Platform,
   TextInput,
@@ -11,6 +11,7 @@ import {
 import { leaveCommitProps } from '@/components/ui/leave-commit'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Tag } from '@/components/ui/tag'
+import { useUndoOfTypedTextOnly } from '@/components/ui/undo-steps'
 import { cn } from '@/lib/utils'
 
 import { commitMany, splitIncoming } from './tag-input-logic'
@@ -55,7 +56,7 @@ export function TagInput({
 }: TagInputProps) {
   const [typed, setTyped] = useState('')
   const [focused, setFocused] = useState(false)
-  const inputRef = useRef<TextInput>(null)
+  const undoRef = useUndoOfTypedTextOnly(typed)
 
   const isInvalid = ariaInvalid === true || ariaInvalid === 'true'
   const atCap = maxCount != null && value.length >= maxCount
@@ -160,7 +161,7 @@ export function TagInput({
         </Tag>
       ))}
       <TextInput
-        ref={inputRef}
+        ref={undoRef}
         value={typed}
         onChangeText={handleChangeText}
         onKeyPress={handleKeyPress}
