@@ -47,6 +47,7 @@ async function mountField(
     accept = (typed) => typed,
     submits = () => true,
     onEnterKey,
+    blurOnSubmit = true,
     beside,
     As = Input,
   }: {
@@ -55,6 +56,7 @@ async function mountField(
     submits?: (held: string) => boolean
     /** For a field that takes its Enter in `onKeyPress`, ahead of RN Web's submit. */
     onEnterKey?: (event: TextInputKeyPressEvent, submit: () => void) => void
+    blurOnSubmit?: boolean
     beside?: ReactNode
     As?: typeof Input | typeof Textarea
   } = {},
@@ -77,7 +79,7 @@ async function mountField(
           onChangeText={(typed) => setState(accept(typed))}
           onSubmitEditing={submits(state) ? submit : undefined}
           onKeyPress={onEnterKey && ((event) => onEnterKey(event, submit))}
-          blurOnSubmit
+          blurOnSubmit={blurOnSubmit}
         />
       </Layer>
     )
@@ -247,6 +249,18 @@ describe.each(LAYERS)('Enter in a web field in %s whose text is held outside it'
 
   it('submits the last key of a field that takes Enter as a key too, and keeps focus', async () => {
     const { field, submitted } = await mountField(Layer, { onEnterKey: webSubmitOnEnter })
+    field.focus()
+    typeFast(field, '13107')
+    await rest()
+    typeFast(field, '2\n')
+    await rest()
+    expect(submitted).toEqual(['131072'])
+    expect(document.activeElement).toBe(field)
+  })
+
+  // What `NumberInput` passes, to keep the focus on Enter.
+  it('submits the last key of a field that Enter doesn’t blur, and keeps focus', async () => {
+    const { field, submitted } = await mountField(Layer, { blurOnSubmit: false })
     field.focus()
     typeFast(field, '13107')
     await rest()
