@@ -78,7 +78,7 @@ npx tauri dev
 | `npm run build`     | production build                                                   |
 | `npm run check`     | type checking (`svelte-check`)                                     |
 | `npm test`          | `test:ts` (Vitest) and `test:rust` (`cargo test`)                  |
-| `npm run preflight` | every check a pull request has to pass                             |
+| `npm run preflight` | every check of our own code a pull request has to pass             |
 | `npm run lint`      | `lint:ts` (ESLint) and `lint:rust` (rustfmt, Clippy); `:fix` fixes |
 | `npm run format`    | Prettier                                                           |
 

@@ -35,8 +35,9 @@ skipped by accident.
   first so their results show early. Change it freely.
 - **`checks.yml` is the only list of checks.** `npm run preflight` reads it to run the same checks
   locally, so each check is one plain command. `scripts/preflight.test.ts` fails when a step isn't
-  one and isn't known to be setup. Preflight skips the tests for `scripts/` when the branch changes
-  nothing they cover. CI always runs them.
+  one and isn't known to be setup. The actions lockfile check is the exception: it's about code from
+  outside this repository, so only CI runs it. Preflight skips the tests for `scripts/` when the
+  branch changes nothing they cover. CI always runs them.
 - The Rust job also runs on `master`, on every push and weekly, because only a cache saved there can
   be restored by every PR.
 

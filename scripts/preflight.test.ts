@@ -56,6 +56,21 @@ jobs:
       'Rust / Install Linux build dependencies',
     ])
   })
+
+  it('knows every action in checks.yml, because preflight runs none of them', () => {
+    const workflow = readFileSync(path.join(REPO_ROOT, '.github/workflows/checks.yml'), 'utf8')
+    const actions = [...workflow.matchAll(/^\s*(?:- )?uses: ([^@\s]+)/gm)].map(([, name]) => name)
+    // All setup, except gh-actions-lock: it checks code from outside this repository, so only CI
+    // runs it. A check of our own code has to be a command.
+    expect([...new Set(actions)].sort()).toEqual([
+      '$/.github/actions/npm-install',
+      '$/.github/actions/rust-cache',
+      '$/.github/actions/setup-rust',
+      'actions/checkout',
+      'actions/setup-node',
+      'github/gh-actions-lock',
+    ])
+  })
 })
 
 describe('hasChanges', () => {

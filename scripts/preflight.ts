@@ -1,5 +1,5 @@
 /**
- * Runs the checks a pull request has to pass, as checks.yml lists them:
+ * Runs the checks of our own code that a pull request has to pass, as checks.yml lists them:
  *
  *   node scripts/preflight.ts
  *
