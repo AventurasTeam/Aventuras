@@ -38,6 +38,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # The merged-summary check and the migration history check compare with the merge-base of
           # origin/master; the latter also reads the release tags.
           fetch-depth: 0
@@ -75,6 +76,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install npm dependencies
         id: npm-install

@@ -75,6 +75,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Builds from a copy of the checkout on a ReFS Dev Drive. Steps that write into the
       # project take DEV_DRIVE_WORKSPACE, which is unset (so `.`) on the other legs.
