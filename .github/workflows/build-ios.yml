@@ -35,13 +35,13 @@ jobs:
           persist-credentials: false
 
       - name: Install npm dependencies
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
 
       # "Re-run failed jobs" skips create-release, so a leg re-run after a release is
       # published would otherwise overwrite its assets.
       - name: Refuse a published release
         if: inputs.publish
-        uses: ./.github/actions/release-guard
+        uses: $/.github/actions/release-guard
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -51,12 +51,12 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_26.3.app
 
       - name: Install Rust
-        uses: ./.github/actions/setup-rust
+        uses: $/.github/actions/setup-rust
         with:
           targets: aarch64-apple-ios
 
       - name: Rust cache
-        uses: ./.github/actions/rust-cache
+        uses: $/.github/actions/rust-cache
         with:
           key: ios
 
@@ -67,7 +67,7 @@ jobs:
 
       - name: Resolve build version
         id: version
-        uses: ./.github/actions/build-version
+        uses: $/.github/actions/build-version
         with:
           publish: ${{ inputs.publish }}
 

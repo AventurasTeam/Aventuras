@@ -25,10 +25,10 @@ jobs:
           persist-credentials: false
 
       - name: Install npm dependencies
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
 
       - name: Install Rust
-        uses: ./.github/actions/setup-rust
+        uses: $/.github/actions/setup-rust
         with:
           targets: aarch64-apple-ios
 

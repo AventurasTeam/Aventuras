@@ -42,25 +42,25 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
       - name: Install npm dependencies
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
 
       # "Re-run failed jobs" skips create-release, so a leg re-run after a release is
       # published would otherwise overwrite its assets.
       - name: Refuse a published release
         if: inputs.publish
-        uses: ./.github/actions/release-guard
+        uses: $/.github/actions/release-guard
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Rust
-        uses: ./.github/actions/setup-rust
+        uses: $/.github/actions/setup-rust
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       # cache-directories keeps the generated Kotlin's mtimes consistent with the cached
       # fingerprints. It is not part of the key, so adding a path means bumping the suffix.
       - name: Rust cache
-        uses: ./.github/actions/rust-cache
+        uses: $/.github/actions/rust-cache
         with:
           key: android-v2
           cache-directories: src-tauri/gen/android/app/src/main/java/com/karelian/aventura/generated
@@ -82,7 +82,7 @@ jobs:
 
       - name: Resolve build version
         id: version
-        uses: ./.github/actions/build-version
+        uses: $/.github/actions/build-version
         with:
           publish: ${{ inputs.publish }}
 

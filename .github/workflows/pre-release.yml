@@ -27,7 +27,7 @@ jobs:
 
       - name: Refuse a published release
         id: guard
-        uses: ./.github/actions/release-guard
+        uses: $/.github/actions/release-guard
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -49,7 +49,7 @@ jobs:
 
   build-desktop:
     needs: create-release
-    uses: ./.github/workflows/build-desktop.yml
+    uses: $/.github/workflows/build-desktop.yml
     with:
       prerelease: true
       releaseId: ${{ needs.create-release.outputs.release-id }}
@@ -57,14 +57,14 @@ jobs:
 
   build-android:
     needs: create-release
-    uses: ./.github/workflows/build-android.yml
+    uses: $/.github/workflows/build-android.yml
     with:
       prerelease: true
     secrets: inherit
 
   build-ios:
     needs: create-release
-    uses: ./.github/workflows/build-ios.yml
+    uses: $/.github/workflows/build-ios.yml
     with:
       prerelease: true
     secrets: inherit

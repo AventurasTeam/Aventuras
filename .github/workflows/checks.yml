@@ -62,7 +62,7 @@ jobs:
       - name: Install npm dependencies
         id: npm-install
         if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
 
       - name: Check docs
         if: ${{ !cancelled() && steps.npm-install.outcome == 'success' }}
@@ -81,7 +81,7 @@ jobs:
 
       - name: Install npm dependencies
         id: npm-install
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
 
       - parallel:
           - name: Check formatting
@@ -145,7 +145,7 @@ jobs:
       - name: Install Rust
         id: install-rust
         if: steps.changes.outputs.rust != 'false'
-        uses: ./.github/actions/setup-rust
+        uses: $/.github/actions/setup-rust
 
       - name: Check formatting
         if: steps.install-rust.outcome == 'success'
@@ -162,7 +162,7 @@ jobs:
 
           - name: Rust cache
             if: ${{ !cancelled() && steps.install-rust.outcome == 'success' }}
-            uses: ./.github/actions/rust-cache
+            uses: $/.github/actions/rust-cache
             with:
               key: checks
 

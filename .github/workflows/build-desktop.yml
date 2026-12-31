@@ -91,7 +91,7 @@ jobs:
             npm_config_cache,{{ DEV_DRIVE }}/.npm
 
       - name: Install npm dependencies
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
         with:
           working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
 
@@ -99,24 +99,24 @@ jobs:
       # published would otherwise overwrite its assets or latest.json.
       - name: Refuse a published release
         if: inputs.publish
-        uses: ./.github/actions/release-guard
+        uses: $/.github/actions/release-guard
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Rust
-        uses: ./.github/actions/setup-rust
+        uses: $/.github/actions/setup-rust
         with:
           targets: ${{ matrix.target }}
 
       - name: Rust cache
-        uses: ./.github/actions/rust-cache
+        uses: $/.github/actions/rust-cache
         with:
           key: ${{ matrix.target }}
           working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
 
       - name: Resolve build version
         id: version
-        uses: ./.github/actions/build-version
+        uses: $/.github/actions/build-version
         with:
           publish: ${{ inputs.publish }}
           working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}

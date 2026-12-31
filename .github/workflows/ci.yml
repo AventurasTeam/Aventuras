@@ -49,21 +49,21 @@ jobs:
   # real dependency change made in the same push.
   build-desktop:
     if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore: bump version')"
-    uses: ./.github/workflows/build-desktop.yml
+    uses: $/.github/workflows/build-desktop.yml
     with:
       publish: false
     secrets: inherit
 
   build-android:
     if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore: bump version')"
-    uses: ./.github/workflows/build-android.yml
+    uses: $/.github/workflows/build-android.yml
     with:
       publish: false
     secrets: inherit
 
   build-ios:
     if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore: bump version')"
-    uses: ./.github/workflows/build-ios.yml
+    uses: $/.github/workflows/build-ios.yml
     with:
       publish: false
     secrets: inherit

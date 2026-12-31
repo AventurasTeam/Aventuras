@@ -125,10 +125,10 @@ The action copies the checkout onto it and exports `DEV_DRIVE_WORKSPACE`; the np
 `build-version`, `rust-cache` and `tauri-action` steps all take that directory (falling back to `.`
 on the other legs, where it is unset), so `node_modules`, `build/` and `target/` live on the Dev
 Drive. `CARGO_HOME` and `npm_config_cache` are pointed there too, so the cache restores land on it.
-The rustup toolchain stays on `C:`. Local actions (`uses: ./.github/actions/...`) and
-`release-guard` still resolve against the original checkout, which has the same contents. The Dev
-Drive is not marked trusted or added to Defender's exclusions, because real-time monitoring is
-already off on the runner image ([evidence](release-evidence.md#windows-dev-drive-and-defender)).
+The rustup toolchain stays on `C:`. `release-guard` still reads the original checkout, which has the
+same contents. The Dev Drive is not marked trusted or added to Defender's exclusions, because
+real-time monitoring is already off on the runner image
+([evidence](release-evidence.md#windows-dev-drive-and-defender)).
 
 `build-android.yml` builds `--apk` only and targets `aarch64`, `armv7` and `x86_64`
 ([why](release-evidence.md#android-builds)). All three build workflows pass
