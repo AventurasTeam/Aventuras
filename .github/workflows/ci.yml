@@ -1,15 +1,16 @@
 name: CI
 
 # Builds every platform on `master` with publish: false — it exercises the exact same
-# build-desktop.yml / build-android.yml jobs a release uses, without publishing anything, so:
+# build-desktop.yml / build-android.yml / build-apple.yml jobs a release uses, without publishing
+# anything, so:
 #
 # - The Rust and npm caches it leaves behind are the ones a release run picks up.
 #   Tag-triggered release runs (release.yml, pre-release.yml) can only restore caches created
 #   on the tag itself or on the default branch (GitHub: caches cannot be restored across
 #   different tag names), and nothing else builds on `master`, so without this workflow every
 #   release would start cold.
-# - Both build workflows still upload their output as workflow-run Artifacts regardless of
-#   publish, so every run here also leaves a downloadable, signed build for every platform —
+# - The build workflows still upload their output as workflow-run Artifacts regardless of
+#   publish, so every run here also leaves a downloadable build for every platform —
 #   grabbable without waiting for a tagged release. See docs/development/release.md.
 on:
   schedule:
@@ -61,9 +62,9 @@ jobs:
       publish: false
     secrets: inherit
 
-  build-ios:
+  build-apple:
     if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore: bump version')"
-    uses: $/.github/workflows/build-ios.yml
+    uses: $/.github/workflows/build-apple.yml
     with:
       publish: false
     secrets: inherit

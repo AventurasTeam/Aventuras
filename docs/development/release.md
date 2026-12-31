@@ -38,16 +38,16 @@ GitHub Actions workflows in `.github/workflows/`:
   checks formatting, Clippy and the tests, and passes without running them when nothing they read
   has changed. It also runs on `master`, to save its cache.
   ([pr-checks-are-independent](../decisions/2026-12-30-pr-checks-are-independent.md))
-- **`build-desktop.yml`**, **`build-android.yml`** and **`build-ios.yml`** - reusable workflows that
-  hold the build jobs for the release workflows and `ci.yml`, switched by a single `prerelease`
-  input. Desktop builds signed binaries for Linux, Windows and macOS (Intel + Apple Silicon) via
-  `tauri-apps/tauri-action`; Android builds, lints and signs the APK; iOS builds an unsigned device
-  `.ipa` (`build-ios.yml` also takes a `prerelease` input, but no signing inputs at all). All take a
-  `publish` input (default `true`); `false` skips the GitHub Release upload, which is what `ci.yml`
-  uses. Every workflow uploads its build output as a workflow-run Artifact regardless of `publish` —
-  desktop via `tauri-action`'s `uploadWorkflowArtifacts`, Android and iOS via their own
-  `actions/upload-artifact` steps — so even a non-publishing run leaves every platform's build
-  downloadable from the run summary.
+- **`build-desktop.yml`**, **`build-android.yml`** and **`build-apple.yml`** - reusable workflows
+  that hold the build jobs for the release workflows and `ci.yml`, switched by a single `prerelease`
+  input. Desktop builds signed binaries for Linux and Windows via `tauri-apps/tauri-action`; Android
+  builds, lints and signs the APK; Apple builds macOS (Intel + Apple Silicon) the same way as
+  desktop, plus an unsigned iOS `.ipa`, in one job so a run waits for a single Mac runner. All take
+  a `publish` input (default `true`); `false` skips the GitHub Release upload, which is what
+  `ci.yml` uses. Every workflow uploads its build output as a workflow-run Artifact regardless of
+  `publish` — desktop and macOS via `tauri-action`'s `uploadWorkflowArtifacts`, Android and iOS via
+  their own `actions/upload-artifact` steps — so even a non-publishing run leaves every platform's
+  build downloadable from the run summary.
 - **`bootstrap-ios.yml`** - one-shot manual-dispatch workflow that regenerates the tracked
   `src-tauri/gen/apple` Xcode scaffold (see [Building iOS](#building-ios)).
 - **`ci.yml`** - builds `master` with `publish: false` so the Rust and npm caches a release restores
@@ -62,22 +62,25 @@ Every workflow uses the Rust version in `rust-toolchain.toml`
 ### Runner pinning
 
 Release binaries must not silently start depending on a newer host than the one they were tested
-against, so `build-desktop.yml`'s matrix pins its runners rather than tracking `-latest`:
+against, so `build-desktop.yml` and `build-apple.yml` pin their runners rather than tracking
+`-latest`:
 
 - **Linux** builds on the `ubuntu-latest` host inside an `ubuntu:22.04` container, so the glibc
   baseline (2.35) stays fixed even after GitHub retires the `ubuntu-22.04` runner image (deprecation
   begins 2026-09-17, removal 2027-04-17). The container supplies everything but the kernel and
   Docker itself, both provided by the host.
-- **macOS** builds pin `macos-15` (Xcode 16.4). Tauri sets `MACOSX_DEPLOYMENT_TARGET=10.13` by
-  default, and Xcode 26 (the default on `macos-latest`) only supports macOS 11+ deployment targets —
-  building there would silently raise the minimum supported macOS version.
+- **macOS** builds pin `macos-15` and use its Xcode 16.4. Tauri sets
+  `MACOSX_DEPLOYMENT_TARGET=10.13` by default, and Xcode 26 (the default on `macos-latest`) only
+  supports macOS 11+ deployment targets — building there would silently raise the minimum supported
+  macOS version.
 - **Windows** builds pin `windows-2025`, the same image `windows-latest` currently resolves to, so a
   future move to a newer image is a deliberate version bump rather than a silent one.
 
 Android and the PR checks stay on `ubuntu-latest`: their output doesn't depend on the host OS. iOS
-builds pin `macos-15` like the macOS desktop legs, and select Xcode 26.3 on it: the
-background-generation plugin uses `BGContinuedProcessingTask`, which the default Xcode 16.4 SDK
-lacks.
+builds in the same job as macOS but with Xcode 26.3: the background-generation plugin uses
+`BGContinuedProcessingTask`, which the Xcode 16.4 SDK lacks. Xcode 26.3 is selected for the whole
+machine, because Tauri doesn't pass `DEVELOPER_DIR` on to the plugin's Swift build, and the macOS
+steps set `DEVELOPER_DIR` to go back to 16.4.
 
 Dependabot (`.github/dependabot.yml`) opens one grouped PR a month for `github-actions` updates, so
 action versions don't drift the way the runner pins are meant to prevent. Each action runs at the
@@ -90,8 +93,8 @@ It also looks for a new stable Rust every Monday.
 GitHub Actions caches can only be restored from the current branch, the base branch of a PR, or the
 **default branch** (`master`) — never across different tag names. Since nothing builds on `master`
 by itself, every tag-triggered release would start every cache cold. `ci.yml` exists to prevent
-that: it runs `build-desktop.yml`, `build-android.yml` and `build-ios.yml` with `publish: false` on
-a weekly schedule (Fridays), on pushes to `master` that touch dependency files, workflow files or
+that: it runs `build-desktop.yml`, `build-android.yml` and `build-apple.yml` with `publish: false`
+on a weekly schedule (Fridays), on pushes to `master` that touch dependency files, workflow files or
 the Rust version, and on manual dispatch, so the caches those jobs leave behind on `master` are the
 ones a release restores. It skips the push `scripts/release.js` makes when it pushes a version bump
 to `master`: every cache key below already ignores the app's own version, so that push can only
@@ -262,21 +265,21 @@ unsigned by design.
 
 **One release per tag.** Both `release.yml` and `pre-release.yml` run a `create-release` job before
 the build matrix. It creates or reuses the GitHub release for the tag and passes its numeric ID to
-`build-desktop.yml` as `releaseId`, so the parallel desktop legs never look the release up
-themselves. `build-android.yml` depends on `create-release` and looks the release up by tag
-([why](release-evidence.md#one-release-per-tag)).
+`build-desktop.yml` and `build-apple.yml` as `releaseId`, so the desktop and macOS builds never look
+the release up themselves. `build-android.yml` depends on `create-release` and looks the release up
+by tag ([why](release-evidence.md#one-release-per-tag)).
 
 **Nothing ever uploads to an already-published release.** `create-release` starts with
 `.github/actions/release-guard`, which refuses the run when the tag's release is already published,
 or when a pushed tag doesn't match the version in `tauri.conf.json`. `build-desktop.yml`,
-`build-android.yml` and `build-ios.yml` each run the same guard again before their own upload step,
-because "Re-run failed jobs" skips `create-release`. The guard needs a current `gh`; the Linux
+`build-android.yml` and `build-apple.yml` each run the same guard again before their own upload
+step, because "Re-run failed jobs" skips `create-release`. The guard needs a current `gh`; the Linux
 desktop leg installs one from GitHub's own apt repository.
 
 **Only a publish step or a human makes a release public.** Both workflows create their release as a
-**draft**, and every upload step (`build-desktop.yml`'s `releaseDraft`, `build-android.yml`'s and
-`build-ios.yml`'s `draft`) sets `draft: true`, regardless of `prerelease`. In `pre-release.yml`, a
-`publish` job gated on the desktop and Android builds turns the draft into a pre-release with
+**draft**, and every upload step (`releaseDraft` for desktop and macOS, `draft` for Android and iOS)
+sets `draft: true`, regardless of `prerelease`. In `pre-release.yml`, a `publish` job gated on the
+desktop, Android and macOS builds turns the draft into a pre-release with
 `gh release edit --draft=false`; iOS is best-effort, so its failure leaves the `.ipa` missing
 without blocking the other platforms.
 
@@ -356,12 +359,12 @@ Mechanics worth knowing:
 - `tauri ios dev` drops the desktop-only `devtools` feature automatically through
   `src-tauri/tauri.ios.conf.json`, which Tauri merges into every `tauri ios` command.
 
-CI builds iOS in `.github/workflows/build-ios.yml` (reusable, on `macos-15`), wired into
-`release.yml`, `pre-release.yml` and `ci.yml` exactly like the Android leg. If `gen/apple` is not
-committed, that workflow runs `tauri ios init` on the runner itself — builds work from a bare
-checkout — but a committed scaffold (via the bootstrap workflow) is the preferred, reviewed state.
-Both workflows install XcodeGen (`brew install xcodegen`) when missing: the Tauri CLI only
-auto-installs it interactively, which a runner cannot do.
+CI builds iOS in `.github/workflows/build-apple.yml` (reusable, on `macos-15`), beside the two macOS
+builds. Every iOS step is best effort: a failure leaves a warning on the run and no `.ipa`, and the
+job carries on. If `gen/apple` is not committed, that workflow runs `tauri ios init` on the runner
+itself — builds work from a bare checkout — but a committed scaffold (via the bootstrap workflow) is
+the preferred, reviewed state. Both workflows install XcodeGen (`brew install xcodegen`) when
+missing: the Tauri CLI only auto-installs it interactively, which a runner cannot do.
 
 ### Building Android
 

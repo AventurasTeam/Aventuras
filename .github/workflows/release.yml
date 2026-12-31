@@ -62,9 +62,10 @@ jobs:
       prerelease: false
     secrets: inherit
 
-  build-ios:
+  build-apple:
     needs: create-release
-    uses: $/.github/workflows/build-ios.yml
+    uses: $/.github/workflows/build-apple.yml
     with:
       prerelease: false
+      releaseId: ${{ needs.create-release.outputs.release-id }}
     secrets: inherit

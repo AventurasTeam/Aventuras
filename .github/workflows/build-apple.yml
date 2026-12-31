@@ -1,0 +1,169 @@
+name: Build Apple
+
+# One job for all three Apple builds, so a run waits for a single ARM Mac runner. iOS builds beside
+# the two Mac builds, which take turns because they share a target folder. iOS has its own: in a
+# shared one, each side makes Cargo rebuild dependencies for the other.
+on:
+  workflow_call:
+    inputs:
+      prerelease:
+        description: 'Publish a pre-release; otherwise a draft release with updater metadata. Only read when publish is true.'
+        type: boolean
+        required: false
+        default: false
+      releaseId:
+        description: 'ID of the pre-created release to upload assets to. Required when publish is true.'
+        type: string
+        required: false
+        default: ''
+      publish:
+        description: 'Upload assets to the release; false to just build and warm caches'
+        type: boolean
+        required: false
+        default: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build Apple (macOS and iOS)
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install npm dependencies
+        uses: $/.github/actions/npm-install
+
+      # "Re-run failed jobs" skips create-release, so a job re-run after a release is
+      # published would otherwise overwrite its assets or latest.json.
+      - name: Refuse a published release
+        if: inputs.publish
+        uses: $/.github/actions/release-guard
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Rust
+        uses: $/.github/actions/setup-rust
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios
+
+      - name: Rust cache
+        uses: $/.github/actions/rust-cache
+        with:
+          key: apple
+          workspaces: |
+            src-tauri -> target
+            src-tauri -> target-mac
+
+      - name: Resolve build version
+        id: version
+        uses: $/.github/actions/build-version
+        with:
+          publish: ${{ inputs.publish }}
+
+      # Every build below passes tauri.prebuilt-frontend.conf.json, so none of them builds it again.
+      - name: Build the frontend
+        id: frontend
+        run: npm run build
+
+      # iOS is best effort: every iOS step may fail without failing the job, so it never blocks a
+      # release or marks master red.
+      #
+      # BGContinuedProcessingTask (the background-generation plugin) needs the iOS 26 SDK, and the
+      # macos-15 default Xcode is 16.4. It has to be selected for the whole machine: Tauri doesn't
+      # pass DEVELOPER_DIR on to the plugin's Swift build. The CLI only installs XcodeGen
+      # interactively, and the scaffold isn't committed yet (docs/development/release.md#building-ios).
+      - name: Prepare iOS
+        id: ios-setup
+        continue-on-error: true
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          if [ ! -f src-tauri/gen/apple/project.yml ]; then
+            echo "::notice::src-tauri/gen/apple is not committed; running tauri ios init (a committed scaffold is preferred — run the 'Bootstrap iOS scaffold' workflow and commit its ios-xcode-scaffold artifact)."
+            npx tauri ios init --skip-targets-install
+          fi
+
+      # Unsigned: no Apple certificates, profiles or signing secrets. The CLI writes only the base
+      # version into the app, so the file name takes the resolved one from here.
+      - name: Build unsigned IPA
+        id: ios
+        if: steps.ios-setup.outcome == 'success'
+        background: true
+        continue-on-error: true
+        timeout-minutes: 45
+        run: scripts/build-ios-unsigned.sh ${{ steps.version.outputs.config-args }} --config src-tauri/tauri.prebuilt-frontend.conf.json
+        env:
+          IPA_VERSION: ${{ steps.version.outputs.version }}
+
+      # Xcode 16.4, because Xcode 26 only supports macOS 11 and later, and the Intel build targets
+      # 10.13. With publish false, the empty tagName and releaseName put tauri-action in its "build
+      # only" mode; it uploads the bundles as workflow-run Artifacts either way.
+      - name: Build macOS (ARM)
+        uses: tauri-apps/tauri-action@v1.0.1
+        env: &mac-env
+          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+          CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target-mac
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ inputs.releaseId }}
+          tagName: ${{ inputs.publish && 'v__VERSION__' || '' }}
+          releaseName: ${{ inputs.publish && 'Aventuras v__VERSION__' || '' }}
+          releaseBody: ${{ inputs.prerelease && '**Pre-release build** — a test/preview release. Use at your own risk.' || 'See the assets to download and install this version.' }}
+          releaseDraft: true
+          prerelease: ${{ inputs.prerelease }}
+          uploadUpdaterJson: ${{ inputs.publish && !inputs.prerelease }}
+          uploadWorkflowArtifacts: true
+          releaseAssetNamePattern: '[name]_v[version]_[arch][setup][ext]'
+          args: --target aarch64-apple-darwin ${{ steps.version.outputs.config-args }} --config src-tauri/tauri.prebuilt-frontend.conf.json
+
+      - name: Build macOS (Intel)
+        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
+        uses: tauri-apps/tauri-action@v1.0.1
+        env: *mac-env
+        with:
+          releaseId: ${{ inputs.releaseId }}
+          tagName: ${{ inputs.publish && 'v__VERSION__' || '' }}
+          releaseName: ${{ inputs.publish && 'Aventuras v__VERSION__' || '' }}
+          releaseBody: ${{ inputs.prerelease && '**Pre-release build** — a test/preview release. Use at your own risk.' || 'See the assets to download and install this version.' }}
+          releaseDraft: true
+          prerelease: ${{ inputs.prerelease }}
+          uploadUpdaterJson: ${{ inputs.publish && !inputs.prerelease }}
+          uploadWorkflowArtifacts: true
+          releaseAssetNamePattern: '[name]_v[version]_[arch][setup][ext]'
+          args: --target x86_64-apple-darwin ${{ steps.version.outputs.config-args }} --config src-tauri/tauri.prebuilt-frontend.conf.json
+
+      - name: Wait for iOS
+        wait: ios
+
+      - name: Upload unsigned IPA
+        if: ${{ !cancelled() && steps.ios.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ios-ipa
+          path: Aventuras_v${{ steps.version.outputs.version }}_ios-arm64-unsigned.ipa
+          archive: false
+
+      # draft is always true: create-release leaves every release as a draft until its own publish
+      # step, or a person, publishes it (docs/development/release.md).
+      - name: Upload IPA to the release
+        if: ${{ !cancelled() && inputs.publish && steps.ios.outcome == 'success' }}
+        continue-on-error: true
+        uses: softprops/action-gh-release@v3.1.1
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          draft: true
+          prerelease: ${{ inputs.prerelease }}
+          files: Aventuras_v${{ steps.version.outputs.version }}_ios-arm64-unsigned.ipa
+
+      - name: Report a failed iOS build
+        if: ${{ !cancelled() && steps.ios.outcome != 'success' }}
+        run: echo "::warning title=No iOS build::The iOS build failed, so this run has no .ipa. The macOS builds aren't affected."

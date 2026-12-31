@@ -55,17 +55,15 @@ A third, discovered only in CI: **the CLI's signing defaults don't reach `xcodeb
   [`bootstrap-ios.yml`](../../.github/workflows/bootstrap-ios.yml) (manual dispatch, `macos-15`)
   runs `tauri ios init`, smoke-tests the full unsigned build, and uploads the scaffold as a workflow
   artifact for a maintainer to commit — mirroring the tracked `src-tauri/gen/android/` convention.
-  In practice, `build-ios.yml` also self-heals by running `init` on the runner when the scaffold is
-  absent (see §6, failure #1), so a bare checkout builds; a committed scaffold remains the
+  In practice, `build-apple.yml` also self-heals by running `init` on the runner when the scaffold
+  is absent (see §6, failure #1), so a bare checkout builds; a committed scaffold remains the
   preferred, reviewed state.
-- **Publication scope** — full integration: a reusable
-  [`build-ios.yml`](../../.github/workflows/build-ios.yml) wired into
+- **Publication scope** — full integration: the reusable
+  [`build-apple.yml`](../../.github/workflows/build-apple.yml), shared with macOS, wired into
   [`release.yml`](../../.github/workflows/release.yml),
-  [`pre-release.yml`](../../.github/workflows/pre-release.yml) (including its `publish.needs`), and
-  [`ci.yml`](../../.github/workflows/ci.yml), exactly matching the Android leg's shape. iOS is
-  best-effort: the `build-ios.yml` job runs `continue-on-error` for every caller, and the
-  pre-release `publish` job gates only on the desktop and Android legs, so an iOS-only failure never
-  blocks a release or marks `master` red.
+  [`pre-release.yml`](../../.github/workflows/pre-release.yml) and
+  [`ci.yml`](../../.github/workflows/ci.yml). iOS is best-effort: every iOS step runs
+  `continue-on-error`, so an iOS-only failure never blocks a release or marks `master` red.
 - **Devtools feature** — `tauri.release.conf.json` empties `build.features` for CI/release builds,
   and `tauri.ios.conf.json` (§4) does the same for every `tauri ios` command, dropping the
   desktop-only `tauri-plugin-devtools`.
@@ -111,13 +109,13 @@ macOS-only (guards on `uname`, repo root, tool availability). Steps:
    (`codesign -dv` must fail), `.ipa` contains `Payload/<app>/Aventuras` and `Info.plist`, each
    checked separately.
 
-### `.github/workflows/build-ios.yml` — the reusable CI leg
+### `.github/workflows/build-apple.yml` — the reusable CI job
 
-Mirrors `build-android.yml` (`workflow_call` with `prerelease`/`publish` inputs, `macos-15`).
-iOS-specific steps worth knowing:
+Builds iOS beside the two macOS builds (`workflow_call`, `macos-15`). iOS-specific steps worth
+knowing:
 
 - **Select Xcode 26** — `BGContinuedProcessingTask` needs the iOS 26 SDK; the runner's default Xcode
-  is older.
+  is older. The macOS steps set `DEVELOPER_DIR` to keep using that one.
 - **Ensure XcodeGen** (`brew install xcodegen`) — the CLI only auto-installs it interactively,
   impossible on a runner.
 - **Generate the scaffold if not committed** — `tauri ios init --skip-targets-install` when
@@ -125,7 +123,7 @@ iOS-specific steps worth knowing:
 - The build script gets `IPA_VERSION` from the build-version action, so the upload steps use the
   exact `.ipa` name (see failure #5).
 
-The Rust cache follows [ci-caching.md](ci-caching.md). No signing secrets are referenced anywhere.
+The Rust cache follows [ci-caching.md](ci-caching.md). No iOS step references a signing secret.
 
 ### `.github/workflows/bootstrap-ios.yml` — one-shot scaffold generator
 
@@ -136,10 +134,9 @@ unsigned build and upload the test `.ipa`.
 
 ### Orchestrator wiring (additive)
 
-- `release.yml` / `pre-release.yml`: a `build-ios` job (`needs: create-release`). `pre-release`'s
-  `publish` job keeps `build-ios` in `needs` for ordering but gates only on the desktop and Android
-  results (iOS is best-effort).
-- `ci.yml`: a `build-ios` job with `publish: false` and the same version-bump skip guard. No
+- `release.yml` / `pre-release.yml`: a `build-apple` job (`needs: create-release`). It succeeds
+  without iOS, so `pre-release`'s `publish` job still runs when only iOS failed.
+- `ci.yml`: a `build-apple` job with `publish: false` and the same version-bump skip guard. No
   iOS-specific path triggers: besides the weekly schedule and manual dispatch, iOS builds only on
   the shared dependency and workflow paths, so a change confined to iOS files doesn't rebuild every
   desktop and Android leg whose caches don't depend on them.
@@ -200,9 +197,9 @@ The target repo was a scratch fork (`TheDWz/AventurasiOStest`) pushing straight 
 `ci.yml` ran the full matrix on every fix. Five failures, five lessons:
 
 1. **"src-tauri/gen/apple is not committed"** — the original workflow required the bootstrap
-   scaffold to be committed first. _Fix:_ `build-ios.yml` now runs `tauri ios init` on the runner
-   itself when the scaffold is absent; the bootstrap workflow remains the way to produce a reviewed,
-   committed scaffold.
+   scaffold to be committed first. _Fix:_ `build-ios.yml` (now `build-apple.yml`) runs
+   `tauri ios init` on the runner itself when the scaffold is absent; the bootstrap workflow remains
+   the way to produce a reviewed, committed scaffold.
 2. **`tauri ios init: unexpected argument '--ci'` (latent, caught by binary inspection)** — `--ci`
    belongs to `tauri init`, not `tauri ios init`. _Fix:_ dropped the flag before it ever reached CI.
    Lesson: verify flags against the actual binary, not blog posts.
@@ -288,7 +285,7 @@ scripts/build-ios-unsigned.sh --config src-tauri/tauri.release.conf.json
 | Artifact                        | Where                                                |
 | ------------------------------- | ---------------------------------------------------- |
 | Build script                    | `scripts/build-ios-unsigned.sh`                      |
-| CI build leg                    | `.github/workflows/build-ios.yml`                    |
+| CI build job                    | `.github/workflows/build-apple.yml`                  |
 | One-shot scaffold generator     | `.github/workflows/bootstrap-ios.yml`                |
 | Xcode scaffold (once committed) | `src-tauri/gen/apple/`                               |
 | Per-user build instructions     | [release.md → Building iOS](release.md#building-ios) |

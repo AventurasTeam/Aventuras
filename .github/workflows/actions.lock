@@ -18,6 +18,14 @@ workflows:
         - 'gradle/actions@v6.5.0'
         - 'softprops/action-gh-release@v3.1.1'
         - 'swatinem/rust-cache@v2.9.3'
+    '.github/workflows/build-apple.yml':
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.2.0'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'softprops/action-gh-release@v3.1.1'
+        - 'swatinem/rust-cache@v2.9.3'
+        - 'tauri-apps/tauri-action@v1.0.1'
     '.github/workflows/build-desktop.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -25,13 +33,6 @@ workflows:
         - 'samypr100/setup-dev-drive@v4.1.0'
         - 'swatinem/rust-cache@v2.9.3'
         - 'tauri-apps/tauri-action@v1.0.1'
-    '.github/workflows/build-ios.yml':
-        - 'actions/cache@v6.1.0'
-        - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.2.0'
-        - 'actions/upload-artifact@v7.0.2'
-        - 'softprops/action-gh-release@v3.1.1'
-        - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/checks.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'

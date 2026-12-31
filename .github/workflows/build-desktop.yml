@@ -1,5 +1,6 @@
 name: Build Desktop
 
+# Linux and Windows. The Macs are in build-apple.yml.
 on:
   workflow_call:
     inputs:
@@ -38,14 +39,6 @@ jobs:
             container: ''
             target: x86_64-pc-windows-msvc
             artifact_name: windows
-          - runner: macos-15
-            container: ''
-            target: x86_64-apple-darwin
-            artifact_name: macos-intel
-          - runner: macos-15
-            container: ''
-            target: aarch64-apple-darwin
-            artifact_name: macos-arm
 
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
