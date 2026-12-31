@@ -41,7 +41,10 @@ Only what moved the story:
 
 ## What to Exclude
 - **Interpretation.** Not what the chapter means, or how it is written — a later reader wants the events back, and a thematic reading cannot be searched.
-- Dialogue quoted at length, unless a line is itself the turning point.`,
+- Dialogue quoted at length, unless a line is itself the turning point.
+
+## Language
+Write the summary in the exact same language as the provided chapter content. Preserve proper nouns and key quotes in their original wording.`,
   userContent: `{{ previousContext }}Summarize this story chapter and extract metadata.
 
 CHAPTER CONTENT:
