@@ -1,0 +1,44 @@
+name: 'Set up Rust'
+description: >
+  Installs the Rust version and components rust-toolchain.toml names, and any extra targets. Run it
+  before the rust-cache action, which puts the rustc version in its key.
+
+inputs:
+  targets:
+    description: 'Comma-separated target triples to add'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # The Linux desktop build's container has no rustup.
+    - name: Install rustup if missing
+      id: install-rustup
+      shell: bash
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused -fsSL https://sh.rustup.rs \
+            | sh -s -- --default-toolchain none -y
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+        fi
+
+    - name: Install the pinned toolchain
+      id: install-toolchain
+      shell: bash
+      run: rustup toolchain install --no-self-update
+
+    - name: Add targets
+      id: add-targets
+      if: inputs.targets != ''
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: rustup target add ${TARGETS//,/ }
+
+    - name: Show the Rust version
+      id: show-version
+      shell: bash
+      run: |
+        echo "CARGO_TERM_COLOR=${CARGO_TERM_COLOR:-always}" >> "$GITHUB_ENV"
+        rustc --version --verbose

@@ -34,10 +34,7 @@ GitHub Actions workflows in `.github/workflows/`:
   targeting `master`, with no path filter.
 - **`rust-lint.yml`** ("Rust Lint") - runs `cargo fmt --check` and `cargo clippy -D warnings` on
   pull requests targeting `master`, and pushes to `master`, that touch Rust sources or the Cargo
-  manifest or lockfile. Clippy runs on a pinned toolchain, so a new stable's lints cannot fail an
-  unrelated PR. The version appears in both `rust-lint.yml` and the `lint:rust`/`lint:rust:fix`
-  scripts in `package.json`; bump them together and fix whatever the new lints report. Builds and
-  rustfmt use latest stable.
+  manifest or lockfile.
 - **`docs-check.yml`** - runs `docs:check` and the migration guard on every pull request targeting
   `master`, with no path filter.
 - **`build-desktop.yml`**, **`build-android.yml`** and **`build-ios.yml`** - reusable workflows that
@@ -57,6 +54,9 @@ GitHub Actions workflows in `.github/workflows/`:
   [Build caching and speed](#build-caching-and-speed) and [Build version](#build-version).
 
 The workflows that create a release are under [Creating a New Release](#creating-a-new-release).
+
+Every workflow uses the Rust version in `rust-toolchain.toml`
+([one-rust-version](../decisions/2026-12-30-one-rust-version.md)).
 
 ### Runner pinning
 
@@ -87,11 +87,11 @@ GitHub Actions caches can only be restored from the current branch, the base bra
 **default branch** (`master`) — never across different tag names. Since nothing builds on `master`
 by itself, every tag-triggered release would start every cache cold. `ci.yml` exists to prevent
 that: it runs `build-desktop.yml`, `build-android.yml` and `build-ios.yml` with `publish: false` on
-a weekly schedule (Fridays, the day after Rust's stable release day), on pushes to `master` that
-touch dependency or workflow files, and on manual dispatch, so the caches those jobs leave behind on
-`master` are the ones a release restores. It skips the push `scripts/release.js` makes when it
-pushes a version bump to `master`: every cache key below already ignores the app's own version, so
-that push can only rebuild for nothing.
+a weekly schedule (Fridays), on pushes to `master` that touch dependency files, workflow files or
+the Rust version, and on manual dispatch, so the caches those jobs leave behind on `master` are the
+ones a release restores. It skips the push `scripts/release.js` makes when it pushes a version bump
+to `master`: every cache key below already ignores the app's own version, so that push can only
+rebuild for nothing.
 
 - **Rust** (`swatinem/rust-cache`) goes through the `.github/actions/rust-cache` composite action in
   all three build workflows and `rust-lint.yml`'s Clippy job, the one place that sets

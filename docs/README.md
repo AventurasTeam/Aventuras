@@ -32,6 +32,8 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
 
 - Create releases only with the Create Release workflow, and let nothing else bypass the
   repository's rulesets. [releases-run-in-actions](decisions/2026-12-22-releases-run-in-actions.md)
+- Pin one Rust version for the whole repository, used by every developer, build and check.
+  [one-rust-version](decisions/2026-12-30-one-rust-version.md)
 
 ## ai-providers: AI services, providers, models, and prompt assembly
 

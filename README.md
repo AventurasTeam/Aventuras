@@ -60,7 +60,8 @@ No API keys in config files — providers are set up in the app, under Settings 
 
 ## Build from source
 
-Requires the Node.js version in [`.nvmrc`](.nvmrc), the latest stable Rust, (for Android) the
+Requires the Node.js version in [`.nvmrc`](.nvmrc), Rust through [rustup](https://rustup.rs/), which
+installs the version in [`rust-toolchain.toml`](rust-toolchain.toml) by itself, (for Android) the
 Android SDK, NDK r27d and JDK 21–24, and (for iOS) a Mac with Xcode.
 
 ```bash

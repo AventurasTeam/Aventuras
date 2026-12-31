@@ -217,10 +217,10 @@ Consequences:
 - A dependency, feature or profile change starts every Rust cache cold: on the first `master` run
   after it merges, and on any PR that makes it (a PR cannot fall back to the old entry either).
 - A release version bump changes neither hash, so release runs keep hitting.
-- A new rustc still starts everything cold through rust-cache's own prefix. Clippy pins its
-  toolchain, so for it the dependency hash is the only reset.
+- A new rustc still starts everything cold through rust-cache's own prefix. Every job uses the
+  version in `rust-toolchain.toml`, so that happens when a bump merges, not when Rust releases.
 - A partial match is still possible within one dependency hash, when only `.cargo/config.toml` or
-  `rust-toolchain*` changes. Those change rarely.
+  the components in `rust-toolchain.toml` change. Those change rarely.
 - During a dependency-update merge, the new entries are saved while the old ones still exist until
   GitHub evicts them (unused for 7 days, or least-recently-used once over 10 GB). The old ones are
   the least recently used, so they go first. Deleting them by hand (`gh cache list --key v0-rust-`

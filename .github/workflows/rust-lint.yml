@@ -8,6 +8,7 @@ on:
       - 'src-tauri/**/*.rs'
       - 'src-tauri/Cargo.toml'
       - 'src-tauri/Cargo.lock'
+      - 'rust-toolchain.toml'
       - '.github/workflows/rust-lint.yml'
       - 'scripts/ci/cargo-deps-hash.js'
       - '.github/actions/rust-cache/**'
@@ -19,6 +20,7 @@ on:
       - 'src-tauri/**/*.rs'
       - 'src-tauri/Cargo.toml'
       - 'src-tauri/Cargo.lock'
+      - 'rust-toolchain.toml'
       - '.github/workflows/rust-lint.yml'
       - 'scripts/ci/cargo-deps-hash.js'
       - '.github/actions/rust-cache/**'
@@ -41,9 +43,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+        uses: ./.github/actions/setup-rust
 
       - name: Check formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -64,11 +64,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
-      # Pinned so a new stable's lints cannot fail an unrelated PR; keep in step with lint:rust in package.json.
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          components: clippy
+        uses: ./.github/actions/setup-rust
 
       - name: Rust cache
         uses: ./.github/actions/rust-cache

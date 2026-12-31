@@ -85,8 +85,8 @@ in [docs/README.md](../README.md); local ones are reached from the code they gov
   [release.md](release.md#the-updater)
 - Keep `RELEASE_REPO` in `updater.ts` and `updater.endpoints` in `tauri.conf.json` in step.
   [release.md](release.md#the-updater)
-- Bump the pinned Clippy toolchain in `rust-lint.yml` and `package.json` together.
-  [release.md](release.md#continuous-integration)
+- Change the Rust version only in `rust-toolchain.toml`.
+  [one-rust-version](../decisions/2026-12-30-one-rust-version.md)
 - Move a release runner to a newer image only by a deliberate bump.
   [release.md](release.md#runner-pinning)
 - Bump the `android-v2` key suffix to change what Android's Rust cache stores.
