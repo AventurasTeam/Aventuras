@@ -21,6 +21,10 @@ export function detectPackageManager(rootDir = process.cwd()) {
  * installed it globally, as opposed to mise's `.exe` shims. `execFile`/`spawn` cannot launch
  * a `.cmd` directly, so both go through `cmd.exe` rather than `shell: true` (Node deprecated
  * that combination, DEP0190).
+ *
+ * @param {string} pm
+ * @param {string[]} args
+ * @returns {[string, string[]]}
  */
 export function commandFor(pm, args, platform = process.platform) {
   if (platform === 'win32') return ['cmd.exe', ['/c', pm, ...args]]
