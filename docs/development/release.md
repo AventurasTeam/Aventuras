@@ -12,45 +12,42 @@ Managed by [lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`)
 
 - **pre-commit**: runs `scripts/check-migrations.ts` against staged `src-tauri/migrations/*.sql`
   files to reject CRLF line endings.
-- **pre-push**: runs `lint:ts` (ESLint), `check` (type-checking) and `lint:rust`
-  (`cargo fmt --check` and `cargo clippy -D warnings`) via `scripts/pm.js`. Each runs only when the
-  commits being pushed touch a file its `glob` matches, and then runs over the whole project, not
-  just those files. `docs:check` and the migration guard (`check-migrations.ts --guard`) have no
-  `glob` and run on every push.
+- **pre-push**: runs only quick checks, side by side. Prettier checks the pushed files that `format`
+  covers, and `cargo fmt --check` runs when a Rust file is. `docs:check` and the migration guard
+  (`check-migrations.ts --guard`) run on every push. Lint, type-checking, tests and Clippy run in
+  CI, or locally with `npm run preflight`.
 
-`lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. Hooks and CI call
-the per-language scripts, so a JS-only path never needs the Rust toolchain.
+`lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. `test` does the
+same with `test:ts` and `test:rust`. CI calls the per-language scripts, so a JS-only path never
+needs the Rust toolchain. `format:check` covers only what Prettier formats: rustfmt is quick enough
+to stay part of `lint:rust`.
 
 `scripts/pm.js` picks the package manager at run time (`detectPackageManager` in
 `scripts/package-manager.js`): `aube` when it did the install (`node_modules/.aube-state` exists)
 and is still on `PATH`, `npm` otherwise. `pm.js` drives Tauri's
-`beforeDevCommand`/`beforeBuildCommand` and the `lint`/`lint:fix` aggregates, so those work
+`beforeDevCommand`/`beforeBuildCommand` and the `lint`/`lint:fix`/`test` aggregates, so those work
 unchanged for npm users and route through aube wherever aube did the install.
 
 ## Continuous Integration
 
 GitHub Actions workflows in `.github/workflows/`:
 
-- **`lint-and-typecheck.yml`** - runs `lint:ts`, `check`, `test`, and `build` on every pull request
-  targeting `master`, with no path filter.
-- **`rust-lint.yml`** ("Rust Lint") - runs `cargo fmt --check` and `cargo clippy -D warnings` on
-  pull requests targeting `master`, and pushes to `master`, that touch Rust sources or the Cargo
-  manifest or lockfile. Clippy runs on a pinned toolchain, so a new stable's lints cannot fail an
-  unrelated PR. The version appears in both `rust-lint.yml` and the `lint:rust`/`lint:rust:fix`
-  scripts in `package.json`; bump them together and fix whatever the new lints report. Builds and
-  rustfmt use latest stable.
-- **`docs-check.yml`** - runs `docs:check` and the migration guard on every pull request targeting
-  `master`, with no path filter.
-- **`build-desktop.yml`**, **`build-android.yml`** and **`build-ios.yml`** - reusable workflows that
-  hold the build jobs for the release workflows and `ci.yml`, switched by a single `prerelease`
-  input. Desktop builds signed binaries for Linux, Windows and macOS (Intel + Apple Silicon) via
-  `tauri-apps/tauri-action`; Android builds, lints and signs the APK; iOS builds an unsigned device
-  `.ipa` (`build-ios.yml` also takes a `prerelease` input, but no signing inputs at all). All take a
-  `publish` input (default `true`); `false` skips the GitHub Release upload, which is what `ci.yml`
-  uses. Every workflow uploads its build output as a workflow-run Artifact regardless of `publish` —
-  desktop via `tauri-action`'s `uploadWorkflowArtifacts`, Android and iOS via their own
-  `actions/upload-artifact` steps — so even a non-publishing run leaves every platform's build
-  downloadable from the run summary.
+- **`checks.yml`** - the checks every pull request into `master` has to pass, in three jobs that
+  start together: "Docs and migrations", "TypeScript" and "Rust". A failed check doesn't stop the
+  others, and `npm run preflight` runs the same checks locally, read from this file. The Rust job
+  checks formatting, Clippy and the tests, and passes without running them when nothing they read
+  has changed. It also runs on `master`, to save its cache.
+  ([pr-checks-are-independent](../decisions/2026-12-30-pr-checks-are-independent.md))
+- **`build-desktop.yml`**, **`build-android.yml`** and **`build-apple.yml`** - reusable workflows
+  that hold the build jobs for the release workflows and `ci.yml`, switched by a single `prerelease`
+  input. Desktop builds signed binaries for Linux and Windows via `tauri-apps/tauri-action`; Android
+  builds, lints and signs the APK; Apple builds macOS (Intel + Apple Silicon) the same way as
+  desktop, plus an unsigned iOS `.ipa`, in one job so a run waits for a single Mac runner. All take
+  a `publish` input (default `true`); `false` skips the GitHub Release upload, which is what
+  `ci.yml` uses. Every workflow uploads its build output as a workflow-run Artifact regardless of
+  `publish` — desktop and macOS via `tauri-action`'s `uploadWorkflowArtifacts`, Android and iOS via
+  their own `actions/upload-artifact` steps — so even a non-publishing run leaves every platform's
+  build downloadable from the run summary.
 - **`bootstrap-ios.yml`** - one-shot manual-dispatch workflow that regenerates the tracked
   `src-tauri/gen/apple` Xcode scaffold (see [Building iOS](#building-ios)).
 - **`ci.yml`** - builds `master` with `publish: false` so the Rust and npm caches a release restores
@@ -59,49 +56,58 @@ GitHub Actions workflows in `.github/workflows/`:
 
 The workflows that create a release are under [Creating a New Release](#creating-a-new-release).
 
+Every workflow uses the Rust version in `rust-toolchain.toml`
+([one-rust-version](../decisions/2026-12-30-one-rust-version.md)).
+
 ### Runner pinning
 
 Release binaries must not silently start depending on a newer host than the one they were tested
-against, so `build-desktop.yml`'s matrix pins its runners rather than tracking `-latest`:
+against, so `build-desktop.yml` and `build-apple.yml` pin their runners rather than tracking
+`-latest`:
 
 - **Linux** builds on the `ubuntu-latest` host inside an `ubuntu:22.04` container, so the glibc
   baseline (2.35) stays fixed even after GitHub retires the `ubuntu-22.04` runner image (deprecation
   begins 2026-09-17, removal 2027-04-17). The container supplies everything but the kernel and
   Docker itself, both provided by the host.
-- **macOS** builds pin `macos-15` (Xcode 16.4). Tauri sets `MACOSX_DEPLOYMENT_TARGET=10.13` by
-  default, and Xcode 26 (the default on `macos-latest`) only supports macOS 11+ deployment targets —
-  building there would silently raise the minimum supported macOS version.
+- **macOS** builds pin `macos-15` and use its Xcode 16.4. Tauri sets
+  `MACOSX_DEPLOYMENT_TARGET=10.13` by default, and Xcode 26 (the default on `macos-latest`) only
+  supports macOS 11+ deployment targets — building there would silently raise the minimum supported
+  macOS version.
 - **Windows** builds pin `windows-2025`, the same image `windows-latest` currently resolves to, so a
   future move to a newer image is a deliberate version bump rather than a silent one.
 
-Android and the lint job stay on `ubuntu-latest`: their output doesn't depend on the host OS. iOS
-builds pin `macos-15` like the macOS desktop legs, and select Xcode 26.3 on it: the
-background-generation plugin uses `BGContinuedProcessingTask`, which the default Xcode 16.4 SDK
-lacks.
+Android and the PR checks stay on `ubuntu-latest`: their output doesn't depend on the host OS. iOS
+builds in the same job as macOS but with Xcode 26.3: the background-generation plugin uses
+`BGContinuedProcessingTask`, which the Xcode 16.4 SDK lacks. Xcode 26.3 is selected for the whole
+machine, because Tauri doesn't pass `DEVELOPER_DIR` on to the plugin's Swift build, and the macOS
+steps set `DEVELOPER_DIR` to go back to 16.4.
 
 Dependabot (`.github/dependabot.yml`) opens one grouped PR a month for `github-actions` updates, so
-action versions don't drift the way the runner pins are meant to prevent.
+action versions don't drift the way the runner pins are meant to prevent. Each action runs at the
+commit `.github/workflows/actions.lock` records, which Dependabot updates in the same PR. After
+changing a `uses:` by hand, run `gh actions-lock` (`gh extension install github/gh-actions-lock`).
+It also looks for a new stable Rust every Monday.
 
 ### Build caching and speed
 
 GitHub Actions caches can only be restored from the current branch, the base branch of a PR, or the
 **default branch** (`master`) — never across different tag names. Since nothing builds on `master`
 by itself, every tag-triggered release would start every cache cold. `ci.yml` exists to prevent
-that: it runs `build-desktop.yml`, `build-android.yml` and `build-ios.yml` with `publish: false` on
-a weekly schedule (Fridays, the day after Rust's stable release day), on pushes to `master` that
-touch dependency or workflow files, and on manual dispatch, so the caches those jobs leave behind on
-`master` are the ones a release restores. It skips the push `scripts/release.js` makes when it
-pushes a version bump to `master`: every cache key below already ignores the app's own version, so
-that push can only rebuild for nothing.
+that: it runs `build-desktop.yml`, `build-android.yml` and `build-apple.yml` with `publish: false`
+on a weekly schedule (Fridays), on pushes to `master` that touch dependency files, workflow files or
+the Rust version, and on manual dispatch, so the caches those jobs leave behind on `master` are the
+ones a release restores. It skips the push `scripts/release.js` makes when it pushes a version bump
+to `master`: every cache key below already ignores the app's own version, so that push can only
+rebuild for nothing.
 
 - **Rust** (`swatinem/rust-cache`) goes through the `.github/actions/rust-cache` composite action in
-  all three build workflows and `rust-lint.yml`'s Clippy job, the one place that sets
+  all three build workflows and `checks.yml`'s Rust job, the one place that sets
   `save-if: ${{ github.ref == 'refs/heads/master' }}`. Only `ci.yml` (or a run of
   `release.yml`/`pre-release.yml` if one is ever dispatched from `master` directly) writes the build
-  caches, and Clippy's `master` push run saves its own while PRs only restore, so a PR's ~600 MiB
-  `target/` never lands in a scope no other run can read. The action also ends every `key` in a hash
-  of the Rust dependency set (`scripts/ci/cargo-deps-hash.js`), so a dependency, feature or profile
-  change starts each Rust cache cold instead of saving the new artifacts beside the old ones. See
+  caches, and the Rust job's `master` runs save its own while PRs only restore, so a PR's `target/`
+  never lands in a scope no other run can read. The action also ends every `key` in a hash of the
+  Rust dependency set (`scripts/ci/cargo-deps-hash.js`), so a dependency, feature or profile change
+  starts each Rust cache cold instead of saving the new artifacts beside the old ones. See
   [ci-caching.md](ci-caching.md#rust-cache-growth).
 - **Gradle** is cached by `setup-gradle`'s basic provider, which saves only from `master`. See
   [ci-caching.md](ci-caching.md#gradle).
@@ -124,10 +130,10 @@ The action copies the checkout onto it and exports `DEV_DRIVE_WORKSPACE`; the np
 `build-version`, `rust-cache` and `tauri-action` steps all take that directory (falling back to `.`
 on the other legs, where it is unset), so `node_modules`, `build/` and `target/` live on the Dev
 Drive. `CARGO_HOME` and `npm_config_cache` are pointed there too, so the cache restores land on it.
-The rustup toolchain stays on `C:`. Local actions (`uses: ./.github/actions/...`) and
-`release-guard` still resolve against the original checkout, which has the same contents. The Dev
-Drive is not marked trusted or added to Defender's exclusions, because real-time monitoring is
-already off on the runner image ([evidence](release-evidence.md#windows-dev-drive-and-defender)).
+The rustup toolchain stays on `C:`. `release-guard` still reads the original checkout, which has the
+same contents. The Dev Drive is not marked trusted or added to Defender's exclusions, because
+real-time monitoring is already off on the runner image
+([evidence](release-evidence.md#windows-dev-drive-and-defender)).
 
 `build-android.yml` builds `--apk` only and targets `aarch64`, `armv7` and `x86_64`
 ([why](release-evidence.md#android-builds)). All three build workflows pass
@@ -259,21 +265,21 @@ unsigned by design.
 
 **One release per tag.** Both `release.yml` and `pre-release.yml` run a `create-release` job before
 the build matrix. It creates or reuses the GitHub release for the tag and passes its numeric ID to
-`build-desktop.yml` as `releaseId`, so the parallel desktop legs never look the release up
-themselves. `build-android.yml` depends on `create-release` and looks the release up by tag
-([why](release-evidence.md#one-release-per-tag)).
+`build-desktop.yml` and `build-apple.yml` as `releaseId`, so the desktop and macOS builds never look
+the release up themselves. `build-android.yml` depends on `create-release` and looks the release up
+by tag ([why](release-evidence.md#one-release-per-tag)).
 
 **Nothing ever uploads to an already-published release.** `create-release` starts with
 `.github/actions/release-guard`, which refuses the run when the tag's release is already published,
 or when a pushed tag doesn't match the version in `tauri.conf.json`. `build-desktop.yml`,
-`build-android.yml` and `build-ios.yml` each run the same guard again before their own upload step,
-because "Re-run failed jobs" skips `create-release`. The guard needs a current `gh`; the Linux
+`build-android.yml` and `build-apple.yml` each run the same guard again before their own upload
+step, because "Re-run failed jobs" skips `create-release`. The guard needs a current `gh`; the Linux
 desktop leg installs one from GitHub's own apt repository.
 
 **Only a publish step or a human makes a release public.** Both workflows create their release as a
-**draft**, and every upload step (`build-desktop.yml`'s `releaseDraft`, `build-android.yml`'s and
-`build-ios.yml`'s `draft`) sets `draft: true`, regardless of `prerelease`. In `pre-release.yml`, a
-`publish` job gated on the desktop and Android builds turns the draft into a pre-release with
+**draft**, and every upload step (`releaseDraft` for desktop and macOS, `draft` for Android and iOS)
+sets `draft: true`, regardless of `prerelease`. In `pre-release.yml`, a `publish` job gated on the
+desktop, Android and macOS builds turns the draft into a pre-release with
 `gh release edit --draft=false`; iOS is best-effort, so its failure leaves the `.ipa` missing
 without blocking the other platforms.
 
@@ -353,12 +359,12 @@ Mechanics worth knowing:
 - `tauri ios dev` drops the desktop-only `devtools` feature automatically through
   `src-tauri/tauri.ios.conf.json`, which Tauri merges into every `tauri ios` command.
 
-CI builds iOS in `.github/workflows/build-ios.yml` (reusable, on `macos-15`), wired into
-`release.yml`, `pre-release.yml` and `ci.yml` exactly like the Android leg. If `gen/apple` is not
-committed, that workflow runs `tauri ios init` on the runner itself — builds work from a bare
-checkout — but a committed scaffold (via the bootstrap workflow) is the preferred, reviewed state.
-Both workflows install XcodeGen (`brew install xcodegen`) when missing: the Tauri CLI only
-auto-installs it interactively, which a runner cannot do.
+CI builds iOS in `.github/workflows/build-apple.yml` (reusable, on `macos-15`), beside the two macOS
+builds. Every iOS step is best effort: a failure leaves a warning on the run and no `.ipa`, and the
+job carries on. If `gen/apple` is not committed, that workflow runs `tauri ios init` on the runner
+itself — builds work from a bare checkout — but a committed scaffold (via the bootstrap workflow) is
+the preferred, reviewed state. Both workflows install XcodeGen (`brew install xcodegen`) when
+missing: the Tauri CLI only auto-installs it interactively, which a runner cannot do.
 
 ### Building Android
 

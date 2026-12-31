@@ -14,10 +14,12 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "tauri": "tauri",
-    "test": "vitest run --project app",
+    "test": "node scripts/pm.js run test:ts && node scripts/pm.js run test:rust",
+    "test:ts": "vitest run --project app",
     "test:scripts": "vitest run --project scripts",
-    "test:all": "vitest run",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --all-features",
     "test:watch": "vitest --project app",
+    "preflight": "node scripts/preflight.ts",
     "fake-provider": "node scripts/fake-provider.mjs",
     "docs:gen": "node scripts/docs-check.ts --write",
     "docs:check": "node scripts/docs-check.ts",
@@ -25,9 +27,10 @@
     "lint:fix": "node scripts/pm.js run lint:ts:fix && node scripts/pm.js run lint:rust:fix",
     "lint:ts": "eslint .",
     "lint:ts:fix": "eslint . --fix",
-    "lint:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo +1.100.0 clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings",
-    "lint:rust:fix": "cargo +1.100.0 clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features --fix --allow-dirty -- -D warnings && cargo fmt --manifest-path src-tauri/Cargo.toml",
-    "format": "prettier --write \"**/*.{ts,js,svelte,json,css,html}\""
+    "lint:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings",
+    "lint:rust:fix": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features --fix --allow-dirty -- -D warnings && cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "format": "prettier --write \"**/*.{js,mjs,cjs,ts,svelte,json,css,html}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,cjs,ts,svelte,json,css,html}\""
   },
   "license": "AGPL-3.0",
   "dependencies": {

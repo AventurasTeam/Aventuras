@@ -60,7 +60,8 @@ No API keys in config files — providers are set up in the app, under Settings 
 
 ## Build from source
 
-Requires the Node.js version in [`.nvmrc`](.nvmrc), the latest stable Rust, (for Android) the
+Requires the Node.js version in [`.nvmrc`](.nvmrc), Rust through [rustup](https://rustup.rs/), which
+installs the version in [`rust-toolchain.toml`](rust-toolchain.toml) by itself, (for Android) the
 Android SDK, NDK r27d and JDK 21–24, and (for iOS) a Mac with Xcode.
 
 ```bash
@@ -70,15 +71,16 @@ npm install
 npx tauri dev
 ```
 
-| Script            | Does                                                               |
-| ----------------- | ------------------------------------------------------------------ |
-| `npm run dev`     | Vite dev server (frontend only)                                    |
-| `npx tauri dev`   | full app, with hot reload                                          |
-| `npm run build`   | production build                                                   |
-| `npm run check`   | type checking (`svelte-check`)                                     |
-| `npm test`        | test suite (Vitest)                                                |
-| `npm run lint`    | `lint:ts` (ESLint) and `lint:rust` (rustfmt, Clippy); `:fix` fixes |
-| `npm run format`  | Prettier                                                           |
+| Script              | Does                                                               |
+| ------------------- | ------------------------------------------------------------------ |
+| `npm run dev`       | Vite dev server (frontend only)                                    |
+| `npx tauri dev`     | full app, with hot reload                                          |
+| `npm run build`     | production build                                                   |
+| `npm run check`     | type checking (`svelte-check`)                                     |
+| `npm test`          | `test:ts` (Vitest) and `test:rust` (`cargo test`)                  |
+| `npm run preflight` | every check of our own code a pull request has to pass             |
+| `npm run lint`      | `lint:ts` (ESLint) and `lint:rust` (rustfmt, Clippy); `:fix` fixes |
+| `npm run format`    | Prettier                                                           |
 
 Desktop builds are `npx tauri build`; Android and iOS are documented in
 [docs/development/release.md](docs/development/release.md). iOS produces an **unsigned**
@@ -95,7 +97,7 @@ Harper.js (WASM) · Vitest
 Start with [AGENTS.md](AGENTS.md), the working rules for people and coding agents alike.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the code, [docs/README.md](docs/README.md) indexes
 the decisions that span areas, and [docs/development](docs/development/README.md) lists the
-development rules. CI runs lint, type-check, tests and a build on every PR against `master`, `develop` or `dev`.
+development rules. Every PR into `master` has to pass the docs, migration, TypeScript and Rust checks.
 
 ## Acknowledgments
 

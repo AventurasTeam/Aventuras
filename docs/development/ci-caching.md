@@ -207,20 +207,20 @@ are needed"). An exact-match-only restore mode
 `scripts/ci/cargo-deps-hash.js` hashes `Cargo.lock`'s registry and git packages (dropping path
 crates such as `aventura`, the same filter rust-cache uses) and `src-tauri/Cargo.toml` without the
 `[package]` version line. The `.github/actions/rust-cache` composite action appends the hash to the
-`key` of all four rust-cache users (`build-desktop.yml`, `build-android.yml`, `build-ios.yml`,
-`rust-lint.yml`'s Clippy job), and fails the step if the script fails. The manifest is included
-because a feature or profile change with an unchanged `Cargo.lock` re-hashes the affected crates
-just as a version bump does.
+`key` of all four rust-cache users (`build-desktop.yml`, `build-android.yml`, `build-apple.yml`,
+`checks.yml`'s Rust job), and fails the step if the script fails. The manifest is included because a
+feature or profile change with an unchanged `Cargo.lock` re-hashes the affected crates just as a
+version bump does.
 
 Consequences:
 
 - A dependency, feature or profile change starts every Rust cache cold: on the first `master` run
   after it merges, and on any PR that makes it (a PR cannot fall back to the old entry either).
 - A release version bump changes neither hash, so release runs keep hitting.
-- A new rustc still starts everything cold through rust-cache's own prefix. Clippy pins its
-  toolchain, so for it the dependency hash is the only reset.
+- A new rustc still starts everything cold through rust-cache's own prefix. Every job uses the
+  version in `rust-toolchain.toml`, so that happens when a bump merges, not when Rust releases.
 - A partial match is still possible within one dependency hash, when only `.cargo/config.toml` or
-  `rust-toolchain*` changes. Those change rarely.
+  the components in `rust-toolchain.toml` change. Those change rarely.
 - During a dependency-update merge, the new entries are saved while the old ones still exist until
   GitHub evicts them (unused for 7 days, or least-recently-used once over 10 GB). The old ones are
   the least recently used, so they go first. Deleting them by hand (`gh cache list --key v0-rust-`

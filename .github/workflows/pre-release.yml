@@ -21,11 +21,13 @@ jobs:
       version: ${{ steps.guard.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Refuse a published release
         id: guard
-        uses: ./.github/actions/release-guard
+        uses: $/.github/actions/release-guard
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -36,18 +38,19 @@ jobs:
       # whatever notes were already typed into the draft instead of overwriting them.
       - name: Create or reuse pre-release draft
         id: release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.1
         with:
           tag_name: v${{ steps.guard.outputs.version }}
           name: 'Aventuras v${{ steps.guard.outputs.version }}'
           target_commitish: ${{ github.sha }}
           draft: true
           prerelease: true
-          body: ${{ steps.guard.outputs.state == 'draft' && '' || '**Pre-release build** — a test/preview release. Use at your own risk.' }}
+          # The empty string has to come last: `x && '' || y` is always y.
+          body: ${{ steps.guard.outputs.state != 'draft' && '**Pre-release build** — a test/preview release. Use at your own risk.' || '' }}
 
   build-desktop:
     needs: create-release
-    uses: ./.github/workflows/build-desktop.yml
+    uses: $/.github/workflows/build-desktop.yml
     with:
       prerelease: true
       releaseId: ${{ needs.create-release.outputs.release-id }}
@@ -55,24 +58,22 @@ jobs:
 
   build-android:
     needs: create-release
-    uses: ./.github/workflows/build-android.yml
+    uses: $/.github/workflows/build-android.yml
     with:
       prerelease: true
     secrets: inherit
 
-  build-ios:
+  build-apple:
     needs: create-release
-    uses: ./.github/workflows/build-ios.yml
+    uses: $/.github/workflows/build-apple.yml
     with:
       prerelease: true
+      releaseId: ${{ needs.create-release.outputs.release-id }}
     secrets: inherit
 
-  # iOS is best-effort: it's in needs only so publish waits for it to finish (no
-  # redundant gh-release lookups), but its failure does not block publishing the
-  # desktop and Android assets.
+  # iOS is best-effort: build-apple succeeds without it, so a failed iOS build doesn't stop this.
   publish:
-    needs: [create-release, build-desktop, build-android, build-ios]
-    if: ${{ !cancelled() && needs.build-desktop.result == 'success' && needs.build-android.result == 'success' }}
+    needs: [create-release, build-desktop, build-android, build-apple]
     runs-on: ubuntu-latest
     steps:
       - name: Publish the pre-release

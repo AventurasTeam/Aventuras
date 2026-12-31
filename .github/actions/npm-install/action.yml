@@ -19,7 +19,7 @@ runs:
   using: composite
   steps:
     - name: Setup Node.js
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@v7.2.0
       with:
         node-version-file: '.nvmrc'
 
@@ -39,7 +39,7 @@ runs:
 
     - name: Restore npm cache
       id: restore
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ steps.cache-vars.outputs.dir }}
         key: npm-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-vars.outputs.hash }}
@@ -52,7 +52,7 @@ runs:
 
     - name: Save npm cache
       if: github.ref == 'refs/heads/master' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@v6.1.0
       with:
         path: ${{ steps.cache-vars.outputs.dir }}
         key: npm-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-vars.outputs.hash }}

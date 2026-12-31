@@ -22,10 +22,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -34,37 +36,37 @@ jobs:
       # only tracked files. Don't also set setup-java's `cache: gradle`; the two conflict.
       # See docs/development/ci-caching.md#gradle.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v6.5.0
         with:
           cache-provider: basic
           cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
       - name: Install npm dependencies
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
 
       # "Re-run failed jobs" skips create-release, so a leg re-run after a release is
       # published would otherwise overwrite its assets.
       - name: Refuse a published release
         if: inputs.publish
-        uses: ./.github/actions/release-guard
+        uses: $/.github/actions/release-guard
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: $/.github/actions/setup-rust
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       # cache-directories keeps the generated Kotlin's mtimes consistent with the cached
       # fingerprints. It is not part of the key, so adding a path means bumping the suffix.
       - name: Rust cache
-        uses: ./.github/actions/rust-cache
+        uses: $/.github/actions/rust-cache
         with:
           key: android-v2
           cache-directories: src-tauri/gen/android/app/src/main/java/com/karelian/aventura/generated
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v4.0.4
         with:
           packages: 'platform-tools build-tools;36.0.0'
 
@@ -80,7 +82,7 @@ jobs:
 
       - name: Resolve build version
         id: version
-        uses: ./.github/actions/build-version
+        uses: $/.github/actions/build-version
         with:
           publish: ${{ inputs.publish }}
 
@@ -102,7 +104,7 @@ jobs:
 
       - name: Upload lint report
         if: failure() && steps.lint_android.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: android-lint-report
           path: src-tauri/gen/android/app/build/reports/lint-results-universalDebug.html
@@ -131,7 +133,7 @@ jobs:
 
       # Deliberately publish workflow artifacts for every build
       - name: Upload Android APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: android-apk
           path: Aventuras_v${{ steps.version.outputs.version }}.apk
@@ -142,7 +144,7 @@ jobs:
       # publish step confirms every build succeeded — see docs/development/release.md.
       - name: Upload to Release
         if: inputs.publish
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.1
         with:
           tag_name: v${{ steps.version.outputs.version }}
           draft: true

@@ -1,8 +1,11 @@
 # Testing
 
 Vitest (`vitest.config.ts`), covering targeted units, mostly under `src/lib/` with a few under
-`scripts/` — not a full-coverage suite. `npm test` runs the `src/` tests; run `npm run test:scripts`
-after changing `scripts/`, whose tests are slow on Windows. CI runs both with `npm run test:all`.
+`scripts/` — not a full-coverage suite. `npm test` runs the `src/` tests and then the Rust ones;
+`test:ts` and `test:rust` run one side. Run `npm run test:scripts` after changing `scripts/`, whose
+tests are slow on Windows. CI always runs the TypeScript and script tests, and the Rust tests when a
+PR touches anything they read. `npm run preflight` leaves out the scripts' tests when the branch
+doesn't change anything they cover.
 
 **Rune modules cannot be imported by tests.** `vitest.config.ts` deliberately omits the SvelteKit
 plugin to keep the suite fast, so any `*.svelte.ts` file fails at import with

@@ -1,5 +1,6 @@
 name: Build Desktop
 
+# Linux and Windows. The Macs are in build-apple.yml.
 on:
   workflow_call:
     inputs:
@@ -38,14 +39,6 @@ jobs:
             container: ''
             target: x86_64-pc-windows-msvc
             artifact_name: windows
-          - runner: macos-15
-            container: ''
-            target: x86_64-apple-darwin
-            artifact_name: macos-intel
-          - runner: macos-15
-            container: ''
-            target: aarch64-apple-darwin
-            artifact_name: macos-arm
 
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
@@ -74,13 +67,15 @@ jobs:
           apt-get install -y --no-install-recommends gh
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       # Builds from a copy of the checkout on a ReFS Dev Drive. Steps that write into the
       # project take DEV_DRIVE_WORKSPACE, which is unset (so `.`) on the other legs.
       - name: Set up Dev Drive
         if: runner.os == 'Windows'
-        uses: samypr100/setup-dev-drive@v4
+        uses: samypr100/setup-dev-drive@v4.1.0
         with:
           drive-size: 20GB
           workspace-copy: true
@@ -89,7 +84,7 @@ jobs:
             npm_config_cache,{{ DEV_DRIVE }}/.npm
 
       - name: Install npm dependencies
-        uses: ./.github/actions/npm-install
+        uses: $/.github/actions/npm-install
         with:
           working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
 
@@ -97,24 +92,24 @@ jobs:
       # published would otherwise overwrite its assets or latest.json.
       - name: Refuse a published release
         if: inputs.publish
-        uses: ./.github/actions/release-guard
+        uses: $/.github/actions/release-guard
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: $/.github/actions/setup-rust
         with:
           targets: ${{ matrix.target }}
 
       - name: Rust cache
-        uses: ./.github/actions/rust-cache
+        uses: $/.github/actions/rust-cache
         with:
           key: ${{ matrix.target }}
           working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
 
       - name: Resolve build version
         id: version
-        uses: ./.github/actions/build-version
+        uses: $/.github/actions/build-version
         with:
           publish: ${{ inputs.publish }}
           working-directory: ${{ env.DEV_DRIVE_WORKSPACE || '.' }}
@@ -124,7 +119,7 @@ jobs:
       # signs, it just skips the GitHub Release upload. uploadWorkflowArtifacts uploads the
       # bundles as workflow-run Artifacts either way, so every run leaves a downloadable build.
       - name: Build and release Tauri app
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

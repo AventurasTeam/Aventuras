@@ -1,10 +1,19 @@
 version: 2
 updates:
   - package-ecosystem: 'github-actions'
-    directory: '/'
+    # '/' only covers .github/workflows.
+    directories:
+      - '/'
+      - '/.github/actions/*'
     schedule:
       interval: 'monthly'
     groups:
       github-actions:
         patterns:
           - '*'
+  # Dependabot skips a version until 3 days after its release, and Rust releases on Thursdays.
+  - package-ecosystem: 'rust-toolchain'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'

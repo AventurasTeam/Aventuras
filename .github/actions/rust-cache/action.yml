@@ -12,6 +12,12 @@ inputs:
     description: 'Project root holding src-tauri/'
     required: false
     default: '.'
+  workspaces:
+    description: >
+      `<project root> -> <target folder>` lines, for a job that keeps more than one target folder.
+      Replaces working-directory for what gets cached.
+    required: false
+    default: ''
   cache-directories:
     description: 'Extra paths to persist; not part of the key'
     required: false
@@ -29,9 +35,9 @@ runs:
         echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
     - name: Rust cache
-      uses: swatinem/rust-cache@v2
+      uses: swatinem/rust-cache@v2.9.3
       with:
-        workspaces: '${{ inputs.working-directory }}/src-tauri -> target'
+        workspaces: ${{ inputs.workspaces || format('{0}/src-tauri -> target', inputs.working-directory) }}
         key: ${{ inputs.key }}-${{ steps.cargo-deps.outputs.hash }}
         cache-directories: ${{ inputs.cache-directories }}
         save-if: ${{ github.ref == 'refs/heads/master' }}

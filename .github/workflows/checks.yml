@@ -1,0 +1,181 @@
+name: Checks
+
+# ADR(pr-checks-are-independent): a failed check doesn't stop the ones after it. Each asks only that
+# its setup worked.
+#
+# scripts/preflight.ts reads the checks from here to run them locally, so write each one as a single
+# plain npm, node or cargo command.
+on:
+  pull_request:
+    branches:
+      - master
+  # Only the Rust job runs on master. It saves its cache there, the only scope every PR can restore
+  # from.
+  push:
+    branches:
+      - master
+  schedule:
+    # Fridays 06:00 UTC: GitHub deletes a cache nothing has used for 7 days, and ci.yml's weekly run
+    # only uses the release builds' Rust caches, not this one.
+    - cron: '0 6 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Per commit on master, so a merge can't cancel the run that is saving the Rust cache.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Docs and migrations
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # The merged-summary check and the migration history check compare with the merge-base of
+          # origin/master; the latter also reads the release tags.
+          fetch-depth: 0
+          fetch-tags: true
+
+      # The image's default Node.js is too old for the scripts' `import.meta.main`.
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+
+      # Before the install, which these don't need.
+      - parallel:
+          - name: Check migration history
+            run: node scripts/check-migrations.ts --guard --base origin/master
+
+          - name: Check migration line endings
+            run: node scripts/check-migrations.ts
+
+          # After changing a `uses:`, run `gh actions-lock` to update the lockfile.
+          - name: Check the actions lockfile
+            uses: github/gh-actions-lock@verify/v0.5.1
+
+      - name: Install npm dependencies
+        id: npm-install
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        uses: $/.github/actions/npm-install
+
+      - name: Check docs
+        if: ${{ !cancelled() && steps.npm-install.outcome == 'success' }}
+        run: npm run docs:check -- --strict
+
+  typescript:
+    name: TypeScript
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install npm dependencies
+        id: npm-install
+        uses: $/.github/actions/npm-install
+
+      - parallel:
+          - name: Check formatting
+            run: npm run format:check
+
+          - name: Check types
+            run: npm run check
+
+      - parallel:
+          - name: Lint
+            if: ${{ !cancelled() && steps.npm-install.outcome == 'success' }}
+            run: npm run lint:ts
+
+          - name: Run tests
+            if: ${{ !cancelled() && steps.npm-install.outcome == 'success' }}
+            run: npm run test:ts
+
+          - name: Run script tests
+            if: ${{ !cancelled() && steps.npm-install.outcome == 'success' }}
+            run: npm run test:scripts
+
+      - name: Build
+        if: ${{ !cancelled() && steps.npm-install.outcome == 'success' }}
+        run: npm run build
+
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Keeps the cache small. Set here and not in Cargo.toml, so local debugging keeps its symbols.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # HEAD and the commit it's compared with below.
+          fetch-depth: 2
+
+      # HEAD^1 is master, for a PR's merge commit and for a squashed merge alike. Only a 'false' from
+      # here skips the checks: Rust doesn't get installed, and the later steps go by that.
+      - name: Look for Rust changes
+        id: changes
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- \
+            src-tauri ':!src-tauri/gen' \
+            rust-toolchain.toml \
+            .cargo \
+            src/lib/services/stateTracking/legacy-deltas.fixture.json \
+            .github/workflows/checks.yml \
+            .github/actions/setup-rust \
+            .github/actions/rust-cache \
+            scripts/ci/cargo-deps-hash.js
+          then
+            echo 'No Rust changes, so there is nothing to check.'
+            echo 'rust=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust
+        id: install-rust
+        if: steps.changes.outputs.rust != 'false'
+        uses: $/.github/actions/setup-rust
+
+      - name: Check formatting
+        if: steps.install-rust.outcome == 'success'
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+
+      - parallel:
+          - name: Install Linux build dependencies
+            id: linux-packages
+            if: ${{ !cancelled() && steps.install-rust.outcome == 'success' }}
+            run: |
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends \
+                libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+          - name: Rust cache
+            if: ${{ !cancelled() && steps.install-rust.outcome == 'success' }}
+            uses: $/.github/actions/rust-cache
+            with:
+              key: checks
+
+      # --locked fails on a Cargo.lock that doesn't match Cargo.toml, as npm ci does for npm. Without it
+      # Cargo updates the lockfile and carries on.
+      - name: Lint
+        if: ${{ !cancelled() && steps.linux-packages.outcome == 'success' }}
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        if: ${{ !cancelled() && steps.linux-packages.outcome == 'success' }}
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --all-features
