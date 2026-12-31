@@ -408,6 +408,29 @@ describe('importFromContent — style reviews', () => {
     expect(calls.reviews[0].id).not.toBe('review-e1')
   })
 
+  it("points each entry's recorded context at the imported lorebook entries", async () => {
+    const row = (id: string) => ({ id, tier: 1, type: 'character', name: id, alwaysInject: true })
+    const data = reviewed({
+      lorebookEntries: [{ id: 'lore-1', name: 'Mira', type: 'character', injection: {} }],
+    })
+    const entries: any[] = data.entries
+    entries[1].metadata = {
+      retrievalSnapshot: { lorebook: [row('lore-1'), null, row('deleted')], worldState: null },
+      styleReviewUsed: { status: 'applied', reviewId: 'review-e1' },
+    }
+
+    await exportService.importFromContent(json(data))
+
+    const { retrievalSnapshot, styleReviewUsed } = calls.entries[1].metadata
+    expect(calls.lorebook[0].id).not.toBe('lore-1')
+    expect(retrievalSnapshot.lorebook).toEqual([
+      { ...row('lore-1'), id: calls.lorebook[0].id },
+      row('deleted'),
+    ])
+    expect(retrievalSnapshot.worldState).toEqual([])
+    expect(styleReviewUsed.reviewId).toBe(calls.reviews[0].id)
+  })
+
   it('drops a review whose entry did not survive the import', async () => {
     await exportService.importFromContent(json(reviewed({ styleReviews: [review('gone')] })))
     expect(calls.reviews).toEqual([])

@@ -48,6 +48,9 @@ little of it", which says nothing about relevance — and since the branch holds
 record, recording it would make the entire pool sticky on every turn of any story under the budget,
 so Tier 1 would absorb it and stickiness would never expire. Both services exclude it.
 
+**A Disabled lorebook entry is in no tier**, a carry-over included: it leaves the prompt on the next
+retrieval, not when its countdown ends.
+
 **World-state characters are the one Tier 1 type that records an activation**, and the exception is
 the point: a non-sticky Tier 1 character _is_ a character in the scene, so Tier 1 membership is the
 presence signal. Without it a character has no activation to fade from, and the turn the classifier
@@ -81,15 +84,18 @@ same question as far as a cache can see, which is reachable across consecutive t
 branch switch. It is also cleared on story load and branch switch.
 
 What each tier actually contributed is recorded on the narration entry as
-`metadata.retrievalSnapshot` (`retrieval/retrievalSnapshot.ts`) and shown in the **Last Turn's
-Context** panel. Diagnostic only: nothing reads it back into a prompt.
+`metadata.retrievalSnapshot` (`retrieval/retrievalSnapshot.ts`) and shown in the **Narrative
+Context** window, which opens for one narration: from its card, or from the header for the current
+turn. Diagnostic only: nothing reads it back into a prompt. See
+[response-context-per-narration](../decisions/2026-12-23-response-context-per-narration.md).
 
-The panel also shows the three blocks themselves, verbatim, under **Injected Prompt Blocks**: the
-world state, the lorebook, and **Injected Memory** — whichever memory mode ran, since agentic
-returns a synthesis (`chapterContext`) and static returns the chapter Q&A that
-`buildTimelineFillBlock` renders into the summaries block. The panel calls that same function rather
-than formatting the responses again, so it cannot drift from the prompt it is showing. Unlike the
-other two, memory contributes nothing to the tier sections: it selects no entries.
+For a recent turn of the session, the window also shows the three blocks themselves, verbatim, under
+**Injected Prompt Blocks**: the world state, the lorebook, and **Injected Memory** — whichever
+memory mode ran, since agentic returns a synthesis (`chapterContext`) and static returns the chapter
+Q&A that `buildTimelineFillBlock` renders into the summaries block. `ActionInput` records it through
+that same function rather than formatting the responses again, so it cannot drift from the prompt it
+is showing. Unlike the other two, memory contributes nothing to the tier sections: it selects no
+entries.
 
 ## Agentic Retrieval
 

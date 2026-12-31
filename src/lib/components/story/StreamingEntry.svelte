@@ -1,12 +1,14 @@
 <script lang="ts">
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { story } from '#lib/stores/story.svelte.ts'
-  import { BookOpen, Volume2, Pencil, Trash2 } from '@lucide/svelte'
+  import { BookOpen, ScanText, MilestoneIcon } from '@lucide/svelte'
+  import { Button } from '#lib/components/ui/button/index.ts'
   import { parseStoryMarkdown } from '#lib/utils/markdown.ts'
   import ReasoningBlock from './ReasoningBlock.svelte'
   import { settings } from '#lib/stores/settings.svelte.ts'
   import { replacePicTagsWithPlaceholders } from '#lib/utils/inlineImageParser.ts'
   import { storyImageMode } from '#lib/utils/image.ts'
+  import { nextEntryNumber } from '#lib/utils/storyNavigation.ts'
   import { activity } from '#lib/stores/activity.svelte.ts'
   import { formatDuration, turnDuration } from '#lib/services/activity/index.ts'
   import ActivitySummary from './ActivitySummary.svelte'
@@ -65,15 +67,14 @@
 
 <!-- Streaming content container -->
 <div
-  class="border-border border-l-muted-foreground/40 animate-fade-in rounded-lg border border-l-4 px-4 pt-3 pb-4 shadow-sm {story.currentBgImage
+  class="border-border border-l-muted-foreground/40 animate-fade-in @container rounded-lg border border-l-4 px-4 pt-3 pb-4 shadow-sm {story.currentBgImage
     ? 'bg-card/60 backdrop-blur-md'
     : 'bg-card'}"
 >
   <!-- Header row -->
   <div class="mb-2 flex items-center gap-2">
     <BookOpen
-      class="text-muted-foreground h-4 w-4 shrink-0 translate-y-px {isContentPhase ||
-      !isReasoningEnabled
+      class="text-muted-foreground h-4 w-4 shrink-0 {isContentPhase || !isReasoningEnabled
         ? 'animate-pulse'
         : ''}"
     />
@@ -107,7 +108,7 @@
       >
         {contentTokens}
       </span>
-      <span class="text-muted-foreground ml-0.5">tokens</span>
+      <span class="text-muted-foreground ml-0.5 hidden @min-[28rem]:inline">tokens</span>
     </span>
 
     {#if activeTurn}
@@ -122,21 +123,28 @@
       </button>
     {/if}
 
-    <!-- Spacer to push buttons to the right -->
+    <!-- As on StoryEntry's header, where the saved entry carries the same number. -->
+    {#if settings.uiSettings.showEntryNumberAndTime}
+      <div class="flex shrink-0 items-center gap-1 text-[12px] leading-4 tabular-nums">
+        <MilestoneIcon class="text-muted-foreground h-4 w-4 shrink-0" />
+        <span class="text-foreground">{nextEntryNumber(story.entries)}</span>
+      </div>
+    {/if}
+
+    <!-- Spacer to push the button to the right -->
     <div class="flex-1"></div>
 
-    <!-- Placeholder for action buttons (invisible, reserves space to match StoryEntry) -->
-    <div class="invisible flex items-center gap-0.5">
-      <span class="inline-flex h-7 w-7 items-center justify-center">
-        <Volume2 class="h-4 w-4" />
-      </span>
-      <span class="inline-flex h-7 w-7 items-center justify-center">
-        <Pencil class="h-4 w-4" />
-      </span>
-      <span class="inline-flex h-7 w-7 items-center justify-center">
-        <Trash2 class="h-4 w-4" />
-      </span>
-    </div>
+    <!-- As tall as StoryEntry's toolbar, so the row does not jump when that card takes over. -->
+    <Button
+      variant="text"
+      size="icon"
+      class="text-muted-foreground hover:text-foreground h-7 w-7 shrink-0"
+      title="Show context"
+      aria-label="Show context"
+      onclick={() => ui.openCurrentResponseContext()}
+    >
+      <ScanText class="h-4 w-4" />
+    </Button>
   </div>
 
   <!-- Activity report. Above the content on purpose: it keeps one place on screen while the

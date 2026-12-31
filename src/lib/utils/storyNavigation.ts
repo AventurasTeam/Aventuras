@@ -10,6 +10,12 @@ export function entryNumber(entry: StoryEntry): number {
   return entry.position + 1
 }
 
+/** The number the next saved entry will get. `entries` must be sorted by position. */
+export function nextEntryNumber(entries: StoryEntry[]): number {
+  const last = entries.at(-1)
+  return last ? entryNumber(last) + 1 : 1
+}
+
 export interface EntryNumberRange {
   first: number
   last: number

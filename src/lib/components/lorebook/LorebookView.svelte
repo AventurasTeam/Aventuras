@@ -73,17 +73,17 @@
     isMobile = window.innerWidth < 768
   }
 
+  let left = false
+
   onMount(() => {
     handleResize()
     window.addEventListener('resize', handleResize)
 
-    // Reset state when mounting - defer to avoid render cycle issues
-    queueMicrotask(() => {
-      ui.resetLorebookManager()
-    })
-
     return () => {
       window.removeEventListener('resize', handleResize)
+      // On leaving, not on opening: another screen may have just selected an entry to show here.
+      ui.resetLorebookManager()
+      left = true
     }
   })
 
@@ -108,6 +108,8 @@
       ...entryData
     } = entry
     const newEntry = await story.addLorebookEntry(entryData)
+    // The next visit starts from the list, whatever finishes after this one.
+    if (left) return
     creatingNew = false
     ui.setLorebookEditMode(false)
     ui.selectLorebookEntry(newEntry.id)

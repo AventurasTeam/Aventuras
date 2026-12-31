@@ -511,6 +511,9 @@ export class EntryRetrievalService extends BaseAIService {
     const result: RetrievedEntry[] = []
 
     for (const entry of entries) {
+      // Before stickiness: an entry disabled while it was carried over leaves at once.
+      if (entry.injection.mode === 'never') continue
+
       let shouldInclude = false
       let priority = 0
       let reason = ''

@@ -11,6 +11,7 @@ import type {
   ActionInputType,
   StyleGuidance,
   StyleReview,
+  StyleReviewUsed,
   TimeTracker,
   EmbeddedImageMeta,
   PersistentCharacterSnapshot,
@@ -31,7 +32,13 @@ import type {
   ActivationTracker,
 } from '#lib/services/ai/retrieval/EntryRetrievalService.ts'
 import type { RetrievalResult } from '#lib/services/generation/types.ts'
-import type { WorldStateInjectionResult } from '#lib/services/ai/generation/WorldStateInjector.ts'
+import {
+  addContextRecord,
+  completeContextRecord,
+  dropContextRecord,
+  type ContextRecord,
+  type ContextRetrieval,
+} from '#lib/services/responseContext/index.ts'
 
 /** What a cached retrieval result was computed for. All four must match to reuse it. */
 export interface RetrievalCacheKey {
@@ -309,16 +316,15 @@ class UIStore {
   lastRetrievalResult = $state<RetrievalResult | null>(null)
   private lastRetrievalKey: RetrievalCacheKey | null = null
 
-  // Lorebook debug state
+  /** Read only by the suggestions refresh. What a narration was given is in `contextRecords`. */
   lastLorebookRetrieval = $state<EntryRetrievalResult | null>(null)
-  lastWorldStateRetrieval = $state<WorldStateInjectionResult | null>(null)
-  /**
-   * The memory block as the narrator got it: the agentic synthesis, or static mode's Q&A.
-   *
-   * The rendered text rather than either mode's result shape. Cleared with the other two.
-   */
-  lastMemoryRetrieval = $state<string | null>(null)
-  lorebookDebugOpen = $state(false)
+
+  // Narrative Context window state
+  /** What this session's turns gave their narrators, oldest first. */
+  contextRecords = $state.raw<ContextRecord[]>([])
+  responseContextOpen = $state(false)
+  /** The narration the window was opened for; null follows the current turn. */
+  responseContextEntryId = $state<string | null>(null)
 
   // Lorebook manager state
   selectedLorebookEntryId = $state<string | null>(null)
@@ -1584,7 +1590,7 @@ class UIStore {
   clearGenerationCaches() {
     this.clearStyleReviewState()
     this.setLastRetrievalResult(null)
-    this.setLastLorebookRetrieval(null, null)
+    this.setLastLorebookRetrieval(null)
   }
 
   /** Stores a finished review, failed or not, on the narration it ran after. */
@@ -1641,27 +1647,32 @@ class UIStore {
     return matches ? this.lastRetrievalResult : null
   }
 
-  // Lorebook debug methods
-  setLastLorebookRetrieval(
-    result: EntryRetrievalResult | null,
-    worldState: WorldStateInjectionResult | null = null,
-    memory: string | null = null,
-  ) {
+  setLastLorebookRetrieval(result: EntryRetrievalResult | null) {
     this.lastLorebookRetrieval = result
-    this.lastWorldStateRetrieval = worldState
-    this.lastMemoryRetrieval = memory
   }
 
-  openLorebookDebug() {
-    this.lorebookDebugOpen = true
+  // Narrative Context methods
+  startContextRecord(narrationId: string, styleReviewUsed: StyleReviewUsed) {
+    this.contextRecords = addContextRecord(this.contextRecords, narrationId, styleReviewUsed)
   }
 
-  closeLorebookDebug() {
-    this.lorebookDebugOpen = false
+  completeContextRecord(narrationId: string, retrieval: ContextRetrieval) {
+    this.contextRecords = completeContextRecord(this.contextRecords, narrationId, retrieval)
   }
 
-  toggleLorebookDebug() {
-    this.lorebookDebugOpen = !this.lorebookDebugOpen
+  dropContextRecord(narrationId: string) {
+    this.contextRecords = dropContextRecord(this.contextRecords, narrationId)
+  }
+
+  openResponseContext(narrationId: string) {
+    this.responseContextEntryId = narrationId
+    this.responseContextOpen = true
+  }
+
+  /** Follows the current turn, so a window opened while one is prepared moves to it. */
+  openCurrentResponseContext() {
+    this.responseContextEntryId = null
+    this.responseContextOpen = true
   }
 
   // Lorebook manager methods
@@ -1942,6 +1953,10 @@ class UIStore {
     if (!(entryId in this.activationData)) return
     const { [entryId]: _dropped, ...rest } = this.activationData
     this.activationData = rest
+  }
+
+  hasActivation(entryId: string): boolean {
+    return entryId in this.activationData
   }
 
   /**

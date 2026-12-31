@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import type { Entry, EntryType } from '#lib/types/index.ts'
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { story } from '#lib/stores/story.svelte.ts'
@@ -42,6 +43,8 @@
   let { onNewEntry, onImportFromVault, onSaveToVault }: Props = $props()
 
   let searchDebounceTimer: ReturnType<typeof setTimeout>
+  let pendingSearch: string | null = null
+  onDestroy(() => clearTimeout(searchDebounceTimer))
   let confirmingBulkDelete = $state(false)
   let deleteAllDialogOpen = $state(false)
   let isDeleting = $state(false)
@@ -109,11 +112,15 @@
   )
 
   function handleSearchInput(e: Event) {
-    const value = (e.target as HTMLInputElement).value
+    pendingSearch = (e.target as HTMLInputElement).value
     clearTimeout(searchDebounceTimer)
-    searchDebounceTimer = setTimeout(() => {
-      ui.setLorebookSearchQuery(value)
-    }, 300)
+    searchDebounceTimer = setTimeout(applyPendingSearch, 300)
+  }
+
+  function applyPendingSearch() {
+    clearTimeout(searchDebounceTimer)
+    if (pendingSearch !== null) ui.setLorebookSearchQuery(pendingSearch)
+    pendingSearch = null
   }
 
   function toggleSelectAll() {
@@ -169,7 +176,9 @@
     }
   }
 
+  // On a phone, opening an entry replaces the list, and coming back shows the applied search.
   function selectEntry(entry: Entry) {
+    applyPendingSearch()
     ui.selectLorebookEntry(entry.id)
   }
 </script>
@@ -262,7 +271,10 @@
   <div class="flex gap-2 border-b p-3">
     <Button
       class="flex-1 gap-2"
-      onclick={onNewEntry}
+      onclick={() => {
+        applyPendingSearch()
+        onNewEntry?.()
+      }}
       disabled={isLoreManagementActive}
       title={isLoreManagementActive ? 'Editing disabled during lore management' : undefined}
     >

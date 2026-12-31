@@ -1,4 +1,4 @@
-import type { StoryEntry, StyleGuidance, StyleReview } from '#lib/types/index.ts'
+import type { StoryEntry, StyleGuidance, StyleReview, StyleReviewUsed } from '#lib/types/index.ts'
 import { styleReviewVariables, type StylePatternVar } from '../sdk/schemas/style'
 
 type PathEntry = Pick<StoryEntry, 'id' | 'type'>
@@ -47,8 +47,8 @@ export function guidanceFor(
     : null
 }
 
-/** What the narrator got from the Style Reviewer for the last response. */
-export type LastResponseReview =
+/** What the narrator got from the Style Reviewer for one response. */
+export type ResponseReview =
   | {
       status: 'applied'
       guidance: StyleGuidance
@@ -66,20 +66,24 @@ export type LastResponseReview =
   | { status: 'unrecorded' }
 
 /**
- * Read from the status recorded on the newest narration, not worked out again: the switch and the
- * expiry settings may have changed since. A review stored on that narration is for the response
- * after it, so the newer failure is looked for only before it.
+ * Read from the status recorded for the narration, not worked out again: the switch and the expiry
+ * settings may have changed since. A review stored on that narration is for the response after it,
+ * so the newer failure is looked for only before it. `recorded` is the status of a narration that
+ * is not on the path yet.
  */
-export function lastResponseReview(
+export function responseReview(
   entries: readonly Pick<StoryEntry, 'id' | 'type' | 'metadata'>[],
   reviews: readonly StyleReview[],
-): LastResponseReview {
-  const last = entries.findLastIndex((entry) => entry.type === 'narration')
-  const used = last === -1 ? undefined : entries[last].metadata?.styleReviewUsed
+  narrationId: string | null,
+  recorded?: StyleReviewUsed,
+): ResponseReview {
+  const index = entries.findLastIndex((entry) => entry.id === narrationId)
+  const used = recorded ?? entries[index]?.metadata?.styleReviewUsed
   if (!used) return { status: 'unrecorded' }
   if (used.status === 'off' || used.status === 'unused') return used
 
-  const newerFailure = newestOnPath(entries.slice(0, last), reviews).review?.failure ?? null
+  const before = index === -1 ? entries : entries.slice(0, index)
+  const newerFailure = newestOnPath(before, reviews).review?.failure ?? null
   if (used.status === 'none') return { status: 'none', newerFailure }
 
   const guidance = reviews.find(

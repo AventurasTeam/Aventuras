@@ -42,6 +42,7 @@
     MoreVertical,
     MilestoneIcon,
     CornerLeftUp,
+    ScanText,
   } from '@lucide/svelte'
   import { aiService } from '#lib/services/ai/index.ts'
   import { aiTTSService } from '#lib/services/ai/utils/TTSService.ts'
@@ -86,6 +87,7 @@
   import { reportRenderError } from '#lib/utils/activityDisplay.ts'
   import { countTokens } from '#lib/services/tokenizer.ts'
   import { errMessage } from '#lib/utils/error.ts'
+  import { hasResponseContext } from '#lib/services/responseContext/index.ts'
   import { sameBranchScope } from '#lib/utils/branchScope.ts'
   import { Button } from '#lib/components/ui/button/index.ts'
   import * as Popover from '#lib/components/ui/popover/index.ts'
@@ -143,6 +145,8 @@
 
   // Generation info shown in the "info" popover (model/profile/effort/timestamp)
   const showInfo = $derived(entry.type === 'narration')
+  let infoOpen = $state(false)
+  const showContextItem = $derived(hasResponseContext(entry, ui.contextRecords))
 
   // Only while this turn's record is still retained; an evicted one offers nothing rather
   // than an empty panel. See RETAINED_TURNS.
@@ -213,17 +217,7 @@
     return narrations[narrations.length - 1].id === entry.id
   })
 
-  // Check if retry is available for this entry
-  // One notion of busy for every affordance in this file, so none of them offers what the
-  // store will refuse. The lease, not just `isGenerating`: that flag is unset for the
-  // preparation before a turn and for the drain after Stop, and the store refuses across
-  // both. A retry restore rewrites the same entries a generation does, so it counts too.
-  const entriesLocked = $derived(
-    ui.isGenerating ||
-      ui.regeneratePending ||
-      story.isRetryInProgress ||
-      story.isGenerationLeaseHeld,
-  )
+  const entriesLocked = $derived(story.entriesLocked)
 
   // The tracked failure counts only while its error entry ends this story and branch: it is held in
   // memory and outlives a switch to another one.
@@ -1567,7 +1561,7 @@
           </div>
         {/snippet}
         {#if showInfo}
-          <Popover.Root>
+          <Popover.Root bind:open={infoOpen}>
             <Popover.Trigger>
               {#snippet child({ props })}
                 <Button
@@ -1582,16 +1576,17 @@
               {/snippet}
             </Popover.Trigger>
             <Popover.Content class="w-64 p-3 text-xs" align="end">
-              <!-- Action above the info, as in the overflow menu; only once the chip has gone. -->
+              <!-- Action above the info, as in the overflow menu; only once the chip has gone.
+                   The popover's actions have no icon, and a negative margin lines their text up
+                   with the rows. -->
               {#if activityRecord && !activityChipFits}
                 <div class="border-border mb-2 border-b pb-2">
                   <Button
                     variant="ghost"
                     size="sm"
-                    class="h-7 w-full justify-start gap-2 px-2 text-xs"
+                    class="-mx-2 h-7 w-[calc(100%+1rem)] justify-start px-2 text-xs"
                     onclick={() => activity.setReportVisible(entry.id, !showActivityRecord)}
                   >
-                    <Clock class="h-3.5 w-3.5" />
                     {showActivityRecord ? 'Hide' : 'Show'} generation activity
                   </Button>
                 </div>
@@ -1601,6 +1596,20 @@
               </div>
               <p class="text-foreground mb-2 text-sm font-medium">Response info</p>
               {@render responseInfoRows()}
+              {#if showContextItem}
+                <!-- No divider: it reads as the last row of the info above it. -->
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="-mx-2 mt-1.5 h-7 w-[calc(100%+1rem)] justify-start px-2 text-xs"
+                  onclick={() => {
+                    infoOpen = false
+                    ui.openResponseContext(entry.id)
+                  }}
+                >
+                  Show context
+                </Button>
+              {/if}
             </Popover.Content>
           </Popover.Root>
         {/if}
@@ -1851,6 +1860,12 @@
                   {@render responseInfoRows()}
                 </div>
               </DropdownMenu.Group>
+            {/if}
+            {#if showContextItem}
+              <DropdownMenu.Item onclick={() => ui.openResponseContext(entry.id)}>
+                <ScanText class="h-4 w-4" />
+                Show context
+              </DropdownMenu.Item>
             {/if}
           </DropdownMenu.Content>
         </DropdownMenu.Root>

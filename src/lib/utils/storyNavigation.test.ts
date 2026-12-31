@@ -13,6 +13,7 @@ import {
   entryNumberRange,
   jumpToEntry,
   needsStartCheckpoint,
+  nextEntryNumber,
   resolveEntryByNumber,
   sameClock,
   startClock,
@@ -105,6 +106,16 @@ function branch(
 }
 
 const contiguous = [entry('e0', 0), entry('e1', 1), entry('e2', 2), entry('e3', 3)]
+
+describe('nextEntryNumber', () => {
+  it('follows the last entry, across a gap in the numbering', () => {
+    expect(nextEntryNumber([entry('a', 0), entry('b', 6)])).toBe(8)
+  })
+
+  it('starts at 1 in an empty story', () => {
+    expect(nextEntryNumber([])).toBe(1)
+  })
+})
 
 describe('entryNumber', () => {
   it('is one-based, so the last number equals the entry count', () => {

@@ -99,7 +99,6 @@ import { EntryRetrievalService, getEntryRetrievalConfigFromSettings } from './re
 export { clearTier3SelectionCache } from './retrieval'
 export { TranslationService } from './utils'
 export type { Severity, StylePatternVar } from './sdk/schemas/style'
-export { lastResponseReview } from './generation/styleReviewSelection'
 export {
   planCharacterResponse,
   type CharacterResponsePlan,

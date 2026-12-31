@@ -16,7 +16,7 @@
   import { story } from '#lib/stores/story.svelte.ts'
   import type { RevertKeep } from '#lib/services/stateTracking/index.ts'
   import { settings } from '#lib/stores/settings.svelte.ts'
-  import type { EntryMetadata, Story } from '#lib/types/index.ts'
+  import type { EntryMetadata, Story, StyleReviewUsed } from '#lib/types/index.ts'
   import { aiService } from '#lib/services/ai/index.ts'
   import { database } from '#lib/services/database.ts'
   import { resolveStoryNarratorSettingAvailability } from '#lib/services/context/index.ts'
@@ -716,9 +716,11 @@
       // off, or go to a story whose prompts never read it.
       const styleReview =
         reviewerEnabled && !styleReviewUnused ? ui.styleGuidance(story.entries, reviewer) : null
-      generationMeta.styleReviewUsed = styleReview
+      const styleReviewUsed: StyleReviewUsed = styleReview
         ? { status: 'applied', reviewId: styleReview.id }
         : { status: !reviewerEnabled ? 'off' : styleReviewUnused ? 'unused' : 'none' }
+      generationMeta.styleReviewUsed = styleReviewUsed
+      ui.startContextRecord(narrationEntryId, styleReviewUsed)
 
       const cfg: PipelineConfig = {
         rawInput: userActionContent,
@@ -816,22 +818,27 @@
 
         if (event.type === 'phase_complete' && event.phase === 'retrieval') {
           const retrievalResult = event.result as RetrievalResult | undefined
-          ui.setLastLorebookRetrieval(
-            retrievalResult?.lorebookRetrievalResult ?? null,
-            retrievalResult?.worldStateRetrievalResult ?? null,
-            // Whichever memory mode ran: agentic fills `chapterContext`, static the Q&A.
-            joinPromptBlocks(
-              retrievalResult?.chapterContext ?? null,
-              buildTimelineFillBlock(retrievalResult?.timelineFillResult),
-            ) || null,
+          ui.setLastLorebookRetrieval(retrievalResult?.lorebookRetrievalResult ?? null)
+          const snapshot = toRetrievalSnapshot(
+            retrievalResult?.lorebookRetrievalResult,
+            retrievalResult?.worldStateRetrievalResult,
+            countTokens,
           )
-          // Kept for the narration entry below: the in-memory copy dies with the session.
-          generationMeta.retrievalSnapshot =
-            toRetrievalSnapshot(
-              retrievalResult?.lorebookRetrievalResult,
-              retrievalResult?.worldStateRetrievalResult,
-              countTokens,
-            ) ?? undefined
+          // Kept for the narration entry below: the record dies with the session.
+          generationMeta.retrievalSnapshot = snapshot ?? undefined
+          ui.completeContextRecord(narrationEntryId, {
+            snapshot,
+            texts: {
+              worldState: retrievalResult?.worldStateRetrievalResult?.contextBlock || null,
+              lorebook: retrievalResult?.lorebookRetrievalResult?.contextBlock || null,
+              // Whichever memory mode ran: agentic fills `chapterContext`, static the Q&A.
+              memory:
+                joinPromptBlocks(
+                  retrievalResult?.chapterContext ?? null,
+                  buildTimelineFillBlock(retrievalResult?.timelineFillResult),
+                ) || null,
+            },
+          })
           ui.setLastRetrievalResult(retrievalResult ?? null, {
             storyId: currentStoryRef.id,
             branchId: leasedBranchId,
@@ -1146,6 +1153,11 @@
       ui.endStreaming()
       ui.setGenerating(false)
       ui.setGenerationStatus('')
+      // Both: a save can fail after the narration was stored, and a story still loading can
+      // replace the entries with a list read before the save.
+      if (!ending.narrationSaved && !story.entries.some((e) => e.id === narrationEntryId)) {
+        ui.dropContextRecord(narrationEntryId)
+      }
       // Closes the turn even when a step was left running, so the record is bounded.
       if (!turnEndsLater) {
         const { outcome, error } = turnOutcome({ ...ending, stopRequested })

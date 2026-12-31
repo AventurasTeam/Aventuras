@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest'
 import type { StoryEntry, StyleReview, StyleReviewUsed } from '#lib/types/index.ts'
 import {
   guidanceFor,
-  lastResponseReview,
   narrationsSinceReview,
   newestNarration,
+  responseReview,
 } from './styleReviewSelection'
 
 type PathEntry = Pick<StoryEntry, 'id' | 'type'>
@@ -117,6 +117,9 @@ describe('the review the last response had', () => {
     path[last] = { ...path[last], metadata: used ? { styleReviewUsed: used } : null }
     return path
   }
+  function lastResponseReview(path: Recorded[], reviews: StyleReview[]) {
+    return responseReview(path, reviews, newestNarration(path))
+  }
   const applied = (entryId: string): StyleReviewUsed => ({
     status: 'applied',
     reviewId: `r-${entryId}`,
@@ -167,5 +170,29 @@ describe('the review the last response had', () => {
   it('says nothing was recorded for an older narration or none at all', () => {
     expect(lastResponseReview(recorded(8), [review('n2')])).toEqual({ status: 'unrecorded' })
     expect(lastResponseReview([], [])).toEqual({ status: 'unrecorded' })
+  })
+
+  it('gives an older narration its own review, and only a failure from before it', () => {
+    const path = recorded(8, applied('n6'))
+    path[7] = { ...path[7], metadata: { styleReviewUsed: applied('n2') } }
+    const reviews = [review('n2'), review('n4', true), review('n6')]
+    expect(responseReview(path, reviews, 'n4')).toMatchObject({
+      status: 'applied',
+      guidance: { entryId: 'n2' },
+      newerFailure: null,
+    })
+    expect(responseReview(path, [...reviews, review('n3', true)], 'n4')).toMatchObject({
+      newerFailure: 'provider down',
+    })
+  })
+
+  it('gives a turn in progress its own status, not the last narration’s', () => {
+    const path = [...recorded(8, { status: 'off' }), { id: 'a9', type: 'user_action' as const }]
+    const reviews = [review('n2'), review('n8', true)]
+    expect(responseReview(path as Recorded[], reviews, 'n9', applied('n2'))).toMatchObject({
+      status: 'applied',
+      guidance: { entryId: 'n2' },
+      newerFailure: 'provider down',
+    })
   })
 })

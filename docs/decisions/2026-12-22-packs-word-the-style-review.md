@@ -52,16 +52,16 @@ with no way out short of turning reviews off everywhere.
   template lacks the block and which part to change, or the review interval. It disables nothing,
   since the switch is global.
 - **The record.** Each narration stores `styleReviewUsed`: `applied` with the review's id, `none`,
-  `off` or `unused`. Last Turn's Context shows the review from that record, without reading the
-  prompts; a narration with no record reads as not recorded. Import points `applied` at the imported
-  copy of the review.
+  `off` or `unused`. The Narrative Context window shows the review from that record, without reading
+  the prompts; a narration with no record reads as not recorded. Import points `applied` at the
+  imported copy of the review.
 
 ### Consequences
 
 - Good, because a pack can reword, reorder or drop the guidance, and a pack without it costs no
   review requests.
-- Good, because Last Turn's Context shows what the narrator was actually given, even after the pack
-  or the switch changes.
+- Good, because the Narrative Context window shows what the narrator was actually given, even after
+  the pack or the switch changes.
 - Bad, because packs written before this change lose the guidance until updated: their narrator
   templates reference neither variable, so their stories skip the review.
 - Bad, because a skipped step is easier to miss than a failed one: an unintended mismatch shows only

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { story } from '#lib/stores/story.svelte.ts'
-  import { toRetrievalSnapshot, snapshotSize } from '#lib/services/ai/retrieval/index.ts'
+  import { snapshotSize } from '#lib/services/ai/retrieval/index.ts'
+  import { currentNarrationId, retrievedContext } from '#lib/services/responseContext/index.ts'
   import { settings } from '#lib/stores/settings.svelte.ts'
   import { exportService, gatherStoryData } from '#lib/services/export.ts'
   import { errMessage } from '#lib/utils/error.ts'
@@ -24,14 +25,16 @@
     AlertTriangle,
   } from '@lucide/svelte'
 
-  // Same source as the Last Turn's Context panel: this turn's retrieval, or the snapshot the
-  // last narration carries when the in-memory one is gone.
-  const activeContextCount = $derived(
-    snapshotSize(
-      toRetrievalSnapshot(ui.lastLorebookRetrieval, ui.lastWorldStateRetrieval) ??
-        story.entries.findLast((e) => e.type === 'narration')?.metadata?.retrievalSnapshot,
-    ),
-  )
+  // The narration the button opens, so the badge and the window cannot disagree.
+  const activeContextCount = $derived.by(() => {
+    const source = {
+      entries: story.entries,
+      records: ui.contextRecords,
+      inProgressId: ui.streamingNarrationEntryId,
+    }
+    const context = retrievedContext(currentNarrationId(source), source)
+    return context.status === 'recorded' ? snapshotSize(context.snapshot) : 0
+  })
 
   let showExportMenu = $state(false)
   let showMobileMenu = $state(false)
@@ -334,7 +337,7 @@
           <DropdownMenu.Separator />
           {@render importExportMenuItems()}
           <DropdownMenu.Separator />
-          <DropdownMenu.Item class="sm:hidden" onclick={() => ui.toggleLorebookDebug()}>
+          <DropdownMenu.Item class="sm:hidden" onclick={() => ui.openCurrentResponseContext()}>
             <Bug class="text-muted-foreground h-4 w-4" />
             Last Turn's Context
             {#if activeContextCount > 0}
@@ -369,8 +372,8 @@
       <Button
         variant="text"
         class="text-muted-foreground hover:text-primary relative hidden min-h-11 min-w-11 sm:flex"
-        onclick={() => ui.toggleLorebookDebug()}
-        title="View last turn's context"
+        onclick={() => ui.openCurrentResponseContext()}
+        title="Last Turn's Context"
       >
         <Bug class="h-5 w-5" />
         {#if activeContextCount > 0}

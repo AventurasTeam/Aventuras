@@ -5362,6 +5362,20 @@ class StoryStore {
     return this.generationLease !== null
   }
 
+  /**
+   * One notion of busy for every control that changes entries, so none offers what the store will
+   * refuse. The lease, not just `isGenerating`: that flag is unset while a turn is prepared and
+   * while a stopped one drains. A retry restore rewrites the same entries, so it counts too.
+   */
+  get entriesLocked(): boolean {
+    return (
+      ui.isGenerating ||
+      ui.regeneratePending ||
+      this.isRetryInProgress ||
+      this.isGenerationLeaseHeld
+    )
+  }
+
   /** True while the lease is held by a manual entry delete rather than a generation. */
   get isEntryDeleteInProgress(): boolean {
     return this.generationLease?.kind === 'delete'

@@ -23,6 +23,7 @@ import type {
 } from '#lib/types/index.ts'
 import type { AventuraExport, ExportedStoryEntry, IdMaps, PackRuntimeVariableExport } from './types'
 import { remapRuntimeVars } from '#lib/services/packs/index.ts'
+import type { RetrievalSnapshotEntry } from '#lib/services/ai/retrieval/index.ts'
 import { toStyleReview, validPhrases } from '#lib/services/ai/sdk/schemas/index.ts'
 import type { RuntimeVariable, RuntimeEntityType } from '#lib/services/packs/index.ts'
 import type { PackBindingResolution } from './packBinding'
@@ -232,7 +233,10 @@ export async function importStructure(
       content: entry.content,
       parentId: entry.parentId ? (oldToNewId.get(entry.parentId) ?? null) : null,
       position: entry.position,
-      metadata: withImportedReviewId(entry.metadata, newReviewIds),
+      metadata: withImportedContextIds(
+        withImportedReviewId(entry.metadata, newReviewIds),
+        oldToNewId,
+      ),
       branchId: mapBranchId(entry.branchId ?? null),
       translatedContent: entry.translatedContent ?? null,
       translationLanguage: entry.translationLanguage ?? null,
@@ -614,6 +618,33 @@ function withImportedReviewId(
   const used = metadata?.styleReviewUsed
   const reviewId = used?.status === 'applied' ? newReviewIds.get(used.reviewId) : undefined
   return reviewId ? { ...metadata, styleReviewUsed: { status: 'applied', reviewId } } : metadata
+}
+
+/**
+ * An entry's record of what retrieval gave its narrator, pointed at the imported rows. One whose
+ * row is not in the file keeps its old id, which matches nothing here.
+ */
+function withImportedContextIds(
+  metadata: EntryMetadata | null,
+  oldToNewId: Map<string, string>,
+): EntryMetadata | null {
+  const snapshot = metadata?.retrievalSnapshot
+  if (!snapshot) return metadata
+  // A file's metadata is not validated: a malformed row is dropped, not left to fail the import.
+  const remap = (rows: RetrievalSnapshotEntry[]) =>
+    Array.isArray(rows)
+      ? rows
+          .filter((row) => typeof row === 'object' && row !== null)
+          .map((row) => ({ ...row, id: oldToNewId.get(row.id) ?? row.id }))
+      : []
+  return {
+    ...metadata,
+    retrievalSnapshot: {
+      ...snapshot,
+      lorebook: remap(snapshot.lorebook),
+      worldState: remap(snapshot.worldState),
+    },
+  }
 }
 
 /** A review as a file carries it, rebound to the imported story and entry. */
