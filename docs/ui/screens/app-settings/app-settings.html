@@ -422,7 +422,6 @@
         <button class="rb-btn" data-tab="providers">Providers</button>
         <button class="rb-btn active" data-tab="profiles">Profiles</button>
         <button class="rb-btn" data-tab="memory">Memory</button>
-        <button class="rb-btn" data-tab="translation">Translation</button>
         <button class="rb-btn" data-tab="calendar">Calendar</button>
         <button class="rb-btn" data-tab="composer">Composer</button>
         <button class="rb-btn" data-tab="appearance">Appearance</button>
@@ -475,7 +474,6 @@
         <div class="rail-section">
           <div class="rail-section-title">Story defaults</div>
           <div class="nav-item" data-nav="memory">Memory</div>
-          <div class="nav-item" data-nav="translation">Translation <span class="nav-hint">M8</span></div>
           <div class="nav-item" data-nav="calendar">Calendar <span class="nav-hint">M8.3</span></div>
           <div class="nav-item" data-nav="composer">Composer prefs</div>
         </div>
@@ -1157,7 +1155,7 @@
               <span class="a-name">wizard-assist</span>
               <div class="input-select"><span>Fast tasks</span><span style="color: var(--ink-faint);">&#9662;</span></div>
             </div>
-            <div style="font-size: 10px; color: var(--ink-faint); font-style: italic; margin-top: 6px;">Not shown: <code>translation</code> and <code>retrieval</code>, hidden until a pipeline reads them (translation ships with M8).</div>
+            <div style="font-size: 10px; color: var(--ink-faint); font-style: italic; margin-top: 6px;">Not shown: <code>retrieval</code>, hidden until a pipeline reads it.</div>
           </div>
         </div>
 
@@ -1454,35 +1452,6 @@
           </div>
         </div>
 
-        <!-- TRANSLATION -->
-        <div class="tab-panel" data-panel="translation">
-          <div class="tab-title">Translation <span style="font-size: 12px; color: var(--ink-muted); font-weight: 400;">&middot; story default</span></div>
-          <div class="tab-subtitle">Defaults copied into new stories. Display-only invariant: translations never feed back into prompts.</div>
-
-          <div class="switch-row" role="switch" aria-checked="false">
-            <div class="switch-row-text">
-              <div class="switch-row-label">enabled</div>
-              <div class="switch-row-hint">master toggle</div>
-            </div>
-            <span class="toggle"></span>
-          </div>
-          <div class="field-row">
-            <div class="field-label">target language
-              <span class="hint">ISO 639-1</span>
-            </div>
-            <div class="input-select" style="opacity: 0.5;"><span style="color: var(--ink-faint);">(disabled &mdash; enable first)</span><span style="color: var(--ink-faint);">&#9662;</span></div>
-          </div>
-          <div class="field-row">
-            <div class="field-label">granular toggles
-              <span class="hint">per content type</span>
-            </div>
-            <div style="font-size: 11px; color: var(--ink-muted); line-height: 1.7;">
-              narrative &middot; user actions &middot; entity fields &middot; lore &middot; threads + happenings &middot; chapter summaries
-              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">(individual toggles render here when enabled)</div>
-            </div>
-          </div>
-        </div>
-
         <!-- CALENDAR -->
         <div class="tab-panel" data-panel="calendar">
           <div class="tab-title">Calendar <span style="font-size: 12px; color: var(--ink-muted); font-weight: 400;">&middot; story default</span></div>
@@ -1534,7 +1503,14 @@
         <!-- COMPOSER PREFS -->
         <div class="tab-panel" data-panel="composer">
           <div class="tab-title">Composer prefs <span style="font-size: 12px; color: var(--ink-muted); font-weight: 400;">&middot; story default</span></div>
-          <div class="tab-subtitle">Defaults for new stories. Mirrors Story Settings · Generation · Authoring aids.</div>
+          <div class="tab-subtitle">Defaults for new stories. Mirrors Story Settings · Generation · Story language and Authoring aids.</div>
+
+          <div class="field-row">
+            <div class="field-label">story language
+              <span class="hint">the language the AI writes new stories in &middot; pick or type any &middot; blank is English</span>
+            </div>
+            <div class="input-select"><span>English</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+          </div>
 
           <div class="switch-row" role="switch" aria-checked="true">
             <div class="switch-row-text">
@@ -1688,7 +1664,7 @@
         <!-- LANGUAGE -->
         <div class="tab-panel" data-panel="language">
           <div class="tab-title">Language</div>
-          <div class="tab-subtitle">UI language. Distinct from per-story content translation.</div>
+          <div class="tab-subtitle">The app's own language. Distinct from the language a story is written in.</div>
 
           <div class="field-row">
             <div class="field-label">interface language
@@ -1700,7 +1676,7 @@
             </div>
           </div>
           <div class="panel-note">
-            App-UI translation only (menus, buttons, settings labels). Content translation (narrative, entities, lore) lives on Story Settings &middot; Translation.
+            The app's own text only (menus, buttons, settings labels). The language a story is written in lives on Story Settings &middot; Generation, with its default under Composer.
           </div>
         </div>
 

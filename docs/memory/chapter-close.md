@@ -60,7 +60,6 @@ and metadata calls stay single structured replies.
 7. The Awareness task.
 8. The `retrieval_count` reset, in code, then `close_report`
    ([Review](#review)).
-9. Display translation of what the close changed.
 
 Embedding isn't a close step: writes flag rows stale, and the sync stage
 before the next turn's retrieval embeds them
@@ -732,7 +731,8 @@ folds variant spellings of one fungible onto one key, per
   `cap`. One step only, and a key another key folds onto stays put:
   `{ buses, bus, bu }` becomes `{ bus, bu }`. A singular ending in
   `s` also folds onto a held key one `s` shorter, `{ bus, bu }`
-  becoming `{ bu }`: a false fold, accepted as rare.
+  becoming `{ bu }`: a false fold, accepted as rare. The endings are
+  English, so in a story in another language most plurals stay apart.
 - A record the user wrote after the end entry, or a later turn wrote,
   is left whole: folding some of its keys would bring an old spelling
   back beside the user's. A record whose folded form would break the
@@ -1097,8 +1097,6 @@ These don't fail a close:
   to the task.
 - A task with no writes.
 - A task that [stops early](#when-a-task-stops).
-- A display translation that fails, which stays per call
-  ([`architecture.md → Graceful degradation contract`](../architecture.md#graceful-degradation-contract)).
 
 **The cost.** A failure at the last task discards the earlier work, and
 a cause that isn't transient stops the branch's turns until it's fixed.
@@ -1366,7 +1364,7 @@ takes the group's last delta, as when the re-run wrote only its report.
    happens after an edit of the chapter's last turn while it's the
    head. The re-run chains nothing.
 2. The reversal, as one write, with its journal.
-3. Steps 4 to 9 of the [run order](#run-order), with parts cut from the
+3. Steps 4 to 8 of the [run order](#run-order), with parts cut from the
    chapter's entries for the current model and Awareness reading the
    chapter's existing summary.
 
@@ -1444,7 +1442,7 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
   nothing, and toasts the config issue (no reader system entry).
 - **Concurrency.** Mutually exclusive (`blockedBy`) with every other
   mutating pipeline on the branch (`per-turn`, `periodic-classifier`,
-  `chapter-close`, `translation-retry`, `chapter-summary-regen`, and
+  `chapter-close`, `chapter-summary-regen`, and
   `suggestion-refresh`). Not `interruptible`, so head reversals wait
   until it finishes or the user cancels it. Unlike
   [Re-running a close](#re-running-a-close), an owed close on the open
@@ -1459,7 +1457,7 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
 
 **Inputs and chapters closed in parts.**
 
-1. After taking the gate, phase 1 (`chapter-metadata`) reads the target
+1. After taking the gate, the run's one phase (`chapter-metadata`) reads the target
    `chapters` row and its non-`system` entries (`start_entry_id`..`end_entry_id`)
    from SQLite; a missing chapter or empty range fails `phase-logic`.
 2. `previousChapterSummary` is the `summary` of the immediately preceding
@@ -1479,31 +1477,24 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
    `abortSignal` before each call and emitting
    `metadata_progress` events (`{ part, total, stage: 'part' | 'merge' }`)
    for the banner.
-4. Phase 2 (`display-translation`), which arrives with translation (M8;
-   until then the run ends after phase 1), populates
-   `intermediates.intendedTranslations` for the chapter's updated `title`
-   and `summary` when `translation.targetLanguage` is set, with the
-   standard per-call graceful degradation
-   ([`architecture.md → display-translation`](../architecture.md#display-translation-post-narrative)).
 
 **Writes, delta source, and undo/redo.**
 
 - **Delta source:** `source = 'lore_agent'` (not `chapter_close`, so
   chapter-delete and close-re-run group queries never conflate a summary
   refresh with a close or close re-run).
-- **Survival anchor:** `deltas.entry_id = chapter.end_entry_id` on both
-  `updateChapter` and any `display-translation` deltas, so rolling back
+- **Survival anchor:** `deltas.entry_id = chapter.end_entry_id` on
+  `updateChapter`, so rolling back
   to or after `end_entry_id` spares the regenerated summary while rolling
   back into the chapter sweeps both the chapter row and its regenerated
   summary deltas together.
 - **No-op guard & embedding staleness:** If the normalized
   `{ title, summary, theme, keywords }` match the stored row verbatim,
-  no delta is emitted and `display-translation` is skipped. Otherwise
+  no delta is emitted. Otherwise
   `updateChapter` lands under the run's `action_id` and flips
   `chapters.embedding_stale = 1` when `title` or `summary` changed (pre-retrieval
   sync re-embeds before the next turn).
-- **Undo & redo:** One atomic `action_id` (`updateChapter` + optional
-  translations). Reader CTRL-Z treats it as an **unseen** undo target
+- **Undo & redo:** One atomic `action_id` (`updateChapter`). Reader CTRL-Z treats it as an **unseen** undo target
   (`regenerating chapter N's summary`) with full CTRL-Shift-Z redo
   ([`reader-composer.md → Undo and redo`](../ui/screens/reader-composer/reader-composer.md#undo-and-redo)).
   Prior user edits overwritten by a confirmed regeneration are restored

@@ -324,7 +324,6 @@
     <button class="rb-btn" data-tab="generation">Generation</button>
     <button class="rb-btn" data-tab="models">Models</button>
     <button class="rb-btn" data-tab="memory">Memory</button>
-    <button class="rb-btn" data-tab="translation">Translation</button>
     <button class="rb-btn" data-tab="calendar">Calendar</button>
     <button class="rb-btn" data-tab="advanced">Advanced</button>
   </div>
@@ -381,7 +380,6 @@
       <div class="nav-section-label">Settings</div>
       <div class="nav-item" data-nav="models">Models <span class="nav-hint">overrides</span></div>
       <div class="nav-item" data-nav="memory">Memory</div>
-      <div class="nav-item" data-nav="translation">Translation <span class="nav-hint">M8</span></div>
       <div class="nav-item" data-nav="calendar">Calendar <span class="nav-hint">M8.3</span></div>
       <div class="nav-item" data-nav="advanced">Advanced</div>
     </div>
@@ -484,7 +482,7 @@
         <!-- Shown once the story has a turn, the confirm's own rule
              (story-settings.md -> Modal-flagged fields). -->
         <div class="warn-box" data-when-turn>
-          <b>&#9888; These fields affect how the AI generates.</b> Saving a change to mode, narration or composer wrap POV (Authoring aids) asks first, since the story is under way. See <code>story-settings.md &rarr; Definitional-change confirmations</code>.
+          <b>&#9888; These fields affect how the AI generates.</b> Saving a change to mode, narration, story language or composer wrap POV (Authoring aids) asks first, since the story is under way. See <code>story-settings.md &rarr; Definitional-change confirmations</code>.
         </div>
 
         <div class="tab-section">
@@ -519,6 +517,16 @@
             <div class="radio-opt active"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">First-person</div><div class="radio-desc">&ldquo;I reach&hellip;&rdquo;</div></div></div>
             <div class="radio-opt"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">Second-person</div><div class="radio-desc">&ldquo;You reach&hellip;&rdquo;</div></div></div>
             <div class="radio-opt"><span class="radio-dot"></span><div class="radio-text"><div class="radio-label">Third-person</div><div class="radio-desc">&ldquo;Aria reaches&hellip;&rdquo;</div></div></div>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-label">story language
+            <span class="hint">the AI writes the story in this language; how well depends on the model<br>pick or type any; blank is English<br>new text only, text already written stays</span>
+          </div>
+          <div>
+            <div class="input-select"><span>English</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">MiniLM only understands English, so memory search will mostly miss in Spanish. Use a multilingual model, such as EmbeddingGemma. <i>(Shown only while the language isn&rsquo;t English and the embedder only understands English; links to Memory.)</i></div>
           </div>
         </div>
 
@@ -582,7 +590,7 @@
         <div class="switch-row" role="switch" aria-checked="true">
           <div class="switch-row-text">
             <div class="switch-row-label">composer modes</div>
-            <div class="switch-row-hint">Do / Say / Think / Free picker in the composer</div>
+            <div class="switch-row-hint">Do / Say / Think / Free picker in the composer &middot; English stories only</div>
           </div>
           <span class="toggle on"></span>
         </div>
@@ -743,7 +751,7 @@
             &nbsp;
             <code style="font-size: 10px;">lore-mgmt</code> &middot; Heavy reasoning &rarr; claude-opus-4-7
             <br>
-            <span style="font-style: italic;">translation and retrieval stay out until a pipeline reads them; a stored override keeps its row</span>
+            <span style="font-style: italic;">retrieval stays out until a pipeline reads it; a stored override keeps its row</span>
           </div>
         </div>
       </div>
@@ -1087,78 +1095,6 @@
 
       </div>
 
-      <!-- TRANSLATION -->
-      <div class="tab-panel" data-panel="translation">
-        <div class="warn-box" style="background: #eef5fb; border-color: #b8d0e4; border-left-color: #3d5a7a; color: #3d5a7a;">
-          <b>Translations are display-only.</b> They're rendered alongside the source in the UI; they do <i>not</i> feed back into prompts or LLM context. The source is canonical.
-        </div>
-
-        <div class="switch-row" role="switch" aria-checked="true">
-          <div class="switch-row-text">
-            <div class="switch-row-label">enable translation</div>
-            <div class="switch-row-hint">master toggle; target + granular toggles disable when off</div>
-          </div>
-          <span class="toggle on"></span>
-        </div>
-
-        <div class="field-row">
-          <div class="field-label">target language
-            <span class="hint">one at a time; add more via the Translation Wizard to convert existing content</span>
-          </div>
-          <div class="input-select">
-            <span>Español</span>
-            <span style="color: var(--ink-faint);">&#9662;</span>
-          </div>
-        </div>
-
-        <div class="tab-section">
-          <div class="tab-section-title">What to translate</div>
-        </div>
-
-        <div class="switch-row" role="switch" aria-checked="true">
-          <div class="switch-row-text">
-            <div class="switch-row-label">narrative content</div>
-            <div class="switch-row-hint">the AI's reply text</div>
-          </div>
-          <span class="toggle on"></span>
-        </div>
-        <div class="switch-row" role="switch" aria-checked="true">
-          <div class="switch-row-text">
-            <div class="switch-row-label">user action text</div>
-            <div class="switch-row-hint">so the LLM-facing log stays monolingual even when the UI shows your native tongue</div>
-          </div>
-          <span class="toggle on"></span>
-        </div>
-        <div class="switch-row" role="switch" aria-checked="true">
-          <div class="switch-row-text">
-            <div class="switch-row-label">entity fields</div>
-            <div class="switch-row-hint">names, descriptions, kind-specific state fields</div>
-          </div>
-          <span class="toggle on"></span>
-        </div>
-        <div class="switch-row" role="switch" aria-checked="true">
-          <div class="switch-row-text">
-            <div class="switch-row-label">lore bodies</div>
-            <div class="switch-row-hint">title + body of each lore row</div>
-          </div>
-          <span class="toggle on"></span>
-        </div>
-        <div class="switch-row" role="switch" aria-checked="false">
-          <div class="switch-row-text">
-            <div class="switch-row-label">threads + happenings</div>
-            <div class="switch-row-hint">titles and descriptions</div>
-          </div>
-          <span class="toggle"></span>
-        </div>
-        <div class="switch-row" role="switch" aria-checked="false">
-          <div class="switch-row-text">
-            <div class="switch-row-label">chapter summaries</div>
-            <div class="switch-row-hint">title + summary generated at chapter close</div>
-          </div>
-          <span class="toggle"></span>
-        </div>
-      </div>
-
       <!-- CALENDAR -->
       <div class="tab-panel" data-panel="calendar">
         <div class="field-row">
@@ -1315,6 +1251,7 @@
       <ul>
         <li><b>mode</b> — Reframes the user's relationship to the story going forward. New generation will treat you as a <code>character</code> instead of a <code>director</code>.</li>
         <li><b>narration</b> — Changes the AI's prose voice from the next turn forward. Existing entries are unchanged.</li>
+        <li><b>storyLanguage</b> — The AI writes in <code>Spanish</code> from the next turn forward. Names, summaries and entries already written stay as they are.</li>
         <li><b>composerWrapPov</b> — Affects how new user input in <code>Do</code> / <code>Say</code> / <code>Think</code> modes is rendered, and the person suggestions are written in. Existing entries stay as-saved.</li>
         <li><b>activePackId</b> — Switches the active pack — the prompt shape rewrites on the next turn. Story content stays; generation patterns change.</li>
       </ul>
@@ -1377,10 +1314,9 @@
 (function() {
   const titles = {
     about: ['About', 'What the story is — identity and metadata.'],
-    generation: ['Generation', 'Definitional behavior: mode, lead, narration, plus story content (genre / tone / setting).'],
+    generation: ['Generation', 'Definitional behavior: mode, lead, narration, story language, plus story content (genre / tone / setting).'],
     models: ['Models', 'Override global model picks for this story.'],
     memory: ['Memory', 'Chapter closure and prompt-context buffer.'],
-    translation: ['Translation', 'Multi-language output for LLM-generated text.'],
     calendar: ['Calendar', 'Active calendar system for in-world date display.'],
     advanced: ['Advanced', 'Identifiers and the raw settings view.'],
   };

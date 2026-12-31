@@ -120,7 +120,7 @@ summary differ, canon wins.
 - [story-settings.md → Generation tab](../../../../ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids),
   whole: [Orthogonal axes](../../../../ui/screens/story-settings/story-settings.md#orthogonal-axes),
   [Story content](../../../../ui/screens/story-settings/story-settings.md#story-content)
-  and [Modal-flagged fields](../../../../ui/screens/story-settings/story-settings.md#modal-flagged-fields-existing-scope-unchanged)
+  and [Modal-flagged fields](../../../../ui/screens/story-settings/story-settings.md#modal-flagged-fields)
 - [story-settings.md → Definitional-change confirmations](../../../../ui/screens/story-settings/story-settings.md#definitional-change-confirmations),
   whole: [Flagged fields](../../../../ui/screens/story-settings/story-settings.md#flagged-fields),
   [Confirmation copy](../../../../ui/screens/story-settings/story-settings.md#confirmation-copy),
@@ -699,6 +699,11 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
 - The Memory tab's branch of the route
   ([Slice 7c.3](./03-classifier-panel-piggyback.md),
   [Slice 7c.8](./08-memory-headroom.md)).
+- The story language field, canon's group between the axes and Story
+  content, its flagged row and its mention in the flagged-fields box
+  ([M8.1](../../../roadmap.md#m8--vault-parent-shell--story-language)).
+  Until then the tab goes from the axes to Story content and the box
+  names mode, narration and wrap POV.
 - `Flip era…`, era flips and the Calendar tab (M8.3); the Pack tab and
   `activePackId`'s flagged row (parked).
 - AI assist on genre, tone and setting outside the wizard; a replace

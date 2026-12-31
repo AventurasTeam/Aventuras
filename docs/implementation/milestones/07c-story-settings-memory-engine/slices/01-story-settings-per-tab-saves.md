@@ -385,7 +385,8 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   becomes `models`, `memory`, `advanced`. `pack` and `calendar` leave.
   `translation` leaves the id list too, as it did App Settings' rail
   under R12: a tab in the id list but not in the rail would select a
-  pane the shell never renders. M8 adds it back with its panel. The
+  pane the shell never renders. Its tab is
+  [parked](../../../../parked.md#display-translation). The
   `translation` override target, a `slot` value, is another list and
   stays.
 - **The phone list** shows About and Generation under Story, and Models,
@@ -478,8 +479,8 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
   puts the bar below both panes for Story Settings until this milestone;
   the sentence goes with the prop.
 - The rail in `story-settings.md` and its wireframe needs nothing: it
-  draws v1's, Translation and Calendar included, and says both are
-  hidden until M8 and M8.3.
+  draws v1's, Calendar included, and says that one is hidden until
+  M8.3.
 - Code comments this slice makes wrong: the shell's `saveBar` and
   `barBelowPanes` prop docs (`settings-shell.tsx:52-58`); the route's
   back comment, "within-session, unguarded" (`[storyId].tsx:226-227`),
@@ -539,8 +540,8 @@ on the list with no bar, and the list's five rows.
   handed over.
 - The embedder block, and the two root prompts that link to it.
 - App Settings' tab hook and the shell's phone rows.
-- The Pack tab (parked), the Calendar tab and era flips (M8.3), the
-  Translation tab (M8).
+- The Pack and Translation tabs (parked), the Calendar tab and era
+  flips (M8.3).
 - Story export (M9.4) and raw editing (`Edit raw — coming later`).
 - Story Defaults ([Slice 7c.9](./09-story-defaults.md)).
 - Any change to the session core beyond the ones Open questions routes

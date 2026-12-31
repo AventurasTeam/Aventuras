@@ -15,6 +15,8 @@ Cross-cutting principles that govern this screen are in
   (composer's send/cancel duality, status-pill click-to-cancel,
   disabled controls during a turn)
 - [Composer mode — send-time transform](../../principles.md#composer-mode--send-time-transform-narration-aware)
+  (no mode picker in creative, with composer modes off, or in a story that
+  isn't in English)
 - [Entity surfacing — three levels, same data](../../patterns/entity.md#entity-surfacing--three-levels-same-data)
   (Reader provides level 1 — Browse rail — and level 2 — peek drawer)
 - [Entity row indicators — four channels](../../patterns/entity.md#entity-row-indicators--four-orthogonal-channels)
@@ -1169,7 +1171,7 @@ existing metadata delta-log:
   different wire shape from the narrative fold's tagged block.
 - **Refresh re-roll** — user-triggered `suggestion-refresh` pipeline
   using the dedicated `models.suggestion` agent (single-shot
-  emission + conditional translation; see
+  emission; see
   [`generation-pipeline.md`](../../../generation-pipeline.md)).
 
 **Chip anatomy.** Per chip: category overline (label text, color-tinted
@@ -1409,12 +1411,6 @@ not a deletion.
   the new terminal entry's chips become the active strip. The
   user's rut-escape via rollback sees prior-turn chips again; no
   recency-bias hint computed across rollbacks.
-- **Translation.** Chip text rides
-  `stories.settings.translation.granularToggles.narrative` (translates
-  when narrative does); split toggle is parked. Translation rows are
-  cached by `(target_language, hash(chip.text))` so re-rolls and
-  CTRL-Z naturally reuse cached rows. Soft-fail policy inherits the
-  translation phase's graceful-degradation contract.
 - **`suggestionsEnabled` toggled mid-story.** `false → true` makes
   new turns emit chips; existing empty fields don't backfill.
   `true → false` stops emission and hides the strip; previously
@@ -1426,10 +1422,6 @@ not a deletion.
   the terminal entry; orphan-label handling covers the now-disabled
   category ids. Equivalent to `suggestionsEnabled: false` only when
   no chips have ever emitted on the terminal entry.
-- **Re-roll cancel during translation stage.** Translation-stage
-  cancellation discards in-progress translation rows; the stage-1
-  emission has already committed. Chips display in source language
-  until the next translation pass picks them up.
 
 ## Scroll behavior
 

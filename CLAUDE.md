@@ -16,7 +16,7 @@ vars, no BaaS.
 - [`docs/data-model.md`](./docs/data-model.md) — schema + decisions.
 - [`docs/architecture.md`](./docs/architecture.md) — prompt
   templates and authoring, settings, agent orchestration overview,
-  translation, retrieval invariants.
+  story language, retrieval invariants.
 - [`docs/code-conventions.md`](./docs/code-conventions.md) — code
   conventions: module structure, state placement, action layer,
   type design, component taxonomy, i18n, unit/component testing, forms, pnpm.

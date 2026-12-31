@@ -275,15 +275,6 @@ are held whole at story open. The SQLite mechanics above are the
 contract for the day search moves into SQL or FTS5, not a description
 of the v1 read path.
 
-**Translation rows are not searched.** Search runs over
-source-language text only; the
-[`translations`](../../data-model.md#translation) table is
-display-only per locale. A reader on a translated locale searching
-a translated term won't match entities whose source state carries
-the concept. Future
-[translation-aware search](../../parked.md#translation-aware-search)
-is parked until translated-locale search friction proves real.
-
 ### Tooltip + ⓘ popover copy
 
 The placeholder + tooltip + ⓘ help affordance contract lives in
@@ -346,9 +337,6 @@ layout.
 - **Common chrome lives as shared sub-components** — status pill,
   description textarea, tags chip row, portrait slot, save bar,
   sub-section header. Reused across the four panes; not auto-generated.
-- **Translation routes via JSON paths** per
-  [`data-model.md → Translation targets`](../../data-model.md#translation-targets),
-  independent of UI composition.
 - **Raw JSON view** remains as a small power-user / debug
   affordance (overflow menu next to entity name), for export and
   troubleshooting.

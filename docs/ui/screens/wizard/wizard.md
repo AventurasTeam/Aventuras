@@ -111,7 +111,7 @@ shape when a session exists.
 Step heading: **How is this story told?**
 
 Two segment pickers ([Select primitive](../../patterns/forms.md#select-primitive)
-in `segment` render mode):
+in `segment` render mode), then the story language:
 
 - **Mode** — `Adventure` / `Creative`. Two-line cells: label +
   pithy explanation.
@@ -121,6 +121,12 @@ in `segment` render mode):
   - First: `"I drew…"`
   - Second: `"You drew…"`
   - Third: `"Aria drew…"`
+- **Language** — the language the model writes the story in, the same
+  field as
+  [Story Settings · Story language](../story-settings/story-settings.md#story-language),
+  its embedder warning included. It sits on the first step because every
+  AI-assist after it, the cast and the opening among them, already
+  writes in it.
 
 **Cross-field forward-pointer.** When `mode='adventure'` OR
 `narration ∈ {first, second}`, an inline informational chip
@@ -133,11 +139,14 @@ self-correct early. Forward-pointer phrasing avoids alarmism for
 what's a normal flow.
 
 **Defaults.** `mode='creative'`, `narration='third'` — the most
-permissive combination, no lead required.
+permissive combination, no lead required. The language starts from the
+app's default
+([App Settings · Composer prefs](../app-settings/app-settings.md#composer-prefs)),
+English when none is set.
 
 **`← Back` hidden** on step 1.
 
-**No AI-assist** — both pickers are short enumerated options.
+**No AI-assist** — every field here is one short pick.
 
 **Future growth slot.** Image modes / HTML formatting / other
 output-shape decisions land in this step when shipped, without
@@ -924,7 +933,8 @@ One SQLite transaction, all or none:
 
 1. Insert `stories` row with `status='active'`, `definition` JSON,
    `settings` JSON copied from
-   `app_settings.default_story_settings`, identity columns.
+   `app_settings.default_story_settings` with Step 1's language as its
+   `storyLanguage`, identity columns.
 2. Insert initial `branches` row, and, when the picked calendar has
    eras, its `branch_era_flips` row for the chosen era at
    `at_worldtime = 0` ([Calendar swap inside wizard](#calendar-swap-inside-wizard)).
@@ -1179,7 +1189,8 @@ across different kinds is not a match (collisions show
 
 Each call's prompt context is built from **current wizard state at
 call time**, and each reads the part of it that bears on its field.
-Quality compounds as the wizard progresses:
+Quality compounds as the wizard progresses. Every call also carries the
+[language rule](../../../architecture.md#the-language-rule):
 
 | Call               | Reads                                                                                                                                                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1193,19 +1204,19 @@ Quality compounds as the wizard progresses:
 
 ## Trigger inventory
 
-| Step     | Field                  | Trigger | Result shape               |
-| -------- | ---------------------- | ------- | -------------------------- |
-| Frame    | `mode`, `narration`    | —       | —                          |
-| Calendar | picker, origin         | —       | —                          |
-| World    | `genre` (label + body) | yes     | prose                      |
-| World    | `tone` (label + body)  | yes     | prose                      |
-| World    | `setting`              | yes     | prose                      |
-| World    | lore rows              | yes     | list                       |
-| Cast     | entity rows            | yes     | list                       |
-| Cast     | `leadEntityId`         | —       | —                          |
-| Opening  | opening prose          | yes     | prose (with metadata refs) |
-| Opening  | `title`                | yes     | chips                      |
-| Opening  | `description`          | yes     | prose (short)              |
+| Step     | Field                         | Trigger | Result shape               |
+| -------- | ----------------------------- | ------- | -------------------------- |
+| Frame    | `mode`, `narration`, language | —       | —                          |
+| Calendar | picker, origin                | —       | —                          |
+| World    | `genre` (label + body)        | yes     | prose                      |
+| World    | `tone` (label + body)         | yes     | prose                      |
+| World    | `setting`                     | yes     | prose                      |
+| World    | lore rows                     | yes     | list                       |
+| Cast     | entity rows                   | yes     | list                       |
+| Cast     | `leadEntityId`                | —       | —                          |
+| Opening  | opening prose                 | yes     | prose (with metadata refs) |
+| Opening  | `title`                       | yes     | chips                      |
+| Opening  | `description`                 | yes     | prose (short)              |
 
 ## Edge cases
 

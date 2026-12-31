@@ -91,7 +91,10 @@ Per-entry shape:
   try-and-fall-back; we ship what we tested.
 - **`tags`** — UI filtering hints (mobile, desktop, lightweight,
   heavy, multilingual, etc.). One entry may carry the `default` tag
-  for the recommended pick.
+  for the recommended pick. `english` marks a model that only ranks
+  English, and drives the
+  [story language](../ui/screens/story-settings/story-settings.md#story-language)
+  warning.
 
 Catalog updates ship in app releases. Remote-fetch with bundled-fallback
 is a possible later extension; v1 keeps it bundled-only.

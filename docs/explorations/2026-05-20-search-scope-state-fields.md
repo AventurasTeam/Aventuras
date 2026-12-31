@@ -179,7 +179,7 @@ language text only; the [`translations`](../data-model.md#translation)
 table is display-only per locale. A user reading a translation
 searching a translated term won't find entities whose source state
 carries the same concept. Future
-[translation-aware search](../parked.md#translation-aware-search) is
+[translation-aware search](../parked.md#display-translation) is
 its own parked item, not part of this design.
 
 ## Edge cases + adversarial findings

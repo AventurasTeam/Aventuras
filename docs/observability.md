@@ -167,7 +167,6 @@ export const LOG_SUBSYSTEMS = [
   'retrieval',
   'provider',
   'embedder',
-  'translation',
   'memory',
   'bootstrap',
   'calendar',
@@ -426,7 +425,6 @@ convention, and the expectation that subsystems route through
   folder), `file_cleanup_failed` (a leftover download file couldn't be
   deleted) and `import_cleanup_failed` (a failed import's folder
   couldn't be)
-- `translation.*` — `soft_failed` (when that followup lands)
 - `memory.*` — periodic-classifier and chapter-close phase
   emissions, among them the close's kinds
   `close_tool_group_rejected` (a tool's whole group refused, with the
@@ -1404,15 +1402,10 @@ type TurnCaptureSummary =
       kind: 'suggestion-refresh'
       targetEntryId: string
     }
-  | {
-      kind: 'translation-retry'
-      targetTable: string
-      targetId: string
-    }
 
 type TurnCapture = {
   actionId: string
-  kind: string                     // pipeline kind: 'per-turn' | 'chapter-close' | 'chapter-summary-regen' | 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'
+  kind: string                     // pipeline kind: 'per-turn' | 'chapter-close' | 'chapter-summary-regen' | 'periodic-classifier' | 'suggestion-refresh'
   branchId: string
   anchorEntryId?: string           // the turn this run is attributed to; undefined for an aborted per-turn run that never produced an entry (singleton turn keyed on actionId)
   targetEntryId?: string           // the entry THIS run produced (per-turn: its reply entry; background runs: undefined). For a per-turn run, === anchorEntryId
@@ -1454,8 +1447,8 @@ pipeline definitions so every pipeline kind groups generically:
   delta lands (setting both `targetEntryId` and `anchorEntryId`).
 - **`anchorMode: 'head-entry'` (default — every other run:**
   `periodic-classifier`, `chapter-close` whether auto, manual, or
-  re-run, `chapter-summary-regen`, `suggestion-refresh`,
-  `translation-retry`) → in `beginRun`, when `isDiagnosticsEnabled()`
+  re-run, `chapter-summary-regen`, `suggestion-refresh`) → in
+  `beginRun`, when `isDiagnosticsEnabled()`
   is true, the orchestrator runs a fail-open (`try/catch`) query for the
   branch's **head narrative entry at run start**
   (`story_entries.kind IN ('opening', 'ai_reply')`, ordered

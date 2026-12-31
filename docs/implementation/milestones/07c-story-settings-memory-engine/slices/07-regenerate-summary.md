@@ -14,9 +14,10 @@
   [C9](../milestone.md#c9--canon). Writes Milestone 7b's
   [C1](../../07b-diagnostics-hub-probe/milestone.md#c1--what-the-sinks-hold)
   summary type when no other slice has.
-- **Gated by C9:** cleared. R6.4 landed in canon (2026-12-04): canon
-  keeps the run's `display-translation` phase and marks it as arriving
-  with translation (M8), so the run ships its one phase.
+- **Gated by C9:** cleared. R6.4 landed in canon (2026-12-04), and
+  display translation has been
+  [parked](../../../../parked.md#display-translation) since
+  (2026-12-31), so the run has one phase.
 - **Pairs, unordered (each has an acceptance criterion under "The
   pairs"):**
   - [Slice 7c.2](./02-generation-tab-lead.md) on the Chapter Timeline's
@@ -175,7 +176,7 @@ quietly (C6). Canon wins wherever this summary differs.
   - no `interruptible`, `runSlot`, `chainsTo`, hook or `anchorMode`
     (it takes Milestone 7b's `head-entry` default);
   - `blockedBy`: `per-turn`, `periodic-classifier`, `chapter-close`,
-    `chapter-summary-regen`, `suggestion-refresh`, `translation-retry`.
+    `chapter-summary-regen`, `suggestion-refresh`.
 - `chapterSummaryRegenInputs(inputs: unknown)` returns
   `{ chapterId }` or null. The phase fails `phase-logic` on null; the
   banner reads the chapter through it.
@@ -564,19 +565,17 @@ Every site below compiles unchanged today and does the wrong thing.
   regeneration's end. Updated, success; unchanged or cancelled, info;
   failed, warning; a pre-flight failure or a start that failed, error. No
   action.
-- `docs/implementation/roadmap.md` → M8.1's note on the two policies that
-  pick the pill's run: the reader's fallback is `selectBannerRun`, which
-  M8.1's shared pick replaces, and a summary regeneration is the first
-  run the two policies disagree on.
-- **Not this PR:** R6.4's text, which landed with the canon pass: the
-  second phase is marked as M8's in `chapter-close.md`, `principles.md`
-  and `architecture.md → Translation as a pipeline concern`.
+- `docs/parked.md` → Display translation, its note on the two rules that
+  pick the pill's run: the reader's fallback is `selectBannerRun`, and a
+  summary regeneration is the first run the two rules disagree on.
+- **Not this PR:** the run's phases, which canon already gives as one.
   `generation-pipeline.md`'s `PipelineInputMap` text becomes true with
   this slice and needs no edit.
 
 ## Scope: out
 
-- The `display-translation` phase and its deltas: M8 (R6.4).
+- Translating the new title and summary:
+  [parked](../../../../parked.md#display-translation).
 - The close, its re-run and a chapter's delete: shipped. This slice adds
   only tests of how they meet a regen.
 - A close's conversations, shared tools and lore cap:
@@ -601,7 +600,7 @@ Every site below compiles unchanged today and does the wrong thing.
    registered pipeline has the kind, one phase `chapter-metadata`
    resolving `lore-mgmt` with no `requires`, `pill-and-banner`,
    `hard-gate`, no `interruptible`, `runSlot`, `chainsTo` or
-   `anchorMode`, and `blockedBy` equal to canon's six kinds.
+   `anchorMode`, and `blockedBy` equal to canon's five kinds.
 2. The five tests named in Scope expect the kind in their arrays, and
    each fails when the kind is removed from its own declaration
    (mutation-checked).

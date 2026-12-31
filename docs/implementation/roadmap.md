@@ -60,7 +60,7 @@ therefore ordered to build the smallest feasible end-to-end story
 loop first (M2), then layer the memory pipeline against real story
 data for correctness (M3–M5), then branches (M6), then
 settings + diagnostics + onboarding + the rich memory-probe surface
-(M7), then translation + vault parent shell (M8), then the ship
+(M7), then the vault parent shell + story language (M8), then the ship
 gate (M9).
 
 Three consequences worth naming up front:
@@ -196,9 +196,9 @@ are M7b. M7.4 (onboarding) is Milestone 7's Slice 7.13. M7.6 is
 Milestone 7.
 
 Moved out of all three by a ruling at promotion: era flips and both
-Calendar tabs to [M8.3](#m8--translation--vault-parent-shell), since no
+Calendar tabs to [M8.3](#m8--vault-parent-shell--story-language), since no
 calendar with eras exists before it; both Translation settings forms to
-M8; Story Settings' Pack tab to [`parked.md`](../parked.md); native
+M8, since parked; Story Settings' Pack tab to [`parked.md`](../parked.md); native
 provider embeddings and tokenizer assignment for a provider embedder to
 `parked.md`; the classifier's tuning signal and thresholds to
 [`followups.md`](../followups.md#tuning-and-play-testing).
@@ -244,82 +244,66 @@ dropped, since the one redo a definition save can contradict leaves a
 branch without a lead, which its next turn refuses; the lead writes at once, outside the save; and Story
 Settings saves per tab, as App Settings does. Moved out: the
 `display-translation` phase of `chapter-summary-regen` and Story
-Settings' `translation` rail entry, both to
-[M8](#m8--translation--vault-parent-shell).
+Settings' `translation` rail entry, both since
+[parked](../parked.md#display-translation).
 
 ---
 
-### M8 — Translation + vault parent shell
+### M8 — Vault parent shell + story language
 
-**Goal.** Translation pipeline runs (per-turn
-user-action-translation and display-translation per
-[`architecture.md → Translation`](../architecture.md#user-action-translation-pre-narrative)).
-Story settings exposes the translation controls. Vault parent
-shell ships (calendars already shipped per
+**Goal.** Vault parent shell ships (calendars already shipped per
 [`docs/ui/screens/vault/calendars/calendars.md`](../ui/screens/vault/calendars/calendars.md));
-vault navigation surfaces from the story list.
+vault navigation surfaces from the story list. A story has a language,
+and the model writes it in that language
+([`architecture.md → Story language`](../architecture.md#story-language)).
 
-**Why now.** Translation is critical-path for multilingual users
-but additive for English-only users — fits well as a late v1
-milestone. Vault parent shell is a small wrapping job around the
-already-shipped calendar editor.
+**Why now.** Vault parent shell is a small wrapping job around the
+already-shipped calendar editor. Story language is critical-path for
+users who don't write in English and changes nothing for those who do.
+
+This milestone was to build display translation: English text with a
+translated copy shown to the user. Parked 2026-12-31
+([`parked.md → Display translation`](../parked.md#display-translation)),
+with what its slices, M8.1, M8.2 and M8.4, had to solve. M8.1 names the
+story-language slice now, and M8.3 keeps its number, since shipped docs
+cite it.
 
 **Likely slices.**
 
-- M8.1 — Translation pipeline: user-action-translation phase,
-  display-translation lookup against the M1.5 substrate — the
-  `translations` table, its CRUD arms, and the indexed store with
-  its synchronous `getTranslation` selector all landed in the
-  M1.5 content slice; the reactive subscription was explicitly
-  deferred to M8 and lands in M8.2.
-  `translation-retry` pipeline declaration (separate v1 pipeline
-  kind with `hard-gate` concurrency per
-  [`generation-pipeline.md → V1 declarations`](../generation-pipeline.md#v1-declarations))
-  lands alongside.
-  Its run records its turn capture summary, the `translation-retry`
-  variant with the target's table and id, through the record call
-  Milestone 7b's Slice 7b.1 builds
-  ([`observability.md → turnCaptureSink`](../observability.md#turncapturesink));
-  the per-turn inspector then names what the retry targeted.
-  Settle that variant's shape first: it carries one `targetTable` and
-  `targetId`, while the `translations` table keys its target by
-  `target_kind` (`'story_entry'`, not `'story_entries'`), and the retry
-  runs over the whole outstanding-miss set
-  ([`architecture.md → Graceful degradation contract`](../architecture.md#graceful-degradation-contract)),
-  so one target may not describe it.
-  Milestone 7c's Slice 7c.7 ships `chapter-summary-regen` with its
-  `chapter-metadata` phase alone; its second phase, `display-translation`
-  over the regenerated title and summary
-  ([`chapter-close.md → Regenerating a chapter summary`](../memory/chapter-close.md#regenerating-a-chapter-summary)),
-  lands here with the phase itself.
-  Slice-authoring note: two policies pick the run the pill names. The
-  reader's pill and its Cancel (`cancelPillRun`) use `pillRunOf` in
-  `components/reader/send-run.ts`: `findSendRun`, an allowlist of
-  per-turn and Send's deferred pass, then the branch's pass or close
-  (`selectMemoryRun`). World, Plot and Story Settings pick theirs by
-  interruptibility and gate in `pillRun`
-  (`components/story-settings/generation-run.ts`, private to that
-  file), through `useStoryGenerationGate`, which returns the pill's run
-  kind and a bound `cancelPillRun`. The reader uses `pillRun` too, for
-  its gate tooltip: `selectStorySettingsGenerationRunKind` reads it
-  across the story, not the branch, and feeds `generationGateReason`.
-  The two agree for today's kinds, but `translation-retry` is
-  hard-gate, non-interruptible and not a turn, so it would get a Cancel
-  on World and Plot and none in the reader, while the reader's tooltip,
-  through `pillRun`, still says to cancel it. This slice must export a
-  branch-scoped `pillRun` and have the reader's pill, its Cancel and
-  its gate tooltip all use it; `findSendRun` stays for the composer's
-  Send and Cancel.
-- M8.2 — Translation UI: the reactive `useTranslation`
-  subscription over the M1.5 store (render reactivity was scoped
-  out of the content slice to land with this display-translation
-  reader), language picker in story settings (the `translation` tab
-  id returns to Story Settings' tab list, which Milestone 7c's Slice
-  7c.1 removed it from until this tab exists),
-  graceful degradation contract per
-  [`architecture.md`](../architecture.md); miss-toast +
-  sticky generation-status-pill surface for user-driven retry
-  (invokes the `translation-retry` pipeline from M8.1).
+- M8.1 — Story language: `storyLanguage` in `stories.settings`, the
+  `macro_story_language` rule in every template that writes text for the
+  reader, the field in the wizard's Step 1, Story Settings · Generation
+  and App Settings · Composer, its embedder warning and flagged-field
+  confirm, and no composer mode picker outside English.
+  - **It removes the parked pipeline's placeholders:** the
+    `user-action-translation` and `suggestion-translation` phases, the
+    `translation-retry` kind (concurrency policies, run summary, run
+    label), `stories.settings.translation`, the `translation` agent, the
+    `translation` log subsystem, and the locale keys left unused. A
+    migration drops the stored `translation` settings, assignments and
+    overrides, app defaults included. The `translations` table and its
+    action, cascade, undo, copy and history code stay
+    ([`data-model.md → Translation`](../data-model.md#translation)).
+  - **Measure before settling the rule's wording.** A probe on Gemma 26B
+    (2026-12-31; Spanish, Japanese and Russian, small samples) wrote the
+    right language in 17 of 17 turns, but at least one state field failed
+    to parse in 8 of the 17, against 0 of 3 in English: the model writes
+    `<transfer>` for `<item>`, or a condition as an attribute. Involvement
+    roles stayed in English. Untested: the JSON fallback classifier, which
+    is the default path, the chapter close's tool calls, the wizard, and
+    any hosted model.
+  - **Measure EmbeddingGemma** on the test that showed MiniLM's limit
+    ([`retrieval.md → What gets embedded per type`](../memory/retrieval.md#what-gets-embedded-per-type))
+    before the warning recommends it.
+  - **Confirm a run reads the language from its settings snapshot,** so a
+    change can't split one run between two languages.
+  - **It rewrites what goes stale with the code:** the Language tab's note
+    (`settings:language.note`), which says a story's content is translated
+    separately, and the `AssignmentsZone` and `LanguageSettingsPanel` rows
+    of [`component-inventory.md`](../ui/component-inventory.md).
+  - Milestone 7c's Slice 7c.4 pins each template's variables, and Slice
+    7c.9 allow-lists the default-settings keys; both gain
+    `storyLanguage`.
 - M8.3 — Vault parent shell: vault home navigation, vault entry
   point from story list, vault chrome. Vault calendar editor
   adds `displayFormat` preview-on-save plus a render-time
@@ -328,91 +312,14 @@ already-shipped calendar editor.
   when a tier add / remove invalidates an in-use
   `worldTimeOrigin`, per
   [`calendar-systems/spec.md → Adversarial check`](../calendar-systems/spec.md#adversarial-check).
-- M8.4 — Translation-aware retrieval / classifier-on-translation
-  edge cases per
-  [`memory/edge-cases.md`](../memory/edge-cases.md).
 
-**Parallel paths.** {M8.1} || {M8.2-bulk} || {M8.3} — M8.2's
-reactive `useTranslation` subscription and language picker sit over
-the M1.5 store and story settings, not the pipeline; only its
-miss-toast and sticky retry pill (which invoke `translation-retry`)
-wait on M8.1. M8.4 follows M8.1, parallel with M8.3.
+**Parallel paths.** {M8.1} || {M8.3}. Both add a field to the wizard and
+to Story Settings, on different steps and tabs.
 
 Carried deferrals, routed out of [`triage.md`](./triage.md)
 2026-08-18, verified against the code first. Resolve with the slice
 each names.
 
-- **M8.1 — `abortRun` reverse-replays every delta under a run's `actionId`,
-  which would reverse a `suggestion-refresh` run's already-committed
-  stage-1 emission.**
-  [`reader-composer.md → Next-turn suggestions`](../ui/screens/reader-composer/reader-composer.md#next-turn-suggestions)'s
-  "Re-roll cancel during translation stage" edge case states that on a
-  translation-stage cancel "the stage-1 emission has already
-  committed" — but `abortRun` (`lib/pipeline/runtime/orchestrator.ts`)
-  doesn't distinguish committed-and-chained-forward deltas from
-  in-flight ones; it reverses everything tagged with the run's
-  `actionId`. Unobservable today because `suggestionTranslationPhase`
-  (`lib/pipeline/definitions/suggestion-refresh.ts`) is a synchronous
-  no-op — there's no window between stage 1 committing and stage 2
-  finishing for a cancel to land in. Becomes real once the M8.1
-  translation call replaces that no-op. Surfaced by M3.7a Task 7
-  (2026-07-25).
-- **M8.1 — Translation writers take no key lock, and several delete
-  paths leave translations behind.** No `translations` key exists in
-  `row-locks.ts`, and `LOCK_KEY` is null for all three translation
-  actions (`lib/actions/delta/apply-delta-action.ts`), so once a writer
-  exists, a translation written between a cascade's read of a row's
-  translations and the cascade's commit would orphan, and could collide
-  with `translations_natural_uniq` on undo. `createTranslation`'s
-  live-target check (`missingRef` in
-  `lib/actions/translations/register.ts`) has the mirror race: it reads
-  the target, the write commits later, and a concurrent delete of the
-  target could land between them. One per-branch `translations` key
-  closes both, taken by the translation writers, by every delete of a
-  translatable target (lore, thread, chapter and story-entry deletes
-  take no key today; `register-happenings.ts` already notes translations
-  aren't locked), and by `deltaLockKeys` for those tables. Cascade
-  coverage is also incomplete: `deleteStoryEntry` leaves the entry's
-  translations behind. A reversal's closure takes a removed row's
-  translations, but a pair the planner deletes that the closure did not
-  remove keeps them: a kept create whose user view was later cleared
-  (`userKeptRows` in `lib/actions/delta/row-closure.ts` leaves the
-  planner's still-non-null check to the planner), or an update's undo
-  that leaves the pair no view. Latent until this slice ships the first
-  writer, and maybe after: canon's translation writers run hard-gate,
-  which blocks user deletes and reversals while they run, so check
-  whether M8.1 adds a writer outside one. Surfaced by 4.2b planning
-  (2026-09-28); the live-target race and the reversal half were raised
-  in the reversal-integrity PR's review (2026-10-05) and merged here.
-- **M8.1 — A rewritten field keeps its old translation.**
-  [`architecture.md → display-translation`](../architecture.md#display-translation-post-narrative)
-  translates entity names and state fields "as they're created or
-  modified", but its
-  [graceful degradation contract](../architecture.md#graceful-degradation-contract)
-  looks up the existing row and skips the tuple when one is present, so
-  a field rewritten after its first translation would keep the old one.
-  The AI writer map added writers that rewrite translatable fields: a
-  pass's rename (`name`, `renameEntity`) and a faction's standing
-  (`state.standing`, `setFactionStanding`), and the per-turn writer's
-  conditions (`state.condition`, `updateEntityCondition`), beside its
-  earlier visual changes. This slice decides how a modified field's
-  translation is replaced (invalidated by the write, or keyed on the
-  source text, as suggestion chips are) and fixes the canon to match.
-  No translation phase runs before this slice, so nothing is stale yet.
-  Raised by the AI writer map's planning (2026-10-22).
-- **M8.2 — A translation subscriber can read the old index after a
-  hydrate or patch.** `translationsStore.hydrate` and `patch`
-  (`lib/stores/translations/translations.ts`) call the factory's, whose
-  `setState` notifies subscribers before `rebuildIndex()` runs, and the
-  rebuild notifies nothing. A selector that calls `getTranslation` sees
-  the new loaded branch with the old index: after a hydrate for another
-  branch it can return the old branch's text, and a key only the new
-  branch holds reads as a miss until the next change (probed with a
-  jsdom hook test, 2026-11-23). Nothing calls `getTranslation` from a
-  render today; this slice's reactive `useTranslation` is its first
-  subscriber, so it builds the index before the notify, or derives it
-  from the rows' identity. It predates Slice 6.2. Found by Slice 6.2's
-  slice review (2026-11-23).
 - **M8.3 — The wizard's era picker and its Finish-time flip are
   unbuilt.** [`wizard.md → Calendar swap inside wizard`](../ui/screens/wizard/wizard.md#calendar-swap-inside-wizard)
   promises an era selector when the picked calendar has eras, and Finish
@@ -468,27 +375,6 @@ each names.
   no canon rule bans a compound's stories importing domain configs, and
   this is the only compound story that does. Routed from triage
   2026-10-09.
-- **M8.1 — A close's display translation.** Step 9 of
-  [`chapter-close.md → Run order`](../memory/chapter-close.md#run-order)
-  has no slot until the translation pipeline exists, and M5 ships none.
-  M8.1 adds the step and M8.2 shows it. Moved here at M5's promotion (2026-11-01).
-- **M8.1 — The close's round-trip snapshot leaves out translations.**
-  `WORLD_TABLES` in `lib/pipeline/__tests__/close-round-trip.test.ts`
-  compares no `translations`, though a thread's and a happening's are
-  link rows their deletes carry in the undo payload and the merge cases
-  delete both; the unlisted-table guard sees only tables with deltas, so
-  a lost translation restore would pass. Not live while
-  `createTranslation` has no caller outside tests. With the first
-  translation writer: add `translations` to `WORLD_TABLES` and seed one
-  on a merged thread and happening. Raised in 5.5b's review; routed from
-  triage 2026-11-14, whose pass dropped the entry's vector-row half (a
-  reversed row comes back stale and is embedded again by design).
-- **M8.1 — `user-action-translation` recounts `content_tokens`.** It
-  rewrites `content`, and M5 stores each entry's token count beside it
-  ([Slice 5.1](./milestones/05-chapters-chapter-close/slices/01-token-measure.md)),
-  so the chapter threshold would read the old text. Raised 2026-11-01
-  by the M5 promotion.
-
 - **M8.3 — Era flips and both Calendar tabs.** Moved here by the
   Milestone 7 promotion (2026-12-02): the only registered calendar is
   Earth Gregorian with `eras: null`, every flip surface hides without
@@ -537,13 +423,6 @@ each names.
   can't hold. Reseed it with an eras calendar or drop the rows. Raised
   by the 2026-10-24 triage pass's verification; filed by its slice
   review.
-- **M8.2 — Both Translation settings forms.** Moved here by the
-  Milestone 7 promotion (2026-12-02): App Settings · Story Defaults ·
-  Translation and Story Settings · Translation. Milestone 7 hides the
-  `translation` tab on both settings screens and the `translation` row
-  in Assignments and in the story override picker until this pipeline
-  reads them (its R12); this slice brings them back. The `retrieval`
-  row is hidden the same way and has no pipeline reading it yet.
 - **M8.3 — `Return to Library` has no milestone.** Canon lists it first in the
   Actions menu's `APP` group
   ([actions-menu.md → Curated core](../ui/patterns/actions-menu.md#curated-core)),
@@ -564,12 +443,11 @@ each names.
   routing it to a milestone, or removing the prop until the entry is
   built. Routed here by the developer from the triage inbox (2026-12-20): the vault parent shell is the next app-level surface with the same exit. The Actions menu's `beforeLeaveStory` prop stays wired until the entry is built.
 
-**Gates.** M7 (settings surfaces translation toggles).
+**Gates.** M7c (the Generation and Composer tabs the language field
+joins).
 
-**Scope: out.** Outage-mode fallback (parked); translation-miss
-persistence table (parked); user-controllable narrative language
-(parked); translation wizard (parked); vault import/export at
-vault level (parked).
+**Scope: out.** Display translation (parked); composer modes in other
+languages (parked); vault import/export at vault level (parked).
 
 ---
 
@@ -1646,7 +1524,7 @@ own.
   Routed from Slice 7.10's planning (2026-12-13).
 
 **Gates.** M8 (every user-facing surface must exist before the
-visual audit, and translation must round-trip cleanly through
+visual audit, and a story's language must round-trip cleanly through
 backup / export).
 
 **Scope: out.** Image generation, prompt-pack editor, FTS5
@@ -1674,6 +1552,7 @@ the screen its goal requires; later milestones extend.
   - **M7** — Provider plurality in the model picker, and Step 5's
     effective dimension seeded from the default (Slices 7.14 and 7.12).
     Pack selection is parked with the Pack tab.
+  - **M8.1** — Step 1 gains the story language.
   - **M8.3** — Step 2 picker gains vault-imported calendars once
     the registry merges `vault_calendars` rows, a registry-side
     extension. The first calendar with eras arrives with them, so the
@@ -1741,8 +1620,8 @@ the screen its goal requires; later milestones extend.
     surface yet.
   - **M7c** — Story Defaults: the Memory mirror and Composer with
     Suggestion categories.
-  - **M8** — Story Defaults · Translation. **M8.3** — Story Defaults ·
-    Calendar.
+  - **M8.1** — The default story language, on Composer. **M8.3** —
+    Story Defaults · Calendar.
 - **Story settings**
   ([story-settings.md](../ui/screens/story-settings/story-settings.md)).
   - **M4.4** — Basic surface: Models tab (narrative and story-agent
@@ -1754,7 +1633,8 @@ the screen its goal requires; later milestones extend.
     Translation (7c.1); the Generation tab with the lead (7c.2); the
     classifier panel and piggyback record (7c.3); memory headroom
     (7c.8); **Advanced** (7c.1).
-  - **M8** — Translation. **M8.3** — Calendar and the era-flip
+  - **M8.1** — Story language, on Generation. **M8.3** — Calendar and
+    the era-flip
     surfaces. The Pack tab is parked; the entry's "awareness" tab
     never existed in canon.
 - **Memory probe**

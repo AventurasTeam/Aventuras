@@ -220,6 +220,17 @@ user action is counted the same way but says something different when
 it overruns — it is a query rather than a stored row, so the prefix
 searches memory and the next turn asks again.
 
+**MiniLM only ranks English.** In a small test (eight facts, eight
+paraphrased questions), it put the right fact first 7 times in English,
+2 in Spanish, 2 in Japanese and 0 in Russian, where chance is 1.
+Unrelated facts also score close together there, 0.48 to 0.61 against
+0.10 in English, so in such a story Layer B and new items flag more
+same-named rows for review; a row is still absorbed only on an exact name
+match. Keyword matching on names doesn't depend on the embedder and keeps
+working. A story in another language therefore needs a multilingual
+embedder, and the story-language field warns when it hasn't one
+([`story-settings.md → Story language`](../ui/screens/story-settings/story-settings.md#story-language)).
+
 ### Compute lifecycle
 
 **Sync-before-read contract.** vec0 is guaranteed consistent with

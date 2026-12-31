@@ -212,7 +212,7 @@ expandable to its **run children**. Default **collapsed**.
     in-flight (`endedAt` undefined) → neutral pulsing dot (same 1.5s
     ease used by the Tab 3 status pulse).
   - **Kind** — `per-turn` / `classifier` / `chapter close` /
-    `summary regen` / `suggestions` / `translation retry`, from the
+    `summary regen` / `suggestions`, from the
     capture's `kind`.
   - **Duration** — `8.40s`, or `——` for in-flight.
   - **Summary** — for `failed` / `aborted`, the first line of the
@@ -228,9 +228,7 @@ expandable to its **run children**. Default **collapsed**.
     (or `ch. <seq> · re-run` when `rerun: true`, and `closing…` while
     in-flight before Phase 2 assigns `sequenceNumber`, the model call
     that draws its boundary included) for
-    `chapter-close`; `ch. <seq>` for `chapter-summary-regen`; target
-    label resolved from `targetTable` / `targetId` (e.g. `entry #47`,
-    `ch. 3`, or row name; wired when M8 lands) for `translation-retry`.
+    `chapter-close`; `ch. <seq>` for `chapter-summary-regen`.
 
 Turns order reverse-chrono by their earliest resident run's `startedAt`:
 the per-turn run's while the buffer holds it, since every other run of a

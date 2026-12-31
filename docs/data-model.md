@@ -1411,11 +1411,9 @@ via dotted paths. The split:
 - All `EntityId` references (`current_location_id`, `equipped_items`,
   `inventory`, `parent_location_id`, `at_location_id`, `faction_id`).
 - `lastSeenAt` (numeric snapshot).
-- `stackables` keys — translatable in principle, but key normalization
-  across characters is structurally complex; v1 treats keys as
-  canonical lowercase English, untranslated. The _concept_ (gold) is
-  rendered translated in narrative prose; the key is a structural
-  identifier.
+- `stackables` keys — structural identifiers, lowercase, in the
+  [story's language](./architecture.md#story-language). Every holder has
+  to share a key for its counts to add up.
 - `stackables` values (numeric counts).
 
 #### Authorship contract
@@ -1852,7 +1850,7 @@ stories.settings: {
   probe_mode_active: boolean        // per-story activation of the memory probe. No-op while the effective diagnostics gate, isDiagnosticsEnabled() (app_settings.diagnostics.enabled, or forced on in a development build), is off. Default false. See docs/memory/probe.md and docs/observability.md → Gating model
 
   // Composer
-  composerModesEnabled: boolean     // adventure-only; creative ignores; default true
+  composerModesEnabled: boolean     // adventure-only, English stories only; ignored elsewhere; default true
   composerWrapPov: 'first' | 'third' // how composer modes wrap user input (NOT narration), and the person adventure's next-turn suggestions are written in; default set by mode at creation — 'first' adventure, 'third' creative
   suggestionsEnabled: boolean       // gates next-turn suggestion pane
 
@@ -1867,20 +1865,8 @@ stories.settings: {
     order: number                   // explicit ordering; user-draggable
   }[]
 
-  // Translation
-  translation: {
-    enabled: boolean
-    targetLanguage: string | null   // ISO 639-1
-    granularToggles: {
-      narrative: boolean
-      entityNames: boolean
-      entityDescriptions: boolean
-      lore: boolean
-      threads: boolean
-      happenings: boolean
-      chapterMeta: boolean
-    }
-  }
+  // Language
+  storyLanguage: string | null      // the language the model writes the story in, by name ('Spanish', 'Brazilian Portuguese'); null = English. One line, .max(60); a blank or 'English' stores null. A name holding the word English ('British English') counts as English wherever code asks. See docs/architecture.md → Story language
 
   // Models — override-at-render pattern. Keys are agent ids drawn from the
   // assignments registry (single source of truth, evolves over time);
@@ -1897,7 +1883,6 @@ stories.settings: {
   models: {
     narrative?: ModelOverride   // optional override; absent = resolve through assignments[agentId] → the profile
     classifier?: ModelOverride
-    translation?: ModelOverride
     suggestion?: ModelOverride
     'lore-mgmt'?: ModelOverride  // kebab-case agent ids match the UI labels in app-settings + story-settings Models tabs
     retrieval?: ModelOverride    // auto-mode injection fallback consumer — LLM call to resolve marginal embedding+keyword candidates with injection_mode='auto'
@@ -1997,14 +1982,6 @@ copy-at-creation semantics; just a different source path.
 **`stories.definition` follows neither pattern** — every field is
 wizard-authored per story; no global default exists. Definitional
 fields are `definition`'s entire scope by construction.
-
-**`stories.definition` fields are NOT translation targets.** The
-substantial prose in `genre.promptBody` / `tone.promptBody` /
-`setting` is user-typed source-language input consumed by the AI
-during generation; it's not AI-output displayed in different UI
-languages. The [translations](#translation) table targets user-facing
-in-story content (both AI output and the user's own action text), not
-author-input config.
 
 **Narration vs composer wrap POV — orthogonal axes, often confused.**
 `narration` governs how the AI writes prose (`first | second | third`
@@ -2130,7 +2107,7 @@ app_settings.assignments: Record<AgentId, string>  // agentId → profile.id
 
 The `AgentId` registry is the single source of truth for which
 agents exist. v1 ships:
-`classifier | translation | suggestion | lore-mgmt | retrieval | wizard-assist`.
+`classifier | suggestion | lore-mgmt | retrieval | wizard-assist`.
 Narrative is not an agent — it's the storyteller, always wired to
 the `kind: 'narrative'` profile, no assignment slot needed.
 
@@ -2223,8 +2200,8 @@ app_settings.default_story_settings: Partial<StorySettings>
 
 Mirrors the operational
 [`stories.settings`](#story-settings-shape) shape — chapter threshold,
-auto-close, protected buffer + partial chapter buffer, translation
-block, composer prefs, suggestions toggle, `suggestionCount`. On story creation these copy
+auto-close, protected buffer + partial chapter buffer, story
+language, composer prefs, suggestions toggle, `suggestionCount`. On story creation these copy
 into the new `stories.settings`; the story owns its values thereafter.
 The per-mode `suggestionCategories` palette doesn't fit
 `Partial<StorySettings>` (story-side is a flat array, default-side
@@ -2757,9 +2734,7 @@ per-entry persistence of the chip strip rendered below this entry.
 Three emission paths write it: narrative-fold under
 `piggybackMode='on'`, classifier-fold under `'off'`, and the
 dedicated `suggestion-refresh` pipeline for user-triggered re-roll.
-Translation rows for chip text are cached by
-`(target_language, hash(chip.text))` — content-addressable,
-self-invalidating across re-rolls and CTRL-Z. UI shape and the
+UI shape and the
 chip-tap consumption flow live in
 [`ui/screens/reader-composer/reader-composer.md → Next-turn suggestions`](./ui/screens/reader-composer/reader-composer.md#next-turn-suggestions).
 
@@ -3781,27 +3756,25 @@ at v1's projected volumes.
 
 ### Translation
 
-**Decided:** translation of LLM-generated user-facing content (narrative,
-user action text, entity names/descriptions, lore bodies, thread titles,
-happening descriptions — everything the LLM produces) is stored in a
-dedicated `translations` table with a polymorphic target, rather than as
-per-column `translated_*` fields on each source row.
+**No v1 feature writes this table.** A story is written in its own
+language
+([`architecture.md → Story language`](./architecture.md#story-language)),
+and reading it in a second one is parked
+([`parked.md → Display translation`](./parked.md#display-translation)).
+The storage shipped before that decision and stays: the table, its three
+actions, and its part in deletes, undo, branch copies and export. The
+rules below are what that code keeps to.
 
-Rationale: the old app spread `translated_name`, `translated_description`,
-`translated_relationship`, etc. across every world-state table — column
-proliferation that also hard-coded "one target language" and lost prior
-translations if the user reconfigured. Dedicated table fixes all three.
+A translation is one field of one row in one language, in a dedicated
+table with a polymorphic target rather than `translated_*` columns on
+each source row. The old app's columns multiplied across every
+world-state table and held one target language at a time.
 
-**What is a translation target.** Any user-facing in-story text — AI-generated
-world-state and narrative shown to the user (source → target)
-and the user's own submitted action text (target → source). The per-kind
-field lists (here, and architecture's `display-translation` phase) are
-illustrative, not exhaustive: any user-facing column on a target row
-(e.g. `chapters.theme`, `entities.retired_reason`, `lore.category`) is a
-target by this rule. NOT targets: `stories.definition`
-(`genre.promptBody` / `tone.promptBody` / `setting`) — user-typed
-source-language authoring input consumed by the AI, never displayed
-translated — and structural / id / numeric / provenance fields.
+**What is a translation target.** Any user-facing in-story text: the
+columns of a target row the user reads. NOT targets:
+`stories.definition` (`genre.promptBody` / `tone.promptBody` /
+`setting`), the author's input to the AI, and structural / id / numeric /
+provenance fields.
 
 **Shape:**
 
@@ -3815,51 +3788,23 @@ translated — and structural / id / numeric / provenance fields.
 - UNIQUE(branch_id, target_kind, target_id, field, language) prevents
   duplicate translations per (source field, language)
 
-**Deltas participate.** `deltas.target_table` includes `translations`.
-Translation writes that **succeed** produce deltas under the same
-`action_id` as the originating action — so if the classifier creates
-a new entity that triggers a translation write, a single CTRL-Z
-reverses both the entity and its translation atomically.
+**Deltas participate.** `deltas.target_table` includes `translations`,
+and a write takes its originating action's `action_id`, so one CTRL-Z
+reverses a row and its translation together. The reversal's closure takes
+every row naming a removed row, a translation by its `target_kind`
+included
+([`generation-pipeline.md → Reverse-replay`](./generation-pipeline.md#reverse-replay)),
+and redo restores both.
 
 **Survival anchor.** A translation delta's `entry_id` (the
 [survival anchor](#survival-anchor)) is the anchor of its target's
 **current content-defining delta** — the target's top-of-chain delta at
-translation time. For an inline translate-on-create this coincides with
-the originating action's anchor, so both reverse together (above). A
-decoupled re-translation (the `translation-retry` pipeline) commits under
-its own `action_id` at a tail position; the content anchor makes a
-positional reversal keep the translation exactly as long as the content
-it translates survives — never a stale survivor, never an over-reversed
-miss.
+translation time. A positional reversal then keeps the translation
+exactly as long as the content it translates survives.
 
-Translation calls that **fail** (per-call exhaustion in the
-`display-translation` phase, see
-[`architecture.md → Graceful degradation contract`](./architecture.md#graceful-degradation-contract))
-produce no delta — the source write stands without a translation row
-and render falls back to source. The promise weakens to **atomic when
-present**: rows that land reverse atomically with their source; rows
-that didn't land never existed; nothing to reverse.
-
-Retry-created rows from the `translation-retry` pipeline carry the
-retry pipeline's own `action_id`, not the originator's. CTRL-Z of
-the originating turn does not select them by `action_id`, but one
-whose target the turn created goes with that target: the reversal's
-closure takes every row naming a removed row, a translation by its
-`target_kind` included
-([`generation-pipeline.md → Reverse-replay`](./generation-pipeline.md#reverse-replay)),
-and redo restores both. Hard-delete of a source row cleans up via
-existing branch-cascade rules and per-row action-layer cleanup writes.
-
-**Runtime:** Zustand loads translations into an index
-`Map<(kind, id, field, lang), string>` for O(1) render-time lookup. UI
-renders translated text when a translation exists for the current
-language + field, else falls back to the source. The
-`display-translation` phase writes translation rows via Zustand
-actions, same pattern as every other state mutation.
-
-**Scope reminder:** this table handles LLM-authored content only.
-Translation of the app's own UI strings (menus, buttons, settings) is a
-separate concern — handled by `i18next` at the UI layer, backed by
+**Scope reminder:** this table is for story content only. Translation of
+the app's own UI strings (menus, buttons, settings) is a separate
+concern — handled by `i18next` at the UI layer, backed by
 `locales/*.json` files in the repo.
 
 ### Chapters / memory system
@@ -3888,7 +3833,7 @@ chapter-create at any time, picking the ending reply explicitly. A
 chapter ends only on an `ai_reply`.
 
 `content_tokens` counts stored `content`, in o200k through `countTokens`,
-so it's the source language on a translated story. It's written with the
+in whatever language the story is written. It's written with the
 entry, on a content edit, and restored by that edit's undo.
 
 `chapters.token_count` is a snapshot at close, the sum of `content_tokens`
@@ -3984,7 +3929,7 @@ manifest exhaustive.
 | `character_relationships` | Travels                   | Delta-logged story content.                                                                                                                                                                                        |
 | `chapters`                | Travels                   | Delta-logged story content; `close_report` JSON included.                                                                                                                                                          |
 | `branch_era_flips`        | Travels                   | Delta-logged narrative state.                                                                                                                                                                                      |
-| `translations`            | Travels                   | Paid LLM output; carries no provider or model coupling (see below).                                                                                                                                                |
+| `translations`            | Travels                   | Delta-logged; no v1 feature writes it (see below).                                                                                                                                                                 |
 | `entry_assets`            | Travels                   | Delta-logged link table.                                                                                                                                                                                           |
 | `deltas`                  | Travels                   | The delta log itself; every other table's integrity depends on it.                                                                                                                                                 |
 | `reversal_journals`       | Travels                   | The undo half of a close's re-run group; without it CTRL-Z of the re-run couldn't restore the close it replaced.                                                                                                   |
@@ -4082,19 +4027,11 @@ global pack content and inherit this same dependency-carry pattern;
 they are null at v1, so nothing is carried for them yet.
 
 **Translation rows travel in full.** The branch-scoped
-[`translations`](#translation) table is exported with the story —
-every row, all branches, no language filtering. Translation rows are
-paid LLM output, not a reproducible cache: unlike `vec0` vectors
-they carry no provider or model reference, so nothing setup-specific
-needs stripping. They are also delta-logged (`deltas.target_table`
-includes `translations`), so stripping them while keeping the delta
-log would corrupt reverse-replay. `stories.settings.translation`
-(`enabled`, `targetLanguage`, `granularToggles`) likewise travels
-untouched. An imported story is therefore self-consistent — rows and
-settings agree, it renders bilingually as authored, and the
-outstanding-miss count is zero. New translations on the importer's
-side use the importer's default translation agent; pre-existing rows
-are backend-agnostic plain text and need no reconciliation.
+[`translations`](#translation) table is exported with the story, every
+row, all branches. The rows are delta-logged (`deltas.target_table`
+includes `translations`), so stripping them while keeping the delta log
+would corrupt reverse-replay. `stories.settings.storyLanguage` travels
+with the settings, so an imported story goes on in its own language.
 
 ### Aventuras file format (`.avts`)
 

@@ -158,7 +158,7 @@ Same surface scope as the old app (narrative composer was the only place it show
 
 ### 11. i18n (i18next + react-i18next)
 
-UI-string translation: menus, buttons, labels, settings, error messages — everything in the app chrome. Distinct from LLM-generated-content translation (that's handled by the `translations` table, documented in `docs/data-model.md` and `docs/architecture.md`).
+UI-string translation: menus, buttons, labels, settings, error messages — everything in the app chrome. Distinct from the language a story is written in ([`architecture.md → Story language`](./architecture.md#story-language)).
 
 - `i18next` + `react-i18next` — industry standard, works uniformly across Expo, RN Web, Electron
 - One JSON file per language and namespace under `locales/<lang>/`, named in kebab case (`story-settings.json` is the `storySettings` namespace; `common` for shared chrome, a namespace per feature area beside it), listed in `lib/ui-namespaces.ts`, which the E2E harness reads too, and registered in `lib/i18n/i18n.ts`, whose resource keys are the bundled languages. English is the only one shipped.

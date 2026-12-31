@@ -61,7 +61,7 @@ translation of what the close changed"
 shipped in M5 without the phase, and canon left it unmarked.
 
 - **Recommended: mark it.** One sentence in
-  [`architecture.md → Translation as a pipeline concern`](../architecture.md#translation-as-a-pipeline-concern)
+  [`architecture.md → Translation as a pipeline concern`](../parked.md#display-translation)
   says both phases arrive with M8, and that until then a run that would
   translate, the close and the summary regeneration included, ends
   without the phase. `principles.md` and `chapter-close.md`'s

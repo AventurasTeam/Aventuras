@@ -346,12 +346,6 @@ Asset gallery (uploaded images) and `entry_assets` table are in
 scope; only the auto-generation pipeline is deferred. Decoupled
 domains.
 
-#### Translation Wizard
-
-Multi-language conversion of an existing story's content (per-story
-Settings supports one target at a time; the Wizard batches
-conversions to a new target). Inventory #15, pending.
-
 #### Character-side Awareness tab on World panel
 
 The Plot panel surfaces awareness as a happening-detail tab (who
@@ -2630,7 +2624,7 @@ timestamps are strictly separate from in-world story time
 [`calendar-systems/spec.md`](./calendar-systems/spec.md#calendar-definition),
 which format `worldTime` seconds relative to `worldTimeOrigin` and
 must not be overloaded for wall-clock UI dates). **Revisit signal:**
-additional UI locales shipping (M8+) or real user feedback requesting
+additional UI locales shipping or real user feedback requesting
 12-hour / MDY UI timestamps independent of UI language. Settled and
 parked from M7.1 pre-planning on 2026-12-01.
 
@@ -2755,71 +2749,100 @@ Lands if real-device usage data shows users dragging onto the
 dialog and being surprised it doesn't work. Until then, the
 file-picker button covers the case.
 
-#### Outage-mode fallback for user-action-translation
+#### Display translation
 
-[`architecture.md → user-action-translation`](./architecture.md#user-action-translation-pre-narrative)
-is critical-path: if the translation provider is down at submit
-time, the per-turn pipeline aborts and the user can't continue
-writing. Workaround for any individual outage is to set
-`settings.translation.targetLanguage` equal to the source language,
-which short-circuits the phase.
+v1 writes a story in its own language
+([`architecture.md → Story language`](./architecture.md#story-language)).
+The design that replaced, parked 2026-12-31, shows a story in a
+**second** language: the stored text stays in one source language, every
+prompt and memory layer reads only that, and the user reads translated
+copies from the `translations` table, whose storage ships unused
+([`data-model.md → Translation`](./data-model.md#translation)). Canon at
+commit `502fa5200` holds it in full: `architecture.md` → Translation as a
+pipeline concern, `story-settings.md` → Translation tab,
+`generation-pipeline.md`'s `translation-retry`, and `roadmap.md`'s M8.1,
+M8.2 and M8.4.
 
-A degraded fallback might write the user's typed action **in the
-target language directly** to `story_entries.content`, breaking
-the monolingual-log invariant for the duration of the outage. The
-LLM sees target-language input for those turns; narrative quality
-may suffer (most providers are multilingual but the source-language
-prompt presets weren't authored against mixed inputs). A
-background re-translate pass would clean up once the provider
-returned.
+What it settled:
 
-Real signal driving this work would be sustained outage friction
-in production use — users reporting "can't write while the
-translator is flaky." Until then the v1 fatal-on-failure floor
-stands; the workaround is documented in app onboarding when
-translation is enabled.
+- **Translations are display-only.** They never reach a prompt, so
+  switching the target language changes nothing the model saw.
+- **`user-action-translation`** opens a turn: it turns what the user
+  typed into the source language, which becomes the entry's `content`,
+  and keeps the typed text as the translation. A failure fails the turn,
+  since the prompts must stay in one language.
+- **`display-translation`** closes a turn, a chapter close and a summary
+  regeneration: it translates what the run wrote. Each field fails on its
+  own, and one with no translation shows its source text.
+- **`translation-retry`** is a user-started run over the missing fields,
+  reached from a toast and the status pill.
+- **The settings** are an enable toggle, one target language and a toggle
+  per content type, per story, with app defaults.
+- **The wizard** creates no story when the opening's translation fails.
 
-#### Translation-miss persistence or registry table
+**What has changed since.** The source was always English. It's now the
+story's own language, so both phases translate from and to
+`storyLanguage`, and nothing runs when it equals the target.
 
-[`architecture.md → Graceful degradation contract`](./architecture.md#graceful-degradation-contract)
-ships v1 with outstanding misses computed on story-open via a
-SQL join of translatable source content against the `translations`
-table, maintained incrementally via `delta_emitted` subscription.
-Sub-100ms expected on v1 story sizes.
+**To solve when it returns,** each found in the code as it stood then:
 
-A persistent `translation_failures` table would carry
-`(branch_id, target_kind, target_id, field, language, attempted_at, error_kind)`
-per failure, removing the bootstrap query in favor of a cheap
-COUNT and giving diagnostics surfaces per-failure error metadata.
-Schema delta + cleanup obligations (cascade on source delete,
-removal on successful retry) make it heavier than v1 warrants.
+- `abortRun` reverses everything under a run's `actionId`, so cancelling
+  a chip re-roll during its translation would take the finished chips
+  with it.
+- **Races.** Translation writers take no key lock, so one landing between
+  a delete's read of a row's translations and its commit is orphaned, and
+  `createTranslation` checks its target before the write commits, so a
+  concurrent delete can slip between. One `translations` key per branch,
+  taken by every writer and every delete of a target, closes both. They
+  may never fire: the planned writers all ran hard-gate, which blocks
+  user deletes and reversals.
+- **Rows left behind,** which a lock doesn't fix. `deleteStoryEntry`
+  leaves the entry's translations. So does an undo that deletes a
+  relationship its closure didn't remove: one kept until its user view
+  was later cleared, or one an update's undo leaves with no view.
+- A rewritten field keeps its old translation: the phase skips a field
+  that already has one. Invalidate on write, or key on the source text.
+- `translationsStore` notifies before it rebuilds its index, so a
+  subscriber can read the previous branch's text.
+- The close's round-trip test doesn't compare `translations`.
+- `user-action-translation` rewrites `content`, so it has to recount the
+  entry's `content_tokens`.
+- A retry's run summary needs its own shape: it covers many targets, and
+  the table names them by `target_kind`.
+- The reader and the other in-story screens pick the run their status
+  pill names by two rules, `pillRunOf` (`components/reader/send-run.ts`)
+  and `pillRun` (`components/story-settings/generation-run.ts`). A retry
+  would get a Cancel on World and Plot and none in the reader, so they
+  need one branch-scoped pick.
 
-Lands if real-device data shows the bootstrap query causing a
-visible pause on story-open for large stories.
+Smaller pieces that wait with it:
 
-#### Translation-aware search
+- **Translation Wizard:** converts an existing story to a new target in
+  one batch.
+- **Outage fallback:** writes the typed text untranslated while the
+  translation provider is down, and cleans up later, rather than failing
+  the turn.
+- **A table of failed translations,** if finding the missing ones with a
+  join on story open proves slow.
+- **Search over translated text,** since search reads stored text only.
+- **A separate toggle for chips,** which followed the narrative's.
 
-Search runs over source-language text only; the
-[`translations`](./data-model.md#translation) table is display-only
-per locale. A user reading a translated locale who searches a
-translated term won't match entities whose source-language state
-carries the same concept. Translation-aware search would also query
-the `translations` table for the active locale. Until now this gap
-was tracked only by reference from the (since-resolved) translation
-export / import followup; it lands on its own if translated-locale
-search friction proves real.
+The signal is users asking to read a story in a language other than the
+one it's written in. 0.x keeps English text and shows a translation, so
+people moving from it may ask first. Another is a language that models
+write poorly but translate into well.
 
-#### User-controllable narrative language
+#### Composer modes in other languages
 
-The AI generates narrative in English, the fixed source language
-([`architecture.md → What translation CANNOT do`](./architecture.md#what-translation-cannot-do)).
-Translation renders that English into a display target language but
-never changes what the AI writes. A user-controllable
-narrative-language setting — letting the author pick the language
-generation itself runs in — is a distinct concept from translation,
-not currently modeled. Lands if real demand emerges; until then
-English source plus display translation covers the multilingual
-case.
+`Do` / `Say` / `Think` build English sentences and conjugate English
+verbs (`lib/composer-wrap`), so a story in another language has no mode
+picker
+([`principles.md → Composer mode`](./ui/principles.md#composer-mode--send-time-transform-narration-aware)).
+Each language needs its own templates for the three modes in both
+persons, and its own verb forms for the third, while a story's language
+can be any text the user types. Asking the model to phrase the wrap
+instead would cost a call before every turn. The signal is users of
+adventure stories in other languages asking for the modes.
 
 #### Reader font-size scaling generalized to all body prose
 
@@ -3900,17 +3923,6 @@ the emission prompt with "prefer categories other than these unless
 none fit." Schema already supports it (prior-turn data lives on the
 preceding entry's metadata). Surface when real signal emerges.
 
-#### Split granular translation toggle for suggestions
-
-Next-turn suggestion chip text rides
-`stories.settings.translation.granularToggles.narrative` in v1 —
-chips translate when narrative does. If real signal surfaces for
-split control (language-learning users wanting translated narrative
-
-- source-language chips for vocabulary practice, or the inverse for
-  some other use), add `granularToggles.suggestions: boolean` as its
-  own toggle. Lands on demand.
-
 #### Split the piggyback switch for `<suggestions>`
 
 One switch, the story's `piggybackMode`, moves both `<state>` and
@@ -4472,13 +4484,16 @@ categories (`lib/db/stories/default-suggestion-categories.ts`), the
 wizard presets' names and taglines (`lib/wizard/presets.ts`) and the
 built-in calendar's names (`lib/calendar/builtins/earth-gregorian.ts`).
 Some show inside translated copy (`components/story-settings/models-panel.tsx:51`).
+A story in another language shows its chips under these English category
+labels too, until the user renames them.
 Whether each is chrome (translated at render from a key) or content
 (the user's to rename) is a product call; the calendar's tier names are
 already treated as content (`components/wizard/step-calendar.tsx:35`).
 Only `locales/en` ships.
 
 Parked 2026-12-14 from Slice 7.10's review; the signal is the first
-non-English locale.
+non-English locale, or users renaming the categories in every story they
+write in another language.
 
 #### The context window's source as a translated fragment
 

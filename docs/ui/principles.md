@@ -325,12 +325,10 @@ Implementation contract is in
 
 ### Pipelines covered
 
-- **Per-turn pipeline** — `user-action-translation` → Pre →
-  Retrieval → Narrative → `[Classification ‖ display-translation]`
-  → Post. Triggered by user send / regenerate. User is actively
+- **Per-turn pipeline** — Pre → Retrieval → Narrative →
+  Classification → Post. Triggered by user send / regenerate. User is actively
   waiting; the existing reader-chrome status pill plus the streaming
-  narrative are sufficient affordance. Phase contracts in
-  [`architecture.md → Translation as a pipeline concern`](../architecture.md#translation-as-a-pipeline-concern).
+  narrative are sufficient affordance.
 - **Periodic classifier pass** — chained after a turn every N
   entries, so it runs while the user reads the reply. A **blocking
   pipeline** with the banner. Phase detail in
@@ -345,8 +343,7 @@ Implementation contract is in
   [`memory/chapter-close.md`](../memory/chapter-close.md).
 - **Chapter summary regeneration** (`chapter-summary-regen`) —
   user-triggered metadata-only refresh on any closed chapter
-  (`chapter-metadata`, then `display-translation` once translation
-  ships in M8) under one `actionId`.
+  (`chapter-metadata`) under one `actionId`.
   A **blocking pipeline** with the banner affordance; not
   interruptible by head reversals, and Cancel aborts cleanly with
   nothing deferred to the next turn. Contract in
@@ -386,7 +383,7 @@ state, `injection_mode`), happenings, awareness links, lore,
 threads, branch operations (rollback, switch, branch creation and
 delete),
 chapter metadata edits (title, theme, summary, keywords), chapter
-summary regeneration, chapter delete and re-run, translations, story
+summary regeneration, chapter delete and re-run, story
 settings, calendar swap, lead switch, mode switch,
 narration switch, manual `worldTime` correction, story-level
 backup / export when reachable from inside the story (the Actions
@@ -642,7 +639,7 @@ rail of categories, right pane for selected category):
 
 - **App Settings** — global, persists across stories. Scope: provider
   keys, default models per feature, **Story Defaults**
-  (memory knobs, translation config, composer UX prefs, suggestions
+  (memory knobs, story language, composer UX prefs, suggestions
   toggle — values copied into new stories on creation; see scope
   policy below), appearance, data (backup / import / export), UI
   language, about / diagnostics.
@@ -650,7 +647,7 @@ rail of categories, right pane for selected category):
   identity (tags, cover, accent, etc.), definitional fields
   (mode, narration, genre, tone, setting, calendar, and the current
   branch's lead),
-  operational knobs (memory, translation, composer UX prefs as
+  operational knobs (memory, story language, composer UX prefs as
   story-owned values), Models overrides.
 
 **Entry points:**
@@ -675,9 +672,11 @@ both gears.
 JSON holds definitional content (`mode`, `narration`, `genre`, `tone`,
 `setting`, calendar fields); the lead the Generation tab shows is the
 current branch's, a flag on its character row; `stories.settings` JSON
-holds operational config (memory, translation, models, pack,
+holds operational config (memory, story language, models, pack,
 composer prefs). The Story Settings screen's left-rail "Story" /
-"Settings" sections map 1:1 to these two storage blobs. Full schema
+"Settings" sections map to these two storage blobs, except the
+Generation tab's story language and authoring aids, which are in
+`stories.settings` so new stories can copy an app default. Full schema
 and rationale in
 [`data-model.md → Story settings shape`](../data-model.md#story-settings-shape).
 
@@ -886,7 +885,7 @@ wizard-authored per story (no global default, no copy-at-creation).
 Edits to genre / tone / setting prose — including post-wizard
 substantial rewrites — do **not** trigger the
 [Definitional-change confirmation modal](./screens/story-settings/story-settings.md#definitional-change-confirmations).
-Unlike `mode` / `narration` / `composerWrapPov` (which reframe the
+Unlike `mode` / `narration` / `storyLanguage` / `composerWrapPov` (which reframe the
 user's relationship to the story or invalidate established
 patterns), prose content shifts AI output from the next turn forward
 without coherence breaks. A soft warn-box above the Generation tab's
@@ -943,12 +942,16 @@ entry on the current branch.
 ## Composer mode — send-time transform, narration-aware
 
 Composer mode is a **send-time text wrapping** implemented in code
-(`lib/composer-wrap`), i18n-keyed — prepend and append around the
-user's typed text. It is deliberately **not** a pack/Liquid macro:
-the wrapped string is target-language user content, while a pack is
-English-source with no per-language variant; the in-code wrap keeps
-the `user-action-translation` phase fed clean monolingual input
-(decided at M2.6 pack-engine planning).
+(`lib/composer-wrap`) — prepend and append around the user's typed
+text. It is deliberately **not** a pack/Liquid macro: the wrapped string
+is the user's own content, stored as sent, not prompt text.
+
+**English stories only.** The wraps are English sentences, and the third
+person conjugates English verbs. In a story whose
+[language](../architecture.md#story-language) isn't English the composer
+has no mode picker, and Story Settings' composer modes toggle is disabled
+and says why. Wraps for other languages are
+[parked](../parked.md#composer-modes-in-other-languages).
 
 **Wrapping POV is its own setting**, distinct from narration.
 Narration governs AI prose; wrap POV governs how the user's lazy-mode
@@ -985,7 +988,7 @@ the narrator and the actor have different perspectives. Users who
 want voice-matched entries can pick a wrap POV that aligns or use
 `Free` mode and write it themselves.
 
-**Modes are on by default, adventure-only.** Two settings gate them:
+**Modes are on by default, adventure-only.** Three settings gate them:
 
 - `stories.settings.composerModesEnabled: boolean` (default `true`)
   — per-story toggle; the user opts out per story. When off, the
@@ -993,8 +996,10 @@ want voice-matched entries can pick a wrap POV that aligns or use
 - In creative mode, modes are **always hidden** regardless of the
   toggle. User is a director writing directions or prose directly — no shorthand
   to expand.
+- In a story that isn't in English, modes are **always hidden** too,
+  whatever the toggle holds.
 
-If either condition hides the picker, the composer reduces to
+If any of these hides the picker, the composer reduces to
 textarea + regen + send.
 
 **A branch without the lead it needs can't take a turn.** When the

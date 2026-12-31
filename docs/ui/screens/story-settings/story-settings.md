@@ -46,9 +46,9 @@ Cross-cutting principles that govern this screen are in
 │ SETTINGS      │ description: [textarea]                     │
 │ · Models      │ tags: [chips] +                             │
 │ · Memory      │ ─ Appearance                                │
-│ · Translation │ cover, accent color                         │
-│ · Calendar    │ ─ Library                                   │
-│ · Advanced    │ status: [Active|Archived]                   │
+│ · Calendar    │ cover, accent color                         │
+│ · Advanced    │ ─ Library                                   │
+│               │ status: [Active|Archived]                   │
 │               │ ★ favorite                                  │
 │               │                                             │
 │               ├────────────────────────────────────────────┤
@@ -66,11 +66,10 @@ The left rail splits into two sections reflecting two conceptually
 distinct domains:
 
 - **Story** section — wizard-editable fields. What the story IS.
-  Tabs: About (library/identity), Generation (mode / lead / narration
-  - story-shaping content + authoring aids).
+  Tabs: About (library/identity), Generation (mode / lead / narration,
+  story language, story-shaping content and authoring aids).
 - **Settings** section — post-creation tuning knobs. How it
-  generates. Tabs: Models, Memory, Translation, Calendar, Advanced.
-  Translation is hidden until translation ships (M8) and Calendar
+  generates. Tabs: Models, Memory, Calendar, Advanced. Calendar
   arrives with eras (M8.3), as on
   [App Settings](../app-settings/app-settings.md#layout); the Pack tab
   is [parked](../../../parked.md#story-settings-pack-tab).
@@ -83,9 +82,10 @@ split avoids inflating the top-bar with a second entry point while
 keeping the cognitive separation clear.
 
 **Storage shape mirrors the section split.** The Story section maps
-to `stories.definition` JSON, except the Generation tab's lead, which
-is the current branch's
-([`data-model.md → The lead`](../../../data-model.md#the-lead)); the
+to `stories.definition` JSON, except two parts of the Generation tab:
+the lead, which is the current branch's
+([`data-model.md → The lead`](../../../data-model.md#the-lead)), and the
+story language and authoring aids, which are in `stories.settings`. The
 Settings section maps to `stories.settings` JSON. See
 [`data-model.md → Story settings shape`](../../../data-model.md#story-settings-shape)
 for the authoritative schemas.
@@ -112,7 +112,8 @@ card `⋯ → Edit info` routes to `About` directly.
   story-list cards). Library-shaped metadata only — story-shaping
   content (genre / tone / setting) lives on the Generation tab.
 - **Generation** — mode (adventure/creative), lead character,
-  narration (first/second/third-person), and the **Story content**
+  narration (first/second/third-person), the
+  [story language](#story-language), and the **Story content**
   sub-section (genre / tone / setting — substantial preset+prose
   fields per the
   [Story-shaping content principle](../../principles.md#story-shaping-content--genre-tone-setting)),
@@ -125,8 +126,6 @@ card `⋯ → Edit info` routes to `About` directly.
 - **Models** — per-feature override picks (see below)
 - **Memory** — chapter threshold (with presets), full-chapter
   toggle + partial chapter buffer, protected buffer
-- **Translation** — master enable, target language, granular
-  per-content-type toggles
 - **Calendar** — active calendar system + read-only summary; full
   spec in
   [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)
@@ -165,15 +164,13 @@ its slot is always rendered:
 their currently-resolved chain:
 
 - `classifier` — Fast tasks → gpt-4o-mini
-- `translation` — Fast tasks → gpt-4o-mini
 - `suggestion` — Fast tasks → gpt-4o-mini
 - `lore-mgmt` — Heavy reasoning → claude-opus-4-7
 - `retrieval` — Fast tasks → gpt-4o-mini (when designed)
 
-The picker leaves out `translation` and `retrieval` until a pipeline
-reads them
+The picker leaves out `retrieval` until a pipeline reads it
 ([`app-settings.md → Layout`](../app-settings/app-settings.md#layout)).
-A story that already stores an override for one keeps showing its row,
+A story that already stores an override for it keeps showing the row,
 so it can be cleared.
 
 `wizard-assist` is a global agent with no story slot — it powers the
@@ -274,7 +271,6 @@ they bypass the profile chain entirely:
 stories.settings.models: {
   narrative?: ModelOverride;
   classifier?: ModelOverride;
-  translation?: ModelOverride;
   suggestion?: ModelOverride;
   'lore-mgmt'?: ModelOverride;
   retrieval?: ModelOverride;
@@ -294,15 +290,16 @@ for the cross-cutting pattern.
 
 ## Generation tab — definitional fields + authoring aids
 
-Houses three groupings, each with its own sub-section:
+Houses four groupings, each with its own sub-section:
 
 1. **Orthogonal axes** — mode / lead / narration (per
    [principles → Mode, lead, narration](../../principles.md#mode-lead-and-narration--three-orthogonal-concepts)).
-2. **Story content** — genre, tone, setting (per
+2. **Story language** — the language the model writes the story in.
+3. **Story content** — genre, tone, setting (per
    [principles → Story-shaping content](../../principles.md#story-shaping-content--genre-tone-setting)) —
    the substantial preset+prose fields the AI consumes during
    generation.
-3. **Authoring aids** — composer modes toggle + wrap POV
+4. **Authoring aids** — composer modes toggle + wrap POV
    (first/third) + suggestions toggle + `suggestionCount` stepper +
    [Suggestion categories](#suggestion-categories) editor. Wrap POV is
    the person the user's input is written in: what the composer modes
@@ -310,8 +307,10 @@ Houses three groupings, each with its own sub-section:
    ([`reader-composer.md → Next-turn suggestions`](../reader-composer/reader-composer.md#next-turn-suggestions)).
    It is disabled only where it affects nothing: while composer modes
    and suggestions are both off, and whenever the modes toggle itself
-   is unavailable (creative or unknown mode), since creative chips are
-   directions in third person.
+   is unavailable for the mode (creative or unknown), since creative
+   chips are directions in third person. In a story that isn't in
+   English the modes toggle is disabled too and counts as off, but wrap
+   POV stays live while suggestions are on.
    - **Mode switches do not silently re-seed authoring aids.** The
      story owns `composerWrapPov`, `composerModesEnabled`,
      `suggestionsEnabled`, `suggestionCount`, and `suggestionCategories`
@@ -346,6 +345,36 @@ Houses three groupings, each with its own sub-section:
     instead.
 - **narration** — `1st | 2nd | 3rd` segment. Picking 1st or 2nd
   while the branch has no lead brings up the lead field's line.
+
+### Story language
+
+One field, `stories.settings.storyLanguage`, for the language the model
+writes this story in
+([`architecture.md → Story language`](../../../architecture.md#story-language)).
+[Wizard Step 1](../wizard/wizard.md#step-1--frame) and
+[App Settings · Composer prefs](../app-settings/app-settings.md#composer-prefs)
+carry the same field.
+
+- **Input.** The
+  [Autocomplete-with-create primitive](../../patterns/forms.md#autocomplete-with-create-primitive)
+  over a list of common languages, by name. Any other text is taken as
+  typed, so `Brazilian Portuguese` works; one line, at most 60
+  characters. Blank or `English` stores `null`, and an empty field reads
+  `English`.
+- **Hint.** `The AI writes the story in this language. How well depends on
+the model.`
+- **Embedder warning.** While the language isn't English and the embedder
+  is a catalog model tagged `english`, a line under the field reads
+  `MiniLM only understands English, so memory search will mostly miss in
+Spanish. Use a multilingual model, such as EmbeddingGemma.`, with the
+  model's and the language's own names. It warns and blocks nothing. Here
+  it links to the Memory tab's embedder block and reads the story's
+  embedder; in the wizard and App Settings it reads the app's default. A
+  model outside the catalog shows no warning, since nothing records what
+  it understands.
+- **Changing it.** New text follows the new language from the next run;
+  text already written stays as it is. The field is
+  [modal-flagged](#modal-flagged-fields).
 
 ### Story content
 
@@ -385,14 +414,14 @@ set back, so warning there would spend the signal on a non-event, and
 the warn-box fires while the old text is still on screen rather than
 after it has been typed over.
 
-### Modal-flagged fields (existing scope, unchanged)
+### Modal-flagged fields
 
-Mode, narration and wrap POV trigger the
+Mode, narration, story language and wrap POV trigger the
 [Definitional-change confirmation modal](#definitional-change-confirmations)
 at save when changed mid-story. The tab additionally surfaces a
 warn-box at its top once the story has a turn, the confirm's own rule
 ([When the story is empty](#when-the-story-is-empty)): it says a save
-that changes mode, narration or wrap POV asks first. The actual
+that changes mode, narration, story language or wrap POV asks first. The actual
 confirmation lives at the save-session commit step. Lead is **not**
 flagged — lead-switching is a first-class action per
 [principles → Mode, lead, narration](../../principles.md#mode-lead-and-narration--three-orthogonal-concepts),
@@ -472,8 +501,7 @@ Story Settings screen; no new save infrastructure. The
 list share dirty state with the rest of the tab.
 
 Reader-surface emission, refresh pipeline, and edge cases (parse
-failure, branch switch, rollback, translation interaction, zero-enabled
-categories, mid-story toggle) live in
+failure, branch switch, rollback, zero-enabled categories, mid-story toggle) live in
 [`reader-composer.md → Next-turn suggestions`](../reader-composer/reader-composer.md#next-turn-suggestions).
 
 ## Memory tab
@@ -1005,74 +1033,6 @@ the screen, so on a dirty tab each asks first, as any leave does
 ([Save session](#save-session)). `Cancel` leaves the hub's tab, and what
 it had open, as they were.
 
-## Translation tab — display-only, opt-in, single target
-
-**Architectural invariant: translations are display-only.** They
-render alongside the source in the UI; they never feed back into
-prompts or LLM context. The source content is canonical. This
-isolates cost (translation runs only when enabled) from prompt
-integrity (generation uses source always). See
-[`architecture.md → Translation as a pipeline concern`](../../../architecture.md)
-for the full invariant.
-
-### Master enable + target
-
-- Master `enable translation` toggle, off by default. Feature is
-  niche enough not to justify being on for everyone.
-- When enabled, one target language at a time per story. Multi-target
-  was considered and rejected — cost + ambiguity outweigh benefit.
-  Multiple-language conversion of an existing story is handled by
-  the Translation Wizard (a separate flow that batches conversions —
-  see [`parked.md → Translation Wizard`](../../../parked.md#translation-wizard)).
-- When disabled, target + granular toggles grey out; no translation
-  writes happen.
-
-### Granular per-content-type toggles
-
-Not everything needs to render in the target language. Authors can
-pick (matches schema `granularToggles` in
-[`data-model.md`](../../../data-model.md#story-settings-shape)):
-
-- `narrative` — the AI's reply text
-- `entityNames` — entity name fields
-- `entityDescriptions` — entity description fields
-- `lore` — lore bodies
-- `threads` — thread titles + descriptions
-- `happenings` — happening titles + descriptions
-- `chapterMeta` — chapter summaries / titles
-
-Each is an independent toggle. Default set (enabled on first
-turn-on): `narrative` + `entityNames` + `entityDescriptions` +
-`lore`. Others off. User can flip.
-
-**User-action translation is unconditional** when
-`targetLanguage !== sourceLanguage`. It is **not** a granular
-toggle — the load-bearing invariant is that the AI always sees
-source-language input. When the user types in the target language,
-the `user-action-translation` pre-narrative pipeline phase converts
-the input to source before the narrative agent ever sees it; the
-translated source becomes the entry's canonical content, and the
-user's typed target text is stored as the `translations` row.
-Failure of this phase is fatal to the turn (per
-[`architecture.md → Translation as a pipeline concern`](../../../architecture.md)).
-
-**Modified entries — translation refresh.** A `story_entries.content`
-edit writes one whole-value delta, not a per-range diff (see
-[`data-model.md → Entry mutability & rollback`](../../../data-model.md#entry-mutability--rollback)),
-so there is still no sub-entry edit history to interrogate. On user edit of an already-translated entry, the
-existing `translations` row is invalidated; the entry lazy-translates
-on next render (or eagerly if the entry is currently visible).
-Steady-state translations stay; edits trigger a single full-entry
-refresh. (Concrete shape lands with the retrieval + memory agents.)
-
-### Data model note
-
-The `translations` table already supports multi-language via its
-`language` column (see
-[`data-model.md → Translation`](../../../data-model.md)). The UI's
-single-target limitation is a v1 scope decision, not a schema
-limitation. Data-model is forward-compatible.
-
 ## Calendar tab — picker + summary
 
 The active calendar for this story. The tab content is the
@@ -1209,6 +1169,7 @@ to inform, not to gatekeep.
 | ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Generation | `mode`            | Switching adventure ↔ creative reframes the user's relationship to the story going forward.                                                                    |
 | Generation | `narration`       | Changing first/second/third-person mid-story reads as a voice break unless intentional.                                                                        |
+| Generation | `storyLanguage`   | New text switches language, and text already written stays in the old one.                                                                                     |
 | Generation | `composerWrapPov` | Changes how new user input in `Do` / `Say` / `Think` modes is rendered, and the person adventure's suggestions are written in. Existing entries stay as-saved. |
 | Pack       | `activePackId`    | Rewrites the prompt shape on the next turn. Story content unaffected; generation patterns shift.                                                               |
 
@@ -1223,7 +1184,7 @@ Not flagged, deliberately:
   The Generation tab carries a soft warn-box above Story content instead.
 - `worldTimeOrigin` — display-only shift. Stored worldTimes are
   unchanged; only the calendar formatter renders them differently.
-- All operational tuning (memory, translation, models, pack
+- All operational tuning (memory, models, pack
   variables) — the save bar itself is the commit affordance; no
   extra modal needed.
 
@@ -1239,6 +1200,9 @@ changes downstream:
   a `[character|director]`."
 - **`narration`** — "Changes the AI's prose voice from the next
   turn forward. Existing entries are unchanged."
+- **`storyLanguage`** — "The AI writes in `[language]` from the next
+  turn forward. Names, summaries and entries already written stay as
+  they are."
 - **`composerWrapPov`** — "Affects how new user input in `Do` /
   `Say` / `Think` modes is rendered, and the person suggestions are
   written in. Existing entries stay as-saved."
@@ -1323,7 +1287,7 @@ at iPad portrait detail-pane widths).
 
 - **Master-detail collapse on phone.** List state shows the
   section/tab list (STORY: About, Generation; SETTINGS: Models,
-  Memory, Translation, Calendar, Advanced, less any tab not built
+  Memory, Calendar, Advanced, less any tab not built
   yet) as a vertical
   scroll list. Tap a tab row → tab content as inner full-screen
   route within the Story Settings surface; back returns to list
@@ -1337,7 +1301,7 @@ at iPad portrait detail-pane widths).
   the row's right edge signals drill-down. Optional secondary
   line surfaces a current-value hint where one obviously exists
   — `Calendar → Earth (Gregorian)`; multi-setting tabs (Models,
-  Memory, Translation, Advanced, About, Generation) omit.
+  Memory, Advanced, About, Generation) omit.
   No left-bar accent on phone — active state lives only on
   tablet+desktop where the rail persists. Group separators
   (`Story`, `Settings`) render as sentence-case caption text,

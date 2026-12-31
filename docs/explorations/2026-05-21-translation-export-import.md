@@ -77,7 +77,7 @@ the author saw it, and the outstanding-miss count is 0.
   [`data-model.md → Translation`](../data-model.md#translation). The
   new language fills through the outstanding-miss retry path.
 - **Safety.** The
-  [display-only invariant](../architecture.md#display-only-invariant--translations-never-feed-back-into-prompts)
+  [display-only invariant](../parked.md#display-translation)
   means imported rows can never reach the LLM. A stale or mismatched
   row degrades a display string at worst; generation is untouched.
 

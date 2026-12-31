@@ -7,15 +7,14 @@ progress, the concurrency model that keeps writers apart.
 
 Companion to [`data-model.md`](./data-model.md) (what's stored),
 [`architecture.md`](./architecture.md) (cross-cutting code shape,
-prompt-authoring surfaces, translation, retrieval), and the
+prompt-authoring surfaces, story language, retrieval), and the
 [`memory/`](./memory/README.md) folder (individual pipeline-instance
 detail for the periodic classifier, chapter-close, piggyback, and
 retrieval mechanics).
 
 This doc owns the **framework** — generic pipeline shape that every
 concrete pipeline kind plugs into. Individual phase work lives with
-its domain (memory pipeline phases in `memory/`, translation as a
-pipeline concern in `architecture.md`).
+its domain (memory pipeline phases in `memory/`).
 
 ---
 
@@ -24,11 +23,11 @@ pipeline concern in `architecture.md`).
 The framework drives the v1 pipeline kinds — `per-turn`,
 `periodic-classifier`, `chapter-close`, `chapter-summary-regen`
 (user-triggered metadata refresh from Chapter Timeline; full contract at
-[`chapter-close.md → Regenerating a chapter summary`](./memory/chapter-close.md#regenerating-a-chapter-summary)),
-`suggestion-refresh`
+[`chapter-close.md → Regenerating a chapter summary`](./memory/chapter-close.md#regenerating-a-chapter-summary))
+and `suggestion-refresh`
 (user-triggered chip re-roll from the reader; full contract at
 [`reader-composer.md → Next-turn suggestions`](./ui/screens/reader-composer/reader-composer.md#next-turn-suggestions))
-and `translation-retry` — all of them gated, and is structured so that
+— all of them gated, and is structured so that
 later work (style review, etc.) uses the same shape. What distinguishes
 kinds is the concurrency contract.
 
@@ -57,7 +56,7 @@ type ConcurrencyPolicy = {
 }
 
 interface Pipeline {
-  kind: string // 'per-turn' | 'periodic-classifier' | 'chapter-close' | 'chapter-summary-regen' | 'suggestion-refresh' | 'translation-retry' in v1
+  kind: string // 'per-turn' | 'periodic-classifier' | 'chapter-close' | 'chapter-summary-regen' | 'suggestion-refresh' in v1
   phases: readonly PhaseNode[]
   affordance: 'invisible' | 'pill-only' | 'pill-and-banner'
   gateBehavior: 'hard-gate' | 'no-gate' // 'scoped-gate' deferred; no v1 kind declares 'no-gate'
@@ -225,7 +224,6 @@ type PerTurnContext = BaseContext & {
     retrievalResult?: ...
     narrativeResult?: ...
     classificationResult?: ...
-    translationResult?: ...
   }
 }
 
@@ -270,10 +268,9 @@ writes a fresh set.
 
 A given piece of phase output may be both an intermediate AND
 dispatched as deltas — they're orthogonal write paths.
-`classificationResult` is the canonical example: translation reads
-the structured change list to know which entity fields need
-translating (intermediate), AND each change dispatches through the
-action layer (deltas). Persistent state ends up in SQLite via the
+`classificationResult` is the canonical example: a later phase can read
+the structured change list (intermediate), AND each change dispatches
+through the action layer (deltas). Persistent state ends up in SQLite via the
 action layer; the scratchpad copy lets later phases avoid diffing.
 
 ### ID placeholder substitution
@@ -299,7 +296,6 @@ type PerTurnContext = BaseContext & {
     retrievalResult?: ...
     narrativeResult?: ...
     classificationResult?: ...
-    translationResult?: ...
     idMap?: IdBiMap          // populated before LLM call, consumed on parse
   }
 }
@@ -307,7 +303,6 @@ type PerTurnContext = BaseContext & {
 
 Every context type whose consumer LLM call emits entity-ID
 references carries an `idMap` field on its intermediates.
-Translation context doesn't — translation is prose-in/prose-out.
 
 #### Walker — generic, pattern-driven
 
@@ -2643,9 +2638,8 @@ So a notice from before an override was added routes to the
 override, which is where its limit lives now.
 
 Every cut-off, committed or failed, logs a warning with the cause and
-the numbers. A plain-text call other than the narrative, such as a
-future translation call, reads `finishReason` itself and decides what
-a cut reply means for it.
+the numbers. A plain-text call other than the narrative reads
+`finishReason` itself and decides what a cut reply means for it.
 
 ### Phase-level recovery is the v1 transparency goal
 
@@ -2969,13 +2963,7 @@ const periodicClassifierPipeline: Pipeline = {
   gateBehavior: 'hard-gate',
   interruptible: 'pass',
   concurrencyPolicy: {
-    blockedBy: [
-      'per-turn',
-      'periodic-classifier',
-      'chapter-close',
-      'chapter-summary-regen',
-      'translation-retry',
-    ],
+    blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen'],
   },
   // started by a chain, by Send as its owed pass, by Run now, by a pass-failure entry's Retry,
   // or as the first run of a manual close or of a close entry's Retry
@@ -2986,13 +2974,7 @@ const chapterClosePipeline: Pipeline = {
   gateBehavior: 'hard-gate',
   interruptible: 'close',
   concurrencyPolicy: {
-    blockedBy: [
-      'per-turn',
-      'periodic-classifier',
-      'chapter-close',
-      'chapter-summary-regen',
-      'translation-retry',
-    ],
+    blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen'],
   },
   // chained start bypasses (orchestrator-internal); no chainsTo: a further close waits for a turn
 }
@@ -3008,7 +2990,6 @@ const chapterSummaryRegenPipeline: Pipeline = {
       'chapter-close',
       'chapter-summary-regen',
       'suggestion-refresh',
-      'translation-retry',
     ],
   },
   // user-triggered metadata refresh on any closed chapter; non-interruptible,
@@ -3035,24 +3016,6 @@ const suggestionRefreshPipeline: Pipeline = {
   // per-turn and self-block are framework backstops; the UI also gates the
   // re-roll affordance during a turn or while one is already loading.
 }
-
-const translationRetryPipeline: Pipeline = {
-  kind: 'translation-retry',
-  gateBehavior: 'hard-gate',
-  concurrencyPolicy: {
-    blockedBy: [
-      'per-turn',
-      'periodic-classifier',
-      'chapter-close',
-      'chapter-summary-regen',
-      'translation-retry',
-    ],
-  },
-  // reuses display-translation phase against an explicit work-list
-  // populated from the outstanding-miss selector at run-start; see
-  // architecture.md → Graceful degradation contract. Waits for a close,
-  // whose happening merges delete rows a retry might translate.
-}
 ```
 
 ### Resolution table
@@ -3074,13 +3037,6 @@ const translationRetryPipeline: Pipeline = {
 | suggestion-refresh    | periodic-classifier     | Run now: classifier's blockedBy lacks refresh → starts; both run                                                                                       |
 | any running kind      | chapter-summary-regen   | regen's blockedBy includes every kind → blocked (and the UI disables `Regenerate summary` while any hard-gate run is in flight)                        |
 | chapter-summary-regen | any other kind          | every other kind's blockedBy includes chapter-summary-regen → blocked (hard-gate disables triggers; head reversals wait until it ends or is cancelled) |
-| per-turn              | translation-retry       | retry's blockedBy includes per-turn → blocked                                                                                                          |
-| periodic-classifier   | translation-retry       | retry's blockedBy includes the classifier → blocked                                                                                                    |
-| chapter-close         | translation-retry       | retry's blockedBy includes chapter-close → blocked                                                                                                     |
-| translation-retry     | per-turn                | per-turn user-trigger gated by retry's hard-gate; user can't submit                                                                                    |
-| translation-retry     | periodic-classifier     | classifier's blockedBy includes translation-retry → blocked; a chain can't fire, since no turn runs during a retry                                     |
-| translation-retry     | chapter-close (manual)  | chapter-close user-trigger gated by retry's hard-gate                                                                                                  |
-| translation-retry     | translation-retry       | blockedBy includes self → blocked                                                                                                                      |
 | per-turn              | suggestion-refresh      | refresh's blockedBy includes per-turn → blocked (the strip also locks its ⟳ for the turn's duration)                                                   |
 | suggestion-refresh    | suggestion-refresh      | blockedBy includes self → blocked; the strip's ⟳ is swapped for ✕ while loading, so a second re-roll isn't offered                                     |
 | suggestion-refresh    | per-turn                | refresh's hard-gate disables Send and the failure card's Retry, so the UI cannot get here; a non-UI caller hits yieldsTo → refresh aborts, turn starts |

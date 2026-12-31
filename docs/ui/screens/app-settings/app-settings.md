@@ -54,13 +54,12 @@ Cross-cutting principles that govern this surface are in
 │               │                                             │
 │ STORY DEFAULTS│ Agent profiles       [+ New profile]        │
 │ · Memory      │ ▾ Fast tasks                                │
-│ · Translation │ ▸ Heavy reasoning                           │
-│ · Calendar    │                                             │
-│ · Composer    │ Assignments                                 │
-│               │ classifier:  [Fast tasks ▾]                 │
-│ APP           │ suggestion:  [Fast tasks ▾]                 │
-│ · Appearance  │ …                                           │
-│ · Language    │                                             │
+│ · Calendar    │ ▸ Heavy reasoning                           │
+│ · Composer    │                                             │
+│               │ Assignments                                 │
+│ APP           │ classifier:  [Fast tasks ▾]                 │
+│ · Appearance  │ suggestion:  [Fast tasks ▾]                 │
+│ · Language    │ …                                           │
 │ · Data        │                                             │
 │ · About       │                                             │
 │ · Diagnostics │                                             │
@@ -69,14 +68,13 @@ Cross-cutting principles that govern this surface are in
 └───────────────┴────────────────────────────────────────────┘
 ```
 
-12 tabs across 3 sections.
+11 tabs across 3 sections.
 
 **A tab or row whose pipeline isn't built yet is hidden, not shown
-disabled.** Translation, its tab and the `translation` row in
-[Assignments](#assignments), and the `retrieval` row, stay hidden
-until a pipeline reads them (translation ships with M8); the Calendar
+disabled.** The `retrieval` row in [Assignments](#assignments) stays
+hidden until a pipeline reads it; the Calendar
 tab arrives with eras (M8.3). Story Settings' override picker hides
-the same two slots
+the same slot
 ([`story-settings.md → Agent overrides`](../story-settings/story-settings.md#agent-overrides-empty-by-default)).
 
 ## Section split
@@ -666,8 +664,8 @@ offers:
   assignment is this profile, or, when no row stored or drafted names
   it, says no agent on the tab uses it. On confirm every
   assignment naming the profile is **unset** (not auto-reassigned to
-  another profile, not falling back to narrative), so the assignments
-  of agents without a row (`translation`, `retrieval`) are unset
+  another profile, not falling back to narrative), so the assignment
+  of an agent without a row (`retrieval`) is unset
   silently, unnamed in the dialog. A stored row
   whose unsaved pick names another profile keeps that pick, and the
   dialog says so. A row that names the profile only in the unsaved
@@ -719,8 +717,6 @@ create one. Save writes each changed row on its own. Agents currently
 in the system:
 
 - `classifier` — every reply
-- `translation` — pipeline phase; hidden until translation ships
-  ([Layout](#layout))
 - `suggestion` — next-turn suggestion pane
 - `lore-mgmt` — chapter close. A warning shows here when the model of
   the profile the row holds, as drafted on its card, resolves
@@ -737,8 +733,8 @@ and by the page-level [`Reset to defaults`](#reset-profiles-to-defaults)
 action — both source from
 [`PROVIDER_DEFAULTS`](../../../data-model.md#app-settings-storage).
 Every entry's matrix: all → `Fast tasks` except `lore-mgmt` →
-`Heavy reasoning`, `translation` and `retrieval` included, inert until
-a pipeline reads them.
+`Heavy reasoning`, `retrieval` included, inert until
+a pipeline reads it.
 
 Image generation is **deferred** as a feature; no `imageGen` agent
 entry until the feature lands. Tracked in
@@ -1162,11 +1158,6 @@ updated."` — see
   Unlike the Story Defaults rows above, this knob is app-only (never
   copied into `stories.settings`; snapshotted at each close's start).
 
-### Translation
-
-Same form as Story Settings · Translation — master enable, target
-language, granular per-content-type toggles.
-
 ### Calendar
 
 Default calendar system seeded into new stories at creation
@@ -1182,8 +1173,9 @@ stories keep their current picks.`
 
 ### Composer prefs
 
-Same form as Story Settings · Generation · Authoring aids — composer
-modes enabled, wrap POV (first / third), suggestions enabled,
+The default [story language](../story-settings/story-settings.md#story-language)
+first, then the same form as Story Settings · Generation · Authoring
+aids — composer modes enabled, wrap POV (first / third), suggestions enabled,
 `suggestionCount` (1-6, default 3). The wrap POV default applies to
 new adventure stories only; a new creative story always starts on
 third person, since composer modes never run in creative and the
@@ -1329,8 +1321,10 @@ screen still finds theirs. A stored code no bundle ships, a removed
 locale or a hand-edited row, runs in English, and the stored value is
 left as it is.
 
-Note: this is **app-UI translation only**, distinct from per-story
-content translation (Story Settings · Translation). The two are
+Note: this is **the app's own language only**. The language a story is
+written in is per story
+([Story Settings · Story language](../story-settings/story-settings.md#story-language)),
+with its default under [Composer prefs](#composer-prefs). The two are
 independent.
 
 The desktop main process owns a few strings of its own — the packaged
@@ -1581,7 +1575,7 @@ expression itself.
 
 - **Master-detail collapse on phone.** List state shows the tabs
   across 3 sections (GENERATION: Providers, Profiles, Embedding
-  models; STORY DEFAULTS: Memory, Translation, Calendar, Composer;
+  models; STORY DEFAULTS: Memory, Calendar, Composer;
   APP: Appearance, Language, Data, About, Diagnostics, less any tab
   [not built yet](#layout)) as a vertical scroll list.
   Tap → tab content as inner full-screen route; back returns to
@@ -1594,7 +1588,7 @@ expression itself.
   candidates: `Appearance → <theme name>`, `Language → <code>`,
   `Calendar → <calendar name>` (App Settings's calendar tab is
   app-default; Story Settings overrides per story). Multi-setting
-  tabs (Providers, Profiles, Embedding models, Memory, Translation,
+  tabs (Providers, Profiles, Embedding models, Memory,
   Composer, Data, About, Diagnostics) omit secondary.
 - **Top-bar shape on phone** is the app-level non-root variant per
   [`mobile/navigation.md → Phone`](../../foundations/mobile/navigation.md#phone--640-px):

@@ -21,10 +21,6 @@ Used by:
 - [Onboarding](../screens/onboarding/onboarding.md) — completion
   confirmation.
 - [Wizard](../screens/wizard/wizard.md) — lead-unset cascade.
-- Per-turn / chapter-close completions where the
-  [`display-translation` phase](../../architecture.md#display-translation-post-narrative)
-  ended with missing rows — warning severity + Retry action firing
-  the `translation-retry` pipeline.
 - [Reader](../screens/reader-composer/reader-composer.md#during-a-memory-update)
   — a pass or a chapter close interrupted and moved to the next turn,
   info severity, no action; a pass or a close that failed, warning
@@ -156,8 +152,8 @@ auto-timer.
   single-message.
 - **Optional [action button](#action-button)** on the right of the
   message, before the × close. Used when the toast is announcing a
-  state the user can immediately do something about (e.g.,
-  translation-misses → Retry).
+  state the user can immediately do something about (e.g., an undo's
+  notice → Redo).
 - **No height cap.** Long copy wraps freely. Combined with the
   3-toast queue cap, worst-case stack height is bounded by viewport
   and by user dismissal.
@@ -183,10 +179,8 @@ Behavior:
   acting on the toast is the natural end-of-life signal.
 - Auto-dismiss continues to run while the action is visible; the
   action doesn't pause the timer. Users who don't act lose the
-  affordance when the toast dismisses; the durable counterpart
-  (e.g. the
-  [`translation-misses` pill state](./generation-status-pill.md))
-  carries the persistent surface.
+  affordance when the toast dismisses, so an action that must stay
+  reachable needs a persistent surface too.
 - Only one action per toast. Stacked queues don't multi-action.
 - Stylistic: the action is a tertiary-tone button at the message's
   trailing edge; mobile preserves the same layout with a tighter
@@ -205,8 +199,8 @@ import { toast } from '@/lib/toast'
 toast.success('Saved.')
 toast.error('Connection failed. Retry?')
 toast.info('Provider connected. Default model: <auto-pick>.')
-toast.warning('Translation: 3 rows missing', {
-  action: { label: 'Retry', onPress: () => runTranslationRetry() },
+toast.info('Undid the last turn.', {
+  action: { label: 'Redo', onPress: () => redo() },
 })
 ```
 

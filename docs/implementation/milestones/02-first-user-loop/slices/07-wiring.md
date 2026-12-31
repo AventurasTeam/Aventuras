@@ -54,7 +54,7 @@ single-open-chapter degenerate case: the last
 - [`generation-pipeline.md → Run-scoped state`](../../../../generation-pipeline.md#run-scoped-state--intermediates-and-per-kind-contexts)
   — `PerTurnContext` shape; M1 shipped the minimal base, this
   slice adds the per-turn `inputs` / `story` / `settings` fields.
-- [`architecture.md → user-action-translation`](../../../../architecture.md#user-action-translation-pre-narrative)
+- [`architecture.md → user-action-translation`](../../../../parked.md#display-translation)
   — the short-circuit contract and why the phase slot exists now.
 - [`architecture.md → The single-context principle`](../../../../architecture.md#the-single-context-principle)
   and [`Settings: strict types, defaults at load`](../../../../architecture.md#settings-strict-types-defaults-at-load)

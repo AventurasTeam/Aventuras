@@ -475,8 +475,8 @@ tab's panel.
   the locale already holds. Its special case goes with it: the extra
   member of `AppSettingsTabId` (`:84-85`) and the id appended to
   `APP_SETTINGS_TAB_IDS` (`:115-118`), which the module's duplicate-id
-  check would refuse. The rail then holds ten tabs. `translation` (M8)
-  and `calendar` (M8.3) stay out.
+  check would refuse. The rail then holds ten tabs. `translation`
+  (parked) and `calendar` (M8.3) stay out.
 - **`components/app-settings/tab-panels.tsx`.** Memory's tab renders
   `StoryDefaultsMemoryPanel` where it renders the bare card today, and
   hands it `requestTab`; Composer's renders
@@ -522,8 +522,8 @@ the edits no ruling lists:
 - Story Settings' Probe section and `probe_mode_active`: per story, with
   no default
   ([Milestone 7b → The probe's screen slices](../../07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
-- Story Defaults · Translation (M8) and · Calendar with
-  `default_calendar_id` (M8.3).
+- The default story language, which M8.1 adds to Composer, and Story
+  Defaults · Calendar with `default_calendar_id` (M8.3).
 - The classifier status block, the piggyback record and
   `Run classifier now`, and the toggle's place in
   `ClassifierCadenceSection`: [Slice 7c.3](./03-classifier-panel-piggyback.md).

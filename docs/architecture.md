@@ -11,8 +11,8 @@ The generation-pipeline framework — phases, orchestrator, action layer,
 event bus, transactions, concurrency model — lives in its own doc at
 [`docs/generation-pipeline.md`](./generation-pipeline.md). This doc
 covers the surrounding pieces: prompt-authoring (templates, packs,
-macros, filters), the settings shape templates consume, translation
-as a pipeline concern, the retrieval-phase contract the rest of the
+macros, filters), the settings shape templates consume, the language a
+story is written in, the retrieval-phase contract the rest of the
 pipeline depends on, agent-orchestration overview (with detail
 pointing into [`memory/`](./memory/README.md)), and the model context
 window every generation call is checked against.
@@ -36,7 +36,7 @@ read them.
   it references `intermediates.narrativeResult` from the same context
   that the narrative template used to receive `entries`.
 - **Pipeline intermediates flow through the context.** `retrievalResult`,
-  `narrativeResult`, `classificationResult` and `translationResult` are
+  `narrativeResult` and `classificationResult` are
   written by phases into the run's `intermediates` and become available
   to later templates in the same run.
 - **Pack variables (user-defined custom fields) sit alongside built-ins.**
@@ -593,14 +593,13 @@ maps every `templateId` to exactly one group:
 
 | Group               | Consumers                                                                                                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, translate-\*, style-reviewer, agentic-retrieval, image-prompt-analysis, ...       |
+| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, style-reviewer, agentic-retrieval, image-prompt-analysis, ...                     |
 | `classifierContext` | The periodic classifier: the unclassified turn window with each turn's saved scene, the branch's entity, relationship and thread rosters, its places as a tree, and a bounded happenings list |
 | `wizard`            | Story-creation flow: setting expansion, character elaboration, opening generation, supporting characters                                                                                      |
 | `vault`             | Vault (reusable library) AI interactions                                                                                                                                                      |
 | `chapter`           | Chapter-close templates: boundary selection, metadata and the lore-management agent's tasks, over a whole chapter or part                                                                     |
 | `import`            | Character-card imports, vault imports, lorebook classifiers                                                                                                                                   |
 | `portrait`          | Character portrait generation                                                                                                                                                                 |
-| `translateWizard`   | Translation-wizard flow                                                                                                                                                                       |
 | `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                               |
 
 V1 ships `generationContext`, `classifierContext`, `wizard` and `chapter`. The
@@ -804,7 +803,7 @@ exposes the wizard's state fields directly.
 | `timeTracker`                                  | `currentTime`: the latest entry's `metadata.worldTime` from `definition.worldTimeOrigin`, in the calendar's display format; the narrator's Current time, absent when no calendar resolves or the render fails ([`data-model.md → In-world time tracking`](./data-model.md#in-world-time-tracking)) |
 | `genre` / `tone` (single-string fields)        | `definition.genre.{label,promptBody}` and `definition.tone.{label,promptBody}` — substantial preset+prose blocks (label + body)                                                                                                                                                                    |
 | `setting` (no v1 equivalent in old context)    | New: `definition.setting` — freeform prose injected into generation context                                                                                                                                                                                                                        |
-| `translated_*` columns via `translationResult` | Reads through the `translations` table (polymorphic target) instead of per-column fields                                                                                                                                                                                                           |
+| `translated_*` columns via `translationResult` | Gone: the model writes in the story's own language ([Story language](#story-language))                                                                                                                                                                                                             |
 | Pipeline intermediates (narrativeResult, etc.) | Same — written to the run's intermediates, available to later templates within the run                                                                                                                                                                                                             |
 | `packVariables.runtimeVariables`               | Same pattern; deferred until pack system lands (see [`parked.md → Pack runtimeVariables surface`](./parked.md#pack-runtimevariables-surface))                                                                                                                                                      |
 
@@ -812,7 +811,7 @@ Definitional fields (mode, narration, genre, tone, setting, calendar)
 are sourced from `story.definition`, the lead from the branch's
 entities ([`data-model.md → The lead`](./data-model.md#the-lead));
 operational fields
-(memory knobs, translation, models, pack) from `story.settings`. The
+(memory knobs, story language, models, pack) from `story.settings`. The
 two zod-parsed shapes feed `generationContext` through different
 sub-getters but compose into one rendered context object per the
 single-context principle.
@@ -828,13 +827,13 @@ Several shapes feed into it:
 1. **App-level settings** (`useAppSettingsStore`) — global, persist
    across stories. Holds two distinct roles:
    - **"Default story settings"** — values that act as defaults for
-     new stories (memory knobs, translation config, composer UX
+     new stories (memory knobs, story language, composer UX
      prefs, suggestions toggle, etc.). On story creation, these are
      copied into the new `stories.settings`; the story owns them
      thereafter. Changing the global does NOT propagate to existing
      stories. This is the **copy-at-creation scope pattern**.
    - **Agent assignments** (`assignments[agentId]` → profile id) —
-     each agent (`classifier`, `translation`, `suggestion`,
+     each agent (`classifier`, `suggestion`,
      `lore-mgmt`, `retrieval`, `wizard-assist`) points at a
      provider-profile. Resolved live at render time via the models
      resolver (see below). This is the **override-at-render scope
@@ -861,7 +860,7 @@ Several shapes feed into it:
    Definition is wizard-authored and has no defaults. See
    [Story settings shape](./data-model.md#story-settings-shape).
 3. **Story-level settings** (`stories.settings` JSON on the loaded
-   story) — operational config (memory knobs, translation, models,
+   story) — operational config (memory knobs, story language, models,
    pack). Zod-parsed at story open via the `StorySettings` schema,
    with defaults applied.
 4. **Story identity fields** (`stories` columns — title, tags,
@@ -1403,180 +1402,71 @@ Without it most servers report none on a stream. A server that rejected
 
 ---
 
-## Translation as a pipeline concern
+## Story language
 
-Translation of LLM-generated user-facing content runs as **two
-declared phases** in the per-turn pipeline, sharing the same call
-code and the same `translations` table (see
-[`data-model.md → Translation`](./data-model.md#translation)) but
-differing in position and failure semantics. Both write translation
-rows keyed by `(branch_id, target_kind, target_id, field, language)`.
-Translation calls arrive with translation's milestone (M8); until then
-nothing translates. The per-turn run's `user-action-translation` phase
-exists and takes only its same-language short-circuit. Every run whose
-phase list names `display-translation`, the per-turn run, the close and
-a chapter summary regeneration among them, ships without that phase
-and runs the rest in order. `translation-retry` arrives with M8.
+A story is written in one language, `stories.settings.storyLanguage`
+([`data-model.md → Story settings shape`](./data-model.md#story-settings-shape)),
+English when it is `null`. The model writes the story in that language
+directly: no English copy sits behind the text, and nothing is
+translated on the way in or out. What the user types is stored as typed.
+The app's own language is a separate setting
+([`app-settings.md → APP · Language`](./ui/screens/app-settings/app-settings.md#app--language)).
 
-### `user-action-translation` (pre-narrative)
+It ships with M8.1; until then every story is written in English.
+Reading a story in a language other than its own is parked
+([`parked.md → Display translation`](./parked.md#display-translation)).
 
-Runs as the first phase of the per-turn pipeline, before retrieval.
-Direction is `target → source` — the user's submitted action arrives
-in the story's target language, the phase calls the translation
-provider to produce the source-language version, and that source-language
-text becomes the `story_entries.content` value the LLM
-sees. The user's original target-language text lands in `translations`
-as a row for display fallback. Both writes share the originating
-user-submit `action_id` — CTRL-Z reverses both atomically.
+### The language rule
 
-**Same-language short-circuit.** English is the fixed source
-language — every AI-facing surface (prompt presets, the LLM-facing
-log, generated narrative) is English, and it is a constant, not a
-stored setting. If `settings.translation.targetLanguage` is `en`
-the phase skips the LLM call: no translation row is needed, the
-typed text goes directly to `content`, and render falls back to
-source.
+One macro, `macro_story_language`, turns the setting into an
+instruction. With `null` it renders nothing, so an English story's
+prompts are the same with or without the feature.
 
-**Failure is fatal.** `callWithRetry` exhaustion returns
-`{ status: 'failed' }`; the existing transaction-abort path
-reverses partial writes; the run emits `outcome: 'failed'`. User
-sees the standard pipeline-failed error UI and can retry the
-submission. The monolingual-log invariant (below) requires this
-critical-path treatment — degrading it would let target-language
-text leak into the LLM-facing log.
+- **It covers everything the model writes for the reader:** prose, names
+  it invents, descriptions, conditions, lore, threads, happenings and
+  their involvement roles, chapter titles and summaries, keywords,
+  suggestion chips, and the wizard's suggestions.
+- **It leaves machine text as given:** tags, attribute names, JSON keys,
+  ids, handles, and the fixed values the prompts list (`top`,
+  `top-level`, `face`, `active`). Code matches those exactly.
+- **It says the prompt itself is in English.** Prompts quote English
+  examples and pronouns ("I", "you"), and the rule asks for the
+  language's own equivalent.
+- **It ends the system half** of every template that writes text for the
+  reader, ahead of a JSON contract the call appends. The setting
+  only moves when the user changes it, so the half keeps its bytes from
+  call to call. A wizard
+  template has no system half, so the rule ends its one half.
+- **It is stated once.** On Gemma 26B, a reminder closing the user half
+  put the chips back into English in 2 of 8 runs, against none of 9
+  without it.
 
-### `display-translation` (post-narrative)
+The model has to follow the rule; nothing checks that a reply did.
 
-Runs after the narrative phase, in the existing translation slot
-relative to classifier-piggyback work. Direction is
-`source → target`. Translates:
+### What stays English
 
-- Narrative content (the AI reply itself).
-- Entity `name`, `description`, and state-specific fields as they're
-  created or modified.
-- Lore `title` and `body` when created or edited.
-- Thread `title` and `description`.
-- Happening `title` and `description`.
-- Chapter `title` and `summary` on chapter close or summary
-  regeneration.
-- Next-turn suggestion chip text — rides the `narrative` granular
-  toggle; cached by content-hash of chip text so re-rolls and CTRL-Z
-  reuse existing rows naturally.
+Prompt text, the entity-state labels, the bundled genre and tone presets
+and the default suggestion categories' labels stay English under any
+story language. Three features only work in English, and the first two
+say so:
 
-**Failure is per-call.** Each `(target_kind, target_id, field, language)`
-tuple succeeds or fails on its own; the phase always returns
-`{ status: 'completed' }`. See
-[Graceful degradation contract](#graceful-degradation-contract) below.
+- **`Do` / `Say` / `Think`** build English sentences, so they are off in
+  other languages
+  ([`principles.md → Composer mode`](./ui/principles.md#composer-mode--send-time-transform-narration-aware)).
+- **MiniLM**, the lightweight local embedder, barely ranks other
+  languages, so the language field warns about it
+  ([`retrieval.md → What gets embedded per type`](./memory/retrieval.md#what-gets-embedded-per-type)).
+- **A chapter close's plural fold** on stackable keys knows English
+  endings
+  ([`chapter-close.md → 3c`](./memory/chapter-close.md#3c--stackable-normalization)).
 
-The phase is reused by `chapter-close` (translates the chapter title
-and summary, and the translatable fields the close wrote), by
-`chapter-summary-regen` (translates the updated chapter title and
-summary), and by `translation-retry` (translates the outstanding-miss
-set on explicit user retry). Each context populates
-`intermediates.intendedTranslations` differently at phase entry; the
-phase iterates that single shape.
+### Changing it mid-story
 
-### Why centralize translations in one table
-
-- Old-app pattern of `translated_name` / `translated_description`
-  columns per table led to column proliferation and hard-coded "one
-  target language" — lost prior translations on reconfig.
-- Single table scales to multiple target languages without schema
-  changes.
-- Participates in the delta log uniformly
-  (`deltas.target_table = 'translations'`) — rollback reverses
-  translations alongside their source writes, subject to the
-  atomicity contract in
-  [`data-model.md → Translation`](./data-model.md#translation).
-
-### Runtime
-
-Zustand loads translations into a flat index for O(1) render-time
-lookup. Components that render user-facing text call a helper like
-`t(source, field)` that looks up the current language's translation
-and falls back to source. Missing rows (failed translations, rows
-not yet attempted) render as source automatically — no rendering
-branch for the failure case.
-
-### Display-only invariant — translations never feed back into prompts
-
-Translations are strictly one-way: `source → translated_text` for
-UI rendering. The pipeline, classifier, retrieval, and narrative
-layers always operate on source-language content; the LLM-facing
-log is monolingual regardless of UI language. Narrative is
-generated in the source language; the classifier reads source-language
-entities; retrieval filters source-language text.
-
-The `user-action-translation` phase exists to preserve this
-invariant under target-language input — its `target → source`
-translation normalizes the user's typed action into source-language
-before the LLM ever sees it. The two phases share the table and
-the call code; they differ in position (pre- vs post-narrative)
-and direction (target → source vs source → target).
-
-Consequences:
-
-- Switching `settings.translation.targetLanguage` does not invalidate
-  narrative coherence — nothing the LLM ever saw changes. The new
-  language exposes a set of source rows lacking translations for
-  that language; the outstanding-miss machinery surfaces and fills
-  them on user retry.
-- Re-translating an already-translated field looks up the existing
-  row before calling the translation model, so translation memory
-  is per-field-per-language and naturally consistent across a story.
-
-### Graceful degradation contract
-
-`display-translation` declares its failures **per-call**: each
-translation tuple succeeds or fails independently. The phase
-enumerates the tuples needing translation, iterates through them,
-and for each:
-
-1. Looks up the existing row; skips if present.
-2. Calls the provider via `callWithRetry` (the
-   [existing provider/parse retry tier](./generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
-3. **On success:** dispatches the action-layer write under the
-   originator's `action_id`.
-4. **On `callWithRetry` exhaustion:** appends to
-   `translationResult.failures`, continues the loop. No throw, no
-   abort.
-
-Phase return is always `{ status: 'completed' }`. The phase emits a
-single rollup `display_translation_partial_completion` event at
-completion when any failures occurred — per-call detail stays in
-`translationResult.failures` for inspection.
-
-**Atomicity weakens to "atomic when present"** — translation rows
-that land carry the originator's `action_id` and CTRL-Z reverses
-them atomically with their source. Rows that fail never landed; the
-source write stands without a translation; render falls back to
-source. Full contract in
-[`data-model.md → Translation`](./data-model.md#translation).
-
-**User-driven retry.** Missing rows surface through a toast at run
-completion plus a sticky pill state in
-[`patterns/generation-status-pill.md`](./ui/patterns/generation-status-pill.md);
-both invoke a new `translation-retry` pipeline kind declared in
-[`generation-pipeline.md → V1 declarations`](./generation-pipeline.md#v1-declarations)
-that re-runs `display-translation` against the outstanding-miss set.
-
-**Wizard policy.** The wizard isn't a pipeline run
-([`generation-pipeline.md`](./generation-pipeline.md)); its
-opening-generation LLM call and its translation call are atomically
-required — if either fails, the entire wizard transaction rolls
-back and no story is created. No graceful degradation at wizard
-time; same atomicity discipline as `user-action-translation`,
-applied across the wizard's single SQLite transaction.
-
-### What translation CANNOT do
-
-Change the language the AI writes in. The source language is fixed
-at English; there is no setting that re-points generation at
-another language. If a user wants the narrative generated in
-Spanish, that's a distinct concept — a user-controllable
-narrative-language setting — not translation, and not currently
-modeled — [parked until demand emerges](./parked.md#user-controllable-narrative-language).
-Translation is strictly a display-time surface.
+A change applies from the next run and rewrites nothing. Names,
+keywords, summaries and stackable keys keep the language they were
+written in, so a keyword in the old language no longer matches prose in
+the new one. The save asks first once the story has a turn
+([`story-settings.md → Flagged fields`](./ui/screens/story-settings/story-settings.md#flagged-fields)).
 
 ---
 
@@ -2115,7 +2005,7 @@ in any `undo_payload`); accepted as a v1 limitation.
 Flag for future sessions:
 
 - **Concrete data flow trace** — the exact end-to-end path of one user
-  turn through `Pre → Retrieval → Narrative → Piggyback-parse → Translation → Post`,
+  turn through `Pre → Retrieval → Narrative → Piggyback-parse → Post`,
   including Zustand dispatch points and SQLite writes. Next up.
 - **Module / folder layout** — concrete repo organization (`src/db/`,
   `src/store/`, `src/ai/pipeline/`, etc.)

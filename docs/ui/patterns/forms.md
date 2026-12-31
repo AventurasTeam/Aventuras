@@ -11,11 +11,13 @@ Used by:
 - [App Settings](../screens/app-settings/app-settings.md)
   (Select primitive across providers / profiles / story defaults,
   and on Appearance in dropdown, radio and segment modes;
+  Autocomplete-with-create on the default story language;
   Input primitive for the API-key field with trailing show/hide
   eye; SwitchRow pattern on Appearance and Diagnostics)
 - [Story Settings](../screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)
   (Select primitive across mode / narration / generation knobs;
-  Autocomplete-with-create on the model field; Input + Textarea
+  Autocomplete-with-create on the model and story language fields;
+  Input + Textarea
   for prose definition fields; SwitchRow pattern for per-story
   toggles; TagInput pattern on the story tags field)
 - [Plot](../screens/plot/plot.md#mobile-expression)
@@ -24,7 +26,8 @@ Used by:
   common-knowledge skip toggle; TagInput pattern on thread +
   happening tags fields)
 - [Wizard](../screens/wizard/wizard.md#step-1--frame)
-  (Select primitive in segment mode for mode / narration; calendar
+  (Select primitive in segment mode for mode / narration;
+  Autocomplete-with-create on the story language; calendar
   picker integration cite; Input + Textarea for genre / tone /
   setting fields, narrow numeric for year / day fields)
 - [Reader composer](../screens/reader-composer/reader-composer.md#per-entry-actions)

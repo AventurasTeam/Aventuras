@@ -44,7 +44,7 @@ here:
 - **[`docs/README.md`](./docs/README.md)** index of all
   documentation.
 - **[`docs/architecture.md`](./docs/architecture.md)**
-  pipeline, generation context, retrieval, translation. How the
+  pipeline, generation context, retrieval, story language. How the
   code will be organized.
 - **[`docs/data-model.md`](./docs/data-model.md)** schema
   decisions: stories, branches, entries, entities, lore, threads,

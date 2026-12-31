@@ -335,7 +335,7 @@
     <!-- ============= STEP 1 — FRAME ============= -->
     <div class="step-pane" data-step="1">
       <h1 class="step-heading">How is this story told?</h1>
-      <p class="step-intro">The basics — who plays, and whose voice the story is in. Both have permissive defaults; you can change anything later in Story Settings.</p>
+      <p class="step-intro">The basics — who plays, whose voice the story is in, and its language. All have permissive defaults; you can change anything later in Story Settings.</p>
 
       <div class="step-section">
         <div class="label-row"><span class="label">Mode</span></div>
@@ -370,6 +370,13 @@
       </div>
 
       <div class="notice info">This combination will require a lead character in Cast.</div>
+
+      <div class="step-section">
+        <div class="label-row"><span class="label">Language</span></div>
+        <input class="input" value="Spanish" placeholder="English">
+        <p class="field-help">The AI writes the story in this language. How well depends on the model.</p>
+        <div class="notice info">MiniLM only understands English, so memory search will mostly miss in Spanish. Use a multilingual model, such as EmbeddingGemma.</div>
+      </div>
     </div>
 
     <!-- ============= STEP 2 — CALENDAR ============= -->

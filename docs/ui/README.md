@@ -74,7 +74,6 @@ rationale, and decisions live alongside.
   sub-wireframe (calendar editor) lands at
   [`screens/vault/calendars/`](./screens/vault/calendars/calendars.md)
 - Import / export / backup
-- Translation wizard
 - Asset gallery
 
 ### Cross-cutting states (not standalone screens)

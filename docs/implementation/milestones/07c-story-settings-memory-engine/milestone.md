@@ -283,9 +283,10 @@ Settings shares).
 - **The run gate is unchanged.** Every field and Save disable while a
   run is in flight (`[storyId].tsx:209-215`).
 - **The rail.** `pack` and `calendar` leave `STORY_SETTINGS_TAB_GROUPS`
-  (`components/story-settings/tabs.ts:10-13`), and so does `translation`
-  until M8 brings it back: an id kept in the list without a rail entry
-  would let a link select a pane the shell never renders. `advanced`
+  (`components/story-settings/tabs.ts:10-13`), and so does
+  `translation`, whose tab is
+  [parked](../../../parked.md#display-translation): an id kept in the
+  list without a rail entry would let a link select a pane the shell never renders. `advanced`
   gets its panel (R6).
 
 ### C2 — The definition save and the lead
@@ -654,8 +655,7 @@ side is Milestone 7b's
   count any run on the story, and its fix actions serve system entries,
   which this run never writes.
 
-- **It ships with one phase (R6).** `chapter-metadata` only.
-  `display-translation` is M8's to add.
+- **It has one phase (R6).** `chapter-metadata` only.
 - **Its inputs come through the close's own read.** The metadata phase's
   input read (`chapter-close-metadata-call.ts:93-119`) reads the run's
   settings snapshot (`ctx.runSettings`, `:100`) and takes the latest
@@ -1111,7 +1111,10 @@ regenerated on top of the other. Slice 7b.5 added none.
        M8 is a v1 milestone and canon describes v1. The reuse line
        stays, true of v1; one sentence in `architecture.md` →
        Translation as a pipeline concern stages every translation
-       phase, the close's included.
+       phase, the close's included. Superseded 2026-12-31: display
+       translation is
+       [parked](../../../parked.md#display-translation), so canon gives
+       the run its one phase.
     5. Story Defaults' Memory and Composer tabs save through App
        Settings' per-tab session; the embedder card stays immediate;
        the lore cap saves with Memory and its helper copy reads
@@ -1194,7 +1197,7 @@ regenerated on top of the other. Slice 7b.5 added none.
   ([`parked.md → The pass lists the whole roster`](../../../parked.md#the-pass-lists-the-whole-roster)).
   Canon's Prompt budget section and `classifier.prompt_trimmed` are gone.
 - **Decided before this promotion.** Era flips and both Calendar tabs
-  are M8.3's; both Translation forms are M8's; the Pack tab is parked;
+  are M8.3's; both Translation forms and the Pack tab are parked;
   `classifierWindowMaxEntries` stays internal (2026-12-01).
 - **Facts a slice's first task settles.**
   - 7c.8: whether the estimator and a turn assemble their context
@@ -1227,9 +1230,9 @@ regenerated on top of the other. Slice 7b.5 added none.
 - **Milestone 7b's contracts exist only on paper** until its slices
   land, the run summary type among them. A slice that shares a file with
   one re-checks it against `main` at planning.
-- **What M8 takes.** The `display-translation` phase of
-  `chapter-summary-regen`, and the `translation` rail entry of Story
-  Settings. Its roadmap entry carries both.
+- **What M8 takes.** The story-language field
+  ([M8.1](../../roadmap.md#m8--vault-parent-shell--story-language)),
+  which joins the Generation tab (7c.2) and the Composer tab (7c.9).
 - **Sizes.** About 12, 19, 14, 14, 22, 3, 18, 18 and 16 tasks, as the
   slice docs count them. 7c.5 is the largest, and stays one slice
   because its two halves meet where a task's tool list is sent. Its doc
