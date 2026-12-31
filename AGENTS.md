@@ -9,7 +9,7 @@ code is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the decisions that span ar
 
 ```bash
 npm run check      # svelte-check — the type check that counts (plain tsc is not configured for .svelte)
-npm test           # vitest, once, on src/ (test:scripts runs scripts/, test:all runs both)
+npm test           # vitest on src/, then cargo test (test:ts / test:rust run one side, test:scripts runs scripts/)
 npm run lint       # eslint + prettier, then rustfmt + clippy (lint:ts / lint:rust run one side)
 npm run docs:gen   # format docs/ and AGENTS.md, and regenerate the index and blocks from decision frontmatter
 npm run docs:check # validate decisions and their formatting, anchors, doc links and generated output

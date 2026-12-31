@@ -77,7 +77,7 @@ npx tauri dev
 | `npx tauri dev`   | full app, with hot reload                                          |
 | `npm run build`   | production build                                                   |
 | `npm run check`   | type checking (`svelte-check`)                                     |
-| `npm test`        | test suite (Vitest)                                                |
+| `npm test`        | `test:ts` (Vitest) and `test:rust` (`cargo test`)                  |
 | `npm run lint`    | `lint:ts` (ESLint) and `lint:rust` (rustfmt, Clippy); `:fix` fixes |
 | `npm run format`  | Prettier                                                           |
 

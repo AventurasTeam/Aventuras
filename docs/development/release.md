@@ -17,14 +17,15 @@ Managed by [lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`)
   (`check-migrations.ts --guard`) run on every push. Lint, type-checking, tests and Clippy run in
   CI.
 
-`lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. CI calls the
+`lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. `test` does the
+same with `test:ts` and `test:rust`. CI calls the
 per-language scripts, so a JS-only path never needs the Rust toolchain. `format:check` covers only
 what Prettier formats: rustfmt is quick enough to stay part of `lint:rust`.
 
 `scripts/pm.js` picks the package manager at run time (`detectPackageManager` in
 `scripts/package-manager.js`): `aube` when it did the install (`node_modules/.aube-state` exists)
 and is still on `PATH`, `npm` otherwise. `pm.js` drives Tauri's
-`beforeDevCommand`/`beforeBuildCommand` and the `lint`/`lint:fix` aggregates, so those work
+`beforeDevCommand`/`beforeBuildCommand` and the `lint`/`lint:fix`/`test` aggregates, so those work
 unchanged for npm users and route through aube wherever aube did the install.
 
 ## Continuous Integration
