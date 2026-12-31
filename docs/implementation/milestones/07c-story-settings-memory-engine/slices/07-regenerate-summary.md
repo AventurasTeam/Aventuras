@@ -7,7 +7,7 @@
   ([Dependency graph](../milestone.md#dependency-graph)).
 - **Blocks:** none.
 - **Contracts:** provides
-  [C6](../milestone.md#c6--a-new-run-kind-and-two-run-summaries)'s new
+  [C6](../milestone.md#c6--a-new-run-kind-and-its-summary)'s new
   run kind, its chrome and its run summary. Follows
   [C7](../milestone.md#c7--prompts-after-the-guard-lands),
   [C8](../milestone.md#c8--shared-files) and
@@ -28,7 +28,7 @@
   - [Slice 7c.5](./05-close-conversations-lore-cap.md) on
     `lib/pipeline/definitions/chapter-close-metadata.ts` (C8).
   - [Slice 7c.6](./06-periodic-pass-window.md) on
-    `periodic-classifier.ts` and the run summary type (C6).
+    `periodic-classifier.ts` and `per-turn.test.ts` (C8).
   - [Slice 7c.4](./04-bundled-pack-guard.md) on the chapter metadata
     templates and the merge render's parity test (C7).
   - Milestone 7b's
@@ -94,7 +94,7 @@ quietly (C6). Canon wins wherever this summary differs.
 
 ## Required reading
 
-- [milestone.md → C6](../milestone.md#c6--a-new-run-kind-and-two-run-summaries),
+- [milestone.md → C6](../milestone.md#c6--a-new-run-kind-and-its-summary),
   whole; [C8](../milestone.md#c8--shared-files) (the chapter-close
   metadata files, `lib/pipeline/types.ts` and the orchestrator,
   `periodic-classifier.ts`, `per-turn.ts`, Undo copy, Run-time settings
@@ -526,9 +526,9 @@ Every site below compiles unchanged today and does the wrong thing.
 
 ### The run summary (C6)
 
-- The phase's record call is above. If Slice 7b.1 or Slice 7c.6 has
-  landed, this slice uses their type and sink method as built.
-- If neither has, this slice builds them whole, to 7b's C1:
+- The phase's record call is above. If Slice 7b.1 has landed, this
+  slice uses its type and sink method as built.
+- If it hasn't, this slice builds them whole, to 7b's C1:
   `TurnCaptureSummary` in `lib/diagnostics/types.ts` with canon's five
   variants; `TurnCapture.summary?`; the kind comment (`:42`) naming
   `chapter-summary-regen`;
@@ -582,8 +582,7 @@ Every site below compiles unchanged today and does the wrong thing.
 - A close's conversations, shared tools and lore cap:
   [Slice 7c.5](./05-close-conversations-lore-cap.md). The close's
   parked config line stays where it is.
-- The periodic pass's moved summary and prompt budget:
-  [Slice 7c.6](./06-periodic-pass-window.md).
+- Reconcile's embed bound: [Slice 7c.6](./06-periodic-pass-window.md).
 - The other four summary sites: Milestone 7b's Slice 7b.1. The
   inspector's `ch. <seq>` formatting: its Slice 7b.6.
 - The bundled pack guard and its parity tests:
@@ -810,14 +809,14 @@ Every site below compiles unchanged today and does the wrong thing.
 
 **The run summary, both ways (C6)**
 
-43. If neither Slice 7b.1 nor Slice 7c.6 had landed:
+43. If Slice 7b.1 hadn't landed:
     `lib/diagnostics/types.ts` holds `TurnCaptureSummary` with five
     variants and `TurnCapture.summary?`; `lib/diagnostics/index.ts`
     exports the type;
     `lib/diagnostics/sinks/turn-capture-sink.test.ts` shows
     `recordSummary` replacing a resident capture's summary and doing
-    nothing for an unknown id and with the gate off. If either had
-    landed, those lines are as it built them, unedited by this PR.
+    nothing for an unknown id and with the gate off. If it had landed,
+    those lines are as it built them, unedited by this PR.
     Either way, `chapter-summary-regen.test.ts` with the gate on shows
     the regen's capture holding
     `{ kind: 'chapter-summary-regen', chapterId, sequenceNumber }`,
@@ -832,9 +831,9 @@ Every site below compiles unchanged today and does the wrong thing.
     written by the regen, `chapter-close.test.ts` keeps 7c.5's cases
     beside this slice's pinned array, and 7c.5's tests pass unedited.
 45. Slice 7c.6: if it has landed, `periodic-classifier.ts` keeps its
-    pass-body edits and this slice changes only the `blockedBy` literal
-    (`:427` today); `per-turn.test.ts` keeps its assertion at `:2907`;
-    the summary type and sink method are 7c.6's as built (criterion 43).
+    `embedBreaker` in the pass's `deps` and this slice changes only the
+    `blockedBy` literal (`:427` today); `per-turn.test.ts` keeps its
+    assertion at `:2907`.
 46. Slice 7c.4: if it has landed, the regen renders the three chapter
     metadata templates through the unchanged builders, so it adds no
     `TEMPLATE_VARIABLES` entry, and 7c.4's

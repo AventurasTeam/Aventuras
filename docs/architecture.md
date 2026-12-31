@@ -591,17 +591,17 @@ buried in code that isn't reachable from a template.
 Different surfaces need different variable sets. The template registry
 maps every `templateId` to exactly one group:
 
-| Group               | Consumers                                                                                                                                                                                                         |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, translate-\*, style-reviewer, agentic-retrieval, image-prompt-analysis, ...                           |
-| `classifierContext` | The periodic classifier: the unclassified turn window with each turn's saved scene, relevance-tiered and budgeted entity, place-tree, relationship, thread, and happening lists (`classifier.md → Prompt budget`) |
-| `wizard`            | Story-creation flow: setting expansion, character elaboration, opening generation, supporting characters                                                                                                          |
-| `vault`             | Vault (reusable library) AI interactions                                                                                                                                                                          |
-| `chapter`           | Chapter-close templates: boundary selection, metadata and the lore-management agent's tasks, over a whole chapter or part                                                                                         |
-| `import`            | Character-card imports, vault imports, lorebook classifiers                                                                                                                                                       |
-| `portrait`          | Character portrait generation                                                                                                                                                                                     |
-| `translateWizard`   | Translation-wizard flow                                                                                                                                                                                           |
-| `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                                                   |
+| Group               | Consumers                                                                                                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, translate-\*, style-reviewer, agentic-retrieval, image-prompt-analysis, ...       |
+| `classifierContext` | The periodic classifier: the unclassified turn window with each turn's saved scene, the branch's entity, relationship and thread rosters, its places as a tree, and a bounded happenings list |
+| `wizard`            | Story-creation flow: setting expansion, character elaboration, opening generation, supporting characters                                                                                      |
+| `vault`             | Vault (reusable library) AI interactions                                                                                                                                                      |
+| `chapter`           | Chapter-close templates: boundary selection, metadata and the lore-management agent's tasks, over a whole chapter or part                                                                     |
+| `import`            | Character-card imports, vault imports, lorebook classifiers                                                                                                                                   |
+| `portrait`          | Character portrait generation                                                                                                                                                                 |
+| `translateWizard`   | Translation-wizard flow                                                                                                                                                                       |
+| `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                               |
 
 V1 ships `generationContext`, `classifierContext`, `wizard` and `chapter`. The
 others land with their corresponding features. The group system itself is day-one
@@ -1170,11 +1170,11 @@ budgets to fit the figure; window-relative accounting lives in Story
 Settings as live headroom guidance —
 [`memory/retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first),
 [`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)
-— while the pre-send check enforces the limit), while a small window
-splits chapter closes into parts
-([`memory/chapter-close.md → Parts`](./memory/chapter-close.md#parts))
-and shrinks or trims periodic classifier passes
-([`memory/classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget)).
+— while the pre-send check enforces the limit), and so does a periodic
+classifier pass, whose lists nothing shortens
+([`memory/classifier.md → What the classifier reads`](./memory/classifier.md#what-the-classifier-reads)).
+A small window splits chapter closes into parts instead
+([`memory/chapter-close.md → Parts`](./memory/chapter-close.md#parts)).
 
 ### Detection
 

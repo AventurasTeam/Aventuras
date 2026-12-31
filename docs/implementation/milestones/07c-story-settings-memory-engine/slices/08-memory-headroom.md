@@ -44,10 +44,6 @@
   - [Slice 7c.4](./04-bundled-pack-guard.md): `generation-context.ts`
     and `generation-context.test.ts`, whose key cases 7c.4 re-points;
     7c.4 edits only the test.
-  - [Slice 7c.6](./06-periodic-pass-window.md): the `lib/ai` barrel,
-    where 7c.6 appends `countPromptText` and `countStructuredPrompt`
-    and this slice `promptEstimateOf`, and `lib/ai/window-check.test.ts`,
-    where both add parity cases.
   - Milestone 7b's
     [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md):
     `lib/retrieval/run.ts`, where 7b.2 instruments `runRetrievalPass` and
@@ -809,11 +805,8 @@ answer replaces it, recorded in Implementation notes).
     block's `active`, and this slice's Memory-branch props
     (`budgetsSummary`, `active`) sit beside them (review check against
     the diff); the `slot` landing tests in `tabs.test.ts` pass unedited.
-24. If [Slice 7c.6](./06-periodic-pass-window.md) has landed:
-    `git diff main -- lib/ai/index.ts` adds `promptEstimateOf` and
-    removes nothing, so `countPromptText` and `countStructuredPrompt`
-    stay; `lib/ai/window-check.test.ts` keeps 7c.6's
-    `countStructuredPrompt` cases beside this slice's.
+24. `git diff main -- lib/ai/index.ts` adds `promptEstimateOf` and
+    removes nothing.
 25. If Milestone 7b's
     [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)
     has landed: `assembleCandidates`' three calls sit beside its stage

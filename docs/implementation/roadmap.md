@@ -235,8 +235,8 @@ the memory engine**: Story Settings on per-tab saves with its Generation
 tab, lead field and Advanced tab; the Memory tab's classifier panel,
 piggyback record and window headroom; App Settings' Story Defaults; a
 close's conversation and tool switches with the lore cap as a setting;
-a periodic pass that fits its model's window; a bundled-pack guard in
-CI; and `Regenerate summary`.
+a time limit on the embeds a periodic pass waits on; a bundled-pack
+guard in CI; and `Regenerate summary`.
 
 Changed at promotion (2026-12-03), each a ruling in that milestone
 doc's Open questions: the story-wide redo clear this entry carried is
@@ -1870,8 +1870,7 @@ explicit.
     diagnostics screen consumes `logEntries`, `httpCallSink`
     history, run timeline in M7b, and the per-turn inspector
     consumes `turnCaptures` grouped by turn.
-  - **M7c** — Two run summaries: the periodic pass's moves to after
-    its prompt fit (7c.6), and `chapter-summary-regen` records its own
+  - **M7c** — `chapter-summary-regen` records its own run summary
     (7c.7).
   - **M7b** — Memory probe consumes its own entry-keyed
     `probe_captures` (per [`probe.md`](../memory/probe.md)), **not**

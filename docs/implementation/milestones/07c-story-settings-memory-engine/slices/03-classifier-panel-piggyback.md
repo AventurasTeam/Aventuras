@@ -615,8 +615,7 @@ each adds its own (C8). The seeded stories have piggyback on
 - Per-tab saves, the guarded tab switch and the rail
   ([Slice 7c.1](./01-story-settings-per-tab-saves.md)); the Generation
   tab ([Slice 7c.2](./02-generation-tab-lead.md)).
-- The periodic pass's prompt budget and reconcile's embed timeout
-  ([Slice 7c.6](./06-periodic-pass-window.md)).
+- Reconcile's embed timeout ([Slice 7c.6](./06-periodic-pass-window.md)).
 - The embedder block, and the Probe section (Milestone 7b's 7b.7),
   whose switch saves with the tab as a section of its own, never as a
   key of `MemoryKnobsDraft`

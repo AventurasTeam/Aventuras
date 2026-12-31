@@ -46,9 +46,8 @@
     `lib/prompts/bundled/system-half-stability.test.ts`, which 7c.4
     rewrites and this slice adds one case to.
   - Slices [7c.1](./01-story-settings-per-tab-saves.md) and
-    [7c.2](./02-generation-tab-lead.md), on the `lib/db/index.ts` barrel;
-    [7c.6](./06-periodic-pass-window.md), on other descriptions in
-    `lib/prompts/templateContextMap.ts`.
+    [7c.2](./02-generation-tab-lead.md), on the `lib/db/index.ts`
+    barrel.
   - The migration, with
     [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)'s:
     no edge. Whichever merges later is regenerated on top of the other
@@ -900,10 +899,8 @@ which a profile card and an override row both render.
     **Slices 7c.1 and 7c.2** (`lib/db/index.ts`). If either has landed,
     the barrel keeps its exports beside the cap's two bounds.
 
-    **Slices 7c.6 and 7c.7.** If 7c.6 has landed, its six descriptions in
-    `templateContextMap.ts` stay beside this slice's `closeLoreLimits`.
-    If 7c.7 has landed, `chapter-close.test.ts` keeps its pinned array
-    beside this slice's cases.
+    **Slice 7c.7.** If it has landed, `chapter-close.test.ts` keeps its
+    pinned array beside this slice's cases.
 
 **Mutation checks**, each recorded in the PR (copy aside, mutate, run,
 restore with `cp`; never `git stash`):

@@ -1949,6 +1949,55 @@ uniform query bundle.
 Full structural support for meanwhile-style prose with multiple
 scenes per entry. v1 ships single-scene-per-entry.
 
+#### The pass lists the whole roster
+
+A periodic pass lists every entity, place, relationship view and thread
+on the branch; only its happenings are bounded
+([`classifier.md → What the classifier reads`](./memory/classifier.md#what-the-classifier-reads)),
+since happenings grow steadily in every story. These lists grow with a
+story's breadth, which depends on the story. At a few hundred entities
+and a large cast they may reach tens of thousands of tokens, an
+estimate rather than a measurement. A pass blocks the story and must
+succeed before its branch's next turn, so a prompt past the classifier
+model's window stops the story's turns, until the user picks a model
+with a larger window or raises a figure set too low.
+
+Bounding them, to the window's cast and region, say, costs the rules
+that need the whole roster: matching a new mention to a listed
+character
+([Disambiguation on new-character mentions](./memory/classifier.md#disambiguation-on-new-character-mentions)),
+deduplicating mentioned places, the `name-taken` check on a rename,
+and the prompt's rule that a relationship fact changes a listed view.
+A pass can't link what it can't see, and may not update a field it
+wasn't shown.
+
+A design that shortened the prompt was settled and then withdrawn
+before it was built: no description on a row the turns don't name, no
+unmentioned retired rows, and a ladder of cuts down to the window. What
+withdrew it was a test on one scene written to be hard, with one model
+(a local Gemma 4 26B A4B) and ten replies per prompt. Four characters
+the prose meant by their description were linked to their rows 36 times
+of 40 with descriptions and never without. One named by surname alone
+went from 9 of 10 to 3, and 8 of 10 short-prompt replies recorded the
+scene's main event with nobody linked as its actor. It doesn't say how
+often play meets such a scene.
+
+If this comes up, try fewer turns per pass first: it drops nothing from
+the lists, and the turns left over wait for the next pass. It can't
+help a story whose lists alone outgrow the window. Measure any cut to
+the lists on that scene, which Slice 7c.6 adds to the classifier's
+evaluation windows
+([`testing.md → Real-provider checks`](./testing.md#real-provider-checks)),
+before building it; every row the windows there today hold is named in
+the turns or in their scene, so such a cut leaves their prompts
+unchanged. **Revisit signal:** a played story whose pass prompt nears
+the classifier's window, which the
+[context window check](./architecture.md#model-context-window) reports
+as a refusal where the window is known, and the classifier probe
+(`probe:classifier`) shows as the prompt's size. Raised 2026-10-20 by
+the AI writers design, parked 2026-10-27, settled 2026-11-27 and parked
+again 2026-12-31.
+
 #### A chapter close's Threads task lists every open thread
 
 A chapter close's Threads task starts from every open thread on the
@@ -1957,10 +2006,7 @@ and a task's first call not fitting is a failed call instead
 ([`chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)).
 Its signal is a Threads start nearing the `lore-mgmt` model's window,
 which `probe:close`'s saved steps show, and past which the close
-fails. Added 2026-11-09 from Slice 5.5b's review. (The periodic
-classifier's unbounded-roster half previously parked here was resolved
-2026-11-27 in
-[`classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget).)
+fails. Added 2026-11-09 from Slice 5.5b's review.
 
 #### A pass stores a turn handle written into prose
 

@@ -426,13 +426,13 @@ the user edits, the field shows the stored figure, so a write landing
 under a reopened editor shows in it.
 
 Lowering a figure below the model's maximum caps every role using the
-model: narrative calls past it are refused rather than shortened. A
-small window also splits a chapter close into parts
-([`chapter-close.md → Parts`](../../../memory/chapter-close.md#parts))
-and shrinks or trims periodic classifier passes
-([`classifier.md → Prompt budget`](../../../memory/classifier.md#prompt-budget)),
-which can lower their quality, since no single call then sees the whole
-chapter or full roster.
+model: narrative calls and periodic classifier passes past it are
+refused rather than shortened, and a refused pass holds up the story's
+turns
+([`classifier.md → Failure policy`](../../../memory/classifier.md#failure-policy)).
+A small window also splits a chapter close into parts, which can lower
+its quality, since no single call then sees the whole chapter
+([`chapter-close.md → Parts`](../../../memory/chapter-close.md#parts)).
 
 Embedding model rows carry an **input-window chip** in place of the
 context-window chip: the

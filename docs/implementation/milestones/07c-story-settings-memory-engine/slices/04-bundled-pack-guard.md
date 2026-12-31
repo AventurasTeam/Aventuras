@@ -21,15 +21,6 @@
     of 0, the `closeLoreLimits` description, and
     `lib/prompts/bundled/system-half-stability.test.ts`, which this
     slice rewrites and C8 has 7c.5 edit.
-  - [Slice 7c.6](./06-periodic-pass-window.md):
-    `lib/pipeline/definitions/classifier-context.test.ts`, whose parity
-    case this slice re-points and whose other cases 7c.6 rewrites to
-    render the listings of its new `classifier-listing.ts`; and
-    `lib/prompts/templateContextMap.ts`, where 7c.6 rewrites six of the
-    classifier context's descriptions (`entities`, `places`,
-    `placesUnplaced`, `happenings`, `threads` and `relationships`,
-    `:438-492`), which describe the whole-branch listing it removes,
-    inside the entries this slice restructures.
   - [Slice 7c.7](./07-regenerate-summary.md): the metadata call it
     parameterises with a `MetadataCallSite`, beside the merge render
     this slice pins
@@ -522,9 +513,6 @@ than passes empty.
   changes no template or macro source.
 - Splitting `buildGenerationContext` for the estimator
   ([Slice 7c.8](./08-memory-headroom.md)).
-- The periodic pass's lean baseline and trim
-  ([Slice 7c.6](./06-periodic-pass-window.md)), which renders through
-  the same template and builder.
 - `templateReads` and the builders' skipping of work behind unread
   variables: unchanged.
 
@@ -665,16 +653,9 @@ than passes empty.
     7c.5 added beside the re-sourced probe; and the lore template's
     wording at 0 reads only `closeLoreLimits`, so the bundled test stays
     at `[]`.
-22. If [Slice 7c.6](./06-periodic-pass-window.md) has landed:
-    `classifier-context.test.ts` keeps 7c.6's cases, rewritten to render
-    listings, and its parity case asserts the periodic classifier's
-    entry both ways on the context `buildClassifierContext` builds from
-    a `classifier-listing.ts` listing, every key present; the periodic
-    template is unedited; and in `lib/prompts/templateContextMap.ts`
-    the classifier context's `entities`, `places`, `placesUnplaced`,
-    `happenings`, `threads` and `relationships` keep 7c.6's descriptions
-    in the restructured entries, with no `required` line and no key
-    added or removed.
+22. Withdrawn (2026-12-31):
+    [Slice 7c.6](./06-periodic-pass-window.md) no longer touches the
+    classifier's context, its test or its descriptions.
 23. If [Slice 7c.7](./07-regenerate-summary.md) has landed:
     `chapter-render-parity.test.ts` drives
     `readMetadataInputs(ctx, site, previous?)` and

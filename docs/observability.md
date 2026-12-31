@@ -322,12 +322,6 @@ convention, and the expectation that subsystems route through
   group, then rethrown) — `lib/actions/world/resolve-collision.ts`
 - `classifier.*` — `delta_clamped`, `piggyback_parse_failed`,
   `unresolved_refs`,
-  `prompt_trimmed` (`info` when Stage 1 shrunk the turns window to fit
-  the budget with zero roster loss; `warn` when Stage 2–4 pruned
-  non-relevant rows, relevant descriptions, or auxiliary lists; logged
-  with stage, budget, window figures, before/after token and turn
-  counts, and per-list drop counts —
-  [`classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget)),
   `failure_record_retried` (warn: the first attempt to record a failed
   pass threw, and the hook tried once more), `description_embed_failed`
   (warn: the description embed call threw or hit its 30 s
@@ -1502,7 +1496,7 @@ off or the capture is not resident):
   reading the target chapter.
 - **`periodic-classifier`:** records
   `{ kind: 'periodic-classifier', fromPosition, toPosition }` from the
-  sent window after any prompt-budget trim (omitted on an empty window).
+  first and last turn of its window (omitted on an empty window).
 - **`suggestion-refresh`:** records
   `{ kind: 'suggestion-refresh', targetEntryId }` once the anchor entry
   resolves.

@@ -9,9 +9,9 @@ doing, lets the user switch piggyback and see how it fared, and says
 how much of the model's window the budgets leave. App Settings' Story
 Defaults mirror those controls for new stories. Behind the screens the
 memory engine's remaining switches work: a close runs one conversation
-or shared tools when its profile says so, the lore cap is a setting, the
-periodic pass sizes its prompt to its model's window, and a closed
-chapter's summary can be regenerated.
+or shared tools when its profile says so, the lore cap is a setting, a
+hung embedder no longer stalls a turn or a pass, and a closed chapter's
+summary can be regenerated.
 
 ## Why now
 
@@ -41,10 +41,9 @@ between them, and the contract audit split the largest in two.
   chapter close its two profile switches, one conversation per part and
   shared tools, and turns the lore cap from a constant into a stored
   setting the close reads at its start.
-- [Slice 7c.6](./slices/06-periodic-pass-window.md) makes the periodic
-  classifier build a lean prompt and trim it to its model's window,
-  and bounds the description embeds a hung embedder can stall a turn
-  on today.
+- [Slice 7c.6](./slices/06-periodic-pass-window.md) bounds the
+  description embeds a hung embedder can stall a turn or a periodic
+  pass on today.
 - [Slice 7c.7](./slices/07-regenerate-summary.md) adds the
   `chapter-summary-regen` run and wires the Chapter Timeline's
   `Regenerate summary` button, which has rendered disabled since Slice
@@ -96,8 +95,8 @@ beside this one, so its contracts are read on paper.
   guard: the variable registry and three validators (C7)
 - [Slice 7c.5](./slices/05-close-conversations-lore-cap.md) — a close's
   conversations and shared tools, and the lore cap (C5)
-- [Slice 7c.6](./slices/06-periodic-pass-window.md) — the periodic
-  pass fits its window, and the reconcile embed timeout (C6)
+- [Slice 7c.6](./slices/06-periodic-pass-window.md) — the reconcile
+  embed bound and its breaker
 - [Slice 7c.7](./slices/07-regenerate-summary.md) — the
   `Regenerate summary` run and its Timeline button (C6)
 - [Slice 7c.8](./slices/08-memory-headroom.md) — memory headroom and
@@ -122,14 +121,14 @@ day one:  7c.1   7c.3   7c.4   7c.5   7c.6   7c.7   7c.8
 7c.2 ┄ 7c.7           (no edge: the Chapter Timeline route, C8)
 7c.4 ┄ 7c.8           (no edge: `generation-context.ts` and its test,
                        C8)
-7c.6 ┄ 7c.8           (no edge: `window-check.test.ts`, C8)
 7c.5 ┄ 7c.7           (no edge: `chapter-close-metadata.ts`, C8)
-7c.6 ┄ 7c.7           (no edge: `periodic-classifier.ts` and the run
-                       summary type, C6)
-7c.4 ┄ 7c.5, 7c.6, 7c.7   (no edge: a prompt edit after the guard
-                           lands is declared in the registry, and
-                           7c.4's parity tests pin renders the other
-                           three change, C7)
+7c.6 ┄ 7c.7           (no edge: `periodic-classifier.ts`, C8)
+7c.3 ┄ 7c.6           (no edge: one assertion in `per-turn.test.ts`,
+                       C8)
+7c.4 ┄ 7c.5, 7c.7     (no edge: a prompt edit after the guard lands
+                       is declared in the registry, and 7c.4's
+                       parity tests pin renders the other two
+                       change, C7)
 7c.5 ┄ M7b's 7b.2         (no edge: the migrations, C8)
 7c.6 ┄ M7b's 7b.1, 7b.6   (no edge: one pass body, C8)
 7c.7 ┄ M7b's 7b.1, 7b.3, 7b.6   (no edge: the summary type, two
@@ -610,11 +609,10 @@ Consumer: 7c.9.
   nothing here.
 - **The migration** follows C8's rule.
 
-### C6 — A new run kind, and two run summaries
+### C6 — A new run kind and its summary
 
-Providers: [Slice 7c.7](./slices/07-regenerate-summary.md) and
-[Slice 7c.6](./slices/06-periodic-pass-window.md). The other side is
-Milestone 7b's
+Provider: [Slice 7c.7](./slices/07-regenerate-summary.md). The other
+side is Milestone 7b's
 [C1](../07b-diagnostics-hub-probe/milestone.md#c1--what-the-sinks-hold).
 
 - **`chapter-summary-regen` joins the framework** (7c.7): `BlockingKind`
@@ -663,23 +661,18 @@ Milestone 7b's
   settings snapshot (`ctx.runSettings`, `:100`) and takes the latest
   chapter's summary as the previous one (`:111`). 7c.7 parameterises
   that read; it doesn't fork it, so the run has one settings read.
-- **The run summaries.** 7c.7 records
+- **The run summary.** 7c.7 records
   `{ kind: 'chapter-summary-regen', chapterId, sequenceNumber }` through
-  `turnCaptureSink.recordSummary(actionId, summary)`. 7c.6 moves the
-  periodic pass's summary to after the fit, with the fitted window's
-  positions, where Slice 7b.1 records it after the empty-window return.
-- **Whichever of 7b.1, 7c.6 and 7c.7 lands first builds the type
-  whole:** all five variants and the sink method, in
-  `lib/diagnostics/types.ts`, the turn-capture sink and the diagnostics
-  barrel, to 7b's C1. The others keep it. If 7c.6 has landed, 7b.1
-  records nothing at the empty-window return.
-- **7c.6 and 7c.7 both edit `periodic-classifier.ts`:** 7c.6 the pass
-  body (`:194-332`), 7c.7 one array (`:427-432`). Different lines.
+  `turnCaptureSink.recordSummary(actionId, summary)`.
+- **Whichever of 7b.1 and 7c.7 lands first builds the type whole:** all
+  five variants and the sink method, in `lib/diagnostics/types.ts`, the
+  turn-capture sink and the diagnostics barrel, to 7b's C1. The other
+  keeps it. 7b.1 landed first (2026-12-23).
 
 ### C7 — Prompts after the guard lands
 
 Provider: [Slice 7c.4](./slices/04-bundled-pack-guard.md). Consumers:
-7c.5, 7c.6 and 7c.7.
+7c.5 and 7c.7.
 
 - **Four macros change group (R4).** `macro_memory_blocks`,
   `macro_state_emission`, `macro_suggestion_emission` and
@@ -699,10 +692,9 @@ Provider: [Slice 7c.4](./slices/04-bundled-pack-guard.md). Consumers:
   (`close-agent/render-parity.test.ts`), at the boundary, metadata and
   merge renders (`chapter-render-parity.test.ts`), and at the wizard's,
   and re-points the existing ones, the classifier context's among them,
-  at `TEMPLATE_VARIABLES`. 7c.5 changes what a close task is told, 7c.6
-  what the classifier's context lists, and 7c.7 parameterises the
-  metadata call. Whichever lands second keeps the test passing on the
-  keys it supplies.
+  at `TEMPLATE_VARIABLES`. 7c.5 changes what a close task is told, and
+  7c.7 parameterises the metadata call. Whichever lands second keeps the
+  test passing on the keys it supplies.
 - **What the check can't see.** The template library analyses each
   macro once, at its first include site, so a name a second site leaves
   unbound goes unreported, whether the first site bound it by an
@@ -715,11 +707,7 @@ Provider: [Slice 7c.4](./slices/04-bundled-pack-guard.md). Consumers:
   a line of canon.
 - **Who edits prompts here.** 7c.5 adds the cap's wording at 0 to the
   lore task's template, which would otherwise read "at most 0 new lore
-  rows". 7c.7 reuses the chapter metadata templates. 7c.6 changes no
-  template: the lean baseline nulls fields the template already guards.
-  It does reword six variable descriptions in the registry, which
-  describe the whole-branch listing it removes, inside the entries 7c.4
-  restructures.
+  rows". 7c.7 reuses the chapter metadata templates.
 
 ### C8 — Shared files
 
@@ -746,9 +734,8 @@ slice reads the earlier one's result.
 - **Run-time settings reads.** A phase reads the run's snapshot,
   `ctx.runSettings.appSettings`, and a lint fence bans the live store
   under `lib/pipeline/definitions/` (`eslint.config.js:386-416`). 7c.5's
-  lore cap reads it there; 7c.6's window resolve and 7c.7's run read
-  through the existing reads (`periodic-classifier.ts:191`,
-  `chapter-close-metadata-call.ts:100`).
+  lore cap reads it there; 7c.7's run reads through the existing read
+  (`chapter-close-metadata-call.ts:100`).
 - **A phase's context in tests.** Every test that drives a phase builds
   its context with `phaseContextFor`
   (`lib/pipeline/__tests__/phase-context.ts`), whose default
@@ -809,11 +796,10 @@ slice reads the earlier one's result.
   inventory, the E2E seed and locators, `observability.md`'s emission
   inventory) take each slice's own entries and need no criterion.
 - **`lib/pipeline/definitions/periodic-classifier.ts`.** 7b.1 records its
-  summary after `:204-212`, 7b.6 edits `:283`, 7c.6 `:194-332` with the
-  imports and the known-happenings read (`:90-107`), and 7c.7
-  `:427-432`. 7c.6's edits surround 7b.1's summary and sit beside 7b.6's
-  embedder binding; whichever lands later keeps the others' lines. In its
-  test file, 7b.6 and 7c.6 both edit the assertion at `:1836-1839`.
+  summary after `:204-212`, 7b.6 edits `:283`, 7c.6 adds the breaker to
+  the `deps` beside it, and 7c.7 edits `:427-432`; whichever lands later
+  keeps the others' lines. In its test file, 7b.6 and 7c.6 both edit the
+  assertion at `:1836-1839`.
 - **`lib/pipeline/definitions/per-turn.ts` and
   `per-turn-piggyback.ts`.** 7b.1 (`anchorMode`) and 7b.6 (`:429`) edit
   the first, 7b.6 (`:627`) the second. 7c.3 writes the in-block cut-off
@@ -858,7 +844,7 @@ slice reads the earlier one's result.
   `lib/embedder-swap/app-deps.ts` or `lib/boot/bootstrap.ts`, which are
   7b.6's: the bound wraps the call in `reconcile.ts`.
 - **Run summaries, the diagnostics type files and the new kind**
-  ([C6](#c6--a-new-run-kind-and-two-run-summaries)).
+  ([C6](#c6--a-new-run-kind-and-its-summary)).
 - **Entry metadata keys.** 7b.3 fails on a new top-level key of the
   entry metadata schema that has no kind and label. `blockCutOff` is
   nested under `stateReport` and needs none; a slice here that adds a
@@ -895,22 +881,19 @@ slice reads the earlier one's result.
   the pipeline barrel:** 7c.3 and 7c.7, different lines of each. 7c.6
   changes one assertion in the first's test (`per-turn.test.ts:2907`),
   which Milestone 7b's 7b.6 edits too.
-- **Append-only barrels:** `lib/db` (7c.1, 7c.2, 7c.5), `lib/pipeline`
-  (7c.3, 7c.7, 7c.8), `lib/ai` (7c.6, 7c.8). Each keeps the others'
-  exports.
+- **Append-only barrels:** `lib/db` (7c.1, 7c.2, 7c.5) and
+  `lib/pipeline` (7c.3, 7c.7, 7c.8). Each keeps the others' exports.
 - **The Chapter Timeline's route:** 7c.2 (the menu's props, `:144-149`)
   and 7c.7 (the confirm's hook, the cards' wiring and the confirm's
   render: `:95-115`, `:179-197`, `:218-230`).
-- **`lib/prompts/templateContextMap.ts`:** 7c.4, with 7c.5 and 7c.6
-  ([C7](#c7--prompts-after-the-guard-lands)); those two edit different
-  descriptions.
-- **`lib/ai/index.ts` and `lib/ai/window-check.test.ts`:** 7c.6 appends
-  two exports and 7c.8 one, and each adds its parity cases to the test,
-  whose existing cases are the net for an SDK move. 7c.6 alone adds a
-  count helper to `lib/ai/context-window.ts`. A blank system half leaves
-  the request's `instructions` out (`lib/ai/generate.ts:237-242`).
-- **The parity test files** 7c.4 adds or re-points, with 7c.5, 7c.6 and
-  7c.7 ([C7](#c7--prompts-after-the-guard-lands)), and
+- **`lib/prompts/templateContextMap.ts`:** 7c.4, with 7c.5
+  ([C7](#c7--prompts-after-the-guard-lands)).
+- **`lib/ai/index.ts` and `lib/ai/window-check.test.ts`:** 7c.8 alone
+  appends an export and adds parity cases to the test, whose existing
+  cases are the net for an SDK move. A blank system half leaves the
+  request's `instructions` out (`lib/ai/generate.ts:237-242`).
+- **The parity test files** 7c.4 adds or re-points, with 7c.5 and 7c.7
+  ([C7](#c7--prompts-after-the-guard-lands)), and
   `system-half-stability.test.ts`, which 7c.4 rewrites and 7c.5 edits;
   7c.4 also fixes its stale piggyback comment.
 - **`chapter-close.test.ts`:** 7c.5 adds cases and 7c.7 edits the pinned
@@ -1025,12 +1008,6 @@ regenerated on top of the other. Slice 7b.5 added none.
   lore and still updates existing rows; at 5 it allows five. A change
   made during a close doesn't reach that close. (7c.5: unit tests; an
   E2E close at 0. 7c.9: the control.)
-- **The periodic pass fits a small window.** On a mock model with a
-  small window and a long backlog, the pass trims, logs
-  `classifier.prompt_trimmed`, advances the watermark to its cut, never
-  resolves a reference the prompt didn't list, and is never left
-  `running` by a prompt that can't fit. (7c.6: unit tests per stage; a
-  pipeline test on the mock.)
 - **A hung description embed doesn't stall a turn.** The turn finishes
   after the 30-second bound with the candidate unscored and one
   `classifier.description_embed_failed`; the periodic pass skips its
@@ -1194,9 +1171,8 @@ regenerated on top of the other. Slice 7b.5 added none.
   class that makes a refused save `invalid`, the tool step needing no
   source edit, and the shared files C8 gained. The final audit's own
   fixes had no audit either: the toast on a refused save, the corrupt
-  state carrying its mode, the stricter include-site test, the trim ladder's
-  kind-first order and its staged-place rule, the regenerate start's
-  two refusal codes and its own failure-copy map, the estimator's
+  state carrying its mode, the stricter include-site test, the
+  regenerate start's two refusal codes and its own failure-copy map, the estimator's
   exported render step, the row texts as named functions in the
   retrieval run, the symmetric migration rule, and the criteria and
   amendments added to Milestone 7's and 7b's docs. Nor did what the
@@ -1208,9 +1184,15 @@ regenerated on top of the other. Slice 7b.5 added none.
 - **Decided at the final audit (2026-12-03).** A summary regeneration
   is not refused while an embedder swap is pending or while the
   classifier hold is up: canon disables its button only in flight or
-  while the branch is held until restart. The two helpers that count a
-  prompt as the pre-send check would, one in 7c.6 and one in 7c.8, stay
-  two, each held to the real check by its own parity test.
+  while the branch is held until restart.
+- **Slice 7c.6 cut to its embed bound (2026-12-31).** It was to list
+  only what the turns need and trim the periodic pass's prompt to its
+  model's window. Tried at planning on one hard scene with one model,
+  the shorter prompt lost the characters the prose means by their
+  description, so no pass drops a description, and the small-window
+  problem is parked until it shows in real use
+  ([`parked.md → The pass lists the whole roster`](../../../parked.md#the-pass-lists-the-whole-roster)).
+  Canon's Prompt budget section and `classifier.prompt_trimmed` are gone.
 - **Decided before this promotion.** Era flips and both Calendar tabs
   are M8.3's; both Translation forms are M8's; the Pack tab is parked;
   `classifierWindowMaxEntries` stays internal (2026-12-01).
@@ -1235,10 +1217,9 @@ regenerated on top of the other. Slice 7b.5 added none.
   - `story-settings.md` says the screen adds tab-jump and reset
     commands to the Actions menu; `actions-menu.md` says its contextual
     zone is empty. 7c.1 fixes the first.
-  - `observability.md`, `classifier.md` and `chapter-close.md` log two
-    events at `info`, a level the logger doesn't have and the first
-    doc's own logger contract rules out. 7c.5 and 7c.6 log them at
-    `debug` and fix the lines.
+  - `observability.md` and `chapter-close.md` log an event at `info`, a
+    level the logger doesn't have and the first doc's own logger
+    contract rules out. 7c.5 logs it at `debug` and fixes the lines.
   - `actions-menu.md` has the story tools present only when a story is
     open; C2 builds them for any story in scope. It says the same of
     `GO TO`, which the menu already builds for Story Settings of a story
@@ -1249,7 +1230,7 @@ regenerated on top of the other. Slice 7b.5 added none.
 - **What M8 takes.** The `display-translation` phase of
   `chapter-summary-regen`, and the `translation` rail entry of Story
   Settings. Its roadmap entry carries both.
-- **Sizes.** About 12, 19, 14, 14, 22, 19, 18, 18 and 16 tasks, as the
+- **Sizes.** About 12, 19, 14, 14, 22, 3, 18, 18 and 16 tasks, as the
   slice docs count them. 7c.5 is the largest, and stays one slice
   because its two halves meet where a task's tool list is sent. Its doc
   writes out a fallback split, should its plan land well past that:
