@@ -1,0 +1,3 @@
+# Generated files. Prettier reads the root .gitignore as well, but not the ones in subfolders.
+package-lock.json
+src-tauri/plugins/*/permissions/schemas/

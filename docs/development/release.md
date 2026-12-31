@@ -12,13 +12,14 @@ Managed by [lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`)
 
 - **pre-commit**: runs `scripts/check-migrations.ts` against staged `src-tauri/migrations/*.sql`
   files to reject CRLF line endings.
-- **pre-push**: runs only quick checks, side by side. Prettier checks the JS, TS and Svelte files
-  being pushed, and `cargo fmt --check` runs when a Rust file is. `docs:check` and the migration
-  guard (`check-migrations.ts --guard`) run on every push. Lint, type-checking, tests and Clippy run
-  in CI.
+- **pre-push**: runs only quick checks, side by side. Prettier checks the pushed files that `format`
+  covers, and `cargo fmt --check` runs when a Rust file is. `docs:check` and the migration guard
+  (`check-migrations.ts --guard`) run on every push. Lint, type-checking, tests and Clippy run in
+  CI.
 
 `lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. CI calls the
-per-language scripts, so a JS-only path never needs the Rust toolchain.
+per-language scripts, so a JS-only path never needs the Rust toolchain. `format:check` covers only
+what Prettier formats: rustfmt is quick enough to stay part of `lint:rust`.
 
 `scripts/pm.js` picks the package manager at run time (`detectPackageManager` in
 `scripts/package-manager.js`): `aube` when it did the install (`node_modules/.aube-state` exists)

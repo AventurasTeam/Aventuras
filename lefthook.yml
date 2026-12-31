@@ -12,10 +12,8 @@ pre-push:
   parallel: true
   commands:
     prettier:
-      # The files `lint:ts` formats in CI.
-      glob: "**/*.{js,mjs,cjs,ts,svelte}"
-      exclude:
-        - "src-tauri/**"
+      # The files `format:check` checks in CI.
+      glob: "**/*.{js,mjs,cjs,ts,svelte,json,css,html}"
       # Without the `--`, npm takes `--check` for itself and nothing gets checked.
       run: node scripts/pm.js exec -- prettier --check {push_files}
     rustfmt:
