@@ -6,29 +6,21 @@ pre-commit:
       glob: "src-tauri/migrations/*.sql"
       run: node scripts/check-migrations.ts {staged_files}
 
-# Each glob only gates the command; the command still runs over the whole project.
+# Only checks that take a second or two. CI runs lint, types and tests, and a PR can't merge without
+# them.
 pre-push:
+  parallel: true
   commands:
-    lint-ts:
-      glob:
-        - "**/*.{js,mjs,cjs,ts,svelte}"
-        - ".prettierrc"
-        - "package.json"
-        - "package-lock.json"
-      run: NODE_OPTIONS="--max-old-space-size=8192" node scripts/pm.js run lint:ts
-    check:
-      glob:
-        - "**/*.{js,ts,svelte}"
-        - "tsconfig.json"
-        - "package.json"
-        - "package-lock.json"
-      run: node scripts/pm.js run check
-    lint-rust:
-      glob:
-        - "src-tauri/**/*.rs"
-        - "src-tauri/Cargo.toml"
-        - "src-tauri/Cargo.lock"
-      run: node scripts/pm.js run lint:rust
+    prettier:
+      # The files `lint:ts` formats in CI.
+      glob: "**/*.{js,mjs,cjs,ts,svelte}"
+      exclude:
+        - "src-tauri/**"
+      # Without the `--`, npm takes `--check` for itself and nothing gets checked.
+      run: node scripts/pm.js exec -- prettier --check {push_files}
+    rustfmt:
+      glob: "src-tauri/**/*.rs"
+      run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
     # No glob: decision anchors and doc paths live in source files anywhere in the repo.
     docs-check:
       run: node scripts/pm.js run docs:check
