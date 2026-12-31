@@ -380,9 +380,8 @@ unit-tested:
   invalid) and the window: total only when the window is unknown;
   total of the window when the total fits; total of the window with a
   warning when the total alone exceeds it; nothing for a null total.
-  `RetrievalBudgetsSection` shows the slot only while every budget is
-  valid, as it shows the plain line today
-  (`memory-knob-sections.tsx:365-371`), so the null case is a guard.
+  `RetrievalBudgetsSection` keeps the slot mounted while a budget is
+  invalid (7c.8), so the null case is what hides it.
 
 ### The Memory tab (C3, C4, R6.5, R6.8)
 
