@@ -170,10 +170,12 @@ jobs:
             with:
               key: checks
 
+      # --locked fails on a Cargo.lock that doesn't match Cargo.toml, as npm ci does for npm. Without it
+      # Cargo updates the lockfile and carries on.
       - name: Lint
         if: ${{ !cancelled() && steps.linux-packages.outcome == 'success' }}
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings
 
       - name: Run tests
         if: ${{ !cancelled() && steps.linux-packages.outcome == 'success' }}
-        run: cargo test --manifest-path src-tauri/Cargo.toml --all-features
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --all-features
