@@ -32,13 +32,11 @@ unchanged for npm users and route through aube wherever aube did the install.
 
 GitHub Actions workflows in `.github/workflows/`:
 
-- **`lint-and-typecheck.yml`** - runs `lint:ts`, `check`, `test`, and `build` on every pull request
-  targeting `master`, with no path filter.
-- **`rust-lint.yml`** ("Rust Lint") - runs `cargo fmt --check` and `cargo clippy -D warnings` on
-  pull requests targeting `master`, and pushes to `master`, that touch Rust sources or the Cargo
-  manifest or lockfile.
-- **`docs-check.yml`** - runs `docs:check` and the migration guard on every pull request targeting
-  `master`, with no path filter.
+- **`checks.yml`** - the checks every pull request into `master` has to pass, in three jobs that
+  start together: "Docs and migrations", "TypeScript" and "Rust". A failed check doesn't stop the
+  others. The Rust job checks formatting, Clippy and the tests, and passes without running them when
+  nothing they read has changed. It also runs on `master`, to save its cache.
+  ([pr-checks-are-independent](../decisions/2026-12-30-pr-checks-are-independent.md))
 - **`build-desktop.yml`**, **`build-android.yml`** and **`build-ios.yml`** - reusable workflows that
   hold the build jobs for the release workflows and `ci.yml`, switched by a single `prerelease`
   input. Desktop builds signed binaries for Linux, Windows and macOS (Intel + Apple Silicon) via
@@ -75,7 +73,7 @@ against, so `build-desktop.yml`'s matrix pins its runners rather than tracking `
 - **Windows** builds pin `windows-2025`, the same image `windows-latest` currently resolves to, so a
   future move to a newer image is a deliberate version bump rather than a silent one.
 
-Android and the lint job stay on `ubuntu-latest`: their output doesn't depend on the host OS. iOS
+Android and the PR checks stay on `ubuntu-latest`: their output doesn't depend on the host OS. iOS
 builds pin `macos-15` like the macOS desktop legs, and select Xcode 26.3 on it: the
 background-generation plugin uses `BGContinuedProcessingTask`, which the default Xcode 16.4 SDK
 lacks.
@@ -97,13 +95,13 @@ to `master`: every cache key below already ignores the app's own version, so tha
 rebuild for nothing.
 
 - **Rust** (`swatinem/rust-cache`) goes through the `.github/actions/rust-cache` composite action in
-  all three build workflows and `rust-lint.yml`'s Clippy job, the one place that sets
+  all three build workflows and `checks.yml`'s Rust job, the one place that sets
   `save-if: ${{ github.ref == 'refs/heads/master' }}`. Only `ci.yml` (or a run of
   `release.yml`/`pre-release.yml` if one is ever dispatched from `master` directly) writes the build
-  caches, and Clippy's `master` push run saves its own while PRs only restore, so a PR's ~600 MiB
-  `target/` never lands in a scope no other run can read. The action also ends every `key` in a hash
-  of the Rust dependency set (`scripts/ci/cargo-deps-hash.js`), so a dependency, feature or profile
-  change starts each Rust cache cold instead of saving the new artifacts beside the old ones. See
+  caches, and the Rust job's `master` runs save its own while PRs only restore, so a PR's `target/`
+  never lands in a scope no other run can read. The action also ends every `key` in a hash of the
+  Rust dependency set (`scripts/ci/cargo-deps-hash.js`), so a dependency, feature or profile change
+  starts each Rust cache cold instead of saving the new artifacts beside the old ones. See
   [ci-caching.md](ci-caching.md#rust-cache-growth).
 - **Gradle** is cached by `setup-gradle`'s basic provider, which saves only from `master`. See
   [ci-caching.md](ci-caching.md#gradle).
