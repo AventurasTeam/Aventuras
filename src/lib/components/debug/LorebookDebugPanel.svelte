@@ -9,6 +9,7 @@
     responseContext,
     shownNarrationId,
     unlocksWithTurn,
+    unmatchedEntry,
     type ContextSource,
   } from '#lib/services/responseContext/index.ts'
   import { entryNumber, nextEntryNumber } from '#lib/utils/storyNavigation.ts'
@@ -69,11 +70,16 @@
   const actionsDisabled = $derived(actions === 'disabled')
   const unlocksHere = $derived(unlocksWithTurn(narrationId, source, ui.isGenerating))
 
+  const savedNarration = $derived(story.entries.find((e) => e.id === narrationId))
+  const isInherited = $derived(
+    !!savedNarration &&
+      (savedNarration.branchId ?? null) !== (story.currentStory?.currentBranchId ?? null),
+  )
+
   const title = $derived.by(() => {
     if (narrationId === null) return 'Narrative Context'
-    const saved = story.entries.find((e) => e.id === narrationId)
     // A turn in progress has no position yet; it is saved after the last entry.
-    const number = saved ? entryNumber(saved) : nextEntryNumber(story.entries)
+    const number = savedNarration ? entryNumber(savedNarration) : nextEntryNumber(story.entries)
     return `Narrative Context · Entry ${number}`
   })
 
@@ -235,12 +241,6 @@
   function showInclusionChange(name: string, mode: EntryInjectionMode) {
     const message = inclusionChange(name, mode)
     if (message) ui.showToast(message)
-  }
-
-  function showEntryUnavailable(name: string) {
-    ui.showToast(
-      `"${name}" is unavailable. The entry this response used is no longer in the lorebook.`,
-    )
   }
 
   const tierColors: Record<number, string> = {
@@ -548,7 +548,7 @@
               </Button>
             {:else if isLorebook && actions !== 'hidden'}
               {@render whatChanged('Entry unavailable. Show why', () =>
-                showEntryUnavailable(entry.name),
+                ui.showToast(unmatchedEntry(entry.name, isInherited)),
               )}
             {:else if !isLorebook && actions !== 'hidden' && SIDEBAR_TAB_FOR_TYPE[entry.type]}
               <Button

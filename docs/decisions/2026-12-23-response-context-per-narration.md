@@ -60,6 +60,11 @@ session", because it answers for any narration without growing the story.
 - Good, because an old narration still shows what was included and why after its entries are edited,
   renamed or deleted.
 - Bad, because the exact text is gone after a restart, and for all but the most recent turns.
+- Known limitation: on a new branch, no lorebook row of the narration it starts from has its
+  controls, until the branch has a response of its own. Creating a branch copies each entry under a
+  new ID, and nothing on the copy names the original. The row says it can't be matched in this
+  branch, not that the entry is gone. Closing it means storing the source ID on the copy: a name
+  stops matching as soon as either branch renames the entry.
 - Known limitation, only with the experimental Lightweight Branches on: a lorebook row can lose its
   controls although its entry still exists. Editing an inherited entry replaces it with an override
   under a new ID, whose `overridesId` names the original entry. `liveLorebookEntry` follows one such

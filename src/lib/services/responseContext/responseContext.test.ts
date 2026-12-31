@@ -12,6 +12,7 @@ import {
   retrievedContext,
   shownNarrationId,
   unlocksWithTurn,
+  unmatchedEntry,
   type ContextSource,
 } from './responseContext'
 
@@ -209,6 +210,14 @@ describe('the lorebook entry behind a recorded row', () => {
     expect(liveLorebookEntry('l1', [own, override])).toBe(own)
     expect(liveLorebookEntry('l2', [own, override])).toBe(override)
     expect(liveLorebookEntry('gone', [own, override])).toBeUndefined()
+  })
+})
+
+describe('a row no lorebook entry stands for', () => {
+  it('is called gone only on a narration of this branch', () => {
+    expect(unmatchedEntry('Mira', false)).toContain('no longer in the lorebook')
+    expect(unmatchedEntry('Mira', true)).toContain("can't be matched in this branch")
+    expect(unmatchedEntry('Mira', true)).not.toContain('no longer in the lorebook')
   })
 })
 

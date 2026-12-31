@@ -159,3 +159,13 @@ export function inclusionChange(name: string, mode: EntryInjectionMode): string 
       return `"${name}" is now Disabled. From the next response, it is not included.`
   }
 }
+
+/**
+ * Why no lorebook entry stands for a recorded row. A branch's own copies have new IDs, so on a
+ * narration `inherited` from another branch a missing match does not mean the entry is gone.
+ */
+export function unmatchedEntry(name: string, inherited: boolean): string {
+  return inherited
+    ? `"${name}" can't be matched in this branch. This response was made in another branch, and this one has its own copies of the entries. Its next response will have the buttons.`
+    : `"${name}" is unavailable. The entry this response used is no longer in the lorebook.`
+}

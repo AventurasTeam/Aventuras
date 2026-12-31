@@ -18,6 +18,7 @@ export {
   responseContext,
   retrievedContext,
   shownNarrationId,
+  unmatchedEntry,
   unlocksWithTurn,
   type ContextActions,
   type ContextSource,
