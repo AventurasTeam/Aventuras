@@ -1,7 +1,10 @@
 version: 2
 updates:
   - package-ecosystem: 'github-actions'
-    directory: '/'
+    # '/' only covers .github/workflows.
+    directories:
+      - '/'
+      - '/.github/actions/*'
     schedule:
       interval: 'monthly'
     groups:
