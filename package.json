@@ -17,7 +17,6 @@
     "test": "node scripts/pm.js run test:ts && node scripts/pm.js run test:rust",
     "test:ts": "vitest run --project app",
     "test:scripts": "vitest run --project scripts",
-    "test:all": "vitest run",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --all-features",
     "test:watch": "vitest --project app",
     "fake-provider": "node scripts/fake-provider.mjs",
