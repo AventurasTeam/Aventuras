@@ -15,12 +15,12 @@ Managed by [lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`)
 - **pre-push**: runs only quick checks, side by side. Prettier checks the pushed files that `format`
   covers, and `cargo fmt --check` runs when a Rust file is. `docs:check` and the migration guard
   (`check-migrations.ts --guard`) run on every push. Lint, type-checking, tests and Clippy run in
-  CI.
+  CI, or locally with `npm run preflight`.
 
 `lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. `test` does the
-same with `test:ts` and `test:rust`. CI calls the
-per-language scripts, so a JS-only path never needs the Rust toolchain. `format:check` covers only
-what Prettier formats: rustfmt is quick enough to stay part of `lint:rust`.
+same with `test:ts` and `test:rust`. CI calls the per-language scripts, so a JS-only path never
+needs the Rust toolchain. `format:check` covers only what Prettier formats: rustfmt is quick enough
+to stay part of `lint:rust`.
 
 `scripts/pm.js` picks the package manager at run time (`detectPackageManager` in
 `scripts/package-manager.js`): `aube` when it did the install (`node_modules/.aube-state` exists)
@@ -34,8 +34,9 @@ GitHub Actions workflows in `.github/workflows/`:
 
 - **`checks.yml`** - the checks every pull request into `master` has to pass, in three jobs that
   start together: "Docs and migrations", "TypeScript" and "Rust". A failed check doesn't stop the
-  others. The Rust job checks formatting, Clippy and the tests, and passes without running them when
-  nothing they read has changed. It also runs on `master`, to save its cache.
+  others, and `npm run preflight` runs the same checks locally, read from this file. The Rust job
+  checks formatting, Clippy and the tests, and passes without running them when nothing they read
+  has changed. It also runs on `master`, to save its cache.
   ([pr-checks-are-independent](../decisions/2026-12-30-pr-checks-are-independent.md))
 - **`build-desktop.yml`**, **`build-android.yml`** and **`build-ios.yml`** - reusable workflows that
   hold the build jobs for the release workflows and `ci.yml`, switched by a single `prerelease`

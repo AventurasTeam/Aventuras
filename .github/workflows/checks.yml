@@ -2,6 +2,9 @@ name: Checks
 
 # ADR(pr-checks-are-independent): a failed check doesn't stop the ones after it. Each asks only that
 # its setup worked.
+#
+# scripts/preflight.ts reads the checks from here to run them locally, so write each one as a single
+# plain npm, node or cargo command.
 on:
   pull_request:
     branches:

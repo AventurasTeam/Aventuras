@@ -19,6 +19,7 @@
     "test:scripts": "vitest run --project scripts",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --all-features",
     "test:watch": "vitest --project app",
+    "preflight": "node scripts/preflight.ts",
     "fake-provider": "node scripts/fake-provider.mjs",
     "docs:gen": "node scripts/docs-check.ts --write",
     "docs:check": "node scripts/docs-check.ts",

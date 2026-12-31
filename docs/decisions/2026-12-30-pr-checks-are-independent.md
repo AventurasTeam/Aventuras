@@ -33,13 +33,17 @@ skipped by accident.
   worked, and never whether an earlier check passed.
 - **The order is only for speed.** Checks run side by side in `parallel` groups, with the quick ones
   first so their results show early. Change it freely.
+- **`checks.yml` is the only list of checks.** `npm run preflight` reads it to run the same checks
+  locally, so each check is one plain command. `scripts/preflight.test.ts` fails when a step isn't
+  one and isn't known to be setup. Preflight may skip a slow check the branch can't have affected.
+  CI doesn't.
 - The Rust job also runs on `master`, on every push and weekly, because only a cache saved there can
   be restored by every PR.
 
 ### Consequences
 
 - Good, because the quick checks report first, and `--no-verify` can't get past a required check.
-- Good, because one run shows every failure.
+- Good, because one run, in CI or locally, shows every failure.
 - Bad, because a job only turns red on the PR once all its checks are done. Until then a failure
   shows on the job's own page.
 - Bad, because one mistake can fail several checks. Code that doesn't compile fails Clippy and the
