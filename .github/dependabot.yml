@@ -8,3 +8,9 @@ updates:
       github-actions:
         patterns:
           - '*'
+  # Dependabot skips a version until 3 days after its release, and Rust releases on Thursdays.
+  - package-ecosystem: 'rust-toolchain'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'

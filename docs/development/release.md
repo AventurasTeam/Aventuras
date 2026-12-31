@@ -79,7 +79,8 @@ background-generation plugin uses `BGContinuedProcessingTask`, which the default
 lacks.
 
 Dependabot (`.github/dependabot.yml`) opens one grouped PR a month for `github-actions` updates, so
-action versions don't drift the way the runner pins are meant to prevent.
+action versions don't drift the way the runner pins are meant to prevent. It also looks for a new
+stable Rust every Monday.
 
 ### Build caching and speed
 
