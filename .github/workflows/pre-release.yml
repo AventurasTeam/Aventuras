@@ -45,7 +45,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           draft: true
           prerelease: true
-          body: ${{ steps.guard.outputs.state == 'draft' && '' || '**Pre-release build** — a test/preview release. Use at your own risk.' }}
+          # The empty string has to come last: `x && '' || y` is always y.
+          body: ${{ steps.guard.outputs.state != 'draft' && '**Pre-release build** — a test/preview release. Use at your own risk.' || '' }}
 
   build-desktop:
     needs: create-release

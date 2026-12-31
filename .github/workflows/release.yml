@@ -44,7 +44,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           draft: true
           prerelease: false
-          body: ${{ steps.guard.outputs.state == 'draft' && '' || 'See the assets to download and install this version.' }}
+          # The empty string has to come last: `x && '' || y` is always y.
+          body: ${{ steps.guard.outputs.state != 'draft' && 'See the assets to download and install this version.' || '' }}
 
   build-desktop:
     needs: create-release
