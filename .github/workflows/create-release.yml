@@ -42,7 +42,7 @@ jobs:
       # A push made with GITHUB_TOKEN would not start release.yml or pre-release.yml.
       - name: Create the release app's token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -51,13 +51,13 @@ jobs:
       # A re-run checks out the commit of the original run, so release.js refuses it once master
       # has moved on.
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           token: ${{ steps.app-token.outputs.token }}
 
       # Don't install dependencies here: their code could read a token that can push to master.
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: '.nvmrc'
 

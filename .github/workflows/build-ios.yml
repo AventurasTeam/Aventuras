@@ -30,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -100,7 +100,7 @@ jobs:
       # Android leg. The exact name is safe: the script names the .ipa from
       # IPA_VERSION, which this workflow sets from the same version output.
       - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ios-ipa
           path: Aventuras_v${{ steps.version.outputs.version }}_ios-arm64-unsigned.ipa
@@ -112,7 +112,7 @@ jobs:
       # docs/development/release.md.
       - name: Upload to Release
         if: inputs.publish
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.1
         with:
           tag_name: v${{ steps.version.outputs.version }}
           draft: true

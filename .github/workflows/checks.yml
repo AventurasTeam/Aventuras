@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           # The merged-summary check and the migration history check compare with the merge-base of
@@ -47,7 +47,7 @@ jobs:
       # The image's default Node.js is too old for the scripts' `import.meta.main`.
       - name: Setup Node.js
         id: setup-node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -58,6 +58,10 @@ jobs:
 
           - name: Check migration line endings
             run: node scripts/check-migrations.ts
+
+          # After changing a `uses:`, run `gh actions-lock` to update the lockfile.
+          - name: Check the actions lockfile
+            uses: github/gh-actions-lock@verify/v0.5.1
 
       - name: Install npm dependencies
         id: npm-install
@@ -75,7 +79,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -116,7 +120,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           # HEAD and the commit it's compared with below.

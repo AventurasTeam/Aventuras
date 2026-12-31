@@ -74,7 +74,7 @@ jobs:
           apt-get install -y --no-install-recommends gh
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -82,7 +82,7 @@ jobs:
       # project take DEV_DRIVE_WORKSPACE, which is unset (so `.`) on the other legs.
       - name: Set up Dev Drive
         if: runner.os == 'Windows'
-        uses: samypr100/setup-dev-drive@v4
+        uses: samypr100/setup-dev-drive@v4.1.0
         with:
           drive-size: 20GB
           workspace-copy: true
@@ -126,7 +126,7 @@ jobs:
       # signs, it just skips the GitHub Release upload. uploadWorkflowArtifacts uploads the
       # bundles as workflow-run Artifacts either way, so every run leaves a downloadable build.
       - name: Build and release Tauri app
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

@@ -89,6 +89,7 @@ in [docs/README.md](../README.md); local ones are reached from the code they gov
   [one-rust-version](../decisions/2026-12-30-one-rust-version.md)
 - Keep PR checks independent of each other: never skip one because of how another went.
   [pr-checks-are-independent](../decisions/2026-12-30-pr-checks-are-independent.md)
+- After adding or changing a `uses:`, run `gh actions-lock`. [release.md](release.md#runner-pinning)
 - Move a release runner to a newer image only by a deliberate bump.
   [release.md](release.md#runner-pinning)
 - Bump the `android-v2` key suffix to change what Android's Rust cache stores.

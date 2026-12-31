@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -58,7 +58,7 @@ jobs:
       # scaffold's own .gitignore must survive into the artifact — the action drops
       # hidden files unless told otherwise.
       - name: Upload pristine Xcode scaffold
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ios-xcode-scaffold
           path: src-tauri/gen/apple
@@ -70,7 +70,7 @@ jobs:
           IPA_VERSION: 0.0.0-bootstrap
 
       - name: Upload smoke-test IPA
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ios-smoke-ipa
           path: Aventuras_v*_ios-arm64-unsigned.ipa

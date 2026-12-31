@@ -20,7 +20,7 @@ jobs:
       release-id: ${{ steps.release.outputs.id }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -37,7 +37,7 @@ jobs:
       # itself is still done by hand — see docs/development/release.md.
       - name: Create or reuse draft release
         id: release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.1
         with:
           tag_name: v${{ steps.guard.outputs.version }}
           name: 'Aventuras v${{ steps.guard.outputs.version }}'

@@ -21,7 +21,7 @@ jobs:
       version: ${{ steps.guard.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -38,7 +38,7 @@ jobs:
       # whatever notes were already typed into the draft instead of overwriting them.
       - name: Create or reuse pre-release draft
         id: release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.1
         with:
           tag_name: v${{ steps.guard.outputs.version }}
           name: 'Aventuras v${{ steps.guard.outputs.version }}'
