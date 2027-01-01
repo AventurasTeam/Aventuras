@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { lore } from '@/lib/db'
 import {
   TEMPLATE_IDS,
   variableNamesForTemplate,
@@ -98,6 +99,25 @@ describe("the close tasks' renders hold exactly their entries' keys", () => {
 
     const entry = entryOf(templateId)
     expect(await rendersOf(def, taskContextFor(fx))).toEqual([entry, entry])
+  })
+
+  // At a cap of 0 the start needs a row to update, and is null without one.
+  it('Lore at a cap of 0, its prose render and its blank one', async () => {
+    const fx = await openCloseFixture()
+    await fx.ctx.db.insert(lore).values({
+      id: 'lore_00000000-0000-4000-8000-00000000c201',
+      branchId: fx.branchId,
+      title: 'The ferry toll',
+      injectionMode: 'auto',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+
+    const entry = entryOf(TEMPLATE_IDS.closeLore)
+    expect(await rendersOf(loreTask, { ...taskContextFor(fx), loreCreateCap: 0 })).toEqual([
+      entry,
+      entry,
+    ])
   })
 
   it.each(ROW_TASKS)('$name', async ({ def, templateId, contextOf }) => {
