@@ -8,6 +8,7 @@ import { turnCaptureSink } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import {
+  CLOSE_METADATA_SITE,
   readCloseRangeEntries,
   readMetadataInputs,
   requestChapterMetadata,
@@ -116,7 +117,7 @@ export async function* closeMetadataPhase(
 ): AsyncGenerator<PhaseEmittedEvent, PhaseResult, GroupOutcome | undefined> {
   const range = requireCloseRange(ctx)
   if ('status' in range) return range
-  const inputs = readMetadataInputs(ctx)
+  const inputs = readMetadataInputs(ctx, CLOSE_METADATA_SITE)
   if ('status' in inputs) return inputs
   if (generationStore.getTxState().pendingRerun.has(ctx.branchId))
     return await cutRerunParts(ctx, range, inputs.modelConfig)
@@ -140,7 +141,7 @@ export async function* closeMetadataPhase(
   const parts = cutChapterParts(series, window.tokens)
   setCloseParts(ctx.intermediates, parts)
 
-  const call = yield* requestChapterMetadata(ctx, range, parts, inputs)
+  const call = yield* requestChapterMetadata(ctx, range, parts, inputs, CLOSE_METADATA_SITE)
   if (call.status !== 'ok') return call
 
   const sequenceNumber = await nextSequenceNumber(ctx.db, ctx.branchId)

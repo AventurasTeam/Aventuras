@@ -8,11 +8,12 @@ import { generationStore } from '@/lib/stores'
 
 import { createPhaseDb, type PhaseDb } from './__tests__/phase-db'
 import { closeMetadataPhase, closeSeriesThrough, closeWindowTokens } from './chapter-close-metadata'
-import type {
-  MetadataCallInputs,
-  MetadataCallOutcome,
-  readMetadataInputs,
-  requestChapterMetadata,
+import {
+  CLOSE_METADATA_SITE,
+  type MetadataCallInputs,
+  type MetadataCallOutcome,
+  type readMetadataInputs,
+  type requestChapterMetadata,
 } from './chapter-close-metadata-call'
 import { normalizeChapterMetadata } from './chapter-metadata-schema'
 import { closePartsOf, requireCloseModelConfig, setCloseRange } from './close-intermediates'
@@ -263,12 +264,13 @@ describe('closeMetadataPhase', () => {
     const { events, result } = await drain(ctx)
 
     expect(result).toEqual({ status: 'completed' })
-    expect(readInputsMock).toHaveBeenCalledWith(ctx)
+    expect(readInputsMock).toHaveBeenCalledWith(ctx, CLOSE_METADATA_SITE)
     expect(requestMock).toHaveBeenCalledWith(
       ctx,
       RANGE,
       [{ part: 1, startEntryId: 'e1', endEntryId: 'e7', tokens: 154 }],
       inputs,
+      CLOSE_METADATA_SITE,
     )
     expect(events).toEqual([
       {
