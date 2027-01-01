@@ -98,7 +98,10 @@ export function AdvancedPanel({ story, branchLine, active }: AdvancedPanelProps)
           className="font-mono"
         />
         <ValueRow label={t('storySettings:advanced.created')} value={timeLabel(story.createdAt)} />
-        <ValueRow label={t('storySettings:advanced.updated')} value={timeLabel(story.updatedAt)} />
+        <ValueRow
+          label={t('storySettings:advanced.settingsChanged')}
+          value={timeLabel(story.updatedAt)}
+        />
         <ValueRow label={t('storySettings:advanced.currentBranch')} value={branch.current} />
         <ValueRow label={t('storySettings:advanced.branches')} value={branch.count} />
         <FormRow

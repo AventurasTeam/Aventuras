@@ -72,7 +72,7 @@ const expectRow = (label: string, value: string) =>
 async function expectRowsBesideTheBranch() {
   await expectRow('Story ID', STORY_ID)
   await expectRow('Created', '14 Feb 2026, 19:04')
-  await expectRow('Updated', '2 Mar 2026, 21:40')
+  await expectRow('Settings changed', '2 Mar 2026, 21:40')
   await expect(screen.getByRole('button', { name: VIEW_RAW })).toBeVisible()
 }
 

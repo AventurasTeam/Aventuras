@@ -40,7 +40,7 @@
     "intro": "Identifiers and the raw settings view.",
     "storyId": "Story ID",
     "created": "Created",
-    "updated": "Updated",
+    "settingsChanged": "Settings changed",
     "currentBranch": "Current branch",
     "branches": "Branches",
     "diagnostics": "Diagnostics",

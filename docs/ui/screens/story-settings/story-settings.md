@@ -129,13 +129,17 @@ card `⋯ → Edit info` routes to `About` directly.
 - **Calendar** — active calendar system + read-only summary; full
   spec in
   [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)
-- **Advanced** — story ID, created and updated times, the current
-  branch's name with its entry and chapter counts (entries: all but
-  system notices, the opening included; chapters: the closed ones), the
-  branch count, and `View raw settings JSON`, which shows the story's settings and
+- **Advanced** — story ID, when the story was created, when its
+  settings last changed, the current branch's name with its entry and
+  chapter counts (entries: all but system notices, the opening included;
+  chapters: the closed ones), the branch count, and
+  `View raw settings JSON`, which shows the story's settings and
   definition with Copy; a hint by the button says to check custom JSON
-  and model names before sharing a copy. Per-story export is the story
-  list card's [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
+  and model names before sharing a copy. `Settings changed` is the
+  story's `updated_at`: a save or reset on this screen moves it, About
+  included, and so does an embedding-model change, made or declined.
+  Playing the story doesn't. Per-story export is the story list card's
+  [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
   not this tab's.
 
 ## Models tab — overrides only

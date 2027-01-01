@@ -412,8 +412,8 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 - **`components/story-settings/advanced-panel.tsx`**, testID
   `advanced-panel`, rows as the wireframe's Advanced panel draws them:
   - Story id.
-  - Created and updated: the stories row's `createdAt` and `updatedAt`,
-    formatted with `common:relativeTime.dateWithYear`, as
+  - Created and Settings changed: the stories row's `createdAt` and
+    `updatedAt`, formatted with `common:relativeTime.dateWithYear`, as
     `components/chapters/chapter-copy.ts:65` formats a close time.
   - Current branch: `<name> · <n> entries · <n> chapters`, with plural
     keys (Implementation notes has what counts).
@@ -833,8 +833,10 @@ The developer confirmed these defaults at planning (2026-12-30).
 
 - **The branch line counts** every entry but `system` rows, the opening
   included, and closed chapters. A story in its first chapter reads
-  `0 chapters`, where the reader calls it Chapter 1. "Updated" is
-  `stories.updated_at`.
+  `0 chapters`, where the reader calls it Chapter 1.
+- **`Settings changed` is `stories.updated_at`.** Planning confirmed it
+  as `Updated`. The slice review found that only the story's settings
+  move it, never a turn, and the developer renamed it (2027-01-01).
 - **The session items.** The snapshot carries one
   `invalid?: { reason, sectionId, tab }`. Story Settings' copy of the
   churning-section test went, since it couldn't fail; the core's is the

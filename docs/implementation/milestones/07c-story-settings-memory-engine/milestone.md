@@ -1086,9 +1086,11 @@ regenerated on top of the other. Slice 7b.5 added none.
     `classifier.md` (Status block) and the Story Settings wireframe's
     idle, running and failed lines.
   - **R6, a batch.**
-    1. The Advanced tab holds the story's id, its created and updated
-       times, the current branch's line, the branch count and
-       `View raw settings JSON` with copy. No story export: M9.4 owns
+    1. The Advanced tab holds the story's id, when it was created and
+       when its settings last changed, the current branch's line, the
+       branch count and `View raw settings JSON` with copy. The second
+       time's label is `Settings changed`, not `Updated`: no turn moves
+       it (the developer, 2027-01-01). No story export: M9.4 owns
        it. Canon: `story-settings.md` (Section split, Mobile
        expression, Screen-specific open questions) and its wireframe.
     2. The pack validator is built whole and holds the bundled pack to
