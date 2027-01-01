@@ -974,9 +974,9 @@ The `piggybackMode` toggle is never disabled: the user decides, for any
 model ([`piggyback.md → When piggyback fires`](./piggyback.md#when-piggyback-fires)).
 Its hint states the trade-off. On, the narrative model writes the turn's
 state and suggestions after its prose, saving a second call, and a turn
-whose state doesn't parse falls back to the classifier. Off, the
-classifier reads every turn in a second call about as large as the
-narrative's prompt.
+whose state doesn't parse goes to the fallback classifier. Off, the
+fallback classifier reads every turn in a second call about as large as
+the narrative's prompt.
 
 ### Piggyback record
 
@@ -998,9 +998,14 @@ metadata already holds
 - **Not tried** — anything else, which a turn with piggyback off
   leaves. Left out.
 
+A turn counts once, under the last of these that fits it: a turn whose
+fallback failed too keeps the layer `piggyback_tagged_block` but fell
+back, and a cut-off turn doesn't count under fell back as well.
+
 It shows the last 20 tried turns, one line per model (`metadata.model`)
-with the three counts: `gemma-4-26b · 17 parsed · 2 fell back · 1 cut
-off`. Under them, the five newest turns that fell back, each with its
+with the three counts, a zero count left out:
+`gemma-4-26b · 17 parsed · 2 fell back · 1 cut off`. Under them, the
+five newest of those 20 that fell back or were cut off, each with its
 failed fields (`transfers`, or `state` when no block arrived) and an
 `entry #n` link that lands the reader on it, where the world-state
 panel holds the raw block. A turn the fallback recovered leaves that
@@ -1009,11 +1014,16 @@ panel's toggle plain
 so the reader alone doesn't point at these turns.
 
 "Parsed" means the block's format held, not that what it extracted is
-right; the world-state panel shows that per turn. With piggyback on and
-no tried turn yet, the record says none has tried it; with piggyback off
-it still shows earlier tries, and nothing when there are none. It
-updates as turns commit. Long model ids truncate at phone width. The
-window of 20 is a starting guess, tuned in play.
+right; the world-state panel shows that per turn. The record names the
+span it counts. Once a count shows a cut-off turn, it says what that
+means, that the fallback classifier still gets the turn, and which cuts
+make a higher max output for the narrative model worth trying. With piggyback on and no tried turn among those it reads, the
+record says no recent turn has tried it; with piggyback off it still
+shows earlier tries, and nothing when there are none. A failed read
+shows a muted line saying so, in place of an earlier record too, whose
+counts may no longer be the branch's. It updates as turns commit. On a phone, or
+at a large system font, a line's counts go under its model id; a long id
+truncates. The window of 20 is a starting guess, tuned in play.
 
 ### Status block
 
@@ -1024,14 +1034,15 @@ stored per pass, so no line counts a pass's work:
 - **Idle** — when the last run finished, the entry it read through,
   and how many entries wait past it:
   `Last run 2 h ago, through entry #47. 3 entries waiting.` A part with
-  nothing stored is left out, and the count when none wait. With no
+  nothing stored is left out, and the count when none wait. A watermark
+  of 0, where an edit of the opening clamps it, counts as none. With no
   time and no watermark stored, the line says no update has run, and
   still gives the count:
   `No memory update has run on this branch yet. 3 entries waiting.`
 - **Running** — `Updating memory…`, the memory banner's words, with no
   figure;
   shown only while a periodic-classifier run is actively in flight on
-  the branch.
+  the branch, and after it until the status is read again.
 - **Held** (`isClassifierHeld`: persisted `state === 'running'` with
   no live periodic-classifier run on the branch, e.g. an unfinished
   cancel reversal or failed `onPhaseException` retry) —
@@ -1042,8 +1053,8 @@ stored per pass, so no line counts a pass's work:
   `⚠ Last run failed.` when no error is stored. No error details to
   open: the stored error is the reason itself. Append
   `It runs again before your next turn.` **only when** a pass is
-  actually owed (`owedWorkAtSend`: branch not held, and at least one
-  of `deferred.pass`, cadence due via `shouldCadenceFire`, or
+  actually owed (`owedWorkOn`, as Send asks it: branch not held, and at
+  least one of `deferred.pass`, cadence due via `shouldCadenceFire`, or
   `closeOwed` with `unprocessed > 0`). When nothing is owed (e.g. a
   failed manual `[Run classifier now]` below cadence, or a
   post-failure head reversal that dropped unprocessed count below
@@ -1053,12 +1064,16 @@ stored per pass, so no line counts a pass's work:
   cause** (no leading `classifier: ` prefix; `onPreflightFailure`,
   `onPhaseException`, and `structuredCallFailure` all write bare
   causes while logs and reader system entries keep the `classifier: `
-  prefix where applicable). The reader shows the failure itself: a
-  toast, and a system entry when the pass fails a Send
-  ([Failure policy](#failure-policy)).
+  prefix where applicable). A stored resolver code, such as
+  `no-model-selected`, reads as text. Any other cause prints as one
+  line of text, its line breaks as spaces and its closing full stops
+  dropped, clamped to three lines on screen; a blank one counts as none
+  stored. The rerun sentence stands after the clamp, always whole. The
+  reader shows the failure itself: a toast, and a system entry when the
+  pass fails a Send ([Failure policy](#failure-policy)).
 
 A status that can't be read shows a muted line saying so. Before the
-first read lands, the block shows nothing.
+first read lands, the block shows no state line.
 
 ### Manual override
 
@@ -1073,10 +1088,20 @@ refuses a held branch itself. Disabled, with its reason:
 - when the story isn't open on that branch, since a pass runs only on
   the open story's branch.
 
-Before the status's first read lands it is disabled with no reason,
-since the block doesn't yet know whether the branch is held. A press
-refused at its start, as one is while an embedder swap is pending,
-toasts why.
+It is disabled with no reason before the status's first read lands,
+since the block doesn't yet know whether the branch is held, and after a
+pass has ended until its status is read again, since the block doesn't
+yet know how the pass went. A press refused at its start, as one is
+while an embedder swap is pending, toasts why.
+
+A press over unsaved changes on the tab asks to save or discard them
+first
+([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept)),
+and the pass starts once the tab is clean; Cancel starts nothing. A
+pending embedder swap refuses the press before it asks, so no edit is
+given up for a pass that can't start. The pass reads the stored settings, and no later pass reads its turns again,
+so with `Create mentioned places` switched on but unsaved it would miss
+their places for good ([Mentioned places](#mentioned-places)).
 
 ### Failure policy
 

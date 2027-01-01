@@ -224,7 +224,8 @@ convention, and the expectation that subsystems route through
   (error, `lib/world/lead.ts`: a store read for the lead found two
   flagged characters on the branch, with `site`, `branchId` and the
   `ids`; the caller reads the branch as having no lead. Only the
-  pipelines' reads log it; a render path's reads the same silently)
+  pipelines' reads log it; a render path's and the headroom estimate's
+  read the same silently)
 - `action_layer.*` — `reversal_refused` (error: an undo, redo, rollback, prose edit or
   regenerate refused as an integrity error, logged with its refusal
   kind), `row_held_twice` (error: two deletes in the log hold one row,
@@ -552,7 +553,19 @@ convention, and the expectation that subsystems route through
   mounted in time or its row gone after a refresh, with `cause`
   (`section`, `row` or `anchor`), `providerId` and, for `edit=window`,
   `modelId`; a landing a newer one replaced, or one the tab's hiding
-  ended, logs nothing). `hub_selection_read_failed` (warn,
+  ended, logs nothing). Story Settings' headroom line
+  (`lib/pipeline/definitions/narrative-baseline.ts`) logs
+  `prompt_baseline_failed` (warn: a read, the render or the count of its
+  dry-run prompt threw, with `branchId` and `detail`; the line shows its
+  error note, as it does with no record for a story with no current
+  branch or no readable definition), `row_costs_read_failed` (warn: the read of what each type's rows
+  cost threw, or counting one did, from
+  `components/story-settings/use-memory-headroom.ts`, with `branchId` and
+  `detail`; no row warning shows) and
+  `prompt_baseline_estimated` (debug: an estimate finished, one the line
+  then drops as stale included, with `branchId`, `baselineTokens` and
+  `ms`, its reads, render and count).
+  `hub_selection_read_failed` (warn,
   `lib/stores/ui/diagnostics-hub-selection.ts`: a read of the hub's
   selection threw, with `step` (`param`, `pick`, `refresh` or
   `arrival`), the `storyId` or `branchId` asked for, both on a re-read
@@ -572,6 +585,23 @@ convention, and the expectation that subsystems route through
   `story_chapter_numbers_read_failed`
   (`hooks/use-story-chapter-numbers.ts`, a failed read; the cards keep
   their last label, or none before the first read),
+  `classifier_panel_read_failed` (warn,
+  `components/story-settings/use-branch-read.ts`: the read behind Story
+  Settings · Memory's classifier status failed, with `branchId` and
+  `error`; the status block says the status couldn't be read until a
+  settle, a return to the tab, or a saved change to a setting the read
+  turns on (the cadence, auto-close, the chapter threshold) reads it
+  again),
+  `piggyback_record_read_failed` (warn, the same file: the read of the
+  branch's newest replies behind the tab's piggyback record failed, with
+  the same two fields; the record says so, as the status does),
+  `run_classifier_now_refused` (warn,
+  `components/story-settings/use-run-classifier-now.ts`: a pass started
+  by hand from Story Settings was refused at its start, with `branchId`
+  and the `blockedBy` code the toast turns into a remedy) and
+  `run_classifier_now_threw` (error, the same file: that start threw
+  rather than returning an outcome, with `branchId` and `error`; the
+  user sees the start-failed toast),
   `close_review_read_failed` (error,
   `components/chapters/chapter-overlays-host.tsx`: the review window's
   read failed, with `branchId`, `chapterId` and `error`; the window

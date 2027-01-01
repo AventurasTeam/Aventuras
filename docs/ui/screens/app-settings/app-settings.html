@@ -1221,7 +1221,7 @@
           <div class="switch-row" role="switch" aria-checked="false">
             <div class="switch-row-text">
               <div class="switch-row-label">use piggyback mode</div>
-              <div class="switch-row-hint">on: the narrative model writes the turn's state and suggestions after its prose, saving a second call; a turn whose state doesn't parse falls back to the classifier &mdash; off: the classifier reads every turn in a second call. Seeds new stories; off as shipped</div>
+              <div class="switch-row-hint">on: the narrative model writes the turn's state and suggestions after its prose, saving a second call; a turn whose state doesn't parse goes to the fallback classifier &mdash; off: the fallback classifier reads every turn in a second call. Seeds new stories; off as shipped</div>
             </div>
             <span class="toggle off"></span>
           </div>
@@ -1258,7 +1258,7 @@
           <div class="field-row">
             <div class="field-label"></div>
             <div>
-              <div id="budget-total-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">Total: 4,600 tokens of 200,000 default narrative window (before scene, history &amp; prompt overhead)</div>
+              <div id="budget-total-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">Budgets: 4,600 tokens of 200,000 default narrative window (before scene, history &amp; prompt overhead)</div>
               <div id="budget-total-warn" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fdf6e7; border: 1px solid #d8c79b; border-left: 3px solid #b89540; border-radius: 3px; font-size: 11px; color: #6b5520;">
                 <strong style="display: inline-block; padding: 1px 6px; border: 1px solid #d8c79b; border-radius: 999px; background: #fff; font-size: 10px; margin-bottom: 4px;">Over model window</strong>
                 <div style="color: var(--ink-muted); line-height: 1.45;">The budgets alone exceed the default narrative model's window by 504 tokens. Save still works.</div>
@@ -1971,7 +1971,7 @@
             const st = budgetStates[budgetIdx];
             budgetCycle.textContent = st.label;
             budgetLine.textContent =
-              'Total: 4,600 tokens' +
+              'Budgets: 4,600 tokens' +
               (st.window ? ' of ' + st.window + ' default narrative window (before scene, history & prompt overhead)' : '');
             budgetWarn.style.display = st.warn ? 'block' : 'none';
           });

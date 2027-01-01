@@ -1787,7 +1787,7 @@ Happenings:  [ 1500 ] tokens
 Threads:     [  400 ] tokens
 Chapters:    [  600 ] tokens
              ────────
-Total:         5500 tokens · ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)
+Budgets:       5500 tokens · ~52,400 free for them and the reply (65,536 window less scene, history & prompt overhead)
 ```
 
 These five are the shipped `stories.settings.retrievalBudgets`
@@ -1824,13 +1824,13 @@ scales or clamps them against the model's context window at turn time
 sole enforcement gate when a rendered prompt exceeds a known window.
 
 Instead, Story Settings computes a live dry-run empty-retrieval
-estimate of the branch's current non-retrieval prompt and shows
-allocations as **"of remaining ~X tokens after scene, history & prompt
-overhead"**, with non-blocking warnings when budgets exceed remaining
-headroom (or are projected to exceed at `chapterTokenThreshold` in
-full-chapter mode). Cast-heavy scenes shrink the available pool
-dramatically; surfacing remaining headroom directly keeps the user
-from painting into a corner. Full UI and estimator contract in
+estimate of the branch's current non-retrieval prompt and shows, under
+the budgets, how much of the narrative model's window that prompt leaves
+for them and the reply, with non-blocking warnings when budgets exceed
+that headroom (or are projected to exceed at `chapterTokenThreshold` in
+full-chapter mode). Cast-heavy scenes shrink the available pool dramatically;
+surfacing remaining headroom directly keeps the user from painting into a
+corner. Full UI and estimator contract in
 [`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets).
 
 ### Keyword injection budget
@@ -2325,11 +2325,13 @@ return selected
 - **Candidate larger than remaining budget** — skip and try next.
   Don't truncate (truncated candidates are noise).
 - **Candidate larger than the entire type budget** — skip permanently.
-  Surface in Story Settings as a warning ("your happenings budget is
-  below the median happening size; consider raising it"). A pass that
-  skips one also logs a diagnostics warning naming the row, its type
-  and its cost: an entity row carries its state, so the entity most
-  fully described is the one most likely to outgrow its type.
+  Story Settings warns, per type, with how many of its rows cost more
+  than the whole budget and the largest of them by name; a budget of 0,
+  the type turned off, warns about nothing
+  ([`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets)).
+  A pass that skips one also logs a diagnostics warning naming the row,
+  its type and its cost: an entity row carries its state, so the entity
+  most fully described is the one most likely to outgrow its type.
 - **`min_score_threshold = 0.15`** — rows below this are essentially
   semantically unrelated to current scene; including them clutters
   the prompt with noise. Underutilized budget is fine; we don't

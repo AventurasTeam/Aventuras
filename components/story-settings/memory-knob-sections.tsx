@@ -14,6 +14,7 @@ import { t } from '@/lib/i18n'
 
 import {
   BUDGET_KEYS,
+  budgetTotalOf,
   cadenceOverlap,
   CHAPTER_THRESHOLD_PRESETS,
   CLASSIFIER_CONTEXT_MAX,
@@ -262,13 +263,22 @@ export function PromptContextSection({
   )
 }
 
+type ClassifierCadenceSectionProps = MemoryKnobSectionProps & {
+  /** Under the piggyback toggle; only a story has one. */
+  recordSlot?: ReactNode
+  /** At the section's end; only a story has one. */
+  statusSlot?: ReactNode
+}
+
 export function ClassifierCadenceSection({
   draft,
   onChange,
   problem,
   disabled,
   disabledReason,
-}: MemoryKnobSectionProps) {
+  recordSlot,
+  statusSlot,
+}: ClassifierCadenceSectionProps) {
   const partial = draft.partialChapterBuffer
   const cadence = draft.classifierCadence
   // Full mode keeps the whole chapter in context, so no entry can slide out unclassified.
@@ -312,6 +322,15 @@ export function ClassifierCadenceSection({
         }
       />
       <SwitchRow
+        label={t('storySettings:memory.knobs.piggyback')}
+        hint={t('storySettings:memory.knobs.piggybackHint')}
+        checked={draft.piggybackMode === 'on'}
+        onCheckedChange={(on) => onChange({ ...draft, piggybackMode: on ? 'on' : 'off' })}
+        disabled={disabled}
+        disabledReason={disabledReason}
+      />
+      {recordSlot}
+      <SwitchRow
         label={t('storySettings:memory.knobs.mentionedPlaces')}
         hint={t('storySettings:memory.knobs.mentionedPlacesHint')}
         checked={draft.classifierMentionedPlaces}
@@ -321,8 +340,18 @@ export function ClassifierCadenceSection({
         disabled={disabled}
         disabledReason={disabledReason}
       />
+      {statusSlot}
     </View>
   )
+}
+
+type RetrievalBudgetsSectionProps = MemoryKnobSectionProps & {
+  /**
+   * Stands in for the plain total; `null` shows no line, `undefined` the plain one. Stays mounted
+   * through an invalid budget, so its state survives a retype: the host renders nothing while
+   * budgetTotalOf is null.
+   */
+  summarySlot?: ReactNode
 }
 
 export function RetrievalBudgetsSection({
@@ -331,11 +360,19 @@ export function RetrievalBudgetsSection({
   problem,
   disabled,
   disabledReason,
-}: MemoryKnobSectionProps) {
+  summarySlot,
+}: RetrievalBudgetsSectionProps) {
   const budgets = draft.retrievalBudgets
+  const total = budgetTotalOf(draft)
   const badKeys = BUDGET_KEYS.filter((key) => !KNOB_RULES.budget(budgets[key]))
   // One problem covers all five inputs, so only the first bad one carries its message.
   const messageKey = problem === 'budget' ? badKeys[0] : undefined
+  const plainTotal =
+    total === null ? null : (
+      <Text testID="memory-budget-total" size="sm" className="font-medium">
+        {t('storySettings:memory.knobs.budgetTotal', { tokens: total })}
+      </Text>
+    )
 
   return (
     <View className="gap-3">
@@ -362,13 +399,7 @@ export function RetrievalBudgetsSection({
           />
         </FormRow>
       ))}
-      {badKeys.length === 0 ? (
-        <Text testID="memory-budget-total" size="sm" className="font-medium">
-          {t('storySettings:memory.knobs.budgetTotal', {
-            tokens: BUDGET_KEYS.reduce((sum, key) => sum + (budgets[key] ?? 0), 0),
-          })}
-        </Text>
-      ) : null}
+      {summarySlot === undefined ? plainTotal : summarySlot}
     </View>
   )
 }

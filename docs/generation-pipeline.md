@@ -3037,7 +3037,7 @@ const suggestionRefreshPipeline: Pipeline = {
 | chapter-close         | per-turn                | gate blocks user trigger; defense in depth blocks regardless                                                                                           |
 | periodic-classifier   | suggestion-refresh      | refresh's blockedBy lacks the classifier → starts; both run, refresh writing only the head entry's chips                                               |
 | chapter-close         | suggestion-refresh      | refresh's blockedBy lacks chapter-close → starts; both run                                                                                             |
-| suggestion-refresh    | periodic-classifier     | Run now: classifier's blockedBy lacks refresh → starts; both run                                                                                       |
+| suggestion-refresh    | periodic-classifier     | Run now: classifier's blockedBy lacks refresh → starts; both run. Refresh's hard-gate disables the button, so a user can't                             |
 | any running kind      | chapter-summary-regen   | regen's blockedBy includes every kind → blocked (and the UI disables `Regenerate summary` while any hard-gate run is in flight)                        |
 | chapter-summary-regen | any other kind          | every other kind's blockedBy includes chapter-summary-regen → blocked (hard-gate disables triggers; head reversals wait until it ends or is cancelled) |
 | per-turn              | suggestion-refresh      | refresh's blockedBy includes per-turn → blocked (the strip also locks its ⟳ for the turn's duration)                                                   |

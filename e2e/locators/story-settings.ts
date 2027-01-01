@@ -34,9 +34,57 @@ export const storySettings = {
   classifierCadence: (page: Page): Locator =>
     page.getByRole('textbox', { name: t('storySettings:memory.knobs.cadence'), exact: true }),
 
+  // The Classifier section's two SwitchRows, each named by its aria-label.
+  piggybackToggle: (page: Page): Locator =>
+    page.getByRole('switch', {
+      name: knownCopy('storySettings:memory.knobs.piggyback'),
+      exact: true,
+    }),
+
+  mentionedPlaces: (page: Page): Locator =>
+    page.getByRole('switch', {
+      name: knownCopy('storySettings:memory.knobs.mentionedPlaces'),
+      exact: true,
+    }),
+
+  runClassifierNow: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('storySettings:memory.classifier.runNow.label'),
+      exact: true,
+    }),
+  // The disabled button's reason, which web shows only as its tooltip's title.
+  runNotOpenReason: (page: Page): Locator =>
+    page.getByTitle(knownCopy('storySettings:memory.classifier.runNow.notOpen')),
+
+  // Tier 3: display-only scopes with no role (classifier-status-block.tsx, piggyback-record.tsx).
+  classifierStatus: (page: Page): Locator => page.getByTestId('classifier-status-block'),
+  piggybackRecord: (page: Page): Locator => page.getByTestId('piggyback-record'),
+
+  // Scoped: the same `entry #n` can stand elsewhere on the tab, as in the Probe section's stats.
+  recordEntryLink: (page: Page, position: number): Locator =>
+    storySettings
+      .piggybackRecord(page)
+      .getByRole('link', { name: t('entryRef', { n: position }), exact: true }),
+
   // A Retrieval budgets NumberInput; `Lore` alone would match other names as a substring.
   loreBudget: (page: Page): Locator =>
     page.getByRole('textbox', { name: t('storySettings:memory.knobs.budget.lore'), exact: true }),
+
+  entitiesBudget: (page: Page): Locator =>
+    page.getByRole('textbox', {
+      name: t('storySettings:memory.knobs.budget.entities'),
+      exact: true,
+    }),
+
+  // Tier 3, a no-role target: the budgets' summary line, whose copy follows the headroom's state.
+  headroomLine: (page: Page): Locator => page.getByTestId('memory-headroom-line'),
+
+  // Inside the sentence that says the narrative model's window is unknown.
+  headroomSetWindow: (page: Page): Locator =>
+    page.getByRole('link', {
+      name: knownCopy('storySettings:memory.headroom.setWindow'),
+      exact: true,
+    }),
 
   // The Chapter close section's SwitchRow (ChapterCloseSection), whose aria-label is its label.
   chapterAutoClose: (page: Page): Locator =>
