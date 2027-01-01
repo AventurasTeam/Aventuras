@@ -789,8 +789,6 @@ restore with `cp`; never `git stash`):
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
-
 ### First task: the analysis over the bundled pack
 
 Run on the branch base (`cc4b45988`), before any registry edit, on
@@ -875,3 +873,68 @@ the regex and the parser find the same ids in each source.
   include cycle whose every macro opens with its include. A cycle with
   one macro that opens with text ends quietly.
 - An unknown filter fails neither the parse nor the analysis.
+
+### Developer decisions
+
+- **The pack's own test closes two reads the analysis can't see (D1),**
+  against the brief's recommendation to accept the first. Every free
+  name in an `_exp` filter's expression string is the filter's loop
+  variable or in the template's `TEMPLATE_VARIABLES` entry, every filter
+  in it is one the engine knows, and every partial tag names its macro
+  as a literal. The brief didn't name the
+  second gap: `{% include someVariable %}` renders its macro, and the
+  include regex, the analysis and `partialScope()` all miss it. Either
+  would render a wrong prompt with CI green. Both are checks of the
+  bundled pack and not issue kinds, so `validatePackVariables` stays
+  blind to them: in a user's pack an expression may name a local
+  `assign` or an include key, which the rule would flag wrongly. A
+  bundled template can't name one there either; its author rewrites the
+  expression.
+- **The guard checks names, and tests that render prompts hold the
+  fields (D2).** The analysis reports a read's first name alone, so
+  `{{ lead.nmae }}` passes it. A general field check isn't built: inside
+  a loop or an include LiquidJS reports only the outer list, so it would
+  need a type model of every variable. Of 96 field reads misspelt one at
+  a time at planning, existing tests caught all 77 outside `wizard.ts`
+  and 14 of the 19 in it, so `wizard-render-parity.test.ts` also checks
+  each wizard prompt's lines over a filled state. A prompt edit that
+  reads a new field needs a test that renders it.
+
+### Where a later slice extends the guard
+
+- **One id-collision rule:** `packIdCollisions` in
+  `lib/prompts/engine.ts`. `createEngine` throws on it and
+  `validatePackVariables` reports it, where the brief had the validator
+  restate it.
+- **One walk over parsed templates:** `walkSource` in
+  `lib/prompts/template-walk.ts`, which returns every include tag and
+  each macro's body once. A new check over tags or filters goes through
+  it.
+- **The bundled pack's own checks:**
+  `lib/prompts/bundled/__tests__/pack-checks.ts`, functions over a
+  `Pack` that return one line per offender, so a fixture can turn each
+  red. A rule that a user's pack should meet too is an issue kind of
+  `validatePackVariables` instead.
+
+### What the brief left open
+
+- **A template whose includes reach a missing macro or a cycle gets no
+  issue of its own,** `unmapped-template` and `template-group-mismatch`
+  included. Its include violation is the one to fix first.
+- **`orphan-group-variable` is judged over every template the registry
+  maps,** not the ids passed. Checking a few ids would otherwise call
+  every other template's variables orphans.
+
+### What differs from the brief
+
+- **The close tasks' start contexts are a shared test module,**
+  `lib/pipeline/definitions/close-agent/__tests__/task-context.ts`. The
+  brief had the parity test build its own as `turns.test.ts` did; both
+  files now import it, so a field a slice adds to `ToolContext` is named
+  there once for the two.
+- **The pack's sources sit in a map without a prototype.** The brief
+  didn't say what object holds them. With a plain object,
+  `{% include 'constructor' %}` inside a `{% liquid %}` tag found
+  `Object`'s own member and rendered it, where a missing macro must be
+  reported. `createEngine` builds the map with `Object.create(null)`, and
+  `validate-pack.test.ts` holds the case.
