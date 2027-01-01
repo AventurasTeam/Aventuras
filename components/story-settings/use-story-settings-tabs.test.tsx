@@ -36,6 +36,8 @@ type Held = {
   rendered: (StorySettingsTabId | null)[]
   /** Every write the hook made to the route's params, oldest first. */
   writes: ParamWrite[]
+  /** The session's `pendingLeave` at every render, oldest first. */
+  pending: boolean[]
   setDraft: Map<StorySettingsTabId, (draft: SectionDraft) => void>
   replaceParams: (params: RouteParams) => void
   setPhone: (isPhone: boolean) => void
@@ -71,11 +73,12 @@ function Surface({ initialParams, initialPhone, held }: SurfaceProps) {
     },
     [held],
   )
-  const tabs = useStorySettingsTabs({ params, setParams, isPhone })
+  const tabs = useStorySettingsTabs({ params, setParams, isPhone, session })
   held.tabs = tabs
   held.session = session
   held.params = params
   held.rendered.push(tabs.activeTab)
+  held.pending.push(session.pendingLeave)
   held.replaceParams = replaceParams
   held.setPhone = setPhone
   return (
@@ -96,6 +99,7 @@ function mountTabs({ params = at(), isPhone = false, confirmFlagged = false }: M
     params,
     rendered: [],
     writes: [],
+    pending: [],
     setDraft: new Map(),
     replaceParams: () => {},
     setPhone: () => {},
@@ -115,6 +119,14 @@ function mountTabs({ params = at(), isPhone = false, confirmFlagged = false }: M
     rendered: held.rendered,
     writes: held.writes,
     onCommit,
+    /** How many times the unsaved-changes prompt came up. */
+    prompts: () => held.pending.filter((up, i) => up && !held.pending[i - 1]).length,
+    press: (id: StorySettingsTabId | null) => {
+      act(() => held.tabs!.requestTab(id))
+    },
+    answer: async (outcome: 'save' | 'discard' | 'cancel') => {
+      await act(async () => held.session!.resolveLeave(outcome))
+    },
     edit: (tab: StorySettingsTabId, { flagged = false } = {}) => {
       act(() => held.setDraft.get(tab)!({ dirty: true, flagged }))
     },
@@ -212,5 +224,178 @@ describe('onLandingDone', () => {
     expect(h.tabs().landingSlot).toBeNull()
     expect(h.writes).toStrictEqual([{ slot: undefined }])
     expect(h.params()).toEqual(at('models'))
+  })
+})
+
+describe('requestTab', () => {
+  it('switches a clean screen at once, writing the tab with an empty slot', () => {
+    const h = mountTabs({ params: at('memory') })
+
+    h.press('models')
+
+    expect(h.tabs().activeTab).toBe('models')
+    expect(h.writes).toStrictEqual([{ tab: 'models', slot: undefined }])
+    expect(h.prompts()).toBe(0)
+  })
+
+  it.each([
+    { shown: 'the selected tab', params: at('memory'), id: 'memory' },
+    { shown: "desktop's default tab", params: at(), id: 'about' },
+  ] as const)('writes nothing and asks nothing for $shown', ({ params, id }) => {
+    const h = mountTabs({ params })
+
+    h.press(id)
+
+    expect(h.tabs().activeTab).toBe(id)
+    expect(h.writes).toEqual([])
+    expect(h.prompts()).toBe(0)
+  })
+
+  it('asks nothing for the shown tab while it is dirty', () => {
+    const h = mountTabs({ params: at('memory') })
+    h.edit('memory')
+
+    h.press('memory')
+
+    expect(h.prompts()).toBe(0)
+    expect(h.writes).toEqual([])
+    expect(h.session().snapshot.dirtyFields).toEqual(['memory'])
+  })
+
+  it('writes the shown tab back with an empty slot as soon as a switch is deferred', () => {
+    const h = mountTabs({ params: at('memory') })
+    h.edit('memory')
+
+    h.press('models')
+
+    expect(h.writes).toStrictEqual([{ tab: 'memory', slot: undefined }])
+  })
+
+  it.each(['discard', 'save'] as const)(
+    'asks once per press on a dirty tab: Cancel keeps it, %s switches',
+    async (outcome) => {
+      const h = mountTabs({ params: at('memory') })
+      h.edit('memory')
+
+      h.press('models')
+      expect(h.prompts()).toBe(1)
+      expect(h.tabs().activeTab).toBe('memory')
+
+      await h.answer('cancel')
+      expect(h.session().pendingLeave).toBe(false)
+      expect(h.tabs().activeTab).toBe('memory')
+      expect(h.params()).toEqual(at('memory'))
+      expect(h.session().snapshot.dirtyFields).toEqual(['memory'])
+
+      h.press('models')
+      expect(h.prompts()).toBe(2)
+      expect(h.tabs().activeTab).toBe('memory')
+
+      await h.answer(outcome)
+      expect(h.tabs().activeTab).toBe('models')
+      expect(h.params()).toEqual(at('models'))
+      expect(h.session().snapshot.dirtyFields).toEqual([])
+      expect(h.onCommit).toHaveBeenCalledTimes(outcome === 'save' ? 1 : 0)
+      // The released switch never asks again over the session it just cleaned.
+      expect(h.session().pendingLeave).toBe(false)
+      expect(h.prompts()).toBe(2)
+    },
+  )
+
+  it.each(['discard', 'save'] as const)(
+    "guards phone's collapse to the list: Cancel keeps the tab, %s stays on the list",
+    async (outcome) => {
+      const h = mountTabs({ params: at('memory'), isPhone: true })
+      h.edit('memory')
+
+      h.press(null)
+      expect(h.prompts()).toBe(1)
+      await h.answer('cancel')
+      expect(h.tabs().activeTab).toBe('memory')
+      expect(h.session().snapshot.dirtyFields).toEqual(['memory'])
+
+      h.press(null)
+      expect(h.prompts()).toBe(2)
+      await h.answer(outcome)
+
+      expect(h.tabs().activeTab).toBeNull()
+      expect(h.tabs().selectedTab).toBeNull()
+      expect(h.params()).toEqual(at())
+      expect(h.session().snapshot.dirtyFields).toEqual([])
+      expect(h.session().pendingLeave).toBe(false)
+      expect(h.prompts()).toBe(2)
+      // The first list render comes before the section reads clean; none after it reopens the tab.
+      const onList = h.rendered.slice(h.rendered.indexOf(null))
+      expect(onList.every((tab) => tab === null)).toBe(true)
+    },
+  )
+
+  it('waits for a save already writing, then switches with no prompt left up', async () => {
+    const h = mountTabs({ params: at('memory') })
+    h.edit('memory')
+    let finishWrite = () => {}
+    h.onCommit.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishWrite = resolve
+        }),
+    )
+    let saving: Promise<unknown> | undefined
+    act(() => {
+      saving = h.session().save()
+    })
+    expect(h.session().saving).toBe(true)
+
+    h.press('models')
+    expect(h.tabs().activeTab).toBe('memory')
+    expect(h.session().pendingLeave).toBe(true)
+
+    await act(async () => {
+      finishWrite()
+      await saving
+    })
+
+    expect(h.tabs().activeTab).toBe('models')
+    expect(h.params()).toEqual(at('models'))
+    expect(h.session().snapshot.dirtyFields).toEqual([])
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.prompts()).toBe(1)
+  })
+
+  it('keeps the tab, its draft and the prompt when the save behind it fails', async () => {
+    const h = mountTabs({ params: at('memory') })
+    h.edit('memory')
+    h.onCommit.mockRejectedValueOnce(new Error('disk full'))
+
+    h.press('models')
+    await h.answer('save')
+
+    expect(h.onCommit).toHaveBeenCalledTimes(1)
+    expect(h.tabs().activeTab).toBe('memory')
+    expect(h.params()).toEqual(at('memory'))
+    expect(h.session().snapshot.dirtyFields).toEqual(['memory'])
+    expect(h.session().pendingLeave).toBe(true)
+
+    await h.answer('cancel')
+
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.tabs().activeTab).toBe('memory')
+    expect(h.session().snapshot.dirtyFields).toEqual(['memory'])
+  })
+})
+
+describe('the pin', () => {
+  it('selects the default tab once it is dirty, so a turn to phone still shows it', () => {
+    const h = mountTabs()
+    expect(h.tabs().selectedTab).toBeNull()
+
+    h.edit('about')
+
+    expect(h.tabs().selectedTab).toBe('about')
+    expect(h.writes).toStrictEqual([{ tab: 'about', slot: undefined }])
+
+    h.setPhone(true)
+
+    expect(h.tabs().activeTab).toBe('about')
   })
 })

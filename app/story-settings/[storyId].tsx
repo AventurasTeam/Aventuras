@@ -153,10 +153,11 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
 
   // `navigation.setParams`, not `router.setParams`: this handle is bound to this route, where the
   // global router targets whichever is focused.
-  const { activeTab, selectedTab, selectTab, landingSlot, onLandingDone } = useStorySettingsTabs({
+  const { activeTab, selectedTab, requestTab, landingSlot, onLandingDone } = useStorySettingsTabs({
     params: { tab: singleParam(params.tab), slot: singleParam(params.slot) },
     setParams: navigation.setParams,
     isPhone,
+    session,
   })
 
   // Only routes that open or list a story hydrate this store, so a deep link
@@ -198,12 +199,12 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
 
   const leaveSurface = useCallback(() => router.back(), [router])
 
-  // Phone is list-first, so a tab open there collapses back to the list
-  // (within-session, unguarded); every other back exits through the dirty guard.
+  // Phone is list-first, so a tab open there collapses back to the list, through the guard like
+  // any tab change; every other back leaves the surface, through the dirty guard.
   const handleBack = useCallback(() => {
-    if (isPhone && selectedTab != null) selectTab(null)
+    if (isPhone && selectedTab != null) requestTab(null)
     else leaveSurface()
-  }, [isPhone, selectedTab, selectTab, leaveSurface])
+  }, [isPhone, selectedTab, requestTab, leaveSurface])
 
   // Constant true on every tier: Back (Android's, the mouse's) always runs handleBack, as ← does.
   // A false would leave from an open phone tab and, with nothing beneath, let Android exit past the
@@ -324,7 +325,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
     {
       key: 'settings',
       label: t('storySettings:title'),
-      onPress: isPhone && selectedTab != null ? () => selectTab(null) : undefined,
+      onPress: isPhone && selectedTab != null ? () => requestTab(null) : undefined,
     },
     ...(isPhone && selectedTab != null
       ? [{ key: 'tab', label: t(`storySettings:tabs.${selectedTab}`) }]
@@ -366,14 +367,14 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
           activePhase={storyPillPhase(activeRunKind)}
           beforeTurn={beforeTurn}
           onCancel={cancelPillRun}
-          onOpenMemory={() => selectTab('memory')}
+          onOpenMemory={() => requestTab('memory')}
         />
       }
     >
       <SettingsShell
         groups={groups}
         activeTab={activeTab}
-        onSelectTab={selectTab}
+        onSelectTab={requestTab}
         panelData={panelData}
         renderPanel={renderPanel}
         barBelowPanes
