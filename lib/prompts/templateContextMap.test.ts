@@ -105,9 +105,7 @@ describe('templateContextMap', () => {
     // Four context groups define `lead`.
     expect(ALL_VARIABLES.filter((v) => v.name === 'lead')).toHaveLength(4)
     expect(groupsListing('lead')).toEqual(['Entities'])
-    expect(
-      ALL_VARIABLES.map((v) => v.name).filter((name) => groupsListing(name).length !== 1),
-    ).toEqual([])
+    for (const v of ALL_VARIABLES) expect(groupsListing(v.name), v.name).toEqual([v.category])
   })
 
   // Every variable whose rows carry an entity's `state` documents the view's structure.
