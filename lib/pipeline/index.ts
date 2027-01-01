@@ -21,6 +21,13 @@ export {
   __runTimeEmbeddingProbeConfigured,
   type RunTimeEmbeddingProbe,
 } from './definitions/run-time-embedding-probe'
+export {
+  estimateNarrativeBaseline,
+  narrativeBaselinePrompt,
+  type BaselineReadCtx,
+  type NarrativeBaseline,
+  type NarrativeBaselineInput,
+} from './definitions/narrative-baseline'
 export { readSceneSource } from './definitions/entry-reads'
 export { ensurePeriodicClassifierPipelineRegistered } from './definitions/periodic-classifier'
 export {
