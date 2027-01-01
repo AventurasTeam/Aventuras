@@ -7,6 +7,7 @@ import { logger } from '@/lib/diagnostics'
 import { createReadSet } from './common-checks'
 import { dispatchToolCall, type DispatchContext, type ToolAnswer } from './dispatch'
 import type { CloseIds } from './ids'
+import { ownToolsOf } from './lore-tools'
 import type { CloseTaskDef, TaskRunContext } from './task'
 import { toolStepTools } from './tool'
 import { modelAnswer } from './verdict'
@@ -188,8 +189,9 @@ export async function* runCloseTask(
   readSet.add(start.seeds)
   const dispatch: DispatchContext = { ...ctx, readSet }
   const prompt = def.render(start, { ...promptCtx, writesSoFar: ledger.writesSoFar(ctx.ids) })
-  const tools = toolStepTools(def.tools)
-  const byName = new Map(def.tools.map((tool) => [tool.name, tool]))
+  const own = ownToolsOf(def.tools, ctx.loreCreateCap)
+  const tools = toolStepTools(own)
+  const byName = new Map(own.map((tool) => [tool.name, tool]))
   const messages: ModelMessage[] = []
   const at = { actionId: ctx.phase.actionId }
   const stop = (reason: StopReason): TaskEnd => {

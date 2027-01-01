@@ -34,8 +34,8 @@ export type LoreShow = {
   lead: ShownLead | null
 }
 
-// memory/chapter-close.md → Run order: the lore titles; starts whenever the part has turns, so a
-// story with no lore can still get its first row.
+// memory/chapter-close.md → Run order: the lore titles. Turns are enough to start on, so a story
+// with no lore can still get its first row; a cap of 0 makes none, so it takes a row to update.
 async function startLore(ctx: TaskPromptContext): Promise<TaskStart<LoreShow> | null> {
   const { closeTurns, proseTokens, lead } = await readTaskTurns(ctx)
   if (!hasTurns(closeTurns)) return null
@@ -43,6 +43,7 @@ async function startLore(ctx: TaskPromptContext): Promise<TaskStart<LoreShow> | 
     .select({ id: lore.id, title: lore.title })
     .from(lore)
     .where(eq(lore.branchId, ctx.branchId))
+  if (ctx.loreCreateCap === 0 && rows.length === 0) return null
   // Code units, never localeCompare: host locale would make the prompt's row order device-dependent.
   rows.sort((a, b) => compareId(a.title, b.title) || compareId(a.id, b.id))
   // Every row's handle first, so one a title names keeps the number of its place in the list.

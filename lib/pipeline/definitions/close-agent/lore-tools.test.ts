@@ -10,7 +10,7 @@ import { resetAllStores } from '@/lib/stores'
 
 import { CloseIds } from './ids'
 import type { CloseLedgerWriter } from './ledger'
-import { createLoreTool, LORE_BODY_LIMIT, updateLoreTool } from './lore-tools'
+import { createLoreTool, LORE_BODY_LIMIT, ownToolsOf, updateLoreTool } from './lore-tools'
 import { readRowTool } from './read-tools'
 import { turnInTextReason } from './text-checks'
 import { assertReplaySafe, type CloseTool, type ReadFields, type WriteContext } from './tool'
@@ -202,6 +202,29 @@ describe('create_lore: the tool', () => {
     expect(clampEmbeddedText({ name: '', description: over }).description).toHaveLength(
       LORE_BODY_LIMIT,
     )
+  })
+})
+
+// chapter-close.md → 3a: a cap of 0 offers no create.
+describe('ownToolsOf', () => {
+  const LORE_TASK_TOOLS: readonly CloseTool[] = [readRowTool, createLoreTool, updateLoreTool]
+
+  it('drops create_lore at a cap of 0, keeping the others in order', () => {
+    expect(ownToolsOf(LORE_TASK_TOOLS, 0).map((tool) => tool.name)).toEqual([
+      'read_row',
+      'update_lore',
+    ])
+  })
+
+  it.each([1, 3, 20])('returns the list itself at a cap of %s', (cap) => {
+    expect(ownToolsOf(LORE_TASK_TOOLS, cap)).toBe(LORE_TASK_TOOLS)
+  })
+
+  // By object: a stand-in task's tool of the same name isn't the one the cap omits.
+  it('keeps a tool that only shares the name', () => {
+    const standIn: CloseTool = { ...readRowTool, name: 'create_lore' }
+
+    expect(ownToolsOf([standIn], 0)[0]).toBe(standIn)
   })
 })
 
@@ -437,6 +460,18 @@ describe('create_lore', () => {
     expect(at.answers[0]).toMatchObject({ result: 'rejected', reason: 'lore-cap' })
     expect(at.calls.at(-1)).toMatchObject({ part: 2, result: 'rejected', reason: 'lore-cap' })
     expect((await loreRows(f)).map(({ title }) => title)).toEqual(['The Ferry Toll'])
+  })
+
+  // A backstop: a close at this cap never offers the tool (ownToolsOf).
+  it('refuses every create at a cap of 0', async () => {
+    const run = await dispatchScripted(
+      f,
+      [create({ title: 'The Ferry Toll', body: 'Paid at the far bank.' })],
+      { loreCreateCap: 0 },
+    )
+
+    expect(run.answers[0]).toMatchObject({ result: 'rejected', reason: 'lore-cap' })
+    expect(await loreRows(f)).toEqual([])
   })
 
   it('refuses a title a lore row holds, trimmed and case-folded, naming that row', async () => {

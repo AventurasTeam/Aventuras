@@ -645,8 +645,10 @@ spam. The criterion for emitting a new lore row:
   `update_lore` remains active: if the branch has no existing lore
   rows, `3a` skips cleanly (`startLore` returns `null`, saving an LLM
   call); if the branch has at least one lore row, `3a` runs with
-  `create_lore` omitted from its tool list (and `planCreateLore` still
-  refusing via `lore-cap`) and `closeLoreLimits: { creates: 0, left: 0 }`.
+  `create_lore` omitted from its tool list and
+  `closeLoreLimits: { creates: 0, left: 0 }`. A call to the omitted tool
+  is an unknown one, which the SDK answers itself, so `planCreateLore`'s
+  `lore-cap` refusal is then a backstop such a close never reaches.
 - **Cited evidence required.** Each lore create must include a
   one-sentence justification citing the prose passage that
   established the rule. If the agent can't cite, it shouldn't

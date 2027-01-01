@@ -13,6 +13,7 @@ import { turnHandleIn, turnInTextReason } from './text-checks'
 import {
   sameValue,
   writeToolSchema,
+  type CloseTool,
   type LostField,
   type PlannedAction,
   type ReportRow,
@@ -195,6 +196,14 @@ export const createLoreTool: WriteTool<typeof CREATE_LORE_SHAPE> = {
   schema: writeToolSchema(CREATE_LORE_SHAPE),
   ids: {},
   plan: planCreateLore,
+}
+
+/** A task's own tools under this close's cap: at 0, without `create_lore`. */
+export function ownToolsOf(
+  tools: readonly CloseTool[],
+  loreCreateCap: number,
+): readonly CloseTool[] {
+  return loreCreateCap === 0 ? tools.filter((tool) => tool !== createLoreTool) : tools
 }
 
 export const UPDATE_LORE_SHAPE = {
