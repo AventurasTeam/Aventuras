@@ -378,6 +378,27 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
   costs Android download size and memory. Raised 2026-11-14 by the
   developer, after Slice 5.9's 3e probes.
 
+- **The name-match bands.** When a new row shares a name with a stored
+  one, the cosine of their two descriptions is read against two fixed
+  bands, `τ_high` at 0.75 and `τ_low` at 0.5
+  ([`classifier.md → Disambiguation on new-character mentions`](./memory/classifier.md#disambiguation-on-new-character-mentions)).
+  They help decide whether a character or a faction a pass creates is
+  absorbed into the stored row, created with a flag or created plain, and
+  whether a new item is flagged
+  ([`piggyback.md → Matching before creating`](./memory/piggyback.md#matching-before-creating)).
+  Both are starting guesses, hardcoded in `lib/classifier/reconcile.ts`.
+  Too low, and a second person of one name is absorbed into the first,
+  which nothing splits apart again; too high, and the user reviews flags
+  for rows that were plainly one. **Settled by** played stories: pairs of
+  rows sharing a name, each marked as one being or two, show where the
+  two groups' scores separate.
+  [Collision review](./ui/screens/world/world.md#collision-review-and-entity-merge)
+  marks some of them for free, but only flagged pairs reach it, so a
+  wrong absorb and a duplicate created unflagged have to be looked for.
+  Each embedder spreads cosines differently (the entry above), so the
+  answer may be a pair of bands per embedder. Raised 2026-12-31 by Slice
+  7c.6's planning.
+
 - **User threads never decay.** A thread the user created, or one the
   user resolved or failed, carries no `resolved_at_entry_id` and never
   decays: the [authorship contract](./data-model.md#authorship-contract)

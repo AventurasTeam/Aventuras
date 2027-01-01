@@ -43,17 +43,6 @@ slice-planning gate forces its resolution before that slice is planned.
   for this package alone with the pnpmfile hook `importPackage`, since
   `packageImportMethod` covers the whole install.
 
-- **At phone width the status pill covers the end of Story Settings'
-  title.** In a 390 px wide desktop window with `Memory incomplete` up,
-  the Memory tab's top bar reads `/ Story Settings / Mem`, the rest under
-  the pill. Seen in Slice 7c.8's pictures (2027-01-01), not compared with
-  `main`; that slice doesn't touch the top bar. The story's title has
-  given way already, as
-  [Title truncation on phone](../ui/foundations/mobile/navigation.md#title-truncation-on-phone)
-  asks; what runs under the pill are the breadcrumb's other segments,
-  both `shrink-0` (`components/compounds/breadcrumb.tsx`). **Settled by**
-  the last segment shortening too once the title is gone.
-
 - **The structural floor is composed twice.** `readStructuralFloor`
   (`lib/retrieval/floor-read.ts`) repeats about ten lines of
   `runRetrieval`'s (`lib/retrieval/run.ts`), and `floor-read.test.ts`
@@ -72,3 +61,12 @@ slice-planning gate forces its resolution before that slice is planned.
   with "seen again" as its signal, so that has come, and for every
   `Input`, not one placeholder. Seen at Slice 7c.8's review
   (2027-01-01). **Settled by** a height that grows with the text.
+
+- **A local embed that never settles keeps its model in use.**
+  `withLocalModelHold` (`lib/embedder/local/removal-mark.ts`) holds a
+  model until the call itself settles, even when its caller has stopped
+  waiting, so after a hung embed `Remove…` is refused for that model until
+  the app restarts. Read in the code, not seen: no such hang is known.
+  Found at Slice 7c.6's final review (2027-01-01); the slice bounds the
+  wait and leaves the hold as it was. **Settled by** a hold that a stuck
+  call can't keep, or by accepting it.

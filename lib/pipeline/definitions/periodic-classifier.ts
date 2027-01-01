@@ -22,6 +22,7 @@ import {
   reconcileNewEntity,
   substituteClassifierIds,
   type ClassifierWindow,
+  type EmbedBreaker,
   type PlanResult,
   type ReconciledKind,
   type ReconcileDecision,
@@ -285,10 +286,13 @@ export async function* periodicClassifierPhase(
     ),
   )
 
+  // Shared by both loops, so an embedder that hangs costs the pass one bound.
+  const embedBreaker: EmbedBreaker = { tripped: false }
   const deps = {
     entities,
     renames: substituted.renames,
     embedDescriptions: classifierEmbedder(ctx.actionId),
+    embedBreaker,
     log: ctx.log,
     signal: ctx.abortSignal,
   }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { Entity } from '@/lib/db'
 import {
@@ -18,6 +18,7 @@ import {
   scoreDescriptions,
   TAU_HIGH,
   TAU_LOW,
+  type EmbedBreaker,
   type EmbedDescriptions,
   type ScoredNamesake,
 } from './reconcile'
@@ -427,7 +428,7 @@ describe('reconcileNewEntity', () => {
     expect(embed).toHaveBeenCalledTimes(1)
     expect(embed).toHaveBeenCalledWith(
       ['The keeper, ink on his hands.', 'A blacksmith.', KEEPER],
-      signal,
+      expect.any(AbortSignal),
     )
   })
 
@@ -445,7 +446,10 @@ describe('reconcileNewEntity', () => {
       signal,
       scene: null,
     })
-    expect(embed).toHaveBeenCalledWith(['The keeper, ink on his hands.', KEEPER], signal)
+    expect(embed).toHaveBeenCalledWith(
+      ['The keeper, ink on his hands.', KEEPER],
+      expect.any(AbortSignal),
+    )
     // The one scored row ranks ahead of the older unscored ones.
     expect(decision).toEqual(flagOf('char_kept', 'distinct'))
   })
@@ -640,7 +644,7 @@ describe('scoreDescriptions', () => {
     expect(
       await scoreDescriptions('The keeper.', [null, KEEPER, '  '], embed, logger, signal),
     ).toEqual([null, 0.8, null])
-    expect(embed).toHaveBeenCalledWith(['The keeper.', KEEPER], signal)
+    expect(embed).toHaveBeenCalledWith(['The keeper.', KEEPER], expect.any(AbortSignal))
   })
 
   it('makes no call for a blank candidate', async () => {
@@ -649,6 +653,14 @@ describe('scoreDescriptions', () => {
     expect(embed).not.toHaveBeenCalled()
   })
 })
+
+const offline: EmbedDescriptions = async () => {
+  throw new Error('embedder offline')
+}
+const warned = () =>
+  getDiagnosticsSnapshot()
+    .logEntries.filter((e) => e.kind === 'classifier.description_embed_failed')
+    .map((e) => ({ level: e.level, actionId: e.actionId, fields: e.fields }))
 
 // observability.md → Logger contract: an embedder outage turns matching off silently, so it warns.
 describe('a description embed that throws', () => {
@@ -659,14 +671,6 @@ describe('a description embed that throws', () => {
   afterEach(() => {
     __resetDiagnosticsGate()
   })
-
-  const offline: EmbedDescriptions = async () => {
-    throw new Error('embedder offline')
-  }
-  const warned = () =>
-    getDiagnosticsSnapshot()
-      .logEntries.filter((e) => e.kind === 'classifier.description_embed_failed')
-      .map((e) => ({ level: e.level, actionId: e.actionId, fields: e.fields }))
 
   it("warns through the caller's logger with the thrown message, leaving every score null", async () => {
     expect(
@@ -717,9 +721,240 @@ describe('a description embed that throws', () => {
       scene: null,
       signal: controller.signal,
     })
-    expect(embed).toHaveBeenCalledWith(expect.any(Array), controller.signal)
+    expect(embed).toHaveBeenCalledOnce()
+    const [, given] = embed.mock.calls[0]
+    expect(given.aborted).toBe(true)
     expect(decision).toEqual(flagOf('char_1', 'no-signal'))
     expect(warned()).toEqual([])
+  })
+})
+
+// classifier.md → Disambiguation on new-character mentions, Similarity.
+describe('the bound on a description embed', () => {
+  beforeEach(() => {
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    __resetDiagnosticsGate()
+  })
+
+  // Never reads its signal, and settles only when a test fails the call by hand.
+  function deafEmbedder() {
+    const calls: { signal: AbortSignal; fail: (error: Error) => void }[] = []
+    const embed: EmbedDescriptions = (_texts, given) =>
+      new Promise((_resolve, reject) => {
+        calls.push({ signal: given, fail: reject })
+      })
+    return { embed, calls }
+  }
+
+  const answersAfter =
+    (ms: number): EmbedDescriptions =>
+    (texts) =>
+      new Promise((resolve) => {
+        setTimeout(
+          () => resolve({ vectors: texts.map(() => new Float32Array([1, 0])), dim: 2 }),
+          ms,
+        )
+      })
+
+  // The returned mock is called with the scores once they are in.
+  function score(
+    embed: EmbedDescriptions,
+    opts: { runSignal?: AbortSignal; breaker?: EmbedBreaker } = {},
+  ) {
+    const settled = vi.fn()
+    void scoreDescriptions(
+      'The keeper.',
+      [KEEPER, 'A courier.'],
+      embed,
+      makeLogger('act_pass'),
+      opts.runSignal ?? signal,
+      { breaker: opts.breaker },
+    ).then(settled)
+    return settled
+  }
+
+  it('ends the wait at 30 seconds, unscored and warned, on an embedder that ignores its signal', async () => {
+    const { embed, calls } = deafEmbedder()
+    const settled = score(embed)
+
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(settled).toHaveBeenCalledExactlyOnceWith([null, null])
+    expect(calls[0].signal.aborted).toBe(true)
+    expect(warned()).toEqual([
+      {
+        level: 'warn',
+        actionId: 'act_pass',
+        fields: { error: 'description embed timed out after 30000ms' },
+      },
+    ])
+  })
+
+  function watchUnhandled() {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    onTestFinished(() => {
+      process.off('unhandledRejection', unhandled)
+    })
+    return unhandled
+  }
+
+  // Node reports an unhandled rejection before the next setImmediate, which isn't faked.
+  const nextImmediate = () => new Promise((resolve) => setImmediate(resolve))
+
+  it('leaves no unhandled rejection when the abandoned call fails later', async () => {
+    const unhandled = watchUnhandled()
+    const { embed, calls } = deafEmbedder()
+    const settled = score(embed)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(settled).toHaveBeenCalledOnce()
+
+    calls[0].fail(new Error('socket closed'))
+    await nextImmediate()
+
+    expect(unhandled).not.toHaveBeenCalled()
+    expect(warned()).toHaveLength(1)
+  })
+
+  it('ends the wait at a cancel, unscored and unwarned, and aborts the signal it gave', async () => {
+    const controller = new AbortController()
+    const { embed, calls } = deafEmbedder()
+    const settled = score(embed, { runSignal: controller.signal })
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(calls[0].signal.aborted).toBe(false)
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(settled).toHaveBeenCalledExactlyOnceWith([null, null])
+    expect(calls[0].signal.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warned()).toEqual([])
+  })
+
+  it('ends at once, unscored and unwarned, when the run is already cancelled', async () => {
+    const { embed } = deafEmbedder()
+    const settled = score(embed, { runSignal: AbortSignal.abort() })
+
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(settled).toHaveBeenCalledExactlyOnceWith([null, null])
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warned()).toEqual([])
+  })
+
+  // The local embedder rejects a call made under an aborted signal.
+  it('leaves no unhandled rejection when a call under a cancelled run fails later', async () => {
+    const unhandled = watchUnhandled()
+    const { embed, calls } = deafEmbedder()
+    const settled = score(embed, { runSignal: AbortSignal.abort() })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toHaveBeenCalledOnce()
+
+    calls[0].fail(new Error('socket closed'))
+    await nextImmediate()
+
+    expect(unhandled).not.toHaveBeenCalled()
+    expect(warned()).toEqual([])
+  })
+
+  it('scores an answer that comes at 29 seconds, and disposes the bound', async () => {
+    const settled = score(answersAfter(29_000))
+
+    await vi.advanceTimersByTimeAsync(29_000)
+
+    expect(settled).toHaveBeenCalledExactlyOnceWith([1, 1])
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warned()).toEqual([])
+  })
+
+  it("warns with a failing call's own message, and disposes the bound", async () => {
+    const settled = score(offline)
+
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(settled).toHaveBeenCalledExactlyOnceWith([null, null])
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warned()).toEqual([
+      { level: 'warn', actionId: 'act_pass', fields: { error: 'embedder offline' } },
+    ])
+  })
+
+  describe('with a breaker', () => {
+    it('trips it when the bound expires', async () => {
+      const breaker: EmbedBreaker = { tripped: false }
+      const settled = score(deafEmbedder().embed, { breaker })
+
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(breaker.tripped).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(settled).toHaveBeenCalledOnce()
+      expect(breaker.tripped).toBe(true)
+    })
+
+    it('leaves it alone on a cancel', async () => {
+      const controller = new AbortController()
+      const breaker: EmbedBreaker = { tripped: false }
+      const settled = score(deafEmbedder().embed, { runSignal: controller.signal, breaker })
+
+      await vi.advanceTimersByTimeAsync(10_000)
+      controller.abort()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(settled).toHaveBeenCalledOnce()
+      expect(breaker.tripped).toBe(false)
+    })
+
+    it.each([
+      ['a call that throws', offline],
+      ['a call that answers at 29 seconds', answersAfter(29_000)],
+    ])('leaves it alone on %s', async (_label, embed) => {
+      const breaker: EmbedBreaker = { tripped: false }
+      const settled = score(embed, { breaker })
+
+      await vi.advanceTimersByTimeAsync(29_000)
+
+      expect(settled).toHaveBeenCalledOnce()
+      expect(breaker.tripped).toBe(false)
+    })
+
+    it('makes no call and logs nothing once it is tripped', async () => {
+      const embed = embedder({ [KEEPER]: 0.9 })
+
+      expect(
+        await scoreDescriptions('The keeper.', [KEEPER], embed, makeLogger('act_pass'), signal, {
+          breaker: { tripped: true },
+        }),
+      ).toEqual([null])
+
+      expect(embed).not.toHaveBeenCalled()
+      expect(warned()).toEqual([])
+    })
+
+    it('still flags an exact namesake once it is tripped, as no-signal', async () => {
+      const embed = embedder({ [KEEPER]: 0.9 })
+
+      const decision = await reconcileNewEntity(candidate(), {
+        kind: 'character',
+        entities: [row()],
+        embedDescriptions: embed,
+        embedBreaker: { tripped: true },
+        log: makeLogger('act_pass'),
+        signal,
+        scene: null,
+      })
+
+      expect(embed).not.toHaveBeenCalled()
+      expect(decision).toEqual(flagOf('char_1', 'no-signal'))
+    })
   })
 })
 
