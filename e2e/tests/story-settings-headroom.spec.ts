@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import type { StorySettings } from '@/lib/db'
 
-import { queryApp } from '../harness/db'
+import { currentBranchId, queryApp } from '../harness/db'
 import { copyNumber, copyPattern } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
@@ -14,7 +14,8 @@ import { storySettings } from '../locators/story-settings'
 
 // story-settings.md → Retrieval budgets, at the seams the cheaper layers miss (testing.md →
 // Coverage): an estimate over the real database for a story nothing has opened, the unsaved-changes
-// guard on the way to App Settings, and a window stored there reaching the line on the way back.
+// guard on the way to App Settings, and on the way back both a window stored there reaching the line
+// and the story's rows read again.
 
 const HERO_STORY = 'story_hero'
 // The seeded narrative model and its provider: it reports no window and has none set
@@ -22,6 +23,11 @@ const HERO_STORY = 'story_hero'
 const SEED_PROVIDER = 'prov_local'
 const SEED_MODEL = 'seed/narrative'
 const WINDOW = 65_536
+// About 1,000 tokens, which the remaining figure loses once the line has read it.
+const LONG_PROSE = Array.from(
+  { length: 60 },
+  (_, i) => `Kael counted lamp ${i + 1} along the quay before the harbour bell rang again.`,
+).join(' ')
 
 type Budgets = StorySettings['retrievalBudgets']
 
@@ -44,6 +50,18 @@ async function lastOpenedAt(page: Page): Promise<unknown> {
 
 async function storedWindow(page: Page): Promise<number | undefined> {
   return (await storedProvider(page, SEED_PROVIDER)).contextWindowOverrides?.[SEED_MODEL]
+}
+
+/** Behind the stores' backs, so only a fresh read of the branch's rows can see it. */
+async function lengthenTailEntry(page: Page): Promise<void> {
+  const branchId = await currentBranchId(page, HERO_STORY)
+  await queryApp(
+    page,
+    `UPDATE story_entries SET content = ?, content_tokens = NULL
+      WHERE branch_id = ? AND id = (SELECT id FROM story_entries
+        WHERE branch_id = ? AND kind <> 'system' ORDER BY position DESC LIMIT 1)`,
+    [LONG_PROSE, branchId, branchId],
+  )
 }
 
 const unknownWindowCopy = (total: number) =>
@@ -85,8 +103,9 @@ test.describe('story settings — what the model window leaves for the budgets',
     const line = storySettings.headroomLine(page)
     await expect(line).toHaveText(unknownWindowCopy(total), { timeout: 20_000 })
     const copy = unknownWindowCopy(total).exec((await line.textContent()) ?? '')
-    // The standing instructions alone cost more, so a smaller figure is an empty prompt's.
-    expect(copyNumber(copy, 'baseline')).toBeGreaterThan(1000)
+    const baseline = copyNumber(copy, 'baseline')
+    // A branch with no rows, or the default settings in place of the story's, costs less.
+    expect(baseline).toBeGreaterThan(2000)
 
     await storySettings.entitiesBudget(page).fill(String(budgets.entities + 100))
     await expect(line).toHaveText(unknownWindowCopy(total + 100))
@@ -107,10 +126,15 @@ test.describe('story settings — what the model window leaves for the budgets',
     await appSettings.windowSave(editor).click()
     await expect(editor).toBeHidden()
     await expect.poll(() => storedWindow(page)).toBe(WINDOW)
+    await lengthenTailEntry(page)
 
     await chrome.back(page).click()
     await page.waitForURL(new RegExp(`/story-settings/${HERO_STORY}`))
     await expect(line).toHaveText(knownWindowCopy(total), { timeout: 20_000 })
+    const remaining = async () =>
+      copyNumber(knownWindowCopy(total).exec((await line.textContent()) ?? ''), 'remaining')
+    // Rounding alone moves this difference by under 200.
+    await expect.poll(remaining).toBeLessThan(WINDOW - baseline - 500)
     await expect(storySettings.headroomSetWindow(page)).toHaveCount(0)
     await expect(storySettings.entitiesBudget(page)).toHaveValue(String(budgets.entities))
     expect(await storedBudgets(page)).toEqual(budgets)
