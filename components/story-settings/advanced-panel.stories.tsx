@@ -263,6 +263,9 @@ export const LongNamesOnPhone: Story = {
       const { left, right } = dialog.getBoundingClientRect()
       expect(left).toBeGreaterThanOrEqual(0)
       expect(right).toBeLessThanOrEqual(window.innerWidth)
+      expect(
+        within(dialog).getByText(LONG_TITLE).getBoundingClientRect().right,
+      ).toBeLessThanOrEqual(right)
     }, WAIT)
   },
 }
