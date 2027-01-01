@@ -11,7 +11,11 @@ export type BranchRead<T> = {
   data: T | null
   /** The last read to settle failed; `data` stays what the last good one brought. */
   failed: boolean
+  /** A read of the key as it stands (branch, deps, settle count) has settled; false while hidden. */
+  current: boolean
 }
+
+type HeldRead<T> = Pick<BranchRead<T>, 'data' | 'failed'> & { branchId: string }
 
 type BranchReadFailure = 'app.classifier_panel_read_failed' | 'app.piggyback_record_read_failed'
 
@@ -68,16 +72,17 @@ export function useBranchRead<T>({
 
   // Held by branch, so a pending read blanks nothing and another branch's never shows. The status
   // decides, not `data`: a refetch that fails over cached data leaves both.
-  const [held, setHeld] = useState<(BranchRead<T> & { branchId: string }) | null>(null)
-  let current = held?.branchId === branchId ? held : null
-  if (status !== 'pending') {
+  const [held, setHeld] = useState<HeldRead<T> | null>(null)
+  let kept = held?.branchId === branchId ? held : null
+  const current = status !== 'pending'
+  if (current) {
     const failed = status === 'error'
-    const landed = data === undefined ? (current?.data ?? null) : data
-    if (current === null || current.failed !== failed || current.data !== landed) {
-      current = { branchId, data: landed, failed }
+    const landed = data === undefined ? (kept?.data ?? null) : data
+    if (kept === null || kept.failed !== failed || kept.data !== landed) {
+      kept = { branchId, data: landed, failed }
     }
   }
-  if (current !== held) setHeld(current)
+  if (kept !== held) setHeld(kept)
 
-  return { data: current?.data ?? null, failed: current?.failed ?? false }
+  return { data: kept?.data ?? null, failed: kept?.failed ?? false, current }
 }

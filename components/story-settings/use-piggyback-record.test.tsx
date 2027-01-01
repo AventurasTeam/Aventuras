@@ -149,7 +149,7 @@ async function mountRead() {
   reads.rows.mockResolvedValueOnce([parsedTurn(6)])
   const record = mountRecord()
   await flush()
-  await shows(record, { data: ONE_PARSED, failed: false })
+  await shows(record, { data: ONE_PARSED, failed: false, current: true })
   return record
 }
 
@@ -175,11 +175,11 @@ describe('usePiggybackRecord', () => {
     reads.rows.mockReturnValueOnce(next.promise)
     await commitTurn()
     expect(reads.rows).toHaveBeenCalledTimes(2)
-    expect(record.latest()).toEqual({ data: ONE_PARSED, failed: false })
+    expect(record.latest()).toEqual({ data: ONE_PARSED, failed: false, current: false })
 
     next.resolve([fellBackTurn(8), parsedTurn(6)])
     await flush()
-    await shows(record, { data: ONE_PARSED_ONE_FELL_BACK, failed: false })
+    await shows(record, { data: ONE_PARSED_ONE_FELL_BACK, failed: false, current: true })
   })
 
   it('reads the new branch after a branch change', async () => {
@@ -188,11 +188,15 @@ describe('usePiggybackRecord', () => {
     reads.rows.mockReturnValueOnce(theirs.promise)
     await record.show({ branchId: 'br_2' })
     expect(reads.rows.mock.calls[1][1]).toBe('br_2')
-    expect(record.latest()).toEqual({ data: null, failed: false })
+    expect(record.latest()).toEqual({ data: null, failed: false, current: false })
 
     theirs.resolve([])
     await flush()
-    await shows(record, { data: { anyTried: false, lines: [], fellBack: [] }, failed: false })
+    await shows(record, {
+      data: { anyTried: false, lines: [], fellBack: [] },
+      failed: false,
+      current: true,
+    })
   })
 
   it('shows the turns taken in the reader above it, on the return', async () => {
@@ -204,14 +208,14 @@ describe('usePiggybackRecord', () => {
     reads.rows.mockResolvedValueOnce([fellBackTurn(8), parsedTurn(6)])
     await record.emit('focus')
     expect(reads.rows).toHaveBeenCalledTimes(2)
-    await shows(record, { data: ONE_PARSED_ONE_FELL_BACK, failed: false })
+    await shows(record, { data: ONE_PARSED_ONE_FELL_BACK, failed: false, current: true })
   })
 
   it('reads nothing while its tab is hidden', async () => {
     const record = mountRecord({ active: false })
     await flush()
     expect(reads.rows).not.toHaveBeenCalled()
-    expect(record.latest()).toEqual({ data: null, failed: false })
+    expect(record.latest()).toEqual({ data: null, failed: false, current: false })
   })
 
   it('reads failed, and logs, when its read fails', async () => {
@@ -220,7 +224,7 @@ describe('usePiggybackRecord', () => {
     const record = mountRecord()
     await flush()
 
-    await shows(record, { data: null, failed: true })
+    await shows(record, { data: null, failed: true, current: true })
     expect(warn.mock.calls).toEqual([
       ['app.piggyback_record_read_failed', { branchId: 'br_1', error: 'bridge down' }],
     ])

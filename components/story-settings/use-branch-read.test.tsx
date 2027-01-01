@@ -123,13 +123,13 @@ const shows = (mounted: Mounted, shown: BranchRead<string>) =>
 
 async function lands(mounted: Mounted, at: number, value: string): Promise<void> {
   await land(at, value)
-  await shows(mounted, { data: value, failed: false })
+  await shows(mounted, { data: value, failed: false, current: true })
 }
 
 /** `data` is what the reader still holds under the failure. */
 async function fails(mounted: Mounted, at: number, data: string | null): Promise<void> {
   await fail(at)
-  await shows(mounted, { data, failed: true })
+  await shows(mounted, { data, failed: true, current: true })
 }
 
 beforeEach(() => {
@@ -148,7 +148,7 @@ describe('useBranchRead', () => {
     const mounted = mountRead()
     await flush()
     expect(reads.map((read) => read.branchId)).toEqual(['br_1'])
-    expect(mounted.latest()).toEqual({ data: null, failed: false })
+    expect(mounted.latest()).toEqual({ data: null, failed: false, current: false })
 
     await lands(mounted, 0, 'first')
     expect(reads).toHaveLength(1)
@@ -161,7 +161,7 @@ describe('useBranchRead', () => {
 
     await settle()
     expect(reads).toHaveLength(2)
-    expect(mounted.latest()).toEqual({ data: 'first', failed: false })
+    expect(mounted.latest()).toEqual({ data: 'first', failed: false, current: false })
 
     await lands(mounted, 1, 'second')
     expect(mounted.shown.slice(landedAt).map((read) => read.data)).not.toContain(null)
@@ -173,7 +173,7 @@ describe('useBranchRead', () => {
 
     await mounted.show({ dep: 8 })
     expect(reads).toHaveLength(2)
-    expect(mounted.latest()).toEqual({ data: 'first', failed: false })
+    expect(mounted.latest()).toEqual({ data: 'first', failed: false, current: false })
 
     await lands(mounted, 1, 'second')
   })
@@ -210,11 +210,11 @@ describe.each(COVERS)('useBranchRead while %s', (_name, { cover, uncover }) => {
     await settle()
     expect(reads).toHaveLength(1)
     expect(mounted.shown).toHaveLength(rendersCovered)
-    expect(mounted.latest()).toEqual({ data: 'first', failed: false })
+    expect(mounted.latest()).toEqual({ data: 'first', failed: false, current: false })
 
     await uncover(mounted)
     expect(reads).toHaveLength(2)
-    expect(mounted.latest()).toEqual({ data: 'first', failed: false })
+    expect(mounted.latest()).toEqual({ data: 'first', failed: false, current: false })
     await lands(mounted, 1, 'second')
     expect(reads).toHaveLength(2)
   })
@@ -246,7 +246,7 @@ describe('useBranchRead before it is shown', () => {
     const mounted = mountRead({ active: false })
     await settle()
     expect(reads).toHaveLength(0)
-    expect(mounted.latest()).toEqual({ data: null, failed: false })
+    expect(mounted.latest()).toEqual({ data: null, failed: false, current: false })
 
     await mounted.show({ active: true })
     expect(reads).toHaveLength(1)
@@ -272,7 +272,7 @@ describe('a read that fails', () => {
 
     await settle()
     expect(reads).toHaveLength(3)
-    expect(mounted.latest()).toEqual({ data: 'first', failed: true })
+    expect(mounted.latest()).toEqual({ data: 'first', failed: true, current: false })
     await lands(mounted, 2, 'third')
   })
 
@@ -306,12 +306,12 @@ describe('a read that fails', () => {
     first.unmount()
 
     const second = mountRead({}, client)
-    expect(second.shown[0]).toEqual({ data: 'first', failed: false })
+    expect(second.shown[0]).toEqual({ data: 'first', failed: false, current: true })
     await fails(second, 1, 'first')
     second.unmount()
 
     const third = mountRead({}, client)
-    expect(third.shown[0]).toEqual({ data: 'first', failed: true })
+    expect(third.shown[0]).toEqual({ data: 'first', failed: true, current: true })
     await lands(third, 2, 'third')
   })
 })
@@ -326,10 +326,10 @@ describe('a branch change', () => {
     await mounted.show({ branchId: 'br_2' })
     expect(reads.map((read) => read.branchId)).toEqual(['br_1', 'br_1', 'br_2'])
     expect(mounted.shown.slice(before).map((read) => read.data)).not.toContain('first')
-    expect(mounted.latest()).toEqual({ data: null, failed: false })
+    expect(mounted.latest()).toEqual({ data: null, failed: false, current: false })
 
     await land(1, 'late')
-    expect(mounted.latest()).toEqual({ data: null, failed: false })
+    expect(mounted.latest()).toEqual({ data: null, failed: false, current: false })
     await lands(mounted, 2, 'theirs')
     expect(mounted.shown.map((read) => read.data)).not.toContain('late')
   })
@@ -339,7 +339,7 @@ describe('a branch change', () => {
     await fails(mounted, 0, null)
 
     await mounted.show({ branchId: 'br_2' })
-    expect(mounted.latest()).toEqual({ data: null, failed: false })
+    expect(mounted.latest()).toEqual({ data: null, failed: false, current: false })
   })
 
   it("drops the old branch's read while it is hidden too", async () => {
@@ -347,7 +347,7 @@ describe('a branch change', () => {
     await lands(mounted, 0, 'first')
     await mounted.show({ active: false })
     await mounted.show({ active: false, branchId: 'br_2' })
-    expect(mounted.latest()).toEqual({ data: null, failed: false })
+    expect(mounted.latest()).toEqual({ data: null, failed: false, current: false })
     expect(reads).toHaveLength(1)
   })
 })

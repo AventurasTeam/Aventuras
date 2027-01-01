@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import { db, type StorySettings } from '@/lib/db'
 import { passLiveIn, readClassifierPanel } from '@/lib/pipeline'
 import { generationStore } from '@/lib/stores'
@@ -18,7 +20,7 @@ export function useClassifierPanel({
   settings,
   active,
 }: ClassifierPanelInput): ClassifierPanelState {
-  const { data, failed } = useBranchRead({
+  const { data, failed, current } = useBranchRead({
     name: 'classifier-panel',
     branchId,
     // The settings `readClassifierPanel`'s answer turns on: the cadence, and a close's.
@@ -28,5 +30,11 @@ export function useClassifierPanel({
     failureKind: 'app.classifier_panel_read_failed',
   })
   const passLive = generationStore.useGeneration((s) => passLiveIn(s.txState, branchId))
-  return classifierPanelState(data, { passLive, readFailed: failed })
+  // The store update that ends a pass moves the read's key, so until that key's read settles, the
+  // one in hand may predate the pass and say nothing of how it went.
+  const [unreadPass, setUnreadPass] = useState<string | null>(null)
+  const passUnread = passLive || (unreadPass === branchId && !current)
+  const owed = passUnread ? branchId : null
+  if (owed !== unreadPass) setUnreadPass(owed)
+  return classifierPanelState(data, { passLive: passUnread, readFailed: failed })
 }

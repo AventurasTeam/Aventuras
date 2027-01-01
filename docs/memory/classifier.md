@@ -1037,7 +1037,7 @@ stored per pass, so no line counts a pass's work:
 - **Running** — `Updating memory…`, the memory banner's words, with no
   figure;
   shown only while a periodic-classifier run is actively in flight on
-  the branch.
+  the branch, and after it until the status is read again.
 - **Held** (`isClassifierHeld`: persisted `state === 'running'` with
   no live periodic-classifier run on the branch, e.g. an unfinished
   cancel reversal or failed `onPhaseException` retry) —
