@@ -4,6 +4,8 @@ import { STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 
 import {
+  BUDGET_KEYS,
+  budgetTotalOf,
   cadenceOverlap,
   MEMORY_KNOBS_KEYS,
   memoryKnobsDirtyKeys,
@@ -28,6 +30,7 @@ const TUNED: StorySettings = {
   protectedBuffer: 6,
   classifierContextEntries: 3,
   classifierCadence: 7,
+  piggybackMode: 'on',
   classifierMentionedPlaces: true,
   retrievalBudgets: { entities: 100, lore: 200, happenings: 300, threads: 400, chapters: 500 },
   keywordRetrieval: {
@@ -52,6 +55,7 @@ describe('memory knobs draft', () => {
       protectedBuffer: 10,
       classifierContextEntries: 4,
       classifierCadence: 5,
+      piggybackMode: 'off',
       classifierMentionedPlaces: false,
       retrievalBudgets: SETTINGS.retrievalBudgets,
       keywordRetrieval: SETTINGS.keywordRetrieval,
@@ -69,6 +73,7 @@ describe('memory knobs draft', () => {
       protectedBuffer: 6,
       classifierContextEntries: 3,
       classifierCadence: 7,
+      piggybackMode: 'on',
       classifierMentionedPlaces: true,
       retrievalBudgets: { entities: 100, lore: 200, happenings: 300, threads: 400, chapters: 500 },
       keywordRetrieval: {
@@ -97,7 +102,7 @@ describe('memory knobs draft', () => {
     expect(memoryKnobsDirtyKeys(draft, SETTINGS)).toEqual(['classifierCadence', 'retrievalBudgets'])
   })
 
-  it('lists all ten keys in tab order when every knob changes', () => {
+  it('lists all eleven keys in tab order when every knob changes', () => {
     expect(memoryKnobsDirtyKeys(toMemoryKnobsDraft(TUNED), SETTINGS)).toEqual([
       'chapterTokenThreshold',
       'chapterAutoClose',
@@ -106,10 +111,23 @@ describe('memory knobs draft', () => {
       'protectedBuffer',
       'classifierContextEntries',
       'classifierCadence',
+      'piggybackMode',
       'classifierMentionedPlaces',
       'retrievalBudgets',
       'keywordRetrieval',
     ])
+  })
+
+  it('reports a toggled piggyback mode between the cadence and mentioned places', () => {
+    const toggled: MemoryKnobsDraft = { ...toMemoryKnobsDraft(SETTINGS), piggybackMode: 'on' }
+    expect(memoryKnobsDirtyKeys(toggled, SETTINGS)).toEqual(['piggybackMode'])
+    expect(
+      memoryKnobsDirtyKeys(
+        { ...toggled, classifierMentionedPlaces: true, classifierCadence: 8 },
+        SETTINGS,
+      ),
+    ).toEqual(['classifierCadence', 'piggybackMode', 'classifierMentionedPlaces'])
+    expect(memoryKnobsDirtyKeys({ ...toggled, piggybackMode: 'off' }, SETTINGS)).toEqual([])
   })
 
   it.each([
@@ -203,6 +221,24 @@ describe('memory knobs draft', () => {
     expect(() =>
       toMemoryKnobsPatch({ ...toMemoryKnobsDraft(SETTINGS), classifierCadence: null }),
     ).toThrow()
+  })
+})
+
+describe('budgetTotalOf', () => {
+  it('sums the five budgets', () => {
+    expect(budgetTotalOf(toMemoryKnobsDraft(TUNED))).toBe(1500)
+  })
+
+  it('adds a budget of 0, which is valid', () => {
+    const retrievalBudgets = { ...TUNED.retrievalBudgets, chapters: 0 }
+    expect(budgetTotalOf({ retrievalBudgets })).toBe(1000)
+  })
+
+  it.each([null, -1, 2.5, Number.NaN])('is null while any budget is %s', (value) => {
+    for (const key of BUDGET_KEYS) {
+      const retrievalBudgets = { ...TUNED.retrievalBudgets, [key]: value }
+      expect(budgetTotalOf({ retrievalBudgets })).toBeNull()
+    }
   })
 })
 

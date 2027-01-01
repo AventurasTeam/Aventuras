@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { setStoryInfoOps, storyInfoPatchSchema } from './story-info-ops'
+import { stories } from './stories.table'
+import {
+  setStoryInfoOps,
+  storyInfoColumns,
+  storyInfoPatchSchema,
+  type StoryInfoPatch,
+} from './story-info-ops'
 import { createTestDb } from '../__tests__/test-db'
 
 describe('setStoryInfoOps', () => {
@@ -81,5 +87,77 @@ describe('setStoryInfoOps', () => {
       favorite: 0,
       updated_at: 42,
     })
+  })
+})
+
+describe('storyInfoColumns', () => {
+  it('trims the text and gives favorite as 0 or 1', () => {
+    expect(
+      storyInfoColumns({ title: '  Aria  ', tags: [' noir ', 'heist'], favorite: true }),
+    ).toEqual({ title: 'Aria', tags: ['noir', 'heist'], favorite: 1 })
+    expect(storyInfoColumns({ favorite: false })).toEqual({ favorite: 0 })
+  })
+
+  it('drops an undefined key and keeps a null one', () => {
+    const columns = storyInfoColumns({ title: undefined, favorite: undefined, description: null })
+    expect(Object.entries(columns)).toEqual([['description', null]])
+  })
+
+  it('throws on what setStoryInfoOps refuses', () => {
+    expect(() => storyInfoColumns({ title: '   ' })).toThrow()
+    expect(() => storyInfoColumns({ status: 'draft' } as never)).toThrow()
+    expect(() => storyInfoColumns({ settings: {} } as never)).toThrow(/settings/)
+  })
+
+  it.each<[string, StoryInfoPatch]>([
+    [
+      'sets every column',
+      {
+        title: ' New ',
+        description: 'A blurb',
+        tags: [' noir ', 'heist'],
+        accentColor: '#abc',
+        status: 'archived',
+        favorite: true,
+      },
+    ],
+    [
+      'clears every column it can',
+      {
+        title: 'New',
+        description: null,
+        tags: [],
+        accentColor: null,
+        status: 'active',
+        favorite: false,
+      },
+    ],
+  ])('equals what the row reads back after a patch that %s', async (_name, patch) => {
+    const { db, runInTransaction } = await createTestDb()
+    await db.insert(stories).values({
+      id: 's1',
+      title: 'Old',
+      description: 'Before',
+      tags: ['before'],
+      accentColor: '#def',
+      status: 'active',
+      favorite: patch.favorite ? 0 : 1,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+
+    await runInTransaction(setStoryInfoOps('s1', patch, 42))
+
+    const [row] = await db
+      .select({
+        title: stories.title,
+        description: stories.description,
+        tags: stories.tags,
+        accentColor: stories.accentColor,
+        status: stories.status,
+        favorite: stories.favorite,
+      })
+      .from(stories)
+    expect(storyInfoColumns(patch)).toEqual(row)
   })
 })

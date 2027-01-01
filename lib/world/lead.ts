@@ -32,7 +32,8 @@ function flaggedCharacters(entities: ReadonlyMap<string, Entity>, branchId: stri
 
 /**
  * The branch's lead by the flag, whatever its status; null with none or two. Silent: a render path
- * sees a redo's transient double (data-model.md → The lead).
+ * sees a redo's transient double, and an estimate would log one with every read (data-model.md →
+ * The lead).
  */
 export function resolveLead(
   entities: ReadonlyMap<string, Entity>,
@@ -42,7 +43,7 @@ export function resolveLead(
   return flagged.length === 1 ? flagged[0] : null
 }
 
-/** As resolveLead, logging a double: for a reader outside the render path. */
+/** As resolveLead, logging a double: for a pipeline's reads. */
 export function resolveLeadLogged(
   entities: ReadonlyMap<string, Entity>,
   branchId: string,

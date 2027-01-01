@@ -71,9 +71,9 @@ const EMBEDDING_STATUS_FORGET = [
 const SAVED_SETTINGS_MUTATORS = [
   {
     object: 'storiesStore',
-    property: 'applySettings',
+    property: 'applySaved',
     message:
-      'Only the Story Settings save publishes settings by hand, for a commit whose re-read failed. See docs/code-conventions.md → Syncing a store after a write.',
+      "Only the Story Settings save hands a story's row what it wrote, for a commit whose re-read failed. See docs/code-conventions.md → Syncing a store after a write.",
   },
   {
     object: 'appSettingsStore',

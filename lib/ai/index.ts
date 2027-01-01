@@ -22,7 +22,7 @@ export {
   type GenerationWindow,
   type WindowFigures,
 } from './context-window'
-export type { PromptSectionsInput } from './prompt-sections'
+export { promptEstimateOf, type PromptSectionsInput } from './prompt-sections'
 export { tokenFiguresOf, type TokenFigures } from './usage-figures'
 export { embedViaProvider } from './embedding'
 export type { ProviderInstanceWithStub } from './types'

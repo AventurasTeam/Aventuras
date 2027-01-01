@@ -19,4 +19,265 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-Nothing is queued.
+- **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
+  unsaved Story Settings tab.** Steps, with an installed app default
+  embedder other than the story's: story list, a story's `⋯ → Edit
+info`; edit the title before the "newer model" prompt comes up; press
+  `Upgrade`. The unsaved-changes prompt and the swap dialog are up
+  together, and after Cancel the swap dialog stays open over About, whose
+  edit is kept. Nothing is lost; the swap dialog's own Cancel closes it.
+  `onUpgrade` (`components/embedder/embedding-upgrade-host.tsx`)
+  navigates and calls `openEmbedderSwapDialog` in one press, and the
+  dialog lives in the Memory panel, which stays mounted while hidden.
+  Since Slice 7c.1 the link waits behind the guard; the dialog doesn't.
+  Seen on the desktop build (2027-01-01). **Settled by** the swap dialog
+  opening only once Memory is shown, and the unsaved prompt's Cancel
+  dropping the request, once Slices 7c.3 and 7c.8 are on `main`, which
+  edit the same branch of the route.
+- **No E2E test sends a link over an unsaved Story Settings tab.** The
+  unit harness holds it (`use-story-settings-tabs.test.tsx`), and a
+  throwaway run over the real router passed for Save, Discard and Cancel
+  at Slice 7c.1's close (2027-01-01).
+  `e2e/tests/embedding-upgrade-prompt.spec.ts` has the setup. The prompt's
+  focus trap takes typed keys, so the edit goes in as the field's own
+  `input` event, and the save bar is found by testID, since a modal hides
+  it from role queries. No test covers the Advanced tab's counts after
+  another screen covered it either (the reader pushed over it, a turn, Back:
+  the route's `isFocused` half of `advancedShown`). **Settled by** both
+  walks, the first best with the entry above.
+- **After a Story Settings save whose re-read failed, the leave dialog can
+  hold a leave with nothing unsaved.** Steps, on Memory: save one knob;
+  while the save is out, change another and put it back, then press a tab;
+  the stories' re-read fails. The tab shows the saved values and reads
+  clean, yet the switch waits, Save is disabled and the dialog says "This
+  screen is out of date, so the last change can't be saved from here."
+  (`common:unsavedChanges.screenStale`). Nothing is lost, and Discard goes
+  on. The session core keeps such a leave because App Settings' screen
+  can't tell
+  ([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept));
+  Story Settings' can, About included since Slice 7c.1. Found at 7c.1's review
+  (2027-01-01). **Settled by** the core waiting for the sections to publish
+  again, as after a good save, on a surface whose save hands over what it
+  wrote.
+- **On a phone the status pill covers the end of the breadcrumb.** With a
+  Story Settings tab open at 360 and 400 px, `Memory incomplete` lies over
+  the tab's name (`Abou`, `Advan`) and the story's title shrinks to
+  nothing. `components/compounds/breadcrumb.tsx` gives every segment but
+  the first `shrink-0`. Seen on the emulator and in a narrow desktop
+  window (2027-01-01); 7c.1 didn't change the top bar. Canon has the pill
+  give way on a phone: a label the bar has no room for "ends in an
+  ellipsis"
+  ([`generation-status-pill.md → Tier-aware render`](../ui/patterns/generation-status-pill.md#tier-aware-render)).
+  **Settled by** whichever of the two is wrong, the pill's width or the
+  breadcrumb's.
+- **The draft-only comparison of a Models row isn't pinned.**
+  `ROW_RULES.same` (`components/story-settings/models-panel.tsx`) compares
+  an edit's draft and leaves its baseline out. Comparing the whole row
+  leaves both "Follows The Story Again" plays green, since `savesSame`
+  drops the edit instead; only those two were run. Found at 7c.1's reviews
+  (2027-01-01). **Settled by** a case that tells the two apart, or the
+  simpler comparison.
+- **The `save_blocked` log's payload isn't tested for a draft refused
+  before the commit.** It logs the section's id
+  (`components/settings/save-session-core.tsx`), and with the payload empty
+  every session test passes; the refusal a stale reference causes is
+  tested. Older than Slice 7c.1,
+  found at its final review (2027-01-01). **Settled by** one assertion in
+  the core's test.
+- **Two tests that can fail under load alone.**
+  `lib/actions/stories/duplicate-story.test.ts`, "picks the copy's current
+  branch over more branches than an SQL function takes arguments", once
+  ran past its 5 s limit in a whole-project run, and
+  `components/reader/worldtime-edit-sheet.stories.tsx`, "Backdrop Closes
+  Untouched", once found `pointer-events: none` on the scrim it presses
+  (`components/ui/sheet-scrim-probe.ts`). Both passed alone and on a rerun
+  (2027-01-01). **Settled by** a longer limit for the first, and a wait on
+  the scrim for the second.
+- **An edit and a fold in the same instant leave a phone's tab list over an
+  unsaved settings tab.** Steps, on Story Settings and App Settings alike:
+  the wide layout shows the first tab without selecting it; a key lands in
+  one of its fields and the layout turns phone in one React batch. The
+  section reports the edit one render after the tab was gone, so
+  `usePinDirtyTab` (`components/settings/use-pin-dirty-tab.ts`) has nothing
+  left to select, and the list shows with no save bar. Nothing is lost: the
+  next press on a tab asks, and Save writes the edit. An edit first and the
+  fold after works. A folding phone is where a resize happens in use; seen
+  in a unit harness only (CodeRabbit on #1103, 2027-01-01). The helper's
+  test "does nothing when the layout turned phone a render before the
+  session turns dirty" pins today's answer. For Story Settings it is new:
+  before 7c.1 its bar stood below the phone's list too. **Settled by** selecting the
+  unsaved section's own tab, in the helper, for both surfaces.
+- **A star or archive written during a Story Settings save could show its
+  older value.** When such a save lands and the stories' re-read fails, the
+  story's row takes the columns the save wrote
+  (`lib/actions/stories/update-story-settings.ts`), over a star written
+  between the commit and that re-read. The database stays right, and the
+  next good read corrects the row. Not reachable today: outside the save
+  only `setStoryFavorite` and `setStoryArchived` write those columns, both
+  from the library, and every way there from Story Settings waits while a
+  save is out. A star or archive written from anywhere else would make it
+  reachable. Raised by 7c.1's reviews and CodeRabbit on #1103
+  (2027-01-01). **Settled by** the action's own read taking the columns
+  and `updated_at` beside the settings, and the row taking those whenever
+  that read succeeds.
+- **Small things beside Slice 7c.1's code** (2027-01-01): text values in
+  a `FormRow` without padding sit about 6 px above their labels in two
+  columns (`components/story-settings/embedder-display-fields.tsx`; Story
+  Settings' Advanced and App Settings' About panels pad theirs); the raw viewer's `LongName` story
+  has no play (`components/compounds/json-viewer.stories.tsx`); two
+  comments call the store current after a save whose settings can't be
+  read, which isn't so when the re-read failed
+  (`components/settings/save-session-core.tsx`,
+  `components/story-settings/save-session.test.tsx`); and
+  [`tech-stack.md`](../tech-stack.md)'s list of what TanStack Query caches
+  leaves out the Diagnostics Hub's and the probe's reads, the collision
+  modal's lead stamps, the close modal's entry times, the close review and
+  the Advanced tab's branch line.
+- **Seven reads log a failure unless it was aborted, each in its own
+  copy.** `readOrLog` in `components/story-settings/use-branch-line.ts`,
+  and the same few lines in six reads under `components/diagnostics/`
+  (`delta-log/use-delta-log-count.ts`, `probe/use-capture-totals.ts`,
+  `probe/use-capture-list.ts`, `probe/use-opened-capture.ts`,
+  `inspector/use-turn-deltas.ts`, `turn-boundaries-query.ts`). Smaller:
+  the Advanced tab's `timeLabel` formats a time as `closedAtLabel` does
+  (`components/chapters/chapter-copy.ts`). Found at Slice 7c.1's review
+  (2027-01-01). **Settled by** one helper that takes the read and its log
+  line, and one date label in `lib/i18n`.
+- **Two options of the settings save session no longer choose anything.**
+  `singleDirtyTab` and `resetOnStaleStore`
+  (`components/settings/save-session-core.tsx`) are on for App Settings
+  and, since Slice 7c.1, for Story Settings, the only two surfaces that
+  create a session; the core's own tests still run without them. Left as
+  options because 7c.1 ruled out core changes. **Settled by** making both
+  the core's one behaviour.
+- **A local embed that never settles keeps its model in use.**
+  `withLocalModelHold` (`lib/embedder/local/removal-mark.ts`) holds a
+  model until the call itself settles, even when its caller has stopped
+  waiting, so after a hung embed `Remove…` is refused for that model until
+  the app restarts. Read in the code, not seen: no such hang is known.
+  Found at Slice 7c.6's final review (2027-01-01); the slice bounds the
+  wait and leaves the hold as it was. **Settled by** a hold that a stuck
+  call can't keep, or by accepting it.
+
+- **A content edit moves a cut-off turn to "fell back" in the piggyback
+  record.** The edit removes `metadata.cutOff`
+  (`lib/actions/story-entries/operational.ts`), and the record reads a
+  turn as cut off from that mark or `stateReport.blockCutOff` alone
+  (`lib/piggyback/record.ts`). So a turn whose prose was cut, and which
+  so brought no block, counts as fell back once edited, as if the model
+  couldn't write it. Canon has both rules
+  ([data-model.md → Entry metadata shape](../data-model.md#entry-metadata-shape),
+  [classifier.md → Piggyback record](../memory/classifier.md#piggyback-record))
+  and doesn't say how they meet. Found at Slice 7c.3 (2027-01-01).
+  **Settled by** canon accepting it, or the report keeping the cut where
+  an edit doesn't reach.
+
+- **`Run classifier now` waiting on a Save that ends unreadable starts
+  over the old settings.** `commitSession`
+  (`lib/actions/stories/update-story-settings.ts`) throws on a stored
+  blob that fails the schema before it publishes to the open story, while
+  the save session counts that Save as committed and runs the queued
+  leave (`components/settings/save-session-core.tsx`). The pass then
+  reads the open story's settings from before the Save,
+  `Create mentioned places` among them. It needs a blob that goes bad
+  while the tab is open. Found at Slice 7c.3 (2027-01-01). **Settled
+  by** the start refusing while the story's settings are flagged
+  unreadable, or the session telling a queued leave how its Save ended.
+
+- **Two wireframes lag the Memory tab's spec.**
+  [`story-settings.html`](../ui/screens/story-settings/story-settings.html)
+  and the Story Defaults of
+  [`app-settings.html`](../ui/screens/app-settings/app-settings.html)
+  count the classifier cadence in turns, where the spec and the field
+  count entries. Their Prompt context has one `recent buffer` row and no
+  protected buffer row, which
+  [story-settings.md → Prompt context](../ui/screens/story-settings/story-settings.md#prompt-context)
+  specifies beside the partial chapter buffer. `app-settings.html` has
+  no `classifier context` row there either, and Slice 7c.9 builds from
+  it. Found at Slice 7c.3 (2027-01-01). **Settled by** redrawing those
+  rows.
+
+- **Fourteen hook and component tests wait a fixed 20 or 30 ms for a
+  read.** `settle`, `flush` or `idle` is such a timer in
+  `components/history/` (`history-tab`, `use-diff-outcomes`),
+  `components/story-settings/probe-section`, and
+  `components/diagnostics/` (`read-since`; `use-turn-deltas` under
+  `inspector/`; `delta-log-arrival` and
+  `use-delta-log-count` under `delta-log/`; `capture-header`,
+  `probe-badge`, `use-capture-list`, `use-capture-totals`,
+  `use-missing-capture`, `use-opened-capture` and `use-probe-arrival`
+  under `probe/`). A
+  stalled run can pass it before TanStack sets its zero timer: an
+  expected change then fails, and a "nothing changed" check can't fail.
+  The same wait failed one of the classifier panel's hook tests under
+  load. Found at Slice 7c.3 (2027-01-01). **Settled by** waiting on the
+  state where a change is expected, and on timer order where none is, as
+  `components/story-settings/use-branch-read.test.tsx` does.
+
+- **Four small pieces are written by hand in several places.** A guarded
+  JSON read (`CASE WHEN json_valid(…) THEN json_extract(…) END`) in
+  `lib/piggyback/record.ts`, `lib/db/story-entries/lead-stamps.ts` and
+  `lib/embedder-swap/app-deps.ts`, where `lib/db/readable-json.ts` could
+  hold it; an E2E read of a story's stored settings in about a dozen
+  specs; the `tablet640` viewport in `close-chapter-modal.stories.tsx`
+  and `piggyback-record.stories.tsx`, where `.storybook/preview.tsx` has
+  `phone360`; and the setup of the four branch-read hook tests in
+  `components/story-settings/`. None misbehaves. Found at Slice 7c.3's
+  review (2027-01-01). **Settled by** one helper for each.
+
+- **A reply can stream below the fold for a reader at the bottom.** A new
+  stream is judged by `lastDistance`, the last scroll event's reading,
+  not live geometry (`onStreamUpdate`, `lib/reader-scroll/arbiter.ts`),
+  against "At bottom → engaged"
+  ([reader-composer.md → Autoscroll](../ui/screens/reader-composer/reader-composer.md#autoscroll)).
+  Two E2E runs with the code instrumented: in every missed turn the live
+  distance as the card mounted was 80 px, within the tolerance, and
+  `lastDistance` was 142 px, so the stream started disengaged. Judging
+  by live geometry is not a safe fix: turns that were followed read 80
+  to 286 px live at the mount. Nor does 142 px always cause a miss: 4 of
+  7 turns that started disengaged at it were still followed. Found at
+  Slice 7c.3 (2027-01-01). **Settled by** judging a stream by where the
+  reader stood before the turn's own rows, or canon accepting the miss.
+
+- **Two tests can't see what they name.**
+  `lib/pipeline/definitions/generation-context.test.ts`, "reads no
+  entities from a roster another branch publishes during the buffer
+  reads", also passes when the builder reads the roster before the entry
+  reads: `openStory()` loads an empty `b1` roster, so both orders give
+  `[]`. `lib/ai/prompt-sections.test.ts`, "counts every history piece
+  directly without a price, and when it sits in the system half", also
+  passes with that condition removed from `pricesHistory`, since its
+  fixture's user half holds no history. Both by mutation, at Slice 7c.8's
+  task reviews (2027-01-01). **Settled by** a `b1` roster with a row in
+  it, and a user half with history.
+
+- **An Android build writes into pnpm's shared store.**
+  `@react-native-community/slider` 5.1.2 ships files under
+  `android/build/generated/`. Gradle's codegen overwrites them in place,
+  and they are hard links into the store, so every other worktree's copy
+  changes with them, and the next `pnpm install --offline` anywhere fails
+  with `ERR_PNPM_NO_OFFLINE_TARBALL`. A plain
+  `pnpm install --frozen-lockfile` fetches the package again, which mends
+  the store. Seen at Slice 7c.8's emulator check (2027-01-01). **Settled
+  by** a line in `dev-environment.md`, or by copying instead of linking:
+  for this package alone with the pnpmfile hook `importPackage`, since
+  `packageImportMethod` covers the whole install.
+
+- **The structural floor is composed twice.** `readStructuralFloor`
+  (`lib/retrieval/floor-read.ts`) repeats about ten lines of
+  `runRetrieval`'s (`lib/retrieval/run.ts`), and `floor-read.test.ts`
+  holds the two equal. Slice 7c.8 kept the copy to stay off lines that
+  Slice 7b.2 was changing, but 7b.2 was on `main` already. One shared
+  function, tried at the slice's review (2027-01-01), is nine lines
+  shorter with every test of both passing. `row-costs.ts` and `run.ts`
+  also each group awareness rows by happening and build the name map.
+  **Settled by** sharing the three.
+
+- **At a large font scale a field's own text is cut on Android.** At 2.0
+  on the emulator, every number field on Story Settings · Memory shows
+  the lower half of its value; at 1.3 it is whole. The control's height
+  is fixed (`h-control-*`, `components/ui/input.tsx`). Parked as
+  [The Delta log filter's placeholder is cut at large font scale](../parked.md#the-delta-log-filters-placeholder-is-cut-at-large-font-scale)
+  with "seen again" as its signal, so that has come, and for every
+  `Input`, not one placeholder. Seen at Slice 7c.8's review
+  (2027-01-01). **Settled by** a height that grows with the text.

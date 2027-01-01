@@ -174,10 +174,10 @@ export const AppSettings: Story = {
 }
 
 /**
- * Story Settings host shape — same chrome, lives on a Calendar tab
- * in the Settings section. Swap-warning AlertDialog (W1 / W2 / W3)
- * is a separate composition layer, intentionally outside this
- * compound's scope.
+ * Story Settings host shape — same chrome; no Calendar tab to host it
+ * there yet (M8.3). Swap-warning AlertDialog (W1 / W2 / W3) is a
+ * separate composition layer, intentionally outside this compound's
+ * scope.
  */
 export const StorySettings: Story = {
   render: () => (

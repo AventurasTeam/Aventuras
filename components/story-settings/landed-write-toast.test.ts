@@ -16,7 +16,7 @@ describe('toastLandedWrite', () => {
     toastLandedWrite('stale')
 
     expect(warning).toHaveBeenCalledWith(
-      'Saved, but this screen is out of date. Reload to see the current values.',
+      "Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.",
     )
     expect(error).not.toHaveBeenCalled()
   })

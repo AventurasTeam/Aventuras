@@ -388,10 +388,6 @@ async function* boundedRetrieval(
   if (Object.values(outcome.staleCounts).some((count) => count > 0))
     ctx.log.warn('retrieval.stale_after_sync', outcome.staleCounts)
 
-  // retrieval.md → Budget-fill termination wants a budget below its type's
-  // overhead surfaced, not absorbed. Until the Story Settings warning exists,
-  // this is the only signal that a type is seating nothing: candidates were
-  // ranked and every one of them was dropped, which no prompt ever shows.
   for (const [type, bundle] of Object.entries(outcome.bundles)) {
     if (bundle.funnel.poolSize > 0 && bundle.funnel.selectedCount === 0)
       ctx.log.warn('retrieval.type_seated_nothing', {

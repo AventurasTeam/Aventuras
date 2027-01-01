@@ -1593,7 +1593,9 @@ of past turns mark where the lead changes
 
 **Readers.** Three reads return the branch's flagged character, or
 null with none or two. `resolveLead` (`lib/world/lead.ts`) reads the
-entity map the caller holds and logs nothing; the render paths use it.
+entity map the caller holds and logs nothing; the render paths use it,
+and so do Story Settings' headroom estimate and row prices, which run
+outside any turn and would log a double again with each read.
 `resolveLeadLogged`, beside it, logs a double as `pipeline.lead_double`;
 the generation and classifier contexts and the chapter metadata and
 part calls read through it and hand the lead to templates as `lead`,
@@ -1639,9 +1641,12 @@ queries.
   blurb / log line / running notes. Shown on library cards
   (3-line ellipsis). Not injected into any LLM prompt; purely
   the user's own context surface.
-- `last_opened_at integer` — distinct from `updated_at` (which
-  reflects any write). Touched when the user navigates into the
-  story; drives the default `last-opened` sort on the library.
+- `last_opened_at integer` — distinct from `updated_at` (stamped when
+  the wizard saves the draft or creates the story, then by a save or
+  reset of its settings, About included, and by an embedding-model
+  change or re-index, a cancelled or declined one too). Touched when the
+  user navigates into the story; drives the default `last-opened` sort
+  on the library.
 
 **Library sort invariant:** `favorite DESC, <chosen_sort_key>` —
 favorited stories always float to the top within any filter. Mirrors
@@ -2610,10 +2615,12 @@ undo of the edit restores both; a regenerate replaces the entry and the
 mark with it. Untranslated, like `model`.
 
 A reply cut once its trailing block had begun keeps its whole story
-text, so it takes no `cutOff`; the narrative attempt's report records
-the cut instead, as `stateReport.blockCutOff`. A cut block may still
-parse, a cut in `<suggestions>` after `</state>` for one. The mark
-exists for the
+text, so it takes no `cutOff`. When it ends inside a trailing block left
+unfinished, an opener cut mid-name included, the narrative attempt's
+report records the cut instead, as `stateReport.blockCutOff`; a reply
+that stops right after a closed block takes neither mark. A cut block
+may still parse, a cut in `<suggestions>` after `</state>` for one. The
+mark exists for the
 [piggyback record](./memory/classifier.md#piggyback-record), which
 reads a turn that fell back with it as cut off rather than as a model
 that can't write the block. No card notice shows it; on a turn that

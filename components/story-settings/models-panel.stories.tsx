@@ -796,7 +796,7 @@ export const SaveKeepsAnotherScreensOverrides: Story = {
   },
 }
 
-// Its own Save resets nothing here, so the row it edited has to let go of the edit by itself.
+// The save resets the panel, folding the row as any save does; the row then follows the story.
 export const ARowSavedOverAStaleStoreFollowsTheStoryAgain: Story = {
   render: (args) => <RowHarness {...args} />,
   args: {
@@ -812,6 +812,27 @@ export const ARowSavedOverAStaleStoreFollowsTheStoryAgain: Story = {
     await save()
     await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1), WAIT)
     await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument(), WAIT)
+    await expandSettings('narrative')
+
+    storedRow.set(settings({ narrative: { ...FAST_REF, maxOutput: 900 } }))
+    const input = await sliderInput('narrative', 'maxOutput', COPY.maxOutput)
+    await waitFor(() => expect(input).toHaveValue('900'), WAIT)
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+  },
+}
+
+// No Save here, so no reset: the row has to let go of the edit by itself.
+export const ARowEditAnotherScreenStoresFollowsTheStoryAgain: Story = {
+  render: (args) => <RowHarness {...args} />,
+  beforeEach: () => storedRow.set(settings({ narrative: { ...FAST_REF, maxOutput: 512 } })),
+  play: async ({ args }) => {
+    await expandSettings('narrative')
+    await typeAndBlur('narrative', 'maxOutput', COPY.maxOutput, '700')
+    await screen.findByTestId('save-bar', {}, WAIT)
+
+    storedRow.set(settings({ narrative: { ...FAST_REF, maxOutput: 700 } }))
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument(), WAIT)
+    expect(args.onCommit).not.toHaveBeenCalled()
 
     storedRow.set(settings({ narrative: { ...FAST_REF, maxOutput: 900 } }))
     const input = await sliderInput('narrative', 'maxOutput', COPY.maxOutput)

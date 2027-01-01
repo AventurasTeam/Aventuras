@@ -147,7 +147,7 @@
         "title": "Context window · {{model}}",
         "inputLabel": "Window, in tokens",
         "serverReports": "Server reports {{tokens, number}}",
-        "note": "A lower figure caps every role on this model: narrative calls past it are refused, not shortened. A small window also splits a chapter close into parts and trims periodic classifier passes, which can lower their quality.",
+        "note": "A lower figure caps every role on this model: narrative calls and periodic classifier passes past it are refused, not shortened, and a refused pass holds up the story's turns. A small window also splits a chapter close into parts, which can lower its quality.",
         "save": "Save",
         "resetToDetected": "Reset to detected",
         "clear": "Clear",

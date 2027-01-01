@@ -29,7 +29,7 @@
   PR's alone, and the pass skips them (the milestone's R1 and R6.6;
   [Slice 7c.1](./01-story-settings-per-tab-saves.md) leaves R1's here
   too). The row-size warning's measure (R6.6) was settled at planning
-  (Open questions).
+  ([Implementation notes](#implementation-notes)).
 - **Shares files, unordered (C8):**
   - [Slice 7c.3](./03-classifier-panel-piggyback.md):
     `memory-knob-sections.tsx`, `memory-knobs.ts`,
@@ -73,8 +73,8 @@
 ## Goal
 
 Under Story Settings · Memory's retrieval budgets, a line says how much
-of the narrative model's window the budgets leave, recomputed as the
-Memory draft changes, with canon's non-blocking warnings and a
+of the narrative model's window the budgets have to share, recomputed
+as the Memory draft changes, with canon's non-blocking warnings and a
 `Set window` link when the window is unknown, and a warning per type
 whose budget is smaller than its rows. This delivers a read-only
 estimator in `lib/` that assembles the per-turn narrative prompt the
@@ -157,8 +157,8 @@ stored values for the rest. Canon wins where this summary differs.
 ### First task: one assembly, or a second builder
 
 The milestone left this to the first task; planning settled it as
-**Option A** (Open questions), and Implementation notes record it. The
-parity test below holds either way.
+**Option A**, and [Implementation notes](#implementation-notes) record
+it. The parity test below holds either way.
 
 **Why the turn's builder can't serve as it is.**
 `buildGenerationContext` takes run identity and flags only
@@ -402,20 +402,20 @@ owns the estimate's lifecycle.
 - **No estimate for the synchronous inputs.** A change to a budget,
   the threshold, full mode's projection or the app settings' window
   recomputes the state in the same render.
-- **Stale responses are dropped** by a request sequence; an estimate
+- **Stale responses are dropped:** only the newest start counts; an estimate
   that lands after a newer one started, or after the line went
   inactive, changes nothing. A branch change drops the held figure, so
   one branch's estimate never shows on another.
 - **The draft laid over the stored values.** The estimate's settings
-  are the stored settings with the draft's three buffer keys, and
-  `piggybackMode` (the draft's once 7c.3 has added it, the stored one
-  until then). Everything else is stored: the definition with its
+  are the stored settings with the draft's three buffer keys and its
+  `piggybackMode`. Everything else is stored: the definition with its
   calendar, the suggestion settings, `composerWrapPov`.
-- **Cost.** No read is cached: one estimate took 6 to 9 ms on desktop
-  (Open questions). A check on the slot AVD runs in the slice, and the
-  reads that don't depend on the draft (entities, scene, floor) are
-  cached per branch and refresh trigger only if one estimate passes
-  about 100 ms there.
+- **Cost.** No read is cached. One estimate took 6 to 9 ms on desktop,
+  and the reads that don't depend on the draft (entities, scene, floor)
+  were to be cached per branch and refresh trigger only if one estimate
+  passed about 100 ms on the slot AVD. The check there passed 100 ms and
+  the cache was not built
+  ([Implementation notes](#implementation-notes), with the figures).
 - **The token encoder.** Only opening a story warms it
   (`afterBranchPublished`, `lib/actions/stories/operational.ts`), and
   building it blocks the JS thread for about 285 ms on desktop and a
@@ -433,12 +433,12 @@ owns the estimate's lifecycle.
   budget is invalid: `budgetTotalOf` is null then, and the host's node
   shows nothing. Unmounted instead, the line would lose its figure each
   time a field is emptied to retype it, and flash its loading note.
-  Absent, the plain line renders as today, under the same condition,
-  testID and copy unchanged.
+  Absent, the plain line renders as today, under the same condition and
+  testID.
 - **`budgetTotalOf(draft: Pick<MemoryKnobsDraft, 'retrievalBudgets'>): number | null`**
   in `components/story-settings/memory-knobs.ts`: the five summed,
   null when any fails `KNOB_RULES.budget`. The plain line uses it.
-- **`budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode`** on
+- **`budgetsSummary?: (draft: MemoryKnobsDraft) => Exclude<ReactNode, undefined>`** on
   `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`). The panel owns
   the draft (`:43-44`), so the route can't build a node from it; the panel
   calls this with its live draft and passes the result as `summarySlot`,
@@ -518,7 +518,8 @@ owns the estimate's lifecycle.
 ### The budget-below-row-size warning (R6.6)
 
 It counts the rows that cost more than their type's whole budget, and
-names the largest: settled at planning (Open questions).
+names the largest: settled at planning
+([Implementation notes](#implementation-notes)).
 
 - **The three row texts get names.** `assembleCandidates` composes the
   happening, thread and chapter texts inline
@@ -565,7 +566,7 @@ names the largest: settled at planning (Open questions).
   refresh, so no row is encoded twice per refresh.
 - **Refresh** re-reads the rows with the estimate's triggers, not with
   draft edits: the texts don't depend on the draft. The comparison with
-  the draft's budgets runs about 200 ms after the last budget edit,
+  the draft's budgets runs about 600 ms after the last budget edit,
   since a budget typed digit by digit passes through values every row
   exceeds. The total and the headroom line still follow each edit at
   once.
@@ -792,7 +793,7 @@ row-size warning; none is renamed (C8).
     happenings shows the warning with the type, the count, the budget
     and the largest happening's name and cost, and Save still commits
     (play); the same budget at 0 shows none. In
-    `use-memory-headroom.test.tsx`, budget edits within 200 ms compare
+    `use-memory-headroom.test.tsx`, budget edits within 600 ms compare
     once, with the last value.
 18. `rg -n "Until the Story Settings warning exists" lib` prints
     nothing, and `git diff main -- lib/pipeline/definitions/per-turn-retrieval.ts`
@@ -829,7 +830,8 @@ row-size warning; none is renamed (C8).
     read beside `tab`, the Models branch's landing and the embedder
     block's `active`, and this slice's Memory-branch props
     (`budgetsSummary`, `active`) sit beside them (review check against
-    the diff); the `slot` landing tests in `tabs.test.ts` pass unedited.
+    the diff); the `slot` landing tests in `tabs.test.ts` and, since
+    7c.1, `use-story-settings-tabs.test.tsx` pass unedited.
 24. `git diff main -- lib/ai/index.ts` adds `promptEstimateOf` and
     removes nothing.
 25. If Milestone 7b's
@@ -898,7 +900,7 @@ row-size warning; none is renamed (C8).
   new assertion is mutation-checked: the parity test against a dropped
   floor and a dropped `piggybackFires`, the state test against a
   swapped `over` and `peak` order, the hook test against a removed
-  sequence check.
+  check for the newest start.
 - **Storybook:** `memory-headroom.stories.tsx` (states, the definition's
   `ok`, `missing` and `corrupt`, phone, the warning, Save with the
   session harness);
@@ -908,44 +910,119 @@ row-size warning; none is renamed (C8).
   `e2e/locators/story-settings.ts`. No new seed helper: the seeded
   model has no window.
 - **Manual:** the line on the slot AVD at phone width, and the
-  estimate's time on the seeded hero branch (Open questions); neither
-  blocks the slice.
+  estimate's time on the seeded hero branch
+  ([Implementation notes](#implementation-notes)); neither blocks the
+  slice.
 
 ## Open questions
 
-All three were settled at planning (2026-12-31).
-
-- **What the row-size warning measures (R6.6): the rows that cost more
-  than their type's whole budget, with their count and the largest one
-  by name.** Canon promises a warning for "a candidate larger than the
-  entire type budget", worded as "your happenings budget is below the
-  median happening size"
-  ([Budget-fill termination](../../../../memory/retrieval.md#budget-fill-termination)).
-  - _Why not the median._ On the seeded stories the median row costs 23
-    to 110 tokens, against default budgets of 400 to 1,800, so a warning
-    on the median would practically never show. The largest row there is
-    186 tokens. The row that does outgrow its budget is one a user
-    invested in, the case
-    [followups → Tuning and play testing](../../../../followups.md#tuning-and-play-testing)
-    names: a character with 80 words in each visual field and a 500-word
-    description costs 1,366 against 1,200, and lore reaches its 1,800 at
-    about 1,500 words. Both were built for the measurement.
-  - _Why the name._ It is usually one row, and a count alone leaves the
-    user to find it.
-  - _Its trade._ One large row keeps a warning up until the user raises
-    the budget, shortens the row or accepts it.
-  - _A budget of 0_ reads as the type turned off and warns about
-    nothing.
-- **The estimate's cost: no cache.** Timed in Node over an in-memory
-  database, with the token encoder warm and the count cache empty: 6 ms
-  on the hero branch and on Treasure Island, 9 ms in full mode with 278
-  entries and 46,466 tokens of history. Android wasn't timed; the slice
-  checks it on the slot AVD (When it runs).
-- **The first task's answer: Option A, one assembly.** Split in a
-  scratch copy as Scope: in describes, it typechecks, and
-  `generation-context.test.ts` and the tests of its three callers pass
-  unedited.
+None open. Planning settled each question this doc carried
+(2026-12-31); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+One pull request.
+
+### Developer decisions
+
+- **The row-size warning counts the rows that cost more than their
+  type's whole budget, and names the largest (D1),** where canon spoke of
+  the median row (R6.6). On the seeded stories the median row costs 23 to
+  110 tokens and the largest 186, against default budgets of 400 to
+  1,800, so a warning on the median would practically never show. What
+  does outgrow a budget is a row the user invested in, the case
+  [followups → Tuning and play testing](../../../../followups.md#tuning-and-play-testing)
+  names: a character with 80 words in each visual field and a 500-word
+  description costs 1,366 against 1,200, and lore reaches its 1,800 at
+  about 1,500 words (both built for the measurement). It is usually one
+  row, so a count alone would leave the user to find it. Accepted trade:
+  one large row keeps the warning up until the budget rises, the row
+  shrinks, or the user accepts it.
+- **A budget of 0 warns about nothing (D2):** it reads as the type turned
+  off. Any budget of 1 or more warns.
+- **The E2E spec reaches the cold screen through App Settings · Embedding
+  models (D3),** not by URL: testing.md allows `page.goto` only where no
+  in-app path exists.
+- **The line says what its figure is for** (the developer, 2027-01-01,
+  after the slice review). Canon's first wording was read as what is left
+  once the budgets are spent, and didn't say that the reply has to fit in
+  there too. Every form of the line now starts with `Budgets:`, the plain
+  total and Story Defaults' total ([Slice 7c.9](./09-story-defaults.md))
+  included, and the figure is "free for them and the reply". The words
+  alone changed: it is still what is free before the budgets, and nothing
+  is set aside for the reply.
+
+### The brief's other open questions
+
+- **One assembly, not a second builder (Option A).**
+  `generation-context.ts` is a read, `readGenerationSources`, and a pure
+  assembly, `assembleGenerationContext`, which the turn's builder and the
+  estimator both call. A variable or a projection added there reaches the
+  estimate by itself; only the narrative phase's glue, its flags and its
+  two renders, is written twice, and the parity test holds it. Tried in
+  a scratch copy at planning, the split typechecked, and
+  `generation-context.test.ts` and the tests of its three callers passed
+  unedited.
+- **No read is cached, although an estimate passes 100 ms on the
+  emulator.** Planning timed 6 ms on the hero branch and on Treasure
+  Island and 9 ms in full mode with 278 entries and 46,466 tokens of
+  history (Node, in-memory database, the token encoder warm and the count
+  cache empty). On the slot's emulator, in a non-dev bundle at a load of
+  7 to 12, the median was 84 ms on the hero branch (238 ms for the first
+  in the process) and 251 ms on that full-mode chapter (322 ms the first
+  time it was read), the encoder build not counted.
+  [When it runs](#when-it-runs) names a cache of the entity, scene and
+  floor reads past about 100 ms, which would hardly help here: in Node
+  those reads are under a tenth of that chapter's estimate, the two
+  renders over half and the entry read about a quarter. Those figures are
+  one process's; a second, at a load of 26 to 52, gave 197 and 493 ms,
+  and an emulator's times say nothing about a phone
+  ([dev-environment.md](../../../../dev-environment.md#comparing-on-a-slots-emulator)).
+  No cache was built, and the slice review settled it at that: the
+  estimate runs as the tab shows, after a run or a save and 200 ms after
+  a buffer edit or a piggyback toggle, and a field keeps what is typed
+  while the JS thread is busy. Counting from the blank render alone would
+  save under a third and hold only for a template that puts entry prose
+  nowhere but in its history. Timing it on a phone is in
+  [followups → UX](../../../../followups.md#ux).
+
+### What differs from the brief
+
+- **The token encoder is built two animation frames after the loading
+  note's commit,** not on an idle callback: on Android that can run ahead
+  of the first paint
+  ([lesson](../../../lessons-learned/rn-requestidlecallback-has-no-idle-signal.md)).
+  On a cold entry on the emulator the note painted before the figure.
+- **The summary slot stays mounted while a budget is invalid.** Its node
+  shows nothing then. Unmounted, the line lost its figure each time a
+  field was emptied to retype it, and flashed its loading note. Slice
+  7c.9's node has to render nothing for a null total by itself. An
+  `undefined` `summarySlot` counts as absent and brings the plain total
+  back: to show nothing, pass `null`, which is what `budgetsSummary`'s
+  type asks for.
+- **An invalid recent or protected buffer holds every estimate start,**
+  not the draft edit's alone: a settled run, a save, a new head entry or
+  regained focus starts nothing until both are valid again.
+- **Past the count cache's 2,000,000 characters, both halves together,
+  the check encodes the user half whole,** so `promptEstimateOf` no
+  longer equals its count as Scope and criterion 2 say. Past that size
+  the two figures can part, usually with the estimate low: 2% in the
+  largest gap measured (531,716 against 542,315), under half a percent
+  in eleven others. So the line can promise room the check then refuses.
+  Encoding the whole half in the estimate as well would block the UI for
+  half a second and more on each one (0.56 s for 2.1 million characters
+  on the desktop, under load), so the developer left it as a limit
+  (2027-01-01).
+- **The row comparison rests 600 ms, not the estimate's 200.** A phone
+  keyboard takes longer than 200 ms between digits, so a budget typed
+  there warned about every row at `1` and at `15`, and encoded them all
+  for it. A provisional choice of the slice review.
+- **"A run ended" is the generation store's `settleCount`,** not the run
+  gate going idle: one number that covers reversals too, as
+  `hooks/use-entry-index.ts` reads it.
+- **The row pools are the ranker's own filters** over a floor of the
+  `always` rows alone, so a rule added to a pool reaches the warning.
+- **A story with no current branch shows the error note,** as one with no
+  readable definition does: nothing is read for either, so the loading
+  note would have stood for good.
