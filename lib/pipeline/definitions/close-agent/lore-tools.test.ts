@@ -10,7 +10,7 @@ import { resetAllStores } from '@/lib/stores'
 
 import { CloseIds } from './ids'
 import type { CloseLedgerWriter } from './ledger'
-import { createLoreTool, LORE_BODY_LIMIT, updateLoreTool } from './lore-tools'
+import { createLoreTool, LORE_BODY_LIMIT, ownToolsOf, updateLoreTool } from './lore-tools'
 import { readRowTool } from './read-tools'
 import { turnInTextReason } from './text-checks'
 import { assertReplaySafe, type CloseTool, type ReadFields, type WriteContext } from './tool'
@@ -144,6 +144,7 @@ async function dispatchScripted(
     seeds?: readonly GuardRow[]
     part?: number
     setup?: DispatchSetup
+    loreCreateCap?: number
   } = {},
 ): Promise<LoreRun> {
   let writer: CloseLedgerWriter | undefined
@@ -155,6 +156,7 @@ async function dispatchScripted(
     calls,
     turns: { endEntryId: endEntryId(f), taskEntryIds: chapterEntryIds(f), part: opts.part ?? 1 },
     readFields: LORE_FIELDS,
+    loreCreateCap: opts.loreCreateCap,
     setup: (ids, ledger) => {
       writer = ledger
       opts.setup?.(ids, ledger)
@@ -189,11 +191,40 @@ describe('create_lore: the tool', () => {
     expect(createLoreTool).toMatchObject({ kind: 'write', name: 'create_lore', ids: {} })
   })
 
+  // The tool goes out in every step's cached prefix, so its text can't follow the setting.
+  it('names no cap in its description, only the body limit, and points at the Creates line', () => {
+    expect(createLoreTool.description.match(/\d+/g)).toEqual(['1200'])
+    expect(createLoreTool.description).toContain("the prompt's Creates line")
+  })
+
   it('holds a body to the embedder’s whole-text bound', () => {
     const over = 'x'.repeat(LORE_BODY_LIMIT + 1)
     expect(clampEmbeddedText({ name: '', description: over }).description).toHaveLength(
       LORE_BODY_LIMIT,
     )
+  })
+})
+
+// chapter-close.md → 3a: a cap of 0 offers no create.
+describe('ownToolsOf', () => {
+  const LORE_TASK_TOOLS: readonly CloseTool[] = [readRowTool, createLoreTool, updateLoreTool]
+
+  it('drops create_lore at a cap of 0, keeping the others in order', () => {
+    expect(ownToolsOf(LORE_TASK_TOOLS, 0).map((tool) => tool.name)).toEqual([
+      'read_row',
+      'update_lore',
+    ])
+  })
+
+  it.each([1, 3, 20])('returns the list itself at a cap of %s', (cap) => {
+    expect(ownToolsOf(LORE_TASK_TOOLS, cap)).toBe(LORE_TASK_TOOLS)
+  })
+
+  // By object: a stand-in task's tool of the same name isn't the one the cap omits.
+  it('keeps a tool that only shares the name', () => {
+    const standIn: CloseTool = { ...readRowTool, name: 'create_lore' }
+
+    expect(ownToolsOf([standIn], 0)[0]).toBe(standIn)
   })
 })
 
@@ -361,6 +392,31 @@ describe('create_lore', () => {
     expect(run.writer.landedCalls(createLoreTool)).toBe(3)
   })
 
+  it.each([
+    [
+      1,
+      'This close has created 1 lore row, its limit: extend or correct an existing row with update_lore instead.',
+    ],
+    [
+      7,
+      'This close has created 7 lore rows, its limit: extend or correct an existing row with update_lore instead.',
+    ],
+  ])("holds a close to a cap of %i, the refusal's note naming it", async (cap, note) => {
+    const run = await dispatchScripted(
+      f,
+      Array.from({ length: cap + 1 }, (_, i) =>
+        create({ title: `Toll rule ${i + 1}`, body: 'Paid at the far bank.' }),
+      ),
+      { loreCreateCap: cap },
+    )
+
+    expect(run.answers).toEqual([
+      ...Array.from({ length: cap }, (_, i) => ({ result: 'ok', id: `lo${i + 1}` })),
+      { result: 'rejected', reason: 'lore-cap', note },
+    ])
+    expect(await loreRows(f)).toHaveLength(cap)
+  })
+
   it('counts only landed creates toward the cap, an earlier task’s and part’s included', async () => {
     const earlier = (writer: CloseLedgerWriter, result: 'ok' | 'rejected', part: number) =>
       writer.record({
@@ -404,6 +460,18 @@ describe('create_lore', () => {
     expect(at.answers[0]).toMatchObject({ result: 'rejected', reason: 'lore-cap' })
     expect(at.calls.at(-1)).toMatchObject({ part: 2, result: 'rejected', reason: 'lore-cap' })
     expect((await loreRows(f)).map(({ title }) => title)).toEqual(['The Ferry Toll'])
+  })
+
+  // A backstop: a close at this cap never offers the tool (ownToolsOf).
+  it('refuses every create at a cap of 0', async () => {
+    const run = await dispatchScripted(
+      f,
+      [create({ title: 'The Ferry Toll', body: 'Paid at the far bank.' })],
+      { loreCreateCap: 0 },
+    )
+
+    expect(run.answers[0]).toMatchObject({ result: 'rejected', reason: 'lore-cap' })
+    expect(await loreRows(f)).toEqual([])
   })
 
   it('refuses a title a lore row holds, trimmed and case-folded, naming that row', async () => {
@@ -1222,6 +1290,7 @@ describe('update_lore', () => {
       survivorOf: () => undefined,
       clusterOf: () => undefined,
       landedCalls: () => 0,
+      loreCreateCap: 3,
       turns: [t5],
       proseEntryId: t5,
       guard: (rows) =>

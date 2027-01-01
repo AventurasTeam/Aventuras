@@ -1,8 +1,10 @@
+import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { generateToolStep, type ResolveModelConfig } from '@/lib/ai'
+import { generateToolStep, type ResolveModelConfig, type ToolStepCall } from '@/lib/ai'
+import type { ChapterPartCut } from '@/lib/chapters'
 import { branches, entities, lore, type StoryMode } from '@/lib/db'
-import { resetAllStores } from '@/lib/stores'
+import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { IDENTITY_READ_FIELDS, identityTask } from './identity'
 import { CloseIds } from './ids'
@@ -85,6 +87,7 @@ function promptContextFor(
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: opts.landedCalls ?? (() => 0),
+    loreCreateCap: 3,
     phase: phaseContextFor({
       actionId,
       db: fx.ctx.db,
@@ -177,6 +180,15 @@ describe('loreTask', () => {
     expect(start?.show.limits).toEqual({ creates: 3, left: 1, bodyChars: 1200 })
     expect(landedCalls).toHaveBeenCalledWith(createLoreTool)
     expect((await startOf()).start?.show.limits).toEqual({ creates: 3, left: 3, bodyChars: 1200 })
+    expect((await startOf({ landedCalls: () => 4 })).start?.show.limits).toEqual({
+      creates: 3,
+      left: 0,
+      bodyChars: 1200,
+    })
+    const spent = await startOf({ landedCalls: () => 3 })
+    const { user } = loreTask.render(spent.start!, { ...spent.ctx, writesSoFar: '' })
+    expect(user).toContain('with create_lore and update_lore.')
+    expect(user).toContain('At most 3 new lore rows per chapter, across all its parts; 0 left.')
   })
 
   it("reads only the close's branch, where a fork holds a lore row of its own", async () => {
@@ -310,6 +322,26 @@ describe('loreTask', () => {
     )
   })
 
+  // memory/chapter-close.md → 3a.
+  it('tells a close at a cap of 0 to extend or correct a row, naming no create', async () => {
+    await putLoreRow(fx, { id: LORE_ROWS.eldrin, title: 'House Eldrin' })
+    const ctx = { ...promptContextFor(fx, idsWithTurns(fx)), loreCreateCap: 0 }
+    const start = await loreTask.start(ctx)
+
+    const { user } = loreTask.render(start!, { ...ctx, writesSoFar: '' })
+
+    expect(start?.show.limits).toEqual({ creates: 0, left: 0, bodyChars: 1200 })
+    expect(user).toContain(
+      "Keep the story's lore true to this chapter, with update_lore. A lore row holds what the story's world is",
+    )
+    expect(user).toContain(
+      '- Creates. This close creates no lore row: extend or correct one below with update_lore.\n- Bodies.',
+    )
+    expect(user).not.toContain('create_lore')
+    expect(user).not.toContain('At most 0')
+    expect(user).toContain('# Lore rows\n- lo1: House Eldrin')
+  })
+
   it('ends the user half with the writes so far', async () => {
     const { ctx, start } = await startOf()
     const writes = '- update_character Tobin (c1): state.traits'
@@ -343,8 +375,8 @@ describe('loreTask', () => {
   })
 })
 
-// The opening through the third reply (positions 1-7), as one part.
-function closePhaseFor(fx: CloseFixture): PhaseContext {
+// The opening through the third reply (positions 1-7), as one part unless cut.
+function closePhaseFor(fx: CloseFixture, cuts?: readonly ChapterPartCut[]): PhaseContext {
   return closePhaseContext(fx, {
     actionId: 'act_lore_close',
     range: {
@@ -352,7 +384,14 @@ function closePhaseFor(fx: CloseFixture): PhaseContext {
       startEntryId: fx.entries[0]!.id,
       endEntryId: fx.replyIds[2]!,
     },
+    cuts,
   })
+}
+
+// A phase context snapshots the stores as it is built, so the cap is stored first.
+async function storeLoreCap(cap: number): Promise<void> {
+  const settings = { ...appSettingsStore.getAppSettings(), closeLoreCreateCap: cap }
+  expect(await hydrateAppSettings(async () => settings)).toEqual({ status: 'ok' })
 }
 
 const LORE_ONLY: CloseAgentSlots = {
@@ -392,5 +431,199 @@ describe('Lore in a close', () => {
     expect(request.prompt.user).toContain('# Lore rows\nNone yet.')
     expect(request.prompt.user).toContain('across all its parts; 3 left.')
     expect(closeLedgerOf(ctx.intermediates)?.stopped).toEqual([])
+  })
+
+  const createCall = (toolCallId: string, title: string, turn: string): ToolStepCall => ({
+    toolCallId,
+    toolName: 'create_lore',
+    input: {
+      title,
+      body: 'Kept by the ferrymen since the river was charted.',
+      turns: [turn],
+      why: 'The innkeeper and the ferryman name it.',
+    },
+  })
+
+  it('holds a cap of 5 across two parts: five creates land, the sixth is refused naming 5', async () => {
+    await storeLoreCap(5)
+    vi.mocked(generateToolStep)
+      .mockResolvedValueOnce(
+        stepWith([
+          createCall('k1', 'The ferry toll', 't4'),
+          createCall('k2', 'The Harrow landing', 't4'),
+          createCall('k3', 'The drovers of Harrow', 't3'),
+        ]),
+      )
+      .mockResolvedValueOnce(stepWith([]))
+      .mockResolvedValueOnce(
+        stepWith([
+          createCall('k4', 'The courier seal', 't7'),
+          createCall('k5', 'The night crossing', 't7'),
+          createCall('k6', 'The river charter', 't7'),
+        ]),
+      )
+    // Part 1 is t1-t4, part 2 t5-t7: each create cites its own part's turn.
+    const ctx = closePhaseFor(fx, [
+      { part: 1, startEntryId: fx.entries[0]!.id, endEntryId: fx.entries[3]!.id, tokens: 0 },
+      { part: 2, startEntryId: fx.entries[4]!.id, endEntryId: fx.entries[6]!.id, tokens: 0 },
+    ])
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    const requests = vi.mocked(generateToolStep).mock.calls.map(([, request]) => request)
+    expect(requests).toHaveLength(4)
+    expect(requests[0]!.prompt.user).toContain(
+      'At most 5 new lore rows per chapter, across all its parts; 5 left.',
+    )
+    expect(requests[2]!.prompt.user).toContain(
+      'At most 5 new lore rows per chapter, across all its parts; 2 left.',
+    )
+    expect(
+      closeLedgerOf(ctx.intermediates)?.calls.map((call) => [call.part, call.result, call.reason]),
+    ).toEqual([
+      [1, 'ok', undefined],
+      [1, 'ok', undefined],
+      [1, 'ok', undefined],
+      [2, 'ok', undefined],
+      [2, 'ok', undefined],
+      [2, 'rejected', 'lore-cap'],
+    ])
+    expect(requests[3]!.messages.at(-1)).toMatchObject({
+      role: 'tool',
+      content: [
+        { toolCallId: 'k4', output: { value: { result: 'ok' } } },
+        { toolCallId: 'k5', output: { value: { result: 'ok' } } },
+        {
+          toolCallId: 'k6',
+          output: {
+            value: {
+              result: 'rejected',
+              reason: 'lore-cap',
+              note: 'This close has created 5 lore rows, its limit: extend or correct an existing row with update_lore instead.',
+            },
+          },
+        },
+      ],
+    })
+    expect(await fx.ctx.db.select({ id: lore.id }).from(lore)).toHaveLength(5)
+  })
+})
+
+// memory/chapter-close.md → 3a: a cap of 0 stops creates and keeps updates.
+describe('Lore in a close at a cap of 0', () => {
+  let fx: CloseFixture
+
+  beforeEach(async () => {
+    vi.mocked(generateToolStep).mockReset()
+    vi.mocked(generateToolStep).mockResolvedValue(stepWith([]))
+    __setCloseAgentSlots(LORE_ONLY)
+    fx = await openCloseFixture()
+    await storeLoreCap(0)
+  })
+
+  afterEach(() => {
+    __setCloseAgentSlots(undefined)
+    resetAllStores()
+  })
+
+  const requestsSent = () => vi.mocked(generateToolStep).mock.calls.map(([, request]) => request)
+  const storedLore = () =>
+    fx.ctx.db
+      .select({ title: lore.title, body: lore.body })
+      .from(lore)
+      .where(eq(lore.branchId, fx.branchId))
+
+  it('makes no call on a branch with no lore row, its place in the run still named', async () => {
+    const { events, result } = await drainApplying(closePhaseFor(fx), fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(generateToolStep).not.toHaveBeenCalled()
+    expect(events).toEqual([
+      { type: 'close_task_start', task: 'lore', part: 1, index: 2, total: 7 },
+    ])
+  })
+
+  it('offers read_row and update_lore alone on every request, and lands an update', async () => {
+    await putLoreRow(fx, { id: LORE_ROWS.eldrin, title: 'House Eldrin' })
+    vi.mocked(generateToolStep)
+      .mockResolvedValueOnce(
+        stepWith([{ toolCallId: 'k1', toolName: 'read_row', input: { id: 'lo1' } }]),
+      )
+      .mockResolvedValueOnce(
+        stepWith([
+          {
+            toolCallId: 'k2',
+            toolName: 'update_lore',
+            input: {
+              id: 'lo1',
+              body: 'The house that holds the ferry toll by charter.',
+              turns: ['t7'],
+              why: 'Tobin names who set the toll.',
+            },
+          },
+        ]),
+      )
+    const ctx = closePhaseFor(fx)
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(requestsSent().map(({ tools }) => Object.keys(tools))).toEqual([
+      ['read_row', 'update_lore'],
+      ['read_row', 'update_lore'],
+      ['read_row', 'update_lore'],
+    ])
+    expect(requestsSent()[0]!.prompt.user).toContain('This close creates no lore row')
+    expect(await storedLore()).toEqual([
+      { title: 'House Eldrin', body: 'The house that holds the ferry toll by charter.' },
+    ])
+    expect(
+      closeLedgerOf(ctx.intermediates)?.calls.map(({ tool, result }) => [tool, result]),
+    ).toEqual([
+      ['read_row', 'ok'],
+      ['update_lore', 'ok'],
+    ])
+  })
+
+  // A real step returns such a call as invalid, the tool being unknown to it. Scripted as a valid
+  // one, it shows the driver holds no such tool either.
+  it('dispatches no create_lore', async () => {
+    await putLoreRow(fx, { id: LORE_ROWS.eldrin, title: 'House Eldrin' })
+    vi.mocked(generateToolStep).mockResolvedValueOnce(
+      stepWith([
+        {
+          toolCallId: 'k1',
+          toolName: 'create_lore',
+          input: {
+            title: 'The Ferry Toll',
+            body: 'Paid at the far bank.',
+            turns: ['t7'],
+            why: 'Tobin names the toll.',
+          },
+        },
+      ]),
+    )
+    const ctx = closePhaseFor(fx)
+
+    await drainApplying(ctx, fx)
+
+    expect(requestsSent()[1]!.messages.at(-1)).toMatchObject({
+      role: 'tool',
+      content: [
+        {
+          toolCallId: 'k1',
+          output: {
+            type: 'json',
+            value: {
+              result: 'rejected',
+              reason: expect.stringContaining("create_lore is not one of this task's tools"),
+            },
+          },
+        },
+      ],
+    })
+    expect(closeLedgerOf(ctx.intermediates)?.calls).toEqual([])
+    expect((await storedLore()).map(({ title }) => title)).toEqual(['House Eldrin'])
   })
 })

@@ -178,6 +178,36 @@ describe('hydrateAppSettings', () => {
   })
 })
 
+describe('hydrateAppSettings: the lore cap', () => {
+  const hydrateWith = (row: Record<string, unknown>) =>
+    hydrateAppSettings(async () => ({ ...VALID_CONFIG, ...row }))
+  const storedCap = () => appSettingsStore.getAppSettings().closeLoreCreateCap
+
+  it("holds the row's cap", async () => {
+    expect(await hydrateWith({ closeLoreCreateCap: 7 })).toEqual({ status: 'ok' })
+    expect(storedCap()).toBe(7)
+  })
+
+  it('goes back to 3 with no row', async () => {
+    await hydrateWith({ closeLoreCreateCap: 7 })
+
+    expect(await hydrateAppSettings(async () => undefined)).toEqual({ status: 'ok' })
+
+    expect(storedCap()).toBe(3)
+  })
+
+  it('reads a row holding 25 as config-corrupt and applies none of it', async () => {
+    await hydrateWith({ closeLoreCreateCap: 7 })
+    const before = appSettingsStore.getAppSettings()
+
+    const result = await hydrateWith({ closeLoreCreateCap: 25, defaultProviderId: 'prov-new' })
+
+    expect(result.status).toBe('config-corrupt')
+    expect(appSettingsStore.getAppSettings()).toEqual(before)
+    expect(storedCap()).toBe(7)
+  })
+})
+
 describe('hydrateAppSettings: the redaction set', () => {
   function providerWith(apiKey: string, customHeaders?: Record<string, string>) {
     return {

@@ -5,7 +5,7 @@ import { lore, type StoryMode } from '@/lib/db'
 import { compareId } from '@/lib/list-modules'
 import { TEMPLATE_IDS } from '@/lib/prompts'
 
-import { createLoreTool, LORE_BODY_LIMIT, LORE_CREATE_CAP, updateLoreTool } from './lore-tools'
+import { createLoreTool, LORE_BODY_LIMIT, updateLoreTool } from './lore-tools'
 import { readRowTool, refsIn } from './read-tools'
 import type { CloseTaskDef, TaskPromptContext, TaskStart } from './task'
 import type { ReadFields } from './tool'
@@ -34,8 +34,8 @@ export type LoreShow = {
   lead: ShownLead | null
 }
 
-// memory/chapter-close.md → Run order: the lore titles; starts whenever the part has turns, so a
-// story with no lore can still get its first row.
+// memory/chapter-close.md → Run order: the lore titles. Turns are enough to start on, so a story
+// with no lore can still get its first row; a cap of 0 makes none, so it takes a row to update.
 async function startLore(ctx: TaskPromptContext): Promise<TaskStart<LoreShow> | null> {
   const { closeTurns, proseTokens, lead } = await readTaskTurns(ctx)
   if (!hasTurns(closeTurns)) return null
@@ -43,6 +43,7 @@ async function startLore(ctx: TaskPromptContext): Promise<TaskStart<LoreShow> | 
     .select({ id: lore.id, title: lore.title })
     .from(lore)
     .where(eq(lore.branchId, ctx.branchId))
+  if (ctx.loreCreateCap === 0 && rows.length === 0) return null
   // Code units, never localeCompare: host locale would make the prompt's row order device-dependent.
   rows.sort((a, b) => compareId(a.title, b.title) || compareId(a.id, b.id))
   // Every row's handle first, so one a title names keeps the number of its place in the list.
@@ -58,8 +59,8 @@ async function startLore(ctx: TaskPromptContext): Promise<TaskStart<LoreShow> | 
       proseTokens,
       lore: shown.map(({ row, id }) => ({ id, title: ctx.ids.withHandles(row.title) })),
       limits: {
-        creates: LORE_CREATE_CAP,
-        left: Math.max(0, LORE_CREATE_CAP - ctx.landedCalls(createLoreTool)),
+        creates: ctx.loreCreateCap,
+        left: Math.max(0, ctx.loreCreateCap - ctx.landedCalls(createLoreTool)),
         bodyChars: LORE_BODY_LIMIT,
       },
       // Last: the rows above keep their handles.

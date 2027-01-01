@@ -70,6 +70,8 @@ type DispatchSpec = {
   outcome?: TxResult['outcome']
   /** The range embed's clusters (happening ids), parked as the close parks them; none by default. */
   clusters?: readonly (readonly string[])[]
+  /** The close's cap on lore creates; 3 when absent. */
+  loreCreateCap?: number
 }
 
 const KIND = 'close-dispatch-test'
@@ -118,6 +120,7 @@ async function* dispatchPhase(
     survivorOf: (table, id) => writer.survivorOf(table, id),
     clusterOf: (happeningId) => closeClusterOf(phase.intermediates, happeningId),
     landedCalls: (tool) => writer.landedCalls(tool),
+    loreCreateCap: spec.loreCreateCap ?? 3,
     phase,
     taskEntryIds: turns.taskEntryIds,
     readSet,

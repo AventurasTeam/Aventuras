@@ -129,6 +129,7 @@ function promptContextFor(
     readFields: HAPPENINGS_READ_FIELDS,
     survivorOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
     clusterOf: () => undefined,
     phase: phaseContextFor({
       actionId,
