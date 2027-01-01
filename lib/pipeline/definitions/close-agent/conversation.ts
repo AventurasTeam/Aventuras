@@ -72,12 +72,17 @@ export function openConversation({ system, user }: PromptHalves): PartConversati
   return { system, openingUser: user, tail: [] }
 }
 
+// A server with no reasoning parser leaves it in the text, its opening tag at times in the prompt.
+const REASONING_END = '</think>'
+
 // Reasoning alone doesn't count: a template that strips earlier turns' reasoning would leave an
 // empty assistant turn.
+const hasAnswer = (text: string): boolean => text.split(REASONING_END).at(-1)?.trim() !== ''
+
 function hasText(message: ModelMessage): boolean {
   if (message.role !== 'assistant') return false
-  if (typeof message.content === 'string') return message.content.trim() !== ''
-  return message.content.some((part) => part.type === 'text' && part.text.trim() !== '')
+  if (typeof message.content === 'string') return hasAnswer(message.content)
+  return message.content.some((part) => part.type === 'text' && hasAnswer(part.text))
 }
 
 /**

@@ -154,9 +154,10 @@ assistant message appends to the conversation so the next task's user
 message follows an assistant turn. An empty finish clears the
 conversation instead: a last reply with no text that isn't blank,
 reasoning alone and no message at all included, since a template that
-strips earlier turns' reasoning would leave an empty assistant turn. If
-a custom prompt pack renders a different system half for
-one prose task than the active part conversation's, the conversation
+strips earlier turns' reasoning would leave an empty assistant turn.
+Text up to a `</think>` is reasoning too, as a server with no reasoning
+parser sends it. If a custom prompt pack renders a different system half
+for one prose task than the active part conversation's, the conversation
 resets before that task so its system half takes effect.
 
 When a task runs on a conversation carrying earlier tasks' history,

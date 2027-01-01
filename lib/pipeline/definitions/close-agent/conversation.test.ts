@@ -785,6 +785,17 @@ describe('PartCarrier', () => {
     })
   })
 
+  it('carries a finish that answers after reasoning left in its text, whole', () => {
+    const carrier = new PartCarrier()
+    const reply = says('<think>Not lore.</think>\n\nNothing to change.')
+    carrier.finish(openConversation(LORE), [reply])
+
+    expect(carrier.join(IDENTITY)).toMatchObject({
+      carried: true,
+      conversation: { tail: [reply, { role: 'user', content: '# Your task: identity' }] },
+    })
+  })
+
   it('hands the conversation to one task, which gives it back by finishing', () => {
     const carrier = new PartCarrier()
     carrier.finish(openConversation(LORE), [says('Done.')])
@@ -1009,6 +1020,11 @@ describe('one conversation per part under single', () => {
     ['only blank text', [{ type: 'text', text: ' \n' }]],
     ['a blank bare string', ' \n'],
     ['reasoning alone', [{ type: 'reasoning', text: 'Nothing here is lore.' }]],
+    ['reasoning alone, as text', [{ type: 'text', text: '<think>Not lore.</think>\n\n' }]],
+    [
+      'reasoning whose opening tag the prompt held',
+      [{ type: 'text', text: 'Not lore.\n</think>\n' }],
+    ],
     ['no model message', null],
   ])('starts the next task fresh after a finish with %s', async (_, content) => {
     __setCloseAgentSlots(prose(standIn('lore'), standIn('identity')))
