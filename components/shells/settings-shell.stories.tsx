@@ -252,86 +252,69 @@ export const DraftSurvivesTabSwitch: Story = {
   },
 }
 
-/** Phone, dirty, list showing: `barBelowPanes` lifts the bar below it so Save stays reachable. */
-export const PhoneListStateShowsSaveBar: Story = {
-  globals: { viewport: { value: 'mobile2' } },
-  render: () => (
-    <SettingsShell<StorySettingsTabId, null>
-      groups={STORY_GROUPS}
-      activeTab={null}
-      onSelectTab={noop}
-      panelData={null}
-      renderPanel={() => <Placeholder />}
-      saveBar={<SaveBar dirtyFields={['title']} onSave={noop} onDiscard={noop} />}
-      barBelowPanes
-    />
-  ),
+function DirtyShell({ activeTab }: { activeTab: StorySettingsTabId | null }) {
+  return (
+    <View className="min-h-0 flex-1">
+      <TierMark />
+      <SettingsShell<StorySettingsTabId, null>
+        groups={STORY_GROUPS}
+        activeTab={activeTab}
+        onSelectTab={noop}
+        panelData={null}
+        renderPanel={() => <Placeholder />}
+        saveBar={<SaveBar dirtyFields={['title']} onSave={noop} onDiscard={noop} />}
+      />
+    </View>
+  )
+}
+
+function expectAtTheFrameFoot(bar: HTMLElement) {
+  expect(bar.getBoundingClientRect().bottom).toBeCloseTo(
+    screen.getByTestId('shell-frame').getBoundingClientRect().bottom,
+    0,
+  )
+}
+
+/** Phone, no tab open: a supplied bar hides with the detail pane it belongs to. */
+export const PhoneListStateHidesSaveBar: Story = {
+  globals: PHONE,
+  render: () => <DirtyShell activeTab={null} />,
   play: async () => {
-    // RN-Web's Dimensions reaches the phone tier on an async resize after mount.
-    await waitFor(() => expect(screen.getByTestId(DETAIL_PANE_ID)).not.toBeVisible())
-    const bar = screen.getByTestId('save-bar')
-    expect(bar).toBeVisible()
-    expect(screen.getByTestId(DETAIL_PANE_ID)).not.toContainElement(bar)
+    await waitForTier('phone', WAIT)
+    await waitFor(() => expect(screen.getByTestId(DETAIL_PANE_ID)).not.toBeVisible(), WAIT)
     expect(screen.getByRole('tab', { name: storyTab('about') })).toBeVisible()
-    const barRect = bar.getBoundingClientRect()
-    expect(barRect.top).toBeGreaterThanOrEqual(
-      screen.getByRole('tablist').getBoundingClientRect().bottom,
-    )
-    expect(barRect.bottom).toBeCloseTo(
-      screen.getByTestId('shell-frame').getBoundingClientRect().bottom,
-      0,
-    )
+    expect(screen.getAllByTestId('save-bar')).toHaveLength(1)
+    expect(screen.getByTestId('save-bar')).not.toBeVisible()
   },
 }
 
-/** Phone, tab open: exactly one bar at the foot; lifted vs in-pane mounting is not pinned. */
+/** Phone, tab open: exactly one bar, the detail pane's own foot. */
 export const PhoneTabOpenShowsSaveBar: Story = {
-  globals: { viewport: { value: 'mobile2' } },
-  render: () => (
-    <SettingsShell<StorySettingsTabId, null>
-      groups={STORY_GROUPS}
-      activeTab="about"
-      onSelectTab={noop}
-      panelData={null}
-      renderPanel={() => <Placeholder />}
-      saveBar={<SaveBar dirtyFields={['title']} onSave={noop} onDiscard={noop} />}
-      barBelowPanes
-    />
-  ),
+  globals: PHONE,
+  render: () => <DirtyShell activeTab="about" />,
   play: async () => {
+    await waitForTier('phone', WAIT)
     // The rail hides only on phone with a tab open; `hidden` keeps it queryable.
-    await waitFor(() => expect(screen.getByRole('tablist', { hidden: true })).not.toBeVisible())
+    await waitFor(
+      () => expect(screen.getByRole('tablist', { hidden: true })).not.toBeVisible(),
+      WAIT,
+    )
     const bars = screen.getAllByTestId('save-bar')
     expect(bars).toHaveLength(1)
     expect(bars[0]).toBeVisible()
-    expect(bars[0].getBoundingClientRect().bottom).toBeCloseTo(
-      screen.getByTestId('shell-frame').getBoundingClientRect().bottom,
-      0,
-    )
+    expect(screen.getByTestId(DETAIL_PANE_ID)).toContainElement(bars[0])
+    expectAtTheFrameFoot(bars[0])
   },
 }
 
 /** Desktop keeps the bar inside the detail pane, spanning the editable pane only. */
 export const DesktopKeepsSaveBarInDetailPane: Story = {
-  render: () => (
-    <SettingsShell<StorySettingsTabId, null>
-      groups={STORY_GROUPS}
-      activeTab="about"
-      onSelectTab={noop}
-      panelData={null}
-      renderPanel={() => <Placeholder />}
-      saveBar={<SaveBar dirtyFields={['title']} onSave={noop} onDiscard={noop} />}
-      barBelowPanes
-    />
-  ),
+  render: () => <DirtyShell activeTab="about" />,
   play: async () => {
     const detailPane = await screen.findByTestId(DETAIL_PANE_ID)
     await waitFor(() => expect(within(detailPane).getByTestId('save-bar')).toBeVisible())
     // The shell still fills its host: the bar is the detail pane's footer.
-    expect(within(detailPane).getByTestId('save-bar').getBoundingClientRect().bottom).toBeCloseTo(
-      screen.getByTestId('shell-frame').getBoundingClientRect().bottom,
-      0,
-    )
+    expectAtTheFrameFoot(within(detailPane).getByTestId('save-bar'))
   },
 }
 
@@ -380,7 +363,6 @@ function StoryPhoneHarness() {
         onSelectTab={setActiveTab}
         panelData={null}
         renderPanel={(id) => (id === 'about' ? <DraftPanel /> : <Placeholder />)}
-        barBelowPanes
       />
     </View>
   )

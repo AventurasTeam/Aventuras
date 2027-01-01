@@ -377,7 +377,6 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
         onSelectTab={requestTab}
         panelData={panelData}
         renderPanel={renderPanel}
-        barBelowPanes
         saveBar={
           <StorySettingsSaveBar
             enabled={isFocused}

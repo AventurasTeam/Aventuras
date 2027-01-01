@@ -49,13 +49,8 @@ type SettingsShellProps<TId extends string, TPanelData> = {
    * and compile.
    */
   renderPanel: (id: TId, data: TPanelData) => ReactElement
-  /** Below the panel scroller in the detail pane, except on phone with `barBelowPanes`. */
+  /** Below the panel scroller in the detail pane, so phone's tab list never shows it. */
   saveBar?: ReactNode
-  /**
-   * Phone: bar below both panes, for a session dirty on the tab list (its collapse is unguarded):
-   * Story Settings alone, until its per-tab saves (M7c).
-   */
-  barBelowPanes?: boolean
 }
 
 export function SettingsShell<TId extends string, TPanelData>({
@@ -65,12 +60,9 @@ export function SettingsShell<TId extends string, TPanelData>({
   panelData,
   renderPanel,
   saveBar,
-  barBelowPanes = false,
 }: SettingsShellProps<TId, TPanelData>): ReactElement {
   const tabIds = groups.flatMap((group) => group.tabs.map((tab) => tab.id))
   const isPhone = useTier() === 'phone'
-  // Phone shows one pane at a time: a bar in the detail pane is hidden with it on the tab list.
-  const barBelow = isPhone && barBelowPanes
 
   const rail = (
     <ScrollView
@@ -112,7 +104,7 @@ export function SettingsShell<TId extends string, TPanelData>({
         </View>
       ))}
       {/* Outside the scroller — see docs/ui/patterns/save-sessions.md#visual. */}
-      {barBelow ? null : saveBar}
+      {saveBar}
     </View>
   )
 
@@ -126,7 +118,6 @@ export function SettingsShell<TId extends string, TPanelData>({
         listPane={rail}
         detailPane={detailPane}
       />
-      {barBelow ? saveBar : null}
     </KeyboardInsetColumn>
   )
 }
