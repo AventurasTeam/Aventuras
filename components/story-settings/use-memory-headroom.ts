@@ -1,0 +1,243 @@
+import { useContext, useEffect, useRef, useState } from 'react'
+
+import { useBranchTailId } from '@/hooks/use-branch-tail-id'
+import { modelConfigOf } from '@/lib/ai'
+import type { StoryDefinition, StorySettings } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
+import type { NarrativeBaseline } from '@/lib/pipeline'
+import type { RowCosts } from '@/lib/retrieval'
+import { appSettingsStore, generationStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
+
+import { HeadroomReadsContext } from './headroom-reads'
+import {
+  budgetRowsWarnings,
+  headroomWindowOf,
+  memoryHeadroomState,
+  type BudgetRowsWarning,
+  type MemoryHeadroomState,
+} from './memory-headroom-state'
+import { KNOB_RULES, type MemoryKnobsDraft } from './memory-knobs'
+
+/** How long an edit rests before what it changes is read or compared again. */
+export const HEADROOM_DEBOUNCE_MS = 200
+
+export type MemoryHeadroomHookInput = {
+  branchId: string | null
+  /** The story's stored settings, by identity: a new object re-reads at once. */
+  settings: StorySettings
+  /** Null while the stored definition is missing or unreadable. By identity: a new object re-reads. */
+  definition: StoryDefinition | null
+  draft: MemoryKnobsDraft
+  /** The Memory tab is shown on a focused screen; nothing is read otherwise. */
+  active: boolean
+}
+
+/** The input with the two store values that move as the branch's rows do. */
+type ReadInput = MemoryHeadroomHookInput & { tailId: string | null; settleCount: number }
+
+type BufferKnobs = Pick<
+  StorySettings,
+  'fullChapterInBuffer' | 'partialChapterBuffer' | 'protectedBuffer'
+>
+
+/** What an estimate started on. */
+type Started = Pick<ReadInput, 'tailId' | 'settleCount' | 'settings'> & {
+  branchId: string
+  definition: StoryDefinition
+  buffers: BufferKnobs
+}
+
+const sameBuffers = (a: BufferKnobs, b: BufferKnobs): boolean =>
+  a.fullChapterInBuffer === b.fullChapterInBuffer &&
+  a.partialChapterBuffer === b.partialChapterBuffer &&
+  a.protectedBuffer === b.protectedBuffer
+
+const sameStored = (a: Started, b: Started): boolean =>
+  a.tailId === b.tailId &&
+  a.settleCount === b.settleCount &&
+  a.settings === b.settings &&
+  a.definition === b.definition
+
+type HeldEstimate = { branchId: string | null; estimate: NarrativeBaseline | null }
+
+/** The branch's last estimate to land; null before its first. */
+function useBaseline({
+  branchId,
+  settings,
+  definition,
+  draft,
+  active,
+  tailId,
+  settleCount,
+}: ReadInput): NarrativeBaseline | null {
+  const reads = useContext(HeadroomReadsContext)
+  const { fullChapterInBuffer, partialChapterBuffer, protectedBuffer } = draft
+  const started = useRef<Started | null>(null)
+  // The newest estimate's number: a reply under an older one no longer counts.
+  const request = useRef(0)
+  const [held, setHeld] = useState<HeldEstimate>({ branchId, estimate: null })
+  if (held.branchId !== branchId) setHeld({ branchId, estimate: null })
+
+  useEffect(() => {
+    if (!active || branchId === null || definition === null) {
+      started.current = null
+      request.current += 1
+      return undefined
+    }
+    // Ahead of the buffer checks, or a branch left and come back to under an invalid buffer would
+    // read as already estimated, its figure gone.
+    if (started.current !== null && started.current.branchId !== branchId) {
+      started.current = null
+      request.current += 1
+    }
+    if (partialChapterBuffer === null || !KNOB_RULES.partialBuffer(partialChapterBuffer))
+      return undefined
+    if (protectedBuffer === null || !KNOB_RULES.protectedBuffer(protectedBuffer)) return undefined
+
+    const buffers: BufferKnobs = { fullChapterInBuffer, partialChapterBuffer, protectedBuffer }
+    const next: Started = { branchId, tailId, settleCount, settings, definition, buffers }
+    // With what last started, not with the last render: an edit put back in time starts nothing,
+    // and one that a refresh overtook goes with it.
+    const last = started.current
+    const refresh = last === null || !sameStored(last, next)
+    if (!refresh && sameBuffers(last.buffers, buffers)) return undefined
+
+    const start = () => {
+      started.current = next
+      request.current += 1
+      const mine = request.current
+      void reads
+        .estimate({ branchId, definition, settings: { ...settings, ...buffers } })
+        .then((estimate) => {
+          if (request.current === mine) setHeld({ branchId, estimate })
+        })
+    }
+    if (refresh) {
+      start()
+      return undefined
+    }
+    const timer = setTimeout(start, HEADROOM_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [
+    active,
+    branchId,
+    definition,
+    fullChapterInBuffer,
+    partialChapterBuffer,
+    protectedBuffer,
+    reads,
+    settings,
+    settleCount,
+    tailId,
+  ])
+
+  return held.estimate
+}
+
+type HeldRows = {
+  /** Null with no branch, or no readable definition to price its rows with. */
+  branchId: string | null
+  costs: RowCosts | null
+  warnings: readonly BudgetRowsWarning[]
+}
+
+const noRows = (branchId: string | null): HeldRows => ({ branchId, costs: null, warnings: [] })
+
+/** Rows are encoded as they are compared, after their read, so an encoder failure lands here. */
+function warningsAt(
+  branchId: string,
+  costs: RowCosts,
+  budgets: MemoryKnobsDraft['retrievalBudgets'],
+): readonly BudgetRowsWarning[] {
+  try {
+    return budgetRowsWarnings(costs, budgets)
+  } catch (error) {
+    logger.warn('app.row_costs_read_failed', { branchId, detail: messageOf(error) })
+    return []
+  }
+}
+
+function useRowsWarnings({
+  branchId,
+  settings,
+  definition,
+  draft,
+  active,
+  tailId,
+  settleCount,
+}: ReadInput): readonly BudgetRowsWarning[] {
+  const reads = useContext(HeadroomReadsContext)
+  const source = definition === null ? null : branchId
+  const [held, setHeld] = useState<HeldRows>(() => noRows(source))
+  if (held.branchId !== source) setHeld(noRows(source))
+
+  // Apart from the estimate, since a buffer edit changes no row. `settings`, `settleCount` and
+  // `tailId` are here to re-read, not to be read.
+  useEffect(() => {
+    if (!active || branchId === null || definition === null) return undefined
+    let live = true
+    void reads.rowCosts({ branchId, definition }).then((costs) => {
+      if (!live) return
+      setHeld((prev) => ({ branchId, costs, warnings: costs === null ? [] : prev.warnings }))
+    })
+    return () => {
+      live = false
+    }
+  }, [active, branchId, definition, reads, settings, settleCount, tailId])
+
+  const { costs } = held
+  const compared = useRef<RowCosts | null>(null)
+  const { entities, lore, happenings, threads, chapters } = draft.retrievalBudgets
+  useEffect(() => {
+    if (costs === null || branchId === null) return undefined
+    const compare = () => {
+      const budgets = { entities, lore, happenings, threads, chapters }
+      const warnings = warningsAt(branchId, costs, budgets)
+      setHeld((prev) => (prev.costs === costs ? { ...prev, warnings } : prev))
+    }
+    if (compared.current !== costs) {
+      compared.current = costs
+      compare()
+      return undefined
+    }
+    // 1500 typed digit by digit passes through 1 and 15, which most rows are over.
+    const timer = setTimeout(compare, HEADROOM_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [branchId, costs, entities, lore, happenings, threads, chapters])
+
+  return held.warnings
+}
+
+// Nothing will be read for either, so "Estimating…" would stand for good.
+const UNREADABLE: NarrativeBaseline = { status: 'error', detail: 'no branch or definition' }
+
+/**
+ * What the budgets leave of the window, and the rows they can't seat, for the Memory draft as it
+ * stands (story-settings.md → Retrieval budgets). A figure is held until a newer one lands.
+ */
+export function useMemoryHeadroom(input: MemoryHeadroomHookInput): {
+  /** Null while a budget is invalid. */
+  state: MemoryHeadroomState | null
+  rowsWarnings: readonly BudgetRowsWarning[]
+} {
+  const { branchId, settings, definition, draft } = input
+  const tailId = useBranchTailId(branchId)
+  const settleCount = generationStore.useGeneration((s) => s.settleCount)
+  const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const profiles = appSettingsStore.useAppSettings((s) => s.profiles)
+  const assignments = appSettingsStore.useAppSettings((s) => s.assignments)
+
+  const readInput: ReadInput = { ...input, tailId, settleCount }
+  const estimate = useBaseline(readInput)
+  const rowsWarnings = useRowsWarnings(readInput)
+
+  return {
+    state: memoryHeadroomState({
+      draft,
+      estimate: branchId === null || definition === null ? UNREADABLE : estimate,
+      window: headroomWindowOf(modelConfigOf({ providers, profiles, assignments }, settings)),
+    }),
+    rowsWarnings,
+  }
+}

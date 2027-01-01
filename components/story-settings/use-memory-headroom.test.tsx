@@ -1,0 +1,557 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  APP_SETTINGS_DEFAULTS,
+  STORY_SETTINGS_DEFAULTS,
+  type ModelProfile,
+  type ProviderInstance,
+  type StoryDefinition,
+  type StoryEntry,
+  type StorySettings,
+} from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
+import type { NarrativeBaseline, NarrativeBaselineInput } from '@/lib/pipeline'
+import type { RowCost, RowCosts } from '@/lib/retrieval'
+import { entriesStore, generationStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import { HeadroomReadsContext, type HeadroomReads } from './headroom-reads'
+import { toMemoryKnobsDraft, type MemoryKnobsDraft } from './memory-knobs'
+import {
+  HEADROOM_DEBOUNCE_MS,
+  useMemoryHeadroom,
+  type MemoryHeadroomHookInput,
+} from './use-memory-headroom'
+
+// headroom-reads takes the app's bridge client at import; every read here is a stub.
+vi.mock('@/lib/db', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  db: {},
+}))
+
+const SETTINGS: StorySettings = STORY_SETTINGS_DEFAULTS
+const DRAFT = toMemoryKnobsDraft(SETTINGS)
+// The stub reads never look inside one; only its identity counts.
+const DEFINITION = {} as StoryDefinition
+const SHOWN: MemoryHeadroomHookInput = {
+  branchId: 'br_1',
+  settings: SETTINGS,
+  definition: DEFINITION,
+  draft: DRAFT,
+  active: true,
+}
+
+type Budgets = MemoryKnobsDraft['retrievalBudgets']
+const draftWith = (budgets: Partial<Budgets>): MemoryKnobsDraft => ({
+  ...DRAFT,
+  retrievalBudgets: { ...DRAFT.retrievalBudgets, ...budgets },
+})
+
+// Each read in the order it started, held until its test lands it.
+let estimates: { input: NarrativeBaselineInput; land: (value: NarrativeBaseline) => void }[] = []
+let rowReads: { land: (value: RowCosts | null) => void }[] = []
+const reads: HeadroomReads = {
+  estimate: (input) =>
+    new Promise((land) => {
+      estimates.push({ input, land })
+    }),
+  rowCosts: () =>
+    new Promise((land) => {
+      rowReads.push({ land })
+    }),
+}
+
+const landEstimate = (index: number, baselineTokens: number) =>
+  act(async () => estimates[index].land({ status: 'ok', baselineTokens, bufferTokens: 0 }))
+const landRows = (index: number, costs: RowCosts | null) =>
+  act(async () => rowReads[index].land(costs))
+const rest = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
+function mount(over: Partial<MemoryHeadroomHookInput> = {}) {
+  let props = { ...SHOWN, ...over }
+  const hook = renderHook((input: MemoryHeadroomHookInput) => useMemoryHeadroom(input), {
+    initialProps: props,
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <HeadroomReadsContext.Provider value={reads}>{children}</HeadroomReadsContext.Provider>
+    ),
+  })
+  const set = (next: Partial<MemoryHeadroomHookInput>) => {
+    props = { ...props, ...next }
+    hook.rerender(props)
+  }
+  const edit = (next: Partial<MemoryKnobsDraft>) => set({ draft: { ...props.draft, ...next } })
+  const state = () => hook.result.current.state
+  return {
+    set,
+    edit,
+    budget: (next: Partial<Budgets>) =>
+      edit({ retrievalBudgets: { ...props.draft.retrievalBudgets, ...next } }),
+    state,
+    /** The baseline as shown: with no provider stored the state is `unconfigured`, which has it. */
+    figure: () => {
+      const shown = state()
+      return shown?.kind === 'unconfigured' ? shown.baseline : shown
+    },
+    warnings: () => hook.result.current.rowsWarnings,
+    unmount: hook.unmount,
+  }
+}
+type Line = ReturnType<typeof mount>
+
+const TAIL: StoryEntry = {
+  id: 'entry_tail',
+  branchId: 'br_1',
+  position: 1,
+  kind: 'user_action',
+  content: '',
+  contentTokens: null,
+  chapterId: null,
+  metadata: null,
+  createdAt: 1,
+}
+
+// A reversal's end bumps settleCount as a run's does, and needs no run staged.
+const settleRun = () =>
+  act(() => {
+    generationStore.setReversalInProgress(true)
+    generationStore.setReversalInProgress(false)
+  })
+
+const NARRATIVE: ModelProfile = {
+  id: 'prof_narrative',
+  kind: 'narrative',
+  name: 'Narrative',
+  modelRef: { providerId: 'prov_local', modelId: 'seed/narrative' },
+}
+
+/** App Settings as stored, with the narrative model's window when one is given. */
+async function storeNarrativeModel(window?: number): Promise<void> {
+  const provider: ProviderInstance = {
+    id: 'prov_local',
+    type: 'openai-compatible',
+    displayName: 'Local',
+    apiKey: '',
+    favoriteModelIds: [],
+    ...(window === undefined ? {} : { contextWindowOverrides: { 'seed/narrative': window } }),
+  }
+  await act(async () => {
+    const result = await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [provider],
+      profiles: [NARRATIVE],
+    }))
+    expect(result).toEqual({ status: 'ok' })
+  })
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  resetAllStores()
+  estimates = []
+  rowReads = []
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('when the line reads', () => {
+  it('reads nothing while hidden, once as it shows, and again each time it is back', async () => {
+    const line = mount({ active: false })
+    await rest(1000)
+    expect(estimates).toHaveLength(0)
+    expect(rowReads).toHaveLength(0)
+
+    line.set({ active: true })
+    expect(estimates).toHaveLength(1)
+    expect(rowReads).toHaveLength(1)
+    expect(line.figure()).toBe('loading')
+    await landEstimate(0, 100)
+    expect(line.figure()).toBe(100)
+
+    line.set({ active: false })
+    expect(line.figure()).toBe(100)
+    line.set({ active: true })
+    expect(estimates).toHaveLength(2)
+    expect(rowReads).toHaveLength(2)
+    expect(line.figure()).toBe(100)
+  })
+
+  it('takes a missing branch as a failed estimate, and reads nothing', async () => {
+    const line = mount({ branchId: null })
+    await rest(1000)
+    expect(estimates).toHaveLength(0)
+    expect(rowReads).toHaveLength(0)
+    expect(line.figure()).toBe('error')
+  })
+
+  it('takes a definition it was not given as a failed estimate, holding the figure under it', async () => {
+    const line = mount({ definition: null })
+    await rest(1000)
+    expect(estimates).toHaveLength(0)
+    expect(rowReads).toHaveLength(0)
+    expect(line.figure()).toBe('error')
+
+    line.set({ definition: DEFINITION })
+    expect(line.figure()).toBe('loading')
+    await landEstimate(0, 100)
+    line.set({ definition: null })
+    expect(line.figure()).toBe('error')
+    line.set({ definition: DEFINITION })
+    expect(estimates).toHaveLength(2)
+    expect(line.figure()).toBe(100)
+  })
+
+  it.each<[string, (line: Line) => void]>([
+    ['another branch', (line) => line.set({ branchId: 'br_2' })],
+    ['a new tail entry', () => act(() => entriesStore.hydrate('br_1', [TAIL]))],
+    ['a run that ended', () => settleRun()],
+    ['stored settings that changed', (line) => line.set({ settings: { ...SETTINGS } })],
+    ['a definition that changed', (line) => line.set({ definition: {} as StoryDefinition })],
+  ])('reads both again, once and at once, for %s', async (_what, change) => {
+    const line = mount()
+    await landEstimate(0, 100)
+
+    change(line)
+
+    expect(estimates).toHaveLength(2)
+    expect(rowReads).toHaveLength(2)
+    await rest(1000)
+    expect(estimates).toHaveLength(2)
+    expect(rowReads).toHaveLength(2)
+  })
+
+  it('starts one estimate for the buffer edits of one rest, over the stored settings', async () => {
+    const line = mount()
+    await landEstimate(0, 100)
+    line.edit({ partialChapterBuffer: 1 })
+    await rest(100)
+    line.edit({
+      fullChapterInBuffer: true,
+      partialChapterBuffer: 12,
+      protectedBuffer: 3,
+      classifierCadence: 9,
+    })
+    await rest(HEADROOM_DEBOUNCE_MS - 1)
+    expect(estimates).toHaveLength(1)
+    await rest(1)
+
+    expect(estimates).toHaveLength(2)
+    // The three buffer keys alone: the cadence it was edited with is no part of the prompt.
+    expect(estimates[1].input).toEqual({
+      branchId: 'br_1',
+      definition: DEFINITION,
+      settings: {
+        ...SETTINGS,
+        fullChapterInBuffer: true,
+        partialChapterBuffer: 12,
+        protectedBuffer: 3,
+      },
+    })
+    expect(line.figure()).toBe(100)
+    expect(rowReads).toHaveLength(1)
+  })
+
+  it('starts none for an edit put back in time, and one for an edit put back later', async () => {
+    const line = mount()
+    line.edit({ partialChapterBuffer: 12 })
+    await rest(HEADROOM_DEBOUNCE_MS - 1)
+    line.edit({ partialChapterBuffer: DRAFT.partialChapterBuffer })
+    await rest(1000)
+    expect(estimates).toHaveLength(1)
+
+    line.edit({ partialChapterBuffer: 12 })
+    await rest(HEADROOM_DEBOUNCE_MS)
+    expect(estimates).toHaveLength(2)
+    line.edit({ partialChapterBuffer: DRAFT.partialChapterBuffer })
+    await rest(HEADROOM_DEBOUNCE_MS)
+    expect(estimates).toHaveLength(3)
+  })
+
+  it.each<[string, Partial<MemoryKnobsDraft>]>([
+    ['an empty recent buffer', { partialChapterBuffer: null }],
+    ['a recent buffer of 0', { partialChapterBuffer: 0 }],
+    ['an empty protected buffer', { protectedBuffer: null }],
+    ['a protected buffer below 0', { protectedBuffer: -1 }],
+  ])('starts none over %s, holding the figure', async (_what, invalid) => {
+    const line = mount()
+    await landEstimate(0, 100)
+    line.edit(invalid)
+    await rest(1000)
+    expect(estimates).toHaveLength(1)
+    expect(line.figure()).toBe(100)
+
+    line.edit(DRAFT)
+    await rest(1000)
+    expect(estimates).toHaveLength(1)
+  })
+
+  it('takes an edit still resting along with a refresh', async () => {
+    const line = mount()
+    line.edit({ protectedBuffer: 9 })
+    await rest(50)
+
+    settleRun()
+
+    expect(estimates).toHaveLength(2)
+    expect(estimates[1].input.settings.protectedBuffer).toBe(9)
+    await rest(1000)
+    expect(estimates).toHaveLength(2)
+  })
+
+  // Nothing started on br_2, so what last started still reads as br_1's, and its figure is gone.
+  it('reads a branch it comes back to, though an invalid buffer let no estimate start between', async () => {
+    const line = mount()
+    await landEstimate(0, 100)
+    line.edit({ partialChapterBuffer: null })
+    line.set({ branchId: 'br_2' })
+    line.set({ branchId: 'br_1' })
+    expect(line.figure()).toBe('loading')
+    expect(estimates).toHaveLength(1)
+
+    line.edit({ partialChapterBuffer: DRAFT.partialChapterBuffer })
+
+    expect(estimates).toHaveLength(2)
+    await landEstimate(1, 300)
+    expect(line.figure()).toBe(300)
+  })
+})
+
+describe('what moves the state without a read', () => {
+  it('follows a budget, the threshold, full mode and a window set in App Settings', async () => {
+    await storeNarrativeModel()
+    const line = mount()
+    await landEstimate(0, 2000)
+    expect(line.state()).toEqual({
+      kind: 'unknownWindow',
+      total: 5500,
+      baseline: 2000,
+      providerId: 'prov_local',
+      modelId: 'seed/narrative',
+    })
+
+    await storeNarrativeModel(10_000)
+    const known = { window: 10_000, remaining: 8000 }
+    expect(line.state()).toEqual({ kind: 'fits', total: 5500, ...known })
+
+    line.budget({ lore: 9000 })
+    expect(line.state()).toEqual({ kind: 'over', total: 12_700, ...known, over: 4700 })
+    line.budget({ lore: null })
+    expect(line.state()).toBeNull()
+    line.budget({ lore: 1800 })
+
+    line.edit({ fullChapterInBuffer: true })
+    expect(line.state()).toEqual({
+      kind: 'peak',
+      total: 5500,
+      ...known,
+      threshold: 24_000,
+      remainingAtThreshold: 0,
+    })
+    line.edit({ chapterTokenThreshold: 1000 })
+    expect(line.state()).toEqual({ kind: 'fits', total: 5500, ...known })
+
+    expect(estimates).toHaveLength(1)
+    // Full mode is a buffer key too: its projection moved at once, and its own prompt comes next.
+    await rest(HEADROOM_DEBOUNCE_MS)
+    expect(estimates).toHaveLength(2)
+    expect(rowReads).toHaveLength(1)
+  })
+
+  it("takes the window of the story's stored override", async () => {
+    await storeNarrativeModel(10_000)
+    const line = mount({
+      settings: {
+        ...SETTINGS,
+        models: { narrative: { providerId: 'prov_local', modelId: 'story/override' } },
+      },
+    })
+    expect(line.state()).toMatchObject({ kind: 'unknownWindow', modelId: 'story/override' })
+  })
+})
+
+describe('which replies count', () => {
+  it('drops one that a newer estimate has started after', async () => {
+    const line = mount()
+    settleRun()
+    settleRun()
+    expect(estimates).toHaveLength(3)
+
+    await landEstimate(1, 200)
+    expect(line.figure()).toBe('loading')
+    await landEstimate(2, 300)
+    expect(line.figure()).toBe(300)
+    await landEstimate(0, 100)
+    expect(line.figure()).toBe(300)
+  })
+
+  it('shows a failed estimate as one, until the next that lands', async () => {
+    const line = mount()
+    await act(async () => estimates[0].land({ status: 'error', detail: 'no encoder' }))
+    expect(line.figure()).toBe('error')
+    settleRun()
+    await landEstimate(1, 100)
+    expect(line.figure()).toBe(100)
+  })
+
+  it('shows no figure of another branch, nor an old one of its own', async () => {
+    const line = mount()
+    await landEstimate(0, 100)
+    line.set({ branchId: 'br_2' })
+    expect(line.figure()).toBe('loading')
+    line.set({ branchId: 'br_3' })
+    await landEstimate(1, 200)
+    expect(line.figure()).toBe('loading')
+    await landEstimate(2, 300)
+    expect(line.figure()).toBe(300)
+
+    line.set({ branchId: 'br_1' })
+    expect(line.figure()).toBe('loading')
+  })
+
+  it('drops one that lands on a hidden line', async () => {
+    const line = mount()
+    line.set({ active: false })
+    await landEstimate(0, 100)
+    expect(line.figure()).toBe('loading')
+  })
+
+  it('takes a reply after the screen is gone quietly, and starts nothing more', async () => {
+    const line = mount()
+    line.edit({ protectedBuffer: 9 })
+    line.unmount()
+    await landEstimate(0, 100)
+    await landRows(0, null)
+    await rest(1000)
+    expect(estimates).toHaveLength(1)
+    expect(rowReads).toHaveLength(1)
+  })
+})
+
+describe('the rows no budget can seat', () => {
+  let encoded: string[] = []
+  const row = (name: string, tokens: number): RowCost => ({
+    id: `row_${name}`,
+    name,
+    ceiling: tokens * 4,
+    tokens: () => {
+      encoded.push(name)
+      return tokens
+    },
+  })
+  const costsOf = (...entities: RowCost[]): RowCosts => ({
+    entities,
+    lore: [],
+    happenings: [],
+    threads: [],
+    chapters: [],
+  })
+  const cast = () => costsOf(row('Jim Hawkins', 186), row('Ben Gunn', 40))
+  const jimOver = (budget: number) => [
+    { type: 'entities', budget, over: 1, rows: 2, largest: { name: 'Jim Hawkins', tokens: 186 } },
+  ]
+  const TIGHT = draftWith({ entities: 100 })
+
+  beforeEach(() => {
+    encoded = []
+  })
+
+  it('compares new costs at once, and edited budgets once, when they rest', async () => {
+    const line = mount({ draft: TIGHT })
+    expect(line.warnings()).toEqual([])
+    await landRows(0, cast())
+    expect(line.warnings()).toEqual(jimOver(100))
+
+    encoded = []
+    line.budget({ entities: 1 })
+    await rest(100)
+    line.budget({ entities: 150 })
+    await rest(HEADROOM_DEBOUNCE_MS - 1)
+    expect(encoded).toEqual([])
+    expect(line.warnings()).toEqual(jimOver(100))
+    await rest(1)
+    expect(encoded).toEqual(['Jim Hawkins', 'Ben Gunn'])
+    expect(line.warnings()).toEqual(jimOver(150))
+
+    line.budget({ entities: 0 })
+    await rest(HEADROOM_DEBOUNCE_MS)
+    expect(line.warnings()).toEqual([])
+    expect(rowReads).toHaveLength(1)
+  })
+
+  it('keeps a read that a buffer edit started an estimate over', async () => {
+    const line = mount({ draft: TIGHT })
+    line.edit({ protectedBuffer: 9 })
+    await rest(HEADROOM_DEBOUNCE_MS)
+    expect(estimates).toHaveLength(2)
+    expect(rowReads).toHaveLength(1)
+
+    await landRows(0, cast())
+
+    expect(line.warnings()).toEqual(jimOver(100))
+  })
+
+  it.each<[string, (line: Line) => void]>([
+    ['a newer refresh', () => settleRun()],
+    ['another branch', (line) => line.set({ branchId: 'br_2' })],
+    ['a hidden line', (line) => line.set({ active: false })],
+  ])('drops a read overtaken by %s', async (_what, change) => {
+    const line = mount({ draft: TIGHT })
+    change(line)
+    await landRows(0, cast())
+    expect(line.warnings()).toEqual([])
+  })
+
+  it('holds the warnings while it reads again, and drops them when that read fails', async () => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+    settleRun()
+    expect(line.warnings()).toEqual(jimOver(100))
+    await landRows(1, null)
+    expect(line.warnings()).toEqual([])
+  })
+
+  it.each<[string, Partial<MemoryHeadroomHookInput>]>([
+    ['another branch', { branchId: 'br_2' }],
+    ['no branch', { branchId: null }],
+    ['no readable definition', { definition: null }],
+  ])('clears for %s, and stays clear until a new read lands', async (_what, change) => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+
+    line.set(change)
+    expect(line.warnings()).toEqual([])
+    line.set({ branchId: 'br_1', definition: DEFINITION })
+    expect(line.warnings()).toEqual([])
+
+    await landRows(rowReads.length - 1, cast())
+    expect(line.warnings()).toEqual(jimOver(100))
+  })
+
+  it('warns nothing and logs it when a row cannot be counted', async () => {
+    const warned = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const uncountable: RowCost = {
+      ...row('Jim Hawkins', 186),
+      tokens: () => {
+        throw new Error('no encoder')
+      },
+    }
+    const line = mount({ draft: TIGHT })
+    await landRows(0, costsOf(uncountable))
+    expect(line.warnings()).toEqual([])
+    const logged = ['app.row_costs_read_failed', { branchId: 'br_1', detail: 'no encoder' }]
+    expect(warned.mock.calls).toEqual([logged])
+
+    line.budget({ entities: 90 })
+    await rest(HEADROOM_DEBOUNCE_MS)
+    expect(line.warnings()).toEqual([])
+    expect(warned.mock.calls).toEqual([logged, logged])
+  })
+})
