@@ -53,3 +53,13 @@ slice-planning gate forces its resolution before that slice is planned.
   asks; what runs under the pill are the breadcrumb's other segments,
   both `shrink-0` (`components/compounds/breadcrumb.tsx`). **Settled by**
   the last segment shortening too once the title is gone.
+
+- **The structural floor is composed twice.** `readStructuralFloor`
+  (`lib/retrieval/floor-read.ts`) repeats about ten lines of
+  `runRetrieval`'s (`lib/retrieval/run.ts`), and `floor-read.test.ts`
+  holds the two equal. Slice 7c.8 kept the copy to stay off lines that
+  Slice 7b.2 was changing, but 7b.2 was on `main` already. One shared
+  function, tried at the slice's review (2027-01-01), is nine lines
+  shorter with every test of both passing. `row-costs.ts` and `run.ts`
+  also each group awareness rows by happening and build the name map.
+  **Settled by** sharing the three.
