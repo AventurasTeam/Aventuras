@@ -19,11 +19,7 @@ import { entriesStore, generationStore, hydrateAppSettings, resetAllStores } fro
 
 import { HeadroomReadsContext, type HeadroomReads } from './headroom-reads'
 import { toMemoryKnobsDraft, type MemoryKnobsDraft } from './memory-knobs'
-import {
-  HEADROOM_DEBOUNCE_MS,
-  useMemoryHeadroom,
-  type MemoryHeadroomHookInput,
-} from './use-memory-headroom'
+import { useMemoryHeadroom, type MemoryHeadroomHookInput } from './use-memory-headroom'
 
 // headroom-reads takes the app's bridge client at import; every read here is a stub.
 vi.mock('@/lib/db', async (importOriginal) => ({
@@ -239,7 +235,7 @@ describe('when the line reads', () => {
       protectedBuffer: 3,
       classifierCadence: 9,
     })
-    await rest(HEADROOM_DEBOUNCE_MS - 1)
+    await rest(199)
     expect(estimates).toHaveLength(1)
     await rest(1)
 
@@ -262,16 +258,16 @@ describe('when the line reads', () => {
   it('starts none for an edit put back in time, and one for an edit put back later', async () => {
     const line = mount()
     line.edit({ partialChapterBuffer: 12 })
-    await rest(HEADROOM_DEBOUNCE_MS - 1)
+    await rest(199)
     line.edit({ partialChapterBuffer: DRAFT.partialChapterBuffer })
     await rest(1000)
     expect(estimates).toHaveLength(1)
 
     line.edit({ partialChapterBuffer: 12 })
-    await rest(HEADROOM_DEBOUNCE_MS)
+    await rest(200)
     expect(estimates).toHaveLength(2)
     line.edit({ partialChapterBuffer: DRAFT.partialChapterBuffer })
-    await rest(HEADROOM_DEBOUNCE_MS)
+    await rest(200)
     expect(estimates).toHaveLength(3)
   })
 
@@ -360,7 +356,7 @@ describe('what moves the state without a read', () => {
 
     expect(estimates).toHaveLength(1)
     // Full mode is a buffer key too: its projection moved at once, and its own prompt comes next.
-    await rest(HEADROOM_DEBOUNCE_MS)
+    await rest(200)
     expect(estimates).toHaveLength(2)
     expect(rowReads).toHaveLength(1)
   })
@@ -473,7 +469,7 @@ describe('the rows no budget can seat', () => {
     line.budget({ entities: 1 })
     await rest(100)
     line.budget({ entities: 150 })
-    await rest(HEADROOM_DEBOUNCE_MS - 1)
+    await rest(199)
     expect(encoded).toEqual([])
     expect(line.warnings()).toEqual(jimOver(100))
     await rest(1)
@@ -481,7 +477,7 @@ describe('the rows no budget can seat', () => {
     expect(line.warnings()).toEqual(jimOver(150))
 
     line.budget({ entities: 0 })
-    await rest(HEADROOM_DEBOUNCE_MS)
+    await rest(200)
     expect(line.warnings()).toEqual([])
     expect(rowReads).toHaveLength(1)
   })
@@ -489,7 +485,7 @@ describe('the rows no budget can seat', () => {
   it('keeps a read that a buffer edit started an estimate over', async () => {
     const line = mount({ draft: TIGHT })
     line.edit({ protectedBuffer: 9 })
-    await rest(HEADROOM_DEBOUNCE_MS)
+    await rest(200)
     expect(estimates).toHaveLength(2)
     expect(rowReads).toHaveLength(1)
 
@@ -550,7 +546,7 @@ describe('the rows no budget can seat', () => {
     expect(warned.mock.calls).toEqual([logged])
 
     line.budget({ entities: 90 })
-    await rest(HEADROOM_DEBOUNCE_MS)
+    await rest(200)
     expect(line.warnings()).toEqual([])
     expect(warned.mock.calls).toEqual([logged, logged])
   })
