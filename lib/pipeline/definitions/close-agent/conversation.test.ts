@@ -1,0 +1,653 @@
+import type { AssistantModelMessage, ModelMessage } from 'ai'
+import { eq } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+
+import { applyDeltaAction } from '@/lib/actions/delta/apply-delta-action'
+import {
+  generateToolStep,
+  type ResolveModelConfig,
+  type ToolStep,
+  type ToolStepCall,
+  type ToolStepRequest,
+  type ToolStepResult,
+} from '@/lib/ai'
+import {
+  happeningAwareness,
+  happenings,
+  threads,
+  type CloseTask,
+  type ModelSettings,
+} from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
+import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import { awarenessTask, resetRetrievalStep } from './close-awareness'
+import { closeShapeOf, partToolUnion, type CloseShape } from './conversation'
+import { happeningsTask } from './happenings'
+import { identityTask } from './identity'
+import type { PartTask } from './progress'
+import { readRowTool, searchWorldTool } from './read-tools'
+import {
+  __setCloseAgentSlots,
+  PRODUCTION_CLOSE_SLOTS,
+  type CloseAgentSlots,
+  type SlotEntry,
+} from './slots'
+import type { CloseTaskDef } from './task'
+import type { PhaseContext } from '../../types'
+import {
+  openCloseFixture,
+  setSceneOf,
+  storeModelConfig,
+  type CloseFixture,
+} from '../__tests__/close-fixture'
+import { closeIdsOf, closeLedgerOf, setCloseClusters } from '../close-intermediates'
+import { closePhaseContext, drainApplying, stepWith } from './__tests__/agent-loop'
+
+vi.mock('@/lib/ai', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  generateToolStep: vi.fn(),
+}))
+
+type CloseKeys = Pick<ModelSettings, 'closeConversation' | 'closeTools'>
+
+const ACTION_ID = 'act_close_shape'
+const LORE_PROFILE = 'prof_close_lore'
+
+// Real `prefix_<uuid>` ids: CloseIds.show allocates handles for those only.
+const WREN = 'char_00000000-0000-4000-8000-00000000d001'
+const TOBIN = 'char_00000000-0000-4000-8000-00000000d002'
+const SATCHEL = 'item_00000000-0000-4000-8000-00000000d003'
+const LETTER = 'thr_00000000-0000-4000-8000-00000000d004'
+const CROSSING = 'hap_00000000-0000-4000-8000-00000000d005'
+const TOLL_TALK = 'hap_00000000-0000-4000-8000-00000000d006'
+const KNOWS_CROSSING = 'haw_00000000-0000-4000-8000-00000000d007'
+
+// memory/chapter-close.md → Conversations: the prose tasks' 14 tools, first seen first.
+const UNION = [
+  'read_row',
+  'create_lore',
+  'update_lore',
+  'search_world',
+  'update_character',
+  'update_faction',
+  'update_thread',
+  'merge_threads',
+  'update_place',
+  'update_item',
+  'set_keywords',
+  'mark_common_knowledge',
+  'retire_entity',
+  'flag_duplicate',
+]
+const UNION_WITHOUT_CREATE = [
+  'read_row',
+  'update_lore',
+  'search_world',
+  'update_character',
+  'update_faction',
+  'update_thread',
+  'merge_threads',
+  'update_place',
+  'update_item',
+  'set_keywords',
+  'mark_common_knowledge',
+  'retire_entity',
+  'flag_duplicate',
+]
+const OWN: Readonly<Record<PartTask, readonly string[]>> = {
+  lore: ['read_row', 'create_lore', 'update_lore'],
+  identity: ['search_world', 'read_row', 'update_character', 'update_faction'],
+  threads: ['read_row', 'update_thread', 'merge_threads'],
+  upkeep: [
+    'search_world',
+    'read_row',
+    'update_place',
+    'update_item',
+    'set_keywords',
+    'mark_common_knowledge',
+  ],
+  lifecycle: ['search_world', 'read_row', 'retire_entity', 'flag_duplicate'],
+}
+const PROSE_ORDER: readonly PartTask[] = ['lore', 'identity', 'threads', 'upkeep', 'lifecycle']
+
+// The production tasks without the code steps, whose range embed needs a model.
+const REAL_TASKS: CloseAgentSlots = {
+  before: [{ kind: 'task', def: happeningsTask }],
+  perPart: PRODUCTION_CLOSE_SLOTS.perPart,
+  after: [{ kind: 'task', def: awarenessTask }],
+}
+
+const SYSTEM = 'The chapter.'
+
+// A prose task whose halves are the test's own: every stand-in shares one system half.
+function standIn<T extends PartTask>(
+  task: T,
+  over: Partial<Omit<CloseTaskDef, 'task'>> = {},
+): SlotEntry<T> {
+  return {
+    kind: 'task',
+    def: {
+      tools: [searchWorldTool, readRowTool],
+      readFields: {},
+      start: async () => ({ show: null, seeds: [] }),
+      render: () => ({ system: SYSTEM, user: `# Your task: ${task}` }),
+      ...over,
+      task,
+    },
+  }
+}
+
+const prose = (...perPart: SlotEntry<PartTask>[]): CloseAgentSlots => ({
+  before: [],
+  perPart,
+  after: [],
+})
+
+let fx: CloseFixture
+let debug: MockInstance<typeof logger.debug>
+
+// Registers one fixture, one log spy and a clean model script per test.
+function withClose(): void {
+  beforeEach(async () => {
+    vi.mocked(generateToolStep).mockReset()
+    fx = await openCloseFixture()
+    debug = vi.spyOn(logger, 'debug')
+  })
+
+  afterEach(() => {
+    debug.mockRestore()
+    __setCloseAgentSlots(undefined)
+    resetAllStores()
+  })
+}
+
+const logged = (kind: string) => debug.mock.calls.filter(([one]) => one === kind)
+
+async function putEntity(
+  id: string,
+  kind: 'character' | 'item',
+  name: string,
+  description: string,
+): Promise<void> {
+  const result = await applyDeltaAction(
+    {
+      action: {
+        kind: 'createEntity',
+        source: 'periodic_classifier',
+        payload: {
+          entry: {
+            id,
+            branchId: fx.branchId,
+            kind,
+            name,
+            description,
+            status: 'active',
+            injectionMode: 'auto',
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        },
+      },
+      actionId: 'act_seed_world',
+      branchId: fx.branchId,
+      entryId: null,
+    },
+    fx.ctx,
+  )
+  if (result.status !== 'ok') throw new Error(`seeding ${name} refused: ${result.reason}`)
+}
+
+/**
+ * Something for every task to start from in each of two parts. Wren and the satchel are in scene at
+ * t3 and t7: Wren starts Identity, the satchel, with no keywords, Upkeep and Lifecycle. Tobin is in
+ * no scene, and only t5 and t7 name him. One open thread; two happenings, one of which Wren knows.
+ */
+async function seedWorld(): Promise<void> {
+  await putEntity(WREN, 'character', 'Wren', 'A courier.')
+  await putEntity(TOBIN, 'character', 'Tobin', 'A ferryman.')
+  await putEntity(SATCHEL, 'item', 'Satchel', 'Worn leather.')
+  for (const index of [2, 6]) await setSceneOf(fx, fx.entries[index]!.id, [WREN, SATCHEL])
+  const { branchId } = fx
+  await fx.ctx.db.insert(threads).values({
+    id: LETTER,
+    branchId,
+    title: 'Deliver the letter',
+    status: 'active',
+    injectionMode: 'auto',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  await fx.ctx.db.insert(happenings).values([
+    {
+      id: CROSSING,
+      branchId,
+      title: 'The night crossing',
+      occurredAtEntryId: fx.entries[2]!.id,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    {
+      id: TOLL_TALK,
+      branchId,
+      title: 'Talk of the toll',
+      occurredAtEntryId: fx.entries[6]!.id,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  ])
+  await fx.ctx.db.insert(happeningAwareness).values({
+    id: KNOWS_CROSSING,
+    branchId,
+    happeningId: CROSSING,
+    characterId: WREN,
+    learnedAtEntryId: fx.entries[2]!.id,
+    decayResistance: 0.4,
+    source: 'rode it',
+  })
+}
+
+// As a save in App Settings leaves the store: lore-mgmt's profile holds these close keys alone.
+async function storeCloseKeys(keys: CloseKeys, loreCreateCap = 3): Promise<void> {
+  const app = appSettingsStore.getAppSettings()
+  const hydrated = await hydrateAppSettings(async () => ({
+    providers: app.providers,
+    profiles: app.profiles.map((profile) =>
+      profile.id === LORE_PROFILE
+        ? { ...profile, closeConversation: undefined, closeTools: undefined, ...keys }
+        : profile,
+    ),
+    assignments: app.assignments,
+    defaultProviderId: app.defaultProviderId,
+    closeLoreCreateCap: loreCreateCap,
+    diagnostics: app.diagnostics,
+  }))
+  if (hydrated.status !== 'ok') throw new Error(`settings refused: ${hydrated.error}`)
+}
+
+const PART_BOUNDS: Readonly<Record<1 | 2, readonly (readonly [number, number])[]>> = {
+  1: [[0, 6]],
+  2: [
+    [0, 3],
+    [4, 6],
+  ],
+}
+
+/**
+ * A close over t1–t7, in one part or as t1–t4 and t5–t7, whose parked lore-mgmt profile holds
+ * `keys`. Wren is c1 and Tobin c2 from the start; `config` changes what the close parks.
+ */
+async function closeCtx(
+  keys: CloseKeys,
+  opts: {
+    parts?: 1 | 2
+    loreCreateCap?: number
+    config?: (stored: ResolveModelConfig) => ResolveModelConfig
+    abortSignal?: AbortSignal
+  } = {},
+): Promise<PhaseContext> {
+  await storeCloseKeys(keys, opts.loreCreateCap)
+  const stored = storeModelConfig()
+  const ctx = closePhaseContext(fx, {
+    actionId: ACTION_ID,
+    range: {
+      chapterId: 'chap_close_shape',
+      startEntryId: fx.entries[0]!.id,
+      endEntryId: fx.entries[6]!.id,
+    },
+    cuts: PART_BOUNDS[opts.parts ?? 1].map(([first, last], index) => ({
+      part: index + 1,
+      startEntryId: fx.entries[first]!.id,
+      endEntryId: fx.entries[last]!.id,
+      tokens: 0,
+    })),
+    modelConfig: opts.config === undefined ? stored : opts.config(stored),
+    abortSignal: opts.abortSignal,
+  })
+  // What the range embed parks; it takes no part in a close whose rows the test didn't seed.
+  setCloseClusters(ctx.intermediates, [[CROSSING, TOLL_TALK]])
+  const ids = closeIdsOf(ctx.intermediates)
+  ids.show(WREN, 'Wren')
+  ids.show(TOBIN, 'Tobin')
+  return ctx
+}
+
+// A reply with no call, its step overridden.
+function replyWith(over: Partial<ToolStep>): ToolStepResult {
+  const reply = stepWith([])
+  if (reply.status !== 'ok') throw new Error('stepWith answers an ok step')
+  return { ...reply, step: { ...reply.step, ...over } }
+}
+
+/** The reply a task finishes on: its message's content, or no message at all. */
+const endingOn = (content: AssistantModelMessage['content'] | null): ToolStepResult =>
+  replyWith({ responseMessages: content === null ? [] : [{ role: 'assistant', content }] })
+
+const finish = (text: string): ToolStepResult => endingOn([{ type: 'text', text }])
+
+// A conversation carrying earlier tasks names the running one in its latest user message; a fresh
+// one in its prompt.
+function taskOf({ prompt, messages }: ToolStepRequest): string {
+  const last = messages.findLast(({ role }) => role === 'user')
+  const text = typeof last?.content === 'string' ? last.content : prompt.user
+  const task = /^# Your task: (\w+)/.exec(text)?.[1]
+  if (task === undefined) throw new Error(`no task heading in ${text.slice(0, 60)}`)
+  return task
+}
+
+type Reply =
+  | ToolStepResult
+  | ((request: ToolStepRequest) => ToolStepResult | Promise<ToolStepResult>)
+
+/** Each task's replies in order, across the parts; one with none left finishes on its own line. */
+function script(replies: Partial<Record<CloseTask, readonly Reply[]>>): void {
+  const left = new Map<string, Reply[]>(
+    Object.entries(replies).map(([task, queue]) => [task, [...(queue ?? [])]]),
+  )
+  vi.mocked(generateToolStep).mockImplementation(async (_target, request) => {
+    const task = taskOf(request)
+    const reply = left.get(task)?.shift() ?? finish(`${task} is done.`)
+    return typeof reply === 'function' ? reply(request) : reply
+  })
+}
+
+type Sent = {
+  task: string
+  system: string
+  /** The user half that opened the conversation the step went out on. */
+  opening: string
+  messages: readonly ModelMessage[]
+  tools: readonly string[]
+  firstCall: boolean
+}
+
+const sent = (): Sent[] =>
+  vi.mocked(generateToolStep).mock.calls.map(([, request]) => ({
+    task: taskOf(request),
+    system: request.prompt.system,
+    opening: request.prompt.user,
+    messages: request.messages,
+    tools: Object.keys(request.tools),
+    firstCall: request.firstCall,
+  }))
+
+const sentBy = (task: CloseTask): Sent[] => sent().filter((call) => call.task === task)
+
+describe('closeShapeOf', () => {
+  it.each<[string, CloseKeys, CloseShape]>([
+    ['neither switch', {}, { conversation: 'split', tools: 'separate' }],
+    ['shared alone', { closeTools: 'shared' }, { conversation: 'split', tools: 'shared' }],
+    ['single alone', { closeConversation: 'single' }, { conversation: 'single', tools: 'shared' }],
+    [
+      'single over a stored separate',
+      { closeConversation: 'single', closeTools: 'separate' },
+      { conversation: 'single', tools: 'shared' },
+    ],
+  ])('reads %s', (_, keys, shape) => {
+    expect(closeShapeOf(keys)).toEqual(shape)
+  })
+})
+
+describe('partToolUnion', () => {
+  const namesOf = (slots: CloseAgentSlots, cap: number): string[] =>
+    partToolUnion(slots, cap).map((tool) => tool.name)
+
+  it("holds the prose tasks' 14 tools in canon's order, each once", () => {
+    expect(namesOf(PRODUCTION_CLOSE_SLOTS, 3)).toEqual(UNION)
+  })
+
+  it('leaves create_lore out at a cap of 0', () => {
+    expect(namesOf(PRODUCTION_CLOSE_SLOTS, 0)).toEqual(UNION_WITHOUT_CREATE)
+  })
+
+  it('reads the active slots, their code steps and chapter-wide tasks aside', () => {
+    const slots: CloseAgentSlots = {
+      before: [{ kind: 'task', def: happeningsTask }],
+      perPart: [
+        { kind: 'code', step: resetRetrievalStep },
+        { kind: 'task', def: identityTask },
+      ],
+      after: [{ kind: 'task', def: awarenessTask }],
+    }
+
+    expect(namesOf(slots, 3)).toEqual(OWN.identity)
+  })
+
+  it('throws on one name held by two tools', () => {
+    const slots = prose(
+      standIn('lore', { tools: [readRowTool] }),
+      standIn('identity', { tools: [{ ...readRowTool }] }),
+    )
+
+    expect(() => partToolUnion(slots, 3)).toThrow('two tools are named read_row')
+  })
+})
+
+describe('what a close offers its tasks', () => {
+  withClose()
+
+  it.each<[string, CloseKeys, (task: PartTask) => readonly string[]]>([
+    ['the union under shared tools', { closeTools: 'shared' }, () => UNION],
+    ['its own tools with neither switch set', {}, (task) => OWN[task]],
+  ])('sends each prose task %s, in a conversation of its own', async (_, keys, offered) => {
+    await seedWorld()
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx(keys, { parts: 2 })
+    script({})
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    const inPart = PROSE_ORDER.map((task) => [task, offered(task), []])
+    expect(sent().map(({ task, tools, messages }) => [task, tools, messages])).toEqual([
+      ['happenings', ['read_row', 'read_turns', 'merge_happenings'], []],
+      ...inPart,
+      ...inPart,
+      ['awareness', ['read_turns', 'set_pin'], []],
+    ])
+  })
+
+  it('offers 13 tools when the close may create no lore', async () => {
+    await seedWorld()
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx({ closeTools: 'shared' }, { loreCreateCap: 0 })
+    script({})
+
+    await drainApplying(ctx, fx)
+
+    // The branch holds no lore row, so Lore has nothing to do and makes no call.
+    expect(sent().map(({ task, tools }) => [task, tools])).toEqual([
+      ['happenings', ['read_row', 'read_turns', 'merge_happenings']],
+      ['identity', UNION_WITHOUT_CREATE],
+      ['threads', UNION_WITHOUT_CREATE],
+      ['upkeep', UNION_WITHOUT_CREATE],
+      ['lifecycle', UNION_WITHOUT_CREATE],
+      ['awareness', ['read_turns', 'set_pin']],
+    ])
+  })
+
+  it('keeps the shape it started with when the profile changes during its first step', async () => {
+    await seedWorld()
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx({ closeTools: 'shared' }, { parts: 2 })
+    script({
+      happenings: [
+        async () => {
+          await storeCloseKeys({ closeTools: 'separate' })
+          return finish('Nothing to merge.')
+        },
+      ],
+    })
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    const profile = appSettingsStore.getAppSettings().profiles.find(({ id }) => id === LORE_PROFILE)
+    expect(profile?.closeTools).toBe('separate')
+    expect(sentBy('lifecycle').map(({ tools }) => tools)).toEqual([UNION, UNION])
+  })
+
+  // Only Lore starts on a branch with no row, so each close is one request.
+  it.each<[string, CloseKeys, CloseKeys, readonly string[]]>([
+    ['shared over an unset profile', { closeTools: 'shared' }, {}, UNION],
+    ['single over an unset profile', { closeConversation: 'single' }, {}, UNION],
+    ['unset over a shared profile', {}, { closeTools: 'shared' }, OWN.lore],
+    ['unset over a single profile', {}, { closeConversation: 'single' }, OWN.lore],
+  ])("reads the story override's keys alone: %s", async (_, override, profile, offered) => {
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx(profile, {
+      config: (stored) => ({
+        ...stored,
+        storyModels: {
+          'lore-mgmt': { providerId: 'prov_close', modelId: 'lore-model', ...override },
+        },
+      }),
+    })
+    script({})
+
+    await drainApplying(ctx, fx)
+
+    expect(sent().map(({ task, tools }) => [task, tools])).toEqual([['lore', offered]])
+  })
+
+  it('offers own tools on a config that resolves to no model, whose first step fails', async () => {
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx(
+      { closeTools: 'shared' },
+      { config: () => ({ providers: [], profiles: [], assignments: {} }) },
+    )
+    script({ lore: [{ status: 'not-configured', kind: 'no-profile-assigned' }] })
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'config-resolver',
+        failure: 'no-profile-assigned',
+        target: 'lore-mgmt',
+        phaseName: 'agent',
+      },
+    })
+    expect(sent().map(({ tools }) => tools)).toEqual([OWN.lore])
+  })
+})
+
+describe('a call to an offered tool outside the task', () => {
+  withClose()
+
+  const OUTSIDE: ToolStepCall = {
+    toolCallId: 'k1',
+    toolName: 'update_thread',
+    input: { id: 'th1', status: 'resolved', turns: ['t3'], why: 'The letter is delivered.' },
+  }
+
+  async function runIdentity(replies: readonly Reply[]) {
+    await seedWorld()
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx({ closeTools: 'shared' })
+    script({ identity: replies })
+    const { events, result } = await drainApplying(ctx, fx)
+    expect(result).toEqual({ status: 'completed' })
+    return { events, ledger: closeLedgerOf(ctx.intermediates) }
+  }
+
+  it("is refused naming the task's own tools, logged once and recorded nowhere", async () => {
+    const { events, ledger } = await runIdentity([stepWith([OUTSIDE])])
+
+    const [, second] = sentBy('identity')
+    expect(second!.messages.at(-1)).toEqual({
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: 'k1',
+          toolName: 'update_thread',
+          output: {
+            type: 'json',
+            value: {
+              result: 'rejected',
+              reason:
+                "update_thread is not one of this task's tools; this task's tools are search_world, read_row, update_character, update_faction",
+            },
+          },
+        },
+      ],
+    })
+    // The close's only call: it counts as one, though the ledger holds none.
+    expect(ledger).toEqual({ calls: [], stopped: [], noToolCalls: false })
+    expect(logged('memory.close_tool_outside_task')).toEqual([
+      [
+        'memory.close_tool_outside_task',
+        { task: 'identity', part: 1, tool: 'update_thread' },
+        { actionId: ACTION_ID },
+      ],
+    ])
+    expect(logged('memory.close_tool_call_invalid')).toEqual([])
+    expect(events.filter(({ type }) => type === 'delta_group_emitted')).toEqual([])
+    const [thread] = await fx.ctx.db
+      .select({ status: threads.status })
+      .from(threads)
+      .where(eq(threads.id, LETTER))
+    expect(thread?.status).toBe('active')
+  })
+
+  it('spends a step: a task that only makes such calls stops at its budget of 64', async () => {
+    const { ledger } = await runIdentity(Array.from({ length: 64 }, () => stepWith([OUTSIDE])))
+
+    expect(sentBy('identity')).toHaveLength(64)
+    expect(ledger).toEqual({
+      calls: [],
+      stopped: [{ task: 'identity', part: 1, reason: 'budget' }],
+      noToolCalls: false,
+    })
+  })
+
+  // The SDK answers a malformed call itself, so it never reaches the task's own list.
+  it('is not what an invalid call to the same tool is logged as', async () => {
+    await runIdentity([
+      replyWith({
+        invalidCalls: [
+          {
+            toolCallId: 'k1',
+            toolName: 'update_thread',
+            detail: 'Invalid input for update_thread',
+          },
+        ],
+        responseMessages: [
+          {
+            role: 'assistant',
+            content: [
+              { type: 'tool-call', toolCallId: 'k1', toolName: 'update_thread', input: {} },
+            ],
+          },
+          {
+            role: 'tool',
+            content: [
+              {
+                type: 'tool-result',
+                toolCallId: 'k1',
+                toolName: 'update_thread',
+                output: { type: 'error-text', value: 'Invalid input for update_thread' },
+              },
+            ],
+          },
+        ],
+      }),
+    ])
+
+    expect(logged('memory.close_tool_outside_task')).toEqual([])
+    expect(logged('memory.close_tool_call_invalid')).toEqual([
+      [
+        'memory.close_tool_call_invalid',
+        {
+          task: 'identity',
+          part: 1,
+          tool: 'update_thread',
+          detail: 'Invalid input for update_thread',
+        },
+        { actionId: ACTION_ID },
+      ],
+    ])
+  })
+})

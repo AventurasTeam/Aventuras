@@ -9,7 +9,7 @@ import { dispatchToolCall, type DispatchContext, type ToolAnswer } from './dispa
 import type { CloseIds } from './ids'
 import { ownToolsOf } from './lore-tools'
 import type { CloseTaskDef, TaskRunContext } from './task'
-import { toolStepTools } from './tool'
+import { toolStepTools, type CloseTool } from './tool'
 import { modelAnswer } from './verdict'
 import { retriedAttemptEvents, toPipelineError } from '../../call-error'
 import type { PhaseEmittedEvent, PipelineError } from '../../types'
@@ -150,9 +150,14 @@ function refused(call: CallRef, reason: string, ids: CloseIds): ToolAnswer {
   }
 }
 
-// chapter-close.md → Conversations (closeTools): code refuses a tool outside the task and says so.
-const outsideTask = (call: CallRef, ids: CloseIds): ToolAnswer =>
-  refused(call, `${call.toolName} is not one of this task's tools`, ids)
+// chapter-close.md → Conversations (closeTools): code refuses a tool outside the task, naming the
+// task's own.
+const outsideTask = (call: CallRef, own: readonly CloseTool[], ids: CloseIds): ToolAnswer =>
+  refused(
+    call,
+    `${call.toolName} is not one of this task's tools; this task's tools are ${own.map(({ name }) => name).join(', ')}`,
+    ids,
+  )
 
 // The SDK gives every call under one id the first one's input, so a repeat would run it twice.
 const repeatedId = (call: CallRef, ids: CloseIds): ToolAnswer =>
@@ -165,6 +170,11 @@ const repeatedId = (call: CallRef, ids: CloseIds): ToolAnswer =>
 /** A task's context less what its def and phase fix. */
 export type TaskRunArgs = Omit<TaskRunContext, 'db' | 'branchId' | 'task' | 'readFields'>
 
+export type TaskRunOptions = {
+  /** What each step sends; the task's own tools when absent. It dispatches its own either way. */
+  offered?: readonly CloseTool[]
+}
+
 /**
  * chapter-close.md → Conversations: one task in its own conversation, until a reply calls no
  * tool, the budget runs out or a step stops it. Every step carries the cache marker.
@@ -172,6 +182,7 @@ export type TaskRunArgs = Omit<TaskRunContext, 'db' | 'branchId' | 'task' | 'rea
 export async function* runCloseTask(
   def: CloseTaskDef,
   args: TaskRunArgs,
+  { offered }: TaskRunOptions = {},
 ): AsyncGenerator<PhaseEmittedEvent, TaskEnd, GroupOutcome | undefined> {
   // The guard reads the branch with the phase's db, and the orchestrator applies groups there.
   const ctx: TaskRunContext = {
@@ -190,7 +201,7 @@ export async function* runCloseTask(
   const dispatch: DispatchContext = { ...ctx, readSet }
   const prompt = def.render(start, { ...promptCtx, writesSoFar: ledger.writesSoFar(ctx.ids) })
   const own = ownToolsOf(def.tools, ctx.loreCreateCap)
-  const tools = toolStepTools(own)
+  const tools = toolStepTools(offered ?? own)
   const byName = new Map(own.map((tool) => [tool.name, tool]))
   const messages: ModelMessage[] = []
   const at = { actionId: ctx.phase.actionId }
@@ -245,8 +256,14 @@ export async function* runCloseTask(
       if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
       const tool = byName.get(call.toolName)
       if (answered.has(call.toolCallId)) answers.push(repeatedId(call, ctx.ids))
-      else if (tool === undefined) answers.push(outsideTask(call, ctx.ids))
-      else answers.push(yield* dispatchToolCall(call, tool, dispatch))
+      else if (tool === undefined) {
+        logger.debug(
+          'memory.close_tool_outside_task',
+          { task: def.task, part: ctx.part, tool: call.toolName },
+          at,
+        )
+        answers.push(outsideTask(call, own, ctx.ids))
+      } else answers.push(yield* dispatchToolCall(call, tool, dispatch))
       answered.add(call.toolCallId)
     }
     // The SDK answers an invalid call once per id at most; the driver refuses the copies after it.

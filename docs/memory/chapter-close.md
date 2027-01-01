@@ -649,6 +649,8 @@ spam. The criterion for emitting a new lore row:
   `closeLoreLimits: { creates: 0, left: 0 }`. A call to the omitted tool
   is an unknown one, which the SDK answers itself, so `planCreateLore`'s
   `lore-cap` refusal is then a backstop such a close never reaches.
+  Under `shared` tools the union omits `create_lore` too, so every prose
+  task is offered 13 tools.
 - **Cited evidence required.** Each lore create must include a
   one-sentence justification citing the prose passage that
   established the rule. If the agent can't cite, it shouldn't
