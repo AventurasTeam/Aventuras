@@ -638,6 +638,9 @@ describe('useMemoryRunBanner — a summary regeneration', () => {
     reach({ part: 2, total: 3, stage: 'part' })
     expect(label()).toBe('Regenerating chapter 2 summary: part 2 of 3…')
 
+    reach({ part: 3, total: 3, stage: 'part' })
+    expect(label()).toBe('Regenerating chapter 2 summary: part 3 of 3…')
+
     reach({ part: 3, total: 3, stage: 'merge' })
     expect(label()).toBe('Regenerating chapter 2 summary: merging parts…')
 

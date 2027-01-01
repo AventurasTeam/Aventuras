@@ -807,6 +807,14 @@ describe('setCloseProgress', () => {
     })
   })
 
+  it('keeps another run', () => {
+    const other = run('run_other')
+    generationStore.startRun(other)
+    generationStore.startRun(closeRun('run_close'))
+    generationStore.setCloseProgress('run_close', identity)
+    expect(generationStore.getTxState().runs.get('run_other')).toBe(other)
+  })
+
   it('ignores an unknown run', () => {
     generationStore.startRun(closeRun('run_close'))
     const before = generationStore.getTxState()
@@ -845,6 +853,14 @@ describe('setMetadataProgress', () => {
       total: 3,
       stage: 'merge',
     })
+  })
+
+  it('keeps another run', () => {
+    const other = run('run_other')
+    generationStore.startRun(other)
+    generationStore.startRun(run('run_regen', 'chapter-summary-regen'))
+    generationStore.setMetadataProgress('run_regen', firstPart)
+    expect(generationStore.getTxState().runs.get('run_other')).toBe(other)
   })
 
   it('ignores an unknown run', () => {
