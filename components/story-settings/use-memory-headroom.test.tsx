@@ -302,7 +302,7 @@ describe('when the line reads', () => {
     expect(estimates).toHaveLength(2)
   })
 
-  // Nothing started on br_2, so what last started still reads as br_1's, and its figure is gone.
+  // Nothing starts on br_2, so unless leaving resets it, what last started still reads as br_1's.
   it('reads a branch it comes back to, though an invalid buffer let no estimate start between', async () => {
     const line = mount()
     await landEstimate(0, 100)
@@ -395,6 +395,15 @@ describe('which replies count', () => {
     settleRun()
     await landEstimate(1, 100)
     expect(line.figure()).toBe(100)
+  })
+
+  it('puts a failed estimate in place of the figure before it', async () => {
+    const line = mount()
+    await landEstimate(0, 100)
+    settleRun()
+    expect(line.figure()).toBe(100)
+    await act(async () => estimates[1].land({ status: 'error', detail: 'disk I/O error' }))
+    expect(line.figure()).toBe('error')
   })
 
   it('shows no figure of another branch, nor an old one of its own', async () => {
@@ -635,6 +644,24 @@ describe('the rows no budget can seat', () => {
     expect(line.warnings()).toEqual(jimOver(100))
     await landRows(1, null)
     expect(line.warnings()).toEqual([])
+
+    // The rows from before the failure don't come back with an edit.
+    line.budget({ entities: 90 })
+    await rest(1000)
+    expect(line.warnings()).toEqual([])
+  })
+
+  it('reads the rows again over an invalid buffer, which holds the estimate back', async () => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+    line.edit({ protectedBuffer: null })
+    settleRun()
+    expect(estimates).toHaveLength(1)
+    expect(rowReads).toHaveLength(2)
+
+    await landRows(1, costsOf(row('Long John Silver', 300)))
+
+    expect(line.warnings()).toMatchObject([{ largest: { name: 'Long John Silver' } }])
   })
 
   it.each<[string, Partial<MemoryHeadroomHookInput>]>([

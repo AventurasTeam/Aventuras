@@ -475,6 +475,7 @@ const untimed = (sections: PromptSectionsInput | undefined) => ({
   history: { ...sections?.history, renderMs: 0 },
 })
 
+// A flag per-turn.ts gates on a setting shows here only in a case that turns it on.
 const CASES: [name: string, over: Partial<StorySettings>, spills: boolean][] = [
   ['with piggyback on', { piggybackMode: 'on' }, true],
   ['with piggyback off', { piggybackMode: 'off' }, true],
@@ -516,6 +517,8 @@ describe('narrativeBaselinePrompt', () => {
 
 describe('estimateNarrativeBaseline', () => {
   it('reads no store, so an open story counts as one that is not open', async () => {
+    // Four entries in the buffer, where any one of the store's three knobs would give five or three.
+    const over = { piggybackMode: 'on', protectedBuffer: 4 } as const
     // These stores disagree with SQLite or the input, so a read of any one of them shows.
     currentStoryStore.set({
       storyId: STORY,
@@ -526,6 +529,8 @@ describe('estimateNarrativeBaseline', () => {
         piggybackMode: 'off',
         suggestionsEnabled: false,
         suggestionCategories: [],
+        fullChapterInBuffer: true,
+        partialChapterBuffer: 5,
         protectedBuffer: 0,
       },
     })
@@ -533,11 +538,11 @@ describe('estimateNarrativeBaseline', () => {
     loreStore.hydrate(BRANCH, [])
     threadsStore.hydrate(BRANCH, [])
     entriesStore.hydrate(BRANCH, [{ ...ENTRIES[7], metadata: null }])
-    const whileOpen = await estimate({ piggybackMode: 'on' })
+    const whileOpen = await estimate(over)
     resetAllStores()
 
     expect(whileOpen.status).toBe('ok')
-    expect(await estimate({ piggybackMode: 'on' })).toEqual(whileOpen)
+    expect(await estimate(over)).toEqual(whileOpen)
   })
 
   it('logs a success at debug with its figure and its time', async () => {
