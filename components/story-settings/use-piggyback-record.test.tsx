@@ -36,6 +36,8 @@ vi.mock('@react-navigation/native', async () => {
   const { createContext } = await import('react')
   return { NavigationContext: createContext<unknown>(undefined) }
 })
+// jsdom measures no width, which reads as the phone tier; the line asserted here is a wider one's.
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'desktop' }))
 type FakeTextProps = { children?: ReactNode }
 // Stubbed: these ship JSX the unit bundler can't load.
 vi.mock('@/components/ui/text', () => ({

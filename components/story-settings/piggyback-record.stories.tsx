@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { Dimensions, View } from 'react-native'
+import { Dimensions, View, type ViewStyle } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor } from 'storybook/test'
 
 import { WAIT } from '@/components/diagnostics/stories/tab-plays'
 import { TierMark, viewportSettled, waitForTier } from '@/hooks/tier-probe'
+import type { Tier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import type { PiggybackRecordData, PiggybackRecordFellBack } from '@/lib/piggyback'
 
@@ -11,11 +12,11 @@ import { PiggybackRecordView, type PiggybackRecordViewProps } from './piggyback-
 
 const FRAME_STYLE = { maxWidth: 720, width: '100%' } as const
 
-function Harness(props: PiggybackRecordViewProps) {
+function Harness({ frameStyle, ...props }: PiggybackRecordViewProps & { frameStyle?: ViewStyle }) {
   return (
     <View>
       <TierMark />
-      <View testID="frame" className="rounded-md bg-bg-base p-4" style={FRAME_STYLE}>
+      <View testID="frame" className="rounded-md bg-bg-base p-4" style={frameStyle ?? FRAME_STYLE}>
         <PiggybackRecordView {...props} />
       </View>
     </View>
@@ -238,28 +239,82 @@ const LONG_ID_RECORD: PiggybackRecordData = {
   lines: [{ model: LONG_MODEL, parsed: 14, fellBack: 3, cutOff: 2 }],
 }
 
-/** A long model id gives way on its one line; its counts never do. */
-export const PhoneLongModelIdTruncatesAlone: Story = {
+const lineHeightOf = (node: Element) => parseFloat(getComputedStyle(node).lineHeight)
+
+/** The long id's line and its counts, once the story's tier is in. */
+const longIdLine = async (tier: Tier) => {
+  await waitForTier(tier, WAIT)
+  const model = screen.getByText(LONG_MODEL)
+  const counts = screen.getByText(new RegExp(parsed(14)))
+  const id = model.getBoundingClientRect()
+  await expect(id.height).toBeLessThan(1.5 * lineHeightOf(model))
+  return { model, counts, id, box: counts.getBoundingClientRect() }
+}
+
+type LongIdLine = Awaited<ReturnType<typeof longIdLine>>
+
+async function expectOneLine({ id, box }: LongIdLine) {
+  await expect(box.top).toBeLessThan(id.bottom)
+  await expect(box.left).toBeGreaterThanOrEqual(id.right)
+}
+
+/** The id has the row's width to itself, cut; the counts stand under it, whole and in the frame. */
+async function expectStacked({ model, counts, id, box }: LongIdLine) {
+  await expect(id.width).toBe(model.parentElement?.getBoundingClientRect().width)
+  await expect(model.clientWidth).toBeGreaterThan(300)
+  await expect(model.scrollWidth).toBeGreaterThan(model.clientWidth)
+  await expect(box.top).toBeGreaterThanOrEqual(id.bottom)
+  const inside = frame().getBoundingClientRect()
+  await expect(box.left).toBeGreaterThanOrEqual(inside.left)
+  await expect(box.right).toBeLessThanOrEqual(inside.right)
+  await expect(counts.scrollWidth).toBeLessThanOrEqual(counts.clientWidth)
+  await expect(counts.textContent).toBe(`${parsed(14)} · ${fellBack(3)} · ${cutOff(2)}`)
+}
+
+const PHONE = {
   globals: { viewport: { value: 'phone360' } },
   parameters: { layout: 'fullscreen' },
+} satisfies Partial<Story>
+
+export const PhoneCountsStandUnderALongModelId: Story = {
+  ...PHONE,
   args: { record: LONG_ID_RECORD },
   play: async () => {
-    await waitForTier('phone', WAIT)
+    const line = await longIdLine('phone')
     await expect(LONG_MODEL).toHaveLength(60)
-    await expectLine(LONG_MODEL, [parsed(14), fellBack(3), cutOff(2)])
-
-    const model = screen.getByText(LONG_MODEL)
-    const lineHeight = parseFloat(getComputedStyle(model).lineHeight)
-    await expect(model.clientWidth).toBeGreaterThan(0)
-    await expect(model.scrollWidth).toBeGreaterThan(model.clientWidth)
-    await expect(model.getBoundingClientRect().height).toBeLessThan(1.5 * lineHeight)
-
-    const counts = screen.getByText(`· ${parsed(14)} · ${fellBack(3)} · ${cutOff(2)}`)
-    const box = counts.getBoundingClientRect()
-    await expect(box.height).toBeLessThan(1.5 * lineHeight)
-    await expect(box.left).toBeGreaterThanOrEqual(model.getBoundingClientRect().right)
-    await expect(box.right).toBeLessThanOrEqual(frame().getBoundingClientRect().right)
+    await expectStacked(line)
+    // Cut on screen only: a screen reader is given the whole id.
+    await expect(line.model.getAttribute('aria-label') ?? line.model.textContent).toBe(LONG_MODEL)
+    await expect(line.model.closest('[aria-hidden="true"]')).toBeNull()
   },
+}
+
+const ONE_VENDOR = ['anthropic/claude-sonnet-4.5', 'anthropic/claude-opus-4.5'] as const
+
+export const PhoneModelsOfOneVendorReadApart: Story = {
+  ...PHONE,
+  args: {
+    record: {
+      ...MIXED,
+      lines: [
+        { model: ONE_VENDOR[0], parsed: 9, fellBack: 2, cutOff: 1 },
+        { model: ONE_VENDOR[1], parsed: 5, fellBack: 2, cutOff: 1 },
+      ],
+    },
+  },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    for (const id of ONE_VENDOR) {
+      const model = screen.getByText(id)
+      await expect(model.clientWidth).toBeGreaterThan(0)
+      await expect(model.scrollWidth).toBeLessThanOrEqual(model.clientWidth)
+    }
+  },
+}
+
+export const DesktopKeepsOneLine: Story = {
+  args: { record: LONG_ID_RECORD },
+  play: async () => expectOneLine(await longIdLine('desktop')),
 }
 
 /** Stands in for Android's font size setting: RN Web reports 1, and draws no text larger. */
@@ -271,41 +326,36 @@ const atFontScale = (fontScale: number) => async () => {
   return () => spy.mockRestore()
 }
 
-const longIdLine = async () => {
-  await waitForTier('phone', WAIT)
-  const model = screen.getByText(LONG_MODEL)
-  const counts = screen.getByText(new RegExp(parsed(14)))
-  const lineHeight = parseFloat(getComputedStyle(model).lineHeight)
-  const id = model.getBoundingClientRect()
-  await expect(id.height).toBeLessThan(1.5 * lineHeight)
-  return { model, counts, id, box: counts.getBoundingClientRect() }
-}
+/** The narrowest tablet, its frame as wide as the settings pane leaves the record there. */
+const NARROW_TABLET = {
+  globals: { viewport: { value: 'tablet640' } },
+  parameters: {
+    layout: 'fullscreen',
+    viewport: {
+      options: {
+        tablet640: {
+          name: 'Tablet 640',
+          styles: { width: '640px', height: '900px' },
+          type: 'tablet',
+        },
+      },
+    },
+  },
+} satisfies Partial<Story>
+
+const NARROW_PANE_ARGS = { record: LONG_ID_RECORD, frameStyle: { width: 389 } }
 
 /** 1.3 is the first of Android's steps that leaves the id too little beside its counts. */
-export const PhoneLargeFontStacksTheCounts: Story = {
-  globals: { viewport: { value: 'phone360' } },
-  parameters: { layout: 'fullscreen' },
+export const TabletLargeFontStacksTheCounts: Story = {
+  ...NARROW_TABLET,
   beforeEach: atFontScale(1.3),
-  args: { record: LONG_ID_RECORD },
-  play: async () => {
-    const { model, counts, id, box } = await longIdLine()
-    await expect(box.top).toBeGreaterThanOrEqual(id.bottom)
-    await expect(model.clientWidth).toBeGreaterThan(300)
-    const inside = frame().getBoundingClientRect()
-    await expect(box.left).toBeGreaterThanOrEqual(inside.left)
-    await expect(box.right).toBeLessThanOrEqual(inside.right)
-    await expect(counts.textContent).toBe(`${parsed(14)} · ${fellBack(3)} · ${cutOff(2)}`)
-  },
+  args: NARROW_PANE_ARGS,
+  play: async () => expectStacked(await longIdLine('tablet')),
 }
 
-export const PhoneSlightlyLargerFontKeepsOneLine: Story = {
-  globals: { viewport: { value: 'phone360' } },
-  parameters: { layout: 'fullscreen' },
+export const TabletSlightlyLargerFontKeepsOneLine: Story = {
+  ...NARROW_TABLET,
   beforeEach: atFontScale(1.15),
-  args: { record: LONG_ID_RECORD },
-  play: async () => {
-    const { id, box } = await longIdLine()
-    await expect(box.top).toBeLessThan(id.bottom)
-    await expect(box.left).toBeGreaterThanOrEqual(id.right)
-  },
+  args: NARROW_PANE_ARGS,
+  play: async () => expectOneLine(await longIdLine('tablet')),
 }

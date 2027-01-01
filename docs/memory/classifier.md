@@ -1017,10 +1017,9 @@ so the reader alone doesn't point at these turns.
 right; the world-state panel shows that per turn. The record names the
 span it counts. With piggyback on and no tried turn yet, the record says
 none has tried it; with piggyback off it still shows earlier tries, and
-nothing when there are none. It updates as turns commit. Long model ids
-truncate at phone width; at a large system font the counts go on their
-own line under the id. The window of 20 is a starting guess, tuned in
-play.
+nothing when there are none. It updates as turns commit. On a phone, or
+at a large system font, a line's counts go under its model id; a long id
+truncates. The window of 20 is a starting guess, tuned in play.
 
 ### Status block
 

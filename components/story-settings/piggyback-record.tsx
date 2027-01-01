@@ -5,6 +5,7 @@ import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { TextLink } from '@/components/ui/text-link'
+import { useTier } from '@/hooks/use-tier'
 import type { StorySettings } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
 import { t } from '@/lib/i18n'
@@ -28,7 +29,7 @@ const CUT_COPY = {
   'in-block': 'storySettings:memory.classifier.record.cut.inBlock',
 } as const satisfies Record<RecordTurnCut, string>
 
-// On a 360 dp phone, past this the counts leave a model id under ten characters beside them.
+// At 1.3 the narrowest tablet (640 px) leaves an id about ten characters beside the widest counts.
 const STACKED_COUNTS_ABOVE_FONT_SCALE = 1.2
 
 function countsCopy({ parsed, fellBack, cutOff }: PiggybackRecordLine): string {
@@ -47,7 +48,10 @@ function countsCopy({ parsed, fellBack, cutOff }: PiggybackRecordLine): string {
 
 /** Two Texts, so a long model id truncates and its counts never do. */
 function ModelLine({ line }: { line: PiggybackRecordLine }): ReactElement {
-  const stacked = useWindowDimensions().fontScale > STACKED_COUNTS_ABOVE_FONT_SCALE
+  const { fontScale } = useWindowDimensions()
+  // Beside its counts on a phone, a vendor's id is cut before the part that names the model.
+  const isPhone = useTier() === 'phone'
+  const stacked = isPhone || fontScale > STACKED_COUNTS_ABOVE_FONT_SCALE
   const model = line.model ?? t('storySettings:memory.classifier.record.unknownModel')
   const counts = countsCopy(line)
   return (
