@@ -753,7 +753,7 @@
             const time = new Date(e.at).toLocaleTimeString()
             const row = `<tr class="entry" data-entry="${esc(e.id)}">
                 <td class="mono">${time}</td>
-                <td class="mono">${esc(e.lane)}${e.streamed ? ' <span class="badge">stream</span>' : ''}</td>
+                <td class="mono">${esc(e.lane)}${e.task ? ` <span class="badge">${esc(e.task)}</span>` : ''}${e.streamed ? ' <span class="badge">stream</span>' : ''}</td>
                 <td>${esc(e.mode)}</td>
                 <td>${esc(e.responseName ?? '—')}${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</td>
                 <td class="${e.outcome}">${esc(e.outcome)}${e.failureKind ? ` (${esc(e.failureKind)})` : ''} · ${esc(e.status)}</td>

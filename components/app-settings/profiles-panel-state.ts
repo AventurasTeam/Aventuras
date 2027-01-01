@@ -41,6 +41,8 @@ const SETTINGS_FIELD_ORDER = {
   reasoning: true,
   timeout: true,
   structuredOutput: true,
+  closeConversation: true,
+  closeTools: true,
   customJson: true,
 } as const satisfies Record<keyof ModelSettings, true>
 

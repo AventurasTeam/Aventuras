@@ -8,6 +8,7 @@ import { draftOf, parseDraft, settingsPatch, type ModelSettingsDraft } from './m
 const MODEL = { providerId: 'prov-1', modelId: 'm-1' }
 const AGENT: ModelSettingsOwner = { kind: 'agent-profile' }
 const NARRATIVE: ModelSettingsOwner = { kind: 'narrative-profile' }
+const CLASSIFIER: ModelSettingsOwner = { kind: 'override', target: 'classifier' }
 
 function parsedSettings(
   draft: ModelSettingsDraft,
@@ -119,6 +120,20 @@ describe('parseDraft', () => {
       structuredOutput: 'force-on',
     })
   })
+
+  // The classifier override shows no close switch, and only a hand-edited row holds one there.
+  it.each([
+    ['a classifier override', CLASSIFIER],
+    ['an agent profile', AGENT],
+  ] as const)(
+    "leaves %s's stored close conversation alone when another field changes",
+    (_, owner) => {
+      const stored: ModelSettings = { closeConversation: 'single' }
+      const parsed = parsedSettings(changed(stored, { temperature: 0.4 }), owner, stored)
+      expect(parsed).toStrictEqual({ temperature: 0.4, closeConversation: 'single' })
+      expect(settingsPatch(stored, parsed)).toStrictEqual({ set: { temperature: 0.4 }, remove: [] })
+    },
+  )
 
   it('passes a stored reasoning level through when another field changes', () => {
     const stored: ModelSettings = { reasoning: 'high' }
@@ -257,6 +272,15 @@ describe('settingsPatch', () => {
   it('sets a changed number and leaves unchanged keys out', () => {
     expect(patchOf(changed(STORED, { temperature: 0.9 }))).toStrictEqual({
       set: { temperature: 0.9 },
+      remove: [],
+    })
+  })
+
+  it('sets a picked close conversation and leaves the stored tools out', () => {
+    const stored: ModelSettings = { closeTools: 'separate' }
+    const draft = changed(stored, { closeConversation: 'single' })
+    expect(settingsPatch(stored, parsedSettings(draft, AGENT, stored))).toStrictEqual({
+      set: { closeConversation: 'single' },
       remove: [],
     })
   })

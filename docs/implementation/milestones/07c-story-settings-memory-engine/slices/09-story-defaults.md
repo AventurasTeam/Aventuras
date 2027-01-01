@@ -245,9 +245,8 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
     `defaultSuggestionCategories` field for the second, and the config
     schema's `closeLoreCreateCap` field for the third, which holds the
     integer between `CLOSE_LORE_CREATE_CAP_MIN` and
-    `CLOSE_LORE_CREATE_CAP_MAX` (0 and 20). Whether the column also
-    carries a check is 7c.5's Open question, recommended none; this
-    parse is the write path's bound either way. A failure throws and
+    `CLOSE_LORE_CREATE_CAP_MAX` (0 and 20). The column carries no check
+    (7c.5), so this parse is the write path's one bound. A failure throws and
     writes nothing; the values written are the parsed ones.
   - A key outside the allow-list in `set` or `remove`, a key in both,
     or a mode other than `adventure` or `creative`, each cast past the

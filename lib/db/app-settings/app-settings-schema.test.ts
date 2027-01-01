@@ -485,6 +485,30 @@ describe('modelProfileSchema — numeric limits', () => {
   })
 })
 
+describe('modelProfileSchema — the chapter close switches', () => {
+  const profile = { id: 'p', kind: 'agent', name: 'P' } as const
+
+  it('keeps both as stored', () => {
+    expect(
+      modelProfileSchema.parse({ ...profile, closeConversation: 'single', closeTools: 'shared' }),
+    ).toStrictEqual({
+      id: 'p',
+      kind: 'agent',
+      name: 'P',
+      closeConversation: 'single',
+      closeTools: 'shared',
+    })
+  })
+
+  it('leaves both absent on a profile stored without them', () => {
+    expect(modelProfileSchema.parse(profile)).toStrictEqual({ id: 'p', kind: 'agent', name: 'P' })
+  })
+
+  it.each([{ closeConversation: 'both' }, { closeTools: 'union' }])('refuses %o', (setting) => {
+    expect(modelProfileSchema.safeParse({ ...profile, ...setting }).success).toBe(false)
+  })
+})
+
 describe('appSettingsConfigSchema', () => {
   it('accepts an empty config (fresh-install defaults)', () => {
     const ok = appSettingsConfigSchema.safeParse({

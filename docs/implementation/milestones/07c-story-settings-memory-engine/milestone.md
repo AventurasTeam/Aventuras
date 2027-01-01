@@ -592,8 +592,9 @@ Consumer: 7c.9.
   a user message: the AI SDK rejects a system message inside the
   messages a step sends (`lib/ai/tool-step.ts:184`). The carrier fits
   the request's existing `messages`, and the resets read the window stop
-  a non-first call already returns (`:244-251`), so 7c.5 edits no code
-  in that file, only three comments and its test.
+  a non-first call already returns (`:244-251`) and the cause a
+  `cut-off` stop already carries, so 7c.5 edits no code in that file,
+  only three comments and its test.
 - **The lore cap is stored.** `app_settings.close_lore_create_cap`,
   integer, `NOT NULL DEFAULT 3`; `closeLoreCreateCap` in the config
   schema, the defaults and the store's field lists

@@ -151,37 +151,48 @@ its existing template unchanged — `# Writes so far` stays present so
 writes from `Happenings`, earlier parts, and pre-reset steps stay
 visible. On normal finish (a reply with no tool calls), the final
 assistant message appends to the conversation so the next task's user
-message follows an assistant turn; if a provider anomalously finishes
-with no non-empty assistant message, the conversation clears before the
-next task. If a custom prompt pack renders a different system half for
-one prose task than the active part conversation's, the conversation
+message follows an assistant turn. An empty finish clears the
+conversation instead: a last reply with no text that isn't blank,
+reasoning alone and no message at all included, since a template that
+strips earlier turns' reasoning would leave an empty assistant turn.
+Text up to a `</think>` is reasoning too, as a server with no reasoning
+parser sends it. If a custom prompt pack renders a different system half
+for one prose task than the active part conversation's, the conversation
 resets before that task so its system half takes effect.
 
-When a task runs on a conversation carrying earlier tasks' history, a
-context-window overflow (from the pre-send check or a server 4xx) resets
-the conversation rather than failing or stopping the task:
+When a task runs on a conversation carrying earlier tasks' history,
+outgrowing the window resets the conversation rather than failing or
+stopping the task. Two things count: a context-window overflow (from the
+pre-send check or a server 4xx), and a reply cut off at the window
+(`cause: 'window'`), again on its one retry. A cut of any other cause
+stops the task, carried history or not. What a reset does depends on the
+step:
 
 - **At task start (step 1, carried history):** the conversation resets to
   the task's own prompt and step 1 retries immediately without spending
-  a step. Only if that fresh step 1 still overflows does it fail the
-  close (matching `split`).
+  a step. Only if the prompt still overflows on that fresh step 1 does
+  it fail the close (matching `split`); a second cut stops the task as
+  `cut-off`.
 - **Mid-task (step `s > 1`, carried history):** `start` re-runs against
   current SQLite state (reflecting writes landed in steps `1..s-1`). If
   nothing remains to start from, the task finishes cleanly and the
   conversation clears. Otherwise the task re-renders with updated
   `# Writes so far`, resets its conversation, and continues at the same
   step `s` within its remaining 64-step budget. A task resets at most
-  once: if the fresh conversation still overflows on a later call, the
-  task stops early as `window` (keeping what landed) and the
-  conversation clears for the next task.
+  once: if the fresh conversation still outgrows the window on a later
+  call, the task stops early as `window`, or as `cut-off` for a cut
+  reply (keeping what landed), and the conversation clears for the next
+  task.
 - **After any early stop (`budget`, `cut-off`, or a fresh-conversation
   `window`):** the task records its stop in `close_report.stopped` as in
   `split`, and the conversation clears before the next task so no
   dangling `tool` or `user` turn leaks across tasks.
 
 Transparent conversation resets log `memory.close_conversation_reset`
-(`info`) and do not appear in `close_report.stopped` or the Review
-window.
+(`debug`), naming the task that starts fresh, and do not appear in
+`close_report.stopped` or the Review window. The clear after an early
+stop or an empty finish logs as `prior-stop` or `empty-finish` when the
+part's next prose task starts, and not at all when none does.
 
 **Read check under `single`.** Every task starts with a fresh read set
 seeded only from its own starting rows: reads and creates never carry
@@ -344,7 +355,8 @@ fresh attempt window; see
 and a step's one retry after a cut-off or a filter stop starts a fresh
 `callWithRetry` run whose attempts each get the full per-attempt bound:
 the cut attempt is the one most likely to have spent the first bound,
-and a second cut only stops the task where a timeout fails the close.
+and a second cut at most stops the task, where a timeout fails the
+close.
 
 Three things stop a task early. It keeps what landed and the review says
 so:
@@ -355,7 +367,9 @@ so:
   is a failed call instead (under `single` with carried history, the
   conversation resets once first; see [Conversations](#conversations)).
 - A reply is cut off or stopped by a filter, and again on its one
-  retry. Neither counts as a finished task, whatever it holds.
+  retry. Neither counts as a finished task, whatever it holds. (Under
+  `single` with carried history, a cut at the window resets the
+  conversation once first; see [Conversations](#conversations).)
 
 The step budget is one for every task, shared alike, and it is what ends
 a task stuck in a loop: a refused call spends a step like any other.
@@ -649,6 +663,8 @@ spam. The criterion for emitting a new lore row:
   `closeLoreLimits: { creates: 0, left: 0 }`. A call to the omitted tool
   is an unknown one, which the SDK answers itself, so `planCreateLore`'s
   `lore-cap` refusal is then a backstop such a close never reaches.
+  Under `shared` tools the union omits `create_lore` too, so every prose
+  task is offered 13 tools.
 - **Cited evidence required.** Each lore create must include a
   one-sentence justification citing the prose passage that
   established the rule. If the agent can't cite, it shouldn't

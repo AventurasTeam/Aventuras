@@ -236,8 +236,8 @@ half only in the call's system parameter.
   the check in one step generate a copy that selects the new column from
   the old table, which SQLite refuses. So a check is a second migration
   that rebuilds `app_settings`. The recommended answer is no check
-  ([Open questions](#open-questions)): the range is held by the config
-  schema and 7c.9's writer.
+  ([Implementation notes](#implementation-notes)): the range is held by
+  the config schema and 7c.9's writer.
 - **The config key.** `closeLoreCreateCap` in `appSettingsConfigSchema`
   (`app-settings-schema.ts:213-234`):
   `z.number().int().min(0).max(20).default(3)`. Hydration parses every
@@ -444,8 +444,8 @@ half only in the call's system parameter.
   SDK returned it, through `stepMessages` (`:99-140`), so the next task's
   user message follows an assistant turn. Today it is dropped (`:231`).
   A finish with no text that isn't blank clears the conversation instead
-  (`empty-finish`; see [Open questions](#open-questions) for what
-  counts). The SDK returns no model message at all for a reply that
+  (`empty-finish`; see [Implementation notes](#implementation-notes) for
+  what counts). The SDK returns no model message at all for a reply that
   holds nothing, so there may be none to append.
 - **`firstCall`** is `step === 1` on a fresh conversation and false on a
   carried one (`:213`), so a carried overflow comes back as a `window`
@@ -461,12 +461,16 @@ half only in the call's system parameter.
 
 Canon's [Conversations](../../../../memory/chapter-close.md#conversations)
 paragraph on overflow, whole. "Carried" means the conversation holds an
-earlier task's turns.
+earlier task's turns. An overflow is a prompt that doesn't fit (the
+`window` stop) or a reply cut off at the window (a `cut-off` stop whose
+`failure.cause` is `window`). A cut of any other cause stops the task,
+carried or not.
 
 - **At task start** (step 1, carried). The conversation resets to the
   task's own prompt with an empty tail, `firstCall` turns true, and step
-  1 runs again without spending a step. A second overflow fails the
-  close, as under `split`.
+  1 runs again without spending a step. A second overflow of the prompt
+  fails the close, as under `split`; a second cut stops the task as
+  `cut-off`.
 - **Mid-task** (step `s` above 1, carried). The task's `start` runs
   again on current SQLite state.
   - `null`: the task finishes and the conversation clears.
@@ -476,10 +480,11 @@ earlier task's turns.
     within the task's budget of 64. The overflowed attempt spends no
     step.
   - A later overflow on that fresh conversation stops the task as
-    `window`, keeping what landed.
-- **After an early stop** (`budget`, `cut-off`, or `window` on a fresh
-  conversation): the stop is recorded in `close_report.stopped` as under
-  `split` (`run-task.ts:195-198`), and the conversation clears.
+    `window`, or as `cut-off` for a cut reply, keeping what landed.
+- **After an early stop** (`budget`, a `cut-off` that doesn't reset, or
+  `window` on a fresh conversation): the stop is recorded in
+  `close_report.stopped` as under `split` (`run-task.ts:195-198`), and
+  the conversation clears.
 - **At most one reset a task** follows: after either reset the
   conversation is fresh, and a fresh overflow fails or stops.
 - **Nothing in the report.** A reset writes nothing to
@@ -504,9 +509,12 @@ earlier task's turns.
   The clear after a mid-task reset whose start is `null` logs nothing
   more: the `mid-task` line names it.
 - **`empty-finish` is a new trigger value**: canon's list has none for
-  this clear ([Open questions](#open-questions)), and this PR adds it.
+  this clear ([Implementation notes](#implementation-notes)), and this PR
+  adds it.
 - The overflow behind a reset still logs `provider.context_window` at
-  `warn` from the step (`tool-step.ts:246`).
+  `warn` from the step (`tool-step.ts:246`), and a cut behind one
+  `provider.reply_cut_off` with `outcome: 'stopped'`, though the task
+  goes on.
 
 ### The mock's tool lanes (C8)
 
@@ -567,21 +575,28 @@ a spec can't script one task apart from another.
   never reaches (with the lore cap's half), and under `shared` the union
   omits the tool too (with the switches' half, under the fallback
   split).
+- `docs/memory/chapter-close.md` →
+  [Conversations](../../../../memory/chapter-close.md#conversations) and
+  [When a task stops](../../../../memory/chapter-close.md#when-a-task-stops),
+  and `docs/generation-pipeline.md` →
+  [Cut-off replies](../../../../generation-pipeline.md#cut-off-replies): a
+  reply cut off at the window on a carried conversation resets it, as an
+  overflow does.
 - `docs/ui/patterns/model-settings.md` →
   [Fields](../../../../ui/patterns/model-settings.md#fields), Chapter
   close: what the Tools segment shows under `single` and that picking
   `single` leaves the stored Tools value
-  ([Open questions](#open-questions)). This settles the disagreement
-  with `chapter-close.md`, which needs no edit for it. Its Unset
-  paragraph, which gives structured output alone no unset, gains the two
-  segments. `docs/ui/screens/app-settings/app-settings.html` follows it:
+  ([Implementation notes](#implementation-notes)). This settles the
+  disagreement with `chapter-close.md`, which needs no edit for it. Its
+  Unset paragraph, which gives structured output alone no unset, gains the
+  two segments. `docs/ui/screens/app-settings/app-settings.html` follows it:
   the segment shows `shared` while Conversation is `single` and its
   stored value again under `split`, where the wireframe disables it and
   leaves the stored value lit.
 - `docs/data-model.md` →
   [App settings storage](../../../../data-model.md#app-settings-storage):
-  the cap's range is held by the config schema and its writer, if the
-  column gets no check ([Open questions](#open-questions)).
+  the cap's range is held by the config schema and its writer, since the
+  column has no check ([Implementation notes](#implementation-notes)).
 - `docs/testing.md` → [Mock LLM](../../../../testing.md#mock-llm), Tool
   lanes: a task's queue on a shared list, and `MockRequest.task`.
 - Code comments: `lore-tools.ts:26` goes with the constant;
@@ -615,7 +630,7 @@ which a profile card and an override row both render.
   one conversation always shares its tools. Picking `single` writes
   `closeConversation` alone; the stored `closeTools` stays and shows
   again when Conversation goes back to `split` (the recommended answer
-  in [Open questions](#open-questions)).
+  in [Implementation notes](#implementation-notes)).
 - **Disabled** with the form and its reason, as every field is.
 - **The draft.** The two keys ride in the draft's `settings` through
   `setSetting` (`:366-367`), as any field does. `draftOf`, `parseDraft`
@@ -661,8 +676,8 @@ which a profile card and an override row both render.
    `DEFAULT 3 NOT NULL`, journaled in `migrations.js`; `pnpm db:check`
    and `pnpm db:check:format` pass. It was generated on current `main`:
    its journal entry follows `0026_m7_reader_font_scale`, and Slice
-   7b.2's if that merged first. (If planning takes the check, a second
-   migration follows it, the rebuild.)
+   7b.2's if that merged first. (The column has no check, so no second
+   migration rebuilds the table.)
 2. `lib/db/__tests__/migrate-m7c-lore-cap.test.ts`, under both runners
    of `migration-runners.ts`: a singleton inserted at the previous tag
    reads `close_lore_create_cap` 3 after the migration, a row inserted
@@ -786,9 +801,11 @@ which a profile card and an override row both render.
     `firstCall: false`; when it overflows, one `task-start` reset logs,
     step 1 is sent again with the task's own prompt, an empty tail and
     `firstCall: true`, and the task keeps 64 steps; a second overflow
-    fails the close. The test asserts each request's `firstCall`, so
-    passing `step === 1` whatever the history turns it red even on a
-    mock that answers in a fixed order (mutation check).
+    fails the close. A reply cut off at the window resets the same way,
+    and a second cut stops the task as `cut-off`. The test asserts each
+    request's `firstCall`, so passing `step === 1` whatever the history
+    turns it red even on a mock that answers in a fixed order (mutation
+    check).
 22. Same file, mid-task: an overflow at step 3 logs `mid-task` with
     `step: 3`, re-runs the start, and sends a request whose Writes so far
     lists steps 1 and 2's landed writes; a row read with `read_row`
@@ -797,12 +814,16 @@ which a profile card and an override row both render.
     stops at its budget after 64 executed steps, the overflowed attempt
     not counted. A fresh start of `null` finishes the task with no
     further log. A second overflow stops the task as `window`, recorded
-    in the report's `stopped`.
+    in the report's `stopped`. A reply cut off at the window at step 3
+    resets as the overflow does.
 23. Same file, early stops: after a `budget`, `cut-off` or fresh `window`
     stop, the part's next prose task starts on a fresh conversation and
     logs `prior-stop` with that `stopReason`, naming itself; a stop in
-    the part's last prose task logs nothing. Logging at the stop instead
-    of at the next task's start turns it red (mutation check).
+    the part's last prose task logs nothing. A carried reply cut by its
+    max output, and a fresh one cut by the window, are such `cut-off`
+    stops (mutation checks: every cut resets; a fresh cut resets).
+    Logging at the stop instead of at the next task's start turns it red
+    (mutation check).
 24. Same file: a finish whose model message holds only blank text, or
     reasoning alone, or that has no model message, clears the
     conversation, and the next task logs `empty-finish`. A stand-in task
@@ -946,49 +967,59 @@ restore with `cp`; never `git stash`):
 
 ## Open questions
 
-- **The column's check.** Recommended: no check. The config schema holds
-  0 to 20, hydration parses every row through it, and 7c.9's operation
-  parses before it writes (C4). A check costs a second migration that
-  rebuilds `app_settings`
-  ([above](#the-lore-cap-the-column-and-the-setting-c5)), for a range no
-  other writer can break. If planning wants it, the two migrations
-  follow C8's rule together.
-- **Cap 0 under `shared`.** Recommended: the union drops `create_lore`
-  (13 tools), as the Lore task's own list does. The cap is fixed for the
-  run, so the list stays fixed for the whole close and a carried
-  conversation never sees it change; the prefix differs only from a
-  close under another cap. Keeping the tool and refusing it would
-  offer the model a write it can never make, and spend its steps.
-  Canon's 3a gets the line.
-- **The Tools segment under `single`.** `model-settings.md` has it
-  disabled with no effect; `chapter-close.md` has the effective mode
-  always `shared`. Recommended: disabled, showing `shared`, what runs;
-  picking `single` writes `closeConversation` alone, and the stored
-  `closeTools` returns to view under `split`. Writing `shared` would lose
-  a `separate` the user chose when they switch back. `model-settings.md`
-  takes the edit.
-- **The empty-finish trigger.** Canon's list is `task-start`,
-  `mid-task`, `prior-stop` and `system-diverged`. Recommended: a fifth
-  value, `empty-finish`, with no `stopReason`. The task finished; it
-  didn't stop, and `prior-stop` reads as a row in `close_report.stopped`.
-  `observability.md` and `chapter-close.md` take the edit.
-- **What counts as an empty finish.** Canon says "no non-empty assistant
-  message". Recommended: a final reply with no text part that isn't
-  blank, reasoning alone and no model message at all included, since a
-  template that strips earlier turns' reasoning would leave an empty
-  assistant turn.
-- **A close key on another override.** `overrideSettingsOf` keeps the
-  keys off any override but `lore-mgmt`'s, so only a hand-edited or
-  imported row can hold one, and `parseDraft` passes it through.
-  Recommended: accepted. It is inert: the close resolves `lore-mgmt`
-  alone, and `buildCallSettings` never sends it. No strip.
-- **"Writes so far" after a mid-task reset.** The templates head the
-  list "What this close has written, in earlier tasks:"
-  (`close-lore.ts:34`); after a mid-task reset it holds the task's own
-  writes too. Recommended: leave it. The model reads the rows again
-  either way, and an edit would touch all seven close templates for a
-  path that fires rarely.
+None open. Planning settled each question this doc carried
+(2026-12-31), every one as recommended; the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Two stacked pull requests, cut where the fallback split cuts: the lore
+cap, then the switches.
+
+### Developer decisions
+
+- **A reply cut off at the window resets a carried conversation (D1).**
+  The brief and canon reset on a prompt that doesn't fit and stopped the
+  task on any cut reply. On a server that takes the prompt and then runs
+  into the window, as llama.cpp does, a task would then stop early only
+  because it carried earlier tasks. In the close captures read at
+  planning a step added about 1,176 tokens of reply and 330 of the rest
+  on average, so the window's edge mostly falls inside a reply. A cut of
+  any other cause still stops the task, and with no known window the
+  cause reads `unknown`, so it stops there too.
+- **The questions this doc left open** went as recommended: no check on
+  the column; at a cap of 0 the shared list drops `create_lore`; Tools is
+  disabled and shows `shared` under `single`, its stored value kept; the
+  clear after an empty finish logs `empty-finish`, and reasoning alone is
+  an empty finish; a close key stored on another agent's override stays;
+  the heading over the writes so far doesn't change.
+
+### Where a later slice extends this
+
+- **A task's own tools** come from `ownToolsOf`
+  (`close-agent/lore-tools.ts`), and what a step offers beside them from
+  `partToolUnion` (`close-agent/conversation.ts`). A tool a setting takes
+  away goes in the first, and the second follows.
+- **What a part's tasks share** is a `PartCarrier`: a task joins it, then
+  finishes or clears it, and nothing else reads its state. A new way for
+  a conversation to end is a new `ClearCause` or `ConversationReset`,
+  which the log takes as it is.
+- **The cap's control (7c.9)** reads `CLOSE_LORE_CREATE_CAP_MIN` and
+  `CLOSE_LORE_CREATE_CAP_MAX` from `lib/db`. The column has no check, so
+  its writer parses before it writes.
+- **A task's own queue in the E2E mock** is set with
+  `setToolSteps(tools, steps, { task })`. End a prose task's queue with a
+  step of text under `single`: a spent queue answers with an empty reply,
+  which clears the conversation.
+
+### Not covered
+
+- **No real model ran a close under `single` here.** The tests script the
+  model; measuring the switches is
+  [Tune the close's agent](../../../../followups.md#tuning-and-play-testing).
+- **The Review still blames the model when no task of a close sent a
+  step.** At a cap of 0 with no lore row and nothing else to start from,
+  it says the model may not support tool calling. Left as it is,
+  provisionally (coordinator, 2027-01-01), since nothing can set 0 before
+  [Slice 7c.9](./09-story-defaults.md#open-questions), which settles it
+  before its control ships.

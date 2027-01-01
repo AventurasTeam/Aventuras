@@ -1,11 +1,13 @@
 import type { GroupOutcome } from '@/lib/actions/types'
+import { resolveModel } from '@/lib/ai'
 import { currentStoryStore } from '@/lib/stores'
 
 import { readCloseRangeEntries } from './chapter-close-metadata-call'
+import { closeShapeOf, PartCarrier, partToolUnion } from './close-agent/conversation'
 import { CloseLedgerWriter } from './close-agent/ledger'
 import { closeParts, type ClosePart } from './close-agent/parts'
 import { closeTaskProgress } from './close-agent/progress'
-import { runCloseTask, type TaskRunArgs } from './close-agent/run-task'
+import { runCloseTask, type TaskRunArgs, type TaskRunOptions } from './close-agent/run-task'
 import {
   closeAgentSlots,
   type CloseAgentSlots,
@@ -22,6 +24,7 @@ import {
   requireCloseRange,
   seedCloseLedger,
 } from './close-intermediates'
+import { CLOSE_TARGET } from './intermediates'
 import { storesHoldBranch } from './stores-hold-branch'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../types'
 
@@ -89,6 +92,7 @@ function planRun(
 async function* runPlannedEntry(
   planned: PlannedEntry,
   agent: AgentContext,
+  options: TaskRunOptions,
 ): AsyncGenerator<PhaseEmittedEvent, SlotStop | null, GroupOutcome | undefined> {
   if (agent.phase.abortSignal.aborted) return { status: 'aborted' }
   const { part, entryIds: taskEntryIds } = planned
@@ -101,7 +105,7 @@ async function* runPlannedEntry(
   const { def, progress } = planned
   // C6: as the task starts, a task with nothing to show included, so the banner names it.
   yield { type: 'close_task_start', task: def.task, part, ...progress }
-  const end = yield* runCloseTask(def, { ...agent, part, taskEntryIds })
+  const end = yield* runCloseTask(def, { ...agent, part, taskEntryIds }, options)
   return end.status === 'aborted' || end.status === 'failed' ? end : null
 }
 
@@ -152,8 +156,22 @@ export async function* closeAgentPhase(
     config,
   }
 
+  // Once per close: neither the cap nor the slots change in a run, so no step's list does.
+  const resolved = resolveModel(CLOSE_TARGET, config)
+  const shape = closeShapeOf(resolved.ok ? resolved.params : {})
+  const offered = shape.tools === 'shared' ? partToolUnion(slots, agent.loreCreateCap) : undefined
+  let current: { part: number; carrier: PartCarrier } | undefined
+  const optionsFor = (part: number): TaskRunOptions => {
+    // C4: part 0 is chapter-wide, and always keeps its own tools and conversation.
+    if (part === 0) return {}
+    if (shape.conversation === 'split' || offered === undefined) return { offered }
+    // A part's conversation ends with it, and so does what its last stop left to log.
+    if (current?.part !== part) current = { part, carrier: new PartCarrier() }
+    return { offered, carrier: current.carrier }
+  }
+
   for (const planned of plan) {
-    const stop = yield* runPlannedEntry(planned, agent)
+    const stop = yield* runPlannedEntry(planned, agent, optionsFor(planned.part))
     if (stop) return stop
   }
   return { status: 'completed' }
