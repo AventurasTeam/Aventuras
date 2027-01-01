@@ -484,7 +484,8 @@ than passes empty.
   merge builders (`:91-124`, `:459-475`) against their entries. The
   renders behind the first two are captured as well, in
   `per-turn.test.ts`, `per-turn-piggyback.test.ts`,
-  `suggestion-refresh.test.ts` and `periodic-classifier.test.ts`: the
+  `suggestion-refresh.test.ts` and `periodic-classifier.test.ts`, and
+  the Memory tab's estimate (7c.8) in `narrative-baseline.test.ts`: the
   builder's case can't see a key a phase drops on the way to its
   render.
 - **Every template has a case.** The wizard, chapter and close files
