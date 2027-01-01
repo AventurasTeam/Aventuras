@@ -2,15 +2,17 @@ import { windowCopyOf } from '@/components/reader/context-window-copy'
 import { cutOffKeyOf } from '@/components/reader/cut-off-copy'
 import { t } from '@/lib/i18n'
 import { pipelineErrorDetail, type PipelineError } from '@/lib/pipeline'
-import { excerpt } from '@/lib/text'
 
 // A provider's unreadable body can make one line of thousands of characters.
-const MAX_REASON_CHARS = 160
+const MAX_REASON_CHARS = 240
 
 // A line with no letter or digit gives no reason: a `ZodError`'s message opens with a bare `[`.
 function firstLine(text: string): string | undefined {
-  const line = excerpt(text.split('\n', 1)[0], MAX_REASON_CHARS)
-  return line != null && /[\p{L}\p{N}]/u.test(line) ? line : undefined
+  // By code point, not at the last space: a long URL or a Chinese message would drop out whole.
+  const chars = Array.from(text.split('\n', 1)[0].trim())
+  const line = chars.slice(0, MAX_REASON_CHARS).join('').trimEnd()
+  if (!/[\p{L}\p{N}]/u.test(line)) return undefined
+  return chars.length > MAX_REASON_CHARS ? `${line}…` : line
 }
 
 /** Why a run whose every call is lore management's failed, for a toast's brackets; undefined when

@@ -1009,7 +1009,7 @@ Timeline.
   argument, `'latest'` or `{ before }`, and `closeWindowTokens` its phase
   name. Left out, either would have fallen back on the close's.
 - **The failed toast words two reasons itself:** a cut-off reply and a
-  prompt over the window. Any other is the error's first line, cut at 160
+  prompt over the window. Any other is the error's first line, cut at 240
   characters. A close re-run's toast does the same.
 - **The undo confirm's line names a chapter row's changed fields,** a
   Timeline edit's included. It read `Modified` alone.

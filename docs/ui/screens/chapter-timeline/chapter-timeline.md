@@ -449,7 +449,7 @@ generation pipeline is in flight:
     the lore management profile's or the story override's. A prompt over
     the window names its estimate and the window, or says that the
     provider rejected it. Any other reason is the error's first line, cut
-    at about 160 characters. A close re-run's failed toast words its
+    at 240 characters. A close re-run's failed toast words its
     reason the same way.
 
 ## In-progress chapter card
