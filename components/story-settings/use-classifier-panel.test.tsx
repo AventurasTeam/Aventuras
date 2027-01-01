@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { NavigationContext } from '@react-navigation/native'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -45,8 +45,12 @@ const idleState = (readThrough: number, waiting = 0): ClassifierPanelState => ({
   waiting,
 })
 
-/** Past TanStack's own zero timers, so a "no read" check can fail. */
-const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+// By timer order, never elapsed time: a read settles in microtasks, then TanStack notifies on a
+// zero timer. Two hops are past both, so a "no read" check can fail; the third is slack.
+const flush = () =>
+  act(async () => {
+    for (let hop = 0; hop < 3; hop++) await new Promise((resolve) => setTimeout(resolve, 0))
+  })
 
 async function doing(change: () => void): Promise<void> {
   act(change)
@@ -100,12 +104,17 @@ function mountPanel(initial: Props = {}) {
   }
 }
 
+type Mounted = ReturnType<typeof mountPanel>
+
+const shows = (panel: Mounted, state: ClassifierPanelState) =>
+  waitFor(() => expect(panel.latest()).toEqual(state))
+
 /** Mounted, with the branch's first read landed. */
 async function mountRead() {
   reads.panel.mockResolvedValueOnce(idleRead(47, 3))
   const panel = mountPanel()
   await flush()
-  expect(panel.latest()).toEqual(idleState(47, 3))
+  await shows(panel, idleState(47, 3))
   return panel
 }
 
@@ -137,7 +146,7 @@ describe('useClassifierPanel', () => {
 
     await finish('br_1')
     expect(reads.panel).toHaveBeenCalledTimes(2)
-    expect(panel.latest()).toEqual(idleState(49))
+    await shows(panel, idleState(49))
     expect(panel.shown.slice(landedAt).map((state) => state.kind)).not.toContain('loading')
   })
 
@@ -153,7 +162,7 @@ describe('useClassifierPanel', () => {
 
     expect(reads.panel).toHaveBeenCalledTimes(2)
     expect(reads.panel.mock.calls[1][0]).toEqual({ branchId: 'br_1', settings })
-    expect(panel.latest()).toEqual(idleState(47, 4))
+    await shows(panel, idleState(47, 4))
   })
 
   it("doesn't read again for a setting its answer doesn't turn on", async () => {
@@ -178,7 +187,7 @@ describe('useClassifierPanel', () => {
     const panel = mountPanel()
     await flush()
 
-    expect(panel.latest()).toEqual({ kind: 'unreadable' })
+    await shows(panel, { kind: 'unreadable' })
     expect(warn.mock.calls).toEqual([
       ['app.classifier_panel_read_failed', { branchId: 'br_1', error: 'bridge down' }],
     ])
@@ -194,7 +203,7 @@ describe('useClassifierPanel', () => {
     reads.panel.mockResolvedValueOnce(idleRead(47, 5))
     await panel.emit('focus')
     expect(reads.panel).toHaveBeenCalledTimes(2)
-    expect(panel.latest()).toEqual(idleState(47, 5))
+    await shows(panel, idleState(47, 5))
   })
 
   it("reads loading, then the new branch, after a branch change, whenever the old one's read lands", async () => {
@@ -214,7 +223,8 @@ describe('useClassifierPanel', () => {
     expect(panel.latest()).toEqual({ kind: 'loading' })
     theirs.resolve(idleRead(12, 1))
     await flush()
-    expect(panel.latest()).toEqual(idleState(12, 1))
+    await shows(panel, idleState(12, 1))
+    expect(panel.shown).not.toContainEqual(idleState(49))
   })
 
   it('reads nothing while its tab is hidden', async () => {

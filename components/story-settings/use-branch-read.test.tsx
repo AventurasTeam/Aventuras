@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { NavigationContext } from '@react-navigation/native'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
@@ -38,8 +38,12 @@ function heldRead(branchId: string): Promise<string> {
   return promise
 }
 
-/** Past TanStack's own zero timers, so a "no read" check can fail. */
-const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+// By timer order, never elapsed time: a read settles in microtasks, then TanStack notifies on a
+// zero timer. Two hops are past both, so a "no read" check can fail; the third is slack.
+const flush = () =>
+  act(async () => {
+    for (let hop = 0; hop < 3; hop++) await new Promise((resolve) => setTimeout(resolve, 0))
+  })
 
 async function doing(change: () => void): Promise<void> {
   act(change)
@@ -114,6 +118,20 @@ function mountRead(initial: Props = {}, client = createQueryClient()) {
 
 type Mounted = ReturnType<typeof mountRead>
 
+const shows = (mounted: Mounted, shown: BranchRead<string>) =>
+  waitFor(() => expect(mounted.latest()).toEqual(shown))
+
+async function lands(mounted: Mounted, at: number, value: string): Promise<void> {
+  await land(at, value)
+  await shows(mounted, { data: value, failed: false })
+}
+
+/** `data` is what the reader still holds under the failure. */
+async function fails(mounted: Mounted, at: number, data: string | null): Promise<void> {
+  await fail(at)
+  await shows(mounted, { data, failed: true })
+}
+
 beforeEach(() => {
   reads = []
   generationStore.__reset()
@@ -132,35 +150,32 @@ describe('useBranchRead', () => {
     expect(reads.map((read) => read.branchId)).toEqual(['br_1'])
     expect(mounted.latest()).toEqual({ data: null, failed: false })
 
-    await land(0, 'first')
-    expect(mounted.latest()).toEqual({ data: 'first', failed: false })
+    await lands(mounted, 0, 'first')
     expect(reads).toHaveLength(1)
   })
 
   it('reads again on a settle, keeping the last read while the next is out', async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
     const landedAt = mounted.shown.length
 
     await settle()
     expect(reads).toHaveLength(2)
     expect(mounted.latest()).toEqual({ data: 'first', failed: false })
 
-    await land(1, 'second')
-    expect(mounted.latest()).toEqual({ data: 'second', failed: false })
+    await lands(mounted, 1, 'second')
     expect(mounted.shown.slice(landedAt).map((read) => read.data)).not.toContain(null)
   })
 
   it('reads again when a dep changes, keeping the last read meanwhile', async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
 
     await mounted.show({ dep: 8 })
     expect(reads).toHaveLength(2)
     expect(mounted.latest()).toEqual({ data: 'first', failed: false })
 
-    await land(1, 'second')
-    expect(mounted.latest()).toEqual({ data: 'second', failed: false })
+    await lands(mounted, 1, 'second')
   })
 })
 
@@ -187,7 +202,7 @@ const COVERS: [
 describe.each(COVERS)('useBranchRead while %s', (_name, { cover, uncover }) => {
   it('neither reads nor renders on a settle, and reads once on the return', async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
     await cover(mounted)
     const rendersCovered = mounted.shown.length
 
@@ -200,31 +215,28 @@ describe.each(COVERS)('useBranchRead while %s', (_name, { cover, uncover }) => {
     await uncover(mounted)
     expect(reads).toHaveLength(2)
     expect(mounted.latest()).toEqual({ data: 'first', failed: false })
-    await land(1, 'second')
-    expect(mounted.latest()).toEqual({ data: 'second', failed: false })
+    await lands(mounted, 1, 'second')
     expect(reads).toHaveLength(2)
   })
 
   // An edit in the reader settles nothing, so the key stands and only the return can ask again.
   it('reads again on a return that no settle came before', async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
     await cover(mounted)
     await uncover(mounted)
     expect(reads).toHaveLength(2)
 
-    await land(1, 'second')
-    expect(mounted.latest()).toEqual({ data: 'second', failed: false })
+    await lands(mounted, 1, 'second')
   })
 
   it('keeps the data under a failure when the read of the return fails', async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
     await cover(mounted)
     await uncover(mounted)
 
-    await fail(1)
-    expect(mounted.latest()).toEqual({ data: 'first', failed: true })
+    await fails(mounted, 1, 'first')
     expect(warn.mock.calls).toEqual([[KIND, { branchId: 'br_1', error: 'bridge down' }]])
   })
 })
@@ -244,8 +256,7 @@ describe('useBranchRead before it is shown', () => {
 describe('a read that fails', () => {
   it('reads failed with no data when it is the first, and logs once', async () => {
     const mounted = mountRead()
-    await fail(0)
-    expect(mounted.latest()).toEqual({ data: null, failed: true })
+    await fails(mounted, 0, null)
     expect(warn.mock.calls).toEqual([[KIND, { branchId: 'br_1', error: 'bridge down' }]])
 
     await mounted.show({})
@@ -255,16 +266,14 @@ describe('a read that fails', () => {
 
   it('stays failed while the next read is out, until it lands', async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
     await settle()
-    await fail(1)
-    expect(mounted.latest()).toEqual({ data: 'first', failed: true })
+    await fails(mounted, 1, 'first')
 
     await settle()
     expect(reads).toHaveLength(3)
     expect(mounted.latest()).toEqual({ data: 'first', failed: true })
-    await land(2, 'third')
-    expect(mounted.latest()).toEqual({ data: 'third', failed: false })
+    await lands(mounted, 2, 'third')
   })
 
   it('logs once for two readers of the same read', async () => {
@@ -277,20 +286,15 @@ describe('a read that fails', () => {
         read: () => heldRead('br_1'),
         failureKind: KIND,
       })
-    renderHook(
-      () => {
-        useOne()
-        useOne()
-      },
-      {
-        wrapper: ({ children }: { children: ReactNode }) => (
-          <QueryClientProvider client={client}>{children}</QueryClientProvider>
-        ),
-      },
-    )
+    const { result } = renderHook(() => [useOne(), useOne()], {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    })
     await flush()
     expect(reads).toHaveLength(1)
     await fail(0)
+    await waitFor(() => expect(result.current.map((read) => read.failed)).toEqual([true, true]))
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
@@ -298,25 +302,24 @@ describe('a read that fails', () => {
   it('shows a cached read at once on a new mount, failed or not', async () => {
     const client = createQueryClient()
     const first = mountRead({}, client)
-    await land(0, 'first')
+    await lands(first, 0, 'first')
     first.unmount()
 
     const second = mountRead({}, client)
     expect(second.shown[0]).toEqual({ data: 'first', failed: false })
-    await fail(1)
+    await fails(second, 1, 'first')
     second.unmount()
 
     const third = mountRead({}, client)
     expect(third.shown[0]).toEqual({ data: 'first', failed: true })
-    await land(2, 'third')
-    expect(third.latest()).toEqual({ data: 'third', failed: false })
+    await lands(third, 2, 'third')
   })
 })
 
 describe('a branch change', () => {
   it("drops the old branch's read, and its late one changes nothing", async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
     await settle()
 
     const before = mounted.shown.length
@@ -327,14 +330,13 @@ describe('a branch change', () => {
 
     await land(1, 'late')
     expect(mounted.latest()).toEqual({ data: null, failed: false })
-    await land(2, 'theirs')
-    expect(mounted.latest()).toEqual({ data: 'theirs', failed: false })
+    await lands(mounted, 2, 'theirs')
+    expect(mounted.shown.map((read) => read.data)).not.toContain('late')
   })
 
   it("clears the old branch's failure", async () => {
     const mounted = mountRead()
-    await fail(0)
-    expect(mounted.latest()).toEqual({ data: null, failed: true })
+    await fails(mounted, 0, null)
 
     await mounted.show({ branchId: 'br_2' })
     expect(mounted.latest()).toEqual({ data: null, failed: false })
@@ -342,7 +344,7 @@ describe('a branch change', () => {
 
   it("drops the old branch's read while it is hidden too", async () => {
     const mounted = mountRead()
-    await land(0, 'first')
+    await lands(mounted, 0, 'first')
     await mounted.show({ active: false })
     await mounted.show({ active: false, branchId: 'br_2' })
     expect(mounted.latest()).toEqual({ data: null, failed: false })
