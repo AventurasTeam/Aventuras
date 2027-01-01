@@ -103,8 +103,8 @@ afterEach(() => {
 
 const positionOf = (id: string): number => f.entries.find((e) => e.id === id)!.position
 
-async function runClose(endEntryId: string): Promise<TxResult> {
-  generationStore.setPendingClose(f.branchId, { endEntryId })
+// A close or a re-run, by whichever record is pending on the branch.
+async function runPending(): Promise<TxResult> {
   return expectRan(
     await runPipeline(CHAPTER_CLOSE_KIND, {
       storyId: f.storyId,
@@ -113,6 +113,11 @@ async function runClose(endEntryId: string): Promise<TxResult> {
       runInTransaction: f.ctx.runInTransaction,
     }),
   )
+}
+
+async function runClose(endEntryId: string): Promise<TxResult> {
+  generationStore.setPendingClose(f.branchId, { endEntryId })
+  return runPending()
 }
 
 function recordEvents(): PipelineEvent[] {
@@ -914,12 +919,25 @@ describe('the lore cap, changed while a close runs', () => {
   })
 })
 
-// memory/chapter-close.md → Conversations: a re-run resolves the switches from the config it parks.
+// memory/chapter-close.md → Conversations: resolved once per close, a re-run's included.
 describe('a re-run under single', () => {
   const opensTask = (task: string) => ({
     role: 'user',
     content: expect.stringMatching(new RegExp(`^# Your task: ${task}\\n`)),
   })
+
+  const loreConversation = () => {
+    const { profiles, assignments } = appSettingsStore.getAppSettings()
+    return profiles.find((p) => p.id === assignments['lore-mgmt'])?.closeConversation
+  }
+
+  const setLoreConversation = (closeConversation: 'split' | 'single') =>
+    rewire((s) => ({
+      ...s,
+      profiles: s.profiles.map((p) =>
+        p.id === s.assignments['lore-mgmt'] ? { ...p, closeConversation } : p,
+      ),
+    }))
 
   it('sends its prose tasks one conversation', async () => {
     // A character and a bare item in scene and an open thread: every prose task has a start.
@@ -940,26 +958,26 @@ describe('a re-run under single', () => {
     await runClose(f.replyIds[2]!)
     const [closed] = await chapterRows()
     // Set after the close, so only the re-run can have read it.
-    await rewire((s) => ({
-      ...s,
-      profiles: s.profiles.map((p) =>
-        p.id === s.assignments['lore-mgmt'] ? { ...p, closeConversation: 'single' } : p,
-      ),
-    }))
+    await setLoreConversation('single')
+    // Put back once the cut has parked its config, so a later read of the store gets `split`.
+    let flipped: Promise<void> | undefined
+    pipelineEventBus.subscribeAll((event) => {
+      if (event.type === 'phase_complete' && event.name === 'metadata')
+        flipped = setLoreConversation('split')
+    })
     __setCloseAgentSlots(undefined)
-    vi.mocked(generateToolStep).mockResolvedValue(NO_CALL_STEP)
+    const storedAtStep: (string | undefined)[] = []
+    vi.mocked(generateToolStep).mockImplementation(async () => {
+      storedAtStep.push(loreConversation())
+      return NO_CALL_STEP
+    })
 
     generationStore.setPendingRerun(f.branchId, { chapterId: closed!.id })
-    const run = expectRan(
-      await runPipeline(CHAPTER_CLOSE_KIND, {
-        storyId: f.storyId,
-        branchId: f.branchId,
-        db: f.ctx.db,
-        runInTransaction: f.ctx.runInTransaction,
-      }),
-    )
+    const run = await runPending()
+    await flipped
 
     expect([run.outcome, run.error]).toEqual(['completed', undefined])
+    expect(storedAtStep[0]).toBe('split')
     // The close's metadata call alone: a re-run keeps the row and asks for none.
     expect(generateStructured).toHaveBeenCalledTimes(1)
     const [opening, ...later] = vi.mocked(generateToolStep).mock.calls.map(([, request]) => request)
