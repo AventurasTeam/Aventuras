@@ -402,7 +402,7 @@ owns the estimate's lifecycle.
 - **No estimate for the synchronous inputs.** A change to a budget,
   the threshold, full mode's projection or the app settings' window
   recomputes the state in the same render.
-- **Stale responses are dropped** by a request sequence; an estimate
+- **Stale responses are dropped:** only the newest start counts; an estimate
   that lands after a newer one started, or after the line went
   inactive, changes nothing. A branch change drops the held figure, so
   one branch's estimate never shows on another.
@@ -439,7 +439,7 @@ owns the estimate's lifecycle.
 - **`budgetTotalOf(draft: Pick<MemoryKnobsDraft, 'retrievalBudgets'>): number | null`**
   in `components/story-settings/memory-knobs.ts`: the five summed,
   null when any fails `KNOB_RULES.budget`. The plain line uses it.
-- **`budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode`** on
+- **`budgetsSummary?: (draft: MemoryKnobsDraft) => Exclude<ReactNode, undefined>`** on
   `MemoryKnobsPanel` (`memory-knobs-panel.tsx:25-31`). The panel owns
   the draft (`:43-44`), so the route can't build a node from it; the panel
   calls this with its live draft and passes the result as `summarySlot`,
@@ -900,7 +900,7 @@ row-size warning; none is renamed (C8).
   new assertion is mutation-checked: the parity test against a dropped
   floor and a dropped `piggybackFires`, the state test against a
   swapped `over` and `peak` order, the hook test against a removed
-  sequence check.
+  check for the newest start.
 - **Storybook:** `memory-headroom.stories.tsx` (states, the definition's
   `ok`, `missing` and `corrupt`, phone, the warning, Save with the
   session harness);
@@ -976,7 +976,8 @@ One pull request.
   a buffer edit, and a field keeps what is typed while the JS thread is
   busy. Counting from the blank render alone would save under a third and
   hold only for a template that puts entry prose nowhere but in its
-  history. A phone's own time is on the milestone's manual list.
+  history. Timing it on a phone is in
+  [followups → UX](../../../../followups.md#ux).
 
 ### What differs from the brief
 

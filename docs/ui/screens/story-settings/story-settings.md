@@ -911,11 +911,11 @@ tab's panel stays mounted, and a hidden one reads nothing.
   starts, from any trigger, while `partialChapterBuffer` or
   `protectedBuffer` is temporarily invalid, and the last figure holds;
   one owed starts once both are valid again. A branch change drops the
-  held figure, so one branch's estimate never shows on another. Stale
-  async responses are discarded by request sequence id. Editing any of
-  the five budget
-  inputs or `chapterTokenThreshold`, or a change to the stored window in
-  App Settings, recomputes synchronously without re-rendering Liquid:
+  held figure, so one branch's estimate never shows on another. Only
+  the newest estimate's response counts; an older one is discarded.
+  Editing any of the five budget inputs or `chapterTokenThreshold`, or a
+  change to the stored window in App Settings, recomputes synchronously
+  without re-rendering Liquid:
   - `window`: resolved via `generationWindow()` from the stored
     narrative target (the story's saved override if set, else the
     narrative profile).
@@ -935,10 +935,10 @@ scene, history & prompt overhead (of <W> window)`.
   - _Known window, fits now but full-chapter peak exceeds
     (`budgetTotal > remainingAtThreshold`):_ Same total line +
     `May exceed before chapter close` warning noting that at the
-    `<threshold>`-token chapter threshold only `~<Rp>` remain and the
-    budgets are `~<Op>` over (phrased around the threshold rather than
-    promising auto-close, so it stays accurate when `chapterAutoClose` is
-    off).
+    `<threshold>`-token chapter threshold only `~<Rp>` remain and that
+    prompt and budgets together are `~<Op>` over the window (phrased
+    around the threshold rather than promising auto-close, so it stays
+    accurate when `chapterAutoClose` is off).
   - _Known window, over budget (`remainingNow > 0`,
     `budgetTotal > remainingNow`):_ Same total line +
     `Over model window` warning noting budgets exceed remaining `~<R>`
