@@ -165,6 +165,20 @@ describe('useClassifierPanel', () => {
     await shows(panel, idleState(47, 4))
   })
 
+  // A close picked by hand owes a pass, and a pick its pre-flight refuses goes with no run to settle.
+  it("reads again once the close picked on the branch is dropped, not another branch's", async () => {
+    generationStore.setPendingClose('br_1', { endEntryId: 'e9' })
+    generationStore.setPendingClose('br_other', { endEntryId: 'e9' })
+    const panel = await mountFailed()
+    await doing(() => generationStore.clearPendingClose('br_other'))
+    expect(reads.panel).toHaveBeenCalledTimes(1)
+
+    reads.panel.mockResolvedValueOnce({ ...failedRead, work: null })
+    await doing(() => generationStore.clearPendingClose('br_1'))
+    expect(reads.panel).toHaveBeenCalledTimes(2)
+    await shows(panel, { ...FAILED, owed: false })
+  })
+
   it("doesn't read again for a setting its answer doesn't turn on", async () => {
     const panel = await mountRead()
     await panel.show({ settings: { ...STORY_SETTINGS_DEFAULTS, suggestionsEnabled: false } })
@@ -239,7 +253,7 @@ const PASS = 'periodic-classifier'
 const LOADING: ClassifierPanelState = { kind: 'loading' }
 const RUNNING: ClassifierPanelState = { kind: 'running' }
 const UNREADABLE: ClassifierPanelState = { kind: 'unreadable' }
-const FAILED: ClassifierPanelState = { kind: 'failed', reason: 'rate limit exceeded', owed: true }
+const FAILED = { kind: 'failed', reason: 'rate limit exceeded', owed: true } as const
 
 const failedRead: ClassifierPanelRead = {
   status: {

@@ -20,11 +20,18 @@ export function useClassifierPanel({
   settings,
   active,
 }: ClassifierPanelInput): ClassifierPanelState {
+  // Dropped with no run to settle when its close fails its pre-flight.
+  const closePicked = generationStore.useGeneration((s) => s.txState.pendingClose.has(branchId))
   const { data, failed, current } = useBranchRead({
     name: 'classifier-panel',
     branchId,
-    // The settings `readClassifierPanel`'s answer turns on: the cadence, and a close's.
-    deps: [settings.classifierCadence, settings.chapterAutoClose, settings.chapterTokenThreshold],
+    // What `readClassifierPanel`'s answer turns on that moves with no settle.
+    deps: [
+      settings.classifierCadence,
+      settings.chapterAutoClose,
+      settings.chapterTokenThreshold,
+      closePicked,
+    ],
     active,
     read: () => readClassifierPanel({ branchId, settings }, { db }),
     failureKind: 'app.classifier_panel_read_failed',
