@@ -1004,6 +1004,15 @@ Timeline.
 - **A Cancel that lands with an equal reply reads as cancelled.** The
   phase's one abort check sits ahead of the no-op guard, where the brief
   had it after.
+- **The close's helpers have no default a caller can forget.**
+  `readMetadataInputs` takes its previous-chapter rule as a required
+  argument, `'latest'` or `{ before }`, and `closeWindowTokens` its phase
+  name. Left out, either would have fallen back on the close's.
+- **The failed toast words two reasons itself:** a cut-off reply and a
+  prompt over the window. Any other is the error's first line, cut at 160
+  characters. A close re-run's toast does the same.
+- **The undo confirm's line names a chapter row's changed fields,** a
+  Timeline edit's included. It read `Modified` alone.
 - **Provisional: a reason with no letter or digit counts as none.** A
   reply that misses its schema gives a detail whose first line is `[`, so
   the failed toast is the plain sentence, as for an empty line. A close
@@ -1029,9 +1038,13 @@ Timeline.
   `code-conventions.md` name the progress field and its mutator,
   `data-model.md`'s branch fork names the run, `observability.md` lists
   its three log events, `chapter-timeline.md` cites `toast.md` and words
-  a late Cancel, `reader-composer.md` covers the strip, and a failure's
-  reason is toasted "when it has words" (`chapter-close.md`, `toast.md`,
-  `chapter-timeline.md`).
+  a late Cancel, a refused start and a failure's reason, which
+  `chapter-close.md`, `toast.md` and `reader-composer.md` toast "when it
+  has words", and `reader-composer.md` covers the strip. Lists and rules
+  that named a close alone now name the run, in `data-model.md`,
+  `generation-pipeline.md`, `architecture.md`, `principles.md`,
+  `branch-navigator.md` and `app-settings.md`. `parked.md` loses its entry
+  on a typed `PipelineInputMap`.
 
 ### Not covered
 
