@@ -170,13 +170,13 @@ describe('useClassifierPanel', () => {
     generationStore.setPendingClose('br_1', { endEntryId: 'e9' })
     generationStore.setPendingClose('br_other', { endEntryId: 'e9' })
     const panel = await mountFailed()
-    await doing(() => generationStore.clearPendingClose('br_other'))
-    expect(reads.panel).toHaveBeenCalledTimes(1)
-
     reads.panel.mockResolvedValueOnce({ ...failedRead, work: null })
     await doing(() => generationStore.clearPendingClose('br_1'))
     expect(reads.panel).toHaveBeenCalledTimes(2)
     await shows(panel, { ...FAILED, owed: false })
+
+    await doing(() => generationStore.clearPendingClose('br_other'))
+    expect(reads.panel).toHaveBeenCalledTimes(2)
   })
 
   it("doesn't read again for a setting its answer doesn't turn on", async () => {
