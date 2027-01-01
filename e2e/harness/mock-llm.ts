@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
+import type { CloseTask } from '@/lib/db'
+
 import {
   completionBody,
   contentFrame,
@@ -65,7 +67,7 @@ export type MockRequest = {
   /** A structured call's matched shape, a tool call's lane key (`tools:a+b`), else null. */
   agent: string | null
   /** A tool call's close task, as its latest user message names it; else null. */
-  task: string | null
+  task: CloseTask | null
 }
 
 /** A function step reads the call it answers, so it can name placeholders that prompt holds. */
@@ -242,7 +244,7 @@ export type MockLlm = {
   setToolSteps: (
     tools: readonly string[],
     steps: readonly MockToolStepReply[],
-    opts?: { mayEndEarly?: boolean; task?: string },
+    opts?: { mayEndEarly?: boolean; task?: CloseTask },
   ) => void
   /**
    * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200, until a
@@ -279,7 +281,7 @@ export type MockLlm = {
 }
 
 // A tool queue's key, and the name close() reports it by.
-const queueKey = (lane: string, task: string | null): string =>
+const queueKey = (lane: string, task: CloseTask | null): string =>
   task === null ? lane : `${lane} for ${task}`
 
 // No thrown message: the app's classifier reads overflow and capability keywords anywhere in a body.

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import { schemaToTypeScriptBlock, type JsonSchema } from '@/lib/ai'
+import { CLOSE_TASKS, type CloseTask } from '@/lib/db'
 
 import { STRUCTURED_SHAPES, type StructuredShape } from './shapes'
 
@@ -94,9 +95,10 @@ export function toolLaneOf(body: Record<string, unknown>): string | null {
 const TASK_HEADING = /^# Your task: (\S+)(?:\n|$)/
 
 /** The close task the request's latest user message opens by naming; null when it names none. */
-export function toolTaskOf(body: Record<string, unknown>): string | null {
+export function toolTaskOf(body: Record<string, unknown>): CloseTask | null {
   const latest = messagesOf(body).findLast((m) => (m as { role?: unknown }).role === 'user')
-  return latest === undefined ? null : (TASK_HEADING.exec(contentText(latest))?.[1] ?? null)
+  const named = latest === undefined ? undefined : TASK_HEADING.exec(contentText(latest))?.[1]
+  return CLOSE_TASKS.find((task) => task === named) ?? null
 }
 
 /** The text of the request's system messages, where the contract's block sits. */

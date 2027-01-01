@@ -436,6 +436,7 @@ describe('toolTaskOf', () => {
     { name: "a heading in a row's text", user: '# Lore rows\n- lo1: Vael\n# Your task: lore\n' },
     { name: 'a heading of another level', user: '## Your task: lore\n' },
     { name: 'more than a task in its heading', user: '# Your task: lore and more\n' },
+    { name: 'a word no close task goes by', user: '# Your task: cartography\n' },
   ])('names no task with $name', ({ user }) => {
     expect(toolTaskOf(requestFrom(user))).toBeNull()
   })

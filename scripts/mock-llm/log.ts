@@ -1,3 +1,4 @@
+import type { CloseTask } from '@/lib/db'
 import { PLACEHOLDER_PREFIX_BY_KIND } from '@/lib/ids'
 
 import type { FailureKind } from './state'
@@ -37,7 +38,7 @@ export type LogEntry = {
   at: number
   lane: string
   /** A tool call's close task, as its latest user message names it; else null. */
-  task: string | null
+  task: CloseTask | null
   shapeName: string | null
   /** The TypeScript block this request declared, when one was recoverable. */
   block: string | null
