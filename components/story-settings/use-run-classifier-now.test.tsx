@@ -271,6 +271,39 @@ describe('a press on a dirty tab', () => {
     expect(tab.starting()).toBe(false)
   })
 
+  it('asks again after a Cancel, and then starts on Discard', async () => {
+    const pass = holdPass()
+    const tab = mountRun()
+    tab.edit()
+    tab.press()
+    await tab.answer('cancel')
+    tab.press()
+    expect(tab.session().pendingLeave).toBe(true)
+    await tab.answer('discard')
+    expect(mocks.run).toHaveBeenCalledTimes(1)
+    await pass.end()
+  })
+
+  // A Discard under the prompt would lose the edit for a pass that can't start.
+  it('refuses while an embedder switch is pending, without asking, and keeps the edit', () => {
+    currentStoryStore.set({
+      storyId: 'story_tower',
+      branchId: 'br_main',
+      definition: STORY_DEFINITION,
+      settings: { ...STORY_SETTINGS_DEFAULTS, embedding_swap_target: 'local:other' },
+    })
+    const tab = mountRun()
+    tab.edit()
+    tab.press()
+    expect(tab.session().pendingLeave).toBe(false)
+    expect(tab.session().snapshot.dirtyFields).toEqual([PLACES])
+    expect(mocks.run).not.toHaveBeenCalled()
+    expect(warnToast.mock.calls).toEqual([['Unavailable while the embedder switch finishes.']])
+    expect(logWarn.mock.calls).toEqual([
+      ['app.run_classifier_now_refused', { branchId: 'br_main', blockedBy: 'embedder-swap' }],
+    ])
+  })
+
   it('starts nothing when the Save fails, and keeps the edit and the prompt', async () => {
     const onCommit = vi.fn<Commit>().mockRejectedValueOnce(new Error('disk full'))
     const tab = mountRun(onCommit)
@@ -335,7 +368,7 @@ describe('how a start ends', () => {
     expect(tab.starting()).toBe(false)
   })
 
-  // The app root toasts a failed pass, whoever started it.
+  // The app root toasts a failed pass that neither a Send nor a re-run waits on, as this one.
   it.each([
     COMPLETED,
     { outcome: 'aborted', runId: 'run_1', actionId: 'act_1' },
@@ -425,6 +458,28 @@ describe('ClassifierStatusBlock', () => {
     await screen.findByText('Last run 2h ago, through entry #47. 3 entries waiting.')
     expect(runButton().disabled).toBe(true)
     expect(runButton().title).toBe(reason)
+  })
+
+  it("keeps the last run's time moving on an idle screen", async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      mocks.panel.mockResolvedValue({
+        status: {
+          state: 'idle',
+          lastSuccessAt: Date.now() - 2 * 60_000,
+          lastError: null,
+          processedThrough: 47,
+        },
+        waiting: 0,
+        work: null,
+      })
+      mountBlock()
+      await screen.findByText('Last run 2m ago, through entry #47.')
+      act(() => void vi.advanceTimersByTime(60_000))
+      expect(screen.queryByText('Last run 3m ago, through entry #47.')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('reads nothing while its tab is hidden', async () => {
