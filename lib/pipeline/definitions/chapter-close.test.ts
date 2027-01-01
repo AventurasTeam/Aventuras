@@ -919,7 +919,8 @@ describe('the lore cap, changed while a close runs', () => {
   })
 })
 
-// memory/chapter-close.md → Conversations: resolved once per close, a re-run's included.
+// memory/chapter-close.md → Conversations: one shape per close. A re-run takes it from the config
+// its own cut parks.
 describe('a re-run under single', () => {
   const opensTask = (task: string) => ({
     role: 'user',
