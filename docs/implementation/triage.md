@@ -266,13 +266,14 @@ info`; edit the title before the "newer model" prompt comes up; press
   `registerFilters` (`lib/prompts/filters.ts:54`) registers both for
   pack authors, but no bundled source and no test renders through
   either, so unregistering `recent` or wiring `by_kind` to another
-  function leaves every prompt test green. They predate Slice 7c.4. Found at its closing review
-  (2027-01-01). **Settled by** one engine test that renders through each
-  filter in architecture.md's Custom filters list that is registered.
+  function leaves every prompt test green. They predate Slice 7c.4.
+  Found at its closing review (2027-01-01). **Settled by** one engine
+  test that renders through each filter in architecture.md's Custom
+  filters list that is registered.
 - **A new prompt variable or close template trips hand-kept test lists
   that don't say what to do.** Adding a close task's template fails
-  `system-half-stability.test.ts` with `expected [ 'closeTurns' ] to
-deeply equal []`, whose answer is to add it to `CLOSE_TASK_TEMPLATES`,
+  `system-half-stability.test.ts` with an assertion that `closeTurns`
+  shouldn't be there, whose answer is to add it to `CLOSE_TASK_TEMPLATES`,
   then to a context, two variable lists and three counts in the same
   file. A new generation variable fails two files until it is set in
   each one's contexts, with different values. And nothing asks for a
