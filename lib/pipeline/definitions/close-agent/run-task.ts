@@ -5,6 +5,7 @@ import { generateToolStep, type ToolStep, type ToolStepCall } from '@/lib/ai'
 import { logger } from '@/lib/diagnostics'
 
 import { createReadSet } from './common-checks'
+import { PartCarrier, type ConversationReset, type TaskStopReason } from './conversation'
 import { dispatchToolCall, type DispatchContext, type ToolAnswer } from './dispatch'
 import type { CloseIds } from './ids'
 import { ownToolsOf } from './lore-tools'
@@ -22,11 +23,9 @@ export const CLOSE_TASK_STEP_BUDGET = 64
 
 export type TaskEnd =
   | { status: 'finished' }
-  | { status: 'stopped'; reason: 'budget' | 'window' | 'cut-off' }
+  | { status: 'stopped'; reason: TaskStopReason }
   | { status: 'aborted' }
   | { status: 'failed'; error: PipelineError }
-
-type StopReason = Extract<TaskEnd, { status: 'stopped' }>['reason']
 
 const NOT_JSON = Symbol('not JSON')
 
@@ -173,16 +172,19 @@ export type TaskRunArgs = Omit<TaskRunContext, 'db' | 'branchId' | 'task' | 'rea
 export type TaskRunOptions = {
   /** What each step sends; the task's own tools when absent. It dispatches its own either way. */
   offered?: readonly CloseTool[]
+  /** The part's conversation under `single`; absent, the task runs in one of its own. */
+  carrier?: PartCarrier
 }
 
 /**
- * chapter-close.md → Conversations: one task in its own conversation, until a reply calls no
- * tool, the budget runs out or a step stops it. Every step carries the cache marker.
+ * chapter-close.md → Conversations: one task, on its part's conversation or in one of its own,
+ * until a reply calls no tool, the budget runs out or a step stops it. Every step carries the
+ * cache marker.
  */
 export async function* runCloseTask(
   def: CloseTaskDef,
   args: TaskRunArgs,
-  { offered }: TaskRunOptions = {},
+  { offered, carrier = new PartCarrier() }: TaskRunOptions = {},
 ): AsyncGenerator<PhaseEmittedEvent, TaskEnd, GroupOutcome | undefined> {
   // The guard reads the branch with the phase's db, and the orchestrator applies groups there.
   const ctx: TaskRunContext = {
@@ -203,10 +205,19 @@ export async function* runCloseTask(
   const own = ownToolsOf(def.tools, ctx.loreCreateCap)
   const tools = toolStepTools(offered ?? own)
   const byName = new Map(own.map((tool) => [tool.name, tool]))
-  const messages: ModelMessage[] = []
   const at = { actionId: ctx.phase.actionId }
-  const stop = (reason: StopReason): TaskEnd => {
+  const logReset = (reset: ConversationReset): void =>
+    logger.debug(
+      'memory.close_conversation_reset',
+      { task: def.task, part: ctx.part, ...reset },
+      at,
+    )
+  const joined = carrier.join(prompt)
+  if (joined.reset !== undefined) logReset(joined.reset)
+  let { conversation } = joined
+  const stop = (reason: TaskStopReason): TaskEnd => {
     ledger.stop({ task: def.task, part: ctx.part, reason })
+    carrier.clear({ trigger: 'prior-stop', stopReason: reason })
     return { status: 'stopped', reason }
   }
   // The close's failure names no task or part; this line does.
@@ -223,7 +234,12 @@ export async function* runCloseTask(
     if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
     const result = await generateToolStep(
       TARGET,
-      { prompt, messages: [...messages], tools, firstCall: step === 1 },
+      {
+        prompt: { system: conversation.system, user: conversation.openingUser },
+        messages: conversation.tail,
+        tools,
+        firstCall: step === 1,
+      },
       ctx.config,
       ctx.phase.abortSignal,
       { actionId: ctx.phase.actionId, cacheSystemPrefix: true },
@@ -241,7 +257,10 @@ export async function* runCloseTask(
     if (result.status === 'stopped') return stop(result.reason)
 
     const { calls, invalidCalls, responseMessages } = result.step
-    if (calls.length === 0 && invalidCalls.length === 0) return { status: 'finished' }
+    if (calls.length === 0 && invalidCalls.length === 0) {
+      carrier.finish(conversation, stepMessages(responseMessages, [], new Set()))
+      return { status: 'finished' }
+    }
     // The SDK answers these itself: nothing else says why a slipping task spent its budget.
     for (const { toolName, detail } of invalidCalls)
       logger.debug(
@@ -273,7 +292,10 @@ export async function* runCloseTask(
         answers.push(repeatedId(call, ctx.ids))
       seenInvalid.add(call.toolCallId)
     }
-    messages.push(...stepMessages(responseMessages, answers, answered))
+    conversation = {
+      ...conversation,
+      tail: [...conversation.tail, ...stepMessages(responseMessages, answers, answered)],
+    }
   }
   // An abort raised inside the last step's calls is a cancel, not a spent budget.
   if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }

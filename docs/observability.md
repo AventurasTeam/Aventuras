@@ -435,11 +435,12 @@ convention, and the expectation that subsystems route through
   the SDK's detail), `close_tool_outside_task` (debug: under `shared`
   tools or `single` conversation, a call to a tool offered in the
   per-part list that is outside the active task's tools, with `task`,
-  `part` and `tool`), `close_conversation_reset` (info: under `single`
+  `part` and `tool`), `close_conversation_reset` (debug: under `single`
   conversation, a carried part conversation dropped so a task starts
   fresh, with `task`, `part`, `trigger` — `'task-start'`, `'mid-task'`,
-  `'prior-stop'` or `'system-diverged'` — plus `step` on `'mid-task'`
-  and `stopReason` on `'prior-stop'`), `close_task_failed` (a task whose step failed
+  `'prior-stop'`, `'empty-finish'` or `'system-diverged'` — plus `step`
+  on `'mid-task'` and `stopReason` on `'prior-stop'`),
+  `close_task_failed` (a task whose step failed
   the close, with the task, part and error kind),
   `close_report_value` (every value a close's report records, a refused
   or skipped call's included, with the tool, the delta path and its

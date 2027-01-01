@@ -151,9 +151,11 @@ its existing template unchanged — `# Writes so far` stays present so
 writes from `Happenings`, earlier parts, and pre-reset steps stay
 visible. On normal finish (a reply with no tool calls), the final
 assistant message appends to the conversation so the next task's user
-message follows an assistant turn; if a provider anomalously finishes
-with no non-empty assistant message, the conversation clears before the
-next task. If a custom prompt pack renders a different system half for
+message follows an assistant turn. An empty finish clears the
+conversation instead: a last reply with no text that isn't blank,
+reasoning alone and no message at all included, since a template that
+strips earlier turns' reasoning would leave an empty assistant turn. If
+a custom prompt pack renders a different system half for
 one prose task than the active part conversation's, the conversation
 resets before that task so its system half takes effect.
 
@@ -180,8 +182,10 @@ the conversation rather than failing or stopping the task:
   dangling `tool` or `user` turn leaks across tasks.
 
 Transparent conversation resets log `memory.close_conversation_reset`
-(`info`) and do not appear in `close_report.stopped` or the Review
-window.
+(`debug`), naming the task that starts fresh, and do not appear in
+`close_report.stopped` or the Review window. The clear after an early
+stop or an empty finish logs as `prior-stop` or `empty-finish` when the
+part's next prose task starts, and not at all when none does.
 
 **Read check under `single`.** Every task starts with a fresh read set
 seeded only from its own starting rows: reads and creates never carry

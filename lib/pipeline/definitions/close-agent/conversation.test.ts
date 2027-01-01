@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { applyDeltaAction } from '@/lib/actions/delta/apply-delta-action'
 import {
   generateToolStep,
+  type ContextWindowFailure,
+  type PromptHalves,
+  type ReplyCutOffFailure,
   type ResolveModelConfig,
   type ToolStep,
   type ToolStepCall,
@@ -22,7 +25,13 @@ import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { awarenessTask, resetRetrievalStep } from './close-awareness'
-import { closeShapeOf, partToolUnion, type CloseShape } from './conversation'
+import {
+  closeShapeOf,
+  openConversation,
+  PartCarrier,
+  partToolUnion,
+  type CloseShape,
+} from './conversation'
 import { happeningsTask } from './happenings'
 import { identityTask } from './identity'
 import type { PartTask } from './progress'
@@ -373,6 +382,46 @@ const sent = (): Sent[] =>
 
 const sentBy = (task: CloseTask): Sent[] => sent().filter((call) => call.task === task)
 
+const says = (text: string): ModelMessage => ({
+  role: 'assistant',
+  content: [{ type: 'text', text }],
+})
+
+const SEARCH = stepWith([{ toolCallId: 'k1', toolName: 'search_world', input: { query: 'Tobin' } }])
+
+const WINDOW: ContextWindowFailure = {
+  detectedBy: 'check',
+  estimate: 9_000,
+  providerId: 'prov_close',
+  modelId: 'lore-model',
+  window: 8_000,
+  windowSource: 'configured',
+}
+
+// As generateToolStep answers a prompt over the window: a first call fails, a later one stops.
+const overflow = ({ firstCall }: ToolStepRequest): ToolStepResult =>
+  firstCall
+    ? { status: 'failed', error: { tier: 'context-window', ...WINDOW }, recoverable: [] }
+    : { status: 'stopped', reason: 'window', failure: WINDOW, recoverable: [] }
+
+const cut = (cause: ReplyCutOffFailure['cause']): ToolStepResult => ({
+  status: 'stopped',
+  reason: 'cut-off',
+  failure: {
+    cause,
+    outputTokens: 900,
+    reasoningTokens: null,
+    maxOutput: 16_384,
+    window: 8_000,
+    providerId: 'prov_close',
+    modelId: 'lore-model',
+    fromOverride: false,
+  },
+  recoverable: [],
+})
+
+const resets = () => logged('memory.close_conversation_reset').map(([, data]) => data)
+
 describe('closeShapeOf', () => {
   it.each<[string, CloseKeys, CloseShape]>([
     ['neither switch', {}, { conversation: 'split', tools: 'separate' }],
@@ -649,5 +698,284 @@ describe('a call to an offered tool outside the task', () => {
         { actionId: ACTION_ID },
       ],
     ])
+  })
+})
+
+describe('PartCarrier', () => {
+  const LORE: PromptHalves = { system: SYSTEM, user: '# Your task: lore' }
+  const IDENTITY: PromptHalves = { system: SYSTEM, user: '# Your task: identity' }
+
+  it('hands a cause out once, to the task that starts fresh', () => {
+    const carrier = new PartCarrier()
+    carrier.clear({ trigger: 'prior-stop', stopReason: 'budget' })
+
+    expect(carrier.join(IDENTITY)).toEqual({
+      conversation: { system: SYSTEM, openingUser: '# Your task: identity', tail: [] },
+      carried: false,
+      reset: { trigger: 'prior-stop', stopReason: 'budget' },
+    })
+    expect(carrier.join(IDENTITY).reset).toBeUndefined()
+  })
+
+  // The SDK's message content is a string or parts.
+  it('carries a finish whose content is a bare string', () => {
+    const carrier = new PartCarrier()
+    carrier.finish(openConversation(LORE), [{ role: 'assistant', content: 'Nothing to change.' }])
+
+    expect(carrier.join(IDENTITY)).toEqual({
+      conversation: {
+        system: SYSTEM,
+        openingUser: '# Your task: lore',
+        tail: [
+          { role: 'assistant', content: 'Nothing to change.' },
+          { role: 'user', content: '# Your task: identity' },
+        ],
+      },
+      carried: true,
+      reset: undefined,
+    })
+  })
+
+  it('drops the conversation with nothing to log on a clear that gives no cause', () => {
+    const carrier = new PartCarrier()
+    carrier.finish(openConversation(LORE), [says('Done.')])
+    carrier.clear()
+
+    expect(carrier.join(IDENTITY)).toEqual({
+      conversation: openConversation(IDENTITY),
+      carried: false,
+      reset: undefined,
+    })
+  })
+})
+
+describe('one conversation per part under single', () => {
+  withClose()
+
+  const SINGLE: CloseKeys = { closeConversation: 'single' }
+
+  it("sends each prose task on its part's conversation, and opens a new one in the next part", async () => {
+    await seedWorld()
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx(SINGLE, { parts: 2 })
+    script({
+      lore: [
+        stepWith([
+          {
+            toolCallId: 'k1',
+            toolName: 'create_lore',
+            input: {
+              title: 'The night ferry',
+              body: 'It runs when old Tobin says it runs.',
+              turns: ['t3'],
+              why: 'The innkeeper says so.',
+            },
+          },
+        ]),
+        finish('Lore is up to date.'),
+      ],
+    })
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    const calls = sent()
+    expect(calls.map(({ task }) => task)).toEqual([
+      'happenings',
+      'lore',
+      ...PROSE_ORDER,
+      ...PROSE_ORDER,
+      'awareness',
+    ])
+    const parts = [calls.slice(1, 7), calls.slice(7, 12)]
+    for (const [opening, ...later] of parts) {
+      expect(opening.messages).toEqual([])
+      expect(opening.opening).toMatch(/^# Your task: lore\n/)
+      expect(opening.tools).toEqual(UNION)
+      let held = opening.messages
+      for (const call of later) {
+        expect([call.system, call.opening, call.tools]).toEqual([
+          opening.system,
+          opening.opening,
+          UNION,
+        ])
+        expect(call.messages.length).toBeGreaterThan(held.length)
+        expect(call.messages.slice(0, held.length)).toEqual(held)
+        held = call.messages
+      }
+    }
+    expect(parts[1]![0]!.system).not.toBe(parts[0]![0]!.system)
+    // Lore's call and its answer, its closing message, then the next task's user half.
+    const identity = parts[0]![2]!
+    expect(identity.messages.map(({ role }) => role)).toEqual([
+      'assistant',
+      'tool',
+      'assistant',
+      'user',
+    ])
+    expect(identity.messages.slice(-2)).toEqual([
+      says('Lore is up to date.'),
+      { role: 'user', content: expect.stringMatching(/^# Your task: identity\n/) },
+    ])
+    expect(calls.flatMap(({ messages }) => messages).map(({ role }) => role)).not.toContain(
+      'system',
+    )
+    expect(
+      [calls[0]!, calls.at(-1)!].map(({ task, tools, messages }) => [task, tools, messages]),
+    ).toEqual([
+      ['happenings', ['read_row', 'read_turns', 'merge_happenings'], []],
+      ['awareness', ['read_turns', 'set_pin'], []],
+    ])
+    expect(resets()).toEqual([])
+  })
+
+  it('appends nothing for a task with nothing to start from', async () => {
+    __setCloseAgentSlots(
+      prose(standIn('lore'), standIn('identity', { start: async () => null }), standIn('threads')),
+    )
+    const ctx = await closeCtx(SINGLE)
+    script({})
+
+    await drainApplying(ctx, fx)
+
+    expect(sent().map(({ task }) => task)).toEqual(['lore', 'threads'])
+    expect(sentBy('threads')[0]!.messages).toEqual([
+      says('lore is done.'),
+      { role: 'user', content: '# Your task: threads' },
+    ])
+    expect(resets()).toEqual([])
+  })
+
+  // Wren is in the part's scene and no place or item, so Upkeep's start leaves her out.
+  it('leaves a row Identity read unread in Upkeep, though its conversation holds the read', async () => {
+    await seedWorld()
+    __setCloseAgentSlots(REAL_TASKS)
+    const ctx = await closeCtx(SINGLE)
+    script({
+      identity: [stepWith([{ toolCallId: 'k1', toolName: 'read_row', input: { id: 'c1' } }])],
+      upkeep: [
+        stepWith([
+          {
+            toolCallId: 'k2',
+            toolName: 'set_keywords',
+            input: { id: 'c1', add: ['courier'], turns: ['t3'], why: 'She carries the letter.' },
+          },
+        ]),
+      ],
+    })
+
+    await drainApplying(ctx, fx)
+
+    expect(JSON.stringify(sentBy('upkeep')[0]!.messages)).toContain('"toolName":"read_row"')
+    expect(
+      closeLedgerOf(ctx.intermediates)?.calls.map(({ task, tool, result, reason }) => [
+        task,
+        tool,
+        result,
+        reason,
+      ]),
+    ).toEqual([
+      ['identity', 'read_row', 'ok', undefined],
+      ['upkeep', 'set_keywords', 'rejected', 'unread'],
+    ])
+  })
+
+  it.each<['budget' | 'cut-off' | 'window', readonly Reply[]]>([
+    ['budget', Array.from({ length: 64 }, () => SEARCH)],
+    ['cut-off', [cut('max-output')]],
+    ['window', [SEARCH, overflow]],
+  ])('starts the next task fresh after a %s stop, and logs it there', async (reason, replies) => {
+    __setCloseAgentSlots(prose(standIn('lore'), standIn('identity')))
+    const ctx = await closeCtx(SINGLE)
+    script({ lore: replies })
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(closeLedgerOf(ctx.intermediates)?.stopped).toEqual([{ task: 'lore', part: 1, reason }])
+    expect(sentBy('identity')).toMatchObject([{ opening: '# Your task: identity', messages: [] }])
+    expect(logged('memory.close_conversation_reset')).toStrictEqual([
+      [
+        'memory.close_conversation_reset',
+        { task: 'identity', part: 1, trigger: 'prior-stop', stopReason: reason },
+        { actionId: ACTION_ID },
+      ],
+    ])
+  })
+
+  it('keeps the stop for the task after one with nothing to start from', async () => {
+    __setCloseAgentSlots(
+      prose(standIn('lore'), standIn('identity', { start: async () => null }), standIn('threads')),
+    )
+    const ctx = await closeCtx(SINGLE)
+    script({ lore: [cut('max-output')] })
+
+    await drainApplying(ctx, fx)
+
+    expect(sentBy('threads')).toMatchObject([{ opening: '# Your task: threads', messages: [] }])
+    expect(resets()).toStrictEqual([
+      { task: 'threads', part: 1, trigger: 'prior-stop', stopReason: 'cut-off' },
+    ])
+  })
+
+  // The stand-ins share one system half across parts, so only the carrier keeps the parts apart.
+  it("logs nothing for a stop in a part's last prose task, in the next part either", async () => {
+    __setCloseAgentSlots(prose(standIn('lore'), standIn('identity')))
+    const ctx = await closeCtx(SINGLE, { parts: 2 })
+    script({ identity: [cut('max-output')] })
+
+    await drainApplying(ctx, fx)
+
+    expect(closeLedgerOf(ctx.intermediates)?.stopped).toEqual([
+      { task: 'identity', part: 1, reason: 'cut-off' },
+    ])
+    expect(sent().map(({ task, messages }) => [task, messages.length])).toEqual([
+      ['lore', 0],
+      ['identity', 2],
+      ['lore', 0],
+      ['identity', 2],
+    ])
+    expect(resets()).toEqual([])
+  })
+
+  it.each<[string, AssistantModelMessage['content'] | null]>([
+    ['only blank text', [{ type: 'text', text: ' \n' }]],
+    ['reasoning alone', [{ type: 'reasoning', text: 'Nothing here is lore.' }]],
+    ['no model message', null],
+  ])('starts the next task fresh after a finish with %s', async (_, content) => {
+    __setCloseAgentSlots(prose(standIn('lore'), standIn('identity')))
+    const ctx = await closeCtx(SINGLE)
+    script({ lore: [endingOn(content)] })
+
+    await drainApplying(ctx, fx)
+
+    expect(sentBy('identity')).toMatchObject([{ opening: '# Your task: identity', messages: [] }])
+    expect(resets()).toStrictEqual([{ task: 'identity', part: 1, trigger: 'empty-finish' }])
+    expect(closeLedgerOf(ctx.intermediates)?.stopped).toEqual([])
+  })
+
+  it('starts a task with another system half on its own, logged before its first step', async () => {
+    __setCloseAgentSlots(
+      prose(
+        standIn('lore'),
+        standIn('identity', {
+          render: () => ({ system: 'Another half.', user: '# Your task: identity' }),
+        }),
+      ),
+    )
+    const ctx = await closeCtx(SINGLE)
+    script({})
+
+    await drainApplying(ctx, fx)
+
+    expect(sentBy('identity')).toMatchObject([
+      { system: 'Another half.', opening: '# Your task: identity', messages: [] },
+    ])
+    expect(resets()).toStrictEqual([{ task: 'identity', part: 1, trigger: 'system-diverged' }])
+    const [loreStep, identityStep] = vi.mocked(generateToolStep).mock.invocationCallOrder
+    const at = debug.mock.calls.findIndex(([kind]) => kind === 'memory.close_conversation_reset')
+    const resetOrder = debug.mock.invocationCallOrder[at]!
+    expect(resetOrder).toBeGreaterThan(loreStep!)
+    expect(resetOrder).toBeLessThan(identityStep!)
   })
 })

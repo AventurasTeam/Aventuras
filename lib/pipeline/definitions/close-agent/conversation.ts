@@ -1,8 +1,12 @@
+import type { ModelMessage } from 'ai'
+
+import type { PromptHalves } from '@/lib/ai'
 import type { ModelSettings } from '@/lib/db'
 
 import { ownToolsOf } from './lore-tools'
 import type { CloseAgentSlots } from './slots'
 import type { CloseTool } from './tool'
+import type { CloseLedger } from '../intermediates'
 
 /** memory/chapter-close.md → Conversations: what the two switches come to for one close. */
 export type CloseShape = { conversation: 'split' | 'single'; tools: 'separate' | 'shared' }
@@ -32,4 +36,82 @@ export function partToolUnion(slots: CloseAgentSlots, loreCreateCap: number): re
     }
   }
   return [...union.values()]
+}
+
+export type TaskStopReason = CloseLedger['stopped'][number]['reason']
+
+/** A conversation as a step sends it: the pair, then what followed. */
+export type PartConversation = {
+  system: string
+  openingUser: string
+  tail: readonly ModelMessage[]
+}
+
+export type ClearCause =
+  | { trigger: 'prior-stop'; stopReason: TaskStopReason }
+  | { trigger: 'empty-finish' }
+
+/** What `memory.close_conversation_reset` logs beside the task and part. */
+export type ConversationReset =
+  | ClearCause
+  | { trigger: 'task-start' }
+  | { trigger: 'mid-task'; step: number }
+  | { trigger: 'system-diverged' }
+
+export function openConversation({ system, user }: PromptHalves): PartConversation {
+  return { system, openingUser: user, tail: [] }
+}
+
+// Reasoning alone doesn't count: a template that strips earlier turns' reasoning would leave an
+// empty assistant turn.
+function hasText(message: ModelMessage): boolean {
+  if (message.role !== 'assistant') return false
+  if (typeof message.content === 'string') return message.content.trim() !== ''
+  return message.content.some((part) => part.type === 'text' && part.text.trim() !== '')
+}
+
+/**
+ * memory/chapter-close.md → Conversations: what one part's prose tasks share under `single`. A
+ * cause is held from the clear until a task starts fresh, which may be never.
+ */
+export class PartCarrier {
+  private held: PartConversation | undefined
+  private cause: ClearCause | undefined
+
+  /** The conversation a task runs on: the part's with its user half added, else its own. */
+  join(prompt: PromptHalves): {
+    conversation: PartConversation
+    /** It holds an earlier task's turns. */
+    carried: boolean
+    /** To log before the task's first step. */
+    reset: ConversationReset | undefined
+  } {
+    const { held, cause } = this
+    this.cause = undefined
+    if (held === undefined)
+      return { conversation: openConversation(prompt), carried: false, reset: cause }
+    if (held.system !== prompt.system)
+      return {
+        conversation: openConversation(prompt),
+        carried: false,
+        reset: { trigger: 'system-diverged' },
+      }
+    return {
+      conversation: { ...held, tail: [...held.tail, { role: 'user', content: prompt.user }] },
+      carried: true,
+      reset: undefined,
+    }
+  }
+
+  /** Keeps a finished task's conversation for the next, its last reply included. */
+  finish(conversation: PartConversation, reply: readonly ModelMessage[]): void {
+    if (reply.some(hasText)) this.held = { ...conversation, tail: [...conversation.tail, ...reply] }
+    else this.clear({ trigger: 'empty-finish' })
+  }
+
+  /** Drops the conversation; `cause` is what the next task to start fresh logs. */
+  clear(cause?: ClearCause): void {
+    this.held = undefined
+    this.cause = cause
+  }
 }

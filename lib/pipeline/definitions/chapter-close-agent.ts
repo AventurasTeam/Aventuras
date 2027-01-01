@@ -3,7 +3,7 @@ import { resolveModel } from '@/lib/ai'
 import { currentStoryStore } from '@/lib/stores'
 
 import { readCloseRangeEntries } from './chapter-close-metadata-call'
-import { closeShapeOf, partToolUnion } from './close-agent/conversation'
+import { closeShapeOf, PartCarrier, partToolUnion } from './close-agent/conversation'
 import { CloseLedgerWriter } from './close-agent/ledger'
 import { closeParts, type ClosePart } from './close-agent/parts'
 import { closeTaskProgress } from './close-agent/progress'
@@ -159,12 +159,19 @@ export async function* closeAgentPhase(
   // Once per close: neither the cap nor the slots change in a run, so no step's list does.
   const resolved = resolveModel(CLOSE_TARGET, config)
   const shape = closeShapeOf(resolved.ok ? resolved.params : {})
-  const prose: TaskRunOptions =
-    shape.tools === 'shared' ? { offered: partToolUnion(slots, agent.loreCreateCap) } : {}
+  const offered = shape.tools === 'shared' ? partToolUnion(slots, agent.loreCreateCap) : undefined
+  let current: { part: number; carrier: PartCarrier } | undefined
+  const optionsFor = (part: number): TaskRunOptions => {
+    // C4: part 0 is chapter-wide, and always keeps its own tools and conversation.
+    if (part === 0) return {}
+    if (shape.conversation === 'split') return { offered }
+    // A part's conversation ends with it, and so does what its last stop left to log.
+    if (current?.part !== part) current = { part, carrier: new PartCarrier() }
+    return { offered, carrier: current.carrier }
+  }
 
   for (const planned of plan) {
-    // C4: part 0 is chapter-wide, and always keeps its own tools.
-    const stop = yield* runPlannedEntry(planned, agent, planned.part === 0 ? {} : prose)
+    const stop = yield* runPlannedEntry(planned, agent, optionsFor(planned.part))
     if (stop) return stop
   }
   return { status: 'completed' }
