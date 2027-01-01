@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { generateToolStep, type ResolveModelConfig } from '@/lib/ai'
+import { generateToolStep, type ResolveModelConfig, type ToolStepCall } from '@/lib/ai'
+import type { ChapterPartCut } from '@/lib/chapters'
 import { branches, entities, lore, type StoryMode } from '@/lib/db'
-import { resetAllStores } from '@/lib/stores'
+import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { IDENTITY_READ_FIELDS, identityTask } from './identity'
 import { CloseIds } from './ids'
@@ -85,6 +86,7 @@ function promptContextFor(
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: opts.landedCalls ?? (() => 0),
+    loreCreateCap: 3,
     phase: phaseContextFor({
       actionId,
       db: fx.ctx.db,
@@ -177,6 +179,11 @@ describe('loreTask', () => {
     expect(start?.show.limits).toEqual({ creates: 3, left: 1, bodyChars: 1200 })
     expect(landedCalls).toHaveBeenCalledWith(createLoreTool)
     expect((await startOf()).start?.show.limits).toEqual({ creates: 3, left: 3, bodyChars: 1200 })
+    expect((await startOf({ landedCalls: () => 4 })).start?.show.limits).toEqual({
+      creates: 3,
+      left: 0,
+      bodyChars: 1200,
+    })
   })
 
   it("reads only the close's branch, where a fork holds a lore row of its own", async () => {
@@ -343,8 +350,8 @@ describe('loreTask', () => {
   })
 })
 
-// The opening through the third reply (positions 1-7), as one part.
-function closePhaseFor(fx: CloseFixture): PhaseContext {
+// The opening through the third reply (positions 1-7), as one part unless cut.
+function closePhaseFor(fx: CloseFixture, cuts?: readonly ChapterPartCut[]): PhaseContext {
   return closePhaseContext(fx, {
     actionId: 'act_lore_close',
     range: {
@@ -352,7 +359,14 @@ function closePhaseFor(fx: CloseFixture): PhaseContext {
       startEntryId: fx.entries[0]!.id,
       endEntryId: fx.replyIds[2]!,
     },
+    cuts,
   })
+}
+
+// A phase context snapshots the stores as it is built, so the cap is stored first.
+async function storeLoreCap(cap: number): Promise<void> {
+  const settings = { ...appSettingsStore.getAppSettings(), closeLoreCreateCap: cap }
+  expect(await hydrateAppSettings(async () => settings)).toEqual({ status: 'ok' })
 }
 
 const LORE_ONLY: CloseAgentSlots = {
@@ -392,5 +406,81 @@ describe('Lore in a close', () => {
     expect(request.prompt.user).toContain('# Lore rows\nNone yet.')
     expect(request.prompt.user).toContain('across all its parts; 3 left.')
     expect(closeLedgerOf(ctx.intermediates)?.stopped).toEqual([])
+  })
+
+  const createCall = (toolCallId: string, title: string, turn: string): ToolStepCall => ({
+    toolCallId,
+    toolName: 'create_lore',
+    input: {
+      title,
+      body: 'Kept by the ferrymen since the river was charted.',
+      turns: [turn],
+      why: 'The innkeeper and the ferryman name it.',
+    },
+  })
+
+  it('holds a cap of 5 across two parts: five creates land, the sixth is refused naming 5', async () => {
+    await storeLoreCap(5)
+    vi.mocked(generateToolStep)
+      .mockResolvedValueOnce(
+        stepWith([
+          createCall('k1', 'The ferry toll', 't4'),
+          createCall('k2', 'The Harrow landing', 't4'),
+          createCall('k3', 'The drovers of Harrow', 't3'),
+        ]),
+      )
+      .mockResolvedValueOnce(stepWith([]))
+      .mockResolvedValueOnce(
+        stepWith([
+          createCall('k4', 'The courier seal', 't7'),
+          createCall('k5', 'The night crossing', 't7'),
+          createCall('k6', 'The river charter', 't7'),
+        ]),
+      )
+    // Part 1 is t1-t4, part 2 t5-t7: each create cites its own part's turn.
+    const ctx = closePhaseFor(fx, [
+      { part: 1, startEntryId: fx.entries[0]!.id, endEntryId: fx.entries[3]!.id, tokens: 0 },
+      { part: 2, startEntryId: fx.entries[4]!.id, endEntryId: fx.entries[6]!.id, tokens: 0 },
+    ])
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    const requests = vi.mocked(generateToolStep).mock.calls.map(([, request]) => request)
+    expect(requests).toHaveLength(4)
+    expect(requests[0]!.prompt.user).toContain(
+      'At most 5 new lore rows per chapter, across all its parts; 5 left.',
+    )
+    expect(requests[2]!.prompt.user).toContain(
+      'At most 5 new lore rows per chapter, across all its parts; 2 left.',
+    )
+    expect(
+      closeLedgerOf(ctx.intermediates)?.calls.map((call) => [call.part, call.result, call.reason]),
+    ).toEqual([
+      [1, 'ok', undefined],
+      [1, 'ok', undefined],
+      [1, 'ok', undefined],
+      [2, 'ok', undefined],
+      [2, 'ok', undefined],
+      [2, 'rejected', 'lore-cap'],
+    ])
+    expect(requests[3]!.messages.at(-1)).toMatchObject({
+      role: 'tool',
+      content: [
+        { toolCallId: 'k4', output: { value: { result: 'ok' } } },
+        { toolCallId: 'k5', output: { value: { result: 'ok' } } },
+        {
+          toolCallId: 'k6',
+          output: {
+            value: {
+              result: 'rejected',
+              reason: 'lore-cap',
+              note: 'This close has created 5 lore rows, its limit: extend or correct an existing row with update_lore instead.',
+            },
+          },
+        },
+      ],
+    })
+    expect(await fx.ctx.db.select({ id: lore.id }).from(lore)).toHaveLength(5)
   })
 })

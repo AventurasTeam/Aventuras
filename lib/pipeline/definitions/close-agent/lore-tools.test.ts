@@ -144,6 +144,7 @@ async function dispatchScripted(
     seeds?: readonly GuardRow[]
     part?: number
     setup?: DispatchSetup
+    loreCreateCap?: number
   } = {},
 ): Promise<LoreRun> {
   let writer: CloseLedgerWriter | undefined
@@ -155,6 +156,7 @@ async function dispatchScripted(
     calls,
     turns: { endEntryId: endEntryId(f), taskEntryIds: chapterEntryIds(f), part: opts.part ?? 1 },
     readFields: LORE_FIELDS,
+    loreCreateCap: opts.loreCreateCap,
     setup: (ids, ledger) => {
       writer = ledger
       opts.setup?.(ids, ledger)
@@ -187,6 +189,12 @@ describe('create_lore: the tool', () => {
 
   it('takes no id, under its canon name', () => {
     expect(createLoreTool).toMatchObject({ kind: 'write', name: 'create_lore', ids: {} })
+  })
+
+  // The tool goes out in every step's cached prefix, so its text can't follow the setting.
+  it('names no cap in its description, only the body limit, and points at the Creates line', () => {
+    expect(createLoreTool.description.match(/\d+/g)).toEqual(['1200'])
+    expect(createLoreTool.description).toContain("the prompt's Creates line")
   })
 
   it('holds a body to the embedder’s whole-text bound', () => {
@@ -359,6 +367,31 @@ describe('create_lore', () => {
       'The Syndicate Sash',
     ])
     expect(run.writer.landedCalls(createLoreTool)).toBe(3)
+  })
+
+  it.each([
+    [
+      1,
+      'This close has created 1 lore row, its limit: extend or correct an existing row with update_lore instead.',
+    ],
+    [
+      7,
+      'This close has created 7 lore rows, its limit: extend or correct an existing row with update_lore instead.',
+    ],
+  ])("holds a close to a cap of %i, the refusal's note naming it", async (cap, note) => {
+    const run = await dispatchScripted(
+      f,
+      Array.from({ length: cap + 1 }, (_, i) =>
+        create({ title: `Toll rule ${i + 1}`, body: 'Paid at the far bank.' }),
+      ),
+      { loreCreateCap: cap },
+    )
+
+    expect(run.answers).toEqual([
+      ...Array.from({ length: cap }, (_, i) => ({ result: 'ok', id: `lo${i + 1}` })),
+      { result: 'rejected', reason: 'lore-cap', note },
+    ])
+    expect(await loreRows(f)).toHaveLength(cap)
   })
 
   it('counts only landed creates toward the cap, an earlier task’s and part’s included', async () => {
@@ -1222,6 +1255,7 @@ describe('update_lore', () => {
       survivorOf: () => undefined,
       clusterOf: () => undefined,
       landedCalls: () => 0,
+      loreCreateCap: 3,
       turns: [t5],
       proseEntryId: t5,
       guard: (rows) =>

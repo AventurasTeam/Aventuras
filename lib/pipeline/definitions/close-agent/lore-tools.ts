@@ -23,8 +23,6 @@ import {
 } from './tool'
 import { CLOSE_REASON } from './verdict'
 
-/** chapter-close.md → 3a: the creates a close lands, across its parts; no setting for it yet (M7.1). */
-export const LORE_CREATE_CAP = 3
 /** The embedder's whole-text bound (clampEmbeddedText's body). A close's body is refused, never cut. */
 export const LORE_BODY_LIMIT = 1_200
 
@@ -40,8 +38,10 @@ const NOTE = {
   titleBlank: 'Give the row a title: the name the story uses for the rule or thing.',
   bodyBlank:
     'Give the row a body: how the thing works or what it is, as the cited turns establish it.',
-  cap: `This close has created ${LORE_CREATE_CAP} lore rows, its limit: extend or correct an existing row with update_lore instead.`,
 } as const
+
+const capNote = (cap: number): string =>
+  `This close has created ${cap} lore ${cap === 1 ? 'row' : 'rows'}, its limit: extend or correct an existing row with update_lore instead.`
 
 // The full id, which the model's answer swaps for the handle the plan just showed.
 const titleTakenNote = (id: string): string =>
@@ -123,7 +123,8 @@ async function planCreateLore(args: CreateArgs, ctx: WriteContext): Promise<Writ
 
   if (title === '') return refused(LORE_REFUSAL.titleBlank, NOTE.titleBlank)
   if (body === '') return refused(LORE_REFUSAL.bodyBlank, NOTE.bodyBlank)
-  if (ctx.landedCalls(createLoreTool) >= LORE_CREATE_CAP) return refused(LORE_REFUSAL.cap, NOTE.cap)
+  if (ctx.landedCalls(createLoreTool) >= ctx.loreCreateCap)
+    return refused(LORE_REFUSAL.cap, capNote(ctx.loreCreateCap))
   const holder = await loreTitled(ctx, title)
   if (holder !== undefined) {
     ctx.ids.show(holder.id, holder.title)
@@ -183,11 +184,14 @@ async function planCreateLore(args: CreateArgs, ctx: WriteContext): Promise<Writ
   }
 }
 
-/** chapter-close.md → 3a: a lore row the chapter establishes, cited, under the cap, with a body. */
+/**
+ * chapter-close.md → 3a: a lore row the chapter establishes, cited, under the cap, with a body. Its
+ * text names no cap: tools sit in the cached prefix, and the prompt gives the number.
+ */
 export const createLoreTool: WriteTool<typeof CREATE_LORE_SHAPE> = {
   kind: 'write',
   name: 'create_lore',
-  description: `Create a lore row for what the chapter's turns establish: a world-rule, magic system, religion, faction charter, cosmology or term whose working or meaning the prose explains, not one it merely mentions. At most ${LORE_CREATE_CAP} per chapter, so when a row already holds the rule, extend or correct it with update_lore instead. Always a body, of at most ${LORE_BODY_LIMIT} characters. Keywords are the names and words the prose uses for it.`,
+  description: `Create a lore row for what the chapter's turns establish: a world-rule, magic system, religion, faction charter, cosmology or term whose working or meaning the prose explains, not one it merely mentions. At most as many per chapter as the prompt's Creates line allows, so when a row already holds the rule, extend or correct it with update_lore instead. Always a body, of at most ${LORE_BODY_LIMIT} characters. Keywords are the names and words the prose uses for it.`,
   schema: writeToolSchema(CREATE_LORE_SHAPE),
   ids: {},
   plan: planCreateLore,

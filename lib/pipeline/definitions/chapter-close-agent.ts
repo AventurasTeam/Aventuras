@@ -146,6 +146,7 @@ export async function* closeAgentPhase(
     // Read on each call: the range embed, a code step in `before`, parks the clusters after this.
     clusterOf: (happeningId) => closeClusterOf(ctx.intermediates, happeningId),
     landedCalls: (tool) => ledger.landedCalls(tool),
+    loreCreateCap: ctx.runSettings.appSettings.closeLoreCreateCap,
     phase: ctx,
     ledger,
     config,

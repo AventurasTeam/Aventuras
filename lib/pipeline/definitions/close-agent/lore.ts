@@ -5,7 +5,7 @@ import { lore, type StoryMode } from '@/lib/db'
 import { compareId } from '@/lib/list-modules'
 import { TEMPLATE_IDS } from '@/lib/prompts'
 
-import { createLoreTool, LORE_BODY_LIMIT, LORE_CREATE_CAP, updateLoreTool } from './lore-tools'
+import { createLoreTool, LORE_BODY_LIMIT, updateLoreTool } from './lore-tools'
 import { readRowTool, refsIn } from './read-tools'
 import type { CloseTaskDef, TaskPromptContext, TaskStart } from './task'
 import type { ReadFields } from './tool'
@@ -58,8 +58,8 @@ async function startLore(ctx: TaskPromptContext): Promise<TaskStart<LoreShow> | 
       proseTokens,
       lore: shown.map(({ row, id }) => ({ id, title: ctx.ids.withHandles(row.title) })),
       limits: {
-        creates: LORE_CREATE_CAP,
-        left: Math.max(0, LORE_CREATE_CAP - ctx.landedCalls(createLoreTool)),
+        creates: ctx.loreCreateCap,
+        left: Math.max(0, ctx.loreCreateCap - ctx.landedCalls(createLoreTool)),
         bodyChars: LORE_BODY_LIMIT,
       },
       // Last: the rows above keep their handles.

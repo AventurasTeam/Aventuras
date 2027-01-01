@@ -1325,6 +1325,7 @@ function promptContextFor(
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
     phase: phaseContextFor({
       actionId,
       db: fx.ctx.db,
