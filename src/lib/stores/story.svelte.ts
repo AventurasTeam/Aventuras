@@ -141,7 +141,7 @@ import {
   type StoryCreatedEvent,
   type BranchSwitchedEvent,
 } from '#lib/services/events.ts'
-import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+import { SvelteMap } from 'svelte/reactivity'
 import { aiService } from '#lib/services/ai/index.ts'
 import {
   ChapterBatchService,
@@ -5081,7 +5081,7 @@ class StoryStore {
         }
       }
 
-      // Mark branch as snapshot-complete so loading uses direct queries (no lineage resolution)
+      // Mark branch as snapshot-complete so loading uses direct queries (nothing inherited to resolve)
       await database.setBranchSnapshotComplete(branch.id)
       snapshotComplete = true
       if (this.currentStory?.id === storyId) {
@@ -5218,23 +5218,6 @@ class StoryStore {
       lorebookEntries: checkpoint.lorebookEntriesSnapshot?.length ?? 0,
     })
     return branch
-  }
-
-  private buildBranchLineage(branchId: string, branches: Branch[] = this.branches): Branch[] {
-    const lineage: Branch[] = []
-    let current: Branch | null = branches.find((b) => b.id === branchId) ?? null
-    const visited = new SvelteSet<string>()
-
-    while (current) {
-      if (visited.has(current.id)) break
-      visited.add(current.id)
-      lineage.unshift(current)
-      const parentId = current.parentBranchId
-      if (!parentId) break
-      current = branches.find((b) => b.id === parentId) ?? null
-    }
-
-    return lineage
   }
 
   /** Tail of the branch-switch queue — see switchBranch. */
@@ -5474,16 +5457,8 @@ class StoryStore {
     if (branchId === null || !lightweight) return direct()
     if (branches.find((b) => b.id === branchId)?.snapshotComplete) return direct()
 
-    // Legacy COW: resolve through lineage (pre-snapshot branches)
-    const lineage = this.buildBranchLineage(branchId, branches)
-    const [characters, locations, items, storyBeats, lorebookEntries] = await Promise.all([
-      database.getCharactersResolved(storyId, lineage),
-      database.getLocationsResolved(storyId, lineage),
-      database.getItemsResolved(storyId, lineage),
-      database.getStoryBeatsResolved(storyId, lineage),
-      database.getLorebookEntriesResolved(storyId, lineage),
-    ])
-    return { characters, locations, items, storyBeats, lorebookEntries }
+    // Legacy COW: resolve through the ancestors (pre-snapshot branches)
+    return database.getWorldStateSeenByBranch(storyId, branchId)
   }
 
   /**

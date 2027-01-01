@@ -2151,181 +2151,48 @@ class DatabaseService {
   // ===== COW Branch Resolution Methods =====
 
   /**
-   * Resolve characters for a COW branch using lineage.
-   * Walks main entities → each ancestor branch → current branch,
-   * merging by canonical ID (overridesId ?? id). Later entries override earlier.
+   * The world state of a COW branch: its ancestors' rows, each replaced by the nearest override.
+   * A tombstone only hides a row on the branch that holds it, so a child still inherits the row.
    */
-  async getCharactersResolved(
-    storyId: string,
-    branchLineage: { id: string }[],
-  ): Promise<Character[]> {
-    const resolved = new Map<string, Character>()
-    const currentBranchId = branchLineage[branchLineage.length - 1]?.id
-
-    // Load main entities — strip deleted flag so children always inherit them
-    const mainEntities = await this.getCharactersForBranch(storyId, null)
-    for (const entity of mainEntities) {
-      const mapped = entity.deleted ? { ...entity, deleted: false } : entity
-      resolved.set(entity.overridesId ?? entity.id, mapped)
+  async getWorldStateSeenByBranch(storyId: string, branchId: string) {
+    const [characters, locations, items, storyBeats, lorebookEntries] = await Promise.all([
+      this.resolveForBranch('story_characters', storyId, branchId),
+      this.resolveForBranch('story_locations', storyId, branchId),
+      this.resolveForBranch('story_items', storyId, branchId),
+      this.resolveForBranch('story_beats', storyId, branchId),
+      this.resolveForBranch('story_lorebook_entries', storyId, branchId, 't.created_at, t.rowid'),
+    ])
+    return {
+      characters: characters.map(this.mapCharacter),
+      locations: locations.map(this.mapLocation),
+      items: items.map(this.mapItem),
+      storyBeats: storyBeats.map(this.mapStoryBeat),
+      lorebookEntries: lorebookEntries.map(this.mapEntry),
     }
-
-    // Overlay each branch in lineage order (root → current)
-    for (const branch of branchLineage) {
-      const branchEntities = await this.getCharactersForBranch(storyId, branch.id)
-      for (const entity of branchEntities) {
-        const canonicalId = entity.overridesId ?? entity.id
-        if (entity.deleted) {
-          if (branch.id === currentBranchId) {
-            // Tombstone on current branch: remove from resolved view
-            resolved.delete(canonicalId)
-          } else {
-            // Ancestor tombstone: preserve entity for further inheritance
-            resolved.set(canonicalId, { ...entity, deleted: false })
-          }
-        } else {
-          resolved.set(canonicalId, entity)
-        }
-      }
-    }
-
-    return Array.from(resolved.values())
   }
 
-  /**
-   * Resolve locations for a COW branch using lineage.
-   */
-  async getLocationsResolved(
+  /** An override takes the place of the row it replaces, so the order doesn't change. */
+  private async resolveForBranch(
+    table: TableName,
     storyId: string,
-    branchLineage: { id: string }[],
-  ): Promise<Location[]> {
-    const resolved = new Map<string, Location>()
-    const currentBranchId = branchLineage[branchLineage.length - 1]?.id
-
-    const mainEntities = await this.getLocationsForBranch(storyId, null)
-    for (const entity of mainEntities) {
-      const mapped = entity.deleted ? { ...entity, deleted: false } : entity
-      resolved.set(entity.overridesId ?? entity.id, mapped)
-    }
-
-    for (const branch of branchLineage) {
-      const branchEntities = await this.getLocationsForBranch(storyId, branch.id)
-      for (const entity of branchEntities) {
-        const canonicalId = entity.overridesId ?? entity.id
-        if (entity.deleted) {
-          if (branch.id === currentBranchId) {
-            resolved.delete(canonicalId)
-          } else {
-            resolved.set(canonicalId, { ...entity, deleted: false })
-          }
-        } else {
-          resolved.set(canonicalId, entity)
-        }
-      }
-    }
-
-    return Array.from(resolved.values())
-  }
-
-  /**
-   * Resolve items for a COW branch using lineage.
-   */
-  async getItemsResolved(storyId: string, branchLineage: { id: string }[]): Promise<Item[]> {
-    const resolved = new Map<string, Item>()
-    const currentBranchId = branchLineage[branchLineage.length - 1]?.id
-
-    const mainEntities = await this.getItemsForBranch(storyId, null)
-    for (const entity of mainEntities) {
-      const mapped = entity.deleted ? { ...entity, deleted: false } : entity
-      resolved.set(entity.overridesId ?? entity.id, mapped)
-    }
-
-    for (const branch of branchLineage) {
-      const branchEntities = await this.getItemsForBranch(storyId, branch.id)
-      for (const entity of branchEntities) {
-        const canonicalId = entity.overridesId ?? entity.id
-        if (entity.deleted) {
-          if (branch.id === currentBranchId) {
-            resolved.delete(canonicalId)
-          } else {
-            resolved.set(canonicalId, { ...entity, deleted: false })
-          }
-        } else {
-          resolved.set(canonicalId, entity)
-        }
-      }
-    }
-
-    return Array.from(resolved.values())
-  }
-
-  /**
-   * Resolve story beats for a COW branch using lineage.
-   */
-  async getStoryBeatsResolved(
-    storyId: string,
-    branchLineage: { id: string }[],
-  ): Promise<StoryBeat[]> {
-    const resolved = new Map<string, StoryBeat>()
-    const currentBranchId = branchLineage[branchLineage.length - 1]?.id
-
-    const mainEntities = await this.getStoryBeatsForBranch(storyId, null)
-    for (const entity of mainEntities) {
-      const mapped = entity.deleted ? { ...entity, deleted: false } : entity
-      resolved.set(entity.overridesId ?? entity.id, mapped)
-    }
-
-    for (const branch of branchLineage) {
-      const branchEntities = await this.getStoryBeatsForBranch(storyId, branch.id)
-      for (const entity of branchEntities) {
-        const canonicalId = entity.overridesId ?? entity.id
-        if (entity.deleted) {
-          if (branch.id === currentBranchId) {
-            resolved.delete(canonicalId)
-          } else {
-            resolved.set(canonicalId, { ...entity, deleted: false })
-          }
-        } else {
-          resolved.set(canonicalId, entity)
-        }
-      }
-    }
-
-    return Array.from(resolved.values())
-  }
-
-  /**
-   * Resolve lorebook entries for a COW branch using lineage.
-   */
-  async getLorebookEntriesResolved(
-    storyId: string,
-    branchLineage: { id: string }[],
-  ): Promise<Entry[]> {
-    const resolved = new Map<string, Entry>()
-    const currentBranchId = branchLineage[branchLineage.length - 1]?.id
-
-    const mainEntities = await this.getEntriesForBranch(storyId, null)
-    for (const entity of mainEntities) {
-      const mapped = entity.deleted ? { ...entity, deleted: false } : entity
-      resolved.set(entity.overridesId ?? entity.id, mapped)
-    }
-
-    for (const branch of branchLineage) {
-      const branchEntities = await this.getEntriesForBranch(storyId, branch.id)
-      for (const entity of branchEntities) {
-        const canonicalId = entity.overridesId ?? entity.id
-        if (entity.deleted) {
-          if (branch.id === currentBranchId) {
-            resolved.delete(canonicalId)
-          } else {
-            resolved.set(canonicalId, { ...entity, deleted: false })
-          }
-        } else {
-          resolved.set(canonicalId, entity)
-        }
-      }
-    }
-
-    return Array.from(resolved.values())
+    branchId: string,
+    order = 't.rowid',
+  ): Promise<any[]> {
+    const db = await this.getDb()
+    const rows = await db.select<any[]>(
+      `WITH seen AS (
+         SELECT t.*, l.depth, coalesce(t.overrides_id, t.id) AS original_id,
+                row_number() OVER (ORDER BY l.depth DESC, ${order}) AS seq
+         FROM story_branch_line l
+         JOIN ${table} t ON t.story_id = l.story_id AND t.branch_id IS l.branch_id
+         WHERE l.story_id = ? AND l.view_branch_id IS ?),
+       ranked AS (
+         SELECT *, min(seq) OVER same AS first_seq, max(seq) OVER same AS last_seq
+         FROM seen WINDOW same AS (PARTITION BY original_id))
+       SELECT * FROM ranked WHERE seq = last_seq AND (depth > 0 OR NOT deleted) ORDER BY first_seq`,
+      [storyId, branchId],
+    )
+    return rows.map((row) => ({ ...row, deleted: 0 }))
   }
 
   // ===== Copy-on-Delete (COD) Tombstone Methods =====
