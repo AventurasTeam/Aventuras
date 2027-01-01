@@ -19,6 +19,8 @@ const REOPEN_MS = 300
 
 const STORY_ID = 'story_0197f3a2-5c1e-7b40-9d3f-2a6e8c41b7d5'
 const VIEW_RAW = 'View raw settings JSON'
+const VIEW_RAW_HINT =
+  'Shows custom JSON and model names as stored. Check them before you share a copy.'
 
 const DEFINITION: StoryDefinition = {
   mode: 'adventure',
@@ -89,6 +91,7 @@ export const Ready: Story = {
     await expectRow('Current branch', 'main · 26 entries · 2 chapters')
     await expectRow('Branches', '3')
     await expect(panel()).toHaveTextContent(`Diagnostics${VIEW_RAW}`)
+    await expect(screen.getByText(VIEW_RAW_HINT)).toBeVisible()
     for (const value of [
       STORY_ID,
       '14 Feb 2026, 19:04',

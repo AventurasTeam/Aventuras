@@ -45,6 +45,7 @@
     "branches": "Branches",
     "diagnostics": "Diagnostics",
     "viewRaw": "View raw settings JSON",
+    "viewRawHint": "Shows custom JSON and model names as stored. Check them before you share a copy.",
     "branchLine": "{{name}} · {{entries}} · {{chapters}}",
     "entries_one": "{{count, number}} entry",
     "entries_other": "{{count, number}} entries",

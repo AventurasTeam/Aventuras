@@ -101,7 +101,10 @@ export function AdvancedPanel({ story, branchLine, active }: AdvancedPanelProps)
         <ValueRow label={t('storySettings:advanced.updated')} value={timeLabel(story.updatedAt)} />
         <ValueRow label={t('storySettings:advanced.currentBranch')} value={branch.current} />
         <ValueRow label={t('storySettings:advanced.branches')} value={branch.count} />
-        <FormRow label={t('storySettings:advanced.diagnostics')}>
+        <FormRow
+          label={t('storySettings:advanced.diagnostics')}
+          hint={t('storySettings:advanced.viewRawHint')}
+        >
           <View className="flex-row flex-wrap">
             <Button
               variant="secondary"

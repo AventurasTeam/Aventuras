@@ -132,7 +132,9 @@ card `⋯ → Edit info` routes to `About` directly.
 - **Advanced** — story ID, created and updated times, the current
   branch's name with its entry and chapter counts, the branch count,
   and `View raw settings JSON`, which shows the story's settings and
-  definition with Copy. Per-story export is the story list card's
+  definition with Copy; a hint by the button says to check custom JSON
+  and model names before sharing a copy. Per-story export is the story
+  list card's
   [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
   not this tab's.
 
