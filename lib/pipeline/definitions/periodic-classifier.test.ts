@@ -1970,7 +1970,7 @@ describe('periodicClassifierPhase', () => {
         ['Kael', CHAR_KAEL, 'no-signal'],
         ['Aria', CHAR_ARIA, 'no-signal'],
         ['Dov', CHAR_DOV, 'no-signal'],
-        ['The Ferry Guild', 'fact_44444444-4444-4444-4444-444444444444', 'no-signal'],
+        ['The Ferry Guild', FACT_FERRY, 'no-signal'],
       ])
       expect(embedWarnings()).toEqual([TIMED_OUT])
     })
@@ -2001,7 +2001,7 @@ describe('periodicClassifierPhase', () => {
       expect(flagsOf(events)).toEqual([
         ['Aria', CHAR_ARIA, 'no-signal'],
         ['Dov', CHAR_DOV, 'no-signal'],
-        ['The Ferry Guild', 'fact_44444444-4444-4444-4444-444444444444', 'no-signal'],
+        ['The Ferry Guild', FACT_FERRY, 'no-signal'],
       ])
       expect(embedWarnings()).toEqual([TIMED_OUT])
     })

@@ -797,20 +797,27 @@ describe('the bound on a description embed', () => {
     ])
   })
 
-  it('leaves no unhandled rejection when the abandoned call fails later', async () => {
+  function watchUnhandled() {
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)
     onTestFinished(() => {
       process.off('unhandledRejection', unhandled)
     })
+    return unhandled
+  }
+
+  // Node reports an unhandled rejection before the next setImmediate, which isn't faked.
+  const nextImmediate = () => new Promise((resolve) => setImmediate(resolve))
+
+  it('leaves no unhandled rejection when the abandoned call fails later', async () => {
+    const unhandled = watchUnhandled()
     const { embed, calls } = deafEmbedder()
     const settled = score(embed)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(settled).toHaveBeenCalledOnce()
 
     calls[0].fail(new Error('socket closed'))
-    // Node reports an unhandled rejection before the next setImmediate, which isn't faked.
-    await new Promise((resolve) => setImmediate(resolve))
+    await nextImmediate()
 
     expect(unhandled).not.toHaveBeenCalled()
     expect(warned()).toHaveLength(1)
@@ -840,6 +847,21 @@ describe('the bound on a description embed', () => {
 
     expect(settled).toHaveBeenCalledExactlyOnceWith([null, null])
     expect(vi.getTimerCount()).toBe(0)
+    expect(warned()).toEqual([])
+  })
+
+  // The local embedder rejects a call made under an aborted signal.
+  it('leaves no unhandled rejection when a call under a cancelled run fails later', async () => {
+    const unhandled = watchUnhandled()
+    const { embed, calls } = deafEmbedder()
+    const settled = score(embed, { runSignal: AbortSignal.abort() })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toHaveBeenCalledOnce()
+
+    calls[0].fail(new Error('socket closed'))
+    await nextImmediate()
+
+    expect(unhandled).not.toHaveBeenCalled()
     expect(warned()).toEqual([])
   })
 
