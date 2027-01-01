@@ -628,5 +628,19 @@
   "actions": {
     "appGroup": "App",
     "openAppSettings": "Open App Settings"
+  },
+  "storyDefaults": {
+    "budgets": {
+      "ofWindow": "Budgets: {{total, number}} tokens of {{window, number}} default narrative window (before scene, history & prompt overhead)"
+    },
+    "limits": {
+      "heading": "App-wide limits",
+      "hint": "Applies from the next chapter close.",
+      "loreCreates": "Lore creates per chapter",
+      "loreCreatesCaption": "0 disables automatic lore creation; existing lore can still be updated.",
+      "decrement": "Fewer lore creates per chapter",
+      "increment": "More lore creates per chapter",
+      "field": "lore creates per chapter"
+    }
   }
 }
