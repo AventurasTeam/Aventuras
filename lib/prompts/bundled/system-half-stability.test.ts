@@ -12,11 +12,11 @@ import {
   type MacroId,
   type TemplateId,
 } from '../index'
-import { CLOSE_ONLY_CHAPTER_VARIABLES, TEMPLATE_GROUPS } from '../templateContextMap'
+import { TEMPLATE_GROUPS, variableNamesForTemplate } from '../templateContextMap'
 
 // architecture.md → System and user halves: a system half must render byte-identically from call
 // to call unless the user changes what it reads, so it may read only what the story or the
-// settings it resolves through fix (piggybackFires follows the narrative model's assignment), and
+// settings it resolves through fix (the story's piggybackMode alone decides piggybackFires), and
 // the lead, whose name a reveal can change but whose id it must not read.
 const STABLE_SYSTEM_VARIABLES: readonly string[] = [
   'definition',
@@ -513,10 +513,18 @@ describe('bundled system halves read only what the story fixes', () => {
   })
 
   // A task's rows in a system half would move the prefix every later task reuses: only the turns
-  // pass. The probe reads every close-only variable, so a new one is held to the rule too.
+  // pass. The probe reads every variable a close task's entry holds and the metadata call's
+  // doesn't, so a new one is held to the rule too.
   it('lets a close task template read the turns in its system half, and no other per-call variable', () => {
     const probe = 'tmpl_close_task_probe'
-    const reads = CLOSE_ONLY_CHAPTER_VARIABLES.map((name) => `{{ ${name}.size }}`).join('')
+    const metadata = variableNamesForTemplate(TEMPLATE_IDS.chapterMetadata)
+    const closeOnly = new Set(
+      Object.entries(TEMPLATE_IDS)
+        .filter(([key]) => key.startsWith('close'))
+        .flatMap(([, id]) => [...variableNamesForTemplate(id)])
+        .filter((name) => !metadata.has(name)),
+    )
+    const reads = [...closeOnly].map((name) => `{{ ${name}.size }}`).join('')
     const { engine: probed } = loadPack({
       ...bundledPack,
       templates: {

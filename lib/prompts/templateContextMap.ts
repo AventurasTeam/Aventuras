@@ -118,7 +118,7 @@ const GENERATION_LEAD_MARK_INFO: readonly InfoField[] = [
   ),
 ]
 
-// buildGenerationContext must emit these exact names; generation-context.test.ts pins the parity.
+// generation-context.test.ts holds buildGenerationContext to exactly the generationContext names.
 // Entity fields follow the drizzle row (camelCase); `state` is a per-kind view, not the column.
 export const VARIABLES: Record<ContextGroup, VariableDef[]> = {
   generationContext: [
@@ -545,8 +545,6 @@ export const VARIABLES: Record<ContextGroup, VariableDef[]> = {
         'Titles already on screen from earlier `Generate more` pages but not yet imported. Excluded alongside `lore` so a further page is additive rather than a re-roll of the same prompt.',
     },
   ],
-  // buildChapterContext emits all but the CLOSE_/MERGE_/BOUNDARY_ONLY_CHAPTER_VARIABLES sets,
-  // each set by its own render; chapter-context.test.ts pins them.
   chapter: [
     {
       name: 'entries',
@@ -741,36 +739,6 @@ export const VARIABLES: Record<ContextGroup, VariableDef[]> = {
   ],
   staticContent: [],
 }
-
-/** The `chapter` variables only a close task's render sets; the metadata call reads the rest. */
-export const CLOSE_ONLY_CHAPTER_VARIABLES = [
-  'closeTurns',
-  'closeCharacters',
-  'closeFactions',
-  'closeThreads',
-  'closeWritesSoFar',
-  'closeSoftCaps',
-  'closeHappeningClusters',
-  'closeLore',
-  'closeLoreLimits',
-  'closeUpkeepRows',
-  'closeUpkeepHappenings',
-  'closeLifecycleRows',
-  'closeAwarenessRows',
-  'closeChapterSummary',
-  'closeChapterTurns',
-] as const
-
-/** The `chapter` variable only the merge of a chapter closed in parts sets. */
-export const MERGE_ONLY_CHAPTER_VARIABLES = ['partSummaries'] as const
-
-/** The `chapter` variables only boundary selection's render sets (chapter-close.md → Phase 1). */
-export const BOUNDARY_ONLY_CHAPTER_VARIABLES = [
-  'boundaryCandidates',
-  'boundaryLengthFrom',
-  'boundaryLengthTo',
-  'boundaryActiveThreads',
-] as const
 
 // Intersection keeps the string index (validateRegistry probes arbitrary ids)
 // while requiring every TemplateId to be mapped — a missing one fails to compile.

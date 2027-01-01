@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { TEMPLATE_IDS } from './ids'
 import {
-  BOUNDARY_ONLY_CHAPTER_VARIABLES,
-  CLOSE_ONLY_CHAPTER_VARIABLES,
   DISPLAY_GROUP_NAMES,
   DISPLAY_GROUPS,
-  MERGE_ONLY_CHAPTER_VARIABLES,
   TEMPLATE_GROUPS,
   TEMPLATE_VARIABLES,
   VARIABLES,
@@ -31,99 +28,45 @@ describe('templateContextMap', () => {
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS.chapterMetadataMerge]).toBe('chapter')
   })
 
-  it("defines the chapter group's variables: the metadata builders', a close task's and boundary's", () => {
-    expect(VARIABLES.chapter.map((v) => v.name)).toEqual([
-      'entries',
-      'previousChapterSummary',
-      'threads',
-      'mode',
-      'lead',
-      'narration',
-      'partSummaries',
-      'closeTurns',
-      'closeCharacters',
-      'closeFactions',
-      'closeThreads',
-      'closeWritesSoFar',
-      'closeSoftCaps',
-      'closeHappeningClusters',
-      'closeLore',
-      'closeLoreLimits',
-      'closeUpkeepRows',
-      'closeUpkeepHappenings',
-      'closeLifecycleRows',
-      'closeAwarenessRows',
-      'closeChapterSummary',
-      'closeChapterTurns',
-      'boundaryCandidates',
-      'boundaryLengthFrom',
-      'boundaryLengthTo',
-      'boundaryActiveThreads',
-    ])
-  })
-
-  // memory/chapter-close.md → Phase 2: the metadata and part calls read both; a close task its lead.
-  it("files the chapter group's lead under Entities and its narration under Story Config, neither close-only", () => {
-    const closeOnly: readonly string[] = CLOSE_ONLY_CHAPTER_VARIABLES
-    expect(closeOnly).not.toContain('lead')
-    expect(closeOnly).not.toContain('narration')
-    const defs = VARIABLES.chapter.filter((v) => v.name === 'lead' || v.name === 'narration')
-    expect(defs.map((v) => [v.name, v.type, v.category])).toEqual([
-      ['lead', '{ id?, name } | null', 'Entities'],
-      ['narration', "'first' | 'second' | 'third'", 'Story Config'],
-    ])
-    expect(DISPLAY_GROUPS.Entities).toContain('lead')
-    expect(DISPLAY_GROUPS['Story Config']).toContain('narration')
-  })
-
-  // Only a close task's render sets them, so the metadata call may leave them unset.
-  it('lists the close-only chapter variables', () => {
-    expect(CLOSE_ONLY_CHAPTER_VARIABLES).toEqual([
-      'closeTurns',
-      'closeCharacters',
-      'closeFactions',
-      'closeThreads',
-      'closeWritesSoFar',
-      'closeSoftCaps',
-      'closeHappeningClusters',
-      'closeLore',
-      'closeLoreLimits',
-      'closeUpkeepRows',
-      'closeUpkeepHappenings',
-      'closeLifecycleRows',
-      'closeAwarenessRows',
-      'closeChapterSummary',
-      'closeChapterTurns',
-    ])
-  })
-
-  // Only the merge of a chapter closed in parts sets it; every other metadata call leaves it unset.
-  it('lists the merge-only chapter variable, filed under Story', () => {
-    expect(MERGE_ONLY_CHAPTER_VARIABLES).toEqual(['partSummaries'])
-    expect(VARIABLES.chapter.find((v) => v.name === 'partSummaries')).toMatchObject({
-      type: 'string[]',
-      category: 'Story',
-    })
-    expect(DISPLAY_GROUPS.Story).toContain('partSummaries')
-  })
-
-  // Only boundary selection's render sets them (chapter-close.md → Phase 1).
-  it('lists the boundary-only chapter variables, each under its display group', () => {
-    expect(BOUNDARY_ONLY_CHAPTER_VARIABLES).toEqual([
-      'boundaryCandidates',
-      'boundaryLengthFrom',
-      'boundaryLengthTo',
-      'boundaryActiveThreads',
-    ])
-    const boundaryOnly: readonly string[] = BOUNDARY_ONLY_CHAPTER_VARIABLES
-    const defs = VARIABLES.chapter.filter((v) => boundaryOnly.includes(v.name))
-    expect(defs.map((v) => [v.name, v.category])).toEqual([
+  // The editor files a variable by its category.
+  it("defines the chapter group's variables, each under its display group", () => {
+    expect(VARIABLES.chapter.map((v) => [v.name, v.category])).toEqual([
+      ['entries', 'Story'],
+      ['previousChapterSummary', 'Story'],
+      ['threads', 'Plot'],
+      ['mode', 'Story Config'],
+      ['lead', 'Entities'],
+      ['narration', 'Story Config'],
+      ['partSummaries', 'Story'],
+      ['closeTurns', 'Story'],
+      ['closeCharacters', 'Entities'],
+      ['closeFactions', 'Entities'],
+      ['closeThreads', 'Plot'],
+      ['closeWritesSoFar', 'Story'],
+      ['closeSoftCaps', 'Story Config'],
+      ['closeHappeningClusters', 'Plot'],
+      ['closeLore', 'Retrieval'],
+      ['closeLoreLimits', 'Story Config'],
+      ['closeUpkeepRows', 'Entities'],
+      ['closeUpkeepHappenings', 'Plot'],
+      ['closeLifecycleRows', 'Entities'],
+      ['closeAwarenessRows', 'Plot'],
+      ['closeChapterSummary', 'Story'],
+      ['closeChapterTurns', 'Story'],
       ['boundaryCandidates', 'Story'],
       ['boundaryLengthFrom', 'Story Config'],
       ['boundaryLengthTo', 'Story Config'],
       ['boundaryActiveThreads', 'Plot'],
     ])
-    for (const def of defs) expect(DISPLAY_GROUPS[def.category], def.name).toContain(def.name)
+  })
+
+  // memory/chapter-close.md → Phase 2: the metadata and part calls read the first two, a close task
+  // its lead, and the merge the part summaries.
+  it("types the chapter group's lead, narration and part summaries", () => {
+    const typeOf = (name: string) => VARIABLES.chapter.find((v) => v.name === name)?.type
+    expect(typeOf('lead')).toBe('{ id?, name } | null')
+    expect(typeOf('narration')).toBe("'first' | 'second' | 'third'")
+    expect(typeOf('partSummaries')).toBe('string[]')
   })
 
   it('maps the boundary template to the chapter group', () => {
@@ -138,33 +81,6 @@ describe('templateContextMap', () => {
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS.closeThreads]).toBe('chapter')
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS.closeLifecycle]).toBe('chapter')
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS.closeAwareness]).toBe('chapter')
-  })
-
-  // The editor files a variable by its display group; `category` must name the same one.
-  it('files each close-only variable under the display group its category names', () => {
-    const closeOnly: readonly string[] = CLOSE_ONLY_CHAPTER_VARIABLES
-    const categories = Object.fromEntries(
-      VARIABLES.chapter.filter((v) => closeOnly.includes(v.name)).map((v) => [v.name, v.category]),
-    )
-    expect(categories).toEqual({
-      closeTurns: 'Story',
-      closeCharacters: 'Entities',
-      closeFactions: 'Entities',
-      closeThreads: 'Plot',
-      closeWritesSoFar: 'Story',
-      closeSoftCaps: 'Story Config',
-      closeHappeningClusters: 'Plot',
-      closeLore: 'Retrieval',
-      closeLoreLimits: 'Story Config',
-      closeUpkeepRows: 'Entities',
-      closeUpkeepHappenings: 'Plot',
-      closeLifecycleRows: 'Entities',
-      closeAwarenessRows: 'Plot',
-      closeChapterSummary: 'Story',
-      closeChapterTurns: 'Story',
-    })
-    for (const [name, category] of Object.entries(categories))
-      expect(DISPLAY_GROUPS[category], name).toContain(name)
   })
 
   it('passes integrity validation on the shipped registry', () => {
