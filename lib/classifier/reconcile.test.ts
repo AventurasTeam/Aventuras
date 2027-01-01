@@ -827,6 +827,17 @@ describe('the bound on a description embed', () => {
     expect(warned()).toEqual([])
   })
 
+  it('ends at once, unscored and unwarned, when the run is already cancelled', async () => {
+    const { embed } = deafEmbedder()
+    const settled = score(embed, { runSignal: AbortSignal.abort() })
+
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(settled).toHaveBeenCalledExactlyOnceWith([null, null])
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warned()).toEqual([])
+  })
+
   it('scores an answer that comes at 29 seconds, and disposes the bound', async () => {
     const settled = score(answersAfter(29_000))
 
