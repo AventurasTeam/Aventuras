@@ -225,6 +225,11 @@ Three actions, no implicit default:
   write the draft over the close's writes; the guard runs before the
   [close modal](../screens/chapter-timeline/chapter-timeline.md#chapter-close-modal)
   opens.
+- **Running the classifier by hand** — `Run classifier now` in Story
+  Settings · Memory. The pass reads the stored settings, and no later
+  pass reads its turns again, so an unsaved `Create mentioned places`
+  would miss their places for good
+  ([`classifier.md → Manual override`](../../memory/classifier.md#manual-override)).
 - **Any other state transition that implicitly drops the dirty
   state** — closing a containing drawer/modal, sign-out actions,
   etc.

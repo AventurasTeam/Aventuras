@@ -100,6 +100,36 @@ describe('buildStateReport', () => {
     })
   })
 
+  // The mark is the narrative's, but the fallback's rebuild carries it, so both layers take it.
+  describe('a cut block', () => {
+    it.each(['piggyback_tagged_block', 'per_turn_classifier'] as const)(
+      'is marked on the %s layer when given, and leaves no key otherwise',
+      (layer) => {
+        const args = { layer, turn: planned({ worldTimeDelta: 30 }), failures: [] }
+        expect(buildStateReport({ ...args, blockCutOff: true })).toEqual({
+          layer,
+          worldTimeDelta: 30,
+          blockCutOff: true,
+        })
+        expect(buildStateReport(args)).not.toHaveProperty('blockCutOff')
+        expect(buildStateReport({ ...args, blockCutOff: undefined })).not.toHaveProperty(
+          'blockCutOff',
+        )
+      },
+    )
+
+    it('makes no report of a turn that reported nothing', () => {
+      expect(
+        buildStateReport({
+          layer: 'piggyback_tagged_block',
+          turn: planned({}),
+          failures: [],
+          blockCutOff: true,
+        }),
+      ).toBeUndefined()
+    })
+  })
+
   // The headroom clamp is the case `worldTimeDelta < 0` never caught: a positive
   // emitted value that apply.ts still had to truncate.
   it('records a headroom clamp, which the emitted value alone cannot reveal', () => {

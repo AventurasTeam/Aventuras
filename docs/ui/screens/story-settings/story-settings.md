@@ -607,8 +607,8 @@ this section captures what the screen renders.
 
 - **Cadence config** — in-place edit of
   `stories.settings.classifierCadence` (entries, checked at each
-  turn's commit), `classifierContextEntries` (entries, min 2), and the
-  `piggybackMode` toggle. Buffer-aware cadence indicator from
+  turn's commit) and the `piggybackMode` toggle. Buffer-aware cadence
+  indicator from
   [`memory/cadence.md → User-tunable knobs`](../../../memory/cadence.md#user-tunable-knobs)
   renders inline.
 - **`piggybackMode` is the user's switch.** The toggle is never
@@ -620,10 +620,8 @@ this section captures what the screen renders.
   set covers none of piggyback's per-turn fields (see
   [`memory/piggyback.md → When piggyback fires`](../../../memory/piggyback.md#when-piggyback-fires)).
   A narrative model change leaves the toggle as it is.
-- **Piggyback record** — under the toggle, the branch's last 20 turns
-  that tried piggyback, one line per model counting parsed, fell back
-  and cut off, then the five newest that fell back with their failed
-  fields and an `entry #n` link each. Full spec in
+- **Piggyback record** — under the toggle, how the branch's recent turns
+  fared with piggyback. What it counts, shows and links to is in
   [`memory/classifier.md → Piggyback record`](../../../memory/classifier.md#piggyback-record).
 - **Create mentioned places** — a SwitchRow bound to
   `stories.settings.classifierMentionedPlaces`, off by default. On,
@@ -633,23 +631,14 @@ this section captures what the screen renders.
   Its hint says what it costs: the place map grows with every place
   the story mentions, not only the ones it visits. A change applies
   from the next pass; prose already classified isn't revisited.
-- **Status block** — what the active branch's stored status holds, one
-  of _idle / running / held / failed_
-  ([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
-  _Idle_ renders the last run's time, the entry it read through and how
-  many entries wait past it; _running_ renders only while a pass is
-  actively in flight, with no figure; _held_
-  (`isClassifierHeld`: persisted `running` with no live pass) warns
-  that the branch is held until restart; _failed_ renders the bare
-  `classifier_status.lastError` cause and appends `"It runs again
-before your next turn."` **only when** a pass is actually owed
-  (`owedWorkAtSend`).
-- **`Run classifier now`** button. Enabled in idle and failed states
-  (lets the user retry without taking a turn); disabled with its
-  reason while a run is in flight, while the branch is held, and when
-  the story isn't open on that branch
-  ([`memory/classifier.md → Manual override`](../../../memory/classifier.md#manual-override)).
-  The pass it starts holds the story like any other.
+- **Status block** — under a _Classifier status_ heading, what the
+  active branch's stored status holds, one of _idle / running / held /
+  failed_. What each shows, and when, is in
+  [`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block).
+- **`Run classifier now`** button, under the status. It starts a pass by
+  hand; when it is enabled or disabled, what a press says and what it
+  asks over unsaved changes are in
+  [`memory/classifier.md → Manual override`](../../../memory/classifier.md#manual-override).
 
 ### Embedder
 

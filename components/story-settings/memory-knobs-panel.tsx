@@ -28,17 +28,24 @@ type MemoryKnobsPanelProps = {
   disabledReason?: string
   /** Rendered between Classifier and Retrieval budgets, where canon places the Embedder section. */
   embedder?: ReactNode
+  /** The Classifier section's piggyback record, under its toggle. */
+  recordSlot?: ReactNode
+  /** The Classifier section's status block, at its end. */
+  statusSlot?: ReactNode
 }
 
 /**
  * ONE section over one draft: Classifier's overlap indicator and Prompt context's full-chapter
- * hint read other groups' unsaved values. The embedder slot stays outside the save session.
+ * hint read other groups' unsaved values. No slot is a section of the session, though a press in
+ * one may ask through its `requestLeave`.
  */
 export function MemoryKnobsPanel({
   settings,
   disabled = false,
   disabledReason,
   embedder,
+  recordSlot,
+  statusSlot,
 }: MemoryKnobsPanelProps) {
   const stored = useMemo(() => toMemoryKnobsDraft(settings), [settings])
   const { draft, edits, edit, reset } = useHeldEdits(stored)
@@ -73,7 +80,7 @@ export function MemoryKnobsPanel({
     <View testID="memory-knobs-panel" className="gap-6">
       <ChapterCloseSection {...sectionProps} />
       <PromptContextSection {...sectionProps} />
-      <ClassifierCadenceSection {...sectionProps} />
+      <ClassifierCadenceSection {...sectionProps} recordSlot={recordSlot} statusSlot={statusSlot} />
       {embedder}
       <RetrievalBudgetsSection {...sectionProps} />
       <KeywordRetrievalSection {...sectionProps} />

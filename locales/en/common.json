@@ -233,8 +233,8 @@
       "pass": "Memory update moved to your next turn.",
       "close": "Chapter close moved to your next turn."
     },
-    "memoryUpdateFailed": "Memory update failed. It runs again before your next turn.",
-    "chapterCloseFailed": "Chapter close failed. It runs again before your next turn.",
+    "memoryUpdateFailed": "Memory update failed.",
+    "chapterCloseFailed": "Chapter close failed.",
     "closeResult": {
       "closed": "Chapter closed: {{title}}",
       "stopped_one": "Chapter closed, but {{count}} task stopped early",
