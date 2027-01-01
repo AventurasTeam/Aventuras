@@ -434,8 +434,8 @@ owns the estimate's lifecycle.
   budget is invalid: `budgetTotalOf` is null then, and the host's node
   shows nothing. Unmounted instead, the line would lose its figure each
   time a field is emptied to retype it, and flash its loading note.
-  Absent, the plain line renders as today, under the same condition,
-  testID and copy unchanged.
+  Absent, the plain line renders as today, under the same condition and
+  testID.
 - **`budgetTotalOf(draft: Pick<MemoryKnobsDraft, 'retrievalBudgets'>): number | null`**
   in `components/story-settings/memory-knobs.ts`: the five summed,
   null when any fails `KNOB_RULES.budget`. The plain line uses it.

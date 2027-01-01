@@ -1826,9 +1826,9 @@ sole enforcement gate when a rendered prompt exceeds a known window.
 Instead, Story Settings computes a live dry-run empty-retrieval
 estimate of the branch's current non-retrieval prompt and shows, under
 the budgets, how much of the narrative model's window that prompt leaves
-for them, with non-blocking warnings when budgets exceed that headroom
-(or are projected to exceed at `chapterTokenThreshold` in full-chapter
-mode). Cast-heavy scenes shrink the available pool dramatically;
+for them and the reply, with non-blocking warnings when budgets exceed
+that headroom (or are projected to exceed at `chapterTokenThreshold` in
+full-chapter mode). Cast-heavy scenes shrink the available pool dramatically;
 surfacing remaining headroom directly keeps the user from painting into a
 corner. Full UI and estimator contract in
 [`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets).
