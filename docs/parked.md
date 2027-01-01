@@ -2029,7 +2029,8 @@ again 2026-12-31.
 
 A chapter close's Threads task starts from every open thread on the
 branch ([`chapter-close.md → Run order`](./memory/chapter-close.md#run-order)),
-and a task's first call not fitting is a failed call instead
+and a task's first call on a fresh conversation not fitting is a failed
+call instead
 ([`chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)).
 Its signal is a Threads start nearing the `lore-mgmt` model's window,
 which `probe:close`'s saved steps show, and past which the close

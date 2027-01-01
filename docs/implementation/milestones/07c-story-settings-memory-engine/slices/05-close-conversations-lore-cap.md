@@ -236,8 +236,8 @@ half only in the call's system parameter.
   the check in one step generate a copy that selects the new column from
   the old table, which SQLite refuses. So a check is a second migration
   that rebuilds `app_settings`. The recommended answer is no check
-  ([Open questions](#open-questions)): the range is held by the config
-  schema and 7c.9's writer.
+  ([Implementation notes](#implementation-notes)): the range is held by
+  the config schema and 7c.9's writer.
 - **The config key.** `closeLoreCreateCap` in `appSettingsConfigSchema`
   (`app-settings-schema.ts:213-234`):
   `z.number().int().min(0).max(20).default(3)`. Hydration parses every
@@ -444,8 +444,8 @@ half only in the call's system parameter.
   SDK returned it, through `stepMessages` (`:99-140`), so the next task's
   user message follows an assistant turn. Today it is dropped (`:231`).
   A finish with no text that isn't blank clears the conversation instead
-  (`empty-finish`; see [Open questions](#open-questions) for what
-  counts). The SDK returns no model message at all for a reply that
+  (`empty-finish`; see [Implementation notes](#implementation-notes) for
+  what counts). The SDK returns no model message at all for a reply that
   holds nothing, so there may be none to append.
 - **`firstCall`** is `step === 1` on a fresh conversation and false on a
   carried one (`:213`), so a carried overflow comes back as a `window`
@@ -509,7 +509,8 @@ carried or not.
   The clear after a mid-task reset whose start is `null` logs nothing
   more: the `mid-task` line names it.
 - **`empty-finish` is a new trigger value**: canon's list has none for
-  this clear ([Open questions](#open-questions)), and this PR adds it.
+  this clear ([Implementation notes](#implementation-notes)), and this PR
+  adds it.
 - The overflow behind a reset still logs `provider.context_window` at
   `warn` from the step (`tool-step.ts:246`), and a cut behind one
   `provider.reply_cut_off` with `outcome: 'stopped'`, though the task
@@ -585,17 +586,17 @@ a spec can't script one task apart from another.
   [Fields](../../../../ui/patterns/model-settings.md#fields), Chapter
   close: what the Tools segment shows under `single` and that picking
   `single` leaves the stored Tools value
-  ([Open questions](#open-questions)). This settles the disagreement
-  with `chapter-close.md`, which needs no edit for it. Its Unset
-  paragraph, which gives structured output alone no unset, gains the two
-  segments. `docs/ui/screens/app-settings/app-settings.html` follows it:
+  ([Implementation notes](#implementation-notes)). This settles the
+  disagreement with `chapter-close.md`, which needs no edit for it. Its
+  Unset paragraph, which gives structured output alone no unset, gains the
+  two segments. `docs/ui/screens/app-settings/app-settings.html` follows it:
   the segment shows `shared` while Conversation is `single` and its
   stored value again under `split`, where the wireframe disables it and
   leaves the stored value lit.
 - `docs/data-model.md` →
   [App settings storage](../../../../data-model.md#app-settings-storage):
-  the cap's range is held by the config schema and its writer, if the
-  column gets no check ([Open questions](#open-questions)).
+  the cap's range is held by the config schema and its writer, since the
+  column has no check ([Implementation notes](#implementation-notes)).
 - `docs/testing.md` → [Mock LLM](../../../../testing.md#mock-llm), Tool
   lanes: a task's queue on a shared list, and `MockRequest.task`.
 - Code comments: `lore-tools.ts:26` goes with the constant;
@@ -629,7 +630,7 @@ which a profile card and an override row both render.
   one conversation always shares its tools. Picking `single` writes
   `closeConversation` alone; the stored `closeTools` stays and shows
   again when Conversation goes back to `split` (the recommended answer
-  in [Open questions](#open-questions)).
+  in [Implementation notes](#implementation-notes)).
 - **Disabled** with the form and its reason, as every field is.
 - **The draft.** The two keys ride in the draft's `settings` through
   `setSetting` (`:366-367`), as any field does. `draftOf`, `parseDraft`
@@ -675,8 +676,8 @@ which a profile card and an override row both render.
    `DEFAULT 3 NOT NULL`, journaled in `migrations.js`; `pnpm db:check`
    and `pnpm db:check:format` pass. It was generated on current `main`:
    its journal entry follows `0026_m7_reader_font_scale`, and Slice
-   7b.2's if that merged first. (If planning takes the check, a second
-   migration follows it, the rebuild.)
+   7b.2's if that merged first. (The column has no check, so no second
+   migration rebuilds the table.)
 2. `lib/db/__tests__/migrate-m7c-lore-cap.test.ts`, under both runners
    of `migration-runners.ts`: a singleton inserted at the previous tag
    reads `close_lore_create_cap` 3 after the migration, a row inserted
@@ -1006,10 +1007,10 @@ cap, then the switches.
 - **The cap's control (7c.9)** reads `CLOSE_LORE_CREATE_CAP_MIN` and
   `CLOSE_LORE_CREATE_CAP_MAX` from `lib/db`. The column has no check, so
   its writer parses before it writes.
-- **A task's own queue in the E2E mock:** `setToolSteps(tools, steps,
-{ task })`. End a prose task's queue with a step of text under
-  `single`: a spent queue answers with an empty reply, which clears the
-  conversation.
+- **A task's own queue in the E2E mock** is set with
+  `setToolSteps(tools, steps, { task })`. End a prose task's queue with a
+  step of text under `single`: a spent queue answers with an empty reply,
+  which clears the conversation.
 
 ### Not covered
 

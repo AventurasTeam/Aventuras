@@ -489,7 +489,9 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
     3 of 10 runs that dropped reasoning, and needs repeating with it;
   - the profile switches on a few models: whether a list of 14 tools
     costs a weak model what fewer tools are said to save, and whether a
-    single conversation does better anywhere;
+    single conversation does better anywhere, for which `pnpm probe:close`
+    first needs a way to set the two switches, and step numbers that
+    restart with each task under `single`;
   - part size, half the window, and how a chapter cut in parts reads;
   - servers that take the tool list and ignore it;
   - the ledger's "Writes so far" lines, which name delta paths

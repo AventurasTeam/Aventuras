@@ -354,7 +354,8 @@ fresh attempt window; see
 and a step's one retry after a cut-off or a filter stop starts a fresh
 `callWithRetry` run whose attempts each get the full per-attempt bound:
 the cut attempt is the one most likely to have spent the first bound,
-and a second cut only stops the task where a timeout fails the close.
+and a second cut at most stops the task, where a timeout fails the
+close.
 
 Three things stop a task early. It keeps what landed and the review says
 so:

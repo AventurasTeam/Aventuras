@@ -58,10 +58,10 @@ there is a step: `text`,
 `{ "name", "args" }`, and
 `finishReason`, which defaults to `tool_calls` with calls and `stop`
 without. A string `args` goes out verbatim, so a malformed call can be
-scripted; anything else goes out as JSON. Sequence cycling scripts a
-conversation, one step a call. An unconfigured tool lane answers the empty
-step, `{}`: no calls, empty text and `stop`, which ends a task with no
-writes.
+scripted; anything else goes out as JSON. Sequence cycling scripts a lane,
+one step a call, across the tasks that share it. An unconfigured tool lane
+answers the empty step, `{}`: no calls, empty text and `stop`, which ends a
+task with no writes.
 
 Per lane you get: a library of named responses, sequence cycling, a
 mock/passthrough switch, response delay and jitter, failure injection, and
