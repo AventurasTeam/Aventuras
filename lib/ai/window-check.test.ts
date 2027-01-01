@@ -16,6 +16,7 @@ import {
   type ModelPrompt,
   type ModelTools,
 } from './prompt-schema'
+import { promptEstimateOf, type PromptSectionsInput } from './prompt-sections'
 import type { ModelSettings } from '../db'
 import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import {
@@ -635,5 +636,105 @@ describe('streamText: the truncation cross-check', () => {
     expect(
       debug.mock.calls.filter(([kind]) => kind === 'provider.prompt_estimate').map((c) => c[2]),
     ).toEqual([{ actionId: 'act_7' }])
+  })
+})
+
+// architecture.md → The pre-send check: an estimate with nothing to send has to be the check's own.
+describe('promptEstimateOf', () => {
+  const SETUP =
+    '# Setting\nA drowned kingdom of marsh and ruin, where the old roads run under water.\n\n'
+  const SCENE = '# In scene\n## Kael\nA courier with a stolen sigil, soaked to the knee.\n\n'
+  const SEPARATOR = '\n'
+  const PROSE = [
+    'The marsh road ended at a wall of black water.',
+    'I test the stones with the butt of my spear.',
+    'The keep answered with a single lantern, swinging in the rain.',
+  ]
+  // Far from the prose's own count, so a history encoded whole can't pass for a priced one.
+  const STORED = 90
+  const storySoFar = (contents: readonly string[]): string =>
+    `# Story so far\n${contents.map((c) => `\n${c}\n`).join('')}`
+  const HISTORY = storySoFar(PROSE)
+  const BLANK_HISTORY = storySoFar(PROSE.map(() => ''))
+  const USER = `${SCENE}${SEPARATOR}${HISTORY}`
+  const BLANK_SYSTEM = ' \n'
+
+  const halvesOf = (system: string, history: string): PromptSectionsInput['halves'] => ({
+    system: { named: [], unnamed: [system] },
+    user: {
+      named: [
+        { id: 'scene', text: SCENE },
+        { id: 'history', text: history },
+      ],
+      unnamed: [SEPARATOR],
+    },
+  })
+  const PRICED: PromptSectionsInput = {
+    halves: halvesOf(SETUP, HISTORY),
+    history: {
+      blank: halvesOf(SETUP, BLANK_HISTORY),
+      prose: { chars: PROSE.join('').length, tokens: STORED },
+      renderMs: 1,
+    },
+  }
+
+  async function checkedEstimate(
+    config: ResolveModelConfig,
+    prompt: PromptHalves,
+    sections: PromptSectionsInput | undefined,
+  ) {
+    answers = [
+      sseReply('The water held.', { prompt_tokens: 120, completion_tokens: 4, total_tokens: 124 }),
+    ]
+    const call = streamText('narrative', {
+      prompt,
+      config,
+      sections,
+    })
+    if (!call.ok) throw new Error(`resolve failed: ${call.kind}`)
+    await call.stream.consumeStream()
+    return call.promptEstimate()
+  }
+
+  it.each<[string, PromptHalves, PromptSectionsInput | undefined, number]>([
+    [
+      'a priced history',
+      { system: SETUP, user: USER },
+      PRICED,
+      countTokens(SETUP) +
+        countTokens(SCENE) +
+        countTokens(SEPARATOR) +
+        countTokens(BLANK_HISTORY) +
+        STORED,
+    ],
+    [
+      'a blank system half',
+      { system: BLANK_SYSTEM, user: USER },
+      { halves: halvesOf(BLANK_SYSTEM, HISTORY) },
+      countTokens(SCENE) + countTokens(SEPARATOR) + countTokens(HISTORY),
+    ],
+    ['no sections', HALVES, undefined, BARE],
+  ])("gives the check's own estimate for %s", async (_label, prompt, sections, expected) => {
+    expect(promptEstimateOf(prompt, sections)).toBe(expected)
+    const config = useProvider('openai-compatible')
+    expect(await checkedEstimate(config, prompt, sections)).toBe(expected)
+  })
+
+  // A primed count is trusted for a text about to be sent, and nothing here is sent.
+  it('logs nothing and leaves the user half uncounted', async () => {
+    const { __clearPromptCountCache, __promptCountCacheChars, countPromptText } =
+      await import('./context-window')
+    __clearPromptCountCache()
+
+    promptEstimateOf({ system: SETUP, user: USER }, PRICED)
+
+    expect(debug).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+    // The section texts are cached, as a call's are; the user half and the history's prose are not.
+    const held = __promptCountCacheChars()
+    expect(held).toBe([SETUP, SCENE, SEPARATOR, BLANK_HISTORY].join('').length)
+    // A text already counted or primed would add nothing here.
+    countPromptText(USER)
+    expect(__promptCountCacheChars() - held).toBe(USER.length)
   })
 })
