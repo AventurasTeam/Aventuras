@@ -10,7 +10,7 @@ import type {
 } from '@/lib/world'
 
 import type { AwarenessRow } from './awareness'
-import type { EntityRow, LoreRow } from './pools'
+import type { EntityRow, LoreRow, ThreadRow } from './pools'
 import type { MeasuredEntity } from './types'
 
 /**
@@ -178,6 +178,33 @@ export function entityRenderedText(entity: MeasuredEntity): string {
 /** Lore's counterpart to entityRenderedText, shared for the same reason. */
 export function loreRenderedText(row: Pick<LoreRow, 'title' | 'body'>): string {
   return lines(row.title, row.body)
+}
+
+/** A thread's counterpart; its status is content: a lone title can't tell done from failed. */
+export function threadRenderedText(
+  row: Pick<ThreadRow, 'title' | 'status' | 'description'>,
+): string {
+  return lines(`${row.title} (${row.status})`, row.description)
+}
+
+/**
+ * A chapter's counterpart. The title is here, not on a `##` line in the macro: only this text is
+ * measured, so a string outside it would overrun the type's budget.
+ */
+export function chapterRenderedText(row: {
+  title: string
+  summary: string
+  theme: string
+}): string {
+  return lines(row.title, row.summary, row.theme)
+}
+
+/** A happening's counterpart; `knowersLine` is happeningKnowersLine's for the turn's scope. */
+export function happeningRenderedText(
+  row: { title: string; description: string | null },
+  knowersLine: string | null,
+): string {
+  return lines(row.title, row.description, knowersLine)
 }
 
 /**

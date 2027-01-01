@@ -1079,7 +1079,7 @@ now` button.** Those are per-story operational state (live progress,
   The piggyback toggle itself is here, off as shipped, never disabled.
 - **No live prompt-baseline estimator under Retrieval budgets.** App
   Settings has no story, branch, scene, or history buffer, so the
-  dry-run estimator does not run. The section shows `Total: <T> tokens`,
+  dry-run estimator does not run. The section shows `Budgets: <T> tokens`,
   plus `of <W> default narrative window (before scene, history & prompt
 overhead)` when the default narrative profile's model has a known
   window, with a non-blocking warning only if `budgetTotal > W` alone.

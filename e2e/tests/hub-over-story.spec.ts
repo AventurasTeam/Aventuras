@@ -17,6 +17,7 @@ import { diagnostics } from '../locators/diagnostics'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { appSettings } from '../locators/settings'
+import { storySettings } from '../locators/story-settings'
 
 // principles.md → Stack-aware Return and Affordance loci: mid-turn the hub opens above the story
 // with no dialog. The mock holds the narrative stream open, so the turn is provably in flight.
@@ -180,6 +181,11 @@ test.describe('the Diagnostics Hub over a running story', () => {
     await appSettings.embeddingModelsTab(page).click()
     await appSettings.storyStatusOpenSettings(page, OTHER_STORY).click()
     await page.waitForURL(new RegExp(`/story-settings/${OTHER_STORY}`))
+
+    // classifier.md → Manual override: a pass runs only on the open story's branch.
+    await storySettings.memoryTab(page).click()
+    await expect(storySettings.runNotOpenReason(page)).toBeVisible()
+    await expect(storySettings.runClassifierNow(page)).toBeDisabled()
 
     await chrome.actionsTrigger(page).click()
     await chrome.openAppSettingsRow(page).click()

@@ -33,3 +33,7 @@ A play that changes the viewport itself, as
 `chapter-popover.stories.tsx`'s `withWindowSize` does, gets no such
 sync: wait for the tier there (`waitFor`, or a tier probe) before
 asserting on tier-derived output.
+
+A viewport resize that lands after mount hands `useWindowDimensions`
+listeners RN Web's own object and drops a faked `Dimensions.get`, so a
+story that fakes it waits for `viewportSettled()` first.

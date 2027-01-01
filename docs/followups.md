@@ -76,6 +76,18 @@ for the placement rule.
   Raised 2026-11-01
   by Slice 5.1, moved here 2026-11-02 by its closing review, which added
   the tap and CJK numbers.
+  Story Settings · Memory is a second surface (Slice 7c.8, 2027-01-01).
+  Entered cold it builds the encoder too. Its headroom estimate took 251
+  ms at the median on the emulator for an open chapter of 278 entries
+  (in Node two thirds of that is one unbroken stretch). It counts a row whose
+  bytes pass its type's budget again each time the tab shows or a run
+  ends, also where the row fits: on the desktop, 59 to 102 ms for 200
+  lore rows of 594 tokens, 208 to 332 ms for 1,500 happenings under a
+  budget of 300. The ranker counts the same rows on every turn with the
+  same uncached `countTokens` (`lib/retrieval/run.ts`), so counts kept by
+  a row's text would serve both. And as a turn ends with the tab shown,
+  the new entry and the settle start an estimate each, the first of them
+  for nothing.
 
 - **TalkBack can't reach the reader document on Android.** On the
   Fold's release build with Samsung TalkBack, swiping skips from the

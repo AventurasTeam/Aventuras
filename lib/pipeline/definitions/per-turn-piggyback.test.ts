@@ -1689,6 +1689,118 @@ describe('per-turn-piggyback', () => {
     })
   })
 
+  // data-model.md → One report, two possible writers: the narrative's failedFields, raw and
+  // blockCutOff survive whatever the fallback then does.
+  describe('the mark of a cut block', () => {
+    type StateReport = NonNullable<EntryMetadata['stateReport']>
+
+    const CUT_FOLD: StateReport = {
+      layer: 'piggyback_tagged_block',
+      visualChanges: [{ id: 'char_a', type: 'attire', text: 'muddied cloak' }],
+      failedFields: [{ field: 'transfers', detail: 'no well-formed entries' }],
+      raw: '<state><transfers><item id="i1"',
+      blockCutOff: true,
+    }
+
+    async function reportAfterFallback(prior: StateReport): Promise<StateReport | undefined> {
+      currentStoryStore.set({
+        storyId: 's1',
+        branchId: 'b1',
+        definition,
+        settings: baseSettings({ models: {} }),
+      })
+      hydrateEntries(phaseDb, 'b1', [
+        {
+          id: 'entry-1',
+          branchId: 'b1',
+          position: 1,
+          content: 'The hero enters the dark forest.',
+          metadata: {
+            sceneEntities: [],
+            currentLocationId: null,
+            worldTime: 100,
+            stateReport: prior,
+          },
+        } as never,
+      ])
+      entitiesStore.hydrate('b1', [])
+
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: {
+            idMap: new IdBiMap(),
+            piggybackOutcome: { attempted: true, succeeded: false } satisfies PiggybackOutcome,
+          },
+        }),
+      )
+      const events: PhaseEmittedEvent[] = []
+      let next = await gen.next()
+      while (!next.done) {
+        events.push(next.value)
+        next = await gen.next()
+      }
+      const written = events.find(
+        (e) => e.type === 'delta_emitted' && e.action.kind === 'updateStoryEntryMetadata',
+      )
+      if (
+        !written ||
+        written.type !== 'delta_emitted' ||
+        written.action.kind !== 'updateStoryEntryMetadata'
+      )
+        throw new Error('expected an updateStoryEntryMetadata delta')
+      return written.action.payload.metadata.stateReport
+    }
+
+    function classifierAnswers(): void {
+      generateStructuredMock.mockResolvedValueOnce({
+        status: 'ok',
+        recoverable: [],
+        value: { sceneEntities: [], currentLocation: undefined, worldTimeDelta: 60 },
+      })
+    }
+
+    it("survives the fallback's rebuild, beside the narrative's failed fields", async () => {
+      classifierAnswers()
+
+      expect(await reportAfterFallback(CUT_FOLD)).toMatchObject({
+        layer: 'per_turn_classifier',
+        worldTimeDelta: 60,
+        // Kept from the fold: a carried change respreads the rebuilt report.
+        visualChanges: [{ id: 'char_a', type: 'attire', text: 'muddied cloak' }],
+        failedFields: [{ field: 'transfers', detail: 'no well-formed entries' }],
+        raw: '<state><transfers><item id="i1"',
+        blockCutOff: true,
+      })
+    })
+
+    it('is not made up by the rebuild of a fold that failed uncut', async () => {
+      classifierAnswers()
+      const { blockCutOff: _cut, ...uncut } = CUT_FOLD
+
+      const report = await reportAfterFallback(uncut)
+
+      expect(report?.layer).toBe('per_turn_classifier')
+      expect(report).not.toHaveProperty('blockCutOff')
+    })
+
+    it("survives the fallback's own failure, beside its classifier entry", async () => {
+      generateStructuredMock.mockResolvedValueOnce({
+        status: 'failed',
+        recoverable: [],
+        error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
+      })
+
+      expect(await reportAfterFallback(CUT_FOLD)).toMatchObject({
+        layer: 'piggyback_tagged_block',
+        failedFields: [
+          { field: 'transfers', detail: 'no well-formed entries' },
+          { field: 'classifier', detail: 'classifier call failed: LLM error' },
+        ],
+        blockCutOff: true,
+      })
+    })
+  })
+
   describe('classifier fold — suggestions', () => {
     function runningEntries() {
       hydrateEntries(phaseDb, 'b1', [
