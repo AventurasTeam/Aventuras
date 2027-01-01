@@ -881,38 +881,49 @@ for the post-v1 spillover question.
 **Live window headroom.** Beneath the five inputs (shown whenever all
 five pass numeric validation), Story Settings compares the budget sum
 against the narrative model's context window after subtracting a live
-dry-run estimate of the active branch's non-retrieval prompt:
+dry-run estimate of the active branch's non-retrieval prompt. The line
+runs only while the Memory tab is shown on a focused screen: every
+tab's panel stays mounted, and a hidden one reads nothing.
 
 - **Dry-run baseline estimator.** A read-only async helper in `lib/`
   reads the prompt buffer via `readPromptBuffer` and selects the real
   structural floor (in-scene active entities + factions + held items +
   current location + loose items + active threads +
   `injection_mode='always'` rows + location map) straight from SQLite,
-  assembles the `per-turn` narrative context using Story Settings'
-  current unsaved draft (`fullChapterInBuffer`, `partialChapterBuffer`,
-  `protectedBuffer`, `piggybackMode`, `definition`, suggestions, active
-  pack, calendar) with **empty retrieved buckets**, renders it through
-  the Liquid engine, and counts it via `countWithStoredProse` and the
-  `promptCounts` LRU cache. Returns `baselineTokens` (`o200k` estimate
-  right now, excluding the next untyped user action) and `bufferTokens`
-  (`historyProseOf(buffer).tokens`, read from the buffer directly so
-  custom packs without `{% section 'history' %}` still project
-  accurately).
-- **Triggering and synchronous math.** The dry-run render fires on
-  Memory tab mount, `branchId` change, or branch head-entry change, and
-  debounced (~200 ms) when prompt-affecting draft fields change
-  (skipping while `partialChapterBuffer` or `protectedBuffer` is
-  temporarily invalid, and discarding stale async responses by request
-  sequence id). Editing any of the five budget inputs,
-  `chapterTokenThreshold`, or the draft narrative model on the Models
-  tab recomputes synchronously without re-rendering Liquid:
-  - `window`: resolved via `generationWindow()` from the draft
-    narrative target (override if set, else default narrative profile).
+  assembles the `per-turn` narrative context using the Memory tab's
+  unsaved draft of `fullChapterInBuffer`, `partialChapterBuffer`,
+  `protectedBuffer` and `piggybackMode`, over the story's stored values
+  for the rest (the definition and its calendar, the suggestion
+  settings, the bundled pack), with **empty retrieved buckets**, renders
+  it through the Liquid engine, and counts it via `countWithStoredProse`
+  and the `promptCounts` LRU cache. Returns `baselineTokens` (`o200k`
+  estimate right now, excluding the next untyped user action) and
+  `bufferTokens` (`historyProseOf(buffer).tokens`, read from the buffer
+  directly so custom packs without `{% section 'history' %}` still
+  project accurately).
+- **Triggering and synchronous math.** The dry-run render fires at once
+  when the line turns active (the tab shown, or the screen focused
+  again), on a `branchId` change or a branch head-entry change, when a
+  run or a reversal settles (a classifier pass or a close changes the
+  floor without moving the head), and when the stored settings or
+  definition change, as a save on any tab does. It fires debounced
+  (~200 ms) when prompt-affecting draft fields change (skipping while
+  `partialChapterBuffer` or `protectedBuffer` is temporarily invalid).
+  Stale async responses are discarded by request sequence id. Editing
+  any of the five budget inputs or `chapterTokenThreshold`, or a change
+  to the stored window in App Settings, recomputes synchronously without
+  re-rendering Liquid:
+  - `window`: resolved via `generationWindow()` from the stored
+    narrative target (the story's saved override if set, else the
+    narrative profile).
   - `remainingNow = window.tokens - baselineTokens`.
   - **Full-chapter peak projection:** when `fullChapterInBuffer` is on,
     `chapterTokenThreshold` is valid, and
     `chapterTokenThreshold > bufferTokens`, compute
     `remainingAtThreshold = window.tokens - (Math.max(0, baselineTokens - bufferTokens) + chapterTokenThreshold)`.
+  - **Rounding never overstates headroom.** Figures from 1,000 round to
+    the hundred: what remains rounds down, what is used or over rounds
+    up. The total, the window and the threshold are shown as they are.
 - **Summary and non-blocking warnings.** Warnings reuse the
   `Tag tone="warning"` + muted explanation treatment from the cadence
   indicator and **never block Save**:
@@ -940,11 +951,40 @@ overhead` + muted line with an inline `Set window` link to App
   - _Unconfigured / missing narrative target:_ `Total: <T> tokens ·
 ~<B> tokens used by scene, history & prompt overhead · narrative
 model not configured` (no `Set window` link).
-  - _Loading / recomputing / template error:_ First load shows muted
+  - _Loading / recomputing / failed estimate:_ First load shows muted
     `Estimating prompt headroom…`; recomputes hold the previous figure
-    without layout jump; a Liquid render error degrades to a muted
+    without layout jump; a failed read, a Liquid render error, or a
+    stored definition that is missing or unreadable degrades to a muted
     fallback note (`Couldn't estimate prompt overhead`), still warning
-    if `budgetTotal > window.tokens` alone.
+    if `budgetTotal > window.tokens` alone. Under an unknown window or
+    an unconfigured target, the same two notes stand in for the
+    baseline's figure until there is one.
+
+**A budget smaller than a row.** Under the headroom line, one warning
+per type whose budget can't hold some of its rows: a row that costs more
+than its type's whole budget is never retrieved
+([`memory/retrieval.md → Budget-fill termination`](../../../memory/retrieval.md#budget-fill-termination)).
+It takes the same `Tag tone="warning"` + muted explanation, by example:
+"1 of 54 entities is over the 1,200-token budget and can't be retrieved.
+Largest: Jim Hawkins, ~1,400."
+
+- **What it counts.** Every row the type's ranker could be asked to
+  seat, priced with the ranker's own text and cost: not `disabled`, not
+  `injection_mode='always'` (those rows spend no budget), of a status
+  its pool takes, and no place disabled through its ancestor. A row the
+  current scene seats counts, since it is back in the pool once the
+  scene moves. A happening is priced with the knowers a turn at the
+  branch's current scene would name.
+- **It names the largest row.** It is usually one row, the one the user
+  invested in, and a count alone would leave them to find it.
+- **A budget of 0 warns about nothing:** it reads as the type turned
+  off. Any budget of 1 or more warns.
+- **When it refreshes.** The rows are read again on the estimate's
+  triggers, never on a draft edit. The comparison with the draft's
+  budgets waits ~200 ms after the last budget edit, since a budget typed
+  digit by digit passes through values every row exceeds; the total and
+  the headroom line follow each edit at once.
+- **It never blocks Save.**
 
 ### Keyword retrieval
 
