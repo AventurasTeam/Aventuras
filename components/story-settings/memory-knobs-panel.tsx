@@ -28,6 +28,8 @@ type MemoryKnobsPanelProps = {
   disabledReason?: string
   /** Rendered between Classifier and Retrieval budgets, where canon places the Embedder section. */
   embedder?: ReactNode
+  /** The budgets' summary for the live draft, in place of the plain total. */
+  budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode
 }
 
 /**
@@ -39,6 +41,7 @@ export function MemoryKnobsPanel({
   disabled = false,
   disabledReason,
   embedder,
+  budgetsSummary,
 }: MemoryKnobsPanelProps) {
   const stored = useMemo(() => toMemoryKnobsDraft(settings), [settings])
   const { draft, edits, edit, reset } = useHeldEdits(stored)
@@ -75,7 +78,7 @@ export function MemoryKnobsPanel({
       <PromptContextSection {...sectionProps} />
       <ClassifierCadenceSection {...sectionProps} />
       {embedder}
-      <RetrievalBudgetsSection {...sectionProps} />
+      <RetrievalBudgetsSection {...sectionProps} summarySlot={budgetsSummary?.(draft)} />
       <KeywordRetrievalSection {...sectionProps} />
     </View>
   )

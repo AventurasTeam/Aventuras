@@ -3,11 +3,14 @@ import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'rea
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
 import { STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
 import { externalCell } from './external-cell'
+import { budgetTotalOf, type MemoryKnobsDraft } from './memory-knobs'
 import { MemoryKnobsPanel } from './memory-knobs-panel'
 import { StorySettingsSaveSessionProvider } from './save-session'
 import { StorySettingsSaveBar } from './save-session-chrome'
@@ -20,10 +23,17 @@ type HarnessProps = {
   settings: StorySettings
   disabled?: boolean
   embedder?: ReactNode
+  budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode
   onCommit: (patch: StorySettingsSessionPatch) => Promise<unknown>
 }
 
-function Harness({ settings: storySettings, disabled = false, embedder, onCommit }: HarnessProps) {
+function Harness({
+  settings: storySettings,
+  disabled = false,
+  embedder,
+  budgetsSummary,
+  onCommit,
+}: HarnessProps) {
   return (
     <View className="gap-4 rounded-md bg-bg-base p-4" style={{ width: 720 }}>
       <StorySettingsSaveSessionProvider onCommit={onCommit} confirmFlagged={false}>
@@ -32,6 +42,7 @@ function Harness({ settings: storySettings, disabled = false, embedder, onCommit
           disabled={disabled}
           disabledReason={disabled ? t('generationGate.inFlight') : undefined}
           embedder={embedder}
+          budgetsSummary={budgetsSummary}
         />
         <StorySettingsSaveBar enabled blocked={disabled} />
       </StorySettingsSaveSessionProvider>
@@ -51,6 +62,29 @@ function StatefulHarness({ settings: initial, onCommit }: HarnessProps) {
   )
   return <Harness settings={current} onCommit={commit} />
 }
+
+const summaryCopy = (total: number, presses: number) => `${total} tokens, ${presses} presses`
+
+/** A host's line with state of its own, which emptying a budget to retype it must not drop. */
+function CountingSummary({ draft }: { draft: MemoryKnobsDraft }) {
+  const [presses, setPresses] = useState(0)
+  const total = budgetTotalOf(draft)
+  if (total === null) return null
+  return (
+    <Button
+      testID="budgets-summary"
+      variant="secondary"
+      size="sm"
+      onPress={() => setPresses((n) => n + 1)}
+    >
+      <Text>{summaryCopy(total, presses)}</Text>
+    </Button>
+  )
+}
+
+const withSummary = (args: HarnessProps) => (
+  <Harness {...args} budgetsSummary={(draft) => <CountingSummary draft={draft} />} />
+)
 
 const COPY = {
   short: t('storySettings:memory.knobs.preset.short'),
@@ -439,6 +473,58 @@ export const BudgetTotalTracksInputs: Story = {
         t('storySettings:memory.knobs.budgetTotal', { tokens: 5700 }),
       ),
     )
+  },
+}
+
+export const BudgetsSummaryFollowsTheDraft: Story = {
+  render: withSummary,
+  play: async () => {
+    const summary = await screen.findByTestId('budgets-summary')
+    expect(summary).toHaveTextContent(summaryCopy(5500, 0))
+    expect(screen.queryByTestId('memory-budget-total')).not.toBeInTheDocument()
+    // Where the plain total stands: under the last budget, above Keyword retrieval.
+    expect(
+      screen.getByTestId('memory-budget-chapters').compareDocumentPosition(summary) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(
+      summary.compareDocumentPosition(screen.getByTestId('memory-keyword-scan')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    await replaceText('memory-budget-lore', '2000')
+    await waitFor(() =>
+      expect(screen.getByTestId('budgets-summary')).toHaveTextContent(summaryCopy(5700, 0)),
+    )
+    expect(screen.queryByTestId('memory-budget-total')).not.toBeInTheDocument()
+  },
+}
+
+export const BudgetsSummaryOutlivesAnEmptiedBudget: Story = {
+  render: withSummary,
+  play: async () => {
+    await userEvent.click(await screen.findByTestId('budgets-summary'))
+    await waitFor(() =>
+      expect(screen.getByTestId('budgets-summary')).toHaveTextContent(summaryCopy(5500, 1)),
+    )
+
+    const lore = screen.getByTestId('memory-budget-lore')
+    await userEvent.clear(lore)
+    await waitFor(() => expect(screen.queryByTestId('budgets-summary')).not.toBeInTheDocument())
+    expect(screen.queryByTestId('memory-budget-total')).not.toBeInTheDocument()
+
+    await userEvent.type(lore, '1800')
+    await waitFor(() =>
+      expect(screen.getByTestId('budgets-summary')).toHaveTextContent(summaryCopy(5500, 1)),
+    )
+  },
+}
+
+export const NullBudgetsSummaryShowsNoLine: Story = {
+  render: (args) => <Harness {...args} budgetsSummary={() => null} />,
+  play: async () => {
+    await screen.findByTestId('memory-knobs-panel')
+    expect(screen.queryByTestId('memory-budget-total')).not.toBeInTheDocument()
   },
 }
 

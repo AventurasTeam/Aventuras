@@ -4,6 +4,8 @@ import { STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 
 import {
+  BUDGET_KEYS,
+  budgetTotalOf,
   cadenceOverlap,
   MEMORY_KNOBS_KEYS,
   memoryKnobsDirtyKeys,
@@ -203,6 +205,24 @@ describe('memory knobs draft', () => {
     expect(() =>
       toMemoryKnobsPatch({ ...toMemoryKnobsDraft(SETTINGS), classifierCadence: null }),
     ).toThrow()
+  })
+})
+
+describe('budgetTotalOf', () => {
+  it('sums the five budgets', () => {
+    expect(budgetTotalOf(toMemoryKnobsDraft(TUNED))).toBe(1500)
+  })
+
+  it('adds a budget of 0, which is valid', () => {
+    const retrievalBudgets = { ...TUNED.retrievalBudgets, chapters: 0 }
+    expect(budgetTotalOf({ retrievalBudgets })).toBe(1000)
+  })
+
+  it.each([null, -1, 2.5, Number.NaN])('is null while any budget is %s', (value) => {
+    for (const key of BUDGET_KEYS) {
+      const retrievalBudgets = { ...TUNED.retrievalBudgets, [key]: value }
+      expect(budgetTotalOf({ retrievalBudgets })).toBeNull()
+    }
   })
 })
 
