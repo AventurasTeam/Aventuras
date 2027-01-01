@@ -457,27 +457,6 @@ class StoryStore {
   }
 
   /**
-   * Get chapters filtered by current branch and its lineage.
-   * Includes main branch chapters plus any ancestor/current branch chapters.
-   */
-  get currentBranchChapters(): Chapter[] {
-    const currentBranchId = this.currentStory?.currentBranchId ?? null
-
-    // If on main branch, only return chapters with null branchId
-    if (currentBranchId === null) {
-      return this.chapters.filter((ch) => ch.branchId === null)
-    }
-
-    const lineage = this.buildBranchLineage(currentBranchId)
-    if (lineage.length === 0) {
-      return this.chapters.filter((ch) => ch.branchId === null)
-    }
-
-    const lineageIds = new Set(lineage.map((branch) => branch.id))
-    return this.chapters.filter((ch) => ch.branchId === null || lineageIds.has(ch.branchId))
-  }
-
-  /**
    * Snapshot of world state for AI calls that need it (classification, action
    * choices). Single source of truth for this shape — was previously
    * duplicated inline at each call site.
@@ -489,16 +468,14 @@ class StoryStore {
       items: this.items,
       storyBeats: this.storyBeats,
       currentLocation: this.currentLocation,
-      chapters: this.currentBranchChapters,
+      chapters: this.chapters,
       memoryConfig: this.memoryConfig,
       lorebookEntries: this.lorebookEntries,
     }
   }
 
   get lastChapterEndIndex(): number {
-    // Use branch-filtered chapters for this computation
-    const branchChapters = this.currentBranchChapters
-    if (branchChapters.length === 0) return 0
+    if (this.chapters.length === 0) return 0
 
     // Check if cache is valid - invalidate if chapters or entries changed
     const chaptersChanged = this.chapters.length !== this._lastChaptersLength
@@ -527,12 +504,9 @@ class StoryStore {
 
   /**
    * Compute lastChapterEndIndex - internal implementation.
-   * Uses branch-filtered chapters for correct branch awareness.
    */
   private _computeLastChapterEndIndex(): number {
-    // Use branch-filtered chapters
-    const branchChapters = this.currentBranchChapters
-    if (branchChapters.length === 0) return 0
+    if (this.chapters.length === 0) return 0
 
     // Rebuild index map if needed
     if (this._entryIdToIndex.size !== this.entries.length) {
@@ -540,7 +514,7 @@ class StoryStore {
     }
 
     // Sort chapters by number to ensure we get the actual last chapter for this branch
-    const sortedChapters = [...branchChapters].sort((a, b) => a.number - b.number)
+    const sortedChapters = [...this.chapters].sort((a, b) => a.number - b.number)
     const lastChapter = sortedChapters[sortedChapters.length - 1]
 
     // Use O(1) map lookup instead of O(n) find + indexOf
@@ -1883,7 +1857,7 @@ class StoryStore {
   timeRanges = $derived<SelectableRange[]>(selectableRanges(this.entries, this.timeBoundaries))
 
   chapterBanners = $derived<Map<string, ChapterBanner>>(
-    buildChapterBanners(this.entries, this.currentBranchChapters),
+    buildChapterBanners(this.entries, this.chapters),
   )
 
   /** Everything the review needs, and the fingerprint apply revalidates against. */
@@ -3927,7 +3901,7 @@ class StoryStore {
    * the chapter exists from that entry on, for a revert, a past checkpoint and a branch alike.
    */
   latestChapterEndEntryId(): string | undefined {
-    const newest = [...this.currentBranchChapters].sort((a, b) => b.createdAt - a.createdAt)[0]
+    const newest = [...this.chapters].sort((a, b) => b.createdAt - a.createdAt)[0]
     return newest?.endEntryId
   }
 
@@ -3935,7 +3909,7 @@ class StoryStore {
   async getNextChapterNumber(): Promise<number> {
     if (!this.currentStory) throw new Error('No story loaded')
 
-    // Use branch-filtered chapters to determine next chapter number
+    // Determine next chapter number
     // this.chapters is already filtered to current branch view (inherited + branch-specific)
     if (this.chapters.length === 0) {
       return 1
@@ -3989,7 +3963,7 @@ class StoryStore {
       this.rebuildEntryIdIndex()
     }
 
-    const chapters = this.currentBranchChapters
+    const chapters = this.chapters
     const lastChapterEnd = lastResolvedChapterEnd(this._entryIdToIndex, chapters)
 
     // Chapters exist but none could be placed (broken endEntryId refs): returning
@@ -4030,7 +4004,7 @@ class StoryStore {
    * chapter starts where the last one ends, so deleting an earlier one leaves its entries uncut.
    */
   isLastChapter(chapterId: string): boolean {
-    const chapters = this.currentBranchChapters
+    const chapters = this.chapters
     const last = chapters.reduce<Chapter | null>(
       (best, ch) => (!best || ch.number > best.number ? ch : best),
       null,
@@ -4377,8 +4351,8 @@ class StoryStore {
       throw new Error('No entries to create chapter from')
     }
 
-    // Get previous chapters for context (branch-filtered)
-    const previousChapters = [...this.currentBranchChapters].sort((a, b) => a.number - b.number)
+    // Get previous chapters for context
+    const previousChapters = [...this.chapters].sort((a, b) => a.number - b.number)
 
     // Generate summary with previous chapters as context
     const chapterData = await aiService.summarizeChapter(
