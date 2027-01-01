@@ -40,7 +40,7 @@ export type MemoryHeadroomHookInput = {
 /** The input with the two store values that move as the branch's rows do. */
 type ReadInput = MemoryHeadroomHookInput & { tailId: string | null; settleCount: number }
 
-/** The draft's keys that change the prompt: the buffers, and the mode that adds its block. */
+/** The draft's keys that change the prompt: the buffers and the piggyback mode. */
 const BUFFER_KEYS = [
   'fullChapterInBuffer',
   'partialChapterBuffer',

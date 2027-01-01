@@ -981,10 +981,10 @@ One pull request.
   ([dev-environment.md](../../../../dev-environment.md#comparing-on-a-slots-emulator)).
   No cache was built, and the slice review settled it at that: the
   estimate runs as the tab shows, after a run or a save and 200 ms after
-  a buffer edit, and a field keeps what is typed while the JS thread is
-  busy. Counting from the blank render alone would save under a third and
-  hold only for a template that puts entry prose nowhere but in its
-  history. Timing it on a phone is in
+  a buffer edit or a piggyback toggle, and a field keeps what is typed
+  while the JS thread is busy. Counting from the blank render alone would
+  save under a third and hold only for a template that puts entry prose
+  nowhere but in its history. Timing it on a phone is in
   [followups → UX](../../../../followups.md#ux).
 
 ### What differs from the brief
