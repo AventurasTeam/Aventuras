@@ -235,14 +235,18 @@ describe('useChapterRowSession', () => {
     const onSave = vi.fn(async (): Promise<ChapterSaveResult> => OK)
     const onSaved = vi.fn()
     const onSession = vi.fn()
-    const { result } = renderHook(() =>
-      useChapterRowSession({
+    // Every render's, not the last: a switch away and back would unmount the card's fields.
+    const held: (string | null)[] = []
+    const { result } = renderHook(() => {
+      const session = useChapterRowSession({
         row: chaptersStore.useById('br_1', KEEP.id) ?? null,
         onSave,
         onSaved,
         onSession,
-      }),
-    )
+      })
+      held.push(session.formRowId)
+      return session
+    })
     expect(result.current.form.getValues()).toEqual(KEEP_VALUES)
     expect(result.current.formRowId).toBe(KEEP.id)
 
@@ -263,6 +267,6 @@ describe('useChapterRowSession', () => {
     expect(result.current.form.getValues()).toEqual(regenerated)
     expect(result.current.dirty).toBe(false)
     expect(result.current.dirtyFields).toEqual([])
-    expect(result.current.formRowId).toBe(KEEP.id)
+    expect(new Set(held)).toEqual(new Set([KEEP.id]))
   })
 })
