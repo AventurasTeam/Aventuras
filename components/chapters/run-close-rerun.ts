@@ -33,17 +33,12 @@ import {
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import {
-  CHAPTER_CLOSE_KIND,
-  CLASSIFIER_HELD,
-  pipelineErrorDetail,
-  type ChainEnd,
-} from '@/lib/pipeline'
+import { CHAPTER_CLOSE_KIND, CLASSIFIER_HELD, type ChainEnd } from '@/lib/pipeline'
 import { currentStoryStore, readerHoldStore, RERUN_HELD, type ReaderHoldToken } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
-import { firstLine } from './first-line'
+import { failureReason } from './failure-reason'
 
 const ctx = { db, runInTransaction }
 
@@ -90,7 +85,7 @@ export function rerunEndNotice(end: ChainEnd, chapterNumber: number): RerunNotic
     return { severity: 'error', message: t('chapters:rerunNotice.unreversed', { number }) }
   if (result.outcome === 'aborted')
     return { severity: 'info', message: t('chapters:rerunNotice.cancelled', { number }) }
-  const reason = firstLine(pipelineErrorDetail(result.error))
+  const reason = failureReason(result.error)
   return {
     severity: 'warning',
     message:

@@ -4,12 +4,12 @@ import type { ResolveFailureKind } from '@/lib/ai'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import { pipelineErrorDetail, type BlockedBy, type PipelineError } from '@/lib/pipeline'
+import type { BlockedBy, PipelineError } from '@/lib/pipeline'
 import { RERUN_HELD } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
-import { firstLine } from './first-line'
+import { failureReason } from './failure-reason'
 
 const ctx = { db, runInTransaction }
 
@@ -33,7 +33,7 @@ function failedText(error: PipelineError, number: number): string {
     return error.failure === 'tool-calling-off'
       ? t('chapters:regenerateNotice.failed', { number })
       : t(SUMMARY_REGEN_RESOLVER_COPY[error.failure])
-  const reason = firstLine(pipelineErrorDetail(error))
+  const reason = failureReason(error)
   return reason == null
     ? t('chapters:regenerateNotice.failed', { number })
     : t('chapters:regenerateNotice.failedWithReason', { number, reason })

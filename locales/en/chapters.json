@@ -129,6 +129,23 @@
       "overrideProviderMissing": "Summary regeneration failed: this story's lore management model override names a provider that no longer exists."
     }
   },
+  "failureReason": {
+    "cutOff": {
+      "maxOutput": "the reply was cut off at the lore management profile's {{limit, number}}-token max output",
+      "window": "the reply was cut off where the prompt and reply filled the model's {{limit, number}}-token window",
+      "unknown": "the server stopped the reply at its own limit",
+      "unknownWithMaxOutput": "the server stopped the reply at its own limit, short of the lore management profile's {{limit, number}}-token max output",
+      "override": {
+        "maxOutput": "the reply was cut off at the {{limit, number}}-token max output of this story's lore management override",
+        "unknown": "the server stopped the reply at its own limit",
+        "unknownWithMaxOutput": "the server stopped the reply at its own limit, short of the {{limit, number}}-token max output of this story's lore management override"
+      }
+    },
+    "contextWindow": {
+      "check": "the prompt is about {{estimate, number}} tokens and {{model}}'s context window is {{window, number}}",
+      "provider": "the provider rejected the prompt, and its message suggests it exceeded the model's context window"
+    }
+  },
   "rerunConfirm": {
     "title": "Re-run chapter {{number}}'s close?",
     "framing": "This reverses what the close did to the world and runs it again on {{model}}. The chapter, its title and summary stay.",

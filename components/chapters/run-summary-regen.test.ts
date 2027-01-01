@@ -7,6 +7,7 @@ import { logger } from '@/lib/diagnostics'
 import type { BlockedBy, ConfigResolverError } from '@/lib/pipeline'
 import { toast } from '@/lib/toast'
 
+import { FAILED_PROVIDER_ID, FAILURE_REASONS } from './__tests__/failure-reasons'
 import { schemaMissDetail } from './__tests__/schema-miss'
 import { runSummaryRegen, summaryRegenNotice, type SummaryRegenNotice } from './run-summary-regen'
 
@@ -136,6 +137,20 @@ describe('summaryRegenNotice', () => {
 
   it.each(ENDS)('speaks for a run that %s', (_name, result, severity, message) => {
     expect(summaryRegenNotice(result, 2)).toStrictEqual({ severity, message })
+  })
+
+  it.each(FAILURE_REASONS)('gives the reason for %s', (_name, error, reason) => {
+    expect(summaryRegenNotice({ outcome: 'failed', error }, 2)).toStrictEqual({
+      severity: 'warning',
+      message: reason === null ? FAILED : `Couldn't regenerate chapter 2's summary (${reason}).`,
+    })
+  })
+
+  it('names no provider by its id, whatever failed', () => {
+    for (const [, error] of FAILURE_REASONS)
+      expect(summaryRegenNotice({ outcome: 'failed', error }, 2).message).not.toContain(
+        FAILED_PROVIDER_ID,
+      )
   })
 
   it.each(Object.entries(RESOLVER_LINE) as [ResolveFailureKind, string][])(
