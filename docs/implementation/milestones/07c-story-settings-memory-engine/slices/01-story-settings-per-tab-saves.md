@@ -29,7 +29,7 @@
 - **Gated by C9:** cleared. R1 landed with Milestone 7's canon batch
   (2026-12-03) and R6.1 with this milestone's pass (2026-12-04).
 - **Edits files App Settings runs on:** the settings shell and its
-  stories, and, for the session items in Open questions, the shared core
+  stories, and, for the session items in Implementation notes, the shared core
   and its snapshot. App Settings' own stories and tests hold them
   (criterion 12).
 - **Shares files with Slice 7c.2, which follows, so no pair:** the
@@ -416,7 +416,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
     formatted with `common:relativeTime.dateWithYear`, as
     `components/chapters/chapter-copy.ts:65` formats a close time.
   - Current branch: `<name> · <n> entries · <n> chapters`, with plural
-    keys (Open questions has what counts).
+    keys (Implementation notes has what counts).
   - Branches: how many the story has.
   - Diagnostics: a `View raw settings JSON` button.
 - **The raw view.** The button opens `JSONViewer`
@@ -544,7 +544,7 @@ on the list with no bar, and the list's five rows.
   flips (M8.3).
 - Story export (M9.4) and raw editing (`Edit raw — coming later`).
 - Story Defaults ([Slice 7c.9](./09-story-defaults.md)).
-- Any change to the session core beyond the ones Open questions routes
+- Any change to the session core beyond the ones Implementation notes routes
   here: C1's guard and the stale-store case need none.
 - Actions-menu entries for Story Settings: canon has none (the line
   above is a canon fix).
@@ -612,8 +612,8 @@ The route, the session and the shell:
     one tab, or go where they are about order across tabs, which
     `save-session-state.test.ts` keeps. It sets `resetOnStaleStore` too:
     the test that has a stale store keep the draft expects its reset.
-    The rest change only at the two tab ids above and where Open
-    questions' session items say so.
+    The rest change only at the two tab ids above and where Implementation
+    notes' session items say so.
 
     Over the real action on a test database, with the store's re-read
     failing, once alone and once with every read after it:
@@ -639,7 +639,7 @@ The route, the session and the shell:
     story and `DraftSurvivesTabSwitch` still pass. `StoryPhoneRows`
     shows the phone list's five rows under the two headers. App
     Settings' shell stories and session tests pass unedited, but for
-    what Open questions' session items change.
+    what Implementation notes' session items change.
 13. `grep -rn "barBelowPanes" app components docs/ui` finds nothing, and
     no branch of the shell renders the bar below both panes (review
     check against the diff).
@@ -772,7 +772,7 @@ What 7c.2 builds on:
   session provider: criteria 1 to 8, with criterion 4's mutation check.
   `readBranchCounts` against `createTestDb`. The tab registry. The
   session's existing tests under the per-tab rule (criterion 11), and
-  the shared core's for the session items in Open questions. Mutation
+  the shared core's for the session items in Implementation notes. Mutation
   checks copy the file aside and restore it by copy, never `git stash`.
 - **Storybook.** The shared shell's phone and desktop stories; the
   Advanced panel per state, with the viewer. Phone plays wait for the
@@ -803,43 +803,75 @@ What 7c.2 builds on:
 
 ## Open questions
 
-- **Story Settings' churning-section test can't fail.** In
-  `components/story-settings/save-session.test.tsx` (`ChurningSection`,
-  `:144-157`, and its two tests at `:1110-1138`) the section never reads
-  the session, so no publish re-renders it and the republish loop the
-  test guards against can't start: with the publish effect keyed on the
-  array rather than its serialized key, the core's own test fails
-  (`publish loop: 28 renders`) and this one stays green, on main as
-  well. The core's test
-  (`components/settings/save-session-core.test.tsx`, the churning
-  case) is the real pin. Default: rework or drop the Story copy with
-  this slice's test changes. Found at Slice 7.4's review (2026-12-06).
-- **The snapshot's invalid fields are three optionals that go
-  together.** `SaveSessionSnapshot`
-  (`components/settings/save-session-snapshot.ts:21-31`) carries
-  `invalidReason`, `invalidSectionId` and `invalidTab`, always set or
-  absent as one, and Story Settings' chrome still branches on a reason
-  without a tab (`components/story-settings/save-session-chrome.tsx:17-19`),
-  a state that can't occur. Default: one `invalid?: { reason, sectionId,
-tab }`, changing Story Settings' exported snapshot type with this
-  slice's session work. Older than Slice 7.4; found at its review
-  (2026-12-06).
-- **What the branch line counts.** Recommended: every entry on the
-  branch but `system` rows, the opening included, since a system notice
-  is transient
-  ([story-settings.md → When the story is empty](../../../../ui/screens/story-settings/story-settings.md#when-the-story-is-empty));
-  and chapter rows, which are the closed chapters, since an open chapter
-  has no row.
-- **What "updated" means.** `stories.updated_at` moves when the story's
-  row is written (a settings save, an About edit, a settings reset, an
-  embedder switch), not on a turn. Recommended: show it labelled "Updated", as R6.1 asks;
-  a "last played" time would be `last_opened_at`, which the story list
-  already shows.
-- **Whether Story Settings resets on a stale store.** Ruled at planning
-  (2026-12-30): it does, and the save hands About's columns to the row
-  too (Scope: in). A reset alone would show the old title, clean, over
-  the saved one.
+None open. Planning settled each question this doc carried
+(2026-12-30); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+One pull request.
+
+### Developer decisions
+
+- **A save that lands but can't be re-read hands the story's row all it
+  wrote, and resets (D1).** The brief weighed a reset alone, which shows
+  the old title, clean, over the saved one, against none, which leaves
+  About dirty behind a released switch, where the next dirty tab throws.
+  About's columns, `updatedAt` and settings that no longer pass the
+  schema now go to the row through `storiesStore.applySaved`, which
+  `applySettings` became, so `resetOnStaleStore` is safe and the core
+  needed no exception. The open story takes settings alone, and none
+  that don't parse, as before.
+- **This binds 7c.2.** Its `definition` joins `SavedStoryColumns`
+  (`lib/stores/stories/stories.ts`) and the hand-over in
+  `commitSession`, or the reset shows the old one, clean, over the
+  saved one.
+
+### Recorded choices
+
+The developer confirmed these defaults at planning (2026-12-30).
+
+- **The branch line counts** every entry but `system` rows, the opening
+  included, and closed chapters. A story in its first chapter reads
+  `0 chapters`, where the reader calls it Chapter 1. "Updated" is
+  `stories.updated_at`.
+- **The session items.** The snapshot carries one
+  `invalid?: { reason, sectionId, tab }`. Story Settings' copy of the
+  churning-section test went, since it couldn't fail; the core's is the
+  pin. The tab's name stays before an invalid reason, redundant now that
+  it always names the shown tab.
+- **An arrival on the shown tab with no slot leaves a pending landing
+  alone.** A queued switch to Models writes `tab` alone into the
+  parameters, and that write comes back as such an arrival: clearing
+  there loses the row.
+- **The raw viewer closes for good when its tab or the screen's focus
+  goes.** A root prompt's link can move to Memory under it.
+- **The branch line is a query keyed on the story and the branch,** read
+  again each time the tab shows. A refresh that fails shows the failed
+  line, not the figures from before.
+
+### What differs from the brief
+
+- **After a save whose re-read failed, an open Models row folds,** as
+  after every other save: the reset folds the rows. One existing story,
+  `ARowSavedOverAStaleStoreFollowsTheStoryAgain`, opens the row again
+  before it reads the field, and a new one pins an edit that lets go
+  without a save (the coordinator).
+- **The last parameters seen live in a ref of the hook,** not in the tab
+  state, so `tabs.ts` holds no sync: `tabRequestOf` reads a link and
+  `openTabState` gives the state a select leaves. A link to the tab
+  desktop shows by default still selects nothing.
+- **Over stored settings that aren't JSON at all,** a save of About's
+  columns whose re-read failed still reads as a stale store and the
+  screen stays editable, as before. It takes the text breaking while the
+  screen is open.
+
+### Provisional decisions
+
+- **The upgrade prompt's `Upgrade` over an unsaved tab leaves two dialogs
+  up** (the coordinator, provisional). It sends the link and opens the
+  swap dialog in one press. The guard holds the link, so the swap dialog
+  stands behind the unsaved-changes prompt, and after Cancel over the
+  kept tab. Nothing is lost, and it takes an edit made in the moment
+  before the prompt comes up. The embedder block is out of this slice's
+  scope; the fix is in [triage](../../../triage.md).
