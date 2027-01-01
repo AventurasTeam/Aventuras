@@ -73,24 +73,19 @@ function useBaseline({
 }: ReadInput): NarrativeBaseline | null {
   const reads = useContext(HeadroomReadsContext)
   const { fullChapterInBuffer, partialChapterBuffer, protectedBuffer } = draft
+  // The newest start: a reply to an older one no longer counts.
   const started = useRef<Started | null>(null)
-  // The newest estimate's number: a reply under an older one no longer counts.
-  const request = useRef(0)
   const [held, setHeld] = useState<HeldEstimate>({ branchId, estimate: null })
   if (held.branchId !== branchId) setHeld({ branchId, estimate: null })
 
   useEffect(() => {
     if (!active || branchId === null || definition === null) {
       started.current = null
-      request.current += 1
       return undefined
     }
     // Ahead of the buffer checks, or a branch left and come back to under an invalid buffer would
     // read as already estimated, its figure gone.
-    if (started.current !== null && started.current.branchId !== branchId) {
-      started.current = null
-      request.current += 1
-    }
+    if (started.current?.branchId !== branchId) started.current = null
     if (partialChapterBuffer === null || !KNOB_RULES.partialBuffer(partialChapterBuffer))
       return undefined
     if (protectedBuffer === null || !KNOB_RULES.protectedBuffer(protectedBuffer)) return undefined
@@ -105,12 +100,10 @@ function useBaseline({
 
     const start = () => {
       started.current = next
-      request.current += 1
-      const mine = request.current
       void reads
         .estimate({ branchId, definition, settings: { ...settings, ...buffers } })
         .then((estimate) => {
-          if (request.current === mine) setHeld({ branchId, estimate })
+          if (started.current === next) setHeld({ branchId, estimate })
         })
     }
     if (refresh) {
