@@ -36,10 +36,8 @@ export type MemoryHeadroomHookInput = {
 /** The input with the two store values that move as the branch's rows do. */
 type ReadInput = MemoryHeadroomHookInput & { tailId: string | null; settleCount: number }
 
-type BufferKnobs = Pick<
-  StorySettings,
-  'fullChapterInBuffer' | 'partialChapterBuffer' | 'protectedBuffer'
->
+const BUFFER_KEYS = ['fullChapterInBuffer', 'partialChapterBuffer', 'protectedBuffer'] as const
+type BufferKnobs = Pick<StorySettings, (typeof BUFFER_KEYS)[number]>
 
 /** What an estimate started on. */
 type Started = Pick<ReadInput, 'tailId' | 'settleCount' | 'settings'> & {
@@ -49,9 +47,7 @@ type Started = Pick<ReadInput, 'tailId' | 'settleCount' | 'settings'> & {
 }
 
 const sameBuffers = (a: BufferKnobs, b: BufferKnobs): boolean =>
-  a.fullChapterInBuffer === b.fullChapterInBuffer &&
-  a.partialChapterBuffer === b.partialChapterBuffer &&
-  a.protectedBuffer === b.protectedBuffer
+  BUFFER_KEYS.every((key) => a[key] === b[key])
 
 const sameStored = (a: Started, b: Started): boolean =>
   a.tailId === b.tailId &&

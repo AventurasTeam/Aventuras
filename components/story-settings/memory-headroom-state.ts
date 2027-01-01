@@ -134,8 +134,9 @@ export function budgetRowsWarnings(
   return BUDGET_KEYS.flatMap((type) => {
     const budget = budgets[type]
     if (budget === null || !KNOB_RULES.budget(budget)) return []
-    const { over, rows, largest } = rowsOverBudget(costs[type], budget)
-    if (largest === null) return []
+    const found = rowsOverBudget(costs[type], budget)
+    if (found === null) return []
+    const { over, rows, largest } = found
     const shown = { name: oneLine(largest.name), tokens: displayEstimate(largest.tokens) }
     return [{ type, budget, over, rows, largest: shown }]
   })

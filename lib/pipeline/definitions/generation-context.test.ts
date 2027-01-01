@@ -2680,13 +2680,12 @@ describe('assembleGenerationContext', () => {
       {
         ...sources,
         definition: definition as never,
-        settings: WIDE,
         entities,
         lead: resolveLead(new Map(entities.map((e) => [e.id, e])), 'b1'),
         idMap: new IdBiMap(),
         retrieval,
       },
-      { templateId, ...FLAGS },
+      FLAGS,
     )
   }
 

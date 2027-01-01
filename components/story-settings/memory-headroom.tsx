@@ -5,7 +5,7 @@ import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import { InlineLink } from '@/components/ui/inline-link'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
-import { storyDefinitionSchema, type StoryDefinition, type StorySettings } from '@/lib/db'
+import { storyDefinitionSchema, type StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
 import type {
@@ -192,7 +192,7 @@ export type MemoryHeadroomLineProps = {
   branchId: string | null
   settings: StorySettings
   /** As stored: a cast over a JSON column, so it may be missing or unreadable. */
-  definition: StoryDefinition | null
+  definition: unknown
   draft: MemoryKnobsDraft
   /** The Memory tab is shown on a focused screen; nothing is read otherwise. */
   active: boolean

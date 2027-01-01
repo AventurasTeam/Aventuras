@@ -23,7 +23,7 @@ type HarnessProps = {
   settings: StorySettings
   disabled?: boolean
   embedder?: ReactNode
-  budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode
+  budgetsSummary?: (draft: MemoryKnobsDraft) => Exclude<ReactNode, undefined>
   onCommit: (patch: StorySettingsSessionPatch) => Promise<unknown>
 }
 

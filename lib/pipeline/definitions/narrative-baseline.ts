@@ -79,14 +79,12 @@ export async function narrativeBaselinePrompt(
     {
       ...sources,
       definition,
-      settings,
       entities,
       lead: resolveLead(new Map(entities.map((e) => [e.id, e])), branchId),
       idMap: new IdBiMap(),
       retrieval: { floor, bundles: NOTHING_RANKED, selectedLocationIds: [] },
     },
     {
-      templateId,
       piggybackFires,
       suggestionsFire: piggybackFires && resolveSuggestionEmission(settings).settingsAllowEmission,
       priceHistory: true,

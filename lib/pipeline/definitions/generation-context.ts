@@ -376,7 +376,7 @@ export async function buildGenerationContext(
   flags: BuildFlags,
 ) {
   const { branchId, storyId } = ctx
-  const { phaseName, ...assemblyFlags } = flags
+  const { phaseName, templateId, ...assemblyFlags } = flags
 
   // Defense-in-depth against store desync: a wrong-branch build would describe another story
   // and read no entities rather than fail.
@@ -396,7 +396,7 @@ export async function buildGenerationContext(
   const sources = await readGenerationSources(ctx.db, {
     branchId,
     settings,
-    templateId: flags.templateId,
+    templateId,
   })
   const entities = entitiesStore.getEntities(branchId)
   return {
@@ -405,7 +405,6 @@ export async function buildGenerationContext(
       {
         ...sources,
         definition,
-        settings,
         entities: [...entities.values()],
         lead: resolveLeadLogged(entities, branchId, 'generation-context'),
         idMap,
@@ -416,8 +415,10 @@ export async function buildGenerationContext(
   }
 }
 
-/** What a context reads from the branch's entries. */
+/** What a context reads from the entries, with the template and settings that chose the reads. */
 export type GenerationSources = {
+  templateId: TemplateId
+  settings: StorySettings
   buffer: readonly StoryEntry[]
   lastTurns: readonly StoryEntry[]
   /** The latest AI entry, whose metadata is the scene. */
@@ -446,17 +447,16 @@ export async function readGenerationSources(
       : [],
     readsScene ? readSceneSource(db, branchId) : undefined,
   ])
-  return { buffer, lastTurns, sceneSource }
+  return { templateId, settings, buffer, lastTurns, sceneSource }
 }
 
 /** The floor and ranked rows a context renders: a retrieval pass's outcome, or a floor alone. */
 export type GenerationRetrieval = Pick<RetrievalSuccess, 'floor' | 'selectedLocationIds'> & {
-  bundles: Record<RetrievalType, Pick<RankedType, 'selected'>>
+  bundles: Readonly<Record<RetrievalType, Pick<RankedType, 'selected'>>>
 }
 
 export type GenerationContextInput = GenerationSources & {
   definition: StoryDefinition
-  settings: StorySettings
   /** Every row of the branch, in roster order: placeholders number by it. */
   entities: readonly Entity[]
   lead: Entity | null
@@ -469,9 +469,10 @@ export type GenerationContextInput = GenerationSources & {
 /** buildGenerationContext's transform, over rows its caller read: no store and no database. */
 export function assembleGenerationContext(
   input: GenerationContextInput,
-  flags: Omit<BuildFlags, 'phaseName'>,
+  flags: Omit<BuildFlags, 'phaseName' | 'templateId'>,
 ) {
   const {
+    templateId,
     definition,
     settings,
     buffer,
@@ -483,7 +484,6 @@ export function assembleGenerationContext(
     retrieval,
   } = input
   const {
-    templateId,
     piggybackFires = false,
     suggestionsFire = false,
     refreshGuidance = '',

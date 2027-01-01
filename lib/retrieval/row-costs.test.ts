@@ -444,7 +444,7 @@ describe('readRowCosts', () => {
       const text = loreRenderedText({ title, body: torn(body) })
       expect(row.ceiling).toBe(Buffer.byteLength(text, 'utf8') + RANKER_DEFAULTS.typeOverhead.lore)
       expect(row.tokens()).toBeLessThanOrEqual(row.ceiling)
-      expect(rowsOverBudget([row], row.tokens() - 1).over).toBe(1)
+      expect(rowsOverBudget([row], row.tokens() - 1)?.over).toBe(1)
     }
   })
 })
@@ -480,14 +480,13 @@ describe('rowsOverBudget', () => {
       89,
       { over: 2, rows: 3, largest: 'Large' },
     ],
-    ['a row of exactly the budget fits', ROWS, 90, { over: 0, rows: 3, largest: null }],
-    ['a budget of 0 is the type turned off', ROWS, 0, { over: 0, rows: 3, largest: null }],
-    ['a type with no rows has none over', [], 1, { over: 0, rows: 0, largest: null }],
-  ])('%s', (_name, rows, budget, { largest, ...counts }) => {
-    expect(rowsOverBudget(rows, budget)).toEqual({
-      ...counts,
-      largest: largest === null ? null : { name: largest, tokens: 90 },
-    })
+    ['a row of exactly the budget fits', ROWS, 90, null],
+    ['a budget of 0 is the type turned off', ROWS, 0, null],
+    ['a type with no rows has none over', [], 1, null],
+  ])('%s', (_name, rows, budget, expected) => {
+    expect(rowsOverBudget(rows, budget)).toEqual(
+      expected === null ? null : { ...expected, largest: { name: expected.largest, tokens: 90 } },
+    )
   })
 
   it('encodes a row only once a budget could be too small for it, and never twice', async () => {

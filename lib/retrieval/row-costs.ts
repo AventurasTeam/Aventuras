@@ -28,7 +28,7 @@ export type RowCost = {
   readonly tokens: () => number
 }
 
-export type RowCosts = Record<RetrievalType, readonly RowCost[]>
+export type RowCosts = Readonly<Record<RetrievalType, readonly RowCost[]>>
 
 export type RowCostsInput = FloorReadInput & {
   definition: Pick<StoryDefinition, 'mode' | 'narration'>
@@ -117,13 +117,13 @@ export type RowsOverBudget = {
   /** Rows costing more than the whole budget, which budget fill never seats. */
   over: number
   rows: number
-  largest: { name: string; tokens: number } | null
+  largest: { name: string; tokens: number }
 }
 
-/** A budget of 0 turns the type off, so no row is over it. */
-export function rowsOverBudget(rows: readonly RowCost[], budget: number): RowsOverBudget {
+/** Null when no row is over; a budget of 0 turns the type off, so none is. */
+export function rowsOverBudget(rows: readonly RowCost[], budget: number): RowsOverBudget | null {
   let over = 0
-  let largest: RowsOverBudget['largest'] = null
+  let largest: RowsOverBudget['largest'] | null = null
   if (budget > 0) {
     for (const row of rows) {
       if (row.ceiling <= budget) continue
@@ -133,5 +133,5 @@ export function rowsOverBudget(rows: readonly RowCost[], budget: number): RowsOv
       if (largest === null || tokens > largest.tokens) largest = { name: row.name, tokens }
     }
   }
-  return { over, rows: rows.length, largest }
+  return largest === null ? null : { over, rows: rows.length, largest }
 }
