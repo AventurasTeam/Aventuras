@@ -114,10 +114,10 @@ rebuild for nothing.
 - **npm**, in every workflow that installs dependencies, uses the `.github/actions/npm-install`
   composite action instead of `actions/setup-node`'s built-in cache. The action keys on
   `scripts/ci/lockfile-hash.js`, which hashes the lockfile with the version fields removed, so a
-  release's version bump keeps the cache ([why](release-evidence.md#npm-cache)). It falls back to
-  the newest same-OS/arch entry on a miss, and only saves on `master`. On Linux it caches
-  `.npm-cache` inside the checkout, so the containerized desktop job and the Android job share one
-  entry. See [ci-caching.md](ci-caching.md#npm).
+  release's version bump keeps the cache ([why](release-evidence.md#npm-cache)). A changed lockfile
+  starts from an empty cache, and only `master` saves. On Linux it caches `.npm-cache` inside the
+  checkout, so the containerized desktop job and the Android job share one entry. See
+  [ci-caching.md](ci-caching.md#npm).
 - **Android's Rust cache also persists the `tauri`/`wry`-generated Kotlin** (`cache-directories`),
   without which `tauri`, `wry` and every plugin recompile in each of the four cargo builds. The
   option is not part of the key: change what is persisted by bumping the `android-v2` suffix. See

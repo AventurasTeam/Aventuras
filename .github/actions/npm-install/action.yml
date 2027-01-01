@@ -3,9 +3,9 @@ description: >
   Sets up Node.js from .nvmrc and runs npm ci, caching npm's cache directory on a hash of package-lock.json
   that ignores the app's own version field (see scripts/ci/lockfile-hash.js). That keeps the
   cache key stable across the version-bump commit scripts/release.js makes for every
-  release, so a release build can still hit the cache. Restores fall back to the newest
-  cache for the same OS/arch when the exact hash misses; saves only happen on master, so
-  branch and PR runs don't fill the repo's cache quota with entries nothing else can read.
+  release, so a release build can still hit the cache. A changed lockfile starts from an empty
+  cache. Saves only happen on master, so branch and PR runs don't fill the repo's cache quota
+  with entries nothing else can read.
   On Linux the cache sits inside the checkout unless the caller sets npm_config_cache, so the
   containerized desktop job and the host Android job share one entry (see docs/development/ci-caching.md#npm).
 
@@ -37,13 +37,13 @@ runs:
         fi
         echo "hash=$(node scripts/ci/lockfile-hash.js)" >> "$GITHUB_OUTPUT"
 
+    # No restore-keys: npm never removes old packages, so a cache built on an older one keeps growing.
     - name: Restore npm cache
       id: restore
       uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ steps.cache-vars.outputs.dir }}
         key: npm-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache-vars.outputs.hash }}
-        restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
 
     - name: Install dependencies
       shell: bash

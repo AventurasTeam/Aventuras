@@ -153,13 +153,13 @@ lines, then a save of everything.
 
 ### How rust-cache builds and prunes a cache
 
-Read from [Swatinem/rust-cache](https://github.com/Swatinem/rust-cache) v2.9.2, which `@v2` resolves
-to:
+Read from [Swatinem/rust-cache](https://github.com/Swatinem/rust-cache) v2.9.2, which the line
+numbers below refer to. The builds use v2.9.3 now.
 
 ```
 v0-rust-x86_64-unknown-linux-gnu-build-Linux-x64-4161e879-9086ef08
-└─ prefix: `key` input, job, OS, arch, hash of rustc -vV ─┘ └ lock ┘
-   and CARGO*/RUST*/CC* env vars                              hash
+└─ prefix: `key` input, job, OS, arch, hash of every ─────┘ └ lock ┘
+   installed rustc and of CARGO*/RUST*/CC* env vars           hash
 ```
 
 - **The lock hash** (`config.ts:155-263`) covers `Cargo.toml` with `package.version` zeroed,
@@ -178,14 +178,14 @@ duplication is wider than the list of changed versions: cargo's artifact hash in
 of a crate's dependencies, so one bump deep in the tree (`syn`, `serde`) re-hashes everything above
 it. Only a new rustc, which changes the prefix, starts a cache from nothing.
 
-rust-cache has one pruning step and it is broken. On a partial match (`restore.ts:50-56`) it runs
-the cleanup with a one-week age check, but the loop in `rmExcept` (`cleanup.ts:259-271`) returns
-after the first entry of each directory. That is
-[#375](https://github.com/Swatinem/rust-cache/issues/375), fixed on rust-cache's `master` by
-[#377](https://github.com/Swatinem/rust-cache/pull/377) (commit `258712b`, 2026-08-12) and not
-released as of 2026-10-11. Even fixed, it deletes everything built more than a week before the
-restore (restored files keep their original mtimes), which after any real gap between dependency
-updates is nearly a cold build. Upstream calls the growth expected
+rust-cache has one pruning step, and it was broken until v2.9.3. On a partial match
+(`restore.ts:50-56`) it runs the cleanup with a one-week age check, but the loop in `rmExcept`
+(`cleanup.ts:259-271`) returned after the first entry of each directory. That is
+[#375](https://github.com/Swatinem/rust-cache/issues/375), fixed by
+[#377](https://github.com/Swatinem/rust-cache/pull/377) (commit `258712b`, 2026-08-12) and released
+on 2026-10-20. Even fixed, it deletes everything built more than a week before the restore (restored
+files keep their original mtimes), which after any real gap between dependency updates is nearly a
+cold build. Upstream calls the growth expected
 ([#181](https://github.com/Swatinem/rust-cache/issues/181): "Its pretty much impossible which ones
 are needed"). An exact-match-only restore mode
 ([#381](https://github.com/Swatinem/rust-cache/issues/381)) and a cargo-sweep-style cleanup
@@ -196,7 +196,7 @@ are needed"). An exact-match-only restore mode
 | Option                                               | Verdict                                                                                                                                                                                                                                                |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Hash the dependency set into `key`**               | **Chosen.** The hash lands in the prefix, so a dependency change has nothing to fall back to: one cold build per platform, and every saved entry holds one generation. Dependencies are updated rarely and in bulk, so the cold builds are acceptable. |
-| Pin rust-cache to `258712b` for the #377 fix         | Bounded but not zero growth (two updates in a week still stack), and in practice nearly as cold as the chosen option. Pins an unreleased commit.                                                                                                       |
+| Pin rust-cache to `258712b` for the #377 fix         | Bounded but not zero growth (two updates in a week still stack), and in practice nearly as cold as the chosen option. It was unreleased at the time.                                                                                                   |
 | Scheduled deletion of the Rust caches                | Growth returns between deletions; one cold build per platform per cycle regardless of whether anything changed.                                                                                                                                        |
 | [cargo-sweep](https://github.com/holmgr/cargo-sweep) | Unmaintained per its README, and decides by file access time, which restored caches and runner filesystems do not track reliably.                                                                                                                      |
 | `cargo clean gc` / `-Zgc`                            | Nightly-only, and cleans `~/.cargo`, not `target/`. Cargo has no target-dir GC.                                                                                                                                                                        |

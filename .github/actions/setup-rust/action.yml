@@ -1,7 +1,8 @@
 name: 'Set up Rust'
 description: >
-  Installs the Rust version and components rust-toolchain.toml names, and any extra targets. Run it
-  before the rust-cache action, which puts the rustc version in its key.
+  Installs the Rust version and components rust-toolchain.toml names, and any extra targets, and
+  removes every other version. Run it before the rust-cache action, which puts the rustc version in
+  its key.
 
 inputs:
   targets:
@@ -27,6 +28,18 @@ runs:
       id: install-toolchain
       shell: bash
       run: rustup toolchain install --no-self-update
+
+    # rust-cache puts every installed version in its key, so the runner's own Rust would start our
+    # caches over whenever GitHub updates it.
+    - name: Remove other toolchains
+      id: remove-toolchains
+      shell: bash
+      run: |
+        pinned=$(rustup show active-toolchain | cut -d' ' -f1)
+        for toolchain in $(rustup toolchain list --quiet); do
+          [ "$toolchain" = "$pinned" ] || rustup toolchain uninstall "$toolchain" ||
+            echo "::warning::Couldn't remove $toolchain, so it's in the Rust cache key."
+        done
 
     - name: Add targets
       id: add-targets
