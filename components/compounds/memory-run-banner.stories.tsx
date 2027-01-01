@@ -157,6 +157,40 @@ export const RerunReversing: Story = {
   },
 }
 
+// A regeneration's part label wraps at 320 px instead of pushing Cancel off the bar.
+export const PhoneRegeneratingPart: Story = {
+  args: {
+    kind: 'run',
+    label: t('chrome.memoryBanner.regeneratingPart', { number: 12, part: 2, total: 3 }),
+    onCancel: fn(),
+  },
+  globals: { viewport: { value: 'mobile1' } },
+  play: async ({ args }) => {
+    const cancel = screen.getByRole('button', { name: t('cancel') })
+    await waitFor(() =>
+      expect(cancel.getBoundingClientRect().right).toBeLessThanOrEqual(
+        document.documentElement.clientWidth,
+      ),
+    )
+    expect(screen.getByText('Regenerating chapter 12 summary: part 2 of 3…')).toBeVisible()
+    await userEvent.click(cancel)
+    await waitFor(() => expect(runArgs(args).onCancel).toHaveBeenCalledTimes(1))
+  },
+}
+
+export const RegeneratingMerge: Story = {
+  args: {
+    kind: 'run',
+    label: t('chrome.memoryBanner.regeneratingMerge', { number: 2 }),
+    onCancel: fn(),
+  },
+  play: async ({ args }) => {
+    expect(screen.getByText('Regenerating chapter 2 summary: merging parts…')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t('cancel') }))
+    await waitFor(() => expect(runArgs(args).onCancel).toHaveBeenCalledTimes(1))
+  },
+}
+
 const CLOSED_TITLE = 'The Keep Leans Closer'
 const CLOSED_LABEL = t('chrome.closeResult.closed', { title: CLOSED_TITLE })
 const STOPPED_LABEL = t('chrome.closeResult.stopped', { count: 2 })

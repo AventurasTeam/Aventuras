@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
-import { CHAPTER_CLOSE_KIND, SUGGESTION_REFRESH_KIND } from '@/lib/pipeline'
+import {
+  CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
+  SUGGESTION_REFRESH_KIND,
+} from '@/lib/pipeline'
 import {
   chapterOverlaysStore,
   chaptersStore,
@@ -12,6 +16,7 @@ import {
   generationStore,
   resetAllStores,
   type CloseProgress,
+  type MetadataProgress,
   type OpenStory,
   type RunState,
   type StoreChapter,
@@ -49,6 +54,24 @@ function pass(over: Partial<RunState> = {}): RunState {
 // An interruptible close of the open branch, before its first phase names itself.
 function close(over: Partial<RunState> = {}): RunState {
   return run(CHAPTER_CLOSE_KIND, { interruptible: 'close', currentPhase: '', ...over })
+}
+
+// A regeneration of chapter 2 on the open branch, whichever chapter is the latest.
+function regen(over: Partial<RunState> = {}): RunState {
+  return run(CHAPTER_SUMMARY_REGEN_KIND, {
+    currentPhase: 'chapter-metadata',
+    inputs: { chapterId: 'chap_2' },
+    ...over,
+  })
+}
+
+// Ends on an abort as the orchestrator does: out of the store, an interruptible run deferred.
+function startLive(live: RunState): RunState {
+  live.abortController.signal.addEventListener('abort', () => {
+    generationStore.abortRun(live.runId, 'aborted')
+  })
+  generationStore.startRun(live)
+  return live
 }
 
 function story(branchId: string): OpenStory {
@@ -589,6 +612,103 @@ describe('useMemoryRunBanner — an older close result beside a newer close', ()
     holdResult(0, 'branch-1')
     const { result } = renderHook(() => useMemoryRunBanner())
     expect(result.current).toBeNull()
+  })
+})
+
+describe('useMemoryRunBanner — a summary regeneration', () => {
+  // Chapter 3 is the latest, so a label that read the latest chapter would name the wrong one.
+  function holdChapters(): void {
+    chaptersStore.hydrate('branch-1', [
+      chapter(),
+      chapter({ id: 'chap_3', sequenceNumber: 3, closeReportActionId: 'act_close_3' }),
+    ])
+  }
+
+  it("names its own chapter, then the part last started, then the merge to the run's end", () => {
+    openStory()
+    holdChapters()
+    const live = regen()
+    generationStore.startRun(live)
+    const { result } = renderHook(() => useMemoryRunBanner())
+    const label = () => runBanner(result.current).label
+    const reach = (progress: MetadataProgress) =>
+      act(() => generationStore.setMetadataProgress(live.runId, progress))
+    expect(label()).toBe('Regenerating chapter 2 summary…')
+
+    reach({ part: 2, total: 3, stage: 'part' })
+    expect(label()).toBe('Regenerating chapter 2 summary: part 2 of 3…')
+
+    reach({ part: 3, total: 3, stage: 'merge' })
+    expect(label()).toBe('Regenerating chapter 2 summary: merging parts…')
+
+    act(() =>
+      generationStore.recordPhaseResult(live.runId, 'chapter-metadata', { status: 'completed' }),
+    )
+    expect(label()).toBe('Regenerating chapter 2 summary: merging parts…')
+  })
+
+  it("shows nothing while the store doesn't hold its chapter, and shows once it does", () => {
+    openStory()
+    generationStore.startRun(regen())
+    const { result } = renderHook(() => useMemoryRunBanner())
+    expect(result.current).toBeNull()
+
+    act(() => holdChapters())
+    expect(runBanner(result.current).label).toBe('Regenerating chapter 2 summary…')
+  })
+
+  it("shows nothing for another branch's regeneration", () => {
+    openStory()
+    holdChapters()
+    generationStore.startRun(regen({ branchId: 'branch-2' }))
+    const { result } = renderHook(() => useMemoryRunBanner())
+    expect(result.current).toBeNull()
+  })
+
+  it('ends on Cancel, deferring nothing', () => {
+    openStory()
+    holdChapters()
+    const live = startLive(regen())
+    const { result } = renderHook(() => useMemoryRunBanner())
+
+    act(() => runBanner(result.current).onCancel())
+
+    expect(live.abortController.signal.aborted).toBe(true)
+    expect(generationStore.getTxState().runs.size).toBe(0)
+    expect(generationStore.getTxState().deferred.size).toBe(0)
+    expect(result.current).toBeNull()
+  })
+
+  it('leaves a pass its own Cancel, which defers it', () => {
+    openStory()
+    const memory = startLive(pass())
+    const { result } = renderHook(() => useMemoryRunBanner())
+
+    act(() => runBanner(result.current).onCancel())
+
+    expect(memory.abortController.signal.aborted).toBe(true)
+    expect(generationStore.getTxState().deferred.get('branch-1')).toEqual({ pass: true })
+  })
+
+  it("takes the banner over a held close result, which shows again at the run's end", () => {
+    openStory()
+    chaptersStore.hydrate('branch-1', [
+      chapter({
+        id: 'chap_1',
+        sequenceNumber: 1,
+        title: 'Old Chapter',
+        closeReportActionId: 'act_close_1',
+      }),
+      chapter(),
+    ])
+    holdResult()
+    const live = regen({ inputs: { chapterId: 'chap_1' } })
+    generationStore.startRun(live)
+    const { result } = renderHook(() => useMemoryRunBanner())
+    expect(runBanner(result.current).label).toBe('Regenerating chapter 1 summary…')
+
+    act(() => generationStore.finishRun(live.runId))
+    expect(closedBanner(result.current).label).toBe('Chapter closed: The Keep Leans Closer')
   })
 })
 

@@ -1,14 +1,20 @@
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { closeTaskLabel } from '@/lib/history'
 import { t } from '@/lib/i18n'
-import { CHAPTER_CLOSE_KIND, CLOSE_PHASE } from '@/lib/pipeline'
 import {
+  CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
+  chapterSummaryRegenInputs,
+  CLOSE_PHASE,
+} from '@/lib/pipeline'
+import {
+  awaitRunTerminal,
   chapterOverlaysStore,
   chaptersStore,
   currentStoryStore,
   generationStore,
   interruptMemoryRuns,
-  selectMemoryRun,
+  selectBannerRun,
   useCloseResultChapter,
   type CloseResult,
   type RunState,
@@ -68,12 +74,24 @@ export function closeBannerLabel(
   }
 }
 
-function bannerLabel(run: RunState): string | null {
+/** Over parts it names the call last started; the merge's label stands to the run's end. */
+function summaryRegenLabel(run: RunState, chapter: StoreChapter | undefined): string | null {
+  if (chapter == null) return null
+  const number = chapter.sequenceNumber
+  if (run.metadataProgress == null) return t('chrome.memoryBanner.regenerating', { number })
+  const { part, total, stage } = run.metadataProgress
+  return stage === 'merge'
+    ? t('chrome.memoryBanner.regeneratingMerge', { number })
+    : t('chrome.memoryBanner.regeneratingPart', { number, part, total })
+}
+
+function bannerLabel(run: RunState, regenChapter: StoreChapter | undefined): string | null {
   if (run.kind === PERIODIC_CLASSIFIER_KIND)
     return run.beforeTurn
       ? t('chrome.memoryBanner.updatingBeforeTurn')
       : t('chrome.memoryBanner.updating')
   if (run.kind === CHAPTER_CLOSE_KIND) return closeBannerLabel(run)
+  if (run.kind === CHAPTER_SUMMARY_REGEN_KIND) return summaryRegenLabel(run, regenChapter)
   return null
 }
 
@@ -88,25 +106,37 @@ function closedLabel(
 }
 
 /**
- * The open branch's running pass, close or re-run (Cancel defers a pass or close to the next Send,
- * a re-run nothing); else its last close or re-run of this open until reviewed, dismissed or
- * reversed, only while that chapter is the latest.
+ * The open branch's running pass, close, re-run or summary regeneration (Cancel defers a pass or
+ * close to the next Send, the other two nothing); else its last close or re-run of this open until
+ * reviewed, dismissed or reversed, only while that chapter is the latest.
  */
 export function useMemoryRunBanner(): MemoryRunBannerState | null {
   const branchId = currentStoryStore.useCurrentStory((open) => open?.branchId ?? null)
-  // selectMemoryRun returns the stored run, so this selector is stable between writes.
+  // selectBannerRun returns the stored run, so this selector is stable between writes.
   const run = generationStore.useGeneration((s) =>
-    branchId == null ? undefined : selectMemoryRun(s.txState, { branchId }),
+    branchId == null ? undefined : selectBannerRun(s.txState, { branchId }),
+  )
+  const regenChapter = chaptersStore.useById(
+    branchId,
+    chapterSummaryRegenInputs(run?.inputs)?.chapterId ?? '',
   )
   const openSeq = currentStoryStore.useOpenSeq()
   const result = chapterOverlaysStore.useOverlays((s) => s.closeResult)
   const held = useCloseResultChapter(result, { branchId, openSeq })
   const latestChapter = chaptersStore.useChapters(branchId, chaptersStore.selectLatest)
 
-  const label = run == null ? null : bannerLabel(run)
+  const label = run == null ? null : bannerLabel(run, regenChapter)
   if (run != null && label != null) {
-    const runBranchId = run.branchId
-    return { kind: 'run', label, onCancel: () => void interruptMemoryRuns(runBranchId) }
+    const { kind, branchId: runBranchId, interruptible } = run
+    return {
+      kind: 'run',
+      label,
+      // interruptMemoryRuns passes over a run that isn't interruptible, so it would end nothing.
+      onCancel: () =>
+        void (interruptible
+          ? interruptMemoryRuns(runBranchId)
+          : awaitRunTerminal(kind, runBranchId, 'cancel')),
+    }
   }
 
   if (result == null || held == null || held.id !== latestChapter?.id) return null

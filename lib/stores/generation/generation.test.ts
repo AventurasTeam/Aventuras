@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
 
@@ -11,6 +12,7 @@ import {
   isHeadReversalBlocked,
   isStoryBusy,
   isUserEditBlocked,
+  selectBannerRun,
   selectMemoryRun,
   type CloseProgress,
   type DeferredWorkKind,
@@ -61,6 +63,11 @@ const deferredOn = (branchId: string) => generationStore.getTxState().deferred.g
 // A close on b1, as the orchestrator reserves it.
 function closeRun(id: string, over: Partial<RunState> = {}): RunState {
   return pass(id, { kind: 'chapter-close', interruptible: 'close', ...over })
+}
+
+// A summary regeneration on b1, as the orchestrator reserves it: hard-gate, never interruptible.
+function regenRun(id: string, over: Partial<RunState> = {}): RunState {
+  return { ...run(id, CHAPTER_SUMMARY_REGEN_KIND), ...over }
 }
 
 // Records `slot` deferred on `branchId`, as an interrupted run leaves it.
@@ -1388,6 +1395,36 @@ describe('selectMemoryRun', () => {
         storyId: 's1',
       }),
     ).toBeUndefined()
+  })
+})
+
+describe('selectBannerRun', () => {
+  it('returns a lone regeneration as stored, which selectMemoryRun passes over', () => {
+    const regen = regenRun('run_regen')
+    const state = tx([regen])
+    // The stored reference, so it is stable under Object.is as a useGeneration selector.
+    expect(selectBannerRun(state, { branchId: 'b1' })).toBe(regen)
+    expect(selectMemoryRun(state, { branchId: 'b1' })).toBeUndefined()
+  })
+
+  it('finds a regeneration by its own branch or its story, and by no other', () => {
+    const state = tx([regenRun('run_elsewhere', { branchId: 'b2' })])
+    expect(selectBannerRun(state, { branchId: 'b1' })).toBeUndefined()
+    expect(selectBannerRun(state, { branchId: 'b2' })?.runId).toBe('run_elsewhere')
+    expect(selectBannerRun(state, { storyId: 's1' })?.runId).toBe('run_elsewhere')
+    expect(selectBannerRun(state, { storyId: 's2' })).toBeUndefined()
+  })
+
+  it('gives the banner to a pass or a close, as selectMemoryRun does', () => {
+    const memory = pass('run_pass')
+    expect(selectBannerRun(tx([regenRun('run_regen'), memory]), { branchId: 'b1' })).toBe(memory)
+    const closing = closeRun('run_close')
+    expect(selectBannerRun(tx([closing]), { branchId: 'b1' })).toBe(closing)
+  })
+
+  it('names no turn and no suggestion refresh', () => {
+    const state = tx([run('run_turn', 'per-turn'), run('run_refresh', 'suggestion-refresh')])
+    expect(selectBannerRun(state, { branchId: 'b1' })).toBeUndefined()
   })
 })
 

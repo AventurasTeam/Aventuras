@@ -75,7 +75,10 @@ export function MemoryRunBannerView(props: MemoryRunBannerViewProps): ReactEleme
   )
 }
 
-/** The open branch's pass or close, or the close it committed, as a banner; else nothing. */
+/**
+ * The open branch's pass, close or summary regeneration, or the close it committed, as a banner;
+ * else nothing.
+ */
 export function MemoryRunBanner() {
   const banner = useMemoryRunBanner()
   if (banner == null) return null
