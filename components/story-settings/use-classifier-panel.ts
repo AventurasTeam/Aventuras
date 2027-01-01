@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { db, type StorySettings } from '@/lib/db'
-import { passLiveIn, readClassifierPanel } from '@/lib/pipeline'
+import { passLiveIn, readClassifierPanel, type OwedWorkSettings } from '@/lib/pipeline'
 import { generationStore } from '@/lib/stores'
 
 import { classifierPanelState, type ClassifierPanelState } from './classifier-panel'
@@ -22,16 +22,13 @@ export function useClassifierPanel({
 }: ClassifierPanelInput): ClassifierPanelState {
   // Dropped with no run to settle when its close fails its pre-flight.
   const closePicked = generationStore.useGeneration((s) => s.txState.pendingClose.has(branchId))
+  const { classifierCadence, chapterAutoClose, chapterTokenThreshold } = settings
+  const owedOn: OwedWorkSettings = { classifierCadence, chapterAutoClose, chapterTokenThreshold }
   const { data, failed, current } = useBranchRead({
     name: 'classifier-panel',
     branchId,
     // What `readClassifierPanel`'s answer turns on that moves with no settle.
-    deps: [
-      settings.classifierCadence,
-      settings.chapterAutoClose,
-      settings.chapterTokenThreshold,
-      closePicked,
-    ],
+    deps: [...Object.values(owedOn), closePicked],
     active,
     read: () => readClassifierPanel({ branchId, settings }, { db }),
   })

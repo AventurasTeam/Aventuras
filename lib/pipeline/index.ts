@@ -43,6 +43,7 @@ export {
   type ClassifierPanelRead,
   type OwedWork,
   type OwedWorkRead,
+  type OwedWorkSettings,
 } from './definitions/memory-chain'
 export { runClassifierPass } from './definitions/classifier-pass'
 export {

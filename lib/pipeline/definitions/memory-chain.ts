@@ -9,6 +9,7 @@ import {
   storyEntries,
   type ClassifierStatus,
   type DbCtx,
+  type StorySettings,
 } from '@/lib/db'
 import {
   currentStoryStore,
@@ -114,11 +115,19 @@ export async function isClassifierHeld(branchId: string, ctx: Pick<DbCtx, 'db'>)
 /** What Send runs before its turn: `'pass'` starts a chain that may end in the close. */
 export type OwedWork = 'held' | 'pass' | 'close' | null
 
-export type OwedWorkRead = {
-  work: OwedWork
-  /** Null when held: not read. */
-  closeOwed: boolean | null
-}
+export type OwedWorkRead =
+  /** Null: a held branch's close isn't read. */
+  | { work: 'held'; closeOwed: null }
+  | { work: 'pass'; closeOwed: boolean }
+  | { work: 'close'; closeOwed: true }
+  | { work: null; closeOwed: false }
+
+/** Every setting the owed read turns on, so a screen can key its read by them all. */
+export type OwedWorkSettings = Pick<
+  StorySettings,
+  'classifierCadence' | 'chapterAutoClose' | 'chapterTokenThreshold'
+>
+type OwedWorkStory = { branchId: string; settings: OwedWorkSettings }
 
 function passDeferred(branchId: string): boolean {
   return generationStore.getTxState().deferred.get(branchId)?.pass === true
@@ -130,7 +139,7 @@ function passDeferred(branchId: string): boolean {
  * What refuses the Send itself, a branch a re-run holds or a pending swap, is its caller's.
  */
 export async function owedWorkOn(
-  story: Pick<OpenStory, 'branchId' | 'settings'>,
+  story: OwedWorkStory,
   ctx: Pick<DbCtx, 'db'>,
 ): Promise<OwedWorkRead> {
   const { branchId, settings } = story
@@ -139,13 +148,12 @@ export async function owedWorkOn(
   const owesClose = await closeOwed(story, ctx)
   const status = await readClassifierStatus(branchId, ctx)
   const unprocessed = await unprocessedEntryCount(branchId, status.processedThrough, ctx)
-  const owes = (work: OwedWork): OwedWorkRead => ({ work, closeOwed: owesClose })
-  if (deferred || (owesClose && unprocessed > 0)) return owes('pass')
-  if (owesClose) return owes('close')
+  if (deferred || (owesClose && unprocessed > 0)) return { work: 'pass', closeOwed: owesClose }
+  if (owesClose) return { work: 'close', closeOwed: true }
   const cadence = settings.classifierCadence
-  return owes(
-    shouldCadenceFire({ status, unprocessedEntries: unprocessed, cadence }) ? 'pass' : null,
-  )
+  return shouldCadenceFire({ status, unprocessedEntries: unprocessed, cadence })
+    ? { work: 'pass', closeOwed: false }
+    : { work: null, closeOwed: false }
 }
 
 /**
@@ -173,7 +181,7 @@ export type ClassifierPanelRead = {
 
 /** What the Classifier panel shows, for a branch whose story may not be open. Reads only. */
 export async function readClassifierPanel(
-  story: Pick<OpenStory, 'branchId' | 'settings'>,
+  story: OwedWorkStory,
   ctx: Pick<DbCtx, 'db'>,
 ): Promise<ClassifierPanelRead> {
   const { work } = await owedWorkOn(story, ctx)
@@ -186,10 +194,7 @@ export async function readClassifierPanel(
  * A manual pick, else the open region at the threshold with auto-close on and a reply to end on
  * (C5, C10). Read fresh each time, so a rollback below the threshold owes nothing.
  */
-export async function closeOwed(
-  story: Pick<OpenStory, 'branchId' | 'settings'>,
-  ctx: Pick<DbCtx, 'db'>,
-): Promise<boolean> {
+export async function closeOwed(story: OwedWorkStory, ctx: Pick<DbCtx, 'db'>): Promise<boolean> {
   const manualPending = generationStore.getTxState().pendingClose.has(story.branchId)
   const autoClose = story.settings.chapterAutoClose
   // The region decides nothing with a pick pending or auto-close off, so it isn't read then.
