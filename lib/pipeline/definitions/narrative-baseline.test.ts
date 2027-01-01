@@ -35,7 +35,14 @@ import {
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
-import { currentStoryStore, entitiesStore, entriesStore, resetAllStores } from '@/lib/stores'
+import {
+  currentStoryStore,
+  entitiesStore,
+  entriesStore,
+  loreStore,
+  resetAllStores,
+  threadsStore,
+} from '@/lib/stores'
 import { countTokens } from '@/lib/tokens'
 
 import { createPhaseDb, hydrateEntries, type PhaseDb } from './__tests__/phase-db'
@@ -70,6 +77,7 @@ const BRANCH = 'b1'
 const OPENING_ONLY = 'b2'
 const NO_ENTRIES = 'b-other'
 const SIBLING = 'b-sibling'
+const AWAY = 'b-away'
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const KAEL = `char_${uuid(1)}`
@@ -82,6 +90,8 @@ const KEEP = `loc_${uuid(7)}`
 const GATEHOUSE = `loc_${uuid(8)}`
 const CHAPEL = `loc_${uuid(9)}`
 const CHAPTER = `chap_${uuid(10)}`
+const ROOK = `char_${uuid(17)}`
+const PIKE = `char_${uuid(18)}`
 
 const WORLD = [
   makeEntity({
@@ -213,6 +223,17 @@ const WATCH = {
   description: 'It took the narrow channel at half tide and never touched the sides.',
 }
 
+// A branch whose lead is away from its scene, and alone saw what happened.
+const AWAY_CAST = [
+  makeEntity({ id: ROOK, branchId: AWAY, kind: 'character', name: 'Rook', isLead: 1 }),
+  makeEntity({ id: PIKE, branchId: AWAY, kind: 'character', name: 'Pike' }),
+]
+const WRECK = {
+  id: `hap_${uuid(19)}`,
+  title: 'The barge broke up on the weir',
+  description: 'Its cargo of salt was gone by morning.',
+}
+
 const scene = (worldTime: number): EntryMetadata => ({
   sceneEntities: [KAEL, IVES],
   currentLocationId: GATEHOUSE,
@@ -325,9 +346,10 @@ let phaseDb: PhaseDb
 beforeAll(async () => {
   phaseDb = await createPhaseDb()
   const { db } = phaseDb
-  await db
-    .insert(branches)
-    .values({ id: SIBLING, storyId: STORY, name: 'A road not taken', createdAt: 1 })
+  await db.insert(branches).values([
+    { id: SIBLING, storyId: STORY, name: 'A road not taken', createdAt: 1 },
+    { id: AWAY, storyId: STORY, name: 'Down the river', createdAt: 1 },
+  ])
   // A place only the sibling knows: read by mistake, it would join the location map.
   await db.insert(entities).values([
     ...WORLD,
@@ -349,6 +371,21 @@ beforeAll(async () => {
     characterId: IVES,
     source: 'stood the watch',
   })
+  await db.insert(entities).values(AWAY_CAST)
+  await db.insert(happenings).values({ ...WRECK, branchId: AWAY, createdAt: 1, updatedAt: 1 })
+  await db.insert(happeningAwareness).values({
+    id: 'haw_2',
+    branchId: AWAY,
+    happeningId: WRECK.id,
+    characterId: ROOK,
+    source: 'saw it from the bank',
+  })
+  hydrateEntries(phaseDb, AWAY, [
+    entry(1, 'opening', 'Pike waited alone at the landing.', {
+      branchId: AWAY,
+      metadata: { sceneEntities: [PIKE], currentLocationId: null, worldTime: 0 },
+    }),
+  ])
   await db.insert(chapters).values({
     id: CHAPTER,
     branchId: BRANCH,
@@ -479,20 +516,28 @@ describe('narrativeBaselinePrompt', () => {
 
 describe('estimateNarrativeBaseline', () => {
   it('reads no store, so an open story counts as one that is not open', async () => {
-    // Every store disagrees with SQLite and the input, so a read of any one shows.
+    // These stores disagree with SQLite or the input, so a read of any one of them shows.
     currentStoryStore.set({
       storyId: STORY,
       branchId: BRANCH,
       definition: { ...DEFINITION, setting: '' },
-      settings: { ...SETTINGS, piggybackMode: 'on', protectedBuffer: 0 },
+      settings: {
+        ...SETTINGS,
+        piggybackMode: 'off',
+        suggestionsEnabled: false,
+        suggestionCategories: [],
+        protectedBuffer: 0,
+      },
     })
     entitiesStore.hydrate(BRANCH, [])
-    entriesStore.hydrate(BRANCH, ENTRIES.slice(-1))
-    const whileOpen = await estimate()
+    loreStore.hydrate(BRANCH, [])
+    threadsStore.hydrate(BRANCH, [])
+    entriesStore.hydrate(BRANCH, [{ ...ENTRIES[7], metadata: null }])
+    const whileOpen = await estimate({ piggybackMode: 'on' })
     resetAllStores()
 
     expect(whileOpen.status).toBe('ok')
-    expect(await estimate()).toEqual(whileOpen)
+    expect(await estimate({ piggybackMode: 'on' })).toEqual(whileOpen)
   })
 
   it('logs a success at debug with its figure and its time', async () => {
@@ -594,7 +639,27 @@ describe('readBranchRowCosts', () => {
     )
   })
 
-  it('reads no store, so an open story prices its rows as one that is not open', async () => {
+  it('adds the lead to the knowers as the definition it is given says, not the open one', async () => {
+    const thirdPerson: StoryDefinition = { ...DEFINITION, mode: 'creative', narration: 'third' }
+    const open = (definition: StoryDefinition) =>
+      currentStoryStore.set({ storyId: STORY, branchId: AWAY, definition, settings: SETTINGS })
+    const read = async (definition: StoryDefinition) => {
+      const costs = await readBranchRowCosts(readCtx(), { branchId: AWAY, definition })
+      return costs?.happenings.find((row) => row.id === WRECK.id)?.tokens()
+    }
+    const priced = (knowers: string | null) =>
+      tokenCost(happeningRenderedText(WRECK, knowers), 'happenings', {
+        params: RANKER_DEFAULTS,
+        countTokens,
+      })
+
+    open(thirdPerson)
+    expect(await read(DEFINITION)).toBe(priced('Known to: Rook (saw it from the bank)'))
+    open(DEFINITION)
+    expect(await read(thirdPerson)).toBe(priced(null))
+  })
+
+  it('takes its rows and scene from SQLite, whatever the entry and entity stores hold', async () => {
     const rows = await openStory(SETTINGS)
     // Both stores disagree with SQLite, so a read of either one shows.
     entitiesStore.hydrate(
@@ -603,7 +668,7 @@ describe('readBranchRowCosts', () => {
     )
     entriesStore.hydrate(BRANCH, [
       entry(9, 'ai_reply', 'Kael walked back to the keep on his own.', {
-        metadata: { sceneEntities: [KAEL], currentLocationId: KEEP, worldTime: 1800 },
+        metadata: { sceneEntities: [KAEL], currentLocationId: null, worldTime: 1800 },
       }),
     ])
     const whileOpen = await pricedRows()

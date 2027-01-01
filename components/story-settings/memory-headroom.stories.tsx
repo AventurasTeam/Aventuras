@@ -54,40 +54,41 @@ const LONG_NAME =
   'The Chronicle of the Lamplighters and their seven disputed charters ' +
   'Krongsbergervaerksdirektoratsbestyrelsesmedlemsforsamlingenshus'
 
+// Every figure but a count of one is 1,000 or more, so a string that drops `, number` shows.
 const EVERY_TYPE: BudgetRowsWarning[] = [
   {
     type: 'entities',
     budget: 1200,
     over: 1,
-    rows: 54,
+    rows: 1054,
     largest: { name: 'Jim Hawkins', tokens: 1400 },
   },
   {
     type: 'lore',
     budget: 1800,
-    over: 2,
-    rows: 31,
+    over: 1002,
+    rows: 1031,
     largest: { name: LONG_NAME, tokens: 2600 },
   },
   {
     type: 'happenings',
-    budget: 90,
+    budget: 1090,
     over: 1,
-    rows: 6,
-    largest: { name: 'The ford floods', tokens: 186 },
+    rows: 1006,
+    largest: { name: 'The ford floods', tokens: 1186 },
   },
   {
     type: 'threads',
-    budget: 40,
-    over: 3,
-    rows: 8,
-    largest: { name: 'Who paid for the crossing', tokens: 77 },
+    budget: 1040,
+    over: 1003,
+    rows: 1008,
+    largest: { name: 'Who paid for the crossing', tokens: 1077 },
   },
   {
     type: 'chapters',
-    budget: 600,
+    budget: 1060,
     over: 1,
-    rows: 12,
+    rows: 1012,
     largest: { name: 'Low Water, 1849', tokens: 1100 },
   },
 ]
@@ -96,38 +97,38 @@ const EVERY_TYPE: BudgetRowsWarning[] = [
 const OTHER_FORMS: BudgetRowsWarning[] = [
   {
     type: 'entities',
-    budget: 700,
-    over: 2,
-    rows: 9,
-    largest: { name: 'Israel Hands', tokens: 900 },
+    budget: 1700,
+    over: 1002,
+    rows: 1009,
+    largest: { name: 'Israel Hands', tokens: 1900 },
   },
   {
     type: 'lore',
-    budget: 500,
+    budget: 1500,
     over: 1,
-    rows: 7,
-    largest: { name: 'The drowned charter', tokens: 800 },
+    rows: 1007,
+    largest: { name: 'The drowned charter', tokens: 1800 },
   },
   {
     type: 'happenings',
-    budget: 120,
-    over: 4,
-    rows: 11,
-    largest: { name: 'A bell at the toll house', tokens: 300 },
+    budget: 1120,
+    over: 1004,
+    rows: 1011,
+    largest: { name: 'A bell at the toll house', tokens: 1300 },
   },
   {
     type: 'threads',
-    budget: 60,
+    budget: 1060,
     over: 1,
-    rows: 5,
-    largest: { name: 'Who keeps the ledger', tokens: 95 },
+    rows: 1005,
+    largest: { name: 'Who keeps the ledger', tokens: 1095 },
   },
   {
     type: 'chapters',
-    budget: 350,
-    over: 3,
-    rows: 14,
-    largest: { name: 'High Water', tokens: 450 },
+    budget: 1350,
+    over: 1003,
+    rows: 1014,
+    largest: { name: 'High Water', tokens: 1450 },
   },
 ]
 
@@ -436,11 +437,11 @@ export const RowsOverEveryType: Story = {
   args: { state: STATES.fits, rowsWarnings: EVERY_TYPE },
   play: async () => {
     expectRows(EVERY_TYPE, {
-      entities: ['1', '54', '1,200', '1,400'],
-      lore: ['2', '31', '1,800', '2,600'],
-      happenings: ['1', '6', '90', '186'],
-      threads: ['3', '8', '40', '77'],
-      chapters: ['1', '12', '600', '1,100'],
+      entities: ['1', '1,054', '1,200', '1,400'],
+      lore: ['1,002', '1,031', '1,800', '2,600'],
+      happenings: ['1', '1,006', '1,090', '1,186'],
+      threads: ['1,003', '1,008', '1,040', '1,077'],
+      chapters: ['1', '1,012', '1,060', '1,100'],
     })
   },
 }
@@ -449,11 +450,11 @@ export const RowsOverInTheOtherForm: Story = {
   args: { state: STATES.fits, rowsWarnings: OTHER_FORMS },
   play: async () => {
     expectRows(OTHER_FORMS, {
-      entities: ['2', '9', '700', '900'],
-      lore: ['1', '7', '500', '800'],
-      happenings: ['4', '11', '120', '300'],
-      threads: ['1', '5', '60', '95'],
-      chapters: ['3', '14', '350', '450'],
+      entities: ['1,002', '1,009', '1,700', '1,900'],
+      lore: ['1', '1,007', '1,500', '1,800'],
+      happenings: ['1,004', '1,011', '1,120', '1,300'],
+      threads: ['1', '1,005', '1,060', '1,095'],
+      chapters: ['1,003', '1,014', '1,350', '1,450'],
     })
   },
 }
@@ -646,8 +647,16 @@ export const PhoneEveryState: Story = {
   ),
   play: async () => {
     await waitForTier('phone', WAIT)
+    const windowWarned = ['peak', 'over', 'baselineOver', 'errorOverWindow']
     for (const name of Object.keys(STATES)) {
-      expectNoSidewaysScroll(screen.getByTestId(`state-${name}`))
+      const block = screen.getByTestId(`state-${name}`)
+      // A view that showed nothing would have no width to overflow.
+      for (const { type } of EVERY_TYPE) {
+        expect(within(block).getByTestId(`memory-budget-rows-${type}`)).toBeInTheDocument()
+      }
+      const warned = within(block).queryByTestId('memory-headroom-warning') !== null
+      expect(warned, name).toBe(windowWarned.includes(name))
+      expectNoSidewaysScroll(block)
     }
   },
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   branches,
+  chapters,
   emptyEntityState,
   entities,
   lore,
@@ -97,6 +98,20 @@ async function seeded(): Promise<{ queryAll: QueryAll; input: FloorReadInput }> 
       thread('thr_debt', 'The debt', { status: 'pending', injectionMode: 'always' }),
       thread('thr_ferry', 'The lost ferry', { status: 'pending', injectionMode: 'auto' }),
     ])
+  await db.insert(chapters).values({
+    id: 'chap_1',
+    branchId: BRANCH,
+    sequenceNumber: 1,
+    title: 'Low water',
+    summary: 'The ferry went down off the bar with the tide running out.',
+    theme: 'loss',
+    startEntryId: 'entry_1',
+    endEntryId: 'entry_2',
+    tokenCount: 42,
+    closedAt: 1,
+    createdAt: 1,
+    updatedAt: 1,
+  })
   return {
     queryAll: queryAllOf(sqlite),
     input: {
@@ -164,6 +179,7 @@ describe('readStructuralFloor', () => {
 
     expect(sourceRows).toEqual(await loadSourceRows(queryAll, BRANCH))
     expect(sourceRows.lore).toHaveLength(2)
+    expect(sourceRows.chapters).toHaveLength(1)
     expect(disabledPlaceIds).toEqual(new Set([DOCKS, MARSH, SHRINE]))
   })
 
