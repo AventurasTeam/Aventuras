@@ -186,6 +186,9 @@ info`; edit the title before the "newer model" prompt comes up; press
   give way on a phone: a label the bar has no room for "ends in an
   ellipsis"
   ([`generation-status-pill.md → Tier-aware render`](../ui/patterns/generation-status-pill.md#tier-aware-render)).
+  Canon covers a cut title too: a sub-screen breadcrumb truncates head-first,
+  and a cut current segment gets tap-to-reveal
+  ([`navigation.md → Title truncation on phone`](../ui/foundations/mobile/navigation.md#title-truncation-on-phone)).
   **Settled by** whichever of the two is wrong, the pill's width or the
   breadcrumb's.
 - **The draft-only comparison of a Models row isn't pinned.**
@@ -399,3 +402,53 @@ info`; edit the title before the "newer model" prompt comes up; press
   with "seen again" as its signal, so that has come, and for every
   `Input`, not one placeholder. Seen at Slice 7c.8's review
   (2027-01-01). **Settled by** a height that grows with the text.
+- **The include check counts an include inside `{% comment %}` as real, so a commented-out include can stop a pack loading.**
+  `extractIncludes` (`lib/prompts/validate-includes.ts`) matches include
+  tags with a regex over the raw source. For
+  `{% comment %}{% include 'ghost' %}{% endcomment %}`, which renders as
+  nothing, `validatePackIncludes` reports a `missing-macro` and
+  `loadPack` throws `PackLoadError`; the same happens inside
+  `{% raw %}`. The regex predates Slice 7c.4, but macro sources are
+  checked only since then, so a macro whose header comment shows how to
+  include it now counts as an include cycle. Confirmed with scratch
+  scripts on LiquidJS 10.27.0. No bundled source has an include in
+  either block, and the bundled pack's own test names one. Found at Slice
+  7c.4's final review (2027-01-01). **Settled by** the include check
+  reading the parsed tags, or the regex skipping comment and raw blocks.
+- **LiquidJS silently drops a filter on a `when` or a `cycle` value,
+  and a second word after a value, and no check says so.**
+  `{% when w | upcase %}` and `{% cycle 'a' | upcase, 'b' %}` render
+  as if the filter weren't there, an unknown name raises nothing, and
+  a `when` also loses the comma-separated values after it
+  (`{% when 'q' | upcase, w %}` never matches `w`).
+  `{{ name upcase }}`, a filter without its pipe, prints `name`, and
+  `{% assign x = a b %}` and `{% if a b %}` read `a` alone. The
+  bundled pack's own test reports the filters LiquidJS drops from a
+  `for` or an include (`unreadTagText`), but none of these leaves
+  unread text to find. Confirmed with a scratch script on LiquidJS
+  10.27.0; the bundled sources have none. Found at Slice 7c.4's
+  reviews (2027-01-01). **Settled by** a check of the tags' and
+  outputs' markup, or by a LiquidJS that throws.
+- **No test holds the `by_kind` and `recent` filters to their names.**
+  `registerFilters` (`lib/prompts/filters.ts:54`) registers both for
+  pack authors, but no bundled source and no test renders through
+  either, so unregistering `recent` or wiring `by_kind` to another
+  function leaves every prompt test green. They predate Slice 7c.4.
+  Found at its closing review (2027-01-01). **Settled by** one engine
+  test that renders through each filter in architecture.md's Custom
+  filters list that is registered.
+- **A new prompt variable or close template trips hand-kept test lists
+  that don't say what to do.** Adding a close task's template fails
+  `system-half-stability.test.ts` with an assertion that `closeTurns`
+  shouldn't be there, whose answer is to add it to
+  `CLOSE_TASK_TEMPLATES`, then to a context, a second list of the
+  templates, two of variables and three counts in the same file. A new
+  generation variable fails that file until two contexts hold it with
+  different values, `never-switched.test.ts` until its contexts hold
+  it at all, and `templateContextMap.test.ts` on a count. And nothing
+  asks for a case in `never-switched.test.ts` or
+  `lead-switched.test.ts`, where a close template that skips the lead
+  rules passes. Tried with a made-up variable and template at Slice
+  7c.4's closing review (2027-01-01); the lists are older. **Settled
+  by** deriving the lists from `TEMPLATE_IDS` as the parity tests do,
+  or failure messages that name the list.

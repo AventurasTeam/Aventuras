@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { templateGlobals } from '../engine'
-import { bundledPack, loadPack, renderTemplate, TEMPLATE_IDS, templateReads } from '../index'
-import { BOUNDARY_ONLY_CHAPTER_VARIABLES } from '../templateContextMap'
+import {
+  bundledPack,
+  loadPack,
+  renderTemplate,
+  TEMPLATE_IDS,
+  templateReads,
+  variableNamesForTemplate,
+} from '../index'
 
 const CONTEXT = {
   boundaryCandidates: [
@@ -22,11 +28,11 @@ const CONTEXT = {
 // chapter-close.md → Phase 1.
 describe('bundled chapter-boundary template', () => {
   // C3: boundary follows the normal rule, so its system half reads nothing at all.
-  it('reads nothing in its system half, and only the boundary-only variables in all', () => {
+  it('reads nothing in its system half, and in all exactly what its render passes', () => {
     const { engine } = loadPack(bundledPack)
     expect([...templateGlobals(engine, TEMPLATE_IDS.chapterBoundary, 'system')]).toEqual([])
     expect([...templateReads(TEMPLATE_IDS.chapterBoundary)].sort()).toEqual(
-      [...BOUNDARY_ONLY_CHAPTER_VARIABLES].sort(),
+      [...variableNamesForTemplate(TEMPLATE_IDS.chapterBoundary)].sort(),
     )
   })
 

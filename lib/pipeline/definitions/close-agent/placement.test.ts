@@ -157,6 +157,7 @@ function writeContextFor(fx: CloseFixture): WriteContext {
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
     turns: [endEntryId],
     proseEntryId: endEntryId,
     guard: async () => {

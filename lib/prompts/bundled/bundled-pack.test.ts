@@ -8,12 +8,24 @@ import {
   TEMPLATE_GROUPS,
   TEMPLATE_IDS,
   templateReads,
-  VARIABLES,
   type ContextGroup,
+  type MacroEntry,
   type Pack,
 } from '../index'
 import { loadPack } from '../load-pack'
+import { PROMPT_REGISTRY, type PromptRegistry } from '../templateContextMap'
 import { validatePackIncludes } from '../validate-includes'
+import { validatePackVariables } from '../validate-pack'
+import {
+  includesByVariable,
+  includesTheRegexMisses,
+  renderTags,
+  staticMacroContextReads,
+  strayExpressionReads,
+  unboundMacroReads,
+  unevenIncludeArguments,
+  unreadTagText,
+} from './__tests__/pack-checks'
 import { CLOSE_TASK_SYSTEM } from './close-instructions'
 
 describe('bundled pack', () => {
@@ -21,14 +33,8 @@ describe('bundled pack', () => {
     expect(validatePackIncludes(bundledPack)).toEqual([])
   })
 
-  // A read the registry doesn't define is a variable no builder emits: an include site that leaves
-  // out one of a macro's arguments reads it as one (macro_entity_state's ids, here).
-  const REGISTRY_CHECKED: readonly ContextGroup[] = ['generationContext', 'chapter']
-  it.each(
-    Object.values(TEMPLATE_IDS).filter((id) => REGISTRY_CHECKED.includes(TEMPLATE_GROUPS[id])),
-  )('%s reads only variables the registry defines', (templateId) => {
-    const defined = new Set(VARIABLES[TEMPLATE_GROUPS[templateId]].map((v) => v.name))
-    expect([...templateReads(templateId)].filter((name) => !defined.has(name))).toEqual([])
+  it('reads only what its callers supply, through filters the engine knows', () => {
+    expect(validatePackVariables(bundledPack)).toEqual([])
   })
 
   // Stated, not derived: the pack reads its groups from the registry, so only these pin them.
@@ -64,6 +70,40 @@ describe('bundled pack', () => {
   }
   it.each(Object.entries(EXPECTED_GROUPS))('groups %s as %s', (key, group) => {
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS[key as keyof typeof TEMPLATE_IDS]]).toBe(group)
+  })
+
+  // architecture.md → Macros: a macro that reads the group's variables carries the group.
+  const EXPECTED_MACRO_GROUPS: Record<keyof typeof MACRO_IDS, ContextGroup> = {
+    entityState: 'generationContext',
+    classifierModeRule: 'staticContent',
+    itemLine: 'generationContext',
+    memoryBlocks: 'generationContext',
+    narratorInstructions: 'staticContent',
+    outputFormatNarrative: 'staticContent',
+    stateEmission: 'generationContext',
+    storyEntry: 'staticContent',
+    suggestionEmission: 'generationContext',
+    suggestionEmissionJson: 'generationContext',
+    suggestionVoice: 'staticContent',
+    wizardOpeningContext: 'wizard',
+    wizardDescriptionContext: 'wizard',
+    wizardGenreContext: 'wizard',
+    wizardToneContext: 'wizard',
+    wizardSettingContext: 'wizard',
+    wizardStory: 'wizard',
+    closeInstructions: 'chapter',
+    closeProse: 'chapter',
+  }
+  it.each(Object.entries(EXPECTED_MACRO_GROUPS))('groups the macro %s as %s', (key, group) => {
+    expect(bundledPack.macros[MACRO_IDS[key as keyof typeof MACRO_IDS]]?.group).toBe(group)
+  })
+
+  it('holds the macros MACRO_IDS names and no other', () => {
+    expect(Object.keys(bundledPack.macros).sort()).toEqual(Object.values(MACRO_IDS).sort())
+  })
+
+  it('holds the templates TEMPLATE_IDS names and no other', () => {
+    expect(Object.keys(bundledPack.templates).sort()).toEqual(Object.values(TEMPLATE_IDS).sort())
   })
 
   // The include validator reads the pack's group, the editor the registry's: they must agree.
@@ -166,6 +206,314 @@ describe('bundled pack', () => {
   })
 })
 
+// The validators miss all of these (architecture.md → Variable registry), so the pack CI ships is
+// held to them here.
+describe('what the analysis does not see', () => {
+  const macro = (source: string): MacroEntry => ({ group: 'staticContent', source })
+  const fixturePack = (user: string, macros: Pack['macros'] = {}): Pack => ({
+    templates: { tmpl_probe: { group: 'generationContext', system: 'Fixed.', user } },
+    macros,
+  })
+  const supplying = (...names: string[]): PromptRegistry => ({
+    ...PROMPT_REGISTRY,
+    templateVariables: { tmpl_probe: names },
+  })
+
+  it('holds a system half to the same checks', () => {
+    const pack: Pack = {
+      templates: {
+        tmpl_probe: {
+          group: 'generationContext',
+          system: "{% include 'macro_x' %}{% include picked %}",
+          user: 'Go.',
+        },
+      },
+      macros: { macro_x: macro('{{ x }}') },
+    }
+    expect(unboundMacroReads(pack, supplying('picked'))).toEqual([
+      "tmpl_probe#system: macro_x reads 'x'",
+    ])
+    expect(includesByVariable(pack)).toEqual(['tmpl_probe#system: {% include picked %}'])
+  })
+
+  describe('a macro read again at a later include site', () => {
+    it('leaves no name a macro reads unbound at any site in the pack', () => {
+      expect(unboundMacroReads(bundledPack)).toEqual([])
+    })
+
+    it('reports a name only a loop around another site binds', () => {
+      const pack = fixturePack(
+        "{% for x in xs %}{% include 'macro_x' %}{% endfor %}{% include 'macro_x' %}",
+        { macro_x: macro('{{ x }}') },
+      )
+      expect(unboundMacroReads(pack, supplying('xs'))).toEqual([
+        "tmpl_probe#user: macro_x reads 'x'",
+      ])
+      expect(unboundMacroReads(pack, supplying('xs', 'x'))).toEqual([])
+    })
+
+    it('accepts a name the site passes as a key', () => {
+      const pack = fixturePack("{% include 'macro_x', x: 1 %}", { macro_x: macro('{{ x }}') })
+      expect(unboundMacroReads(pack, supplying())).toEqual([])
+    })
+
+    it('reports a site inside another macro, whatever that macro assigns', () => {
+      const pack = fixturePack("{% include 'macro_outer' %}", {
+        macro_outer: macro("{% assign x = 1 %}{% include 'macro_x' %}"),
+        macro_x: macro('{{ x }}'),
+      })
+      expect(unboundMacroReads(pack, supplying())).toEqual(["tmpl_probe#user: macro_x reads 'x'"])
+    })
+
+    it("counts what the template's own caller supplies, not another's", () => {
+      const pack = fixturePack("{% include 'macro_x' %}", { macro_x: macro('{{ x }}') })
+      const registry: PromptRegistry = {
+        ...PROMPT_REGISTRY,
+        templateVariables: { tmpl_probe: [], tmpl_other: ['x'] },
+      }
+      expect(
+        unboundMacroReads(
+          { ...pack, templates: { ...pack.templates, tmpl_other: pack.templates.tmpl_probe } },
+          registry,
+        ),
+      ).toEqual(["tmpl_probe#user: macro_x reads 'x'"])
+    })
+
+    it('does not count a supplied variable at a render tag, which hides it from the macro', () => {
+      const pack = fixturePack("{% render 'macro_x' %}", { macro_x: macro('{{ x }}') })
+      expect(unboundMacroReads(pack, supplying('x'))).toEqual([
+        "tmpl_probe#user: macro_x reads 'x'",
+      ])
+    })
+
+    it('passes one key set at every site of a macro in the pack', () => {
+      expect(unevenIncludeArguments(bundledPack)).toEqual([])
+    })
+
+    it('reports the site that leaves out an argument another passes, in a macro too', () => {
+      const pack = fixturePack("{% include 'macro_x', x: 1, y: 2 %}", {
+        macro_outer: macro("{% include 'macro_x', x: 1 %}"),
+        macro_x: macro('{{ x }}{{ y }}'),
+      })
+      expect(unevenIncludeArguments(pack)).toEqual([
+        "macro_outer: macro_x without 'y', which tmpl_probe#user passes",
+      ])
+    })
+
+    it('reports a site that leaves out an argument only a later one passes', () => {
+      const pack = fixturePack("{% include 'macro_x', x: 1 %}", {
+        macro_outer: macro("{% include 'macro_x', x: 1, y: 2 %}"),
+        macro_x: macro('{{ x }}{{ y }}'),
+      })
+      expect(unevenIncludeArguments(pack)).toEqual([
+        "tmpl_probe#user: macro_x without 'y', which macro_outer passes",
+      ])
+    })
+  })
+
+  describe('a `staticContent` macro that reads a context variable', () => {
+    it('finds none in the pack', () => {
+      expect(staticMacroContextReads(bundledPack)).toEqual([])
+    })
+
+    it('reports a read no include passes, though every caller supplies it', () => {
+      const pack = fixturePack("{% include 'macro_x', x: 1 %}{% include 'macro_outer' %}", {
+        macro_outer: macro("{% include 'macro_x', x: 2 %}"),
+        macro_x: macro('{{ x }}{{ mode }}'),
+      })
+      expect(unboundMacroReads(pack, supplying('mode'))).toEqual([])
+      const offence =
+        "reads 'mode': pass it as an argument, or move the macro to the variable's group"
+      expect(staticMacroContextReads(pack)).toEqual([
+        `tmpl_probe#user: macro_x ${offence}`,
+        `tmpl_probe#user: macro_outer ${offence}`,
+        `macro_outer: macro_x ${offence}`,
+      ])
+    })
+
+    it("accepts a read in the variable's own group, and one the include passes", () => {
+      const pack = fixturePack("{% include 'macro_x' %}{% include 'macro_y', mode: mode %}", {
+        macro_x: { group: 'generationContext', source: '{{ mode }}' },
+        macro_y: macro('{{ mode }}'),
+      })
+      expect(staticMacroContextReads(pack)).toEqual([])
+    })
+  })
+
+  describe('the rest of a tag LiquidJS stops reading partway', () => {
+    it('finds none in the pack', () => {
+      expect(unreadTagText(bundledPack)).toEqual([])
+    })
+
+    it.each([
+      ['{% for x in xs | nosuch %}{% endfor %}', '| nosuch'],
+      ['{% for x in xs limit: n | plus: 1 offset: 2 %}{% endfor %}', '| plus: 1 offset: 2'],
+      ['{% for x in xs limit = 3 %}{% endfor %}', '= 3'],
+      ["{% include 'macro_x', x: y | upcase, z: 1 %}", '| upcase, z: 1'],
+      ["{% include 'macro_x', x: y == 1 %}", '== 1'],
+    ])('reports %s', (source, rest) => {
+      const tag = source.replace('{% endfor %}', '')
+      const pack = fixturePack(source, { macro_x: macro('X') })
+      expect(unreadTagText(pack)).toEqual([
+        `tmpl_probe#user: LiquidJS reads ${tag} only up to '${rest}'`,
+      ])
+    })
+
+    it('reports one in a macro, inside a liquid tag', () => {
+      const pack = fixturePack('Go.', {
+        macro_x: macro('{% liquid\nfor x in xs | reverse\nendfor\n%}'),
+      })
+      expect(unreadTagText(pack)).toEqual([
+        "macro_x: LiquidJS reads for x in xs | reverse only up to '| reverse'",
+      ])
+    })
+
+    it('accepts modifiers, arguments, filters where LiquidJS runs them, and an inline comment', () => {
+      const pack = fixturePack(
+        "{% # a | b %}{% for x in xs reversed limit: 2 %}{% endfor %}{% assign y = xs | size %}{% if y %}{% endif %}{%- include 'macro_x', x: y, z: 1 -%}",
+        { macro_x: macro('X') },
+      )
+      expect(unreadTagText(pack)).toEqual([])
+    })
+  })
+
+  describe('an include the include validator cannot read', () => {
+    it('finds the same includes as the parser in every source of the pack', () => {
+      expect(includesTheRegexMisses(bundledPack)).toEqual([])
+    })
+
+    it('reports an include inside a liquid tag, and one a comment holds', () => {
+      const macros = { macro_x: macro('X') }
+      expect(
+        includesTheRegexMisses(fixturePack("{% liquid\ninclude 'macro_x'\n%}", macros)),
+      ).toEqual(['tmpl_probe#user: the parser alone finds macro_x'])
+      expect(
+        includesTheRegexMisses(
+          fixturePack("{% comment %}{% include 'macro_x' %}{% endcomment %}", macros),
+        ),
+      ).toEqual(['tmpl_probe#user: the regex alone finds macro_x'])
+    })
+
+    it('names every included macro in the pack as a literal', () => {
+      expect(includesByVariable(bundledPack)).toEqual([])
+    })
+
+    it('reports an include whose name is a variable', () => {
+      const pack = fixturePack("{% assign picked = 'macro_x' %}{% include picked %}", {
+        macro_x: macro('X'),
+      })
+      expect(includesByVariable(pack)).toEqual(['tmpl_probe#user: {% include picked %}'])
+      expect(includesByVariable(fixturePack('{% layout picked %}'))).toEqual([
+        'tmpl_probe#user: {% layout picked %}',
+      ])
+    })
+  })
+
+  describe("a filter's expression string", () => {
+    it('names only the loop variable and supplied variables in the pack', () => {
+      expect(strayExpressionReads(bundledPack)).toEqual([])
+    })
+
+    it('reports a name nothing supplies, and accepts one the caller does', () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | reject_exp: 'r', "r.status == wanted" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        "tmpl_probe#user: reject_exp reads 'wanted'",
+      ])
+      expect(strayExpressionReads(pack, supplying('rows', 'wanted'))).toEqual([])
+    })
+
+    it('reports a filter the engine lacks, and accepts one it knows', () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | where_exp: 'r', "r.kept | nosuch" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        "tmpl_probe#user: where_exp uses the unknown filter 'nosuch'",
+      ])
+      const known = fixturePack(
+        `{% assign kept = rows | group_by_exp: 'r', "r.name | upcase" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(known, supplying('rows'))).toEqual([])
+    })
+
+    it("reports a filter named like one of Object's own members", () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | where_exp: 'r', "r.kept | constructor" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        "tmpl_probe#user: where_exp uses the unknown filter 'constructor'",
+      ])
+    })
+
+    it('reports `forloop`, which only a loop around the filter would bind', () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | where_exp: 'r', "r.at == forloop.index" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        "tmpl_probe#user: where_exp reads 'forloop'",
+      ])
+    })
+
+    it('reads an expression inside an expression, where the outer loop variable still binds', () => {
+      const nesting = (inner: string): Pack =>
+        fixturePack(
+          `{% assign kept = rows | where_exp: 'r', "r.kids | has_exp: ${inner}" %}{{ kept.size }}`,
+        )
+      const stray = nesting("'k', 'k.owner == r.id and k.mark == wanted'")
+      expect(strayExpressionReads(stray, supplying('rows'))).toEqual([
+        "tmpl_probe#user: has_exp reads 'wanted'",
+      ])
+      expect(strayExpressionReads(stray, supplying('rows', 'wanted'))).toEqual([])
+      expect(strayExpressionReads(nesting("'k', 'k.owner | nosuch'"), supplying('rows'))).toEqual([
+        "tmpl_probe#user: has_exp uses the unknown filter 'nosuch'",
+      ])
+      expect(strayExpressionReads(nesting("'k', rule"), supplying('rows', 'rule'))).toEqual([
+        'tmpl_probe#user: has_exp takes an unquoted argument',
+      ])
+    })
+
+    it('reports an expression that does not parse, by its template', () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | where_exp: 'r', "r.kept | size > 2" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        expect.stringMatching(/^tmpl_probe#user: where_exp can't parse 'r\.kept \| size > 2': ./),
+      ])
+    })
+
+    it('reports an expression that is not a quoted literal', () => {
+      const pack = fixturePack(`{% assign kept = rows | where_exp: 'r', rule %}{{ kept.size }}`)
+      expect(strayExpressionReads(pack, supplying('rows', 'rule'))).toEqual([
+        'tmpl_probe#user: where_exp takes an unquoted argument',
+      ])
+    })
+
+    it('meets no `render` tag in the pack, which the check does not follow', () => {
+      expect(renderTags(bundledPack)).toEqual([])
+    })
+
+    it('reports a `render` tag wherever a source holds one, and no `include`', () => {
+      const pack: Pack = {
+        templates: {
+          tmpl_probe: {
+            group: 'generationContext',
+            system: "{% render 'macro_x' %}",
+            user: "{% include 'macro_x' %}{% liquid\nrender 'macro_x'\nassign a = 1\n%}{% render picked %}",
+          },
+        },
+        macros: { macro_x: macro('X'), macro_outer: macro("{% render 'macro_x', a: 1 %}") },
+      }
+      expect(renderTags(pack)).toEqual([
+        "tmpl_probe#system: {% render 'macro_x' %} (extend strayExpressionReads before using render)",
+        "tmpl_probe#user: render 'macro_x' (extend strayExpressionReads before using render)",
+        'tmpl_probe#user: {% render picked %} (extend strayExpressionReads before using render)',
+        "macro_outer: {% render 'macro_x', a: 1 %} (extend strayExpressionReads before using render)",
+      ])
+    })
+  })
+})
+
 describe("the close's system-half macros", () => {
   const PROBE = 'tmpl_close_macros_probe'
   const probePack = (group: ContextGroup): Pack => ({
@@ -192,7 +540,9 @@ describe("the close's system-half macros", () => {
     expect(bundledPack.macros[MACRO_IDS.closeProse]?.group).toBe('chapter')
     expect(validatePackIncludes(probePack('chapter'))).toEqual([])
     expect(
-      validatePackIncludes(probePack('generationContext')).map((v) => [v.macroId, v.reason]),
+      validatePackIncludes(probePack('generationContext')).map((v) =>
+        v.reason === 'include-cycle' ? v.cycle : [v.macroId, v.reason],
+      ),
     ).toEqual([
       [MACRO_IDS.closeInstructions, 'group-mismatch'],
       [MACRO_IDS.closeProse, 'group-mismatch'],

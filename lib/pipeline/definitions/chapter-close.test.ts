@@ -4,10 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDeltaActionGroupWithOutcomes } from '@/lib/actions/delta/apply-delta-action'
 import { isContentEditDelta } from '@/lib/actions/story-entries/classifier-facts'
 import type { ActionOutcome, GroupOutcome, PipelineAction } from '@/lib/actions/types'
-import { generateStructured, generateToolStep, type ToolStepResult } from '@/lib/ai'
+import {
+  generateStructured,
+  generateToolStep,
+  type ToolStepCall,
+  type ToolStepResult,
+} from '@/lib/ai'
 import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
-import { chapters, deltas, storyEntries, type Delta } from '@/lib/db'
+import { chapters, deltas, storyEntries, threads, type Delta } from '@/lib/db'
 import { __resetDiagnosticsGate, clearBuffers, configureDiagnosticsGate } from '@/lib/diagnostics'
 import {
   appSettingsStore,
@@ -25,6 +30,9 @@ import {
   METADATA_REPLY,
   metadataReplyResult,
   openCloseFixture,
+  putEntityRow,
+  setSceneOf,
+  twoPartWindow,
   type CloseFixture,
 } from './__tests__/close-fixture'
 import { realGenerateStructured, stallEachAttempt, timedOut } from './__tests__/stalled-provider'
@@ -39,6 +47,7 @@ import { closeMetadataPhase } from './chapter-close-metadata'
 import { readCloseRangeEntries } from './chapter-close-metadata-call'
 import { closeReportPhase } from './chapter-close-report'
 import { closeReversalPhase } from './chapter-close-reversal'
+import { stepWith } from './close-agent/__tests__/agent-loop'
 import { awarenessTask, resetRetrievalStep } from './close-agent/close-awareness'
 import { embedRangeStep } from './close-agent/close-happenings'
 import { normalizeStackablesStep } from './close-agent/close-stackables'
@@ -94,8 +103,8 @@ afterEach(() => {
 
 const positionOf = (id: string): number => f.entries.find((e) => e.id === id)!.position
 
-async function runClose(endEntryId: string): Promise<TxResult> {
-  generationStore.setPendingClose(f.branchId, { endEntryId })
+// A close or a re-run, by whichever record is pending on the branch.
+async function runPending(): Promise<TxResult> {
   return expectRan(
     await runPipeline(CHAPTER_CLOSE_KIND, {
       storyId: f.storyId,
@@ -104,6 +113,11 @@ async function runClose(endEntryId: string): Promise<TxResult> {
       runInTransaction: f.ctx.runInTransaction,
     }),
   )
+}
+
+async function runClose(endEntryId: string): Promise<TxResult> {
+  generationStore.setPendingClose(f.branchId, { endEntryId })
+  return runPending()
 }
 
 function recordEvents(): PipelineEvent[] {
@@ -848,5 +862,141 @@ describe('the agent phase with the production slots', () => {
       expect(entry.chapterId, `entry ${entry.position}`).toBe(
         entry.position <= positionOf(end) ? row!.id : null,
       )
+  })
+})
+
+// memory/chapter-close.md → 3a: each close snapshots its cap as it starts.
+describe('the lore cap, changed while a close runs', () => {
+  const createCall = (toolCallId: string, title: string, turn: string): ToolStepCall => ({
+    toolCallId,
+    toolName: 'create_lore',
+    input: {
+      title,
+      body: 'Kept by the ferrymen since the river was charted.',
+      turns: [turn],
+      why: 'The ferryman names it.',
+    },
+  })
+
+  it('stays what it was at the start, in every part', async () => {
+    // Two parts over the opening and three turns: t1 to t5, then t6 and t7.
+    f = await openCloseFixture({ loreWindow: twoPartWindow(7) })
+    await rewire((s) => ({ ...s, closeLoreCreateCap: 2 }))
+    __setCloseAgentSlots({ before: [], perPart: [{ kind: 'task', def: loreTask }], after: [] })
+    vi.mocked(generateStructured).mockImplementation(async () => {
+      await rewire((s) => ({ ...s, closeLoreCreateCap: 9 }))
+      return metadataReplyResult()
+    })
+    vi.mocked(generateToolStep)
+      .mockResolvedValue(stepWith([]))
+      .mockResolvedValueOnce(stepWith([createCall('k1', 'The ferry toll', 't5')]))
+      .mockResolvedValueOnce(stepWith([]))
+      .mockResolvedValueOnce(
+        stepWith([
+          createCall('k2', 'The night crossing', 't7'),
+          createCall('k3', 'The river charter', 't7'),
+        ]),
+      )
+
+    const run = await runClose(f.replyIds[2]!)
+
+    expect(run.outcome).toBe('completed')
+    expect(appSettingsStore.getAppSettings().closeLoreCreateCap).toBe(9)
+    const asked = vi.mocked(generateToolStep).mock.calls.map(([, request]) => request.prompt.user)
+    expect(asked).toHaveLength(4)
+    expect(asked[0]).toContain('At most 2 new lore rows per chapter, across all its parts; 2 left.')
+    expect(asked[2]).toContain('At most 2 new lore rows per chapter, across all its parts; 1 left.')
+    const [row] = await chapterRows()
+    expect(row?.closeReport?.calls.map((call) => [call.part, call.result, call.reason])).toEqual([
+      [1, 'ok', undefined],
+      [2, 'ok', undefined],
+      [2, 'rejected', 'lore-cap'],
+    ])
+    const created = (await deltasAfter(0)).filter(
+      (delta) => delta.targetTable === 'lore' && delta.op === 'create',
+    )
+    expect(created).toHaveLength(2)
+  })
+})
+
+// memory/chapter-close.md → Conversations: resolved once per close, a re-run's included.
+describe('a re-run under single', () => {
+  const opensTask = (task: string) => ({
+    role: 'user',
+    content: expect.stringMatching(new RegExp(`^# Your task: ${task}\\n`)),
+  })
+
+  const loreConversation = () => {
+    const { profiles, assignments } = appSettingsStore.getAppSettings()
+    return profiles.find((p) => p.id === assignments['lore-mgmt'])?.closeConversation
+  }
+
+  const setLoreConversation = (closeConversation: 'split' | 'single') =>
+    rewire((s) => ({
+      ...s,
+      profiles: s.profiles.map((p) =>
+        p.id === s.assignments['lore-mgmt'] ? { ...p, closeConversation } : p,
+      ),
+    }))
+
+  it('sends its prose tasks one conversation', async () => {
+    // A character and a bare item in scene and an open thread: every prose task has a start.
+    const wren = 'char_00000000-0000-4000-8000-00000000d001'
+    const satchel = 'item_00000000-0000-4000-8000-00000000d002'
+    await putEntityRow(f, { id: wren, kind: 'character', name: 'Wren' })
+    await putEntityRow(f, { id: satchel, kind: 'item', name: 'Satchel' })
+    await setSceneOf(f, f.replyIds[0]!, [wren, satchel])
+    await f.ctx.db.insert(threads).values({
+      id: 'thr_00000000-0000-4000-8000-00000000d003',
+      branchId: f.branchId,
+      title: 'Deliver the letter',
+      status: 'active',
+      injectionMode: 'auto',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await runClose(f.replyIds[2]!)
+    const [closed] = await chapterRows()
+    // Set after the close, so only the re-run can have read it.
+    await setLoreConversation('single')
+    // Put back once the cut has parked its config, so a later read of the store gets `split`.
+    let flipped: Promise<void> | undefined
+    pipelineEventBus.subscribeAll((event) => {
+      if (event.type === 'phase_complete' && event.name === 'metadata')
+        flipped = setLoreConversation('split')
+    })
+    __setCloseAgentSlots(undefined)
+    const storedAtStep: (string | undefined)[] = []
+    vi.mocked(generateToolStep).mockImplementation(async () => {
+      storedAtStep.push(loreConversation())
+      return NO_CALL_STEP
+    })
+
+    generationStore.setPendingRerun(f.branchId, { chapterId: closed!.id })
+    const run = await runPending()
+    await flipped
+
+    expect([run.outcome, run.error]).toEqual(['completed', undefined])
+    expect(storedAtStep[0]).toBe('split')
+    // The close's metadata call alone: a re-run keeps the row and asks for none.
+    expect(generateStructured).toHaveBeenCalledTimes(1)
+    const [opening, ...later] = vi.mocked(generateToolStep).mock.calls.map(([, request]) => request)
+    expect(opening!.messages).toEqual([])
+    expect(opening!.prompt.user).toMatch(/^# Your task: lore\n/)
+    expect(Object.keys(opening!.tools)).toHaveLength(14)
+    expect(later.map((request) => request.messages.at(-1))).toEqual(
+      ['identity', 'threads', 'upkeep', 'lifecycle'].map(opensTask),
+    )
+    expect(later[0]!.messages).toEqual([
+      { role: 'assistant', content: [{ type: 'text', text: 'Nothing to change.' }] },
+      opensTask('identity'),
+    ])
+    let held = opening!.messages
+    for (const request of later) {
+      expect(request.prompt).toEqual(opening!.prompt)
+      expect(Object.keys(request.tools)).toEqual(Object.keys(opening!.tools))
+      expect(request.messages.slice(0, held.length)).toEqual(held)
+      held = request.messages
+    }
   })
 })

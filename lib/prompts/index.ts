@@ -57,5 +57,14 @@ export function templateReads(templateId: TemplateId): ReadonlySet<string> {
   return templateGlobals(bundled().engine, templateId)
 }
 
-export { VARIABLES, TEMPLATE_GROUPS, DISPLAY_GROUPS, validateRegistry } from './templateContextMap'
-export type { VariableDef, RegistryIssue } from './templateContextMap'
+export {
+  VARIABLES,
+  TEMPLATE_GROUPS,
+  TEMPLATE_VARIABLES,
+  DISPLAY_GROUP_NAMES,
+  DISPLAY_GROUPS,
+  validateRegistry,
+  variableNamesForTemplate,
+  variablesForTemplate,
+} from './templateContextMap'
+export type { DisplayGroupName, VariableDef, RegistryIssue } from './templateContextMap'

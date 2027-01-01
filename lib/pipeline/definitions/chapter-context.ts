@@ -16,7 +16,7 @@ export type ChapterLeadMark =
   | { gone: true; none?: never }
   | { none: true; gone?: never }
 
-/** The metadata call's and a part's `chapter` context: less the close- and merge-only ones. No ids. */
+/** The metadata call's and a part's variables, as `TEMPLATE_VARIABLES` lists them. No ids. */
 export type ChapterContext = {
   entries: {
     position: number

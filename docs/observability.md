@@ -378,7 +378,9 @@ convention, and the expectation that subsystems route through
   a reply stopped short, at a length limit, by a filter or with no
   finish signal; logged with the
   cause, the numbers and an `outcome`, `refused` or `accepted` for a
-  structured call, `retried` or `stopped` for a close's tool step,
+  structured call, `retried` or `stopped` for a close's tool step (a
+  `stopped` cut by the window on a carried conversation is followed by
+  `close_conversation_reset`, and the task goes on),
   and `failed`, `marked` or `in-block` for the narrative; a refused
   structured call also carries `parseError`,
   the strict parse's error message, which tells a truncated reply
@@ -448,11 +450,12 @@ convention, and the expectation that subsystems route through
   the SDK's detail), `close_tool_outside_task` (debug: under `shared`
   tools or `single` conversation, a call to a tool offered in the
   per-part list that is outside the active task's tools, with `task`,
-  `part` and `tool`), `close_conversation_reset` (info: under `single`
+  `part` and `tool`), `close_conversation_reset` (debug: under `single`
   conversation, a carried part conversation dropped so a task starts
   fresh, with `task`, `part`, `trigger` — `'task-start'`, `'mid-task'`,
-  `'prior-stop'` or `'system-diverged'` — plus `step` on `'mid-task'`
-  and `stopReason` on `'prior-stop'`), `close_task_failed` (a task whose step failed
+  `'prior-stop'`, `'empty-finish'` or `'system-diverged'` — plus `step`
+  on `'mid-task'` and `stopReason` on `'prior-stop'`),
+  `close_task_failed` (a task whose step failed
   the close, with the task, part and error kind),
   `close_report_value` (every value a close's report records, a refused
   or skipped call's included, with the tool, the delta path and its

@@ -2065,7 +2065,7 @@ type ModelSettings = {
   timeout?: number                           // seconds per attempt; unset = no limit on narrative streams, 300 s per attempt on agent calls
   structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only; a stored 'force-off' behaves as 'auto'. See docs/architecture.md → Structured output
   closeConversation?: 'split' | 'single'     // agents only; chapter close's shape, default split. See docs/memory/chapter-close.md → Conversations
-  closeTools?: 'separate' | 'shared'         // agents only; default separate; has no effect under closeConversation 'single'
+  closeTools?: 'separate' | 'shared'         // agents only; default separate; under closeConversation 'single' a close always shares, whatever is stored
   customJson?: Record<string, unknown>       // advanced — deep merge over the constructed body, reserved paths dropped (patterns/model-settings.md → Fields)
 }
 
@@ -2247,11 +2247,12 @@ app_settings.close_lore_create_cap: number // integer 0..20, NOT NULL DEFAULT 3
 App-wide hard cap on landed `create_lore` calls per chapter close
 (across all parts of the close), persisted as a constant-default
 SQLite column so `ALTER TABLE ... ADD ... NOT NULL` stays valid on
-already-seeded singletons. Changes take effect immediately on the next
-chapter close across all stories; each close snapshots the value at
-close start so mid-close edits do not shift the cap between parts. `0`
-disables automatic lore creation while still permitting `update_lore`
-on existing rows
+already-seeded singletons. The column has no `CHECK`: the config
+schema every load parses and the setting's writer hold the range.
+Changes take effect immediately on the next chapter close across all
+stories; each close snapshots the value at close start so mid-close
+edits do not shift the cap between parts. `0` disables automatic lore
+creation while still permitting `update_lore` on existing rows
 ([`chapter-close.md → 3a`](./memory/chapter-close.md#3a--lore-creation)).
 
 **Default suggestion categories (per-mode).**

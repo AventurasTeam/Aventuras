@@ -1,14 +1,22 @@
 import type { JSONValue, ModelMessage, ToolModelMessage } from 'ai'
 
 import type { GroupOutcome } from '@/lib/actions/types'
-import { generateToolStep, type ToolStep, type ToolStepCall } from '@/lib/ai'
+import { generateToolStep, type PromptHalves, type ToolStep, type ToolStepCall } from '@/lib/ai'
 import { logger } from '@/lib/diagnostics'
 
 import { createReadSet } from './common-checks'
+import {
+  openConversation,
+  outgrewWindow,
+  PartCarrier,
+  type ConversationReset,
+  type TaskStopReason,
+} from './conversation'
 import { dispatchToolCall, type DispatchContext, type ToolAnswer } from './dispatch'
 import type { CloseIds } from './ids'
-import type { CloseTaskDef, TaskRunContext } from './task'
-import { toolStepTools } from './tool'
+import { ownToolsOf } from './lore-tools'
+import type { CloseTaskDef, TaskRunContext, TaskStart } from './task'
+import { toolStepTools, type CloseTool } from './tool'
 import { modelAnswer } from './verdict'
 import { retriedAttemptEvents, toPipelineError } from '../../call-error'
 import type { PhaseEmittedEvent, PipelineError } from '../../types'
@@ -21,11 +29,9 @@ export const CLOSE_TASK_STEP_BUDGET = 64
 
 export type TaskEnd =
   | { status: 'finished' }
-  | { status: 'stopped'; reason: 'budget' | 'window' | 'cut-off' }
+  | { status: 'stopped'; reason: TaskStopReason }
   | { status: 'aborted' }
   | { status: 'failed'; error: PipelineError }
-
-type StopReason = Extract<TaskEnd, { status: 'stopped' }>['reason']
 
 const NOT_JSON = Symbol('not JSON')
 
@@ -149,9 +155,13 @@ function refused(call: CallRef, reason: string, ids: CloseIds): ToolAnswer {
   }
 }
 
-// chapter-close.md → Conversations (closeTools): code refuses a tool outside the task and says so.
-const outsideTask = (call: CallRef, ids: CloseIds): ToolAnswer =>
-  refused(call, `${call.toolName} is not one of this task's tools`, ids)
+// chapter-close.md → Conversations (closeTools).
+const outsideTask = (call: CallRef, own: readonly CloseTool[], ids: CloseIds): ToolAnswer =>
+  refused(
+    call,
+    `${call.toolName} is not one of this task's tools; this task's tools are ${own.map(({ name }) => name).join(', ')}`,
+    ids,
+  )
 
 // The SDK gives every call under one id the first one's input, so a repeat would run it twice.
 const repeatedId = (call: CallRef, ids: CloseIds): ToolAnswer =>
@@ -164,13 +174,28 @@ const repeatedId = (call: CallRef, ids: CloseIds): ToolAnswer =>
 /** A task's context less what its def and phase fix. */
 export type TaskRunArgs = Omit<TaskRunContext, 'db' | 'branchId' | 'task' | 'readFields'>
 
+export type TaskRunOptions =
+  | {
+      /** What each step sends; the task's own tools when absent. It dispatches its own either way. */
+      readonly offered?: readonly CloseTool[]
+      /** Absent, the task runs in a conversation of its own. */
+      readonly carrier?: undefined
+    }
+  | {
+      /** One list for the whole conversation: a changed one would invalidate what follows it. */
+      readonly offered: readonly CloseTool[]
+      /** The part's conversation, under `single`. */
+      readonly carrier: PartCarrier
+    }
+
 /**
- * chapter-close.md → Conversations: one task in its own conversation, until a reply calls no
- * tool, the budget runs out or a step stops it. Every step carries the cache marker.
+ * chapter-close.md → Conversations: one task, on its part's conversation or its own, until a reply
+ * calls no tool, the budget runs out or a step stops it. Every step carries the cache marker.
  */
 export async function* runCloseTask(
   def: CloseTaskDef,
   args: TaskRunArgs,
+  { offered, carrier = new PartCarrier() }: TaskRunOptions = {},
 ): AsyncGenerator<PhaseEmittedEvent, TaskEnd, GroupOutcome | undefined> {
   // The guard reads the branch with the phase's db, and the orchestrator applies groups there.
   const ctx: TaskRunContext = {
@@ -181,19 +206,34 @@ export async function* runCloseTask(
     readFields: def.readFields,
   }
   const { ledger, ...promptCtx } = ctx
+  // Fresh read set each time: a row read in an earlier task or before a mid-task reset is unread.
+  const begin = (from: TaskStart): { dispatch: DispatchContext; prompt: PromptHalves } => {
+    const readSet = createReadSet()
+    readSet.add(from.seeds)
+    return {
+      dispatch: { ...ctx, readSet },
+      prompt: def.render(from, { ...promptCtx, writesSoFar: ledger.writesSoFar(ctx.ids) }),
+    }
+  }
   const start = await def.start(promptCtx)
   if (start === null) return { status: 'finished' }
-  // Per task and part: a row read in one task is unread in the next.
-  const readSet = createReadSet()
-  readSet.add(start.seeds)
-  const dispatch: DispatchContext = { ...ctx, readSet }
-  const prompt = def.render(start, { ...promptCtx, writesSoFar: ledger.writesSoFar(ctx.ids) })
-  const tools = toolStepTools(def.tools)
-  const byName = new Map(def.tools.map((tool) => [tool.name, tool]))
-  const messages: ModelMessage[] = []
+  let { dispatch, prompt } = begin(start)
+  const own = ownToolsOf(def.tools, ctx.loreCreateCap)
+  const tools = toolStepTools(offered ?? own)
+  const byName = new Map(own.map((tool) => [tool.name, tool]))
   const at = { actionId: ctx.phase.actionId }
-  const stop = (reason: StopReason): TaskEnd => {
+  const logReset = (reset: ConversationReset): void =>
+    logger.debug(
+      'memory.close_conversation_reset',
+      { task: def.task, part: ctx.part, ...reset },
+      at,
+    )
+  const joined = carrier.join(prompt)
+  if (joined.reset !== undefined) logReset(joined.reset)
+  let { conversation, carried } = joined
+  const stop = (reason: TaskStopReason): TaskEnd => {
     ledger.stop({ task: def.task, part: ctx.part, reason })
+    carrier.clear({ trigger: 'prior-stop', stopReason: reason })
     return { status: 'stopped', reason }
   }
   // The close's failure names no task or part; this line does.
@@ -206,11 +246,18 @@ export async function* runCloseTask(
     return { status: 'failed', error }
   }
 
-  for (let step = 1; step <= CLOSE_TASK_STEP_BUDGET; step++) {
+  let step = 1
+  while (step <= CLOSE_TASK_STEP_BUDGET) {
     if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
     const result = await generateToolStep(
       TARGET,
-      { prompt, messages: [...messages], tools, firstCall: step === 1 },
+      {
+        prompt: { system: conversation.system, user: conversation.openingUser },
+        messages: conversation.tail,
+        tools,
+        // On a carried conversation an overflow comes back as a stop, which resets below.
+        firstCall: step === 1 && !carried,
+      },
       ctx.config,
       ctx.phase.abortSignal,
       { actionId: ctx.phase.actionId, cacheSystemPrefix: true },
@@ -225,10 +272,28 @@ export async function* runCloseTask(
       })
     if (result.status === 'failed') return fail(toPipelineError(result.error, TARGET))
     if (result.status === 'aborted') return { status: 'aborted' }
-    if (result.status === 'stopped') return stop(result.reason)
+    if (result.status === 'stopped') {
+      if (!carried || !outgrewWindow(result)) return stop(result.reason)
+      // Fresh from here on, so a task resets at most once; the attempt spends no step.
+      carried = false
+      if (step === 1) logReset({ trigger: 'task-start' })
+      else {
+        logReset({ trigger: 'mid-task', step })
+        const fresh = await def.start(promptCtx)
+        // Ahead of the null check: a cancelled task with nothing left would read as finished.
+        if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
+        if (fresh === null) return { status: 'finished' }
+        ;({ dispatch, prompt } = begin(fresh))
+      }
+      conversation = openConversation(prompt)
+      continue
+    }
 
     const { calls, invalidCalls, responseMessages } = result.step
-    if (calls.length === 0 && invalidCalls.length === 0) return { status: 'finished' }
+    if (calls.length === 0 && invalidCalls.length === 0) {
+      carrier.finish(conversation, stepMessages(responseMessages, [], new Set()))
+      return { status: 'finished' }
+    }
     // The SDK answers these itself: nothing else says why a slipping task spent its budget.
     for (const { toolName, detail } of invalidCalls)
       logger.debug(
@@ -243,8 +308,14 @@ export async function* runCloseTask(
       if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
       const tool = byName.get(call.toolName)
       if (answered.has(call.toolCallId)) answers.push(repeatedId(call, ctx.ids))
-      else if (tool === undefined) answers.push(outsideTask(call, ctx.ids))
-      else answers.push(yield* dispatchToolCall(call, tool, dispatch))
+      else if (tool === undefined) {
+        logger.debug(
+          'memory.close_tool_outside_task',
+          { task: def.task, part: ctx.part, tool: call.toolName },
+          at,
+        )
+        answers.push(outsideTask(call, own, ctx.ids))
+      } else answers.push(yield* dispatchToolCall(call, tool, dispatch))
       answered.add(call.toolCallId)
     }
     // The SDK answers an invalid call once per id at most; the driver refuses the copies after it.
@@ -254,7 +325,11 @@ export async function* runCloseTask(
         answers.push(repeatedId(call, ctx.ids))
       seenInvalid.add(call.toolCallId)
     }
-    messages.push(...stepMessages(responseMessages, answers, answered))
+    conversation = {
+      ...conversation,
+      tail: [...conversation.tail, ...stepMessages(responseMessages, answers, answered)],
+    }
+    step += 1
   }
   // An abort raised inside the last step's calls is a cancel, not a spent budget.
   if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }

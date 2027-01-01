@@ -11,6 +11,7 @@ import {
   providerInstanceSchema,
   SOURCE_TABLES,
   type AgentId,
+  type ModelSettings,
   type ProbeCapturePayload,
   type ProviderInstance,
   type ReasoningLevel,
@@ -247,6 +248,22 @@ export function setStoredUiLanguage(dbPath: string, code: string): void {
   }
 }
 
+/** Sets the app-wide cap on lore rows a close creates. Runs before launch. */
+export function setCloseLoreCreateCap(dbPath: string, cap: number): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    const { changes } = db
+      .prepare(`UPDATE app_settings SET close_lore_create_cap = ? WHERE id = 'singleton'`)
+      .run(cap)
+    // Unwritten, the close runs at the default and offers create_lore, reading as a product bug.
+    if (changes !== 1) {
+      throw new Error(`cannot set close_lore_create_cap: expected 1 row, updated ${changes}`)
+    }
+  } finally {
+    db.close()
+  }
+}
+
 // Turn the diagnostics gate on. Off in the defaults, and the Actions menu drops
 // capability-gated entries rather than disabling them, so the Diagnostics Hub
 // row — the only route jump that menu owns — is absent without this.
@@ -336,6 +353,17 @@ export function setProfileReasoning(
 ): void {
   updateProfile(dbPath, profileId, (profile) => {
     profile.reasoning = level
+  })
+}
+
+/** Sets a profile's close switches; an absent key keeps its stored value. Runs before launch. */
+export function setProfileCloseShape(
+  dbPath: string,
+  profileId: string,
+  shape: Pick<ModelSettings, 'closeConversation' | 'closeTools'>,
+): void {
+  updateProfile(dbPath, profileId, (profile) => {
+    Object.assign(profile, shape)
   })
 }
 

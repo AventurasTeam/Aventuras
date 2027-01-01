@@ -266,6 +266,14 @@ What remains parked for the post-v1 pack-editor / custom-pack pass:
 - **A pack's own declared variables** — the validator's option to
   accept variables a pack declares beside the registry's, which waits
   with the [Pack tab](#story-settings-pack-tab)'s pack variables.
+- **What the bundled pack's own test holds for it alone** — in a
+  user's pack nothing reports the reads the analysis misses, a group
+  mismatch or most cycles behind an include the regex misses, or the
+  tag text LiquidJS drops
+  ([`architecture.md → Variable registry`](./architecture.md#variable-registry-for-the-prompt-editor)
+  names each). `include-cycle` also lists every cycle, whose number
+  grows exponentially in a pack of overlapping ones, so the list needs
+  a cap before `loadPack` reads a pack it didn't ship.
 - **When the full linter runs** — pack activation (story creation,
   story-settings swap, app start with active pack) vs live in the
   editor?
@@ -2030,7 +2038,8 @@ again 2026-12-31.
 
 A chapter close's Threads task starts from every open thread on the
 branch ([`chapter-close.md → Run order`](./memory/chapter-close.md#run-order)),
-and a task's first call not fitting is a failed call instead
+and a task's first call on a fresh conversation not fitting is a failed
+call instead
 ([`chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)).
 Its signal is a Threads start nearing the `lore-mgmt` model's window,
 which `probe:close`'s saved steps show, and past which the close

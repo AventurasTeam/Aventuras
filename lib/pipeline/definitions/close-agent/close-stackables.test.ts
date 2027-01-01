@@ -181,6 +181,7 @@ function stepContext(fx: CloseFixture, abortSignal: AbortSignal): CodeStepContex
     ids: new CloseIds(),
     survivorOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
     clusterOf: () => undefined,
     phase: phaseFor(fx, abortSignal),
     config: CONFIG,

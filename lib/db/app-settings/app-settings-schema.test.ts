@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { CLOSE_LORE_CREATE_CAP_MAX, CLOSE_LORE_CREATE_CAP_MIN } from '@/lib/db'
+
 import {
   appSettingsConfigSchema,
   isDroppedHeaderName,
@@ -483,6 +485,30 @@ describe('modelProfileSchema — numeric limits', () => {
   })
 })
 
+describe('modelProfileSchema — the chapter close switches', () => {
+  const profile = { id: 'p', kind: 'agent', name: 'P' } as const
+
+  it('keeps both as stored', () => {
+    expect(
+      modelProfileSchema.parse({ ...profile, closeConversation: 'single', closeTools: 'shared' }),
+    ).toStrictEqual({
+      id: 'p',
+      kind: 'agent',
+      name: 'P',
+      closeConversation: 'single',
+      closeTools: 'shared',
+    })
+  })
+
+  it('leaves both absent on a profile stored without them', () => {
+    expect(modelProfileSchema.parse(profile)).toStrictEqual({ id: 'p', kind: 'agent', name: 'P' })
+  })
+
+  it.each([{ closeConversation: 'both' }, { closeTools: 'union' }])('refuses %o', (setting) => {
+    expect(modelProfileSchema.safeParse({ ...profile, ...setting }).success).toBe(false)
+  })
+})
+
 describe('appSettingsConfigSchema', () => {
   it('accepts an empty config (fresh-install defaults)', () => {
     const ok = appSettingsConfigSchema.safeParse({
@@ -667,5 +693,29 @@ describe('classifierWindowMaxEntries', () => {
         classifierWindowMaxEntries: 0,
       }),
     ).toThrow()
+  })
+})
+
+describe('closeLoreCreateCap', () => {
+  const parseCap = (closeLoreCreateCap: number) =>
+    appSettingsConfigSchema.safeParse({ ...MINIMAL_EXISTING, closeLoreCreateCap })
+
+  it('reads an absent key as 3', () => {
+    expect(appSettingsConfigSchema.parse(MINIMAL_EXISTING).closeLoreCreateCap).toBe(3)
+  })
+
+  it.each([0, 20])('takes %s, an end of its range', (cap) => {
+    expect(parseCap(cap).data?.closeLoreCreateCap).toBe(cap)
+  })
+
+  it.each([-1, 21, 2.5])('refuses %s, naming the key', (cap) => {
+    const result = parseCap(cap)
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([['closeLoreCreateCap']])
+  })
+
+  it('exports its range from lib/db', () => {
+    expect([CLOSE_LORE_CREATE_CAP_MIN, CLOSE_LORE_CREATE_CAP_MAX]).toEqual([0, 20])
   })
 })

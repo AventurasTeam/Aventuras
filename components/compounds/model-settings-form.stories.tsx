@@ -116,6 +116,7 @@ const NARRATIVE_PROFILE: ModelSettingsOwner = { kind: 'narrative-profile' }
 const AGENT_PROFILE: ModelSettingsOwner = { kind: 'agent-profile' }
 const NARRATIVE_OVERRIDE: ModelSettingsOwner = { kind: 'override', target: 'narrative' }
 const CLASSIFIER_OVERRIDE: ModelSettingsOwner = { kind: 'override', target: 'classifier' }
+const LORE_MGMT_OVERRIDE: ModelSettingsOwner = { kind: 'override', target: 'lore-mgmt' }
 
 const ref = (providerId: string, modelId: string): ModelRef => ({ providerId, modelId })
 const LOCAL_A = ref('prov-compat', 'local-a')
@@ -230,6 +231,17 @@ const COPY = {
   inPrompt: t('modelSettings.structuredOutput.inPrompt'),
   native: t('modelSettings.structuredOutput.native'),
   sentAnyway: t('modelSettings.structuredOutput.sentAnyway'),
+  chapterClose: t('modelSettings.close.label'),
+  closeNote: t('modelSettings.close.agentNote'),
+  conversation: t('modelSettings.close.conversation.label'),
+  split: t('modelSettings.close.conversation.split'),
+  single: t('modelSettings.close.conversation.single'),
+  conversationHint: t('modelSettings.close.conversation.hint'),
+  tools: t('modelSettings.close.tools.label'),
+  separate: t('modelSettings.close.tools.separate'),
+  shared: t('modelSettings.close.tools.shared'),
+  toolsHint: t('modelSettings.close.tools.hint'),
+  toolsUnderSingle: t('modelSettings.close.tools.underSingle'),
   advanced: t('modelSettings.customJson.label'),
   customJson: t('modelSettings.customJson.field'),
   helpNoModel: t('modelSettings.customJson.helpNoModel'),
@@ -297,6 +309,36 @@ async function expectStructuredOutput(shown: boolean) {
   else expect(screen.queryByTestId('form-structuredOutput')).not.toBeInTheDocument()
 }
 
+/** The Chapter close section: with the agent profile's note, without it, or not there at all. */
+async function expectCloseSection(shown: 'noted' | 'plain' | 'absent') {
+  const customJson = await fieldOf('customJson')
+  if (shown === 'absent') {
+    expect(screen.queryByTestId('form-closeShape')).not.toBeInTheDocument()
+    expect(screen.queryByText(COPY.chapterClose)).not.toBeInTheDocument()
+    return
+  }
+  const section = screen.getByTestId('form-closeShape')
+  expect(screen.getByRole('group', { name: COPY.chapterClose })).toBe(section)
+  expect(within(section).getByText(COPY.chapterClose)).toBeVisible()
+  expect(within(section).getByRole('radiogroup', { name: COPY.conversation })).toBeVisible()
+  expect(within(section).getByRole('radiogroup', { name: COPY.tools })).toBeVisible()
+  expect(within(section).getByText(COPY.conversationHint)).toHaveTextContent(
+    /needs a large context window/,
+  )
+  if (shown === 'noted') {
+    expect(screen.getByTestId('form-closeNote')).toHaveTextContent(COPY.closeNote)
+  } else {
+    expect(screen.queryByTestId('form-closeNote')).not.toBeInTheDocument()
+  }
+  const structuredOutput = screen.getByTestId('form-structuredOutput')
+  expect(
+    structuredOutput.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    section.compareDocumentPosition(customJson) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+}
+
 async function pickReasoning(level: string) {
   await userEvent.click(
     within(await fieldOf('reasoning')).getByRole('button', { name: COPY.reasoning }),
@@ -345,6 +387,7 @@ export const NarrativeProfile: Story = {
   play: async () => {
     await expectTimeoutPlaceholder('no limit')
     await expectStructuredOutput(false)
+    await expectCloseSection('absent')
   },
 }
 
@@ -354,6 +397,7 @@ export const AgentProfile: Story = {
   play: async () => {
     await expectTimeoutPlaceholder('300 s')
     await expectStructuredOutput(true)
+    await expectCloseSection('noted')
   },
 }
 
@@ -362,7 +406,14 @@ export const NarrativeOverride: Story = {
   play: async () => {
     await expectTimeoutPlaceholder('no limit')
     await expectStructuredOutput(false)
+    await expectCloseSection('absent')
   },
+}
+
+export const NarrativeOverridePhone: Story = {
+  globals: PHONE,
+  args: { owner: NARRATIVE_OVERRIDE, width: 340 },
+  play: () => expectCloseSection('absent'),
 }
 
 export const AgentOverride: Story = {
@@ -370,7 +421,26 @@ export const AgentOverride: Story = {
   play: async () => {
     await expectTimeoutPlaceholder('300 s')
     await expectStructuredOutput(true)
+    await expectCloseSection('absent')
   },
+}
+
+export const AgentOverridePhone: Story = {
+  globals: PHONE,
+  args: { owner: CLASSIFIER_OVERRIDE, width: 340 },
+  play: () => expectCloseSection('absent'),
+}
+
+/** The one override a chapter close reads, so it needs no note about other agents. */
+export const LoreMgmtOverride: Story = {
+  args: { owner: LORE_MGMT_OVERRIDE },
+  play: () => expectCloseSection('plain'),
+}
+
+export const LoreMgmtOverridePhone: Story = {
+  globals: PHONE,
+  args: { owner: LORE_MGMT_OVERRIDE, width: 340 },
+  play: () => expectCloseSection('plain'),
 }
 
 export const AgentProfilePhone: Story = {
@@ -384,6 +454,7 @@ export const AgentProfilePhone: Story = {
       ['maxOutput', COPY.maxOutput, 'default'],
       ['timeout', COPY.timeout, '300 s'],
     ])
+    await expectCloseSection('noted')
   },
 }
 
@@ -393,6 +464,7 @@ export const NarrativeProfilePhone: Story = {
   args: { owner: NARRATIVE_PROFILE, width: 340 },
   play: async () => {
     await expectPlaceholdersFit([['timeout', COPY.timeout, 'no limit']])
+    await expectCloseSection('absent')
   },
 }
 
@@ -566,6 +638,7 @@ export const SettingsWrapper: Story = {
       'reasoning',
       'timeout',
       'structuredOutput',
+      'closeShape',
       'customJson',
     ]) {
       expect(within(wrapper).getByTestId(`form-${part}`)).toBeVisible()
@@ -738,10 +811,19 @@ export const Disabled: Story = {
     expect(
       within(await fieldOf('reasoning')).getByRole('button', { name: COPY.reasoning }),
     ).toBeDisabled()
-    const segment = await fieldOf('structuredOutput')
     // A segment radio is a div: disabled shows as aria-disabled, not a native attribute.
-    for (const name of [COPY.inPrompt, COPY.native]) {
-      expect(within(segment).getByRole('radio', { name })).toHaveAttribute('aria-disabled', 'true')
+    for (const [part, names] of [
+      ['structuredOutput', [COPY.inPrompt, COPY.native]],
+      ['closeConversation', [COPY.split, COPY.single]],
+      ['closeTools', [COPY.separate, COPY.shared]],
+    ] as const) {
+      const segment = await fieldOf(part)
+      for (const name of names) {
+        expect(within(segment).getByRole('radio', { name })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        )
+      }
     }
     const customJson = await openCustomJson()
     expect(customJson).toHaveAttribute('readonly')
@@ -800,6 +882,139 @@ export const NativeOnSupportedModel: Story = {
     expect(within(segment).getByRole('radio', { name: COPY.native })).toBeChecked()
     expect(within(segment).queryByText(COPY.sentAnyway)).not.toBeInTheDocument()
   },
+}
+
+// ── Chapter close ─────────────────────────────────────────────────────────
+
+type CloseSwitch = 'closeConversation' | 'closeTools'
+
+async function closeRadio(part: CloseSwitch, name: string): Promise<HTMLElement> {
+  return within(await fieldOf(part)).getByRole('radio', { name })
+}
+
+/** Exactly one radio is lit, and it is the one named `name`. */
+async function expectPicked(part: CloseSwitch, name: string) {
+  const segment = await fieldOf(part)
+  await waitFor(
+    () => expect(within(segment).getByRole('radio', { checked: true })).toHaveAccessibleName(name),
+    WAIT,
+  )
+}
+
+async function closeUnsetPlay(onChange: HostProps['onChange']) {
+  await expectPicked('closeConversation', COPY.split)
+  await expectPicked('closeTools', COPY.separate)
+  expect(onChange).not.toHaveBeenCalled()
+  await userEvent.click(await closeRadio('closeTools', COPY.shared))
+  expect(onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { closeTools: 'shared' }))
+  expect(lastSettingsKeys(onChange)).toStrictEqual(['closeTools'])
+  await expectPicked('closeTools', COPY.shared)
+  await expectPicked('closeConversation', COPY.split)
+}
+
+/** Unset shows what a close runs by default, and a pick writes its own key alone. */
+export const CloseSwitchesUnset: Story = {
+  args: { initial: draft(LOCAL_A) },
+  play: ({ args }) => closeUnsetPlay(args.onChange),
+}
+
+export const CloseSwitchesUnsetPhone: Story = {
+  globals: PHONE,
+  args: { initial: draft(LOCAL_A), width: 340 },
+  play: async ({ args }) => {
+    // touch.md → Touch-target floor on phone.
+    for (const part of ['closeConversation', 'closeTools'] as const) {
+      for (const radio of within(await fieldOf(part)).getAllByRole('radio')) {
+        await waitFor(
+          () => expect(radio.getBoundingClientRect().height).toBeGreaterThanOrEqual(44),
+          WAIT,
+        )
+      }
+    }
+    await closeUnsetPlay(args.onChange)
+  },
+}
+
+async function singleSharesToolsPlay(onChange: HostProps['onChange']) {
+  const section = await fieldOf('closeShape')
+  await expectPicked('closeTools', COPY.separate)
+  expect(within(section).getByText(COPY.toolsHint)).toBeVisible()
+
+  await userEvent.click(await closeRadio('closeConversation', COPY.single))
+  expect(onChange).toHaveBeenLastCalledWith(
+    draft(LOCAL_A, { closeTools: 'separate', closeConversation: 'single' }),
+  )
+  await expectPicked('closeConversation', COPY.single)
+  await expectPicked('closeTools', COPY.shared)
+  for (const name of [COPY.separate, COPY.shared]) {
+    expect(await closeRadio('closeTools', name)).toHaveAttribute('aria-disabled', 'true')
+  }
+  expect((await closeRadio('closeTools', COPY.shared)).closest('[title]')).toHaveAttribute(
+    'title',
+    COPY.toolsUnderSingle,
+  )
+  expect(within(section).getByText(COPY.toolsUnderSingle)).toBeVisible()
+  expect(within(section).queryByText(COPY.toolsHint)).not.toBeInTheDocument()
+  expect(await closeRadio('closeConversation', COPY.split)).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+
+  await userEvent.click(await closeRadio('closeConversation', COPY.split))
+  expect(onChange).toHaveBeenLastCalledWith(
+    draft(LOCAL_A, { closeTools: 'separate', closeConversation: 'split' }),
+  )
+  await expectPicked('closeTools', COPY.separate)
+  expect(await closeRadio('closeTools', COPY.shared)).not.toHaveAttribute('aria-disabled', 'true')
+  expect(within(section).getByText(COPY.toolsHint)).toBeVisible()
+}
+
+/** One conversation shares its tools whatever is stored; the stored value shows again on `split`. */
+export const SingleShowsSharedAndKeepsTheStoredTools: Story = {
+  args: { initial: draft(LOCAL_A, { closeTools: 'separate' }) },
+  play: ({ args }) => singleSharesToolsPlay(args.onChange),
+}
+
+export const SingleShowsSharedAndKeepsTheStoredToolsPhone: Story = {
+  globals: PHONE,
+  args: { initial: draft(LOCAL_A, { closeTools: 'separate' }), width: 340 },
+  play: ({ args }) => singleSharesToolsPlay(args.onChange),
+}
+
+async function disabledUnderSinglePlay(onChange: HostProps['onChange']) {
+  await expectPicked('closeConversation', COPY.single)
+  await expectPicked('closeTools', COPY.shared)
+  for (const [part, names] of [
+    ['closeConversation', [COPY.split, COPY.single]],
+    ['closeTools', [COPY.separate, COPY.shared]],
+  ] as const) {
+    for (const name of names) {
+      const radio = await closeRadio(part, name)
+      expect(radio).toHaveAttribute('aria-disabled', 'true')
+      expect(radio.closest('[title]')).toHaveAttribute('title', COPY.inFlight)
+    }
+  }
+  expect(within(await fieldOf('closeShape')).getByText(COPY.toolsUnderSingle)).toBeVisible()
+  expect(onChange).not.toHaveBeenCalled()
+}
+
+/** The form's own reason wins on Tools: it is what a user has to wait for. */
+export const DisabledUnderSingle: Story = {
+  args: {
+    disabled: true,
+    initial: draft(LOCAL_A, { closeConversation: 'single', closeTools: 'separate' }),
+  },
+  play: ({ args }) => disabledUnderSinglePlay(args.onChange),
+}
+
+export const DisabledUnderSinglePhone: Story = {
+  globals: PHONE,
+  args: {
+    disabled: true,
+    initial: draft(LOCAL_A, { closeConversation: 'single', closeTools: 'separate' }),
+    width: 340,
+  },
+  play: ({ args }) => disabledUnderSinglePlay(args.onChange),
 }
 
 // ── Reasoning ─────────────────────────────────────────────────────────────

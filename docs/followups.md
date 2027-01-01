@@ -522,7 +522,21 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
     3 of 10 runs that dropped reasoning, and needs repeating with it;
   - the profile switches on a few models: whether a list of 14 tools
     costs a weak model what fewer tools are said to save, and whether a
-    single conversation does better anywhere;
+    single conversation does better anywhere, for which `pnpm probe:close`
+    first needs a way to set the two switches, step numbers that
+    restart with each task under `single`, and a bar that doesn't read a
+    step cut twice and then reset as a task that held
+    (`scripts/close-probe-bar.ts`). Of 81 chat templates rendered offline
+    on 2027-01-01, one (K2-Horizon) refuses an assistant turn with no
+    reasoning: a step that calls a tool without thinking fails the close
+    there under either shape, and under `single` so does a task's last
+    reply;
+  - templates that print the system half only when the last message is a
+    user's (Mistral 7B v0.3, Mistral Nemo, vLLM's `mistral_parallel`):
+    from a task's second step on, under either shape, the chapter's turns
+    are gone from what the model reads, so it edits rows without them and
+    nothing says so. Found in the same offline renders, never run on a
+    server;
   - part size, half the window, and how a chapter cut in parts reads;
   - servers that take the tool list and ignore it;
   - the ledger's "Writes so far" lines, which name delta paths

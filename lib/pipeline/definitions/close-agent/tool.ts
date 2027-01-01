@@ -49,6 +49,8 @@ export type ToolContext = {
   readonly clusterOf: (happeningId: string) => readonly string[] | undefined
   /** The ledger's landed (`ok`) calls of `tool` so far, across tasks and parts. */
   readonly landedCalls: (tool: Pick<CloseTool, 'name'>) => number
+  /** The lore rows this close may create, across its parts: the setting as the run started. */
+  readonly loreCreateCap: number
 }
 export type WriteContext = ToolContext & {
   /** Cited entry ids, resolved. */

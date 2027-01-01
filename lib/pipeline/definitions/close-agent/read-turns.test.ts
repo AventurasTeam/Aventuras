@@ -65,6 +65,7 @@ function chapterContext(fx: CloseFixture, endAt: number): ToolContext {
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
   }
 }
 

@@ -17,6 +17,8 @@ const EVERY_SETTING = {
   reasoning: 'high',
   timeout: 60,
   structuredOutput: 'force-on',
+  closeConversation: 'single',
+  closeTools: 'shared',
   customJson: { top_k: 40 },
 } as const
 
@@ -46,7 +48,7 @@ describe('modelSettingsOf', () => {
 
 // patterns/model-settings.md → Which fields an owner shows.
 describe('overrideFieldsOf', () => {
-  it('leaves structured output off the narrative override', () => {
+  it('leaves structured output and the close switches off the narrative override', () => {
     expect(overrideFieldsOf('narrative')).toStrictEqual([
       'temperature',
       'maxOutput',
@@ -56,22 +58,67 @@ describe('overrideFieldsOf', () => {
     ])
   })
 
-  it.each(['classifier', 'translation', 'suggestion', 'lore-mgmt', 'retrieval'] as const)(
-    'gives the %s override every field',
+  it.each(['classifier', 'translation', 'suggestion', 'retrieval'] as const)(
+    'gives the %s override every field but the close switches',
     (target) => {
-      expect([...overrideFieldsOf(target)].sort()).toStrictEqual(Object.keys(EVERY_SETTING).sort())
+      expect(overrideFieldsOf(target)).toStrictEqual([
+        'temperature',
+        'maxOutput',
+        'reasoning',
+        'timeout',
+        'structuredOutput',
+        'customJson',
+      ])
     },
   )
+
+  it('gives the lore-mgmt override every field, the close switches before custom JSON', () => {
+    expect(overrideFieldsOf('lore-mgmt')).toStrictEqual([
+      'temperature',
+      'maxOutput',
+      'reasoning',
+      'timeout',
+      'structuredOutput',
+      'closeConversation',
+      'closeTools',
+      'customJson',
+    ])
+  })
 })
 
 describe('overrideSettingsOf', () => {
-  it("copies a profile's settings onto a narrative override, without structured output", () => {
-    const { structuredOutput: _dropped, ...rest } = EVERY_SETTING
-    expect(overrideSettingsOf('narrative', EVERY_SETTING)).toStrictEqual(rest)
+  it("copies a profile's settings onto a narrative override, without the agents' fields", () => {
+    expect(overrideSettingsOf('narrative', EVERY_SETTING)).toStrictEqual({
+      temperature: 0.7,
+      maxOutput: 4096,
+      reasoning: 'high',
+      timeout: 60,
+      customJson: { top_k: 40 },
+    })
   })
 
-  it('copies every setting onto an agent override', () => {
-    expect(overrideSettingsOf('classifier', EVERY_SETTING)).toStrictEqual(EVERY_SETTING)
+  it('drops the close switches from any agent override but lore-mgmt', () => {
+    expect(overrideSettingsOf('classifier', EVERY_SETTING)).toStrictEqual({
+      temperature: 0.7,
+      maxOutput: 4096,
+      reasoning: 'high',
+      timeout: 60,
+      structuredOutput: 'force-on',
+      customJson: { top_k: 40 },
+    })
+  })
+
+  it('copies every setting onto a lore-mgmt override, the close switches too', () => {
+    expect(overrideSettingsOf('lore-mgmt', EVERY_SETTING)).toStrictEqual({
+      temperature: 0.7,
+      maxOutput: 4096,
+      reasoning: 'high',
+      timeout: 60,
+      structuredOutput: 'force-on',
+      closeConversation: 'single',
+      closeTools: 'shared',
+      customJson: { top_k: 40 },
+    })
   })
 
   it('copies nothing it was not given', () => {
@@ -86,7 +133,7 @@ describe('overrideSettingsOf', () => {
 
 // patterns/model-settings.md → Which fields an owner shows.
 describe('ownerFieldsOf', () => {
-  it('leaves structured output off the narrative profile', () => {
+  it('leaves structured output and the close switches off the narrative profile', () => {
     expect(ownerFieldsOf({ kind: 'narrative-profile' })).toStrictEqual([
       'temperature',
       'maxOutput',
@@ -96,18 +143,20 @@ describe('ownerFieldsOf', () => {
     ])
   })
 
-  it('gives an agent profile structured output', () => {
+  it('gives an agent profile structured output and the close switches', () => {
     expect(ownerFieldsOf({ kind: 'agent-profile' })).toStrictEqual([
       'temperature',
       'maxOutput',
       'reasoning',
       'timeout',
       'structuredOutput',
+      'closeConversation',
+      'closeTools',
       'customJson',
     ])
   })
 
-  it('leaves structured output off the narrative override', () => {
+  it('leaves structured output and the close switches off the narrative override', () => {
     expect(ownerFieldsOf({ kind: 'override', target: 'narrative' })).toStrictEqual([
       'temperature',
       'maxOutput',
@@ -117,8 +166,8 @@ describe('ownerFieldsOf', () => {
     ])
   })
 
-  it.each(['classifier', 'translation', 'suggestion', 'lore-mgmt', 'retrieval'] as const)(
-    'gives the %s override structured output',
+  it.each(['classifier', 'translation', 'suggestion', 'retrieval'] as const)(
+    'gives the %s override structured output and no close switch',
     (target) => {
       expect(ownerFieldsOf({ kind: 'override', target })).toStrictEqual([
         'temperature',
@@ -130,6 +179,19 @@ describe('ownerFieldsOf', () => {
       ])
     },
   )
+
+  it('gives the lore-mgmt override structured output and the close switches', () => {
+    expect(ownerFieldsOf({ kind: 'override', target: 'lore-mgmt' })).toStrictEqual([
+      'temperature',
+      'maxOutput',
+      'reasoning',
+      'timeout',
+      'structuredOutput',
+      'closeConversation',
+      'closeTools',
+      'customJson',
+    ])
+  })
 
   it('is exported from the lib/ai barrel', () => {
     expect(ownerFieldsFromBarrel).toBe(ownerFieldsOf)
