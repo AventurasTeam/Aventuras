@@ -974,9 +974,9 @@ The `piggybackMode` toggle is never disabled: the user decides, for any
 model ([`piggyback.md → When piggyback fires`](./piggyback.md#when-piggyback-fires)).
 Its hint states the trade-off. On, the narrative model writes the turn's
 state and suggestions after its prose, saving a second call, and a turn
-whose state doesn't parse falls back to the classifier. Off, the
-classifier reads every turn in a second call about as large as the
-narrative's prompt.
+whose state doesn't parse goes to the fallback classifier. Off, the
+fallback classifier reads every turn in a second call about as large as
+the narrative's prompt.
 
 ### Piggyback record
 
