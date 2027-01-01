@@ -348,6 +348,18 @@ describe('validateRegistry', () => {
     ])
   })
 
+  it("reports a group's variable only another group's template lists", () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        wizard: [variable('lead'), variable('lore'), variable('entries')],
+      },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'orphan-group-variable', group: 'wizard', name: 'entries' },
+    ])
+  })
+
   // `lore` is the cast template's alone, and only the tone template is checked.
   it("judges orphans over the registry's templates, not the ids it is given", () => {
     expect(validateRegistry(['tone'], FIXTURE)).toEqual([])
