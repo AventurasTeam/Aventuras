@@ -227,8 +227,6 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
     tabs: group.tabs.map((id) => ({ id, label: t(`storySettings:tabs.${id}`) })),
   }))
 
-  // Consumer slices switch on `id` here and render their section for the
-  // `ready` branch, deriving its draft from `data.settings`.
   const renderPanel = (id: StorySettingsTabId, data: StorySettingsPanelData): ReactElement => {
     switch (data.status) {
       case 'loading':

@@ -37,7 +37,7 @@ const STORY: AdvancedPanelProps['story'] = {
   title: 'The Long Night',
   createdAt: new Date(2026, 1, 14, 19, 4).getTime(),
   updatedAt: new Date(2026, 2, 2, 21, 40).getTime(),
-  // As an old row can be: the panels' parse would fill the rest in, and the viewer must not.
+  // Cut short so that the viewer's text is easy to match.
   settings: { chapterTokenThreshold: 24_000 } as StorySettings,
   definition: DEFINITION,
 }

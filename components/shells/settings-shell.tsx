@@ -43,8 +43,8 @@ type SettingsShellProps<TId extends string, TPanelData> = {
   /** Everything the panels read, resolved by the owning surface, which can see store readiness. */
   panelData: TPanelData
   /**
-   * Called for EVERY tab, not just the active one: inactive panels stay mounted (hidden) so drafts
-   * survive a tab switch; unmounting would unpublish dirty fields and discard edits.
+   * Called for EVERY tab, not just the active one: inactive panels stay mounted (hidden) to keep
+   * what they hold beside their drafts, such as open rows or an override with no model picked yet.
    * Returns an element, not `ReactNode`: a missed `switch` case would return `undefined`
    * and compile.
    */
