@@ -57,11 +57,12 @@ slice-planning gate forces its resolution before that slice is planned.
   it. Found at Slice 7c.3 (2027-01-01). **Settled by** redrawing those
   rows.
 
-- **Thirteen hook and component tests wait a fixed 20 or 30 ms for a
+- **Fourteen hook and component tests wait a fixed 20 or 30 ms for a
   read.** `settle`, `flush` or `idle` is such a timer in
   `components/history/` (`history-tab`, `use-diff-outcomes`),
   `components/story-settings/probe-section`, and
-  `components/diagnostics/` (`read-since`; `delta-log-arrival` and
+  `components/diagnostics/` (`read-since`; `use-turn-deltas` under
+  `inspector/`; `delta-log-arrival` and
   `use-delta-log-count` under `delta-log/`; `capture-header`,
   `probe-badge`, `use-capture-list`, `use-capture-totals`,
   `use-missing-capture`, `use-opened-capture` and `use-probe-arrival`
