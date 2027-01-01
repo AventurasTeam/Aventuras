@@ -16,7 +16,7 @@ export type HeadroomWindow =
   | { status: 'unknown'; providerId: string; modelId: string }
   | { status: 'unconfigured' }
 
-/** The narrative model's window, off the override the config carries, else the profile. */
+/** Window of the narrative model, which a story override picks over the profile. */
 export function headroomWindowOf(config: ResolveModelConfig): HeadroomWindow {
   const target = resolveModel('narrative', config)
   if (!target.ok) return { status: 'unconfigured' }

@@ -12,10 +12,8 @@ import { home } from '../locators/home'
 import { appSettings } from '../locators/settings'
 import { storySettings } from '../locators/story-settings'
 
-// story-settings.md → Retrieval budgets, at the seams the cheaper layers miss (testing.md →
-// Coverage): an estimate over the real database for a story nothing has opened, the unsaved-changes
-// guard on the way to App Settings, and on the way back both a window stored there reaching the line
-// and the story's rows read again.
+// story-settings.md → Retrieval budgets (testing.md → Coverage): real-DB estimate for an unopened
+// story, unsaved guard to App Settings, and on return its stored window and a re-read of the rows.
 
 const HERO_STORY = 'story_hero'
 // The seeded narrative model and its provider: it reports no window and has none set

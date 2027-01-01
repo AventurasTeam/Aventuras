@@ -46,8 +46,8 @@ function rowCost(type: RetrievalType, id: string, name: string, text: string): R
 }
 
 /**
- * Every row each type's ranker could be asked to seat, pooled by the row's own attributes: a row
- * the current scene seats is back in the pool once the scene moves.
+ * Every row a type's ranker could be asked to seat, counting rows the current scene seats: they
+ * are back in the pool once the scene moves.
  */
 export async function readRowCosts(queryAll: QueryAll, input: RowCostsInput): Promise<RowCosts> {
   const { branchId, storeEntities, sceneEntityIds, definition } = input

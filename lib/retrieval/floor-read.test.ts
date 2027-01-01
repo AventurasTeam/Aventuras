@@ -42,9 +42,8 @@ const place = (
 ): Entity =>
   makeEntity({ id, kind: 'location', name, injectionMode, state: { parent_location_id: parent } })
 
-// data-model.md → LocationState shape: the scene is at the inn, inside the disabled docks, whose
-// `disabled` reaches nothing around the scene, so the warehouse beside the inn keeps its `always`.
-// The marsh lies elsewhere, so its `disabled` wins over the shrine's `always`.
+// data-model.md → LocationState shape. The scene is inside the disabled docks, so the warehouse
+// there keeps its `always`. The marsh lies elsewhere: its `disabled` beats the shrine's `always`.
 const CAST: Entity[] = [
   makeEntity({
     id: KAEL,

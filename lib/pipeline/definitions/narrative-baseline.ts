@@ -51,9 +51,8 @@ const readEntities = (db: DbCtx['db'], branchId: string): Promise<Entity[]> =>
   db.select().from(entitiesTable).where(eq(entitiesTable.branchId, branchId))
 
 /**
- * The per-turn narrative call's prompt with nothing retrieved, as the branch stands
- * (story-settings.md → Retrieval budgets). SQLite alone, so a story that isn't open reads as an
- * open one does; narrative-baseline.test.ts holds it to a real turn's call.
+ * The per-turn narrative prompt with nothing ranked (story-settings.md → Retrieval budgets), from
+ * SQLite alone, so an unopened story reads the same; narrative-baseline.test.ts holds it to a turn.
  */
 export async function narrativeBaselinePrompt(
   ctx: BaselineReadCtx,
