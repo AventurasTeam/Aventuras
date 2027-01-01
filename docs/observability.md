@@ -224,7 +224,8 @@ convention, and the expectation that subsystems route through
   (error, `lib/world/lead.ts`: a store read for the lead found two
   flagged characters on the branch, with `site`, `branchId` and the
   `ids`; the caller reads the branch as having no lead. Only the
-  pipelines' reads log it; a render path's reads the same silently)
+  pipelines' reads log it; a render path's and the headroom estimate's
+  read the same silently)
 - `action_layer.*` — `reversal_refused` (error: an undo, redo, rollback, prose edit or
   regenerate refused as an integrity error, logged with its refusal
   kind), `row_held_twice` (error: two deletes in the log hold one row,
@@ -547,7 +548,19 @@ convention, and the expectation that subsystems route through
   mounted in time or its row gone after a refresh, with `cause`
   (`section`, `row` or `anchor`), `providerId` and, for `edit=window`,
   `modelId`; a landing a newer one replaced, or one the tab's hiding
-  ended, logs nothing). `hub_selection_read_failed` (warn,
+  ended, logs nothing). Story Settings' headroom line
+  (`lib/pipeline/definitions/narrative-baseline.ts`) logs
+  `prompt_baseline_failed` (warn: a read, the render or the count of its
+  dry-run prompt threw, with `branchId` and `detail`; the line shows its
+  error note, as it does with no record for a story with no current
+  branch or no readable definition), `row_costs_read_failed` (warn: the read of what each type's rows
+  cost threw, or counting one did, from
+  `components/story-settings/use-memory-headroom.ts`, with `branchId` and
+  `detail`; no row warning shows) and
+  `prompt_baseline_estimated` (debug: an estimate finished, one the line
+  then drops as stale included, with `branchId`, `baselineTokens` and
+  `ms`, its reads, render and count).
+  `hub_selection_read_failed` (warn,
   `lib/stores/ui/diagnostics-hub-selection.ts`: a read of the hub's
   selection threw, with `step` (`param`, `pick`, `refresh` or
   `arrival`), the `storyId` or `branchId` asked for, both on a re-read

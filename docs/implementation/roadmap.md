@@ -827,6 +827,11 @@ own.
   serves them. It must not wrap `FilterEmptyState`'s buttons, which an
   atomic region would read out too. Found at Slice 7b.4's review
   (2026-12-24), by reading.
+  Widened 2027-01-01: nor is a warning that comes up under a field being
+  typed in, on Story Settings · Memory the cadence warning
+  (`memory-knob-sections.tsx`) and the budgets' warnings with their
+  loading and error notes (`memory-headroom.tsx`). A region round the
+  budgets' total would read out every digit. Found at Slice 7c.8's review.
 - **M9.2 — `Toolbar.Search` names its input by the placeholder alone.** On
   web that is its accessible name and stays one once text is typed. On
   Android the placeholder is only a hint, with no `content-desc`; it stays

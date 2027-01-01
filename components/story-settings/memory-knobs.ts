@@ -122,6 +122,17 @@ export const KNOB_RULES = {
   cascadeDepth: (value: number | null) => isCount(value, 1),
 } satisfies Record<MemoryKnobsProblem, (value: number | null) => boolean>
 
+/** The five budgets summed, or null while any is invalid. */
+export function budgetTotalOf(draft: Pick<MemoryKnobsDraft, 'retrievalBudgets'>): number | null {
+  let total = 0
+  for (const key of BUDGET_KEYS) {
+    const budget = draft.retrievalBudgets[key]
+    if (budget === null || !KNOB_RULES.budget(budget)) return null
+    total += budget
+  }
+  return total
+}
+
 export function validateMemoryKnobs(draft: MemoryKnobsDraft): MemoryKnobsProblem | null {
   const keyword = draft.keywordRetrieval
   if (!KNOB_RULES.threshold(draft.chapterTokenThreshold)) return 'threshold'

@@ -3,6 +3,8 @@ export type { AwarenessRow } from './awareness'
 export { promptBufferTake, readPromptBuffer } from './buffer'
 export type { BufferSettings } from './buffer'
 export { KNN_K, RANKER_DEFAULTS, REDUNDANCY_K } from './constants'
+export { readStructuralFloor } from './floor-read'
+export type { FloorRead, FloorReadInput } from './floor-read'
 export { buildKeywordInjections } from './injection'
 export type {
   KeywordInjectionInput,
@@ -23,17 +25,22 @@ export type { QuerySource, QuerySpec, QueryStack, QueryStackInput } from './quer
 export { rankAll, rankPerType, tokenCost, walkBudget } from './ranker'
 export type { BudgetWalk, RankTypeInput, WalkRow } from './ranker'
 export {
+  chapterRenderedText,
   entityFraming,
   entityHead,
   entityRenderedText,
   entityStateLines,
+  happeningRenderedText,
   HELD_ITEM_ID_STAND_IN,
   itemLine,
   lines,
   loreRenderedText,
   measuredEntity,
+  threadRenderedText,
 } from './rendered-text'
 export type { StateLineOptions } from './rendered-text'
+export { readRowCosts, rowsOverBudget } from './row-costs'
+export type { RowCost, RowCosts, RowCostsInput, RowsOverBudget } from './row-costs'
 export { RetrievalFaultError, runRetrieval } from './run'
 export type {
   InjectedAwareness,
