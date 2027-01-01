@@ -820,6 +820,17 @@ class DatabaseService {
     return results.map(this.mapStoryEntry)
   }
 
+  /** Every entry a branch sees: its own, and its ancestors' up to each fork. */
+  async getEntriesSeenByBranch(storyId: string, branchId: string | null): Promise<StoryEntry[]> {
+    const db = await this.getDb()
+    const results = await db.select<any[]>(
+      `SELECT se.* FROM story_branch_entries be JOIN story_entries se ON se.id = be.entry_id
+       WHERE be.story_id = ? AND be.view_branch_id IS ? ORDER BY be.position, be.depth DESC`,
+      [storyId, branchId],
+    )
+    return results.map(this.mapStoryEntry)
+  }
+
   /**
    * Get story entries filtered by branch.
    * @param storyId - The story ID
@@ -1561,18 +1572,15 @@ class DatabaseService {
     return results.map(this.mapChapter)
   }
 
-  /**
-   * Get chapters filtered by branch.
-   * @param storyId - The story ID
-   * @param branchId - The branch ID (null for main branch chapters)
-   */
-  async getChaptersForBranch(storyId: string, branchId: string | null): Promise<Chapter[]> {
+  /** The chapters a branch sees: its own, and its ancestors' that end by each fork. */
+  async getChaptersSeenByBranch(storyId: string, branchId: string | null): Promise<Chapter[]> {
     const db = await this.getDb()
     const results = await db.select<any[]>(
-      branchId === null
-        ? 'SELECT * FROM story_chapters WHERE story_id = ? AND branch_id IS NULL ORDER BY number ASC'
-        : 'SELECT * FROM story_chapters WHERE story_id = ? AND branch_id = ? ORDER BY number ASC',
-      branchId === null ? [storyId] : [storyId, branchId],
+      `SELECT ch.* FROM story_branch_line l
+       JOIN story_chapters ch ON ch.story_id = l.story_id AND ch.branch_id IS l.branch_id
+       JOIN story_entries last ON last.id = ch.end_entry_id AND last.position <= l.max_position
+       WHERE l.story_id = ? AND l.view_branch_id IS ? ORDER BY ch.number, l.depth DESC`,
+      [storyId, branchId],
     )
     return results.map(this.mapChapter)
   }

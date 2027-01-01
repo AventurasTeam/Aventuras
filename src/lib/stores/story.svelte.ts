@@ -5572,108 +5572,22 @@ class StoryStore {
   private async reloadEntriesForCurrentBranch(): Promise<void> {
     if (!this.currentStory) return
 
-    const branchId = this.currentStory.currentBranchId
+    const { id: storyId, currentBranchId: branchId } = this.currentStory
+    if (branchId !== null && !this.branches.some((b) => b.id === branchId)) return
 
-    if (branchId === null) {
-      // Main branch: load all data with null branch_id
-      const [entries, chapters, world] = await Promise.all([
-        database.getStoryEntriesForBranch(this.currentStory.id, null),
-        database.getChaptersForBranch(this.currentStory.id, null),
-        this.loadBranchWorldState(this.currentStory.id, null, this.branches),
-      ])
+    const [entries, chapters, world] = await Promise.all([
+      database.getEntriesSeenByBranch(storyId, branchId),
+      database.getChaptersSeenByBranch(storyId, branchId),
+      this.loadBranchWorldState(storyId, branchId, this.branches),
+    ])
 
-      this.entries = entries
-      this.chapters = chapters
-      this.characters = world.characters
-      this.locations = world.locations
-      this.items = world.items
-      this.storyBeats = world.storyBeats
-      this.lorebookEntries = world.lorebookEntries
-    } else {
-      // Non-main branch: load entries across branch lineage (main -> ancestors -> current)
-      const lineage = this.buildBranchLineage(branchId)
-      if (lineage.length === 0) return
-
-      const forkPositions = await this.getForkEntryPositions(lineage)
-      const rootForkPosition = forkPositions.get(lineage[0].id)
-
-      const inheritedEntries = await database.getStoryEntriesForBranch(
-        this.currentStory.id,
-        null,
-        rootForkPosition ?? undefined,
-      )
-
-      const branchEntries: StoryEntry[] = []
-      for (let i = 0; i < lineage.length; i++) {
-        const branch = lineage[i]
-        const childForkPosition =
-          i < lineage.length - 1 ? forkPositions.get(lineage[i + 1].id) : undefined
-        const entries = await database.getStoryEntriesForBranch(
-          this.currentStory.id,
-          branch.id,
-          childForkPosition ?? undefined,
-        )
-        branchEntries.push(...entries)
-      }
-
-      this.entries = [...inheritedEntries, ...branchEntries].sort((a, b) => a.position - b.position)
-
-      const entryPositions = new SvelteMap<string, number>()
-      for (const entry of this.entries) {
-        entryPositions.set(entry.id, entry.position)
-      }
-
-      const chapters: Chapter[] = []
-      const mainChapters = await database.getChaptersForBranch(this.currentStory.id, null)
-      if (rootForkPosition === null || rootForkPosition === undefined) {
-        chapters.push(...mainChapters)
-      } else {
-        chapters.push(
-          ...mainChapters.filter((ch) => {
-            const endPosition = entryPositions.get(ch.endEntryId)
-            return endPosition !== undefined && endPosition <= rootForkPosition
-          }),
-        )
-      }
-
-      for (let i = 0; i < lineage.length; i++) {
-        const branch = lineage[i]
-        const childForkPosition =
-          i < lineage.length - 1 ? forkPositions.get(lineage[i + 1].id) : undefined
-        const branchChapters = await database.getChaptersForBranch(this.currentStory.id, branch.id)
-        if (childForkPosition === null || childForkPosition === undefined) {
-          chapters.push(...branchChapters)
-        } else {
-          chapters.push(
-            ...branchChapters.filter((ch) => {
-              const endPosition = entryPositions.get(ch.endEntryId)
-              return endPosition !== undefined && endPosition <= childForkPosition
-            }),
-          )
-        }
-      }
-
-      this.chapters = chapters.sort((a, b) => a.number - b.number)
-
-      const { characters, locations, items, storyBeats, lorebookEntries } =
-        await this.loadBranchWorldState(this.currentStory.id, branchId, this.branches)
-
-      this.characters = characters
-      this.locations = locations
-      this.items = items
-      this.storyBeats = storyBeats
-      this.lorebookEntries = lorebookEntries
-
-      // Get the current branch name from lineage for logging
-      const currentBranch = lineage[lineage.length - 1]
-      log('Loaded world state for branch:', currentBranch?.name ?? branchId, {
-        characters: characters.length,
-        locations: locations.length,
-        items: items.length,
-        storyBeats: storyBeats.length,
-        lorebookEntries: lorebookEntries.length,
-      })
-    }
+    this.entries = entries
+    this.chapters = chapters
+    this.characters = world.characters
+    this.locations = world.locations
+    this.items = world.items
+    this.storyBeats = world.storyBeats
+    this.lorebookEntries = world.lorebookEntries
 
     // Anchors are per story, not per branch: one binds to an entry, and the entry carries the
     // branch. A branch that inherits an entry inherits the assertion made about it.
