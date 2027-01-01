@@ -41,7 +41,7 @@ import type { PhaseContext, PhaseEmittedEvent, PhaseFailure, PipelineError } fro
 const TARGET = CLOSE_TARGET
 
 /** Which run asks for a chapter's metadata: what its calls, failures and logs are named by. */
-export type MetadataCallSite = {
+export type MetadataCallSite = Readonly<{
   /** Every call's phaseName, and a failure's. */
   phaseName: string
   /** The prefix of a failure's detail. */
@@ -50,7 +50,7 @@ export type MetadataCallSite = {
   leadSite: string
   /** Yield metadata_progress before each part's call and before the merge. */
   progress: boolean
-}
+}>
 
 export const CLOSE_METADATA_SITE: MetadataCallSite = {
   phaseName: CLOSE_PHASE.metadata,
@@ -127,12 +127,13 @@ function chapterBefore(branchId: string, before: number) {
 
 /**
  * Synchronous: an open publishing during a later await swaps another branch's rows into the stores.
- * Previous chapter: the branch's latest, or with `previous` the last one numbered below `before`.
+ * `previous` is the chapter whose summary it reads: the branch's latest, or the last one numbered
+ * below `before`.
  */
 export function readMetadataInputs(
   ctx: PhaseContext,
   site: MetadataCallSite,
-  previous?: { before: number },
+  previous: 'latest' | { before: number },
 ): MetadataCallInputs | PhaseFailure {
   const open = currentStoryStore.getCurrentStory()
   if (!storesHoldBranch(open, ctx))
@@ -151,7 +152,7 @@ export function readMetadataInputs(
     entitiesStore.getByKind(ctx.branchId, 'character').map((row) => [row.id, oneLine(row.name)]),
   )
   const previousChapter =
-    previous === undefined
+    previous === 'latest'
       ? chaptersStore.getLatest(ctx.branchId)
       : chapterBefore(ctx.branchId, previous.before)
   return {

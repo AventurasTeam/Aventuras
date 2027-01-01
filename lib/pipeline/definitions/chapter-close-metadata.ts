@@ -33,7 +33,7 @@ export function closeSeriesThrough(
 /** architecture.md → The window figure, for lore-mgmt's resolved model, a story override's included. */
 export function closeWindowTokens(
   config: ResolveModelConfig,
-  phaseName: string = CLOSE_PHASE.metadata,
+  phaseName: string,
 ): { ok: true; tokens: number | null } | { ok: false; error: PipelineError } {
   const resolved = resolveModel(TARGET, config)
   if (!resolved.ok)
@@ -134,7 +134,7 @@ export async function* closeMetadataPhase(
 ): AsyncGenerator<PhaseEmittedEvent, PhaseResult, GroupOutcome | undefined> {
   const range = requireCloseRange(ctx)
   if ('status' in range) return range
-  const inputs = readMetadataInputs(ctx, CLOSE_METADATA_SITE)
+  const inputs = readMetadataInputs(ctx, CLOSE_METADATA_SITE, 'latest')
   if ('status' in inputs) return inputs
   if (generationStore.getTxState().pendingRerun.has(ctx.branchId))
     return await cutRerunParts(ctx, range, inputs.modelConfig)
@@ -152,7 +152,7 @@ export async function* closeMetadataPhase(
         detail: `chapter-close: end entry ${range.endEntryId} is not in the open region`,
       },
     }
-  const window = closeWindowTokens(inputs.modelConfig)
+  const window = closeWindowTokens(inputs.modelConfig, CLOSE_METADATA_SITE.phaseName)
   if (!window.ok) return { status: 'failed', error: window.error }
   setCloseModelConfig(ctx.intermediates, inputs.modelConfig)
   const parts = cutChapterParts(series, window.tokens)

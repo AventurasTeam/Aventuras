@@ -310,6 +310,10 @@ function phaseCtx(abortSignal: AbortSignal = new AbortController().signal): Phas
   })
 }
 
+// What each run passes with its site.
+const previousOf = (site: MetadataCallSite): Parameters<typeof readMetadataInputs>[2] =>
+  site === REGEN_METADATA_SITE ? { before: 2 } : 'latest'
+
 // As the phase does: the store inputs first, before the call's own range read.
 async function drain(
   ctx: PhaseContext,
@@ -317,7 +321,7 @@ async function drain(
   parts: readonly ChapterPartCut[] = ONE_PART,
   site: MetadataCallSite = CLOSE_METADATA_SITE,
 ) {
-  const inputs = readMetadataInputs(ctx, site)
+  const inputs = readMetadataInputs(ctx, site, previousOf(site))
   if ('status' in inputs) throw new Error(`readMetadataInputs refused: ${inputs.error.kind}`)
   const gen = requestChapterMetadata(ctx, range, parts, inputs, site)
   const events: PhaseEmittedEvent[] = []
@@ -389,7 +393,7 @@ describe('readMetadataInputs', () => {
     ]
     threadsStore.hydrate('b1', roster)
 
-    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)
+    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE, 'latest')
 
     const settings = appSettingsStore.getAppSettings()
     expect(inputs).toEqual({
@@ -418,13 +422,13 @@ describe('readMetadataInputs', () => {
       settings: { ...STORY_SETTINGS_DEFAULTS, models },
     })
 
-    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)).toMatchObject({
+    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE, 'latest')).toMatchObject({
       modelConfig: { storyModels: models },
     })
   })
 
   it("reads no previous summary for a branch's first chapter", () => {
-    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)).toMatchObject({
+    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE, 'latest')).toMatchObject({
       previousChapterSummary: null,
     })
   })
@@ -437,7 +441,7 @@ describe('readMetadataInputs', () => {
       { ...thread('thr_b2', 'Rebuild the keep', 'active'), branchId: 'b2' },
     ])
 
-    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)
+    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE, 'latest')
 
     expect(inputs).toHaveProperty('previousChapterSummary', null)
     expect(inputs).toHaveProperty('threads', [])
@@ -448,7 +452,7 @@ describe('readMetadataInputs', () => {
     { name: 'the stores hold another branch', unload: () => entitiesStore.hydrate('b2', []) },
   ])('fails when $name', ({ unload }) => {
     unload()
-    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)).toEqual({
+    expect(readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE, 'latest')).toEqual({
       status: 'failed',
       error: { kind: 'orchestrator', detail: 'chapter-close: branch not loaded' },
     })
@@ -1062,7 +1066,7 @@ describe('requestChapterMetadata under a site', () => {
       return { status: 'ok', value, recoverable: [] } as never
     })
     const ctx = phaseCtx(controller.signal)
-    const inputs = readMetadataInputs(ctx, site)
+    const inputs = readMetadataInputs(ctx, site, previousOf(site))
     if ('status' in inputs) throw new Error(`readMetadataInputs refused: ${inputs.error.kind}`)
     const gen = requestChapterMetadata(ctx, RANGE, parts, inputs, site)
     for (;;) {
@@ -1190,7 +1194,7 @@ describe('the lead, the narration and the marks', () => {
   )
 
   const readInputs = () => {
-    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE)
+    const inputs = readMetadataInputs(phaseCtx(), CLOSE_METADATA_SITE, 'latest')
     if ('status' in inputs) throw new Error(`readMetadataInputs refused: ${inputs.error.kind}`)
     return inputs
   }
@@ -1238,7 +1242,10 @@ describe('the lead, the narration and the marks', () => {
       entityRow(BAEL, 'character', 'Bael', 1),
     ])
 
-    expect(readMetadataInputs(phaseCtx(), REGEN_METADATA_SITE)).toHaveProperty('lead', null)
+    expect(readMetadataInputs(phaseCtx(), REGEN_METADATA_SITE, { before: 2 })).toHaveProperty(
+      'lead',
+      null,
+    )
     expect(error).toHaveBeenCalledWith('pipeline.lead_double', {
       site: 'chapter-summary-regen',
       branchId: 'b1',

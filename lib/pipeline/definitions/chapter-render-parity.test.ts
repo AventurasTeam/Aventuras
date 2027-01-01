@@ -90,9 +90,9 @@ const METADATA_CASES: readonly MetadataCase[] = [
 const METADATA_RUNS: readonly {
   run: string
   site: MetadataCallSite
-  previous?: { before: number }
+  previous: Parameters<typeof readMetadataInputs>[2]
 }[] = [
-  { run: 'a close', site: CLOSE_METADATA_SITE },
+  { run: 'a close', site: CLOSE_METADATA_SITE, previous: 'latest' },
   { run: "a summary's regeneration", site: REGEN_METADATA_SITE, previous: { before: 2 } },
 ]
 

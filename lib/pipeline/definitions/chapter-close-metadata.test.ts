@@ -270,7 +270,7 @@ describe('closeMetadataPhase', () => {
     const { events, result } = await drain(ctx)
 
     expect(result).toEqual({ status: 'completed' })
-    expect(readInputsMock).toHaveBeenCalledWith(ctx, CLOSE_METADATA_SITE)
+    expect(readInputsMock).toHaveBeenCalledWith(ctx, CLOSE_METADATA_SITE, 'latest')
     expect(requestMock).toHaveBeenCalledWith(
       ctx,
       RANGE,
@@ -710,11 +710,15 @@ describe('closeWindowTokens', () => {
     },
     { name: 'null for a window no one knows', config: {}, tokens: null },
   ])('reads $name', ({ config, tokens }) => {
-    expect(closeWindowTokens(inputsWith(config).modelConfig)).toEqual({ ok: true, tokens })
+    expect(
+      closeWindowTokens(inputsWith(config).modelConfig, CLOSE_METADATA_SITE.phaseName),
+    ).toEqual({ ok: true, tokens })
   })
 
   it('fails as config-resolver in the metadata phase when lore-mgmt resolves to no model', () => {
-    expect(closeWindowTokens(inputsWith({ assignments: {} }).modelConfig)).toEqual({
+    expect(
+      closeWindowTokens(inputsWith({ assignments: {} }).modelConfig, CLOSE_METADATA_SITE.phaseName),
+    ).toEqual({
       ok: false,
       error: {
         kind: 'config-resolver',
