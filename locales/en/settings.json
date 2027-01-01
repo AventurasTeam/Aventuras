@@ -334,6 +334,8 @@
         "reasoning": "reasoning",
         "timeout": "timeout",
         "structuredOutput": "structured output",
+        "closeConversation": "close conversation",
+        "closeTools": "close tools",
         "customJson": "custom JSON"
       },
       "gone": "{{name}} was deleted, so its unsaved edits can't be saved. Discard them."

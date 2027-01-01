@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
+import { t } from '@/lib/i18n'
 
 import {
   assignmentFault,
@@ -137,6 +138,8 @@ describe('profileDraftDirtyFields', () => {
           reasoning: 'high',
           timeout: 120,
           structuredOutput: 'force-on',
+          closeConversation: 'single',
+          closeTools: 'shared',
         },
         customJsonText: '{"top_k": 50}',
       },
@@ -150,8 +153,15 @@ describe('profileDraftDirtyFields', () => {
       'reasoning',
       'timeout',
       'structuredOutput',
+      'closeConversation',
+      'closeTools',
       'customJson',
     ])
+  })
+
+  it('has a save bar label for each close switch', () => {
+    expect(t('settings:profiles.dirty.fields.closeConversation')).toBe('close conversation')
+    expect(t('settings:profiles.dirty.fields.closeTools')).toBe('close tools')
   })
 
   it('lists a cleared field', () => {
@@ -241,6 +251,17 @@ describe('profileDraftToPatch', () => {
   it('sets a changed custom JSON whole, never merged key by key', () => {
     const draft = withCustomJson(profileCardDraftOf(FAST), '{"top_k": 50}')
     expect(profileDraftToPatch(FAST, draft)).toStrictEqual({ set: { customJson: { top_k: 50 } } })
+  })
+
+  it('sets both close switches', () => {
+    const draft = withSettings(profileCardDraftOf(HEAVY), {
+      reasoning: 'high',
+      closeConversation: 'single',
+      closeTools: 'shared',
+    })
+    expect(profileDraftToPatch(HEAVY, draft)).toStrictEqual({
+      set: { closeConversation: 'single', closeTools: 'shared' },
+    })
   })
 
   it('keeps a null inside custom JSON', () => {

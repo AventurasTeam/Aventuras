@@ -457,16 +457,26 @@ describe('models overrides carry their own settings', () => {
     )
   })
 
-  // The close switches join ModelSettings for both owners at once (M7.1), so until then a
-  // stored one is dropped rather than kept on an override alone.
-  it('strips a key ModelSettings does not hold yet', () => {
+  it('keeps the chapter close switches on a lore-mgmt override', () => {
     const parsed = parseModels({
-      'lore-mgmt': { providerId: 'p', modelId: 'm', closeConversation: 'single' },
+      'lore-mgmt': {
+        providerId: 'p',
+        modelId: 'm',
+        closeConversation: 'single',
+        closeTools: 'shared',
+      },
     })
     expect(parsed.success && parsed.data.models['lore-mgmt']).toStrictEqual({
       providerId: 'p',
       modelId: 'm',
+      closeConversation: 'single',
+      closeTools: 'shared',
     })
+  })
+
+  it('refuses a close conversation that is neither split nor single', () => {
+    const override = { providerId: 'p', modelId: 'm', closeConversation: 'both' }
+    expect(parseModels({ 'lore-mgmt': override }).success).toBe(false)
   })
 
   it('stays partial in the partial parse', () => {
