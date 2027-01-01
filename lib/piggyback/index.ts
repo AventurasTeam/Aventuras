@@ -5,6 +5,17 @@ export { resolvePiggybackWorldTimeDelta } from './world-time'
 export { buildPiggybackActions, type PiggybackApplied } from './apply'
 export { boundStateText } from './bound-text'
 export { buildStateReport } from './report'
+export {
+  buildPiggybackRecord,
+  classifyRecordTurn,
+  readPiggybackRecordRows,
+  type PiggybackRecordData,
+  type PiggybackRecordFellBack,
+  type PiggybackRecordLine,
+  type PiggybackRecordRow,
+  type RecordTurnCut,
+  type RecordTurnOutcome,
+} from './record'
 export { dedupeSceneEntities, scenePromotionActions, sceneTrackingActions } from './scene-tracking'
 export { substitutePiggybackIds } from './substitute'
 export { CLASSIFIER_FAILURE_FIELD, unappliedStateRole } from './unapplied'

@@ -998,9 +998,14 @@ metadata already holds
 - **Not tried** — anything else, which a turn with piggyback off
   leaves. Left out.
 
+A turn counts once, under the last of these that fits it: a turn whose
+fallback failed too keeps the layer `piggyback_tagged_block` but fell
+back, and a cut-off turn doesn't count under fell back as well.
+
 It shows the last 20 tried turns, one line per model (`metadata.model`)
-with the three counts: `gemma-4-26b · 17 parsed · 2 fell back · 1 cut
-off`. Under them, the five newest turns that fell back, each with its
+with the three counts, a zero count left out:
+`gemma-4-26b · 17 parsed · 2 fell back · 1 cut off`. Under them, the
+five newest of those 20 that fell back or were cut off, each with its
 failed fields (`transfers`, or `state` when no block arrived) and an
 `entry #n` link that lands the reader on it, where the world-state
 panel holds the raw block. A turn the fallback recovered leaves that
