@@ -34,7 +34,6 @@ export function useClassifierPanel({
     ],
     active,
     read: () => readClassifierPanel({ branchId, settings }, { db }),
-    failureKind: 'app.classifier_panel_read_failed',
   })
   const passLive = generationStore.useGeneration((s) => passLiveIn(s.txState, branchId))
   // The store update that ends a pass moves the read's key, so until that key's read settles, the

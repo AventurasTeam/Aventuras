@@ -23,7 +23,7 @@ function Harness({ frameStyle, ...props }: PiggybackRecordViewProps & { frameSty
   )
 }
 
-const NONE_TRIED: PiggybackRecordData = { anyTried: false, lines: [], fellBack: [] }
+const NONE_TRIED: PiggybackRecordData = { lines: [], fellBack: [] }
 
 const meta: Meta<typeof Harness> = {
   title: 'Compounds/StorySettings/PiggybackRecord',
@@ -77,7 +77,6 @@ const turn = (
 
 /** Twenty turns over two models: one that writes the block most of the time, one tried once before. */
 const MIXED: PiggybackRecordData = {
-  anyTried: true,
   lines: [
     { model: 'gemma-4-26b', parsed: 14, fellBack: 3, cutOff: 2 },
     { model: 'qwen3-32b', parsed: 1, fellBack: 0, cutOff: 0 },
@@ -125,7 +124,6 @@ export const TwoModels: Story = {
 export const FellBackWithNoneCutOff: Story = {
   args: {
     record: {
-      anyTried: true,
       lines: [{ model: 'gemma-4-26b', parsed: 0, fellBack: 2, cutOff: 0 }],
       fellBack: [turn(212, ['state']), turn(210, ['state'])],
     },
@@ -140,7 +138,6 @@ export const FellBackWithNoneCutOff: Story = {
 export const AllParsed: Story = {
   args: {
     record: {
-      anyTried: true,
       lines: [{ model: 'gemma-4-26b', parsed: 20, fellBack: 0, cutOff: 0 }],
       fellBack: [],
     },
@@ -158,7 +155,6 @@ export const AllParsed: Story = {
 export const FewerTurnsThanTheSpan: Story = {
   args: {
     record: {
-      anyTried: true,
       lines: [{ model: 'gemma-4-26b', parsed: 5, fellBack: 0, cutOff: 0 }],
       fellBack: [],
     },
@@ -177,7 +173,6 @@ export const FewerTurnsThanTheSpan: Story = {
 export const AModelNotRecorded: Story = {
   args: {
     record: {
-      anyTried: true,
       lines: [{ model: null, parsed: 0, fellBack: 0, cutOff: 1 }],
       fellBack: [turn(12, ['state'], 'window')],
     },
@@ -188,7 +183,6 @@ export const AModelNotRecorded: Story = {
 export const EachCutHasItsCopy: Story = {
   args: {
     record: {
-      anyTried: true,
       lines: [{ model: 'gemma-4-26b', parsed: 0, fellBack: 0, cutOff: 6 }],
       fellBack: [
         turn(16, ['state'], 'max-output'),

@@ -20,6 +20,5 @@ export function usePiggybackRecord({
     branchId,
     active,
     read: async () => buildPiggybackRecord(await readPiggybackRecordRows(db, branchId)),
-    failureKind: 'app.piggyback_record_read_failed',
   })
 }

@@ -73,12 +73,10 @@ const fellBackTurn = (position: number): PiggybackRecordRow => ({
 })
 
 const ONE_PARSED: PiggybackRecordData = {
-  anyTried: true,
   lines: [{ model: 'gemma-4-26b', parsed: 1, fellBack: 0, cutOff: 0 }],
   fellBack: [],
 }
 const ONE_PARSED_ONE_FELL_BACK: PiggybackRecordData = {
-  anyTried: true,
   lines: [{ model: 'gemma-4-26b', parsed: 1, fellBack: 1, cutOff: 0 }],
   fellBack: [{ entryId: 'entry_8', position: 8, fields: ['transfers'], cut: null }],
 }
@@ -195,7 +193,7 @@ describe('usePiggybackRecord', () => {
     theirs.resolve([])
     await flush()
     await shows(record, {
-      data: { anyTried: false, lines: [], fellBack: [] },
+      data: { lines: [], fellBack: [] },
       failed: false,
       current: true,
     })
@@ -260,7 +258,7 @@ describe('PiggybackRecord', () => {
   it('takes its empty text from the mode it is given', async () => {
     reads.rows.mockResolvedValue([])
     await mountWired()
-    await showsText('No turns on this branch have tried piggyback yet.')
+    await showsText('No recent turn on this branch has tried piggyback yet.')
     cleanup()
 
     await mountWired({ mode: 'off' })

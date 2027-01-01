@@ -23,6 +23,7 @@ import {
   parseSuggestionsBlock,
   type ParseFieldFailure,
   readCutOffReply,
+  type CutOffPlace,
   resolveSuggestionEmission,
   resolveSuggestionItems,
   stripTrailingBlocks,
@@ -316,11 +317,11 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   const finishReason = await Promise.resolve(stream.finishReason).catch(() => undefined)
   const rawFinishReason = await Promise.resolve(stream.rawFinishReason).catch(() => undefined)
   const stop = replyStopOf(finishReason, rawFinishReason)
-  let cut: { failure: ReplyCutOffFailure; inBlock: boolean; blockOpen: boolean } | undefined
+  let cut: ({ failure: ReplyCutOffFailure } & CutOffPlace) | undefined
   if (stop !== null) {
     // Before anything parses the reply: a root opener cut mid-name would otherwise read as prose.
-    const read = readCutOffReply(content)
-    content = read.content
+    const { content: kept, ...place } = readCutOffReply(content)
+    content = kept
     cut = {
       failure: replyCutOff({
         stop,
@@ -333,8 +334,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
         modelId: call.modelId,
         fromOverride: call.fromOverride,
       }),
-      inBlock: read.inBlock,
-      blockOpen: read.blockOpen,
+      ...place,
     }
   }
   const tail = entries.at(-1)

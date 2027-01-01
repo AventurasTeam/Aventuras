@@ -89,12 +89,11 @@ function mountRead(initial: Props = {}, client = createQueryClient()) {
     ({ branchId = 'br_1', dep = 5, active = true }: Props) => {
       shown.push(
         useBranchRead({
-          name: 'test-read',
+          name: 'piggyback-record',
           branchId,
           deps: [dep],
           active,
           read: () => heldRead(branchId),
-          failureKind: KIND,
         }),
       )
     },
@@ -181,24 +180,29 @@ describe('useBranchRead', () => {
   it('keeps reads of different names apart, on one branch with equal deps', async () => {
     const client = createQueryClient()
     const read = vi.fn((name: string) => Promise.resolve(`${name} data`))
-    const useNamed = (name: string) =>
+    const useNamed = (name: 'classifier-panel' | 'piggyback-record') =>
       useBranchRead({
         name,
         branchId: 'br_1',
         deps: [5],
         active: true,
         read: () => read(name),
-        failureKind: KIND,
       })
-    const { result } = renderHook(() => [useNamed('status'), useNamed('record')], {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    })
+    const { result } = renderHook(
+      () => [useNamed('classifier-panel'), useNamed('piggyback-record')],
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    )
     await flush()
-    expect(read.mock.calls).toEqual([['status'], ['record']])
+    expect(read.mock.calls).toEqual([['classifier-panel'], ['piggyback-record']])
     await waitFor(() =>
-      expect(result.current.map((shown) => shown.data)).toEqual(['status data', 'record data']),
+      expect(result.current.map((shown) => shown.data)).toEqual([
+        'classifier-panel data',
+        'piggyback-record data',
+      ]),
     )
   })
 })
@@ -304,11 +308,10 @@ describe('a read that fails', () => {
     const client = createQueryClient()
     const useOne = () =>
       useBranchRead({
-        name: 'test-read',
+        name: 'piggyback-record',
         branchId: 'br_1',
         active: true,
         read: () => heldRead('br_1'),
-        failureKind: KIND,
       })
     const { result } = renderHook(() => [useOne(), useOne()], {
       wrapper: ({ children }: { children: ReactNode }) => (

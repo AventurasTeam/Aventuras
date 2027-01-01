@@ -88,7 +88,7 @@ export type PiggybackRecordFellBack = {
 }
 
 export type PiggybackRecordData = {
-  anyTried: boolean
+  /** Empty when none of the replies read tried piggyback. */
   lines: readonly PiggybackRecordLine[]
   fellBack: readonly PiggybackRecordFellBack[]
 }
@@ -129,10 +129,9 @@ function listedTurn({ row }: TriedTurn): PiggybackRecordFellBack {
   }
 }
 
-/** `rows` newest first, as `readPiggybackRecordRows` returns them. */
 export function buildPiggybackRecord(rows: readonly PiggybackRecordRow[]): PiggybackRecordData {
-  const tried = triedTurns(rows)
-  const counted = tried.slice(0, RECORD_COUNTED_TURNS)
+  const newestFirst = [...rows].sort((a, b) => b.position - a.position)
+  const counted = triedTurns(newestFirst).slice(0, RECORD_COUNTED_TURNS)
   // A Map keeps first-seen order, which over rows newest first is each model's newest turn.
   const lines = new Map<string | null, PiggybackRecordLine>()
   for (const { row, outcome } of counted) {
@@ -144,5 +143,5 @@ export function buildPiggybackRecord(rows: readonly PiggybackRecordRow[]): Piggy
     .filter(({ outcome }) => outcome !== 'parsed')
     .slice(0, LISTED_TURNS)
     .map(listedTurn)
-  return { anyTried: tried.length > 0, lines: [...lines.values()], fellBack }
+  return { lines: [...lines.values()], fellBack }
 }

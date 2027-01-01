@@ -126,7 +126,7 @@ export function PiggybackRecordView({
 }: PiggybackRecordViewProps): ReactElement | null {
   if (failed) return <RecordNote>{t('storySettings:memory.classifier.record.failed')}</RecordNote>
   if (record === null) return null
-  if (!record.anyTried) {
+  if (record.lines.length === 0) {
     return mode === 'on' ? (
       <RecordNote>{t('storySettings:memory.classifier.record.noneYet')}</RecordNote>
     ) : null

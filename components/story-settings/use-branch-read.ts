@@ -13,25 +13,29 @@ export type BranchRead<T> = {
   failed: boolean
   /**
    * A read of the key as it stands (branch, deps, settle count) has settled; false while hidden.
-   * Perhaps one from before the tab was hidden: an edit in the reader moves no key.
+   * Perhaps one from before the tab was hidden, outdated by a write that settles nothing.
    */
   current: boolean
 }
 
 type HeldRead<T> = Pick<BranchRead<T>, 'data' | 'failed'> & { branchId: string }
 
-type BranchReadFailure = 'app.classifier_panel_read_failed' | 'app.piggyback_record_read_failed'
+/** Each read by its name in the query key, with the kind its failure logs. */
+const FAILURE_KIND = {
+  'classifier-panel': 'app.classifier_panel_read_failed',
+  'piggyback-record': 'app.piggyback_record_read_failed',
+} as const
+
+type BranchReadName = keyof typeof FAILURE_KIND
 
 type BranchReadInput<T> = {
-  /** The read's name in its query key. */
-  name: string
+  name: BranchReadName
   branchId: string
   /** What the read depends on besides the branch. */
   deps?: readonly (string | number | boolean)[]
   /** The tab holding the reader is shown. */
   active: boolean
   read: () => Promise<T>
-  failureKind: BranchReadFailure
 }
 
 const NO_DEPS: readonly (string | number | boolean)[] = []
@@ -39,13 +43,13 @@ const NO_DEPS: readonly (string | number | boolean)[] = []
 // Logs from the shared fetch, since every mounted observer receives the same error.
 async function readLogged<T>(
   read: () => Promise<T>,
-  failureKind: BranchReadFailure,
+  name: BranchReadName,
   branchId: string,
 ): Promise<T> {
   try {
     return await read()
   } catch (error) {
-    logger.warn(failureKind, { branchId, error: messageOf(error) })
+    logger.warn(FAILURE_KIND[name], { branchId, error: messageOf(error) })
     throw error
   }
 }
@@ -60,16 +64,16 @@ export function useBranchRead<T>({
   deps = NO_DEPS,
   active,
   read,
-  failureKind,
 }: BranchReadInput<T>): BranchRead<T> {
   const focused = useIsRouteFocused()
   const shown = active && focused
   const settleCount = generationStore.useGeneration((s) => (shown ? s.settleCount : null))
   const { data, status } = useQuery({
     queryKey: [name, branchId, deps, settleCount],
-    queryFn: () => readLogged(read, failureKind, branchId),
+    queryFn: () => readLogged(read, name, branchId),
     enabled: shown,
-    // The client never goes stale, and an edit in the reader moves no key: a return reads again.
+    // The client never goes stale, and not every write settles (a live turn's entries): a return
+    // reads again.
     staleTime: 0,
   })
 

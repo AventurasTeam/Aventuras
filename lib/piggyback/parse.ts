@@ -618,16 +618,16 @@ function trailingBlockSpans(raw: string): BlockSpan[] {
   return TRAILING_ROOT_TAGS.flatMap((tag) => blockSpans(raw, tag)).sort((a, b) => a.start - b.start)
 }
 
+export type CutOffPlace =
+  | { inBlock: false; blockOpen: false }
+  | { inBlock: true; blockOpen: boolean }
+
 /**
  * Where a reply that stopped short ended (generation-pipeline.md → Cut-off replies):
  * `inBlock` once a trailing block had begun with no prose after it, `blockOpen` if the last
  * one begun was also left unfinished. A root opener cut mid-name is removed from `content`.
  */
-export function readCutOffReply(raw: string): {
-  content: string
-  inBlock: boolean
-  blockOpen: boolean
-} {
+export function readCutOffReply(raw: string): { content: string } & CutOffPlace {
   // `<sta` opens no span blockSpans sees, so only a fragment at a block boundary means one began.
   const lt = raw.lastIndexOf('<')
   if (lt !== -1) {
@@ -640,8 +640,8 @@ export function readCutOffReply(raw: string): {
   if (last === undefined) return { content: raw, inBlock: false, blockOpen: false }
   // Prose after the last block, as after one emitted out of position, is where the cut fell.
   const end = Math.max(...spans.map((span) => span.end))
-  const inBlock = raw.slice(end).trim() === ''
-  return { content: raw, inBlock, blockOpen: inBlock && last.open === true }
+  if (raw.slice(end).trim() !== '') return { content: raw, inBlock: false, blockOpen: false }
+  return { content: raw, inBlock: true, blockOpen: last.open === true }
 }
 
 export function stripTrailingBlocks(raw: string): {

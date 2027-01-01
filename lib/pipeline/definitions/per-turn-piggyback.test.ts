@@ -1689,8 +1689,8 @@ describe('per-turn-piggyback', () => {
     })
   })
 
-  // data-model.md → One report, two possible writers: failedFields, raw and blockCutOff describe
-  // the narrative's attempt, whatever the fallback then does.
+  // data-model.md → One report, two possible writers: the narrative's failedFields, raw and
+  // blockCutOff survive whatever the fallback then does.
   describe('the mark of a cut block', () => {
     type StateReport = NonNullable<EntryMetadata['stateReport']>
 

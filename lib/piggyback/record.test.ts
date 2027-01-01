@@ -101,9 +101,8 @@ describe('buildPiggybackRecord', () => {
   const THIRTY = Array.from({ length: 30 }, (_, i) => row(30 - i, OVERRIDES[30 - i]))
 
   it('counts the twenty newest tried turns once each, a line per model by its newest', () => {
-    const { anyTried, lines } = buildPiggybackRecord(THIRTY)
+    const { lines } = buildPiggybackRecord(THIRTY)
 
-    expect(anyTried).toBe(true)
     // 3 + 15 + 2: the counts of a line are its turns, and the lines make twenty.
     expect(lines).toEqual([
       { model: 'qwen3-32b', parsed: 3, fellBack: 0, cutOff: 0 },
@@ -121,6 +120,10 @@ describe('buildPiggybackRecord', () => {
     ])
   })
 
+  it('reads the same whatever order its rows come in', () => {
+    expect(buildPiggybackRecord(THIRTY.toReversed())).toEqual(buildPiggybackRecord(THIRTY))
+  })
+
   it('lists five at most', () => {
     const failing = [9, 8, 7, 6, 5, 4, 3].map((p) => row(p, { failedFields: ['transfers'] }))
 
@@ -136,7 +139,7 @@ describe('buildPiggybackRecord', () => {
   ]
 
   it.each(UNTRIED)('says nothing was tried for %s', (_label, rows) => {
-    expect(buildPiggybackRecord(rows)).toEqual({ anyTried: false, lines: [], fellBack: [] })
+    expect(buildPiggybackRecord(rows)).toEqual({ lines: [], fellBack: [] })
   })
 })
 
