@@ -482,6 +482,113 @@ describe('the rows no budget can seat', () => {
     expect(rowReads).toHaveLength(1)
   })
 
+  it('holds costs that land while an edit settles, and compares them once, with its last value', async () => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+    settleRun()
+    encoded = []
+
+    line.budget({ entities: 1 })
+    await rest(50)
+    await landRows(1, cast())
+    await rest(149)
+    expect(encoded).toEqual([])
+    expect(line.warnings()).toEqual(jimOver(100))
+    line.budget({ entities: 150 })
+    await rest(199)
+    expect(encoded).toEqual([])
+    expect(line.warnings()).toEqual(jimOver(100))
+
+    await rest(1)
+    expect(encoded).toEqual(['Jim Hawkins', 'Ben Gunn'])
+    expect(line.warnings()).toEqual(jimOver(150))
+  })
+
+  it('holds the first costs too, for an edit made before they landed', async () => {
+    const line = mount({ draft: TIGHT })
+    line.budget({ entities: 150 })
+    await rest(50)
+    await landRows(0, cast())
+    await rest(149)
+    expect(encoded).toEqual([])
+    expect(line.warnings()).toEqual([])
+
+    await rest(1)
+    expect(line.warnings()).toEqual(jimOver(150))
+  })
+
+  it('holds costs that land as the edit is made', async () => {
+    const line = mount({ draft: TIGHT })
+    await act(async () => {
+      rowReads[0].land(cast())
+      line.budget({ entities: 150 })
+    })
+    await rest(199)
+    expect(encoded).toEqual([])
+
+    await rest(1)
+    expect(line.warnings()).toEqual(jimOver(150))
+  })
+
+  it('compares at once the costs that land after an edit settled, or beside one of another knob', async () => {
+    const line = mount({ draft: TIGHT })
+    line.budget({ entities: 150 })
+    await rest(200)
+    expect(line.warnings()).toEqual([])
+    // A new budgets object with the same values, as a save hands back, is no edit.
+    line.edit({
+      classifierCadence: 9,
+      retrievalBudgets: { ...TIGHT.retrievalBudgets, entities: 150 },
+    })
+
+    await landRows(0, cast())
+
+    expect(line.warnings()).toEqual(jimOver(150))
+  })
+
+  it("never compares the branch it left, and the new one's costs when the edit settles", async () => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+    encoded = []
+    line.budget({ entities: 150 })
+    await rest(50)
+
+    line.set({ branchId: 'br_2' })
+    expect(line.warnings()).toEqual([])
+    await rest(50)
+    await landRows(1, costsOf(row('Long John Silver', 300)))
+    await rest(99)
+    expect(encoded).toEqual([])
+    expect(line.warnings()).toEqual([])
+
+    await rest(1)
+    expect(encoded).toEqual(['Long John Silver'])
+    expect(line.warnings()).toEqual([
+      {
+        type: 'entities',
+        budget: 150,
+        over: 1,
+        rows: 1,
+        largest: { name: 'Long John Silver', tokens: 300 },
+      },
+    ])
+  })
+
+  it('compares nothing when an edit settles over no costs, nor once it is gone', async () => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+    encoded = []
+    line.budget({ entities: 150 })
+    line.set({ branchId: null })
+    await rest(200)
+    expect(encoded).toEqual([])
+    expect(line.warnings()).toEqual([])
+
+    line.budget({ entities: 120 })
+    line.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('keeps a read that a buffer edit started an estimate over', async () => {
     const line = mount({ draft: TIGHT })
     line.edit({ protectedBuffer: 9 })

@@ -17,7 +17,7 @@ import {
   type BudgetRowsWarning,
   type MemoryHeadroomState,
 } from './memory-headroom-state'
-import { KNOB_RULES, type MemoryKnobsDraft } from './memory-knobs'
+import { BUDGET_KEYS, KNOB_RULES, type MemoryKnobsDraft } from './memory-knobs'
 
 /** How long an edit rests before what it changes is read or compared again. */
 export const HEADROOM_DEBOUNCE_MS = 200
@@ -142,13 +142,21 @@ type HeldRows = {
   warnings: readonly BudgetRowsWarning[]
 }
 
+type Budgets = MemoryKnobsDraft['retrievalBudgets']
+
+/** The draft's budgets, `resting` until HEADROOM_DEBOUNCE_MS after their last change. */
+type BudgetEdit = { budgets: Budgets; resting: boolean }
+
+const sameBudgets = (a: Budgets, b: Budgets): boolean =>
+  BUDGET_KEYS.every((key) => Object.is(a[key], b[key]))
+
 const noRows = (branchId: string | null): HeldRows => ({ branchId, costs: null, warnings: [] })
 
 /** Rows are encoded as they are compared, after their read, so an encoder failure lands here. */
 function warningsAt(
   branchId: string,
   costs: RowCosts,
-  budgets: MemoryKnobsDraft['retrievalBudgets'],
+  budgets: Budgets,
 ): readonly BudgetRowsWarning[] {
   try {
     return budgetRowsWarnings(costs, budgets)
@@ -186,25 +194,27 @@ function useRowsWarnings({
     }
   }, [active, branchId, definition, reads, settings, settleCount, tailId])
 
-  const { costs } = held
-  const compared = useRef<RowCosts | null>(null)
-  const { entities, lore, happenings, threads, chapters } = draft.retrievalBudgets
+  // A rest starts with the render that brings the edit, so costs arriving in it wait as well.
+  const [edit, setEdit] = useState<BudgetEdit>({ budgets: draft.retrievalBudgets, resting: false })
+  if (!sameBudgets(edit.budgets, draft.retrievalBudgets))
+    setEdit({ budgets: draft.retrievalBudgets, resting: true })
+
   useEffect(() => {
-    if (costs === null || branchId === null) return undefined
-    const compare = () => {
-      const budgets = { entities, lore, happenings, threads, chapters }
-      const warnings = warningsAt(branchId, costs, budgets)
-      setHeld((prev) => (prev.costs === costs ? { ...prev, warnings } : prev))
-    }
-    if (compared.current !== costs) {
-      compared.current = costs
-      compare()
-      return undefined
-    }
+    if (!edit.resting) return undefined
     // 1500 typed digit by digit passes through 1 and 15, which most rows are over.
-    const timer = setTimeout(compare, HEADROOM_DEBOUNCE_MS)
+    const timer = setTimeout(
+      () => setEdit({ budgets: edit.budgets, resting: false }),
+      HEADROOM_DEBOUNCE_MS,
+    )
     return () => clearTimeout(timer)
-  }, [branchId, costs, entities, lore, happenings, threads, chapters])
+  }, [edit])
+
+  const { costs } = held
+  useEffect(() => {
+    if (edit.resting || costs === null || branchId === null) return
+    const warnings = warningsAt(branchId, costs, edit.budgets)
+    setHeld((prev) => (prev.costs === costs ? { ...prev, warnings } : prev))
+  }, [branchId, costs, edit])
 
   return held.warnings
 }
