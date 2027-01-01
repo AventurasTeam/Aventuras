@@ -38,6 +38,7 @@ export {
   type CloseRerunTurnsFollowed,
 } from './chapters/close-rerun'
 export { runPickedClose } from './chapters/picked-close'
+export { startChapterSummaryRegen, type SummaryRegenResult } from './chapters/regenerate-summary'
 export { removeChapter, type RemoveChapterResult } from './chapters/remove-chapter'
 export { runOwedClose, type OwedCloseRun } from './chapters/run-owed-close'
 export {
