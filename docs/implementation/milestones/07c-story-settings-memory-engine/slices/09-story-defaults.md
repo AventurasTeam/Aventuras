@@ -829,7 +829,8 @@ new):
     schema change. Its test: a close at cap 0 with no lore row and no
     other start reports `noToolCalls: false`, and one whose model
     answers in plain text still reports `true`.
-  - A close with no task at all keeps `true`, as
+  - A close with no task slot filled, which only a test sets up, keeps
+    `true`, as
     [Milestone 5's C4](../../05-chapters-chapter-close/milestone.md#c4--close_report-v1)
     has it.
   - Developer, at planning.
