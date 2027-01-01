@@ -74,6 +74,17 @@ slice-planning gate forces its resolution before that slice is planned.
   state where a change is expected, and on timer order where none is, as
   `components/story-settings/use-branch-read.test.tsx` does.
 
+- **Four small pieces are written by hand in several places.** A guarded
+  JSON read (`CASE WHEN json_valid(…) THEN json_extract(…) END`) in
+  `lib/piggyback/record.ts`, `lib/db/story-entries/lead-stamps.ts` and
+  `lib/embedder-swap/app-deps.ts`, where `lib/db/readable-json.ts` could
+  hold it; an E2E read of a story's stored settings in about a dozen
+  specs; the `tablet640` viewport in `close-chapter-modal.stories.tsx`
+  and `piggyback-record.stories.tsx`, where `.storybook/preview.tsx` has
+  `phone360`; and the setup of the four branch-read hook tests in
+  `components/story-settings/`. None misbehaves. Found at Slice 7c.3's
+  review (2027-01-01). **Settled by** one helper for each.
+
 - **A reply can stream below the fold for a reader at the bottom.** A new
   stream is judged by `lastDistance`, the last scroll event's reading,
   not live geometry (`onStreamUpdate`, `lib/reader-scroll/arbiter.ts`),
