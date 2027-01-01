@@ -1351,8 +1351,10 @@ own.
   scrim either way, since RN-Web's `z-index: 0` stacking contexts trap
   the `Toaster`. New instances: the rollback and regenerate
   `counts-changed` refusal toast, the deferral toast an interrupt fires
-  before a refusal, and the deferral toast during Story-leave
-  Cancel & leave while its confirm spins. The same trap contradicts
+  before a refusal, the deferral toast during Story-leave Cancel & leave
+  while its confirm spins, and the Timeline's `Chapter saved` under the
+  regenerate confirm (Slice 7c.7's smoke, 2027-01-01). The same trap
+  contradicts
   [`toast.md → Z-index`](../ui/patterns/toast.md#z-index), which puts
   the `Toaster` (`z-[100]` in `components/ui/toast.tsx`) above Sheet and
   AlertDialog. Routed from triage 2026-10-09. A further instance

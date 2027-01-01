@@ -19,13 +19,64 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
+- **Nothing is exhaustive over run kinds.** Give the pipeline a new kind:
+  everything compiles, and five places do the wrong thing. The reader's
+  pill reads as generating narrative (`PILL_PHASE_BY_RUN_KIND` in
+  `components/reader/generation-phase.ts`), and so does Story Settings'
+  (`storySettingsGenerationPhase` in
+  `components/story-settings/generation-run.ts`); a disabled control's
+  tooltip names no run (`generationGateReason`, the same file); the banner
+  stays hidden (`bannerLabel` in
+  `components/compounds/use-memory-run-banner.ts`, and for a kind that
+  isn't interruptible `selectBannerRun` before it); and a start it refuses
+  reads as one that failed (`RUN_BLOCKERS` in
+  `components/reader/system-entry-actions.tsx`). `RunState.kind` is
+  `string`, and `RUN_BLOCKERS` is a plain set. Found at Slice 7c.7's review
+  (2027-01-01). **Settled by** a closed kind type on `RunState`, or for the
+  pill's map alone
+  `satisfies Record<Exclude<BlockingKind, 'per-turn' | 'suggestion-refresh' | 'translation-retry'>, GenerationPhase>`,
+  which was tried: it compiles, and goes red for a missing kind.
+
+- **The open threads in a close's prompt change order after a restart.**
+  Create thread Zeta, then Alpha, close a chapter, restart the app and
+  regenerate the chapter's summary: the prompt can list Alpha first. Only
+  the order of its lines changes. `loadOpenStory` reads `threads` with no
+  `ORDER BY` (`lib/actions/stories/operational.ts`), so they come back by
+  id, which is random, while the session's store lists a new thread last.
+  Ran at Slice 7c.7's review, with ids that sort the other way round
+  (2027-01-01). A close's boundary call and a pass read the same store.
+  **Settled by** ordering that read by `createdAt`, then `id`. It changes
+  what a pass and a close send, so check the prompt cache's prefix.
+
+- **On another story's Story Settings the banner names the open story's
+  chapter.** With story A open, regenerate its chapter 1's summary, then go
+  to App Settings → Embedding models and open story B's settings from its
+  row: the banner under B's name reads `Regenerating chapter 1 summary…`,
+  which is A's chapter, and the disabled controls say
+  `Generation is in flight. Cancel to edit.`, which names no run. A pass's
+  and a close's banner shows there too, without a number. The banner reads
+  the open story (`useMemoryRunBanner`), while the gate looks for a run of
+  the screen's story and finds none (`useStoryGenerationGate`). Seen in the
+  app at Slice 7c.7's review (2027-01-01). **Settled by** the banner naming
+  the story when it isn't the screen's, and the gate naming the run.
+
+- **The leave dialog outlives the run it asks about.** Leave the story
+  during a run, and let the run end while the dialog is up: it still says
+  "Leaving will cancel the in-flight generation and revert any changes",
+  beside the toast that the run is done, and `Cancel & leave` reverts
+  nothing. `useStoryLeaveGuard` (`hooks/use-story-leave-guard.ts`) holds
+  the leave until it is answered and doesn't look at the run again. Seen at
+  Slice 7c.7's review with a summary regeneration (2027-01-01); the dialog
+  is older. **Settled by** re-reading whether a run is in flight while the
+  dialog is up.
+
 - **A reply that misses its schema gives a reason nobody can read.** Have
   the model answer a structured call with prose, or without a required
   field, until the retries run out: the failure's detail is the
   `ZodError`'s message, pretty-printed JSON that opens with `[`
   (`callWithRetry` in `lib/ai/transport/call-with-retry.ts`). Two toasts
   leave their reason out for it, a summary regeneration's and a close
-  re-run's, since `components/chapters/first-line.ts` shows no line
+  re-run's, since `components/chapters/failure-reason.ts` shows no line
   without a letter or digit; a filtered reply that is whole but misses the
   schema still ends in `content filter stopped the reply: [`. The whole
   detail is in the log (`pipeline.phase_failed`) and the Diagnostics Hub,
@@ -40,25 +91,18 @@ slice-planning gate forces its resolution before that slice is planned.
   regeneration's toast reads `(APICallError: upstream connect error: …)`.
   With a plain-text body it reads `(APICallError: Bad Request)`, and the
   provider's own text shows only in the Hub's call log, with diagnostics
-  on. `labelOf` (`lib/ai/transport/classify-provider-error.ts`) puts the
-  error's name before the SDK's message, which for a body it can't parse is
-  the status text; `providerMessage` beside it does read the body. Seen on
-  desktop with the mock at Slice 7c.7's smoke (2027-01-01). **Settled by**
-  the provider's message alone, the body's text included.
+  on. A timeout reads `(lore-mgmt: timeout after 300000ms)`, the agent's
+  id and milliseconds. `labelOf`
+  (`lib/ai/transport/classify-provider-error.ts`) puts the error's name
+  before the SDK's message, which for a body it can't parse is the status
+  text; `providerMessage` beside it does read the body. Seen on desktop
+  with the mock at Slice 7c.7's smoke (2027-01-01). **Settled by** the
+  provider's message alone, the body's text included, and a timeout in
+  words.
 
-- **A toast is dimmed under a dialog.** On the Chapter Timeline edit a
-  closed chapter's title, press `Regenerate summary`, then `Save`: the
-  toast `Chapter saved` shows under the confirm's scrim.
-  [`toast.md → Z-index`](../ui/patterns/toast.md#z-index) puts toasts above
-  an AlertDialog. Likely cause, read in the code and not tried: on web the
-  dialog mounts in the document's body, while `Toaster` sits inside the
-  app's root, whose views each start a stacking order of their own, so the
-  toast's 100 counts only in there. Seen on desktop and at phone width at
-  Slice 7c.7's smoke (2027-01-01). **Settled by** mounting the toasts above
-  the dialogs' portal.
-
-- **A new toast lands under the older ones.** In the same flow, press
-  `Regenerate` too: the run's toast lands under `Chapter saved`.
+- **A new toast lands under the older ones.** On the Chapter Timeline edit
+  a closed chapter's title, then press `Regenerate summary`, `Save` and
+  `Regenerate`: the run's toast lands under `Chapter saved`.
   [`toast.md → Queue`](../ui/patterns/toast.md#queue) has the newest on
   top; `Toaster` (`components/ui/toast.tsx`) draws the queue oldest first.
   Seen at Slice 7c.7's smoke (2027-01-01). **Settled by** drawing it the
@@ -69,9 +113,12 @@ slice-planning gate forces its resolution before that slice is planned.
   `Regenerate summary` or `Re-run close…`; or `Re-run close…` and then
   `Regenerate summary`. `Delete…` and `Re-run close…` read a preview before
   they open, and nothing drops that read. It takes two presses inside one
-  database read, and nothing is written without a confirm. Reproduced at
-  Slice 7c.7's final review (2027-01-01); the pair without the
-  regeneration is older. **Settled by** one owner of the card's confirm.
+  database read, and nothing is written without a confirm. Once the delete
+  is confirmed, the regenerate confirm stays open for the deleted chapter,
+  and `Regenerate` there starts a run that fails (`chapter … not found`)
+  and writes nothing. Both reproduced at Slice 7c.7's reviews
+  (2027-01-01); the pair without the regeneration is older. **Settled by**
+  one owner of the card's confirm.
 
 - **On a phone, focus is lost after a dirty card's confirm is cancelled.**
   At phone width edit a closed chapter's title, then press `⋯`,
@@ -120,22 +167,12 @@ slice-planning gate forces its resolution before that slice is planned.
   passes changed callbacks through a rerender, as
   `use-chapter-regenerate-confirm.test.tsx` has one.
 
-- **Two comments tell how the code used to work,** which
-  `.claude/rules/code.md` bans: the one over `PipelineInputMap`
-  (`lib/pipeline/types.ts`, "it used to fail at runtime") and the one over
-  the suggestion refresh's `yieldsTo`
-  (`lib/pipeline/definitions/suggestion-refresh.ts`, "now a framework
-  backstop rather than the live path"). Found at Slice 7c.7's task reviews
-  (2027-01-01). **Settled by** rewording both to what holds.
-
-- **Two gaps in the tests of a close's progress.** No case shows that
-  another run survives `setCloseProgress`
-  (`lib/stores/generation/generation.test.ts`), and none that the lint
-  keeps it out of `lib/embedder-swap/` and the settings-save files:
-  dropping `CLOSE_PROGRESS_MUTATORS` from either block of
-  `eslint.config.js` leaves `generation-mutators-lint.test.ts` green. Found
-  at Slice 7c.7's task reviews (2027-01-01). **Settled by** a case for
-  each.
+- **No test holds the progress setters' lint in two places.** The lint
+  keeps `setCloseProgress` and `setMetadataProgress` out of
+  `lib/embedder-swap/` and the settings-save files, but dropping
+  `CLOSE_PROGRESS_MUTATORS` from either block of `eslint.config.js` leaves
+  `generation-mutators-lint.test.ts` green. Found at Slice 7c.7's task
+  reviews (2027-01-01). **Settled by** a case for each.
 
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
