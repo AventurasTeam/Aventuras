@@ -115,6 +115,21 @@
     "undoLine": "Lore and world state aren't changed. CTRL-Z in the reader restores the previous metadata.",
     "confirm": "Regenerate"
   },
+  "regenerateNotice": {
+    "updated": "Chapter {{number}} summary regenerated.",
+    "unchanged": "Chapter {{number}} summary unchanged.",
+    "cancelled": "Summary regeneration cancelled. Chapter {{number}} is as it was.",
+    "failed": "Couldn't regenerate chapter {{number}}'s summary.",
+    "failedWithReason": "Couldn't regenerate chapter {{number}}'s summary ({{reason}}).",
+    "startFailed": "Couldn't start the summary regeneration.",
+    "resolver": {
+      "noProfileAssigned": "Summary regeneration failed: the lore management agent has no profile assigned.",
+      "profileMissing": "Summary regeneration failed: the lore management agent's assigned profile is missing.",
+      "noModelSelected": "Summary regeneration failed: the lore management agent's profile has no model selected.",
+      "providerMissing": "Summary regeneration failed: the lore management model's provider is missing.",
+      "overrideProviderMissing": "Summary regeneration failed: this story's lore management model override names a provider that no longer exists."
+    }
+  },
   "rerunConfirm": {
     "title": "Re-run chapter {{number}}'s close?",
     "framing": "This reverses what the close did to the world and runs it again on {{model}}. The chapter, its title and summary stay.",

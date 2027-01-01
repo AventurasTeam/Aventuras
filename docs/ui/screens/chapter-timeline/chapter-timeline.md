@@ -423,8 +423,9 @@ generation pipeline is in flight:
   card's fields in place without collapsing or marking it dirty. If the
   user navigated to another in-story surface mid-run, the run still
   completes and posts its toast there.
-- **Outcomes & toasts.** Never writes a reader system entry and never
-  defers work to the next turn:
+- **Outcomes & toasts.** Each end shows as a
+  [toast](../../patterns/toast.md). The run never writes a reader system
+  entry and never defers work to the next turn:
   - **Pre-flight failure** — starts nothing, owes nothing; error toast
     naming the `lore-mgmt` config issue.
   - **Commit (updated)** — success toast:

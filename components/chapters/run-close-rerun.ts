@@ -43,6 +43,8 @@ import { currentStoryStore, readerHoldStore, RERUN_HELD, type ReaderHoldToken } 
 import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
+import { firstLine } from './first-line'
+
 const ctx = { db, runInTransaction }
 
 export type RerunNotice = { severity: 'info' | 'warning' | 'error'; message: string }
@@ -73,11 +75,6 @@ export function expectedOf(preview: CloseRerunPreview): CloseRerunExpected {
 
 function forkExpectedOf({ shortcut, reversal }: CloseRerunForkPreview): CloseRerunForkExpected {
   return { shortcut: shownShortcut(shortcut), reversal }
-}
-
-function firstLine(text: string | undefined): string | undefined {
-  const line = text?.split('\n', 1)[0]?.trim()
-  return line == null || line === '' ? undefined : line
 }
 
 /** The re-run's own end speaks here; a catch-up pass's end speaks as any pass's does. */

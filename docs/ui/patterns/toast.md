@@ -50,6 +50,12 @@ Used by:
 - [Story list](../screens/story-list/story-list.md#duplicate-a-story)
   — a story duplicated, info severity, `Duplicated as "<name>"` with
   an `Open` action opening the copy.
+- [Chapter Timeline](../screens/chapter-timeline/chapter-timeline.md#regenerate-summary)
+  — a summary regeneration's end, on whatever screen the user is on by
+  then: updated, success severity; unchanged or cancelled, info severity;
+  failed, warning severity, with the first line of its reason; a failed
+  pre-flight, a refused start or one that threw, error severity. No
+  action.
 
 Toasts deliberately do **not** cover:
 
