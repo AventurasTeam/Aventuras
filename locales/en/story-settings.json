@@ -326,7 +326,7 @@
       "cadenceWarning": "Classifier runs are further apart than the partial buffer — entries can leave the window unclassified.",
       "cadenceWarningChip": "Coverage gap",
       "piggyback": "Piggyback mode",
-      "piggybackHint": "On: each reply also carries the turn's state and suggestions after its prose, which saves a second call. A turn whose state doesn't parse falls back to the classifier. Off: the classifier reads every turn in a second call, about as large as the reply's prompt.",
+      "piggybackHint": "On: each reply also carries the turn's state and suggestions after its prose, which saves a second call. A turn whose state doesn't parse falls back to the fallback classifier. Off: the fallback classifier reads every turn in a second call, about as large as the reply's prompt.",
       "mentionedPlaces": "Create mentioned places",
       "mentionedPlacesHint": "The background classifier also adds places the story mentions without going there, so the place map grows with every one. Applies from the next run; turns already classified aren't revisited.",
       "budgets": "Retrieval budgets",
