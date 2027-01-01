@@ -40,8 +40,8 @@ import {
 } from './story-defaults'
 
 /**
- * One change a save session commits. None adds or removes an array element: adding and deleting
- * are immediate writers of their own.
+ * One change a save session commits. None adds or deletes a provider or a profile: those are
+ * immediate writers of their own.
  */
 export type AppSettingsOp =
   | { readonly kind: 'patch-provider'; readonly providerId: string; readonly patch: ProviderPatch }
@@ -156,6 +156,8 @@ function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
       })
     }
     case 'patch-default-story-settings':
+    case 'set-default-suggestion-categories':
+    case 'set-lore-create-cap':
       return storyDefaultsStatement(db, op)
   }
 }

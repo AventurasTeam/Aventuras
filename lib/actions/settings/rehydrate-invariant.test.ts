@@ -398,6 +398,15 @@ const STORY_DEFAULTS_CASES = {
       c,
     )
   },
+  'set-default-suggestion-categories': async (c) => {
+    await commitAppSettingsOps(
+      [{ kind: 'set-default-suggestion-categories', mode: 'creative', categories: [] }],
+      c,
+    )
+  },
+  'set-lore-create-cap': async (c) => {
+    await commitAppSettingsOps([{ kind: 'set-lore-create-cap', value: 7 }], c)
+  },
 } satisfies Record<StoryDefaultsOp['kind'], Case>
 
 // Out of the table by design: boot normalize writes before the first load, the recovery reset

@@ -50,6 +50,13 @@ export const _setDefaultModels: DefaultStorySettingsPatch = { set: { models: {} 
 export const _setDefaultPalette: DefaultStorySettingsPatch = { set: { suggestionCategories: [] } }
 // @ts-expect-error the default embedder's own writers remove its dimension
 export const _removeDefaultDim: DefaultStorySettingsPatch = { remove: ['effectiveDim'] }
+type PaletteOp = Extract<AppSettingsOp, { kind: 'set-default-suggestion-categories' }>
+export const _horrorPalette: PaletteOp = {
+  kind: 'set-default-suggestion-categories',
+  // @ts-expect-error a default palette belongs to a mode a story can have
+  mode: 'horror',
+  categories: [],
+}
 
 // The expression writes only an element its patch produced: neither a bare element nor a
 // hand-built pairing of one with a patch reaches it.
@@ -102,4 +109,10 @@ export const _opKinds = {
     kind: 'patch-default-story-settings',
     patch: { set: { classifierCadence: 7 }, remove: ['chapterTokenThreshold'] },
   },
+  'set-default-suggestion-categories': {
+    kind: 'set-default-suggestion-categories',
+    mode: 'adventure',
+    categories: [],
+  },
+  'set-lore-create-cap': { kind: 'set-lore-create-cap', value: 3 },
 } satisfies Record<AppSettingsOp['kind'], AppSettingsOp>

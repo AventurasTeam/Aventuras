@@ -1,10 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ZodError } from 'zod'
 
-import { appSettings, appSettingsConfigSchema, type StorySettings } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  appSettings,
+  appSettingsConfigSchema,
+  buildStorySettings,
+  DEFAULT_SUGGESTION_CATEGORIES,
+  type StoryMode,
+  type StorySettings,
+  type SuggestionCategory,
+} from '@/lib/db'
+import type { UiLanguage } from '@/lib/i18n'
 import { appSettingsStore, resetAllStores } from '@/lib/stores'
 
 import { seedSettings } from './__tests__/settings-fixtures'
 import { commitAppSettingsOps, type AppSettingsOp } from './commit-ops'
+import { resetAppSettings } from './reset'
 import {
   DEFAULT_STORY_SETTINGS_KEYS,
   planStoryDefaultsOp,
@@ -38,6 +50,26 @@ const patchOp = (patch: DefaultStorySettingsPatch): StoryDefaultsOp => ({
 })
 const storedDefaults = (): unknown =>
   JSON.parse(settings.row().default_story_settings as string) as unknown
+
+const SCHEME: SuggestionCategory = {
+  id: 'cat_scheme',
+  label: 'Scheme',
+  promptHint: 'The lead lays a plan.',
+  color: 'indigo',
+  enabled: true,
+  order: 0,
+}
+const paletteOp = (mode: StoryMode, categories: SuggestionCategory[]): StoryDefaultsOp => ({
+  kind: 'set-default-suggestion-categories',
+  mode,
+  categories,
+})
+const capOp = (value: number): StoryDefaultsOp => ({ kind: 'set-lore-create-cap', value })
+const storedPalettes = () =>
+  JSON.parse(settings.row().default_suggestion_categories as string) as Record<
+    StoryMode,
+    SuggestionCategory[]
+  >
 
 describe('the keys a default story settings patch may touch', () => {
   it('are the Memory knobs and the Composer preferences, fifteen in all', () => {
@@ -245,5 +277,108 @@ describe('patch-default-story-settings', () => {
       classifierCadence: 7,
     })
     expect(appSettingsStore.getAppSettings().defaultStorySettings).toStrictEqual(STORED)
+  })
+})
+
+describe('set-default-suggestion-categories', () => {
+  it("replaces one mode's list whole, the other as the row holds it since the store was read", async () => {
+    settings.sqlite.exec(
+      `UPDATE app_settings SET default_suggestion_categories =
+         json_set(default_suggestion_categories, '$.creative[0].label', 'Beat')`,
+    )
+
+    await commit(paletteOp('adventure', [SCHEME]))
+
+    const stored = storedPalettes()
+    expect(stored.adventure).toStrictEqual([SCHEME])
+    expect(stored.creative.map(({ label }) => label)).toEqual([
+      'Beat',
+      'Dialogue',
+      'Revelation',
+      'Twist',
+    ])
+    expect(appSettingsStore.getAppSettings().defaultSuggestionCategories).toEqual(stored)
+  })
+
+  it('stores an empty list, which a new story of the mode reads as not configured', async () => {
+    await commit(paletteOp('adventure', []))
+
+    expect(storedPalettes().adventure).toEqual([])
+    expect(
+      buildStorySettings('adventure', appSettingsStore.getAppSettings()).suggestionCategories,
+    ).toEqual(DEFAULT_SUGGESTION_CATEGORIES.adventure)
+  })
+
+  it('sets both modes in one commit', async () => {
+    await commit(paletteOp('adventure', [SCHEME]), paletteOp('creative', []))
+
+    expect(storedPalettes()).toStrictEqual({ adventure: [SCHEME], creative: [] })
+  })
+
+  it('writes the rows as parsed, a key the schema lacks dropped', async () => {
+    const draftRow = { ...SCHEME, rowKey: 'row-1' }
+
+    await commit(paletteOp('creative', [draftRow]))
+
+    expect(storedPalettes().creative).toStrictEqual([SCHEME])
+  })
+
+  it.each<[string, StoryDefaultsOp, string]>([
+    ['a mode no story has', paletteOp('horror' as never, []), 'No story mode "horror"'],
+    [
+      'a row the schema rejects',
+      paletteOp('adventure', [{ ...SCHEME, order: 'first' } as never]),
+      '"order"',
+    ],
+  ])('refuses %s before any SQL, the row byte-identical', async (_label, op, message) => {
+    const before = settings.row()
+
+    await expect(commit(op)).rejects.toThrow(message)
+
+    expect(settings.runInTransaction).not.toHaveBeenCalled()
+    expect(settings.row()).toEqual(before)
+  })
+})
+
+describe('set-lore-create-cap', () => {
+  // Read in SQL: drizzle drops a key it has no column for, and the store would still parse.
+  it.each([0, 20])('stores a cap of %s, in the column and in the store', async (value) => {
+    await commit(capOp(value))
+
+    expect(settings.row().close_lore_create_cap).toBe(value)
+    expect(appSettingsStore.getAppSettings().closeLoreCreateCap).toBe(value)
+  })
+
+  it.each([-1, 21, 2.5])(
+    'refuses a cap of %s before any SQL, the row byte-identical',
+    async (value) => {
+      const before = settings.row()
+
+      await expect(commit(capOp(value))).rejects.toThrow(ZodError)
+
+      expect(settings.runInTransaction).not.toHaveBeenCalled()
+      expect(settings.row()).toEqual(before)
+    },
+  )
+})
+
+describe('the three together', () => {
+  it('land in one transaction, and the recovery reset puts each back', async () => {
+    await commit(
+      patchOp({ set: { classifierCadence: 7 } }),
+      paletteOp('adventure', [SCHEME]),
+      paletteOp('creative', []),
+      capOp(0),
+    )
+    expect(settings.runInTransaction).toHaveBeenCalledTimes(1)
+    expect(storedDefaults()).toStrictEqual({ ...STORED, classifierCadence: 7 })
+    expect(storedPalettes()).toStrictEqual({ adventure: [SCHEME], creative: [] })
+    expect(settings.row().close_lore_create_cap).toBe(0)
+
+    expect(await resetAppSettings(settings.ctx, 'en' as UiLanguage)).toEqual({ status: 'ok' })
+
+    expect(storedDefaults()).toEqual(APP_SETTINGS_DEFAULTS.defaultStorySettings)
+    expect(storedPalettes()).toEqual(DEFAULT_SUGGESTION_CATEGORIES)
+    expect(settings.row().close_lore_create_cap).toBe(3)
   })
 })

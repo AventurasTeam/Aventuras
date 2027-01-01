@@ -44,6 +44,10 @@ function writtenKeys(op: AppSettingsOp): WrittenKey[] {
       return [{ element: 'assignments', key: op.agent }]
     case 'patch-default-story-settings':
       return patchKeys(op.patch).map((key) => ({ element: 'defaultStorySettings', key }))
+    case 'set-default-suggestion-categories':
+      return [{ element: 'defaultSuggestionCategories', key: op.mode }]
+    case 'set-lore-create-cap':
+      return [{ element: 'appSettings', key: 'closeLoreCreateCap' }]
   }
 }
 

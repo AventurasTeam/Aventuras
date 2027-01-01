@@ -19,6 +19,7 @@ import {
   appSettings,
   type DbCtx,
   type ProviderInstance,
+  type StoryMode,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
@@ -837,6 +838,35 @@ describe('mergeAppSettingsOps', () => {
     expect(() => mergeAppSettingsOps([part('one', set), part('two', remove)], true)).toThrow(
       'App Settings sections "one" and "two" both write defaultStorySettings.classifierCadence',
     )
+  })
+
+  it('checks each mode’s default palette and the lore cap, two modes being two keys', () => {
+    const palette = (mode: StoryMode): AppSettingsOp => ({
+      kind: 'set-default-suggestion-categories',
+      mode,
+      categories: [],
+    })
+    const cap = (value: number): AppSettingsOp => ({ kind: 'set-lore-create-cap', value })
+
+    expect(() =>
+      mergeAppSettingsOps(
+        [part('one', palette('adventure')), part('two', palette('adventure'))],
+        true,
+      ),
+    ).toThrow('both write defaultSuggestionCategories.adventure')
+    expect(() => mergeAppSettingsOps([part('one', cap(0)), part('two', cap(5))], true)).toThrow(
+      'both write appSettings.closeLoreCreateCap',
+    )
+    expect(() =>
+      mergeAppSettingsOps(
+        [
+          part('one', palette('adventure')),
+          part('two', palette('creative')),
+          part('three', cap(5)),
+        ],
+        true,
+      ),
+    ).not.toThrow()
   })
 
   it('lets one key through on different elements, and one section write a key twice', () => {

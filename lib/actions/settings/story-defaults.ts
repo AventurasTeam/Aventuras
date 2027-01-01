@@ -2,10 +2,14 @@ import { sql, type SQL } from 'drizzle-orm'
 
 import {
   appSettings,
+  appSettingsConfigSchema,
+  isStoryMode,
   storySettingsPartialSchema,
   type DbCtx,
   type SqlOp,
+  type StoryMode,
   type StorySettings,
+  type SuggestionCategory,
 } from '@/lib/db'
 import type { AppSettingsSnapshot } from '@/lib/stores'
 
@@ -54,10 +58,15 @@ export type DefaultStorySettingsPatch = {
   readonly remove?: readonly DefaultStorySettingsKey[]
 }
 
-export type StoryDefaultsOp = {
-  readonly kind: 'patch-default-story-settings'
-  readonly patch: DefaultStorySettingsPatch
-}
+export type StoryDefaultsOp =
+  | { readonly kind: 'patch-default-story-settings'; readonly patch: DefaultStorySettingsPatch }
+  | {
+      readonly kind: 'set-default-suggestion-categories'
+      readonly mode: StoryMode
+      /** The mode's whole list; an empty one reads as not configured. */
+      readonly categories: readonly SuggestionCategory[]
+    }
+  | { readonly kind: 'set-lore-create-cap'; readonly value: number }
 
 /** The stored values these ops change. */
 export type HeldStoryDefaults = Pick<
@@ -66,11 +75,18 @@ export type HeldStoryDefaults = Pick<
 >
 
 /** An op checked and parsed: what its statement writes. */
-export type PlannedStoryDefaultsOp = {
-  kind: 'patch-default-story-settings'
-  set: Readonly<Partial<StorySettings>>
-  remove: readonly DefaultStorySettingsKey[]
-}
+export type PlannedStoryDefaultsOp =
+  | {
+      kind: 'patch-default-story-settings'
+      set: Readonly<Partial<StorySettings>>
+      remove: readonly DefaultStorySettingsKey[]
+    }
+  | {
+      kind: 'set-default-suggestion-categories'
+      mode: StoryMode
+      categories: readonly SuggestionCategory[]
+    }
+  | { kind: 'set-lore-create-cap'; value: number }
 
 type Planned = { planned: PlannedStoryDefaultsOp; held: HeldStoryDefaults }
 
@@ -113,12 +129,31 @@ function planPatch(held: HeldStoryDefaults, patch: DefaultStorySettingsPatch): P
 
 /**
  * `op` applied to `held` and parsed, with the working copy the next op plans against. Throws,
- * before any SQL, on a key the patch may not touch and on a value the schema refuses.
+ * before any SQL, on a key the patch may not touch, a mode no story has and a value the schema
+ * refuses.
  */
 export function planStoryDefaultsOp(held: HeldStoryDefaults, op: StoryDefaultsOp): Planned {
   switch (op.kind) {
     case 'patch-default-story-settings':
       return planPatch(held, op.patch)
+    case 'set-default-suggestion-categories': {
+      const { mode } = op
+      // The config schema strips a mode it has no list for: its parse would let a cast one through.
+      if (!isStoryMode(mode)) throw new Error(`No story mode "${String(mode)}"`)
+      const palettes = appSettingsConfigSchema.shape.defaultSuggestionCategories.parse({
+        ...held.defaultSuggestionCategories,
+        [mode]: op.categories,
+      })
+      return {
+        planned: { kind: op.kind, mode, categories: palettes[mode] },
+        held: { ...held, defaultSuggestionCategories: palettes },
+      }
+    }
+    case 'set-lore-create-cap': {
+      // The column has no CHECK, so this parse is the only bound on what a save writes.
+      const value = appSettingsConfigSchema.shape.closeLoreCreateCap.parse(op.value)
+      return { planned: { kind: op.kind, value }, held: { ...held, closeLoreCreateCap: value } }
+    }
   }
 }
 
@@ -126,7 +161,10 @@ const jsonPath = (key: string): SQL => sql`${`$.${key}`}`
 
 // Key by key over the column, never the column built in JS: a write to another key that landed
 // since the store was read survives. json_set, not json_patch, which would merge a group's keys.
-function patchExpr({ set, remove }: PlannedStoryDefaultsOp): SQL {
+function patchExpr({
+  set,
+  remove,
+}: Extract<PlannedStoryDefaultsOp, { kind: 'patch-default-story-settings' }>): SQL {
   let expr: SQL = sql`${appSettings.defaultStorySettings}`
   if (remove.length > 0) {
     const paths = remove.map((key) => jsonPath(key))
@@ -140,5 +178,11 @@ export function storyDefaultsStatement(db: DbCtx['db'], op: PlannedStoryDefaults
   switch (op.kind) {
     case 'patch-default-story-settings':
       return appSettingsUpdateOp(db, { defaultStorySettings: patchExpr(op) })
+    case 'set-default-suggestion-categories':
+      return appSettingsUpdateOp(db, {
+        defaultSuggestionCategories: sql`json_set(${appSettings.defaultSuggestionCategories}, ${jsonPath(op.mode)}, ${jsonArg(op.categories)})`,
+      })
+    case 'set-lore-create-cap':
+      return appSettingsUpdateOp(db, { closeLoreCreateCap: op.value })
   }
 }
