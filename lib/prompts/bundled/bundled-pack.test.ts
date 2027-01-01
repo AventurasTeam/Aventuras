@@ -66,6 +66,36 @@ describe('bundled pack', () => {
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS[key as keyof typeof TEMPLATE_IDS]]).toBe(group)
   })
 
+  // architecture.md → Macros: a macro that reads the group's variables carries the group.
+  const EXPECTED_MACRO_GROUPS: Record<keyof typeof MACRO_IDS, ContextGroup> = {
+    entityState: 'generationContext',
+    classifierModeRule: 'staticContent',
+    itemLine: 'generationContext',
+    memoryBlocks: 'generationContext',
+    narratorInstructions: 'staticContent',
+    outputFormatNarrative: 'staticContent',
+    stateEmission: 'generationContext',
+    storyEntry: 'staticContent',
+    suggestionEmission: 'generationContext',
+    suggestionEmissionJson: 'generationContext',
+    suggestionVoice: 'staticContent',
+    wizardOpeningContext: 'wizard',
+    wizardDescriptionContext: 'wizard',
+    wizardGenreContext: 'wizard',
+    wizardToneContext: 'wizard',
+    wizardSettingContext: 'wizard',
+    wizardStory: 'wizard',
+    closeInstructions: 'chapter',
+    closeProse: 'chapter',
+  }
+  it.each(Object.entries(EXPECTED_MACRO_GROUPS))('groups the macro %s as %s', (key, group) => {
+    expect(bundledPack.macros[MACRO_IDS[key as keyof typeof MACRO_IDS]]?.group).toBe(group)
+  })
+
+  it('holds the macros MACRO_IDS names and no other', () => {
+    expect(Object.keys(bundledPack.macros).sort()).toEqual(Object.values(MACRO_IDS).sort())
+  })
+
   // The include validator reads the pack's group, the editor the registry's: they must agree.
   it.each(Object.values(TEMPLATE_IDS))("files %s under the registry's group", (templateId) => {
     expect(bundledPack.templates[templateId]?.group).toBe(TEMPLATE_GROUPS[templateId])
@@ -192,7 +222,9 @@ describe("the close's system-half macros", () => {
     expect(bundledPack.macros[MACRO_IDS.closeProse]?.group).toBe('chapter')
     expect(validatePackIncludes(probePack('chapter'))).toEqual([])
     expect(
-      validatePackIncludes(probePack('generationContext')).map((v) => [v.macroId, v.reason]),
+      validatePackIncludes(probePack('generationContext')).map((v) =>
+        v.reason === 'include-cycle' ? v.cycle : [v.macroId, v.reason],
+      ),
     ).toEqual([
       [MACRO_IDS.closeInstructions, 'group-mismatch'],
       [MACRO_IDS.closeProse, 'group-mismatch'],

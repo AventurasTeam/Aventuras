@@ -1,5 +1,5 @@
-// Context groups drive include-compatibility (a template in group G may include
-// only G-tagged or `staticContent` macros) and editor variable awareness.
+// Context groups drive include-compatibility (a template or macro in group G may
+// include only G-tagged or `staticContent` macros) and editor variable awareness.
 export const CONTEXT_GROUPS = [
   'generationContext',
   'classifierContext',
@@ -64,10 +64,13 @@ export type SectionedPrompt = RenderedPrompt & {
   readonly sections: { readonly system: HalfSections; readonly user: HalfSections }
 }
 
-export type IncludeViolation = {
-  templateId: string
-  macroId: string
-  reason: 'missing-macro' | 'group-mismatch'
-  templateGroup: ContextGroup
-  macroGroup?: ContextGroup
-}
+/** Where an include sits: a template's half, or a macro. */
+export type IncludeSource =
+  | { templateId: string; templateGroup: ContextGroup }
+  | { sourceMacroId: string; sourceMacroGroup: ContextGroup }
+
+export type IncludeViolation =
+  | (IncludeSource & { reason: 'missing-macro'; macroId: string })
+  | (IncludeSource & { reason: 'group-mismatch'; macroId: string; macroGroup: ContextGroup })
+  /** The macros around the cycle in include order, starting from the smallest id. */
+  | { reason: 'include-cycle'; cycle: readonly string[] }

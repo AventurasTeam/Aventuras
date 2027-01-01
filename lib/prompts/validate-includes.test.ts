@@ -2,8 +2,25 @@ import { describe, expect, it } from 'vitest'
 
 import { renderWith } from './engine'
 import { loadPack, PackLoadError } from './load-pack'
-import type { Pack } from './types'
+import type { ContextGroup, Pack } from './types'
 import { extractIncludes, validatePackIncludes } from './validate-includes'
+
+const include = (...ids: string[]): string => ids.map((id) => `{% include '${id}' %}`).join('')
+
+const macro = (source: string, group: ContextGroup = 'staticContent') => ({ group, source })
+
+const packWith = (
+  macros: Pack['macros'],
+  users: Readonly<Record<string, string>> = { t: 'Go.' },
+): Pack => ({
+  templates: Object.fromEntries(
+    Object.entries(users).map(([id, user]) => [
+      id,
+      { group: 'generationContext' as const, system: '', user },
+    ]),
+  ),
+  macros,
+})
 
 describe('extractIncludes', () => {
   it('finds include and render ids in single or double quotes', () => {
@@ -105,6 +122,189 @@ describe('validatePackIncludes', () => {
   })
 })
 
+// architecture.md → Macros: a macro's edges follow the rule a template's do.
+describe('validatePackIncludes over macro edges', () => {
+  it('rejects a staticContent macro that includes a grouped one', () => {
+    const pack = packWith({
+      block: macro(include('row')),
+      row: macro('ROW', 'generationContext'),
+    })
+    expect(validatePackIncludes(pack)).toEqual([
+      {
+        sourceMacroId: 'block',
+        sourceMacroGroup: 'staticContent',
+        macroId: 'row',
+        reason: 'group-mismatch',
+        macroGroup: 'generationContext',
+      },
+    ])
+  })
+
+  it("rejects a grouped macro that includes another group's", () => {
+    const pack = packWith({
+      block: macro(include('wiz'), 'generationContext'),
+      wiz: macro('WIZ', 'wizard'),
+    })
+    expect(validatePackIncludes(pack)).toEqual([
+      {
+        sourceMacroId: 'block',
+        sourceMacroGroup: 'generationContext',
+        macroId: 'wiz',
+        reason: 'group-mismatch',
+        macroGroup: 'wizard',
+      },
+    ])
+  })
+
+  it("accepts a macro that includes its own group's or a staticContent one", () => {
+    const pack = packWith(
+      {
+        block: macro(include('row', 'fmt'), 'generationContext'),
+        row: macro('ROW', 'generationContext'),
+        fmt: macro(include('mark')),
+        mark: macro('MARK'),
+      },
+      { t: include('block') },
+    )
+    expect(validatePackIncludes(pack)).toEqual([])
+  })
+
+  it('rejects a macro that includes a missing one', () => {
+    expect(validatePackIncludes(packWith({ block: macro(include('ghost'), 'chapter') }))).toEqual([
+      {
+        sourceMacroId: 'block',
+        sourceMacroGroup: 'chapter',
+        macroId: 'ghost',
+        reason: 'missing-macro',
+      },
+    ])
+  })
+
+  it('reports a bad macro edge once, at the macro, however many templates include it', () => {
+    const pack = packWith(
+      { block: macro(include('row')), row: macro('ROW', 'generationContext') },
+      { t: include('block'), u: include('block') },
+    )
+    expect(validatePackIncludes(pack)).toEqual([
+      {
+        sourceMacroId: 'block',
+        sourceMacroGroup: 'staticContent',
+        macroId: 'row',
+        reason: 'group-mismatch',
+        macroGroup: 'generationContext',
+      },
+    ])
+  })
+
+  it('takes a name every object inherits for a missing macro', () => {
+    const pack = packWith({ block: macro(include('toString')) }, { t: include('constructor') })
+    expect(validatePackIncludes(pack)).toEqual([
+      {
+        templateId: 't',
+        templateGroup: 'generationContext',
+        macroId: 'constructor',
+        reason: 'missing-macro',
+      },
+      {
+        sourceMacroId: 'block',
+        sourceMacroGroup: 'staticContent',
+        macroId: 'toString',
+        reason: 'missing-macro',
+      },
+    ])
+  })
+
+  it("lists the templates' violations, then the macros', then the cycles", () => {
+    const pack = packWith(
+      { loop: macro(include('loop')), block: macro(include('ghost')) },
+      { t: include('phantom') },
+    )
+    expect(validatePackIncludes(pack)).toEqual([
+      {
+        templateId: 't',
+        templateGroup: 'generationContext',
+        macroId: 'phantom',
+        reason: 'missing-macro',
+      },
+      {
+        sourceMacroId: 'block',
+        sourceMacroGroup: 'staticContent',
+        macroId: 'ghost',
+        reason: 'missing-macro',
+      },
+      { reason: 'include-cycle', cycle: ['loop'] },
+    ])
+  })
+})
+
+describe('include cycles', () => {
+  const cyclesOf = (sources: Readonly<Record<string, string>>, user = 'Go.') =>
+    validatePackIncludes(
+      packWith(
+        Object.fromEntries(Object.entries(sources).map(([id, source]) => [id, macro(source)])),
+        { t: user },
+      ),
+    )
+
+  it('reports a macro that includes itself as one id', () => {
+    expect(cyclesOf({ loop: include('loop') }, include('loop'))).toEqual([
+      { reason: 'include-cycle', cycle: ['loop'] },
+    ])
+  })
+
+  it('reports a three-macro cycle once, from its smallest id, wherever it is entered', () => {
+    expect(
+      cyclesOf({ c: include('a'), a: include('b'), b: include('c') }, include('b', 'c')),
+    ).toEqual([{ reason: 'include-cycle', cycle: ['a', 'b', 'c'] }])
+  })
+
+  it('reports a cycle no template reaches', () => {
+    expect(cyclesOf({ a: include('b'), b: include('a') })).toEqual([
+      { reason: 'include-cycle', cycle: ['a', 'b'] },
+    ])
+  })
+
+  // A locale's order would start this one at `a`.
+  it('takes the smallest id by code unit', () => {
+    expect(cyclesOf({ a: include('B'), B: include('a') })).toEqual([
+      { reason: 'include-cycle', cycle: ['B', 'a'] },
+    ])
+  })
+
+  it('reports each of two cycles that share a macro once', () => {
+    expect(cyclesOf({ hub: include('b', 'a'), a: include('hub'), b: include('hub') })).toEqual([
+      { reason: 'include-cycle', cycle: ['a', 'hub'] },
+      { reason: 'include-cycle', cycle: ['b', 'hub'] },
+    ])
+  })
+
+  it('reports a cycle and the shortcut through it, in include order', () => {
+    expect(cyclesOf({ a: include('b', 'c'), b: include('c'), c: include('a') })).toEqual([
+      { reason: 'include-cycle', cycle: ['a', 'b', 'c'] },
+      { reason: 'include-cycle', cycle: ['a', 'c'] },
+    ])
+  })
+
+  it('leaves out a macro that only leads into a cycle, or out of one', () => {
+    expect(
+      cyclesOf({ a: include('m'), m: include('n'), n: include('m', 'z'), z: 'END' }, include('a')),
+    ).toEqual([{ reason: 'include-cycle', cycle: ['m', 'n'] }])
+  })
+
+  // 2^30 include paths and no cycle. loadPack asks this at the app's first render, so a check that
+  // walked the paths would hang it.
+  it('answers at once for 30 layers of two macros that each include both of the next', () => {
+    const sources: Record<string, string> = {}
+    for (let layer = 0; layer < 30; layer += 1) {
+      const source = layer < 29 ? include(`layer${layer + 1}a`, `layer${layer + 1}b`) : 'END'
+      sources[`layer${layer}a`] = source
+      sources[`layer${layer}b`] = source
+    }
+    expect(Object.keys(sources)).toHaveLength(60)
+    expect(cyclesOf(sources, include('layer0a', 'layer0b'))).toEqual([])
+  })
+})
+
 describe('loadPack', () => {
   it('throws a typed PackLoadError when includes are incompatible', () => {
     const pack: Pack = {
@@ -112,6 +312,17 @@ describe('loadPack', () => {
       macros: { wiz: { group: 'wizard', source: 'WIZ' } },
     }
     expect(() => loadPack(pack)).toThrow(PackLoadError)
+  })
+
+  it.each<[string, Pack['macros']]>([
+    ['a macro includes a missing one', { block: macro(include('ghost')) }],
+    [
+      "a macro includes another group's",
+      { block: macro(include('wiz')), wiz: macro('WIZ', 'wizard') },
+    ],
+    ['macros include each other', { a: macro(include('b')), b: macro(include('a')) }],
+  ])('throws a typed PackLoadError when %s', (_case, macros) => {
+    expect(() => loadPack(packWith(macros))).toThrow(PackLoadError)
   })
 
   it('returns a loaded pack with a render-ready engine for a valid pack', () => {
