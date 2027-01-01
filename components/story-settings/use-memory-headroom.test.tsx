@@ -478,7 +478,7 @@ describe('the rows no budget can seat', () => {
     line.budget({ entities: 1 })
     await rest(100)
     line.budget({ entities: 150 })
-    await rest(199)
+    await rest(599)
     expect(encoded).toEqual([])
     expect(line.warnings()).toEqual(jimOver(100))
     await rest(1)
@@ -486,9 +486,24 @@ describe('the rows no budget can seat', () => {
     expect(line.warnings()).toEqual(jimOver(150))
 
     line.budget({ entities: 0 })
-    await rest(200)
+    await rest(600)
     expect(line.warnings()).toEqual([])
     expect(rowReads).toHaveLength(1)
+  })
+
+  it("compares nothing between the digits of a budget typed at a phone keyboard's pace", async () => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+    encoded = []
+    for (const typed of [null, 1, 15, 150]) {
+      line.budget({ entities: typed })
+      await rest(400)
+      expect(line.warnings()).toEqual(jimOver(100))
+    }
+    expect(encoded).toEqual([])
+
+    await rest(200)
+    expect(line.warnings()).toEqual(jimOver(150))
   })
 
   it.each(['lore', 'happenings', 'threads', 'chapters'] as const)(
@@ -499,7 +514,7 @@ describe('the rows no budget can seat', () => {
       expect(line.warnings()).toEqual([])
 
       line.budget({ [type]: 50 })
-      await rest(199)
+      await rest(599)
       expect(line.warnings()).toEqual([])
       await rest(1)
       const largest = { name: 'The Black Spot', tokens: 90 }
@@ -516,11 +531,11 @@ describe('the rows no budget can seat', () => {
     line.budget({ entities: 1 })
     await rest(50)
     await landRows(1, cast())
-    await rest(149)
+    await rest(549)
     expect(encoded).toEqual([])
     expect(line.warnings()).toEqual(jimOver(100))
     line.budget({ entities: 150 })
-    await rest(199)
+    await rest(599)
     expect(encoded).toEqual([])
     expect(line.warnings()).toEqual(jimOver(100))
 
@@ -534,7 +549,7 @@ describe('the rows no budget can seat', () => {
     line.budget({ entities: 150 })
     await rest(50)
     await landRows(0, cast())
-    await rest(149)
+    await rest(549)
     expect(encoded).toEqual([])
     expect(line.warnings()).toEqual([])
 
@@ -548,7 +563,7 @@ describe('the rows no budget can seat', () => {
       rowReads[0].land(cast())
       line.budget({ entities: 150 })
     })
-    await rest(199)
+    await rest(599)
     expect(encoded).toEqual([])
 
     await rest(1)
@@ -558,7 +573,7 @@ describe('the rows no budget can seat', () => {
   it('compares at once the costs that land after an edit settled, or beside one of another knob', async () => {
     const line = mount({ draft: TIGHT })
     line.budget({ entities: 150 })
-    await rest(200)
+    await rest(600)
     expect(line.warnings()).toEqual([])
     // A new budgets object with the same values, as a save hands back, is no edit.
     line.edit({
@@ -582,7 +597,7 @@ describe('the rows no budget can seat', () => {
     expect(line.warnings()).toEqual([])
     await rest(50)
     await landRows(1, costsOf(row('Long John Silver', 300)))
-    await rest(99)
+    await rest(499)
     expect(encoded).toEqual([])
     expect(line.warnings()).toEqual([])
 
@@ -605,7 +620,7 @@ describe('the rows no budget can seat', () => {
     encoded = []
     line.budget({ entities: 150 })
     line.set({ branchId: null })
-    await rest(200)
+    await rest(600)
     expect(encoded).toEqual([])
     expect(line.warnings()).toEqual([])
 
@@ -696,7 +711,7 @@ describe('the rows no budget can seat', () => {
     expect(warned.mock.calls).toEqual([logged])
 
     line.budget({ entities: 90 })
-    await rest(200)
+    await rest(600)
     expect(line.warnings()).toEqual([])
     expect(warned.mock.calls).toEqual([logged, logged])
   })

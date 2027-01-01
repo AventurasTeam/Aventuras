@@ -19,8 +19,12 @@ import {
 } from './memory-headroom-state'
 import { BUDGET_KEYS, KNOB_RULES, type MemoryKnobsDraft } from './memory-knobs'
 
-/** How long an edit rests before what it changes is read or compared again. */
-export const HEADROOM_DEBOUNCE_MS = 200
+/** How long a buffer edit rests before the estimate runs again. */
+const ESTIMATE_REST_MS = 200
+
+// Longer than a phone keyboard takes between digits: 1500 passes through 1 and 15, and comparing
+// those encodes every row and warns about most of them.
+const BUDGETS_REST_MS = 600
 
 export type MemoryHeadroomHookInput = {
   branchId: string | null
@@ -113,7 +117,7 @@ function useBaseline({
       start()
       return undefined
     }
-    const timer = setTimeout(start, HEADROOM_DEBOUNCE_MS)
+    const timer = setTimeout(start, ESTIMATE_REST_MS)
     return () => clearTimeout(timer)
   }, [
     active,
@@ -140,7 +144,7 @@ type HeldRows = {
 
 type Budgets = MemoryKnobsDraft['retrievalBudgets']
 
-/** The draft's budgets, `resting` until HEADROOM_DEBOUNCE_MS after their last change. */
+/** The draft's budgets, `resting` until BUDGETS_REST_MS after their last change. */
 type BudgetEdit = { budgets: Budgets; resting: boolean }
 
 const sameBudgets = (a: Budgets, b: Budgets): boolean =>
@@ -197,10 +201,9 @@ function useRowsWarnings({
 
   useEffect(() => {
     if (!edit.resting) return undefined
-    // 1500 typed digit by digit passes through 1 and 15, which most rows are over.
     const timer = setTimeout(
       () => setEdit({ budgets: edit.budgets, resting: false }),
-      HEADROOM_DEBOUNCE_MS,
+      BUDGETS_REST_MS,
     )
     return () => clearTimeout(timer)
   }, [edit])

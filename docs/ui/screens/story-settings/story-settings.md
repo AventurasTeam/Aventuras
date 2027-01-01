@@ -986,9 +986,10 @@ Largest: Jim Hawkins, ~1,400."
   off. Any budget of 1 or more warns.
 - **When it refreshes.** The rows are read again on the same triggers as
   the estimate, an invalid buffer or not, and never on a draft edit. The
-  comparison with the draft's budgets waits ~200 ms after the last budget
-  edit, since a budget typed digit by digit passes through values every
-  row exceeds; the total and the headroom line follow each edit at once.
+  comparison with the draft's budgets waits ~600 ms after the last budget
+  edit, longer than a phone keyboard takes between digits, since a budget
+  typed digit by digit passes through values every row exceeds; the total
+  and the headroom line follow each edit at once.
 - **It never blocks Save.**
 
 ### Keyword retrieval

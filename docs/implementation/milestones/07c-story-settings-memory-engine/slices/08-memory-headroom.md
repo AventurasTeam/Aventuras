@@ -567,7 +567,7 @@ names the largest: settled at planning
   refresh, so no row is encoded twice per refresh.
 - **Refresh** re-reads the rows with the estimate's triggers, not with
   draft edits: the texts don't depend on the draft. The comparison with
-  the draft's budgets runs about 200 ms after the last budget edit,
+  the draft's budgets runs about 600 ms after the last budget edit,
   since a budget typed digit by digit passes through values every row
   exceeds. The total and the headroom line still follow each edit at
   once.
@@ -794,7 +794,7 @@ row-size warning; none is renamed (C8).
     happenings shows the warning with the type, the count, the budget
     and the largest happening's name and cost, and Save still commits
     (play); the same budget at 0 shows none. In
-    `use-memory-headroom.test.tsx`, budget edits within 200 ms compare
+    `use-memory-headroom.test.tsx`, budget edits within 600 ms compare
     once, with the last value.
 18. `rg -n "Until the Story Settings warning exists" lib` prints
     nothing, and `git diff main -- lib/pipeline/definitions/per-turn-retrieval.ts`
