@@ -1379,7 +1379,7 @@ close, as a close's review does.
 | ------------------------------- | ---------------------------------------------------------------------------------------- |
 | Commits                         | Its report replaces the close's; CTRL-Z brings the close back, else undoes it            |
 | Cancel, or a head reversal      | The group reverses and the journal restores the close; nothing deferred                  |
-| A call that fails after retries | The same, and the toast gives the reason                                                 |
+| A call that fails after retries | The same, and the toast gives the reason when it has words                               |
 | A catch-up pass fails           | The chain ends as a failed pass's does, and the re-run doesn't run                       |
 | Any of these whose undo fails   | Nothing is undone; the branch is held until a restart, whose recovery restores the close |
 | Crash                           | Boot recovery reverses the group and restores the journal, else undoes the close         |
