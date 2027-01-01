@@ -490,8 +490,15 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
   - the profile switches on a few models: whether a list of 14 tools
     costs a weak model what fewer tools are said to save, and whether a
     single conversation does better anywhere, for which `pnpm probe:close`
-    first needs a way to set the two switches, and step numbers that
-    restart with each task under `single`;
+    first needs a way to set the two switches, step numbers that
+    restart with each task under `single`, and a bar that doesn't read a
+    step cut twice and then reset as a task that held
+    (`scripts/close-probe-bar.ts`);
+  - templates that print the system half only when the last message is a
+    user's (Mistral 7B v0.3, Mistral Nemo, vLLM's `mistral_parallel`):
+    from a task's second step on, under either shape, the chapter's turns
+    are gone from what the model reads, so it edits rows without them and
+    nothing says so. Rendered offline 2027-01-01, never run on a server;
   - part size, half the window, and how a chapter cut in parts reads;
   - servers that take the tool list and ignore it;
   - the ledger's "Writes so far" lines, which name delta paths

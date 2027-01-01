@@ -61,7 +61,8 @@ without. A string `args` goes out verbatim, so a malformed call can be
 scripted; anything else goes out as JSON. Sequence cycling scripts a lane,
 one step a call, across the tasks that share it. An unconfigured tool lane
 answers the empty step, `{}`: no calls, empty text and `stop`, which ends a
-task with no writes.
+task with no writes and, under `closeConversation: 'single'`, drops the
+conversation, so the next task starts its own.
 
 Per lane you get: a library of named responses, sequence cycling, a
 mock/passthrough switch, response delay and jitter, failure injection, and
@@ -138,8 +139,9 @@ calls whole and ends with `finish_reason: 'length'`: the app drops the
 reply and sends the step once more, so a budget of 1 there is swallowed
 too, and 2 stops the task as cut off. A `length` reply doesn't move a
 sequence on, so the retry gets the same step. `http` and `hang` act as
-on a structured lane. An overflow kind
-stops the task, or fails the close on a task's first call.
+on a structured lane. An overflow kind stops the task, or fails the
+close on a task's first call; on a conversation carrying earlier tasks
+(`closeConversation: 'single'`) it starts the task afresh instead, once.
 The panel's retry warning follows these rules on a tool lane.
 
 Narrative has no such wrapper, so one `http` failure fails the run, as does a

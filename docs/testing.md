@@ -761,12 +761,15 @@ too; with both pending, the one that came first is rethrown
 (`e2e/harness/mock-llm.ts`). A `setStructured` value JSON can't hold
 fails its call the same way. An empty queue answers the empty
 step, `{}`: no calls, empty text and `stop`, which ends a task with no
-writes, so a spec that scripts nothing writes nothing. The reverse fails
-loudly: `close()` rejects, once it has answered every held call, while a
-queue still holds steps, naming each by its lane, its task if it has
-one, and how many it has left, since a spec scripted under a stale tool
-list would otherwise close with no writes and pass. A held call the app
-drops (a cancel, an interrupt or teardown) takes no step, so a spec that
+writes, so a spec that scripts nothing writes nothing. Under
+`closeConversation: 'single'` it also drops the conversation, so a queue
+whose task the next one should follow ends on a step of text. The
+reverse fails loudly: `close()` rejects, once it has answered every held
+call, while a queue still holds steps, naming each by its lane, its task
+if it has one, and how many it has left, since a spec scripted under a
+stale tool list would otherwise close with no writes and pass. A held
+call the app drops (a cancel, an interrupt or teardown) takes no step,
+so a spec that
 cancels a close, or leaves a scripted call held, sets
 `{ mayEndEarly: true }`: the queue is left out of the report, as is any
 queue whose task may stop before its last step. A scripted throw is
