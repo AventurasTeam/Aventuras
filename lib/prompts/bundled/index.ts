@@ -125,8 +125,8 @@ export const bundledPack: Pack = {
     ),
   },
   macros: {
-    // Wizard-grouped, not staticContent: these read wizard working-state
-    // variables, so only wizard templates may include them.
+    // Wizard-grouped, not staticContent: these read wizard working-state variables,
+    // so only wizard templates and macros may include them.
     [MACRO_IDS.wizardOpeningContext]: { group: 'wizard', source: MACRO_WIZARD_OPENING_CONTEXT },
     [MACRO_IDS.wizardDescriptionContext]: {
       group: 'wizard',
@@ -136,20 +136,20 @@ export const bundledPack: Pack = {
     [MACRO_IDS.wizardToneContext]: { group: 'wizard', source: MACRO_WIZARD_TONE_CONTEXT },
     [MACRO_IDS.wizardSettingContext]: { group: 'wizard', source: MACRO_WIZARD_SETTING_CONTEXT },
     [MACRO_IDS.wizardStory]: { group: 'wizard', source: MACRO_WIZARD_STORY },
-    // architecture.md → Macros: generationContext, since they read its entity views.
+    // architecture.md → Macros: generationContext, since they read its variables or entity views.
     [MACRO_IDS.entityState]: { group: 'generationContext', source: ENTITY_STATE },
     [MACRO_IDS.itemLine]: { group: 'generationContext', source: ITEM_LINE },
-    [MACRO_IDS.classifierModeRule]: { group: 'staticContent', source: CLASSIFIER_MODE_RULE },
-    [MACRO_IDS.memoryBlocks]: { group: 'staticContent', source: MEMORY_BLOCKS },
-    [MACRO_IDS.narratorInstructions]: { group: 'staticContent', source: NARRATOR_INSTRUCTIONS },
-    [MACRO_IDS.outputFormatNarrative]: { group: 'staticContent', source: OUTPUT_FORMAT_NARRATIVE },
-    [MACRO_IDS.stateEmission]: { group: 'staticContent', source: STATE_EMISSION },
-    [MACRO_IDS.storyEntry]: { group: 'staticContent', source: STORY_ENTRY },
-    [MACRO_IDS.suggestionEmission]: { group: 'staticContent', source: SUGGESTION_EMISSION },
+    [MACRO_IDS.memoryBlocks]: { group: 'generationContext', source: MEMORY_BLOCKS },
+    [MACRO_IDS.stateEmission]: { group: 'generationContext', source: STATE_EMISSION },
+    [MACRO_IDS.suggestionEmission]: { group: 'generationContext', source: SUGGESTION_EMISSION },
     [MACRO_IDS.suggestionEmissionJson]: {
-      group: 'staticContent',
+      group: 'generationContext',
       source: SUGGESTION_EMISSION_JSON,
     },
+    [MACRO_IDS.classifierModeRule]: { group: 'staticContent', source: CLASSIFIER_MODE_RULE },
+    [MACRO_IDS.narratorInstructions]: { group: 'staticContent', source: NARRATOR_INSTRUCTIONS },
+    [MACRO_IDS.outputFormatNarrative]: { group: 'staticContent', source: OUTPUT_FORMAT_NARRATIVE },
+    [MACRO_IDS.storyEntry]: { group: 'staticContent', source: STORY_ENTRY },
     [MACRO_IDS.suggestionVoice]: { group: 'staticContent', source: SUGGESTION_VOICE },
     // chapter: only a close's task templates include them (C3).
     [MACRO_IDS.closeInstructions]: { group: 'chapter', source: CLOSE_INSTRUCTIONS },

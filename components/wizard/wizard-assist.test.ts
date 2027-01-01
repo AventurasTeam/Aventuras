@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { PromptHalves, ResolveModelConfig } from '@/lib/ai'
 import { emptyCastDraft, emptyWorkingState } from '@/lib/db'
-import { VARIABLES } from '@/lib/prompts'
 import { wizardStore } from '@/lib/stores'
 
 import {
@@ -551,27 +550,67 @@ describe('resolveWizardAssistModelId', () => {
 })
 
 describe('wizardTemplateContext', () => {
-  // The leak direction the generationContext parity test doesn't cover: that
-  // one asserts every declared variable is present, not that nothing else is.
-  it('emits no variable the wizard registry does not declare', () => {
+  const GENERATE = { shape: 'generate', guidance: '' } as const
+
+  it.each([
+    {
+      call: { shape: 'generate', guidance: 'steer' } as const,
+      keys: [
+        'cast',
+        'definition',
+        'guidance',
+        'lead',
+        'leadEntityId',
+        'lore',
+        'opening',
+        'startTime',
+      ],
+      carried: { guidance: 'steer' },
+    },
+    {
+      call: { shape: 'list', guidance: 'steer', suggested: ['Old Jorin'] } as const,
+      keys: [
+        'cast',
+        'definition',
+        'guidance',
+        'lead',
+        'leadEntityId',
+        'lore',
+        'opening',
+        'startTime',
+        'suggested',
+      ],
+      carried: { guidance: 'steer', suggested: ['Old Jorin'] },
+    },
+    {
+      call: { shape: 'refine', current: { label: 'Dry' }, instruction: 'darker' } as const,
+      keys: [
+        'cast',
+        'current',
+        'definition',
+        'instruction',
+        'lead',
+        'leadEntityId',
+        'lore',
+        'opening',
+        'startTime',
+      ],
+      carried: { current: { label: 'Dry' }, instruction: 'darker' },
+    },
+  ])('gives a $call.shape call exactly its keys', ({ call, keys, carried }) => {
     const state = {
       ...emptyWorkingState(),
       step: 4,
       effectiveDim: 512,
       effectiveDimTouched: true,
     }
-    const declared = new Set(VARIABLES.wizard.map((v) => v.name))
-    // `current` / `instruction` / `suggested` are declared but arrive per-call.
-    const ctx = wizardTemplateContext(state, '', {
-      current: {},
-      instruction: 'darker',
-      suggested: [],
-    })
-    expect(Object.keys(ctx).filter((k) => !declared.has(k))).toEqual([])
+    const ctx = wizardTemplateContext(state, call)
+    expect(Object.keys(ctx).sort()).toEqual(keys)
+    expect(ctx).toMatchObject(carried)
   })
 
   it('emits every registry variable a generate call carries', () => {
-    const keys = Object.keys(wizardTemplateContext(emptyWorkingState(), ''))
+    const keys = Object.keys(wizardTemplateContext(emptyWorkingState(), GENERATE))
     for (const name of [
       'definition',
       'leadEntityId',
@@ -594,13 +633,15 @@ describe('wizardTemplateContext', () => {
     })
 
     it('names the lead when it is an active character in the cast, its name on one line', () => {
-      const ctx = wizardTemplateContext(withLead({ name: 'Aria\nVane' }), '')
+      const ctx = wizardTemplateContext(withLead({ name: 'Aria\nVane' }), GENERATE)
       expect(ctx.lead).toEqual({ id: LEAD_ID, name: 'Aria Vane' })
     })
 
     it('is null for a staged lead, or with no lead set', () => {
-      expect(wizardTemplateContext(withLead({ status: 'staged' }), '').lead).toBeNull()
-      expect(wizardTemplateContext({ ...withLead({}), leadEntityId: null }, '').lead).toBeNull()
+      expect(wizardTemplateContext(withLead({ status: 'staged' }), GENERATE).lead).toBeNull()
+      expect(
+        wizardTemplateContext({ ...withLead({}), leadEntityId: null }, GENERATE).lead,
+      ).toBeNull()
     })
   })
 
@@ -616,13 +657,13 @@ describe('wizardTemplateContext', () => {
             worldTimeOrigin: { year: 1200, month: 3, day: 14, hour: 9, minute: 0, second: 0 },
           },
         },
-        '',
+        GENERATE,
       )
       expect(ctx.startTime).toBe('March 14, 1200 AD 09:00')
     })
 
     it('is null before the calendar step seeds a start moment', () => {
-      expect(wizardTemplateContext(emptyWorkingState(), '').startTime).toBeNull()
+      expect(wizardTemplateContext(emptyWorkingState(), GENERATE).startTime).toBeNull()
     })
   })
 
@@ -638,7 +679,7 @@ describe('wizardTemplateContext', () => {
         },
       ],
     }
-    const [castRow] = wizardTemplateContext(state, '').cast as Record<string, unknown>[]
+    const [castRow] = wizardTemplateContext(state, GENERATE).cast as Record<string, unknown>[]
     expect(castRow).not.toHaveProperty('parentUnknown')
     expect(castRow).toMatchObject({ id: 'loc_1', kind: 'location', parentLocationId: null })
   })
@@ -660,7 +701,10 @@ describe('wizardTemplateContext', () => {
         },
       ],
     }
-    const [character, location] = wizardTemplateContext(state, '').cast as Record<string, unknown>[]
+    const [character, location] = wizardTemplateContext(state, GENERATE).cast as Record<
+      string,
+      unknown
+    >[]
     expect(character).not.toHaveProperty('unresolvedFactionName')
     expect(character).toMatchObject({ id: 'char_1', kind: 'character', factionId: null })
     expect(location).not.toHaveProperty('unresolvedParentLocationName')
@@ -690,7 +734,7 @@ describe('wizardTemplateContext', () => {
         },
       ],
     }
-    const ctx = wizardTemplateContext(state, '')
+    const ctx = wizardTemplateContext(state, GENERATE)
     const [castRow] = ctx.cast as Record<string, unknown>[]
     const [loreRow] = ctx.lore as Record<string, unknown>[]
     expect(castRow).not.toHaveProperty('tags')
@@ -702,11 +746,5 @@ describe('wizardTemplateContext', () => {
       voice: 'clipped',
     })
     expect(loreRow).toMatchObject({ id: 'lore_1', title: 'Sealed Wells', category: 'cosmology' })
-  })
-
-  it('lets extra keys through — refine passes `current` / `instruction` that way', () => {
-    const ctx = wizardTemplateContext(emptyWorkingState(), 'steer', { instruction: 'darker' })
-    expect(ctx.guidance).toBe('steer')
-    expect(ctx.instruction).toBe('darker')
   })
 })

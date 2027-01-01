@@ -1,34 +1,43 @@
 import { Liquid } from 'liquidjs'
 
 import { registerFilters } from './filters'
-import type { MacroId } from './ids'
 import { SECTIONS, SectionCollector, SectionTag } from './sections'
 import type { Pack, RenderedPrompt, SectionedPrompt } from './types'
 
 export type TemplateHalf = 'system' | 'user'
 
-const HALVES: readonly TemplateHalf[] = ['system', 'user']
+export const TEMPLATE_HALVES: readonly TemplateHalf[] = ['system', 'user']
 
-// Halves and macros share the engine's one template map, so a macro id equal to a half key
-// would overwrite that half; createEngine rejects it.
-function halfKey(templateId: string, half: TemplateHalf): string {
+export function halfKey(templateId: string, half: TemplateHalf): string {
   return `${templateId}#${half}`
+}
+
+/**
+ * Macro ids that would overwrite a half in the engine's one map, or that equal a template's id,
+ * which would leave an include ambiguous to its author; in pack order.
+ */
+export function packIdCollisions(pack: Pack): string[] {
+  const taken = new Set(
+    Object.keys(pack.templates).flatMap((id) => [
+      id,
+      ...TEMPLATE_HALVES.map((half) => halfKey(id, half)),
+    ]),
+  )
+  return Object.keys(pack.macros).filter((id) => taken.has(id))
 }
 
 // In-memory `templates` (halves and macros) so `{% include 'id' %}` resolves from the pack.
 export function createEngine(pack: Pack): Liquid {
-  const templates: Record<string, string> = {}
+  const collision = packIdCollisions(pack).at(0)
+  if (collision !== undefined) {
+    throw new Error(`pack id collision: '${collision}' is already registered as a template or half`)
+  }
+  // No prototype: LiquidJS would find Object's members for `{% include 'constructor' %}`.
+  const templates: Record<string, string> = Object.create(null)
   for (const [id, entry] of Object.entries(pack.templates)) {
-    for (const half of HALVES) templates[halfKey(id, half)] = entry[half]
+    for (const half of TEMPLATE_HALVES) templates[halfKey(id, half)] = entry[half]
   }
-  for (const [id, entry] of Object.entries(pack.macros)) {
-    // Templates and macros share one id namespace; an id naming both would leave an include
-    // ambiguous to its author, so fail loud. The map check also covers half keys (see halfKey).
-    if (Object.hasOwn(pack.templates, id) || Object.hasOwn(templates, id)) {
-      throw new Error(`pack id collision: '${id}' is already registered as a template or half`)
-    }
-    templates[id] = entry.source
-  }
+  for (const [id, entry] of Object.entries(pack.macros)) templates[id] = entry.source
 
   // Safe to cache: `templates` is this engine's own copy, fixed once built.
   const engine = new Liquid({ templates, cache: true })
@@ -72,7 +81,7 @@ export function templateGlobals(
 }
 
 /** The context variables a macro reads, following its includes: a macro checked on its own. */
-export function macroGlobals(engine: Liquid, macroId: MacroId): Set<string> {
+export function macroGlobals(engine: Liquid, macroId: string): Set<string> {
   return new Set(engine.globalVariablesSync(engine.parseFileSync(macroId)))
 }
 
