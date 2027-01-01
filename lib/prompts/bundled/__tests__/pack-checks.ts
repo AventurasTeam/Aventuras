@@ -37,6 +37,16 @@ function ownIncludeSites(engine: Liquid, key: string): IncludeSite[] {
   )
 }
 
+/** Runs `check` over every node each source holds itself, not those of the macros it includes. */
+function linesPerSource(pack: Pack, check: (node: Template, engine: Liquid) => string[]): string[] {
+  const engine = createEngine(pack)
+  return sourcesOf(pack).flatMap(({ key }) =>
+    walkSource(engine, key, { followIncludes: false })
+      .flatMap((node) => check(node, engine))
+      .map((offence) => `${key}: ${offence}`),
+  )
+}
+
 type NodeCheck = (node: Template, engine: Liquid, supplied: ReadonlySet<string>) => string[]
 
 /** Runs `check` over every node each half reaches, through its includes; a half says a thing once. */
@@ -99,37 +109,28 @@ export function unevenIncludeArguments(pack: Pack): string[] {
 
 /** Names a `staticContent` macro reads that a site doesn't pass: it may read no context variable. */
 export function staticMacroContextReads(pack: Pack): string[] {
-  const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key }) =>
-    ownIncludeSites(engine, key)
-      .filter(({ macroId }) => pack.macros[macroId].group === 'staticContent')
-      .flatMap(({ macroId, keys }) =>
-        [...macroGlobals(engine, macroId)]
-          .filter((name) => !keys.has(name))
-          .map(
-            (name) =>
-              `${key}: ${macroId} reads '${name}': pass it as an argument, or move the macro to the variable's group`,
-          ),
-      ),
-  )
+  return linesPerSource(pack, (node, engine) => {
+    const site = includeSite(node)
+    if (site === null || pack.macros[site.macroId].group !== 'staticContent') return []
+    return [...macroGlobals(engine, site.macroId)]
+      .filter((name) => !site.keys.has(name))
+      .map(
+        (name) =>
+          `${site.macroId} reads '${name}': pass it as an argument, or move the macro to the variable's group`,
+      )
+  })
 }
 
 /** Tags LiquidJS stops reading partway, as at a filter on a `for`: it drops the rest silently. */
 export function unreadTagText(pack: Pack): string[] {
-  const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key }) =>
-    walkSource(engine, key, { followIncludes: false })
-      .filter((node) => node instanceof Tag)
-      // An inline comment's text is never read.
-      .filter((tag) => tag.name !== '#')
-      .flatMap(({ token }) => {
-        const { input, p, N } = token.tokenizer
-        const rest = input.slice(p, N).trim()
-        return rest === ''
-          ? []
-          : [`${key}: LiquidJS reads ${token.getText().trim()} only up to '${rest}'`]
-      }),
-  )
+  return linesPerSource(pack, (node) => {
+    // An inline comment's text is never read.
+    if (!(node instanceof Tag) || node.name === '#') return []
+    const { input, p, N } = node.token.tokenizer
+    const rest = input.slice(p, N).trim()
+    if (rest === '') return []
+    return [`LiquidJS reads ${node.token.getText().trim()} only up to '${rest}'`]
+  })
 }
 
 /** Where extractIncludes, which validatePackIncludes trusts, and the parser disagree on a source. */
@@ -151,11 +152,10 @@ export function includesTheRegexMisses(pack: Pack): string[] {
 
 /** Include, render and layout tags whose name isn't a literal, which no other check can follow. */
 export function includesByVariable(pack: Pack): string[] {
-  const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key }) =>
-    walkSource(engine, key, { followIncludes: false })
-      .filter((node) => node.partialScope !== undefined && node.partialScope() === undefined)
-      .map((node) => `${key}: ${node.token.getText()}`),
+  return linesPerSource(pack, (node) =>
+    node.partialScope !== undefined && node.partialScope() === undefined
+      ? [node.token.getText()]
+      : [],
   )
 }
 
@@ -213,15 +213,10 @@ export function strayExpressionReads(
 
 /** `render` tags, which hide the caller's variables; strayExpressionReads counts them anyway. */
 export function renderTags(pack: Pack): string[] {
-  const engine = createEngine(pack)
-  return sourcesOf(pack).flatMap(({ key }) =>
-    walkSource(engine, key, { followIncludes: false })
-      // By tag name: partialScope, which says `isolated`, is undefined for a variable's name.
-      .filter((node) => node instanceof Tag && node.name === 'render')
-      // A token inside a liquid tag keeps its line break.
-      .map(
-        (node) =>
-          `${key}: ${node.token.getText().trim()} (extend strayExpressionReads before using render)`,
-      ),
-  )
+  return linesPerSource(pack, (node) => {
+    // By tag name: partialScope, which says `isolated`, is undefined for a variable's name.
+    if (!(node instanceof Tag) || node.name !== 'render') return []
+    // A token inside a liquid tag keeps its line break.
+    return [`${node.token.getText().trim()} (extend strayExpressionReads before using render)`]
+  })
 }
