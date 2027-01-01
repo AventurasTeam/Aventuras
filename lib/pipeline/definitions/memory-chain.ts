@@ -127,6 +127,7 @@ function passDeferred(branchId: string): boolean {
 /**
  * Send's decision under the given settings: held first; a deferred pass, close catch-up or cadence
  * owes a pass; an owed close with nothing to catch up, the close. Reads only, open story or not.
+ * What refuses the Send itself, a branch a re-run holds or a pending swap, is its caller's.
  */
 export async function owedWorkOn(
   story: Pick<OpenStory, 'branchId' | 'settings'>,

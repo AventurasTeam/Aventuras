@@ -161,7 +161,7 @@ describe('runNowState', () => {
     },
   )
 
-  it('is disabled with no reason between the press and the end of its run', () => {
+  it('is disabled with no reason while the pass it started is out', () => {
     const disabled = { disabled: true, reason: undefined }
     expect(runNowState(input({ starting: true }))).toEqual(disabled)
     expect(runNowState(input({ starting: true, panel: 'held' }))).toEqual(disabled)

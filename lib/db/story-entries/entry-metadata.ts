@@ -194,7 +194,8 @@ export const entryMetadataSchema = z.object({
         .optional(),
       // Redundant on the happy path; the only inspectable remnant when a parse failed.
       raw: z.string().optional(),
-      // The reply's end cut the narrative's trailing block, parsed or not; true or absent.
+      // The reply was cut inside its last block, which may be `<suggestions>` after a whole state;
+      // true or absent.
       blockCutOff: z.literal(true).optional(),
     })
     .optional(),

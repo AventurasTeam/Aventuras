@@ -36,7 +36,7 @@ type BuildReportArgs = (
   failures: { field: string; detail: string }[]
   /** The trailing block's own text. Retained only when a field failed. */
   raw?: string
-  /** The reply's end cut the narrative's trailing block, parsed or not. */
+  /** The reply was cut inside its last block, which may be `<suggestions>` after a whole state. */
   blockCutOff?: true
   /** What apply.ts did with the emitted values. Absent when nothing was applied. */
   applied?: Pick<

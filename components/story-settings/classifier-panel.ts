@@ -42,7 +42,7 @@ export type RunNowInput = {
   openOnBranch: boolean
   editBlocked: boolean
   gateReason: string | undefined
-  /** Between the press and the run's end. */
+  /** The pass this block started is out; false while a prompt waits. */
   starting: boolean
 }
 

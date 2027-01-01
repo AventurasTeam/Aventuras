@@ -1041,6 +1041,14 @@ describe('owedWorkOn', () => {
       expect(await owedWorkAtSend('b1', ctx)).toBe('pass')
     })
 
+    it('owes the pass before a close due under the settings it is given', async () => {
+      const { db } = await makeHarness()
+      await seedRegion(db, ['opening', 'user_action', 'ai_reply'])
+
+      const story = storyOnB1({ classifierCadence: 50, chapterTokenThreshold: 300 })
+      expect(await owedWorkOn(story, { db })).toEqual({ work: 'pass', closeOwed: true })
+    })
+
     it.each([
       [2, 'pass'],
       [3, null],
@@ -1054,6 +1062,36 @@ describe('owedWorkOn', () => {
         expect((await owedWorkOn(storyOnB1({ classifierCadence }), { db })).work).toBe(work)
       },
     )
+  })
+})
+
+// Story Settings can open on a story while the reader holds another.
+describe('owedWorkOn with another story open', () => {
+  const openElsewhere = () => {
+    currentStoryStore.set({
+      storyId: 's2',
+      branchId: 'b2',
+      definition: STORY_DEFINITION,
+      settings: { ...STORY_SETTINGS, classifierCadence: 1, chapterAutoClose: false },
+    })
+  }
+
+  it('owes a close due on its own branch, whatever the open story closes', async () => {
+    const { db } = await makeHarness()
+    await seedRegion(db, ['opening', 'user_action', 'ai_reply'])
+    openElsewhere()
+
+    const story = storyOnB1({ classifierCadence: 50, chapterTokenThreshold: 300 })
+    expect(await owedWorkOn(story, { db })).toEqual({ work: 'pass', closeOwed: true })
+  })
+
+  it("owes nothing under its own cadence, though the open story's is due", async () => {
+    const { db } = await makeHarness()
+    await seedEntries(db, 2)
+    openElsewhere()
+
+    const story = storyOnB1({ classifierCadence: 50 })
+    expect(await owedWorkOn(story, { db })).toEqual({ work: null, closeOwed: false })
   })
 })
 

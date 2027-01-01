@@ -11,7 +11,10 @@ export type BranchRead<T> = {
   data: T | null
   /** The last read to settle failed; `data` stays what the last good one brought. */
   failed: boolean
-  /** A read of the key as it stands (branch, deps, settle count) has settled; false while hidden. */
+  /**
+   * A read of the key as it stands (branch, deps, settle count) has settled; false while hidden.
+   * Perhaps one from before the tab was hidden: an edit in the reader moves no key.
+   */
   current: boolean
 }
 

@@ -36,7 +36,8 @@ type MemoryKnobsPanelProps = {
 
 /**
  * ONE section over one draft: Classifier's overlap indicator and Prompt context's full-chapter
- * hint read other groups' unsaved values. The slots stay outside the save session.
+ * hint read other groups' unsaved values. No slot is a section of the session, though a press in
+ * one may ask through its `requestLeave`.
  */
 export function MemoryKnobsPanel({
   settings,
