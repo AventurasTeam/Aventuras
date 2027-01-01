@@ -1011,6 +1011,10 @@ describe('one conversation per part under single', () => {
       'reasoning whose opening tag the prompt held',
       [{ type: 'text', text: 'Not lore.\n</think>\n' }],
     ],
+    [
+      'reasoning that quotes its closing tag',
+      [{ type: 'text', text: 'A </think> here.\n</think>\n' }],
+    ],
     ['no model message', null],
   ])('starts the next task fresh after a finish with %s', async (_, content) => {
     __setCloseAgentSlots(prose(standIn('lore'), standIn('identity')))
