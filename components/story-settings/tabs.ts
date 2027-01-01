@@ -42,7 +42,9 @@ function isStorySettingsTabId(value: string | undefined): value is StorySettings
 type TabParams = { tab: string | undefined; slot: string | undefined }
 
 /** The open tab, and the Models row a link asked for until the panel lands on it. */
-type TabState = { selected: StorySettingsTabId | null; landingSlot: StoryOverrideTarget | null }
+type TabState =
+  | { selected: 'models'; landingSlot: StoryOverrideTarget | null }
+  | { selected: Exclude<StorySettingsTabId, 'models'> | null; landingSlot: null }
 
 type TabRequest = { id: StorySettingsTabId; slot: StoryOverrideTarget | null }
 
@@ -61,7 +63,7 @@ function openTabState(
   id: StorySettingsTabId | null,
   slot: StoryOverrideTarget | null = null,
 ): TabState {
-  return { selected: id, landingSlot: id === 'models' ? slot : null }
+  return id === 'models' ? { selected: id, landingSlot: slot } : { selected: id, landingSlot: null }
 }
 
 /** Returns the state itself when no landing is pending. */

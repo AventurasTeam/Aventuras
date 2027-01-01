@@ -17,8 +17,11 @@ import {
 export type StorySettingsTabsInput = {
   /** The route's `?tab=` and `?slot=`, each through `singleParam`. */
   params: TabParams
-  /** Merges into the route's params, as `navigation.setParams` does; `undefined` clears a key. Stable. */
-  setParams: (params: Partial<TabParams>) => void
+  /**
+   * Merges into the route's params, as `navigation.setParams` does: an absent `tab` is kept,
+   * `undefined` clears. Every write clears `slot`: left there, a later press lands on it. Stable.
+   */
+  setParams: (params: { tab?: StorySettingsTabId; slot: undefined }) => void
   isPhone: boolean
   session: Pick<SaveSessionApi, 'snapshot' | 'requestLeave'>
 }
