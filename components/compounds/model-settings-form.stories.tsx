@@ -322,7 +322,9 @@ async function expectCloseSection(shown: 'noted' | 'plain' | 'absent') {
   expect(within(section).getByText(COPY.chapterClose)).toBeVisible()
   expect(within(section).getByRole('radiogroup', { name: COPY.conversation })).toBeVisible()
   expect(within(section).getByRole('radiogroup', { name: COPY.tools })).toBeVisible()
-  expect(within(section).getByText(COPY.conversationHint)).toHaveTextContent(/needs a large window/)
+  expect(within(section).getByText(COPY.conversationHint)).toHaveTextContent(
+    /needs a large context window/,
+  )
   if (shown === 'noted') {
     expect(screen.getByTestId('form-closeNote')).toHaveTextContent(COPY.closeNote)
   } else {

@@ -1087,7 +1087,7 @@
                    Segments, not SwitchRows: each picks between two named values, neither of them "off". -->
               <div class="model-list-head">
                 <h4>Chapter close</h4>
-                <span class="meta">does nothing for any other agent</span>
+                <span class="meta">read only when a chapter closes, on the profile assigned to Lore management</span>
               </div>
               <div class="field-row">
                 <div class="field-label">conversation
@@ -1098,7 +1098,7 @@
                     <span class="seg active">split</span>
                     <span class="seg">single</span>
                   </div>
-                  <div class="ctx-info"><b>single</b> needs a large window.</div>
+                  <div class="ctx-info"><b>single</b> sends more tokens and needs a large context window.</div>
                 </div>
               </div>
               <div class="field-row">
@@ -1110,7 +1110,7 @@
                     <span class="seg active">separate</span>
                     <span class="seg">shared</span>
                   </div>
-                  <div class="ctx-info"><b>shared</b> keeps the chapter cached on more models, at some cost to a weak one. Under <b>single</b>, disabled and showing <b>shared</b>: one conversation always shares its tools.</div>
+                  <div class="ctx-info"><b>shared</b> lets more models reuse the cached chapter, but a weak model may do worse. Under <b>single</b>, disabled and showing <b>shared</b>: one conversation always shares its tools.</div>
                 </div>
               </div>
 

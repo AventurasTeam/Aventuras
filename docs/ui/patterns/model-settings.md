@@ -131,8 +131,8 @@ Used by:
   ([`chapter-close.md → Conversations`](../../memory/chapter-close.md#conversations)):
   - **Conversation** (`split` / `single`): one conversation per task,
     or one shared conversation per chapter part across its prose tasks
-    (`Happenings` and `Awareness` stay separate). `single` needs a large
-    window.
+    (`Happenings` and `Awareness` stay separate). The hint says what
+    `single` costs: more tokens sent, and a large window.
   - **Tools** (`separate` / `shared`): each task's own tools, or the
     shared per-part prose tool list (14 tools) on every prose task
     (`Happenings` and `Awareness` keep their own tools). `shared` keeps
@@ -204,7 +204,9 @@ temperature reads it as a decimal point (`0,7`).
 | `lore-mgmt` override | ✓                 | ✓             | ✓               |
 
 An agent profile can serve any agent, so it shows the Chapter close
-segments under a label that says they do nothing for any other agent.
+segments under a note that only a chapter close reads them, on the
+profile assigned to `Lore management`, a name that doesn't say it closes
+chapters.
 An override serves one slot, so only the `lore-mgmt` row shows them,
 with no such note. An unset field means the call's own fallback on
 either owner.
