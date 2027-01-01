@@ -44,11 +44,11 @@ async function runWrote(branchId: string, actionId: string, ctx: DbCtx): Promise
   )
   if (read.ok) return read.value.length > 0
   // The run committed: a check that can't read must not turn into a start that failed.
-  logger.warn('action_layer.summary_regen_check_failed', {
-    branchId,
-    actionId,
-    error: messageOf(read.error),
-  })
+  logger.warn(
+    'action_layer.summary_regen_check_failed',
+    { branchId, error: messageOf(read.error) },
+    { actionId },
+  )
   return true
 }
 

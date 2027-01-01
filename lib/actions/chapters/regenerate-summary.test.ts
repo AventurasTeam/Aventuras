@@ -396,11 +396,12 @@ describe('startChapterSummaryRegen starts', () => {
     expect(
       getDiagnosticsSnapshot()
         .logEntries.filter((e) => e.kind === 'action_layer.summary_regen_check_failed')
-        .map(({ level, fields }) => ({ level, fields })),
+        .map(({ level, actionId, fields }) => ({ level, actionId, fields })),
     ).toEqual([
       {
         level: 'warn',
-        fields: { branchId: c.fx.branchId, actionId, error: 'database is locked' },
+        actionId,
+        fields: { branchId: c.fx.branchId, error: 'database is locked' },
       },
     ])
   })
