@@ -5,12 +5,14 @@ import {
   STORY_SETTINGS_DEFAULTS,
   emptyEntityState,
   storyEntries,
+  type Entity,
   type EntryMetadata,
   type StoryEntry,
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { IdBiMap } from '@/lib/ids'
+import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import { renderTemplate, TEMPLATE_IDS, VARIABLES, type TemplateId } from '@/lib/prompts'
 import type {
   Candidate,
@@ -25,6 +27,7 @@ import { currentStoryStore, entitiesStore, entriesStore } from '@/lib/stores'
 import { countTokens } from '@/lib/tokens'
 import {
   emptyEntityView,
+  resolveLead,
   type CharacterStateView,
   type FactionStateView,
   type ItemStateView,
@@ -2593,5 +2596,151 @@ describe('buildGenerationContext — lead marks', () => {
     expect(def('entries')?.infoFields?.map((f) => f.name)).toContain('leadMark')
     expect(def('lastTurns')?.infoFields?.map((f) => f.name)).toContain('leadMark')
     expect(def('lead')?.description).not.toContain('dangles')
+  })
+})
+
+// The transform alone, over rows its caller read: a story that isn't open assembles as an open one.
+describe('assembleGenerationContext', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const MARA = 'char_00000000-0000-4000-8000-00000000c001'
+  const JORIN = 'char_00000000-0000-4000-8000-00000000c002'
+  const HAND = 'fact_00000000-0000-4000-8000-00000000c003'
+  const ELDRA = 'loc_00000000-0000-4000-8000-00000000c004'
+  const INN = 'loc_00000000-0000-4000-8000-00000000c005'
+  const KEY = 'item_00000000-0000-4000-8000-00000000c006'
+  const CHEST = 'item_00000000-0000-4000-8000-00000000c007'
+
+  const row = (over: Parameters<typeof makeEntity>[0]): Entity =>
+    makeEntity({ branchId: 'b1', ...over })
+  const CAST = [
+    row({
+      id: MARA,
+      kind: 'character',
+      name: 'Mara',
+      isLead: 1,
+      state: { ...emptyEntityState('character'), faction_id: HAND, inventory: [KEY] },
+    }),
+    row({ id: JORIN, kind: 'character', name: 'Jorin' }),
+    row({ id: HAND, kind: 'faction', name: 'The Silver Hand' }),
+    row({ id: ELDRA, kind: 'location', name: 'Eldra', state: { parent_location_id: null } }),
+    row({ id: INN, kind: 'location', name: 'The Anchor', state: { parent_location_id: ELDRA } }),
+    row({ id: KEY, kind: 'item', name: 'Silver Key', state: { at_location_id: null } }),
+    row({ id: CHEST, kind: 'item', name: 'the iron chest', state: { at_location_id: INN } }),
+  ]
+
+  // The opening was written under Jorin, so the history carries a lead mark.
+  const turn = (
+    position: number,
+    kind: StoryEntry['kind'],
+    content: string,
+    leadId: string,
+  ): StoryEntry => ({
+    id: `entry_${position}`,
+    branchId: 'b1',
+    position,
+    kind,
+    content,
+    contentTokens: position === 1 ? 12 : null,
+    chapterId: null,
+    metadata: { sceneEntities: [MARA], currentLocationId: INN, worldTime: position * 60, leadId },
+    createdAt: position,
+  })
+  const TURNS = [
+    turn(1, 'opening', 'The tide is out, and the inn stands open.', JORIN),
+    turn(2, 'ai_reply', 'Mara counts the boats from the doorway.', MARA),
+    turn(3, 'user_action', 'I try the key in the chest.', MARA),
+  ]
+
+  const FLOOR = retrievalSuccess({
+    floor: {
+      sceneEntities: [entityRow(MARA, 'Mara')],
+      currentLocation: { ...entityRow(INN, 'The Anchor'), kind: 'location' },
+      sceneFactions: [{ ...entityRow(HAND, 'The Silver Hand'), kind: 'faction' }],
+      activeThreads: [threadRow(THR_ID, 'Find the heir')],
+      alwaysEntities: [entityRow(JORIN, 'Jorin')],
+      alwaysLore: [loreRow(LORE_ID, 'The Compact')],
+    },
+  })
+  const WIDE = storySettings({ partialChapterBuffer: 10, protectedBuffer: 0 })
+  const FLAGS = { piggybackFires: true, suggestionsFire: true, priceHistory: true }
+
+  async function assembled(entities: Entity[], retrieval: RetrievalSuccess | undefined) {
+    const { assembleGenerationContext, readGenerationSources } =
+      await import('./generation-context')
+    const templateId = TEMPLATE_IDS.perTurnNarrative
+    const sources = await readGenerationSources(testDb.db, {
+      branchId: 'b1',
+      settings: WIDE,
+      templateId,
+    })
+    return assembleGenerationContext(
+      {
+        ...sources,
+        definition: definition as never,
+        settings: WIDE,
+        entities,
+        lead: resolveLead(new Map(entities.map((e) => [e.id, e])), 'b1'),
+        idMap: new IdBiMap(),
+        retrieval,
+      },
+      { templateId, ...FLAGS },
+    )
+  }
+
+  it.each<[string, RetrievalSuccess | undefined]>([
+    ['over a floor', FLOOR],
+    ['with no retrieval', undefined],
+  ])('gives what the builder gives %s, with every store empty', async (_label, retrieval) => {
+    const built = await buildLoad({
+      entities: CAST,
+      entries: TURNS,
+      settings: WIDE,
+      retrieval,
+      ...FLAGS,
+    })
+    currentStoryStore.__reset()
+    entitiesStore.__reset()
+
+    const alone = await assembled(CAST, retrieval)
+
+    expect({ ok: true, ...alone }).toStrictEqual(built)
+    expect(Object.keys(built).sort()).toEqual([
+      'context',
+      'historyProse',
+      'idMap',
+      'injectedHappenings',
+      'leadId',
+      'mapCurrentLocationId',
+      'ok',
+      'stateShownIds',
+    ])
+    expect(alone.leadId).toBe(MARA)
+    expect(alone.context.entities).toHaveLength(CAST.length)
+    expect(alone.context.entries).toHaveLength(TURNS.length)
+    expect(alone.context.structuralLocation?.name ?? null).toBe(
+      retrieval === undefined ? null : 'The Anchor',
+    )
+    for (const key of RETRIEVED_KEYS) expect(alone.context[key]).toEqual([])
+  })
+
+  // Estimates run the assembly outside any turn, so a double it logged would repeat with each one.
+  it('leaves a double lead for the builder to log', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const flagged = CAST.map((e) => (e.kind === 'character' ? { ...e, isLead: 1 as const } : e))
+
+    await buildLoad({ entities: flagged, entries: TURNS, settings: WIDE })
+    expect(error).toHaveBeenCalledExactlyOnceWith('pipeline.lead_double', {
+      site: 'generation-context',
+      branchId: 'b1',
+      ids: [MARA, JORIN],
+    })
+
+    error.mockClear()
+    const { context } = await assembled(flagged, undefined)
+    expect(context.lead).toBeNull()
+    expect(error).not.toHaveBeenCalled()
   })
 })
