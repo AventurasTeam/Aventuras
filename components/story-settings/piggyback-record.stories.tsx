@@ -75,7 +75,7 @@ const turn = (
   cut: PiggybackRecordFellBack['cut'] = null,
 ): PiggybackRecordFellBack => ({ entryId: `entry_${position}`, position, fields, cut })
 
-/** Twenty turns over two models: one that writes the block most of the time, one tried once before. */
+/** Twenty turns: most on a model that usually writes the block, one on a model tried before. */
 const MIXED: PiggybackRecordData = {
   lines: [
     { model: 'gemma-4-26b', parsed: 14, fellBack: 3, cutOff: 2 },

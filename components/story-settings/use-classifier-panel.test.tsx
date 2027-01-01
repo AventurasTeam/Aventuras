@@ -165,7 +165,7 @@ describe('useClassifierPanel', () => {
     await shows(panel, idleState(47, 4))
   })
 
-  // A close picked by hand owes a pass, and a pick its pre-flight refuses goes with no run to settle.
+  // A picked close owes a pass, and one refused at its pre-flight is dropped with no run to settle.
   it("reads again once the close picked on the branch is dropped, not another branch's", async () => {
     generationStore.setPendingClose('br_1', { endEntryId: 'e9' })
     generationStore.setPendingClose('br_other', { endEntryId: 'e9' })
