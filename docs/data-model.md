@@ -2609,10 +2609,12 @@ undo of the edit restores both; a regenerate replaces the entry and the
 mark with it. Untranslated, like `model`.
 
 A reply cut once its trailing block had begun keeps its whole story
-text, so it takes no `cutOff`; the narrative attempt's report records
-the cut instead, as `stateReport.blockCutOff`. A cut block may still
-parse, a cut in `<suggestions>` after `</state>` for one. The mark
-exists for the
+text, so it takes no `cutOff`. When it ends inside a trailing block left
+unfinished, an opener cut mid-name included, the narrative attempt's
+report records the cut instead, as `stateReport.blockCutOff`; a reply
+that stops right after a closed block takes neither mark. A cut block
+may still parse, a cut in `<suggestions>` after `</state>` for one. The
+mark exists for the
 [piggyback record](./memory/classifier.md#piggyback-record), which
 reads a turn that fell back with it as cut off rather than as a model
 that can't write the block. No card notice shows it; on a turn that

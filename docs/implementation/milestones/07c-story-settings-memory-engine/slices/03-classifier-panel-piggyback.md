@@ -245,12 +245,14 @@ block as cut off, not as a model that can't write the block
   (`per-turn.ts:356-360`, `lib/piggyback/parse.test.ts:235-250`).
 - **Three write points.**
   - **The narrative report** (`per-turn.ts:459-468`) passes
-    `blockCutOff: true` when `cut?.inBlock` is true. That is the case
-    `per-turn.ts:386` logs as `in-block` and `:520` keeps out of
-    `cutOff`; the log line and `cutOff` stay as they are. Only the
-    narrative's own report carries it: with piggyback off the narrative
-    writes no report, so the mark has nowhere to go and the turn reads
-    as not tried.
+    `blockCutOff: true` when the cut left the last trailing block
+    unfinished (`readCutOffReply`'s `blockOpen`). That is narrower than
+    the case `per-turn.ts:386` logs as `in-block` and `:520` keeps out
+    of `cutOff`: a reply that stops right after a closed block is in
+    that case and takes no mark. The log line and `cutOff` stay as they
+    are. Only the narrative's own report carries it: with piggyback off
+    the narrative writes no report, so the mark has nowhere to go and
+    the turn reads as not tried.
   - **The fallback's rebuild after a recovered turn**
     (`per-turn-piggyback.ts:664-675`) passes
     `priorReport?.blockCutOff`, beside the prior `failedFields` and
@@ -642,11 +644,11 @@ each adds its own (C8). The seeded stories have piggyback on
    `blockCutOff: true` when given it and leaves it absent otherwise,
    for both layers.
 3. `lib/pipeline/definitions/per-turn.test.ts`: with piggyback on, a
-   reply cut inside its trailing block commits with
+   reply that ends inside a trailing block left unfinished commits with
    `stateReport.blockCutOff` true and no `cutOff`; a reply cut in its
-   prose commits with `cutOff` and no `blockCutOff`; an uncut reply has
-   neither; with piggyback off, an in-block cut writes no narrative
-   report.
+   prose commits with `cutOff` and no `blockCutOff`; a reply that stops
+   right after a closed block has neither mark, as has an uncut reply;
+   with piggyback off, an in-block cut writes no narrative report.
 4. `lib/pipeline/definitions/per-turn-piggyback.test.ts`: after a fold
    that failed on a cut block, the fallback's successful rebuild keeps
    `blockCutOff` beside the narrative's `failedFields`, and the
