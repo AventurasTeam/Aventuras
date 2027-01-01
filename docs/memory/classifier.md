@@ -1016,8 +1016,8 @@ so the reader alone doesn't point at these turns.
 "Parsed" means the block's format held, not that what it extracted is
 right; the world-state panel shows that per turn. The record names the
 span it counts. Once a count shows a cut-off turn, it says what that
-means, and that a higher max output for the narrative model usually
-helps. With piggyback on and no tried turn among those it reads, the
+means, that the fallback classifier still gets the turn, and that a
+higher max output for the narrative model usually helps. With piggyback on and no tried turn among those it reads, the
 record says no recent turn has tried it; with piggyback off it still
 shows earlier tries, and nothing when there are none. A failed read
 shows a muted line saying so, over an earlier record too, whose counts
