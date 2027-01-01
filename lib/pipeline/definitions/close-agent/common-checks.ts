@@ -4,7 +4,10 @@ import { TURN_PREFIX, type CloseIds } from './ids'
 import { keyedReason } from './reason-key'
 import { FULL_ID_SHAPE, type ToolContext } from './tool'
 
-/** Rows a task and part has read: seeded by its start, then read_row and landed creates (C11). */
+/**
+ * Rows a task and part has read since its start, or since a reset ran it again: seeded by it, then
+ * read_row and landed creates (C11).
+ */
 export type ReadSet = {
   has: (row: GuardRow) => boolean
   add: (rows: readonly GuardRow[]) => void

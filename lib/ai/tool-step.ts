@@ -91,7 +91,7 @@ export type ToolStepResult =
     }
   | {
       status: 'failed'
-      /** A second cut stops the task instead. */
+      /** A second cut comes back as `stopped` instead. */
       error: Exclude<CallRetryError, { tier: 'reply-cut-off' }>
       recoverable: readonly CallRetryError[]
     }

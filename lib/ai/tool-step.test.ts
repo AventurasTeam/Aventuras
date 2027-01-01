@@ -1144,7 +1144,7 @@ const CUT_AT_DEFAULT = {
 
 const cutLogs = () => warnings('provider.reply_cut_off')
 
-// generation-pipeline.md → Cut-off replies: a step's cut is retried once, then stops its task.
+// generation-pipeline.md → Cut-off replies: a step's cut is retried once, then comes back `stopped`.
 describe('generateToolStep: a reply cut off', () => {
   it('retries a cut once, and returns the next reply with the cut in recoverable', async () => {
     answers = [cutReply(), DONE]
