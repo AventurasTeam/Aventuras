@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
@@ -236,4 +236,73 @@ export const PhoneSheetNote: Story = {
       <Demo presets={GENRE_PRESETS} ariaLabel="Browse genre presets" onPick={fn()} />
     </View>
   ),
+}
+
+const GATED = 'Generation is in flight. Cancel to edit.'
+
+export const Disabled: Story = {
+  render: () => (
+    <View className="w-96 rounded-md bg-bg-base p-6">
+      <PresetBrowser
+        presets={GENRE_PRESETS}
+        ariaLabel="Browse genre presets"
+        onPick={fn()}
+        disabled
+        disabledReason={GATED}
+      />
+    </View>
+  ),
+  play: async () => {
+    // An icon button's name is its reason while it is disabled.
+    const trigger = screen.getByRole('button', { name: GATED })
+    expect(trigger).toBeDisabled()
+    expect(screen.getByTitle(GATED)).toBeInTheDocument()
+    await userEvent.click(trigger, { pointerEventsCheck: 0 })
+    expect(screen.queryByRole('dialog', { name: 'Browse genre presets' })).not.toBeInTheDocument()
+  },
+}
+
+// F2 flips `disabled` with no click, which would close the popover from outside and hide whether
+// the prop did.
+function DisableToggleDemo() {
+  const [disabled, setDisabled] = useState(false)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') setDisabled((prev) => !prev)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+  return (
+    <View className="w-96 rounded-md bg-bg-base p-6">
+      <PresetBrowser
+        presets={GENRE_PRESETS}
+        ariaLabel="Browse genre presets"
+        onPick={() => undefined}
+        disabled={disabled}
+        disabledReason={disabled ? GATED : undefined}
+      />
+    </View>
+  )
+}
+
+export const ClosesWhenDisabled: Story = {
+  render: () => <DisableToggleDemo />,
+  play: async () => {
+    const list = () => screen.queryByRole('dialog', { name: 'Browse genre presets' })
+    const trigger = screen.getByRole('button', { name: 'Browse genre presets' })
+    await userEvent.click(trigger)
+    await screen.findByRole('dialog', { name: 'Browse genre presets' })
+
+    await userEvent.keyboard('{F2}')
+    await waitFor(() => expect(list()).not.toBeInTheDocument())
+    expect(trigger).toBeDisabled()
+
+    // Enabled again, the list stays shut until it is pressed.
+    await userEvent.keyboard('{F2}')
+    await waitFor(() => expect(trigger).toBeEnabled())
+    expect(list()).not.toBeInTheDocument()
+    await userEvent.click(trigger)
+    expect(await screen.findByRole('dialog', { name: 'Browse genre presets' })).toBeVisible()
+  },
 }

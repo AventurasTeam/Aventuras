@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { Platform, View } from 'react-native'
 
 import { EntityKindIcon } from '@/components/entity/entity-kind-icon'
@@ -30,6 +30,10 @@ type EntityPickerProps = {
   disabled?: boolean
   disabledReason?: string
   clearable?: boolean
+  /** Adds a first row of this name, which picks null and reads selected while the value is null. */
+  noneLabel?: string
+  /** Shown when there is nothing to pick. */
+  emptyLabel?: string
   'aria-invalid'?: boolean | 'true' | 'false'
   testID?: string
   /** A muted note after a row's name — an item's current whereabouts, say. */
@@ -38,10 +42,44 @@ type EntityPickerProps = {
   onOpen?: (id: string) => void
 }
 
+type PickerRow = { kind: 'none'; label: string } | { kind: 'entity'; entity: Entity }
+
+// Beside entity ids in one list: no `char_<uuid>` id reads like this.
+const NONE_ROW_ID = 'entity-picker:none'
+
 const KIND_ORDER: readonly EntityKind[] = ['character', 'location', 'item', 'faction']
 
 function compareEntityRows(a: Entity, b: Entity): number {
   return collate(a.name, b.name) || compareAge(a, b)
+}
+
+/** One entity in a picker's list: kind, name, an optional note, and a tag unless it is active. */
+export function EntityPickerRow({ entity, hint }: { entity: Entity; hint?: string }): ReactElement {
+  return (
+    <View className="min-w-0 flex-1 flex-row items-center gap-2">
+      <View className="shrink-0">
+        <EntityKindIcon kind={entity.kind} />
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text size="sm" className="shrink" numberOfLines={1}>
+          {entity.name}
+        </Text>
+      </View>
+      {/* Capped so a long "held by A, B, C" truncates itself, not the name. */}
+      {hint ? (
+        <View className="min-w-0 max-w-[50%] shrink">
+          <Text size="xs" variant="muted" numberOfLines={1}>
+            {hint}
+          </Text>
+        </View>
+      ) : null}
+      {entity.status !== 'active' ? (
+        <View className="shrink-0">
+          <Tag tone={ENTITY_STATUS_TONE[entity.status]}>{t(`world:status.${entity.status}`)}</Tag>
+        </View>
+      ) : null}
+    </View>
+  )
 }
 
 /**
@@ -59,6 +97,8 @@ export function EntityPicker({
   disabled,
   disabledReason,
   clearable = true,
+  noneLabel,
+  emptyLabel,
   'aria-invalid': ariaInvalid,
   testID,
   rowHint,
@@ -75,21 +115,19 @@ export function EntityPicker({
   const hasValue = value != null
   const missing = hasValue && selected == null
 
-  const sections = useMemo<Section<Entity>[]>(() => {
+  const sections = useMemo<Section<PickerRow>[]>(() => {
     const needle = searchTerm(query)
+    const matches = (name: string) => needle === '' || searchTerm(name).includes(needle)
     const excluded = new Set(excludeIds ?? [])
     const eligible = entities.filter(
-      (e) =>
-        kinds.includes(e.kind) &&
-        (!excluded.has(e.id) || e.id === value) &&
-        (needle === '' || searchTerm(e.name).includes(needle)),
+      (e) => kinds.includes(e.kind) && (!excluded.has(e.id) || e.id === value) && matches(e.name),
     )
-    return KIND_ORDER.filter((kind) => kinds.includes(kind))
-      .map((kind): Section<Entity> => {
+    const byKind = KIND_ORDER.filter((kind) => kinds.includes(kind)).map(
+      (kind): Section<PickerRow> => {
         const rows = eligible
           .filter((e) => e.kind === kind)
           .sort(compareEntityRows)
-          .map<Row<Entity>>((e) => ({ id: e.id, data: e }))
+          .map<Row<PickerRow>>((e) => ({ id: e.id, data: { kind: 'entity', entity: e } }))
         if (kinds.length <= 1) return { id: kind, rows }
         const label = t(`world:categories.${kind}`)
         return {
@@ -108,22 +146,31 @@ export function EntityPicker({
           headerLabel: label,
           rows,
         }
-      })
-      .filter((section) => section.rows.length > 0)
-  }, [entities, kinds, excludeIds, query, value])
+      },
+    )
+    const none: Section<PickerRow>[] =
+      noneLabel !== undefined && matches(noneLabel)
+        ? [{ id: 'none', rows: [{ id: NONE_ROW_ID, data: { kind: 'none', label: noneLabel } }] }]
+        : []
+    return [...none, ...byKind].filter((section) => section.rows.length > 0)
+  }, [entities, kinds, excludeIds, query, value, noneLabel])
 
-  const handleActivate = useCallback((row: Row<Entity>) => onChange(row.data.id), [onChange])
+  const handleActivate = useCallback(
+    (row: Row<PickerRow>) => onChange(row.data.kind === 'none' ? null : row.data.entity.id),
+    [onChange],
+  )
+  const selectedRowId = value ?? (noneLabel === undefined ? undefined : NONE_ROW_ID)
 
   return (
-    <SearchableOverlayList<Entity>
+    <SearchableOverlayList<PickerRow>
       searchPlacement="in-overlay"
       searchPlaceholder={t('picker.entitySearch')}
       onQueryChange={setQuery}
       sections={sections}
       open={open}
       onOpenChange={setOpen}
-      selectedRowIds={value == null ? undefined : [value]}
-      initialScrollRowId={value ?? undefined}
+      selectedRowIds={selectedRowId === undefined ? undefined : [selectedRowId]}
+      initialScrollRowId={selectedRowId}
       sheetSize="medium"
       matchTriggerWidth
       ariaLabel={label}
@@ -170,39 +217,20 @@ export function EntityPicker({
           )}
         </PickerField>
       )}
-      renderRow={(row) => {
-        const hint = rowHint?.(row.data)
-        return (
-          <View className="min-w-0 flex-1 flex-row items-center gap-2">
-            <View className="shrink-0">
-              <EntityKindIcon kind={row.data.kind} />
-            </View>
-            <View className="min-w-0 flex-1">
-              <Text size="sm" className="shrink" numberOfLines={1}>
-                {row.data.name}
-              </Text>
-            </View>
-            {/* Capped so a long "held by A, B, C" truncates itself, not the name. */}
-            {hint ? (
-              <View className="min-w-0 max-w-[50%] shrink">
-                <Text size="xs" variant="muted" numberOfLines={1}>
-                  {hint}
-                </Text>
-              </View>
-            ) : null}
-            {row.data.status !== 'active' ? (
-              <View className="shrink-0">
-                <Tag tone={ENTITY_STATUS_TONE[row.data.status]}>
-                  {t(`world:status.${row.data.status}`)}
-                </Tag>
-              </View>
-            ) : null}
+      renderRow={(row) =>
+        row.data.kind === 'none' ? (
+          <View className="min-w-0 flex-1 flex-row items-center">
+            <Text size="sm" numberOfLines={1}>
+              {row.data.label}
+            </Text>
           </View>
+        ) : (
+          <EntityPickerRow entity={row.data.entity} hint={rowHint?.(row.data.entity)} />
         )
-      }}
+      }
       renderEmpty={(activeQuery) => (
         <Text size="sm" variant="muted" className="p-3">
-          {activeQuery ? t('picker.entityNoResults') : t('picker.entityNone')}
+          {activeQuery ? t('picker.entityNoResults') : (emptyLabel ?? t('picker.entityNone'))}
         </Text>
       )}
       onActivate={handleActivate}
