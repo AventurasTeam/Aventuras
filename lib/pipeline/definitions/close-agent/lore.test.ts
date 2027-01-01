@@ -185,6 +185,10 @@ describe('loreTask', () => {
       left: 0,
       bodyChars: 1200,
     })
+    const spent = await startOf({ landedCalls: () => 3 })
+    const { user } = loreTask.render(spent.start!, { ...spent.ctx, writesSoFar: '' })
+    expect(user).toContain('with create_lore and update_lore.')
+    expect(user).toContain('At most 3 new lore rows per chapter, across all its parts; 0 left.')
   })
 
   it("reads only the close's branch, where a fork holds a lore row of its own", async () => {

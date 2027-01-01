@@ -75,7 +75,7 @@ describe('resetAppSettings', () => {
     expect(row?.updatedAt).toBe(1_800_000_000_000)
   })
 
-  // Through SQL: `.set()` drops a key the defaults lack, so only the column shows it was written.
+  // Through SQL: drizzle drops a key with no column, and hydration would still give the store 3.
   it('puts the lore cap back to 3, in the column and in the store', async () => {
     const columnCap = () =>
       testDb.sqlite.prepare('SELECT close_lore_create_cap AS cap FROM app_settings').get()

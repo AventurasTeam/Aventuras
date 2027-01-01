@@ -206,7 +206,7 @@ test.describe('an auto close at a lore cap of 0', () => {
 
   test('updates a seeded lore row, is offered no create and adds no row', async () => {
     test.setTimeout(300_000)
-    const { app, mock } = hero()
+    const { app, mock, starts } = hero()
     const page = app.window
     const branchId = await openHero(hero())
     const before = await loreRows(page, branchId)
@@ -223,11 +223,11 @@ test.describe('an auto close at a lore cap of 0', () => {
     expect(
       report.calls
         .filter(({ task }) => task === 'lore')
-        .map(({ part, tool, result }) => [part, tool, result]),
+        .map(({ part, tool, result, turns }) => [part, tool, result, turns]),
       'the Lore task’s calls in close_report',
     ).toEqual([
-      [1, 'read_row', 'ok'],
-      [1, 'update_lore', 'ok'],
+      [1, 'read_row', 'ok', []],
+      [1, 'update_lore', 'ok', [starts.sceneEntryId]],
     ])
     expect(report.calls.map(({ tool }) => tool)).not.toContain('create_lore')
     expect(report.stopped).toEqual([])
