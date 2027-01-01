@@ -151,7 +151,10 @@ async function mountSurface({
     if (data.status !== 'ready') return null
     return (
       <>
-        <AboutPanel story={data.story} definition={data.definition} />
+        <AboutPanel
+          story={data.story}
+          definition={data.definition.status === 'ok' ? data.definition.definition : null}
+        />
         <MemoryKnobsPanel settings={data.settings} />
         <OtherTab />
       </>

@@ -259,7 +259,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
           return (
             <AboutPanel
               story={data.story}
-              definition={data.definition}
+              definition={data.definition.status === 'ok' ? data.definition.definition : null}
               disabled={editBlocked}
               disabledReason={disabledReason}
             />
@@ -268,7 +268,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
           return (
             <AuthoringAidsPanel
               settings={data.settings}
-              definition={data.definition}
+              definition={data.definition.status === 'ok' ? data.definition.definition : null}
               disabled={editBlocked}
               disabledReason={disabledReason}
             />

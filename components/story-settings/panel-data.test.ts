@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { STORY_SETTINGS_DEFAULTS, type Story, type StorySettings } from '@/lib/db'
+import {
+  STORY_SETTINGS_DEFAULTS,
+  type Story,
+  type StoryDefinition,
+  type StorySettings,
+} from '@/lib/db'
 
-import { storySettingsPanelData } from './panel-data'
+import { storySettingsPanelData, type StoryDefinitionState } from './panel-data'
+
+const DEFINITION: StoryDefinition = {
+  mode: 'creative',
+  narration: 'third',
+  genre: { label: 'Noir', promptBody: 'Rain and old debts.' },
+  tone: { label: 'Dry', promptBody: 'Understated.' },
+  setting: 'A dust-choked city.',
+  calendarSystemId: 'earth-gregorian',
+  worldTimeOrigin: { year: 1 },
+}
 
 function storyRow(settings: unknown, overrides: Partial<Story> = {}): Story {
   return {
@@ -15,7 +30,7 @@ function storyRow(settings: unknown, overrides: Partial<Story> = {}): Story {
     status: 'active',
     favorite: 1,
     lastOpenedAt: 1000,
-    definition: { mode: 'creative' } as Story['definition'],
+    definition: DEFINITION,
     settings: settings as Story['settings'],
     createdAt: 1,
     updatedAt: 2,
@@ -89,7 +104,7 @@ describe('storySettingsPanelData', () => {
     expect(data).toEqual({
       status: 'ready',
       settings: expect.objectContaining({ classifierCadence: 9 }),
-      definition: { mode: 'creative' },
+      definition: { status: 'ok', definition: DEFINITION },
       story: {
         title: 'Ashfall',
         description: 'A dust-choked city.',
@@ -100,16 +115,36 @@ describe('storySettingsPanelData', () => {
       },
     })
   })
+})
 
-  it('reports a ready panel with no definition rather than refusing the row', () => {
-    const data = storySettingsPanelData(
-      'story-1',
-      'ok',
-      storyRow(STORY_SETTINGS_DEFAULTS, { definition: null }),
-    )
+describe("the ready panel's definition", () => {
+  /** What a stored `definition` reads as beside settings that parse. */
+  function definitionOf(stored: unknown): StoryDefinitionState {
+    const row = storyRow(STORY_SETTINGS_DEFAULTS, { definition: stored as Story['definition'] })
+    const data = storySettingsPanelData('story-1', 'ok', row)
+    if (data.status !== 'ready') throw new Error(`expected a ready panel, got ${data.status}`)
+    return data.definition
+  }
 
-    expect(data.status).toBe('ready')
-    if (data.status !== 'ready') return
-    expect(data.definition).toBeNull()
+  const { genre: _dropped, ...withoutGenre } = DEFINITION
+
+  it.each<[string, unknown, StoryDefinitionState]>([
+    ['nothing is stored', null, { status: 'missing' }],
+    ["the value isn't an object", 'noir', { status: 'corrupt', mode: null }],
+    ['the mode is off-enum', { ...DEFINITION, mode: 'sandbox' }, { status: 'corrupt', mode: null }],
+    [
+      'an adventure has no genre',
+      { ...withoutGenre, mode: 'adventure' },
+      { status: 'corrupt', mode: 'adventure' },
+    ],
+  ])('says so when %s, and still renders the settings', (_name, stored, expected) => {
+    expect(definitionOf(stored)).toEqual(expected)
+  })
+
+  it("carries the parsed value, without a key the schema doesn't have", () => {
+    expect(definitionOf({ ...DEFINITION, leadEntityId: 'char_kael' })).toEqual({
+      status: 'ok',
+      definition: DEFINITION,
+    })
   })
 })
