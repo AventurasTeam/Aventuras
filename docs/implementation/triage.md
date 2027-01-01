@@ -27,15 +27,17 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7c.6's final review (2027-01-01); the slice bounds the
   wait and leaves the hold as it was. **Settled by** a hold that a stuck
   call can't keep, or by accepting it.
-- **The doc comment on `ChapterContext` describes it as "less the close- and merge-only ones", which is stale.**
-  The comment at `lib/pipeline/definitions/chapter-context.ts:19` names
-  the sets `CLOSE_ONLY_CHAPTER_VARIABLES` and `MERGE_ONLY_CHAPTER_VARIABLES`,
-  which Slice 7c.4 removed in favour of `TEMPLATE_VARIABLES`
-  (`lib/prompts/templateContextMap.ts`). It never names the boundary
-  variables, which `buildChapterContext` also leaves out. Found at Slice
-  7c.4's task reviews (2027-01-01); the slice doc lists the file as read,
-  not edited. **Settled by** the comment naming the metadata calls'
-  entries in `TEMPLATE_VARIABLES`.
+- **The include check counts an include inside `{% comment %}` as real, so a commented-out include can stop a pack loading.**
+  `extractIncludes` (`lib/prompts/validate-includes.ts:5`) matches
+  include tags with a regex over the raw source. For
+  `{% comment %}{% include 'ghost' %}{% endcomment %}`, which renders as
+  nothing, `validatePackIncludes` reports a `missing-macro` and
+  `loadPack` throws `PackLoadError`; the same happens inside
+  `{% raw %}`. Confirmed with a scratch script on LiquidJS 10.27.0. The
+  regex predates Slice 7c.4, and no bundled source has an include in
+  either block. Found at Slice 7c.4's final review (2027-01-01).
+  **Settled by** the include check reading the parsed tags, or the regex
+  skipping comment and raw blocks.
 - **LiquidJS silently drops a filter on a `for` collection, an include argument or a `when` value.**
   `{% for i in xs | reverse %}`, `{% include 'p' x: v | upcase %}` and
   `{% when w | upcase %}` render as if the filter weren't there, and an

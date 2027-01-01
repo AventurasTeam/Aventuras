@@ -281,7 +281,9 @@ edges below, or before it, so no commit fails `loadPack(bundledPack)`.
   template that includes it.
 - **`include-cycle`:** a walk over the macro edges, a self-include
   included, reports each cycle once, as the macro ids around it
-  starting from the smallest.
+  starting from the smallest. The walk takes no step that can't close a
+  cycle, so its cost follows the cycles it reports. Their number can
+  itself grow exponentially in a large pack of overlapping ones.
 - **The violation shape** (`lib/prompts/types.ts:67-73`). A
   template's violation keeps today's fields, so
   `validate-includes.test.ts`'s existing expectations stand. A macro's
@@ -402,10 +404,15 @@ then proves the reachable ones absent.
   literals, and each free name in the expression is the filter's own
   loop variable or in that template's `TEMPLATE_VARIABLES` entry. A
   filter written inside the expression is one the engine knows, since
-  the filter walk can't see it there either. This closes the second
-  blind spot for the pack. An expression that names a
-  local `assign` or an include key fails too, and its author rewrites
-  it; none does today.
+  the filter walk can't see it there either. An `_exp` filter inside the
+  expression is held to all of this too, with the outer filter's loop
+  variable also in scope, as it is when LiquidJS runs it. This closes the
+  second blind spot for the pack. An expression that names a local
+  `assign`, an include key or an enclosing `for`'s variable, `forloop`
+  included, fails too, and its author rewrites it; none does today. The
+  check counts the caller's variables inside a macro a `render` tag
+  reaches, where LiquidJS hides them, so it assumes the pack has no such
+  tag.
 - **Every partial tag names its macro as a literal:** no `include`,
   `render` or `layout` by a variable. This closes the third.
 - These four are tests of the bundled pack, not issue kinds.
@@ -493,7 +500,8 @@ than passes empty.
   each case seeds the rows its task lists.
 - **The wizard,** new in `components/wizard/wizard-render-parity.test.ts`:
   each of the 13 exported functions, driven with a fake
-  `deps.generate`.
+  `deps.generate`. The same file checks the fields each prompt shows,
+  as criterion 15 has it.
 
 ### Canon, comments and docs this PR edits
 
@@ -509,8 +517,13 @@ than passes empty.
   pack's own test closes all three: at every site, each name the macro
   reads is an include key or a variable its caller supplies; each name
   in an expression string is the filter's loop variable or a variable
-  its caller supplies, and each filter in it one the engine knows; and
-  every include names its macro as a literal.
+  its caller supplies, and each filter in it one the engine knows, an
+  expression inside an expression included; and every include names its
+  macro as a literal. The expression check assumes no `render` tag. In
+  the second layer's text: the include validator's regex misses an
+  include inside a `{% liquid %}` tag, which `loadPack` then accepts
+  whatever it names, and the pack's own test holds the regex and the
+  parser to the same includes.
 - Code comments: `lib/prompts/bundled/index.ts:128-129,139`,
   `validate-includes.ts:13-14` (macros now included), and the
   registry's above.
@@ -631,9 +644,10 @@ than passes empty.
     literal; and for every `_exp` filter a template's halves reach, both
     arguments are quoted literals, each free name in the expression is
     the filter's loop variable or in that template's entry, and each
-    filter in it is an own key of `engine.filters`. A fixture
-    in the same file turns each of these rules red, the first on the
-    enclosing-scope case of criterion 12.
+    filter in it is an own key of `engine.filters`, an `_exp` filter
+    inside the expression held to the same with the outer loop variable
+    in scope. A fixture in the same file turns each of these rules red,
+    the first on the enclosing-scope case of criterion 12.
 14. `git diff --stat main -- lib/prompts/bundled` lists no template or
     macro source file besides `index.ts`, and nothing under
     `__snapshots__`.
@@ -793,12 +807,16 @@ restore with `cp`; never `git stash`):
 
 Run on the branch base (`cc4b45988`), before any registry edit, on
 LiquidJS 10.27.0: 28 templates, 19 macros, 75 sources. Nothing differed
-from the scope above.
+from the scope above. The script left out two of its claims, which were
+run in review and hold too: the first blind spot with an `assign` or a
+`capture` around the first site, and the overflow when either kind of
+cycle renders.
 
 **Reads.** No half reads a name outside the keys its render passes.
 `Keys` counts those keys, the five refine templates' as this slice
 leaves them (at the base their renders also passed `guidance: ''`, which
-no half reads); the last column lists the ones neither half reads.
+none of their halves reads); the last column lists the ones neither half
+reads.
 
 | Template                      | Keys | System half reads                                            | User half reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Keys neither half reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ---- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
