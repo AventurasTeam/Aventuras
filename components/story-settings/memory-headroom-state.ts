@@ -38,6 +38,7 @@ export type MemoryHeadroomState = { total: number } & (
       remaining: number
       threshold: number
       remainingAtThreshold: number
+      overAtThreshold: number
     }
   | { kind: 'over'; window: number; remaining: number; over: number }
   | { kind: 'baselineOver'; window: number; baseline: number }
@@ -110,8 +111,14 @@ export function memoryHeadroomState({
     // Floored: a pack can render less than the buffer holds, and the threshold still stands whole.
     const atThreshold = window.tokens - (Math.max(0, baselineTokens - bufferTokens) + threshold)
     if (total > atThreshold) {
-      const remainingAtThreshold = displayRemaining(atThreshold)
-      return { kind: 'peak', ...known, remaining, threshold, remainingAtThreshold }
+      return {
+        kind: 'peak',
+        ...known,
+        remaining,
+        threshold,
+        remainingAtThreshold: displayRemaining(atThreshold),
+        overAtThreshold: displayEstimate(total - atThreshold),
+      }
     }
   }
   return { kind: 'fits', ...known, remaining }

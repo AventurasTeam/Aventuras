@@ -38,6 +38,7 @@ const STATES = {
     remaining: 14_200,
     threshold: 24_000,
     remainingAtThreshold: 3100,
+    overAtThreshold: 2400,
   },
   over: { kind: 'over', total: 5500, window: 16_384, remaining: 3300, over: 2200 },
   baselineOver: { kind: 'baselineOver', total: 5500, window: 8192, baseline: 13_100 },
@@ -352,9 +353,13 @@ export const Fits: Story = {
 export const Peak: Story = {
   args: { state: STATES.peak },
   play: async () => {
-    const body = t('storySettings:memory.headroom.peak', { threshold: 24_000, remaining: 3100 })
+    const body = t('storySettings:memory.headroom.peak', {
+      threshold: 24_000,
+      remaining: 3100,
+      over: 2400,
+    })
     expect(shown()).toBe(`${remainingLine(5500, 14_200, 32_768)}${COPY.peakTag}${body}`)
-    expect(figuresIn(shown())).toEqual(['5,500', '14,200', '32,768', '24,000', '3,100'])
+    expect(figuresIn(shown())).toEqual(['5,500', '14,200', '32,768', '24,000', '3,100', '2,400'])
   },
 }
 

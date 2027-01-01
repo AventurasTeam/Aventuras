@@ -1514,14 +1514,14 @@
         line: 'Total: 4,600 tokens \u00b7 ~14,200 remaining after scene, history & prompt overhead (of 32,768 window)',
         warn: true,
         tag: 'May exceed before chapter close',
-        detail: 'Fits now, but at the 24,000-token chapter threshold only ~3,100 remain.'
+        detail: 'Fits now, but at the 24,000-token chapter threshold only ~3,100 remain (~1,500 over).'
       },
       {
         label: 'over window',
         line: 'Total: 4,600 tokens \u00b7 ~2,800 remaining after scene, history & prompt overhead (of 16,384 window)',
         warn: true,
         tag: 'Over model window',
-        detail: 'Budgets exceed the remaining ~2,800 tokens by ~1,800. Turns that fill them will be refused.'
+        detail: 'Budgets exceed the remaining ~2,800 tokens by ~1,800. Turns that fill them will be refused until budgets, history buffer, or model window change.'
       },
       {
         label: 'unknown window',

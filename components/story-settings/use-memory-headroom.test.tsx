@@ -350,6 +350,7 @@ describe('what moves the state without a read', () => {
       ...known,
       threshold: 24_000,
       remainingAtThreshold: 0,
+      overAtThreshold: 21_500,
     })
     line.edit({ chapterTokenThreshold: 1000 })
     expect(line.state()).toEqual({ kind: 'fits', total: 5500, ...known })

@@ -935,13 +935,15 @@ scene, history & prompt overhead (of <W> window)`.
   - _Known window, fits now but full-chapter peak exceeds
     (`budgetTotal > remainingAtThreshold`):_ Same total line +
     `May exceed before chapter close` warning noting that at the
-    `<threshold>`-token chapter threshold only `~<Rp>` remain (phrased
-    around the threshold rather than promising auto-close, so it stays
-    accurate when `chapterAutoClose` is off).
+    `<threshold>`-token chapter threshold only `~<Rp>` remain and the
+    budgets are `~<Op>` over (phrased around the threshold rather than
+    promising auto-close, so it stays accurate when `chapterAutoClose` is
+    off).
   - _Known window, over budget (`remainingNow > 0`,
     `budgetTotal > remainingNow`):_ Same total line +
     `Over model window` warning noting budgets exceed remaining `~<R>`
-    by `~<O>` and turns that fill them will be refused.
+    by `~<O>` and turns that fill them will be refused until the budgets,
+    the history buffer or the model window change.
   - _Known window, baseline alone over (`remainingNow <= 0`):_
     `~0 remaining` with `Over model window` noting scene, history &
     prompt overhead alone (`~<B>`) already exceed `<W>`.

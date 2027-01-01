@@ -178,18 +178,18 @@ describe('memoryHeadroomState', () => {
 
   // The prompt less its history is 8,050.
   it.each([
-    ['as it is under 1,000', 24_000, 718],
-    ['rounded down from 1,000', 22_000, 2700],
-    ['a token short of the budgets', 20_719, 3900],
-    ['never below 0', 48_000, 0],
-  ])('peak shows what is left at the threshold: %s', (_what, threshold, remainingAtThreshold) => {
+    ['as it is under 1,000', 24_000, { remainingAtThreshold: 718, overAtThreshold: 3300 }],
+    ['rounded from 1,000', 22_000, { remainingAtThreshold: 2700, overAtThreshold: 1300 }],
+    ['a token short', 20_719, { remainingAtThreshold: 3900, overAtThreshold: 1 }],
+    ['never below 0', 48_000, { remainingAtThreshold: 0, overAtThreshold: 27_300 }],
+  ])('peak shows what is left and what is over at the threshold: %s', (_what, threshold, then) => {
     expect(stateOf({ draft: fullMode(threshold) })).toEqual({
       kind: 'peak',
       total: TOTAL,
       window: WINDOW,
       remaining: 22_700,
       threshold,
-      remainingAtThreshold,
+      ...then,
     })
   })
 
@@ -202,6 +202,7 @@ describe('memoryHeadroomState', () => {
       threshold: 30_000,
       // 2,768, where 500 less than nothing would leave 3,268.
       remainingAtThreshold: 2700,
+      overAtThreshold: 1300,
     })
   })
 

@@ -72,6 +72,7 @@ function windowWarningOf(state: MemoryHeadroomState): { tag: string; body: strin
         body: t('storySettings:memory.headroom.peak', {
           threshold: state.threshold,
           remaining: state.remainingAtThreshold,
+          over: state.overAtThreshold,
         }),
       }
     case 'over': {
