@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  TEMPLATE_IDS,
+  variableNamesForTemplate,
+  type renderTemplate,
+  type TemplateId,
+} from '@/lib/prompts'
+
+import {
+  promptContextFor as awarenessContextFor,
+  seedAwarenessWorld,
+} from './__tests__/close-awareness-fixture'
+import { happeningsContextFor, seedStartRows, taskContextFor } from './__tests__/task-context'
+import { awarenessTask } from './close-awareness'
+import { happeningsTask } from './happenings'
+import { identityTask } from './identity'
+import { lifecycleTask } from './lifecycle'
+import { loreTask } from './lore'
+import type { CloseTaskDef, TaskPromptContext } from './task'
+import { threadsTask } from './threads'
+import { upkeepTask } from './upkeep'
+import { openCloseFixture } from '../__tests__/close-fixture'
+
+type Rendered = { id: TemplateId; keys: string[] }
+
+const { rendered } = vi.hoisted(() => ({ rendered: [] as Rendered[] }))
+
+// The real render, recording each call's template and the keys its context holds.
+vi.mock('@/lib/prompts', async (importOriginal) => {
+  const actual = await importOriginal<{ renderTemplate: typeof renderTemplate }>()
+  return {
+    ...actual,
+    renderTemplate: (id: TemplateId, context: Record<string, unknown>) => {
+      rendered.push({ id, keys: Object.keys(context).sort() })
+      return actual.renderTemplate(id, context)
+    },
+  }
+})
+
+const entryOf = (id: TemplateId): Rendered => ({
+  id,
+  keys: [...variableNamesForTemplate(id)].sort(),
+})
+
+/** What `def` renders from its own start. Throws when the start has nothing to show. */
+async function rendersOf(def: CloseTaskDef, ctx: TaskPromptContext): Promise<Rendered[]> {
+  const start = await def.start(ctx)
+  if (start === null) throw new Error(`${def.task} had nothing to show, so it rendered nothing`)
+  rendered.length = 0
+  def.render(start, { ...ctx, writesSoFar: '' })
+  return [...rendered]
+}
+
+const PROSE_TASKS: readonly { name: string; def: CloseTaskDef; templateId: TemplateId }[] = [
+  { name: 'Lore', def: loreTask, templateId: TEMPLATE_IDS.closeLore },
+  { name: 'Identity', def: identityTask, templateId: TEMPLATE_IDS.closeIdentity },
+  { name: 'Threads', def: threadsTask, templateId: TEMPLATE_IDS.closeThreads },
+  { name: 'Upkeep', def: upkeepTask, templateId: TEMPLATE_IDS.closeUpkeep },
+  { name: 'Lifecycle', def: lifecycleTask, templateId: TEMPLATE_IDS.closeLifecycle },
+]
+
+// Comparing whole captures also fails a mock that didn't apply, which would record nothing.
+describe("the close tasks' renders hold exactly their entries' keys", () => {
+  // renderClosePrompt renders twice: the prompt, then its turns blanked to prime the count.
+  it.each(PROSE_TASKS)('$name, its prose render and its blank one', async ({ def, templateId }) => {
+    const fx = await openCloseFixture()
+    await seedStartRows(fx)
+
+    const entry = entryOf(templateId)
+    expect(await rendersOf(def, taskContextFor(fx))).toEqual([entry, entry])
+  })
+
+  it('Happenings', async () => {
+    const fx = await openCloseFixture()
+    const ctx = await happeningsContextFor(fx)
+
+    expect(await rendersOf(happeningsTask, ctx)).toEqual([entryOf(TEMPLATE_IDS.closeHappenings)])
+  })
+
+  it('Awareness', async () => {
+    const fx = await openCloseFixture()
+    await seedAwarenessWorld(fx)
+
+    expect(await rendersOf(awarenessTask, awarenessContextFor(fx))).toEqual([
+      entryOf(TEMPLATE_IDS.closeAwareness),
+    ])
+  })
+})
