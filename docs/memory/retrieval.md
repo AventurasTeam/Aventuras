@@ -1787,7 +1787,7 @@ Happenings:  [ 1500 ] tokens
 Threads:     [  400 ] tokens
 Chapters:    [  600 ] tokens
              ────────
-Total:         5500 tokens · ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)
+Budgets:       5500 tokens · ~52,400 free for them and the reply (65,536 window less scene, history & prompt overhead)
 ```
 
 These five are the shipped `stories.settings.retrievalBudgets`

@@ -930,8 +930,10 @@ tab's panel stays mounted, and a hidden one reads nothing.
 - **Summary and non-blocking warnings.** Warnings reuse the
   `Tag tone="warning"` + muted explanation treatment from the cadence
   indicator and **never block Save**:
-  - _Known window, fits:_ `Total: <T> tokens · ~<R> remaining after
-scene, history & prompt overhead (of <W> window)`.
+  - _Known window, fits:_ `Budgets: <T> tokens · ~<R> free for
+them and the reply (<W> window less scene, history & prompt
+overhead)`. `<R>` is what is free before the budgets take their share,
+    and nothing is set aside for the reply.
   - _Known window, fits now but full-chapter peak exceeds
     (`budgetTotal > remainingAtThreshold`):_ Same total line +
     `May exceed before chapter close` warning noting that at the
@@ -945,17 +947,17 @@ scene, history & prompt overhead (of <W> window)`.
     by `~<O>` and turns that fill them will be refused until the budgets,
     the history buffer or the model window change.
   - _Known window, baseline alone over (`remainingNow <= 0`):_
-    `~0 remaining` with `Over model window` noting scene, history &
-    prompt overhead alone (`~<B>`) already exceed `<W>`.
+    `~0 free for them and the reply` with `Over model window` noting
+    scene, history & prompt overhead alone (`~<B>`) already exceed `<W>`.
   - _Unknown window (`window.source === 'unknown'`):_
-    `Total: <T> tokens · ~<B> tokens used by scene, history & prompt
+    `Budgets: <T> tokens, on top of ~<B> for scene, history & prompt
 overhead` + muted line with an inline `Set window` link to App
     Settings → Providers for that provider/model (routed through Story
     Settings' unsaved-changes guard when dirty; returning updates
     `window` reactively from `appSettingsStore`).
-  - _Unconfigured / missing narrative target:_ `Total: <T> tokens ·
-~<B> tokens used by scene, history & prompt overhead · narrative
-model not configured` (no `Set window` link).
+  - _Unconfigured / missing narrative target:_ `Budgets: <T> tokens, on
+top of ~<B> for scene, history & prompt overhead · narrative model not
+configured` (no `Set window` link).
   - _Loading / recomputing / failed estimate:_ First load shows muted
     `Estimating prompt headroom…`; recomputes hold the previous figure
     without layout jump; a failed read or count, a Liquid render error,

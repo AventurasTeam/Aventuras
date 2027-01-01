@@ -403,7 +403,7 @@ knobs' files.
   which names no story and reads as written here; the panel passes no
   copy of its own.
 - **The budgets' summary,** passed as `RetrievalBudgetsSection`'s
-  `summarySlot`: canon's total line, "Total: T tokens", then "of W
+  `summarySlot`: canon's total line, "Budgets: T tokens", then "of W
   default narrative window (before scene, history & prompt overhead)"
   when the window is known, and a warning when the total exceeds it
   that never disables Save. It recomputes as the draft and the

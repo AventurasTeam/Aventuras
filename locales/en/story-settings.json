@@ -336,7 +336,7 @@
         "threads": "Threads",
         "chapters": "Chapter summaries"
       },
-      "budgetTotal": "Total: {{tokens}} tokens",
+      "budgetTotal": "Budgets: {{tokens}} tokens",
       "keyword": "Keyword retrieval",
       "keywordMode": "Mode",
       "keywordModeOption": {
@@ -379,11 +379,11 @@
       }
     },
     "headroom": {
-      "total": "Total: {{total, number}} tokens",
-      "remaining": "Total: {{total, number}} tokens · ~{{remaining, number}} remaining after scene, history & prompt overhead (of {{window, number}} window)",
-      "used": "Total: {{total, number}} tokens · ~{{baseline, number}} tokens used by scene, history & prompt overhead",
-      "usedUnconfigured": "Total: {{total, number}} tokens · ~{{baseline, number}} tokens used by scene, history & prompt overhead · narrative model not configured",
-      "totalUnconfigured": "Total: {{total, number}} tokens · narrative model not configured",
+      "total": "Budgets: {{total, number}} tokens",
+      "remaining": "Budgets: {{total, number}} tokens · ~{{remaining, number}} free for them and the reply ({{window, number}} window less scene, history & prompt overhead)",
+      "used": "Budgets: {{total, number}} tokens, on top of ~{{baseline, number}} for scene, history & prompt overhead",
+      "usedUnconfigured": "Budgets: {{total, number}} tokens, on top of ~{{baseline, number}} for scene, history & prompt overhead · narrative model not configured",
+      "totalUnconfigured": "Budgets: {{total, number}} tokens · narrative model not configured",
       "loading": "Estimating prompt headroom…",
       "error": "Couldn't estimate prompt overhead",
       "peakTag": "May exceed before chapter close",

@@ -1009,7 +1009,7 @@
           <div class="field-label"></div>
           <div>
             <div id="budget-headroom-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">
-              Total: 4,600 tokens &middot; ~52,400 remaining after scene, history &amp; prompt overhead (of 65,536 window)
+              Budgets: 4,600 tokens &middot; ~52,400 free for them and the reply (65,536 window less scene, history &amp; prompt overhead)
             </div>
             <div id="budget-headroom-note" style="display: none; margin-top: 4px; font-size: 12px; color: var(--ink-muted); line-height: 1.45;">
               This model's context window is unknown. <span style="text-decoration: underline;">Set window</span> in App Settings to see what remains.
@@ -1506,32 +1506,32 @@
     const states = [
       {
         label: 'fits',
-        line: 'Total: 4,600 tokens \u00b7 ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)',
+        line: 'Budgets: 4,600 tokens \u00b7 ~52,400 free for them and the reply (65,536 window less scene, history & prompt overhead)',
         warn: false
       },
       {
         label: 'peak warning',
-        line: 'Total: 4,600 tokens \u00b7 ~14,200 remaining after scene, history & prompt overhead (of 32,768 window)',
+        line: 'Budgets: 4,600 tokens \u00b7 ~14,200 free for them and the reply (32,768 window less scene, history & prompt overhead)',
         warn: true,
         tag: 'May exceed before chapter close',
         detail: 'Fits now, but at the 24,000-token chapter threshold only ~3,100 remain (~1,500 over).'
       },
       {
         label: 'over window',
-        line: 'Total: 4,600 tokens \u00b7 ~2,800 remaining after scene, history & prompt overhead (of 16,384 window)',
+        line: 'Budgets: 4,600 tokens \u00b7 ~2,800 free for them and the reply (16,384 window less scene, history & prompt overhead)',
         warn: true,
         tag: 'Over model window',
         detail: 'Budgets exceed the remaining ~2,800 tokens by ~1,800. Turns that fill them will be refused until budgets, history buffer, or model window change.'
       },
       {
         label: 'unknown window',
-        line: 'Total: 4,600 tokens \u00b7 ~13,100 tokens used by scene, history & prompt overhead',
+        line: 'Budgets: 4,600 tokens, on top of ~13,100 for scene, history & prompt overhead',
         warn: false,
         note: true
       },
       {
         label: 'row over its budget',
-        line: 'Total: 4,600 tokens \u00b7 ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)',
+        line: 'Budgets: 4,600 tokens \u00b7 ~52,400 free for them and the reply (65,536 window less scene, history & prompt overhead)',
         warn: false,
         rows: true
       }

@@ -944,6 +944,14 @@ One pull request.
 - **The E2E spec reaches the cold screen through App Settings · Embedding
   models (D3),** not by URL: testing.md allows `page.goto` only where no
   in-app path exists.
+- **The line says what its figure is for** (the developer, 2027-01-01,
+  after the slice review). Canon's first wording was read as what is left
+  once the budgets are spent, and didn't say that the reply has to fit in
+  there too. Every form of the line now starts with `Budgets:`, the plain
+  total and Story Defaults' total ([Slice 7c.9](./09-story-defaults.md))
+  included, and the figure is "free for them and the reply". The words
+  alone changed: it is still what is free before the budgets, and nothing
+  is set aside for the reply.
 
 ### The brief's other open questions
 
