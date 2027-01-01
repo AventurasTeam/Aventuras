@@ -542,14 +542,15 @@ convention, and the expectation that subsystems route through
   `modelId`; a landing a newer one replaced, or one the tab's hiding
   ended, logs nothing). Story Settings' headroom line
   (`lib/pipeline/definitions/narrative-baseline.ts`) logs
-  `prompt_baseline_failed` (warn: a read or the render of its dry-run
-  prompt threw, with `branchId` and `detail`; the line shows its error
-  note), `row_costs_read_failed` (warn: the read of what each type's rows
+  `prompt_baseline_failed` (warn: a read, the render or the count of its
+  dry-run prompt threw, with `branchId` and `detail`; the line shows its
+  error note), `row_costs_read_failed` (warn: the read of what each type's rows
   cost threw, or counting one did, from
   `components/story-settings/use-memory-headroom.ts`, with `branchId` and
   `detail`; no row warning shows) and
-  `prompt_baseline_estimated` (debug: an estimate landed, with `branchId`,
-  `baselineTokens` and `ms`, its whole time).
+  `prompt_baseline_estimated` (debug: an estimate finished, one the line
+  then drops as stale included, with `branchId`, `baselineTokens` and
+  `ms`, its reads, render and count).
   `hub_selection_read_failed` (warn,
   `lib/stores/ui/diagnostics-hub-selection.ts`: a read of the hub's
   selection threw, with `step` (`param`, `pick`, `refresh` or

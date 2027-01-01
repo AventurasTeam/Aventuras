@@ -910,8 +910,10 @@ tab's panel stays mounted, and a hidden one reads nothing.
   (~200 ms) when prompt-affecting draft fields change. No estimate
   starts, from any trigger, while `partialChapterBuffer` or
   `protectedBuffer` is temporarily invalid, and the last figure holds;
-  one owed starts once both are valid again. Stale async responses are
-  discarded by request sequence id. Editing any of the five budget
+  one owed starts once both are valid again. A branch change drops the
+  held figure, so one branch's estimate never shows on another. Stale
+  async responses are discarded by request sequence id. Editing any of
+  the five budget
   inputs or `chapterTokenThreshold`, or a change to the stored window in
   App Settings, recomputes synchronously without re-rendering Liquid:
   - `window`: resolved via `generationWindow()` from the stored
@@ -954,9 +956,9 @@ overhead` + muted line with an inline `Set window` link to App
 model not configured` (no `Set window` link).
   - _Loading / recomputing / failed estimate:_ First load shows muted
     `Estimating prompt headroom…`; recomputes hold the previous figure
-    without layout jump; a failed read, a Liquid render error, a stored
-    definition that is missing or unreadable, or a story with no current
-    branch degrades to a muted fallback note
+    without layout jump; a failed read or count, a Liquid render error,
+    a stored definition that is missing or unreadable, or a story with no
+    current branch degrades to a muted fallback note
     (`Couldn't estimate prompt overhead`), still warning if
     `budgetTotal > window.tokens` alone. Under an unknown window or an
     unconfigured target, the same two notes stand in for the baseline's
@@ -976,16 +978,17 @@ Largest: Jim Hawkins, ~1,400."
   its pool takes, and no place disabled through its ancestor. A row the
   current scene seats counts, since it is back in the pool once the
   scene moves. A happening is priced with the knowers a turn at the
-  branch's current scene would name.
+  branch's current scene would name. Every happening counts, whoever
+  knows it.
 - **It names the largest row.** It is usually one row, the one the user
   invested in, and a count alone would leave them to find it.
 - **A budget of 0 warns about nothing:** it reads as the type turned
   off. Any budget of 1 or more warns.
-- **When it refreshes.** The rows are read again on the estimate's
-  triggers, never on a draft edit. The comparison with the draft's
-  budgets waits ~200 ms after the last budget edit, since a budget typed
-  digit by digit passes through values every row exceeds; the total and
-  the headroom line follow each edit at once.
+- **When it refreshes.** The rows are read again on the same triggers as
+  the estimate, an invalid buffer or not, and never on a draft edit. The
+  comparison with the draft's budgets waits ~200 ms after the last budget
+  edit, since a budget typed digit by digit passes through values every
+  row exceeds; the total and the headroom line follow each edit at once.
 - **It never blocks Save.**
 
 ### Keyword retrieval

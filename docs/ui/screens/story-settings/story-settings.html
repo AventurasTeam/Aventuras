@@ -1011,6 +1011,9 @@
             <div id="budget-headroom-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">
               Total: 4,600 tokens &middot; ~52,400 remaining after scene, history &amp; prompt overhead (of 65,536 window)
             </div>
+            <div id="budget-headroom-note" style="display: none; margin-top: 4px; font-size: 12px; color: var(--ink-muted); line-height: 1.45;">
+              This model's context window is unknown. <span style="text-decoration: underline;">Set window</span> in App Settings to see what remains.
+            </div>
             <div id="budget-headroom-warn" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fdf6e7; border: 1px solid #d8c79b; border-left: 3px solid #b89540; border-radius: 3px; font-size: 11px; color: #6b5520;">
               <strong id="budget-headroom-tag" style="display: inline-block; padding: 1px 6px; border: 1px solid #d8c79b; border-radius: 999px; background: #fff; font-size: 10px; margin-bottom: 4px;"></strong>
               <div id="budget-headroom-detail" style="color: var(--ink-muted); line-height: 1.45;"></div>
@@ -1497,8 +1500,9 @@
   const budgetWarn = document.getElementById('budget-headroom-warn');
   const budgetTag = document.getElementById('budget-headroom-tag');
   const budgetDetail = document.getElementById('budget-headroom-detail');
+  const budgetNote = document.getElementById('budget-headroom-note');
   const budgetRowWarn = document.getElementById('budget-row-warn');
-  if (budgetCycle && budgetLine && budgetWarn && budgetTag && budgetDetail && budgetRowWarn) {
+  if (budgetCycle && budgetLine && budgetWarn && budgetTag && budgetDetail && budgetNote && budgetRowWarn) {
     const states = [
       {
         label: 'fits',
@@ -1523,7 +1527,7 @@
         label: 'unknown window',
         line: 'Total: 4,600 tokens \u00b7 ~13,100 tokens used by scene, history & prompt overhead',
         warn: false,
-        extra: "This model's context window is unknown. Set window in App Settings to see what remains."
+        note: true
       },
       {
         label: 'row over its budget',
@@ -1539,18 +1543,12 @@
       const s = states[idx];
       budgetCycle.textContent = s.label;
       budgetLine.textContent = s.line;
+      budgetNote.style.display = s.note ? 'block' : 'none';
       budgetRowWarn.style.display = s.rows ? 'block' : 'none';
+      budgetWarn.style.display = s.warn ? 'block' : 'none';
       if (s.warn) {
-        budgetWarn.style.display = 'block';
-        budgetTag.style.display = 'inline-block';
         budgetTag.textContent = s.tag;
         budgetDetail.textContent = s.detail;
-      } else if (s.extra) {
-        budgetWarn.style.display = 'block';
-        budgetTag.style.display = 'none';
-        budgetDetail.textContent = s.extra;
-      } else {
-        budgetWarn.style.display = 'none';
       }
     });
   }
