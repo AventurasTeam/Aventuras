@@ -12,7 +12,7 @@ import {
 } from '@/lib/ai'
 import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
-import { chapters, deltas, storyEntries, type Delta } from '@/lib/db'
+import { chapters, deltas, storyEntries, threads, type Delta } from '@/lib/db'
 import { __resetDiagnosticsGate, clearBuffers, configureDiagnosticsGate } from '@/lib/diagnostics'
 import {
   appSettingsStore,
@@ -30,6 +30,8 @@ import {
   METADATA_REPLY,
   metadataReplyResult,
   openCloseFixture,
+  putEntityRow,
+  setSceneOf,
   twoPartWindow,
   type CloseFixture,
 } from './__tests__/close-fixture'
@@ -909,5 +911,74 @@ describe('the lore cap, changed while a close runs', () => {
       (delta) => delta.targetTable === 'lore' && delta.op === 'create',
     )
     expect(created).toHaveLength(2)
+  })
+})
+
+// memory/chapter-close.md → Conversations: a re-run resolves the switches from the config it parks.
+describe('a re-run under single', () => {
+  const opensTask = (task: string) => ({
+    role: 'user',
+    content: expect.stringMatching(new RegExp(`^# Your task: ${task}\\n`)),
+  })
+
+  it('sends its prose tasks one conversation', async () => {
+    // A character and a bare item in scene and an open thread: every prose task has a start.
+    const wren = 'char_00000000-0000-4000-8000-00000000d001'
+    const satchel = 'item_00000000-0000-4000-8000-00000000d002'
+    await putEntityRow(f, { id: wren, kind: 'character', name: 'Wren' })
+    await putEntityRow(f, { id: satchel, kind: 'item', name: 'Satchel' })
+    await setSceneOf(f, f.replyIds[0]!, [wren, satchel])
+    await f.ctx.db.insert(threads).values({
+      id: 'thr_00000000-0000-4000-8000-00000000d003',
+      branchId: f.branchId,
+      title: 'Deliver the letter',
+      status: 'active',
+      injectionMode: 'auto',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await runClose(f.replyIds[2]!)
+    const [closed] = await chapterRows()
+    // Set after the close, so only the re-run can have read it.
+    await rewire((s) => ({
+      ...s,
+      profiles: s.profiles.map((p) =>
+        p.id === s.assignments['lore-mgmt'] ? { ...p, closeConversation: 'single' } : p,
+      ),
+    }))
+    __setCloseAgentSlots(undefined)
+    vi.mocked(generateToolStep).mockResolvedValue(NO_CALL_STEP)
+
+    generationStore.setPendingRerun(f.branchId, { chapterId: closed!.id })
+    const run = expectRan(
+      await runPipeline(CHAPTER_CLOSE_KIND, {
+        storyId: f.storyId,
+        branchId: f.branchId,
+        db: f.ctx.db,
+        runInTransaction: f.ctx.runInTransaction,
+      }),
+    )
+
+    expect([run.outcome, run.error]).toEqual(['completed', undefined])
+    // The close's metadata call alone: a re-run keeps the row and asks for none.
+    expect(generateStructured).toHaveBeenCalledTimes(1)
+    const [opening, ...later] = vi.mocked(generateToolStep).mock.calls.map(([, request]) => request)
+    expect(opening!.messages).toEqual([])
+    expect(opening!.prompt.user).toMatch(/^# Your task: lore\n/)
+    expect(Object.keys(opening!.tools)).toHaveLength(14)
+    expect(later.map((request) => request.messages.at(-1))).toEqual(
+      ['identity', 'threads', 'upkeep', 'lifecycle'].map(opensTask),
+    )
+    expect(later[0]!.messages).toEqual([
+      { role: 'assistant', content: [{ type: 'text', text: 'Nothing to change.' }] },
+      opensTask('identity'),
+    ])
+    let held = opening!.messages
+    for (const request of later) {
+      expect(request.prompt).toEqual(opening!.prompt)
+      expect(Object.keys(request.tools)).toEqual(Object.keys(opening!.tools))
+      expect(request.messages.slice(0, held.length)).toEqual(held)
+      held = request.messages
+    }
   })
 })
