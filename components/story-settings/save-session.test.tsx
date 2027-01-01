@@ -1224,7 +1224,7 @@ describe('StorySettingsSaveSessionProvider — validity', () => {
     const invalid: SectionFixture = { ...aids, invalidReason: 'dup' }
     const session = mountSession({ children: sectionsOf(invalid) })
 
-    expect(session.api().snapshot.invalidReason).toBe('dup')
+    expect(session.api().snapshot.invalid?.reason).toBe('dup')
 
     // Same dirtyFields throughout — fixing the collision doesn't change the
     // label, so only invalidReason moves. The publish effect must key on it
@@ -1234,7 +1234,7 @@ describe('StorySettingsSaveSessionProvider — validity', () => {
       session.rerenderWith(sectionsOf(revalidated))
     })
 
-    expect(session.api().snapshot.invalidReason).toBeUndefined()
+    expect(session.api().snapshot.invalid?.reason).toBeUndefined()
 
     await act(async () => {
       await session.api().save()

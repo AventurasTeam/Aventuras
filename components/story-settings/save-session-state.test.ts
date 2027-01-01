@@ -73,10 +73,10 @@ describe('computeSnapshot', () => {
       { ...generation, invalidReason: 'dup labels' },
       { ...memory, invalidReason: 'bad cadence' },
     ])
-    expect(snapshot).toMatchObject({
-      invalidReason: 'dup labels',
-      invalidSectionId: 'authoring-aids',
-      invalidTab: 'generation',
+    expect(snapshot.invalid).toEqual({
+      reason: 'dup labels',
+      sectionId: 'authoring-aids',
+      tab: 'generation',
     })
   })
 
@@ -160,14 +160,14 @@ describe('computeSnapshot — validity', () => {
         invalidReason: 'dup',
       },
     ])
-    expect(snapshot.invalidReason).toBe('dup')
+    expect(snapshot.invalid?.reason).toBe('dup')
   })
 
   it('ignores an invalid section that is clean', () => {
     const snapshot = computeSnapshot([
       { id: 'aids', tab: 'generation', dirtyFields: [], invalidReason: 'dup' },
     ])
-    expect(snapshot.invalidReason).toBeUndefined()
+    expect(snapshot.invalid).toBeUndefined()
     expect(snapshot.dirtyFields).toEqual([])
   })
 
@@ -176,7 +176,7 @@ describe('computeSnapshot — validity', () => {
       { id: 'b', tab: 'memory', dirtyFields: ['x'], invalidReason: 'memory-problem' },
       { id: 'a', tab: 'generation', dirtyFields: ['y'], invalidReason: 'generation-problem' },
     ])
-    expect(snapshot.invalidReason).toBe('generation-problem')
+    expect(snapshot.invalid?.reason).toBe('generation-problem')
   })
 
   // The reason is translated copy, so the log needs the id to name the offender
@@ -186,19 +186,16 @@ describe('computeSnapshot — validity', () => {
       { id: 'b', tab: 'memory', dirtyFields: ['x'], invalidReason: 'memory-problem' },
       { id: 'a', tab: 'generation', dirtyFields: ['y'], invalidReason: 'generation-problem' },
     ])
-    expect(snapshot.invalidSectionId).toBe('a')
-    expect(snapshot.invalidTab).toBe('generation')
+    expect(snapshot.invalid).toMatchObject({ sectionId: 'a', tab: 'generation' })
   })
 
   it('takes the tab from the invalid section, not the first dirty one', () => {
     const snapshot = computeSnapshot([generation, { ...memory, invalidReason: 'bad cadence' }])
-    expect(snapshot).toMatchObject({ invalidSectionId: 'embedding-status', invalidTab: 'memory' })
+    expect(snapshot.invalid).toMatchObject({ sectionId: 'embedding-status', tab: 'memory' })
   })
 
-  it('leaves the section id and tab unset when nothing is invalid', () => {
-    const snapshot = computeSnapshot([generation])
-    expect(snapshot.invalidSectionId).toBeUndefined()
-    expect(snapshot.invalidTab).toBeUndefined()
+  it('leaves the invalid section unset when nothing is invalid', () => {
+    expect(computeSnapshot([generation]).invalid).toBeUndefined()
   })
 })
 

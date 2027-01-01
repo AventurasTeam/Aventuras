@@ -889,7 +889,7 @@ describe('AppSettingsSaveSession — a draft that names a provider gone from the
 
     expect(storeProvider('prov_b')).toBeUndefined()
     expect(session.api().snapshot.dirtyFields).toEqual(['Claude: API key'])
-    expect(session.api().snapshot.invalidReason).toBe('Provider Claude was removed')
+    expect(session.api().snapshot.invalid?.reason).toBe('Provider Claude was removed')
 
     let outcome: SaveOutcome | undefined
     await act(async () => {
@@ -903,7 +903,7 @@ describe('AppSettingsSaveSession — a draft that names a provider gone from the
     act(() => session.api().discard())
 
     expect(session.api().snapshot.dirtyFields).toEqual([])
-    expect(session.api().snapshot.invalidReason).toBeUndefined()
+    expect(session.api().snapshot.invalid?.reason).toBeUndefined()
     expect(key.shown()).toBeUndefined()
   })
 
@@ -940,7 +940,7 @@ describe('AppSettingsSaveSession — a draft that names a provider gone from the
     )
     expect(storeProvider('prov_b')).toBeUndefined()
     expect(session.api().snapshot.dirtyFields).toEqual(['Claude: API key'])
-    expect(session.api().snapshot.invalidReason).toBe('Provider Claude was removed')
+    expect(session.api().snapshot.invalid?.reason).toBe('Provider Claude was removed')
     expect(session.api().pendingLeave).toBe(true)
     expect(proceed).not.toHaveBeenCalled()
 
@@ -986,12 +986,12 @@ describe('AppSettingsSaveSession — discard by provider', () => {
       'Local: API key',
       'Claude: API key',
     ])
-    expect(session.api().snapshot.invalidReason).toBe('Provider Local was removed')
+    expect(session.api().snapshot.invalid?.reason).toBe('Provider Local was removed')
 
     act(() => session.api().discardProvider('prov_a'))
 
     expect(session.api().snapshot.dirtyFields).toEqual(['Claude: API key'])
-    expect(session.api().snapshot.invalidReason).toBeUndefined()
+    expect(session.api().snapshot.invalid?.reason).toBeUndefined()
     expect(cardA.shown()).toBeUndefined()
     expect(batchA.shown()).toBeUndefined()
     expect(cardB.shown()).toBe('sk-ant-new-0006')

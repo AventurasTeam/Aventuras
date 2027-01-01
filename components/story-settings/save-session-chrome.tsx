@@ -13,13 +13,12 @@ type DialogGateProps = {
   disabledReason?: string
 }
 
-/** Tab-prefixed: the refusing section may sit on a tab the user isn't viewing. */
-function qualifiedReason(snapshot: SaveSessionSnapshot): string | undefined {
-  if (snapshot.invalidReason == null) return undefined
-  if (snapshot.invalidTab == null) return snapshot.invalidReason
+/** Names the tab the refused field is on, as a detail pane's save bar does. */
+function qualifiedReason({ invalid }: SaveSessionSnapshot): string | undefined {
+  if (invalid == null) return undefined
   return t('storySettings:save.invalidOnTab', {
-    tab: t(`storySettings:tabs.${snapshot.invalidTab}`),
-    reason: snapshot.invalidReason,
+    tab: t(`storySettings:tabs.${invalid.tab}`),
+    reason: invalid.reason,
   })
 }
 
