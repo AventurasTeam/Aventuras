@@ -671,6 +671,23 @@ What the registry contains:
      variables, and any screen that shows its warnings, wait with
      [Story Settings' Pack tab](./parked.md#story-settings-pack-tab).
 
+     Three reads escape the analysis. A macro is read once per half, in
+     the scope of its first include site, so a name left unbound at a
+     later site goes unreported: an argument left out there, or a name a
+     `for`, `assign` or `capture` binds around the first site only. The
+     expression string LiquidJS's `_exp` filters take (`where_exp` and
+     its kind) isn't read. Nor is an include whose name is a variable.
+     The bundled pack's own test
+     (`lib/prompts/bundled/bundled-pack.test.ts`) closes all three for
+     the pack CI ships: at every include site, each name the macro reads
+     is a key there or a variable the caller supplies, and every site of
+     a macro passes the same keys; each variable an expression string
+     names is the filter's loop variable or one the caller supplies, and
+     each filter in it one the engine knows; and every include names its
+     macro as a literal. Each of these checks is of names alone: a field
+     after a dot, the `name` in `lead.name`, is held only by a test that
+     renders the prompt.
+
 The runtime shape of each context is whatever its builder emits;
 bidirectional parity tests pin every template's runtime keys to
 `TEMPLATE_VARIABLES[templateId]` (across `generationContext`,
