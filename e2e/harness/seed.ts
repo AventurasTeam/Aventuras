@@ -356,7 +356,7 @@ export function setProfileReasoning(
   })
 }
 
-/** Sets a profile's chapter-close switches; an absent key stays unset. Runs before launch. */
+/** Sets a profile's close switches; an absent key keeps its stored value. Runs before launch. */
 export function setProfileCloseShape(
   dbPath: string,
   profileId: string,

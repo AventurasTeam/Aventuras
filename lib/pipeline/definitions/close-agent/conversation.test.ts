@@ -157,7 +157,6 @@ const prose = (...perPart: SlotEntry<PartTask>[]): CloseAgentSlots => ({
 let fx: CloseFixture
 let debug: MockInstance<typeof logger.debug>
 
-// Registers one fixture, one log spy and a clean model script per test.
 function withClose(): void {
   beforeEach(async () => {
     vi.mocked(generateToolStep).mockReset()
@@ -209,9 +208,8 @@ async function putEntity(
 }
 
 /**
- * Something for every task to start from in each of two parts. Wren and the satchel are in scene at
- * t3 and t7: Wren starts Identity, the satchel, with no keywords, Upkeep and Lifecycle. Tobin is in
- * no scene, and only t5 and t7 name him. One open thread; two happenings, one of which Wren knows.
+ * Gives every task a start in both parts. Wren and the satchel (no keywords) are in scene at t3 and
+ * t7; Tobin is in no scene, named only by t5 and t7. One thread, two happenings, Wren knows one.
  */
 async function seedWorld(): Promise<void> {
   await putEntity(WREN, 'character', 'Wren', 'A courier.')
@@ -322,7 +320,6 @@ async function closeCtx(
   return ctx
 }
 
-// A reply with no call, its step overridden.
 function replyWith(over: Partial<ToolStep>): ToolStepResult {
   const reply = stepWith([])
   if (reply.status !== 'ok') throw new Error('stepWith answers an ok step')

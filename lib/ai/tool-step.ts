@@ -252,7 +252,7 @@ export async function generateToolStep(
       const { tier: _tier, ...failure } = error
       logger.warn('provider.context_window', { target, ...failure }, attribution)
       // architecture.md → The pre-send check: only a task's first call on a fresh conversation not
-      // fitting fails the close. Any other gets the stop, so its caller can start afresh.
+      // fitting fails the close. Any other gets the stop, and a carried conversation then resets.
       return request.firstCall
         ? { status: 'failed', error, recoverable }
         : { status: 'stopped', reason: 'window', failure, recoverable }

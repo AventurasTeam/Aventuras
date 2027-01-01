@@ -40,9 +40,8 @@ export { toolLaneKey }
 // (POST …/chat/completions) but a turn fans out into calls with different
 // shapes. The mock routes on the request:
 //   - stream: true          → an SSE prose stream (the narrative call).
-//   - carrying tools         → a tool step (MockToolStep) from the queue set for its
-//     tool list and close task, else from the list's own (setToolSteps), since a
-//     shared list serves several tasks; an empty `stop` step when none is queued.
+//   - carrying tools         → a MockToolStep queued for its tool list and close task (a shared
+//     list serves several), else for the list (setToolSteps); none queued: an empty `stop` step.
 //   - otherwise (structured) → a JSON chat completion, whose body is chosen by
 //     matching the exact TypeScript block the app injects into the prompt
 //     (schemaToTypeScriptBlock over the agent's zod schema). Each CALL SITE is

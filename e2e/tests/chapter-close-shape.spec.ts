@@ -249,8 +249,7 @@ test.describe('an auto close at a lore cap of 0', () => {
   })
 })
 
-// memory/chapter-close.md → Conversations: a part's prose tasks share one conversation and one tool
-// list, and code refuses a call outside the task.
+// memory/chapter-close.md → Conversations.
 test.describe('an auto close under `single`', () => {
   // Canon's 14, in its order.
   const PART_TOOLS = [

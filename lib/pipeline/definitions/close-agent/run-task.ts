@@ -155,8 +155,7 @@ function refused(call: CallRef, reason: string, ids: CloseIds): ToolAnswer {
   }
 }
 
-// chapter-close.md → Conversations (closeTools): code refuses a tool outside the task, naming the
-// task's own.
+// chapter-close.md → Conversations (closeTools).
 const outsideTask = (call: CallRef, own: readonly CloseTool[], ids: CloseIds): ToolAnswer =>
   refused(
     call,
@@ -183,9 +182,8 @@ export type TaskRunOptions = {
 }
 
 /**
- * chapter-close.md → Conversations: one task, on its part's conversation or in one of its own,
- * until a reply calls no tool, the budget runs out or a step stops it. Every step carries the
- * cache marker.
+ * chapter-close.md → Conversations: one task, on its part's conversation or its own, until a reply
+ * calls no tool, the budget runs out or a step stops it. Every step carries the cache marker.
  */
 export async function* runCloseTask(
   def: CloseTaskDef,
@@ -201,8 +199,7 @@ export async function* runCloseTask(
     readFields: def.readFields,
   }
   const { ledger, ...promptCtx } = ctx
-  // A read set of its own each time: a row read in an earlier task, or before a mid-task reset, is
-  // unread.
+  // Fresh read set each time: a row read in an earlier task or before a mid-task reset is unread.
   const begin = (from: TaskStart): { dispatch: DispatchContext; prompt: PromptHalves } => {
     const readSet = createReadSet()
     readSet.add(from.seeds)
