@@ -1729,65 +1729,17 @@ class StoryStore {
   async refreshWorldState(): Promise<void> {
     if (!this.currentStory) return
 
-    const storyId = this.currentStory.id
-    const branchId = this.currentStory.currentBranchId
-
-    let characters: Character[]
-    let locations: Location[]
-    let items: Item[]
-    let storyBeats: StoryBeat[]
-
-    if (branchId && settings.experimentalFeatures.lightweightBranches) {
-      const currentBranch = this.branches.find((b) => b.id === branchId)
-      if (currentBranch?.snapshotComplete) {
-        // Snapshot isolation: branch has its own complete entity set
-        ;[characters, locations, items, storyBeats] = await Promise.all([
-          database.getCharactersForBranch(storyId, branchId),
-          database.getLocationsForBranch(storyId, branchId),
-          database.getItemsForBranch(storyId, branchId),
-          database.getStoryBeatsForBranch(storyId, branchId),
-        ])
-      } else {
-        // Legacy COW: resolve through lineage (pre-snapshot branches)
-        const lineage = this.buildBranchLineage(branchId)
-        ;[characters, locations, items, storyBeats] = await Promise.all([
-          database.getCharactersResolved(storyId, lineage),
-          database.getLocationsResolved(storyId, lineage),
-          database.getItemsResolved(storyId, lineage),
-          database.getStoryBeatsResolved(storyId, lineage),
-        ])
-      }
-    } else if (branchId) {
-      // Legacy branch: direct loading
-      ;[characters, locations, items, storyBeats] = await Promise.all([
-        database.getCharactersForBranch(storyId, branchId),
-        database.getLocationsForBranch(storyId, branchId),
-        database.getItemsForBranch(storyId, branchId),
-        database.getStoryBeatsForBranch(storyId, branchId),
-      ])
-    } else {
-      // Main branch — only load entities with null branch_id
-      ;[characters, locations, items, storyBeats] = await Promise.all([
-        database.getCharactersForBranch(storyId, null),
-        database.getLocationsForBranch(storyId, null),
-        database.getItemsForBranch(storyId, null),
-        database.getStoryBeatsForBranch(storyId, null),
-      ])
-    }
+    const { id: storyId, currentBranchId } = this.currentStory
+    const { characters, locations, items, storyBeats } = await this.loadBranchWorldState(
+      storyId,
+      currentBranchId,
+      this.branches,
+    )
 
     this.characters = characters
     this.locations = locations
     this.items = items
     this.storyBeats = storyBeats
-
-    // Filter out tombstoned entities when COW is enabled
-    // (COW resolution already handles this for branch paths, but main branch loads raw data)
-    if (settings.experimentalFeatures.lightweightBranches) {
-      this.characters = this.characters.filter((c) => !c.deleted)
-      this.locations = this.locations.filter((l) => !l.deleted)
-      this.items = this.items.filter((i) => !i.deleted)
-      this.storyBeats = this.storyBeats.filter((b) => !b.deleted)
-    }
 
     log('World state refreshed', {
       characters: characters.length,
