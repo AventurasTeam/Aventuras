@@ -257,6 +257,87 @@ function StructuredOutputField({
   )
 }
 
+function CloseShapeFields({
+  conversation,
+  tools,
+  noted,
+  onConversationChange,
+  onToolsChange,
+  disabled,
+  disabledReason,
+  idOf,
+}: {
+  conversation: ModelSettings['closeConversation']
+  tools: ModelSettings['closeTools']
+  /** Say that no other agent reads them: an agent profile can serve any. */
+  noted: boolean
+  onConversationChange: (next: 'split' | 'single') => void
+  onToolsChange: (next: 'separate' | 'shared') => void
+  disabled: boolean
+  disabledReason?: string
+  idOf: (part: string) => string | undefined
+}): ReactElement {
+  const label = t('modelSettings.close.label')
+  const conversationLabel = t('modelSettings.close.conversation.label')
+  const toolsLabel = t('modelSettings.close.tools.label')
+  const single = conversation === 'single'
+  const underSingle = single ? t('modelSettings.close.tools.underSingle') : undefined
+  // What a close runs, not what is stored: the stored value has to survive a trip through `single`.
+  const shownTools = single || tools === 'shared' ? 'shared' : 'separate'
+  return (
+    // Named so a screen reader hears what "Conversation" and "Tools" belong to.
+    <View
+      role="group"
+      aria-label={label}
+      testID={idOf('closeShape')}
+      className="gap-3 border-t border-border pt-3"
+    >
+      <View className="gap-0.5">
+        <Text size="sm" className="font-semibold">
+          {label}
+        </Text>
+        {noted ? (
+          <Text size="xs" variant="muted" testID={idOf('closeNote')}>
+            {t('modelSettings.close.agentNote')}
+          </Text>
+        ) : null}
+      </View>
+      <FormRow label={conversationLabel} hint={t('modelSettings.close.conversation.hint')}>
+        <View testID={idOf('closeConversation')}>
+          <Select
+            mode="segment"
+            label={conversationLabel}
+            options={[
+              { value: 'split', label: t('modelSettings.close.conversation.split') },
+              { value: 'single', label: t('modelSettings.close.conversation.single') },
+            ]}
+            value={single ? 'single' : 'split'}
+            onValueChange={(next) => onConversationChange(next === 'single' ? 'single' : 'split')}
+            disabled={disabled}
+            disabledReason={disabledReason}
+          />
+        </View>
+      </FormRow>
+      <FormRow label={toolsLabel} hint={underSingle ?? t('modelSettings.close.tools.hint')}>
+        <View testID={idOf('closeTools')}>
+          <Select
+            mode="segment"
+            label={toolsLabel}
+            options={[
+              { value: 'separate', label: t('modelSettings.close.tools.separate') },
+              { value: 'shared', label: t('modelSettings.close.tools.shared') },
+            ]}
+            value={shownTools}
+            onValueChange={(next) => onToolsChange(next === 'shared' ? 'shared' : 'separate')}
+            disabled={disabled || single}
+            disabledReason={disabled ? disabledReason : underSingle}
+          />
+        </View>
+      </FormRow>
+    </View>
+  )
+}
+
 function CustomJsonField({
   text,
   onChange,
@@ -478,6 +559,18 @@ export function ModelSettingsForm({
           disabled={disabled}
           disabledReason={disabledReason}
           testID={idOf('structuredOutput')}
+        />
+      ) : null}
+      {shown.includes('closeConversation') && shown.includes('closeTools') ? (
+        <CloseShapeFields
+          conversation={settings.closeConversation}
+          tools={settings.closeTools}
+          noted={owner.kind === 'agent-profile'}
+          onConversationChange={(next) => setSetting('closeConversation', next)}
+          onToolsChange={(next) => setSetting('closeTools', next)}
+          disabled={disabled}
+          disabledReason={disabledReason}
+          idOf={idOf}
         />
       ) : null}
       {shown.includes('customJson') ? (

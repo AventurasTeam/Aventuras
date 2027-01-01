@@ -441,6 +441,23 @@
       "native": "Native",
       "sentAnyway": "Sent anyway: the model reports no native structured output."
     },
+    "close": {
+      "label": "Chapter close",
+      "agentNote": "Only a chapter close reads these. They do nothing for any other agent.",
+      "conversation": {
+        "label": "Conversation",
+        "split": "Split",
+        "single": "Single",
+        "hint": "Split gives each task its own conversation. Single shares one across a part's tasks and needs a large window."
+      },
+      "tools": {
+        "label": "Tools",
+        "separate": "Separate",
+        "shared": "Shared",
+        "hint": "Separate offers each task its own tools. Shared keeps the chapter cached on more models, at some cost to a weak one.",
+        "underSingle": "One conversation always shares its tools."
+      }
+    },
     "customJson": {
       "label": "Advanced — custom JSON payload",
       "field": "Custom JSON",

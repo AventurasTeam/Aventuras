@@ -137,7 +137,10 @@ Used by:
     shared per-part prose tool list (14 tools) on every prose task
     (`Happenings` and `Awareness` keep their own tools). `shared` keeps
     the chapter cached on more models, at some cost to a weak one.
-    Disabled under `single`, where it has no effect.
+    Under `single` it is disabled and shows `shared`, with a line that
+    one conversation always shares its tools. Picking `single` leaves
+    the stored Tools value as it is, and that value shows again under
+    `split`.
 - **Advanced — custom JSON payload** — collapsed by default. Merged on
   top of the constructed request body, in the wire's own names (`top_k`
   on a Chat Completions server, `generationConfig.topK` on Google):
@@ -181,8 +184,9 @@ Used by:
 **Unset.** A slider left unset shows an empty input with its
 placeholder, its track muted and the thumb at the start; clearing the
 input unsets the field, as `Provider default` does for reasoning and
-an emptied payload for custom JSON. Structured output has no unset:
-unset and `In the prompt` behave alike.
+an emptied payload for custom JSON. Structured output and the two
+Chapter close segments have no unset. Each shows what unset behaves
+as: `In the prompt`, `split` and `separate`.
 
 **Typed commas.** Max output and timeout read a comma as a thousands
 separator (`128,000` is 128000), and text with a comma out of that

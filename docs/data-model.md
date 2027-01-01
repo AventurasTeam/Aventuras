@@ -2058,7 +2058,7 @@ type ModelSettings = {
   timeout?: number                           // seconds per attempt; unset = no limit on narrative streams, 300 s per attempt on agent calls
   structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only; a stored 'force-off' behaves as 'auto'. See docs/architecture.md → Structured output
   closeConversation?: 'split' | 'single'     // agents only; chapter close's shape, default split. See docs/memory/chapter-close.md → Conversations
-  closeTools?: 'separate' | 'shared'         // agents only; default separate; has no effect under closeConversation 'single'
+  closeTools?: 'separate' | 'shared'         // agents only; default separate; under closeConversation 'single' a close always shares, whatever is stored
   customJson?: Record<string, unknown>       // advanced — deep merge over the constructed body, reserved paths dropped (patterns/model-settings.md → Fields)
 }
 
