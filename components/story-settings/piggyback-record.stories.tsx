@@ -3,7 +3,7 @@ import { Dimensions, View } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor } from 'storybook/test'
 
 import { WAIT } from '@/components/diagnostics/stories/tab-plays'
-import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { TierMark, viewportSettled, waitForTier } from '@/hooks/tier-probe'
 import { t } from '@/lib/i18n'
 import type { PiggybackRecordData, PiggybackRecordFellBack } from '@/lib/piggyback'
 
@@ -263,7 +263,9 @@ export const PhoneLongModelIdTruncatesAlone: Story = {
 }
 
 /** Stands in for Android's font size setting: RN Web reports 1, and draws no text larger. */
-const atFontScale = (fontScale: number) => () => {
+const atFontScale = (fontScale: number) => async () => {
+  // A later resize hands listeners RN Web's own object, which would drop the faked scale.
+  await viewportSettled()
   const real = Dimensions.get.bind(Dimensions)
   const spy = spyOn(Dimensions, 'get').mockImplementation((key) => ({ ...real(key), fontScale }))
   return () => spy.mockRestore()
