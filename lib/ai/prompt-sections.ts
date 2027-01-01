@@ -106,8 +106,9 @@ export function countSections(
 }
 
 /**
- * What the pre-send check would count for this prompt streamed with these sections, without sending,
- * logging or priming it (architecture.md → The pre-send check). A structured call's contract isn't in it.
+ * What the pre-send check would count for this prompt streamed with these sections, without
+ * sending, logging or priming it (architecture.md → The pre-send check). A structured call's
+ * contract isn't in it.
  */
 export function promptEstimateOf(prompt: PromptHalves, sections?: PromptSectionsInput): number {
   // promptParams leaves a blank system half out of the request.
