@@ -712,7 +712,8 @@ What the registry contains:
      tag, which it drops without an error: a filter on a `for`'s
      collection or an include's argument, with all that follows it, or
      `x = 1` where an include takes `x: 1`. A filter on a `when` or a
-     `cycle` value is dropped too, and nothing reports that.
+     `cycle` value is dropped too, as is a second word after a value
+     (`{{ name upcase }}`), and nothing reports those.
 
      Each of these checks is of names alone: a field after a dot, the
      `name` in `lead.name`, is held only by a test that renders the

@@ -295,16 +295,19 @@ info`; edit the title before the "newer model" prompt comes up; press
   7c.4's final review (2027-01-01). **Settled by** the include check
   reading the parsed tags, or the regex skipping comment and raw blocks.
 - **LiquidJS silently drops a filter on a `when` or a `cycle` value,
-  and no check says so.** `{% when w | upcase %}` and
-  `{% cycle 'a' | upcase, 'b' %}` render as if the filter weren't
-  there, an unknown name raises nothing, and a `when` also loses the
-  comma-separated values after it (`{% when 'q' | upcase, w %}` never
-  matches `w`). The bundled pack's own test reports the filters
-  LiquidJS drops from a `for` or an include (`unreadTagText`), but
-  these two tags leave no unread text to find. Confirmed with a
-  scratch script on LiquidJS 10.27.0; the bundled sources have none.
-  Found at Slice 7c.4's reviews (2027-01-01). **Settled by** a check
-  of the two tags' markup, or by a LiquidJS that throws.
+  and a second word after a value, and no check says so.**
+  `{% when w | upcase %}` and `{% cycle 'a' | upcase, 'b' %}` render
+  as if the filter weren't there, an unknown name raises nothing, and
+  a `when` also loses the comma-separated values after it
+  (`{% when 'q' | upcase, w %}` never matches `w`).
+  `{{ name upcase }}`, a filter without its pipe, prints `name`, and
+  `{% assign x = a b %}` and `{% if a b %}` read `a` alone. The
+  bundled pack's own test reports the filters LiquidJS drops from a
+  `for` or an include (`unreadTagText`), but none of these leaves
+  unread text to find. Confirmed with a scratch script on LiquidJS
+  10.27.0; the bundled sources have none. Found at Slice 7c.4's
+  reviews (2027-01-01). **Settled by** a check of the tags' and
+  outputs' markup, or by a LiquidJS that throws.
 - **No test holds the `by_kind` and `recent` filters to their names.**
   `registerFilters` (`lib/prompts/filters.ts:54`) registers both for
   pack authors, but no bundled source and no test renders through

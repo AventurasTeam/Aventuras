@@ -20,7 +20,7 @@ import { loreTask } from './lore'
 import type { CloseTaskDef, TaskPromptContext } from './task'
 import { threadsTask } from './threads'
 import { upkeepTask } from './upkeep'
-import { openCloseFixture } from '../__tests__/close-fixture'
+import { openCloseFixture, type CloseFixture } from '../__tests__/close-fixture'
 
 type Rendered = { id: TemplateId; keys: string[] }
 
@@ -52,7 +52,9 @@ async function rendersOf(def: CloseTaskDef, ctx: TaskPromptContext): Promise<Ren
   return [...rendered]
 }
 
-const PROSE_TASKS: readonly { name: string; def: CloseTaskDef; templateId: TemplateId }[] = [
+type Case = { name: string; def: CloseTaskDef; templateId: TemplateId }
+
+const PROSE_TASKS: readonly Case[] = [
   { name: 'Lore', def: loreTask, templateId: TEMPLATE_IDS.closeLore },
   { name: 'Identity', def: identityTask, templateId: TEMPLATE_IDS.closeIdentity },
   { name: 'Threads', def: threadsTask, templateId: TEMPLATE_IDS.closeThreads },
@@ -60,15 +62,31 @@ const PROSE_TASKS: readonly { name: string; def: CloseTaskDef; templateId: Templ
   { name: 'Lifecycle', def: lifecycleTask, templateId: TEMPLATE_IDS.closeLifecycle },
 ]
 
+type ContextOf = (fx: CloseFixture) => Promise<TaskPromptContext>
+
+const ROW_TASKS: readonly (Case & { contextOf: ContextOf })[] = [
+  {
+    name: 'Happenings',
+    def: happeningsTask,
+    templateId: TEMPLATE_IDS.closeHappenings,
+    contextOf: happeningsContextFor,
+  },
+  {
+    name: 'Awareness',
+    def: awarenessTask,
+    templateId: TEMPLATE_IDS.closeAwareness,
+    contextOf: async (fx) => {
+      await seedAwarenessWorld(fx)
+      return awarenessContextFor(fx)
+    },
+  },
+]
+
 // Comparing whole captures also fails a mock that didn't apply, which would record nothing.
 describe("the close tasks' renders hold exactly their entries' keys", () => {
   // A template with no case here has nothing to hold its entry to what its render passes.
   it('has a case for every close template', () => {
-    const covered = [
-      ...PROSE_TASKS.map(({ templateId }) => templateId),
-      TEMPLATE_IDS.closeHappenings,
-      TEMPLATE_IDS.closeAwareness,
-    ]
+    const covered = [...PROSE_TASKS, ...ROW_TASKS].map(({ templateId }) => templateId)
     const close = Object.values(TEMPLATE_IDS).filter((id) => id.startsWith('tmpl_close_'))
     expect(covered.sort()).toEqual(close.sort())
   })
@@ -82,19 +100,9 @@ describe("the close tasks' renders hold exactly their entries' keys", () => {
     expect(await rendersOf(def, taskContextFor(fx))).toEqual([entry, entry])
   })
 
-  it('Happenings', async () => {
-    const fx = await openCloseFixture()
-    const ctx = await happeningsContextFor(fx)
+  it.each(ROW_TASKS)('$name', async ({ def, templateId, contextOf }) => {
+    const ctx = await contextOf(await openCloseFixture())
 
-    expect(await rendersOf(happeningsTask, ctx)).toEqual([entryOf(TEMPLATE_IDS.closeHappenings)])
-  })
-
-  it('Awareness', async () => {
-    const fx = await openCloseFixture()
-    await seedAwarenessWorld(fx)
-
-    expect(await rendersOf(awarenessTask, awarenessContextFor(fx))).toEqual([
-      entryOf(TEMPLATE_IDS.closeAwareness),
-    ])
+    expect(await rendersOf(def, ctx)).toEqual([entryOf(templateId)])
   })
 })

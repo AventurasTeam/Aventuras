@@ -51,6 +51,36 @@ const entryOf = (id: TemplateId): Rendered => ({
   keys: [...variableNamesForTemplate(id)].sort(),
 })
 
+type MetadataCase = {
+  name: string
+  /** Each part's first and last entry, by index: the opening and six turns are 0 to 12. */
+  cuts: readonly (readonly [first: number, last: number])[]
+  /** The template of each render, in order. */
+  ids: readonly TemplateId[]
+}
+
+const METADATA_CASES: readonly MetadataCase[] = [
+  {
+    name: "over one part, the chapter's prompt",
+    cuts: [[0, 12]],
+    ids: [TEMPLATE_IDS.chapterMetadata],
+  },
+  {
+    name: "over three, each part's prompt and then the merge's",
+    cuts: [
+      [0, 4],
+      [5, 8],
+      [9, 12],
+    ],
+    ids: [
+      TEMPLATE_IDS.chapterMetadataPart,
+      TEMPLATE_IDS.chapterMetadataPart,
+      TEMPLATE_IDS.chapterMetadataPart,
+      TEMPLATE_IDS.chapterMetadataMerge,
+    ],
+  },
+]
+
 // Called once the fixture has seeded the stores: the run's settings snapshot reads them.
 const contextOf = (fx: CloseFixture): PhaseContext =>
   phaseContextFor({ ...fx.ctx, storyId: fx.storyId, branchId: fx.branchId })
@@ -71,14 +101,8 @@ it("has a case for every chapter template but the close tasks', which close-agen
   const chapter = Object.values(TEMPLATE_IDS).filter(
     (id) => TEMPLATE_GROUPS[id] === 'chapter' && !id.startsWith('tmpl_close_'),
   )
-  expect(chapter.sort()).toEqual(
-    [
-      TEMPLATE_IDS.chapterBoundary,
-      TEMPLATE_IDS.chapterMetadata,
-      TEMPLATE_IDS.chapterMetadataPart,
-      TEMPLATE_IDS.chapterMetadataMerge,
-    ].sort(),
-  )
+  const covered = [TEMPLATE_IDS.chapterBoundary, ...METADATA_CASES.flatMap(({ ids }) => ids)]
+  expect(chapter.sort()).toEqual([...new Set(covered)].sort())
 })
 
 // Comparing whole captures also fails a mock that didn't apply, which would record nothing.
@@ -120,8 +144,7 @@ describe('requestChapterMetadata', () => {
     )
   })
 
-  // Each cut is a part's first and last entry, by index: the opening and six turns are 0 to 12.
-  async function requestOver(cuts: readonly (readonly [first: number, last: number])[]) {
+  async function requestOver(cuts: MetadataCase['cuts']) {
     const fx = await openCloseFixture()
     const ctx = contextOf(fx)
     const inputs = readMetadataInputs(ctx)
@@ -142,22 +165,10 @@ describe('requestChapterMetadata', () => {
     return outcomeOf(requestChapterMetadata(ctx, range, parts, inputs))
   }
 
-  it("over one part, renders the chapter's prompt with exactly its entry's keys", async () => {
-    const outcome = await requestOver([[0, 12]])
+  it.each(METADATA_CASES)("renders with exactly its entry's keys: $name", async ({ cuts, ids }) => {
+    const outcome = await requestOver(cuts)
 
-    expect(rendered).toEqual([entryOf(TEMPLATE_IDS.chapterMetadata)])
-    expect(outcome).toMatchObject({ status: 'ok' })
-  })
-
-  it("over three, renders each part's prompt and then the merge's, each with its entry's keys", async () => {
-    const outcome = await requestOver([
-      [0, 4],
-      [5, 8],
-      [9, 12],
-    ])
-
-    const part = entryOf(TEMPLATE_IDS.chapterMetadataPart)
-    expect(rendered).toEqual([part, part, part, entryOf(TEMPLATE_IDS.chapterMetadataMerge)])
+    expect(rendered).toEqual(ids.map(entryOf))
     expect(outcome).toMatchObject({ status: 'ok' })
   })
 })
