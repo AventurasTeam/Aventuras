@@ -179,10 +179,9 @@ async function commitSession(
 
   const stored = storySettingsSchema.safeParse(row.settings)
   if (!stored.success) {
-    // Not the stale-store error, whether or not the stores were re-read: that copy sends the user
-    // to read it again, which lands back on the unreadable blob, where this one names the reset
-    // that repairs it. The flag surfaces the reset, rather than dead-ending on a generic save error
-    // every retry reproduces.
+    // Not the stale-store error, re-read or not: reading again lands back on the unreadable blob,
+    // where this copy names the reset that repairs it. The flag surfaces the reset, rather than
+    // dead-ending on a generic save error every retry reproduces.
     storiesStore.setOpenFailure({ storyId, kind: 'settings-corrupt' })
     throw new StorySettingsUnreadableError({ cause: stored.error })
   }
