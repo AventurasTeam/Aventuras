@@ -418,7 +418,7 @@
         "cutOff": "{{count}} cut off",
         "unknownModel": "unknown model",
         "fellBackHeading": "Newest turns that fell back",
-        "footnote": "Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.",
+        "footnote": "Counts up to {{count}} of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.",
         "cut": {
           "maxOutput": "cut off at max output",
           "window": "cut off at the model's window",

@@ -8,7 +8,7 @@ import { CLASSIFIER_FAILURE_FIELD } from './unapplied'
 // classifier.md → Piggyback record: the replies read, the tried turns of them counted, and those
 // listed.
 const READ_REPLIES = 200
-const COUNTED_TURNS = 20
+export const RECORD_COUNTED_TURNS = 20
 const LISTED_TURNS = 5
 
 export type PiggybackRecordRow = {
@@ -132,7 +132,7 @@ function listedTurn({ row }: TriedTurn): PiggybackRecordFellBack {
 /** `rows` newest first, as `readPiggybackRecordRows` returns them. */
 export function buildPiggybackRecord(rows: readonly PiggybackRecordRow[]): PiggybackRecordData {
   const tried = triedTurns(rows)
-  const counted = tried.slice(0, COUNTED_TURNS)
+  const counted = tried.slice(0, RECORD_COUNTED_TURNS)
   // A Map keeps first-seen order, which over rows newest first is each model's newest turn.
   const lines = new Map<string | null, PiggybackRecordLine>()
   for (const { row, outcome } of counted) {

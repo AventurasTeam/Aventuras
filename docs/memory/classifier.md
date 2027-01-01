@@ -1014,11 +1014,12 @@ panel's toggle plain
 so the reader alone doesn't point at these turns.
 
 "Parsed" means the block's format held, not that what it extracted is
-right; the world-state panel shows that per turn. With piggyback on and
-no tried turn yet, the record says none has tried it; with piggyback off
-it still shows earlier tries, and nothing when there are none. It
-updates as turns commit. Long model ids truncate at phone width. The
-window of 20 is a starting guess, tuned in play.
+right; the world-state panel shows that per turn. The record names the
+span it counts. With piggyback on and no tried turn yet, the record says
+none has tried it; with piggyback off it still shows earlier tries, and
+nothing when there are none. It updates as turns commit. Long model ids
+truncate at phone width. The window of 20 is a starting guess, tuned in
+play.
 
 ### Status block
 

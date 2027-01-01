@@ -40,7 +40,7 @@ const COPY = {
   failed: t('storySettings:memory.classifier.record.failed'),
   unknownModel: t('storySettings:memory.classifier.record.unknownModel'),
   fellBackHeading: t('storySettings:memory.classifier.record.fellBackHeading'),
-  footnote: t('storySettings:memory.classifier.record.footnote'),
+  footnote: t('storySettings:memory.classifier.record.footnote', { count: 20 }),
 }
 const parsed = (count: number) => t('storySettings:memory.classifier.record.parsed', { count })
 const fellBack = (count: number) => t('storySettings:memory.classifier.record.fellBack', { count })
@@ -132,6 +132,25 @@ export const AllParsed: Story = {
     await expect(screen.queryByRole('link')).toBeNull()
     await expect(frame()).not.toHaveTextContent(COPY.fellBackHeading)
     await expect(screen.getByText(COPY.footnote)).toBeVisible()
+  },
+}
+
+/** Written out: an expectation built from the key can't tell a count that was never passed. */
+export const FewerTurnsThanTheSpan: Story = {
+  args: {
+    record: {
+      anyTried: true,
+      lines: [{ model: 'gemma-4-26b', parsed: 5, fellBack: 0, cutOff: 0 }],
+      fellBack: [],
+    },
+  },
+  play: async () => {
+    await expectLine('gemma-4-26b', [parsed(5)])
+    await expect(
+      screen.getByText(
+        "Counts up to 20 of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.",
+      ),
+    ).toBeVisible()
   },
 }
 

@@ -8,11 +8,12 @@ import { TextLink } from '@/components/ui/text-link'
 import type { StorySettings } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
 import { t } from '@/lib/i18n'
-import type {
-  PiggybackRecordData,
-  PiggybackRecordFellBack,
-  PiggybackRecordLine,
-  RecordTurnCut,
+import {
+  RECORD_COUNTED_TURNS,
+  type PiggybackRecordData,
+  type PiggybackRecordFellBack,
+  type PiggybackRecordLine,
+  type RecordTurnCut,
 } from '@/lib/piggyback'
 
 import { usePiggybackRecord } from './use-piggyback-record'
@@ -137,7 +138,7 @@ export function PiggybackRecordView({
         </View>
       )}
       <Text size="xs" variant="muted">
-        {t('storySettings:memory.classifier.record.footnote')}
+        {t('storySettings:memory.classifier.record.footnote', { count: RECORD_COUNTED_TURNS })}
       </Text>
     </RecordBox>
   )

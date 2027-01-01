@@ -9,6 +9,7 @@ export {
   buildPiggybackRecord,
   classifyRecordTurn,
   readPiggybackRecordRows,
+  RECORD_COUNTED_TURNS,
   type PiggybackRecordData,
   type PiggybackRecordFellBack,
   type PiggybackRecordLine,
