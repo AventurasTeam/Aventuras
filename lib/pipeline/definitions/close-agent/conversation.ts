@@ -93,10 +93,7 @@ export class PartCarrier {
   private held: PartConversation | undefined
   private cause: ClearCause | undefined
 
-  /**
-   * The conversation a task runs on: the part's with its user half added, else its own. The part's
-   * is taken out: only `finish` gives it back.
-   */
+  /** What a task runs on: the part's conversation, taken out until `finish`, else one of its own. */
   join(prompt: PromptHalves): JoinedConversation {
     const { held, cause } = this
     this.held = undefined

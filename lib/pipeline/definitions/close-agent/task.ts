@@ -27,10 +27,7 @@ export type CloseTaskDef<Show = unknown> = {
   tools: readonly CloseTool[]
   readFields: ReadFields
   // Methods: their parameters check bivariantly, so a def of any Show fits CloseTaskDef.
-  /**
-   * Null when there is nothing to show: the task ends. A mid-task reset runs it again, so it reads
-   * the rows as they stand.
-   */
+  /** Null, nothing to show, ends the task. A mid-task reset runs it again: read rows as they are. */
   start(ctx: TaskPromptContext): Promise<TaskStart<Show> | null>
   render(start: TaskStart<Show>, ctx: TaskPromptContext & { writesSoFar: string }): PromptHalves
 }
