@@ -405,7 +405,8 @@
       "runNow": {
         "label": "Run classifier now",
         "held": "This branch is held until you restart the app.",
-        "notOpen": "This story isn't open on this branch. Open it in the reader to run the classifier."
+        "notOpen": "This story isn't open on this branch. Open it in the reader to run the classifier.",
+        "startFailed": "Couldn't start the memory update."
       }
     },
     "probe": {

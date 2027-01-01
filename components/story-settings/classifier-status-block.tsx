@@ -4,11 +4,20 @@ import { View } from 'react-native'
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { useMinuteNow } from '@/hooks/use-minute-now'
 import { useTier } from '@/hooks/use-tier'
+import type { StorySettings } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 
-import { failedReasonText, type ClassifierPanelState, type RunNowState } from './classifier-panel'
+import {
+  failedReasonText,
+  runNowState,
+  type ClassifierPanelState,
+  type RunNowState,
+} from './classifier-panel'
+import { useClassifierPanel } from './use-classifier-panel'
+import { useRunClassifierNow } from './use-run-classifier-now'
 
 type IdleState = Extract<ClassifierPanelState, { kind: 'idle' }>
 type FailedState = Extract<ClassifierPanelState, { kind: 'failed' }>
@@ -118,5 +127,36 @@ export function ClassifierStatusBlockView({
         </Button>
       </View>
     </View>
+  )
+}
+
+export type ClassifierStatusBlockProps = {
+  branchId: string
+  settings: StorySettings
+  /** The Memory tab is shown: every tab's panel stays mounted. */
+  active: boolean
+  openOnBranch: boolean
+  editBlocked: boolean
+  gateReason: string | undefined
+}
+
+export function ClassifierStatusBlock({
+  branchId,
+  settings,
+  active,
+  openOnBranch,
+  editBlocked,
+  gateReason,
+}: ClassifierStatusBlockProps): ReactElement {
+  const state = useClassifierPanel({ branchId, settings, active })
+  const { starting, press } = useRunClassifierNow(branchId)
+  const nowMs = useMinuteNow()
+  return (
+    <ClassifierStatusBlockView
+      state={state}
+      runNow={runNowState({ panel: state.kind, openOnBranch, editBlocked, gateReason, starting })}
+      onRunNow={press}
+      nowMs={nowMs}
+    />
   )
 }

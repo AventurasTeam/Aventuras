@@ -1087,6 +1087,14 @@ since the block doesn't yet know whether the branch is held. A press
 refused at its start, as one is while an embedder swap is pending,
 toasts why.
 
+A press over unsaved changes on the tab asks to save or discard them
+first
+([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept)),
+and the pass starts once the tab is clean; Cancel starts nothing. The
+pass reads the stored settings, and no later pass reads its turns again,
+so with `Create mentioned places` switched on but unsaved it would miss
+their places for good ([Mentioned places](#mentioned-places)).
+
 ### Failure policy
 
 A pass that comes due must succeed before its branch's next turn: a

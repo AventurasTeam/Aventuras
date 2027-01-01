@@ -565,6 +565,13 @@ convention, and the expectation that subsystems route through
   Settings · Memory's classifier status failed, with `branchId` and
   `error`; the status block says the status couldn't be read until a
   settle or a return to the tab reads it again),
+  `run_classifier_now_refused` (warn,
+  `components/story-settings/use-run-classifier-now.ts`: a pass started
+  by hand from Story Settings was refused at its start, with `branchId`
+  and the `blockedBy` code the toast turns into a remedy) and
+  `run_classifier_now_threw` (error, the same file: that start threw
+  rather than returning an outcome, with `branchId` and `error`; the
+  user sees the start-failed toast),
   `close_review_read_failed` (error,
   `components/chapters/chapter-overlays-host.tsx`: the review window's
   read failed, with `branchId`, `chapterId` and `error`; the window

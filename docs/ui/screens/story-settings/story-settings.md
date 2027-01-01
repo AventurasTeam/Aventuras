@@ -642,6 +642,7 @@ before your next turn."` **only when** a pass is actually owed
   reason while a run is in flight, while the branch is held, and when
   the story isn't open on that branch
   ([`memory/classifier.md → Manual override`](../../../memory/classifier.md#manual-override)).
+  Over unsaved changes on the tab it asks to save or discard them first.
   The pass it starts holds the story like any other.
 
 ### Embedder
