@@ -18,6 +18,7 @@ import {
   scoreDescriptions,
   TAU_HIGH,
   TAU_LOW,
+  type EmbedBreaker,
   type EmbedDescriptions,
   type ScoredNamesake,
 } from './reconcile'
@@ -761,7 +762,10 @@ describe('the bound on a description embed', () => {
       })
 
   // The returned mock is called with the scores once they are in.
-  function score(embed: EmbedDescriptions, opts: { runSignal?: AbortSignal } = {}) {
+  function score(
+    embed: EmbedDescriptions,
+    opts: { runSignal?: AbortSignal; breaker?: EmbedBreaker } = {},
+  ) {
     const settled = vi.fn()
     void scoreDescriptions(
       'The keeper.',
@@ -769,6 +773,7 @@ describe('the bound on a description embed', () => {
       embed,
       makeLogger('act_pass'),
       opts.runSignal ?? signal,
+      { breaker: opts.breaker },
     ).then(settled)
     return settled
   }
@@ -858,6 +863,76 @@ describe('the bound on a description embed', () => {
     expect(warned()).toEqual([
       { level: 'warn', actionId: 'act_pass', fields: { error: 'embedder offline' } },
     ])
+  })
+
+  describe('with a breaker', () => {
+    it('trips it when the bound expires', async () => {
+      const breaker: EmbedBreaker = { tripped: false }
+      const settled = score(deafEmbedder().embed, { breaker })
+
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(breaker.tripped).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(settled).toHaveBeenCalledOnce()
+      expect(breaker.tripped).toBe(true)
+    })
+
+    it('leaves it alone on a cancel', async () => {
+      const controller = new AbortController()
+      const breaker: EmbedBreaker = { tripped: false }
+      const settled = score(deafEmbedder().embed, { runSignal: controller.signal, breaker })
+
+      await vi.advanceTimersByTimeAsync(10_000)
+      controller.abort()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(settled).toHaveBeenCalledOnce()
+      expect(breaker.tripped).toBe(false)
+    })
+
+    it.each([
+      ['a call that throws', offline],
+      ['a call that answers at 29 seconds', answersAfter(29_000)],
+    ])('leaves it alone on %s', async (_label, embed) => {
+      const breaker: EmbedBreaker = { tripped: false }
+      const settled = score(embed, { breaker })
+
+      await vi.advanceTimersByTimeAsync(29_000)
+
+      expect(settled).toHaveBeenCalledOnce()
+      expect(breaker.tripped).toBe(false)
+    })
+
+    it('makes no call and logs nothing once it is tripped', async () => {
+      const embed = embedder({ [KEEPER]: 0.9 })
+
+      expect(
+        await scoreDescriptions('The keeper.', [KEEPER], embed, makeLogger('act_pass'), signal, {
+          breaker: { tripped: true },
+        }),
+      ).toEqual([null])
+
+      expect(embed).not.toHaveBeenCalled()
+      expect(warned()).toEqual([])
+    })
+
+    it('still flags an exact namesake once it is tripped, as no-signal', async () => {
+      const embed = embedder({ [KEEPER]: 0.9 })
+
+      const decision = await reconcileNewEntity(candidate(), {
+        kind: 'character',
+        entities: [row()],
+        embedDescriptions: embed,
+        embedBreaker: { tripped: true },
+        log: makeLogger('act_pass'),
+        signal,
+        scene: null,
+      })
+
+      expect(embed).not.toHaveBeenCalled()
+      expect(decision).toEqual(flagOf('char_1', 'no-signal'))
+    })
   })
 })
 

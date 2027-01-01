@@ -41,6 +41,7 @@ export {
   TAU_LOW,
 } from './reconcile'
 export type {
+  EmbedBreaker,
   EmbedDescriptions,
   ItemMatchFlag,
   ReconciledKind,
