@@ -38,7 +38,7 @@ function Demo({ presets, ariaLabel, onPick }: DemoProps) {
 }
 
 const meta: Meta<typeof PresetBrowser> = {
-  title: 'Compounds/Wizard/PresetBrowser',
+  title: 'Compounds/PresetBrowser',
   component: PresetBrowser,
   parameters: { layout: 'centered' },
 }
