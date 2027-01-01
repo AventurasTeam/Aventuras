@@ -495,8 +495,9 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
     step cut twice and then reset as a task that held
     (`scripts/close-probe-bar.ts`). Of 81 chat templates rendered offline
     on 2027-01-01, one (K2-Horizon) refuses an assistant turn with no
-    reasoning, which `single` sends after a task that ends without
-    thinking, and the close would fail;
+    reasoning: a step that calls a tool without thinking fails the close
+    there under either shape, and under `single` so does a task's last
+    reply;
   - templates that print the system half only when the last message is a
     user's (Mistral 7B v0.3, Mistral Nemo, vLLM's `mistral_parallel`):
     from a task's second step on, under either shape, the chapter's turns
