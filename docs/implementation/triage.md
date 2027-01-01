@@ -172,7 +172,8 @@ slice-planning gate forces its resolution before that slice is planned.
   `lib/embedder-swap/` and the settings-save files, but dropping
   `CLOSE_PROGRESS_MUTATORS` from either block of `eslint.config.js` leaves
   `generation-mutators-lint.test.ts` green. Found at Slice 7c.7's task
-  reviews (2027-01-01). **Settled by** a case for each.
+  reviews (2027-01-01). **Settled by** a case
+  for each, and a name for the list that isn't a close's alone.
 
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
