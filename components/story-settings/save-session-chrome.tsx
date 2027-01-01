@@ -13,7 +13,6 @@ type DialogGateProps = {
   disabledReason?: string
 }
 
-/** Names the tab the refused field is on, as a detail pane's save bar does. */
 function qualifiedReason({ invalid }: SaveSessionSnapshot): string | undefined {
   if (invalid == null) return undefined
   return t('storySettings:save.invalidOnTab', {

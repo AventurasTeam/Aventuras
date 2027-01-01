@@ -39,9 +39,9 @@ export class StorySettingsStaleStoreError extends Error {
 }
 
 /**
- * The write landed and the store is current, but the resulting blob fails the
- * schema, so the surface cannot render it. Also distinct from a failed save:
- * retrying reproduces it, and the columns the same save wrote are on disk.
+ * The write landed, but the resulting blob fails the schema, so the surface
+ * cannot render it. Also distinct from a failed save: retrying reproduces it,
+ * and the columns the same save wrote are on disk.
  */
 export class StorySettingsUnreadableError extends Error {
   constructor(options?: { cause?: unknown }) {

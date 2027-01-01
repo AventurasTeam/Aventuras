@@ -549,8 +549,8 @@ describe('a link arriving on the mounted screen', () => {
     expect(h.params()).toEqual(at('models'))
   })
 
-  // The released switch writes `tab` alone, and that write comes back as Models with no slot. Only a
-  // landing nobody has consumed can show one cleared there.
+  // The released switch writes `tab` with an empty `slot`, and that comes back as Models with no
+  // slot. Only a landing nobody has consumed can show one cleared there.
   it.each(['discard', 'save'] as const)(
     'keeps the row pending over its own write coming back, after %s',
     async (outcome) => {
