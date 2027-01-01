@@ -52,6 +52,9 @@ export const storySettings = {
       name: knownCopy('storySettings:memory.classifier.runNow.label'),
       exact: true,
     }),
+  // The disabled button's reason, which web shows only as its tooltip's title.
+  runNotOpenReason: (page: Page): Locator =>
+    page.getByTitle(knownCopy('storySettings:memory.classifier.runNow.notOpen')),
 
   // Tier 3: display-only scopes with no role (classifier-status-block.tsx, piggyback-record.tsx).
   classifierStatus: (page: Page): Locator => page.getByTestId('classifier-status-block'),
