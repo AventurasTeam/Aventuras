@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createEngine, macroGlobals, renderWith, templateGlobals } from './engine'
+import { createEngine, macroGlobals, packIdCollisions, renderWith, templateGlobals } from './engine'
 import { MACRO_IDS } from './ids'
 import type { Pack } from './types'
 
@@ -49,6 +49,33 @@ describe('engine', () => {
         macros: { 't#user': { group: 'staticContent', source: 'M' } },
       }),
     ).toThrow(/id collision: 't#user'/)
+  })
+
+  it('lists every colliding macro id in pack order, and throws on the first', () => {
+    const colliding: Pack = {
+      templates: {
+        t: { group: 'generationContext', system: '', user: 'T' },
+        dup: { group: 'generationContext', system: '', user: 'T' },
+      },
+      macros: {
+        't#user': { group: 'staticContent', source: 'M' },
+        fine: { group: 'staticContent', source: 'M' },
+        dup: { group: 'staticContent', source: 'M' },
+      },
+    }
+    expect(packIdCollisions(colliding)).toEqual(['t#user', 'dup'])
+    expect(() => createEngine(colliding)).toThrow(
+      "pack id collision: 't#user' is already registered as a template or half",
+    )
+  })
+
+  it('finds no collision where every id is its own, one every object inherits included', () => {
+    expect(
+      packIdCollisions({
+        ...pack,
+        macros: { ...pack.macros, constructor: { group: 'staticContent' as const, source: 'M' } },
+      }),
+    ).toEqual([])
   })
 })
 
@@ -250,5 +277,13 @@ describe('macroGlobals', () => {
       },
     })
     expect([...macroGlobals(engine, MACRO_IDS.closeInstructions)].toSorted()).toEqual(['mode', 'x'])
+  })
+
+  it('takes any macro id, not the shipped ones alone', () => {
+    const engine = createEngine({
+      templates: {},
+      macros: { row: { group: 'chapter', source: '{{ x }}' } },
+    })
+    expect([...macroGlobals(engine, 'row')]).toEqual(['x'])
   })
 })
