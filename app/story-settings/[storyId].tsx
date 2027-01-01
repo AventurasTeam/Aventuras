@@ -16,6 +16,7 @@ import { useSessionLeaveGuard } from '@/components/settings/use-session-leave-gu
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
+import { AdvancedPanel } from '@/components/story-settings/advanced-panel'
 import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
 import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
@@ -39,6 +40,7 @@ import {
   STORY_SETTINGS_TAB_GROUPS,
   type StorySettingsTabId,
 } from '@/components/story-settings/tabs'
+import { useBranchLine } from '@/components/story-settings/use-branch-line'
 import { useStorySettingsTabs } from '@/components/story-settings/use-story-settings-tabs'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useChapterProgress } from '@/hooks/use-chapter-progress'
@@ -182,6 +184,14 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   // Only while Models shows: every tab's panel stays mounted, so a hidden one must not land.
   const modelsLanding = activeTab === 'models' && panelData.status === 'ready' ? landingSlot : null
   const currentBranchId = row?.currentBranchId ?? null
+  // Every tab's panel stays mounted, and an overlay outlives its screen's focus.
+  const advancedShown = activeTab === 'advanced' && isFocused
+  const branchLine = useBranchLine({
+    storyId,
+    branchId: currentBranchId,
+    active: advancedShown,
+    db,
+  })
   const {
     activeRunKind,
     editBlocked,
@@ -298,6 +308,9 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
               />
             </View>
           )
+        // The row itself, not `data`: its parsed settings carry defaults the column may lack.
+        if (id === 'advanced' && row != null)
+          return <AdvancedPanel story={row} branchLine={branchLine} active={advancedShown} />
         return (
           <EmptyState
             title={t('storySettings:landsLater')}
