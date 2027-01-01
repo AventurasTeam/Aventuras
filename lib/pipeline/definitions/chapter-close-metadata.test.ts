@@ -117,6 +117,13 @@ function inputsWith(config: Partial<ResolveModelConfig> = {}): MetadataCallInput
   }
 }
 
+// A closed chapter over e1 to e7, which carry its stamp; e8 and e9 are the open region.
+const STAMPED = ROWS.map(
+  (row): Row => (row.position <= 7 ? { ...row, chapterId: 'chap_old' } : row),
+)
+const CHAPTER_RANGE: CloseRange = { chapterId: 'chap_old', startEntryId: 'e1', endEntryId: 'e7' }
+const WINDOW_100 = { providers: [provider('prov_local', { 'lore-model': 100 })] }
+
 // Half of 100 is 50, worked by hand over ROWS by turn (a player's turn joins the reply after it):
 // the opening's 40, then 8+30, then 9+31, then 7+29.
 const FOUR_PARTS = [
@@ -731,27 +738,22 @@ describe('closeWindowTokens', () => {
 })
 
 describe('cutChapterRangeParts', () => {
-  // A closed chapter over e1 to e7, which carry its stamp; e8 and e9 are the open region.
-  const CLOSED = ROWS.map(
-    (row): Row => (row.position <= 7 ? { ...row, chapterId: 'chap_old' } : row),
-  )
-  const CLOSED_RANGE: CloseRange = { chapterId: 'chap_old', startEntryId: 'e1', endEntryId: 'e7' }
-  const { modelConfig } = inputsWith({ providers: [provider('prov_local', { 'lore-model': 100 })] })
+  const { modelConfig } = inputsWith(WINDOW_100)
 
   it("cuts a closed chapter's entries for the config's model, writing no intermediate", async () => {
-    insertEntries(CLOSED)
+    insertEntries(STAMPED)
     const ctx = phaseCtx({ range: null })
 
-    const cut = await cutChapterRangeParts(ctx, CLOSED_RANGE, modelConfig, REGEN_METADATA_SITE)
+    const cut = await cutChapterRangeParts(ctx, CHAPTER_RANGE, modelConfig, REGEN_METADATA_SITE)
 
     expect(cut).toEqual({ ok: true, parts: FOUR_PARTS })
     expect(ctx.intermediates).toEqual({})
   })
 
   it("fails an empty range as phase-logic, in the site's phase and under its label", async () => {
-    insertEntries(CLOSED)
+    insertEntries(STAMPED)
     const ctx = phaseCtx({ range: null })
-    const range = { ...CLOSED_RANGE, endEntryId: 'e_gone' }
+    const range = { ...CHAPTER_RANGE, endEntryId: 'e_gone' }
 
     const cut = await cutChapterRangeParts(ctx, range, modelConfig, REGEN_METADATA_SITE)
 
@@ -767,11 +769,11 @@ describe('cutChapterRangeParts', () => {
   })
 
   it("fails as config-resolver in the site's phase when lore-mgmt resolves to no model", async () => {
-    insertEntries(CLOSED)
+    insertEntries(STAMPED)
     const ctx = phaseCtx({ range: null })
     const unassigned = inputsWith({ assignments: {} }).modelConfig
 
-    const cut = await cutChapterRangeParts(ctx, CLOSED_RANGE, unassigned, REGEN_METADATA_SITE)
+    const cut = await cutChapterRangeParts(ctx, CHAPTER_RANGE, unassigned, REGEN_METADATA_SITE)
 
     expect(cut).toEqual({
       ok: false,
@@ -787,13 +789,6 @@ describe('cutChapterRangeParts', () => {
 })
 
 describe('closeMetadataPhase under a re-run', () => {
-  // The re-run's chapter is closed: e1 to e7 carry its stamp, e8 and e9 are the open region.
-  const STAMPED = ROWS.map(
-    (row): Row => (row.position <= 7 ? { ...row, chapterId: 'chap_old' } : row),
-  )
-  const CHAPTER_RANGE: CloseRange = { chapterId: 'chap_old', startEntryId: 'e1', endEntryId: 'e7' }
-  const WINDOW_100 = { providers: [provider('prov_local', { 'lore-model': 100 })] }
-
   beforeEach(() => {
     generationStore.setPendingRerun('b1', { chapterId: 'chap_old' })
   })

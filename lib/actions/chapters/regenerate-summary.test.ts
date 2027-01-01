@@ -36,6 +36,7 @@ import {
 import {
   chapterRows,
   entryRows,
+  holdCall,
   installChapterDeleteHooks,
   logRows,
   openClosed,
@@ -83,19 +84,6 @@ const NOTHING_SHOWN: CloseRerunExpected = {
 
 function answer(value: ChapterMetadata): void {
   generateStructuredMock.mockResolvedValue({ status: 'ok', value, recoverable: [] })
-}
-
-/** Holds the metadata call open until a Cancel answers it; resolves once the call is sent. */
-function holdCall(): Promise<void> {
-  const sent = Promise.withResolvers<void>()
-  generateStructuredMock.mockImplementation(async (_target, _prompt, _schema, _config, signal) => {
-    sent.resolve()
-    await new Promise<void>((resolve) => {
-      signal.addEventListener('abort', () => resolve(), { once: true })
-    })
-    return { status: 'aborted', recoverable: [] } as never
-  })
-  return sent.promise
 }
 
 const regenerate = (c: ClosedChapter): Promise<SummaryRegenResult> =>
@@ -429,7 +417,7 @@ describe('a running regeneration', () => {
     const { storyId, branchId, ctx } = c.fx
     const ids = { storyId, branchId }
     const before = { entries: await entryRows(c.fx), log: await logRows(c.fx) }
-    const sent = holdCall()
+    const sent = holdCall(generateStructuredMock)
     const running = regenerate(c)
     await within(sent, 'the metadata call')
     const markers = await runRows(c)

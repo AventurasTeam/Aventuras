@@ -19,7 +19,7 @@ export type SummaryRegenNotice = {
 }
 
 // Exhaustive: a new resolver kind is a type error, not another kind's copy.
-export const SUMMARY_REGEN_RESOLVER_COPY = {
+const SUMMARY_REGEN_RESOLVER_COPY = {
   'no-profile-assigned': 'chapters:regenerateNotice.resolver.noProfileAssigned',
   'profile-missing': 'chapters:regenerateNotice.resolver.profileMissing',
   'no-model-selected': 'chapters:regenerateNotice.resolver.noModelSelected',
