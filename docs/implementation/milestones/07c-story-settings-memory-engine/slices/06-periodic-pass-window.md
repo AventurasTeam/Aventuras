@@ -42,9 +42,9 @@ is measured on the characters a shorter list loses.
 (`lib/classifier/reconcile.ts`), so a hung embedder stalls the periodic
 pass and the narrative turn's item matching until the user cancels.
 Canon already gives the call its 30 seconds and the pass its breaker;
-only the code is missing. Separately, every row the eight evaluation
-windows list is named in the turns or in their scene, so a change to
-how a pass lists the rest never shows in them.
+only the code is missing. Separately, every character, faction and
+place the eight evaluation windows list is named in their turns or in
+scene, so a change to how a pass lists the rest never shows in them.
 
 ## Required reading
 
@@ -159,7 +159,7 @@ embedBreaker?: EmbedBreaker
   names today.
 - `parked.md` →
   [The pass lists the whole roster](../../../../parked.md#the-pass-lists-the-whole-roster):
-  it names `crowd` as the window to measure a cut to the lists on.
+  it names `crowd` as the window to measure a cut to the characters on.
 
 ## Scope: out
 

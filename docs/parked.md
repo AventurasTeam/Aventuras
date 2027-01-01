@@ -2011,11 +2011,13 @@ often play meets such a scene.
 
 If this comes up, try fewer turns per pass first: it drops nothing from
 the lists, and the turns left over wait for the next pass. It can't
-help a story whose lists alone outgrow the window. Measure any cut to
-the lists on `crowd`, the classifier evaluation window
+help a story whose lists alone outgrow the window. Measure a cut to the
+characters on `crowd`, the classifier evaluation window
 ([`testing.md → Real-provider checks`](./testing.md#real-provider-checks))
-that holds that scene, before building it; the other windows name or
-stage every row they list, so such a cut leaves their prompts
+that holds that scene, before building it. Its checks cover characters
+alone, so a cut to another list needs a window of its own: every
+character, faction and place the other windows list is named in their
+turns or in scene, so a cut to the rest leaves their prompts
 unchanged. **Revisit signal:** a played story whose pass prompt nears
 the classifier's window, which the
 [context window check](./architecture.md#model-context-window) reports
