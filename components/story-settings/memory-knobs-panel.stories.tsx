@@ -65,7 +65,7 @@ function StatefulHarness({ settings: initial, onCommit }: HarnessProps) {
   return <Harness settings={current} onCommit={commit} />
 }
 
-// As a host with no story mounts it: no slot, and no session, store or query behind it.
+// As a host with no story mounts it: no slot and no save session.
 function ClassifierSectionOnly({ settings: initial }: Pick<HarnessProps, 'settings'>) {
   const [draft, setDraft] = useState(() => toMemoryKnobsDraft(initial))
   return (
@@ -256,6 +256,7 @@ export const PiggybackToggleSaves: Story = {
     const toggle = screen.getByRole('switch', { name: COPY.piggyback })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     expect(toggle).not.toHaveAttribute('aria-disabled', 'true')
+    expect(within(toggle).getByText(t('storySettings:memory.knobs.piggybackHint'))).toBeVisible()
     expect(
       sectionOf(t('storySettings:memory.knobs.classifier'), 'memory-cadence'),
     ).toContainElement(toggle)

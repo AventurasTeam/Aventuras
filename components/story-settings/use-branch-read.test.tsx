@@ -177,6 +177,30 @@ describe('useBranchRead', () => {
 
     await lands(mounted, 1, 'second')
   })
+
+  it('keeps reads of different names apart, on one branch with equal deps', async () => {
+    const client = createQueryClient()
+    const read = vi.fn((name: string) => Promise.resolve(`${name} data`))
+    const useNamed = (name: string) =>
+      useBranchRead({
+        name,
+        branchId: 'br_1',
+        deps: [5],
+        active: true,
+        read: () => read(name),
+        failureKind: KIND,
+      })
+    const { result } = renderHook(() => [useNamed('status'), useNamed('record')], {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    })
+    await flush()
+    expect(read.mock.calls).toEqual([['status'], ['record']])
+    await waitFor(() =>
+      expect(result.current.map((shown) => shown.data)).toEqual(['status data', 'record data']),
+    )
+  })
 })
 
 const COVERS: [

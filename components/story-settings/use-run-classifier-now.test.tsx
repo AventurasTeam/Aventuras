@@ -127,6 +127,13 @@ let errorToast: MockInstance<typeof toast.error>
 let logWarn: MockInstance<typeof logger.warn>
 let logError: MockInstance<typeof logger.error>
 
+// By timer order, never elapsed time: a read settles in microtasks, then TanStack notifies on a
+// zero timer. Two hops are past both, so a "no read" check can fail; the third is slack.
+const flush = () =>
+  act(async () => {
+    for (let hop = 0; hop < 3; hop++) await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+
 function expectSilence() {
   for (const spy of [warnToast, errorToast, logWarn, logError]) expect(spy).not.toHaveBeenCalled()
 }
@@ -422,7 +429,7 @@ describe('ClassifierStatusBlock', () => {
 
   it('reads nothing while its tab is hidden', async () => {
     mountBlock({ active: false })
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+    await flush()
     expect(mocks.panel).not.toHaveBeenCalled()
   })
 })

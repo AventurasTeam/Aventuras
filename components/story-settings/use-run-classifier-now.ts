@@ -13,7 +13,7 @@ import { useStorySettingsSaveSession } from './save-session'
 
 const ctx = { db, runInTransaction }
 
-// A hold's remedy is a restart. A press reaches one only when the panel's own read failed.
+// A hold's remedy is a restart.
 function refusalCopy(blockedBy: BlockedBy): string {
   return blockedBy === CLASSIFIER_HELD
     ? t('storySettings:memory.classifier.runNow.held')
