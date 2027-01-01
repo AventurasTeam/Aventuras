@@ -7,6 +7,7 @@ import { logger } from '@/lib/diagnostics'
 import type { BlockedBy, ConfigResolverError } from '@/lib/pipeline'
 import { toast } from '@/lib/toast'
 
+import { schemaMissDetail } from './__tests__/schema-miss'
 import { runSummaryRegen, summaryRegenNotice, type SummaryRegenNotice } from './run-summary-regen'
 
 // The run-blocker table's module also holds a hook on expo-router, which the unit project can't load.
@@ -61,6 +62,8 @@ const providerFailure = (detail: string): SummaryRegenResult => ({
   error: { kind: 'provider', reason: 'network', detail },
 })
 
+const SCHEMA_MISS = schemaMissDetail()
+
 type Row = [string, SummaryRegenResult, SummaryRegenNotice['severity'], string]
 
 const ENDS: Row[] = [
@@ -86,6 +89,30 @@ const ENDS: Row[] = [
   ],
   ['failed with an empty reason', providerFailure(''), 'warning', FAILED],
   ['failed with a blank first line', providerFailure('  \n<html>'), 'warning', FAILED],
+  [
+    'failed on a reply that missed the schema',
+    { outcome: 'failed', error: { kind: 'phase-logic', detail: SCHEMA_MISS } },
+    'warning',
+    FAILED,
+  ],
+  [
+    'failed with punctuation for a first line, above a line of words',
+    providerFailure('---\nthe model is overloaded'),
+    'warning',
+    FAILED,
+  ],
+  [
+    'failed with a reason in Japanese',
+    providerFailure('モデルが混み合っています'),
+    'warning',
+    "Couldn't regenerate chapter 2's summary (モデルが混み合っています).",
+  ],
+  [
+    'failed with a bare status code',
+    providerFailure('503'),
+    'warning',
+    "Couldn't regenerate chapter 2's summary (503).",
+  ],
   // No phase of the run asks for tool calling, so it has no line of its own.
   ['failed as tool-calling-off', { outcome: 'failed', error: TOOLS_OFF }, 'warning', FAILED],
 ]
@@ -103,6 +130,10 @@ const REFUSALS: [BlockedBy, string][] = [
 ]
 
 describe('summaryRegenNotice', () => {
+  it('has a schema miss to speak for whose first line is a bare bracket', () => {
+    expect(SCHEMA_MISS.split('\n')[0]).toBe('[')
+  })
+
   it.each(ENDS)('speaks for a run that %s', (_name, result, severity, message) => {
     expect(summaryRegenNotice(result, 2)).toStrictEqual({ severity, message })
   })

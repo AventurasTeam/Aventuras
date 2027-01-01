@@ -49,6 +49,7 @@ import {
 import { refreshBranches as refreshFromDb } from '@/lib/stores/branches/branches'
 import { toast } from '@/lib/toast'
 
+import { schemaMissDetail } from './__tests__/schema-miss'
 import {
   expectedOf,
   rerunEndNotice,
@@ -451,6 +452,21 @@ describe('runCloseRerun', () => {
     await rerun()
     expect(info).toHaveBeenCalledExactlyOnceWith(t('chapters:rerunNotice.cancelled', { number: 2 }))
     expect(logWarn).not.toHaveBeenCalled()
+  })
+
+  it('toasts no reason for a reply that missed the schema', async () => {
+    actions.start.mockResolvedValue({
+      kind: CHAPTER_CLOSE_KIND,
+      result: {
+        ...RUN,
+        outcome: 'failed',
+        error: { kind: 'phase-logic', detail: schemaMissDetail() },
+      },
+    })
+    await rerun()
+    expect(warning).toHaveBeenCalledExactlyOnceWith(
+      "Re-run failed. Chapter 2's close is as it was.",
+    )
   })
 
   it('logs a throw and toasts the failure copy', async () => {
