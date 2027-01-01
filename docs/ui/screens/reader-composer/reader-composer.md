@@ -409,8 +409,9 @@ a close's progress and moves nothing to the next turn, since the close
 it replaces stands. An interrupt or Cancel toasts
 `Re-run cancelled. Chapter 5's close is as it was.`, and a failure the
 warning `Re-run failed. Chapter 5's close is as it was.` with its
-reason. Either one whose undo of the re-run fails without committing
-toasts the error
+[reason](../chapter-timeline/chapter-timeline.md#regenerate-summary)
+when it has words. Either one whose undo of the re-run fails without
+committing toasts the error
 `The re-run couldn't be undone. Restart the app to restore chapter 5's close; until then, this branch can't be changed.`
 instead, and the branch is held until then
 ([`chapter-close.md → Re-running a close`](../../../memory/chapter-close.md#re-running-a-close)). A commit leaves the banner's done state as a close's does,

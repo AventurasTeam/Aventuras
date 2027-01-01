@@ -298,8 +298,8 @@ narrative call, and the piggyback fallback classifier when it is the
 turn's regular classifier because piggyback isn't firing, at a turn's
 pace, and every tool step of a close's task, at an agent's, where the
 marker pays from the task's second step. The periodic classifier,
-suggestion refresh, a close's boundary and metadata calls and the
-wizard carry none.
+suggestion refresh, a close's boundary and metadata calls, a summary
+regeneration and the wizard carry none.
 Wider caching is
 [parked](./parked.md#prompt-cache-optimization).
 
@@ -1373,6 +1373,8 @@ on its existing failure path:
   outcome; see
   [`memory/chapter-close.md → Conversations`](./memory/chapter-close.md#conversations)
   and [`When a task stops`](./memory/chapter-close.md#when-a-task-stops));
+- a summary regeneration's failed toast
+  ([`chapter-timeline.md → Regenerate summary`](./ui/screens/chapter-timeline/chapter-timeline.md#regenerate-summary));
 - suggestion refresh and wizard-assist on their own, each naming the
   remedy that fits what its prompt holds: the suggestion prompt has no
   memory pools, so its copy names the history buffer, and the wizard

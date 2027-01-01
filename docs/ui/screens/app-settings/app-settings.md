@@ -718,10 +718,11 @@ in the system:
 
 - `classifier` — every reply
 - `suggestion` — next-turn suggestion pane
-- `lore-mgmt` — chapter close. A warning shows here when the model of
-  the profile the row holds, as drafted on its card, resolves
-  `toolCalling` off, the user's capability override included, since a
-  close can't start on it; an unknown flag shows none
+- `lore-mgmt` — chapter close, and a chapter's `Regenerate summary`. A
+  warning shows here when the model of the profile the row holds, as
+  drafted on its card, resolves `toolCalling` off, the user's capability
+  override included, since a close can't start on it; an unknown flag
+  shows none
   ([`chapter-close.md → Tool calling`](../../../memory/chapter-close.md#tool-calling)).
 - `retrieval` — retrieval phase; hidden until a pipeline reads it
   ([Layout](#layout))

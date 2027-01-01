@@ -2514,8 +2514,10 @@ watermark stays
 ([`memory/classifier.md → Failure policy`](./memory/classifier.md#failure-policy));
 the fallback classifier fails and the turn commits with the failure in
 its state report; suggestion refresh and wizard-assist show their own
-errors, naming the limit as the reader does; a close's metadata call
-fails the close
+errors, naming the limit as the reader does; a summary regeneration
+fails, with a toast naming the limit
+([`chapter-timeline.md → Regenerate summary`](./ui/screens/chapter-timeline/chapter-timeline.md#regenerate-summary));
+a close's metadata call fails the close
 ([`memory/chapter-close.md → Failure modes and atomic rollback`](./memory/chapter-close.md#failure-modes-and-atomic-rollback)),
 while its boundary call's cut-off reply is unusable, and the chapter
 ends on the latest candidate, which loses nothing
@@ -3303,9 +3305,10 @@ to any of these alongside whatever causes the relaxation.
   single-run-per-kind invariant — phases identify "their" run via
   the kind-keyed `generationContext` getter.
 - **Writers of story state run one at a time.** Per-turn, the
-  periodic classifier and chapter-close hold the gate and never
-  overlap, so a field may have several writers and the later write
-  wins ([`data-model.md → Authorship contract`](./data-model.md#authorship-contract)).
+  periodic classifier, chapter-close and a chapter summary regeneration
+  hold the gate and never overlap, so a field may have several writers
+  and the later write wins
+  ([`data-model.md → Authorship contract`](./data-model.md#authorship-contract)).
   Suggestion refresh may run beside a pass or a close, writing only
   the head entry's chips. A new kind that writes story state must hold
   the gate, or show its writes disjoint from every gated writer's.

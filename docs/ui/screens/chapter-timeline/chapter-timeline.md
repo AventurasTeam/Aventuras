@@ -428,16 +428,29 @@ generation pipeline is in flight:
   entry and never defers work to the next turn:
   - **Pre-flight failure** — starts nothing, owes nothing; error toast
     naming the `lore-mgmt` config issue.
+  - **Refused or failed start** — nothing starts; error toast:
+    `Unavailable while generating.` while another run holds the story,
+    the restart line on a branch held until a restart
+    ([`principles.md → Affordance loci`](../../principles.md#affordance-loci)),
+    else `Couldn't start the summary regeneration.`
   - **Commit (updated)** — success toast:
     `Chapter <N> summary regenerated.`
   - **Commit (unchanged)** — no delta emitted; info toast:
     `Chapter <N> summary unchanged.`
   - **Cancel** — aborts and reverse-replays any uncommitted deltas; info
     toast: `Summary regeneration cancelled. Chapter <N> is as it was.`
-    (once the commit lands, its own toast shows instead).
+    (a Cancel that lands once the write has begun stops nothing, and the
+    commit's own toast shows instead).
   - **Mid-run failure** — reverse-replays any partial writes; warning
     toast: `Couldn't regenerate chapter <N>'s summary.` with the failure
-    reason when it has words.
+    reason when it has words. A cut-off reply names the limit that
+    stopped it and, for a max output,
+    [whose setting it is](../../../generation-pipeline.md#cut-off-replies),
+    the lore management profile's or the story override's. A prompt over
+    the window names its estimate and the window, or says that the
+    provider rejected it. Any other reason is the error's first line, cut
+    at about 160 characters. A close re-run's failed toast words its
+    reason the same way.
 
 ## In-progress chapter card
 

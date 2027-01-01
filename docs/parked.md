@@ -4970,24 +4970,6 @@ long-run counts would change and that wants an E2E run. Raised
 points, and `scripts/seed/long-branch.ts` already imports `countTokens`.
 Parked 2026-11-04; the signal is a fixture with such a run.
 
-#### Typed PipelineInputMap via declaration merging
-
-**A typed `PipelineInputMap` via declaration merging is the shape to
-reach for once a second pipeline needs caller inputs.**
-`suggestion-refresh` is the first pipeline kind to give a phase
-a caller-supplied parameter (`refreshGuidance`), and
-it rides the base `PhaseContext.inputs?: unknown`
-(`lib/pipeline/types.ts`) narrowed by its own type guard
-(`readRefreshInput` in `lib/pipeline/definitions/suggestion-refresh.ts`)
-rather than a typed per-kind context. That's the right amount of
-machinery for one consumer. `lib/actions/action-map.ts`'s
-`PipelineActionMap` already establishes the declaration-merging idiom
-this repo uses for the analogous per-domain-additive problem; a
-`PipelineInputMap` keyed by pipeline kind is the natural generic seam
-once a second pipeline kind needs its own caller inputs. Not needed
-yet — recorded so the next consumer doesn't have to rediscover the
-idiom. Surfaced by M3.7a Task 7 (2026-07-25).
-
 #### Null-flattening asymmetry in the entity register
 
 **`lib/actions/entities/register.ts` carries the same null-flattening
