@@ -2088,6 +2088,17 @@ class DatabaseService {
     await db.execute(`UPDATE story_branches SET ${setClauses.join(', ')} WHERE id = ?`, values)
   }
 
+  /** The branches that stop this one being deleted: its children, and any that fork from its entries. */
+  async getBranchesDependingOn(id: string): Promise<Branch[]> {
+    const db = await this.getDb()
+    const results = await db.select<any[]>(
+      `SELECT b.* FROM story_branches b LEFT JOIN story_entries fork ON fork.id = b.fork_entry_id
+       WHERE b.id <> ? AND (b.parent_branch_id = ? OR fork.branch_id = ?) ORDER BY b.created_at`,
+      [id, id, id],
+    )
+    return results.map(this.mapBranch)
+  }
+
   /** Delete a branch, its checkpoints, and all branch-owned data atomically. */
   async deleteBranch(id: string): Promise<void> {
     await this.transaction([

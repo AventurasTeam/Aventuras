@@ -5733,31 +5733,32 @@ class StoryStore {
     log('Branch renamed:', branchId, 'to', newName)
   }
 
-  /**
-   * Delete a branch.
-   * Cannot delete the main branch (null), the current branch, or branches with children.
-   */
-  async deleteBranch(branchId: string): Promise<void> {
+  /** Throws, naming what is in the way, when a branch can't be deleted. */
+  async assertBranchDeletable(branchId: string): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
-
-    // Cannot delete current branch
     if (this.currentStory.currentBranchId === branchId) {
       throw new Error('Cannot delete the current branch')
     }
 
-    // Cannot delete branches that have child branches
-    const childBranches = this.branches.filter((b) => b.parentBranchId === branchId)
-    if (childBranches.length > 0) {
-      const childNames = childBranches.map((b) => `"${b.name}"`).join(', ')
+    const dependents = await database.getBranchesDependingOn(branchId)
+    if (dependents.length > 0) {
+      const names = dependents.map((b) => `"${b.name}"`).join(', ')
       throw new Error(
-        `Cannot delete this branch because it has child branches: ${childNames}. ` +
-          `Delete the child branches first.`,
+        dependents.length === 1
+          ? `Cannot delete this branch because ${names} starts from it. Delete ${names} first.`
+          : `Cannot delete this branch because other branches start from it: ${names}. Delete them first.`,
       )
     }
+  }
+
+  /** Delete a branch. Refused for the current branch, and for one that others start from. */
+  async deleteBranch(branchId: string): Promise<void> {
+    if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
+    await this.assertBranchDeletable(branchId)
 
     // Delete the branch and all of its owned data in one persistence transaction, which selects
     // the branch's checkpoints itself rather than trusting this list to be complete.
-    const storyId = this.currentStory.id
     await database.deleteBranch(branchId)
 
     // The branch's images went with its entries, and an open gallery is showing them.
@@ -5765,7 +5766,6 @@ class StoryStore {
 
     // Update in-memory state only after the persistence transaction commits.
     this.checkpoints = this.checkpoints.filter((checkpoint) => checkpoint.branchId !== branchId)
-    // Note: We already checked that there are no child branches, so no reparenting needed
     this.branches = this.branches.filter((b) => b.id !== branchId)
 
     // The branch's entries, and the anchors on them, are not in view, so they are re-read. The

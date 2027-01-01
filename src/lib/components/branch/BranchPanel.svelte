@@ -211,16 +211,17 @@
   }
 
   async function handleDeleteBranch(branchId: string) {
-    const confirmed = await ask(
-      'Are you sure you want to delete this branch? This will delete all entries in the branch.',
-      { title: 'Delete Branch', kind: 'warning' },
-    )
-    if (!confirmed) return
     try {
+      await story.assertBranchDeletable(branchId)
+      const confirmed = await ask(
+        'Are you sure you want to delete this branch? This will delete all entries in the branch.',
+        { title: 'Delete Branch', kind: 'warning' },
+      )
+      if (!confirmed) return
       await story.deleteBranch(branchId)
     } catch (error) {
       console.error('Failed to delete branch:', error)
-      alert(error instanceof Error ? error.message : 'Failed to delete branch')
+      alert(errMessage(error))
     }
   }
 

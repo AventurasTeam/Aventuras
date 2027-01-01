@@ -4,6 +4,8 @@ use tauri_plugin_sql::{Migration, MigrationKind};
 mod avt_import;
 mod backup;
 #[cfg(test)]
+mod branch_views;
+#[cfg(test)]
 mod comfy_workflow_paths;
 mod db;
 mod db_tx;
@@ -344,6 +346,12 @@ pub(crate) fn migrations() -> Vec<Migration> {
             version: 51,
             description: "rework_indexes_and_triggers",
             sql: include_str!("../migrations/051_rework_indexes_and_triggers.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 52,
+            description: "branch_views",
+            sql: include_str!("../migrations/052_branch_views.sql"),
             kind: MigrationKind::Up,
         },
     ]
