@@ -493,12 +493,16 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
     first needs a way to set the two switches, step numbers that
     restart with each task under `single`, and a bar that doesn't read a
     step cut twice and then reset as a task that held
-    (`scripts/close-probe-bar.ts`);
+    (`scripts/close-probe-bar.ts`). Of 81 chat templates rendered offline
+    on 2027-01-01, one (K2-Horizon) refuses an assistant turn with no
+    reasoning, which `single` sends after a task that ends without
+    thinking, and the close would fail;
   - templates that print the system half only when the last message is a
     user's (Mistral 7B v0.3, Mistral Nemo, vLLM's `mistral_parallel`):
     from a task's second step on, under either shape, the chapter's turns
     are gone from what the model reads, so it edits rows without them and
-    nothing says so. Rendered offline 2027-01-01, never run on a server;
+    nothing says so. Found in the same offline renders, never run on a
+    server;
   - part size, half the window, and how a chapter cut in parts reads;
   - servers that take the tool list and ignore it;
   - the ledger's "Writes so far" lines, which name delta paths
