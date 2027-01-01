@@ -129,6 +129,7 @@ export {
 } from './stories/settings-ops'
 export {
   setStoryInfoOps,
+  storyInfoColumns,
   storyInfoPatchSchema,
   type StoryInfo,
   type StoryInfoPatch,
