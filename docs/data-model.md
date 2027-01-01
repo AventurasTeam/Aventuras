@@ -1593,7 +1593,9 @@ of past turns mark where the lead changes
 
 **Readers.** Three reads return the branch's flagged character, or
 null with none or two. `resolveLead` (`lib/world/lead.ts`) reads the
-entity map the caller holds and logs nothing; the render paths use it.
+entity map the caller holds and logs nothing; the render paths use it,
+and so do Story Settings' headroom estimate and row prices, which run
+outside any turn and would log a double again with each read.
 `resolveLeadLogged`, beside it, logs a double as `pipeline.lead_double`;
 the generation and classifier contexts and the chapter metadata and
 part calls read through it and hand the lead to templates as `lead`,

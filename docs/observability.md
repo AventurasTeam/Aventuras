@@ -224,7 +224,8 @@ convention, and the expectation that subsystems route through
   (error, `lib/world/lead.ts`: a store read for the lead found two
   flagged characters on the branch, with `site`, `branchId` and the
   `ids`; the caller reads the branch as having no lead. Only the
-  pipelines' reads log it; a render path's reads the same silently)
+  pipelines' reads log it; a render path's and the headroom estimate's
+  read the same silently)
 - `action_layer.*` — `reversal_refused` (error: an undo, redo, rollback, prose edit or
   regenerate refused as an integrity error, logged with its refusal
   kind), `row_held_twice` (error: two deletes in the log hold one row,
@@ -544,7 +545,8 @@ convention, and the expectation that subsystems route through
   (`lib/pipeline/definitions/narrative-baseline.ts`) logs
   `prompt_baseline_failed` (warn: a read, the render or the count of its
   dry-run prompt threw, with `branchId` and `detail`; the line shows its
-  error note), `row_costs_read_failed` (warn: the read of what each type's rows
+  error note, as it does with no record for a story with no current
+  branch or no readable definition), `row_costs_read_failed` (warn: the read of what each type's rows
   cost threw, or counting one did, from
   `components/story-settings/use-memory-headroom.ts`, with `branchId` and
   `detail`; no row warning shows) and

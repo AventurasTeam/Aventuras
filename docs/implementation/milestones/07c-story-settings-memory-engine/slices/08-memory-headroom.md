@@ -967,8 +967,16 @@ One pull request.
   [When it runs](#when-it-runs) names a cache of the entity, scene and
   floor reads past about 100 ms, which would hardly help here: in Node
   those reads are under a tenth of that chapter's estimate, the two
-  renders over half and the entry read about a quarter. No cache was
-  built. Whether the figure needs anything done is the developer's call.
+  renders over half and the entry read about a quarter. Those figures are
+  one process's; a second, at a load of 26 to 52, gave 197 and 493 ms,
+  and an emulator's times say nothing about a phone
+  ([dev-environment.md](../../../../dev-environment.md#comparing-on-a-slots-emulator)).
+  No cache was built, and the slice review settled it at that: the
+  estimate runs as the tab shows, after a run or a save and 200 ms after
+  a buffer edit, and a field keeps what is typed while the JS thread is
+  busy. Counting from the blank render alone would save under a third and
+  hold only for a template that puts entry prose nowhere but in its
+  history. A phone's own time is on the milestone's manual list.
 
 ### What differs from the brief
 
@@ -981,8 +989,9 @@ One pull request.
   shows nothing then. Unmounted, the line lost its figure each time a
   field was emptied to retype it, and flashed its loading note. Slice
   7c.9's node has to render nothing for a null total by itself. An
-  `undefined` `summarySlot`, or `budgetsSummary` result, counts as absent
-  and brings the plain total back: to show nothing, pass `null`.
+  `undefined` `summarySlot` counts as absent and brings the plain total
+  back: to show nothing, pass `null`, which is what `budgetsSummary`'s
+  type asks for.
 - **An invalid recent or protected buffer holds every estimate start,**
   not the draft edit's alone: a settled run, a save, a new head entry or
   regained focus starts nothing until both are valid again.
@@ -996,6 +1005,10 @@ One pull request.
   half a second and more on each one (0.56 s for 2.1 million characters
   on the desktop, under load), so it is left as a limit: a provisional
   choice.
+- **The row comparison rests 600 ms, not the estimate's 200.** A phone
+  keyboard takes longer than 200 ms between digits, so a budget typed
+  there warned about every row at `1` and at `15`, and encoded them all
+  for it. A provisional choice of the slice review.
 - **The estimate reads the stored `piggybackMode` for now,** though canon
   names the draft's: `MemoryKnobsDraft` has no such key before Slice 7c.3.
   The second of 7c.3 and 7c.8 to land wires it (7c.3's criterion 30).

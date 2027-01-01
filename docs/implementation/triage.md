@@ -39,12 +39,17 @@ slice-planning gate forces its resolution before that slice is planned.
   with `ERR_PNPM_NO_OFFLINE_TARBALL`. A plain
   `pnpm install --frozen-lockfile` fetches the package again, which mends
   the store. Seen at Slice 7c.8's emulator check (2027-01-01). **Settled
-  by** a line in `dev-environment.md`, or by copying that package instead
-  of linking it (`packageImportMethod`).
+  by** a line in `dev-environment.md`, or by copying instead of linking:
+  for this package alone with the pnpmfile hook `importPackage`, since
+  `packageImportMethod` covers the whole install.
 
 - **At phone width the status pill covers the end of Story Settings'
   title.** In a 390 px wide desktop window with `Memory incomplete` up,
   the Memory tab's top bar reads `/ Story Settings / Mem`, the rest under
   the pill. Seen in Slice 7c.8's pictures (2027-01-01), not compared with
-  `main`; that slice doesn't touch the top bar. **Settled by** the title
-  giving way to the pill with an ellipsis.
+  `main`; that slice doesn't touch the top bar. The story's title has
+  given way already, as
+  [Title truncation on phone](../ui/foundations/mobile/navigation.md#title-truncation-on-phone)
+  asks; what runs under the pill are the breadcrumb's other segments,
+  both `shrink-0` (`components/compounds/breadcrumb.tsx`). **Settled by**
+  the last segment shortening too once the title is gone.

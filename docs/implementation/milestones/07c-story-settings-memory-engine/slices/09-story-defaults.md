@@ -799,6 +799,13 @@ new):
   story that turns suggestions on later, and canon's Story Defaults
   section names no gate. Recommended: not dimmed. Developer, at
   planning.
+- **Which total the summary shows when it has no window.** An absent
+  `summarySlot` brings back the plain line, which prints `5500`
+  (`memory.knobs.budgetTotal`); Slice 7c.8's lines print `5,500`
+  (`memory.headroom.total`). Recommended: the node shows the second
+  itself, so one place has one number format. Its `headroomWindowOf`
+  (`components/story-settings/memory-headroom-state.ts`) already goes
+  from a model config to the narrative target's window.
 
 ## Implementation notes
 

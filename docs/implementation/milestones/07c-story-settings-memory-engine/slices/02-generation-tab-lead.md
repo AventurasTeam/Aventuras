@@ -1098,6 +1098,16 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   the focus refetch, has-a-character from the query on every screen,
   the stored definition read inside the lock) are re-read against the
   shipped code at planning.
+- **The headroom line over this slice's writes.** Slice 7c.8's line
+  reads the lead, for the prompt and for whose knowledge prices a
+  happening. `Set lead character…` opens over a screen that keeps its
+  focus, and a lead write moves none of the triggers in
+  [Retrieval budgets](../../../../ui/screens/story-settings/story-settings.md#retrieval-budgets),
+  so with the Memory tab shown the figure keeps the old lead until one
+  moves. Recommended: one more trigger for the lead, if this slice has a
+  signal to hand it. And the line takes its `definition` by identity: pass
+  it the stored object of the `ok` member, since one built in a render
+  starts an estimate with every render.
 
 ## Implementation notes
 
