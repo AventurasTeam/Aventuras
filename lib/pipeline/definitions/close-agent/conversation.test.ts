@@ -544,6 +544,39 @@ describe('what a close offers its tasks', () => {
     expect(sentBy('lifecycle').map(({ tools }) => tools)).toEqual([UNION, UNION])
   })
 
+  it('keeps one conversation when the profile goes back to split during its first task', async () => {
+    __setCloseAgentSlots(prose(standIn('lore'), standIn('identity')))
+    const ctx = await closeCtx({ closeConversation: 'single' })
+    script({
+      lore: [
+        async () => {
+          await storeCloseKeys({ closeConversation: 'split' })
+          return finish('lore is done.')
+        },
+      ],
+    })
+
+    await drainApplying(ctx, fx)
+
+    const profile = appSettingsStore.getAppSettings().profiles.find(({ id }) => id === LORE_PROFILE)
+    expect(profile?.closeConversation).toBe('split')
+    expect(sentBy('identity')).toMatchObject([{ opening: '# Your task: lore' }])
+  })
+
+  it('sends a task its own steps oldest first under split', async () => {
+    __setCloseAgentSlots(prose(standIn('lore')))
+    const ctx = await closeCtx({})
+    script({ lore: [searchAs('l1'), searchAs('l2')] })
+
+    await drainApplying(ctx, fx)
+
+    expect(sentBy('lore').map(({ messages }) => orderOf(messages))).toEqual([
+      [],
+      ['assistant l1', 'tool l1'],
+      ['assistant l1', 'tool l1', 'assistant l2', 'tool l2'],
+    ])
+  })
+
   // Only Lore starts on a branch with no row, so each close is one request.
   it.each<[string, CloseKeys, CloseKeys, readonly string[]]>([
     ['shared over an unset profile', { closeTools: 'shared' }, {}, UNION],
@@ -843,6 +876,21 @@ describe('one conversation per part under single', () => {
       ['awareness', ['read_turns', 'set_pin'], []],
     ])
     expect(resets()).toEqual([])
+  })
+
+  it('marks the shared prefix for caching on every step, a carried one too', async () => {
+    __setCloseAgentSlots(prose(standIn('lore'), standIn('identity')))
+    const ctx = await closeCtx(SINGLE)
+    script({ identity: [SEARCH] })
+
+    await drainApplying(ctx, fx)
+
+    const marked = { actionId: ACTION_ID, cacheSystemPrefix: true }
+    expect(vi.mocked(generateToolStep).mock.calls.map((call) => call[4])).toEqual([
+      marked,
+      marked,
+      marked,
+    ])
   })
 
   it('appends nothing for a task with nothing to start from', async () => {
@@ -1172,6 +1220,17 @@ describe('a carried conversation that outgrows the window', () => {
     }
   }
 
+  it('hands the next task the conversation a reset opened, not the one it dropped', async () => {
+    await runCarried([overflow], standIn('threads'))
+
+    expect(sentBy('threads')).toMatchObject([
+      {
+        opening: '# Your task: identity',
+        messages: [says('identity is done.'), { role: 'user', content: '# Your task: threads' }],
+      },
+    ])
+  })
+
   it('finishes a task whose fresh start has nothing left, with no further log', async () => {
     __setCloseAgentSlots(
       prose(
@@ -1317,13 +1376,16 @@ describe('a carried conversation that outgrows the window', () => {
       expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'cut-off' }])
     })
 
-    it('stops a carried task when the cut has another cause', async () => {
-      const { ctx } = await runCarried([cut('max-output')])
+    it.each(['max-output', 'content-filter', 'unknown'] as const)(
+      'stops a carried task on a cut whose cause is %s',
+      async (cause) => {
+        const { ctx } = await runCarried([cut(cause)])
 
-      expect(sentBy('identity')).toHaveLength(1)
-      expect(resets()).toEqual([])
-      expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'cut-off' }])
-    })
+        expect(sentBy('identity')).toHaveLength(1)
+        expect(resets()).toEqual([])
+        expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'cut-off' }])
+      },
+    )
 
     it('stops a task on a conversation of its own', async () => {
       __setCloseAgentSlots(prose(standIn('lore')))
