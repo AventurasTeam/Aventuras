@@ -5,6 +5,7 @@ import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { chapters, type Chapter } from '@/lib/db'
 import { turnCaptureSink } from '@/lib/diagnostics'
+import { sameList } from '@/lib/world'
 
 import { cutChapterRangeParts } from './chapter-close-metadata'
 import {
@@ -52,10 +53,7 @@ function changedFields(row: Chapter, reply: NormalizedChapterMetadata): Metadata
   if (reply.title !== row.title) patch.title = reply.title
   if (reply.summary !== row.summary) patch.summary = reply.summary
   if (reply.theme !== row.theme) patch.theme = reply.theme
-  const sameKeywords =
-    reply.keywords.length === row.keywords.length &&
-    reply.keywords.every((keyword, i) => keyword === row.keywords[i])
-  if (!sameKeywords) patch.keywords = reply.keywords
+  if (!sameList(reply.keywords, row.keywords)) patch.keywords = reply.keywords
   return Object.keys(patch).length === 0 ? null : patch
 }
 

@@ -67,7 +67,7 @@ export async function startChapterSummaryRegen(
   if (open?.branchId !== branchId) return refused(MANUAL_CLOSE_REFUSAL.branchNotOpen)
   const txState = generationStore.getTxState()
   if (isBranchHeld(txState, branchId)) return refused(RERUN_HELD)
-  // A regenerate's sweep runs in its turn body's tail, past its mark.
+  // A turn regenerate's sweep runs in its body's tail, past its mark.
   if (isStoryBusy(txState, open.storyId, branchId) || generationStore.isTurnBodyActive(branchId))
     return refused(MANUAL_CLOSE_REFUSAL.busy)
   ensureChapterSummaryRegenPipelineRegistered()
