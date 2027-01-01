@@ -199,7 +199,8 @@ describe.each([
   // A save with columns reads the story's status first: the store's re-read is the second select.
   it('shows the new title, clean, and runs the switch that waited for it', async () => {
     const surface = await mountSurface({ nth: 2, failing })
-    surface.typeTitle('New')
+    // Spaces the write trims: only the reset takes them out of the field.
+    surface.typeTitle(' New ')
     const proceed = vi.fn<() => void>()
     act(() => surface.api().requestLeave(proceed))
     act(() => surface.api().resolveLeave('save'))
