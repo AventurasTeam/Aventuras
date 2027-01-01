@@ -42,6 +42,8 @@ function writtenKeys(op: AppSettingsOp): WrittenKey[] {
       return patchKeys(op.patch).map((key) => ({ element: `profiles[${op.profileId}]`, key }))
     case 'set-assignment':
       return [{ element: 'assignments', key: op.agent }]
+    case 'patch-default-story-settings':
+      return patchKeys(op.patch).map((key) => ({ element: 'defaultStorySettings', key }))
   }
 }
 

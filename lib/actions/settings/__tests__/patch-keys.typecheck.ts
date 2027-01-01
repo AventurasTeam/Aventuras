@@ -12,6 +12,7 @@ import {
   type ProfilePatch,
   type ProviderPatch,
 } from '../element-patch'
+import type { DefaultStorySettingsPatch } from '../story-defaults'
 
 export const _providerPatch: ProviderPatch = {
   set: { displayName: 'A', customHeaders: { 'X-A': '1' } },
@@ -32,6 +33,23 @@ export const _profilePatch: ProfilePatch = {
 export const _removeKind: ProfilePatch = { remove: ['kind'] }
 // @ts-expect-error a required key can't be removed
 export const _removeName: ProfilePatch = { remove: ['name'] }
+
+export const _storyDefaultsPatch: DefaultStorySettingsPatch = {
+  set: { classifierCadence: 7, composerWrapPov: 'third' },
+  remove: ['chapterTokenThreshold'],
+}
+// @ts-expect-error the default embedder's own writers set its backend
+export const _setDefaultBackend: DefaultStorySettingsPatch = { set: { embeddingBackend: 'local' } }
+// @ts-expect-error the default embedder's own writers set its dimension
+export const _setDefaultDim: DefaultStorySettingsPatch = { set: { effectiveDim: 512 } }
+// @ts-expect-error the default embedding model is a column of its own
+export const _setDefaultModelId: DefaultStorySettingsPatch = { set: { embedding_model_id: 'm' } }
+// @ts-expect-error model overrides are per story, with no default
+export const _setDefaultModels: DefaultStorySettingsPatch = { set: { models: {} } }
+// @ts-expect-error the default palettes are a column of their own, one list per mode
+export const _setDefaultPalette: DefaultStorySettingsPatch = { set: { suggestionCategories: [] } }
+// @ts-expect-error the default embedder's own writers remove its dimension
+export const _removeDefaultDim: DefaultStorySettingsPatch = { remove: ['effectiveDim'] }
 
 // The expression writes only an element its patch produced: neither a bare element nor a
 // hand-built pairing of one with a patch reaches it.
@@ -80,4 +98,8 @@ export const _opKinds = {
   },
   'patch-profile': { kind: 'patch-profile', profileId: 'prof-a', patch: { remove: ['modelRef'] } },
   'set-assignment': { kind: 'set-assignment', agent: 'classifier', profileId: null },
+  'patch-default-story-settings': {
+    kind: 'patch-default-story-settings',
+    patch: { set: { classifierCadence: 7 }, remove: ['chapterTokenThreshold'] },
+  },
 } satisfies Record<AppSettingsOp['kind'], AppSettingsOp>
