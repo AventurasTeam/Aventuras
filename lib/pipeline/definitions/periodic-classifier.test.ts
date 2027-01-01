@@ -1864,6 +1864,9 @@ describe('periodicClassifierPhase', () => {
       { id: CHAR_ARIA, name: 'Aria' },
       { id: CHAR_DOV, name: 'Dov' },
     ]
+    // The faction loop runs after the characters, on the same breaker.
+    const FACT_FERRY = 'fact_44444444-4444-4444-4444-444444444444'
+    const FACTION = { id: FACT_FERRY, name: 'The Ferry Guild' }
 
     beforeEach(() => {
       clearBuffers()
@@ -1879,6 +1882,15 @@ describe('periodicClassifierPhase', () => {
             keywords: [],
             sourceTurn: 't1',
           })),
+          newFactions: [
+            {
+              handle: 'new:ferry',
+              name: FACTION.name,
+              description: 'Boatmen.',
+              keywords: [],
+              sourceTurn: 't1',
+            },
+          ],
         }),
       })
     })
@@ -1905,20 +1917,22 @@ describe('periodicClassifierPhase', () => {
     }
 
     async function startPass() {
-      const namesakes = CAST.map(
-        ({ id, name }) =>
-          ({
-            id,
-            branchId: 'b1',
-            kind: 'character',
-            name,
-            status: 'active',
-            description: `${name}, described.`,
-            keywords: [],
-            state: null,
-            createdAt: 1,
-          }) as unknown as Entity,
-      )
+      const seeded = (id: string, kind: 'character' | 'faction', name: string) =>
+        ({
+          id,
+          branchId: 'b1',
+          kind,
+          name,
+          status: 'active',
+          description: `${name}, described.`,
+          keywords: [],
+          state: null,
+          createdAt: 1,
+        }) as unknown as Entity
+      const namesakes = [
+        ...CAST.map(({ id, name }) => seeded(id, 'character', name)),
+        seeded(FACTION.id, 'faction', FACTION.name),
+      ]
       const h = await ctxWith({ processedThrough: 0, headPosition: 2, entities: namesakes })
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const settled = vi.fn()
@@ -1956,6 +1970,7 @@ describe('periodicClassifierPhase', () => {
         ['Kael', CHAR_KAEL, 'no-signal'],
         ['Aria', CHAR_ARIA, 'no-signal'],
         ['Dov', CHAR_DOV, 'no-signal'],
+        ['The Ferry Guild', 'fact_44444444-4444-4444-4444-444444444444', 'no-signal'],
       ])
       expect(embedWarnings()).toEqual([TIMED_OUT])
     })
@@ -1986,6 +2001,7 @@ describe('periodicClassifierPhase', () => {
       expect(flagsOf(events)).toEqual([
         ['Aria', CHAR_ARIA, 'no-signal'],
         ['Dov', CHAR_DOV, 'no-signal'],
+        ['The Ferry Guild', 'fact_44444444-4444-4444-4444-444444444444', 'no-signal'],
       ])
       expect(embedWarnings()).toEqual([TIMED_OUT])
     })
