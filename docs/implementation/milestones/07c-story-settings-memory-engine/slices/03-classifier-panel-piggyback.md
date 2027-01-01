@@ -1010,9 +1010,9 @@ One pull request.
   two of one vendor's models read alike, and the record is there to
   compare them. Provisional, as below; the alternative is the one line.
   Above a font scale of 1.2 they stand there on any screen.
-- **The record says what "cut off" means once it counts one,** and that
-  a higher max output usually helps. The brief had no such line, and
-  canon wants the count read as a setting to raise.
+- **The record says what "cut off" means once it counts one,** and for
+  which cuts a higher max output is worth trying. The brief had no such
+  line, and canon wants the count read as a setting to raise.
 - **The status is also read again when the close picked on the branch is
   dropped.** A close refused at its pre-flight drops the pick and runs
   nothing, so no settle followed it. The settings the read turns on are a

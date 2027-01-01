@@ -862,10 +862,10 @@
               <div style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px;"><b>qwen3-32b</b> &middot; 2 parsed</div>
               <div style="font-size: 11px; color: var(--ink-muted);">Newest turns that fell back or were cut off</div>
               <div style="font-size: 11px;">transfers &middot; <a href="#" style="color: var(--ink-muted);">entry #212 &rarr;</a></div>
-              <div style="font-size: 11px;">state (no block) &middot; <a href="#" style="color: var(--ink-muted);">entry #207 &rarr;</a></div>
+              <div style="font-size: 11px;">state &middot; <a href="#" style="color: var(--ink-muted);">entry #207 &rarr;</a></div>
               <div style="font-size: 11px;">state &middot; cut off at max output &middot; <a href="#" style="color: var(--ink-muted);">entry #201 &rarr;</a></div>
               <div style="font-size: 11px;">sceneEntities &middot; <a href="#" style="color: var(--ink-muted);">entry #196 &rarr;</a></div>
-              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Cut off means the reply ended before its block did, not that the model can't write one. The turn still goes to the fallback classifier. If it keeps happening, a higher max output for the narrative model usually helps.</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Cut off means the reply ended early, which needn't mean the model can't write the block. The turn still goes to the fallback classifier. If turns keep being cut off at max output, at the server's own limit or inside the block, try a higher max output for the narrative model.</div>
               <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Counts up to 20 of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.</div>
             </div>
             <div class="pb-body" data-pbstate="parsed" hidden>

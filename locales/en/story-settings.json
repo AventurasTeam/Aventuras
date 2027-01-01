@@ -418,7 +418,7 @@
         "cutOff": "{{count}} cut off",
         "unknownModel": "unknown model",
         "fellBackHeading": "Newest turns that fell back or were cut off",
-        "cutOffNote": "Cut off means the reply ended before its block did, not that the model can't write one. The turn still goes to the fallback classifier. If it keeps happening, a higher max output for the narrative model usually helps.",
+        "cutOffNote": "Cut off means the reply ended early, which needn't mean the model can't write the block. The turn still goes to the fallback classifier. If turns keep being cut off at max output, at the server's own limit or inside the block, try a higher max output for the narrative model.",
         "footnote": "Counts up to {{count}} of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.",
         "cut": {
           "maxOutput": "cut off at max output",
