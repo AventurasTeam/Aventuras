@@ -10,6 +10,7 @@ import {
   needsLead,
   resolveLead,
   resolveLeadLogged,
+  startsNeedingLead,
 } from './lead'
 
 const row = (id: string, over: Partial<Entity> = {}) =>
@@ -109,6 +110,28 @@ describe('needsLead', () => {
     ['creative', 'third', false],
   ] as const)('%s told in the %s person: %s', (mode, narration, needed) => {
     expect(needsLead(mode, narration)).toBe(needed)
+  })
+})
+
+// data-model.md → The lead: only the change that makes the story need a lead is checked.
+describe('startsNeedingLead', () => {
+  it.each([
+    [['creative', 'third'], ['adventure', 'third'], true],
+    [['creative', 'third'], ['creative', 'first'], true],
+    [['creative', 'third'], ['creative', 'second'], true],
+    [['creative', 'third'], ['creative', 'third'], false],
+    [['adventure', 'third'], ['creative', 'first'], false],
+    [['creative', 'first'], ['creative', 'second'], false],
+    [['adventure', 'second'], ['adventure', 'second'], false],
+    [['adventure', 'third'], ['creative', 'third'], false],
+    [['creative', 'first'], ['creative', 'third'], false],
+  ] as const)('from %j to %j: %s', (before, after, starts) => {
+    expect(
+      startsNeedingLead(
+        { mode: before[0], narration: before[1] },
+        { mode: after[0], narration: after[1] },
+      ),
+    ).toBe(starts)
   })
 })
 

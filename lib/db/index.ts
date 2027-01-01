@@ -28,7 +28,7 @@ export { characterRelationshipWriteSchema } from './entities/character-relations
 export type { CharacterRelationshipWrite } from './entities/character-relationship-schema'
 export { entityWriteSchema } from './entities/entity-schema'
 export type { EntityWrite } from './entities/entity-schema'
-export { readBranchLead } from './entities/branch-lead'
+export { countLeadlessBranches, readBranchCharacters, readBranchLead } from './entities/branch-lead'
 export { COLLISION_COLUMNS } from './entities/entities.table'
 export { readEntityNames } from './entities/entity-names'
 export { happeningAwarenessWriteSchema } from './happenings/happening-awareness-schema'
@@ -127,6 +127,7 @@ export {
   type EmbeddingTarget,
   type SwapDimensions,
 } from './stories/settings-ops'
+export { assertKnownDefinitionKeys, setDefinitionKeysOps } from './stories/definition-ops'
 export {
   setStoryInfoOps,
   storyInfoColumns,
