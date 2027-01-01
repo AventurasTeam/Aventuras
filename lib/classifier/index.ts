@@ -34,6 +34,7 @@ export {
 export {
   cosine,
   decideNewItem,
+  RECONCILE_EMBED_TIMEOUT_MS,
   reconcileNewEntity,
   scoreDescriptions,
   TAU_HIGH,
