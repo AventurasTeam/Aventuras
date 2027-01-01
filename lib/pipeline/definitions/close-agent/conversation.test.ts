@@ -34,6 +34,7 @@ import {
 } from './conversation'
 import { happeningsTask } from './happenings'
 import { identityTask } from './identity'
+import { loreTask } from './lore'
 import type { PartTask } from './progress'
 import { readRowTool, searchWorldTool } from './read-tools'
 import {
@@ -997,5 +998,314 @@ describe('one conversation per part under single', () => {
     const resetOrder = debug.mock.invocationCallOrder[at]!
     expect(resetOrder).toBeGreaterThan(loreStep!)
     expect(resetOrder).toBeLessThan(identityStep!)
+  })
+})
+
+describe('a carried conversation that outgrows the window', () => {
+  withClose()
+
+  const SINGLE: CloseKeys = { closeConversation: 'single' }
+  const steps = (count: number): ToolStepResult[] => Array.from({ length: count }, () => SEARCH)
+  const stopped = (ctx: PhaseContext) => closeLedgerOf(ctx.intermediates)?.stopped
+
+  // Lore opens the part's conversation, so Identity, scripted, runs on a carried one.
+  async function runCarried(
+    identity: readonly Reply[],
+    ...after: SlotEntry<PartTask>[]
+  ): Promise<{ ctx: PhaseContext } & Awaited<ReturnType<typeof drainApplying>>> {
+    __setCloseAgentSlots(prose(standIn('lore'), standIn('identity'), ...after))
+    const ctx = await closeCtx(SINGLE)
+    script({ identity })
+    return { ctx, ...(await drainApplying(ctx, fx)) }
+  }
+
+  const TASK_START = { task: 'identity', part: 1, trigger: 'task-start' }
+  const midTask = (step: number) => ({ task: 'identity', part: 1, trigger: 'mid-task', step })
+
+  it("starts over on the task's own prompt when its first step overflows, all 64 steps left", async () => {
+    const { ctx, result } = await runCarried([overflow, ...steps(64)])
+
+    expect(result).toEqual({ status: 'completed' })
+    const calls = sentBy('identity')
+    expect(calls).toHaveLength(65)
+    expect(calls[0]).toMatchObject({ opening: '# Your task: lore', firstCall: false })
+    expect(calls[0]!.messages).toEqual([
+      says('lore is done.'),
+      { role: 'user', content: '# Your task: identity' },
+    ])
+    expect(calls[1]).toMatchObject({
+      system: SYSTEM,
+      opening: '# Your task: identity',
+      messages: [],
+      firstCall: true,
+    })
+    expect(calls.slice(2).filter(({ firstCall }) => firstCall)).toEqual([])
+    expect(resets()).toStrictEqual([TASK_START])
+    expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'budget' }])
+  })
+
+  it('fails the close when the prompt overflows on its own too', async () => {
+    const { ctx, result } = await runCarried([overflow, overflow], standIn('threads'))
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: { kind: 'context-window', target: 'lore-mgmt', ...WINDOW },
+    })
+    expect(sent().map(({ task, firstCall }) => [task, firstCall])).toEqual([
+      ['lore', true],
+      ['identity', false],
+      ['identity', true],
+    ])
+    expect(resets()).toStrictEqual([TASK_START])
+    expect(stopped(ctx)).toEqual([])
+  })
+
+  it('starts a task over from the rows as they stand when a later step overflows', async () => {
+    await seedWorld()
+    __setCloseAgentSlots(
+      prose({ kind: 'task', def: loreTask }, { kind: 'task', def: identityTask }),
+    )
+    const describeAs = (toolCallId: string, id: string, description: string): ToolStepCall => ({
+      toolCallId,
+      toolName: 'update_character',
+      input: { id, description, turns: ['t3'], why: 'The crossing shows it.' },
+    })
+    script({
+      identity: [
+        stepWith([describeAs('k1', 'c1', 'A courier past the toll.')]),
+        // Tobin is in no scene, so the start never seeds him: he counts as read by this call alone.
+        stepWith([
+          { toolCallId: 'k2', toolName: 'read_row', input: { id: 'c2' } },
+          describeAs('k3', 'c2', 'The ferryman of Harrow.'),
+        ]),
+        overflow,
+        stepWith([
+          describeAs('k4', 'c2', 'A wary ferryman.'),
+          describeAs('k5', 'c1', 'A courier with a sealed letter.'),
+        ]),
+      ],
+    })
+    const ctx = await closeCtx(SINGLE)
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    const calls = sentBy('identity')
+    expect(calls.map(({ firstCall }) => firstCall)).toEqual([false, false, false, false, false])
+    const again = calls[3]!
+    expect(again.messages).toEqual([])
+    expect(again.opening).toMatch(/^# Your task: identity\n/)
+    expect(again.opening).toContain('## c1: Wren\n- description: "A courier past the toll."')
+    expect(again.opening).toContain(
+      '# Writes so far\nWhat this close has written, in earlier tasks:\n- update_character Wren (c1): description\n- update_character Tobin (c2): description',
+    )
+    expect(resets()).toStrictEqual([midTask(3)])
+    expect(
+      closeLedgerOf(ctx.intermediates)?.calls.map(({ tool, rows, result: end, reason }) => [
+        tool,
+        rows[0]?.name,
+        end,
+        reason,
+      ]),
+    ).toEqual([
+      ['update_character', 'Wren', 'ok', undefined],
+      ['read_row', 'Tobin', 'ok', undefined],
+      ['update_character', 'Tobin', 'ok', undefined],
+      ['update_character', 'Tobin', 'rejected', 'unread'],
+      ['update_character', 'Wren', 'ok', undefined],
+    ])
+  })
+
+  it('counts 64 executed steps across a mid-task reset, the overflowed attempt aside', async () => {
+    const { ctx } = await runCarried([...steps(2), overflow, ...steps(62)])
+
+    expect(sentBy('identity')).toHaveLength(65)
+    expect(resets()).toStrictEqual([midTask(3)])
+    expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'budget' }])
+  })
+
+  it('runs step 64 again after an overflow on it, then stops at the budget', async () => {
+    const { ctx } = await runCarried([...steps(63), overflow, SEARCH])
+
+    const calls = sentBy('identity')
+    expect(calls).toHaveLength(65)
+    expect(calls.at(-1)).toMatchObject({ opening: '# Your task: identity', messages: [] })
+    expect(resets()).toStrictEqual([midTask(64)])
+    expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'budget' }])
+  })
+
+  // A start whose first run has something to show, and whose re-run is the test's `second`.
+  function startsTwice(second: () => ReturnType<CloseTaskDef['start']>): CloseTaskDef['start'] {
+    let starts = 0
+    return async () => {
+      starts += 1
+      return starts === 1 ? { show: null, seeds: [] } : second()
+    }
+  }
+
+  it('finishes a task whose fresh start has nothing left, with no further log', async () => {
+    __setCloseAgentSlots(
+      prose(
+        standIn('lore'),
+        standIn('identity', { start: startsTwice(async () => null) }),
+        standIn('threads'),
+      ),
+    )
+    const ctx = await closeCtx(SINGLE)
+    script({ identity: [SEARCH, overflow] })
+
+    const { result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(sentBy('identity')).toHaveLength(2)
+    expect(sentBy('threads')).toMatchObject([{ opening: '# Your task: threads', messages: [] }])
+    expect(resets()).toStrictEqual([midTask(2)])
+    expect(stopped(ctx)).toEqual([])
+  })
+
+  it('stops the task as window on a second overflow, so it resets at most once', async () => {
+    const { ctx, result } = await runCarried([SEARCH, overflow, overflow], standIn('threads'))
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(sentBy('identity')).toHaveLength(3)
+    expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'window' }])
+    expect(resets()).toStrictEqual([
+      midTask(2),
+      { task: 'threads', part: 1, trigger: 'prior-stop', stopReason: 'window' },
+    ])
+  })
+
+  // The last entry in the run: a null start read as a finish would complete the close.
+  it.each([
+    ['rows', false],
+    ['nothing', true],
+  ] as const)(
+    'ends cancelled when the abort fires while the start re-runs and shows %s',
+    async (_, empty) => {
+      const controller = new AbortController()
+      const start = startsTwice(async () => {
+        controller.abort()
+        return empty ? null : { show: null, seeds: [] }
+      })
+      __setCloseAgentSlots(prose(standIn('lore'), standIn('identity', { start })))
+      const ctx = await closeCtx(SINGLE, { abortSignal: controller.signal })
+      script({ identity: [SEARCH, overflow] })
+
+      const { result } = await drainApplying(ctx, fx)
+
+      expect(result).toEqual({ status: 'aborted' })
+      expect(sentBy('identity')).toHaveLength(2)
+      expect(stopped(ctx)).toEqual([])
+    },
+  )
+
+  it('yields the retried attempts of a step it then resets on', async () => {
+    const { events } = await runCarried([
+      {
+        status: 'stopped',
+        reason: 'window',
+        failure: WINDOW,
+        recoverable: [{ tier: 'provider', reason: 'timeout', detail: 'slow' }],
+      },
+    ])
+
+    expect(resets()).toStrictEqual([TASK_START])
+    expect(events.filter(({ type }) => type === 'recoverable_error')).toEqual([
+      { type: 'recoverable_error', error: { kind: 'provider', reason: 'timeout', detail: 'slow' } },
+    ])
+  })
+
+  it('holds only the stops in the report, and one start a task, across a reset of each kind', async () => {
+    __setCloseAgentSlots(
+      prose(
+        standIn('lore'),
+        standIn('identity'),
+        standIn('threads'),
+        standIn('upkeep'),
+        standIn('lifecycle', {
+          render: (_start, { part }) => ({
+            system: part === 2 ? 'Another half.' : SYSTEM,
+            user: '# Your task: lifecycle',
+          }),
+        }),
+      ),
+    )
+    const ctx = await closeCtx(SINGLE, { parts: 2 })
+    script({
+      lore: [finish('Lore is up to date.'), endingOn(null)],
+      identity: [overflow],
+      threads: [SEARCH, overflow],
+      upkeep: [cut('max-output')],
+    })
+
+    const { events, result } = await drainApplying(ctx, fx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(resets()).toStrictEqual([
+      { task: 'identity', part: 1, trigger: 'task-start' },
+      { task: 'threads', part: 1, trigger: 'mid-task', step: 2 },
+      { task: 'lifecycle', part: 1, trigger: 'prior-stop', stopReason: 'cut-off' },
+      { task: 'identity', part: 2, trigger: 'empty-finish' },
+      { task: 'lifecycle', part: 2, trigger: 'system-diverged' },
+    ])
+    expect(stopped(ctx)).toEqual([{ task: 'upkeep', part: 1, reason: 'cut-off' }])
+    expect(
+      events.flatMap((event) =>
+        event.type === 'close_task_start' ? [[event.task, event.part]] : [],
+      ),
+    ).toEqual([1, 2].flatMap((part) => PROSE_ORDER.map((task) => [task, part])))
+  })
+
+  describe('a reply cut off at the window', () => {
+    it('starts a carried task over on its first step, as an overflow of the prompt does', async () => {
+      const { ctx } = await runCarried([cut('window')])
+
+      expect(sentBy('identity').map(({ opening, firstCall }) => [opening, firstCall])).toEqual([
+        ['# Your task: lore', false],
+        ['# Your task: identity', true],
+      ])
+      expect(resets()).toStrictEqual([TASK_START])
+      expect(stopped(ctx)).toEqual([])
+    })
+
+    it('starts a carried task over on a later step', async () => {
+      const { ctx } = await runCarried([...steps(2), cut('window')])
+
+      expect(sentBy('identity').at(-1)).toMatchObject({
+        opening: '# Your task: identity',
+        messages: [],
+        firstCall: false,
+      })
+      expect(resets()).toStrictEqual([midTask(3)])
+      expect(stopped(ctx)).toEqual([])
+    })
+
+    it('stops the task on a second cut, where a second overflow of the prompt fails the close', async () => {
+      const { ctx, result } = await runCarried([overflow, cut('window')])
+
+      expect(result).toEqual({ status: 'completed' })
+      expect(resets()).toStrictEqual([TASK_START])
+      expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'cut-off' }])
+    })
+
+    it('stops a carried task when the cut has another cause', async () => {
+      const { ctx } = await runCarried([cut('max-output')])
+
+      expect(sentBy('identity')).toHaveLength(1)
+      expect(resets()).toEqual([])
+      expect(stopped(ctx)).toEqual([{ task: 'identity', part: 1, reason: 'cut-off' }])
+    })
+
+    it('stops a task on a conversation of its own', async () => {
+      __setCloseAgentSlots(prose(standIn('lore')))
+      const ctx = await closeCtx(SINGLE)
+      script({ lore: [cut('window')] })
+
+      await drainApplying(ctx, fx)
+
+      expect(sentBy('lore')).toHaveLength(1)
+      expect(resets()).toEqual([])
+      expect(stopped(ctx)).toEqual([{ task: 'lore', part: 1, reason: 'cut-off' }])
+    })
   })
 })

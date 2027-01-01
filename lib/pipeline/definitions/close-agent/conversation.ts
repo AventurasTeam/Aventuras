@@ -1,6 +1,6 @@
 import type { ModelMessage } from 'ai'
 
-import type { PromptHalves } from '@/lib/ai'
+import type { PromptHalves, ToolStepResult } from '@/lib/ai'
 import type { ModelSettings } from '@/lib/db'
 
 import { ownToolsOf } from './lore-tools'
@@ -114,4 +114,9 @@ export class PartCarrier {
     this.held = undefined
     this.cause = cause
   }
+}
+
+/** The prompt didn't fit, or the reply was cut where the window ends. */
+export function outgrewWindow(stopped: Extract<ToolStepResult, { status: 'stopped' }>): boolean {
+  return stopped.reason === 'window' || stopped.failure.cause === 'window'
 }

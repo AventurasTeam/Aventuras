@@ -159,23 +159,29 @@ a custom prompt pack renders a different system half for
 one prose task than the active part conversation's, the conversation
 resets before that task so its system half takes effect.
 
-When a task runs on a conversation carrying earlier tasks' history, a
-context-window overflow (from the pre-send check or a server 4xx) resets
-the conversation rather than failing or stopping the task:
+When a task runs on a conversation carrying earlier tasks' history,
+outgrowing the window resets the conversation rather than failing or
+stopping the task. Two things count: a context-window overflow (from the
+pre-send check or a server 4xx), and a reply cut off at the window
+(`cause: 'window'`), again on its one retry. A cut of any other cause
+stops the task, carried history or not. What a reset does depends on the
+step:
 
 - **At task start (step 1, carried history):** the conversation resets to
   the task's own prompt and step 1 retries immediately without spending
-  a step. Only if that fresh step 1 still overflows does it fail the
-  close (matching `split`).
+  a step. Only if the prompt still overflows on that fresh step 1 does
+  it fail the close (matching `split`); a second cut stops the task as
+  `cut-off`.
 - **Mid-task (step `s > 1`, carried history):** `start` re-runs against
   current SQLite state (reflecting writes landed in steps `1..s-1`). If
   nothing remains to start from, the task finishes cleanly and the
   conversation clears. Otherwise the task re-renders with updated
   `# Writes so far`, resets its conversation, and continues at the same
   step `s` within its remaining 64-step budget. A task resets at most
-  once: if the fresh conversation still overflows on a later call, the
-  task stops early as `window` (keeping what landed) and the
-  conversation clears for the next task.
+  once: if the fresh conversation still outgrows the window on a later
+  call, the task stops early as `window`, or as `cut-off` for a cut
+  reply (keeping what landed), and the conversation clears for the next
+  task.
 - **After any early stop (`budget`, `cut-off`, or a fresh-conversation
   `window`):** the task records its stop in `close_report.stopped` as in
   `split`, and the conversation clears before the next task so no
@@ -359,7 +365,9 @@ so:
   is a failed call instead (under `single` with carried history, the
   conversation resets once first; see [Conversations](#conversations)).
 - A reply is cut off or stopped by a filter, and again on its one
-  retry. Neither counts as a finished task, whatever it holds.
+  retry. Neither counts as a finished task, whatever it holds. (Under
+  `single` with carried history, a cut at the window resets the
+  conversation once first; see [Conversations](#conversations).)
 
 The step budget is one for every task, shared alike, and it is what ends
 a task stuck in a loop: a refused call spends a step like any other.

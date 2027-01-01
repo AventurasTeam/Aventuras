@@ -461,12 +461,16 @@ half only in the call's system parameter.
 
 Canon's [Conversations](../../../../memory/chapter-close.md#conversations)
 paragraph on overflow, whole. "Carried" means the conversation holds an
-earlier task's turns.
+earlier task's turns. An overflow is a prompt that doesn't fit (the
+`window` stop) or a reply cut off at the window (a `cut-off` stop whose
+`failure.cause` is `window`). A cut of any other cause stops the task,
+carried or not.
 
 - **At task start** (step 1, carried). The conversation resets to the
   task's own prompt with an empty tail, `firstCall` turns true, and step
-  1 runs again without spending a step. A second overflow fails the
-  close, as under `split`.
+  1 runs again without spending a step. A second overflow of the prompt
+  fails the close, as under `split`; a second cut stops the task as
+  `cut-off`.
 - **Mid-task** (step `s` above 1, carried). The task's `start` runs
   again on current SQLite state.
   - `null`: the task finishes and the conversation clears.
@@ -476,10 +480,11 @@ earlier task's turns.
     within the task's budget of 64. The overflowed attempt spends no
     step.
   - A later overflow on that fresh conversation stops the task as
-    `window`, keeping what landed.
-- **After an early stop** (`budget`, `cut-off`, or `window` on a fresh
-  conversation): the stop is recorded in `close_report.stopped` as under
-  `split` (`run-task.ts:195-198`), and the conversation clears.
+    `window`, or as `cut-off` for a cut reply, keeping what landed.
+- **After an early stop** (`budget`, a `cut-off` that doesn't reset, or
+  `window` on a fresh conversation): the stop is recorded in
+  `close_report.stopped` as under `split` (`run-task.ts:195-198`), and
+  the conversation clears.
 - **At most one reset a task** follows: after either reset the
   conversation is fresh, and a fresh overflow fails or stops.
 - **Nothing in the report.** A reset writes nothing to
@@ -506,7 +511,9 @@ earlier task's turns.
 - **`empty-finish` is a new trigger value**: canon's list has none for
   this clear ([Open questions](#open-questions)), and this PR adds it.
 - The overflow behind a reset still logs `provider.context_window` at
-  `warn` from the step (`tool-step.ts:246`).
+  `warn` from the step (`tool-step.ts:246`), and a cut behind one
+  `provider.reply_cut_off` with `outcome: 'stopped'`, though the task
+  goes on.
 
 ### The mock's tool lanes (C8)
 
@@ -567,6 +574,13 @@ a spec can't script one task apart from another.
   never reaches (with the lore cap's half), and under `shared` the union
   omits the tool too (with the switches' half, under the fallback
   split).
+- `docs/memory/chapter-close.md` →
+  [Conversations](../../../../memory/chapter-close.md#conversations) and
+  [When a task stops](../../../../memory/chapter-close.md#when-a-task-stops),
+  and `docs/generation-pipeline.md` →
+  [Cut-off replies](../../../../generation-pipeline.md#cut-off-replies): a
+  reply cut off at the window on a carried conversation resets it, as an
+  overflow does.
 - `docs/ui/patterns/model-settings.md` →
   [Fields](../../../../ui/patterns/model-settings.md#fields), Chapter
   close: what the Tools segment shows under `single` and that picking
@@ -786,9 +800,11 @@ which a profile card and an override row both render.
     `firstCall: false`; when it overflows, one `task-start` reset logs,
     step 1 is sent again with the task's own prompt, an empty tail and
     `firstCall: true`, and the task keeps 64 steps; a second overflow
-    fails the close. The test asserts each request's `firstCall`, so
-    passing `step === 1` whatever the history turns it red even on a
-    mock that answers in a fixed order (mutation check).
+    fails the close. A reply cut off at the window resets the same way,
+    and a second cut stops the task as `cut-off`. The test asserts each
+    request's `firstCall`, so passing `step === 1` whatever the history
+    turns it red even on a mock that answers in a fixed order (mutation
+    check).
 22. Same file, mid-task: an overflow at step 3 logs `mid-task` with
     `step: 3`, re-runs the start, and sends a request whose Writes so far
     lists steps 1 and 2's landed writes; a row read with `read_row`
@@ -797,12 +813,16 @@ which a profile card and an override row both render.
     stops at its budget after 64 executed steps, the overflowed attempt
     not counted. A fresh start of `null` finishes the task with no
     further log. A second overflow stops the task as `window`, recorded
-    in the report's `stopped`.
+    in the report's `stopped`. A reply cut off at the window at step 3
+    resets as the overflow does.
 23. Same file, early stops: after a `budget`, `cut-off` or fresh `window`
     stop, the part's next prose task starts on a fresh conversation and
     logs `prior-stop` with that `stopReason`, naming itself; a stop in
-    the part's last prose task logs nothing. Logging at the stop instead
-    of at the next task's start turns it red (mutation check).
+    the part's last prose task logs nothing. A carried reply cut by its
+    max output, and a fresh one cut by the window, are such `cut-off`
+    stops (mutation checks: every cut resets; a fresh cut resets).
+    Logging at the stop instead of at the next task's start turns it red
+    (mutation check).
 24. Same file: a finish whose model message holds only blank text, or
     reasoning alone, or that has no model message, clears the
     conversation, and the next task logs `empty-finish`. A stand-in task

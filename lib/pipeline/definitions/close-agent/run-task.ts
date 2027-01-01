@@ -1,15 +1,21 @@
 import type { JSONValue, ModelMessage, ToolModelMessage } from 'ai'
 
 import type { GroupOutcome } from '@/lib/actions/types'
-import { generateToolStep, type ToolStep, type ToolStepCall } from '@/lib/ai'
+import { generateToolStep, type PromptHalves, type ToolStep, type ToolStepCall } from '@/lib/ai'
 import { logger } from '@/lib/diagnostics'
 
 import { createReadSet } from './common-checks'
-import { PartCarrier, type ConversationReset, type TaskStopReason } from './conversation'
+import {
+  openConversation,
+  outgrewWindow,
+  PartCarrier,
+  type ConversationReset,
+  type TaskStopReason,
+} from './conversation'
 import { dispatchToolCall, type DispatchContext, type ToolAnswer } from './dispatch'
 import type { CloseIds } from './ids'
 import { ownToolsOf } from './lore-tools'
-import type { CloseTaskDef, TaskRunContext } from './task'
+import type { CloseTaskDef, TaskRunContext, TaskStart } from './task'
 import { toolStepTools, type CloseTool } from './tool'
 import { modelAnswer } from './verdict'
 import { retriedAttemptEvents, toPipelineError } from '../../call-error'
@@ -195,13 +201,19 @@ export async function* runCloseTask(
     readFields: def.readFields,
   }
   const { ledger, ...promptCtx } = ctx
+  // A read set of its own each time: a row read in an earlier task, or before a mid-task reset, is
+  // unread.
+  const begin = (from: TaskStart): { dispatch: DispatchContext; prompt: PromptHalves } => {
+    const readSet = createReadSet()
+    readSet.add(from.seeds)
+    return {
+      dispatch: { ...ctx, readSet },
+      prompt: def.render(from, { ...promptCtx, writesSoFar: ledger.writesSoFar(ctx.ids) }),
+    }
+  }
   const start = await def.start(promptCtx)
   if (start === null) return { status: 'finished' }
-  // Per task and part: a row read in one task is unread in the next.
-  const readSet = createReadSet()
-  readSet.add(start.seeds)
-  const dispatch: DispatchContext = { ...ctx, readSet }
-  const prompt = def.render(start, { ...promptCtx, writesSoFar: ledger.writesSoFar(ctx.ids) })
+  let { dispatch, prompt } = begin(start)
   const own = ownToolsOf(def.tools, ctx.loreCreateCap)
   const tools = toolStepTools(offered ?? own)
   const byName = new Map(own.map((tool) => [tool.name, tool]))
@@ -214,7 +226,7 @@ export async function* runCloseTask(
     )
   const joined = carrier.join(prompt)
   if (joined.reset !== undefined) logReset(joined.reset)
-  let { conversation } = joined
+  let { conversation, carried } = joined
   const stop = (reason: TaskStopReason): TaskEnd => {
     ledger.stop({ task: def.task, part: ctx.part, reason })
     carrier.clear({ trigger: 'prior-stop', stopReason: reason })
@@ -230,7 +242,8 @@ export async function* runCloseTask(
     return { status: 'failed', error }
   }
 
-  for (let step = 1; step <= CLOSE_TASK_STEP_BUDGET; step++) {
+  let step = 1
+  while (step <= CLOSE_TASK_STEP_BUDGET) {
     if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
     const result = await generateToolStep(
       TARGET,
@@ -238,7 +251,8 @@ export async function* runCloseTask(
         prompt: { system: conversation.system, user: conversation.openingUser },
         messages: conversation.tail,
         tools,
-        firstCall: step === 1,
+        // On a carried conversation an overflow comes back as a stop, which resets below.
+        firstCall: step === 1 && !carried,
       },
       ctx.config,
       ctx.phase.abortSignal,
@@ -254,7 +268,25 @@ export async function* runCloseTask(
       })
     if (result.status === 'failed') return fail(toPipelineError(result.error, TARGET))
     if (result.status === 'aborted') return { status: 'aborted' }
-    if (result.status === 'stopped') return stop(result.reason)
+    if (result.status === 'stopped') {
+      if (!carried || !outgrewWindow(result)) return stop(result.reason)
+      // Fresh from here on, so a task resets at most once; the attempt spends no step.
+      carried = false
+      if (step === 1) logReset({ trigger: 'task-start' })
+      else {
+        logReset({ trigger: 'mid-task', step })
+        const fresh = await def.start(promptCtx)
+        // Ahead of the null check: a cancelled task with nothing left would read as finished.
+        if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
+        if (fresh === null) {
+          carrier.clear()
+          return { status: 'finished' }
+        }
+        ;({ dispatch, prompt } = begin(fresh))
+      }
+      conversation = openConversation(prompt)
+      continue
+    }
 
     const { calls, invalidCalls, responseMessages } = result.step
     if (calls.length === 0 && invalidCalls.length === 0) {
@@ -296,6 +328,7 @@ export async function* runCloseTask(
       ...conversation,
       tail: [...conversation.tail, ...stepMessages(responseMessages, answers, answered)],
     }
+    step += 1
   }
   // An abort raised inside the last step's calls is a cancel, not a spent budget.
   if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }

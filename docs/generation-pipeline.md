@@ -2534,7 +2534,10 @@ missed one commits a cut document as complete.
 A cut-off reply is never a finished task, whatever it holds, so its
 calls are dropped, never run. The step is retried once, and the task
 stops there if it's cut off again, keeping what landed
-([`memory/chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)).
+([`memory/chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)),
+unless the window cut it on a conversation carrying earlier tasks, which
+resets once first
+([`memory/chapter-close.md → Conversations`](./memory/chapter-close.md#conversations)).
 A `'content-filter'` stop takes the same path, calls or not, with
 `cause: 'content-filter'` on its failure: a filter may not trip twice,
 and one that does stops the task as a cut-off rather than failing the
