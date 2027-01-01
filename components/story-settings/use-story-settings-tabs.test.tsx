@@ -193,6 +193,16 @@ describe('selectTab', () => {
 })
 
 describe('onLandingDone', () => {
+  it('hands the landing it is given to Models, until onLandingDone', () => {
+    const h = mountTabs({ params: at('models') })
+
+    act(() => h.tabs().selectTab('models', 'classifier'))
+    expect(h.tabs().landingSlot).toBe('classifier')
+
+    act(() => h.tabs().onLandingDone())
+    expect(h.tabs().landingSlot).toBeNull()
+  })
+
   it('clears the landing and the slot parameter it came in', () => {
     const h = mountTabs({ params: at('models', 'classifier') })
     expect(h.tabs().landingSlot).toBe('classifier')
