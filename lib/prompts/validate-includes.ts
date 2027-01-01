@@ -31,19 +31,31 @@ function edgeViolations(
 
 type IncludeEdges = ReadonlyMap<string, readonly string[]>
 
+/** The edges turned round: each included id to the macros that include it. */
+function includersOf(edges: IncludeEdges): IncludeEdges {
+  const includers = new Map<string, string[]>()
+  for (const [id, includes] of edges) {
+    for (const included of includes) {
+      const known = includers.get(included)
+      if (known) known.push(id)
+      else includers.set(included, [id])
+    }
+  }
+  return includers
+}
+
 /** The macros with an id after `first`, none on `path`, that lead to `first` through such alone. */
 function macrosLeadingTo(
   first: string,
   path: readonly string[],
-  edges: IncludeEdges,
+  includers: IncludeEdges,
 ): ReadonlySet<string> {
   const leading = new Set<string>()
   const targets = [first]
   // The loop also visits the targets pushed during it.
   for (const target of targets) {
-    for (const [id, includes] of edges) {
-      const open = id > first && !path.includes(id) && !leading.has(id)
-      if (open && includes.includes(target)) {
+    for (const id of includers.get(target) ?? []) {
+      if (id > first && !path.includes(id) && !leading.has(id)) {
         leading.add(id)
         targets.push(id)
       }
@@ -57,11 +69,12 @@ function includeCycles(pack: Pack): string[][] {
   const edges: IncludeEdges = new Map(
     Object.entries(pack.macros).map(([id, { source }]) => [id, extractIncludes(source)]),
   )
+  const includers = includersOf(edges)
   const cycles: string[][] = []
   for (const first of [...edges.keys()].sort()) {
     const walk = (id: string, path: readonly string[]): void => {
       // Asked anew at each step: walking on from where no cycle can close takes exponential time.
-      const leading = macrosLeadingTo(first, path, edges)
+      const leading = macrosLeadingTo(first, path, includers)
       for (const next of edges.get(id) ?? []) {
         if (next === first) cycles.push([...path])
         else if (leading.has(next)) walk(next, [...path, next])

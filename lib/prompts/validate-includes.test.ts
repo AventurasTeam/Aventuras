@@ -325,6 +325,19 @@ describe('include cycles', () => {
       expected.map((cycle) => ({ reason: 'include-cycle', cycle })),
     )
   })
+
+  // Every macro leads back to the smallest id, so a search that scans all the edges for each of them
+  // outlasts the test's timeout.
+  it('answers at once for 1000 macros that each include the three before', () => {
+    const id = (at: number): string => `m${String(at).padStart(4, '0')}`
+    const sources = Object.fromEntries(
+      Array.from({ length: 1000 }, (_, at) => [
+        id(at),
+        include(...[at - 1, at - 2, at - 3].filter((to) => to >= 0).map(id)),
+      ]),
+    )
+    expect(cyclesOf(sources, include(id(999)))).toEqual([])
+  })
 })
 
 describe('loadPack', () => {
