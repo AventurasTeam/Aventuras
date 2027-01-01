@@ -380,6 +380,15 @@ describe('a regeneration', () => {
     expect((await chapterRows(fx))[1]).toEqual({ ...closed[1], keywords: reordered })
   })
 
+  it('takes a reply that only drops the last keyword as a change', async () => {
+    const fewer = CLOSED[1].keywords.slice(0, 1)
+    answer({ ...CLOSED[1], keywords: fewer })
+
+    expect((await regen(closed[1].id)).outcome).toBe('completed')
+
+    expect((await chapterRows(fx))[1]).toEqual({ ...closed[1], keywords: fewer })
+  })
+
   // retrieval.md → What gets embedded per type: a chapter embeds its summary and theme.
   it.each<[string, Partial<ChapterMetadata>, 0 | 1]>([
     ['title', { title: AGAIN.title }, 0],
