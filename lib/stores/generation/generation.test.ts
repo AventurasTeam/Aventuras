@@ -14,6 +14,7 @@ import {
   selectMemoryRun,
   type CloseProgress,
   type DeferredWorkKind,
+  type MetadataProgress,
   type RunState,
   type TxState,
 } from './generation'
@@ -809,6 +810,46 @@ describe('setCloseProgress', () => {
   })
 })
 
+describe('setMetadataProgress', () => {
+  beforeEach(() => {
+    generationStore.__reset()
+  })
+
+  const firstPart: MetadataProgress = { part: 1, total: 3, stage: 'part' }
+
+  it('publishes a new copy of the run carrying the progress', () => {
+    generationStore.startRun(run('run_regen', 'chapter-summary-regen'))
+    const before = generationStore.getTxState().runs.get('run_regen')!
+    expect(
+      notificationsDuring(() => generationStore.setMetadataProgress('run_regen', firstPart)),
+    ).toBe(1)
+    const after = generationStore.getTxState().runs.get('run_regen')!
+    expect(after).not.toBe(before)
+    expect(after.metadataProgress).toEqual({ part: 1, total: 3, stage: 'part' })
+    expect(after.abortController).toBe(before.abortController)
+  })
+
+  it('replaces the progress as the merge starts', () => {
+    generationStore.startRun(run('run_regen', 'chapter-summary-regen'))
+    generationStore.setMetadataProgress('run_regen', firstPart)
+    generationStore.setMetadataProgress('run_regen', { part: 3, total: 3, stage: 'merge' })
+    expect(generationStore.getTxState().runs.get('run_regen')!.metadataProgress).toEqual({
+      part: 3,
+      total: 3,
+      stage: 'merge',
+    })
+  })
+
+  it('ignores an unknown run', () => {
+    generationStore.startRun(run('run_regen', 'chapter-summary-regen'))
+    const before = generationStore.getTxState()
+    expect(
+      notificationsDuring(() => generationStore.setMetadataProgress('run_missing', firstPart)),
+    ).toBe(0)
+    expect(generationStore.getTxState()).toBe(before)
+  })
+})
+
 describe('pending turns', () => {
   beforeEach(() => {
     generationStore.__reset()
@@ -998,6 +1039,7 @@ describe('settleCount', () => {
       index: 1,
       total: 7,
     })
+    generationStore.setMetadataProgress('run_close', { part: 1, total: 3, stage: 'part' })
     generationStore.clearDeferredClose('b1')
     generationStore.dropBranchRecords('b1')
     expect(generationStore.getSettleCount()).toBe(before)

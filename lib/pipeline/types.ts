@@ -14,6 +14,7 @@ import type {
   AppSettingsSnapshot,
   CloseProgress,
   DeferredWorkKind,
+  MetadataProgress,
   RunSlot,
   RunState,
 } from '@/lib/stores'
@@ -90,6 +91,8 @@ export type PhaseEmittedEvent =
   | { type: 'recoverable_error'; error: PipelineError }
   // C6: an agent task of a close starting.
   | ({ type: 'close_task_start' } & CloseProgress)
+  // A metadata call over a chapter's parts starting: a part's, or the merge.
+  | ({ type: 'metadata_progress' } & MetadataProgress)
 
 export type PipelineEvent =
   | { type: 'run_start'; runId: string; kind: string; actionId: string }

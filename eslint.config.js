@@ -53,8 +53,8 @@ const RERUN_RECORD_MUTATORS = generationStoreMutators(
 )
 
 const CLOSE_PROGRESS_MUTATORS = generationStoreMutators(
-  ['setCloseProgress'],
-  "Only the orchestrator sets a close's progress. See docs/implementation/milestones/05-chapters-chapter-close/milestone.md#c6--what-the-banners-n-of-m-counts.",
+  ['setCloseProgress', 'setMetadataProgress'],
+  "Only the orchestrator sets a close's or a summary regeneration's progress. See docs/implementation/milestones/05-chapters-chapter-close/milestone.md#c6--what-the-banners-n-of-m-counts.",
 )
 
 // A stray forget drops the count but leaves the story's count refresh in flight to publish it again.
@@ -509,7 +509,7 @@ module.exports = defineConfig([
     },
   },
 
-  // The orchestrator drives a run and sets a close's progress, but writes no close record.
+  // The orchestrator drives a run and sets its progress, but writes no close record.
   {
     files: ['lib/pipeline/runtime/**'],
     rules: {

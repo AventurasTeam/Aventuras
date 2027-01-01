@@ -220,6 +220,7 @@ export type {
   DeferredWork,
   DeferredWorkKind,
   HeldBranch,
+  MetadataProgress,
   PendingClose,
   PendingMark,
   PendingRerun,

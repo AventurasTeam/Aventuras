@@ -194,9 +194,10 @@ hold), belongs to the two deletes alone (`delete-story.ts` and
 nothing restores. The re-run's record mutators (`setPendingRerun`,
 `clearPendingRerun`) belong to the re-run's start (`close-rerun.ts`)
 alone; the store clears the record as the chain ends, and a delete
-drops it. `setCloseProgress` is the orchestrator's. The lint holds each
-owner to its own mutators: the record writers call neither the run
-mutators, `dropBranchRecords` nor `setCloseProgress`, and outside
+drops it. `setCloseProgress` and `setMetadataProgress` are the
+orchestrator's. The lint holds each owner to its own mutators: the
+record writers call neither the run mutators, `dropBranchRecords` nor
+either progress setter, and outside
 `close-rerun.ts` no re-run record mutator; the two deletes call
 `dropBranchRecords` and none of the others; the orchestrator calls no
 record mutator, and the bracket calls only the run mutators and
