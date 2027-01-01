@@ -220,8 +220,9 @@ are sheets on a phone is in [ui-components.md](../development/ui-components.md).
 The story is an append-only list of `StoryEntry` rows (`user_action`, `narration`, `system`), each
 carrying a `position` and a `branchId`. Almost everything else hangs off that list:
 
-- **Branches** fork at a `forkEntryId`. `story.entries` is the current branch's view, assembled from
-  the branch's own rows plus everything inherited from its ancestors; `visibleEntries` is that list
+- **Branches** fork at a `forkEntryId`. `story.entries` is the current branch's view: its own rows
+  plus everything inherited from its ancestors
+  ([data-work-in-sql](../decisions/2026-12-31-data-work-in-sql.md)); `visibleEntries` is that list
   minus what has been folded into chapters.
 
   **Editing an entry from before a fork changes that entry for every branch below it — but only its
