@@ -575,7 +575,7 @@ This PR makes the rest:
 - [classifier.md → Piggyback record](../../../../memory/classifier.md#piggyback-record):
   a turn counts once, a cut-off turn under cut off and not also under
   fell back; a zero count is left out of its line; and the five
-  fell-back turns are among the 20 counted (Open questions).
+  fell-back turns are among the 20 counted (Implementation notes).
 - [classifier.md → Status block](../../../../memory/classifier.md#status-block):
   the failed line's reason reads as text when the stored error is a
   resolver code, and any other prints on one line, clamped.
@@ -832,7 +832,8 @@ mutate, run, restore with `cp`; never `git stash`):
     from all 200 rows (11); `runNowState` ignoring `openOnBranch` (14);
     the record's query key without `settleCount` (15); the status view
     appending the rerun sentence whatever `owed` says (18); the record's
-    line printing a zero count (19).
+    line printing a zero count (19); the narrative report's mark gated on
+    `inBlock` instead of `blockOpen` (3).
 
 **Gates.**
 
@@ -953,28 +954,76 @@ code, on `main`; the others hold if the other slice landed first.
 
 ## Open questions
 
-- **Which turns the five fell-back lines come from.** Canon says "the
-  five newest turns that fell back" under the last 20. Recommended:
-  among the 20 counted, so the list never names a turn the lines above
-  don't count; the canon edit records it. The other reading, among all
-  200 scanned, shows an older fallback when the last 20 hold none.
-  Planning confirms with the developer.
-- **The record's empty states read the stored mode.** The slot sits
-  outside the session and is a `ReactNode` (C3), so it sees the stored
-  `piggybackMode`, not an unsaved toggle: switching piggyback on with
-  nothing tried shows the "none yet" line only after Save. Recommended:
-  accept, since the record reports turns run under the stored mode. A
-  render-prop slot would change C3.
-- **`Run classifier now` over an unsaved Memory tab.** The pass reads
-  stored settings, so an unsaved `Create mentioned places` doesn't reach
-  it. Recommended: leave it, as every run reads stored settings;
-  planning decides whether the button's hint says so.
-- **Reads while the Memory tab is hidden.** Every panel stays mounted
-  (C1), so the two reads run whenever Story Settings is open. They are
-  two small queries keyed on settles; recommended: no visibility gate.
-  If planning wants one, the route already derives it for the embedder
-  block, `activeTab === 'memory'` (`[storyId].tsx:308`).
+None open. Planning settled each question this doc carried
+(2026-12-30); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+One pull request.
+
+### Developer decisions
+
+- **`Run classifier now` asks first over unsaved changes (D1),** against
+  the brief's recommendation to leave it. The press goes through the
+  save session's `requestLeave`, so a dirty tab gets Save, Discard or
+  Cancel and the pass starts once the session is clean.
+  `Create mentioned places` sits right above the button. The pass reads
+  the stored switch and moves the watermark past the backlog, and no
+  later pass revisits that prose, so a press over an unsaved switch
+  would have lost those places for good. `Close chapter` already asks
+  this way.
+- **The five fell-back turns are among the 20 counted (D2),** as the
+  brief recommended: the list never names a turn the counts leave out.
+
+### What differs from the brief
+
+- **Both reads pause while the Memory tab is hidden or another screen
+  covers this one (I2),** where the brief had no visibility gate. Every
+  tab's panel stays mounted, and the embedder block and the Probe
+  section beside these two already take the route's `active`. Coming
+  back reads again, which is how a turn taken in the reader reaches the
+  panel. Both hooks sit on one, `useBranchRead`, which also keeps the
+  branch's last good read and never shows another branch's.
+- **A press refused because the branch is held toasts the hold's own
+  reason,** to restart the app, where the brief sent every refusal
+  through the reader's shared copy, which says only that the update
+  couldn't start.
+- **`blockCutOff` needs a block left unfinished,** where the brief
+  passed it on any cut in the trailing block (`cut?.inBlock`). That flag
+  is also true for a reply that stops right after a closed block, which
+  would count a model's bad block as a setting to raise. Canon settles
+  it: nothing was cut out of a closed block. `readCutOffReply` now also
+  returns `blockOpen`. A `<state>` that closed with a bad id, followed
+  by a cut in `<suggestions>`, still carries the mark, as canon's
+  example has it.
+
+### The brief's other open question
+
+- **The record's empty states follow the stored mode (I1),** as
+  recommended: it reports turns run under that mode, so switching
+  piggyback on shows the "none yet" line only after Save.
+
+### Provisional
+
+The coordinator made these three choices while the developer was away.
+The developer may overrule each.
+
+- **The status block has a "Status" heading,** as the wireframe's row
+  draws it. The alternative is none, and the label leaves the wireframe.
+- **The piggyback toggle's hint says "the fallback classifier" both
+  times,** and Slice 7c.9 shows the same hint in Story Defaults. The
+  alternative is "the classifier".
+- **The record's footnote opens with the span it counts,** "Counts up to
+  20 of this branch's newest turns that tried piggyback.", the number
+  from `RECORD_COUNTED_TURNS`. The alternative is a muted line under the
+  heading.
+
+### For later slices
+
+- A new row in `ClassifierCadenceSection` or a new knob key changes two
+  tests: one story counts the section's four children, and the knobs'
+  tab-order test lists eleven keys.
+- `useBranchRead` is there for another read of a branch on a tab.
+- Criterion 30's job, the draft's `piggybackMode` in Slice 7c.8's
+  estimator, goes to whichever of 7c.3 and 7c.8 merges second.
