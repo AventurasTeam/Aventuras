@@ -1008,8 +1008,8 @@ One pull request.
 - **On a phone the record's counts stand on their own line under the
   model id,** where the brief had one line per model. Beside the counts,
   two of one vendor's models read alike, and the record is there to
-  compare them. Provisional, as below; the alternative is the one line.
-  Above a font scale of 1.2 they stand there on any screen.
+  compare them. Kept by the developer, 2027-01-01 (R45). Above a font
+  scale of 1.2 they stand there on any screen.
 - **The record says what "cut off" means once it counts one,** and for
   which cuts a higher max output is worth trying. The brief had no such
   line, and canon wants the count read as a setting to raise.
@@ -1028,14 +1028,16 @@ One pull request.
   recommended: it reports turns run under that mode, so switching
   piggyback on shows the "none yet" line only after Save.
 
-### Provisional
+### Provisional, then settled
 
 The coordinator made these four choices while the developer was away,
-and the phone layout of the record's counts above. The developer may
-overrule each.
+and the phone layout of the record's counts above. The developer changed
+the first (R44) and kept the rest (R45), 2027-01-01.
 
-- **The status block has a "Status" heading,** as the wireframe's row
-  draws it. The alternative is none, and the label leaves the wireframe.
+- **The status block's heading is "Classifier status"** (the developer,
+  2027-01-01). It was "Status", as the wireframe's row had it, and on a
+  phone, right under `Create mentioned places`, that read as the
+  switch's own status.
 - **The piggyback toggle's hint says "the fallback classifier" both
   times,** and that a turn whose state doesn't parse "goes to" it. Slice
   7c.9 shows the same hint in Story Defaults. The alternatives are "the

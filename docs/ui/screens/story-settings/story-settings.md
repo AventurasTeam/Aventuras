@@ -624,9 +624,9 @@ this section captures what the screen renders.
   Its hint says what it costs: the place map grows with every place
   the story mentions, not only the ones it visits. A change applies
   from the next pass; prose already classified isn't revisited.
-- **Status block** — under a _Status_ heading, what the active branch's
-  stored status holds, one of _idle / running / held / failed_. What
-  each shows, and when, is in
+- **Status block** — under a _Classifier status_ heading, what the
+  active branch's stored status holds, one of _idle / running / held /
+  failed_. What each shows, and when, is in
   [`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block).
 - **`Run classifier now`** button, under the status. It starts a pass by
   hand; when it is enabled or disabled, what a press says and what it
