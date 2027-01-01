@@ -5,8 +5,7 @@ import { isJsonObject } from '@/lib/json-object'
 
 import { CLASSIFIER_FAILURE_FIELD } from './unapplied'
 
-// classifier.md → Piggyback record: the replies read, the tried turns of them counted, and those
-// listed.
+// classifier.md → Piggyback record.
 const READ_REPLIES = 200
 export const RECORD_COUNTED_TURNS = 20
 const LISTED_TURNS = 5

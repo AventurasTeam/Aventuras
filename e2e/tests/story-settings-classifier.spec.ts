@@ -21,9 +21,8 @@ import { chrome } from '../locators/chrome'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
 
-// classifier.md → Settings · Memory · Classifier panel, over the seams no story reaches: what real
-// turns store, a link through the leave guard into the reader, and a pass that reads the settings
-// a Save wrote the moment before.
+// classifier.md → Settings · Memory · Classifier panel. Pins what no story reaches: what real turns
+// store, a link through the leave guard to the reader, and a pass reading a just-saved setting.
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'

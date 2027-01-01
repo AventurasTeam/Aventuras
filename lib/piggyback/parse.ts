@@ -620,8 +620,8 @@ function trailingBlockSpans(raw: string): BlockSpan[] {
 
 /**
  * Where a reply that stopped short ended (generation-pipeline.md → Cut-off replies):
- * `inBlock` once a trailing block had begun, `blockOpen` only if the last one begun was left
- * unfinished. A root opener cut mid-name is removed from `content`.
+ * `inBlock` once a trailing block had begun with no prose after it, `blockOpen` if the last
+ * one begun was also left unfinished. A root opener cut mid-name is removed from `content`.
  */
 export function readCutOffReply(raw: string): {
   content: string
