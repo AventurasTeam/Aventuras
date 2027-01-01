@@ -62,10 +62,10 @@ describe('lib/stores public surface', () => {
     expect(typeof entitiesStore.getByKind).toBe('function')
   })
 
-  it('exposes the stories selectors + open-failure and saved-settings mutators', () => {
+  it('exposes the stories selectors + open-failure and saved-columns mutators', () => {
     expect(typeof storiesStore.useStories).toBe('function')
     expect(typeof storiesStore.getStories).toBe('function')
-    expect(typeof storiesStore.applySettings).toBe('function')
+    expect(typeof storiesStore.applySaved).toBe('function')
     expect(typeof storiesStore.setOpenFailure).toBe('function')
     expect(typeof storiesStore.clearOpenFailure).toBe('function')
   })

@@ -168,6 +168,11 @@ export const storySettings = {
 
   modelsPanel: (page: Page): Locator => page.getByTestId('models-panel'),
 
+  advancedTab: (page: Page): Locator =>
+    page.getByRole('tab', { name: t('storySettings:tabs.advanced') }),
+
+  advancedPanel: (page: Page): Locator => page.getByTestId('advanced-panel'),
+
   // Scope anchor: the row View carries no role or name, and its picker trigger is named by the
   // shared `pickModel` placeholder every sibling row repeats. Typed, so a renamed target fails
   // the typecheck rather than resolving to an empty locator mid-run.

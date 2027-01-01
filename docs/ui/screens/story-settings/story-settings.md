@@ -29,8 +29,8 @@ Cross-cutting principles that govern this screen are in
   (each model override row on the Models tab)
 - [Naming convention — World / Plot](../../principles.md#naming-convention--world--plot-and-their-panel-descriptor)
 - [Actions menu (contextual zone)](../../patterns/actions-menu.md#contextual-zone)
-  (Story Settings contributes tab-jump + reset commands to the
-  universal `⚲` directory)
+  (Story Settings contributes nothing there: its actions are per-tab
+  edits or per-row)
 
 ## Layout
 
@@ -129,10 +129,17 @@ card `⋯ → Edit info` routes to `About` directly.
 - **Calendar** — active calendar system + read-only summary; full
   spec in
   [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)
-- **Advanced** — story ID, created and updated times, the current
-  branch's name with its entry and chapter counts, the branch count,
-  and `View raw settings JSON`, which shows the story's settings and
-  definition with Copy. Per-story export is the story list card's
+- **Advanced** — story ID, when the story was created, when its
+  settings last changed, the current branch's name with its entry and
+  chapter counts (entries: all but system notices, the opening included;
+  chapters: the closed ones), the branch count, and
+  `View raw settings JSON`, which shows the story's settings and
+  definition with Copy; a hint by the button says to check custom JSON
+  and model names before sharing a copy. `Settings changed` is the
+  story's `updated_at`: a save on this screen moves it, About included,
+  and so do a settings reset from the library and an embedding-model
+  change or re-index, a cancelled or declined one too. Playing the story
+  doesn't. Per-story export is the story list card's
   [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
   not this tab's.
 
@@ -1245,7 +1252,7 @@ fields can be freely retuned; first turn locks them in operationally.
 
 Standard [save-session pattern](../../patterns/save-sessions.md),
 [per tab](../../patterns/save-sessions.md#session-semantics). Every
-tab is a form tab. The tab changes the guard covers here: the rail,
+tab is a form tab but Advanced, which edits nothing. The tab changes the guard covers here: the rail,
 back to the tab list on phone, the breadcrumb's `Story Settings`
 segment, the status pill's jump to Memory, and a link arriving while
 the screen is open. Save commits the tab's dirty fields in one write;
@@ -1254,8 +1261,9 @@ intercepts the commit when applicable. The [Embedder](#embedder) block
 and the Generation tab's [lead](#orthogonal-axes) write at once,
 outside the session. A write that lands but can't be read back is
 saved, not failed, here as in App Settings: a stale store warns
-`Saved, but this screen is out of date. Reload to see the current values.`,
-while the open story goes on with the settings that were saved; and
+`Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.`,
+while the tab shows what was saved and the open story goes on with the
+saved settings; and
 settings that no longer parse toast
 `Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.`
 as an error, since editing can't go on until they're reset.

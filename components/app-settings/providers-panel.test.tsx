@@ -383,12 +383,12 @@ async function storeAdd(provider: ProviderInstance) {
 
 /** The session's dirty fields and reason, as the save bar would read them. */
 function SessionProbe() {
-  const { dirtyFields, invalidReason } = useAppSettingsSaveSession().snapshot
+  const { dirtyFields, invalid } = useAppSettingsSaveSession().snapshot
   return (
     <div
       data-testid="session"
       data-fields={dirtyFields.join('|')}
-      data-reason={invalidReason ?? ''}
+      data-reason={invalid?.reason ?? ''}
     />
   )
 }

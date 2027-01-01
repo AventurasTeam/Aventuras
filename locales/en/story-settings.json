@@ -1,8 +1,6 @@
 {
   "title": "Story Settings",
   "loading": "Loading story settings…",
-  "landsLater": "Lands in a later milestone",
-  "landsLaterBody": "This tab isn't built yet. Nothing here is configurable.",
   "unavailable": "Couldn't read your stories",
   "unavailableBody": "Something went wrong loading this device's story list. Go back and try again.",
   "uninitialized": "This story has no settings yet",
@@ -18,15 +16,12 @@
     "generation": "Generation",
     "models": "Models",
     "memory": "Memory",
-    "translation": "Translation",
-    "pack": "Pack",
-    "calendar": "Calendar",
     "advanced": "Advanced"
   },
   "save": {
     "saved": "Saved.",
     "failed": "Couldn't save your changes. They're still here — try again.",
-    "stale": "Saved, but this screen is out of date. Reload to see the current values.",
+    "stale": "Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.",
     "unreadable": "Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.",
     "invalidOnTab": "{{tab}}: {{reason}}"
   },
@@ -40,6 +35,27 @@
     }
   },
   "missingStory": "This story could not be loaded.",
+  "advanced": {
+    "heading": "Advanced",
+    "intro": "Identifiers and the raw settings view.",
+    "storyId": "Story ID",
+    "created": "Created",
+    "settingsChanged": "Settings changed",
+    "currentBranch": "Current branch",
+    "branches": "Branches",
+    "diagnostics": "Diagnostics",
+    "viewRaw": "View raw settings JSON",
+    "viewRawHint": "Shows custom JSON and model names as stored. Check them before you share a copy.",
+    "branchLine": "{{name}} · {{entries}} · {{chapters}}",
+    "entries_one": "{{count, number}} entry",
+    "entries_other": "{{count, number}} entries",
+    "chapters_one": "{{count, number}} chapter",
+    "chapters_other": "{{count, number}} chapters",
+    "branchCount": "{{count, number}}",
+    "noBranch": "No current branch",
+    "branchLoading": "Reading…",
+    "branchUnavailable": "Couldn't read this story's branches"
+  },
   "swap": {
     "title": "Change embedding model",
     "pickBody": "Pick a model to switch this story to. The current model can't be selected.",

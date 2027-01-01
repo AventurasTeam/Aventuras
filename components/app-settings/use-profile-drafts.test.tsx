@@ -152,7 +152,7 @@ describe('useProfileDrafts with its sections', () => {
       'Fast tasks profile name',
       'Fast tasks profile temperature',
     ])
-    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+    expect(probe().session.snapshot.invalid?.reason).toBeUndefined()
   })
 
   it('reads a field named like its profile apart from the name', () => {
@@ -167,7 +167,7 @@ describe('useProfileDrafts with its sections', () => {
   it('names its profile in a fault reason, so the bar says which card it means', () => {
     mount()
     edit(HEAVY, (draft) => ({ ...draft, name: ' fast TASKS' }))
-    expect(probe().session.snapshot.invalidReason).toBe(
+    expect(probe().session.snapshot.invalid?.reason).toBe(
       'Heavy reasoning: Another profile already has this name.',
     )
   })
@@ -176,7 +176,7 @@ describe('useProfileDrafts with its sections', () => {
     mount()
     edit(FAST, (draft) => ({ ...draft, name: 'Quick' }))
     edit(HEAVY, (draft) => ({ ...draft, name: ' quick ' }))
-    expect(probe().session.snapshot.invalidReason).toBe(
+    expect(probe().session.snapshot.invalid?.reason).toBe(
       'Fast tasks: Another profile already has this name.',
     )
   })
@@ -185,7 +185,7 @@ describe('useProfileDrafts with its sections', () => {
     const onCommit = mount()
     edit(FAST, (draft) => ({ ...draft, name: 'Heavy reasoning' }))
     edit(HEAVY, (draft) => ({ ...draft, name: 'fast tasks' }))
-    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+    expect(probe().session.snapshot.invalid?.reason).toBeUndefined()
     await act(async () => {
       await probe().session.save()
     })
@@ -208,7 +208,7 @@ describe('useProfileDrafts with its sections', () => {
     expect(probe().drafts.held.has(HEAVY.id)).toBe(true)
     const reason = "Heavy reasoning was deleted, so its unsaved edits can't be saved. Discard them."
     expect(probe().session.snapshot.dirtyFields).toEqual(['Heavy reasoning profile temperature'])
-    expect(probe().session.snapshot.invalidReason).toBe(reason)
+    expect(probe().session.snapshot.invalid?.reason).toBe(reason)
 
     let outcome: unknown
     await act(async () => {
@@ -230,7 +230,7 @@ describe('useProfileDrafts with its sections', () => {
     expect(probe().session.snapshot.dirtyFields).toEqual([])
     await storeProfiles([NARRATIVE, FAST])
     expect(probe().session.snapshot.dirtyFields).toEqual([])
-    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+    expect(probe().session.snapshot.invalid?.reason).toBeUndefined()
   })
 
   it('drops a clean held draft once its profile leaves the store', async () => {

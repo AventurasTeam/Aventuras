@@ -157,7 +157,7 @@ describe('the batch limit in the Providers save session', () => {
     const onCommit = mount()
     setLimit('prov_local', '8192')
     expect(probe().session.snapshot.dirtyFields).toEqual([LOCAL_LIMIT])
-    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+    expect(probe().session.snapshot.invalid?.reason).toBeUndefined()
     await save()
     expect(onCommit).toHaveBeenCalledTimes(1)
     expect(onCommit.mock.calls[0]![0]).toEqual([
@@ -206,7 +206,7 @@ describe('the batch limit in the Providers save session', () => {
     const onCommit = mount()
     setLimit('prov_local', raw)
     expect(probe().session.snapshot.dirtyFields).toEqual([LOCAL_LIMIT])
-    expect(probe().session.snapshot.invalidReason).toBe(reason)
+    expect(probe().session.snapshot.invalid?.reason).toBe(reason)
     expect(await save()).toEqual({ status: 'invalid', reason })
     expect(onCommit).not.toHaveBeenCalled()
   })
@@ -255,7 +255,7 @@ describe('the batch limit in the Providers save session', () => {
     expect(probe().limits.held.has('prov_local')).toBe(true)
     const reason = t('settings:providers.panel.gone', { name: 'Local llama.cpp' })
     expect(probe().session.snapshot.dirtyFields).toEqual([LOCAL_LIMIT])
-    expect(probe().session.snapshot.invalidReason).toBe(reason)
+    expect(probe().session.snapshot.invalid?.reason).toBe(reason)
     expect(await save()).toEqual({ status: 'invalid', reason })
     expect(onCommit).not.toHaveBeenCalled()
 
@@ -280,7 +280,7 @@ describe('the batch limit in the Providers save session', () => {
     await storeProviders([REMOTE])
 
     expect(probe().session.snapshot.dirtyFields).toEqual(['Local 2: Embedding batch limit'])
-    expect(probe().session.snapshot.invalidReason).toBe(
+    expect(probe().session.snapshot.invalid?.reason).toBe(
       "Local 2 was removed, so its unsaved edits can't be saved. Discard them.",
     )
   })

@@ -37,10 +37,12 @@ const COLUMN: Record<keyof StoryInfoPatch, string> = {
   favorite: 'favorite',
 }
 
-function bind(key: keyof StoryInfoPatch, value: unknown): unknown {
-  if (key === 'tags') return JSON.stringify(value)
-  if (key === 'favorite') return value ? 1 : 0
-  return value
+/** The patch as the row stores it; throws as `setStoryInfoOps` does. */
+export function storyInfoColumns(patch: StoryInfoPatch): Partial<StoryInfo> {
+  const { favorite, ...rest } = storyInfoPatchSchema.parse(patch)
+  const columns: Partial<StoryInfo> = { ...rest }
+  if (favorite !== undefined) columns.favorite = favorite ? 1 : 0
+  return Object.fromEntries(Object.entries(columns).filter(([, value]) => value !== undefined))
 }
 
 /**
@@ -50,16 +52,14 @@ function bind(key: keyof StoryInfoPatch, value: unknown): unknown {
  * @throws on an unknown key, an empty title, a `draft` status, or a non-hex accent.
  */
 export function setStoryInfoOps(storyId: string, patch: StoryInfoPatch, nowMs: number): SqlOp[] {
-  const validated = storyInfoPatchSchema.parse(patch)
-  const entries = (Object.entries(validated) as [keyof StoryInfoPatch, unknown][]).filter(
-    ([, value]) => value !== undefined,
-  )
+  const entries = Object.entries(storyInfoColumns(patch)) as [keyof StoryInfo, unknown][]
   if (entries.length === 0) return []
   const assignments = entries.map(([key]) => `${COLUMN[key]} = ?`).join(', ')
+  const values = entries.map(([key, value]) => (key === 'tags' ? JSON.stringify(value) : value))
   return [
     {
       sql: `UPDATE stories SET ${assignments}, updated_at = ? WHERE id = ?`,
-      params: [...entries.map(([key, value]) => bind(key, value)), nowMs, storyId],
+      params: [...values, nowMs, storyId],
     },
   ]
 }

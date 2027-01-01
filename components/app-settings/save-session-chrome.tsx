@@ -9,7 +9,7 @@ import { useAppSettingsSaveSession } from './save-session'
 /** The shown tab's save bar, mounted only while the session is dirty. */
 export function AppSettingsSaveBar({ enabled }: { enabled: boolean }): ReactElement | null {
   const session = useAppSettingsSaveSession()
-  const { dirtyFields, invalidReason } = session.snapshot
+  const { dirtyFields, invalid } = session.snapshot
   if (dirtyFields.length === 0) return null
   return (
     <SaveBar
@@ -17,9 +17,9 @@ export function AppSettingsSaveBar({ enabled }: { enabled: boolean }): ReactElem
       dirtyCount={dirtyFields.length}
       saving={session.saving}
       enabled={enabled}
-      notice={invalidReason}
-      saveDisabled={invalidReason != null}
-      saveDisabledReason={invalidReason}
+      notice={invalid?.reason}
+      saveDisabled={invalid != null}
+      saveDisabledReason={invalid?.reason}
       onSave={() => void session.save()}
       onDiscard={session.discard}
     />
@@ -34,7 +34,7 @@ export function AppSettingsLeaveDialog(): ReactElement {
   const session = useAppSettingsSaveSession()
   const reason = session.unsavableLeave
     ? t('unsavedChanges.screenStale')
-    : session.snapshot.invalidReason
+    : session.snapshot.invalid?.reason
   return (
     <UnsavedChangesDialog
       open={session.pendingLeave}

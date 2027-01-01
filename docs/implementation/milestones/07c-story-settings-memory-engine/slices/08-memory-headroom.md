@@ -829,7 +829,8 @@ row-size warning; none is renamed (C8).
     read beside `tab`, the Models branch's landing and the embedder
     block's `active`, and this slice's Memory-branch props
     (`budgetsSummary`, `active`) sit beside them (review check against
-    the diff); the `slot` landing tests in `tabs.test.ts` pass unedited.
+    the diff); the `slot` landing tests in `tabs.test.ts` and, since
+    7c.1, `use-story-settings-tabs.test.tsx` pass unedited.
 24. `git diff main -- lib/ai/index.ts` adds `promptEstimateOf` and
     removes nothing.
 25. If Milestone 7b's
