@@ -100,7 +100,7 @@ describe('validatePackVariables: the pack as a whole', () => {
       check(
         {
           t: template("{{ stray | nosuch }}{% include 'outer' %}"),
-          unmapped: template("{% include 'loop' %}"),
+          unmapped: template('Go.', "{% include 'loop' %}"),
           u: template('{{ stray }}'),
         },
         {
@@ -435,8 +435,13 @@ describe('validatePackVariables: blind spots', () => {
   })
 
   it('misses what a macro included by variable reads', () => {
-    expect(
-      check({ t: template('{% include declared %}') }, { m: macro('{{ stray | nosuch }}') }),
-    ).toEqual([])
+    const macros = { m: macro('{{ stray | nosuch }}') }
+    const assign = "{% assign picked = 'm' %}"
+    expect(check({ t: template(`${assign}{% include picked %}`) }, macros)).toEqual([])
+    // Positive control: the same macro named as a literal.
+    expect(check({ t: template(`${assign}{% include 'm' %}`) }, macros)).toEqual([
+      { kind: 'undeclared-variable', templateId: 't', half: 'user', name: 'stray' },
+      { kind: 'unknown-filter', templateId: 't', half: 'user', name: 'nosuch' },
+    ])
   })
 })
