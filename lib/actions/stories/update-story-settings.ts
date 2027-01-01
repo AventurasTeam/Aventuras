@@ -27,9 +27,9 @@ import { trackUserWrite } from '../delta/apply-delta-action'
 import { withKeyLock } from '../delta/key-lock'
 
 /**
- * The write landed but the store could not be re-read. The story's row takes what
- * this save wrote; the rest of the store may be stale. Distinct from a failed save:
- * the caller must not tell the user their changes were lost.
+ * The write landed but the store could not be re-read. A save hands the story's row what it
+ * wrote; a reset hands it nothing, and the rest of the store may be stale either way. Distinct
+ * from a failed save: the caller must not tell the user their changes were lost.
  */
 export class StorySettingsStaleStoreError extends Error {
   constructor(options?: { cause?: unknown }) {
