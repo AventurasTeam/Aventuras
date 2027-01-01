@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { generateStructured } from '@/lib/ai'
 import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
-import { pipelineRuns } from '@/lib/db'
+import { pipelineRuns, type Chapter, type Delta } from '@/lib/db'
 import { getDiagnosticsSnapshot } from '@/lib/diagnostics'
 import { isStorySwapPending } from '@/lib/embedder-swap'
 import {
@@ -38,14 +38,20 @@ import {
   installChapterDeleteHooks,
   logRows,
   openClosed,
+  writeCloseWork,
   type ClosedChapter,
 } from './__tests__/chapter-delete-fixture'
+import { getChapterDeletePreview } from './chapter-delete-preview'
 import { MANUAL_CLOSE_REFUSAL } from './close-chain'
-import { startCloseRerun, type CloseRerunExpected } from './close-rerun'
+import { getCloseRerunPreview, startCloseRerun, type CloseRerunExpected } from './close-rerun'
 import { startChapterSummaryRegen, type SummaryRegenResult } from './regenerate-summary'
 import { removeChapter } from './remove-chapter'
+import { saveChapter } from './save-chapter'
 import { startManualClose } from './start-manual-close'
 import { runClassifierNow } from '../classifier/run-now'
+import { shownCounts } from '../story-entries/__tests__/shown-counts'
+import { rollbackToEntry } from '../story-entries/operational'
+import { redoLastAction, undoLastAction } from '../story-entries/undo'
 import { refreshSuggestions } from '../suggestions/refresh-suggestions'
 import { submitTurn } from '../turns/submit-turn'
 
@@ -428,5 +434,126 @@ describe('a running regeneration', () => {
     expect(await chapterRows(c.fx)).toEqual([c.chapter])
     expect(await logRows(c.fx)).toEqual(before.log)
     expect(generationStore.getTxState().deferred.size).toBe(0)
+  })
+})
+
+describe('a finished regeneration', () => {
+  /** Regenerates the closed chapter with AGAIN's fields; resolves with the row it leaves. */
+  async function regenerated(c: ClosedChapter): Promise<Chapter> {
+    answer(AGAIN)
+    expect(await regenerate(c)).toEqual({ outcome: 'updated' })
+    const [row] = await chapterRows(c.fx)
+    expect(row).toMatchObject(AGAIN)
+    return row
+  }
+
+  const regenDeltas = async (c: ClosedChapter): Promise<Delta[]> =>
+    (await logRows(c.fx)).filter((d) => d.source === 'lore_agent')
+
+  it('gives back the saved version on CTRL-Z, and its own fields on redo', async () => {
+    const c = await openClosed()
+    const { branchId, ctx } = c.fx
+    const saved = {
+      title: 'The Crossing',
+      summary: 'Wren takes the night ferry.',
+      theme: 'passage',
+      keywords: ['harrow', 'ferry', 'night crossing'],
+    }
+    expect(await saveChapter({ row: c.chapter, draft: saved }, ctx)).toEqual({
+      status: 'ok',
+      id: c.chapter.id,
+    })
+    const [kept] = await chapterRows(c.fx)
+    expect(kept).toEqual({ ...c.chapter, ...saved })
+    const again = await regenerated(c)
+
+    expect(await undoLastAction(branchId, ctx)).toStrictEqual({ status: 'ok' })
+    expect(await chapterRows(c.fx)).toEqual([kept])
+    expect(await regenDeltas(c)).toEqual([])
+
+    expect(await redoLastAction(branchId, ctx)).toStrictEqual({ status: 'ok' })
+    expect(await chapterRows(c.fx)).toEqual([again])
+  })
+
+  it('goes with its chapter on a delete, and adds nothing to what the confirm counts', async () => {
+    const c = await openClosed()
+    await writeCloseWork(c)
+    const { branchId, ctx } = c.fx
+    const preview = () => getChapterDeletePreview(branchId, c.chapter.id, openStory(), ctx)
+    const before = await preview()
+    expect(before).toMatchObject({ chapterNumber: 1, createdLore: { count: 1 } })
+    await regenerated(c)
+
+    expect(await preview()).toEqual(before)
+    expect(await removeChapter(branchId, c.chapter.id, 'whole', ctx)).toEqual({ status: 'ok' })
+
+    expect(await chapterRows(c.fx)).toEqual([])
+    expect(await regenDeltas(c)).toEqual([])
+  })
+
+  it('outlives a re-run of its chapter’s close, its four fields as it wrote them', async () => {
+    const c = await openClosed()
+    await writeCloseWork(c)
+    const { branchId, ctx } = c.fx
+    const again = await regenerated(c)
+    const shown = await getCloseRerunPreview(branchId, c.chapter.id, openStory(), ctx)
+    if ('status' in shown) throw new Error(`the preview refused: ${shown.code}`)
+    expect(shown.shortcut).toBeNull()
+    generateStructuredMock.mockClear()
+
+    const end = await startCloseRerun(
+      branchId,
+      c.chapter.id,
+      { shortcut: null, reversal: shown.reversal },
+      ctx,
+    )
+
+    if (!('result' in end)) throw new Error(`the re-run did not start: ${JSON.stringify(end)}`)
+    expect(end).toMatchObject({ kind: CHAPTER_CLOSE_KIND, result: { outcome: 'completed' } })
+    expect(generateStructuredMock).not.toHaveBeenCalled()
+    const [row] = await chapterRows(c.fx)
+    // The re-run's own report is on the row, so it did run over this one.
+    expect(row.closeReport?.actionId).toBe(end.result.actionId)
+    expect(row).toEqual({ ...again, closeReport: row.closeReport })
+    expect(await regenDeltas(c)).toHaveLength(1)
+  })
+
+  it('stands through a rollback that leaves the branch on its chapter’s end entry', async () => {
+    const c = await openClosed()
+    const { branchId, ctx, entries } = c.fx
+    const again = await regenerated(c)
+    // The target is the first entry removed.
+    const after = entries[entries.findIndex((e) => e.id === c.endEntryId) + 1]
+    const counts = await shownCounts(branchId, after.id, ctx)
+
+    expect(await rollbackToEntry(branchId, after.id, ctx, { expectedCounts: counts })).toEqual({
+      status: 'ok',
+      counts,
+    })
+
+    expect((await entryRows(c.fx)).at(-1)?.id).toBe(c.endEntryId)
+    expect(await chapterRows(c.fx)).toEqual([again])
+    expect(await regenDeltas(c)).toHaveLength(1)
+  })
+
+  it.each<[string, (c: ClosedChapter) => string]>([
+    ['its end entry', (c) => c.endEntryId],
+    ['an earlier entry of it', (c) => c.fx.replyIds[1]],
+  ])('goes with its chapter on a rollback to %s, uncounted', async (_target, targetOf) => {
+    const c = await openClosed()
+    const { branchId, ctx } = c.fx
+    const target = targetOf(c)
+    const counts = await shownCounts(branchId, target, ctx)
+    expect(counts.chapters).toBe(1)
+    await regenerated(c)
+
+    expect(await shownCounts(branchId, target, ctx)).toEqual(counts)
+    expect(await rollbackToEntry(branchId, target, ctx, { expectedCounts: counts })).toEqual({
+      status: 'ok',
+      counts,
+    })
+
+    expect(await chapterRows(c.fx)).toEqual([])
+    expect(await regenDeltas(c)).toEqual([])
   })
 })

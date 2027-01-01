@@ -27,7 +27,7 @@ import {
 } from '@/lib/actions/chapters/__tests__/chapter-delete-fixture'
 import { reverseCloseForRerun } from '@/lib/actions/delta/rerun-journal'
 import type { generateStructured } from '@/lib/ai'
-import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { deltas, pipelineRuns, reversalJournals, storyEntries } from '@/lib/db'
 import { branchSnapshot, cloneBranch } from '@/lib/db/__tests__/two-branch'
@@ -487,6 +487,51 @@ describe('recoverInFlightRuns over a close’s re-run', () => {
     ])
     expect(await chapterRows(c.fx)).toHaveLength(1)
     expect(await markerOf(c, RERUN_RUN)).toMatchObject({ finishedAt: null })
+  })
+})
+
+describe('recoverInFlightRuns over a summary regeneration', () => {
+  installChapterDeleteHooks(generateStructuredMock)
+
+  it('reverses the write a crashed one left, and gives the chapter its fields back', async () => {
+    const c = await openClosed()
+    const log = await logRows(c.fx)
+    await seedRunMarker(c.fx, {
+      runId: 'run_regen',
+      actionId: 'act_regen',
+      startedAt: CLOSED_AT + 1,
+      kind: CHAPTER_SUMMARY_REGEN_KIND,
+    })
+    const patch = { title: 'Night Ferry', summary: 'Wren crosses at night.', keywords: ['toll'] }
+    await writeLater(
+      c.fx,
+      {
+        kind: 'updateChapter',
+        source: 'lore_agent',
+        payload: { branchId: c.fx.branchId, id: c.chapter.id, patch },
+      },
+      { actionId: 'act_regen', entryId: c.endEntryId },
+    )
+    expect((await chapterRows(c.fx))[0]).toMatchObject(patch)
+
+    // A restart: memory gone, the real port back.
+    resetSingletons()
+    expect(await recoverInFlightRuns(c.fx.ctx)).toEqual({
+      reversed: [
+        {
+          runId: 'run_regen',
+          kind: 'chapter-summary-regen',
+          actionId: 'act_regen',
+          storyId: c.fx.storyId,
+          deltas: 1,
+        },
+      ],
+      failures: [],
+    })
+
+    expect(await chapterRows(c.fx)).toEqual([c.chapter])
+    expect(await logRows(c.fx)).toEqual(log)
+    expect(await markerOf(c, 'run_regen')).toMatchObject({ outcome: 'recovered' })
   })
 })
 

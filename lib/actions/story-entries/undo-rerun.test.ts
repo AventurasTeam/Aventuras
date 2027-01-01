@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { generateStructured } from '@/lib/ai'
+import { CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import {
   parseRerunJournal,
   reversalJournals,
@@ -10,8 +11,17 @@ import {
   type StoryEntry,
 } from '@/lib/db'
 import { getDiagnosticsSnapshot } from '@/lib/diagnostics'
+import type { ChapterMetadata } from '@/lib/pipeline'
+import { within } from '@/lib/pipeline/__tests__/harness'
 import { writeTurnEntry } from '@/lib/pipeline/definitions/__tests__/close-fixture'
-import { entitiesStore, loreStore, resetAllStores, threadsStore, undoRedoStore } from '@/lib/stores'
+import {
+  awaitRunTerminal,
+  entitiesStore,
+  loreStore,
+  resetAllStores,
+  threadsStore,
+  undoRedoStore,
+} from '@/lib/stores'
 
 import { redoLastAction, undoLastAction } from './undo'
 import { readUndoImpact } from './undo-target'
@@ -39,6 +49,7 @@ import {
   type ClosedChapter,
   type WorldRows,
 } from '../chapters/__tests__/chapter-delete-fixture'
+import { startChapterSummaryRegen } from '../chapters/regenerate-summary'
 import { __redoGroupForTest } from '../delta/redo'
 import { reverseCloseForRerun } from '../delta/rerun-journal'
 import { DeltaReplayError, describeDeltaReplayError } from '../delta/reverse-replay'
@@ -470,5 +481,82 @@ describe("the CTRL-Z confirm's read of a re-run", () => {
     expect(await readUndoImpact(c.fx.branchId, RERUN, c.fx.ctx)).not.toHaveProperty('closeUndone')
     expect(await undoLastAction(c.fx.branchId, c.fx.ctx)).toStrictEqual({ status: 'ok' })
     expect(await chapterRows(c.fx)).toHaveLength(1)
+  })
+})
+
+// chapter-close.md → Regenerating a chapter summary, Delete, re-run close & crash recovery.
+describe('a summary regeneration over a re-run', () => {
+  const REGENERATED: ChapterMetadata = {
+    title: 'Night Ferry',
+    summary: 'Wren crosses at night and learns who holds the far bank.',
+    theme: 'a dark crossing',
+    keywords: ['ferry', 'toll'],
+  }
+
+  const regenerate = (c: ClosedChapter) =>
+    startChapterSummaryRegen(c.fx.branchId, c.chapter.id, c.fx.ctx)
+
+  it('is undone alone first, and the re-run whole by the next CTRL-Z', async () => {
+    const c = await openClosed()
+    await writeCloseWork(c)
+    const before = await rerun(c)
+    const reran = {
+      log: await logRows(c.fx),
+      chapters: await chapterRows(c.fx),
+      journals: await journalRows(c),
+    }
+    expect(reran.journals).toHaveLength(1)
+    generateStructuredMock.mockResolvedValue({
+      status: 'ok',
+      value: REGENERATED,
+      recoverable: [],
+    })
+
+    expect(await regenerate(c)).toEqual({ outcome: 'updated' })
+    expect((await chapterRows(c.fx))[0]).toMatchObject(REGENERATED)
+    expect(await journalRows(c)).toEqual(reran.journals)
+
+    expect(await undoLastAction(c.fx.branchId, c.fx.ctx)).toStrictEqual({ status: 'ok' })
+    expect(await logRows(c.fx)).toEqual(reran.log)
+    expect(await chapterRows(c.fx)).toEqual(reran.chapters)
+    expect(await journalRows(c)).toEqual(reran.journals)
+
+    expect(await undoLastAction(c.fx.branchId, c.fx.ctx)).toStrictEqual({ status: 'ok' })
+    expect(await logRows(c.fx)).toEqual(before.log)
+    expect(await worldRows(c.fx)).toEqual(before.world)
+    expect(await chapterRows(c.fx)).toEqual(before.chapters)
+    expect(await journalRows(c)).toEqual([])
+  })
+
+  it('leaves the re-run and its journal as they were when it is cancelled', async () => {
+    const c = await openClosed()
+    await writeCloseWork(c)
+    const before = await rerun(c)
+    const journals = await journalRows(c)
+    const log = await logRows(c.fx)
+    expect(journals).toHaveLength(1)
+    const sent = Promise.withResolvers<void>()
+    generateStructuredMock.mockImplementation(
+      async (_target, _prompt, _schema, _config, signal) => {
+        sent.resolve()
+        await new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+        return { status: 'aborted', recoverable: [] } as never
+      },
+    )
+
+    const running = regenerate(c)
+    await within(sent.promise, 'the metadata call')
+    await within(
+      awaitRunTerminal(CHAPTER_SUMMARY_REGEN_KIND, c.fx.branchId, 'cancel'),
+      'the cancelled run',
+    )
+
+    expect(await running).toEqual({ outcome: 'aborted' })
+    expect(await journalRows(c)).toEqual(journals)
+    expect(await logRows(c.fx)).toEqual(log)
+    expect(await undoLastAction(c.fx.branchId, c.fx.ctx)).toStrictEqual({ status: 'ok' })
+    expect(await logRows(c.fx)).toEqual(before.log)
   })
 })

@@ -28,6 +28,7 @@ import { entriesStore, happeningsStore, loreStore } from '@/lib/stores'
 
 import { DeltaReplayError } from './replay-errors'
 import {
+  closeUndoneBy,
   rerunWriteBack,
   reverseCloseForRerun,
   reverseRunGroup,
@@ -74,6 +75,7 @@ import {
   writeUnderAction,
   type ClosedChapter,
 } from '../chapters/__tests__/chapter-delete-fixture'
+import { startChapterSummaryRegen } from '../chapters/regenerate-summary'
 import { removeChapter } from '../chapters/remove-chapter'
 import { saveChapter } from '../chapters/save-chapter'
 import { shownCounts } from '../story-entries/__tests__/shown-counts'
@@ -1017,6 +1019,42 @@ describe('rerunWriteBack', () => {
         ),
         actionId,
       ).toEqual({ outcome: 'none' })
+  })
+
+  // chapter-close.md → Regenerating a chapter summary, Delta source: it anchors where a re-run does
+  // and creates no chapter, so only its source keeps its reversal from undoing the close.
+  it('reads a summary regeneration as no re-run, by its source alone', async () => {
+    const c = await openClosed()
+    await writeCloseWork(c)
+    const { branchId, ctx } = c.fx
+    generateStructuredMock.mockResolvedValue({
+      status: 'ok',
+      value: { ...chapterDraftFrom(c.chapter), summary: 'Wren crosses at night, unread.' },
+      recoverable: [],
+    })
+    expect(await startChapterSummaryRegen(branchId, c.chapter.id, ctx)).toEqual({
+      outcome: 'updated',
+    })
+    const [{ actionId }] = await logRows(c.fx)
+    const group = await deltasOf(c.fx, actionId)
+    expect(group.map((d) => [d.targetTable, d.op, d.entryId])).toEqual([
+      ['chapters', 'update', c.endEntryId],
+    ])
+    const args = { actionId, branchId, group }
+
+    expect(await closeUndoneBy(args, ctx)).toBeNull()
+    expect(await rerunWriteBack(args, ctx)).toEqual({ outcome: 'none' })
+
+    const asClose = {
+      ...args,
+      group: group.map((d): Delta => ({ ...d, source: 'chapter_close' })),
+    }
+    expect(await closeUndoneBy(asClose, ctx)).toEqual({ chapterNumber: c.chapter.sequenceNumber })
+    expect(await rerunWriteBack(asClose, ctx)).toMatchObject({
+      outcome: 'undone',
+      chapterId: c.chapter.id,
+      journal: 'missing',
+    })
   })
 
   it.each([
