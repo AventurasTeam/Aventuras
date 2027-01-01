@@ -1020,10 +1020,11 @@ Timeline.
   out of the strip's lock the same way
   (`components/reader/suggestion-refresh-gate.ts`).
 - **After `Regenerate`, focus goes to the page** on desktop, as it does
-  after `Roll back & re-run` and `Re-run close` in the re-run's confirm:
-  the run's gate has already disabled the button each would return to. At
-  phone width it returns to the `⋯` button in each case. Roadmap M9.2's
-  `disabledReason` entry owns focus under a disabled control.
+  after `Roll back & re-run` and `Re-run close` in the re-run's confirm
+  opened from the card: the run's gate has already disabled the button each
+  would return to. At phone width it returns to the `⋯` button in each
+  case. Roadmap M9.2's `disabledReason` entry owns focus under a disabled
+  control.
 - **Canon changed beyond the brief's list.** `generation-pipeline.md` and
   `code-conventions.md` name the progress field and its mutator,
   `data-model.md`'s branch fork names the run, `observability.md` lists

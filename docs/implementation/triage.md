@@ -83,8 +83,8 @@ slice-planning gate forces its resolution before that slice is planned.
   the same way by reading. **Settled by** handing the leave dialog's opener
   on to what opens after it.
 
-- **Three controls in the reader disable without a reason.** A Send drops a
-  system entry before its run starts, so the three don't show under one
+- **Four controls in the reader disable without a reason.** A Send drops a
+  system entry before its run starts, so the four don't show under one
   run. Send a turn: the suggestion strip's ⟳ is disabled with no tooltip,
   and so is the `Retry` in the strip of a refresh that failed before it.
   With a system entry on screen that has a fix button, start a run that
