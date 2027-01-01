@@ -13,6 +13,7 @@ import { logger } from '@/lib/diagnostics'
 import { IdBiMap } from '@/lib/ids'
 import {
   renderTemplate,
+  TEMPLATE_GROUPS,
   TEMPLATE_IDS,
   variableNamesForTemplate,
   VARIABLES,
@@ -240,14 +241,13 @@ describe('buildGenerationContext', () => {
     })
   })
 
-  it.each([
-    TEMPLATE_IDS.perTurnNarrative,
-    TEMPLATE_IDS.piggybackFallbackClassifier,
-    TEMPLATE_IDS.suggestionRefresh,
-  ])('emits exactly the variables of %s', async (templateId) => {
-    const ctx = await buildContext({ templateId })
-    expect(Object.keys(ctx).sort()).toEqual([...variableNamesForTemplate(templateId)].sort())
-  })
+  it.each(Object.values(TEMPLATE_IDS).filter((id) => TEMPLATE_GROUPS[id] === 'generationContext'))(
+    'emits exactly the variables of %s',
+    async (templateId) => {
+      const ctx = await buildContext({ templateId })
+      expect(Object.keys(ctx).sort()).toEqual([...variableNamesForTemplate(templateId)].sort())
+    },
+  )
 
   it('normalizes whitespace-only definitional fields to empty string', async () => {
     const ctx = await buildContext({})

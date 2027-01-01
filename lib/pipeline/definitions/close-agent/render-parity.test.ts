@@ -62,6 +62,17 @@ const PROSE_TASKS: readonly { name: string; def: CloseTaskDef; templateId: Templ
 
 // Comparing whole captures also fails a mock that didn't apply, which would record nothing.
 describe("the close tasks' renders hold exactly their entries' keys", () => {
+  // A template with no case here has nothing to hold its entry to what its render passes.
+  it('has a case for every close template', () => {
+    const covered = [
+      ...PROSE_TASKS.map(({ templateId }) => templateId),
+      TEMPLATE_IDS.closeHappenings,
+      TEMPLATE_IDS.closeAwareness,
+    ]
+    const close = Object.values(TEMPLATE_IDS).filter((id) => id.startsWith('tmpl_close_'))
+    expect(covered.sort()).toEqual(close.sort())
+  })
+
   // renderClosePrompt renders twice: the prompt, then its turns blanked to prime the count.
   it.each(PROSE_TASKS)('$name, its prose render and its blank one', async ({ def, templateId }) => {
     const fx = await openCloseFixture()

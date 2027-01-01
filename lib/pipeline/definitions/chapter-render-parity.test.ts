@@ -4,6 +4,7 @@ import type { generateStructured } from '@/lib/ai'
 import { closeCandidates, type ChapterPartCut } from '@/lib/chapters'
 import { openRegionSeries } from '@/lib/db'
 import {
+  TEMPLATE_GROUPS,
   TEMPLATE_IDS,
   variableNamesForTemplate,
   type renderTemplate,
@@ -63,6 +64,21 @@ async function outcomeOf<T>(call: AsyncGenerator<PhaseEmittedEvent, T>): Promise
 beforeEach(() => {
   generateStructuredMock.mockReset()
   rendered.length = 0
+})
+
+// A template with no case here has nothing to hold its entry to what its render passes.
+it("has a case for every chapter template but the close tasks', which close-agent holds", () => {
+  const chapter = Object.values(TEMPLATE_IDS).filter(
+    (id) => TEMPLATE_GROUPS[id] === 'chapter' && !id.startsWith('tmpl_close_'),
+  )
+  expect(chapter.sort()).toEqual(
+    [
+      TEMPLATE_IDS.chapterBoundary,
+      TEMPLATE_IDS.chapterMetadata,
+      TEMPLATE_IDS.chapterMetadataPart,
+      TEMPLATE_IDS.chapterMetadataMerge,
+    ].sort(),
+  )
 })
 
 // Comparing whole captures also fails a mock that didn't apply, which would record nothing.

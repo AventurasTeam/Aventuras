@@ -46,6 +46,7 @@ import {
   getDiagnosticsSnapshot,
   type TurnCaptureSummary,
 } from '@/lib/diagnostics'
+import { renderTemplate, TEMPLATE_IDS, variableNamesForTemplate } from '@/lib/prompts'
 import {
   characterRelationshipsStore,
   currentStoryStore,
@@ -94,6 +95,8 @@ vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runProviderCall: vi.fn(),
 }))
+
+vi.mock('@/lib/prompts', { spy: true })
 
 const CHAR_KAEL = 'char_11111111-1111-1111-1111-111111111111'
 const CHAR_ARIA = 'char_22222222-2222-2222-2222-222222222222'
@@ -755,6 +758,25 @@ describe('periodicClassifierPhase', () => {
     expect(prompt).toContain(
       `The story's lead is [c1] Kael. Outside quoted speech, "I" and "you" in the turns are the lead, except where a turn names another.\n`,
     )
+  })
+
+  // The builder's parity case can't see a key dropped or added between it and the render.
+  it('renders with exactly the variables its template lists', async () => {
+    const h = await ctxWith({ processedThrough: 0, headPosition: 1 })
+    vi.mocked(generateStructured).mockResolvedValue({
+      status: 'ok',
+      recoverable: [],
+      value: extraction(),
+    } as never)
+
+    await drain(h.ctx)
+
+    const id = TEMPLATE_IDS.periodicClassifier
+    expect(
+      vi
+        .mocked(renderTemplate)
+        .mock.calls.map(([of, context]) => [of, Object.keys(context).sort()]),
+    ).toEqual([[id, [...variableNamesForTemplate(id)].sort()]])
   })
 
   // architecture.md → System and user halves; observability.md → actionId threading.

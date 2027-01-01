@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PromptHalves } from '@/lib/ai'
 import { emptyCastDraft, emptyWorkingState, type WizardWorkingState } from '@/lib/db'
 import {
+  TEMPLATE_GROUPS,
   TEMPLATE_IDS,
   variableNamesForTemplate,
   type renderTemplate,
@@ -327,6 +328,12 @@ beforeEach(() => {
 })
 
 describe('the keys a wizard render passes', () => {
+  // A template with no case here has nothing to hold its entry to what its render passes.
+  it('has a call for every wizard template', () => {
+    const wizard = Object.values(TEMPLATE_IDS).filter((id) => TEMPLATE_GROUPS[id] === 'wizard')
+    expect(CALLS.map(({ id }) => id).sort()).toEqual(wizard.sort())
+  })
+
   it.each(CALLS)("$name renders its template once, with its entry's keys", async ({ id, run }) => {
     await run(capturingDeps().deps)
     expect(renders.map((render) => render.id)).toEqual([id])

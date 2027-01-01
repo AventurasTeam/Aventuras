@@ -481,10 +481,13 @@ than passes empty.
   ids; `classifier-context.test.ts:23-37` against the periodic
   classifier's entry; `chapter-context.test.ts`'s metadata, part and
   merge builders (`:91-124`, `:459-475`) against their entries. The
-  renders behind the first two add no key to what the builder returns
-  (`per-turn.ts:180,186`, `per-turn-piggyback.ts:495`,
-  `suggestion-refresh.ts:133`, `periodic-classifier.ts:225`), so the
-  builder's case covers them.
+  renders behind the first two are captured as well, in
+  `per-turn.test.ts`, `per-turn-piggyback.test.ts`,
+  `suggestion-refresh.test.ts` and `periodic-classifier.test.ts`: the
+  builder's case can't see a key a phase drops on the way to its
+  render.
+- **Every template has a case.** Each parity file lists its group's
+  templates from `TEMPLATE_IDS`, so a new one without a case fails.
 - **The chapter render sites,** new in
   `lib/pipeline/definitions/chapter-render-parity.test.ts`:
   `requestChapterBoundary`, whose context is an inline literal
@@ -694,6 +697,9 @@ than passes empty.
     `lib/pipeline/definitions/chapter-context.test.ts`: the metadata,
     part and merge builders' keys equal their entries, and the metadata
     and part templates read all of theirs.
+    The narrative (its blank render too), fallback classifier, suggestion
+    refresh and periodic classifier renders each pass exactly their
+    entry's keys, in their phases' test files.
 18. `lib/pipeline/definitions/chapter-render-parity.test.ts`: the
     boundary call renders `chapterBoundary` with its entry's keys; the
     metadata call over one part renders `chapterMetadata`, and over
