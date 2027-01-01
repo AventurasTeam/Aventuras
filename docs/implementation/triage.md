@@ -55,7 +55,7 @@ info`; edit the title before the "newer model" prompt comes up; press
   on. The session core keeps such a leave because App Settings' screen
   can't tell
   ([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept));
-  since Slice 7c.1 Story Settings' can. Found at 7c.1's review
+  Story Settings' can, About included since Slice 7c.1. Found at 7c.1's review
   (2027-01-01). **Settled by** the core waiting for the sections to publish
   again, as after a good save, on a surface whose save hands over what it
   wrote.
@@ -67,7 +67,7 @@ info`; edit the title before the "newer model" prompt comes up; press
   window (2027-01-01); 7c.1 didn't change the top bar. Canon has the pill
   give way on a phone: a label the bar has no room for "ends in an
   ellipsis"
-  ([`generation-status-pill.md`](../ui/patterns/generation-status-pill.md)).
+  ([`generation-status-pill.md → Tier-aware render`](../ui/patterns/generation-status-pill.md#tier-aware-render)).
   **Settled by** whichever of the two is wrong, the pill's width or the
   breadcrumb's.
 - **The draft-only comparison of a Models row isn't pinned.**
@@ -130,8 +130,9 @@ info`; edit the title before the "newer model" prompt comes up; press
   (`components/settings/save-session-core.tsx`,
   `components/story-settings/save-session.test.tsx`); and
   [`tech-stack.md`](../tech-stack.md)'s list of what TanStack Query caches
-  leaves out nine uses, among them the probe's totals, the collision modal's
-  lead stamps, the close review and the Advanced tab's branch line.
+  leaves out the Diagnostics Hub's and the probe's reads, the collision
+  modal's lead stamps, the close modal's entry times, the close review and
+  the Advanced tab's branch line.
 - **Two options of the settings save session no longer choose anything.**
   `singleDirtyTab` and `resetOnStaleStore`
   (`components/settings/save-session-core.tsx`) are on for App Settings

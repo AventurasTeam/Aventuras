@@ -1104,26 +1104,30 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   the old genre or mode, clean, over the saved one
   ([7c.1's Developer decisions](./01-story-settings-per-tab-saves.md#developer-decisions)).
   "The open story" above covers the open story alone. Recommended:
-  `definition` joins `SavedStoryColumns` (`lib/stores/stories/stories.ts`)
-  and the `columns` of `commitSession`
-  (`lib/actions/stories/update-story-settings.ts`), as the merged
-  definition and not the patch; a criterion covers the row and the open
+  `definition` joins `SavedStoryColumns` (`lib/stores/stories/stories.ts`).
+  In `commitSession` (`lib/actions/stories/update-story-settings.ts`), when
+  the action's own read works, the row takes `row.definition` as stored,
+  beside `row.settings`; when no read does, it takes the merged definition,
+  not the patch, through `columns`. A criterion covers the row and the open
   story, with one read failing and with every read failing; and the two
-  canon sentences that name what the save hands over (code-conventions.md →
-  Syncing a store after a write, story-settings.md → Save session) gain the
-  definition. A test in `update-story-settings.test.ts` saves every part of
+  canon passages that name what the save hands over
+  ([code-conventions.md → Read-view immutability](../../../../code-conventions.md#read-view-immutability),
+  [story-settings.md → Save session](../../../../ui/screens/story-settings/story-settings.md#save-session))
+  gain the definition. A test in `update-story-settings.test.ts` saves every part of
   the patch that way, and fails the typecheck until the new part is in it.
   To settle: when the stored settings don't parse, the open story takes
   nothing today, so its next turn would run on the old definition.
 - **A confirm left open on Generation outlives a link to another tab**
-  (from Slice 7c.1's review, 2027-01-01, run on the real panel). Steps: a
-  re-index runs; on a clean Generation tab, open `Delete category` or
-  `Reset to mode defaults`; the re-index fails and its prompt comes up;
-  press `Resume`. Memory shows with the confirm still over it, and
+  (from Slice 7c.1's review, 2027-01-01, run on the real panel). Steps, with the
+  story open: a re-index runs; on a clean Generation tab, open
+  `Delete category` or `Reset to mode defaults`; the re-index fails and its
+  prompt comes up; press `Resume`. Memory shows with the confirm still over it, and
   confirming edits the hidden tab: Memory's save bar names the suggestion
   categories, and an edit on Memory then makes two tabs dirty, which throws
-  in dev. Recommended: the panel takes whether it is shown and closes both
-  confirms when it isn't, as `AdvancedPanel` closes its viewer.
+  in dev. Recommended: the route hands `GenerationPanel` an `active` (the
+  tab shown and the screen focused, as `advancedShown` is), which
+  `AuthoringAidsPanel` (`components/story-settings/authoring-aids-panel.tsx`)
+  closes both confirms by, as `AdvancedPanel` closes its viewer.
 
 ## Implementation notes
 
