@@ -23,20 +23,11 @@ describe('story-settings tabs', () => {
   // fail here instead of quietly renumbering both. Membership is asserted whole, not
   // as a list of group ids: moving a tab across the boundary leaves the flat order
   // untouched and only shows up as a tab sitting under the wrong rail header.
-  it('registers the eight tabs in rail order, under the two groups that head them', () => {
-    expect(STORY_SETTINGS_TAB_IDS).toEqual([
-      'about',
-      'generation',
-      'models',
-      'memory',
-      'translation',
-      'pack',
-      'calendar',
-      'advanced',
-    ])
+  it('registers the five tabs in rail order, under the two groups that head them', () => {
+    expect(STORY_SETTINGS_TAB_IDS).toEqual(['about', 'generation', 'models', 'memory', 'advanced'])
     expect(STORY_SETTINGS_TAB_GROUPS).toEqual([
       { id: 'story', tabs: ['about', 'generation'] },
-      { id: 'settings', tabs: ['models', 'memory', 'translation', 'pack', 'calendar', 'advanced'] },
+      { id: 'settings', tabs: ['models', 'memory', 'advanced'] },
     ])
     expect(new Set(STORY_SETTINGS_TAB_IDS).size).toBe(STORY_SETTINGS_TAB_IDS.length)
   })
@@ -45,7 +36,8 @@ describe('story-settings tabs', () => {
     expect(storySettingsTabOrder('about')).toBe(0)
     expect(storySettingsTabOrder('generation')).toBe(1)
     expect(storySettingsTabOrder('models')).toBe(2)
-    expect(storySettingsTabOrder('advanced')).toBe(7)
+    expect(storySettingsTabOrder('memory')).toBe(3)
+    expect(storySettingsTabOrder('advanced')).toBe(4)
   })
 
   // A tab added without its locale entry would ship the raw key as the rail
@@ -68,6 +60,10 @@ describe('story-settings tabs', () => {
       expect(isStorySettingsTabId('nope')).toBe(false)
       expect(isStorySettingsTabId('Advanced')).toBe(false)
       expect(isStorySettingsTabId(undefined)).toBe(false)
+    })
+
+    it.each(['pack', 'calendar', 'translation'])('rejects %s, which has no panel', (id) => {
+      expect(isStorySettingsTabId(id)).toBe(false)
     })
   })
 

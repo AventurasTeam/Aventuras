@@ -628,7 +628,7 @@ describe('a link arriving on the mounted screen', () => {
   })
 })
 
-const UNREGISTERED_TABS = ['nope']
+const UNREGISTERED_TABS = ['nope', 'pack', 'calendar', 'translation']
 
 describe.each(UNREGISTERED_TABS)('a link to %s, which names no tab', (id) => {
   it.each([

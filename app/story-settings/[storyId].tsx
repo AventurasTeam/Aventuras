@@ -311,12 +311,8 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
         // The row itself, not `data`: its parsed settings carry defaults the column may lack.
         if (id === 'advanced' && row != null)
           return <AdvancedPanel story={row} branchLine={branchLine} active={advancedShown} />
-        return (
-          <EmptyState
-            title={t('storySettings:landsLater')}
-            subtext={t('storySettings:landsLaterBody')}
-          />
-        )
+        // Every tab has its panel; the types can't say that `ready` came with a story id and a row.
+        return <EmptyState title={t('storySettings:missingStory')} />
     }
   }
 

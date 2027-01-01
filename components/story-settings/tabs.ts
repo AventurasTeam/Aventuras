@@ -9,7 +9,7 @@ import { isStoryOverrideTargetValue, type StoryOverrideTarget } from '@/lib/ai'
  */
 const STORY_SETTINGS_TAB_GROUPS = [
   { id: 'story', tabs: ['about', 'generation'] },
-  { id: 'settings', tabs: ['models', 'memory', 'translation', 'pack', 'calendar', 'advanced'] },
+  { id: 'settings', tabs: ['models', 'memory', 'advanced'] },
 ] as const
 
 type StorySettingsGroupId = (typeof STORY_SETTINGS_TAB_GROUPS)[number]['id']

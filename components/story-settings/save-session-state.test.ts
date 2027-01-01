@@ -64,7 +64,10 @@ describe('computeSnapshot', () => {
   })
 
   it('ignores clean sections when others are dirty', () => {
-    const snapshot = computeSnapshot([generation, { id: 'quiet', tab: 'pack', dirtyFields: [] }])
+    const snapshot = computeSnapshot([
+      generation,
+      { id: 'quiet', tab: 'advanced', dirtyFields: [] },
+    ])
     expect(snapshot.dirtyFields).toEqual(['suggestions', 'suggestion count'])
   })
 

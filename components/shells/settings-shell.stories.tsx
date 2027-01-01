@@ -163,14 +163,14 @@ const withStoryTheme: Story['decorators'] = [
 export const PlaceholderTab: Story = {
   args: {
     groups: STORY_GROUPS,
-    activeTab: 'pack',
+    activeTab: 'advanced',
     onSelectTab: fn(),
     panelData: null,
     renderPanel: () => <Placeholder />,
   },
   play: async ({ args }) => {
     await expect(screen.findAllByText(PLACEHOLDER_TITLE)).resolves.toHaveLength(TAB_COUNT)
-    expect(screen.getByRole('tab', { name: storyTab('pack') })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: storyTab('advanced') })).toHaveAttribute(
       'aria-selected',
       'true',
     )

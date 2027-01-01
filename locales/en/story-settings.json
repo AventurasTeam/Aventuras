@@ -1,8 +1,6 @@
 {
   "title": "Story Settings",
   "loading": "Loading story settings…",
-  "landsLater": "Lands in a later milestone",
-  "landsLaterBody": "This tab isn't built yet. Nothing here is configurable.",
   "unavailable": "Couldn't read your stories",
   "unavailableBody": "Something went wrong loading this device's story list. Go back and try again.",
   "uninitialized": "This story has no settings yet",
@@ -18,9 +16,6 @@
     "generation": "Generation",
     "models": "Models",
     "memory": "Memory",
-    "translation": "Translation",
-    "pack": "Pack",
-    "calendar": "Calendar",
     "advanced": "Advanced"
   },
   "save": {
