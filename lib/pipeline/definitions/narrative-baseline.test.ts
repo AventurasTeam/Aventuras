@@ -478,8 +478,16 @@ describe('narrativeBaselinePrompt', () => {
 })
 
 describe('estimateNarrativeBaseline', () => {
-  it('counts a story that is not open as it counts an open one', async () => {
-    await openStory(SETTINGS)
+  it('reads no store, so an open story counts as one that is not open', async () => {
+    // Every store disagrees with SQLite and the input, so a read of any one shows.
+    currentStoryStore.set({
+      storyId: STORY,
+      branchId: BRANCH,
+      definition: { ...DEFINITION, setting: '' },
+      settings: { ...SETTINGS, piggybackMode: 'on', protectedBuffer: 0 },
+    })
+    entitiesStore.hydrate(BRANCH, [])
+    entriesStore.hydrate(BRANCH, ENTRIES.slice(-1))
     const whileOpen = await estimate()
     resetAllStores()
 
