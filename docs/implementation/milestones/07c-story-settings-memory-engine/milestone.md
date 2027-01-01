@@ -708,8 +708,11 @@ Provider: [Slice 7c.4](./slices/04-bundled-pack-guard.md). Consumers:
   argument there or a variable the template's caller supplies; every
   name in an expression string is the filter's loop variable or a
   variable the template's caller supplies, and every filter in it one
-  the engine knows; and every include names its macro as a literal.
-  Canon names the gaps.
+  the engine knows; and every include names its macro as a literal. The
+  same test reports the text LiquidJS leaves unread in a tag, a filter on
+  a `for` say, and a `staticContent` macro that reads a context variable.
+  A name only a branch assigns counts as bound after it, which no check
+  closes. Canon names the gaps.
 - **Who edits prompts here.** 7c.5 adds the cap's wording at 0 to the
   lore task's template, which would otherwise read "at most 0 new lore
   rows". 7c.7 reuses the chapter metadata templates.

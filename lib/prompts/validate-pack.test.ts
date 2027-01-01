@@ -448,4 +448,13 @@ describe('validatePackVariables: blind spots', () => {
       { kind: 'unknown-filter', templateId: 't', half: 'user', name: 'nosuch' },
     ])
   })
+
+  it('misses a name only a branch assigns, read after the branch', () => {
+    const branch = '{% if declared %}{% assign who = declared %}{% endif %}'
+    expect(check({ t: template(`${branch}{{ who }}`) })).toEqual([])
+    // Positive control: the read before the branch.
+    expect(check({ t: template(`{{ who }}${branch}`) })).toEqual([
+      { kind: 'undeclared-variable', templateId: 't', half: 'user', name: 'who' },
+    ])
+  })
 })

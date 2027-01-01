@@ -161,7 +161,9 @@ Implementation notes.
     The third, found at planning: an include whose name is a variable
     (`{% include picked %}`) renders its macro, but the analysis never
     reads that macro and the tag's `partialScope()` is undefined. The
-    pack has none;
+    pack has none. A fourth, found in the closing review: a name only a
+    branch or a loop body assigns counts as bound after it. Canon says
+    so, and only a test that renders the prompt holds it;
   - **three throws.** A missing macro throws `ENOENT` from the
     analysis, a parse error throws `ParseError`, and an include cycle
     overflows the stack, but only where every macro around it opens
@@ -419,8 +421,15 @@ then proves the reachable ones absent.
 - **No `render` tag,** in a template's half or a macro, inside a
   `{% liquid %}` tag too, which the expression check above doesn't
   follow. Whoever first needs one extends that check.
-- These five are tests of the bundled pack, not issue kinds.
-  `validatePackVariables` reports nothing for the last three: in a user's
+- **Every `staticContent` macro reads only what its includes pass,** as
+  canon's Macros section has it. A context variable it read would pass
+  every other check while each includer's caller supplies it.
+- **LiquidJS reads every tag to its end.** It stops at a filter on a
+  `for`'s collection or an include's argument, or at `x = 1` for `x: 1`,
+  and drops the rest without an error. An inline comment is exempt. A
+  filter on a `when` or a `cycle` value is dropped too, and not reported.
+- These seven are tests of the bundled pack, not issue kinds.
+  `validatePackVariables` reports nothing for the last five: in a user's
   pack an expression may rightly name a local `assign` or an include
   key.
 - **The macros' groups are stated,** all 19 written out in the test, as
@@ -631,13 +640,13 @@ than passes empty.
     macro reading `{{ x }}` included first inside `{% for x in xs %}`
     and then bare (only `xs` is reported); an include by variable
     (`{% include picked %}`, `picked` assigned before it) whose macro
-    reads an undeclared name; and, for every filter in
-    `engine.filters` whose name ends in `_exp`, a global named only
-    inside its expression string. The same case states that set as the
-    six written out (`where_exp`, `reject_exp`, `group_by_exp`,
-    `has_exp`, `find_index_exp`, `find_exp`), so a LiquidJS update that
-    adds one, or analyses any of these, turns the file red, and the
-    canon text changes with it.
+    reads an undeclared name; a name only a branch assigns, read after
+    it; and, for every filter in `engine.filters` whose name ends in
+    `_exp`, a global named only inside its expression string. The same
+    case states that set as the six written out (`where_exp`,
+    `reject_exp`, `group_by_exp`, `has_exp`, `find_index_exp`,
+    `find_exp`), so a LiquidJS update that adds one, or analyses any
+    of these, turns the file red, and the canon text changes with it.
 13. `lib/prompts/bundled/bundled-pack.test.ts`:
     `validatePackVariables(bundledPack)` returns `[]`; at every include
     site each name the macro reads alone is a key there or in its
@@ -652,7 +661,9 @@ than passes empty.
     the filter's loop variable or in that template's entry, and each
     filter in it is an own key of `engine.filters`, an `_exp` filter
     inside the expression held to the same with the outer loop variable
-    in scope. A fixture in the same file turns each of these rules red,
+    in scope; every name a `staticContent` macro reads is a key at each of
+    its sites; and no tag but an inline comment holds text LiquidJS leaves
+    unread. A fixture in the same file turns each of these rules red,
     the first on the enclosing-scope case of criterion 12.
 14. `git diff --stat main -- lib/prompts/bundled` lists no template or
     macro source file besides `index.ts`, and nothing under

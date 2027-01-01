@@ -20,9 +20,11 @@ import {
   includesByVariable,
   includesTheRegexMisses,
   renderTags,
+  staticMacroContextReads,
   strayExpressionReads,
   unboundMacroReads,
   unevenIncludeArguments,
+  unreadTagText,
 } from './__tests__/pack-checks'
 import { CLOSE_TASK_SYSTEM } from './close-instructions'
 
@@ -98,6 +100,10 @@ describe('bundled pack', () => {
 
   it('holds the macros MACRO_IDS names and no other', () => {
     expect(Object.keys(bundledPack.macros).sort()).toEqual(Object.values(MACRO_IDS).sort())
+  })
+
+  it('holds the templates TEMPLATE_IDS names and no other', () => {
+    expect(Object.keys(bundledPack.templates).sort()).toEqual(Object.values(TEMPLATE_IDS).sort())
   })
 
   // The include validator reads the pack's group, the editor the registry's: they must agree.
@@ -200,8 +206,8 @@ describe('bundled pack', () => {
   })
 })
 
-// The validators miss these reads and includes (architecture.md → Variable registry), so the pack
-// CI ships is held to them here.
+// The validators miss all of these (architecture.md → Variable registry), so the pack CI ships is
+// held to them here.
 describe('what the analysis does not see', () => {
   const macro = (source: string): MacroEntry => ({ group: 'staticContent', source })
   const fixturePack = (user: string, macros: Pack['macros'] = {}): Pack => ({
@@ -259,6 +265,20 @@ describe('what the analysis does not see', () => {
       expect(unboundMacroReads(pack, supplying())).toEqual(["tmpl_probe#user: macro_x reads 'x'"])
     })
 
+    it("counts what the template's own caller supplies, not another's", () => {
+      const pack = fixturePack("{% include 'macro_x' %}", { macro_x: macro('{{ x }}') })
+      const registry: PromptRegistry = {
+        ...PROMPT_REGISTRY,
+        templateVariables: { tmpl_probe: [], tmpl_other: ['x'] },
+      }
+      expect(
+        unboundMacroReads(
+          { ...pack, templates: { ...pack.templates, tmpl_other: pack.templates.tmpl_probe } },
+          registry,
+        ),
+      ).toEqual(["tmpl_probe#user: macro_x reads 'x'"])
+    })
+
     it('does not count a supplied variable at a render tag, which hides it from the macro', () => {
       const pack = fixturePack("{% render 'macro_x' %}", { macro_x: macro('{{ x }}') })
       expect(unboundMacroReads(pack, supplying('x'))).toEqual([
@@ -275,7 +295,85 @@ describe('what the analysis does not see', () => {
         macro_outer: macro("{% include 'macro_x', x: 1 %}"),
         macro_x: macro('{{ x }}{{ y }}'),
       })
-      expect(unevenIncludeArguments(pack)).toEqual(["macro_outer: macro_x without 'y'"])
+      expect(unevenIncludeArguments(pack)).toEqual([
+        "macro_outer: macro_x without 'y', which tmpl_probe#user passes",
+      ])
+    })
+
+    it('reports a site that leaves out an argument only a later one passes', () => {
+      const pack = fixturePack("{% include 'macro_x', x: 1 %}", {
+        macro_outer: macro("{% include 'macro_x', x: 1, y: 2 %}"),
+        macro_x: macro('{{ x }}{{ y }}'),
+      })
+      expect(unevenIncludeArguments(pack)).toEqual([
+        "tmpl_probe#user: macro_x without 'y', which macro_outer passes",
+      ])
+    })
+  })
+
+  describe('a `staticContent` macro that reads a context variable', () => {
+    it('finds none in the pack', () => {
+      expect(staticMacroContextReads(bundledPack)).toEqual([])
+    })
+
+    it('reports a read no include passes, though every caller supplies it', () => {
+      const pack = fixturePack("{% include 'macro_x', x: 1 %}{% include 'macro_outer' %}", {
+        macro_outer: macro("{% include 'macro_x', x: 2 %}"),
+        macro_x: macro('{{ x }}{{ mode }}'),
+      })
+      expect(unboundMacroReads(pack, supplying('mode'))).toEqual([])
+      const offence =
+        "reads 'mode': pass it as an argument, or move the macro to the variable's group"
+      expect(staticMacroContextReads(pack)).toEqual([
+        `tmpl_probe#user: macro_x ${offence}`,
+        `tmpl_probe#user: macro_outer ${offence}`,
+        `macro_outer: macro_x ${offence}`,
+      ])
+    })
+
+    it("accepts a read in the variable's own group, and one the include passes", () => {
+      const pack = fixturePack("{% include 'macro_x' %}{% include 'macro_y', mode: mode %}", {
+        macro_x: { group: 'generationContext', source: '{{ mode }}' },
+        macro_y: macro('{{ mode }}'),
+      })
+      expect(staticMacroContextReads(pack)).toEqual([])
+    })
+  })
+
+  describe('the rest of a tag LiquidJS stops reading partway', () => {
+    it('finds none in the pack', () => {
+      expect(unreadTagText(bundledPack)).toEqual([])
+    })
+
+    it.each([
+      ['{% for x in xs | nosuch %}{% endfor %}', '| nosuch'],
+      ['{% for x in xs limit: n | plus: 1 offset: 2 %}{% endfor %}', '| plus: 1 offset: 2'],
+      ['{% for x in xs limit = 3 %}{% endfor %}', '= 3'],
+      ["{% include 'macro_x', x: y | upcase, z: 1 %}", '| upcase, z: 1'],
+      ["{% include 'macro_x', x: y == 1 %}", '== 1'],
+    ])('reports %s', (source, rest) => {
+      const tag = source.replace('{% endfor %}', '')
+      const pack = fixturePack(source, { macro_x: macro('X') })
+      expect(unreadTagText(pack)).toEqual([
+        `tmpl_probe#user: LiquidJS reads ${tag} only up to '${rest}'`,
+      ])
+    })
+
+    it('reports one in a macro, inside a liquid tag', () => {
+      const pack = fixturePack('Go.', {
+        macro_x: macro('{% liquid\nfor x in xs | reverse\nendfor\n%}'),
+      })
+      expect(unreadTagText(pack)).toEqual([
+        "macro_x: LiquidJS reads for x in xs | reverse only up to '| reverse'",
+      ])
+    })
+
+    it('accepts modifiers, arguments, filters where LiquidJS runs them, and an inline comment', () => {
+      const pack = fixturePack(
+        "{% # a | b %}{% for x in xs reversed limit: 2 %}{% endfor %}{% assign y = xs | size %}{% if y %}{% endif %}{%- include 'macro_x', x: y, z: 1 -%}",
+        { macro_x: macro('X') },
+      )
+      expect(unreadTagText(pack)).toEqual([])
     })
   })
 
@@ -305,6 +403,9 @@ describe('what the analysis does not see', () => {
         macro_x: macro('X'),
       })
       expect(includesByVariable(pack)).toEqual(['tmpl_probe#user: {% include picked %}'])
+      expect(includesByVariable(fixturePack('{% layout picked %}'))).toEqual([
+        'tmpl_probe#user: {% layout picked %}',
+      ])
     })
   })
 
@@ -369,6 +470,15 @@ describe('what the analysis does not see', () => {
       ])
       expect(strayExpressionReads(nesting("'k', rule"), supplying('rows', 'rule'))).toEqual([
         'tmpl_probe#user: has_exp takes an unquoted argument',
+      ])
+    })
+
+    it('reports an expression that does not parse, by its template', () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | where_exp: 'r', "r.kept | size > 2" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        expect.stringMatching(/^tmpl_probe#user: where_exp can't parse 'r\.kept \| size > 2': ./),
       ])
     })
 

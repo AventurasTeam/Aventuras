@@ -1,5 +1,7 @@
 import { Tag, TypeGuards, Value, type Filter, type Liquid, type Template } from 'liquidjs'
 
+import { messageOf } from '@/lib/thrown'
+
 import { createEngine, halfKey, macroGlobals, TEMPLATE_HALVES } from '../../engine'
 import { filtersOf, walkSource } from '../../template-walk'
 import { PROMPT_REGISTRY, type PromptRegistry } from '../../templateContextMap'
@@ -55,7 +57,8 @@ function linesPerHalf(pack: Pack, registry: PromptRegistry, check: NodeCheck): s
 
 /**
  * Names an included macro reads that its site neither passes nor finds supplied. Every site is read
- * with no scope at all, so a name an enclosing `for`, `assign` or `capture` binds doesn't count.
+ * with no scope at all, so a name only an enclosing `for`, `assign` or `capture` binds is reported
+ * too: pass it as an argument.
  */
 export function unboundMacroReads(
   pack: Pack,
@@ -79,14 +82,53 @@ export function unevenIncludeArguments(pack: Pack): string[] {
   const sites = sourcesOf(pack).flatMap(({ key }) =>
     ownIncludeSites(engine, key).map((site) => ({ ...site, key })),
   )
-  const passed = new Map<string, Set<string>>()
-  for (const { macroId, keys } of sites) {
-    passed.set(macroId, new Set([...(passed.get(macroId) ?? []), ...keys]))
-  }
-  return sites.flatMap(({ key, macroId, keys }) =>
-    [...(passed.get(macroId) ?? [])]
-      .filter((name) => !keys.has(name))
-      .map((name) => `${key}: ${macroId} without '${name}'`),
+  return sites.flatMap(({ key, macroId, keys }) => {
+    const missing = new Map<string, string>()
+    for (const other of sites) {
+      if (other.macroId !== macroId) continue
+      for (const name of other.keys) {
+        if (!keys.has(name) && !missing.has(name)) missing.set(name, other.key)
+      }
+    }
+    return Array.from(
+      missing,
+      ([name, passer]) => `${key}: ${macroId} without '${name}', which ${passer} passes`,
+    )
+  })
+}
+
+/** Names a `staticContent` macro reads that a site doesn't pass: it may read no context variable. */
+export function staticMacroContextReads(pack: Pack): string[] {
+  const engine = createEngine(pack)
+  return sourcesOf(pack).flatMap(({ key }) =>
+    ownIncludeSites(engine, key)
+      .filter(({ macroId }) => pack.macros[macroId].group === 'staticContent')
+      .flatMap(({ macroId, keys }) =>
+        [...macroGlobals(engine, macroId)]
+          .filter((name) => !keys.has(name))
+          .map(
+            (name) =>
+              `${key}: ${macroId} reads '${name}': pass it as an argument, or move the macro to the variable's group`,
+          ),
+      ),
+  )
+}
+
+/** Tags LiquidJS stops reading partway, as at a filter on a `for`: it drops the rest silently. */
+export function unreadTagText(pack: Pack): string[] {
+  const engine = createEngine(pack)
+  return sourcesOf(pack).flatMap(({ key }) =>
+    walkSource(engine, key, { followIncludes: false })
+      .filter((node) => node instanceof Tag)
+      // An inline comment's text is never read.
+      .filter((tag) => tag.name !== '#')
+      .flatMap(({ token }) => {
+        const { input, p, N } = token.tokenizer
+        const rest = input.slice(p, N).trim()
+        return rest === ''
+          ? []
+          : [`${key}: LiquidJS reads ${token.getText().trim()} only up to '${rest}'`]
+      }),
   )
 }
 
@@ -126,22 +168,38 @@ function strayNames(engine: Liquid, filter: Filter, bound: ReadonlySet<string>):
     return [`${filter.name} takes an unquoted argument`]
   }
   const inScope = new Set([...bound, item.content])
+  try {
+    return namesOutside(engine, filter.name, expression.content, inScope)
+  } catch (error) {
+    return [`${filter.name} can't parse '${expression.content}': ${messageOf(error)}`]
+  }
+}
+
+function namesOutside(
+  engine: Liquid,
+  filterName: string,
+  expression: string,
+  inScope: ReadonlySet<string>,
+): string[] {
   const reads = engine
-    .globalVariablesSync(`{% if ${expression.content} %}{% endif %}`)
+    .globalVariablesSync(`{% if ${expression} %}{% endif %}`)
     .filter((name) => !inScope.has(name))
-    .map((name) => `${filter.name} reads '${name}'`)
+    .map((name) => `${filterName} reads '${name}'`)
   // The string is parsed only as the filter runs, so no walk of the template meets these.
-  const { filters } = new Value(expression.content, engine)
+  const { filters } = new Value(expression, engine)
   const unknown = filters
     .filter(({ name }) => !Object.hasOwn(engine.filters, name))
-    .map(({ name }) => `${filter.name} uses the unknown filter '${name}'`)
+    .map(({ name }) => `${filterName} uses the unknown filter '${name}'`)
   const nested = filters
     .filter(isExpressionFilter)
     .flatMap((inner) => strayNames(engine, inner, inScope))
   return [...reads, ...unknown, ...nested]
 }
 
-/** What an `_exp` filter's expression string names that nothing supplies, or no engine filter is. */
+/**
+ * Names an `_exp` filter's string reads that are neither its loop variable nor supplied, and filters
+ * in it the engine lacks. A name the template itself binds is reported too.
+ */
 export function strayExpressionReads(
   pack: Pack,
   registry: PromptRegistry = PROMPT_REGISTRY,
