@@ -72,8 +72,8 @@ info`; edit the title before the "newer model" prompt comes up; press
   the core's test.
 - **Two tests that can fail under load alone.**
   `lib/actions/stories/duplicate-story.test.ts`, "picks the copy's current
-  branch over more branches than an SQL function takes arguments", passed
-  its 5 s limit once in a whole-project run, and
+  branch over more branches than an SQL function takes arguments", once
+  ran past its 5 s limit in a whole-project run, and
   `components/reader/worldtime-edit-sheet.stories.tsx`, "Backdrop Closes
   Untouched", once found `pointer-events: none` on the scrim it presses
   (`components/ui/sheet-scrim-probe.ts`). Both passed alone and on a rerun
