@@ -73,7 +73,7 @@ const EVERY_TYPE: BudgetRowsWarning[] = [
     type: 'happenings',
     budget: 90,
     over: 1,
-    rows: 1,
+    rows: 6,
     largest: { name: 'The ford floods', tokens: 186 },
   },
   {
@@ -88,7 +88,46 @@ const EVERY_TYPE: BudgetRowsWarning[] = [
     budget: 600,
     over: 1,
     rows: 12,
-    largest: { name: 'Low Water', tokens: 1100 },
+    largest: { name: 'Low Water, 1849', tokens: 1100 },
+  },
+]
+
+// EVERY_TYPE's types, each in the plural form it leaves out.
+const OTHER_FORMS: BudgetRowsWarning[] = [
+  {
+    type: 'entities',
+    budget: 700,
+    over: 2,
+    rows: 9,
+    largest: { name: 'Israel Hands', tokens: 900 },
+  },
+  {
+    type: 'lore',
+    budget: 500,
+    over: 1,
+    rows: 7,
+    largest: { name: 'The drowned charter', tokens: 800 },
+  },
+  {
+    type: 'happenings',
+    budget: 120,
+    over: 4,
+    rows: 11,
+    largest: { name: 'A bell at the toll house', tokens: 300 },
+  },
+  {
+    type: 'threads',
+    budget: 60,
+    over: 1,
+    rows: 5,
+    largest: { name: 'Who keeps the ledger', tokens: 95 },
+  },
+  {
+    type: 'chapters',
+    budget: 350,
+    over: 3,
+    rows: 14,
+    largest: { name: 'High Water', tokens: 450 },
   },
 ]
 
@@ -117,6 +156,22 @@ const rowsCopy = ({ type, budget, over, rows, largest }: BudgetRowsWarning) =>
 const headroom = () => screen.getByTestId('memory-headroom')
 /** The whole view's text, so a line or a warning the state shouldn't have fails too. */
 const shown = () => headroom().textContent
+/** In order. Held as literals: a string built from the same key loses a slot along with the view. */
+const figuresIn = (text: string | null) => text?.match(/\d+(?:,\d{3})*/g) ?? []
+
+function expectRows(
+  warnings: readonly BudgetRowsWarning[],
+  figures: Record<BudgetRowsWarning['type'], string[]>,
+) {
+  for (const warning of warnings) {
+    const { type, largest } = warning
+    const text = screen.getByTestId(`memory-budget-rows-${type}`).textContent ?? ''
+    expect(text).toBe(`${COPY.rowsTag}${rowsCopy(warning)}`)
+    expect(text).toContain(largest.name)
+    // Without the name, whose own digits are not the copy's figures.
+    expect(figuresIn(text.replace(largest.name, ''))).toEqual(figures[type])
+  }
+}
 
 const DEFINITION: StoryDefinition = {
   mode: 'creative',
@@ -280,6 +335,7 @@ export const Loading: Story = {
   args: { state: STATES.loading },
   play: async () => {
     expect(shown()).toBe(`${totalLine(5500)}${COPY.loading}`)
+    expect(figuresIn(shown())).toEqual(['5,500'])
   },
 }
 
@@ -288,6 +344,7 @@ export const Fits: Story = {
   play: async () => {
     expect(shown()).toBe(remainingLine(5500, 52_400, WINDOW))
     expect(screen.queryByTestId('memory-headroom-warning')).not.toBeInTheDocument()
+    expect(figuresIn(shown())).toEqual(['5,500', '52,400', '65,536'])
   },
 }
 
@@ -296,6 +353,7 @@ export const Peak: Story = {
   play: async () => {
     const body = t('storySettings:memory.headroom.peak', { threshold: 24_000, remaining: 3100 })
     expect(shown()).toBe(`${remainingLine(5500, 14_200, 32_768)}${COPY.peakTag}${body}`)
+    expect(figuresIn(shown())).toEqual(['5,500', '14,200', '32,768', '24,000', '3,100'])
   },
 }
 
@@ -304,6 +362,7 @@ export const Over: Story = {
   play: async () => {
     const body = t('storySettings:memory.headroom.over', { remaining: 3300, over: 2200 })
     expect(shown()).toBe(`${remainingLine(5500, 3300, 16_384)}${COPY.overTag}${body}`)
+    expect(figuresIn(shown())).toEqual(['5,500', '3,300', '16,384', '3,300', '2,200'])
   },
 }
 
@@ -312,6 +371,7 @@ export const BaselineOver: Story = {
   play: async () => {
     const body = t('storySettings:memory.headroom.baselineOver', { baseline: 13_100, window: 8192 })
     expect(shown()).toBe(`${remainingLine(5500, 0, 8192)}${COPY.overTag}${body}`)
+    expect(figuresIn(shown())).toEqual(['5,500', '0', '8,192', '13,100', '8,192'])
   },
 }
 
@@ -320,6 +380,7 @@ export const UnknownWindow: Story = {
   play: async ({ args }) => {
     const line = t('storySettings:memory.headroom.used', { total: 5500, baseline: 13_100 })
     expect(shown()).toBe(`${line}${UNKNOWN_SENTENCE}`)
+    expect(figuresIn(shown())).toEqual(['5,500', '13,100'])
     await userEvent.click(screen.getByRole('link', { name: COPY.setWindow }))
     await waitFor(() => expect(args.onSetWindow).toHaveBeenCalledWith(MODEL_REF), WAIT)
   },
@@ -329,6 +390,7 @@ export const UnknownWindowBeforeAnEstimate: Story = {
   args: { state: STATES.unknownWindowLoading },
   play: async () => {
     expect(shown()).toBe(`${totalLine(5500)}${COPY.loading}${UNKNOWN_SENTENCE}`)
+    expect(figuresIn(shown())).toEqual(['5,500'])
   },
 }
 
@@ -338,6 +400,7 @@ export const Unconfigured: Story = {
     expect(shown()).toBe(
       t('storySettings:memory.headroom.usedUnconfigured', { total: 5500, baseline: 13_100 }),
     )
+    expect(figuresIn(shown())).toEqual(['5,500', '13,100'])
     // There is no model whose window could be set.
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   },
@@ -348,6 +411,7 @@ export const UnconfiguredAfterAFailure: Story = {
   play: async () => {
     const line = t('storySettings:memory.headroom.totalUnconfigured', { total: 5500 })
     expect(shown()).toBe(`${line}${COPY.error}`)
+    expect(figuresIn(shown())).toEqual(['5,500'])
   },
 }
 
@@ -355,6 +419,7 @@ export const EstimateFailed: Story = {
   args: { state: STATES.error },
   play: async () => {
     expect(shown()).toBe(`${totalLine(5500)}${COPY.error}`)
+    expect(figuresIn(shown())).toEqual(['5,500'])
   },
 }
 
@@ -363,22 +428,33 @@ export const EstimateFailedOverTheWindow: Story = {
   play: async () => {
     const body = t('storySettings:memory.headroom.budgetsOver', { window: 4096 })
     expect(shown()).toBe(`${totalLine(5500)}${COPY.error}${COPY.overTag}${body}`)
+    expect(figuresIn(shown())).toEqual(['5,500', '4,096'])
   },
 }
 
 export const RowsOverEveryType: Story = {
   args: { state: STATES.fits, rowsWarnings: EVERY_TYPE },
   play: async () => {
-    for (const warning of EVERY_TYPE) {
-      const text = screen.getByTestId(`memory-budget-rows-${warning.type}`).textContent
-      expect(text).toBe(`${COPY.rowsTag}${rowsCopy(warning)}`)
-      // The figures themselves: a slot missing from the copy is missing from both sides above.
-      const { over, rows, budget, largest } = warning
-      for (const figure of [over, rows, budget, largest.tokens]) {
-        expect(text).toContain(figure.toLocaleString('en'))
-      }
-      expect(text).toContain(largest.name)
-    }
+    expectRows(EVERY_TYPE, {
+      entities: ['1', '54', '1,200', '1,400'],
+      lore: ['2', '31', '1,800', '2,600'],
+      happenings: ['1', '6', '90', '186'],
+      threads: ['3', '8', '40', '77'],
+      chapters: ['1', '12', '600', '1,100'],
+    })
+  },
+}
+
+export const RowsOverInTheOtherForm: Story = {
+  args: { state: STATES.fits, rowsWarnings: OTHER_FORMS },
+  play: async () => {
+    expectRows(OTHER_FORMS, {
+      entities: ['2', '9', '700', '900'],
+      lore: ['1', '7', '500', '800'],
+      happenings: ['4', '11', '120', '300'],
+      threads: ['1', '5', '60', '95'],
+      chapters: ['3', '14', '350', '450'],
+    })
   },
 }
 
