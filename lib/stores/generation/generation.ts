@@ -51,7 +51,7 @@ export type RunState = {
   lastResult?: { status: 'completed' | 'aborted' | 'failed' }
   /** C6: set as each agent task starts and kept to the run's end. */
   closeProgress?: CloseProgress
-  /** Set as each call over a chapter's parts starts and kept to the run's end. */
+  /** A summary regeneration's: set as each call over parts starts and kept to the run's end. */
   metadataProgress?: MetadataProgress
   // Resolves at commit or abort: lets a context that didn't start the run (interrupt, Cancel &
   // leave, yieldsTo abort) await its end without the runPipeline promise.

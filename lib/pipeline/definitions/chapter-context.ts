@@ -3,7 +3,7 @@ import { promptProse } from '@/lib/piggyback'
 import { oneLine } from '@/lib/text'
 import { leadMarks, leadStampOf, type LeadMark } from '@/lib/world'
 
-/** A row of the close's range, which never reads a `system` entry. */
+/** A row of a chapter's range, which never reads a `system` entry. */
 export type CloseRangeEntry = Readonly<
   Omit<StoryEntry, 'kind'> & { kind: Exclude<StoryEntry['kind'], 'system'> }
 >
@@ -43,7 +43,7 @@ export const isOpen = <T extends ThreadLine>(
   thread: T,
 ): thread is T & { status: OpenThreadStatus } => OPEN_THREAD_STATUSES.has(thread.status)
 
-/** The merge call's `chapter` context, for a chapter closed in parts. No ids, no mode. */
+/** The merge call's `chapter` context, for a chapter in parts. No ids, no mode. */
 export type ChapterMergeContext = {
   partSummaries: string[]
   previousChapterSummary: string | null

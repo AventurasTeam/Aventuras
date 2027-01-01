@@ -1668,8 +1668,8 @@ function ReaderComposerBody({
       { refreshGuidance: composerRef.current?.getDraft().text ?? '' },
       ctx,
     )
-      // 'rejected' is the self-block a second ⟳ hits while one runs, or a
-      // re-run's hold; 'aborted' is a cancel or the reader unmounting. Neither fails.
+      // 'rejected' is a run that blocks a refresh, or a re-run's hold;
+      // 'aborted' is a cancel or the reader unmounting. None of them fails.
       .then((result) => {
         if (result.outcome === 'failed') fail(result.error)
       })

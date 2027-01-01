@@ -9,7 +9,7 @@ export type ChapterRegenerateConfirmTarget = {
   model: string | null
 }
 
-/** The Timeline's regenerate confirm (chapter-timeline.md → Regenerate summary): the open chapter. */
+/** The Timeline's confirm for a closed chapter (chapter-timeline.md → Regenerate summary). */
 export function useChapterRegenerateConfirm({
   active,
   modelOf,

@@ -9,7 +9,7 @@ import type { CloseReport } from '@/lib/db'
 /** Where the retrieval phase parks its outcome; consumers re-narrow to `RetrievalSuccess`. */
 export const RETRIEVAL_INTERMEDIATE_KEY = 'retrieval'
 
-/** The close's range, parked by `boundary`; later phases read its rows from SQL by these ids. */
+/** A close's range, parked by `boundary`, or a regeneration's, off the chapter's row. */
 export type CloseRange = Readonly<{ chapterId: string; startEntryId: string; endEntryId: string }>
 
 /** C4: what a close's run builds of its report; `report` adds `version` and `actionId`. */

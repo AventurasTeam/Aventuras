@@ -68,7 +68,7 @@ export async function* summaryRegenPhase(
     .from(chapters)
     .where(and(eq(chapters.branchId, ctx.branchId), eq(chapters.id, input.chapterId)))
   if (!row) return failed(`chapter ${input.chapterId} not found`)
-  // Before anything that can fail, so a failed run still names its chapter.
+  // As soon as the row is read, so a run that fails past here still names its chapter.
   turnCaptureSink.recordSummary(ctx.actionId, {
     kind: CHAPTER_SUMMARY_REGEN_KIND,
     chapterId: row.id,

@@ -32,7 +32,7 @@ import { toast } from '../locators/toast'
 // DB-asserted. No embedder is installed, so nothing drains and only the flow writes.
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
-// By title, never by position: a seed change moves chapter ends (milestone C8).
+// By title, never by position: a seed change moves chapter ends (M5 C8).
 const FIRST_CHAPTER = 'Nine Days of Rain'
 const SECOND_CHAPTER = 'The Keep Leans Closer'
 // The story's own lore-mgmt override: the fixture's profiles name one model for every agent.
@@ -68,7 +68,7 @@ test.describe.serial('regenerating a chapter summary', () => {
     test.setTimeout(120_000)
     const seeded = createSeededUserDataDir()
     userDataDir = seeded.userDataDir
-    // The fixture's open region must owe no close, whatever its length comes to.
+    // Auto-close off keeps a close out of this flow.
     setChapterAutoClose(seeded.dbPath, HERO_STORY, false)
     setStoryModels(seeded.dbPath, HERO_STORY, {
       'lore-mgmt': { providerId: 'prov_local', modelId: LORE_MODEL },

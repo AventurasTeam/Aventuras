@@ -260,10 +260,9 @@ export function ensureSuggestionRefreshPipelineRegistered(): void {
       // redo appending past it left that context intact. The strip's ✕ is what
       // keeps the gate from being a trap.
       gateBehavior: 'hard-gate',
-      // yieldsTo is now a framework backstop rather than the live path: the
-      // gate disables Send and the failure card's Retry, so the UI cannot start
-      // a turn mid-refresh. It stays because per-turn's blockedBy still lacks
-      // this kind, so a non-UI caller could.
+      // yieldsTo is a backstop: the gate disables Send and the failure card's
+      // Retry, so the UI cannot start a turn mid-refresh, but per-turn's
+      // blockedBy lacks this kind, so a non-UI caller could.
       concurrencyPolicy: {
         blockedBy: [PER_TURN_KIND, CHAPTER_SUMMARY_REGEN_KIND, SUGGESTION_REFRESH_KIND],
         yieldsTo: [PER_TURN_KIND],

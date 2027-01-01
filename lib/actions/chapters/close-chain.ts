@@ -29,9 +29,9 @@ import { BRANCH_NOT_OPEN } from '../refusal-codes'
 import type { DbCtx } from '../types'
 
 /**
- * `RejectedStart.blockedBy` for a close chain refused before it runs. A held branch reads
- * `CLASSIFIER_HELD`, or `RERUN_HELD` until a restart; a start the orchestrator rejects reads the
- * kind that blocked it.
+ * `RejectedStart.blockedBy` for a close chain or summary regeneration refused before it runs. A
+ * branch held until a restart reads `RERUN_HELD`; one the classifier holds, which a regeneration
+ * ignores, `CLASSIFIER_HELD`; a start the orchestrator rejects, the kind that blocked it.
  */
 export const MANUAL_CLOSE_REFUSAL = {
   branchNotOpen: BRANCH_NOT_OPEN,

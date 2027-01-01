@@ -399,7 +399,7 @@ export function passResolvedEntry(submission: NonNullable<SystemFailureMeta['sub
 }
 
 // What refuses a start while another run holds the story: a running kind, and a start's own busy
-// check. A prose reversal is no run, so it takes the entry's own line.
+// check. A prose reversal is no run, so it takes the caller's own line.
 const RUN_BLOCKERS: ReadonlySet<BlockedBy> = new Set<BlockedBy>([
   MANUAL_CLOSE_REFUSAL.busy,
   PER_TURN_KIND,
