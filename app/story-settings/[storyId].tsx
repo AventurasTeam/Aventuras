@@ -192,6 +192,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   const currentBranchId = row?.currentBranchId ?? null
   // Every tab's panel stays mounted, and an overlay outlives its screen's focus.
   const advancedShown = activeTab === 'advanced' && isFocused
+  const generationShown = activeTab === 'generation' && isFocused
   const branchLine = useBranchLine({
     storyId,
     branchId: currentBranchId,
@@ -271,7 +272,14 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
           return (
             <AuthoringAidsPanel
               settings={data.settings}
-              definition={data.definition.status === 'ok' ? data.definition.definition : null}
+              mode={
+                data.definition.status === 'ok'
+                  ? data.definition.definition.mode
+                  : data.definition.status === 'missing'
+                    ? 'missing'
+                    : (data.definition.mode ?? 'unrecognized')
+              }
+              active={generationShown}
               disabled={editBlocked}
               disabledReason={disabledReason}
             />

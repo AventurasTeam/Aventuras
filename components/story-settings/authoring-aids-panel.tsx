@@ -26,7 +26,7 @@ import {
   isStoryMode,
   SUGGESTION_COUNT_MAX,
   SUGGESTION_COUNT_MIN,
-  type StoryDefinition,
+  type StoryMode,
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -79,17 +79,23 @@ function savesSame(key: keyof AidsDraft, edits: Partial<AidsDraft>, stored: Aids
 /** Story palettes must keep one category; an empty one stops emission entirely. */
 const MIN_CATEGORIES = 1
 
+/** Why the story has no mode to gate the composer's controls on. */
+export type ComposerModeProblem = 'missing' | 'unrecognized'
+
 type AuthoringAidsPanelProps = {
   settings: StorySettings
-  /** `stories.definition` is a separate nullable column; null disables Reset. */
-  definition: StoryDefinition | null
+  /** The mode as the tab's draft has it, unsaved changes included. */
+  mode: StoryMode | ComposerModeProblem
+  /** The tab is shown and the screen focused; the menu and both confirms close when it turns false. */
+  active: boolean
   disabled?: boolean
   disabledReason?: string
 }
 
 export function AuthoringAidsPanel({
   settings,
-  definition,
+  mode: modeOrProblem,
+  active,
   disabled = false,
   disabledReason,
 }: AuthoringAidsPanelProps) {
@@ -159,18 +165,20 @@ export function AuthoringAidsPanel({
     reset,
   })
 
-  // Checked, not just typed: `definition` reaches the store as a `$type` cast
-  // over stored JSON, so an off-enum mode would index the palettes to undefined
-  // and throw on `.length` inside the confirm handler — where no error boundary
-  // catches it and the user just sees the dialog close with nothing changed.
-  const rawMode = definition?.mode
-  const mode = isStoryMode(rawMode) ? rawMode : null
-  const modeProblem = definition == null ? 'missing' : mode == null ? 'unrecognized' : null
+  const mode = isStoryMode(modeOrProblem) ? modeOrProblem : null
+  const modeProblem = isStoryMode(modeOrProblem) ? null : modeOrProblem
 
   useEffect(() => {
-    if (modeProblem !== 'unrecognized') return
-    logger.error('action_layer.unrecognized_story_mode', { mode: String(rawMode) })
-  }, [modeProblem, rawMode])
+    if (modeProblem === 'unrecognized') logger.error('action_layer.unrecognized_story_mode')
+  }, [modeProblem])
+
+  // Every tab's panel stays mounted: left up, these would stand over another tab and edit this one.
+  useEffect(() => {
+    if (active) return
+    menuTriggerRef.current?.close()
+    setPendingDeleteId(null)
+    setResetConfirmOpen(false)
+  }, [active])
 
   // principles.md → Composer mode: adventure-only. Creative hides the picker
   // whatever the toggle holds, so outside adventure the toggle would be inert.
