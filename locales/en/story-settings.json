@@ -383,6 +383,17 @@
     },
     "classifier": {
       "status": {
+        "lastRunThrough": "Last run {{time}}, through {{entry}}.",
+        "lastRun": "Last run {{time}}.",
+        "readThrough": "Read through {{entry}}.",
+        "never": "No memory update has run on this branch yet.",
+        "waiting_one": "{{count}} entry waiting.",
+        "waiting_other": "{{count}} entries waiting.",
+        "held": "⚠ Branch held: last memory run did not finish cleanly. Restart the app to recover.",
+        "failed": "⚠ Last run failed: {{reason}}.",
+        "failedNoReason": "⚠ Last run failed.",
+        "runsAgain": "It runs again before your next turn.",
+        "unreadable": "The classifier's status couldn't be read.",
         "reason": {
           "noProfileAssigned": "the classifier agent has no profile assigned",
           "profileMissing": "the classifier agent's assigned profile is missing",
@@ -392,6 +403,7 @@
         }
       },
       "runNow": {
+        "label": "Run classifier now",
         "held": "This branch is held until you restart the app.",
         "notOpen": "This story isn't open on this branch. Open it in the reader to run the classifier."
       }

@@ -1058,9 +1058,13 @@ stored per pass, so no line counts a pass's work:
   cause** (no leading `classifier: ` prefix; `onPreflightFailure`,
   `onPhaseException`, and `structuredCallFailure` all write bare
   causes while logs and reader system entries keep the `classifier: `
-  prefix where applicable). The reader shows the failure itself: a
-  toast, and a system entry when the pass fails a Send
-  ([Failure policy](#failure-policy)).
+  prefix where applicable). A stored resolver code, such as
+  `no-model-selected`, reads as text. Any other cause prints as one
+  line of text, its line breaks as spaces and its closing full stops
+  dropped, clamped to three lines on screen; a blank one counts as none
+  stored. The rerun sentence stands after the clamp, always whole. The
+  reader shows the failure itself: a toast, and a system entry when the
+  pass fails a Send ([Failure policy](#failure-policy)).
 
 A status that can't be read shows a muted line saying so. Before the
 first read lands, the block shows nothing.
