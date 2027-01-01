@@ -19,4 +19,46 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-Nothing is queued.
+- **A content edit moves a cut-off turn to "fell back" in the piggyback
+  record.** The edit removes `metadata.cutOff`
+  (`lib/actions/story-entries/operational.ts`), and the record reads a
+  turn as cut off from that mark or `stateReport.blockCutOff` alone
+  (`lib/piggyback/record.ts`). So a turn whose prose was cut, and which
+  so brought no block, counts as fell back once edited, as if the model
+  couldn't write it. Canon has both rules
+  ([data-model.md → Entry metadata shape](../data-model.md#entry-metadata-shape),
+  [classifier.md → Piggyback record](../memory/classifier.md#piggyback-record))
+  and doesn't say how they meet. Found at Slice 7c.3 (2027-01-01).
+  **Settled by** canon accepting it, or the report keeping the cut where
+  an edit doesn't reach.
+
+- **`Run classifier now` waiting on a Save that ends unreadable starts
+  over the old settings.** `commitSession`
+  (`lib/actions/stories/update-story-settings.ts`) throws on a stored
+  blob that fails the schema before it publishes to the open story, while
+  the save session counts that Save as committed and runs the queued
+  leave (`components/settings/save-session-core.tsx`). The pass then
+  reads the open story's settings from before the Save,
+  `Create mentioned places` among them. It needs a blob that goes bad
+  while the tab is open. Found at Slice 7c.3 (2027-01-01). **Settled
+  by** the start refusing while the story's settings are flagged
+  unreadable, or the session telling a queued leave how its Save ended.
+
+- **The Story Settings wireframe lags the Memory tab's spec.**
+  [`story-settings.html`](../ui/screens/story-settings/story-settings.html)
+  counts the classifier cadence in turns, where the spec and the field
+  count entries. Its Prompt context has one `recent buffer` row and no
+  protected buffer row, which
+  [story-settings.md → Prompt context](../ui/screens/story-settings/story-settings.md#prompt-context)
+  specifies beside the partial chapter buffer. Found at Slice 7c.3
+  (2027-01-01). **Settled by** redrawing those rows.
+
+- **Two test files still wait a fixed 20 ms for a read.** `settle` in
+  `components/history/history-tab.test.tsx` and
+  `components/story-settings/probe-section.test.tsx` is a 20 ms timer. A
+  stalled run can pass it before TanStack sets its zero timer: an
+  expected change then fails, and a "nothing changed" check can't fail.
+  The same wait failed one of the classifier panel's hook tests under
+  load. Found at Slice 7c.3 (2027-01-01). **Settled by** waiting on the
+  state where a change is expected, and on timer order where none is, as
+  `components/story-settings/use-branch-read.test.tsx` does.
