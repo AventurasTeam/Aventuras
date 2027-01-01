@@ -11,6 +11,7 @@ import {
   providerInstanceSchema,
   SOURCE_TABLES,
   type AgentId,
+  type ModelSettings,
   type ProbeCapturePayload,
   type ProviderInstance,
   type ReasoningLevel,
@@ -352,6 +353,17 @@ export function setProfileReasoning(
 ): void {
   updateProfile(dbPath, profileId, (profile) => {
     profile.reasoning = level
+  })
+}
+
+/** Sets a profile's chapter-close switches; an absent key stays unset. Runs before launch. */
+export function setProfileCloseShape(
+  dbPath: string,
+  profileId: string,
+  shape: Pick<ModelSettings, 'closeConversation' | 'closeTools'>,
+): void {
+  updateProfile(dbPath, profileId, (profile) => {
+    Object.assign(profile, shape)
   })
 }
 
