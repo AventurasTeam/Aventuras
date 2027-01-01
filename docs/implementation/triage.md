@@ -43,15 +43,20 @@ info`; edit the title before the "newer model" prompt comes up; press
   `input` event, and the save bar is found by testID, since a modal hides
   it from role queries. **Settled by** that test, best with the entry
   above.
-- **The stale-store toast tells the user to reload a screen that is right.**
-  `storySettings:save.stale` reads "Saved, but this screen is out of date.
-  Reload to see the current values." Since Slice 7c.1 a save whose re-read
-  failed hands the story's row all it wrote, so the tab shows the saved
-  values. What can be out of date is the rest of the store: another
-  story's row, or a change made elsewhere. The copy is canon's
-  ([`story-settings.md → Save session`](../ui/screens/story-settings/story-settings.md#save-session)),
-  which has it for App Settings too. Found at 7c.1's final review
-  (2027-01-01). **Settled by** new copy, or the developer keeping this one.
+- **After a Story Settings save whose re-read failed, the leave dialog can
+  hold a leave with nothing unsaved.** Steps, on Memory: save one knob;
+  while the save is out, change another and put it back, then press a tab;
+  the stories' re-read fails. The tab shows the saved values and reads
+  clean, yet the switch waits, Save is disabled and the dialog says "This
+  screen is out of date, so the last change can't be saved from here."
+  (`common:unsavedChanges.screenStale`). Nothing is lost, and Discard goes
+  on. The session core keeps such a leave because App Settings' screen
+  can't tell
+  ([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept));
+  since Slice 7c.1 Story Settings' can. Found at 7c.1's review
+  (2027-01-01). **Settled by** the core waiting for the sections to publish
+  again, as after a good save, on a surface whose save hands over what it
+  wrote.
 - **On a phone the status pill covers the end of the breadcrumb.** With a
   Story Settings tab open at 360 and 400 px, `Memory incomplete` lies over
   the tab's name (`Abou`, `Advan`) and the story's title shrinks to

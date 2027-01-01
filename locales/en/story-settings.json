@@ -21,7 +21,7 @@
   "save": {
     "saved": "Saved.",
     "failed": "Couldn't save your changes. They're still here — try again.",
-    "stale": "Saved, but this screen is out of date. Reload to see the current values.",
+    "stale": "Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.",
     "unreadable": "Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.",
     "invalidOnTab": "{{tab}}: {{reason}}"
   },
