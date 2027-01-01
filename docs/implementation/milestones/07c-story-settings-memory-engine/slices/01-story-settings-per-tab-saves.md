@@ -48,7 +48,7 @@
   the route with no behaviour change) 1; `requestTab` and its press
   sites 1; the arriving parameter 1; the `slot` 1; the pin, with the
   session's per-tab rule and the tests it moves 1; the session items in
-  Open questions 1; the phone bar and the shell's stories 1; the rail,
+  Implementation notes 1; the phone bar and the shell's stories 1; the rail,
   its tests, the panel switch and the locale keys 1; `readBranchCounts`
   and the branch-line hook 1; the Advanced panel and its stories 1; the
   E2E spec 1; canon, comments, gates and the device check 1. Fallback split
@@ -841,8 +841,8 @@ The developer confirmed these defaults at planning (2026-12-30).
   pin. The tab's name stays before an invalid reason, redundant now that
   it always names the shown tab.
 - **An arrival on the shown tab with no slot leaves a pending landing
-  alone.** A queued switch to Models writes `tab` alone into the
-  parameters, and that write comes back as such an arrival: clearing
+  alone.** A queued switch to Models writes `tab` with an empty `slot`
+  into the parameters, and that write comes back as such an arrival: clearing
   there loses the row.
 - **The raw viewer closes for good when its tab or the screen's focus
   goes.** A root prompt's link can move to Memory under it.

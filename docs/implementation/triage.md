@@ -20,7 +20,8 @@ slice-planning gate forces its resolution before that slice is planned.
 ## Inbox
 
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
-  unsaved Story Settings tab.** Steps: story list, a story's `⋯ → Edit
+  unsaved Story Settings tab.** Steps, with an installed app default
+  embedder other than the story's: story list, a story's `⋯ → Edit
 info`; edit the title before the "newer model" prompt comes up; press
   `Upgrade`. The unsaved-changes prompt and the swap dialog are up
   together, and after Cancel the swap dialog stays open over About, whose
@@ -56,8 +57,12 @@ info`; edit the title before the "newer model" prompt comes up; press
   the tab's name (`Abou`, `Advan`) and the story's title shrinks to
   nothing. `components/compounds/breadcrumb.tsx` gives every segment but
   the first `shrink-0`. Seen on the emulator and in a narrow desktop
-  window (2027-01-01); 7c.1 didn't change the top bar. **Settled by** the
-  last segment cutting its text before the pill.
+  window (2027-01-01); 7c.1 didn't change the top bar. Canon has the pill
+  give way on a phone: a label the bar has no room for "ends in an
+  ellipsis"
+  ([`generation-status-pill.md`](../ui/patterns/generation-status-pill.md)).
+  **Settled by** whichever of the two is wrong, the pill's width or the
+  breadcrumb's.
 - **The draft-only comparison of a Models row isn't pinned.**
   `ROW_RULES.same` (`components/story-settings/models-panel.tsx`) compares
   an edit's draft and leaves its baseline out. Comparing the whole row
@@ -65,9 +70,11 @@ info`; edit the title before the "newer model" prompt comes up; press
   drops the edit instead; only those two were run. Found at 7c.1's reviews
   (2027-01-01). **Settled by** a case that tells the two apart, or the
   simpler comparison.
-- **The `save_blocked` log's payload isn't tested.** A refused save logs
-  the section's id (`components/settings/save-session-core.tsx`), and with
-  the payload empty every session test passes. Older than Slice 7c.1,
+- **The `save_blocked` log's payload isn't tested for a draft refused
+  before the commit.** It logs the section's id
+  (`components/settings/save-session-core.tsx`), and with the payload empty
+  every session test passes; the refusal a stale reference causes is
+  tested. Older than Slice 7c.1,
   found at its final review (2027-01-01). **Settled by** one assertion in
   the core's test.
 - **Two tests that can fail under load alone.**
@@ -90,7 +97,8 @@ info`; edit the title before the "newer model" prompt comes up; press
   fold after works. A folding phone is where a resize happens in use; seen
   in a unit harness only (CodeRabbit on #1103, 2027-01-01). The helper's
   test "does nothing when the layout turned phone a render before the
-  session turns dirty" pins today's answer. **Settled by** selecting the
+  session turns dirty" pins today's answer. For Story Settings it is new:
+  before 7c.1 its bar stood below the phone's list too. **Settled by** selecting the
   unsaved section's own tab, in the helper, for both surfaces.
 - **A star or archive written during a Story Settings save could show its
   older value.** When such a save lands and the stories' re-read fails, the
@@ -107,16 +115,16 @@ info`; edit the title before the "newer model" prompt comes up; press
   that read succeeds.
 - **Small things beside Slice 7c.1's code** (2027-01-01): text values in
   a `FormRow` without padding sit about 6 px above their labels in two
-  columns (`components/story-settings/embedder-display-fields.tsx`; the
-  Advanced and About panels pad theirs); the raw viewer's `LongName` story
+  columns (`components/story-settings/embedder-display-fields.tsx`; Story
+  Settings' Advanced and App Settings' About panels pad theirs); the raw viewer's `LongName` story
   has no play (`components/compounds/json-viewer.stories.tsx`); two
   comments call the store current after a save whose settings can't be
   read, which isn't so when the re-read failed
   (`components/settings/save-session-core.tsx`,
   `components/story-settings/save-session.test.tsx`); and
   [`tech-stack.md`](../tech-stack.md)'s list of what TanStack Query caches
-  leaves out the probe's totals, the collision modal's lead stamps and the
-  Advanced tab's branch line.
+  leaves out nine uses, among them the probe's totals, the collision modal's
+  lead stamps, the close review and the Advanced tab's branch line.
 - **Two options of the settings save session no longer choose anything.**
   `singleDirtyTab` and `resetOnStaleStore`
   (`components/settings/save-session-core.tsx`) are on for App Settings

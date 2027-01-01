@@ -722,7 +722,7 @@ slice reads the earlier one's result.
 - **What App Settings runs on too.** 7c.1 removes `barBelowPanes` from
   `components/shells/settings-shell.tsx`; 7c.1 and 7c.2 edit the shared
   save session (`components/settings/`), 7c.1 for the session items its
-  Open questions carry, and 7c.2 for the confirm note and the typed
+  Implementation notes carry, and 7c.2 for the confirm note and the typed
   refusal. App Settings' stories and session tests hold them.
 - **`components/story-settings/memory-panel.tsx`.** This milestone
   doesn't edit the file: the classifier's slots are on the knobs panel
