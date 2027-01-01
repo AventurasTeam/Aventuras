@@ -120,7 +120,7 @@ const GENERATION_LEAD_MARK_INFO: readonly InfoField[] = [
 
 // generation-context.test.ts holds buildGenerationContext to exactly the generationContext names.
 // Entity fields follow the drizzle row (camelCase); `state` is a per-kind view, not the column.
-export const VARIABLES: Record<ContextGroup, VariableDef[]> = {
+const DEFINITIONS = {
   generationContext: [
     {
       name: 'entries',
@@ -738,10 +738,14 @@ export const VARIABLES: Record<ContextGroup, VariableDef[]> = {
     },
   ],
   staticContent: [],
-}
+} as const satisfies Record<ContextGroup, readonly VariableDef[]>
 
-// The intersection takes any string as a key, while a TemplateId left out still fails to compile.
-export const TEMPLATE_GROUPS: Record<string, ContextGroup> & Record<TemplateId, ContextGroup> = {
+/** The names a group defines, so that an entry naming another one doesn't compile. */
+type VariableName<Group extends ContextGroup> = (typeof DEFINITIONS)[Group][number]['name']
+
+export const VARIABLES: Readonly<Record<ContextGroup, readonly VariableDef[]>> = DEFINITIONS
+
+export const TEMPLATE_GROUPS = {
   [TEMPLATE_IDS.perTurnNarrative]: 'generationContext',
   [TEMPLATE_IDS.piggybackFallbackClassifier]: 'generationContext',
   [TEMPLATE_IDS.periodicClassifier]: 'classifierContext',
@@ -770,10 +774,10 @@ export const TEMPLATE_GROUPS: Record<string, ContextGroup> & Record<TemplateId, 
   [TEMPLATE_IDS.wizardToneRefine]: 'wizard',
   [TEMPLATE_IDS.wizardSetting]: 'wizard',
   [TEMPLATE_IDS.wizardSettingRefine]: 'wizard',
-}
+} as const satisfies Record<TemplateId, ContextGroup>
 
-const namesDefinedIn = (group: ContextGroup): readonly string[] =>
-  VARIABLES[group].map((v) => v.name)
+const namesDefinedIn = <Group extends ContextGroup>(group: Group): VariableName<Group>[] =>
+  DEFINITIONS[group].map((v) => v.name as VariableName<Group>)
 
 const WIZARD_STATE = [
   'definition',
@@ -787,12 +791,10 @@ const WIZARD_STATE = [
 const CLOSE_TASK = ['mode', 'lead', 'closeWritesSoFar'] as const
 const CLOSE_PROSE_TASK = [...CLOSE_TASK, 'closeTurns'] as const
 
-/**
- * The exact variables each template's render supplies, in the order the editor lists them. Typed as
- * TEMPLATE_GROUPS is, so a template with no entry fails to compile.
- */
-export const TEMPLATE_VARIABLES: Readonly<Record<string, readonly string[]>> &
-  Readonly<Record<TemplateId, readonly string[]>> = {
+/** The exact variables each template's render supplies, in `variablesForTemplate`'s order. */
+export const TEMPLATE_VARIABLES: {
+  readonly [Id in TemplateId]: readonly VariableName<(typeof TEMPLATE_GROUPS)[Id]>[]
+} = {
   [TEMPLATE_IDS.perTurnNarrative]: namesDefinedIn('generationContext'),
   [TEMPLATE_IDS.piggybackFallbackClassifier]: namesDefinedIn('generationContext'),
   [TEMPLATE_IDS.periodicClassifier]: namesDefinedIn('classifierContext'),
@@ -855,7 +857,7 @@ export const TEMPLATE_VARIABLES: Readonly<Record<string, readonly string[]>> &
 /** The definitions of the variables `id`'s render supplies, in its entry's order. */
 export function variablesForTemplate(id: TemplateId): readonly VariableDef[] {
   const defined = VARIABLES[TEMPLATE_GROUPS[id]]
-  // A name the group doesn't define is validateRegistry's to report.
+  // Always found: an entry's type admits only the names its group defines.
   return TEMPLATE_VARIABLES[id].flatMap((name) => defined.find((v) => v.name === name) ?? [])
 }
 
@@ -882,7 +884,7 @@ export type PromptRegistry = {
   readonly templateGroups: Readonly<Record<string, ContextGroup>>
   readonly variables: Readonly<Record<ContextGroup, readonly VariableDef[]>>
   readonly templateVariables: Readonly<Record<string, readonly string[]>>
-  readonly displayGroups: Readonly<Record<string, readonly string[]>>
+  readonly displayGroups: Readonly<Partial<Record<DisplayGroupName, readonly string[]>>>
 }
 
 export const PROMPT_REGISTRY: PromptRegistry = {

@@ -191,11 +191,11 @@ Implementation notes.
   category in every group, and the derived groups held exactly the
   hand-kept names, four of them in another order; nothing reads the
   order.
-- **`TEMPLATE_VARIABLES`**, typed as `TEMPLATE_GROUPS` is: a string
-  index intersected with `Record<TemplateId, readonly string[]>`, so a
-  template id without an entry fails to compile.
-  Each entry is the exact keys the template's render passes, checked
-  against the code at planning:
+- **`TEMPLATE_VARIABLES`**, typed over `TemplateId`, each entry by the
+  names its template's group defines, so a template id without an
+  entry and a name the group lacks both fail to compile. Each entry is
+  the exact keys the template's render passes, checked against the
+  code at planning:
 
   | Templates                                                                                              | Keys                                                                                                 |
   | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -257,7 +257,8 @@ two kinds and gains the rest:
 
 On the shipped registry the two unmapped kinds can fire only for an id
 outside `TemplateId`, and the two display kinds not at all, since the
-groups are derived; an edit can trigger the other four. Each kind is
+groups are derived. An entry's unknown name doesn't compile, and an
+edit can trigger the other three. Each kind is
 proven on a fixture registry. The test helpers that stood in for the
 reverse direction (`templateContextMap.test.ts:17-38`) go.
 

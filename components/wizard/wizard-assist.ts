@@ -117,6 +117,15 @@ type WizardCall =
   | { shape: 'list'; guidance: string; suggested: readonly string[] }
   | { shape: 'refine'; current: unknown; instruction: string }
 
+type WizardTemplateId = Extract<TemplateId, `tmpl_wizard_${string}`>
+type RefineId = Extract<WizardTemplateId, `${string}_refine`>
+type ListId = typeof TEMPLATE_IDS.wizardLore | typeof TEMPLATE_IDS.wizardCast
+/** The one shape a template takes: a call of another shape would leave a variable it reads out. */
+type CallFor<Id extends WizardTemplateId> = Extract<
+  WizardCall,
+  { shape: Id extends RefineId ? 'refine' : Id extends ListId ? 'list' : 'generate' }
+>
+
 /**
  * Exactly the variables `TEMPLATE_VARIABLES` lists for a wizard template of this call's shape.
  * Projected, not spread: `step` and `effectiveDim*` are wizard mechanics no prompt should read.
@@ -177,10 +186,10 @@ export function wizardTemplateContext(
 
 // Ids in the context become placeholders through `idMap`, so a caller that reverse-substitutes
 // the reply through it reads real ids back out.
-function generateFromState<T>(
-  templateId: TemplateId,
+function generateFromState<T, Id extends WizardTemplateId>(
+  templateId: Id,
   schema: ZodType<T>,
-  call: WizardCall,
+  call: CallFor<Id>,
   idMap: IdBiMap,
   signal: AbortSignal,
   deps?: WizardAssistDeps,
@@ -232,9 +241,9 @@ function resolveOpening(
 
 // Generate and refine share the opening's id round-trip: ids go in as placeholders and the
 // reply's refs resolve back.
-async function openingCall(
-  templateId: TemplateId,
-  call: WizardCall,
+async function openingCall<Id extends WizardTemplateId>(
+  templateId: Id,
+  call: CallFor<Id>,
   signal: AbortSignal,
   deps?: WizardAssistDeps,
 ): Promise<GenerateStructuredResult<OpeningAssistValue>> {

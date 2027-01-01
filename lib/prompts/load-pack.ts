@@ -9,7 +9,7 @@ function described(violation: IncludeViolation): string {
     return `include cycle: ${[...violation.cycle, violation.cycle[0]].join(' > ')}`
   }
   const [source, group] =
-    'templateId' in violation
+    violation.templateId !== undefined
       ? [violation.templateId, violation.templateGroup]
       : [violation.sourceMacroId, violation.sourceMacroGroup]
   return violation.reason === 'missing-macro'

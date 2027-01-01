@@ -64,10 +64,10 @@ export type SectionedPrompt = RenderedPrompt & {
   readonly sections: { readonly system: HalfSections; readonly user: HalfSections }
 }
 
-/** Where an include sits: a template's half, or a macro. */
+/** Where an include sits: a template, in either half, or a macro. */
 export type IncludeSource =
-  | { templateId: string; templateGroup: ContextGroup }
-  | { sourceMacroId: string; sourceMacroGroup: ContextGroup }
+  | { templateId: string; templateGroup: ContextGroup; sourceMacroId?: never }
+  | { sourceMacroId: string; sourceMacroGroup: ContextGroup; templateId?: never }
 
 export type IncludeViolation =
   | (IncludeSource & { reason: 'missing-macro'; macroId: string })
