@@ -147,6 +147,11 @@ export function PiggybackRecordView({
           ))}
         </View>
       )}
+      {record.lines.some(({ cutOff }) => cutOff > 0) ? (
+        <Text size="xs" variant="muted">
+          {t('storySettings:memory.classifier.record.cutOffNote')}
+        </Text>
+      ) : null}
       <Text size="xs" variant="muted">
         {t('storySettings:memory.classifier.record.footnote', { count: RECORD_COUNTED_TURNS })}
       </Text>

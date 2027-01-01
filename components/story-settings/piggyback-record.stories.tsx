@@ -42,6 +42,7 @@ const COPY = {
   unknownModel: t('storySettings:memory.classifier.record.unknownModel'),
   fellBackHeading: t('storySettings:memory.classifier.record.fellBackHeading'),
   footnote: t('storySettings:memory.classifier.record.footnote', { count: 20 }),
+  cutOffNote: t('storySettings:memory.classifier.record.cutOffNote'),
 }
 const parsed = (count: number) => t('storySettings:memory.classifier.record.parsed', { count })
 const fellBack = (count: number) => t('storySettings:memory.classifier.record.fellBack', { count })
@@ -74,7 +75,7 @@ const turn = (
   cut: PiggybackRecordFellBack['cut'] = null,
 ): PiggybackRecordFellBack => ({ entryId: `entry_${position}`, position, fields, cut })
 
-/** Twenty turns over two models: one that writes the block most of the time, one newly picked. */
+/** Twenty turns over two models: one that writes the block most of the time, one tried once before. */
 const MIXED: PiggybackRecordData = {
   anyTried: true,
   lines: [
@@ -110,6 +111,7 @@ async function expectMixed() {
   await expectTurn(201, ['state', t('storySettings:memory.classifier.record.cut.maxOutput')])
   await expectTurn(196, ['sceneEntities'])
   await expectTurn(190, ['worldTimeDelta'])
+  await expect(screen.getByText(COPY.cutOffNote)).toBeVisible()
   await expect(screen.getByText(COPY.footnote)).toBeVisible()
   await expect(frame()).not.toHaveTextContent(COPY.noneYet)
 }
@@ -117,6 +119,22 @@ async function expectMixed() {
 export const TwoModels: Story = {
   args: { record: MIXED },
   play: expectMixed,
+}
+
+/** Words for a cut-off count alone: a model that falls back gets no advice on its limits. */
+export const FellBackWithNoneCutOff: Story = {
+  args: {
+    record: {
+      anyTried: true,
+      lines: [{ model: 'gemma-4-26b', parsed: 0, fellBack: 2, cutOff: 0 }],
+      fellBack: [turn(212, ['state']), turn(210, ['state'])],
+    },
+  },
+  play: async () => {
+    await expectLine('gemma-4-26b', [fellBack(2)])
+    await expect(screen.getByText(COPY.footnote)).toBeVisible()
+    await expect(frame()).not.toHaveTextContent(COPY.cutOffNote)
+  },
 }
 
 export const AllParsed: Story = {
@@ -256,6 +274,7 @@ type LongIdLine = Awaited<ReturnType<typeof longIdLine>>
 async function expectOneLine({ id, box }: LongIdLine) {
   await expect(box.top).toBeLessThan(id.bottom)
   await expect(box.left).toBeGreaterThanOrEqual(id.right)
+  await expect(box.right).toBeLessThanOrEqual(frame().getBoundingClientRect().right)
 }
 
 /** The id has the row's width to itself, cut; the counts stand under it, whole and in the frame. */

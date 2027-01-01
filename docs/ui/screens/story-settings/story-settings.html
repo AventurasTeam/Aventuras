@@ -846,7 +846,7 @@
 
         <div class="field-row">
           <div class="field-label">piggyback record
-            <span class="hint">last 20 turns that tried it, active branch &middot; <a href="#" style="color: var(--ink-faint);">demo states</a></span>
+            <span class="hint">active branch &middot; <a href="#" style="color: var(--ink-faint);">demo states</a></span>
           </div>
           <div class="piggyback-record">
             <div style="display: flex; gap: 4px; margin-bottom: 8px; font-size: 10px;">
@@ -855,22 +855,24 @@
               <span class="pb-tab" data-pbstate="parsed" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">all parsed</span>
             </div>
             <div class="pb-body" data-pbstate="none">
-              <span style="font-size: 12px; color: var(--ink-muted);">No turns on this branch have tried piggyback yet.</span>
+              <span style="font-size: 12px; color: var(--ink-muted);">No recent turn on this branch has tried piggyback yet.</span>
             </div>
             <div class="pb-body" data-pbstate="mixed" hidden>
               <div style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><b>gemma-4-26b-a4b</b> &middot; 14 parsed &middot; 3 fell back &middot; 1 cut off</div>
               <div style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px;"><b>qwen3-32b</b> &middot; 2 parsed</div>
-              <div style="font-size: 11px; color: var(--ink-muted);">fell back:</div>
+              <div style="font-size: 11px; color: var(--ink-muted);">Newest turns that fell back or were cut off</div>
               <div style="font-size: 11px;">transfers &middot; <a href="#" style="color: var(--ink-muted);">entry #212 &rarr;</a></div>
               <div style="font-size: 11px;">state (no block) &middot; <a href="#" style="color: var(--ink-muted);">entry #207 &rarr;</a></div>
               <div style="font-size: 11px;">state &middot; cut off at max output &middot; <a href="#" style="color: var(--ink-muted);">entry #201 &rarr;</a></div>
               <div style="font-size: 11px;">sceneEntities &middot; <a href="#" style="color: var(--ink-muted);">entry #196 &rarr;</a></div>
-              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">parsed means the block's format held; open a turn's &#127760; panel for its raw block</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Cut off means the reply ended before its block did, not that the model can't write one. If it keeps happening, a higher max output for the narrative model usually helps.</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Counts up to 20 of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.</div>
             </div>
             <div class="pb-body" data-pbstate="parsed" hidden>
               <div style="font-size: 12px;"><b>gemma-4-26b-a4b</b> &middot; 20 parsed</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Counts up to 20 of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.</div>
             </div>
-            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">with piggyback off and no tried turns, the record isn't shown</div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">with piggyback off and no tried turns, the record isn't shown &mdash; on a phone, or at a large system font, the counts go under the model id</div>
           </div>
         </div>
 

@@ -1015,9 +1015,13 @@ so the reader alone doesn't point at these turns.
 
 "Parsed" means the block's format held, not that what it extracted is
 right; the world-state panel shows that per turn. The record names the
-span it counts. With piggyback on and no tried turn yet, the record says
-none has tried it; with piggyback off it still shows earlier tries, and
-nothing when there are none. It updates as turns commit. On a phone, or
+span it counts. Once a count shows a cut-off turn, it says what that
+means, and that a higher max output for the narrative model usually
+helps. With piggyback on and no tried turn among those it reads, the
+record says no recent turn has tried it; with piggyback off it still
+shows earlier tries, and nothing when there are none. A failed read
+shows a muted line saying so, over an earlier record too, whose counts
+may no longer be the branch's. It updates as turns commit. On a phone, or
 at a large system font, a line's counts go under its model id; a long id
 truncates. The window of 20 is a starting guess, tuned in play.
 
@@ -1030,7 +1034,8 @@ stored per pass, so no line counts a pass's work:
 - **Idle** — when the last run finished, the entry it read through,
   and how many entries wait past it:
   `Last run 2 h ago, through entry #47. 3 entries waiting.` A part with
-  nothing stored is left out, and the count when none wait. With no
+  nothing stored is left out, and the count when none wait. A watermark
+  of 0, where an edit of the opening clamps it, counts as none. With no
   time and no watermark stored, the line says no update has run, and
   still gives the count:
   `No memory update has run on this branch yet. 3 entries waiting.`
@@ -1092,8 +1097,9 @@ while an embedder swap is pending, toasts why.
 A press over unsaved changes on the tab asks to save or discard them
 first
 ([`save-sessions.md → Navigate-away guard`](../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept)),
-and the pass starts once the tab is clean; Cancel starts nothing. The
-pass reads the stored settings, and no later pass reads its turns again,
+and the pass starts once the tab is clean; Cancel starts nothing. A
+pending embedder swap refuses the press before it asks, so no edit is
+given up for a pass that can't start. The pass reads the stored settings, and no later pass reads its turns again,
 so with `Create mentioned places` switched on but unsaved it would miss
 their places for good ([Mentioned places](#mentioned-places)).
 
