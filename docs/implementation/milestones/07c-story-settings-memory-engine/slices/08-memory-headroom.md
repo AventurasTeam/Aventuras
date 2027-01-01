@@ -988,12 +988,14 @@ One pull request.
   regained focus starts nothing until both are valid again.
 - **Past the count cache's 2,000,000 characters, both halves together,
   the check encodes the user half whole,** so `promptEstimateOf` no
-  longer equals its count as Scope and criterion 2 say. It errs low, by
-  about 2% (531,716 against 542,315 in one measurement), so there the
-  line can promise room the check then refuses. Encoding the whole half
-  in the estimate as well would block the UI for half a second and more
-  on each one (0.56 s for 2.1 million characters on the desktop, under
-  load), so it is left as a limit: a provisional choice.
+  longer equals its count as Scope and criterion 2 say. Past that size
+  the two figures can part, usually with the estimate low: 2% in the
+  largest gap measured (531,716 against 542,315), under half a percent
+  in eleven others. So the line can promise room the check then refuses.
+  Encoding the whole half in the estimate as well would block the UI for
+  half a second and more on each one (0.56 s for 2.1 million characters
+  on the desktop, under load), so it is left as a limit: a provisional
+  choice.
 - **The estimate reads the stored `piggybackMode` for now,** though canon
   names the draft's: `MemoryKnobsDraft` has no such key before Slice 7c.3.
   The second of 7c.3 and 7c.8 to land wires it (7c.3's criterion 30).
