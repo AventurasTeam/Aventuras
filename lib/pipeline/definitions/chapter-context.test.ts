@@ -8,14 +8,10 @@ import {
   renderTemplate,
   TEMPLATE_IDS,
   templateReads,
-  VARIABLES,
+  variableNamesForTemplate,
+  type TemplateId,
 } from '@/lib/prompts'
 import { renderWith } from '@/lib/prompts/engine'
-import {
-  BOUNDARY_ONLY_CHAPTER_VARIABLES,
-  CLOSE_ONLY_CHAPTER_VARIABLES,
-  MERGE_ONLY_CHAPTER_VARIABLES,
-} from '@/lib/prompts/templateContextMap'
 
 import {
   buildChapterContext,
@@ -73,55 +69,34 @@ const NO_LEAD = {
   nameOf: (): string | undefined => undefined,
 } as const
 
-// The close-only variables are a close task's to set, the merge-only ones the merge's and the
-// boundary-only ones boundary selection's; the whole-chapter and part calls read the rest.
-const notMetadata: readonly string[] = [
-  ...CLOSE_ONLY_CHAPTER_VARIABLES,
-  ...MERGE_ONLY_CHAPTER_VARIABLES,
-  ...BOUNDARY_ONLY_CHAPTER_VARIABLES,
-]
-const metadataVariables = (): string[] =>
-  VARIABLES.chapter.map((v) => v.name).filter((name) => !notMetadata.includes(name))
+const variablesOf = (id: TemplateId): string[] => [...variableNamesForTemplate(id)].sort()
 
 // Each mode's paragraph on reading a user's turn (ui/principles.md → Mode), as the system says it.
 const ADVENTURE_TURN_RULE = 'Each is what the lead does, says or attempts'
 const CREATIVE_TURN_RULE = 'Each is a direction or prose'
 
 describe('buildChapterContext', () => {
-  it('emits exactly the variables pinned for the chapter group, the close-only ones aside', () => {
-    const context = buildChapterContext({
-      entries: ENTRIES,
-      previousChapterSummary: null,
-      threads: [],
-      mode: 'adventure',
-      ...NO_LEAD,
-    })
-    expect(Object.keys(context).sort()).toEqual(metadataVariables().sort())
-  })
+  it.each([TEMPLATE_IDS.chapterMetadata, TEMPLATE_IDS.chapterMetadataPart])(
+    'emits exactly the variables of %s',
+    (templateId) => {
+      const input = { entries: ENTRIES, mode: 'adventure', ...NO_LEAD } as const
+      const first = buildChapterContext({ ...input, previousChapterSummary: null, threads: [] })
+      const later = buildChapterContext({
+        ...input,
+        previousChapterSummary: SUMMARY,
+        threads: THREADS,
+      })
+      expect(Object.keys(first).sort()).toEqual(variablesOf(templateId))
+      expect(Object.keys(later).sort()).toEqual(variablesOf(templateId))
+    },
+  )
 
   it.each([TEMPLATE_IDS.chapterMetadata, TEMPLATE_IDS.chapterMetadataPart])(
     'is what %s reads, and all of it',
     (templateId) => {
-      expect([...templateReads(templateId)].sort()).toEqual(metadataVariables().sort())
+      expect([...templateReads(templateId)].sort()).toEqual(variablesOf(templateId))
     },
   )
-
-  // Only a close task's, the merge's or boundary's render sets these; the metadata call's leaves them.
-  it('sets none of the close-only, merge-only or boundary-only variables', () => {
-    const context: Record<string, unknown> = buildChapterContext({
-      entries: ENTRIES,
-      previousChapterSummary: SUMMARY,
-      threads: THREADS,
-      mode: 'adventure',
-      ...NO_LEAD,
-    })
-    expect(CLOSE_ONLY_CHAPTER_VARIABLES).toContain('closeCharacters')
-    expect(CLOSE_ONLY_CHAPTER_VARIABLES.filter((name) => Object.hasOwn(context, name))).toEqual([])
-    expect(MERGE_ONLY_CHAPTER_VARIABLES.filter((name) => Object.hasOwn(context, name))).toEqual([])
-    expect(BOUNDARY_ONLY_CHAPTER_VARIABLES.filter((name) => Object.hasOwn(context, name))).toEqual(
-      [],
-    )
-  })
 
   // A row written before the write-path strip still carries its trailing block, and an entry id
   // would leak raw: `entry_` doesn't substitute.
@@ -456,22 +431,15 @@ describe("a chapter in parts: a part's call and the merge", () => {
     expect(system).not.toContain('Find the heir')
   })
 
-  it('emits exactly what the merge template reads: the summaries, the prior summary and the threads', () => {
+  it("emits exactly the merge's variables, and the merge template reads them all", () => {
     const context = buildChapterMergeContext({
       partSummaries: PART_SUMMARIES,
       previousChapterSummary: null,
       threads: [],
     })
-    expect(Object.keys(context).sort()).toEqual([
-      'partSummaries',
-      'previousChapterSummary',
-      'threads',
-    ])
-    expect([...templateReads(TEMPLATE_IDS.chapterMetadataMerge)].sort()).toEqual([
-      'partSummaries',
-      'previousChapterSummary',
-      'threads',
-    ])
+    const expected = variablesOf(TEMPLATE_IDS.chapterMetadataMerge)
+    expect(Object.keys(context).sort()).toEqual(expected)
+    expect([...templateReads(TEMPLATE_IDS.chapterMetadataMerge)].sort()).toEqual(expected)
   })
 
   it('keeps the pending and active threads for the merge, each title on one line', () => {
@@ -560,8 +528,8 @@ describe('buildCloseTurns', () => {
     ).toThrow('entry_close_3')
   })
 
-  // A close task's render sets the close-only key; the prose macro must read it in this shape.
-  it('feeds the prose macro under the close-only variable', () => {
+  // A close task's render sets closeTurns; the prose macro must read it in this shape.
+  it('feeds the prose macro as closeTurns', () => {
     const probe = 'tmpl_close_prose_probe'
     const { engine } = loadPack({
       ...bundledPack,
@@ -574,10 +542,8 @@ describe('buildCloseTurns', () => {
         },
       },
     })
-    const [key] = CLOSE_ONLY_CHAPTER_VARIABLES
-
     const { system } = renderWith(engine, probe, {
-      [key]: buildCloseTurns(ENTRIES, handleOf, CLOSE_UNMARKED),
+      closeTurns: buildCloseTurns(ENTRIES, handleOf, CLOSE_UNMARKED),
     })
 
     expect(system).toBe(

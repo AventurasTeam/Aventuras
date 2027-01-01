@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { PromptHalves, ResolveModelConfig } from '@/lib/ai'
+import type { PromptHalves } from '@/lib/ai'
 import { __clearPromptCountCache, countPromptTokens } from '@/lib/ai/context-window'
-import { entities, storyEntries, threads } from '@/lib/db'
+import { storyEntries } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { TEMPLATE_IDS } from '@/lib/prompts'
 import { resetAllStores } from '@/lib/stores'
@@ -15,18 +15,24 @@ import {
   promptContextFor as awarenessContextFor,
   seedAwarenessWorld,
 } from './__tests__/close-awareness-fixture'
-import { seedCharacter, seedHappening } from './__tests__/happening-tools-fixture'
+import {
+  ARIA,
+  GONE,
+  happeningsContextFor,
+  MARA,
+  seedStartRows,
+  taskContextFor,
+  WREN,
+} from './__tests__/task-context'
 import { awarenessTask } from './close-awareness'
 import { happeningsTask } from './happenings'
-import { IDENTITY_READ_FIELDS, identityTask } from './identity'
-import { CloseIds } from './ids'
+import { identityTask } from './identity'
 import { lifecycleTask } from './lifecycle'
 import { loreTask } from './lore'
-import type { CloseTaskDef, TaskPromptContext } from './task'
+import type { CloseTaskDef } from './task'
 import { threadsTask } from './threads'
 import { blankTurns, hasTurns, readTaskTurns, renderClosePrompt } from './turns'
 import { upkeepTask } from './upkeep'
-import { phaseContextFor } from '../../__tests__/phase-context'
 import {
   flagLead,
   openCloseFixture,
@@ -35,7 +41,6 @@ import {
   stampLead,
   type CloseFixture,
 } from '../__tests__/close-fixture'
-import { setCloseClusters } from '../close-intermediates'
 
 const { countTokensSpy } = vi.hoisted(() => ({
   countTokensSpy: vi.fn<(text: string) => number>(),
@@ -47,27 +52,6 @@ vi.mock('@/lib/tokens', async (importOriginal) => {
   countTokensSpy.mockImplementation(actual.countTokens as (text: string) => number)
   return { ...actual, countTokens: countTokensSpy }
 })
-
-// A task's start and render make no call, so the config is only carried.
-const NO_MODELS: ResolveModelConfig = { providers: [], profiles: [], assignments: {} }
-
-const WREN = 'char_00000000-0000-4000-8000-00000000c001'
-const ARIA = 'char_00000000-0000-4000-8000-00000000c00a'
-// Stamped on entries, never written as a row: a character since deleted.
-const GONE = 'char_00000000-0000-4000-8000-00000000c0ff'
-const MARA = 'char_00000000-0000-4000-8000-00000000c003'
-const LIGHT = 'hap_00000000-0000-4000-8000-00000000c101'
-const SIGNAL = 'hap_00000000-0000-4000-8000-00000000c102'
-
-// Two of Mara's happenings in one cluster, as the range embed leaves them for Happenings.
-async function happeningsContextFor(fx: CloseFixture): Promise<TaskPromptContext> {
-  await seedCharacter(fx, MARA, 'Mara')
-  await seedHappening(fx, { id: LIGHT, title: 'A light on the far bank', at: 2, cast: [MARA] })
-  await seedHappening(fx, { id: SIGNAL, title: 'Mara signals from the bank', at: 4, cast: [MARA] })
-  const ctx = taskContextFor(fx)
-  setCloseClusters(ctx.phase.intermediates, [[LIGHT, SIGNAL]])
-  return ctx
-}
 
 const idsOf = (fx: CloseFixture, from: number, to?: number): string[] =>
   fx.entries.slice(from, to).map(({ id }) => id)
@@ -81,38 +65,6 @@ const PROSE_TASKS: readonly (readonly [string, CloseTaskDef])[] = [
   ['Lifecycle', lifecycleTask],
 ]
 
-// As the agent phase does before any task: every fixture entry a turn, t1 the first.
-function taskContextFor(
-  fx: CloseFixture,
-  taskEntryIds: readonly string[] = fx.entries.map(({ id }) => id),
-): TaskPromptContext {
-  const ids = new CloseIds()
-  ids.showTurns(fx.entries.map(({ id }) => id))
-  const actionId = 'act_turns_test'
-  return {
-    db: fx.ctx.db,
-    branchId: fx.branchId,
-    endEntryId: fx.entries.at(-1)!.id,
-    task: 'identity',
-    part: 1,
-    ids,
-    readFields: IDENTITY_READ_FIELDS,
-    survivorOf: () => undefined,
-    clusterOf: () => undefined,
-    landedCalls: () => 0,
-    loreCreateCap: 3,
-    phase: phaseContextFor({
-      actionId,
-      db: fx.ctx.db,
-      runInTransaction: fx.ctx.runInTransaction,
-      storyId: fx.storyId,
-      branchId: fx.branchId,
-    }),
-    taskEntryIds,
-    config: NO_MODELS,
-  }
-}
-
 async function setEntry(
   fx: CloseFixture,
   id: string,
@@ -125,62 +77,6 @@ async function setEntry(
 }
 
 const encodedTexts = (): string[] => countTokensSpy.mock.calls.map(([text]) => text)
-
-// Rows for both starts: Wren in the first turn's scene for Identity, an open thread for Threads.
-async function seedStartRows(fx: CloseFixture): Promise<void> {
-  const wren = WREN
-  await fx.ctx.db.insert(entities).values({
-    id: wren,
-    branchId: fx.branchId,
-    kind: 'character',
-    name: 'Wren',
-    description: 'A courier.',
-    status: 'active',
-    retiredReason: null,
-    injectionMode: 'auto',
-    state: null,
-    keywords: [],
-    createdAt: 1,
-    updatedAt: 1,
-  })
-  // A bare place in the scene, so Upkeep has a row to show.
-  const ford = 'loc_00000000-0000-4000-8000-00000000c002'
-  await fx.ctx.db.insert(entities).values({
-    id: ford,
-    branchId: fx.branchId,
-    kind: 'location',
-    name: 'The ford',
-    status: 'active',
-    injectionMode: 'auto',
-    createdAt: 1,
-    updatedAt: 1,
-  })
-  await fx.ctx.db.insert(threads).values({
-    id: 'thr_00000000-0000-4000-8000-000000000001',
-    branchId: fx.branchId,
-    title: 'Deliver the letter',
-    description: 'Wren carries a sealed letter to the reeve.',
-    status: 'active',
-    category: 'quest',
-    icon: 'scroll',
-    injectionMode: 'auto',
-    triggeredAtEntryId: null,
-    resolvedAtEntryId: null,
-    embeddingStale: 0,
-    createdAt: 1,
-    updatedAt: 1,
-  })
-  const first = fx.entries[0]!.id
-  const where = and(eq(storyEntries.branchId, fx.branchId), eq(storyEntries.id, first))
-  const [row] = await fx.ctx.db
-    .select({ metadata: storyEntries.metadata })
-    .from(storyEntries)
-    .where(where)
-  await fx.ctx.db
-    .update(storyEntries)
-    .set({ metadata: { ...row!.metadata!, sceneEntities: [wren, ford] } })
-    .where(where)
-}
 
 describe('readTaskTurns → proseTokens', () => {
   it("sums each entry's stored count, and counts a null one from its prose without its blocks", async () => {

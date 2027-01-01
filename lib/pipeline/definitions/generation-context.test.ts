@@ -13,7 +13,14 @@ import {
 import { logger } from '@/lib/diagnostics'
 import { IdBiMap } from '@/lib/ids'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
-import { renderTemplate, TEMPLATE_IDS, VARIABLES, type TemplateId } from '@/lib/prompts'
+import {
+  renderTemplate,
+  TEMPLATE_GROUPS,
+  TEMPLATE_IDS,
+  variableNamesForTemplate,
+  VARIABLES,
+  type TemplateId,
+} from '@/lib/prompts'
 import type {
   Candidate,
   CandidateKind,
@@ -237,12 +244,13 @@ describe('buildGenerationContext', () => {
     })
   })
 
-  it('emits every variable the generationContext registry pins', async () => {
-    const ctx = await buildContext({})
-    for (const variable of VARIABLES.generationContext) {
-      expect(Object.keys(ctx)).toContain(variable.name)
-    }
-  })
+  it.each(Object.values(TEMPLATE_IDS).filter((id) => TEMPLATE_GROUPS[id] === 'generationContext'))(
+    'emits exactly the variables of %s',
+    async (templateId) => {
+      const ctx = await buildContext({ templateId })
+      expect(Object.keys(ctx).sort()).toEqual([...variableNamesForTemplate(templateId)].sort())
+    },
+  )
 
   it('normalizes whitespace-only definitional fields to empty string', async () => {
     const ctx = await buildContext({})
@@ -627,12 +635,6 @@ describe('buildGenerationContext', () => {
     // Same fallback the reader's world-time footer uses (resolveCalendar) —
     // prompt and footer must describe the same calendar.
     expect(unknownCtx.calendarVocabulary).toEqual(describeCalendarVocabulary(EARTH_GREGORIAN))
-  })
-
-  it('emits no runtime key the generationContext registry does not define', async () => {
-    const ctx = await buildContext({})
-    const defined = VARIABLES.generationContext.map((v) => v.name)
-    expect(Object.keys(ctx).filter((key) => !defined.includes(key))).toEqual([])
   })
 })
 

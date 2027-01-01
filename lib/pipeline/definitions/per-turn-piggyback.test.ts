@@ -28,7 +28,13 @@ import type {
   Pipeline,
   PreflightSnapshot,
 } from '@/lib/pipeline/types'
-import { bundledPack, MACRO_IDS } from '@/lib/prompts'
+import {
+  bundledPack,
+  MACRO_IDS,
+  renderTemplate,
+  TEMPLATE_IDS,
+  variableNamesForTemplate,
+} from '@/lib/prompts'
 import type { EntityRow, LoreRow, RetrievalSuccess } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { currentStoryStore, entitiesStore, resetAllStores } from '@/lib/stores'
@@ -91,6 +97,8 @@ vi.mock('@/lib/ai', async (importOriginal) => {
   }
 })
 
+vi.mock('@/lib/prompts', { spy: true })
+
 let phaseDb: PhaseDb
 
 beforeAll(async () => {
@@ -112,6 +120,7 @@ describe('per-turn-piggyback', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     generateStructuredMock.mockReset()
+    vi.mocked(renderTemplate).mockClear()
     resetAllStores()
     resetPhaseDb(phaseDb)
   })
@@ -1647,6 +1656,18 @@ describe('per-turn-piggyback', () => {
         expect(generateStructuredMock).toHaveBeenCalledOnce()
         return generateStructuredMock.mock.calls[0]![1]
       }
+
+      // The builder's parity case can't see a key dropped or added between it and the render.
+      it('renders with exactly the variables its template lists', async () => {
+        await renderFallbackPrompt()
+
+        const id = TEMPLATE_IDS.piggybackFallbackClassifier
+        expect(
+          vi
+            .mocked(renderTemplate)
+            .mock.calls.map(([of, context]) => [of, Object.keys(context).sort()]),
+        ).toEqual([[id, [...variableNamesForTemplate(id)].sort()]])
+      })
 
       it('renders the memory blocks, in-scene and location sections, and the calendar', async () => {
         const { system, user } = await renderFallbackPrompt({

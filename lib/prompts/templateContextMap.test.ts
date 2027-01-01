@@ -2,40 +2,18 @@ import { describe, expect, it } from 'vitest'
 
 import { TEMPLATE_IDS } from './ids'
 import {
-  BOUNDARY_ONLY_CHAPTER_VARIABLES,
-  CLOSE_ONLY_CHAPTER_VARIABLES,
+  DISPLAY_GROUP_NAMES,
   DISPLAY_GROUPS,
-  MERGE_ONLY_CHAPTER_VARIABLES,
   TEMPLATE_GROUPS,
+  TEMPLATE_VARIABLES,
   VARIABLES,
   validateRegistry,
-  type VariableDef,
+  variableNamesForTemplate,
+  variablesForTemplate,
+  type PromptRegistry,
 } from './templateContextMap'
 
 const ALL_VARIABLES = Object.values(VARIABLES).flat()
-
-// validateRegistry only walks display groups toward variables, leaving both
-// reverse directions unchecked: a defined variable in no group, and a
-// `category` naming no group. DISPLAY_GROUPS and `category` are two
-// hand-maintained copies of one grouping with nothing tying them together.
-const ungroupedNames = (defs: readonly VariableDef[]) => {
-  const grouped = new Set(Object.values(DISPLAY_GROUPS).flat())
-  return defs.filter((v) => !grouped.has(v.name)).map((v) => v.name)
-}
-
-const strayCategories = (defs: readonly VariableDef[]) => {
-  const groups = new Set(Object.keys(DISPLAY_GROUPS))
-  return defs.filter((v) => !groups.has(v.category)).map((v) => `${v.name} -> ${v.category}`)
-}
-
-// Positive control for both checks above: one variable that is wrong in both
-// directions at once, so neither assertion can pass by finding nothing to look at.
-const GHOST: VariableDef = {
-  name: 'ghostVariable',
-  type: 'string',
-  category: 'Bogus Group That Does Not Exist',
-  description: 'Defined nowhere, grouped nowhere.',
-}
 
 describe('templateContextMap', () => {
   it('maps every shipped template id to a group', () => {
@@ -51,120 +29,45 @@ describe('templateContextMap', () => {
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS.chapterMetadataMerge]).toBe('chapter')
   })
 
-  it("defines the chapter group's variables: the metadata builders', a close task's and boundary's", () => {
-    expect(VARIABLES.chapter.map((v) => v.name)).toEqual([
-      'entries',
-      'previousChapterSummary',
-      'threads',
-      'mode',
-      'lead',
-      'narration',
-      'partSummaries',
-      'closeTurns',
-      'closeCharacters',
-      'closeFactions',
-      'closeThreads',
-      'closeWritesSoFar',
-      'closeSoftCaps',
-      'closeHappeningClusters',
-      'closeLore',
-      'closeLoreLimits',
-      'closeUpkeepRows',
-      'closeUpkeepHappenings',
-      'closeLifecycleRows',
-      'closeAwarenessRows',
-      'closeChapterSummary',
-      'closeChapterTurns',
-      'boundaryCandidates',
-      'boundaryLengthFrom',
-      'boundaryLengthTo',
-      'boundaryActiveThreads',
+  // The editor files a variable by its category.
+  it("defines the chapter group's variables, each under its display group", () => {
+    expect(VARIABLES.chapter.map((v) => [v.name, v.category])).toEqual([
+      ['entries', 'Story'],
+      ['previousChapterSummary', 'Story'],
+      ['threads', 'Plot'],
+      ['mode', 'Story Config'],
+      ['lead', 'Entities'],
+      ['narration', 'Story Config'],
+      ['partSummaries', 'Story'],
+      ['closeTurns', 'Story'],
+      ['closeCharacters', 'Entities'],
+      ['closeFactions', 'Entities'],
+      ['closeThreads', 'Plot'],
+      ['closeWritesSoFar', 'Story'],
+      ['closeSoftCaps', 'Story Config'],
+      ['closeHappeningClusters', 'Plot'],
+      ['closeLore', 'Retrieval'],
+      ['closeLoreLimits', 'Story Config'],
+      ['closeUpkeepRows', 'Entities'],
+      ['closeUpkeepHappenings', 'Plot'],
+      ['closeLifecycleRows', 'Entities'],
+      ['closeAwarenessRows', 'Plot'],
+      ['closeChapterSummary', 'Story'],
+      ['closeChapterTurns', 'Story'],
+      ['boundaryCandidates', 'Story'],
+      ['boundaryLengthFrom', 'Story Config'],
+      ['boundaryLengthTo', 'Story Config'],
+      ['boundaryActiveThreads', 'Plot'],
     ])
   })
 
-  // memory/chapter-close.md → Phase 2: the metadata and part calls read both; a close task its lead.
-  it("files the chapter group's lead under Entities and its narration under Story Config, neither close-only", () => {
-    const closeOnly: readonly string[] = CLOSE_ONLY_CHAPTER_VARIABLES
-    expect(closeOnly).not.toContain('lead')
-    expect(closeOnly).not.toContain('narration')
-    const defs = VARIABLES.chapter.filter((v) => v.name === 'lead' || v.name === 'narration')
-    expect(defs.map((v) => [v.name, v.type, v.category])).toEqual([
-      ['lead', '{ id?, name } | null', 'Entities'],
-      ['narration', "'first' | 'second' | 'third'", 'Story Config'],
-    ])
-    expect(DISPLAY_GROUPS.Entities).toContain('lead')
-    expect(DISPLAY_GROUPS['Story Config']).toContain('narration')
-  })
-
-  // Only a close task's render sets them, so the metadata call may leave them unset.
-  it('lists the close-only chapter variables, none of them required', () => {
-    const closeOnly: readonly string[] = CLOSE_ONLY_CHAPTER_VARIABLES
-    expect(CLOSE_ONLY_CHAPTER_VARIABLES).toEqual([
-      'closeTurns',
-      'closeCharacters',
-      'closeFactions',
-      'closeThreads',
-      'closeWritesSoFar',
-      'closeSoftCaps',
-      'closeHappeningClusters',
-      'closeLore',
-      'closeLoreLimits',
-      'closeUpkeepRows',
-      'closeUpkeepHappenings',
-      'closeLifecycleRows',
-      'closeAwarenessRows',
-      'closeChapterSummary',
-      'closeChapterTurns',
-    ])
-    expect(
-      VARIABLES.chapter.filter((v) => closeOnly.includes(v.name)).map((v) => [v.name, v.required]),
-    ).toEqual([
-      ['closeTurns', false],
-      ['closeCharacters', false],
-      ['closeFactions', false],
-      ['closeThreads', false],
-      ['closeWritesSoFar', false],
-      ['closeSoftCaps', false],
-      ['closeHappeningClusters', false],
-      ['closeLore', false],
-      ['closeLoreLimits', false],
-      ['closeUpkeepRows', false],
-      ['closeUpkeepHappenings', false],
-      ['closeLifecycleRows', false],
-      ['closeAwarenessRows', false],
-      ['closeChapterSummary', false],
-      ['closeChapterTurns', false],
-    ])
-  })
-
-  // Only the merge of a chapter closed in parts sets it; every other metadata call leaves it unset.
-  it('lists the merge-only chapter variable, not required, filed under Story', () => {
-    expect(MERGE_ONLY_CHAPTER_VARIABLES).toEqual(['partSummaries'])
-    expect(VARIABLES.chapter.find((v) => v.name === 'partSummaries')).toMatchObject({
-      type: 'string[]',
-      category: 'Story',
-      required: false,
-    })
-    expect(DISPLAY_GROUPS.Story).toContain('partSummaries')
-  })
-
-  // Only boundary selection's render sets them (chapter-close.md → Phase 1).
-  it('lists the boundary-only chapter variables, none required, each under its display group', () => {
-    expect(BOUNDARY_ONLY_CHAPTER_VARIABLES).toEqual([
-      'boundaryCandidates',
-      'boundaryLengthFrom',
-      'boundaryLengthTo',
-      'boundaryActiveThreads',
-    ])
-    const boundaryOnly: readonly string[] = BOUNDARY_ONLY_CHAPTER_VARIABLES
-    const defs = VARIABLES.chapter.filter((v) => boundaryOnly.includes(v.name))
-    expect(defs.map((v) => [v.name, v.category, v.required])).toEqual([
-      ['boundaryCandidates', 'Story', false],
-      ['boundaryLengthFrom', 'Story Config', false],
-      ['boundaryLengthTo', 'Story Config', false],
-      ['boundaryActiveThreads', 'Plot', false],
-    ])
-    for (const def of defs) expect(DISPLAY_GROUPS[def.category], def.name).toContain(def.name)
+  // memory/chapter-close.md → Phase 2: the metadata and part calls read the first two, a close task
+  // its lead, and the merge the part summaries.
+  it("types the chapter group's lead, narration and part summaries", () => {
+    const typeOf = (name: string) => VARIABLES.chapter.find((v) => v.name === name)?.type
+    expect(typeOf('lead')).toBe('{ id?, name } | null')
+    expect(typeOf('narration')).toBe("'first' | 'second' | 'third'")
+    expect(typeOf('partSummaries')).toBe('string[]')
   })
 
   it('maps the boundary template to the chapter group', () => {
@@ -181,50 +84,20 @@ describe('templateContextMap', () => {
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS.closeAwareness]).toBe('chapter')
   })
 
-  // The editor files a variable by its display group; `category` must name the same one.
-  it('files each close-only variable under the display group its category names', () => {
-    const closeOnly: readonly string[] = CLOSE_ONLY_CHAPTER_VARIABLES
-    const categories = Object.fromEntries(
-      VARIABLES.chapter.filter((v) => closeOnly.includes(v.name)).map((v) => [v.name, v.category]),
-    )
-    expect(categories).toEqual({
-      closeTurns: 'Story',
-      closeCharacters: 'Entities',
-      closeFactions: 'Entities',
-      closeThreads: 'Plot',
-      closeWritesSoFar: 'Story',
-      closeSoftCaps: 'Story Config',
-      closeHappeningClusters: 'Plot',
-      closeLore: 'Retrieval',
-      closeLoreLimits: 'Story Config',
-      closeUpkeepRows: 'Entities',
-      closeUpkeepHappenings: 'Plot',
-      closeLifecycleRows: 'Entities',
-      closeAwarenessRows: 'Plot',
-      closeChapterSummary: 'Story',
-      closeChapterTurns: 'Story',
-    })
-    for (const [name, category] of Object.entries(categories))
-      expect(DISPLAY_GROUPS[category], name).toContain(name)
-  })
+  // Canon's six groups, in its order (architecture.md → Variable registry).
+  it('groups every variable under its category, each name in exactly one group', () => {
+    const groups = ['Story', 'Entities', 'Plot', 'Retrieval', 'Story Config', 'Generation Results']
+    expect([...DISPLAY_GROUP_NAMES]).toEqual(groups)
+    expect(Object.keys(DISPLAY_GROUPS)).toEqual(groups)
 
-  it('passes integrity validation on the shipped registry', () => {
-    expect(validateRegistry(Object.values(TEMPLATE_IDS))).toEqual([])
-  })
-
-  it('reports an unmapped template id', () => {
-    const issues = validateRegistry([...Object.values(TEMPLATE_IDS), 'tmpl_ghost'])
-    expect(issues).toContainEqual({ kind: 'unmapped-template', id: 'tmpl_ghost' })
-  })
-
-  it('surfaces every defined variable in some display group', () => {
-    expect(ungroupedNames(ALL_VARIABLES)).toEqual([])
-    expect(ungroupedNames([GHOST])).toEqual(['ghostVariable'])
-  })
-
-  it('gives every variable a category that names a display group', () => {
-    expect(strayCategories(ALL_VARIABLES)).toEqual([])
-    expect(strayCategories([GHOST])).toEqual(['ghostVariable -> Bogus Group That Does Not Exist'])
+    const groupsListing = (name: string) =>
+      Object.entries(DISPLAY_GROUPS).flatMap(([group, names]) =>
+        names.filter((listed) => listed === name).map(() => group),
+      )
+    // Four context groups define `lead`.
+    expect(ALL_VARIABLES.filter((v) => v.name === 'lead')).toHaveLength(4)
+    expect(groupsListing('lead')).toEqual(['Entities'])
+    for (const v of ALL_VARIABLES) expect(groupsListing(v.name), v.name).toEqual([v.category])
   })
 
   // Every variable whose rows carry an entity's `state` documents the view's structure.
@@ -267,13 +140,298 @@ describe('templateContextMap', () => {
     )
     expect(blanks).toEqual([])
   })
+})
 
-  it('reports a dangling display variable', () => {
-    const issues = validateRegistry(Object.values(TEMPLATE_IDS), { Bogus: ['nonexistent_var'] })
-    expect(issues).toContainEqual({
-      kind: 'dangling-display-variable',
-      displayGroup: 'Bogus',
-      name: 'nonexistent_var',
+type UniformTemplate =
+  | 'perTurnNarrative'
+  | 'piggybackFallbackClassifier'
+  | 'suggestionRefresh'
+  | 'periodicClassifier'
+
+// Stated, not derived: each is the keys its template's render passes, in entry order.
+const EXPECTED_ENTRIES: Record<Exclude<keyof typeof TEMPLATE_IDS, UniformTemplate>, string> = {
+  chapterBoundary: 'boundaryCandidates boundaryLengthFrom boundaryLengthTo boundaryActiveThreads',
+  chapterMetadata: 'entries previousChapterSummary threads mode lead narration',
+  chapterMetadataPart: 'entries previousChapterSummary threads mode lead narration',
+  chapterMetadataMerge: 'partSummaries previousChapterSummary threads',
+  closeHappenings: 'mode lead closeWritesSoFar closeHappeningClusters',
+  closeAwareness:
+    'mode lead closeWritesSoFar closeAwarenessRows closeChapterSummary closeChapterTurns',
+  closeLore: 'mode lead closeWritesSoFar closeTurns closeLore closeLoreLimits',
+  closeIdentity:
+    'mode lead closeWritesSoFar closeTurns closeCharacters closeFactions closeSoftCaps',
+  closeThreads: 'mode lead closeWritesSoFar closeTurns closeThreads',
+  closeUpkeep: 'mode lead closeWritesSoFar closeTurns closeUpkeepRows closeUpkeepHappenings',
+  closeLifecycle: 'mode lead closeWritesSoFar closeTurns closeLifecycleRows',
+  wizardOpening: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardTitleChips: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardDescription: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardGenre: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardTone: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardSetting: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardLore: 'definition leadEntityId lead startTime cast opening lore guidance suggested',
+  wizardCast: 'definition leadEntityId lead startTime cast opening lore guidance suggested',
+  wizardOpeningRefine:
+    'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardDescriptionRefine:
+    'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardGenreRefine: 'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardToneRefine: 'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardSettingRefine:
+    'definition leadEntityId lead startTime cast opening lore current instruction',
+}
+
+describe('TEMPLATE_VARIABLES', () => {
+  it.each(Object.entries(EXPECTED_ENTRIES))('lists what the %s render passes', (key, names) => {
+    const id = TEMPLATE_IDS[key as keyof typeof TEMPLATE_IDS]
+    expect(TEMPLATE_VARIABLES[id]).toEqual(names.split(' '))
+  })
+
+  it.each([
+    ['perTurnNarrative', 'generationContext', 38],
+    ['piggybackFallbackClassifier', 'generationContext', 38],
+    ['suggestionRefresh', 'generationContext', 38],
+    ['periodicClassifier', 'classifierContext', 10],
+  ] as const)('gives %s every %s variable', (key, group, count) => {
+    const entry = TEMPLATE_VARIABLES[TEMPLATE_IDS[key]]
+    expect(entry).toHaveLength(count)
+    expect(entry).toEqual(VARIABLES[group].map((v) => v.name))
+  })
+})
+
+describe('variablesForTemplate and variableNamesForTemplate', () => {
+  // Neither entry follows its group's own order, so a lookup that walked the group would fail.
+  it.each([
+    ['closeLore', 'chapter'],
+    ['wizardOpeningRefine', 'wizard'],
+  ] as const)("resolve %s's entry against the %s group, in entry order", (key, group) => {
+    const id = TEMPLATE_IDS[key]
+    const names = EXPECTED_ENTRIES[key].split(' ')
+    const defs = variablesForTemplate(id)
+    expect(defs.map((v) => v.name)).toEqual(names)
+    expect(defs.filter((v) => !VARIABLES[group].includes(v))).toEqual([])
+    expect(variableNamesForTemplate(id)).toEqual(new Set(names))
+  })
+
+  it('resolve a uniform template to its whole group', () => {
+    const id = TEMPLATE_IDS.perTurnNarrative
+    expect(variablesForTemplate(id)).toEqual(VARIABLES.generationContext)
+    expect(variableNamesForTemplate(id)).toEqual(
+      new Set(VARIABLES.generationContext.map((v) => v.name)),
+    )
+  })
+
+  // `lead` is defined in four groups, each worded for its own templates.
+  it.each([
+    [TEMPLATE_IDS.perTurnNarrative, 'generationContext'],
+    [TEMPLATE_IDS.closeLore, 'chapter'],
+    [TEMPLATE_IDS.wizardOpening, 'wizard'],
+  ] as const)("give %s the %s group's own lead", (id, group) => {
+    const lead = variablesForTemplate(id).find((v) => v.name === 'lead')
+    expect(lead).toBeDefined()
+    expect(lead).toBe(VARIABLES[group].find((v) => v.name === 'lead'))
+  })
+})
+
+describe('validateRegistry', () => {
+  const variable = (name: string) => ({
+    name,
+    type: 'string',
+    category: 'Story' as const,
+    description: 'A fixture variable.',
+  })
+
+  const FIXTURE: PromptRegistry = {
+    templateGroups: { tale: 'generationContext', cast: 'wizard', tone: 'wizard' },
+    variables: {
+      generationContext: [variable('entries')],
+      classifierContext: [],
+      wizard: [variable('lead'), variable('lore')],
+      chapter: [],
+      staticContent: [],
+    },
+    templateVariables: { tale: ['entries'], cast: ['lead', 'lore'], tone: ['lead'] },
+    displayGroups: { Story: ['entries'], Entities: ['lead'], Retrieval: ['lore'] },
+  }
+  const FIXTURE_IDS = ['tale', 'cast', 'tone']
+  const fixtureWith = (change: Partial<PromptRegistry>): PromptRegistry => ({
+    ...FIXTURE,
+    ...change,
+  })
+
+  it('returns nothing for the shipped registry', () => {
+    expect(validateRegistry(Object.values(TEMPLATE_IDS))).toEqual([])
+  })
+
+  it('returns nothing for a fixture registry that agrees with itself', () => {
+    expect(validateRegistry(FIXTURE_IDS, FIXTURE)).toEqual([])
+  })
+
+  it('raises both unmapped kinds and nothing else for an id outside the registry', () => {
+    expect(validateRegistry([...Object.values(TEMPLATE_IDS), 'tmpl_ghost'])).toEqual([
+      { kind: 'unmapped-template', id: 'tmpl_ghost' },
+      { kind: 'missing-template-variables', id: 'tmpl_ghost' },
+    ])
+  })
+
+  it("does not take a name every object inherits for the registry's own", () => {
+    expect(validateRegistry(['constructor', 'toString'], FIXTURE)).toEqual([
+      { kind: 'unmapped-template', id: 'constructor' },
+      { kind: 'missing-template-variables', id: 'constructor' },
+      { kind: 'unmapped-template', id: 'toString' },
+      { kind: 'missing-template-variables', id: 'toString' },
+    ])
+  })
+
+  it('reports a template with an entry and no group, whose names it checks for repeats alone', () => {
+    const registry = fixtureWith({
+      templateVariables: { ...FIXTURE.templateVariables, stray: ['anything', 'anything'] },
     })
+    expect(validateRegistry(['stray'], registry)).toEqual([
+      { kind: 'unmapped-template', id: 'stray' },
+      { kind: 'duplicate-template-variable', id: 'stray', name: 'anything' },
+    ])
+  })
+
+  it('reports a template with a group and no entry', () => {
+    const registry = fixtureWith({
+      templateGroups: { ...FIXTURE.templateGroups, bare: 'wizard' },
+    })
+    expect(validateRegistry(['bare'], registry)).toEqual([
+      { kind: 'missing-template-variables', id: 'bare' },
+    ])
+  })
+
+  it("reports an entry's name its own group does not define, another group's included", () => {
+    const registry = fixtureWith({
+      templateVariables: {
+        ...FIXTURE.templateVariables,
+        cast: ['lead', 'lore', 'leed', 'entries', 'leed'],
+      },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'unknown-template-variable', id: 'cast', name: 'leed' },
+      { kind: 'unknown-template-variable', id: 'cast', name: 'entries' },
+      { kind: 'duplicate-template-variable', id: 'cast', name: 'leed' },
+    ])
+  })
+
+  it('reports a name an entry repeats once, however often', () => {
+    const registry = fixtureWith({
+      templateVariables: { ...FIXTURE.templateVariables, cast: ['lead', 'lore', 'lead', 'lead'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'duplicate-template-variable', id: 'cast', name: 'lead' },
+    ])
+  })
+
+  it('reports a name a group defines twice once', () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        wizard: [variable('lead'), variable('lore'), variable('lead')],
+      },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'duplicate-group-variable', group: 'wizard', name: 'lead' },
+    ])
+  })
+
+  it("reports a group's variable none of its templates lists", () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        wizard: [variable('lead'), variable('lore'), variable('opening')],
+      },
+      displayGroups: { ...FIXTURE.displayGroups, Story: ['entries', 'opening'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'orphan-group-variable', group: 'wizard', name: 'opening' },
+    ])
+  })
+
+  it("reports a group's variable only another group's template lists", () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        wizard: [variable('lead'), variable('lore'), variable('entries')],
+      },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'orphan-group-variable', group: 'wizard', name: 'entries' },
+    ])
+  })
+
+  // `lore` is the cast template's alone, and only the tone template is checked.
+  it("judges orphans over the registry's templates, not the ids it is given", () => {
+    expect(validateRegistry(['tone'], FIXTURE)).toEqual([])
+  })
+
+  it('raises no orphan for a group with no template, but still a repeat', () => {
+    const registry = fixtureWith({
+      variables: { ...FIXTURE.variables, chapter: [variable('closeLore'), variable('closeLore')] },
+      displayGroups: { ...FIXTURE.displayGroups, Retrieval: ['lore', 'closeLore'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'duplicate-group-variable', group: 'chapter', name: 'closeLore' },
+    ])
+  })
+
+  it('reports a display-group name no group defines', () => {
+    const registry = fixtureWith({
+      displayGroups: { ...FIXTURE.displayGroups, Plot: ['happenings'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'dangling-display-variable', displayGroup: 'Plot', name: 'happenings' },
+    ])
+  })
+
+  it('reports a defined name no display group holds once, though two groups define it', () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        generationContext: [variable('entries'), variable('lore')],
+      },
+      templateVariables: { ...FIXTURE.templateVariables, tale: ['entries', 'lore'] },
+      displayGroups: { Story: ['entries'], Entities: ['lead'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'ungrouped-variable', name: 'lore' },
+    ])
+  })
+
+  // The wizard group is written first here: the order is CONTEXT_GROUPS', not the object's.
+  it('lists issues by the ids given, then by context group, then by display group', () => {
+    const registry: PromptRegistry = {
+      templateGroups: FIXTURE.templateGroups,
+      variables: {
+        wizard: [variable('lead'), variable('lore'), variable('opening')],
+        generationContext: [variable('entries'), variable('entries'), variable('turns')],
+        classifierContext: [],
+        chapter: [],
+        staticContent: [],
+      },
+      templateVariables: {
+        tale: ['entries'],
+        cast: ['lead', 'ghost', 'lead', 'lore'],
+        tone: ['lead'],
+      },
+      displayGroups: {
+        Story: ['entries', 'phantom', 'opening'],
+        Entities: ['lead'],
+        Retrieval: ['lore'],
+      },
+    }
+    expect(validateRegistry(['cast', 'nowhere', 'tale'], registry)).toEqual([
+      { kind: 'unknown-template-variable', id: 'cast', name: 'ghost' },
+      { kind: 'duplicate-template-variable', id: 'cast', name: 'lead' },
+      { kind: 'unmapped-template', id: 'nowhere' },
+      { kind: 'missing-template-variables', id: 'nowhere' },
+      { kind: 'duplicate-group-variable', group: 'generationContext', name: 'entries' },
+      { kind: 'orphan-group-variable', group: 'generationContext', name: 'turns' },
+      { kind: 'orphan-group-variable', group: 'wizard', name: 'opening' },
+      { kind: 'dangling-display-variable', displayGroup: 'Story', name: 'phantom' },
+      { kind: 'ungrouped-variable', name: 'turns' },
+    ])
   })
 })

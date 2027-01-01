@@ -10,6 +10,7 @@ import type {
   PhaseResult,
   PreflightSnapshot,
 } from '@/lib/pipeline/types'
+import { renderTemplate, TEMPLATE_IDS, variableNamesForTemplate } from '@/lib/prompts'
 import {
   appSettingsStore,
   currentStoryStore,
@@ -97,6 +98,8 @@ vi.mock('@/lib/ai', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, generateStructured: generateStructuredMock }
 })
+
+vi.mock('@/lib/prompts', { spy: true })
 
 const TARGET_ENTRY = {
   id: 'entry-1',
@@ -198,6 +201,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.restoreAllMocks()
   generateStructuredMock.mockReset()
+  vi.mocked(renderTemplate).mockClear()
   __resetRegistry()
   resetAllStores()
   resetPhaseDb(phaseDb)
@@ -523,6 +527,23 @@ describe('suggestion-refresh emission phase', () => {
     // the narrative fold's shared macro instructs.
     expect(user).toContain('"suggestions" field')
     expect(user).not.toContain('<suggestions>')
+  })
+
+  // The builder's parity case can't see a key dropped or added between it and the render.
+  it('renders with exactly the variables its template lists', async () => {
+    openStory()
+    hydrate()
+    wireAppSettings()
+    generateStructuredMock.mockResolvedValue(okChips([{ categoryRef: 'cat1', text: 'Draw.' }]))
+
+    await runEmission()
+
+    const id = TEMPLATE_IDS.suggestionRefresh
+    expect(
+      vi
+        .mocked(renderTemplate)
+        .mock.calls.map(([of, context]) => [of, Object.keys(context).sort()]),
+    ).toEqual([[id, [...variableNamesForTemplate(id)].sort()]])
   })
 
   // architecture.md → System and user halves: no cache marker. observability.md → actionId

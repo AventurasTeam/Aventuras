@@ -26,7 +26,7 @@ import {
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { makeEntity, makeLore } from '@/lib/list-modules/__tests__/fixtures'
-import { renderTemplate } from '@/lib/prompts'
+import { renderTemplate, TEMPLATE_IDS, variableNamesForTemplate } from '@/lib/prompts'
 import {
   happeningRenderedText,
   RANKER_DEFAULTS,
@@ -518,6 +518,25 @@ describe('narrativeBaselinePrompt', () => {
       baselineTokens: promptEstimateOf(real.prompt, real.sections),
       bufferTokens: real.sections?.history?.prose.tokens,
     })
+  })
+
+  // A key no template reads yet changes no prompt, so the cases above can't see it.
+  it('renders with exactly the variables its template lists, the blank render included', async () => {
+    vi.mocked(renderTemplate).mockClear()
+
+    await narrativeBaselinePrompt(readCtx(), {
+      branchId: BRANCH,
+      definition: DEFINITION,
+      settings: SETTINGS,
+    })
+
+    const id = TEMPLATE_IDS.perTurnNarrative
+    const entry = [id, [...variableNamesForTemplate(id)].sort()]
+    expect(
+      vi
+        .mocked(renderTemplate)
+        .mock.calls.map(([of, context]) => [of, Object.keys(context).sort()]),
+    ).toEqual([entry, entry])
   })
 })
 

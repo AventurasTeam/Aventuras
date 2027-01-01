@@ -607,10 +607,11 @@ maps every `templateId` to exactly one group:
 | `portrait`          | Character portrait generation                                                                                                                                                                 |
 | `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                               |
 
-V1 ships `generationContext`, `classifierContext`, `wizard` and `chapter`. The
-others land with their corresponding features. The group system itself is day-one
-infrastructure; without it the prompt editor can't provide autocomplete
-or validate references.
+V1 ships `generationContext`, `classifierContext`, `wizard`, `chapter`
+and `staticContent`. The others land with their corresponding
+features. The group system itself is day-one infrastructure; without
+it the prompt editor can't provide autocomplete or validate
+references.
 
 ### Variable registry (for the prompt editor)
 
@@ -659,22 +660,64 @@ What the registry contains:
      structural include validation across template→macro and
      macro→macro edges (`missing-macro`, `group-mismatch`,
      `include-cycle`); `loadPack` fails fast with `PackLoadError` on
-     violations.
+     violations. It finds the tags with a regex, which misses some, an
+     include inside a `{% liquid %}` tag among them, so a missing
+     macro, a group mismatch or a cycle there passes `loadPack`. The
+     bundled pack's own test holds the regex and LiquidJS's parser to
+     the same includes in every source it ships.
   3. `validatePackVariables` (`lib/prompts/validate-pack.ts`) — pure,
-     non-throwing Liquid static analysis built on LiquidJS's
-     `templateGlobals` (`engine.globalVariablesSync`, which tracks
-     `for`/`assign`/`capture`/`section` scopes, follows `{% include %}`
-     chains, and binds include hash parameters) and AST filter walking
+     non-throwing Liquid static analysis built on `templateGlobals`
+     (LiquidJS's `engine.globalVariablesSync`, which tracks
+     `for`/`assign`/`capture` scopes, counts reads inside
+     `{% section %}`, follows `{% include %}` chains, and binds
+     include hash parameters) and AST filter walking
      (`Template.arguments()` + `Template.children(true, true)` against
      `engine.filters`). Checks every template's `system` and `user`
-     halves against `variableNamesForTemplate(id)`, flagging `parse-error`,
-     `undeclared-variable`, `unknown-filter`, `unmapped-template`,
-     `template-group-mismatch`, `include-violation`, and `id-collision`.
-     CI holds the bundled pack to zero issues across all 28 templates,
-     and nothing else calls it in v1: with one bundled pack there is no
-     user pack to warn about. Its option for a pack's own declared
-     variables, and any screen that shows its warnings, wait with
+     halves against `variableNamesForTemplate(id)`, flagging
+     `parse-error`, `undeclared-variable`, `unknown-filter`,
+     `unmapped-template`, `template-group-mismatch`,
+     `include-violation`, and `id-collision`. CI holds the bundled
+     pack to zero issues in every template, and nothing else calls it
+     in v1: with one bundled pack there is no user pack to warn about.
+     Its option for a pack's own declared variables, and any screen
+     that shows its warnings, wait with
      [Story Settings' Pack tab](./parked.md#story-settings-pack-tab).
+
+     Four reads escape the analysis. A macro is read once per half, in
+     the scope of its first include site, so a name left unbound at a
+     later site goes unreported: an argument left out there, or a name
+     a `for`, `assign` or `capture` binds around the first site only.
+     The expression string LiquidJS's `_exp` filters take (`where_exp`
+     and its kind) isn't read. Nor is an include whose name is a
+     variable. And a name assigned only in a branch or a loop body
+     counts as bound from there on, though a render that skips the
+     body finds nothing. No check closes the last: a test that renders
+     the prompt without the branch holds it. The bundled pack's own
+     test (`lib/prompts/bundled/bundled-pack.test.ts`) closes the
+     other three for the pack CI ships: at every include site, each
+     name the macro reads is a key there or a variable the caller
+     supplies, and every site of a macro passes the same keys; each
+     variable an expression string names is the filter's loop variable
+     or one the caller supplies, and each filter in it one the engine
+     knows, an expression inside an expression held to the same with
+     the outer loop variable in scope; and every include names its
+     macro as a literal. The check of expression strings doesn't
+     follow a `{% render %}` tag, which hides the caller's variables
+     from its macro, so the same test holds the pack to none.
+
+     The test closes two gaps more. It holds every `staticContent`
+     macro to the names its includes pass, since one that reads a
+     context variable works until a template without that variable
+     includes it. And it reports the text LiquidJS leaves unread in a
+     tag, which it drops without an error: a filter on a `for`'s
+     collection or an include's argument, with all that follows it, or
+     `x = 1` where an include takes `x: 1`. A filter on a `when` or a
+     `cycle` value is dropped too, as is a second word after a value
+     (`{{ name upcase }}`), and nothing reports those.
+
+     Each of these checks is of names alone: a field after a dot, the
+     `name` in `lead.name`, is held only by a test that renders the
+     prompt.
 
 The runtime shape of each context is whatever its builder emits;
 bidirectional parity tests pin every template's runtime keys to

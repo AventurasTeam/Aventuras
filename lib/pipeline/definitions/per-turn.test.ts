@@ -37,7 +37,12 @@ import {
 } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import { IdBiMap } from '@/lib/ids'
-import { TEMPLATE_IDS, type RenderedPrompt, type TemplateId } from '@/lib/prompts'
+import {
+  TEMPLATE_IDS,
+  variableNamesForTemplate,
+  type RenderedPrompt,
+  type TemplateId,
+} from '@/lib/prompts'
 import type { Candidate, RetrievalSuccess } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { appSettingsStore, currentStoryStore, entitiesStore, resetAllStores } from '@/lib/stores'
@@ -1355,6 +1360,17 @@ describe('narrative call prompt', () => {
     await runNarrativeWith({ narrative: 'prose' })
 
     expect(streamTextMock.mock.calls.at(-1)?.[1]?.cacheSystemPrefix).toBe(true)
+  })
+
+  // The builder's parity case can't see a key dropped or added between it and the render.
+  it('renders with exactly the variables its template lists, the blank render included', async () => {
+    await runNarrativeWith({ narrative: 'prose' })
+
+    const id = TEMPLATE_IDS.perTurnNarrative
+    const entry = [id, [...variableNamesForTemplate(id)].sort()]
+    expect(
+      renderTemplateMock.mock.calls.map(([of, context]) => [of, Object.keys(context).sort()]),
+    ).toEqual([entry, entry])
   })
 })
 
