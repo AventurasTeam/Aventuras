@@ -50,6 +50,11 @@ read them.
   and quietly stop the context being unified. Run-scoped values flow
   through the pipeline's `intermediates` bag. Templates render against
   the builder's output.
+  Story Settings' headroom estimate is no phase: it runs for a story that
+  may not be open, over an unsaved draft. It reads the rows from SQLite
+  itself and assembles the context through the builder's own transform, so
+  there is one projection to change
+  ([`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)).
 - **The prompt buffer is read, not filtered from a working set.** The
   entries store holds the reader's window, which grows with scroll-up
   paging and shrinks on reload; composing the buffer from it would cap

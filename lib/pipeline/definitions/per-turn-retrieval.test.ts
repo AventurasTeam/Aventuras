@@ -1377,8 +1377,8 @@ describe('retrieval phase — diagnostics', () => {
   })
 
   // A budget below its type's overhead drops every candidate as too large and
-  // seats nothing, which no prompt and no error surface ever shows. Canon wants
-  // it reported (retrieval.md → Budget-fill termination).
+  // seats nothing, which no prompt ever shows. Canon wants it reported
+  // (retrieval.md → Budget-fill termination).
   it('warns when a type ranked candidates and seated none of them', async () => {
     seedOpenStory()
     runRetrievalMock.mockResolvedValue(
@@ -1413,7 +1413,7 @@ describe('retrieval phase — diagnostics', () => {
   })
 
   // retrieval.md → Budget-fill termination: such a row is skipped permanently, and an entity's
-  // state makes the most fully described one the likeliest; the log is all that says so.
+  // state makes the most fully described one the likeliest.
   it('warns once per row larger than its whole type budget, ranked or keyword-seated', async () => {
     seedOpenStory({
       settings: {

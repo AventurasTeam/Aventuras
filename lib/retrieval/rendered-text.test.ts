@@ -6,14 +6,17 @@ import { countTokens } from '@/lib/tokens'
 import { buildEntityViews } from '@/lib/world'
 
 import {
+  chapterRenderedText,
   entityFraming,
   entityHead,
   entityRenderedText,
   entityStateLines,
   happeningKnowersLine,
+  happeningRenderedText,
   HELD_ITEM_ID_STAND_IN,
   itemLine,
   measuredEntity,
+  threadRenderedText,
 } from './rendered-text'
 
 const NO_SCENE = { sceneEntities: [], currentLocationId: null }
@@ -271,5 +274,67 @@ describe('happeningKnowersLine', () => {
       happeningKnowersLine(false, [knows('char_blank', 'saw'), knows('char_aria', 'saw')], names),
     ).toBe('Known to: Aria (saw)')
     expect(happeningKnowersLine(false, [knows('char_blank', 'saw')], names)).toBeNull()
+  })
+})
+
+// retrieval.md → Token estimation: a ranked row renders exactly this text, and is charged for it.
+describe('threadRenderedText', () => {
+  const debt = { title: 'The debt', status: 'failed' as const, description: 'Unpaid.' }
+
+  it('puts the status beside the title, then the description', () => {
+    expect(threadRenderedText(debt)).toBe('The debt (failed)\nUnpaid.')
+  })
+
+  it.each([null, ''])('leaves no empty line for a description of %j', (description) => {
+    expect(threadRenderedText({ ...debt, description })).toBe('The debt (failed)')
+  })
+})
+
+describe('chapterRenderedText', () => {
+  const road = { title: 'The Long Road', summary: 'She left the capital.', theme: 'exile' }
+
+  it('is the title, the summary and the theme, a line each', () => {
+    expect(chapterRenderedText(road)).toBe('The Long Road\nShe left the capital.\nexile')
+  })
+
+  it('leaves no empty line for a blank summary or theme', () => {
+    expect(chapterRenderedText({ ...road, summary: '' })).toBe('The Long Road\nexile')
+    expect(chapterRenderedText({ ...road, summary: '', theme: '' })).toBe('The Long Road')
+  })
+})
+
+describe('happeningRenderedText', () => {
+  const NAMES = new Map([
+    ['char_jorin', 'Jorin'],
+    ['char_aria', 'Aria'],
+  ])
+  const bell = { title: 'The bell rang', description: 'It rang twice.' }
+
+  it('ends with the line of a common-knowledge happening', () => {
+    expect(happeningRenderedText(bell, happeningKnowersLine(true, [], NAMES))).toBe(
+      'The bell rang\nIt rang twice.\nCommon knowledge',
+    )
+  })
+
+  it('ends with the line naming its knowers', () => {
+    const line = happeningKnowersLine(
+      false,
+      [
+        { characterId: 'char_jorin', source: 'told by Aria' },
+        { characterId: 'char_aria', source: 'heard it' },
+      ],
+      NAMES,
+    )
+    expect(happeningRenderedText(bell, line)).toBe(
+      'The bell rang\nIt rang twice.\nKnown to: Aria (heard it); Jorin (told by Aria)',
+    )
+  })
+
+  it('leaves no empty line for a null knowers line, nor for a blank description', () => {
+    expect(happeningRenderedText(bell, null)).toBe('The bell rang\nIt rang twice.')
+    expect(happeningRenderedText({ ...bell, description: null }, 'Common knowledge')).toBe(
+      'The bell rang\nCommon knowledge',
+    )
+    expect(happeningRenderedText({ ...bell, description: '' }, null)).toBe('The bell rang')
   })
 })

@@ -14,6 +14,7 @@ import { t } from '@/lib/i18n'
 
 import {
   BUDGET_KEYS,
+  budgetTotalOf,
   cadenceOverlap,
   CHAPTER_THRESHOLD_PRESETS,
   CLASSIFIER_CONTEXT_MAX,
@@ -344,17 +345,34 @@ export function ClassifierCadenceSection({
   )
 }
 
+type RetrievalBudgetsSectionProps = MemoryKnobSectionProps & {
+  /**
+   * Stands in for the plain total; `null` shows no line, `undefined` the plain one. Stays mounted
+   * through an invalid budget, so its state survives a retype: the host renders nothing while
+   * budgetTotalOf is null.
+   */
+  summarySlot?: ReactNode
+}
+
 export function RetrievalBudgetsSection({
   draft,
   onChange,
   problem,
   disabled,
   disabledReason,
-}: MemoryKnobSectionProps) {
+  summarySlot,
+}: RetrievalBudgetsSectionProps) {
   const budgets = draft.retrievalBudgets
+  const total = budgetTotalOf(draft)
   const badKeys = BUDGET_KEYS.filter((key) => !KNOB_RULES.budget(budgets[key]))
   // One problem covers all five inputs, so only the first bad one carries its message.
   const messageKey = problem === 'budget' ? badKeys[0] : undefined
+  const plainTotal =
+    total === null ? null : (
+      <Text testID="memory-budget-total" size="sm" className="font-medium">
+        {t('storySettings:memory.knobs.budgetTotal', { tokens: total })}
+      </Text>
+    )
 
   return (
     <View className="gap-3">
@@ -381,13 +399,7 @@ export function RetrievalBudgetsSection({
           />
         </FormRow>
       ))}
-      {badKeys.length === 0 ? (
-        <Text testID="memory-budget-total" size="sm" className="font-medium">
-          {t('storySettings:memory.knobs.budgetTotal', {
-            tokens: BUDGET_KEYS.reduce((sum, key) => sum + (budgets[key] ?? 0), 0),
-          })}
-        </Text>
-      ) : null}
+      {summarySlot === undefined ? plainTotal : summarySlot}
     </View>
   )
 }

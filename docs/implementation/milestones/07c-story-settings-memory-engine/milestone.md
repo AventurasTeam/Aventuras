@@ -6,12 +6,12 @@ Every story setting is real. Story Settings' Generation tab edits a
 story's mode, narration, genre, tone and setting, and its lead field
 sets the branch's lead. Its Memory tab shows what the classifier is
 doing, lets the user switch piggyback and see how it fared, and says
-how much of the model's window the budgets leave. App Settings' Story
-Defaults mirror those controls for new stories. Behind the screens the
-memory engine's remaining switches work: a close runs one conversation
-or shared tools when its profile says so, the lore cap is a setting, a
-hung embedder no longer stalls a turn or a pass, and a closed chapter's
-summary can be regenerated.
+how much of the model's window the budgets have to share. App
+Settings' Story Defaults mirror those controls for new stories. Behind
+the screens the memory engine's remaining switches work: a close runs
+one conversation or shared tools when its profile says so, the lore
+cap is a setting, a hung embedder no longer stalls a turn or a pass,
+and a closed chapter's summary can be regenerated.
 
 ## Why now
 

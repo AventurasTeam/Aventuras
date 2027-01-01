@@ -28,6 +28,8 @@ type MemoryKnobsPanelProps = {
   disabledReason?: string
   /** Rendered between Classifier and Retrieval budgets, where canon places the Embedder section. */
   embedder?: ReactNode
+  /** The plain total's stand-in for the live draft; `null` shows no line, `undefined` the total. */
+  budgetsSummary?: (draft: MemoryKnobsDraft) => Exclude<ReactNode, undefined>
   /** The Classifier section's piggyback record, under its toggle. */
   recordSlot?: ReactNode
   /** The Classifier section's status block, at its end. */
@@ -44,6 +46,7 @@ export function MemoryKnobsPanel({
   disabled = false,
   disabledReason,
   embedder,
+  budgetsSummary,
   recordSlot,
   statusSlot,
 }: MemoryKnobsPanelProps) {
@@ -82,7 +85,7 @@ export function MemoryKnobsPanel({
       <PromptContextSection {...sectionProps} />
       <ClassifierCadenceSection {...sectionProps} recordSlot={recordSlot} statusSlot={statusSlot} />
       {embedder}
-      <RetrievalBudgetsSection {...sectionProps} />
+      <RetrievalBudgetsSection {...sectionProps} summarySlot={budgetsSummary?.(draft)} />
       <KeywordRetrievalSection {...sectionProps} />
     </View>
   )

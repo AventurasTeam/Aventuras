@@ -6,7 +6,13 @@ import {
   type CalendarSystem,
   type TierTuple,
 } from '@/lib/calendar'
-import { inheritedEntryMetadata, type Entity, type StoryEntry } from '@/lib/db'
+import {
+  inheritedEntryMetadata,
+  type Entity,
+  type StoryDefinition,
+  type StoryEntry,
+  type StorySettings,
+} from '@/lib/db'
 import { IdBiMap, substituteIds } from '@/lib/ids'
 import { buildSuggestionSlots, NARRATIVE_KINDS, promptProse } from '@/lib/piggyback'
 import { templateReads, type TemplateId } from '@/lib/prompts'
@@ -17,7 +23,9 @@ import {
   type EntityRow,
   type LoreRow,
   type MeasuredEntity,
+  type RankedType,
   type RetrievalSuccess,
+  type RetrievalType,
   type SeatedRow,
   type ThreadRow,
 } from '@/lib/retrieval'
@@ -368,14 +376,7 @@ export async function buildGenerationContext(
   flags: BuildFlags,
 ) {
   const { branchId, storyId } = ctx
-  const {
-    phaseName,
-    templateId,
-    piggybackFires = false,
-    suggestionsFire = false,
-    refreshGuidance = '',
-    priceHistory = false,
-  } = flags
+  const { phaseName, templateId, ...assemblyFlags } = flags
 
   // Defense-in-depth against store desync: a wrong-branch build would describe another story
   // and read no entities rather than fail.
@@ -392,23 +393,106 @@ export async function buildGenerationContext(
   const idMap = (ctx.intermediates.idMap as IdBiMap | undefined) ?? new IdBiMap()
   ctx.intermediates.idMap = idMap
 
+  const sources = await readGenerationSources(ctx.db, {
+    branchId,
+    settings,
+    templateId,
+  })
+  const entities = entitiesStore.getEntities(branchId)
+  return {
+    ok: true as const,
+    ...assembleGenerationContext(
+      {
+        ...sources,
+        definition,
+        entities: [...entities.values()],
+        lead: resolveLeadLogged(entities, branchId, 'generation-context'),
+        idMap,
+        retrieval: readRetrievalOutcome(ctx.intermediates),
+      },
+      assemblyFlags,
+    ),
+  }
+}
+
+/** What a context reads from the entries, with the template and settings that chose the reads. */
+export type GenerationSources = {
+  templateId: TemplateId
+  settings: StorySettings
+  buffer: readonly StoryEntry[]
+  lastTurns: readonly StoryEntry[]
+  /** The latest AI entry, whose metadata is the scene. */
+  sceneSource: StoryEntry | undefined
+}
+
+/** The entry reads `templateId` needs; a read behind a variable it never mentions is skipped. */
+export async function readGenerationSources(
+  db: PhaseContext['db'],
+  input: { branchId: string; settings: StorySettings; templateId: TemplateId },
+): Promise<GenerationSources> {
+  const { branchId, settings, templateId } = input
   const reads = templateReads(templateId)
   const readsScene = SCENE_VARIABLES.some((name) => reads.has(name))
   const [buffer, lastTurns, sceneSource] = await Promise.all([
-    reads.has('entries') ? readPromptBuffer(ctx.db, branchId, settings) : [],
+    reads.has('entries') ? readPromptBuffer(db, branchId, settings) : [],
     reads.has('lastTurns') ||
     reads.has('worldTimeDeltaBasis') ||
     reads.has('namedCharacters') ||
     reads.has('currentTime')
       ? readLastTurns(
-          ctx.db,
+          db,
           branchId,
           reads.has('lastTurns') ? settings.classifierContextEntries : undefined,
         )
       : [],
-    readsScene ? readSceneSource(ctx.db, branchId) : undefined,
+    readsScene ? readSceneSource(db, branchId) : undefined,
   ])
-  const branchEntities = [...entitiesStore.getEntities(branchId).values()]
+  return { templateId, settings, buffer, lastTurns, sceneSource }
+}
+
+/** The floor and ranked rows a context renders: a retrieval pass's outcome, or a floor alone. */
+export type GenerationRetrieval = Pick<RetrievalSuccess, 'floor' | 'selectedLocationIds'> & {
+  bundles: Readonly<Record<RetrievalType, Pick<RankedType, 'selected'>>>
+}
+
+export type GenerationContextInput = GenerationSources & {
+  definition: StoryDefinition
+  /** Every row of the branch, in roster order: placeholders number by it. */
+  entities: readonly Entity[]
+  lead: Entity | null
+  /** Filled as the context's ids are substituted. */
+  idMap: IdBiMap
+  /** Absent, the floor and every ranked list render empty. */
+  retrieval: GenerationRetrieval | undefined
+}
+
+/**
+ * buildGenerationContext's transform, over rows its caller read: no store and no database. For the
+ * headroom estimate, which is no phase; a phase calls the builder.
+ */
+export function assembleGenerationContext(
+  input: GenerationContextInput,
+  flags: Omit<BuildFlags, 'phaseName' | 'templateId'>,
+) {
+  const {
+    templateId,
+    definition,
+    settings,
+    buffer,
+    lastTurns,
+    sceneSource,
+    entities: branchEntities,
+    lead,
+    idMap,
+    retrieval,
+  } = input
+  const {
+    piggybackFires = false,
+    suggestionsFire = false,
+    refreshGuidance = '',
+    priceHistory = false,
+  } = flags
+  const reads = templateReads(templateId)
 
   const normalizedDefinition = {
     ...definition,
@@ -427,7 +511,6 @@ export async function buildGenerationContext(
   // false — asking is that call's whole premise, not a per-run condition.
   const suggestionSlots = buildSuggestionSlots(settings.suggestionCategories).slots
 
-  const retrieval = readRetrievalOutcome(ctx.intermediates)
   const floor = retrieval?.floor
 
   // The one entry's worth of scene state a template may read, so no historical
@@ -495,11 +578,6 @@ export async function buildGenerationContext(
   ])
 
   const retrievedHappenings = promptRows(retrieval?.bundles.happenings.selected)
-  const lead = resolveLeadLogged(
-    entitiesStore.getEntities(branchId),
-    branchId,
-    'generation-context',
-  )
   const nameOf = (id: string): string | undefined => {
     const row = branchById.get(id)
     return row?.kind === 'character' ? row.name : undefined
@@ -579,7 +657,6 @@ export async function buildGenerationContext(
   // a placeholder; prose (entry.content, definition prose) has no IDs and passes through.
   // The real id, not its placeholder: the per-turn planner rebuilds this map's left-out places.
   return {
-    ok: true as const,
     context: substituteIds(context, idMap),
     idMap,
     mapCurrentLocationId,
