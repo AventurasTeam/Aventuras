@@ -289,6 +289,18 @@ describe('when the line reads', () => {
     expect(estimates).toHaveLength(1)
   })
 
+  it('starts the estimate a run owed once the buffer is valid again', async () => {
+    const line = mount()
+    await landEstimate(0, 100)
+    line.edit({ partialChapterBuffer: null })
+    settleRun()
+    expect(estimates).toHaveLength(1)
+
+    line.edit({ partialChapterBuffer: DRAFT.partialChapterBuffer })
+
+    expect(estimates).toHaveLength(2)
+  })
+
   it('takes an edit still resting along with a refresh', async () => {
     const line = mount()
     line.edit({ protectedBuffer: 9 })
@@ -360,6 +372,17 @@ describe('what moves the state without a read', () => {
     await rest(200)
     expect(estimates).toHaveLength(2)
     expect(rowReads).toHaveLength(1)
+  })
+
+  // What a number field reports for text like "1,500".
+  it('shows nothing over a budget that is no number, and has its figure back after', async () => {
+    const line = mount()
+    await landEstimate(0, 100)
+    line.budget({ lore: Number.NaN })
+    expect(line.state()).toBeNull()
+    await rest(1000)
+    line.budget({ lore: DRAFT.retrievalBudgets.lore })
+    expect(line.figure()).toBe(100)
   })
 
   it("takes the window of the story's stored override", async () => {
@@ -650,6 +673,17 @@ describe("the rows their budget can't seat", () => {
     const line = mount({ draft: TIGHT })
     change(line)
     await landRows(0, cast())
+    expect(line.warnings()).toEqual([])
+  })
+
+  it('holds the warnings over a hide, until the read on its return lands', async () => {
+    const line = mount({ draft: TIGHT })
+    await landRows(0, cast())
+    line.set({ active: false })
+    expect(line.warnings()).toEqual(jimOver(100))
+    line.set({ active: true })
+    expect(line.warnings()).toEqual(jimOver(100))
+    await landRows(1, costsOf())
     expect(line.warnings()).toEqual([])
   })
 

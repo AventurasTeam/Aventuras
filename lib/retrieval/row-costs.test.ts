@@ -404,9 +404,12 @@ describe('readRowCosts', () => {
     expect(costs[type].map((row) => row.id).sort()).toEqual(COUNTED[type])
   })
 
-  it.each(RETRIEVAL_TYPES)("prices %s as the ranker's trace does", (type) => {
-    const priced = new Map(costs[type].map((row) => [row.id, row.tokens()]))
-    const traced = ranked[type].traces.map((trace) => [trace.id, trace.tokensEstimated])
+  it.each(RETRIEVAL_TYPES)("names and prices %s as the ranker's trace does", (type) => {
+    const priced = new Map(costs[type].map((row) => [row.id, [row.name, row.tokens()]]))
+    const traced = ranked[type].traces.map(({ id, displayName, tokensEstimated }) => [
+      id,
+      [displayName, tokensEstimated],
+    ])
     expect(Object.fromEntries(traced)).toEqual(
       Object.fromEntries(RANKED[type].map((id) => [id, priced.get(id)])),
     )

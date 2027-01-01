@@ -72,6 +72,12 @@ vi.mock('@/lib/prompts', async (importOriginal) => {
   return { ...actual, renderTemplate: vi.fn(actual.renderTemplate as typeof renderTemplate) }
 })
 
+// Pass-through, so one case can make the encoder fail.
+vi.mock('@/lib/tokens', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, countTokens: vi.fn(actual.countTokens as typeof countTokens) }
+})
+
 const STORY = 's1'
 const BRANCH = 'b1'
 const OPENING_ONLY = 'b2'
@@ -597,6 +603,25 @@ describe('estimateNarrativeBaseline', () => {
     expect(await estimate()).toEqual({ status: 'error', detail: 'undefined filter: prose_join' })
     expect(warn.mock.calls).toEqual([
       ['app.prompt_baseline_failed', { branchId: BRANCH, detail: 'undefined filter: prose_join' }],
+    ])
+  })
+
+  it('turns a count that throws into an error with one warning', async () => {
+    const warn = vi.spyOn(logger, 'warn')
+    vi.mocked(countTokens).mockImplementationOnce(() => {
+      throw new Error('out of memory')
+    })
+
+    // Its one entry has a stored count, and no other case has counted this setting.
+    const result = await estimateNarrativeBaseline(readCtx(), {
+      branchId: OPENING_ONLY,
+      definition: { ...DEFINITION, setting: 'A salt town that no map has agreed on twice.' },
+      settings: SETTINGS,
+    })
+
+    expect(result).toEqual({ status: 'error', detail: 'out of memory' })
+    expect(warn.mock.calls).toEqual([
+      ['app.prompt_baseline_failed', { branchId: OPENING_ONLY, detail: 'out of memory' }],
     ])
   })
 })
