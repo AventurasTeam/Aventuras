@@ -90,6 +90,61 @@ describe('describeUndoGroup', () => {
     expect(describeUndoGroup(kept)).toEqual({ kind: 'keptClose', seen: false, entryId: 'e_end' })
   })
 
+  it('names a summary regeneration by the chapter it rewrote', () => {
+    const regen = group({
+      source: 'lore_agent',
+      targetTable: 'chapters',
+      targetId: 'ch_2',
+      op: 'update',
+      entryId: 'e_end',
+    })
+    expect(describeUndoGroup(regen)).toEqual({
+      kind: 'summaryRegen',
+      seen: false,
+      chapterId: 'ch_2',
+    })
+  })
+
+  it.each([
+    [
+      'that creates a chapter',
+      group(
+        { source: 'lore_agent', targetTable: 'chapters', targetId: 'ch_2', op: 'create' },
+        { source: 'lore_agent', targetTable: 'chapters', targetId: 'ch_2', op: 'update' },
+      ),
+    ],
+    [
+      'that writes no chapter',
+      group({ source: 'lore_agent', targetTable: 'lore', targetId: 'lore_1', op: 'update' }),
+    ],
+  ])('leaves a lore_agent group %s as the latest change', (_, deltas) => {
+    expect(describeUndoGroup(deltas)).toEqual({ kind: 'latest', seen: false })
+  })
+
+  // reader-composer.md → Undo and redo: the table's first match wins, so the order is pinned.
+  it('tries the regeneration after a close and before a user group', () => {
+    const chapterWrite: Partial<UndoGroupDelta> = {
+      source: 'lore_agent',
+      targetTable: 'chapters',
+      targetId: 'ch_2',
+      op: 'update',
+    }
+    const withClose = group(chapterWrite, {
+      source: 'chapter_close',
+      targetTable: 'lore',
+      targetId: 'lore_1',
+      op: 'update',
+    })
+    expect(describeUndoGroup(withClose)).toMatchObject({ kind: 'rerun', chapterId: 'ch_2' })
+    const withUser = group(chapterWrite, {
+      source: 'user_edit',
+      targetTable: 'lore',
+      targetId: 'lore_1',
+      op: 'update',
+    })
+    expect(describeUndoGroup(withUser)).toMatchObject({ kind: 'summaryRegen', chapterId: 'ch_2' })
+  })
+
   it.each(['create', 'update', 'delete'] as const)(
     'names a user group on one row besides entries by its op: %s',
     (op) => {
@@ -343,6 +398,23 @@ describe('describeRedoTarget', () => {
       seen: false,
       op: 'update',
       row: { table: 'lore', id: 'lore_1' },
+    })
+  })
+
+  it('describes a redone summary regeneration by its chapter', () => {
+    const target = group({
+      actionId: 'act_regen',
+      source: 'lore_agent',
+      targetTable: 'chapters',
+      targetId: 'ch_2',
+      op: 'update',
+      entryId: 'e_end',
+    })
+    const snapshots = target.map((delta) => ({ delta }))
+    expect(describeRedoTarget({ actionId: 'act_regen', snapshots })).toEqual({
+      kind: 'summaryRegen',
+      seen: false,
+      chapterId: 'ch_2',
     })
   })
 
