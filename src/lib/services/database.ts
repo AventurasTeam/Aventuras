@@ -142,16 +142,6 @@ const IN_PROGRESS_IMAGES = "status IN ('pending', 'generating')"
 const SETTLE_UNFINISHED_IMAGE = `status = CASE WHEN image_data <> '' THEN 'complete' ELSE 'failed' END,
    error_message = CASE WHEN image_data <> '' THEN NULL ELSE ? END`
 
-/** `branch_id` matching one of `branchIds`, `null` being the main branch; null for none. */
-function branchClause(branchIds: (string | null)[]): { sql: string; params: string[] } | null {
-  const named = branchIds.filter((id): id is string => id !== null)
-  const clauses = [
-    ...(branchIds.includes(null) ? ['branch_id IS NULL'] : []),
-    ...(named.length > 0 ? [`branch_id IN (${named.map(() => '?').join(', ')})`] : []),
-  ]
-  return clauses.length > 0 ? { sql: `(${clauses.join(' OR ')})`, params: named } : null
-}
-
 /** Statements over `ids` in chunks that stay under SQLite's bound-parameter limit. */
 function chunkedStatements(
   ids: string[],
@@ -1797,35 +1787,35 @@ class DatabaseService {
     return deleteInStatements('story_world_state_snapshots', 'id', ids)
   }
 
-  /** Records written on the given branches, in write order. */
+  /** Records written on a branch or its ancestors, on entries the branch sees, in write order. */
   async getWorldStateRecords(
     storyId: string,
-    branchIds: (string | null)[],
+    branchId: string | null,
     kinds?: WorldStateRecord['kind'][],
-    /** Only records on entries at or after this position, on any branch. */
+    /** Only records on entries at or after this position. */
     fromPosition?: number,
     /** Only records written after this one. */
     afterSeq?: number,
   ): Promise<WorldStateRecord[]> {
     const db = await this.getDb()
-    const branches = branchClause(branchIds)
-    if (!branches) return []
-    const kindClause = kinds ? ` AND kind IN (${kinds.map(() => '?').join(', ')})` : ''
-    const positionClause =
-      fromPosition === undefined
-        ? ''
-        : ' AND entry_id IN (SELECT id FROM story_entries WHERE story_id = ? AND position >= ?)'
-    const seqClause = afterSeq === undefined ? '' : ' AND seq > ?'
+    const kindClause = kinds ? ` AND r.kind IN (${kinds.map(() => '?').join(', ')})` : ''
     const rows = await db.select<Record<string, unknown>[]>(
-      `SELECT * FROM story_world_state_changes WHERE story_id = ? AND kind <> 'mark'
-       AND ${branches.sql}${kindClause}${positionClause}${seqClause}
-       ORDER BY seq ASC`,
+      `WITH seen AS MATERIALIZED (
+         SELECT entry_id FROM story_branch_entries
+         WHERE story_id = ? AND view_branch_id IS ? AND position >= ?)
+       SELECT r.* FROM story_branch_line l
+       JOIN story_world_state_changes r ON r.story_id = l.story_id AND r.branch_id IS l.branch_id
+       JOIN seen ON seen.entry_id = r.entry_id
+       WHERE l.story_id = ? AND l.view_branch_id IS ? AND r.kind <> 'mark' AND r.seq > ?${kindClause}
+       ORDER BY r.seq`,
       [
         storyId,
-        ...branches.params,
+        branchId,
+        fromPosition ?? Number.MIN_SAFE_INTEGER,
+        storyId,
+        branchId,
+        afterSeq ?? Number.MIN_SAFE_INTEGER,
         ...(kinds ?? []),
-        ...(fromPosition === undefined ? [] : [storyId, fromPosition]),
-        ...(afterSeq === undefined ? [] : [afterSeq]),
       ],
     )
     return rows.map(rowToRecord)
@@ -1840,18 +1830,14 @@ class DatabaseService {
     return rows.map(rowToRecord)
   }
 
-  /** The marks on the given branches, in write order. */
-  async getWorldStateMarks(
-    storyId: string,
-    branchIds: (string | null)[],
-  ): Promise<WorldStateMark[]> {
+  /** The marks on a branch and its ancestors, in write order. */
+  async getWorldStateMarks(storyId: string, branchId: string | null): Promise<WorldStateMark[]> {
     const db = await this.getDb()
-    const branches = branchClause(branchIds)
-    if (!branches) return []
     const rows = await db.select<Record<string, unknown>[]>(
-      `SELECT * FROM story_world_state_changes WHERE story_id = ? AND kind = 'mark'
-       AND ${branches.sql} ORDER BY seq ASC`,
-      [storyId, ...branches.params],
+      `SELECT r.* FROM story_branch_line l
+       JOIN story_world_state_changes r ON r.story_id = l.story_id AND r.branch_id IS l.branch_id
+       WHERE l.story_id = ? AND l.view_branch_id IS ? AND r.kind = 'mark' ORDER BY r.seq`,
+      [storyId, branchId],
     )
     return rows.map(rowToMark)
   }

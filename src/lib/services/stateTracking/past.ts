@@ -25,12 +25,9 @@ export interface PastSources {
     lastEntryId: string
     createdAt: number
     anchored: boolean
-    branchId: string | null
     /** Saved with the lorebook. */
     complete: boolean
   }[]
-  /** The open branch and its ancestors. */
-  lineBranchIds: (string | null)[]
   tracking: { on: boolean; enabledSince: number | null }
   now: number
 }
@@ -43,7 +40,6 @@ export interface PastSources {
  */
 export function anchorCandidates(src: PastSources): AnchorCandidate[] {
   const positions = new Map(src.entries.map((e) => [e.id, e.position]))
-  const line = new Set(src.lineBranchIds)
   const last = src.entries[src.entries.length - 1]
   const nextAfter = (position: number) => src.entries.find((e) => e.position > position)
   const seqs: Record<string, number> = Object.fromEntries(src.marks.map((m) => [m.id, m.seq]))
@@ -64,10 +60,7 @@ export function anchorCandidates(src: PastSources): AnchorCandidate[] {
       ]
     }),
     ...src.checkpoints
-      .filter(
-        (cp) =>
-          cp.complete && cp.anchored && line.has(cp.branchId) && positions.has(cp.lastEntryId),
-      )
+      .filter((cp) => cp.complete && cp.anchored && positions.has(cp.lastEntryId))
       .filter((cp) => {
         const next = nextAfter(positions.get(cp.lastEntryId)!)
         return !next || cp.createdAt < next.createdAt

@@ -2264,16 +2264,11 @@ class StoryStore {
     return changed ? changeRecord(ctx, type, row.id, 'update', changed.before, changed.after) : null
   }
 
-  /** Main plus every branch the open one descends from. */
-  private lineBranchIds(): (string | null)[] {
-    const branchId = this.currentStory?.currentBranchId
-    return [null, ...(branchId ? this.buildBranchLineage(branchId).map((b) => b.id) : [])]
-  }
-
   /** Marks on the open branch's line. */
   private async lineMarks(): Promise<WorldStateMark[]> {
     if (!this.currentStory) return []
-    return database.getWorldStateMarks(this.currentStory.id, this.lineBranchIds())
+    const { id: storyId, currentBranchId } = this.currentStory
+    return database.getWorldStateMarks(storyId, currentBranchId)
   }
 
   /** Records attached to entries visible on the open branch. */
@@ -2283,15 +2278,8 @@ class StoryStore {
     afterSeq?: number,
   ): Promise<WorldStateRecord[]> {
     if (!this.currentStory) return []
-    const records = await database.getWorldStateRecords(
-      this.currentStory.id,
-      this.lineBranchIds(),
-      kinds,
-      fromPosition,
-      afterSeq,
-    )
-    const onLine = new Set(this.entries.map((e) => e.id))
-    return records.filter((r) => onLine.has(r.entryId))
+    const { id: storyId, currentBranchId } = this.currentStory
+    return database.getWorldStateRecords(storyId, currentBranchId, kinds, fromPosition, afterSeq)
   }
 
   /**
@@ -4673,10 +4661,8 @@ class StoryStore {
         lastEntryId: cp.lastEntryId,
         createdAt: cp.createdAt,
         anchored: cp.anchored,
-        branchId: cp.branchId ?? null,
         complete: !!cp.lorebookEntriesSnapshot,
       })),
-      lineBranchIds: this.lineBranchIds(),
       tracking: {
         on: settings.experimentalFeatures.stateTracking,
         enabledSince: settings.experimentalFeatures.trackingEnabledSince,
