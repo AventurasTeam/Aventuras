@@ -130,12 +130,12 @@ card `⋯ → Edit info` routes to `About` directly.
   spec in
   [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)
 - **Advanced** — story ID, created and updated times, the current
-  branch's name with its entry and chapter counts, the branch count,
-  and `View raw settings JSON`, which shows the story's settings and
+  branch's name with its entry and chapter counts (every entry but
+  system notices, the opening included, and closed chapters), the branch
+  count, and `View raw settings JSON`, which shows the story's settings and
   definition with Copy; a hint by the button says to check custom JSON
   and model names before sharing a copy. Per-story export is the story
-  list card's
-  [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
+  list card's [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
   not this tab's.
 
 ## Models tab — overrides only
@@ -1247,7 +1247,7 @@ fields can be freely retuned; first turn locks them in operationally.
 
 Standard [save-session pattern](../../patterns/save-sessions.md),
 [per tab](../../patterns/save-sessions.md#session-semantics). Every
-tab is a form tab. The tab changes the guard covers here: the rail,
+tab is a form tab but Advanced, which edits nothing. The tab changes the guard covers here: the rail,
 back to the tab list on phone, the breadcrumb's `Story Settings`
 segment, the status pill's jump to Memory, and a link arriving while
 the screen is open. Save commits the tab's dirty fields in one write;

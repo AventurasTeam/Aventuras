@@ -847,7 +847,8 @@ The developer confirmed these defaults at planning (2026-12-30).
 - **The raw viewer closes for good when its tab or the screen's focus
   goes.** A root prompt's link can move to Memory under it.
 - **The branch line is a query keyed on the story and the branch,** read
-  again each time the tab shows. A refresh that fails shows the failed
+  again each time the tab shows, and when a run settles while it does. A
+  refresh that fails shows the failed
   line, not the figures from before.
 
 ### What differs from the brief
@@ -861,6 +862,10 @@ The developer confirmed these defaults at planning (2026-12-30).
   state, so `tabs.ts` holds no sync: `tabRequestOf` reads a link and
   `openTabState` gives the state a select leaves. A link to the tab
   desktop shows by default still selects nothing.
+- **The raw view can hold a secret.** A model override starts as a copy
+  of the App Settings profile, its custom JSON included, where an
+  `api_key` can stand, and a model id can be a file path. A hint by the
+  button says to check both before sharing a copy.
 - **Over stored settings that aren't JSON at all,** a save of About's
   columns whose re-read failed still reads as a stale store and the
   screen stays editable, as before. It takes the text breaking while the
