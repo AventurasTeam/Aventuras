@@ -82,6 +82,7 @@
     "updatingMemory": "Updating memory. Cancel to edit.",
     "chapterClose": "Chapter close in progress. Cancel to edit.",
     "chapterCloseRerun": "Re-running the chapter's close. Cancel to edit.",
+    "summaryRegen": "Regenerating chapter summary. Cancel to edit.",
     "suggestionRefresh": "Refreshing suggestions. Cancel to edit.",
     "rerunHeld": "A re-run couldn't be undone. Restart the app to restore its chapter's close."
   },
@@ -191,6 +192,7 @@
         "updatingMemoryBeforeTurn": "updating memory before your turn…",
         "closingChapter": "closing chapter…",
         "closingChapterBeforeTurn": "closing chapter before your turn…",
+        "regeneratingSummary": "regenerating summary…",
         "refreshingSuggestions": "refreshing suggestions…"
       },
       "error": {
@@ -203,6 +205,7 @@
       "cancelGeneration": "Cancel generation",
       "cancelChapterClose": "Cancel chapter close",
       "cancelMemoryUpdate": "Cancel memory update",
+      "cancelSummaryRegen": "Cancel summary regeneration",
       "cancelSuggestionRefresh": "Cancel suggestion refresh"
     },
     "memoryBanner": {

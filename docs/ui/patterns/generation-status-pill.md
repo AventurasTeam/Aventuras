@@ -83,12 +83,13 @@ suppresses — and hands the result in. The compound imports no router;
 tap-handling is a consumer concern, surfaced via `onErrorTap`.
 
 The reader derives the phase from its run
-(`components/reader/generation-phase.ts`): a close or a pass by its
-kind, a turn by its phase name, exhaustively over the per-turn phase
-names, so a phase added to that pipeline fails the build until it is
-labelled. A turn phase that is unmapped or not yet named keeps a
-generic label, so the pill never blanks mid-run. Story Settings,
-World, Plot and Chapter Timeline derive it from the run's kind alone.
+(`components/reader/generation-phase.ts`): a close, a pass or a summary
+regeneration by its kind, a turn by its phase name, exhaustively over
+the per-turn phase names, so a phase added to that pipeline fails the
+build until it is labelled. A turn phase that is unmapped or not yet
+named keeps a generic label, so the pill never blanks mid-run. Story
+Settings, World, Plot and Chapter Timeline derive it from the run's
+kind alone.
 Every in-story top bar renders the pill through `StoryStatusPill`,
 which reads the error from one shared hook,
 `hooks/use-memory-health.ts`, in a leaf of its own, so the stale

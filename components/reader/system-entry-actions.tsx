@@ -27,6 +27,7 @@ import { EMBEDDER_SWAP_REFUSAL } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import {
   CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
   CLASSIFIER_HELD,
   EMPTY_REPLY,
   PER_TURN_KIND,
@@ -397,15 +398,21 @@ export function passResolvedEntry(submission: NonNullable<SystemFailureMeta['sub
   }
 }
 
-// What refuses a pass or a close while another run holds the story: a running kind, and the
-// close's own busy check. A prose reversal is no run, so it takes the entry's own line.
+// What refuses a start while another run holds the story: a running kind, and a start's own busy
+// check. A prose reversal is no run, so it takes the entry's own line.
 const RUN_BLOCKERS: ReadonlySet<BlockedBy> = new Set<BlockedBy>([
   MANUAL_CLOSE_REFUSAL.busy,
   PER_TURN_KIND,
   PERIODIC_CLASSIFIER_KIND,
   CHAPTER_CLOSE_KIND,
+  CHAPTER_SUMMARY_REGEN_KIND,
   SUGGESTION_REFRESH_KIND,
 ])
+
+/** Whether a start was refused only while another run holds the story, so waiting is the remedy. */
+export function isRunBlocker(blockedBy: BlockedBy): boolean {
+  return RUN_BLOCKERS.has(blockedBy)
+}
 
 /** A refused Retry's or manual start's toast names the user's remedy, never the code. */
 export function retryRefusalText(
@@ -413,7 +420,7 @@ export function retryRefusalText(
   ownLine: 'reader:systemEntry.passRetryBlocked' | 'reader:systemEntry.closeRetryBlocked',
 ): string {
   if (blockedBy === EMBEDDER_SWAP_REFUSAL) return t('reader:actions.blockedWhileSwapping')
-  if (RUN_BLOCKERS.has(blockedBy)) return t('reader:actions.blockedWhileGenerating')
+  if (isRunBlocker(blockedBy)) return t('reader:actions.blockedWhileGenerating')
   return t(ownLine)
 }
 

@@ -11,7 +11,7 @@ import {
   awaitRunTerminal,
   generationStore,
   interruptMemoryRuns,
-  selectMemoryRun,
+  selectBannerRun,
   type RunState,
   type TxState,
 } from '@/lib/stores'
@@ -25,9 +25,12 @@ export function findSendRun(txState: TxState, branchId: string): RunState | unde
   return undefined
 }
 
-/** The pill's run: Send's run, else the branch's pass or close, which owns it over a refresh. */
+/**
+ * The pill's run: Send's run, else the banner's: the branch's pass or close, which owns the pill
+ * over a refresh, or its summary regeneration.
+ */
 export function pillRunOf(txState: TxState, branchId: string): RunState | undefined {
-  return findSendRun(txState, branchId) ?? selectMemoryRun(txState, { branchId })
+  return findSendRun(txState, branchId) ?? selectBannerRun(txState, { branchId })
 }
 
 /** Only a turn streams a card; Send's owed work is structured calls. */
@@ -35,7 +38,7 @@ export function sendRunStreams(txState: TxState, branchId: string): boolean {
   return findSendRun(txState, branchId)?.kind === PER_TURN_KIND
 }
 
-/** Cancels the Send run: a pass or close via the interrupt, a turn via awaitRunTerminal. */
+/** Cancels Send's run or the pill's: a pass or close via the interrupt, else awaitRunTerminal. */
 export function cancelSendRun(run: RunState): Promise<void> {
   return run.interruptible
     ? interruptMemoryRuns(run.branchId)

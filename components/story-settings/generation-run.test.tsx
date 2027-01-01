@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CHAPTER_CLOSE_KIND, CHAPTER_CLOSE_RERUN } from '@/lib/chapters'
+import { CHAPTER_CLOSE_KIND, CHAPTER_CLOSE_RERUN, CHAPTER_SUMMARY_REGEN_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { PER_TURN_KIND, SUGGESTION_REFRESH_KIND } from '@/lib/pipeline'
 import {
@@ -425,6 +425,48 @@ describe('a re-run at the gate', () => {
     expect(gate?.activeRunKind).toBe(CHAPTER_CLOSE_RERUN)
     expect(gate?.editBlocked).toBe(true)
     expect(gate?.gateReason).toBe(RERUN_REASON)
+  })
+})
+
+describe('a summary regeneration at the gate', () => {
+  const REGEN_REASON = 'Regenerating chapter summary. Cancel to edit.'
+
+  it('has its own reason and its own pill phase', () => {
+    expect(generationGateReason(true, CHAPTER_SUMMARY_REGEN_KIND)).toBe(REGEN_REASON)
+    expect(storySettingsGenerationPhase(CHAPTER_SUMMARY_REGEN_KIND)).toBe('regenerating-summary')
+    expect(storyPillPhase(CHAPTER_SUMMARY_REGEN_KIND)).toBe('regenerating-summary')
+  })
+
+  // Not interruptible, so a head reversal on its own branch waits on it, as on a turn.
+  it('names itself to a head reversal on its own branch', () => {
+    const headReversal = selectHeadReversalRunKind(tx(run(CHAPTER_SUMMARY_REGEN_KIND)), 'branch-1')
+    expect(headReversalGateReason(true, { headReversal, pill: null })).toBe(REGEN_REASON)
+  })
+
+  it("gives the screens' gate its kind and reason, and Cancel ends it, deferring nothing", () => {
+    const regen = run(CHAPTER_SUMMARY_REGEN_KIND)
+    // Ends on an abort as the orchestrator does: out of the store, an interruptible run deferred.
+    regen.abortController.signal.addEventListener('abort', () => {
+      generationStore.abortRun(regen.runId, 'aborted')
+    })
+    generationStore.startRun(regen)
+    const captured: Gate[] = []
+    render(
+      <GateProbe storyId="story-1" branchId="branch-1" onResult={(gate) => captured.push(gate)} />,
+    )
+    expect(captured.at(-1)).toEqual({
+      activeRunKind: CHAPTER_SUMMARY_REGEN_KIND,
+      editBlocked: true,
+      gateReason: REGEN_REASON,
+      beforeTurn: false,
+      cancelPillRun: expect.any(Function),
+    })
+
+    act(() => captured.at(-1)?.cancelPillRun())
+
+    expect(regen.abortController.signal.aborted).toBe(true)
+    expect(generationStore.getTxState().deferred.size).toBe(0)
+    expect(captured.at(-1)?.editBlocked).toBe(false)
   })
 })
 
