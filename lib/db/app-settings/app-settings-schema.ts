@@ -208,6 +208,10 @@ const defaultSuggestionCategoriesSchema = z.object({
   creative: z.array(suggestionCategorySchema),
 })
 
+/** The range of the app-wide cap on lore rows a close creates (chapter-close.md → 3a). */
+export const CLOSE_LORE_CREATE_CAP_MIN = 0
+export const CLOSE_LORE_CREATE_CAP_MAX = 20
+
 // The config subset the in-memory app-settings mirror holds (drops id,
 // diagnostics, createdAt, updatedAt — .strip() default discards unlisted keys).
 export const appSettingsConfigSchema = z.object({
@@ -227,6 +231,13 @@ export const appSettingsConfigSchema = z.object({
     adventure: [],
     creative: [],
   }),
+  // The column has no CHECK: this and the setting's writer hold the range.
+  closeLoreCreateCap: z
+    .number()
+    .int()
+    .min(CLOSE_LORE_CREATE_CAP_MIN)
+    .max(CLOSE_LORE_CREATE_CAP_MAX)
+    .default(3),
   // .default({}) skips inner field defaults; factory form runs them via parse({}) only when the key is absent.
   appearance: appearanceSchema.default(() => appearanceSchema.parse({})),
   uiLanguage: z.string().default('en'),

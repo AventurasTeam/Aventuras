@@ -75,6 +75,21 @@ describe('resetAppSettings', () => {
     expect(row?.updatedAt).toBe(1_800_000_000_000)
   })
 
+  // Through SQL: `.set()` drops a key the defaults lack, so only the column shows it was written.
+  it('puts the lore cap back to 3, in the column and in the store', async () => {
+    const columnCap = () =>
+      testDb.sqlite.prepare('SELECT close_lore_create_cap AS cap FROM app_settings').get()
+    testDb.sqlite.exec('UPDATE app_settings SET close_lore_create_cap = 0')
+    expect(await rehydrateAppSettings(testDb.db)).toEqual({ status: 'ok' })
+    expect(columnCap()).toEqual({ cap: 0 })
+    expect(appSettingsStore.getAppSettings().closeLoreCreateCap).toBe(0)
+
+    expect(await resetAppSettings(ctx(), 'en' as UiLanguage)).toEqual({ status: 'ok' })
+
+    expect(columnCap()).toEqual({ cap: 3 })
+    expect(appSettingsStore.getAppSettings().closeLoreCreateCap).toBe(3)
+  })
+
   // The defaults hold English, so only another language shows the argument is written.
   it('writes the language it is given, not the defaults’ English', async () => {
     expect(await resetAppSettings(ctx(), 'xx' as UiLanguage)).toEqual({ status: 'ok' })

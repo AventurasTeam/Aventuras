@@ -138,6 +138,8 @@ export {
   appSettingsConfigSchema,
   appSettingsDiagnosticsSchema,
   capabilityOverrideSchema,
+  CLOSE_LORE_CREATE_CAP_MAX,
+  CLOSE_LORE_CREATE_CAP_MIN,
   isDroppedHeaderName,
   isHeaderToken,
   isSendableHeaderValue,
