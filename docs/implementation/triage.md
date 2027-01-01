@@ -83,7 +83,11 @@ info`; edit the title before the "newer model" prompt comes up; press
   a `FormRow` without padding sit about 6 px above their labels in two
   columns (`components/story-settings/embedder-display-fields.tsx`; the
   Advanced and About panels pad theirs); the raw viewer's `LongName` story
-  has no play (`components/compounds/json-viewer.stories.tsx`); and
+  has no play (`components/compounds/json-viewer.stories.tsx`); two
+  comments call the store current after a save whose settings can't be
+  read, which isn't so when the re-read failed
+  (`components/settings/save-session-core.tsx`,
+  `components/story-settings/save-session.test.tsx`); and
   [`tech-stack.md`](../tech-stack.md)'s list of what TanStack Query caches
   leaves out the probe's totals, the collision modal's lead stamps and the
   Advanced tab's branch line.
