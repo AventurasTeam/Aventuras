@@ -654,7 +654,11 @@ What the registry contains:
      structural include validation across template→macro and
      macro→macro edges (`missing-macro`, `group-mismatch`,
      `include-cycle`); `loadPack` fails fast with `PackLoadError` on
-     violations.
+     violations. It finds the tags with a regex, which misses an include
+     inside a `{% liquid %}` tag, so a missing macro, a group mismatch or
+     a cycle there passes `loadPack`. The bundled pack's own test holds
+     the regex and LiquidJS's parser to the same includes in every source
+     it ships.
   3. `validatePackVariables` (`lib/prompts/validate-pack.ts`) — pure,
      non-throwing Liquid static analysis built on LiquidJS's
      `templateGlobals` (`engine.globalVariablesSync`, which tracks
@@ -683,10 +687,13 @@ What the registry contains:
      is a key there or a variable the caller supplies, and every site of
      a macro passes the same keys; each variable an expression string
      names is the filter's loop variable or one the caller supplies, and
-     each filter in it one the engine knows; and every include names its
-     macro as a literal. Each of these checks is of names alone: a field
-     after a dot, the `name` in `lead.name`, is held only by a test that
-     renders the prompt.
+     each filter in it one the engine knows, an expression inside an
+     expression held to the same with the outer loop variable in scope;
+     and every include names its macro as a literal. The check of
+     expression strings assumes no `{% render %}` tag, which hides the
+     caller's variables from its macro; the pack uses none. Each of these
+     checks is of names alone: a field after a dot, the `name` in
+     `lead.name`, is held only by a test that renders the prompt.
 
 The runtime shape of each context is whatever its builder emits;
 bidirectional parity tests pin every template's runtime keys to

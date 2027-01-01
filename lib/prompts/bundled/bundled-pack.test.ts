@@ -199,7 +199,7 @@ describe('bundled pack', () => {
   })
 })
 
-// validatePackVariables is blind to these reads (architecture.md → Variable registry), so the pack
+// The validators miss these reads and includes (architecture.md → Variable registry), so the pack
 // CI ships is held to them here.
 describe('what the analysis does not see', () => {
   const macro = (source: string): MacroEntry => ({ group: 'staticContent', source })
@@ -341,6 +341,33 @@ describe('what the analysis does not see', () => {
       )
       expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
         "tmpl_probe#user: where_exp uses the unknown filter 'constructor'",
+      ])
+    })
+
+    it('reports `forloop`, which only a loop around the filter would bind', () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | where_exp: 'r', "r.at == forloop.index" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        "tmpl_probe#user: where_exp reads 'forloop'",
+      ])
+    })
+
+    it('reads an expression inside an expression, where the outer loop variable still binds', () => {
+      const nesting = (inner: string): Pack =>
+        fixturePack(
+          `{% assign kept = rows | where_exp: 'r', "r.kids | has_exp: ${inner}" %}{{ kept.size }}`,
+        )
+      const stray = nesting("'k', 'k.owner == r.id and k.mark == wanted'")
+      expect(strayExpressionReads(stray, supplying('rows'))).toEqual([
+        "tmpl_probe#user: has_exp reads 'wanted'",
+      ])
+      expect(strayExpressionReads(stray, supplying('rows', 'wanted'))).toEqual([])
+      expect(strayExpressionReads(nesting("'k', 'k.owner | nosuch'"), supplying('rows'))).toEqual([
+        "tmpl_probe#user: has_exp uses the unknown filter 'nosuch'",
+      ])
+      expect(strayExpressionReads(nesting("'k', rule"), supplying('rows', 'rule'))).toEqual([
+        'tmpl_probe#user: has_exp takes an unquoted argument',
       ])
     })
 

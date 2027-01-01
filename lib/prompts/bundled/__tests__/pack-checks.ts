@@ -117,22 +117,28 @@ export function includesByVariable(pack: Pack): string[] {
   )
 }
 
-function strayNames(engine: Liquid, filter: Filter, supplied: ReadonlySet<string>): string[] {
+const isExpressionFilter = ({ name }: Filter): boolean => name.endsWith('_exp')
+
+/** `bound`: the supplied names, and the loop variables of the `_exp` filters around this one. */
+function strayNames(engine: Liquid, filter: Filter, bound: ReadonlySet<string>): string[] {
   const [item, expression] = filter.args
   if (!TypeGuards.isQuotedToken(item) || !TypeGuards.isQuotedToken(expression)) {
     return [`${filter.name} takes an unquoted argument`]
   }
-  // The scope the filter evaluates its expression in: the loop variable, then the context.
-  const probe = `{% for ${item.content} in nil %}{% if ${expression.content} %}{% endif %}{% endfor %}`
+  const inScope = new Set([...bound, item.content])
   const reads = engine
-    .globalVariablesSync(probe)
-    .filter((name) => !supplied.has(name))
+    .globalVariablesSync(`{% if ${expression.content} %}{% endif %}`)
+    .filter((name) => !inScope.has(name))
     .map((name) => `${filter.name} reads '${name}'`)
   // The string is parsed only as the filter runs, so no walk of the template meets these.
-  const unknown = new Value(expression.content, engine).filters
+  const { filters } = new Value(expression.content, engine)
+  const unknown = filters
     .filter(({ name }) => !Object.hasOwn(engine.filters, name))
     .map(({ name }) => `${filter.name} uses the unknown filter '${name}'`)
-  return [...reads, ...unknown]
+  const nested = filters
+    .filter(isExpressionFilter)
+    .flatMap((inner) => strayNames(engine, inner, inScope))
+  return [...reads, ...unknown, ...nested]
 }
 
 /** What an `_exp` filter's expression string names that nothing supplies, or no engine filter is. */
@@ -142,7 +148,7 @@ export function strayExpressionReads(
 ): string[] {
   return linesPerHalf(pack, registry, (node, engine, supplied) =>
     filtersOf(node)
-      .filter(({ name }) => name.endsWith('_exp'))
+      .filter(isExpressionFilter)
       .flatMap((filter) => strayNames(engine, filter, supplied)),
   )
 }
