@@ -240,7 +240,7 @@ describe('when the line reads', () => {
     await rest(1)
 
     expect(estimates).toHaveLength(2)
-    // The three buffer keys alone: the cadence it was edited with is no part of the prompt.
+    // BUFFER_KEYS alone: the cadence it was edited with is no part of the prompt.
     expect(estimates[1].input).toEqual({
       branchId: 'br_1',
       definition: DEFINITION,
@@ -251,6 +251,30 @@ describe('when the line reads', () => {
         protectedBuffer: 3,
       },
     })
+    expect(line.figure()).toBe(100)
+    expect(rowReads).toHaveLength(1)
+  })
+
+  it("starts one estimate for the draft's piggyback mode, and shows what it costs", async () => {
+    const settings: StorySettings = { ...SETTINGS, piggybackMode: 'off' }
+    const line = mount({ settings, draft: toMemoryKnobsDraft(settings) })
+    await landEstimate(0, 100)
+
+    line.edit({ piggybackMode: 'on' })
+    await rest(199)
+    expect(estimates).toHaveLength(1)
+    await rest(1)
+    expect(estimates).toHaveLength(2)
+    expect(estimates[1].input.settings).toEqual({ ...settings, piggybackMode: 'on' })
+    expect(line.figure()).toBe(100)
+    await landEstimate(1, 400)
+    expect(line.figure()).toBe(400)
+
+    line.edit({ piggybackMode: 'off' })
+    await rest(200)
+    expect(estimates).toHaveLength(3)
+    expect(estimates[2].input.settings).toEqual(settings)
+    await landEstimate(2, 100)
     expect(line.figure()).toBe(100)
     expect(rowReads).toHaveLength(1)
   })

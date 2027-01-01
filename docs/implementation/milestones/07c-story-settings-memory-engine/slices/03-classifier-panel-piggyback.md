@@ -1057,4 +1057,4 @@ the first (R44) and kept the rest (R45), 2027-01-01.
 - `useBranchRead` is there for another read of a branch on a tab: add its
   name, with the kind its failure logs, to `FAILURE_KIND`.
 - Criterion 30's job, the draft's `piggybackMode` in Slice 7c.8's
-  estimator, goes to whichever of 7c.3 and 7c.8 merges second.
+  estimator, is in 7c.8's PR, which merged second.

@@ -407,9 +407,8 @@ owns the estimate's lifecycle.
   inactive, changes nothing. A branch change drops the held figure, so
   one branch's estimate never shows on another.
 - **The draft laid over the stored values.** The estimate's settings
-  are the stored settings with the draft's three buffer keys, and
-  `piggybackMode` (the draft's once 7c.3 has added it, the stored one
-  until then). Everything else is stored: the definition with its
+  are the stored settings with the draft's three buffer keys and its
+  `piggybackMode`. Everything else is stored: the definition with its
   calendar, the suggestion settings, `composerWrapPov`.
 - **Cost.** No read is cached. One estimate took 6 to 9 ms on desktop,
   and the reads that don't depend on the draft (entities, scene, floor)
@@ -1019,9 +1018,6 @@ One pull request.
   keyboard takes longer than 200 ms between digits, so a budget typed
   there warned about every row at `1` and at `15`, and encoded them all
   for it. A provisional choice of the slice review.
-- **The estimate reads the stored `piggybackMode` for now,** though canon
-  names the draft's: `MemoryKnobsDraft` has no such key before Slice 7c.3.
-  The second of 7c.3 and 7c.8 to land wires it (7c.3's criterion 30).
 - **"A run ended" is the generation store's `settleCount`,** not the run
   gate going idle: one number that covers reversals too, as
   `hooks/use-entry-index.ts` reads it.

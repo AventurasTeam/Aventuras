@@ -19,7 +19,7 @@ import {
 } from './memory-headroom-state'
 import { BUDGET_KEYS, KNOB_RULES, type MemoryKnobsDraft } from './memory-knobs'
 
-/** How long a buffer edit rests before the estimate runs again. */
+/** How long an edit to one of BUFFER_KEYS rests before the estimate runs again. */
 const ESTIMATE_REST_MS = 200
 
 // Longer than a phone keyboard takes between digits: 1500 passes through 1 and 15, and comparing
@@ -40,7 +40,13 @@ export type MemoryHeadroomHookInput = {
 /** The input with the two store values that move as the branch's rows do. */
 type ReadInput = MemoryHeadroomHookInput & { tailId: string | null; settleCount: number }
 
-const BUFFER_KEYS = ['fullChapterInBuffer', 'partialChapterBuffer', 'protectedBuffer'] as const
+/** The draft's keys that change the prompt: the buffers, and the mode that adds its block. */
+const BUFFER_KEYS = [
+  'fullChapterInBuffer',
+  'partialChapterBuffer',
+  'protectedBuffer',
+  'piggybackMode',
+] as const
 type BufferKnobs = Pick<StorySettings, (typeof BUFFER_KEYS)[number]>
 
 /** What an estimate started on. */
@@ -72,7 +78,7 @@ function useBaseline({
   settleCount,
 }: ReadInput): NarrativeBaseline | null {
   const reads = useContext(HeadroomReadsContext)
-  const { fullChapterInBuffer, partialChapterBuffer, protectedBuffer } = draft
+  const { fullChapterInBuffer, partialChapterBuffer, protectedBuffer, piggybackMode } = draft
   // The newest start: a reply to an older one no longer counts.
   const started = useRef<Started | null>(null)
   const [held, setHeld] = useState<HeldEstimate>({ branchId, estimate: null })
@@ -90,7 +96,12 @@ function useBaseline({
       return undefined
     if (protectedBuffer === null || !KNOB_RULES.protectedBuffer(protectedBuffer)) return undefined
 
-    const buffers: BufferKnobs = { fullChapterInBuffer, partialChapterBuffer, protectedBuffer }
+    const buffers: BufferKnobs = {
+      fullChapterInBuffer,
+      partialChapterBuffer,
+      protectedBuffer,
+      piggybackMode,
+    }
     const next: Started = { branchId, tailId, settleCount, settings, definition, buffers }
     // With what last started, not with the last render: an edit put back in time starts nothing,
     // and one that a refresh overtook goes with it.
@@ -118,6 +129,7 @@ function useBaseline({
     definition,
     fullChapterInBuffer,
     partialChapterBuffer,
+    piggybackMode,
     protectedBuffer,
     reads,
     settings,
