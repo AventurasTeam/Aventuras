@@ -258,8 +258,8 @@ convention, and the expectation that subsystems route through
   `summary_regen_check_failed` (warn,
   `lib/actions/chapters/regenerate-summary.ts`: a chapter summary's
   regeneration committed and the read of whether it wrote anything threw,
-  with `branchId`, `actionId` and `error`; the user is told the summary
-  was regenerated),
+  under the run's `actionId`, with `branchId` and `error`; the user is
+  told the summary was regenerated),
   `close_rerun_fork_point_missing` (error: a re-run preview with turns
   since found no entry before the first of them, which a closed chapter
   always has, with `branchId` and `targetEntryId`; the preview refuses
