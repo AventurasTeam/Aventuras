@@ -278,9 +278,10 @@ None.
   that the small-window problem waits for a signal from real use
   ([parked.md](../../../../parked.md#the-pass-lists-the-whole-roster)).
 - **The bound ends the wait, not the call.** An embedder that ignores
-  its signal runs on, and on desktop one local inference holds the main
-  process until it ends, so an embed sent meanwhile waits behind it. A
-  local call that never settles also keeps its model in use
+  its signal runs on. On desktop a local model's load and each inference
+  hold the main process until they end, and the database runs there too,
+  so a turn or a pass still waits for the running one at its next read or
+  write. A local call that never settles also keeps its model in use
   ([triage](../../../triage.md)).
 - **The pass's breaker cases hold a faction beside criterion 4's three
   characters.** With characters alone, a breaker of its own for the
