@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { EmbedDescriptions } from '@/lib/classifier'
 import { emptyEntityState, type Entity } from '@/lib/db'
@@ -1324,7 +1324,10 @@ describe('planTurnCreates — matching', () => {
       embed,
     })
     expect(embed).toHaveBeenCalledOnce()
-    expect(embed).toHaveBeenCalledWith(['an iron key, flaked with rust', 'an iron key'], runSignal)
+    expect(embed).toHaveBeenCalledWith(
+      ['an iron key, flaked with rust', 'an iron key'],
+      expect.any(AbortSignal),
+    )
     expect(createdEntries(creates(plan))).toEqual([
       expect.objectContaining({
         id: 'item_new_1',
@@ -1397,11 +1400,80 @@ describe('planTurnCreates — matching', () => {
       log: { ...logger, warn },
       signal: controller.signal,
     })
-    expect(embed).toHaveBeenCalledWith(expect.any(Array), controller.signal)
+    expect(embed).toHaveBeenCalledOnce()
+    const [, given] = embed.mock.calls[0]
+    expect(given.aborted).toBe(true)
     expect(warn).not.toHaveBeenCalledWith('classifier.description_embed_failed', expect.anything())
     expect(createdEntries(creates(plan))).toEqual([
       expect.objectContaining({ id: 'item_new_1', nameCollisionFlag: 0 }),
     ])
+  })
+
+  // classifier.md → Disambiguation, Similarity: the bound item matching shares with the pass.
+  describe('when the embedder never answers', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const TIMED_OUT = [
+      'classifier.description_embed_failed',
+      { error: 'description embed timed out after 30000ms' },
+    ]
+
+    // Fails unless the plan is in after one bound, and not before it.
+    async function planAtTheBound(block: ParsedStateBlock) {
+      const warn = vi.fn()
+      const planned = vi.fn<(plan: TurnCreatePlan) => void>()
+      void runPlanner(block, {
+        entities: world(oldKey()),
+        embed: () => new Promise(() => {}),
+        log: { ...logger, warn },
+      }).then(planned)
+
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(planned).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(planned).toHaveBeenCalledOnce()
+      const [plan] = planned.mock.calls[0]
+      return { plan, warn }
+    }
+
+    it('creates the item unflagged after 30 seconds, with one warning', async () => {
+      const { plan, warn } = await planAtTheBound(keyCreate('an iron key, flaked with rust'))
+
+      expect(createdEntries(creates(plan))).toEqual([
+        expect.objectContaining({ id: 'item_new_1', nameCollisionFlag: 0 }),
+      ])
+      expect(warn.mock.calls).toEqual([TIMED_OUT])
+    })
+
+    it('creates two such items after the same 30 seconds', async () => {
+      const { plan, warn } = await planAtTheBound({
+        newItems: [
+          { handle: 'new:a', name: 'rusted key', description: 'small' },
+          { handle: 'new:b', name: 'rusted key', description: 'large' },
+        ],
+        transfers: {
+          items: ['new:a', 'new:b'].map((id, seq) => ({
+            id,
+            to: HERO,
+            slot: 'inventory' as const,
+            seq,
+          })),
+          stackables: [],
+          drops: [],
+        },
+      })
+
+      expect(createdEntries(creates(plan))).toEqual([
+        expect.objectContaining({ description: 'small', nameCollisionFlag: 0 }),
+        expect.objectContaining({ description: 'large', nameCollisionFlag: 0 }),
+      ])
+      expect(warn.mock.calls).toEqual([TIMED_OUT, TIMED_OUT])
+    })
   })
 
   it('makes no embed call for an item with no namesake', async () => {
@@ -1425,7 +1497,7 @@ describe('planTurnCreates — matching', () => {
     })
     expect(embed).toHaveBeenCalledWith(
       ['an iron key, flaked with rust', 'bronze', 'iron'],
-      runSignal,
+      expect.any(AbortSignal),
     )
     expect(createdEntries(creates(plan))).toEqual([
       expect.objectContaining({ nameCollisionPartnerId: IRON_KEY, nameCollisionReason: 'alike' }),
@@ -1455,8 +1527,8 @@ describe('planTurnCreates — matching', () => {
       { entities: world(oldKey()), embed },
     )
     expect(embed.mock.calls).toEqual([
-      [['small', 'an iron key'], runSignal],
-      [['large', 'an iron key'], runSignal],
+      [['small', 'an iron key'], expect.any(AbortSignal)],
+      [['large', 'an iron key'], expect.any(AbortSignal)],
     ])
   })
 

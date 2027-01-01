@@ -2896,20 +2896,21 @@ describe('narrative fold — creates', () => {
   })
 
   // A cancel during an item's match embed must end it rather than wait out a slow provider.
-  it("hands the run's signal to the item match embed, so a cancel ends it", async () => {
+  it('ends the item match embed when the run is cancelled while it waits', async () => {
     await seedTurn([
       ...baseWorld(),
       worldRow({ id: OLD_KEY, kind: 'item', name: 'rusted key', description: 'an iron key' }),
     ])
     const controller = new AbortController()
-    const embedSignals: (AbortSignal | undefined)[] = []
-    configureClassifierEmbedder(async (texts, signal) => {
+    const embedSignals: AbortSignal[] = []
+    configureClassifierEmbedder((_texts, signal) => {
       embedSignals.push(signal)
-      return { vectors: texts.map(() => new Float32Array([1, 0])), dim: 2 }
+      queueMicrotask(() => controller.abort())
+      return new Promise(() => {})
     })
-    await foldTurn(CREATE_REPLY, { signal: controller.signal })
-    expect(embedSignals).toHaveLength(1)
-    expect(embedSignals[0]).toBe(controller.signal)
+    const { result } = await foldTurn(CREATE_REPLY, { signal: controller.signal })
+    expect(result).toEqual({ status: 'aborted' })
+    expect(embedSignals.map((signal) => signal.aborted)).toEqual([true])
   })
 
   it("hands the run's action id to the item match embed, so its call joins the run", async () => {
