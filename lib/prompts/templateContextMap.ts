@@ -740,8 +740,7 @@ export const VARIABLES: Record<ContextGroup, VariableDef[]> = {
   staticContent: [],
 }
 
-// Intersection keeps the string index (validateRegistry probes arbitrary ids)
-// while requiring every TemplateId to be mapped — a missing one fails to compile.
+// The intersection takes any string as a key, while a TemplateId left out still fails to compile.
 export const TEMPLATE_GROUPS: Record<string, ContextGroup> & Record<TemplateId, ContextGroup> = {
   [TEMPLATE_IDS.perTurnNarrative]: 'generationContext',
   [TEMPLATE_IDS.piggybackFallbackClassifier]: 'generationContext',

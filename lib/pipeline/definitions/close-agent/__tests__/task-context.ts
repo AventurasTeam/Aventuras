@@ -19,8 +19,8 @@ export const ARIA = 'char_00000000-0000-4000-8000-00000000c00a'
 /** Stamped on entries, never written as a row: a character since deleted. */
 export const GONE = 'char_00000000-0000-4000-8000-00000000c0ff'
 export const MARA = 'char_00000000-0000-4000-8000-00000000c003'
-export const LIGHT = 'hap_00000000-0000-4000-8000-00000000c101'
-export const SIGNAL = 'hap_00000000-0000-4000-8000-00000000c102'
+const LIGHT = 'hap_00000000-0000-4000-8000-00000000c101'
+const SIGNAL = 'hap_00000000-0000-4000-8000-00000000c102'
 
 /** As the agent phase does before any task: every fixture entry a turn, t1 the first. */
 export function taskContextFor(
@@ -53,7 +53,7 @@ export function taskContextFor(
   }
 }
 
-/** Rows every prose task's start shows something from. */
+/** Rows the Identity, Threads, Upkeep and Lifecycle starts need; Lore starts from turns alone. */
 export async function seedStartRows(fx: CloseFixture): Promise<void> {
   const wren = WREN
   await fx.ctx.db.insert(entities).values({

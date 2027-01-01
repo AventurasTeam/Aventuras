@@ -360,7 +360,8 @@ describe('the keys a wizard render passes', () => {
   })
 })
 
-// The registry's checks stop at a variable's name, so a misspelt field after a dot shows only here.
+// The registry's checks stop at a variable's name; a misspelt field after a dot needs a render to
+// show.
 describe.each(['adventure', 'creative'] as const)('over a filled %s story', (mode) => {
   it.each(CALLS)('$name shows every field its template reads', async ({ run, lines, byMode }) => {
     wizardStore.hydrate(filledState(mode))
