@@ -30,6 +30,7 @@ describe('roundtrip', () => {
     await db.insert(appSettings).values({ id: 'singleton' })
     const [settings] = await db.select().from(appSettings)
     expect(settings.diagnostics).toEqual({ enabled: false, debug_level_enabled: false })
+    expect(settings.closeLoreCreateCap).toBe(3)
 
     await db.insert(pipelineRuns).values({
       runId: 'r1',

@@ -482,6 +482,41 @@ describe('catalog and control surface', () => {
     ])
   })
 
+  it('logs the close task a tool call is on, which a shared list leaves out of its lane', async () => {
+    mock.ctx.log.clear()
+    const tools = [
+      {
+        type: 'function',
+        function: { name: 'read_row', parameters: { type: 'object', properties: {} } },
+      },
+    ]
+    const lore = { role: 'user', content: '# Your task: lore\n\nKeep the lore true.' }
+    const carried = [
+      lore,
+      { role: 'assistant', content: 'The lore is current.' },
+      { role: 'user', content: '# Your task: identity\n\nKeep the cast true.' },
+    ]
+    try {
+      await post({ model: 'seed/narrative', tools, messages: [lore] })
+      await post({ model: 'seed/narrative', tools, messages: carried })
+      // The heading alone makes no tool call.
+      await post({ model: 'seed/narrative', messages: [lore] })
+
+      const entries = (await (await fetch(`${base()}/api/log`)).json()) as {
+        lane: string
+        task: string | null
+      }[]
+      // Newest first.
+      expect(entries.map(({ lane, task }) => [lane, task])).toEqual([
+        ['unknown:no-schema', null],
+        ['tools:read_row', 'identity'],
+        ['tools:read_row', 'lore'],
+      ])
+    } finally {
+      Reflect.deleteProperty(mock.ctx.state.lanes, 'tools:read_row')
+    }
+  })
+
   it('reads the roster out of a real wizard prompt, whose cast rows are not bracketed', async () => {
     mock.ctx.log.clear()
     // The macro itself, not a transcription of it: the extractor has to track

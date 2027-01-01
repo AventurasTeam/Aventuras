@@ -35,6 +35,7 @@ export const appSettings = sqliteTable('app_settings', {
     .$type<{ adventure: SuggestionCategory[]; creative: SuggestionCategory[] }>()
     .notNull()
     .default(sql`'{"adventure":[],"creative":[]}'`),
+  closeLoreCreateCap: integer('close_lore_create_cap').notNull().default(3),
   appearance: text('appearance', { mode: 'json' })
     .$type<Appearance>()
     .notNull()

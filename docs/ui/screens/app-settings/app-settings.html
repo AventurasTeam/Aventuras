@@ -1087,7 +1087,7 @@
                    Segments, not SwitchRows: each picks between two named values, neither of them "off". -->
               <div class="model-list-head">
                 <h4>Chapter close</h4>
-                <span class="meta">does nothing for any other agent</span>
+                <span class="meta">read only when a chapter closes, on the profile assigned to Lore management</span>
               </div>
               <div class="field-row">
                 <div class="field-label">conversation
@@ -1098,7 +1098,7 @@
                     <span class="seg active">split</span>
                     <span class="seg">single</span>
                   </div>
-                  <div class="ctx-info"><b>single</b> needs a large window.</div>
+                  <div class="ctx-info"><b>single</b> sends more tokens and needs a large context window.</div>
                 </div>
               </div>
               <div class="field-row">
@@ -1110,7 +1110,7 @@
                     <span class="seg active">separate</span>
                     <span class="seg">shared</span>
                   </div>
-                  <div class="ctx-info"><b>shared</b> keeps the chapter cached on more models, at some cost to a weak one. Disabled under <b>single</b>, where it has no effect.</div>
+                  <div class="ctx-info"><b>shared</b> lets more models reuse the cached chapter, but a weak model may do worse. Under <b>single</b>, disabled and showing <b>shared</b>: one conversation always shares its tools.</div>
                 </div>
               </div>
 
@@ -1899,12 +1899,22 @@
           })
         );
 
-        // Chapter close segments — Tools has no effect under Conversation: single, so it disables there
+        // Chapter close segments — one conversation always shares its tools, so under Conversation: single
+        // Tools disables and shows shared; its own value shows again under split
         const closeTools = document.getElementById('close-tools');
+        let closeToolsValue = 'separate';
+        const setSegment = (segment, value) =>
+          segment.querySelectorAll('.seg').forEach((x) => x.classList.toggle('active', x.textContent === value));
         document.querySelectorAll('#close-conversation .seg, #close-tools .seg').forEach((s) =>
           s.addEventListener('click', () => {
-            s.parentElement.querySelectorAll('.seg').forEach((x) => x.classList.toggle('active', x === s));
-            if (s.parentElement.id === 'close-conversation') closeTools.classList.toggle('disabled', s.textContent === 'single');
+            setSegment(s.parentElement, s.textContent);
+            if (s.parentElement === closeTools) {
+              closeToolsValue = s.textContent;
+              return;
+            }
+            const single = s.textContent === 'single';
+            closeTools.classList.toggle('disabled', single);
+            setSegment(closeTools, single ? 'shared' : closeToolsValue);
           })
         );
 

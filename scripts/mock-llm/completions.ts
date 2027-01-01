@@ -23,7 +23,14 @@ import {
   type MockToolStep,
   type OverflowShape,
 } from './respond/wire'
-import { classifyRequest, laneKeyOf, promptText, toolPromptText, NARRATIVE_LANE } from './routing'
+import {
+  classifyRequest,
+  laneKeyOf,
+  promptText,
+  toolPromptText,
+  toolTaskOf,
+  NARRATIVE_LANE,
+} from './routing'
 import { nextResponse, takeFailure, type FailureKind, type Lane } from './state'
 import { validateLaneValue } from './validate'
 
@@ -137,7 +144,7 @@ export async function handleCompletion(
   const key = laneKeyOf(route)
   const streamed = route.lane === NARRATIVE_LANE
 
-  // A tool lane is never registered: each task's tool list opens its own.
+  // A tool lane is never registered: its tool list opens it, and tasks sent one list share it.
   if (
     (route.lane === 'tool' || (route.lane === 'structured' && route.shape === null)) &&
     !ctx.discovered.has(key)
@@ -169,6 +176,7 @@ export async function handleCompletion(
     id: randomUUID(),
     at: startedAt,
     lane: key,
+    task: route.lane === 'tool' ? toolTaskOf(body) : null,
     shapeName: route.lane === 'structured' ? (route.shape?.name ?? null) : null,
     block: route.lane === 'structured' ? route.block : null,
     mode: lane.mode,

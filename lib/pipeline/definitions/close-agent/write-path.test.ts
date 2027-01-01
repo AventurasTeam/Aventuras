@@ -254,6 +254,7 @@ function writeContext(proseEntryId = endEntryId()): WriteContext {
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
+    loreCreateCap: 3,
     turns: [proseEntryId],
     proseEntryId,
     guard: (rows) =>

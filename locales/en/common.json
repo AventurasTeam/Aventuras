@@ -443,6 +443,23 @@
       "native": "Native",
       "sentAnyway": "Sent anyway: the model reports no native structured output."
     },
+    "close": {
+      "label": "Chapter close",
+      "agentNote": "Read only when a chapter closes, on the profile assigned to Lore management.",
+      "conversation": {
+        "label": "Conversation",
+        "split": "Split",
+        "single": "Single",
+        "hint": "Split gives each task of the close its own conversation. Single carries one from task to task, so the model keeps what it read, but it sends more tokens and needs a large context window."
+      },
+      "tools": {
+        "label": "Tools",
+        "separate": "Separate",
+        "shared": "Shared",
+        "hint": "Separate offers each task its own tools. Shared offers one longer list, so more models can reuse the cached chapter, but a weak model may do worse.",
+        "underSingle": "One conversation always shares its tools."
+      }
+    },
     "customJson": {
       "label": "Advanced — custom JSON payload",
       "field": "Custom JSON",

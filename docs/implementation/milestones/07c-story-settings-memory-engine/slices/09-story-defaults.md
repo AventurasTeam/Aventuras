@@ -245,9 +245,8 @@ In a new `lib/actions/settings/story-defaults.ts`, dispatched by
     `defaultSuggestionCategories` field for the second, and the config
     schema's `closeLoreCreateCap` field for the third, which holds the
     integer between `CLOSE_LORE_CREATE_CAP_MIN` and
-    `CLOSE_LORE_CREATE_CAP_MAX` (0 and 20). Whether the column also
-    carries a check is 7c.5's Open question, recommended none; this
-    parse is the write path's bound either way. A failure throws and
+    `CLOSE_LORE_CREATE_CAP_MAX` (0 and 20). The column carries no check
+    (7c.5), so this parse is the write path's one bound. A failure throws and
     writes nothing; the values written are the parsed ones.
   - A key outside the allow-list in `set` or `remove`, a key in both,
     or a mode other than `adventure` or `creative`, each cast past the
@@ -799,6 +798,41 @@ new):
   story that turns suggestions on later, and canon's Story Defaults
   section names no gate. Recommended: not dimmed. Developer, at
   planning.
+- **Whether the Creates line takes a singular at a cap of 1.** The line
+  (`lib/prompts/bundled/close-lore.ts`) has one wording for every cap
+  above 0, so at 1 the close's prompt says "At most 1 new lore rows".
+  Nothing can set 1 until this slice adds the control, and only the
+  model reads it. Found at
+  [Slice 7c.5](./05-close-conversations-lore-cap.md)'s review
+  (2027-01-01), which kept every cap above 0 byte-identical. Either the
+  line takes a singular, or it stays. Developer, at planning.
+- **What the Review says of a close whose tasks sent no step.** To
+  settle before this slice's control can set the cap to 0; until then
+  nothing in the app can. At a cap of 0 on a branch with no lore row the
+  Lore task makes no call, so where the other tasks have nothing to start
+  from either, no task sends a step. The user then reads, in that close's
+  Review: "No task called a tool, so this close wrote only the chapter
+  itself. The model may not support tool calling." The model was never
+  offered a tool. The sentence follows the report's `noToolCalls`, which
+  starts `true` and which only a tool call clears, whether or not a step
+  was sent; canon means it for a model that answers in plain text
+  ([Tool calling](../../../../memory/chapter-close.md#tool-calling)).
+  - Left as it is by [Slice 7c.5](./05-close-conversations-lore-cap.md),
+    provisionally, since a fix changes what a stored report field means.
+  - The fix worked out there: the flag stays `true` only when a step was
+    sent and none called a tool. `runCloseTask`
+    (`close-agent/run-task.ts`) tells the ledger of its first step,
+    `CloseLedgerWriter` (`close-agent/ledger.ts`) keeps that, and
+    `closeAgentPhase` (`chapter-close-agent.ts`) clears the flag at its
+    end when no step was sent; a clause in canon's Tool calling. No
+    schema change. Its test: a close at cap 0 with no lore row and no
+    other start reports `noToolCalls: false`, and one whose model
+    answers in plain text still reports `true`.
+  - A close with no task slot filled, which only a test sets up, keeps
+    `true`, as
+    [Milestone 5's C4](../../05-chapters-chapter-close/milestone.md#c4--close_report-v1)
+    has it.
+  - Developer, at planning.
 - **Which total the summary shows when it has no window.** An absent
   `summarySlot` brings back the plain line, which prints `5500`
   (`memory.knobs.budgetTotal`); Slice 7c.8's lines print `5,500`

@@ -2537,7 +2537,10 @@ missed one commits a cut document as complete.
 A cut-off reply is never a finished task, whatever it holds, so its
 calls are dropped, never run. The step is retried once, and the task
 stops there if it's cut off again, keeping what landed
-([`memory/chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)).
+([`memory/chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)),
+unless the window cut it on a conversation carrying earlier tasks, which
+resets once first
+([`memory/chapter-close.md → Conversations`](./memory/chapter-close.md#conversations)).
 A `'content-filter'` stop takes the same path, calls or not, with
 `cause: 'content-filter'` on its failure: a filter may not trip twice,
 and one that does stops the task as a cut-off rather than failing the
@@ -2594,10 +2597,13 @@ provider reported none. The figure it reads differs by path. A tool
 step reads back the `max_tokens` its request carried, where the
 adapter's body shows it (on an Anthropic model that takes a thinking
 budget, with a level other than `none` set, it adds the budget), else
-what it asked for, the profile's or the override's, or its own default;
-only the log reads it. A structured or narrative call keeps the
-`maxOutput` its settings set, the profile's or the override's, since
-its copy names that figure, so on such a model a cut at the window
+what it asked for, the profile's or the override's, or its own default.
+No copy names it, but a close's task on a carried conversation resets on
+the `window` cause it can give
+([`memory/chapter-close.md → Conversations`](./memory/chapter-close.md#conversations)).
+A structured or narrative call keeps the `maxOutput` its settings set,
+the profile's or the override's, since its copy names that figure, so on
+such a model a cut at the window
 can read as `max-output`. A structured call with a default of
 its own, the close's boundary call sending 16,384 when its settings set
 none, reports that default; a boundary cut-off has no copy, since it

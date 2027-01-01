@@ -9,8 +9,10 @@ const FIELD_SLOTS = {
   reasoning: 'all',
   timeout: 'all',
   structuredOutput: 'agents',
+  closeConversation: 'lore-mgmt',
+  closeTools: 'lore-mgmt',
   customJson: 'all',
-} as const satisfies Record<keyof ModelSettings, 'all' | 'agents'>
+} as const satisfies Record<keyof ModelSettings, 'all' | 'agents' | 'lore-mgmt'>
 
 type FieldSlot = (typeof FIELD_SLOTS)[keyof typeof FIELD_SLOTS]
 
@@ -31,6 +33,12 @@ function slotHolds(slot: FieldSlot, owner: ModelSettingsOwner): boolean {
       return (
         owner.kind === 'agent-profile' ||
         (owner.kind === 'override' && owner.target !== 'narrative')
+      )
+    // An agent profile can serve any agent, the chapter close's included.
+    case 'lore-mgmt':
+      return (
+        owner.kind === 'agent-profile' ||
+        (owner.kind === 'override' && owner.target === 'lore-mgmt')
       )
   }
 }

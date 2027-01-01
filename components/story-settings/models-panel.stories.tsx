@@ -935,6 +935,7 @@ const REASONING_SET = {
   maxOutput: 512,
 }
 const TRANSLATION_PINNED = { providerId: 'prov-1', modelId: 'seed/fast' }
+const LORE_MGMT_PINNED = { providerId: 'prov-1', modelId: 'seed/fast' }
 const WINDOW_HREF = '/settings?tab=providers&providerId=prov-1&modelId=seed%2Ffast&edit=window'
 
 // seed/fast's reasoning flag reads off, so its row hides the level the override still holds.
@@ -963,6 +964,30 @@ export const RowFieldsFollowTheOwnerPhone: Story = {
   ...RowFieldsFollowTheOwner,
   globals: PHONE,
   play: () => fieldsFollowTheOwnerPlay('phone'),
+}
+
+/** model-settings.md → Which fields an owner shows: `lore-mgmt` is the slot a close reads. */
+async function closeSwitchesPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await expandSettings('lore-mgmt')
+  await expandSettings('classifier')
+  const section = await fieldOf('lore-mgmt', 'closeShape')
+  expect(within(section).getByTestId('model-row-lore-mgmt-form-closeConversation')).toBeVisible()
+  expect(within(section).getByTestId('model-row-lore-mgmt-form-closeTools')).toBeVisible()
+  expect(screen.queryByTestId('model-row-lore-mgmt-form-closeNote')).not.toBeInTheDocument()
+  await fieldOf('classifier', 'customJson')
+  expect(screen.queryByTestId('model-row-classifier-form-closeShape')).not.toBeInTheDocument()
+}
+
+export const CloseSwitchesOnTheLoreMgmtRowAlone: Story = {
+  args: { settings: settings({ 'lore-mgmt': LORE_MGMT_PINNED, classifier: CLASSIFIER_PINNED }) },
+  play: () => closeSwitchesPlay('desktop'),
+}
+
+export const CloseSwitchesOnTheLoreMgmtRowAlonePhone: Story = {
+  ...CloseSwitchesOnTheLoreMgmtRowAlone,
+  globals: PHONE,
+  play: () => closeSwitchesPlay('phone'),
 }
 
 /** Criterion 2: a stored override shows its summary and loads clean. */

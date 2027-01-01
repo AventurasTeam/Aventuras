@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDeltaActionGroupWithOutcomes } from '@/lib/actions/delta/apply-delta-action'
 import { isContentEditDelta } from '@/lib/actions/story-entries/classifier-facts'
 import type { ActionOutcome, GroupOutcome, PipelineAction } from '@/lib/actions/types'
-import { generateStructured, generateToolStep, type ToolStepResult } from '@/lib/ai'
+import {
+  generateStructured,
+  generateToolStep,
+  type ToolStepCall,
+  type ToolStepResult,
+} from '@/lib/ai'
 import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import { chapters, deltas, storyEntries, type Delta } from '@/lib/db'
@@ -25,6 +30,7 @@ import {
   METADATA_REPLY,
   metadataReplyResult,
   openCloseFixture,
+  twoPartWindow,
   type CloseFixture,
 } from './__tests__/close-fixture'
 import { realGenerateStructured, stallEachAttempt, timedOut } from './__tests__/stalled-provider'
@@ -39,6 +45,7 @@ import { closeMetadataPhase } from './chapter-close-metadata'
 import { readCloseRangeEntries } from './chapter-close-metadata-call'
 import { closeReportPhase } from './chapter-close-report'
 import { closeReversalPhase } from './chapter-close-reversal'
+import { stepWith } from './close-agent/__tests__/agent-loop'
 import { awarenessTask, resetRetrievalStep } from './close-agent/close-awareness'
 import { embedRangeStep } from './close-agent/close-happenings'
 import { normalizeStackablesStep } from './close-agent/close-stackables'
@@ -848,5 +855,59 @@ describe('the agent phase with the production slots', () => {
       expect(entry.chapterId, `entry ${entry.position}`).toBe(
         entry.position <= positionOf(end) ? row!.id : null,
       )
+  })
+})
+
+// memory/chapter-close.md → 3a: each close snapshots its cap as it starts.
+describe('the lore cap, changed while a close runs', () => {
+  const createCall = (toolCallId: string, title: string, turn: string): ToolStepCall => ({
+    toolCallId,
+    toolName: 'create_lore',
+    input: {
+      title,
+      body: 'Kept by the ferrymen since the river was charted.',
+      turns: [turn],
+      why: 'The ferryman names it.',
+    },
+  })
+
+  it('stays what it was at the start, in every part', async () => {
+    // Two parts over the opening and three turns: t1 to t5, then t6 and t7.
+    f = await openCloseFixture({ loreWindow: twoPartWindow(7) })
+    await rewire((s) => ({ ...s, closeLoreCreateCap: 2 }))
+    __setCloseAgentSlots({ before: [], perPart: [{ kind: 'task', def: loreTask }], after: [] })
+    vi.mocked(generateStructured).mockImplementation(async () => {
+      await rewire((s) => ({ ...s, closeLoreCreateCap: 9 }))
+      return metadataReplyResult()
+    })
+    vi.mocked(generateToolStep)
+      .mockResolvedValue(stepWith([]))
+      .mockResolvedValueOnce(stepWith([createCall('k1', 'The ferry toll', 't5')]))
+      .mockResolvedValueOnce(stepWith([]))
+      .mockResolvedValueOnce(
+        stepWith([
+          createCall('k2', 'The night crossing', 't7'),
+          createCall('k3', 'The river charter', 't7'),
+        ]),
+      )
+
+    const run = await runClose(f.replyIds[2]!)
+
+    expect(run.outcome).toBe('completed')
+    expect(appSettingsStore.getAppSettings().closeLoreCreateCap).toBe(9)
+    const asked = vi.mocked(generateToolStep).mock.calls.map(([, request]) => request.prompt.user)
+    expect(asked).toHaveLength(4)
+    expect(asked[0]).toContain('At most 2 new lore rows per chapter, across all its parts; 2 left.')
+    expect(asked[2]).toContain('At most 2 new lore rows per chapter, across all its parts; 1 left.')
+    const [row] = await chapterRows()
+    expect(row?.closeReport?.calls.map((call) => [call.part, call.result, call.reason])).toEqual([
+      [1, 'ok', undefined],
+      [2, 'ok', undefined],
+      [2, 'rejected', 'lore-cap'],
+    ])
+    const created = (await deltasAfter(0)).filter(
+      (delta) => delta.targetTable === 'lore' && delta.op === 'create',
+    )
+    expect(created).toHaveLength(2)
   })
 })

@@ -62,6 +62,7 @@ function toolContextOf(ctx: DispatchContext): ToolContext {
     survivorOf: ctx.survivorOf,
     clusterOf: ctx.clusterOf,
     landedCalls: ctx.landedCalls,
+    loreCreateCap: ctx.loreCreateCap,
   }
 }
 
