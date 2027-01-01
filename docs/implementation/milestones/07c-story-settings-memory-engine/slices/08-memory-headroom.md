@@ -411,12 +411,12 @@ owns the estimate's lifecycle.
   `piggybackMode` (the draft's once 7c.3 has added it, the stored one
   until then). Everything else is stored: the definition with its
   calendar, the suggestion settings, `composerWrapPov`.
-- **Cost.** No read is cached: one estimate took 6 to 9 ms on desktop
-  ([Implementation notes](#implementation-notes), with the emulator's
-  figures). A check on the slot AVD runs in the slice, and the
-  reads that don't depend on the draft (entities, scene, floor) are
-  cached per branch and refresh trigger only if one estimate passes
-  about 100 ms there.
+- **Cost.** No read is cached. One estimate took 6 to 9 ms on desktop,
+  and the reads that don't depend on the draft (entities, scene, floor)
+  were to be cached per branch and refresh trigger only if one estimate
+  passed about 100 ms on the slot AVD. The check there passed 100 ms and
+  the cache was not built
+  ([Implementation notes](#implementation-notes), with the figures).
 - **The token encoder.** Only opening a story warms it
   (`afterBranchPublished`, `lib/actions/stories/operational.ts`), and
   building it blocks the JS thread for about 285 ms on desktop and a
@@ -962,13 +962,13 @@ One pull request.
   history (Node, in-memory database, the token encoder warm and the count
   cache empty). On the slot's emulator, in a non-dev bundle at a load of
   7 to 12, the median was 84 ms on the hero branch (238 ms for the first
-  in the process) and 251 ms on that full-mode chapter (322 ms first),
-  the encoder build not counted. When it runs names a cache of the
-  entity, scene and floor reads past about 100 ms, which would hardly
-  help here: in Node those reads are 0.5 ms of about 16 ms for that
-  chapter, against 10 ms for the two renders and 4.4 ms for the entry
-  read. No cache was built. Whether the figure needs anything done is the
-  developer's call.
+  in the process) and 251 ms on that full-mode chapter (322 ms the first
+  time it was read), the encoder build not counted.
+  [When it runs](#when-it-runs) names a cache of the entity, scene and
+  floor reads past about 100 ms, which would hardly help here: in Node
+  those reads are under a tenth of that chapter's estimate, the two
+  renders over half and the entry read about a quarter. No cache was
+  built. Whether the figure needs anything done is the developer's call.
 
 ### What differs from the brief
 
@@ -986,6 +986,10 @@ One pull request.
 - **An invalid recent or protected buffer holds every estimate start,**
   not the draft edit's alone: a settled run, a save, a new head entry or
   regained focus starts nothing until both are valid again.
+- **Past the count cache's 2,000,000 characters, both halves together,
+  the check encodes the user half whole,** so `promptEstimateOf` no
+  longer equals its count as Scope and criterion 2 say: it came out about
+  2% lower, 531,716 against 542,315 in one measurement.
 - **The estimate reads the stored `piggybackMode` for now,** though canon
   names the draft's: `MemoryKnobsDraft` has no such key before Slice 7c.3.
   The second of 7c.3 and 7c.8 to land wires it (7c.3's criterion 30).
