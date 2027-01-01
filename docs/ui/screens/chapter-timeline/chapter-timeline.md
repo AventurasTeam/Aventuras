@@ -429,8 +429,9 @@ generation pipeline is in flight:
   - **Pre-flight failure** — starts nothing, owes nothing; error toast
     naming the `lore-mgmt` config issue.
   - **Refused or failed start** — nothing starts; error toast:
-    `Unavailable while generating.` while another run holds the story,
-    the restart line on a branch held until a restart
+    `Unavailable while generating.` while another run, a pending turn or
+    a reversal holds the story, the restart line on a branch held until a
+    restart
     ([`principles.md → Affordance loci`](../../principles.md#affordance-loci)),
     else `Couldn't start the summary regeneration.`
   - **Commit (updated)** — success toast:
@@ -449,8 +450,9 @@ generation pipeline is in flight:
     the lore management profile's or the story override's. A prompt over
     the window names its estimate and the window, or says that the
     provider rejected it. Any other reason is the error's first line, cut
-    at 240 characters. A close re-run's failed toast words its
-    reason the same way.
+    at 240 characters. A close re-run's failed toast words its reason the
+    same way. A config issue that shows only once the run has started
+    warns with the pre-flight's line instead.
 
 ## In-progress chapter card
 

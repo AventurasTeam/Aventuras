@@ -1505,7 +1505,10 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
   `updateChapter`, so rolling back
   to or after `end_entry_id` spares the regenerated summary while rolling
   back into the chapter sweeps both the chapter row and its regenerated
-  summary deltas together.
+  summary deltas together. A rollback that also sweeps a Timeline save
+  from beneath a spared regeneration leaves the regenerated text and
+  undoes the save's keywords term by term
+  ([`generation-pipeline.md → Reverse-replay`](../generation-pipeline.md#reverse-replay)).
 - **No-op guard & embedding staleness:** If the normalized
   `{ title, summary, theme, keywords }` match the stored row verbatim,
   no delta is emitted. Otherwise

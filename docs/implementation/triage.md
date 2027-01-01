@@ -22,8 +22,10 @@ slice-planning gate forces its resolution before that slice is planned.
 - **Nothing is exhaustive over run kinds.** Give the pipeline a new kind:
   everything compiles, and five places do the wrong thing. The reader's
   pill reads as generating narrative (`PILL_PHASE_BY_RUN_KIND` in
-  `components/reader/generation-phase.ts`), and so does Story Settings'
-  (`storySettingsGenerationPhase` in
+  `components/reader/generation-phase.ts`), or for a kind that isn't
+  interruptible doesn't show at all, its Cancel included (`pillRunOf` falls
+  back on `selectBannerRun`); Story Settings' always reads as generating
+  narrative (`storySettingsGenerationPhase` in
   `components/story-settings/generation-run.ts`); a disabled control's
   tooltip names no run (`generationGateReason`, the same file); the banner
   stays hidden (`bannerLabel` in
@@ -47,6 +49,17 @@ slice-planning gate forces its resolution before that slice is planned.
   (2027-01-01). A close's boundary call and a pass read the same store.
   **Settled by** ordering that read by `createdAt`, then `id`. It changes
   what a pass and a close send, so check the prompt cache's prefix.
+
+- **A reload of the open story can leave a chapter's old text in memory.**
+  `loadAndPublish` (`lib/actions/stories/operational.ts`) reads the
+  branch's rows, then fills the stores. A chapter write that commits in
+  between is in the database and not on the card until the story is opened
+  again; only the settings are taken from the later of the two. The one
+  reload of an open branch found is the one after a delete or a re-run
+  whose store sync failed, so it takes that failure and a press inside one
+  read. Ran at Slice 7c.7's review with a summary regeneration, by calling
+  the actions (2027-01-01). **Settled by** filling the stores from a read
+  that no write has landed since.
 
 - **On another story's Story Settings the banner names the open story's
   chapter.** With story A open, regenerate its chapter 1's summary, then go
