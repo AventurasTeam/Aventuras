@@ -19,6 +19,7 @@ import { AboutPanel } from '@/components/story-settings/about-panel'
 import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
 import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
+import { MemoryHeadroomLine } from '@/components/story-settings/memory-headroom'
 import { MemoryKnobsPanel } from '@/components/story-settings/memory-knobs-panel'
 import { MemoryPanel } from '@/components/story-settings/memory-panel'
 import { ModelsPanel } from '@/components/story-settings/models-panel'
@@ -315,6 +316,16 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
                     disabledReason={disabledReason}
                   />
                 }
+                budgetsSummary={(draft) => (
+                  <MemoryHeadroomLine
+                    branchId={currentBranchId}
+                    settings={data.settings}
+                    definition={data.definition}
+                    draft={draft}
+                    // Focus too: a covered screen reads nothing, and a return to it reads again.
+                    active={activeTab === 'memory' && isFocused}
+                  />
+                )}
               />
               <ProbeSection
                 storyId={storyId}

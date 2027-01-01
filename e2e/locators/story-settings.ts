@@ -38,6 +38,22 @@ export const storySettings = {
   loreBudget: (page: Page): Locator =>
     page.getByRole('textbox', { name: t('storySettings:memory.knobs.budget.lore'), exact: true }),
 
+  entitiesBudget: (page: Page): Locator =>
+    page.getByRole('textbox', {
+      name: t('storySettings:memory.knobs.budget.entities'),
+      exact: true,
+    }),
+
+  // Tier 3, a no-role target: the budgets' summary line, whose copy follows the headroom's state.
+  headroomLine: (page: Page): Locator => page.getByTestId('memory-headroom-line'),
+
+  // Inside the sentence that says the narrative model's window is unknown.
+  headroomSetWindow: (page: Page): Locator =>
+    page.getByRole('link', {
+      name: knownCopy('storySettings:memory.headroom.setWindow'),
+      exact: true,
+    }),
+
   // The Chapter close section's SwitchRow (ChapterCloseSection), whose aria-label is its label.
   chapterAutoClose: (page: Page): Locator =>
     page.getByRole('switch', { name: t('storySettings:memory.knobs.autoClose') }),
