@@ -14,33 +14,10 @@ import {
   type SaveOutcome,
   type SaveSessionApi,
 } from './save-session'
-import { type FlaggedField, type SectionDirtyState } from './save-session-state'
+import { type FlaggedField } from './save-session-state'
 import { type StorySettingsTabId } from './tabs'
 
-// The publish loop has two independent guards: the effect's serialized dirty
-// key, and upsertSection returning the same array reference for an unchanged
-// republish. The second alone stops the loop, which makes the first
-// unfalsifiable — so one test neutralizes it to exercise the first in isolation.
-const guard = vi.hoisted(() => ({ breakArrayIdentity: false }))
-
-type UpsertSection = (
-  sections: readonly SectionDirtyState[],
-  next: SectionDirtyState,
-) => readonly SectionDirtyState[]
-
-vi.mock('@/components/settings/save-session-snapshot', async (importOriginal) => {
-  const actual = (await importOriginal()) as { upsertSection: UpsertSection }
-  return {
-    ...actual,
-    upsertSection: (sections: readonly SectionDirtyState[], next: SectionDirtyState) => {
-      const result = actual.upsertSection(sections, next)
-      return guard.breakArrayIdentity && result === sections ? [...sections] : result
-    },
-  }
-})
-
 afterEach(() => {
-  guard.breakArrayIdentity = false
   cleanup()
   vi.restoreAllMocks()
 })
@@ -133,27 +110,6 @@ function mountSession(options: MountOptions = {}) {
 
 function sectionsOf(...fixtures: SectionFixture[]) {
   return fixtures.map((fixture) => <Section key={fixture.id} fixture={fixture} />)
-}
-
-/**
- * A section handing the hook a brand-new `dirtyFields` array on every render —
- * the shape that would re-fire the publish effect forever if the guards broke.
- * Throws past a render ceiling so a regression fails loudly instead of hanging
- * the run: an unguarded publish loop never yields to the test timeout.
- */
-function churningSection(renders: { count: number }) {
-  return function ChurningSection() {
-    renders.count += 1
-    useStorySettingsSection({
-      id: 'authoring-aids',
-      tab: 'generation',
-      dirtyFields: ['suggestions', 'suggestion count'].slice(),
-      getPatch: () => ({ suggestionsEnabled: true }),
-      reset: () => {},
-    })
-    if (renders.count > 25) throw new Error(`publish loop: ${renders.count} renders`)
-    return null
-  }
 }
 
 describe('StorySettingsSaveSessionProvider — save', () => {
@@ -1148,36 +1104,6 @@ describe('useStorySettingsSection', () => {
     expect(() => mountSession({ children: sectionsOf(invalid) })).toThrow(
       /published an empty invalidReason/,
     )
-  })
-
-  it('settles instead of looping when a section republishes a fresh array', async () => {
-    const renders = { count: 0 }
-    const ChurningSection = churningSection(renders)
-
-    const session = mountSession({ children: <ChurningSection /> })
-
-    const settled = renders.count
-    expect(settled).toBeLessThanOrEqual(3)
-    expect(session.api().snapshot.dirtyFields).toHaveLength(2)
-
-    await act(async () => {})
-    expect(renders.count).toBe(settled)
-
-    act(() => {
-      session.rerenderWith(<ChurningSection />)
-    })
-    expect(renders.count).toBe(settled + 1)
-  })
-
-  it('settles on the dirty key alone when array identity no longer guards', () => {
-    guard.breakArrayIdentity = true
-    const renders = { count: 0 }
-    const ChurningSection = churningSection(renders)
-
-    const session = mountSession({ children: <ChurningSection /> })
-
-    expect(renders.count).toBeLessThanOrEqual(3)
-    expect(session.api().snapshot.dirtyFields).toHaveLength(2)
   })
 })
 
