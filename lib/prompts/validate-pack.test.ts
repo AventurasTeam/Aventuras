@@ -280,10 +280,14 @@ describe('validatePackVariables: a half that cannot be read', () => {
     ])
   })
 
-  it('reports a cycle inside liquid tags instead of overflowing', () => {
+  // `t`'s filter walk ends, and only its analysis overflows: what the walk found goes unreported.
+  it('reports a cycle inside liquid tags instead of overflowing, and nothing else for the half', () => {
     expect(
       check(
-        { t: template("{% include 'a' %}"), u: template('{{ stray }}') },
+        {
+          t: template("{{ declared | nosuch }}{% include 'a' %}"),
+          u: template('{{ stray }}'),
+        },
         {
           a: macro("{% liquid\n  include 'b'\n%}"),
           b: macro("{% liquid\n  include 'a'\n%}"),

@@ -283,12 +283,13 @@ describe('validateRegistry', () => {
     ])
   })
 
-  it('reports a template with an entry and no group, whose names it cannot judge', () => {
+  it('reports a template with an entry and no group, whose names it checks for repeats alone', () => {
     const registry = fixtureWith({
-      templateVariables: { ...FIXTURE.templateVariables, stray: ['anything'] },
+      templateVariables: { ...FIXTURE.templateVariables, stray: ['anything', 'anything'] },
     })
     expect(validateRegistry(['stray'], registry)).toEqual([
       { kind: 'unmapped-template', id: 'stray' },
+      { kind: 'duplicate-template-variable', id: 'stray', name: 'anything' },
     ])
   })
 
@@ -305,12 +306,13 @@ describe('validateRegistry', () => {
     const registry = fixtureWith({
       templateVariables: {
         ...FIXTURE.templateVariables,
-        cast: ['lead', 'lore', 'leed', 'entries'],
+        cast: ['lead', 'lore', 'leed', 'entries', 'leed'],
       },
     })
     expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
       { kind: 'unknown-template-variable', id: 'cast', name: 'leed' },
       { kind: 'unknown-template-variable', id: 'cast', name: 'entries' },
+      { kind: 'duplicate-template-variable', id: 'cast', name: 'leed' },
     ])
   })
 
@@ -365,12 +367,14 @@ describe('validateRegistry', () => {
     expect(validateRegistry(['tone'], FIXTURE)).toEqual([])
   })
 
-  it('raises no orphan for a group with no template', () => {
+  it('raises no orphan for a group with no template, but still a repeat', () => {
     const registry = fixtureWith({
-      variables: { ...FIXTURE.variables, chapter: [variable('closeLore')] },
+      variables: { ...FIXTURE.variables, chapter: [variable('closeLore'), variable('closeLore')] },
       displayGroups: { ...FIXTURE.displayGroups, Retrieval: ['lore', 'closeLore'] },
     })
-    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([])
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'duplicate-group-variable', group: 'chapter', name: 'closeLore' },
+    ])
   })
 
   it('reports a display-group name no group defines', () => {

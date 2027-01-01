@@ -89,6 +89,11 @@ describe('walkSource', () => {
     expect(textsOf(walk(pack, false))).toEqual(["{% include 'm' %}", '{{ y | upcase }}'])
   })
 
+  it('follows a render tag into its macro as it does an include', () => {
+    const pack = packOf("{% render 'm', x: y %}", { m: '{{ x | upcase }}' })
+    expect(textsOf(walk(pack, true))).toEqual(["{% render 'm', x: y %}", '{{ x | upcase }}'])
+  })
+
   // A layout tag's children are the rest of its own source and its partial's nodes together.
   it('keeps the nodes after a layout tag whose macro was already entered', () => {
     const pack = packOf("{% include 'm' %}{% layout 'm' %}{{ x | upcase }}", { m: 'M' })
@@ -98,6 +103,12 @@ describe('walkSource', () => {
       "{% layout 'm' %}",
       '{{ x | upcase }}',
     ])
+  })
+
+  it("goes into a layout tag's macro only when following, and keeps the tag's own nodes", () => {
+    const pack = packOf("{% layout 'm' %}{{ x | upcase }}", { m: 'M' })
+    expect(textsOf(walk(pack, true))).toEqual(["{% layout 'm' %}", '{{ x | upcase }}', 'M'])
+    expect(textsOf(walk(pack, false))).toEqual(["{% layout 'm' %}", '{{ x | upcase }}'])
   })
 
   it.each([true, false])(

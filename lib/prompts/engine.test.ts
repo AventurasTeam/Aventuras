@@ -60,10 +60,11 @@ describe('engine', () => {
       macros: {
         't#user': { group: 'staticContent', source: 'M' },
         fine: { group: 'staticContent', source: 'M' },
+        't#system': { group: 'staticContent', source: 'M' },
         dup: { group: 'staticContent', source: 'M' },
       },
     }
-    expect(packIdCollisions(colliding)).toEqual(['t#user', 'dup'])
+    expect(packIdCollisions(colliding)).toEqual(['t#user', 't#system', 'dup'])
     expect(() => createEngine(colliding)).toThrow(
       "pack id collision: 't#user' is already registered as a template or half",
     )
