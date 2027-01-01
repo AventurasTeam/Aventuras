@@ -157,6 +157,9 @@ embedBreaker?: EmbedBreaker
   [Tuning and play testing](../../../../followups.md#tuning-and-play-testing):
   an entry for the reconcile's two name-match bands, which nothing there
   names today.
+- `parked.md` →
+  [The pass lists the whole roster](../../../../parked.md#the-pass-lists-the-whole-roster):
+  it names `crowd` as the window to measure a cut to the lists on.
 
 ## Scope: out
 
@@ -213,8 +216,8 @@ Unit runs are `pnpm exec vitest run --project unit <file>`.
    check, an empty reply fails every expect check, its bad reply fails
    every avoid check, and every turn is in the prompt.
 8. At least ten of `crowd`'s characters have neither a word of their
-   name nor a keyword in its turns' text (a test), which is what makes
-   it differ from the other eight.
+   name nor a keyword in its turns' text, and are in no turn's scene (a
+   test), which is what makes it differ from the other eight.
 
 **The ledger.**
 
@@ -274,5 +277,18 @@ None.
   description. The developer ruled that no pass drops a description and
   that the small-window problem waits for a signal from real use
   ([parked.md](../../../../parked.md#the-pass-lists-the-whole-roster)).
-
-_The rest is populated at finish: notable deviations from the plan and resolved developer decisions._
+- **The bound ends the wait, not the call.** An embedder that ignores
+  its signal runs on, and on desktop one local inference holds the main
+  process until it ends, so an embed sent meanwhile waits behind it. A
+  local call that never settles also keeps its model in use
+  ([triage](../../../triage.md)).
+- **The pass's breaker cases hold a faction beside criterion 4's three
+  characters.** With characters alone, a breaker of its own for the
+  faction loop passed every test.
+- **Two cases beyond criteria 1 and 2:** a run already cancelled when the
+  embed starts, and its call rejecting later. A turn can get there, since
+  it reads the story's place between its last abort check and the item
+  matcher.
+- **`crowd` has no check on Renna's brother.** The test on 2026-12-31 had
+  two, and neither prompt linked him (0 and 1 of 10), so they told
+  nothing apart.

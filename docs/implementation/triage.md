@@ -19,4 +19,11 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
-Nothing is queued.
+- **A local embed that never settles keeps its model in use.**
+  `withLocalModelHold` (`lib/embedder/local/removal-mark.ts`) holds a
+  model until the call itself settles, even when its caller has stopped
+  waiting, so after a hung embed `Remove…` is refused for that model until
+  the app restarts. Read in the code, not seen: no such hang is known.
+  Found at Slice 7c.6's final review (2027-01-01); the slice bounds the
+  wait and leaves the hold as it was. **Settled by** a hold that a stuck
+  call can't keep, or by accepting it.
