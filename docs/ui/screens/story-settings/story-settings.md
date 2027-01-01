@@ -1302,10 +1302,11 @@ outside the session. A write that lands but can't be read back is
 saved, not failed, here as in App Settings: a stale store warns
 `Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.`,
 while the tab shows what was saved and the open story goes on with the
-saved settings; and
+saved settings and definition; and
 settings that no longer parse toast
 `Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.`
-as an error, since editing can't go on until they're reset.
+as an error, since editing can't go on until they're reset. A definition
+saved with them still reaches the open story.
 
 ## Top-bar
 
