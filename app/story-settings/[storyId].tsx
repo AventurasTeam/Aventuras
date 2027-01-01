@@ -17,6 +17,7 @@ import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
 import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
+import { ClassifierStatusBlock } from '@/components/story-settings/classifier-status-block'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
 import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
 import { MemoryKnobsPanel } from '@/components/story-settings/memory-knobs-panel'
@@ -26,6 +27,7 @@ import {
   storySettingsPanelData,
   type StorySettingsPanelData,
 } from '@/components/story-settings/panel-data'
+import { PiggybackRecord } from '@/components/story-settings/piggyback-record'
 import { ProbeSection } from '@/components/story-settings/probe-section'
 import {
   StorySettingsSaveSessionProvider,
@@ -314,6 +316,32 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
                     disabled={editBlocked}
                     disabledReason={disabledReason}
                   />
+                }
+                recordSlot={
+                  currentBranchId != null ? (
+                    <PiggybackRecord
+                      branchId={currentBranchId}
+                      mode={data.settings.piggybackMode}
+                      active={activeTab === 'memory'}
+                      onOpenEntry={(entryId) =>
+                        session.requestLeave(() =>
+                          surfaceNavigate(readerHref(currentBranchId, entryId)),
+                        )
+                      }
+                    />
+                  ) : undefined
+                }
+                statusSlot={
+                  currentBranchId != null ? (
+                    <ClassifierStatusBlock
+                      branchId={currentBranchId}
+                      settings={data.settings}
+                      active={activeTab === 'memory'}
+                      openOnBranch={openBranchId === currentBranchId}
+                      editBlocked={editBlocked}
+                      gateReason={disabledReason}
+                    />
+                  ) : undefined
                 }
               />
               <ProbeSection
