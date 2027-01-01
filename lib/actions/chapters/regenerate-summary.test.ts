@@ -9,6 +9,7 @@ import { isStorySwapPending } from '@/lib/embedder-swap'
 import {
   isClassifierHeld,
   pipelineEventBus,
+  SUGGESTION_REFRESH_KIND,
   type BlockedBy,
   type ChapterMetadata,
   type ConfigFailureKind,
@@ -221,6 +222,22 @@ describe('startChapterSummaryRegen refuses', () => {
     })
 
     await expectRefused(c, PERIODIC_CLASSIFIER_KIND)
+  })
+
+  it.each<[string, Partial<RunState>, BlockedBy]>([
+    ['on this story, as busy', {}, MANUAL_CLOSE_REFUSAL.busy],
+    [
+      'on another story’s branch, by its kind',
+      { storyId: 'story_elsewhere', branchId: 'br_elsewhere' },
+      SUGGESTION_REFRESH_KIND,
+    ],
+  ])('a suggestion refresh in flight %s', async (_where, elsewhere, blockedBy) => {
+    const c = await openClosed()
+    const { storyId, branchId } = c.fx
+    const refresh = { kind: SUGGESTION_REFRESH_KIND, interruptible: null, storyId, branchId }
+    storeOnlyRun({ ...refresh, ...elsewhere })
+
+    await expectRefused(c, blockedBy)
   })
 
   it('by the branch first, then the hold, then the busy story', async () => {

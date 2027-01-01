@@ -1368,6 +1368,10 @@ its catch-up pass included, ⟳ disables with the re-run's tooltip,
 started any other way is refused. The chips stay live: a tap inserts
 text and writes nothing, so it can't log above the re-run's floor
 ([`principles.md → Affordance loci`](../../principles.md#affordance-loci)).
+A chapter summary regeneration holds the strip the same way: a refresh
+can't start beside it, so ⟳ disables with
+`Regenerating chapter summary. Cancel to edit.`, while the chips stay
+live with no spinner, since it replaces none of them.
 
 **Orphan categories.** A chip whose stored `categoryId` no longer
 resolves (user deleted the category since emission) renders with

@@ -223,6 +223,10 @@ test.describe.serial('regenerating a chapter summary', () => {
     // With a draft in the field, only the gate can be what holds Send.
     await reader.composer(page()).fill(DRAFT)
     await expect(reader.sendHeldFor(page(), t('generationGate.summaryRegen'))).toBeDisabled()
+    // The seed's last reply has no chips, and a locked strip would spin where Generate stands.
+    await expect(
+      reader.suggestionGenerateHeldFor(page(), t('generationGate.summaryRegen')),
+    ).toBeDisabled()
 
     await memoryBanner.cancel(page()).click()
     await expect(
