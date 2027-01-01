@@ -36,6 +36,8 @@ type BuildReportArgs = (
   failures: { field: string; detail: string }[]
   /** The trailing block's own text. Retained only when a field failed. */
   raw?: string
+  /** The reply's end cut the narrative's trailing block, parsed or not. */
+  blockCutOff?: true
   /** What apply.ts did with the emitted values. Absent when nothing was applied. */
   applied?: Pick<
     PiggybackApplied,
@@ -48,7 +50,7 @@ type BuildReportArgs = (
  * `summary`/`retrievalQueries` omitted: they already live top-level on EntryMetadata.
  */
 export function buildStateReport(args: BuildReportArgs): EntryMetadata['stateReport'] {
-  const { layer, failures, raw, applied, droppedRefs = [] } = args
+  const { layer, failures, raw, blockCutOff, applied, droppedRefs = [] } = args
   const { block, report } = args.turn
   const { newLocations, newItems } = report
   // Emptiness is judged on the block as emitted, summary included: suppressing a summary-only
@@ -98,5 +100,6 @@ export function buildStateReport(args: BuildReportArgs): EntryMetadata['stateRep
       : {}),
     // Redundant on the happy path; the only inspectable remnant when a parse failed.
     ...(failures.length > 0 && raw !== undefined ? { raw } : {}),
+    ...(blockCutOff === true ? { blockCutOff } : {}),
   }
 }
