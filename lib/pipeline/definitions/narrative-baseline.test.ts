@@ -551,6 +551,18 @@ describe('estimateNarrativeBaseline', () => {
   })
 })
 
+/** Each row with its price worked out: `tokens` is a function, which equality can't compare. */
+async function pricedRows() {
+  const costs = await readBranchRowCosts(readCtx(), { branchId: BRANCH, definition: DEFINITION })
+  if (costs === null) throw new Error('expected the rows')
+  return Object.fromEntries(
+    Object.entries(costs).map(([type, rows]) => [
+      type,
+      rows.map(({ id, name, tokens }) => ({ id, name, tokens: tokens() })),
+    ]),
+  )
+}
+
 describe('readBranchRowCosts', () => {
   // Ives is no lead: only the branch's own entries put him in the scene, and so in the scope.
   it("prices the branch's rows at its own scene, with no story open", async () => {
@@ -572,6 +584,33 @@ describe('readBranchRowCosts', () => {
       'The Gatehouse',
       'Winch key',
     ])
+    // The Location line is the scene's current location.
+    expect(costs?.entities.find((row) => row.id === IVES)?.tokens()).toBe(
+      tokenCost(
+        'Ives (not in the scene): The youngest of the gate wardens, and the only one awake.\nLocation: The Gatehouse',
+        'entities',
+        { params: RANKER_DEFAULTS, countTokens },
+      ),
+    )
+  })
+
+  it('reads no store, so an open story prices its rows as one that is not open', async () => {
+    const rows = await openStory(SETTINGS)
+    // Both stores disagree with SQLite, so a read of either one shows.
+    entitiesStore.hydrate(
+      BRANCH,
+      rows.map((row) => ({ ...row, name: `${row.name}, as the store has it` })),
+    )
+    entriesStore.hydrate(BRANCH, [
+      entry(9, 'ai_reply', 'Kael walked back to the keep on his own.', {
+        metadata: { sceneEntities: [KAEL], currentLocationId: KEEP, worldTime: 1800 },
+      }),
+    ])
+    const whileOpen = await pricedRows()
+    resetAllStores()
+
+    expect(whileOpen.entities).toHaveLength(8)
+    expect(await pricedRows()).toEqual(whileOpen)
   })
 
   it('reads a branch with no entry and no world rows', async () => {
