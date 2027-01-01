@@ -60,8 +60,11 @@ export function templateReads(templateId: TemplateId): ReadonlySet<string> {
 export {
   VARIABLES,
   TEMPLATE_GROUPS,
+  TEMPLATE_VARIABLES,
   DISPLAY_GROUP_NAMES,
   DISPLAY_GROUPS,
   validateRegistry,
+  variableNamesForTemplate,
+  variablesForTemplate,
 } from './templateContextMap'
 export type { DisplayGroupName, VariableDef, RegistryIssue } from './templateContextMap'

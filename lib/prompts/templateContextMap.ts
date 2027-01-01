@@ -805,6 +805,97 @@ export const TEMPLATE_GROUPS: Record<string, ContextGroup> & Record<TemplateId, 
   [TEMPLATE_IDS.wizardSettingRefine]: 'wizard',
 }
 
+const namesDefinedIn = (group: ContextGroup): readonly string[] =>
+  VARIABLES[group].map((v) => v.name)
+
+const WIZARD_STATE = [
+  'definition',
+  'leadEntityId',
+  'lead',
+  'startTime',
+  'cast',
+  'opening',
+  'lore',
+] as const
+const CLOSE_TASK = ['mode', 'lead', 'closeWritesSoFar'] as const
+const CLOSE_PROSE_TASK = [...CLOSE_TASK, 'closeTurns'] as const
+
+/**
+ * The exact variables each template's render supplies, in the order the editor lists them. Typed as
+ * TEMPLATE_GROUPS is, so a template with no entry fails to compile.
+ */
+export const TEMPLATE_VARIABLES: Readonly<Record<string, readonly string[]>> &
+  Readonly<Record<TemplateId, readonly string[]>> = {
+  [TEMPLATE_IDS.perTurnNarrative]: namesDefinedIn('generationContext'),
+  [TEMPLATE_IDS.piggybackFallbackClassifier]: namesDefinedIn('generationContext'),
+  [TEMPLATE_IDS.periodicClassifier]: namesDefinedIn('classifierContext'),
+  [TEMPLATE_IDS.suggestionRefresh]: namesDefinedIn('generationContext'),
+  [TEMPLATE_IDS.chapterBoundary]: [
+    'boundaryCandidates',
+    'boundaryLengthFrom',
+    'boundaryLengthTo',
+    'boundaryActiveThreads',
+  ],
+  [TEMPLATE_IDS.chapterMetadata]: [
+    'entries',
+    'previousChapterSummary',
+    'threads',
+    'mode',
+    'lead',
+    'narration',
+  ],
+  [TEMPLATE_IDS.chapterMetadataPart]: [
+    'entries',
+    'previousChapterSummary',
+    'threads',
+    'mode',
+    'lead',
+    'narration',
+  ],
+  [TEMPLATE_IDS.chapterMetadataMerge]: ['partSummaries', 'previousChapterSummary', 'threads'],
+  [TEMPLATE_IDS.closeHappenings]: [...CLOSE_TASK, 'closeHappeningClusters'],
+  [TEMPLATE_IDS.closeAwareness]: [
+    ...CLOSE_TASK,
+    'closeAwarenessRows',
+    'closeChapterSummary',
+    'closeChapterTurns',
+  ],
+  [TEMPLATE_IDS.closeLore]: [...CLOSE_PROSE_TASK, 'closeLore', 'closeLoreLimits'],
+  [TEMPLATE_IDS.closeIdentity]: [
+    ...CLOSE_PROSE_TASK,
+    'closeCharacters',
+    'closeFactions',
+    'closeSoftCaps',
+  ],
+  [TEMPLATE_IDS.closeThreads]: [...CLOSE_PROSE_TASK, 'closeThreads'],
+  [TEMPLATE_IDS.closeUpkeep]: [...CLOSE_PROSE_TASK, 'closeUpkeepRows', 'closeUpkeepHappenings'],
+  [TEMPLATE_IDS.closeLifecycle]: [...CLOSE_PROSE_TASK, 'closeLifecycleRows'],
+  [TEMPLATE_IDS.wizardOpening]: [...WIZARD_STATE, 'guidance'],
+  [TEMPLATE_IDS.wizardOpeningRefine]: [...WIZARD_STATE, 'current', 'instruction'],
+  [TEMPLATE_IDS.wizardTitleChips]: [...WIZARD_STATE, 'guidance'],
+  [TEMPLATE_IDS.wizardDescription]: [...WIZARD_STATE, 'guidance'],
+  [TEMPLATE_IDS.wizardDescriptionRefine]: [...WIZARD_STATE, 'current', 'instruction'],
+  [TEMPLATE_IDS.wizardLore]: [...WIZARD_STATE, 'guidance', 'suggested'],
+  [TEMPLATE_IDS.wizardCast]: [...WIZARD_STATE, 'guidance', 'suggested'],
+  [TEMPLATE_IDS.wizardGenre]: [...WIZARD_STATE, 'guidance'],
+  [TEMPLATE_IDS.wizardGenreRefine]: [...WIZARD_STATE, 'current', 'instruction'],
+  [TEMPLATE_IDS.wizardTone]: [...WIZARD_STATE, 'guidance'],
+  [TEMPLATE_IDS.wizardToneRefine]: [...WIZARD_STATE, 'current', 'instruction'],
+  [TEMPLATE_IDS.wizardSetting]: [...WIZARD_STATE, 'guidance'],
+  [TEMPLATE_IDS.wizardSettingRefine]: [...WIZARD_STATE, 'current', 'instruction'],
+}
+
+/** The definitions of the variables `id`'s render supplies, in its entry's order. */
+export function variablesForTemplate(id: TemplateId): readonly VariableDef[] {
+  const defined = VARIABLES[TEMPLATE_GROUPS[id]]
+  // A name the group doesn't define is validateRegistry's to report.
+  return TEMPLATE_VARIABLES[id].flatMap((name) => defined.find((v) => v.name === name) ?? [])
+}
+
+export function variableNamesForTemplate(id: TemplateId): ReadonlySet<string> {
+  return new Set(TEMPLATE_VARIABLES[id])
+}
+
 const variablesFiledUnder = (displayGroup: DisplayGroupName): readonly string[] => [
   ...new Set(
     CONTEXT_GROUPS.flatMap((group) => VARIABLES[group])

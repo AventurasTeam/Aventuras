@@ -8,8 +8,11 @@ import {
   DISPLAY_GROUPS,
   MERGE_ONLY_CHAPTER_VARIABLES,
   TEMPLATE_GROUPS,
+  TEMPLATE_VARIABLES,
   VARIABLES,
   validateRegistry,
+  variableNamesForTemplate,
+  variablesForTemplate,
 } from './templateContextMap'
 
 const ALL_VARIABLES = Object.values(VARIABLES).flat()
@@ -239,5 +242,96 @@ describe('templateContextMap', () => {
       displayGroup: 'Bogus',
       name: 'nonexistent_var',
     })
+  })
+})
+
+type UniformTemplate =
+  | 'perTurnNarrative'
+  | 'piggybackFallbackClassifier'
+  | 'suggestionRefresh'
+  | 'periodicClassifier'
+
+// Stated, not derived: each is the keys its template's render passes, in entry order.
+const EXPECTED_ENTRIES: Record<Exclude<keyof typeof TEMPLATE_IDS, UniformTemplate>, string> = {
+  chapterBoundary: 'boundaryCandidates boundaryLengthFrom boundaryLengthTo boundaryActiveThreads',
+  chapterMetadata: 'entries previousChapterSummary threads mode lead narration',
+  chapterMetadataPart: 'entries previousChapterSummary threads mode lead narration',
+  chapterMetadataMerge: 'partSummaries previousChapterSummary threads',
+  closeHappenings: 'mode lead closeWritesSoFar closeHappeningClusters',
+  closeAwareness:
+    'mode lead closeWritesSoFar closeAwarenessRows closeChapterSummary closeChapterTurns',
+  closeLore: 'mode lead closeWritesSoFar closeTurns closeLore closeLoreLimits',
+  closeIdentity:
+    'mode lead closeWritesSoFar closeTurns closeCharacters closeFactions closeSoftCaps',
+  closeThreads: 'mode lead closeWritesSoFar closeTurns closeThreads',
+  closeUpkeep: 'mode lead closeWritesSoFar closeTurns closeUpkeepRows closeUpkeepHappenings',
+  closeLifecycle: 'mode lead closeWritesSoFar closeTurns closeLifecycleRows',
+  wizardOpening: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardTitleChips: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardDescription: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardGenre: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardTone: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardSetting: 'definition leadEntityId lead startTime cast opening lore guidance',
+  wizardLore: 'definition leadEntityId lead startTime cast opening lore guidance suggested',
+  wizardCast: 'definition leadEntityId lead startTime cast opening lore guidance suggested',
+  wizardOpeningRefine:
+    'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardDescriptionRefine:
+    'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardGenreRefine: 'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardToneRefine: 'definition leadEntityId lead startTime cast opening lore current instruction',
+  wizardSettingRefine:
+    'definition leadEntityId lead startTime cast opening lore current instruction',
+}
+
+describe('TEMPLATE_VARIABLES', () => {
+  it.each(Object.entries(EXPECTED_ENTRIES))('lists what the %s render passes', (key, names) => {
+    const id = TEMPLATE_IDS[key as keyof typeof TEMPLATE_IDS]
+    expect(TEMPLATE_VARIABLES[id]).toEqual(names.split(' '))
+  })
+
+  it.each([
+    ['perTurnNarrative', 'generationContext', 38],
+    ['piggybackFallbackClassifier', 'generationContext', 38],
+    ['suggestionRefresh', 'generationContext', 38],
+    ['periodicClassifier', 'classifierContext', 10],
+  ] as const)('gives %s every %s variable', (key, group, count) => {
+    const entry = TEMPLATE_VARIABLES[TEMPLATE_IDS[key]]
+    expect(entry).toHaveLength(count)
+    expect(entry).toEqual(VARIABLES[group].map((v) => v.name))
+  })
+})
+
+describe('variablesForTemplate and variableNamesForTemplate', () => {
+  // Neither entry follows its group's own order, so a lookup that walked the group would fail.
+  it.each([
+    ['closeLore', 'chapter'],
+    ['wizardOpeningRefine', 'wizard'],
+  ] as const)("resolve %s's entry against the %s group, in entry order", (key, group) => {
+    const id = TEMPLATE_IDS[key]
+    const names = EXPECTED_ENTRIES[key].split(' ')
+    const defs = variablesForTemplate(id)
+    expect(defs.map((v) => v.name)).toEqual(names)
+    expect(defs.filter((v) => !VARIABLES[group].includes(v))).toEqual([])
+    expect(variableNamesForTemplate(id)).toEqual(new Set(names))
+  })
+
+  it('resolve a uniform template to its whole group', () => {
+    const id = TEMPLATE_IDS.perTurnNarrative
+    expect(variablesForTemplate(id)).toEqual(VARIABLES.generationContext)
+    expect(variableNamesForTemplate(id)).toEqual(
+      new Set(VARIABLES.generationContext.map((v) => v.name)),
+    )
+  })
+
+  // `lead` is defined in four groups, each worded for its own templates.
+  it.each([
+    [TEMPLATE_IDS.perTurnNarrative, 'generationContext'],
+    [TEMPLATE_IDS.closeLore, 'chapter'],
+    [TEMPLATE_IDS.wizardOpening, 'wizard'],
+  ] as const)("give %s the %s group's own lead", (id, group) => {
+    const lead = variablesForTemplate(id).find((v) => v.name === 'lead')
+    expect(lead).toBeDefined()
+    expect(lead).toBe(VARIABLES[group].find((v) => v.name === 'lead'))
   })
 })
