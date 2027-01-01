@@ -39,19 +39,23 @@ slice-planning gate forces its resolution before that slice is planned.
   is lost.** Let a provider answer 400 with a JSON error: the toast reads
   `(APICallError: upstream connect error: …)`. With a plain-text body it
   reads `(APICallError: Bad Request)`, and the provider's own text shows
-  nowhere. `labelOf` (`lib/ai/transport/classify-provider-error.ts`) puts
-  the error's name before the SDK's message, which for a body it can't
-  parse is the status text; `providerMessage` beside it does read the body.
-  Seen on desktop with the mock at Slice 7c.7's smoke (2027-01-01).
-  **Settled by** the provider's message alone, the body's text included.
+  only in the Hub's call log, with diagnostics on. `labelOf`
+  (`lib/ai/transport/classify-provider-error.ts`) puts the error's name
+  before the SDK's message, which for a body it can't parse is the status
+  text; `providerMessage` beside it does read the body. Seen on desktop
+  with the mock at Slice 7c.7's smoke (2027-01-01). **Settled by** the
+  provider's message alone, the body's text included.
 
 - **A toast is dimmed under a dialog.** On the Chapter Timeline edit a
   closed chapter's title, press `Regenerate summary`, then `Save`: the
   toast `Chapter saved` shows under the confirm's scrim.
   [`toast.md → Z-index`](../ui/patterns/toast.md#z-index) puts toasts above
-  an AlertDialog, at 100, but `components/ui/alert-dialog.tsx` stands at
-  110, to clear an open Popover's overlay. Seen on desktop and at phone
-  width at Slice 7c.7's smoke (2027-01-01). **Settled by** toasts above 110.
+  an AlertDialog. Likely cause, read in the code and not tried: on web the
+  dialog mounts in the document's body, while `Toaster` sits inside the
+  app's root, whose views each start a stacking order of their own, so the
+  toast's 100 counts only in there. Seen on desktop and at phone width at
+  Slice 7c.7's smoke (2027-01-01). **Settled by** mounting the toasts above
+  the dialogs' portal.
 
 - **A new toast lands under the older ones.** In the same flow, press
   `Regenerate` too: the run's toast lands under `Chapter saved`.
@@ -79,14 +83,14 @@ slice-planning gate forces its resolution before that slice is planned.
   the same way by reading. **Settled by** handing the leave dialog's opener
   on to what opens after it.
 
-- **Two controls in the reader disable without a reason.** Start a turn:
-  the suggestion strip's ⟳ and a system entry's `Dismiss` are disabled with
-  no tooltip, where
+- **Three controls in the reader disable without a reason.** Start a turn:
+  the suggestion strip's ⟳, a system entry's `Dismiss` and its fix button
+  are disabled with no tooltip, where
   [`principles.md → Affordance loci`](../ui/principles.md#affordance-loci)
   gives every control the gate covers the run's. `Send`, the entry actions
-  and a system entry's `Retry` have it. Read from the page under a summary
-  regeneration at Slice 7c.7's smoke, and in the code for a turn
-  (2027-01-01). **Settled by** passing both the reason the others take.
+  and a system entry's `Retry` have it. `Dismiss` was read from the page
+  under a summary regeneration at Slice 7c.7's smoke, the rest in the code
+  (2027-01-01). **Settled by** passing them the reason the others take.
 
 - **The Chapter Timeline's phone text describes confirms it doesn't have.**
   [`chapter-timeline.md → Mobile expression`](../ui/screens/chapter-timeline/chapter-timeline.md#mobile-expression)
