@@ -408,6 +408,25 @@
         "held": "This branch is held until you restart the app.",
         "notOpen": "This story isn't open on this branch. Open it in the reader to run the classifier.",
         "startFailed": "Couldn't start the memory update."
+      },
+      "record": {
+        "heading": "Piggyback record",
+        "noneYet": "No turns on this branch have tried piggyback yet.",
+        "failed": "The piggyback record couldn't be read.",
+        "parsed": "{{count}} parsed",
+        "fellBack": "{{count}} fell back",
+        "cutOff": "{{count}} cut off",
+        "unknownModel": "unknown model",
+        "fellBackHeading": "Newest turns that fell back",
+        "footnote": "Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.",
+        "cut": {
+          "maxOutput": "cut off at max output",
+          "window": "cut off at the model's window",
+          "unknown": "cut off at the server's own limit",
+          "interrupted": "cut off before the provider finished",
+          "contentFilter": "cut off by the content filter",
+          "inBlock": "cut off inside the block"
+        }
       }
     },
     "probe": {

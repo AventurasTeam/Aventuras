@@ -565,6 +565,9 @@ convention, and the expectation that subsystems route through
   Settings · Memory's classifier status failed, with `branchId` and
   `error`; the status block says the status couldn't be read until a
   settle or a return to the tab reads it again),
+  `piggyback_record_read_failed` (warn, the same file: the read of the
+  branch's newest replies behind the tab's piggyback record failed, with
+  the same two fields; the record says so, as the status does),
   `run_classifier_now_refused` (warn,
   `components/story-settings/use-run-classifier-now.ts`: a pass started
   by hand from Story Settings was refused at its start, with `branchId`
