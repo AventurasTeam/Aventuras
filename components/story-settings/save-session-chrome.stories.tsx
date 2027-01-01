@@ -343,8 +343,8 @@ export const InvalidStillLetsCancelProceed: Story = {
 
 const staleSave: { fail: () => void } = { fail: () => {} }
 
-// The write landed over the value put back, but the screen still shows the old one: that reads
-// clean, so a Save would write nothing and leave.
+// This commit hands the store nothing, so the value put back reads clean over the old one and a
+// Save would write nothing.
 export const StaleStoreLeavesDiscardAndCancel: Story = {
   args: {
     onCommit: fn(

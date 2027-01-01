@@ -5,6 +5,7 @@ import {
   setSettingsKeysOps,
   setStoryInfoOps,
   stories,
+  storyInfoColumns,
   storySettingsPartialSchema,
   storySettingsSchema,
   type DbCtx,
@@ -13,16 +14,21 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { currentStoryStore, generationStore, rehydrateStories, storiesStore } from '@/lib/stores'
+import {
+  currentStoryStore,
+  generationStore,
+  rehydrateStories,
+  storiesStore,
+  type SavedStoryColumns,
+} from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
 import { trackUserWrite } from '../delta/apply-delta-action'
 import { withKeyLock } from '../delta/key-lock'
 
 /**
- * The write landed but the store could not be re-read, so every rendered copy
- * of these settings is stale. Distinct from a failed save: the caller must not
- * tell the user their changes were lost.
+ * The write landed, the re-read failed: not a failed save, so never report the changes as lost.
+ * A save hands the story's row what it wrote, a reset nothing; the rest may be stale either way.
  */
 export class StorySettingsStaleStoreError extends Error {
   constructor(options?: { cause?: unknown }) {
@@ -32,9 +38,8 @@ export class StorySettingsStaleStoreError extends Error {
 }
 
 /**
- * The write landed and the store is current, but the resulting blob fails the
- * schema, so the surface cannot render it. Also distinct from a failed save:
- * retrying reproduces it, and the columns the same save wrote are on disk.
+ * The write landed, but the blob fails the schema, so the surface can't render it. Not a failed
+ * save, so don't report changes lost: retrying reproduces it, and the save's columns are on disk.
  */
 export class StorySettingsUnreadableError extends Error {
   constructor(options?: { cause?: unknown }) {
@@ -84,10 +89,14 @@ function publishToOpenStory(storyId: string, next: (held: StorySettings) => Stor
   if (open?.storyId === storyId) currentStoryStore.set({ ...open, settings: next(open.settings) })
 }
 
-/** The same with no re-read to refresh the story's row, which then takes them too. */
-function publishUnread(storyId: string, next: (held: StorySettings) => StorySettings): void {
+/** The same when the story's row could not be read back at all: it takes them and `columns` too. */
+function publishUnread(
+  storyId: string,
+  columns: SavedStoryColumns,
+  next: (held: StorySettings) => StorySettings,
+): void {
   const held = heldRow(storyId)?.settings
-  if (held) storiesStore.applySettings(storyId, next(held))
+  storiesStore.applySaved(storyId, held ? { ...columns, settings: next(held) } : columns)
   publishToOpenStory(storyId, next)
 }
 
@@ -142,7 +151,13 @@ async function commitSession(
   nowMs: number,
 ): Promise<UpdateStorySettingsResult> {
   const saved = savedKeys(patch.settings ?? {})
-  await ctx.runInTransaction([...setSettingsKeysOps(storyId, saved, nowMs), ...columnOps])
+  const ops = [...setSettingsKeysOps(storyId, saved, nowMs), ...columnOps]
+  const columns: SavedStoryColumns = {
+    ...storyInfoColumns(patch.columns ?? {}),
+    // Every op sets it; an empty patch has none.
+    ...(ops.length > 0 ? { updatedAt: nowMs } : {}),
+  }
+  await ctx.runInTransaction(ops)
 
   // Published in the tick the row is read: the embedder swap writes and publishes these settings
   // with no turn among the saves, and a wait between the two would put an older copy over its own.
@@ -154,17 +169,19 @@ async function commitSession(
           storyId,
           error: messageOf(cause),
         })
-        publishUnread(storyId, (held) => ({ ...held, ...saved }))
+        publishUnread(storyId, columns, (held) => ({ ...held, ...saved }))
         throw new StorySettingsStaleStoreError({ cause })
       })
   if (!row) throw new Error('Story not found')
+  // As stored, before the parse: the raw viewer shows the row, and one left on its old settings
+  // would keep the screen editable over ones it can't read.
+  if (!refreshed) storiesStore.applySaved(storyId, { ...columns, settings: row.settings })
 
   const stored = storySettingsSchema.safeParse(row.settings)
   if (!stored.success) {
-    // Not the stale-store error, whether or not the stores were re-read: that copy sends the user
-    // to reload, which lands back on the unreadable blob, where this one names the reset that
-    // repairs it. The flag surfaces the reset, rather than dead-ending on a generic save error
-    // every retry reproduces.
+    // Not the stale-store error, re-read or not: reading again lands back on the unreadable blob,
+    // where this copy names the reset that repairs it. The flag surfaces the reset, rather than
+    // dead-ending on a generic save error every retry reproduces.
     storiesStore.setOpenFailure({ storyId, kind: 'settings-corrupt' })
     throw new StorySettingsUnreadableError({ cause: stored.error })
   }
@@ -172,11 +189,8 @@ async function commitSession(
   // A save whose own keys repaired the blob leaves the flag an earlier failed
   // save set, and `attemptOpenStory` stays short-circuited on it.
   storiesStore.clearOpenFailure(storyId, 'settings-corrupt')
-  if (!refreshed) {
-    publishUnread(storyId, () => settings)
-    throw new StorySettingsStaleStoreError()
-  }
   publishToOpenStory(storyId, () => settings)
+  if (!refreshed) throw new StorySettingsStaleStoreError()
   return { status: 'ok', settings }
 }
 

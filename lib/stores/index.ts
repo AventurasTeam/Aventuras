@@ -231,7 +231,12 @@ export type {
   TxState,
 } from './generation/generation'
 export type { NavigationSnapshot } from './navigation/navigation'
-export type { OpenFailure, OpenFailureKind, StoriesSnapshot } from './stories/stories'
+export type {
+  OpenFailure,
+  OpenFailureKind,
+  SavedStoryColumns,
+  StoriesSnapshot,
+} from './stories/stories'
 export type { EpChange, SettledEpChange, TestRun } from './ui/installed-model-runs'
 export type { InstalledModelsState } from './ui/installed-models'
 export type { RecoveryReportSnapshot } from './ui/recovery-report'
