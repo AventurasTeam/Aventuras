@@ -314,10 +314,10 @@ describe('what the analysis does not see', () => {
 
     it('reports a name nothing supplies, and accepts one the caller does', () => {
       const pack = fixturePack(
-        `{% assign kept = rows | where_exp: 'r', "r.status == wanted" %}{{ kept.size }}`,
+        `{% assign kept = rows | reject_exp: 'r', "r.status == wanted" %}{{ kept.size }}`,
       )
       expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
-        "tmpl_probe#user: where_exp reads 'wanted'",
+        "tmpl_probe#user: reject_exp reads 'wanted'",
       ])
       expect(strayExpressionReads(pack, supplying('rows', 'wanted'))).toEqual([])
     })
@@ -333,6 +333,15 @@ describe('what the analysis does not see', () => {
         `{% assign kept = rows | group_by_exp: 'r', "r.name | upcase" %}{{ kept.size }}`,
       )
       expect(strayExpressionReads(known, supplying('rows'))).toEqual([])
+    })
+
+    it("reports a filter named like one of Object's own members", () => {
+      const pack = fixturePack(
+        `{% assign kept = rows | where_exp: 'r', "r.kept | constructor" %}{{ kept.size }}`,
+      )
+      expect(strayExpressionReads(pack, supplying('rows'))).toEqual([
+        "tmpl_probe#user: where_exp uses the unknown filter 'constructor'",
+      ])
     })
 
     it('reports an expression that is not a quoted literal', () => {
