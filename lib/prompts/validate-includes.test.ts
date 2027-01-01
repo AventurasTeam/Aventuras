@@ -272,7 +272,7 @@ describe('include cycles', () => {
   })
 
   it('reports each of two cycles that share a macro once', () => {
-    expect(cyclesOf({ hub: include('b', 'a'), a: include('hub'), b: include('hub') })).toEqual([
+    expect(cyclesOf({ hub: include('b', 'a'), b: include('hub'), a: include('hub') })).toEqual([
       { reason: 'include-cycle', cycle: ['a', 'hub'] },
       { reason: 'include-cycle', cycle: ['b', 'hub'] },
     ])
