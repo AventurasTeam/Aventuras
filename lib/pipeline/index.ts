@@ -24,6 +24,7 @@ export {
 export {
   estimateNarrativeBaseline,
   narrativeBaselinePrompt,
+  readBranchRowCosts,
   type BaselineReadCtx,
   type NarrativeBaseline,
   type NarrativeBaselineInput,

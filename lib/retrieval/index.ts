@@ -39,6 +39,8 @@ export {
   threadRenderedText,
 } from './rendered-text'
 export type { StateLineOptions } from './rendered-text'
+export { readRowCosts, rowsOverBudget } from './row-costs'
+export type { RowCost, RowCosts, RowCostsInput, RowsOverBudget } from './row-costs'
 export { RetrievalFaultError, runRetrieval } from './run'
 export type {
   InjectedAwareness,

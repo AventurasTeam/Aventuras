@@ -14,6 +14,8 @@ import {
   DEFAULT_SUGGESTION_CATEGORIES,
   emptyEntityState,
   entities,
+  happeningAwareness,
+  happenings,
   lore,
   STORY_SETTINGS_DEFAULTS,
   threads,
@@ -25,16 +27,23 @@ import {
 import { logger } from '@/lib/diagnostics'
 import { makeEntity, makeLore } from '@/lib/list-modules/__tests__/fixtures'
 import { renderTemplate } from '@/lib/prompts'
-import { readStructuralFloor } from '@/lib/retrieval'
+import {
+  happeningRenderedText,
+  RANKER_DEFAULTS,
+  readStructuralFloor,
+  tokenCost,
+} from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 import { currentStoryStore, entitiesStore, entriesStore, resetAllStores } from '@/lib/stores'
+import { countTokens } from '@/lib/tokens'
 
 import { createPhaseDb, hydrateEntries, type PhaseDb } from './__tests__/phase-db'
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
 import {
   estimateNarrativeBaseline,
   narrativeBaselinePrompt,
+  readBranchRowCosts,
   type BaselineReadCtx,
 } from './narrative-baseline'
 import { ensurePerTurnPipelineRegistered, PER_TURN_KIND } from './per-turn'
@@ -198,6 +207,12 @@ const THREADS = [
   },
 ]
 
+const WATCH = {
+  id: `hap_${uuid(16)}`,
+  title: 'A boat passed with no lamp',
+  description: 'It took the narrow channel at half tide and never touched the sides.',
+}
+
 const scene = (worldTime: number): EntryMetadata => ({
   sceneEntities: [KAEL, IVES],
   currentLocationId: GATEHOUSE,
@@ -326,6 +341,14 @@ beforeAll(async () => {
   ])
   await db.insert(lore).values(LORE)
   await db.insert(threads).values(THREADS)
+  await db.insert(happenings).values({ ...WATCH, branchId: BRANCH, createdAt: 1, updatedAt: 1 })
+  await db.insert(happeningAwareness).values({
+    id: 'haw_1',
+    branchId: BRANCH,
+    happeningId: WATCH.id,
+    characterId: IVES,
+    source: 'stood the watch',
+  })
   await db.insert(chapters).values({
     id: CHAPTER,
     branchId: BRANCH,
@@ -516,6 +539,53 @@ describe('estimateNarrativeBaseline', () => {
     expect(await estimate()).toEqual({ status: 'error', detail: 'undefined filter: prose_join' })
     expect(warn.mock.calls).toEqual([
       ['app.prompt_baseline_failed', { branchId: BRANCH, detail: 'undefined filter: prose_join' }],
+    ])
+  })
+})
+
+describe('readBranchRowCosts', () => {
+  // Ives is no lead: only the branch's own entries put him in the scene, and so in the scope.
+  it("prices the branch's rows at its own scene, with no story open", async () => {
+    const costs = await readBranchRowCosts(readCtx(), { branchId: BRANCH, definition: DEFINITION })
+
+    expect(costs?.happenings.find((row) => row.id === WATCH.id)?.tokens()).toBe(
+      tokenCost(happeningRenderedText(WATCH, 'Known to: Ives (stood the watch)'), 'happenings', {
+        params: RANKER_DEFAULTS,
+        countTokens,
+      }),
+    )
+    expect(costs?.entities.map((row) => row.name).sort()).toEqual([
+      'Brass lantern',
+      'Harrow Keep',
+      'Ives',
+      'Kael',
+      'The Ashen Circle',
+      'The Drowned Chapel',
+      'The Gatehouse',
+      'Winch key',
+    ])
+  })
+
+  it('reads a branch with no entry and no world rows', async () => {
+    expect(
+      await readBranchRowCosts(readCtx(), { branchId: NO_ENTRIES, definition: DEFINITION }),
+    ).toEqual({ entities: [], lore: [], happenings: [], threads: [], chapters: [] })
+  })
+
+  it('gives null and one warning when a read throws', async () => {
+    const warn = vi.spyOn(logger, 'warn')
+    const queryAll = async () => {
+      throw new Error('disk I/O error')
+    }
+
+    const costs = await readBranchRowCosts(
+      { ...readCtx(), queryAll },
+      { branchId: BRANCH, definition: DEFINITION },
+    )
+
+    expect(costs).toBeNull()
+    expect(warn.mock.calls).toEqual([
+      ['app.row_costs_read_failed', { branchId: BRANCH, detail: 'disk I/O error' }],
     ])
   })
 })

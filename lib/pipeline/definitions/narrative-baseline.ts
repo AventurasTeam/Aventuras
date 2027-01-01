@@ -13,10 +13,11 @@ import { logger } from '@/lib/diagnostics'
 import { IdBiMap } from '@/lib/ids'
 import { resolveSuggestionEmission } from '@/lib/piggyback'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import { readStructuralFloor, type QueryAll } from '@/lib/retrieval'
+import { readRowCosts, readStructuralFloor, type QueryAll, type RowCosts } from '@/lib/retrieval'
 import { messageOf } from '@/lib/thrown'
 import { resolveLead } from '@/lib/world'
 
+import { readSceneSource } from './entry-reads'
 import {
   assembleGenerationContext,
   readGenerationSources,
@@ -126,5 +127,30 @@ export async function estimateNarrativeBaseline(
     const detail = messageOf(error)
     logger.warn('app.prompt_baseline_failed', { branchId, detail })
     return { status: 'error', detail }
+  }
+}
+
+/** Each type's rows, priced as the ranker would at the branch's scene; null when a read failed. */
+export async function readBranchRowCosts(
+  ctx: BaselineReadCtx,
+  input: Pick<NarrativeBaselineInput, 'branchId' | 'definition'>,
+): Promise<RowCosts | null> {
+  const { branchId, definition } = input
+  try {
+    const [source, entities] = await Promise.all([
+      readSceneSource(ctx.db, branchId),
+      readEntities(ctx.db, branchId),
+    ])
+    const scene = inheritedEntryMetadata(source?.metadata)
+    return await readRowCosts(ctx.queryAll, {
+      branchId,
+      storeEntities: entities,
+      sceneEntityIds: scene.sceneEntities,
+      currentLocationId: scene.currentLocationId,
+      definition,
+    })
+  } catch (error) {
+    logger.warn('app.row_costs_read_failed', { branchId, detail: messageOf(error) })
+    return null
   }
 }
