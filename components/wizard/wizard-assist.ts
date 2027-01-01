@@ -111,50 +111,86 @@ function castRowForTemplate(row: WizardWorkingState['cast'][number]): Record<str
   return withoutTags(location)
 }
 
+/** What a call gives its template beside the story: one shape per kind of wizard template. */
+type WizardCall =
+  | { shape: 'generate'; guidance: string }
+  | { shape: 'list'; guidance: string; suggested: readonly string[] }
+  | { shape: 'refine'; current: unknown; instruction: string }
+
 /**
- * The exact variables templateContextMap documents for the `wizard` group.
- * Projected, not spread: the working state also carries `step` and
+ * The exact variables `TEMPLATE_VARIABLES` lists for a wizard template of this
+ * call's shape. Projected, not spread: the working state also carries `step` and
  * `effectiveDim*`, which are wizard mechanics no prompt has business reading.
  */
 export function wizardTemplateContext(
   state: WizardWorkingState,
-  guidance: string,
-  extra?: Record<string, unknown>,
+  call: WizardCall,
 ): Record<string, unknown> {
-  const lead = activeLead(state.cast, state.leadEntityId)
-  const { calendarSystemId, worldTimeOrigin } = state.definition
-  return {
-    definition: state.definition,
-    leadEntityId: state.leadEntityId,
-    lead: lead == null ? null : { id: lead.id, name: oneLine(lead.name) },
-    startTime: computeSampleRender(resolveCalendar(calendarSystemId), worldTimeOrigin),
-    opening: state.opening,
-    lore: state.lore.map(withoutTags),
-    cast: state.cast.map(castRowForTemplate),
-    guidance,
-    ...extra,
+  const { definition, leadEntityId, opening } = state
+  const leadRow = activeLead(state.cast, leadEntityId)
+  const lead = leadRow == null ? null : { id: leadRow.id, name: oneLine(leadRow.name) }
+  const startTime = computeSampleRender(
+    resolveCalendar(definition.calendarSystemId),
+    definition.worldTimeOrigin,
+  )
+  const lore = state.lore.map(withoutTags)
+  const cast = state.cast.map(castRowForTemplate)
+
+  // substituteIds numbers its placeholders in key order, so a reorder renumbers a prompt's ids.
+  switch (call.shape) {
+    case 'generate':
+      return {
+        definition,
+        leadEntityId,
+        lead,
+        startTime,
+        opening,
+        lore,
+        cast,
+        guidance: call.guidance,
+      }
+    case 'list':
+      return {
+        definition,
+        leadEntityId,
+        lead,
+        startTime,
+        opening,
+        lore,
+        cast,
+        guidance: call.guidance,
+        suggested: [...call.suggested],
+      }
+    case 'refine':
+      return {
+        definition,
+        leadEntityId,
+        lead,
+        startTime,
+        opening,
+        lore,
+        cast,
+        current: call.current,
+        instruction: call.instruction,
+      }
   }
 }
 
-// Render a wizard template from the working-state projection (+ guidance) and
-// call the model. Ids in the state are swapped to placeholders through `idMap`
-// first, so a caller that reverse-substitutes the reply reads real ids back out.
+// Render a wizard template from the working-state projection and the call's own
+// keys, and call the model. Ids in the state are swapped to placeholders through
+// `idMap` first, so a caller that reverse-substitutes the reply reads real ids back out.
 function generateFromState<T>(
   templateId: TemplateId,
   schema: ZodType<T>,
-  guidance: string,
+  call: WizardCall,
   idMap: IdBiMap,
   signal: AbortSignal,
   deps?: WizardAssistDeps,
-  extra?: Record<string, unknown>,
 ): Promise<GenerateStructuredResult<T>> {
-  const context = substituteIds(
-    wizardTemplateContext(wizardStore.getWizard().state, guidance, extra),
-    idMap,
-  )
+  const context = substituteIds(wizardTemplateContext(wizardStore.getWizard().state, call), idMap)
   const prompt = renderTemplate(templateId, context)
-  const call = deps?.generate ?? generateStructured
-  return call(ASSIST_TARGET, prompt, schema, config(deps), signal, { actionId: null })
+  const generate = deps?.generate ?? generateStructured
+  return generate(ASSIST_TARGET, prompt, schema, config(deps), signal, { actionId: null })
 }
 
 function resolveOpening(
@@ -198,24 +234,15 @@ function resolveOpening(
 
 // Generate and refine share the opening's id round-trip: real ids go into the
 // prompt as placeholders, and the reply's refs are resolved back. Only the
-// template and the extra context differ.
+// template and the call's shape differ.
 async function openingCall(
   templateId: TemplateId,
-  guidance: string,
+  call: WizardCall,
   signal: AbortSignal,
   deps?: WizardAssistDeps,
-  extra?: Record<string, unknown>,
 ): Promise<GenerateStructuredResult<OpeningAssistValue>> {
   const idMap = new IdBiMap()
-  const result = await generateFromState(
-    templateId,
-    openingOutputSchema,
-    guidance,
-    idMap,
-    signal,
-    deps,
-    extra,
-  )
+  const result = await generateFromState(templateId, openingOutputSchema, call, idMap, signal, deps)
   if (result.status !== 'ok') return result
   return {
     status: 'ok',
@@ -229,7 +256,7 @@ export function runOpeningAssist(
   signal: AbortSignal,
   deps?: WizardAssistDeps,
 ): Promise<GenerateStructuredResult<OpeningAssistValue>> {
-  return openingCall(TEMPLATE_IDS.wizardOpening, guidance, signal, deps)
+  return openingCall(TEMPLATE_IDS.wizardOpening, { shape: 'generate', guidance }, signal, deps)
 }
 
 export function runTitleAssist(
@@ -240,7 +267,7 @@ export function runTitleAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardTitleChips,
     titleChipsSchema,
-    guidance,
+    { shape: 'generate', guidance },
     new IdBiMap(),
     signal,
     deps,
@@ -255,7 +282,7 @@ export function runDescriptionAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardDescription,
     descriptionOutputSchema,
-    guidance,
+    { shape: 'generate', guidance },
     new IdBiMap(),
     signal,
     deps,
@@ -276,11 +303,10 @@ export function runLoreAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardLore,
     loreSuggestionsSchema,
-    guidance,
+    { shape: 'list', guidance, suggested },
     new IdBiMap(),
     signal,
     deps,
-    { suggested: [...suggested] },
   )
 }
 
@@ -298,11 +324,10 @@ export function runCastAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardCast,
     castSuggestionsSchema,
-    guidance,
+    { shape: 'list', guidance, suggested },
     new IdBiMap(),
     signal,
     deps,
-    { suggested: [...suggested] },
   )
 }
 
@@ -316,7 +341,12 @@ export function refineOpeningAssist(
   signal: AbortSignal,
   deps?: WizardAssistDeps,
 ): Promise<GenerateStructuredResult<OpeningAssistValue>> {
-  return openingCall(TEMPLATE_IDS.wizardOpeningRefine, '', signal, deps, { current, instruction })
+  return openingCall(
+    TEMPLATE_IDS.wizardOpeningRefine,
+    { shape: 'refine', current, instruction },
+    signal,
+    deps,
+  )
 }
 
 export function refineDescriptionAssist(
@@ -328,11 +358,10 @@ export function refineDescriptionAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardDescriptionRefine,
     descriptionOutputSchema,
-    '',
+    { shape: 'refine', current, instruction },
     new IdBiMap(),
     signal,
     deps,
-    { current, instruction },
   )
 }
 
@@ -344,7 +373,7 @@ export function runGenreAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardGenre,
     labeledPromptOutputSchema,
-    guidance,
+    { shape: 'generate', guidance },
     new IdBiMap(),
     signal,
     deps,
@@ -359,7 +388,7 @@ export function runToneAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardTone,
     labeledPromptOutputSchema,
-    guidance,
+    { shape: 'generate', guidance },
     new IdBiMap(),
     signal,
     deps,
@@ -374,7 +403,7 @@ export function runSettingAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardSetting,
     settingOutputSchema,
-    guidance,
+    { shape: 'generate', guidance },
     new IdBiMap(),
     signal,
     deps,
@@ -390,11 +419,10 @@ export function refineGenreAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardGenreRefine,
     labeledPromptOutputSchema,
-    '',
+    { shape: 'refine', current, instruction },
     new IdBiMap(),
     signal,
     deps,
-    { current, instruction },
   )
 }
 
@@ -407,11 +435,10 @@ export function refineToneAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardToneRefine,
     labeledPromptOutputSchema,
-    '',
+    { shape: 'refine', current, instruction },
     new IdBiMap(),
     signal,
     deps,
-    { current, instruction },
   )
 }
 
@@ -424,10 +451,9 @@ export function refineSettingAssist(
   return generateFromState(
     TEMPLATE_IDS.wizardSettingRefine,
     settingOutputSchema,
-    '',
+    { shape: 'refine', current, instruction },
     new IdBiMap(),
     signal,
     deps,
-    { current, instruction },
   )
 }
