@@ -23,15 +23,18 @@ export type { QuerySource, QuerySpec, QueryStack, QueryStackInput } from './quer
 export { rankAll, rankPerType, tokenCost, walkBudget } from './ranker'
 export type { BudgetWalk, RankTypeInput, WalkRow } from './ranker'
 export {
+  chapterRenderedText,
   entityFraming,
   entityHead,
   entityRenderedText,
   entityStateLines,
+  happeningRenderedText,
   HELD_ITEM_ID_STAND_IN,
   itemLine,
   lines,
   loreRenderedText,
   measuredEntity,
+  threadRenderedText,
 } from './rendered-text'
 export type { StateLineOptions } from './rendered-text'
 export { RetrievalFaultError, runRetrieval } from './run'

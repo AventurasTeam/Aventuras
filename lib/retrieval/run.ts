@@ -43,11 +43,13 @@ import {
 } from './queries'
 import { rankAll, rankPerType } from './ranker'
 import {
+  chapterRenderedText,
   entityRenderedText,
   happeningKnowersLine,
-  lines,
+  happeningRenderedText,
   loreRenderedText,
   measuredEntity,
+  threadRenderedText,
 } from './rendered-text'
 import {
   countStaleHappenings,
@@ -868,9 +870,8 @@ function assembleCandidates(
           kind: 'happening' as const,
           id: r.id,
           displayName: r.title,
-          renderedText: lines(
-            r.title,
-            r.description,
+          renderedText: happeningRenderedText(
+            r,
             happeningKnowersLine(r.commonKnowledge, rows, nameOf),
           ),
           sims: simsFor(vector),
@@ -899,11 +900,7 @@ function assembleCandidates(
           kind: 'thread' as const,
           id: r.id,
           displayName: r.title,
-          // Status is content, not decoration: the pool is pending / resolved /
-          // failed, and "resolved means done, failed is distinct" (data-model.md
-          // → threads) is exactly what a lone title loses. In renderedText so
-          // the ranker charges the budget for it.
-          renderedText: lines(`${r.title} (${r.status})`, r.description),
+          renderedText: threadRenderedText(r),
           sims: simsFor(vector),
           vector,
           chaptersOld: threadChaptersOld(r, chapterAges),
@@ -924,10 +921,7 @@ function assembleCandidates(
           kind: 'chapter' as const,
           id: r.id,
           displayName: r.title,
-          // The title is here rather than on a `##` line in the macro because
-          // only renderedText is measured; a variable-length string outside it
-          // overruns the type budget by its own length times the row count.
-          renderedText: lines(r.title, r.summary, r.theme),
+          renderedText: chapterRenderedText(r),
           sims: simsFor(vector),
           vector,
           chaptersOld: 0,
