@@ -227,8 +227,9 @@ function useRowsWarnings({
 const UNREADABLE: NarrativeBaseline = { status: 'error', detail: 'no branch or definition' }
 
 /**
- * What the budgets leave of the window, and the rows they can't seat, for the Memory draft as it
- * stands (story-settings.md → Retrieval budgets). A figure is held until a newer one lands.
+ * What the budgets have to share of the window, and the rows they can't seat, for the Memory
+ * draft as it stands (story-settings.md → Retrieval budgets). A figure is held until a newer one
+ * lands.
  */
 export function useMemoryHeadroom(input: MemoryHeadroomHookInput): {
   /** Null while a budget is invalid. */

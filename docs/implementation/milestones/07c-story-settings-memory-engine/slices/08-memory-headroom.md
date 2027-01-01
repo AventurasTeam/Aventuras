@@ -73,8 +73,8 @@
 ## Goal
 
 Under Story Settings · Memory's retrieval budgets, a line says how much
-of the narrative model's window the budgets leave, recomputed as the
-Memory draft changes, with canon's non-blocking warnings and a
+of the narrative model's window the budgets have to share, recomputed
+as the Memory draft changes, with canon's non-blocking warnings and a
 `Set window` link when the window is unknown, and a warning per type
 whose budget is smaller than its rows. This delivers a read-only
 estimator in `lib/` that assembles the per-turn narrative prompt the
@@ -1012,8 +1012,8 @@ One pull request.
   in eleven others. So the line can promise room the check then refuses.
   Encoding the whole half in the estimate as well would block the UI for
   half a second and more on each one (0.56 s for 2.1 million characters
-  on the desktop, under load), so it is left as a limit: a provisional
-  choice.
+  on the desktop, under load), so the developer left it as a limit
+  (2027-01-01).
 - **The row comparison rests 600 ms, not the estimate's 200.** A phone
   keyboard takes longer than 200 ms between digits, so a budget typed
   there warned about every row at `1` and at `15`, and encoded them all
