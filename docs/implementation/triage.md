@@ -79,6 +79,32 @@ info`; edit the title before the "newer model" prompt comes up; press
   (`components/ui/sheet-scrim-probe.ts`). Both passed alone and on a rerun
   (2027-01-01). **Settled by** a longer limit for the first, and a wait on
   the scrim for the second.
+- **An edit and a fold in the same instant leave a phone's tab list over an
+  unsaved settings tab.** Steps, on Story Settings and App Settings alike:
+  the wide layout shows the first tab without selecting it; a key lands in
+  one of its fields and the layout turns phone in one React batch. The
+  section reports the edit one render after the tab was gone, so
+  `usePinDirtyTab` (`components/settings/use-pin-dirty-tab.ts`) has nothing
+  left to select, and the list shows with no save bar. Nothing is lost: the
+  next press on a tab asks, and Save writes the edit. An edit first and the
+  fold after works. A folding phone is where a resize happens in use; seen
+  in a unit harness only (CodeRabbit on #1103, 2027-01-01). The helper's
+  test "does nothing when the layout turned phone a render before the
+  session turns dirty" pins today's answer. **Settled by** selecting the
+  unsaved section's own tab, in the helper, for both surfaces.
+- **A star or archive written during a Story Settings save could show its
+  older value.** When such a save lands and the stories' re-read fails, the
+  story's row takes the columns the save wrote
+  (`lib/actions/stories/update-story-settings.ts`), over a star written
+  between the commit and that re-read. The database stays right, and the
+  next good read corrects the row. Not reachable today: outside the save
+  only `setStoryFavorite` and `setStoryArchived` write those columns, both
+  from the library, and every way there from Story Settings waits while a
+  save is out. A star or archive written from anywhere else would make it
+  reachable. Raised by 7c.1's reviews and CodeRabbit on #1103
+  (2027-01-01). **Settled by** the action's own read taking the columns
+  and `updated_at` beside the settings, and the row taking those whenever
+  that read succeeds.
 - **Small things beside Slice 7c.1's code** (2027-01-01): text values in
   a `FormRow` without padding sit about 6 px above their labels in two
   columns (`components/story-settings/embedder-display-fields.tsx`; the
