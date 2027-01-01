@@ -29,7 +29,7 @@
   PR's alone, and the pass skips them (the milestone's R1 and R6.6;
   [Slice 7c.1](./01-story-settings-per-tab-saves.md) leaves R1's here
   too). The row-size warning's measure (R6.6) was settled at planning
-  (Open questions).
+  ([Implementation notes](#implementation-notes)).
 - **Shares files, unordered (C8):**
   - [Slice 7c.3](./03-classifier-panel-piggyback.md):
     `memory-knob-sections.tsx`, `memory-knobs.ts`,
@@ -157,8 +157,8 @@ stored values for the rest. Canon wins where this summary differs.
 ### First task: one assembly, or a second builder
 
 The milestone left this to the first task; planning settled it as
-**Option A** (Open questions), and Implementation notes record it. The
-parity test below holds either way.
+**Option A**, and [Implementation notes](#implementation-notes) record
+it. The parity test below holds either way.
 
 **Why the turn's builder can't serve as it is.**
 `buildGenerationContext` takes run identity and flags only
@@ -412,7 +412,8 @@ owns the estimate's lifecycle.
   until then). Everything else is stored: the definition with its
   calendar, the suggestion settings, `composerWrapPov`.
 - **Cost.** No read is cached: one estimate took 6 to 9 ms on desktop
-  (Open questions). A check on the slot AVD runs in the slice, and the
+  ([Implementation notes](#implementation-notes), with the emulator's
+  figures). A check on the slot AVD runs in the slice, and the
   reads that don't depend on the draft (entities, scene, floor) are
   cached per branch and refresh trigger only if one estimate passes
   about 100 ms there.
@@ -518,7 +519,8 @@ owns the estimate's lifecycle.
 ### The budget-below-row-size warning (R6.6)
 
 It counts the rows that cost more than their type's whole budget, and
-names the largest: settled at planning (Open questions).
+names the largest: settled at planning
+([Implementation notes](#implementation-notes)).
 
 - **The three row texts get names.** `assembleCandidates` composes the
   happening, thread and chapter texts inline
@@ -908,43 +910,15 @@ row-size warning; none is renamed (C8).
   `e2e/locators/story-settings.ts`. No new seed helper: the seeded
   model has no window.
 - **Manual:** the line on the slot AVD at phone width, and the
-  estimate's time on the seeded hero branch (Open questions); neither
-  blocks the slice.
+  estimate's time on the seeded hero branch
+  ([Implementation notes](#implementation-notes)); neither blocks the
+  slice.
 
 ## Open questions
 
-All three were settled at planning (2026-12-31).
-
-- **What the row-size warning measures (R6.6): the rows that cost more
-  than their type's whole budget, with their count and the largest one
-  by name.** Canon promises a warning for "a candidate larger than the
-  entire type budget", worded as "your happenings budget is below the
-  median happening size"
-  ([Budget-fill termination](../../../../memory/retrieval.md#budget-fill-termination)).
-  - _Why not the median._ On the seeded stories the median row costs 23
-    to 110 tokens, against default budgets of 400 to 1,800, so a warning
-    on the median would practically never show. The largest row there is
-    186 tokens. The row that does outgrow its budget is one a user
-    invested in, the case
-    [followups → Tuning and play testing](../../../../followups.md#tuning-and-play-testing)
-    names: a character with 80 words in each visual field and a 500-word
-    description costs 1,366 against 1,200, and lore reaches its 1,800 at
-    about 1,500 words. Both were built for the measurement.
-  - _Why the name._ It is usually one row, and a count alone leaves the
-    user to find it.
-  - _Its trade._ One large row keeps a warning up until the user raises
-    the budget, shortens the row or accepts it.
-  - _A budget of 0_ reads as the type turned off and warns about
-    nothing.
-- **The estimate's cost: no cache.** Timed in Node over an in-memory
-  database, with the token encoder warm and the count cache empty: 6 ms
-  on the hero branch and on Treasure Island, 9 ms in full mode with 278
-  entries and 46,466 tokens of history. Android wasn't timed; the slice
-  checks it on the slot AVD (When it runs).
-- **The first task's answer: Option A, one assembly.** Split in a
-  scratch copy as Scope: in describes, it typechecks, and
-  `generation-context.test.ts` and the tests of its three callers pass
-  unedited.
+None open. Planning settled each question this doc carried
+(2026-12-31); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
@@ -957,11 +931,14 @@ One pull request.
   the median row (R6.6). On the seeded stories the median row costs 23 to
   110 tokens and the largest 186, against default budgets of 400 to
   1,800, so a warning on the median would practically never show. What
-  does outgrow a budget is a row the user invested in: a character with
-  80 words in each visual field and a 500-word description costs 1,366
-  against 1,200. It is usually one row, so a count alone would leave the
-  user to find it. Accepted trade: one large row keeps the warning up
-  until the budget rises, the row shrinks, or the user accepts it.
+  does outgrow a budget is a row the user invested in, the case
+  [followups → Tuning and play testing](../../../../followups.md#tuning-and-play-testing)
+  names: a character with 80 words in each visual field and a 500-word
+  description costs 1,366 against 1,200, and lore reaches its 1,800 at
+  about 1,500 words (both built for the measurement). It is usually one
+  row, so a count alone would leave the user to find it. Accepted trade:
+  one large row keeps the warning up until the budget rises, the row
+  shrinks, or the user accepts it.
 - **A budget of 0 warns about nothing (D2):** it reads as the type turned
   off. Any budget of 1 or more warns.
 - **The E2E spec reaches the cold screen through App Settings · Embedding
@@ -975,19 +952,23 @@ One pull request.
   assembly, `assembleGenerationContext`, which the turn's builder and the
   estimator both call. A variable or a projection added there reaches the
   estimate by itself; only the narrative phase's glue, its flags and its
-  two renders, is written twice, and the parity test holds it.
+  two renders, is written twice, and the parity test holds it. Tried in
+  a scratch copy at planning, the split typechecked, and
+  `generation-context.test.ts` and the tests of its three callers passed
+  unedited.
 - **No read is cached, although an estimate passes 100 ms on the
   emulator.** Planning timed 6 ms on the hero branch and on Treasure
   Island and 9 ms in full mode with 278 entries and 46,466 tokens of
-  history (Node, in-memory database). On the slot's emulator, in a
-  non-dev bundle at a load of 7 to 12, the median was 84 ms on the hero
-  branch (238 ms for the first in the process) and 251 ms on that
-  full-mode chapter (322 ms first), the encoder build not counted. When it
-  runs names a cache of the entity, scene and floor reads past about
-  100 ms, which would hardly help here: in Node those reads are 0.5 ms of
-  about 16 ms for that chapter, against 10 ms for the two renders and
-  4.4 ms for the entry read. No cache was built. Whether the figure needs
-  anything done is the developer's call.
+  history (Node, in-memory database, the token encoder warm and the count
+  cache empty). On the slot's emulator, in a non-dev bundle at a load of
+  7 to 12, the median was 84 ms on the hero branch (238 ms for the first
+  in the process) and 251 ms on that full-mode chapter (322 ms first),
+  the encoder build not counted. When it runs names a cache of the
+  entity, scene and floor reads past about 100 ms, which would hardly
+  help here: in Node those reads are 0.5 ms of about 16 ms for that
+  chapter, against 10 ms for the two renders and 4.4 ms for the entry
+  read. No cache was built. Whether the figure needs anything done is the
+  developer's call.
 
 ### What differs from the brief
 
