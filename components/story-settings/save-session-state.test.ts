@@ -22,7 +22,7 @@ const generation: SectionDirtyState = {
 
 describe('computeSnapshot', () => {
   it('reports a clean session for no sections', () => {
-    expect(computeSnapshot([])).toEqual({ dirtyFields: [], flaggedFields: [] })
+    expect(computeSnapshot([])).toEqual({ dirtyFields: [], flaggedFields: [], confirmNotes: [] })
   })
 
   it('reports a clean session when every section is clean', () => {
@@ -30,7 +30,7 @@ describe('computeSnapshot', () => {
       { id: 'a', tab: 'about', dirtyFields: [] },
       { id: 'b', tab: 'memory', dirtyFields: [] },
     ])
-    expect(snapshot).toEqual({ dirtyFields: [], flaggedFields: [] })
+    expect(snapshot).toEqual({ dirtyFields: [], flaggedFields: [], confirmNotes: [] })
   })
 
   it('flattens dirty fields in ascending rail order', () => {
@@ -38,6 +38,7 @@ describe('computeSnapshot', () => {
     expect(snapshot).toEqual({
       dirtyFields: ['suggestions', 'suggestion count', 'embedder'],
       flaggedFields: [],
+      confirmNotes: [],
     })
   })
 
@@ -92,6 +93,30 @@ describe('computeSnapshot', () => {
       { id: 'clean', tab: 'about', dirtyFields: [], flaggedFields: [mode] },
     ])
     expect(snapshot.flaggedFields).toEqual([wrap, mode])
+  })
+
+  it('collects confirm notes from dirty sections only, in rail order', () => {
+    const snapshot = computeSnapshot([
+      { ...memory, confirmNote: 'the embedder’s' },
+      { ...generation, confirmNote: 'the composer’s' },
+      {
+        id: 'definition',
+        tab: 'generation',
+        rank: -1,
+        dirtyFields: ['mode'],
+        confirmNote: 'the mode’s',
+      },
+      { id: 'clean', tab: 'about', dirtyFields: [], confirmNote: 'never shown' },
+    ])
+    expect(snapshot.confirmNotes).toEqual(['the mode’s', 'the composer’s', 'the embedder’s'])
+  })
+
+  it('keeps the notes when a section is invalid', () => {
+    const snapshot = computeSnapshot([
+      { ...generation, confirmNote: 'the composer’s', invalidReason: 'dup labels' },
+    ])
+    expect(snapshot.invalid?.reason).toBe('dup labels')
+    expect(snapshot.confirmNotes).toEqual(['the composer’s'])
   })
 })
 
@@ -150,6 +175,15 @@ describe('upsertSection', () => {
     const reworded = { ...generation, flaggedFields: [{ ...flagged, consequence: 'other' }] }
     expect(upsertSection(withFlag, relabelled)).not.toBe(withFlag)
     expect(upsertSection(withFlag, reworded)).not.toBe(withFlag)
+  })
+
+  it('treats a changed confirm note as a change, and the same one as none', () => {
+    const noted = upsertSection([], { ...generation, confirmNote: '1 other branch' })
+    expect(upsertSection(noted, { ...generation, confirmNote: '1 other branch' })).toBe(noted)
+    expect(upsertSection(noted, { ...generation, confirmNote: '2 other branches' })).toEqual([
+      { ...generation, confirmNote: '2 other branches' },
+    ])
+    expect(upsertSection(noted, generation)).toEqual([generation])
   })
 })
 

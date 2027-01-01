@@ -52,11 +52,13 @@ const TAB_ORDER: Record<Tab, number> = { alpha: 0, beta: 1 }
 class StaleStoreError extends Error {}
 class UnreadableError extends Error {}
 class StaleReferenceError extends Error {}
+class RefusedError extends Error {}
 
 function classify(error: unknown): CommitErrorKind {
   if (error instanceof StaleStoreError) return 'stale-store'
   if (error instanceof UnreadableError) return 'unreadable'
   if (error instanceof StaleReferenceError) return 'stale-reference'
+  if (error instanceof RefusedError) return 'refused'
   return 'failed'
 }
 
@@ -297,6 +299,24 @@ describe('createSaveSession — commit errors', () => {
     })
   })
 
+  it('reads refused the same way, and logs it as its own cause', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const { session, proceed, outcome, registration } = await saveAgainst(new RefusedError())
+
+    expect(outcome).toEqual({ status: 'invalid' })
+    expect(session.onSaveFailed).not.toHaveBeenCalled()
+    expect(session.onSaved).not.toHaveBeenCalled()
+    expect(registration.reset).not.toHaveBeenCalled()
+    expect(proceed).not.toHaveBeenCalled()
+    expect(session.api().pendingLeave).toBe(true)
+    expect(session.api().saving).toBe(false)
+    expect(session.api().snapshot.dirtyFields).toEqual(['card edit'])
+    expect(warn).toHaveBeenCalledWith('action_layer.test_surface_save_blocked', {
+      sectionId: undefined,
+      cause: 'refused',
+    })
+  })
+
   it('refuses the next save before committing once the section publishes its reason', async () => {
     const onCommit = vi.fn<(payload: string) => Promise<unknown>>(() =>
       Promise.reject(new StaleReferenceError()),
@@ -384,6 +404,33 @@ describe('createSaveSession — confirmFlagged', () => {
     expect(outcome).toEqual({ status: 'confirm' })
     expect(session.onCommit).not.toHaveBeenCalled()
     expect(session.api().pendingConfirmation).toBe(true)
+  })
+})
+
+describe('createSaveSession — confirm notes', () => {
+  it('follows a note that changes alone, and drops it with the section’s edit', () => {
+    const card = section('card', 'alpha', { confirmNote: 'one branch' })
+    const session = mountSession([card])
+    expect(session.api().snapshot.confirmNotes).toEqual(['one branch'])
+
+    session.rerender([{ ...card, confirmNote: 'two branches' }])
+    expect(session.api().snapshot.confirmNotes).toEqual(['two branches'])
+
+    session.rerender([{ ...card, confirmNote: 'two branches', dirtyFields: [] }])
+    expect(session.api().snapshot.confirmNotes).toEqual([])
+  })
+
+  it('raises no confirmation for a note alone', async () => {
+    const session = mountSession([section('card', 'alpha', { confirmNote: 'one branch' })], {
+      confirmFlagged: true,
+    })
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome).toEqual({ status: 'committed', stillDirty: false, storeStale: false })
+    expect(session.api().pendingConfirmation).toBe(false)
   })
 })
 

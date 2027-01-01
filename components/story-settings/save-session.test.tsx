@@ -4,10 +4,17 @@ import { useState, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { StorySettingsStaleStoreError, StorySettingsUnreadableError } from '@/lib/actions'
-import { STORY_SETTINGS_DEFAULTS, type StoryInfoPatch, type StorySettings } from '@/lib/db'
+import {
+  STORY_SETTINGS_DEFAULTS,
+  type StoryDefinition,
+  type StoryInfoPatch,
+  type StorySettings,
+} from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 
 import {
   reportKeyCollision,
+  StorySettingsInvalidSaveError,
   StorySettingsSaveSessionProvider,
   useStorySettingsSaveSession,
   useStorySettingsSection,
@@ -20,6 +27,7 @@ import { type StorySettingsTabId } from './tabs'
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const COLLISION = 'both patch the top-level key'
@@ -27,12 +35,15 @@ const COLLISION = 'both patch the top-level key'
 type SectionFixture = {
   id: string
   tab: StorySettingsTabId
+  rank?: number
   dirtyFields: readonly string[]
   getPatch: Mock<() => Partial<StorySettings>>
   getColumnPatch?: Mock<() => StoryInfoPatch>
+  getDefinitionPatch?: Mock<() => Partial<StoryDefinition>>
   reset: Mock<() => void>
   invalidReason?: string
   flaggedFields?: readonly FlaggedField[]
+  confirmNote?: string
 }
 
 function makeSection(
@@ -56,12 +67,15 @@ function Section({ fixture }: { fixture: SectionFixture }) {
   useStorySettingsSection({
     id: fixture.id,
     tab: fixture.tab,
+    rank: fixture.rank,
     dirtyFields: fixture.dirtyFields,
     getPatch: fixture.getPatch,
     getColumnPatch: fixture.getColumnPatch,
+    getDefinitionPatch: fixture.getDefinitionPatch,
     reset: fixture.reset,
     invalidReason: fixture.invalidReason,
     flaggedFields: fixture.flaggedFields,
+    confirmNote: fixture.confirmNote,
   })
   return null
 }
@@ -627,7 +641,7 @@ describe('StorySettingsSaveSessionProvider — discard', () => {
 describe('StorySettingsSaveSessionProvider — snapshot', () => {
   it('is clean with no registered sections', () => {
     const session = mountSession()
-    expect(session.api().snapshot).toEqual({ dirtyFields: [], flaggedFields: [] })
+    expect(session.api().snapshot).toEqual({ dirtyFields: [], flaggedFields: [], confirmNotes: [] })
   })
 
   it('is clean while every registered section is clean', () => {
@@ -635,7 +649,7 @@ describe('StorySettingsSaveSessionProvider — snapshot', () => {
     const memory = makeSection('embedding-status', 'memory', [])
     const session = mountSession({ children: sectionsOf(aids, memory) })
 
-    expect(session.api().snapshot).toEqual({ dirtyFields: [], flaggedFields: [] })
+    expect(session.api().snapshot).toEqual({ dirtyFields: [], flaggedFields: [], confirmNotes: [] })
   })
 
   it('tracks a section that goes dirty after mount', () => {
@@ -650,6 +664,7 @@ describe('StorySettingsSaveSessionProvider — snapshot', () => {
     expect(session.api().snapshot).toEqual({
       dirtyFields: ['suggestions'],
       flaggedFields: [],
+      confirmNotes: [],
     })
   })
 })
@@ -686,6 +701,7 @@ describe('StorySettingsSaveSessionProvider — unmount', () => {
     expect(session.api().snapshot).toEqual({
       dirtyFields: ['suggestions'],
       flaggedFields: [],
+      confirmNotes: [],
     })
 
     await act(async () => {
@@ -1249,6 +1265,238 @@ describe('StorySettingsSaveSessionProvider — column patch', () => {
 
     expect(session.onCommit).toHaveBeenCalledExactlyOnceWith({ columns: { title: 'A' } })
     expect(reset).not.toHaveBeenCalled()
+  })
+})
+
+describe('StorySettingsSaveSessionProvider — definition patch', () => {
+  const definitionSection = (
+    id: string,
+    definition: Partial<StoryDefinition>,
+    over: Partial<SectionFixture> = {},
+  ): SectionFixture => ({
+    ...makeSection(id, 'generation', ['mode']),
+    getDefinitionPatch: vi.fn(() => definition),
+    ...over,
+  })
+
+  it('merges two sections’ definition keys beside the settings in one commit', async () => {
+    const axes = definitionSection('axes', { mode: 'adventure' })
+    const content = definitionSection('content', { setting: 'A drowned city.' })
+    const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
+      suggestionsEnabled: true,
+    })
+    const session = mountSession({ children: sectionsOf(axes, content, aids) })
+
+    await act(async () => {
+      await session.api().save()
+    })
+
+    expect(session.onCommit).toHaveBeenCalledExactlyOnceWith({
+      settings: { suggestionsEnabled: true },
+      definition: { mode: 'adventure', setting: 'A drowned city.' },
+    })
+    expect(axes.reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the definition alone when nothing else changed', async () => {
+    const session = mountSession({
+      children: sectionsOf(definitionSection('axes', { narration: 'first' })),
+    })
+
+    await act(async () => {
+      await session.api().save()
+    })
+
+    expect(session.onCommit).toHaveBeenCalledExactlyOnceWith({ definition: { narration: 'first' } })
+  })
+
+  it('passes no definition key when no section set one', async () => {
+    const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
+      suggestionsEnabled: true,
+    })
+    const empty = definitionSection('axes', {})
+    const session = mountSession({ children: sectionsOf(aids, empty) })
+
+    await act(async () => {
+      await session.api().save()
+    })
+
+    expect(session.onCommit).toHaveBeenCalledTimes(1)
+    const [patch] = session.onCommit.mock.calls[0] as unknown as [object]
+    expect(Object.keys(patch)).toEqual(['settings'])
+  })
+
+  it('never asks a clean section for its definition', async () => {
+    const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
+      suggestionsEnabled: true,
+    })
+    const clean = definitionSection('axes', { mode: 'adventure' }, { dirtyFields: [] })
+    const session = mountSession({ children: sectionsOf(aids, clean) })
+
+    await act(async () => {
+      await session.api().save()
+    })
+
+    expect(clean.getDefinitionPatch).not.toHaveBeenCalled()
+    expect(session.onCommit).toHaveBeenCalledExactlyOnceWith({
+      settings: { suggestionsEnabled: true },
+    })
+  })
+
+  it('refuses two sections setting one definition key', async () => {
+    const session = mountSession({
+      children: sectionsOf(
+        definitionSection('axes', { mode: 'adventure' }),
+        definitionSection('content', { mode: 'creative' }),
+      ),
+    })
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome?.status).toBe('rejected')
+    expect(session.onCommit).not.toHaveBeenCalled()
+    const [error] = session.onSaveFailed.mock.calls[0] as [Error]
+    expect(error.message).toContain('"axes" and "content"')
+    expect(error.message).toContain(`${COLLISION} "mode"`)
+  })
+
+  it('logs that collision in production, and the later section’s value is written', async () => {
+    vi.stubGlobal('__DEV__', false)
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const session = mountSession({
+      children: sectionsOf(
+        definitionSection('axes', { mode: 'adventure' }),
+        definitionSection('content', { mode: 'creative' }),
+      ),
+    })
+
+    await act(async () => {
+      await session.api().save()
+    })
+
+    expect(error).toHaveBeenCalledExactlyOnceWith('action_layer.story_settings_key_collision', {
+      owner: 'axes',
+      sectionId: 'content',
+      key: 'mode',
+    })
+    expect(session.onCommit).toHaveBeenCalledExactlyOnceWith({ definition: { mode: 'creative' } })
+  })
+
+  it('takes one name as a settings key and a definition key for no collision', async () => {
+    const axes = definitionSection('axes', { mode: 'adventure' })
+    const odd = makeSection('odd', 'generation', ['odd'], { mode: 'x' } as never)
+    const session = mountSession({ children: sectionsOf(axes, odd) })
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome?.status).toBe('committed')
+  })
+
+  it('leaves a section whose definition draft moved during its own commit dirty', async () => {
+    const releases: (() => void)[] = []
+    const draft = { current: 'A keep.' }
+    const axes = definitionSection('axes', {})
+    axes.getDefinitionPatch!.mockImplementation(() => ({ setting: draft.current }))
+    const session = mountSession({
+      children: sectionsOf(axes),
+      onCommit: vi.fn(() => new Promise<void>((resolve) => releases.push(resolve))),
+    })
+
+    let inFlight: Promise<SaveOutcome> | undefined
+    await act(async () => {
+      inFlight = session.api().save()
+    })
+    draft.current = 'A drowned city.'
+    await act(async () => {
+      releases.forEach((release) => release())
+      await inFlight
+    })
+
+    expect(session.onCommit).toHaveBeenCalledExactlyOnceWith({ definition: { setting: 'A keep.' } })
+    expect(axes.reset).not.toHaveBeenCalled()
+  })
+
+  // "authoring-aids" sorts before "definition", so the rank alone puts the definition first.
+  it('hands the core a section’s rank and its confirm note', () => {
+    const flag = (key: string): FlaggedField => ({ key, label: key, consequence: key })
+    const aids: SectionFixture = {
+      ...makeSection('authoring-aids', 'generation', ['wrap point of view']),
+      flaggedFields: [flag('composerWrapPov')],
+      confirmNote: 'the composer’s note',
+    }
+    const definition = definitionSection(
+      'definition',
+      { mode: 'adventure' },
+      { rank: -1, flaggedFields: [flag('mode')], confirmNote: 'the mode’s note' },
+    )
+    const session = mountSession({ children: sectionsOf(aids, definition) })
+
+    expect(session.api().snapshot).toEqual({
+      dirtyFields: ['mode', 'wrap point of view'],
+      flaggedFields: [flag('mode'), flag('composerWrapPov')],
+      confirmNotes: ['the mode’s note', 'the composer’s note'],
+    })
+  })
+})
+
+describe('StorySettingsSaveSessionProvider — a refused save', () => {
+  const refusingOnce = () =>
+    vi
+      .fn<() => Promise<unknown>>(() => Promise.resolve())
+      .mockRejectedValueOnce(new StorySettingsInvalidSaveError('needs a lead'))
+
+  it('reads as invalid, not failed, and leaves the drafts and Save as they were', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const axes = makeSection('axes', 'generation', ['mode'])
+    const session = mountSession({ children: sectionsOf(axes), onCommit: refusingOnce() })
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome).toEqual({ status: 'invalid' })
+    expect(session.onSaveFailed).not.toHaveBeenCalled()
+    expect(session.onSaved).not.toHaveBeenCalled()
+    expect(axes.reset).not.toHaveBeenCalled()
+    expect(session.api().snapshot.dirtyFields).toEqual(['mode'])
+    // No section published a reason, so nothing reads invalid and Save stays live for a retry.
+    expect(session.api().snapshot.invalid).toBeUndefined()
+    expect(warn).toHaveBeenCalledWith('action_layer.story_settings_save_blocked', {
+      sectionId: undefined,
+      cause: 'refused',
+    })
+  })
+
+  it.each([
+    ['save', 1, 2],
+    ['discard', 1, 1],
+    ['cancel', 0, 1],
+  ] as const)('keeps a waiting leave, which %s then answers', async (answer, leaves, commits) => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const axes = makeSection('axes', 'generation', ['mode'])
+    const session = mountSession({ children: sectionsOf(axes), onCommit: refusingOnce() })
+    const proceed = vi.fn()
+    act(() => session.api().requestLeave(proceed))
+
+    await act(async () => {
+      session.api().resolveLeave('save')
+    })
+    expect(proceed).not.toHaveBeenCalled()
+    expect(session.api().pendingLeave).toBe(true)
+
+    await act(async () => {
+      session.api().resolveLeave(answer)
+    })
+    expect(session.api().pendingLeave).toBe(false)
+    expect(proceed).toHaveBeenCalledTimes(leaves)
+    expect(session.onCommit).toHaveBeenCalledTimes(commits)
   })
 })
 

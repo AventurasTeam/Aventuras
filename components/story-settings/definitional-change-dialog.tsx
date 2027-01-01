@@ -16,6 +16,8 @@ import type { FlaggedField } from './save-session-state'
 type DefinitionalChangeDialogProps = {
   open: boolean
   fields: readonly FlaggedField[]
+  /** Lines after the fields' bullets. */
+  notes?: readonly string[]
   saving?: boolean
   onCancel: () => void
   onConfirm: () => void
@@ -25,6 +27,7 @@ type DefinitionalChangeDialogProps = {
 export function DefinitionalChangeDialog({
   open,
   fields,
+  notes = [],
   saving = false,
   onCancel,
   onConfirm,
@@ -51,6 +54,11 @@ export function DefinitionalChangeDialog({
                 </Text>
                 {t('storySettings:confirm.fieldSeparator')}
                 {field.consequence}
+              </Text>
+            ))}
+            {notes.map((note) => (
+              <Text key={note} size="sm" variant="muted">
+                {`\n\n${note}`}
               </Text>
             ))}
           </AlertDialogDescription>

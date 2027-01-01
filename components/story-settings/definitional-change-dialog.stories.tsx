@@ -26,6 +26,8 @@ function describedBy(dialog: HTMLElement): HTMLElement | null {
   return document.getElementById(dialog.getAttribute('aria-describedby') ?? '')
 }
 
+const OTHER_BRANCHES = '2 other branches have no lead. Each needs one before its next turn.'
+
 export const OneFlaggedField: Story = {
   play: async ({ args }) => {
     const dialog = await screen.findByRole('alertdialog')
@@ -51,6 +53,24 @@ export const StacksOneBulletPerField: Story = {
     const description = describedBy(await screen.findByRole('alertdialog'))
     expect(description?.textContent?.match(/•/g)).toHaveLength(2)
     expect(description).toHaveTextContent('Changes the prose voice.')
+  },
+}
+
+export const NotesFollowTheBullets: Story = {
+  args: { notes: [OTHER_BRANCHES] },
+  play: async () => {
+    // In the description, as the bullets are, so a screen reader announces it with the dialog.
+    const text = describedBy(await screen.findByRole('alertdialog'))?.textContent ?? ''
+    expect(text).toContain(t('storySettings:confirm.consequence.composerWrapPov'))
+    expect(text.endsWith(OTHER_BRANCHES)).toBe(true)
+    expect(text.match(/•/g)).toHaveLength(1)
+  },
+}
+
+export const WithoutNotesItEndsOnABullet: Story = {
+  play: async () => {
+    const text = describedBy(await screen.findByRole('alertdialog'))?.textContent ?? ''
+    expect(text.endsWith(t('storySettings:confirm.consequence.composerWrapPov'))).toBe(true)
   },
 }
 
