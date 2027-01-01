@@ -29,6 +29,7 @@ import {
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
   updateStorySettings,
+  type StorySettingsSessionPatch,
 } from './update-story-settings'
 import { reserveRunAfterGateCheck } from '../delta/__tests__/gate-race'
 
@@ -928,6 +929,28 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
         settings,
       })
       expect(rowOf('story_1')).toMatchObject(await onDisk(db))
+    })
+
+    it('hands over every part of a save: the row equals the stored one', async () => {
+      const { db, runInTransaction, settings } = await seed()
+      await open(db, settings)
+      // Each part must change what the seed stores, or the row can't show it was left out.
+      const everyPart = {
+        settings: { suggestionCount: 2 },
+        columns: { title: 'Renamed' },
+      } satisfies Required<StorySettingsSessionPatch>
+
+      await expect(
+        saveStorySettingsSession(
+          'story_1',
+          everyPart,
+          { db: failingFromSelect(db, 2, failing), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+      const [stored] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+      expect(rowOf('story_1')).toEqual(stored)
     })
   })
 
