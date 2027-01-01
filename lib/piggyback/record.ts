@@ -21,8 +21,9 @@ export type PiggybackRecordRow = {
   cutCause: CutOffMark['cause'] | null
 }
 
+// json_valid first: json_extract raises on a malformed row, which would fail the whole read.
 function metadataAt<T>(path: string) {
-  return sql<T>`json_extract(${storyEntries.metadata}, ${path})`
+  return sql<T>`CASE WHEN json_valid(${storyEntries.metadata}) THEN json_extract(${storyEntries.metadata}, ${path}) END`
 }
 
 // json_extract gives a list as its JSON text.

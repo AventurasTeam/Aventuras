@@ -1,3 +1,4 @@
+import { eq, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 
 import { branches, stories, storyEntries, type EntryMetadata, type NewStoryEntry } from '@/lib/db'
@@ -228,6 +229,24 @@ describe('readPiggybackRecordRows', () => {
     ])
   })
 
+  // No writer leaves one. Its turn goes uncounted instead of failing the read for the rest.
+  it('reads a row whose metadata is no JSON as one that tried nothing', async () => {
+    const { db } = await seedStory()
+    const parsed = metadata({
+      model: 'gemma-4-26b',
+      stateReport: { layer: 'piggyback_tagged_block', worldTimeDelta: 30 },
+    })
+    await db.insert(storyEntries).values([reply(1, { metadata: parsed }), reply(2)])
+    await db
+      .update(storyEntries)
+      .set({ metadata: sql`'{torn'` })
+      .where(eq(storyEntries.id, 'e2'))
+
+    const rows = await readPiggybackRecordRows(db, 'b1')
+    expect(rows).toEqual([row(2, { model: null, layer: null }), row(1)])
+    expect(rows.map(classifyRecordTurn)).toEqual(['not-tried', 'parsed'])
+  })
+
   it('stops at the newest 200', async () => {
     const { db } = await seedStory()
     await db.insert(storyEntries).values(Array.from({ length: 201 }, (_, i) => reply(i + 1)))
@@ -248,6 +267,6 @@ describe('readPiggybackRecordRows', () => {
     const plan = queries[0].plan.join('\n')
     expect(plan).toContain('story_entries_position_idx (branch_id=?')
     expect(plan).not.toContain('TEMP B-TREE')
-    expect(queries[0].sql.replace(/json_extract\([^)]*\)/g, '')).not.toContain('metadata')
+    expect(queries[0].sql.replace(/json_(extract|valid)\([^)]*\)/g, '')).not.toContain('metadata')
   })
 })
