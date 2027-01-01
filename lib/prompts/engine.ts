@@ -32,7 +32,8 @@ export function createEngine(pack: Pack): Liquid {
   if (collision !== undefined) {
     throw new Error(`pack id collision: '${collision}' is already registered as a template or half`)
   }
-  const templates: Record<string, string> = {}
+  // No prototype: LiquidJS would find Object's members for `{% include 'constructor' %}`.
+  const templates: Record<string, string> = Object.create(null)
   for (const [id, entry] of Object.entries(pack.templates)) {
     for (const half of TEMPLATE_HALVES) templates[halfKey(id, half)] = entry[half]
   }
