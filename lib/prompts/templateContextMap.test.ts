@@ -10,6 +10,7 @@ import {
   validateRegistry,
   variableNamesForTemplate,
   variablesForTemplate,
+  type PromptRegistry,
 } from './templateContextMap'
 
 const ALL_VARIABLES = Object.values(VARIABLES).flat()
@@ -83,15 +84,6 @@ describe('templateContextMap', () => {
     expect(TEMPLATE_GROUPS[TEMPLATE_IDS.closeAwareness]).toBe('chapter')
   })
 
-  it('passes integrity validation on the shipped registry', () => {
-    expect(validateRegistry(Object.values(TEMPLATE_IDS))).toEqual([])
-  })
-
-  it('reports an unmapped template id', () => {
-    const issues = validateRegistry([...Object.values(TEMPLATE_IDS), 'tmpl_ghost'])
-    expect(issues).toContainEqual({ kind: 'unmapped-template', id: 'tmpl_ghost' })
-  })
-
   // Canon's six groups, in its order (architecture.md → Variable registry).
   it('groups every variable under its category, each name in exactly one group', () => {
     const groups = ['Story', 'Entities', 'Plot', 'Retrieval', 'Story Config', 'Generation Results']
@@ -147,15 +139,6 @@ describe('templateContextMap', () => {
         .map((f) => `${v.name}.${f.name}`),
     )
     expect(blanks).toEqual([])
-  })
-
-  it('reports a dangling display variable', () => {
-    const issues = validateRegistry(Object.values(TEMPLATE_IDS), { Bogus: ['nonexistent_var'] })
-    expect(issues).toContainEqual({
-      kind: 'dangling-display-variable',
-      displayGroup: 'Bogus',
-      name: 'nonexistent_var',
-    })
   })
 })
 
@@ -247,5 +230,192 @@ describe('variablesForTemplate and variableNamesForTemplate', () => {
     const lead = variablesForTemplate(id).find((v) => v.name === 'lead')
     expect(lead).toBeDefined()
     expect(lead).toBe(VARIABLES[group].find((v) => v.name === 'lead'))
+  })
+})
+
+describe('validateRegistry', () => {
+  const variable = (name: string) => ({
+    name,
+    type: 'string',
+    category: 'Story' as const,
+    description: 'A fixture variable.',
+  })
+
+  const FIXTURE: PromptRegistry = {
+    templateGroups: { tale: 'generationContext', cast: 'wizard', tone: 'wizard' },
+    variables: {
+      generationContext: [variable('entries')],
+      classifierContext: [],
+      wizard: [variable('lead'), variable('lore')],
+      chapter: [],
+      staticContent: [],
+    },
+    templateVariables: { tale: ['entries'], cast: ['lead', 'lore'], tone: ['lead'] },
+    displayGroups: { Story: ['entries'], Entities: ['lead'], Retrieval: ['lore'] },
+  }
+  const FIXTURE_IDS = ['tale', 'cast', 'tone']
+  const fixtureWith = (change: Partial<PromptRegistry>): PromptRegistry => ({
+    ...FIXTURE,
+    ...change,
+  })
+
+  it('returns nothing for the shipped registry', () => {
+    expect(validateRegistry(Object.values(TEMPLATE_IDS))).toEqual([])
+  })
+
+  it('returns nothing for a fixture registry that agrees with itself', () => {
+    expect(validateRegistry(FIXTURE_IDS, FIXTURE)).toEqual([])
+  })
+
+  it('raises both unmapped kinds and nothing else for an id outside the registry', () => {
+    expect(validateRegistry([...Object.values(TEMPLATE_IDS), 'tmpl_ghost'])).toEqual([
+      { kind: 'unmapped-template', id: 'tmpl_ghost' },
+      { kind: 'missing-template-variables', id: 'tmpl_ghost' },
+    ])
+  })
+
+  it("does not take a name every object inherits for the registry's own", () => {
+    expect(validateRegistry(['constructor', 'toString'], FIXTURE)).toEqual([
+      { kind: 'unmapped-template', id: 'constructor' },
+      { kind: 'missing-template-variables', id: 'constructor' },
+      { kind: 'unmapped-template', id: 'toString' },
+      { kind: 'missing-template-variables', id: 'toString' },
+    ])
+  })
+
+  it('reports a template with an entry and no group, whose names it cannot judge', () => {
+    const registry = fixtureWith({
+      templateVariables: { ...FIXTURE.templateVariables, stray: ['anything'] },
+    })
+    expect(validateRegistry(['stray'], registry)).toEqual([
+      { kind: 'unmapped-template', id: 'stray' },
+    ])
+  })
+
+  it('reports a template with a group and no entry', () => {
+    const registry = fixtureWith({
+      templateGroups: { ...FIXTURE.templateGroups, bare: 'wizard' },
+    })
+    expect(validateRegistry(['bare'], registry)).toEqual([
+      { kind: 'missing-template-variables', id: 'bare' },
+    ])
+  })
+
+  it("reports an entry's name its own group does not define, another group's included", () => {
+    const registry = fixtureWith({
+      templateVariables: {
+        ...FIXTURE.templateVariables,
+        cast: ['lead', 'lore', 'leed', 'entries'],
+      },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'unknown-template-variable', id: 'cast', name: 'leed' },
+      { kind: 'unknown-template-variable', id: 'cast', name: 'entries' },
+    ])
+  })
+
+  it('reports a name an entry repeats once, however often', () => {
+    const registry = fixtureWith({
+      templateVariables: { ...FIXTURE.templateVariables, cast: ['lead', 'lore', 'lead', 'lead'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'duplicate-template-variable', id: 'cast', name: 'lead' },
+    ])
+  })
+
+  it('reports a name a group defines twice once', () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        wizard: [variable('lead'), variable('lore'), variable('lead')],
+      },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'duplicate-group-variable', group: 'wizard', name: 'lead' },
+    ])
+  })
+
+  it("reports a group's variable none of its templates lists", () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        wizard: [variable('lead'), variable('lore'), variable('opening')],
+      },
+      displayGroups: { ...FIXTURE.displayGroups, Story: ['entries', 'opening'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'orphan-group-variable', group: 'wizard', name: 'opening' },
+    ])
+  })
+
+  // `lore` is the cast template's alone, and only the tone template is checked.
+  it("judges orphans over the registry's templates, not the ids it is given", () => {
+    expect(validateRegistry(['tone'], FIXTURE)).toEqual([])
+  })
+
+  it('raises no orphan for a group with no template', () => {
+    const registry = fixtureWith({
+      variables: { ...FIXTURE.variables, chapter: [variable('closeLore')] },
+      displayGroups: { ...FIXTURE.displayGroups, Retrieval: ['lore', 'closeLore'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([])
+  })
+
+  it('reports a display-group name no group defines', () => {
+    const registry = fixtureWith({
+      displayGroups: { ...FIXTURE.displayGroups, Plot: ['happenings'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'dangling-display-variable', displayGroup: 'Plot', name: 'happenings' },
+    ])
+  })
+
+  it('reports a defined name no display group holds once, though two groups define it', () => {
+    const registry = fixtureWith({
+      variables: {
+        ...FIXTURE.variables,
+        generationContext: [variable('entries'), variable('lore')],
+      },
+      templateVariables: { ...FIXTURE.templateVariables, tale: ['entries', 'lore'] },
+      displayGroups: { Story: ['entries'], Entities: ['lead'] },
+    })
+    expect(validateRegistry(FIXTURE_IDS, registry)).toEqual([
+      { kind: 'ungrouped-variable', name: 'lore' },
+    ])
+  })
+
+  // The wizard group is written first here: the order is CONTEXT_GROUPS', not the object's.
+  it('lists issues by the ids given, then by context group, then by display group', () => {
+    const registry: PromptRegistry = {
+      templateGroups: FIXTURE.templateGroups,
+      variables: {
+        wizard: [variable('lead'), variable('lore'), variable('opening')],
+        generationContext: [variable('entries'), variable('entries'), variable('turns')],
+        classifierContext: [],
+        chapter: [],
+        staticContent: [],
+      },
+      templateVariables: {
+        tale: ['entries'],
+        cast: ['lead', 'ghost', 'lead', 'lore'],
+        tone: ['lead'],
+      },
+      displayGroups: {
+        Story: ['entries', 'phantom', 'opening'],
+        Entities: ['lead'],
+        Retrieval: ['lore'],
+      },
+    }
+    expect(validateRegistry(['cast', 'nowhere', 'tale'], registry)).toEqual([
+      { kind: 'unknown-template-variable', id: 'cast', name: 'ghost' },
+      { kind: 'duplicate-template-variable', id: 'cast', name: 'lead' },
+      { kind: 'unmapped-template', id: 'nowhere' },
+      { kind: 'missing-template-variables', id: 'nowhere' },
+      { kind: 'duplicate-group-variable', group: 'generationContext', name: 'entries' },
+      { kind: 'orphan-group-variable', group: 'generationContext', name: 'turns' },
+      { kind: 'orphan-group-variable', group: 'wizard', name: 'opening' },
+      { kind: 'dangling-display-variable', displayGroup: 'Story', name: 'phantom' },
+      { kind: 'ungrouped-variable', name: 'turns' },
+    ])
   })
 })

@@ -878,27 +878,92 @@ export const DISPLAY_GROUPS: Readonly<Record<DisplayGroupName, readonly string[]
     DISPLAY_GROUP_NAMES.map((name) => [name, variablesFiledUnder(name)]),
   ) as Record<DisplayGroupName, readonly string[]>
 
+/** What the validators check against; a test passes a fixture in place of the shipped one. */
+export type PromptRegistry = {
+  readonly templateGroups: Readonly<Record<string, ContextGroup>>
+  readonly variables: Readonly<Record<ContextGroup, readonly VariableDef[]>>
+  readonly templateVariables: Readonly<Record<string, readonly string[]>>
+  readonly displayGroups: Readonly<Record<string, readonly string[]>>
+}
+
+export const PROMPT_REGISTRY: PromptRegistry = {
+  templateGroups: TEMPLATE_GROUPS,
+  variables: VARIABLES,
+  templateVariables: TEMPLATE_VARIABLES,
+  displayGroups: DISPLAY_GROUPS,
+}
+
 export type RegistryIssue =
   | { kind: 'unmapped-template'; id: string }
+  | { kind: 'missing-template-variables'; id: string }
+  | { kind: 'unknown-template-variable'; id: string; name: string }
+  | { kind: 'duplicate-template-variable'; id: string; name: string }
+  | { kind: 'duplicate-group-variable'; group: ContextGroup; name: string }
+  | { kind: 'orphan-group-variable'; group: ContextGroup; name: string }
   | { kind: 'dangling-display-variable'; displayGroup: string; name: string }
+  | { kind: 'ungrouped-variable'; name: string }
 
+// A plain lookup of an id like `constructor` would find Object.prototype's.
+function ownValue<T>(map: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined
+}
+
+function repeated(names: readonly string[]): Set<string> {
+  return new Set(names.filter((name, index) => names.indexOf(name) !== index))
+}
+
+/**
+ * The registry against itself: `templateIds` in the order given, then its groups, then its display
+ * groups. Orphans are judged over the registry's own templates, whichever ids are given.
+ */
 export function validateRegistry(
   templateIds: readonly string[],
-  displayGroups: Readonly<Record<string, readonly string[]>> = DISPLAY_GROUPS,
+  registry: PromptRegistry = PROMPT_REGISTRY,
 ): RegistryIssue[] {
+  const { templateGroups, variables, templateVariables, displayGroups } = registry
   const issues: RegistryIssue[] = []
+
   for (const id of templateIds) {
-    if (!TEMPLATE_GROUPS[id]) issues.push({ kind: 'unmapped-template', id })
+    const group = ownValue(templateGroups, id)
+    const entry = ownValue(templateVariables, id)
+    if (group === undefined) issues.push({ kind: 'unmapped-template', id })
+    if (entry === undefined) {
+      issues.push({ kind: 'missing-template-variables', id })
+      continue
+    }
+    if (group !== undefined) {
+      const known = new Set(variables[group].map((v) => v.name))
+      for (const name of new Set(entry)) {
+        if (!known.has(name)) issues.push({ kind: 'unknown-template-variable', id, name })
+      }
+    }
+    for (const name of repeated(entry)) {
+      issues.push({ kind: 'duplicate-template-variable', id, name })
+    }
   }
-  const defined = new Set(
-    Object.values(VARIABLES)
-      .flat()
-      .map((v) => v.name),
-  )
+
+  for (const group of CONTEXT_GROUPS) {
+    const names = variables[group].map((v) => v.name)
+    for (const name of repeated(names)) {
+      issues.push({ kind: 'duplicate-group-variable', group, name })
+    }
+    const members = Object.keys(templateGroups).filter((id) => templateGroups[id] === group)
+    if (members.length === 0) continue
+    const listed = new Set(members.flatMap((id) => ownValue(templateVariables, id) ?? []))
+    for (const name of new Set(names)) {
+      if (!listed.has(name)) issues.push({ kind: 'orphan-group-variable', group, name })
+    }
+  }
+
+  const defined = new Set(Object.values(variables).flatMap((defs) => defs.map((v) => v.name)))
   for (const [displayGroup, names] of Object.entries(displayGroups)) {
     for (const name of names) {
       if (!defined.has(name)) issues.push({ kind: 'dangling-display-variable', displayGroup, name })
     }
+  }
+  const displayed = new Set(Object.values(displayGroups).flat())
+  for (const name of defined) {
+    if (!displayed.has(name)) issues.push({ kind: 'ungrouped-variable', name })
   }
   return issues
 }
