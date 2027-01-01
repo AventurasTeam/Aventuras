@@ -53,8 +53,8 @@ export type ToolStepRequest = {
   messages: readonly ModelMessage[]
   tools: Readonly<Record<string, ToolStepTool>>
   /**
-   * The conversation's first call, which a task that carries earlier tasks' turns never makes: a
-   * window failure fails it instead of stopping the task.
+   * The task's first call, on a conversation that carries no earlier task's turns: a window
+   * failure fails it instead of stopping the task.
    */
   firstCall: boolean
 }
@@ -251,8 +251,8 @@ export async function generateToolStep(
     if (error.tier === 'context-window') {
       const { tier: _tier, ...failure } = error
       logger.warn('provider.context_window', { target, ...failure }, attribution)
-      // architecture.md → The pre-send check: only a conversation's first call not fitting fails
-      // the close. A task on a carried conversation gets the stop, so its caller can start afresh.
+      // architecture.md → The pre-send check: only a task's first call on a fresh conversation not
+      // fitting fails the close. Any other gets the stop, so its caller can start afresh.
       return request.firstCall
         ? { status: 'failed', error, recoverable }
         : { status: 'stopped', reason: 'window', failure, recoverable }
