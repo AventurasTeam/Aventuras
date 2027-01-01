@@ -7,7 +7,7 @@ import { excerpt } from '@/lib/text'
 // A provider's unreadable body can make one line of thousands of characters.
 const MAX_REASON_CHARS = 160
 
-// Undefined when it has no letter or digit, as the bare `[` that opens a `ZodError`'s message has none.
+// A line with no letter or digit gives no reason: a `ZodError`'s message opens with a bare `[`.
 function firstLine(text: string): string | undefined {
   const line = excerpt(text.split('\n', 1)[0], MAX_REASON_CHARS)
   return line != null && /[\p{L}\p{N}]/u.test(line) ? line : undefined
