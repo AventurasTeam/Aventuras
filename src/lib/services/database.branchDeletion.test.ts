@@ -126,6 +126,15 @@ describe('deleting a branch', () => {
     expect(await database.getBranchesDependingOn('unrelated')).toEqual([])
   })
 
+  it('works when the branch forks from its own entry', async () => {
+    await database.addBranch(testBranch({ id: 'self', forkEntryId: 'self-entry' }))
+    await seedOwnedRows('self', 'self')
+
+    await database.deleteBranch('self')
+
+    expect(everyId().filter((id) => id.includes(': self'))).toEqual([])
+  })
+
   it('leaves everything in place when it fails partway', async () => {
     // Holds on to an entry of the branch, so deleting the entries fails.
     await database.addChapter(

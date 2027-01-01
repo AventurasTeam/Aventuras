@@ -2089,6 +2089,8 @@ class DatabaseService {
       statement('DELETE FROM story_chapters WHERE branch_id = ?', [id]),
       // A record can sit on an inherited entry, which the entry cascade does not reach.
       statement('DELETE FROM story_world_state_changes WHERE branch_id = ?', [id]),
+      // An imported branch can fork from its own entry, which the fork trigger would keep.
+      statement("UPDATE story_branches SET fork_entry_id = '' WHERE id = ?", [id]),
       statement('DELETE FROM story_entries WHERE branch_id = ?', [id]),
       statement('DELETE FROM story_characters WHERE branch_id = ?', [id]),
       statement('DELETE FROM story_locations WHERE branch_id = ?', [id]),
