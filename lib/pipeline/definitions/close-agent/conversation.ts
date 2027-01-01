@@ -9,18 +9,18 @@ import type { CloseTool } from './tool'
 import type { CloseLedger } from '../intermediates'
 
 /** memory/chapter-close.md → Conversations: what the two switches come to for one close. */
-export type CloseShape = { conversation: 'split' | 'single'; tools: 'separate' | 'shared' }
+export type CloseShape =
+  | { readonly conversation: 'split'; readonly tools: 'separate' | 'shared' }
+  | { readonly conversation: 'single'; readonly tools: 'shared' }
 
 /** Unset reads split and separate; `single` always shares, whatever is stored. */
 export function closeShapeOf({
   closeConversation = 'split',
   closeTools = 'separate',
 }: Pick<ModelSettings, 'closeConversation' | 'closeTools'>): CloseShape {
-  return {
-    conversation: closeConversation,
-    // A list that changed mid-conversation would invalidate everything after it.
-    tools: closeConversation === 'single' ? 'shared' : closeTools,
-  }
+  // A list that changed mid-conversation would invalidate everything after it.
+  if (closeConversation === 'single') return { conversation: 'single', tools: 'shared' }
+  return { conversation: closeConversation, tools: closeTools }
 }
 
 /** What every prose task is offered under `shared`. */
@@ -58,6 +58,16 @@ export type ConversationReset =
   | { trigger: 'mid-task'; step: number }
   | { trigger: 'system-diverged' }
 
+/** What a task runs on: a carried conversation holds an earlier task's turns, and logs no reset. */
+export type JoinedConversation =
+  | { readonly conversation: PartConversation; readonly carried: true; readonly reset?: undefined }
+  | {
+      readonly conversation: PartConversation
+      readonly carried: false
+      /** To log before the task's first step. */
+      readonly reset: ClearCause | { trigger: 'system-diverged' } | undefined
+    }
+
 export function openConversation({ system, user }: PromptHalves): PartConversation {
   return { system, openingUser: user, tail: [] }
 }
@@ -78,15 +88,13 @@ export class PartCarrier {
   private held: PartConversation | undefined
   private cause: ClearCause | undefined
 
-  /** The conversation a task runs on: the part's with its user half added, else its own. */
-  join(prompt: PromptHalves): {
-    conversation: PartConversation
-    /** It holds an earlier task's turns. */
-    carried: boolean
-    /** To log before the task's first step. */
-    reset: ConversationReset | undefined
-  } {
+  /**
+   * The conversation a task runs on: the part's with its user half added, else its own. The part's
+   * is taken out: only `finish` gives it back.
+   */
+  join(prompt: PromptHalves): JoinedConversation {
     const { held, cause } = this
+    this.held = undefined
     this.cause = undefined
     if (held === undefined)
       return { conversation: openConversation(prompt), carried: false, reset: cause }
@@ -99,7 +107,6 @@ export class PartCarrier {
     return {
       conversation: { ...held, tail: [...held.tail, { role: 'user', content: prompt.user }] },
       carried: true,
-      reset: undefined,
     }
   }
 
@@ -110,7 +117,7 @@ export class PartCarrier {
   }
 
   /** Drops the conversation; `cause` is what the next task to start fresh logs. */
-  clear(cause?: ClearCause): void {
+  clear(cause: ClearCause): void {
     this.held = undefined
     this.cause = cause
   }

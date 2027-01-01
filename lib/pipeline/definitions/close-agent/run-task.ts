@@ -174,12 +174,19 @@ const repeatedId = (call: CallRef, ids: CloseIds): ToolAnswer =>
 /** A task's context less what its def and phase fix. */
 export type TaskRunArgs = Omit<TaskRunContext, 'db' | 'branchId' | 'task' | 'readFields'>
 
-export type TaskRunOptions = {
-  /** What each step sends; the task's own tools when absent. It dispatches its own either way. */
-  offered?: readonly CloseTool[]
-  /** The part's conversation under `single`; absent, the task runs in one of its own. */
-  carrier?: PartCarrier
-}
+export type TaskRunOptions =
+  | {
+      /** What each step sends; the task's own tools when absent. It dispatches its own either way. */
+      readonly offered?: readonly CloseTool[]
+      /** Absent, the task runs in a conversation of its own. */
+      readonly carrier?: undefined
+    }
+  | {
+      /** One list for the whole conversation: a changed one would invalidate what follows it. */
+      readonly offered: readonly CloseTool[]
+      /** The part's conversation, under `single`. */
+      readonly carrier: PartCarrier
+    }
 
 /**
  * chapter-close.md → Conversations: one task, on its part's conversation or its own, until a reply
@@ -275,10 +282,7 @@ export async function* runCloseTask(
         const fresh = await def.start(promptCtx)
         // Ahead of the null check: a cancelled task with nothing left would read as finished.
         if (ctx.phase.abortSignal.aborted) return { status: 'aborted' }
-        if (fresh === null) {
-          carrier.clear()
-          return { status: 'finished' }
-        }
+        if (fresh === null) return { status: 'finished' }
         ;({ dispatch, prompt } = begin(fresh))
       }
       conversation = openConversation(prompt)

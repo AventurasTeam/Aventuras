@@ -785,11 +785,11 @@ describe('PartCarrier', () => {
     })
   })
 
-  it('drops the conversation with nothing to log on a clear that gives no cause', () => {
+  it('hands the conversation to one task, which gives it back by finishing', () => {
     const carrier = new PartCarrier()
     carrier.finish(openConversation(LORE), [says('Done.')])
-    carrier.clear()
 
+    expect(carrier.join(IDENTITY).carried).toBe(true)
     expect(carrier.join(IDENTITY)).toEqual({
       conversation: openConversation(IDENTITY),
       carried: false,

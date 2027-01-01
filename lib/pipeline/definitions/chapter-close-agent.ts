@@ -164,7 +164,7 @@ export async function* closeAgentPhase(
   const optionsFor = (part: number): TaskRunOptions => {
     // C4: part 0 is chapter-wide, and always keeps its own tools and conversation.
     if (part === 0) return {}
-    if (shape.conversation === 'split') return { offered }
+    if (shape.conversation === 'split' || offered === undefined) return { offered }
     // A part's conversation ends with it, and so does what its last stop left to log.
     if (current?.part !== part) current = { part, carrier: new PartCarrier() }
     return { offered, carrier: current.carrier }
