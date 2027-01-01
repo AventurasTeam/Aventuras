@@ -38,8 +38,6 @@ type BranchReadInput<T> = {
   read: () => Promise<T>
 }
 
-const NO_DEPS: readonly (string | number | boolean)[] = []
-
 // Logs from the shared fetch, since every mounted observer receives the same error.
 async function readLogged<T>(
   read: () => Promise<T>,
@@ -61,7 +59,7 @@ async function readLogged<T>(
 export function useBranchRead<T>({
   name,
   branchId,
-  deps = NO_DEPS,
+  deps = [],
   active,
   read,
 }: BranchReadInput<T>): BranchRead<T> {
