@@ -90,6 +90,19 @@ describe('formatRecoveryReport', () => {
     )
   })
 
+  it('formats a summary regeneration’s recovery, named and unnamed', () => {
+    expect(
+      formatRecoveryReport(report(recovered('chapter-summary-regen', 'story_1')), {
+        story_1: 'Mornstone',
+      }),
+    ).toBe(
+      'An interrupted shutdown was detected in Mornstone. A chapter summary regeneration was reverted; your story content is intact.',
+    )
+    expect(formatRecoveryReport(report(recovered('chapter-summary-regen', null)), {})).toBe(
+      'An interrupted shutdown was detected. A chapter summary regeneration was reverted; your story content is intact.',
+    )
+  })
+
   it('uses unnamed copy for null and missing story IDs', () => {
     expect(formatRecoveryReport(report(recovered('per-turn', null)), {})).toBe(
       'An interrupted shutdown was detected. Your last AI response was reverted to keep the story consistent.',

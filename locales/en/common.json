@@ -111,6 +111,8 @@
     "perTurnUnnamed": "An interrupted shutdown was detected. Your last AI response was reverted to keep the story consistent.",
     "chapterCloseNamed": "An interrupted shutdown was detected in {{storyName}}. The chapter-close pass was reverted; your story content is intact.",
     "chapterCloseUnnamed": "An interrupted shutdown was detected. The chapter-close pass was reverted; your story content is intact.",
+    "chapterSummaryRegenNamed": "An interrupted shutdown was detected in {{storyName}}. A chapter summary regeneration was reverted; your story content is intact.",
+    "chapterSummaryRegenUnnamed": "An interrupted shutdown was detected. A chapter summary regeneration was reverted; your story content is intact.",
     "periodicClassifierNamed": "An interrupted shutdown was detected in {{storyName}}. A memory update was reverted; your story content is intact.",
     "periodicClassifierUnnamed": "An interrupted shutdown was detected. A memory update was reverted; your story content is intact.",
     "genericNamed": "An interrupted shutdown was detected in {{storyName}}. An incomplete background update was reverted to keep the story consistent.",
