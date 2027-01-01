@@ -14,10 +14,8 @@ import {
 } from '../index'
 import { TEMPLATE_GROUPS, variableNamesForTemplate } from '../templateContextMap'
 
-// architecture.md → System and user halves: a system half must render byte-identically from call
-// to call unless the user changes what it reads, so it may read only what the story or the
-// settings it resolves through fix (the story's piggybackMode alone decides piggybackFires), and
-// the lead, whose name a reveal can change but whose id it must not read.
+// architecture.md → System and user halves. Story- or settings-fixed reads only (piggybackMode
+// alone decides piggybackFires), plus the lead: a reveal can rename it; never read its id.
 const STABLE_SYSTEM_VARIABLES: readonly string[] = [
   'definition',
   'calendarVocabulary',
@@ -512,9 +510,8 @@ describe('bundled system halves read only what the story fixes', () => {
     expect(allowedPerCall(TEMPLATE_IDS.chapterMetadata)).toEqual([])
   })
 
-  // A task's rows in a system half would move the prefix every later task reuses: only the turns
-  // pass. The probe reads every variable a close task's entry holds and the metadata call's
-  // doesn't, so a new one is held to the rule too.
+  // A task's rows in a system half would move the prefix every later task reuses. The probe reads
+  // each close-entry variable the metadata call lacks, so a new one is held to the rule too.
   it('lets a close task template read the turns in its system half, and no other per-call variable', () => {
     const probe = 'tmpl_close_task_probe'
     const metadata = variableNamesForTemplate(TEMPLATE_IDS.chapterMetadata)

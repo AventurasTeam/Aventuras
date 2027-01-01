@@ -118,9 +118,8 @@ type WizardCall =
   | { shape: 'refine'; current: unknown; instruction: string }
 
 /**
- * The exact variables `TEMPLATE_VARIABLES` lists for a wizard template of this
- * call's shape. Projected, not spread: the working state also carries `step` and
- * `effectiveDim*`, which are wizard mechanics no prompt has business reading.
+ * Exactly the variables `TEMPLATE_VARIABLES` lists for a wizard template of this call's shape.
+ * Projected, not spread: `step` and `effectiveDim*` are wizard mechanics no prompt should read.
  */
 export function wizardTemplateContext(
   state: WizardWorkingState,
@@ -176,9 +175,8 @@ export function wizardTemplateContext(
   }
 }
 
-// Render a wizard template from the working-state projection and the call's own
-// keys, and call the model. Ids in the state are swapped to placeholders through
-// `idMap` first, so a caller that reverse-substitutes the reply reads real ids back out.
+// Ids in the context become placeholders through `idMap`, so a caller that reverse-substitutes
+// the reply through it reads real ids back out.
 function generateFromState<T>(
   templateId: TemplateId,
   schema: ZodType<T>,
@@ -232,9 +230,8 @@ function resolveOpening(
   }
 }
 
-// Generate and refine share the opening's id round-trip: real ids go into the
-// prompt as placeholders, and the reply's refs are resolved back. Only the
-// template and the call's shape differ.
+// Generate and refine share the opening's id round-trip: ids go in as placeholders and the
+// reply's refs resolve back.
 async function openingCall(
   templateId: TemplateId,
   call: WizardCall,
