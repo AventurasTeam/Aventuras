@@ -835,8 +835,9 @@ The developer confirmed these defaults at planning (2026-12-30).
   included, and closed chapters. A story in its first chapter reads
   `0 chapters`, where the reader calls it Chapter 1.
 - **`Settings changed` is `stories.updated_at`.** Planning confirmed it
-  as `Updated`. The slice review found that only the story's settings
-  move it, never a turn, and the developer renamed it (2027-01-01).
+  as `Updated`. The slice review found that no turn moves it, and the
+  developer renamed it (2027-01-01). A re-index moves it too, with no
+  setting changed.
 - **The session items.** The snapshot carries one
   `invalid?: { reason, sectionId, tab }`. Story Settings' copy of the
   churning-section test went, since it couldn't fail; the core's is the

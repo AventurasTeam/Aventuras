@@ -136,9 +136,10 @@ card `⋯ → Edit info` routes to `About` directly.
   `View raw settings JSON`, which shows the story's settings and
   definition with Copy; a hint by the button says to check custom JSON
   and model names before sharing a copy. `Settings changed` is the
-  story's `updated_at`: a save or reset on this screen moves it, About
-  included, and so does an embedding-model change, made or declined.
-  Playing the story doesn't. Per-story export is the story list card's
+  story's `updated_at`: a save on this screen moves it, About included,
+  and so do a settings reset from the library and an embedding-model
+  change or re-index, a cancelled or declined one too. Playing the story
+  doesn't. Per-story export is the story list card's
   [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
   not this tab's.
 
