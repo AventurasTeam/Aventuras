@@ -994,11 +994,13 @@ One pull request.
 - **`blockCutOff` needs a block left unfinished,** where the brief
   passed it on any cut in the trailing block (`cut?.inBlock`). That flag
   is also true for a reply that stops right after a closed block, which
-  would count a model's bad block as a setting to raise. Canon settles
-  it: nothing was cut out of a closed block. `readCutOffReply` now also
-  returns `blockOpen`. A `<state>` that closed with a bad id, followed
-  by a cut in `<suggestions>`, still carries the mark, as canon's
-  example has it.
+  would count a model's bad block as a setting to raise. Canon's "a cut
+  inside the trailing block" backs it, and `data-model.md`'s looser
+  sentence was made exact here. `readCutOffReply` now also returns
+  `blockOpen`. Three kinds of turn still count as cut off though the cut
+  isn't what failed them: a `<state>` that closed with a bad id, or none
+  at all, before a cut in `<suggestions>`, and a bad `<state>` followed
+  by prose that was cut. Raising the limit shows each for what it is.
 - **`running` holds from a pass's end until a read made after it has
   landed,** where the brief would have shown the read from before the
   pass. Seen in the app: an old failure and its rerun promise, for one
@@ -1007,6 +1009,18 @@ One pull request.
   model id,** where the brief had one line per model. Beside the counts,
   two of one vendor's models read alike, and the record is there to
   compare them. Provisional, as below; the alternative is the one line.
+  Above a font scale of 1.2 they stand there on any screen.
+- **The record says what "cut off" means once it counts one,** and that
+  a higher max output usually helps. The brief had no such line, and
+  canon wants the count read as a setting to raise.
+- **The status is also read again when the close picked on the branch is
+  dropped.** A close refused at its pre-flight drops the pick and runs
+  nothing, so no settle followed it. The settings the read turns on are a
+  type now, `OwedWorkSettings`, and `OwedWorkRead` a union.
+- **A watermark of 0 reads as none,** since an edit of the opening clamps
+  it there and no entry has that number.
+- **A pending embedder swap refuses the press before it asks to save,**
+  so a Discard can't lose an edit for a pass that won't start.
 
 ### The brief's other open question
 
@@ -1035,9 +1049,10 @@ overrule each.
 
 ### For later slices
 
-- A new row in `ClassifierCadenceSection` or a new knob key changes two
-  tests: one story counts the section's four children, and the knobs'
-  tab-order test lists eleven keys.
-- `useBranchRead` is there for another read of a branch on a tab.
+- A new row in `ClassifierCadenceSection` turns the story that counts
+  the section's four children red. A new knob key turns two cases of
+  `memory-knobs.test.ts` red, and its list of eleven keys wants the key.
+- `useBranchRead` is there for another read of a branch on a tab: add its
+  name, with the kind its failure logs, to `FAILURE_KIND`.
 - Criterion 30's job, the draft's `piggybackMode` in Slice 7c.8's
   estimator, goes to whichever of 7c.3 and 7c.8 merges second.
