@@ -19,6 +19,7 @@ import {
   removeUserDataDir,
   setChapterAutoClose,
   setProviderEndpoint,
+  setStoryModels,
 } from '../harness/seed'
 import { chapterTimeline } from '../locators/chapter-timeline'
 import { memoryBanner } from '../locators/memory-banner'
@@ -34,8 +35,8 @@ const HERO_TITLE = 'The Veilstone Courier'
 // By title, never by position: a seed change moves chapter ends (milestone C8).
 const FIRST_CHAPTER = 'Nine Days of Rain'
 const SECOND_CHAPTER = 'The Keep Leans Closer'
-// What the fixture's lore-mgmt profile names (lib/db/devtools/seed-dataset.ts).
-const LORE_MODEL = 'seed/narrative'
+// The story's own lore-mgmt override: the fixture's profiles name one model for every agent.
+const LORE_MODEL = 'seed/lore'
 const REGEN_KIND = 'chapter-summary-regen'
 const METADATA = 'chapter-metadata'
 
@@ -69,6 +70,9 @@ test.describe.serial('regenerating a chapter summary', () => {
     userDataDir = seeded.userDataDir
     // The fixture's open region must owe no close, whatever its length comes to.
     setChapterAutoClose(seeded.dbPath, HERO_STORY, false)
+    setStoryModels(seeded.dbPath, HERO_STORY, {
+      'lore-mgmt': { providerId: 'prov_local', modelId: LORE_MODEL },
+    })
     mock = await startMockLlm()
     setProviderEndpoint(seeded.dbPath, mock.url)
     app = await launchApp({ userDataDir, cleanupUserData: true })
