@@ -22,6 +22,7 @@ export {
   CLOSE_RERUN_REFUSAL,
   CLOSE_RERUN_TURNS_FOLLOWED,
   getCloseRerunPreview,
+  loreModelOf,
   startCloseRerun,
   startCloseRerunOnFork,
   type CloseRerunCountsChanged,

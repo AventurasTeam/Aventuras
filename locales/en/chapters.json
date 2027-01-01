@@ -108,6 +108,13 @@
     "failed": "Couldn't delete the chapter.",
     "resyncFailed": "The chapter was deleted, but the Timeline couldn't refresh. Reopen the story."
   },
+  "regenerateConfirm": {
+    "title": "Regenerate chapter {{number}}'s summary?",
+    "framing": "Re-runs metadata generation on {{model}} for chapter {{number}}'s range ({{tokens}}). This overwrites the current title, summary, theme, and keywords.",
+    "framingNoModel": "Re-runs metadata generation for chapter {{number}}'s range ({{tokens}}). This overwrites the current title, summary, theme, and keywords.",
+    "undoLine": "Lore and world state aren't changed. CTRL-Z in the reader restores the previous metadata.",
+    "confirm": "Regenerate"
+  },
   "rerunConfirm": {
     "title": "Re-run chapter {{number}}'s close?",
     "framing": "This reverses what the close did to the world and runs it again on {{model}}. The chapter, its title and summary stay.",
