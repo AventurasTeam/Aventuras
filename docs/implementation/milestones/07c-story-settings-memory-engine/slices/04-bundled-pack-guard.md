@@ -945,14 +945,10 @@ the regex and the parser find the same ids in each source.
   and 14 of the 19 in it, so `wizard-render-parity.test.ts` also checks
   each wizard prompt's lines over a filled state. A prompt edit that
   reads a new field needs a test that renders it.
-
-### Provisional decisions
-
-- **The bundled pack uses no `{% render %}` tag,** held by its test,
-  since the expression check doesn't follow one: whoever first needs one
-  extends that check. The alternative was carrying scopes through every
-  partial call. The coordinator's provisional choice (2027-01-01), until
-  the developer confirms it.
+- **The bundled pack uses no `{% render %}` tag (R46, 2027-01-01),** held
+  by its test, since the expression check doesn't follow one: whoever
+  first needs one extends that check. The alternative was carrying scopes
+  through every partial call.
 
 ### Where a later slice extends the guard
 

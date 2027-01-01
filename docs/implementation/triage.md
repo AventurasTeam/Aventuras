@@ -68,6 +68,9 @@ info`; edit the title before the "newer model" prompt comes up; press
   give way on a phone: a label the bar has no room for "ends in an
   ellipsis"
   ([`generation-status-pill.md → Tier-aware render`](../ui/patterns/generation-status-pill.md#tier-aware-render)).
+  Canon covers a cut title too: a sub-screen breadcrumb truncates head-first,
+  and a cut current segment gets tap-to-reveal
+  ([`navigation.md → Title truncation on phone`](../ui/foundations/mobile/navigation.md#title-truncation-on-phone)).
   **Settled by** whichever of the two is wrong, the pill's width or the
   breadcrumb's.
 - **The draft-only comparison of a Models row isn't pinned.**
