@@ -63,3 +63,12 @@ slice-planning gate forces its resolution before that slice is planned.
   shorter with every test of both passing. `row-costs.ts` and `run.ts`
   also each group awareness rows by happening and build the name map.
   **Settled by** sharing the three.
+
+- **At a large font scale a field's own text is cut on Android.** At 2.0
+  on the emulator, every number field on Story Settings · Memory shows
+  the lower half of its value; at 1.3 it is whole. The control's height
+  is fixed (`h-control-*`, `components/ui/input.tsx`). Parked as
+  [The Delta log filter's placeholder is cut at large font scale](../parked.md#the-delta-log-filters-placeholder-is-cut-at-large-font-scale)
+  with "seen again" as its signal, so that has come, and for every
+  `Input`, not one placeholder. Seen at Slice 7c.8's review
+  (2027-01-01). **Settled by** a height that grows with the text.
