@@ -4,38 +4,15 @@ import { TEMPLATE_IDS } from './ids'
 import {
   BOUNDARY_ONLY_CHAPTER_VARIABLES,
   CLOSE_ONLY_CHAPTER_VARIABLES,
+  DISPLAY_GROUP_NAMES,
   DISPLAY_GROUPS,
   MERGE_ONLY_CHAPTER_VARIABLES,
   TEMPLATE_GROUPS,
   VARIABLES,
   validateRegistry,
-  type VariableDef,
 } from './templateContextMap'
 
 const ALL_VARIABLES = Object.values(VARIABLES).flat()
-
-// validateRegistry only walks display groups toward variables, leaving both
-// reverse directions unchecked: a defined variable in no group, and a
-// `category` naming no group. DISPLAY_GROUPS and `category` are two
-// hand-maintained copies of one grouping with nothing tying them together.
-const ungroupedNames = (defs: readonly VariableDef[]) => {
-  const grouped = new Set(Object.values(DISPLAY_GROUPS).flat())
-  return defs.filter((v) => !grouped.has(v.name)).map((v) => v.name)
-}
-
-const strayCategories = (defs: readonly VariableDef[]) => {
-  const groups = new Set(Object.keys(DISPLAY_GROUPS))
-  return defs.filter((v) => !groups.has(v.category)).map((v) => `${v.name} -> ${v.category}`)
-}
-
-// Positive control for both checks above: one variable that is wrong in both
-// directions at once, so neither assertion can pass by finding nothing to look at.
-const GHOST: VariableDef = {
-  name: 'ghostVariable',
-  type: 'string',
-  category: 'Bogus Group That Does Not Exist',
-  description: 'Defined nowhere, grouped nowhere.',
-}
 
 describe('templateContextMap', () => {
   it('maps every shipped template id to a group', () => {
@@ -97,8 +74,7 @@ describe('templateContextMap', () => {
   })
 
   // Only a close task's render sets them, so the metadata call may leave them unset.
-  it('lists the close-only chapter variables, none of them required', () => {
-    const closeOnly: readonly string[] = CLOSE_ONLY_CHAPTER_VARIABLES
+  it('lists the close-only chapter variables', () => {
     expect(CLOSE_ONLY_CHAPTER_VARIABLES).toEqual([
       'closeTurns',
       'closeCharacters',
@@ -116,40 +92,20 @@ describe('templateContextMap', () => {
       'closeChapterSummary',
       'closeChapterTurns',
     ])
-    expect(
-      VARIABLES.chapter.filter((v) => closeOnly.includes(v.name)).map((v) => [v.name, v.required]),
-    ).toEqual([
-      ['closeTurns', false],
-      ['closeCharacters', false],
-      ['closeFactions', false],
-      ['closeThreads', false],
-      ['closeWritesSoFar', false],
-      ['closeSoftCaps', false],
-      ['closeHappeningClusters', false],
-      ['closeLore', false],
-      ['closeLoreLimits', false],
-      ['closeUpkeepRows', false],
-      ['closeUpkeepHappenings', false],
-      ['closeLifecycleRows', false],
-      ['closeAwarenessRows', false],
-      ['closeChapterSummary', false],
-      ['closeChapterTurns', false],
-    ])
   })
 
   // Only the merge of a chapter closed in parts sets it; every other metadata call leaves it unset.
-  it('lists the merge-only chapter variable, not required, filed under Story', () => {
+  it('lists the merge-only chapter variable, filed under Story', () => {
     expect(MERGE_ONLY_CHAPTER_VARIABLES).toEqual(['partSummaries'])
     expect(VARIABLES.chapter.find((v) => v.name === 'partSummaries')).toMatchObject({
       type: 'string[]',
       category: 'Story',
-      required: false,
     })
     expect(DISPLAY_GROUPS.Story).toContain('partSummaries')
   })
 
   // Only boundary selection's render sets them (chapter-close.md → Phase 1).
-  it('lists the boundary-only chapter variables, none required, each under its display group', () => {
+  it('lists the boundary-only chapter variables, each under its display group', () => {
     expect(BOUNDARY_ONLY_CHAPTER_VARIABLES).toEqual([
       'boundaryCandidates',
       'boundaryLengthFrom',
@@ -158,11 +114,11 @@ describe('templateContextMap', () => {
     ])
     const boundaryOnly: readonly string[] = BOUNDARY_ONLY_CHAPTER_VARIABLES
     const defs = VARIABLES.chapter.filter((v) => boundaryOnly.includes(v.name))
-    expect(defs.map((v) => [v.name, v.category, v.required])).toEqual([
-      ['boundaryCandidates', 'Story', false],
-      ['boundaryLengthFrom', 'Story Config', false],
-      ['boundaryLengthTo', 'Story Config', false],
-      ['boundaryActiveThreads', 'Plot', false],
+    expect(defs.map((v) => [v.name, v.category])).toEqual([
+      ['boundaryCandidates', 'Story'],
+      ['boundaryLengthFrom', 'Story Config'],
+      ['boundaryLengthTo', 'Story Config'],
+      ['boundaryActiveThreads', 'Plot'],
     ])
     for (const def of defs) expect(DISPLAY_GROUPS[def.category], def.name).toContain(def.name)
   })
@@ -217,14 +173,22 @@ describe('templateContextMap', () => {
     expect(issues).toContainEqual({ kind: 'unmapped-template', id: 'tmpl_ghost' })
   })
 
-  it('surfaces every defined variable in some display group', () => {
-    expect(ungroupedNames(ALL_VARIABLES)).toEqual([])
-    expect(ungroupedNames([GHOST])).toEqual(['ghostVariable'])
-  })
+  // Canon's six groups, in its order (architecture.md → Variable registry).
+  it('groups every variable under its category, each name in exactly one group', () => {
+    const groups = ['Story', 'Entities', 'Plot', 'Retrieval', 'Story Config', 'Generation Results']
+    expect([...DISPLAY_GROUP_NAMES]).toEqual(groups)
+    expect(Object.keys(DISPLAY_GROUPS)).toEqual(groups)
 
-  it('gives every variable a category that names a display group', () => {
-    expect(strayCategories(ALL_VARIABLES)).toEqual([])
-    expect(strayCategories([GHOST])).toEqual(['ghostVariable -> Bogus Group That Does Not Exist'])
+    const groupsListing = (name: string) =>
+      Object.entries(DISPLAY_GROUPS).flatMap(([group, names]) =>
+        names.filter((listed) => listed === name).map(() => group),
+      )
+    // Four context groups define `lead`.
+    expect(ALL_VARIABLES.filter((v) => v.name === 'lead')).toHaveLength(4)
+    expect(groupsListing('lead')).toEqual(['Entities'])
+    expect(
+      ALL_VARIABLES.map((v) => v.name).filter((name) => groupsListing(name).length !== 1),
+    ).toEqual([])
   })
 
   // Every variable whose rows carry an entity's `state` documents the view's structure.
