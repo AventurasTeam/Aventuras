@@ -89,7 +89,7 @@ function publishToOpenStory(storyId: string, next: (held: StorySettings) => Stor
   if (open?.storyId === storyId) currentStoryStore.set({ ...open, settings: next(open.settings) })
 }
 
-/** The same with no re-read to refresh the story's row, which then takes them and `columns` too. */
+/** The same when the story's row could not be read back at all: it takes them and `columns` too. */
 function publishUnread(
   storyId: string,
   columns: SavedStoryColumns,
@@ -173,11 +173,12 @@ async function commitSession(
         throw new StorySettingsStaleStoreError({ cause })
       })
   if (!row) throw new Error('Story not found')
+  // As stored, before the parse: the raw viewer shows the row, and one left on its old settings
+  // would keep the screen editable over ones it can't read.
+  if (!refreshed) storiesStore.applySaved(storyId, { ...columns, settings: row.settings })
 
   const stored = storySettingsSchema.safeParse(row.settings)
   if (!stored.success) {
-    // Else the row keeps its old settings, and the screen stays editable over ones it can't read.
-    if (!refreshed) storiesStore.applySaved(storyId, { ...columns, settings: row.settings })
     // Not the stale-store error, whether or not the stores were re-read: that copy sends the user
     // to reload, which lands back on the unreadable blob, where this one names the reset that
     // repairs it. The flag surfaces the reset, rather than dead-ending on a generic save error
@@ -189,11 +190,8 @@ async function commitSession(
   // A save whose own keys repaired the blob leaves the flag an earlier failed
   // save set, and `attemptOpenStory` stays short-circuited on it.
   storiesStore.clearOpenFailure(storyId, 'settings-corrupt')
-  if (!refreshed) {
-    publishUnread(storyId, columns, () => settings)
-    throw new StorySettingsStaleStoreError()
-  }
   publishToOpenStory(storyId, () => settings)
+  if (!refreshed) throw new StorySettingsStaleStoreError()
   return { status: 'ok', settings }
 }
 

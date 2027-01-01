@@ -931,6 +931,30 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
     })
   })
 
+  it('hands the row the settings as stored, and the open story as parsed', async () => {
+    const { db, sqlite, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    sqlite.exec(
+      `UPDATE stories SET settings = json_set(json_remove(settings, '$.suggestionCount'), '$.unknown_key', 'kept') WHERE id = 'story_1'`,
+    )
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { columns: { title: 'Renamed' } },
+        { db: failingFromSelect(db, 2, 1), runInTransaction },
+        99,
+      ),
+    ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+    const { suggestionCount: _absent, ...kept } = settings
+    expect(rowOf('story_1')?.settings).toStrictEqual({ ...kept, unknown_key: 'kept' })
+    expect(currentStoryStore.getCurrentStory()?.settings).toStrictEqual({
+      ...settings,
+      suggestionCount: 3,
+    })
+  })
+
   it('hands a row with no settings the columns alone', async () => {
     const { db, sqlite, runInTransaction } = await seedBesideAnother()
     sqlite.exec(`UPDATE stories SET settings = NULL WHERE id = 'story_1'`)
