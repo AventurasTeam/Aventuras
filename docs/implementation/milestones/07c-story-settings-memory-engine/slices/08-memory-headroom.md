@@ -948,4 +948,71 @@ All three were settled at planning (2026-12-31).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+One pull request.
+
+### Developer decisions
+
+- **The row-size warning counts the rows that cost more than their
+  type's whole budget, and names the largest (D1),** where canon spoke of
+  the median row (R6.6). On the seeded stories the median row costs 23 to
+  110 tokens and the largest 186, against default budgets of 400 to
+  1,800, so a warning on the median would practically never show. What
+  does outgrow a budget is a row the user invested in: a character with
+  80 words in each visual field and a 500-word description costs 1,366
+  against 1,200. It is usually one row, so a count alone would leave the
+  user to find it. Accepted trade: one large row keeps the warning up
+  until the budget rises, the row shrinks, or the user accepts it.
+- **A budget of 0 warns about nothing (D2):** it reads as the type turned
+  off. Any budget of 1 or more warns.
+- **The E2E spec reaches the cold screen through App Settings · Embedding
+  models (D3),** not by URL: testing.md allows `page.goto` only where no
+  in-app path exists.
+
+### The brief's other open questions
+
+- **One assembly, not a second builder (Option A).**
+  `generation-context.ts` is a read, `readGenerationSources`, and a pure
+  assembly, `assembleGenerationContext`, which the turn's builder and the
+  estimator both call. A variable or a projection added there reaches the
+  estimate by itself; only the narrative phase's glue, its flags and its
+  two renders, is written twice, and the parity test holds it.
+- **No read is cached, although an estimate passes 100 ms on the
+  emulator.** Planning timed 6 ms on the hero branch and on Treasure
+  Island and 9 ms in full mode with 278 entries and 46,466 tokens of
+  history (Node, in-memory database). On the slot's emulator, in a
+  non-dev bundle at a load of 7 to 12, the median was 84 ms on the hero
+  branch (238 ms for the first in the process) and 251 ms on that
+  full-mode chapter (322 ms first), the encoder build not counted. When it
+  runs names a cache of the entity, scene and floor reads past about
+  100 ms, which would hardly help here: in Node those reads are 0.5 ms of
+  about 16 ms for that chapter, against 10 ms for the two renders and
+  4.4 ms for the entry read. No cache was built. Whether the figure needs
+  anything done is the developer's call.
+
+### What differs from the brief
+
+- **The token encoder is built two animation frames after the loading
+  note's commit,** not on an idle callback: on Android that can run ahead
+  of the first paint
+  ([lesson](../../../lessons-learned/rn-requestidlecallback-has-no-idle-signal.md)).
+  On a cold entry on the emulator the note painted before the figure.
+- **The summary slot stays mounted while a budget is invalid.** Its node
+  shows nothing then. Unmounted, the line lost its figure each time a
+  field was emptied to retype it, and flashed its loading note. Slice
+  7c.9's node has to render nothing for a null total by itself. An
+  `undefined` `summarySlot`, or `budgetsSummary` result, counts as absent
+  and brings the plain total back: to show nothing, pass `null`.
+- **An invalid recent or protected buffer holds every estimate start,**
+  not the draft edit's alone: a settled run, a save, a new head entry or
+  regained focus starts nothing until both are valid again.
+- **The estimate reads the stored `piggybackMode` for now,** though canon
+  names the draft's: `MemoryKnobsDraft` has no such key before Slice 7c.3.
+  The second of 7c.3 and 7c.8 to land wires it (7c.3's criterion 30).
+- **"A run ended" is the generation store's `settleCount`,** not the run
+  gate going idle: one number that covers reversals too, as
+  `hooks/use-entry-index.ts` reads it.
+- **The row pools are the ranker's own filters** over a floor of the
+  `always` rows alone, so a rule added to a pool reaches the warning.
+- **A story with no current branch shows the error note,** as one with no
+  readable definition does: nothing is read for either, so the loading
+  note would have stood for good.
