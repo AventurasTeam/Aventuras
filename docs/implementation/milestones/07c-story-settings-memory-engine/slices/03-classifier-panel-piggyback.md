@@ -343,7 +343,9 @@ maps, and writes nothing. It works with no story open.
   `failed { reason, owed }` and
   `idle { lastRunAt, readThrough, waiting }`, in this order of
   precedence:
-  - `running` while `passLive`, whatever the read holds;
+  - `running` while `passLive`, whatever the read holds; the hook keeps
+    `passLive` true from a pass's end until a read made after it has
+    landed;
   - `unreadable` when the last read failed, `loading` before any read;
   - `held` when `work` is `'held'` (a persisted `running` with no live
     pass);
@@ -997,6 +999,14 @@ One pull request.
   returns `blockOpen`. A `<state>` that closed with a bad id, followed
   by a cut in `<suggestions>`, still carries the mark, as canon's
   example has it.
+- **`running` holds from a pass's end until a read made after it has
+  landed,** where the brief would have shown the read from before the
+  pass. Seen in the app: an old failure and its rerun promise, for one
+  read, after a pass that had succeeded.
+- **On a phone the record's counts stand on their own line under the
+  model id,** where the brief had one line per model. Beside the counts,
+  two of one vendor's models read alike, and the record is there to
+  compare them. Provisional, as below; the alternative is the one line.
 
 ### The brief's other open question
 
@@ -1006,18 +1016,22 @@ One pull request.
 
 ### Provisional
 
-The coordinator made these three choices while the developer was away.
-The developer may overrule each.
+The coordinator made these four choices while the developer was away,
+and the phone layout of the record's counts above. The developer may
+overrule each.
 
 - **The status block has a "Status" heading,** as the wireframe's row
   draws it. The alternative is none, and the label leaves the wireframe.
 - **The piggyback toggle's hint says "the fallback classifier" both
-  times,** and Slice 7c.9 shows the same hint in Story Defaults. The
-  alternative is "the classifier".
+  times,** and that a turn whose state doesn't parse "goes to" it. Slice
+  7c.9 shows the same hint in Story Defaults. The alternatives are "the
+  classifier" and "falls back to".
 - **The record's footnote opens with the span it counts,** "Counts up to
   20 of this branch's newest turns that tried piggyback.", the number
   from `RECORD_COUNTED_TURNS`. The alternative is a muted line under the
   heading.
+- **The record's list is headed "Newest turns that fell back or were cut
+  off".** The alternative is "Newest turns that fell back".
 
 ### For later slices
 

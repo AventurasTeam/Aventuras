@@ -1083,10 +1083,11 @@ refuses a held branch itself. Disabled, with its reason:
 - when the story isn't open on that branch, since a pass runs only on
   the open story's branch.
 
-Before the status's first read lands it is disabled with no reason,
-since the block doesn't yet know whether the branch is held. A press
-refused at its start, as one is while an embedder swap is pending,
-toasts why.
+It is disabled with no reason before the status's first read lands,
+since the block doesn't yet know whether the branch is held, and after a
+pass has ended until its status is read again, since the block doesn't
+yet know how the pass went. A press refused at its start, as one is
+while an embedder swap is pending, toasts why.
 
 A press over unsaved changes on the tab asks to save or discard them
 first

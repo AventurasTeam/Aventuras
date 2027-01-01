@@ -68,10 +68,11 @@ slice-planning gate forces its resolution before that slice is planned.
   not live geometry (`onStreamUpdate`, `lib/reader-scroll/arbiter.ts`),
   against "At bottom → engaged"
   ([reader-composer.md → Autoscroll](../ui/screens/reader-composer/reader-composer.md#autoscroll)).
-  Seen in E2E runs, 80 to 142 px short of the bottom as the card mounted.
-  The link to `lastDistance` is read from the code, not instrumented. A
-  trace of scroll events fits it: the last one before the card read 142
-  px in the 10 turns not followed, after the user's row landed, and 56 px
-  or less in the 38 followed. Found at Slice 7c.3 (2027-01-01).
-  **Settled by** judging a stream by where the reader stood before the
-  turn's own rows, or canon accepting the miss.
+  Two E2E runs with the code instrumented: in every missed turn the live
+  distance as the card mounted was 80 px, within the tolerance, and
+  `lastDistance` was 142 px, so the stream started disengaged. Judging
+  by live geometry is not a safe fix: turns that were followed read 80
+  to 286 px live at the mount. Nor does 142 px always cause a miss: 4 of
+  7 turns that started disengaged at it were still followed. Found at
+  Slice 7c.3 (2027-01-01). **Settled by** judging a stream by where the
+  reader stood before the turn's own rows, or canon accepting the miss.

@@ -564,7 +564,9 @@ convention, and the expectation that subsystems route through
   `components/story-settings/use-branch-read.ts`: the read behind Story
   Settings · Memory's classifier status failed, with `branchId` and
   `error`; the status block says the status couldn't be read until a
-  settle or a return to the tab reads it again),
+  settle, a return to the tab, or a saved change to a setting the read
+  turns on (the cadence, auto-close, the chapter threshold) reads it
+  again),
   `piggyback_record_read_failed` (warn, the same file: the read of the
   branch's newest replies behind the tab's piggyback record failed, with
   the same two fields; the record says so, as the status does),
