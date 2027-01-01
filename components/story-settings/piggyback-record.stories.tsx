@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { Dimensions, View } from 'react-native'
+import { expect, fn, screen, spyOn, userEvent, waitFor } from 'storybook/test'
 
 import { WAIT } from '@/components/diagnostics/stories/tab-plays'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
@@ -135,7 +135,7 @@ export const AllParsed: Story = {
   },
 }
 
-/** Written out: an expectation built from the key can't tell a count that was never passed. */
+/** Written out, over fewer turns than the span: the count is the span's, not the turns shown. */
 export const FewerTurnsThanTheSpan: Story = {
   args: {
     record: {
@@ -233,16 +233,16 @@ export const AnEntryOpens: Story = {
 
 const LONG_MODEL = 'openrouter/some-lab/an-instruction-tuned-mixture-26b-a4b-q8k'
 
+const LONG_ID_RECORD: PiggybackRecordData = {
+  ...MIXED,
+  lines: [{ model: LONG_MODEL, parsed: 14, fellBack: 3, cutOff: 2 }],
+}
+
 /** A long model id gives way on its one line; its counts never do. */
 export const PhoneLongModelIdTruncatesAlone: Story = {
   globals: { viewport: { value: 'phone360' } },
   parameters: { layout: 'fullscreen' },
-  args: {
-    record: {
-      ...MIXED,
-      lines: [{ model: LONG_MODEL, parsed: 14, fellBack: 3, cutOff: 2 }],
-    },
-  },
+  args: { record: LONG_ID_RECORD },
   play: async () => {
     await waitForTier('phone', WAIT)
     await expect(LONG_MODEL).toHaveLength(60)
@@ -259,5 +259,51 @@ export const PhoneLongModelIdTruncatesAlone: Story = {
     await expect(box.height).toBeLessThan(1.5 * lineHeight)
     await expect(box.left).toBeGreaterThanOrEqual(model.getBoundingClientRect().right)
     await expect(box.right).toBeLessThanOrEqual(frame().getBoundingClientRect().right)
+  },
+}
+
+/** Stands in for Android's font size setting: RN Web reports 1, and draws no text larger. */
+const atFontScale = (fontScale: number) => () => {
+  const real = Dimensions.get.bind(Dimensions)
+  const spy = spyOn(Dimensions, 'get').mockImplementation((key) => ({ ...real(key), fontScale }))
+  return () => spy.mockRestore()
+}
+
+const longIdLine = async () => {
+  await waitForTier('phone', WAIT)
+  const model = screen.getByText(LONG_MODEL)
+  const counts = screen.getByText(new RegExp(parsed(14)))
+  const lineHeight = parseFloat(getComputedStyle(model).lineHeight)
+  const id = model.getBoundingClientRect()
+  await expect(id.height).toBeLessThan(1.5 * lineHeight)
+  return { model, counts, id, box: counts.getBoundingClientRect() }
+}
+
+/** 1.3 is the first of Android's steps that leaves the id too little beside its counts. */
+export const PhoneLargeFontStacksTheCounts: Story = {
+  globals: { viewport: { value: 'phone360' } },
+  parameters: { layout: 'fullscreen' },
+  beforeEach: atFontScale(1.3),
+  args: { record: LONG_ID_RECORD },
+  play: async () => {
+    const { model, counts, id, box } = await longIdLine()
+    await expect(box.top).toBeGreaterThanOrEqual(id.bottom)
+    await expect(model.clientWidth).toBeGreaterThan(300)
+    const inside = frame().getBoundingClientRect()
+    await expect(box.left).toBeGreaterThanOrEqual(inside.left)
+    await expect(box.right).toBeLessThanOrEqual(inside.right)
+    await expect(counts.textContent).toBe(`${parsed(14)} · ${fellBack(3)} · ${cutOff(2)}`)
+  },
+}
+
+export const PhoneSlightlyLargerFontKeepsOneLine: Story = {
+  globals: { viewport: { value: 'phone360' } },
+  parameters: { layout: 'fullscreen' },
+  beforeEach: atFontScale(1.15),
+  args: { record: LONG_ID_RECORD },
+  play: async () => {
+    const { id, box } = await longIdLine()
+    await expect(box.top).toBeLessThan(id.bottom)
+    await expect(box.left).toBeGreaterThanOrEqual(id.right)
   },
 }

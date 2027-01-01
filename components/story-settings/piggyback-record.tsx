@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
-import { View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Heading } from '@/components/ui/heading'
@@ -15,6 +15,7 @@ import {
   type PiggybackRecordLine,
   type RecordTurnCut,
 } from '@/lib/piggyback'
+import { cn } from '@/lib/utils'
 
 import { usePiggybackRecord } from './use-piggyback-record'
 
@@ -26,6 +27,9 @@ const CUT_COPY = {
   'content-filter': 'storySettings:memory.classifier.record.cut.contentFilter',
   'in-block': 'storySettings:memory.classifier.record.cut.inBlock',
 } as const satisfies Record<RecordTurnCut, string>
+
+// On a 360 dp phone, past this the counts leave a model id under ten characters beside them.
+const STACKED_COUNTS_ABOVE_FONT_SCALE = 1.2
 
 function countsCopy({ parsed, fellBack, cutOff }: PiggybackRecordLine): string {
   const counts: string[] = []
@@ -43,14 +47,16 @@ function countsCopy({ parsed, fellBack, cutOff }: PiggybackRecordLine): string {
 
 /** Two Texts, so a long model id truncates and its counts never do. */
 function ModelLine({ line }: { line: PiggybackRecordLine }): ReactElement {
+  const stacked = useWindowDimensions().fontScale > STACKED_COUNTS_ABOVE_FONT_SCALE
   const model = line.model ?? t('storySettings:memory.classifier.record.unknownModel')
+  const counts = countsCopy(line)
   return (
-    <View className="flex-row gap-x-1">
-      <Text size="sm" className="min-w-0 shrink font-medium" numberOfLines={1}>
+    <View className={stacked ? undefined : 'flex-row gap-x-1'}>
+      <Text size="sm" className={cn('font-medium', !stacked && 'min-w-0 shrink')} numberOfLines={1}>
         {`${model}${LABEL_SLACK}`}
       </Text>
-      <Text size="sm" className="shrink-0">
-        {`· ${countsCopy(line)}${LABEL_SLACK}`}
+      <Text size="sm" className={stacked ? undefined : 'shrink-0'}>
+        {`${stacked ? counts : `· ${counts}`}${LABEL_SLACK}`}
       </Text>
     </View>
   )
