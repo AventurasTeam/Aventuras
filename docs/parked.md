@@ -202,6 +202,31 @@ When the editor lands post-v1 it needs both:
   feature gap — graceful banner, tier-aware toolbar, partial
   hide?
 
+**Macro parameters reach the author through the editor's completion.**
+A macro carries only its id, group and source, so what an include has
+to pass is written in code comments a pack author never sees. Direction
+agreed 2027-01-01, for the editor's design pass to settle:
+
+- **The docs live in the macro's source**, in a `{% doc %}` block with
+  a description and `@param` lines (Shopify's LiquidDoc syntax). A
+  custom pack is a full copy of the default, so a built-in macro is the
+  author's to edit, and docs held in code by macro id would go stale at
+  the first edit. Built-in and user-created macros work the same way.
+  LiquidJS 10.27 has no `doc` tag, so the engine registers one, as it
+  does `section`. The group stays a field beside the source, since
+  `loadPack` reads it.
+- **Completion and hover**: completing an include shows the macro's
+  description and fills in its arguments; inside a macro, its declared
+  parameters complete beside the group's variables. The phone's plain
+  textarea has neither, so it needs a macro reference list.
+- **A starter block for a new macro**, from what the macro reads less
+  its group's variables. A parameter named like a context variable
+  can't be found that way, so the author adds it.
+- **The bundled macros get doc blocks**, with a test that each matches
+  what its macro reads. Liquid comments that name app files
+  (`macro_memory_blocks`) move to TypeScript comments, so a copied pack
+  doesn't carry them.
+
 Surfaced during the mobile retrofit of the settings surfaces
 ([exploration record](./explorations/2026-05-02-mobile-group-d-settings.md)).
 The other three surfaces of that pass (story-settings, app-settings,
@@ -263,6 +288,14 @@ What remains parked for the post-v1 pack-editor / custom-pack pass:
     the vocabulary
     ([`architecture.md → Prompt sections`](./architecture.md#prompt-sections)),
     which counts as Other at runtime.
+  - **Macro parameters** — a documented parameter the macro never
+    reads, a read that is neither a parameter nor a group variable,
+    and an include that leaves out a required parameter. The last
+    needs the macro's
+    [doc block](#prompt-pack-editor-desktop-spec--mobile-retrofit):
+    `validatePackVariables` misses an omitted argument named like a
+    context variable, so `macro_narrator_instructions` without `lead`
+    would print the `lead` object.
 - **What it surfaces — severity: warnings, not errors.** Non-structural
   issues (`validatePackVariables` and the lints above) surface as
   warnings in the editor; never blocks save or pack activation on
