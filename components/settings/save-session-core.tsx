@@ -381,11 +381,11 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // Refused, not failed: a waiting leave stays queued (Discard and Cancel remain; Save
         // re-arms once valid).
         const current = computeSessionSnapshot(stateRef.current.sections, tabOrder)
-        if (current.invalidReason != null) {
+        if (current.invalid != null) {
           // The section id, not the reason: the reason is translated UI copy, so it
           // changes meaning per locale and never names which section refused.
-          logger.warn(kind('save_blocked'), { sectionId: current.invalidSectionId })
-          return { status: 'invalid', reason: current.invalidReason }
+          logger.warn(kind('save_blocked'), { sectionId: current.invalid.sectionId })
+          return { status: 'invalid', reason: current.invalid.reason }
         }
 
         // Parked, not refused: the dialog re-enters through resolveConfirmation,
@@ -432,15 +432,15 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
           if (errorKind === 'stale-reference') {
             // The check above, found late: rolled back whole, so nothing failed and a waiting
             // leave stays queued. The reason may publish from the reloaded store after this.
-            const blocked = computeSessionSnapshot(stateRef.current.sections, tabOrder)
+            const { invalid } = computeSessionSnapshot(stateRef.current.sections, tabOrder)
             logger.warn(kind('save_blocked'), {
-              sectionId: blocked.invalidSectionId,
+              sectionId: invalid?.sectionId,
               cause: 'stale-reference',
             })
             ended =
-              blocked.invalidReason == null
+              invalid == null
                 ? { status: 'invalid' }
-                : { status: 'invalid', reason: blocked.invalidReason }
+                : { status: 'invalid', reason: invalid.reason }
           } else {
             try {
               onSaveFailed?.(error)

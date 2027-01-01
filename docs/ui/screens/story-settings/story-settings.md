@@ -29,8 +29,8 @@ Cross-cutting principles that govern this screen are in
   (each model override row on the Models tab)
 - [Naming convention — World / Plot](../../principles.md#naming-convention--world--plot-and-their-panel-descriptor)
 - [Actions menu (contextual zone)](../../patterns/actions-menu.md#contextual-zone)
-  (Story Settings contributes tab-jump + reset commands to the
-  universal `⚲` directory)
+  (Story Settings contributes nothing there: its actions are per-tab
+  edits or per-row)
 
 ## Layout
 
@@ -129,10 +129,17 @@ card `⋯ → Edit info` routes to `About` directly.
 - **Calendar** — active calendar system + read-only summary; full
   spec in
   [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)
-- **Advanced** — story ID, created and updated times, the current
-  branch's name with its entry and chapter counts, the branch count,
-  and `View raw settings JSON`, which shows the story's settings and
-  definition with Copy. Per-story export is the story list card's
+- **Advanced** — story ID, when the story was created, when its
+  settings last changed, the current branch's name with its entry and
+  chapter counts (entries: all but system notices, the opening included;
+  chapters: the closed ones), the branch count, and
+  `View raw settings JSON`, which shows the story's settings and
+  definition with Copy; a hint by the button says to check custom JSON
+  and model names before sharing a copy. `Settings changed` is the
+  story's `updated_at`: a save on this screen moves it, About included,
+  and so do a settings reset from the library and an embedding-model
+  change or re-index, a cancelled or declined one too. Playing the story
+  doesn't. Per-story export is the story list card's
   [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
   not this tab's.
 
@@ -600,8 +607,8 @@ this section captures what the screen renders.
 
 - **Cadence config** — in-place edit of
   `stories.settings.classifierCadence` (entries, checked at each
-  turn's commit), `classifierContextEntries` (entries, min 2), and the
-  `piggybackMode` toggle. Buffer-aware cadence indicator from
+  turn's commit) and the `piggybackMode` toggle. Buffer-aware cadence
+  indicator from
   [`memory/cadence.md → User-tunable knobs`](../../../memory/cadence.md#user-tunable-knobs)
   renders inline.
 - **`piggybackMode` is the user's switch.** The toggle is never
@@ -613,10 +620,8 @@ this section captures what the screen renders.
   set covers none of piggyback's per-turn fields (see
   [`memory/piggyback.md → When piggyback fires`](../../../memory/piggyback.md#when-piggyback-fires)).
   A narrative model change leaves the toggle as it is.
-- **Piggyback record** — under the toggle, the branch's last 20 turns
-  that tried piggyback, one line per model counting parsed, fell back
-  and cut off, then the five newest that fell back with their failed
-  fields and an `entry #n` link each. Full spec in
+- **Piggyback record** — under the toggle, how the branch's recent turns
+  fared with piggyback. What it counts, shows and links to is in
   [`memory/classifier.md → Piggyback record`](../../../memory/classifier.md#piggyback-record).
 - **Create mentioned places** — a SwitchRow bound to
   `stories.settings.classifierMentionedPlaces`, off by default. On,
@@ -626,23 +631,14 @@ this section captures what the screen renders.
   Its hint says what it costs: the place map grows with every place
   the story mentions, not only the ones it visits. A change applies
   from the next pass; prose already classified isn't revisited.
-- **Status block** — what the active branch's stored status holds, one
-  of _idle / running / held / failed_
-  ([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
-  _Idle_ renders the last run's time, the entry it read through and how
-  many entries wait past it; _running_ renders only while a pass is
-  actively in flight, with no figure; _held_
-  (`isClassifierHeld`: persisted `running` with no live pass) warns
-  that the branch is held until restart; _failed_ renders the bare
-  `classifier_status.lastError` cause and appends `"It runs again
-before your next turn."` **only when** a pass is actually owed
-  (`owedWorkAtSend`).
-- **`Run classifier now`** button. Enabled in idle and failed states
-  (lets the user retry without taking a turn); disabled with its
-  reason while a run is in flight, while the branch is held, and when
-  the story isn't open on that branch
-  ([`memory/classifier.md → Manual override`](../../../memory/classifier.md#manual-override)).
-  The pass it starts holds the story like any other.
+- **Status block** — under a _Classifier status_ heading, what the
+  active branch's stored status holds, one of _idle / running / held /
+  failed_. What each shows, and when, is in
+  [`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block).
+- **`Run classifier now`** button, under the status. It starts a pass by
+  hand; when it is enabled or disabled, what a press says and what it
+  asks over unsaved changes are in
+  [`memory/classifier.md → Manual override`](../../../memory/classifier.md#manual-override).
 
 ### Embedder
 
@@ -881,70 +877,120 @@ for the post-v1 spillover question.
 **Live window headroom.** Beneath the five inputs (shown whenever all
 five pass numeric validation), Story Settings compares the budget sum
 against the narrative model's context window after subtracting a live
-dry-run estimate of the active branch's non-retrieval prompt:
+dry-run estimate of the active branch's non-retrieval prompt. The line
+runs only while the Memory tab is shown on a focused screen: every
+tab's panel stays mounted, and a hidden one reads nothing.
 
 - **Dry-run baseline estimator.** A read-only async helper in `lib/`
   reads the prompt buffer via `readPromptBuffer` and selects the real
   structural floor (in-scene active entities + factions + held items +
   current location + loose items + active threads +
   `injection_mode='always'` rows + location map) straight from SQLite,
-  assembles the `per-turn` narrative context using Story Settings'
-  current unsaved draft (`fullChapterInBuffer`, `partialChapterBuffer`,
-  `protectedBuffer`, `piggybackMode`, `definition`, suggestions, active
-  pack, calendar) with **empty retrieved buckets**, renders it through
-  the Liquid engine, and counts it via `countWithStoredProse` and the
-  `promptCounts` LRU cache. Returns `baselineTokens` (`o200k` estimate
-  right now, excluding the next untyped user action) and `bufferTokens`
-  (`historyProseOf(buffer).tokens`, read from the buffer directly so
-  custom packs without `{% section 'history' %}` still project
-  accurately).
-- **Triggering and synchronous math.** The dry-run render fires on
-  Memory tab mount, `branchId` change, or branch head-entry change, and
-  debounced (~200 ms) when prompt-affecting draft fields change
-  (skipping while `partialChapterBuffer` or `protectedBuffer` is
-  temporarily invalid, and discarding stale async responses by request
-  sequence id). Editing any of the five budget inputs,
-  `chapterTokenThreshold`, or the draft narrative model on the Models
-  tab recomputes synchronously without re-rendering Liquid:
-  - `window`: resolved via `generationWindow()` from the draft
-    narrative target (override if set, else default narrative profile).
+  assembles the `per-turn` narrative context using the Memory tab's
+  unsaved draft of `fullChapterInBuffer`, `partialChapterBuffer`,
+  `protectedBuffer` and `piggybackMode`, over the story's stored values
+  for the rest (the definition and its calendar, the suggestion
+  settings, the bundled pack), with **empty retrieved buckets**, renders
+  it through the Liquid engine, and counts it via `countWithStoredProse`
+  and the `promptCounts` LRU cache. Returns `baselineTokens` (`o200k`
+  estimate right now, excluding the next untyped user action) and
+  `bufferTokens` (`historyProseOf(buffer).tokens`, read from the buffer
+  directly so custom packs without `{% section 'history' %}` still
+  project accurately).
+- **Triggering and synchronous math.** The dry-run render fires at once
+  when the line turns active (the tab shown, or the screen focused
+  again), on a `branchId` change or a branch head-entry change, when a
+  run or a reversal settles (a classifier pass or a close changes the
+  floor without moving the head), and when the stored settings or
+  definition change, as a save on any tab does. It fires debounced
+  (~200 ms) when prompt-affecting draft fields change. No estimate
+  starts, from any trigger, while `partialChapterBuffer` or
+  `protectedBuffer` is temporarily invalid, and the last figure holds;
+  one owed starts once both are valid again. A branch change drops the
+  held figure, so one branch's estimate never shows on another. Only
+  the newest estimate's response counts; an older one is discarded.
+  Editing any of the five budget inputs or `chapterTokenThreshold`, or a
+  change to the stored window in App Settings, recomputes synchronously
+  without re-rendering Liquid:
+  - `window`: resolved via `generationWindow()` from the stored
+    narrative target (the story's saved override if set, else the
+    narrative profile).
   - `remainingNow = window.tokens - baselineTokens`.
   - **Full-chapter peak projection:** when `fullChapterInBuffer` is on,
     `chapterTokenThreshold` is valid, and
     `chapterTokenThreshold > bufferTokens`, compute
     `remainingAtThreshold = window.tokens - (Math.max(0, baselineTokens - bufferTokens) + chapterTokenThreshold)`.
+  - **Rounding never overstates headroom.** Figures from 1,000 round to
+    the hundred: what remains rounds down, what is used or over rounds
+    up. The total, the window and the threshold are shown as they are.
 - **Summary and non-blocking warnings.** Warnings reuse the
   `Tag tone="warning"` + muted explanation treatment from the cadence
   indicator and **never block Save**:
-  - _Known window, fits:_ `Total: <T> tokens · ~<R> remaining after
-scene, history & prompt overhead (of <W> window)`.
+  - _Known window, fits:_ `Budgets: <T> tokens · ~<R> free for
+them and the reply (<W> window less scene, history & prompt
+overhead)`. `<R>` is what is free before the budgets take their share,
+    and nothing is set aside for the reply.
   - _Known window, fits now but full-chapter peak exceeds
     (`budgetTotal > remainingAtThreshold`):_ Same total line +
     `May exceed before chapter close` warning noting that at the
-    `<threshold>`-token chapter threshold only `~<Rp>` remain (phrased
+    `<threshold>`-token chapter threshold only `~<Rp>` remain and that
+    prompt and budgets together are `~<Op>` over the window (phrased
     around the threshold rather than promising auto-close, so it stays
     accurate when `chapterAutoClose` is off).
   - _Known window, over budget (`remainingNow > 0`,
     `budgetTotal > remainingNow`):_ Same total line +
     `Over model window` warning noting budgets exceed remaining `~<R>`
-    by `~<O>` and turns that fill them will be refused.
+    by `~<O>` and turns that fill them will be refused until the budgets,
+    the history buffer or the model window change.
   - _Known window, baseline alone over (`remainingNow <= 0`):_
-    `~0 remaining` with `Over model window` noting scene, history &
-    prompt overhead alone (`~<B>`) already exceed `<W>`.
+    `~0 free for them and the reply` with `Over model window` noting
+    scene, history & prompt overhead alone (`~<B>`) already exceed `<W>`.
   - _Unknown window (`window.source === 'unknown'`):_
-    `Total: <T> tokens · ~<B> tokens used by scene, history & prompt
+    `Budgets: <T> tokens, on top of ~<B> for scene, history & prompt
 overhead` + muted line with an inline `Set window` link to App
     Settings → Providers for that provider/model (routed through Story
     Settings' unsaved-changes guard when dirty; returning updates
     `window` reactively from `appSettingsStore`).
-  - _Unconfigured / missing narrative target:_ `Total: <T> tokens ·
-~<B> tokens used by scene, history & prompt overhead · narrative
-model not configured` (no `Set window` link).
-  - _Loading / recomputing / template error:_ First load shows muted
+  - _Unconfigured / missing narrative target:_ `Budgets: <T> tokens, on
+top of ~<B> for scene, history & prompt overhead · narrative model not
+configured` (no `Set window` link).
+  - _Loading / recomputing / failed estimate:_ First load shows muted
     `Estimating prompt headroom…`; recomputes hold the previous figure
-    without layout jump; a Liquid render error degrades to a muted
-    fallback note (`Couldn't estimate prompt overhead`), still warning
-    if `budgetTotal > window.tokens` alone.
+    without layout jump; a failed read or count, a Liquid render error,
+    a stored definition that is missing or unreadable, or a story with no
+    current branch degrades to a muted fallback note
+    (`Couldn't estimate prompt overhead`), still warning if
+    `budgetTotal > window.tokens` alone. Under an unknown window or an
+    unconfigured target, the same two notes stand in for the baseline's
+    figure until there is one.
+
+**A budget smaller than a row.** Under the headroom line, one warning
+per type whose budget can't hold some of its rows: a row that costs more
+than its type's whole budget is never retrieved
+([`memory/retrieval.md → Budget-fill termination`](../../../memory/retrieval.md#budget-fill-termination)).
+It takes the same `Tag tone="warning"` + muted explanation, by example:
+"1 of 54 entities is over the 1,200-token budget and can't be retrieved.
+Largest: Jim Hawkins, ~1,400."
+
+- **What it counts.** Every row the type's ranker could be asked to
+  seat, priced with the ranker's own text and cost: not `disabled`, not
+  `injection_mode='always'` (those rows spend no budget), of a status
+  its pool takes, and no place disabled through its ancestor. A row the
+  current scene seats counts, since it is back in the pool once the
+  scene moves. A happening is priced with the knowers a turn at the
+  branch's current scene would name. Every happening counts, whoever
+  knows it.
+- **It names the largest row.** It is usually one row, the one the user
+  invested in, and a count alone would leave them to find it.
+- **A budget of 0 warns about nothing:** it reads as the type turned
+  off. Any budget of 1 or more warns.
+- **When it refreshes.** The rows are read again on the same triggers as
+  the estimate, an invalid buffer or not, and never on a draft edit. The
+  comparison with the draft's budgets waits ~600 ms after the last budget
+  edit, longer than a phone keyboard takes between digits, since a budget
+  typed digit by digit passes through values every row exceeds; the total
+  and the headroom line follow each edit at once.
+- **It never blocks Save.**
 
 ### Keyword retrieval
 
@@ -1245,7 +1291,7 @@ fields can be freely retuned; first turn locks them in operationally.
 
 Standard [save-session pattern](../../patterns/save-sessions.md),
 [per tab](../../patterns/save-sessions.md#session-semantics). Every
-tab is a form tab. The tab changes the guard covers here: the rail,
+tab is a form tab but Advanced, which edits nothing. The tab changes the guard covers here: the rail,
 back to the tab list on phone, the breadcrumb's `Story Settings`
 segment, the status pill's jump to Memory, and a link arriving while
 the screen is open. Save commits the tab's dirty fields in one write;
@@ -1254,8 +1300,9 @@ intercepts the commit when applicable. The [Embedder](#embedder) block
 and the Generation tab's [lead](#orthogonal-axes) write at once,
 outside the session. A write that lands but can't be read back is
 saved, not failed, here as in App Settings: a stale store warns
-`Saved, but this screen is out of date. Reload to see the current values.`,
-while the open story goes on with the settings that were saved; and
+`Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.`,
+while the tab shows what was saved and the open story goes on with the
+saved settings; and
 settings that no longer parse toast
 `Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.`
 as an error, since editing can't go on until they're reset.

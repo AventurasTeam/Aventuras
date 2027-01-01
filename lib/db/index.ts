@@ -129,6 +129,7 @@ export {
 } from './stories/settings-ops'
 export {
   setStoryInfoOps,
+  storyInfoColumns,
   storyInfoPatchSchema,
   type StoryInfo,
   type StoryInfoPatch,
@@ -193,6 +194,7 @@ export { openRegionSeries, openRegionWhere } from './story-entries/open-region'
 export type { OpenRegionRow } from './story-entries/open-region'
 export { readChapterTimeRanges } from './story-entries/chapter-time-ranges'
 export { readEntryPosition } from './story-entries/entry-position'
+export { readBranchCounts, type BranchCounts } from './story-entries/branch-counts'
 export { readStampedLeadIds } from './story-entries/lead-stamps'
 export type { ChapterTimeRange, ChapterTimeRanges } from './story-entries/chapter-time-ranges'
 export {

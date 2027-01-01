@@ -808,6 +808,18 @@
           <span class="toggle off"></span>
         </div>
 
+        <div class="field-row">
+          <div class="field-label">classifier context
+            <span class="hint">trailing entries the per-turn fallback classifier sees</span>
+          </div>
+          <div>
+            <span style="font-size: 11px; color: var(--ink-muted);">last</span>
+            <input class="input-text" value="4" style="width: 60px;">
+            <span style="font-size: 11px; color: var(--ink-muted); margin-left: 4px;">entries</span>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">minimum <b>2</b> &mdash; the action-plus-reply pair state is extracted from. Entries above the floor are background context only. Higher values cost input tokens on every turn the fallback fires.</div>
+          </div>
+        </div>
+
         <div class="tab-section">
           <div class="tab-section-title">Classifier</div>
         </div>
@@ -827,14 +839,14 @@
         <div class="switch-row" role="switch" aria-checked="false">
           <div class="switch-row-text">
             <div class="switch-row-label">use piggyback mode</div>
-            <div class="switch-row-hint">on: the narrative model writes the turn's state and suggestions after its prose, saving a second call; a turn whose state doesn't parse falls back to the classifier &mdash; off: the classifier reads every turn in a second call about as large as the narrative's prompt. Never disabled, whatever the model; off by default</div>
+            <div class="switch-row-hint">on: the narrative model writes the turn's state and suggestions after its prose, saving a second call; a turn whose state doesn't parse goes to the fallback classifier &mdash; off: the fallback classifier reads every turn in a second call about as large as the narrative's prompt. Never disabled, whatever the model; off by default</div>
           </div>
           <span class="toggle off"></span>
         </div>
 
         <div class="field-row">
           <div class="field-label">piggyback record
-            <span class="hint">last 20 turns that tried it, active branch &middot; <a href="#" style="color: var(--ink-faint);">demo states</a></span>
+            <span class="hint">active branch &middot; <a href="#" style="color: var(--ink-faint);">demo states</a></span>
           </div>
           <div class="piggyback-record">
             <div style="display: flex; gap: 4px; margin-bottom: 8px; font-size: 10px;">
@@ -843,22 +855,24 @@
               <span class="pb-tab" data-pbstate="parsed" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">all parsed</span>
             </div>
             <div class="pb-body" data-pbstate="none">
-              <span style="font-size: 12px; color: var(--ink-muted);">No turns on this branch have tried piggyback yet.</span>
+              <span style="font-size: 12px; color: var(--ink-muted);">No recent turn on this branch has tried piggyback yet.</span>
             </div>
             <div class="pb-body" data-pbstate="mixed" hidden>
               <div style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><b>gemma-4-26b-a4b</b> &middot; 14 parsed &middot; 3 fell back &middot; 1 cut off</div>
               <div style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px;"><b>qwen3-32b</b> &middot; 2 parsed</div>
-              <div style="font-size: 11px; color: var(--ink-muted);">fell back:</div>
+              <div style="font-size: 11px; color: var(--ink-muted);">Newest turns that fell back or were cut off</div>
               <div style="font-size: 11px;">transfers &middot; <a href="#" style="color: var(--ink-muted);">entry #212 &rarr;</a></div>
-              <div style="font-size: 11px;">state (no block) &middot; <a href="#" style="color: var(--ink-muted);">entry #207 &rarr;</a></div>
+              <div style="font-size: 11px;">state &middot; <a href="#" style="color: var(--ink-muted);">entry #207 &rarr;</a></div>
               <div style="font-size: 11px;">state &middot; cut off at max output &middot; <a href="#" style="color: var(--ink-muted);">entry #201 &rarr;</a></div>
               <div style="font-size: 11px;">sceneEntities &middot; <a href="#" style="color: var(--ink-muted);">entry #196 &rarr;</a></div>
-              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">parsed means the block's format held; open a turn's &#127760; panel for its raw block</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Cut off means the reply ended early, which needn't mean the model can't write the block. The turn still goes to the fallback classifier. If turns keep being cut off at max output, at the server's own limit or inside the block, try a higher max output for the narrative model.</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Counts up to 20 of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.</div>
             </div>
             <div class="pb-body" data-pbstate="parsed" hidden>
               <div style="font-size: 12px;"><b>gemma-4-26b-a4b</b> &middot; 20 parsed</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">Counts up to 20 of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.</div>
             </div>
-            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">with piggyback off and no tried turns, the record isn't shown</div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">with piggyback off and no tried turns, the record isn't shown &mdash; on a phone, or at a large system font, the counts go under the model id</div>
           </div>
         </div>
 
@@ -871,19 +885,7 @@
         </div>
 
         <div class="field-row">
-          <div class="field-label">classifier context
-            <span class="hint">trailing entries the per-turn fallback classifier sees</span>
-          </div>
-          <div>
-            <span style="font-size: 11px; color: var(--ink-muted);">last</span>
-            <input class="input-text" value="4" style="width: 60px;">
-            <span style="font-size: 11px; color: var(--ink-muted); margin-left: 4px;">entries</span>
-            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">minimum <b>2</b> &mdash; the action-plus-reply pair state is extracted from. Entries above the floor are background context only. Higher values cost input tokens on every turn the fallback fires.</div>
-          </div>
-        </div>
-
-        <div class="field-row">
-          <div class="field-label">status
+          <div class="field-label">classifier status
             <span class="hint">live state for the active branch &middot; <a href="#" style="color: var(--ink-faint);">demo states</a></span>
           </div>
           <div class="classifier-status">
@@ -1009,11 +1011,18 @@
           <div class="field-label"></div>
           <div>
             <div id="budget-headroom-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">
-              Total: 4,600 tokens &middot; ~52,400 remaining after scene, history &amp; prompt overhead (of 65,536 window)
+              Budgets: 4,600 tokens &middot; ~52,400 free for them and the reply (65,536 window less scene, history &amp; prompt overhead)
+            </div>
+            <div id="budget-headroom-note" style="display: none; margin-top: 4px; font-size: 12px; color: var(--ink-muted); line-height: 1.45;">
+              This model's context window is unknown. <span style="text-decoration: underline;">Set window</span> in App Settings to see what remains.
             </div>
             <div id="budget-headroom-warn" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fdf6e7; border: 1px solid #d8c79b; border-left: 3px solid #b89540; border-radius: 3px; font-size: 11px; color: #6b5520;">
               <strong id="budget-headroom-tag" style="display: inline-block; padding: 1px 6px; border: 1px solid #d8c79b; border-radius: 999px; background: #fff; font-size: 10px; margin-bottom: 4px;"></strong>
               <div id="budget-headroom-detail" style="color: var(--ink-muted); line-height: 1.45;"></div>
+            </div>
+            <div id="budget-row-warn" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fdf6e7; border: 1px solid #d8c79b; border-left: 3px solid #b89540; border-radius: 3px; font-size: 11px; color: #6b5520;">
+              <strong style="display: inline-block; padding: 1px 6px; border: 1px solid #d8c79b; border-radius: 999px; background: #fff; font-size: 10px; margin-bottom: 4px;">Budget smaller than a row</strong>
+              <div style="color: var(--ink-muted); line-height: 1.45;">1 of 54 entities is over the 800-token budget and can't be retrieved. Largest: Aria, ~1,400.</div>
             </div>
             <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">
               preview: <a href="#" id="budget-headroom-cycle" style="color: var(--ink-faint);">fits</a>
@@ -1204,7 +1213,7 @@
           <span class="placeholder-text">2026-02-14 19:04</span>
         </div>
         <div class="field-row">
-          <div class="field-label">updated</div>
+          <div class="field-label">settings changed</div>
           <span class="placeholder-text">2026-03-02 21:40</span>
         </div>
         <div class="field-row">
@@ -1216,7 +1225,9 @@
           <span>3</span>
         </div>
         <div class="field-row">
-          <div class="field-label">diagnostics</div>
+          <div class="field-label">diagnostics
+            <span class="hint">shows custom JSON and model names as stored; check them before you share a copy</span>
+          </div>
           <div class="chip-row">
             <span class="add-chip" style="padding: 4px 10px;">View raw settings JSON</span>
           </div>
@@ -1493,32 +1504,40 @@
   const budgetWarn = document.getElementById('budget-headroom-warn');
   const budgetTag = document.getElementById('budget-headroom-tag');
   const budgetDetail = document.getElementById('budget-headroom-detail');
-  if (budgetCycle && budgetLine && budgetWarn && budgetTag && budgetDetail) {
+  const budgetNote = document.getElementById('budget-headroom-note');
+  const budgetRowWarn = document.getElementById('budget-row-warn');
+  if (budgetCycle && budgetLine && budgetWarn && budgetTag && budgetDetail && budgetNote && budgetRowWarn) {
     const states = [
       {
         label: 'fits',
-        line: 'Total: 4,600 tokens \u00b7 ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)',
+        line: 'Budgets: 4,600 tokens \u00b7 ~52,400 free for them and the reply (65,536 window less scene, history & prompt overhead)',
         warn: false
       },
       {
         label: 'peak warning',
-        line: 'Total: 4,600 tokens \u00b7 ~14,200 remaining after scene, history & prompt overhead (of 32,768 window)',
+        line: 'Budgets: 4,600 tokens \u00b7 ~14,200 free for them and the reply (32,768 window less scene, history & prompt overhead)',
         warn: true,
         tag: 'May exceed before chapter close',
         detail: 'Fits now, but at the 24,000-token chapter threshold only ~3,100 remain (~1,500 over).'
       },
       {
         label: 'over window',
-        line: 'Total: 4,600 tokens \u00b7 ~2,800 remaining after scene, history & prompt overhead (of 16,384 window)',
+        line: 'Budgets: 4,600 tokens \u00b7 ~2,800 free for them and the reply (16,384 window less scene, history & prompt overhead)',
         warn: true,
         tag: 'Over model window',
-        detail: 'Budgets exceed remaining ~2,800 tokens by ~1,800. Turns that fill them will be refused until budgets, history buffer, or model window change.'
+        detail: 'Budgets exceed the remaining ~2,800 tokens by ~1,800. Turns that fill them will be refused until budgets, history buffer, or model window change.'
       },
       {
         label: 'unknown window',
-        line: 'Total: 4,600 tokens \u00b7 ~13,100 tokens used by scene, history & prompt overhead',
+        line: 'Budgets: 4,600 tokens, on top of ~13,100 for scene, history & prompt overhead',
         warn: false,
-        extra: 'Model context window unknown \u2014 Set window in App Settings \u2192 Providers'
+        note: true
+      },
+      {
+        label: 'row over its budget',
+        line: 'Budgets: 4,600 tokens \u00b7 ~52,400 free for them and the reply (65,536 window less scene, history & prompt overhead)',
+        warn: false,
+        rows: true
       }
     ];
     let idx = 0;
@@ -1528,17 +1547,12 @@
       const s = states[idx];
       budgetCycle.textContent = s.label;
       budgetLine.textContent = s.line;
+      budgetNote.style.display = s.note ? 'block' : 'none';
+      budgetRowWarn.style.display = s.rows ? 'block' : 'none';
+      budgetWarn.style.display = s.warn ? 'block' : 'none';
       if (s.warn) {
-        budgetWarn.style.display = 'block';
-        budgetTag.style.display = 'inline-block';
         budgetTag.textContent = s.tag;
         budgetDetail.textContent = s.detail;
-      } else if (s.extra) {
-        budgetWarn.style.display = 'block';
-        budgetTag.style.display = 'none';
-        budgetDetail.textContent = s.extra;
-      } else {
-        budgetWarn.style.display = 'none';
       }
     });
   }

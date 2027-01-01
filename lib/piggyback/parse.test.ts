@@ -649,31 +649,36 @@ describe('readCutOffReply', () => {
     expect(readCutOffReply('The knight drew his sw')).toEqual({
       content: 'The knight drew his sw',
       inBlock: false,
+      blockOpen: false,
     })
   })
 
   it('reads an empty reply as in the prose', () => {
-    expect(readCutOffReply('')).toEqual({ content: '', inBlock: false })
+    expect(readCutOffReply('')).toEqual({ content: '', inBlock: false, blockOpen: false })
   })
 
   // blockSpans opens no span on a mention followed by prose, so neither does the cut.
   it('reads prose that mentions a root tag in passing as prose', () => {
     const raw = 'The city declared a <state> of emergency that mor'
-    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false })
+    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false, blockOpen: false })
   })
 
   it('reads a literal < earlier in the prose as prose', () => {
     const raw = 'She wrote 3 < 4 on the slate and then wa'
-    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false })
+    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false, blockOpen: false })
   })
 
   it('reads a cut in prose after an out-of-position block as in the prose', () => {
     const raw = 'Before.<state><summary>x</summary></state>After, the knight rode to'
-    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false })
+    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false, blockOpen: false })
   })
 
   it('reads a bare trailing < as a block begun, and removes it', () => {
-    expect(readCutOffReply(`${PROSE}<`)).toEqual({ content: PROSE.trimEnd(), inBlock: true })
+    expect(readCutOffReply(`${PROSE}<`)).toEqual({
+      content: PROSE.trimEnd(),
+      inBlock: true,
+      blockOpen: true,
+    })
   })
 
   // The model opens its trailing block on a line of its own.
@@ -682,25 +687,26 @@ describe('readCutOffReply', () => {
     'He sighed <su',
     'Before.\n<state><summary>x</summary></state>\nAfter, more prose <',
   ])('reads a < cut mid-line (%j) as prose, leaving the text alone', (raw) => {
-    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false })
+    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false, blockOpen: false })
   })
 
   it('reads an opener cut after an indented line start as in the block, trimming what it leaves', () => {
     expect(readCutOffReply(`${PROSE}\n \t<sta`)).toEqual({
       content: PROSE.trimEnd(),
       inBlock: true,
+      blockOpen: true,
     })
   })
 
   // The span that ends last decides, not the first one.
   it('reads a cut in a block that follows a closed one as in the block', () => {
     const raw = `${PROSE}<state><summary>x</summary></state>\n<suggestions>\n<item category="a">Dr`
-    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: true })
+    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: true, blockOpen: true })
   })
 
   it('reads a closed block after an unclosed sibling, with nothing after it, as in the block', () => {
     const raw = `${PROSE}<state><summary>x\n<suggestions><item category="a">go</item></suggestions>`
-    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: true })
+    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: true, blockOpen: false })
   })
 
   // State is emitted first, so a closed <state> block is the usual `<` before a cut <sugg.
@@ -711,21 +717,50 @@ describe('readCutOffReply', () => {
 
   it('reads a cut in prose that mentions the tag after a closed block as outside it', () => {
     const raw = `${PROSE}<state><summary>a</summary></state>\nA <state> <em>alarm</em>.`
-    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false })
+    expect(readCutOffReply(raw)).toEqual({ content: raw, inBlock: false, blockOpen: false })
   })
 
   it('reads an opener cut after a closed block as in the block, and removes it', () => {
     const closed = `${PROSE}<state>\n<summary>x</summary>\n</state>\n`
-    expect(readCutOffReply(`${closed}<sugg`)).toEqual({ content: closed.trimEnd(), inBlock: true })
+    expect(readCutOffReply(`${closed}<sugg`)).toEqual({
+      content: closed.trimEnd(),
+      inBlock: true,
+      blockOpen: true,
+    })
   })
 
   it.each(['', '  '])(
     'reads an opener cut right after a closed block on its line (%j between) as in the block',
     (gap) => {
       const closed = `${PROSE}<state><summary>x</summary></state>`
-      expect(readCutOffReply(`${closed}${gap}<sugg`)).toEqual({ content: closed, inBlock: true })
+      expect(readCutOffReply(`${closed}${gap}<sugg`)).toEqual({
+        content: closed,
+        inBlock: true,
+        blockOpen: true,
+      })
     },
   )
+
+  // data-model.md → Entry metadata shape: the end cut a block only if it left one unfinished.
+  it.each([
+    ['an unclosed block', '<state>\n<summary>x', true],
+    ['a closed block with nothing after it', '<state><summary>x</summary></state>', false],
+    ['a closed block with prose after it', '<state><summary>x</summary></state>\nThen he', false],
+    ['no trailing block', 'Then he', false],
+    [
+      'a cut in <suggestions> after </state> closed',
+      '<state><summary>x</summary></state>\n<suggestions>\n<item category="a">Dr',
+      true,
+    ],
+    // Prose follows the mention, so the cut is in the prose and marks the entry instead.
+    [
+      'an unclosed block, then a sibling mention and prose',
+      '<state><summary>x\n<suggestions> he',
+      false,
+    ],
+  ])('says whether the end left a block open: %s', (_label, ending, blockOpen) => {
+    expect(readCutOffReply(`${PROSE}${ending}`).blockOpen).toBe(blockOpen)
+  })
 
   describe.each([
     {
@@ -745,6 +780,7 @@ describe('readCutOffReply', () => {
       expect(readCutOffReply(`${PROSE}${truncated}`)).toEqual({
         content: `${PROSE}${truncated}`,
         inBlock: true,
+        blockOpen: true,
       })
     })
 
@@ -752,10 +788,12 @@ describe('readCutOffReply', () => {
       expect(readCutOffReply(`${PROSE}${closed}`)).toEqual({
         content: `${PROSE}${closed}`,
         inBlock: true,
+        blockOpen: false,
       })
       expect(readCutOffReply(`${PROSE}${closed}\n\n`)).toEqual({
         content: `${PROSE}${closed}\n\n`,
         inBlock: true,
+        blockOpen: false,
       })
     })
 
@@ -765,6 +803,7 @@ describe('readCutOffReply', () => {
         expect(readCutOffReply(`${PROSE}${fragment}`)).toEqual({
           content: PROSE.trimEnd(),
           inBlock: true,
+          blockOpen: true,
         })
       },
     )

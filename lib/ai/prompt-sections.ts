@@ -3,10 +3,11 @@ import { logger } from '@/lib/diagnostics'
 import { PROMPT_SECTION_IDS, type HalfSections, type PromptSectionId } from '@/lib/prompts'
 
 import { countPromptText, countWithStoredProse } from './context-window'
+import type { PromptHalves } from './generate'
 
 type Halves = { readonly system: HalfSections; readonly user: HalfSections }
 
-/** A render split by section (architecture.md → Prompt sections), for the call that sends it. */
+/** A render split by section (architecture.md → Prompt sections), to send or only to count. */
 export type PromptSectionsInput = {
   readonly halves: Halves
   /**
@@ -35,19 +36,9 @@ const joinedHistory = (half: HalfSections): string =>
 
 /**
  * Counts each section through the count cache, so one unchanged since the last call costs nothing,
- * and the user half's `history` from stored counts when it is priced. `contract` holds the texts the
- * call layer adds to the request, counted under `output` and never into the user half.
+ * and the user half's `history` from stored counts when it is priced.
  */
-export function countSections(
-  input: PromptSectionsInput,
-  opts: {
-    contract?: readonly string[]
-    providerId: string
-    modelId: string
-    actionId?: string
-  },
-): CountedSections {
-  const startedAt = performance.now()
+function tallySections(input: PromptSectionsInput): CountedSections {
   const named: Partial<Record<PromptSectionId, number>> = {}
   const add = (id: PromptSectionId, tokens: number): void => {
     named[id] = (named[id] ?? 0) + tokens
@@ -81,7 +72,25 @@ export function countSections(
       userTokens += tokens
     }
   }
-  for (const text of opts.contract ?? []) add('output', countPromptText(text))
+  return { named, userTokens }
+}
+
+/**
+ * The sections' counts for a call about to be sent, logged. `contract` holds the texts the call
+ * layer adds to the request, counted under `output` and never into the user half.
+ */
+export function countSections(
+  input: PromptSectionsInput,
+  opts: {
+    contract?: readonly string[]
+    providerId: string
+    modelId: string
+    actionId?: string
+  },
+): CountedSections {
+  const startedAt = performance.now()
+  const { named, userTokens } = tallySections(input)
+  for (const text of opts.contract ?? []) named.output = (named.output ?? 0) + countPromptText(text)
 
   logger.debug(
     'provider.prompt_sections',
@@ -89,11 +98,24 @@ export function countSections(
       providerId: opts.providerId,
       modelId: opts.modelId,
       ms: Math.round(performance.now() - startedAt),
-      ...(history !== undefined ? { renderMs: Math.round(history.renderMs) } : {}),
+      ...(input.history !== undefined ? { renderMs: Math.round(input.history.renderMs) } : {}),
     },
     opts.actionId === undefined ? undefined : { actionId: opts.actionId },
   )
   return { named, userTokens }
+}
+
+/**
+ * What the pre-send check would count for this prompt streamed with these sections, without
+ * sending, logging or priming it (architecture.md → The pre-send check). A structured call's
+ * contract isn't in it.
+ */
+export function promptEstimateOf(prompt: PromptHalves, sections?: PromptSectionsInput): number {
+  // promptParams leaves a blank system half out of the request.
+  const system = prompt.system.trim() === '' ? 0 : countPromptText(prompt.system)
+  const user =
+    sections === undefined ? countPromptText(prompt.user) : tallySections(sections).userTokens
+  return system + user
 }
 
 /**

@@ -35,12 +35,16 @@ import {
   isClassifierHeld,
   nextMemoryRun,
   owedWorkAtSend,
+  owedWorkOn,
   passChainsTo,
+  passLiveIn,
   passStartedAlone,
   perTurnChainsTo,
+  readClassifierPanel,
   readClassifierStatus,
   unprocessedEntryCount,
   unprocessedThroughChapter,
+  type OwedWorkRead,
 } from './memory-chain'
 import { PER_TURN_KIND } from './per-turn'
 import { ensurePeriodicClassifierPipelineRegistered } from './periodic-classifier'
@@ -252,7 +256,7 @@ describe('unprocessedEntryCount', () => {
   // Differencing MAX(position) against the watermark instead would count the
   // technical rows the window filters out, firing the cadence early.
   it('counts classifiable turns past the watermark, ignoring system rows', async () => {
-    const { db, runInTransaction } = await createTestDb()
+    const { db } = await createTestDb()
     await db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
     await db.insert(branches).values({ id: 'b1', storyId: 's1', name: 'm', createdAt: 1 })
     const kinds = ['ai_reply', 'system', 'user_input', 'system', 'ai_reply'] as const
@@ -268,9 +272,9 @@ describe('unprocessedEntryCount', () => {
         createdAt: 1,
       } as never)
 
-    expect(await unprocessedEntryCount('b1', null, { db, runInTransaction })).toBe(3)
-    expect(await unprocessedEntryCount('b1', 2, { db, runInTransaction })).toBe(2)
-    expect(await unprocessedEntryCount('b1', 5, { db, runInTransaction })).toBe(0)
+    expect(await unprocessedEntryCount('b1', null, { db })).toBe(3)
+    expect(await unprocessedEntryCount('b1', 2, { db })).toBe(2)
+    expect(await unprocessedEntryCount('b1', 5, { db })).toBe(0)
   })
 })
 
@@ -859,6 +863,332 @@ describe('owedWorkAtSend', () => {
 
     expect(await owedWorkAtSend('b1', ctx)).toBeNull()
     expect(generationStore.getTxState().deferred.get('b1')).toEqual({ close: true })
+  })
+
+  it.each([
+    ['open on another branch', () => openStory(1, { storyId: 's1', branchId: 'b2' })],
+    ['closed', () => currentStoryStore.clear()],
+  ])(
+    'holds a branch left running, over a deferred pass, while the story is %s',
+    async (_label, setOpen) => {
+      const { db, ctx } = await makeHarness()
+      await setStatus(db, { state: 'running' })
+      deferOnB1(PERIODIC_CLASSIFIER_KIND, 'pass')
+      setOpen()
+
+      expect(await owedWorkAtSend('b1', ctx)).toBe('held')
+    },
+  )
+})
+
+// A branch under a story's stored settings, whether or not that story is open.
+function storyOnB1(over: Partial<Settings> = {}): { branchId: string; settings: Settings } {
+  return { branchId: 'b1', settings: { ...STORY_SETTINGS, ...over } }
+}
+
+// classifier.md → Status block: a screen asks for Send's decision without taking Send's clear.
+describe('owedWorkOn', () => {
+  const ON_THE_OPEN_BRANCH: [string, (db: Db) => Promise<void>, OwedWorkRead][] = [
+    [
+      'a held branch, over deferred work, an owed close and a due cadence',
+      async (db) => {
+        await seedEntries(db, 4)
+        await setStatus(db, { state: 'running' })
+        openStory(1)
+        deferOnB1(PERIODIC_CLASSIFIER_KIND, 'pass')
+        deferOnB1(CHAPTER_CLOSE_KIND, 'close')
+        generationStore.setPendingClose('b1', { endEntryId: 'e2' })
+      },
+      { work: 'held', closeOwed: null },
+    ],
+    [
+      'a live pass that persisted running',
+      async (db) => {
+        await seedEntries(db, 4)
+        await setStatus(db, { state: 'running' })
+        openStory(1)
+        generationStore.startRun(passRun())
+      },
+      { work: null, closeOwed: false },
+    ],
+    [
+      'a deferred pass under a cadence not due',
+      async (db) => {
+        await seedEntries(db, 1)
+        openStory(8)
+        deferOnB1(PERIODIC_CLASSIFIER_KIND, 'pass')
+      },
+      { work: 'pass', closeOwed: false },
+    ],
+    [
+      'a close owed over unprocessed entries',
+      async (db) => {
+        await owedRegion(db)
+      },
+      { work: 'pass', closeOwed: true },
+    ],
+    [
+      'a close owed with no entry unprocessed',
+      async (db) => {
+        await owedRegion(db, { processedThrough: 3 })
+      },
+      { work: 'close', closeOwed: true },
+    ],
+    [
+      'a deferred close still owed',
+      async (db) => {
+        await seedEntries(db, 2)
+        await setStatus(db, { processedThrough: 2 })
+        openStory(50)
+        deferOnB1(CHAPTER_CLOSE_KIND, 'close')
+        generationStore.setPendingClose('b1', { endEntryId: 'e2' })
+      },
+      { work: 'close', closeOwed: true },
+    ],
+    [
+      'a close record no close is owed on any more, which Send clears',
+      async (db) => {
+        await seedEntries(db, 1)
+        openStory(8)
+        deferOnB1(CHAPTER_CLOSE_KIND, 'close')
+      },
+      { work: null, closeOwed: false },
+    ],
+    [
+      'the same record beside a deferred pass',
+      async (db) => {
+        await seedEntries(db, 1)
+        openStory(8)
+        deferOnB1(PERIODIC_CLASSIFIER_KIND, 'pass')
+        deferOnB1(CHAPTER_CLOSE_KIND, 'close')
+      },
+      { work: 'pass', closeOwed: false },
+    ],
+    [
+      'a cadence due over the watermark',
+      async (db) => {
+        await seedEntries(db, 6)
+        await setStatus(db, { processedThrough: 2 })
+        openStory(4)
+      },
+      { work: 'pass', closeOwed: false },
+    ],
+    [
+      'a cadence one entry short',
+      async (db) => {
+        await seedEntries(db, 6)
+        await setStatus(db, { processedThrough: 2 })
+        openStory(5)
+      },
+      { work: null, closeOwed: false },
+    ],
+    [
+      'a failed status with the cadence due',
+      async (db) => {
+        await seedEntries(db, 2)
+        await setStatus(db, { state: 'failed', lastError: 'invalid key' })
+        openStory(2)
+      },
+      { work: 'pass', closeOwed: false },
+    ],
+  ]
+
+  it.each(ON_THE_OPEN_BRANCH)(
+    "gives Send's answer and leaves the records alone: %s",
+    async (_label, arrange, expected) => {
+      const { db, ctx } = await makeHarness()
+      await arrange(db)
+      const open = currentStoryStore.getCurrentStory()
+      if (open === null) throw new Error('the case opened no story')
+      const { deferred } = generationStore.getTxState()
+
+      expect(await owedWorkOn(open, { db })).toEqual(expected)
+      expect(generationStore.getTxState().deferred).toBe(deferred)
+      expect(await owedWorkAtSend('b1', ctx)).toBe(expected.work)
+    },
+  )
+
+  // Held, whether a close is owed isn't read, so Send can't tell the record is stale.
+  it("leaves a held branch's close record to a later Send", async () => {
+    const { db, ctx } = await makeHarness()
+    await seedEntries(db, 1)
+    await setStatus(db, { state: 'running' })
+    openStory(8)
+    deferOnB1(CHAPTER_CLOSE_KIND, 'close')
+
+    expect(await owedWorkAtSend('b1', ctx)).toBe('held')
+    expect(generationStore.getTxState().deferred.get('b1')).toEqual({ close: true })
+  })
+
+  describe('with no story open', () => {
+    it('reads the cadence from the settings it is given, which Send has none of', async () => {
+      const { db, ctx } = await makeHarness()
+      await seedEntries(db, 4)
+
+      expect(await owedWorkOn(storyOnB1({ classifierCadence: 4 }), { db })).toEqual({
+        work: 'pass',
+        closeOwed: false,
+      })
+      expect(await owedWorkAtSend('b1', ctx)).toBeNull()
+    })
+
+    it('owes a deferred pass, as Send does', async () => {
+      const { db, ctx } = await makeHarness()
+      await seedEntries(db, 1)
+      deferOnB1(PERIODIC_CLASSIFIER_KIND, 'pass')
+
+      expect((await owedWorkOn(storyOnB1({ classifierCadence: 50 }), { db })).work).toBe('pass')
+      expect(await owedWorkAtSend('b1', ctx)).toBe('pass')
+    })
+
+    it('owes the pass before a close due under the settings it is given', async () => {
+      const { db } = await makeHarness()
+      await seedRegion(db, ['opening', 'user_action', 'ai_reply'])
+
+      const story = storyOnB1({ classifierCadence: 50, chapterTokenThreshold: 300 })
+      expect(await owedWorkOn(story, { db })).toEqual({ work: 'pass', closeOwed: true })
+    })
+
+    it.each([
+      [2, 'pass'],
+      [3, null],
+    ] as const)(
+      'over a failed status, a cadence of %i on two entries owes %s',
+      async (classifierCadence, work) => {
+        const { db } = await makeHarness()
+        await seedEntries(db, 2)
+        await setStatus(db, { state: 'failed', lastError: 'invalid key' })
+
+        expect((await owedWorkOn(storyOnB1({ classifierCadence }), { db })).work).toBe(work)
+      },
+    )
+  })
+})
+
+// Story Settings can open on a story while the reader holds another.
+describe('owedWorkOn with another story open', () => {
+  const openElsewhere = () => {
+    currentStoryStore.set({
+      storyId: 's2',
+      branchId: 'b2',
+      definition: STORY_DEFINITION,
+      settings: { ...STORY_SETTINGS, classifierCadence: 1, chapterAutoClose: false },
+    })
+  }
+
+  it('owes a close due on its own branch, whatever the open story closes', async () => {
+    const { db } = await makeHarness()
+    await seedRegion(db, ['opening', 'user_action', 'ai_reply'])
+    openElsewhere()
+
+    const story = storyOnB1({ classifierCadence: 50, chapterTokenThreshold: 300 })
+    expect(await owedWorkOn(story, { db })).toEqual({ work: 'pass', closeOwed: true })
+  })
+
+  it("owes nothing under its own cadence, though the open story's is due", async () => {
+    const { db } = await makeHarness()
+    await seedEntries(db, 2)
+    openElsewhere()
+
+    const story = storyOnB1({ classifierCadence: 50 })
+    expect(await owedWorkOn(story, { db })).toEqual({ work: null, closeOwed: false })
+  })
+})
+
+describe('passLiveIn', () => {
+  const RUNS: [string, RunState[], boolean][] = [
+    ['no run', [], false],
+    ['a pass on the branch', [passRun()], true],
+    ['a pass on another branch', [passRun({ branchId: 'b2' })], false],
+    ['a turn on the branch', [turnRun()], false],
+    ['a pass here beside a turn elsewhere', [turnRun({ branchId: 'b2' }), passRun()], true],
+  ]
+
+  it.each(RUNS)('reads %s', (_label, runs, live) => {
+    const byId = new Map(runs.map((run): [string, RunState] => [run.runId, run]))
+    expect(passLiveIn({ runs: byId }, 'b1')).toBe(live)
+  })
+})
+
+// classifier.md → Status block, for a screen that is often entered with no story open.
+describe('readClassifierPanel', () => {
+  // Past a watermark of 3: a system row, which no pass reads, an action and a reply.
+  async function seedFailedAtThree(db: Db): Promise<void> {
+    await seedRegion(db, [
+      'opening',
+      'user_action',
+      'ai_reply',
+      'system',
+      'user_action',
+      'ai_reply',
+    ])
+    await setStatus(db, {
+      state: 'failed',
+      lastSuccessAt: 1000,
+      lastError: 'rate limited',
+      processedThrough: 3,
+    })
+  }
+
+  it.each([
+    [2, 'pass'],
+    [3, null],
+  ] as const)(
+    'gives the status, the entries waiting and the work a cadence of %i owes: %s',
+    async (classifierCadence, work) => {
+      const { db } = await makeHarness()
+      await seedFailedAtThree(db)
+
+      expect(await readClassifierPanel(storyOnB1({ classifierCadence }), { db })).toEqual({
+        status: {
+          state: 'failed',
+          lastSuccessAt: 1000,
+          lastError: 'rate limited',
+          processedThrough: 3,
+        },
+        waiting: 2,
+        work,
+      })
+    },
+  )
+
+  it('reads idle with nothing waiting on a branch with no entries', async () => {
+    const { db } = await makeHarness()
+
+    expect(await readClassifierPanel(storyOnB1(), { db })).toEqual({
+      status: { state: 'idle', lastSuccessAt: null, lastError: null, processedThrough: null },
+      waiting: 0,
+      work: null,
+    })
+  })
+
+  it('reads a branch a pass left running as held', async () => {
+    const { db } = await makeHarness()
+    await seedEntries(db, 2)
+    await setStatus(db, { state: 'running' })
+
+    const read = await readClassifierPanel(storyOnB1({ classifierCadence: 1 }), { db })
+
+    expect(read).toMatchObject({ status: { state: 'running' }, waiting: 2, work: 'held' })
+  })
+
+  // A close record nothing owes is what Send would clear.
+  it('writes no row and no store state', async () => {
+    const { db } = await makeHarness()
+    await seedFailedAtThree(db)
+    deferOnB1(CHAPTER_CLOSE_KIND, 'close')
+    const rows = async () => ({
+      branches: await db.select().from(branches),
+      entries: await db.select().from(storyEntries),
+      runs: await db.select().from(pipelineRuns),
+    })
+    const before = await rows()
+    const txState = generationStore.getTxState()
+
+    await readClassifierPanel(storyOnB1({ classifierCadence: 2 }), { db })
+
+    expect(await rows()).toEqual(before)
+    expect(generationStore.getTxState()).toBe(txState)
   })
 })
 

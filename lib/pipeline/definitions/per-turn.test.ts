@@ -2896,20 +2896,21 @@ describe('narrative fold — creates', () => {
   })
 
   // A cancel during an item's match embed must end it rather than wait out a slow provider.
-  it("hands the run's signal to the item match embed, so a cancel ends it", async () => {
+  it('ends the item match embed when the run is cancelled while it waits', async () => {
     await seedTurn([
       ...baseWorld(),
       worldRow({ id: OLD_KEY, kind: 'item', name: 'rusted key', description: 'an iron key' }),
     ])
     const controller = new AbortController()
-    const embedSignals: (AbortSignal | undefined)[] = []
-    configureClassifierEmbedder(async (texts, signal) => {
+    const embedSignals: AbortSignal[] = []
+    configureClassifierEmbedder((_texts, signal) => {
       embedSignals.push(signal)
-      return { vectors: texts.map(() => new Float32Array([1, 0])), dim: 2 }
+      queueMicrotask(() => controller.abort())
+      return new Promise(() => {})
     })
-    await foldTurn(CREATE_REPLY, { signal: controller.signal })
-    expect(embedSignals).toHaveLength(1)
-    expect(embedSignals[0]).toBe(controller.signal)
+    const { result } = await foldTurn(CREATE_REPLY, { signal: controller.signal })
+    expect(result).toEqual({ status: 'aborted' })
+    expect(embedSignals.map((signal) => signal.aborted)).toEqual([true])
   })
 
   it("hands the run's action id to the item match embed, so its call joins the run", async () => {
@@ -3296,7 +3297,7 @@ describe('narrative — how the reply ended', () => {
   })
 
   // piggyback.md → Parse strategy: a cut block holding no create or drop parses clean.
-  it('marks nothing when the cut falls in the trailing block, which reads as before', async () => {
+  it('marks no cutOff when the cut falls in the trailing block, which reads as before', async () => {
     const { result, entry, intermediates, log } = await runReply({
       text: 'The knight drew his sword.\n<state><world_time_delta>30</world_time_delta>',
       finishReason: 'length',
@@ -3311,6 +3312,7 @@ describe('narrative — how the reply ended', () => {
       worldTimeDelta: 30,
     })
     expect(entry?.metadata?.stateReport?.failedFields).toBeUndefined()
+    expect(entry?.metadata?.stateReport?.blockCutOff).toBe(true)
     expect(intermediates.piggybackOutcome).toEqual({ attempted: true, succeeded: true })
     expect(log.warn).toHaveBeenCalledWith(
       'provider.reply_cut_off',
@@ -3349,6 +3351,93 @@ describe('narrative — how the reply ended', () => {
         outcome: 'in-block',
       }),
     )
+  })
+
+  // data-model.md → Cut-off mark: a cut in the trailing block marks the narrative's report, one in
+  // the prose marks the entry, never both.
+  it.each([
+    ['right after the opener, at the length limit', '<state>', 'length'],
+    ['inside the opener, at the length limit', '<sta', 'length'],
+    ['right after the opener, with no finish signal', '<state>', 'other'],
+    ['right after the opener, by the content filter', '<state>', 'content-filter'],
+  ])('marks the report alone when the cut fails the block (%s)', async (_label, block, reason) => {
+    const { entry } = await runReply({
+      text: `The knight drew his sword.\n${block}`,
+      finishReason: reason,
+      piggyback: true,
+    })
+
+    expect(entry?.metadata?.stateReport).toMatchObject({
+      layer: 'piggyback_tagged_block',
+      failedFields: [{ field: 'state' }],
+      blockCutOff: true,
+    })
+    expect(entry?.metadata).not.toHaveProperty('cutOff')
+  })
+
+  it('marks the entry alone when the cut falls in the prose, so no block came', async () => {
+    const { entry } = await runReply({ text: PROSE, finishReason: 'length', piggyback: true })
+
+    expect(entry?.metadata?.cutOff).toStrictEqual({ cause: 'unknown' })
+    expect(entry?.metadata?.stateReport).toMatchObject({ failedFields: [{ field: 'state' }] })
+    expect(entry?.metadata?.stateReport).not.toHaveProperty('blockCutOff')
+  })
+
+  // A closed block was written whole, so the end of the reply cut nothing.
+  it.each([
+    ['at the length limit', 'length'],
+    ['with no finish signal', 'other'],
+  ])('marks neither when a closed block fails on a reply stopped %s', async (_label, reason) => {
+    const { entry } = await runReply({
+      text: 'The knight drew his sword.\n<state><scene_entities>c99</scene_entities></state>',
+      finishReason: reason,
+      piggyback: true,
+    })
+
+    expect(entry?.metadata?.stateReport).toMatchObject({
+      layer: 'piggyback_tagged_block',
+      failedFields: [{ field: 'sceneEntities' }],
+    })
+    expect(entry?.metadata?.stateReport).not.toHaveProperty('blockCutOff')
+    expect(entry?.metadata).not.toHaveProperty('cutOff')
+  })
+
+  it('marks the report when the cut falls in <suggestions> after </state> closed', async () => {
+    const { entry } = await runReply({
+      text: `The knight drew his sword.\n${BLOCK}\n<suggestions>\n<item category="a">Dr`,
+      finishReason: 'length',
+      piggyback: true,
+    })
+
+    expect(entry?.metadata?.stateReport).toMatchObject({ worldTimeDelta: 30, blockCutOff: true })
+    expect(entry?.metadata).not.toHaveProperty('cutOff')
+  })
+
+  it.each([
+    ['a whole block', BLOCK],
+    ['a block that failed', '<state>'],
+  ])('marks neither on a finished reply with %s', async (_label, block) => {
+    const { entry } = await runReply({
+      text: `The knight drew his sword.\n${block}`,
+      finishReason: 'stop',
+      piggyback: true,
+    })
+
+    expect(entry?.metadata?.stateReport?.layer).toBe('piggyback_tagged_block')
+    expect(entry?.metadata?.stateReport).not.toHaveProperty('blockCutOff')
+    expect(entry?.metadata).not.toHaveProperty('cutOff')
+  })
+
+  // With piggyback off the narrative reports nothing, so the mark has nowhere to go.
+  it('writes no report for a cut in the block with piggyback off', async () => {
+    const { entry } = await runReply({
+      text: 'The knight drew his sword.\n<state>',
+      finishReason: 'length',
+    })
+
+    expect(entry?.content).toBe('The knight drew his sword.')
+    expect(entry?.metadata).not.toHaveProperty('stateReport')
+    expect(entry?.metadata).not.toHaveProperty('cutOff')
   })
 
   // A cut reply that is only a block fails too, or the entry would be markup.

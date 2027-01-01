@@ -21,6 +21,14 @@ export {
   __runTimeEmbeddingProbeConfigured,
   type RunTimeEmbeddingProbe,
 } from './definitions/run-time-embedding-probe'
+export {
+  estimateNarrativeBaseline,
+  narrativeBaselinePrompt,
+  readBranchRowCosts,
+  type BaselineReadCtx,
+  type NarrativeBaseline,
+  type NarrativeBaselineInput,
+} from './definitions/narrative-baseline'
 export { readSceneSource } from './definitions/entry-reads'
 export { ensurePeriodicClassifierPipelineRegistered } from './definitions/periodic-classifier'
 export {
@@ -34,9 +42,16 @@ export {
   closeOwed,
   isClassifierHeld,
   owedWorkAtSend,
+  owedWorkOn,
+  passLiveIn,
+  readClassifierPanel,
   readClassifierStatus,
   unprocessedEntryCount,
   unprocessedThroughChapter,
+  type ClassifierPanelRead,
+  type OwedWork,
+  type OwedWorkRead,
+  type OwedWorkSettings,
 } from './definitions/memory-chain'
 export { runClassifierPass } from './definitions/classifier-pass'
 export {

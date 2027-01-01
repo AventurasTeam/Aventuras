@@ -61,7 +61,11 @@ import {
 } from '@/lib/stores'
 
 import { providerReply, realGenerateStructured, timedOut } from './__tests__/stalled-provider'
-import { __resetClassifierEmbedder, configureClassifierEmbedder } from './description-embedder'
+import {
+  __resetClassifierEmbedder,
+  configureClassifierEmbedder,
+  type RunEmbedDescriptions,
+} from './description-embedder'
 import { passChainsTo, unprocessedEntryCount } from './memory-chain'
 import { PER_TURN_KIND } from './per-turn'
 import {
@@ -1837,7 +1841,7 @@ describe('periodicClassifierPhase', () => {
 
     expect(embedder).toHaveBeenCalledWith(
       ['The courier from the ford.', 'A courier.'],
-      h.ctx.abortSignal,
+      expect.any(AbortSignal),
       h.ctx.actionId,
     )
     const actions = events.map((e) => (e as { action: { kind: string; payload: unknown } }).action)
@@ -1849,6 +1853,158 @@ describe('periodicClassifierPhase', () => {
     ])
     expect(actions[0].payload).toMatchObject({ id: CHAR_KAEL })
     expect(actions[2].payload).toMatchObject({ entry: { entityId: CHAR_KAEL } })
+  })
+
+  // classifier.md → Disambiguation, Similarity: a hung embedder costs the pass one bound, not one
+  // for each candidate.
+  describe('an embedder that stops answering', () => {
+    const CHAR_DOV = 'char_33333333-3333-3333-3333-333333333333'
+    const CAST = [
+      { id: CHAR_KAEL, name: 'Kael' },
+      { id: CHAR_ARIA, name: 'Aria' },
+      { id: CHAR_DOV, name: 'Dov' },
+    ]
+    // The faction loop runs after the characters, on the same breaker.
+    const FACT_FERRY = 'fact_44444444-4444-4444-4444-444444444444'
+    const FACTION = { id: FACT_FERRY, name: 'The Ferry Guild' }
+
+    beforeEach(() => {
+      clearBuffers()
+      configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+      vi.mocked(generateStructured).mockResolvedValue({
+        status: 'ok',
+        recoverable: [],
+        value: extraction({
+          newCharacters: CAST.map(({ name }) => ({
+            handle: `new:${name.toLowerCase()}`,
+            name,
+            description: 'A courier.',
+            keywords: [],
+            sourceTurn: 't1',
+          })),
+          newFactions: [
+            {
+              handle: 'new:ferry',
+              name: FACTION.name,
+              description: 'Boatmen.',
+              keywords: [],
+              sourceTurn: 't1',
+            },
+          ],
+        }),
+      })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const hangs: RunEmbedDescriptions = () => new Promise(() => {})
+
+    // Every call after the first hangs. `reached` settles as the first is made, so a test starts
+    // the clock there rather than guess how long the pass's reads take.
+    function wireEmbedder(first: RunEmbedDescriptions) {
+      let reach = (): void => {}
+      const reached = new Promise<void>((resolve) => {
+        reach = resolve
+      })
+      const embedder = vi.fn<RunEmbedDescriptions>(hangs)
+      embedder.mockImplementationOnce((...args) => {
+        reach()
+        return first(...args)
+      })
+      configureClassifierEmbedder(embedder)
+      return { embedder, reached }
+    }
+
+    async function startPass() {
+      const seeded = (id: string, kind: 'character' | 'faction', name: string) =>
+        ({
+          id,
+          branchId: 'b1',
+          kind,
+          name,
+          status: 'active',
+          description: `${name}, described.`,
+          keywords: [],
+          state: null,
+          createdAt: 1,
+        }) as unknown as Entity
+      const namesakes = [
+        ...CAST.map(({ id, name }) => seeded(id, 'character', name)),
+        seeded(FACTION.id, 'faction', FACTION.name),
+      ]
+      const h = await ctxWith({ processedThrough: 0, headPosition: 2, entities: namesakes })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const settled = vi.fn()
+      const pass = drain(h.ctx)
+      void pass.then(settled)
+      return { pass, settled }
+    }
+
+    const flagsOf = (events: readonly unknown[]) =>
+      events
+        .map((e) => (e as { action: PipelineAction }).action)
+        .flatMap((a) => (a.kind === 'createEntity' ? [a.payload.entry] : []))
+        .map((entry) => [entry.name, entry.nameCollisionPartnerId, entry.nameCollisionReason])
+
+    const embedWarnings = () =>
+      getDiagnosticsSnapshot()
+        .logEntries.filter((e) => e.kind === 'classifier.description_embed_failed')
+        .map((e) => [e.level, e.actionId, e.fields])
+
+    const TIMED_OUT = ['warn', 'a1', { error: 'description embed timed out after 30000ms' }]
+
+    it('is called once, and every candidate is created flagged after one bound', async () => {
+      const { embedder, reached } = wireEmbedder(hangs)
+      const { pass, settled } = await startPass()
+
+      await reached
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(embedder).toHaveBeenCalledOnce()
+
+      const { events, result } = await pass
+      expect(result).toEqual({ status: 'completed' })
+      expect(flagsOf(events)).toEqual([
+        ['Kael', CHAR_KAEL, 'no-signal'],
+        ['Aria', CHAR_ARIA, 'no-signal'],
+        ['Dov', CHAR_DOV, 'no-signal'],
+        ['The Ferry Guild', FACT_FERRY, 'no-signal'],
+      ])
+      expect(embedWarnings()).toEqual([TIMED_OUT])
+    })
+
+    it('gives the next candidate its own bound after a slow answer', async () => {
+      const { embedder, reached } = wireEmbedder(
+        (texts) =>
+          new Promise((resolve) => {
+            setTimeout(
+              () => resolve({ vectors: texts.map(() => Float32Array.from([1, 0, 0])), dim: 3 }),
+              29_000,
+            )
+          }),
+      )
+      const { pass, settled } = await startPass()
+
+      await reached
+      await vi.advanceTimersByTimeAsync(29_000)
+      expect(embedder).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(embedder).toHaveBeenCalledTimes(2)
+
+      const { events, result } = await pass
+      expect(result).toEqual({ status: 'completed' })
+      // Kael scored alike, so his row took the mention.
+      expect(flagsOf(events)).toEqual([
+        ['Aria', CHAR_ARIA, 'no-signal'],
+        ['Dov', CHAR_DOV, 'no-signal'],
+        ['The Ferry Guild', FACT_FERRY, 'no-signal'],
+      ])
+      expect(embedWarnings()).toEqual([TIMED_OUT])
+    })
   })
 
   // Under the gate nothing writes the roster during the call, so the pass never re-reads it.

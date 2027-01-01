@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router'
 import { ChevronDown, ChevronRight, X } from 'lucide-react-native'
 import {
   useCallback,
@@ -13,11 +12,8 @@ import {
 } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
-import { settingsWindowEditHref } from '@/components/app-settings/settings-links'
 import type { ModelSettingsDraft } from '@/components/compounds/model-settings-draft'
 import { ModelSettingsForm } from '@/components/compounds/model-settings-form'
-import type { ModelRef } from '@/components/compounds/provider-model-picker'
-import { openSetWindow } from '@/components/reader/set-window'
 import { useSettingsPaneScroll } from '@/components/shells/settings-pane-scroll'
 import { Heading } from '@/components/ui/heading'
 import { Icon } from '@/components/ui/icon'
@@ -46,7 +42,8 @@ import {
   type ChainDescription,
   type OverrideRows,
 } from './models-panel-state'
-import { useStorySettingsSaveSession, useStorySettingsSection } from './save-session'
+import { useStorySettingsSection } from './save-session'
+import { useSetWindowPush } from './set-window'
 import { useHeldEdits, type HeldEditsRules } from './use-held-edits'
 
 type ModelsPanelProps = {
@@ -79,7 +76,7 @@ function chainText(chain: ChainDescription): string {
 }
 
 const ROW_RULES: HeldEditsRules<OverrideRows> = {
-  // Not the baseline: a row held through a save whose re-read failed keeps the one it was edited over.
+  // Not the baseline: an edit keeps the one it was made over, whoever stores its values.
   same: (edit, stored) => deepEqual(edit?.draft, stored?.draft),
   // Custom JSON as typed can differ from the stored text and hold the same value.
   savesSame: (target, edits, stored) => savesSameRow(target, edits[target], stored[target]),
@@ -203,8 +200,7 @@ export function ModelsPanel({
   landingSlot = null,
   onLandingDone,
 }: ModelsPanelProps) {
-  const router = useRouter()
-  const session = useStorySettingsSaveSession()
+  const onSetWindow = useSetWindowPush()
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
   const profiles = appSettingsStore.useAppSettings((s) => s.profiles)
   const assignments = appSettingsStore.useAppSettings((s) => s.assignments)
@@ -262,15 +258,6 @@ export function ModelsPanel({
     setOpenRows((prev) => withoutTarget(prev, target))
     setPending((prev) => prev.filter((agent) => agent !== target))
   }
-
-  // A push, as the reader's fix actions push, through the session's guard (C4: no story-leave).
-  const setWindowFor = (target: StoryOverrideTarget) => (ref: ModelRef) =>
-    openSetWindow({
-      href: () => settingsWindowEditHref(ref.providerId, ref.modelId),
-      guard: session.requestLeave,
-      open: (href) => router.push(href),
-      fields: { target },
-    })
 
   const shownTargets = STORY_OVERRIDE_TARGETS.filter(
     (target) => target === 'narrative' || rows[target] !== undefined || pending.includes(target),
@@ -350,7 +337,7 @@ export function ModelsPanel({
                 owner={{ kind: 'override', target }}
                 value={row?.draft ?? NO_MODEL}
                 onChange={(next) => changeRow(target, next)}
-                onSetWindow={setWindowFor(target)}
+                onSetWindow={onSetWindow}
                 placeholder={t('storySettings:models.pickModel')}
                 settingsWrapper={
                   row === undefined
