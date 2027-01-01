@@ -20,12 +20,11 @@ export type SectionDirtyState<TTab extends string> = {
  */
 export type SaveSessionSnapshot<TTab extends string> = {
   readonly dirtyFields: readonly string[]
-  /** First dirty-and-invalid section's reason, in rail order. */
-  readonly invalidReason?: string
-  /** Which section `invalidReason` came from. Logged instead of the translated copy. */
-  readonly invalidSectionId?: string
-  /** That section's tab, so the bar can say where the problem is. */
-  readonly invalidTab?: TTab
+  /**
+   * The first dirty section, in rail order, whose draft can't be written. `sectionId` is what logs
+   * name: the reason is translated copy.
+   */
+  readonly invalid?: { readonly reason: string; readonly sectionId: string; readonly tab: TTab }
   /** Dirty flagged fields across every section, in rail order. Empty when none. */
   readonly flaggedFields: readonly FlaggedField[]
 }
@@ -85,9 +84,7 @@ export function computeSessionSnapshot<TTab extends string>(
   return {
     dirtyFields,
     flaggedFields,
-    invalidReason: invalid.invalidReason,
-    invalidSectionId: invalid.id,
-    invalidTab: invalid.tab,
+    invalid: { reason: invalid.invalidReason, sectionId: invalid.id, tab: invalid.tab },
   }
 }
 

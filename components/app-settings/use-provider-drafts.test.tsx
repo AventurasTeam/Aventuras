@@ -122,13 +122,13 @@ describe('useProviderDrafts with its sections', () => {
     expect(probe().session.snapshot.dirtyFields).toEqual([
       providerFieldLabel('displayName', LOCAL.displayName),
     ])
-    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+    expect(probe().session.snapshot.invalid?.reason).toBeUndefined()
   })
 
   it('names its provider in a fault reason, so the bar says which card it means', () => {
     mount()
     edit(LOCAL, { displayName: '   ' })
-    expect(probe().session.snapshot.invalidReason).toBe(
+    expect(probe().session.snapshot.invalid?.reason).toBe(
       `Local llama.cpp: ${t('settings:providers.draft.faults.blankName')}`,
     )
   })
@@ -143,7 +143,7 @@ describe('useProviderDrafts with its sections', () => {
     expect(probe().session.snapshot.dirtyFields).toEqual([
       providerFieldLabel('displayName', LOCAL.displayName),
     ])
-    expect(probe().session.snapshot.invalidReason).toBe(reason)
+    expect(probe().session.snapshot.invalid?.reason).toBe(reason)
 
     let outcome: unknown
     await act(async () => {
@@ -162,7 +162,7 @@ describe('useProviderDrafts with its sections', () => {
     edit(LOCAL, { key: { mode: 'replaced', value: 'sk-new-0001' } })
     await storeProviders([{ ...LOCAL, displayName: 'Renamed' }, CLOUD])
     await storeProviders([CLOUD])
-    expect(probe().session.snapshot.invalidReason).toBe(
+    expect(probe().session.snapshot.invalid?.reason).toBe(
       t('settings:providers.panel.gone', { name: 'Renamed' }),
     )
   })

@@ -245,12 +245,14 @@ block as cut off, not as a model that can't write the block
   (`per-turn.ts:356-360`, `lib/piggyback/parse.test.ts:235-250`).
 - **Three write points.**
   - **The narrative report** (`per-turn.ts:459-468`) passes
-    `blockCutOff: true` when `cut?.inBlock` is true. That is the case
-    `per-turn.ts:386` logs as `in-block` and `:520` keeps out of
-    `cutOff`; the log line and `cutOff` stay as they are. Only the
-    narrative's own report carries it: with piggyback off the narrative
-    writes no report, so the mark has nowhere to go and the turn reads
-    as not tried.
+    `blockCutOff: true` when the cut left the last trailing block
+    unfinished (`readCutOffReply`'s `blockOpen`). That is narrower than
+    the case `per-turn.ts:386` logs as `in-block` and `:520` keeps out
+    of `cutOff`: a reply that stops right after a closed block is in
+    that case and takes no mark. The log line and `cutOff` stay as they
+    are. Only the narrative's own report carries it: with piggyback off
+    the narrative writes no report, so the mark has nowhere to go and
+    the turn reads as not tried.
   - **The fallback's rebuild after a recovered turn**
     (`per-turn-piggyback.ts:664-675`) passes
     `priorReport?.blockCutOff`, beside the prior `failedFields` and
@@ -341,7 +343,9 @@ maps, and writes nothing. It works with no story open.
   `failed { reason, owed }` and
   `idle { lastRunAt, readThrough, waiting }`, in this order of
   precedence:
-  - `running` while `passLive`, whatever the read holds;
+  - `running` while `passLive`, whatever the read holds; the hook keeps
+    `passLive` true from a pass's end until a read made after it has
+    landed;
   - `unreadable` when the last read failed, `loading` before any read;
   - `held` when `work` is `'held'` (a persisted `running` with no live
     pass);
@@ -573,7 +577,7 @@ This PR makes the rest:
 - [classifier.md → Piggyback record](../../../../memory/classifier.md#piggyback-record):
   a turn counts once, a cut-off turn under cut off and not also under
   fell back; a zero count is left out of its line; and the five
-  fell-back turns are among the 20 counted (Open questions).
+  fell-back turns are among the 20 counted (Implementation notes).
 - [classifier.md → Status block](../../../../memory/classifier.md#status-block):
   the failed line's reason reads as text when the stored error is a
   resolver code, and any other prints on one line, clamped.
@@ -642,11 +646,11 @@ each adds its own (C8). The seeded stories have piggyback on
    `blockCutOff: true` when given it and leaves it absent otherwise,
    for both layers.
 3. `lib/pipeline/definitions/per-turn.test.ts`: with piggyback on, a
-   reply cut inside its trailing block commits with
+   reply that ends inside a trailing block left unfinished commits with
    `stateReport.blockCutOff` true and no `cutOff`; a reply cut in its
-   prose commits with `cutOff` and no `blockCutOff`; an uncut reply has
-   neither; with piggyback off, an in-block cut writes no narrative
-   report.
+   prose commits with `cutOff` and no `blockCutOff`; a reply that stops
+   right after a closed block has neither mark, as has an uncut reply;
+   with piggyback off, an in-block cut writes no narrative report.
 4. `lib/pipeline/definitions/per-turn-piggyback.test.ts`: after a fold
    that failed on a cut block, the fallback's successful rebuild keeps
    `blockCutOff` beside the narrative's `failedFields`, and the
@@ -830,7 +834,8 @@ mutate, run, restore with `cp`; never `git stash`):
     from all 200 rows (11); `runNowState` ignoring `openOnBranch` (14);
     the record's query key without `settleCount` (15); the status view
     appending the rerun sentence whatever `owed` says (18); the record's
-    line printing a zero count (19).
+    line printing a zero count (19); the narrative report's mark gated on
+    `inBlock` instead of `blockOpen` (3).
 
 **Gates.**
 
@@ -951,28 +956,105 @@ code, on `main`; the others hold if the other slice landed first.
 
 ## Open questions
 
-- **Which turns the five fell-back lines come from.** Canon says "the
-  five newest turns that fell back" under the last 20. Recommended:
-  among the 20 counted, so the list never names a turn the lines above
-  don't count; the canon edit records it. The other reading, among all
-  200 scanned, shows an older fallback when the last 20 hold none.
-  Planning confirms with the developer.
-- **The record's empty states read the stored mode.** The slot sits
-  outside the session and is a `ReactNode` (C3), so it sees the stored
-  `piggybackMode`, not an unsaved toggle: switching piggyback on with
-  nothing tried shows the "none yet" line only after Save. Recommended:
-  accept, since the record reports turns run under the stored mode. A
-  render-prop slot would change C3.
-- **`Run classifier now` over an unsaved Memory tab.** The pass reads
-  stored settings, so an unsaved `Create mentioned places` doesn't reach
-  it. Recommended: leave it, as every run reads stored settings;
-  planning decides whether the button's hint says so.
-- **Reads while the Memory tab is hidden.** Every panel stays mounted
-  (C1), so the two reads run whenever Story Settings is open. They are
-  two small queries keyed on settles; recommended: no visibility gate.
-  If planning wants one, the route already derives it for the embedder
-  block, `activeTab === 'memory'` (`[storyId].tsx:308`).
+None open. Planning settled each question this doc carried
+(2026-12-30); the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+One pull request.
+
+### Developer decisions
+
+- **`Run classifier now` asks first over unsaved changes (D1),** against
+  the brief's recommendation to leave it. The press goes through the
+  save session's `requestLeave`, so a dirty tab gets Save, Discard or
+  Cancel and the pass starts once the session is clean.
+  `Create mentioned places` sits right above the button. The pass reads
+  the stored switch and moves the watermark past the backlog, and no
+  later pass revisits that prose, so a press over an unsaved switch
+  would have lost those places for good. `Close chapter` already asks
+  this way.
+- **The five fell-back turns are among the 20 counted (D2),** as the
+  brief recommended: the list never names a turn the counts leave out.
+
+### What differs from the brief
+
+- **Both reads pause while the Memory tab is hidden or another screen
+  covers this one (I2),** where the brief had no visibility gate. Every
+  tab's panel stays mounted, and the embedder block and the Probe
+  section beside these two already take the route's `active`. Coming
+  back reads again, which is how a turn taken in the reader reaches the
+  panel. Both hooks sit on one, `useBranchRead`, which also keeps the
+  branch's last good read and never shows another branch's.
+- **A press refused because the branch is held toasts the hold's own
+  reason,** to restart the app, where the brief sent every refusal
+  through the reader's shared copy, which says only that the update
+  couldn't start.
+- **`blockCutOff` needs a block left unfinished,** where the brief
+  passed it on any cut in the trailing block (`cut?.inBlock`). That flag
+  is also true for a reply that stops right after a closed block, which
+  would count a model's bad block as a setting to raise. Canon's "a cut
+  inside the trailing block" backs it, and `data-model.md`'s looser
+  sentence was made exact here. `readCutOffReply` now also returns
+  `blockOpen`. Three kinds of turn still count as cut off though the cut
+  isn't what failed them: a `<state>` that closed with a bad id, or none
+  at all, before a cut in `<suggestions>`, and a bad `<state>` followed
+  by prose that was cut. Raising the limit shows each for what it is.
+- **`running` holds from a pass's end until a read made after it has
+  landed,** where the brief would have shown the read from before the
+  pass. Seen in the app: an old failure and its rerun promise, for one
+  read, after a pass that had succeeded.
+- **On a phone the record's counts stand on their own line under the
+  model id,** where the brief had one line per model. Beside the counts,
+  two of one vendor's models read alike, and the record is there to
+  compare them. Kept by the developer, 2027-01-01 (R45). Above a font
+  scale of 1.2 they stand there on any screen.
+- **The record says what "cut off" means once it counts one,** and for
+  which cuts a higher max output is worth trying. The brief had no such
+  line, and canon wants the count read as a setting to raise.
+- **The status is also read again when the close picked on the branch is
+  dropped.** A close refused at its pre-flight drops the pick and runs
+  nothing, so no settle followed it. The settings the read turns on are a
+  type now, `OwedWorkSettings`, and `OwedWorkRead` a union.
+- **A watermark of 0 reads as none,** since an edit of the opening clamps
+  it there and no entry has that number.
+- **A pending embedder swap refuses the press before it asks to save,**
+  so a Discard can't lose an edit for a pass that won't start.
+
+### The brief's other open question
+
+- **The record's empty states follow the stored mode (I1),** as
+  recommended: it reports turns run under that mode, so switching
+  piggyback on shows the "none yet" line only after Save.
+
+### Provisional, then settled
+
+The coordinator made these four choices while the developer was away,
+and the phone layout of the record's counts above. The developer changed
+the first (R44) and kept the rest (R45), 2027-01-01.
+
+- **The status block's heading is "Classifier status"** (the developer,
+  2027-01-01). It was "Status", as the wireframe's row had it, and on a
+  phone, right under `Create mentioned places`, that read as the
+  switch's own status.
+- **The piggyback toggle's hint says "the fallback classifier" both
+  times,** and that a turn whose state doesn't parse "goes to" it. Slice
+  7c.9 shows the same hint in Story Defaults. The alternatives are "the
+  classifier" and "falls back to".
+- **The record's footnote opens with the span it counts,** "Counts up to
+  20 of this branch's newest turns that tried piggyback.", the number
+  from `RECORD_COUNTED_TURNS`. The alternative is a muted line under the
+  heading.
+- **The record's list is headed "Newest turns that fell back or were cut
+  off".** The alternative is "Newest turns that fell back".
+
+### For later slices
+
+- A new row in `ClassifierCadenceSection` turns the story that counts
+  the section's four children red. A new knob key turns two cases of
+  `memory-knobs.test.ts` red, and its list of eleven keys wants the key.
+- `useBranchRead` is there for another read of a branch on a tab: add its
+  name, with the kind its failure logs, to `FAILURE_KIND`.
+- Criterion 30's job, the draft's `piggybackMode` in Slice 7c.8's
+  estimator, goes to whichever of 7c.3 and 7c.8 merges second.

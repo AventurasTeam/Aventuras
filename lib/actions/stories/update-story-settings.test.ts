@@ -8,6 +8,7 @@ import {
   setSwapTargetOp,
   stories,
   storyDefinitionSchema,
+  storySettingsSchema,
   type StorySettings,
 } from '@/lib/db'
 import { failingFromSelect } from '@/lib/db/__tests__/failing-select'
@@ -22,11 +23,13 @@ import {
   type RunState,
 } from '@/lib/stores'
 
+import { setStoryFavorite } from './operational'
 import {
   saveStorySettingsSession,
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
   updateStorySettings,
+  type StorySettingsSessionPatch,
 } from './update-story-settings'
 import { reserveRunAfterGateCheck } from '../delta/__tests__/gate-race'
 
@@ -798,6 +801,254 @@ describe('saveStorySettingsSession', () => {
     expect(row.title).toBe('Renamed')
     const mirrored = storiesStore.getStories().rows.find((r) => r.id === 'story_1')
     expect(mirrored?.title).toBe('Renamed')
+    expect(storiesStore.getStories().openFailures.story_1).toBe('settings-corrupt')
+  })
+})
+
+// A save with columns reads the story's status first, so the store's re-read is the second select
+// and the action's own read of the row the third.
+describe('saveStorySettingsSession when the store cannot be re-read', () => {
+  type TestDb = Awaited<ReturnType<typeof seed>>['db']
+
+  const rowOf = (id: string) => storiesStore.getStories().rows.find((row) => row.id === id)
+
+  async function seedBesideAnother() {
+    const seeded = await seed()
+    await seeded.db.insert(stories).values({
+      id: 'story_2',
+      title: 'Bram',
+      status: 'active',
+      settings: seeded.settings,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    return seeded
+  }
+
+  /** What the save can write, as the database holds it. */
+  async function onDisk(db: TestDb) {
+    const [stored] = await db
+      .select({
+        title: stories.title,
+        description: stories.description,
+        tags: stories.tags,
+        accentColor: stories.accentColor,
+        status: stories.status,
+        favorite: stories.favorite,
+        updatedAt: stories.updatedAt,
+        settings: stories.settings,
+      })
+      .from(stories)
+      .where(eq(stories.id, 'story_1'))
+    return stored
+  }
+
+  describe.each([
+    ['that read alone', 1],
+    ['every read after it too', Infinity],
+  ])('failing %s', (_reads, failing) => {
+    it('hands the row every column and setting written, and the open story the settings', async () => {
+      const { db, runInTransaction, settings } = await seedBesideAnother()
+      await open(db, settings)
+      const other = rowOf('story_2')
+      expect(other).toBeDefined()
+
+      await expect(
+        saveStorySettingsSession(
+          'story_1',
+          {
+            settings: { suggestionCount: 2 },
+            columns: {
+              title: '  Renamed  ',
+              description: 'A blurb',
+              tags: [' noir ', 'heist'],
+              accentColor: '#abc',
+              status: 'archived',
+              favorite: true,
+            },
+          },
+          { db: failingFromSelect(db, 2, failing), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+      const saved = { ...settings, suggestionCount: 2 }
+      expect(rowOf('story_1')).toMatchObject({
+        title: 'Renamed',
+        description: 'A blurb',
+        tags: ['noir', 'heist'],
+        accentColor: '#abc',
+        status: 'archived',
+        favorite: 1,
+        updatedAt: 99,
+        settings: saved,
+      })
+      expect(rowOf('story_1')).toMatchObject(await onDisk(db))
+      expect(rowOf('story_2')).toBe(other)
+      expect(currentStoryStore.getCurrentStory()).toEqual({
+        storyId: 'story_1',
+        branchId: 'branch_1',
+        definition: STORY_DEFINITION,
+        settings: saved,
+      })
+    })
+
+    it('hands over values that clear a column as the database stores them', async () => {
+      const { db, runInTransaction, settings } = await seedBesideAnother()
+      await db
+        .update(stories)
+        .set({ description: 'A courier.', tags: ['moody'], accentColor: '#abc', favorite: 1 })
+        .where(eq(stories.id, 'story_1'))
+      await open(db, settings)
+      expect(rowOf('story_1')).toMatchObject({ tags: ['moody'], favorite: 1 })
+
+      await expect(
+        saveStorySettingsSession(
+          'story_1',
+          {
+            columns: {
+              description: null,
+              tags: [],
+              accentColor: null,
+              status: 'archived',
+              favorite: false,
+            },
+          },
+          { db: failingFromSelect(db, 2, failing), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+      expect(rowOf('story_1')).toMatchObject({
+        title: 'Aria',
+        description: null,
+        tags: [],
+        accentColor: null,
+        status: 'archived',
+        favorite: 0,
+        settings,
+      })
+      expect(rowOf('story_1')).toMatchObject(await onDisk(db))
+    })
+
+    it('hands over every part of a save: the row equals the stored one', async () => {
+      const { db, runInTransaction, settings } = await seed()
+      await open(db, settings)
+      // Each part must change what the seed stores, or the row can't show it was left out.
+      const everyPart = {
+        settings: { suggestionCount: 2 },
+        columns: { title: 'Renamed' },
+      } satisfies Required<StorySettingsSessionPatch>
+
+      await expect(
+        saveStorySettingsSession(
+          'story_1',
+          everyPart,
+          { db: failingFromSelect(db, 2, failing), runInTransaction },
+          99,
+        ),
+      ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+      const [stored] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+      expect(rowOf('story_1')).toEqual(stored)
+    })
+  })
+
+  it('hands the row the settings as stored, and the open story as parsed', async () => {
+    const { db, sqlite, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    sqlite.exec(
+      `UPDATE stories SET settings = json_set(json_remove(settings, '$.suggestionCount'), '$.unknown_key', 'kept') WHERE id = 'story_1'`,
+    )
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { columns: { title: 'Renamed' } },
+        { db: failingFromSelect(db, 2, 1), runInTransaction },
+        99,
+      ),
+    ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+    const { suggestionCount: _absent, ...kept } = settings
+    expect(rowOf('story_1')?.settings).toStrictEqual({ ...kept, unknown_key: 'kept' })
+    expect(currentStoryStore.getCurrentStory()?.settings).toStrictEqual({
+      ...settings,
+      suggestionCount: 3,
+    })
+  })
+
+  it('hands a row with no settings the columns alone', async () => {
+    const { db, sqlite, runInTransaction } = await seedBesideAnother()
+    sqlite.exec(`UPDATE stories SET settings = NULL WHERE id = 'story_1'`)
+    await rehydrateStories(db)
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { columns: { title: 'Renamed' } },
+        { db: failingFromSelect(db, 2), runInTransaction },
+        99,
+      ),
+    ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+    expect(rowOf('story_1')).toMatchObject({ title: 'Renamed', settings: null })
+  })
+
+  it("leaves the row's updatedAt alone when an empty patch wrote nothing", async () => {
+    const { db, runInTransaction, settings } = await seed()
+    await open(db, settings)
+
+    await expect(
+      updateStorySettings('story_1', {}, { db: failingFromSelect(db, 1), runInTransaction }, 99),
+    ).rejects.toBeInstanceOf(StorySettingsStaleStoreError)
+
+    expect(rowOf('story_1')?.updatedAt).toBe(1)
+  })
+
+  it('lays nothing over a re-read that landed, though its settings no longer parse', async () => {
+    const { db, sqlite, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    const corrupt = JSON.stringify({ ...settings, classifierCadence: 'broken' })
+    sqlite.exec(`UPDATE stories SET settings = '${corrupt}' WHERE id = 'story_1'`)
+    // The library's star takes no turn with the saves.
+    const unstar = () => setStoryFavorite('story_1', false, { db, runInTransaction })
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { columns: { favorite: true } },
+        { db: rereadAfter(db, unstar), runInTransaction },
+        99,
+      ),
+    ).rejects.toBeInstanceOf(StorySettingsUnreadableError)
+
+    expect(rowOf('story_1')?.favorite).toBe(0)
+  })
+
+  it('hands the row settings that no longer parse, with the columns, and the open story nothing', async () => {
+    const { db, sqlite, runInTransaction, settings } = await seedBesideAnother()
+    await open(db, settings)
+    const other = rowOf('story_2')
+    const openStory = currentStoryStore.getCurrentStory()
+    const corrupt = JSON.stringify({ ...settings, classifierCadence: 'broken' })
+    sqlite.exec(`UPDATE stories SET settings = '${corrupt}' WHERE id = 'story_1'`)
+
+    await expect(
+      saveStorySettingsSession(
+        'story_1',
+        { columns: { title: 'Renamed', favorite: true } },
+        { db: failingFromSelect(db, 2, 1), runInTransaction },
+        99,
+      ),
+    ).rejects.toBeInstanceOf(StorySettingsUnreadableError)
+
+    const row = rowOf('story_1')
+    expect(row).toMatchObject({ title: 'Renamed', favorite: 1, updatedAt: 99 })
+    expect(row?.settings).toMatchObject({ classifierCadence: 'broken' })
+    expect(storySettingsSchema.safeParse(row?.settings).success).toBe(false)
+    expect(rowOf('story_2')).toBe(other)
+    expect(currentStoryStore.getCurrentStory()).toBe(openStory)
     expect(storiesStore.getStories().openFailures.story_1).toBe('settings-corrupt')
   })
 })

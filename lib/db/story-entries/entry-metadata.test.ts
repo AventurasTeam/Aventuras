@@ -144,6 +144,31 @@ describe('stateReport', () => {
       }),
     ).toThrow()
   })
+
+  // `true` or absent, never false (data-model.md → Entry metadata shape).
+  it('keeps blockCutOff: true and refuses false', () => {
+    const cut = {
+      layer: 'piggyback_tagged_block',
+      failedFields: [{ field: 'state', detail: 'block was empty or truncated at the open tag' }],
+      raw: '<state>',
+    }
+    const parsed = entryMetadataSchema.parse({
+      ...base,
+      stateReport: { ...cut, blockCutOff: true },
+    })
+    expect(parsed.stateReport).toEqual({ ...cut, blockCutOff: true })
+    expect(
+      entryMetadataSchema.safeParse({ ...base, stateReport: { ...cut, blockCutOff: false } })
+        .success,
+    ).toBe(false)
+  })
+
+  it('parses a report without blockCutOff unchanged', () => {
+    const stateReport = { layer: 'piggyback_tagged_block', worldTimeDelta: 30 }
+    const parsed = entryMetadataSchema.parse({ ...base, stateReport })
+    expect(parsed).toEqual({ ...base, stateReport })
+    expect(parsed.stateReport).not.toHaveProperty('blockCutOff')
+  })
 })
 
 // data-model.md → Entry metadata shape: each create as emitted, with what became of it.

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Input } from '@/components/ui/input'
 import type { Textarea } from '@/components/ui/textarea'
-import { StorySettingsStaleStoreError, type StorySettingsSessionPatch } from '@/lib/actions'
+import type { StorySettingsSessionPatch } from '@/lib/actions'
 import type { StoryInfo } from '@/lib/db'
 
 import { AboutPanel } from './about-panel'
@@ -127,26 +127,6 @@ describe('a title put back while its save is out', () => {
     await act(async () => session.api().resolveLeave('save'))
     expect(session.onCommit).toHaveBeenLastCalledWith({ columns: { title: 'Old' } })
     expect(session.disk.current).toMatchObject({ title: 'Old', description: 'Two couriers.' })
-    expect(proceed).toHaveBeenCalledTimes(1)
-  })
-
-  it('stays, for Discard alone to answer, when the story cannot be re-read', async () => {
-    const session = mountPanel()
-    session.onCommit.mockImplementationOnce(async () => {
-      await session.gate.promise
-      throw new StorySettingsStaleStoreError()
-    })
-    session.type('about-title', 'New')
-    session.startSave()
-    session.type('about-title', 'Old')
-    const proceed = vi.fn<() => void>()
-    act(() => session.api().requestLeave(proceed))
-    await session.land()
-
-    expect(session.api()).toMatchObject({ pendingLeave: true, unsavableLeave: true })
-    await act(async () => session.api().resolveLeave('save'))
-    expect(proceed).not.toHaveBeenCalled()
-    act(() => session.api().resolveLeave('discard'))
     expect(proceed).toHaveBeenCalledTimes(1)
   })
 })

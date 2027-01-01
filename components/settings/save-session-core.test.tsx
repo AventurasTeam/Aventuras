@@ -888,7 +888,7 @@ describe('createSaveSession — merge', () => {
       section('b', 'alpha', { rank: 0, invalidReason: 'b is broken' }),
     ])
 
-    expect(session.api().snapshot.invalidReason).toBe('b is broken')
+    expect(session.api().snapshot.invalid?.reason).toBe('b is broken')
     let outcome: SaveOutcome | undefined
     await act(async () => {
       outcome = await session.api().save()

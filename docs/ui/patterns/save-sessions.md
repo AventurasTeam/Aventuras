@@ -225,6 +225,11 @@ Three actions, no implicit default:
   write the draft over the close's writes; the guard runs before the
   [close modal](../screens/chapter-timeline/chapter-timeline.md#chapter-close-modal)
   opens.
+- **Running the classifier by hand** — `Run classifier now` in Story
+  Settings · Memory. The pass reads the stored settings, and no later
+  pass reads its turns again, so an unsaved `Create mentioned places`
+  would miss their places for good
+  ([`classifier.md → Manual override`](../../memory/classifier.md#manual-override)).
 - **Any other state transition that implicitly drops the dirty
   state** — closing a containing drawer/modal, sign-out actions,
   etc.
@@ -245,8 +250,10 @@ landed or failed with nothing left to save. A create's Save is no
 exception: its row opens with what was typed since the Save still in the
 form, as edits over it. On a settings surface, a
 change that saves the same, a space typed after a name, is no edit. When a settings write lands but its
-store can't be re-read, the screen can't tell the two apart, so any field
-changed meanwhile keeps the leave. Over one that reads clean the modal's
+store can't be re-read, any field changed meanwhile keeps the leave: App
+Settings can't tell the two apart then, while Story Settings, whose save
+hands the story's row what it wrote, shows one put back on its old value
+as an edit. Over one that reads clean the modal's
 Save would write nothing: it disables and says the screen is out of date,
 as for an [invalid draft](#invalid-draft), and Discard and Cancel remain.
 Another leave asked for while the modal is up waits with the first.
