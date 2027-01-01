@@ -560,6 +560,11 @@ convention, and the expectation that subsystems route through
   `story_chapter_numbers_read_failed`
   (`hooks/use-story-chapter-numbers.ts`, a failed read; the cards keep
   their last label, or none before the first read),
+  `classifier_panel_read_failed` (warn,
+  `components/story-settings/use-branch-read.ts`: the read behind Story
+  Settings · Memory's classifier status failed, with `branchId` and
+  `error`; the status block says the status couldn't be read until a
+  settle or a return to the tab reads it again),
   `close_review_read_failed` (error,
   `components/chapters/chapter-overlays-host.tsx`: the review window's
   read failed, with `branchId`, `chapterId` and `error`; the window
