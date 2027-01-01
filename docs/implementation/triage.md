@@ -62,3 +62,16 @@ slice-planning gate forces its resolution before that slice is planned.
   load. Found at Slice 7c.3 (2027-01-01). **Settled by** waiting on the
   state where a change is expected, and on timer order where none is, as
   `components/story-settings/use-branch-read.test.tsx` does.
+
+- **A reply can stream below the fold for a reader at the bottom.** A new
+  stream is judged by `lastDistance`, the last scroll event's reading,
+  not live geometry (`onStreamUpdate`, `lib/reader-scroll/arbiter.ts`),
+  against "At bottom → engaged"
+  ([reader-composer.md → Autoscroll](../ui/screens/reader-composer/reader-composer.md#autoscroll)).
+  Seen in E2E runs, 80 to 142 px short of the bottom as the card mounted.
+  The link to `lastDistance` is read from the code, not instrumented. A
+  trace of scroll events fits it: the last one before the card read 142
+  px in the 10 turns not followed, after the user's row landed, and 56 px
+  or less in the 38 followed. Found at Slice 7c.3 (2027-01-01).
+  **Settled by** judging a stream by where the reader stood before the
+  turn's own rows, or canon accepting the miss.
