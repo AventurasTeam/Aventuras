@@ -3355,12 +3355,14 @@ describe('narrative — how the reply ended', () => {
   // data-model.md → Cut-off mark: a cut in the trailing block marks the narrative's report, one in
   // the prose marks the entry, never both.
   it.each([
-    ['right after the opener', '<state>'],
-    ['inside the opener', '<sta'],
-  ])('marks the report alone when the cut fails the block (%s)', async (_label, block) => {
+    ['right after the opener, at the length limit', '<state>', 'length'],
+    ['inside the opener, at the length limit', '<sta', 'length'],
+    ['right after the opener, with no finish signal', '<state>', 'other'],
+    ['right after the opener, by the content filter', '<state>', 'content-filter'],
+  ])('marks the report alone when the cut fails the block (%s)', async (_label, block, reason) => {
     const { entry } = await runReply({
       text: `The knight drew his sword.\n${block}`,
-      finishReason: 'length',
+      finishReason: reason,
       piggyback: true,
     })
 
