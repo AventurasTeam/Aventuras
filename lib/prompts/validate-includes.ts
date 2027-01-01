@@ -31,14 +31,19 @@ function edgeViolations(
 
 type IncludeEdges = ReadonlyMap<string, readonly string[]>
 
-/** The macros with an id after `first` that lead back to it through such macros alone. */
-function macrosLeadingTo(first: string, edges: IncludeEdges): ReadonlySet<string> {
+/** The macros with an id after `first`, none on `path`, that lead to `first` through such alone. */
+function macrosLeadingTo(
+  first: string,
+  path: readonly string[],
+  edges: IncludeEdges,
+): ReadonlySet<string> {
   const leading = new Set<string>()
   const targets = [first]
   // The loop also visits the targets pushed during it.
   for (const target of targets) {
     for (const [id, includes] of edges) {
-      if (id > first && !leading.has(id) && includes.includes(target)) {
+      const open = id > first && !path.includes(id) && !leading.has(id)
+      if (open && includes.includes(target)) {
         leading.add(id)
         targets.push(id)
       }
@@ -50,19 +55,16 @@ function macrosLeadingTo(first: string, edges: IncludeEdges): ReadonlySet<string
 /** Each elementary cycle once: it is found from its smallest id, never from another. */
 function includeCycles(pack: Pack): string[][] {
   const edges: IncludeEdges = new Map(
-    Object.entries(pack.macros).map(([id, { source }]) => [
-      id,
-      extractIncludes(source).filter((target) => Object.hasOwn(pack.macros, target)),
-    ]),
+    Object.entries(pack.macros).map(([id, { source }]) => [id, extractIncludes(source)]),
   )
   const cycles: string[][] = []
   for (const first of [...edges.keys()].sort()) {
-    // Without this limit a wide pack with no cycle would have every include path walked.
-    const leading = macrosLeadingTo(first, edges)
     const walk = (id: string, path: readonly string[]): void => {
+      // Asked anew at each step: walking on from where no cycle can close takes exponential time.
+      const leading = macrosLeadingTo(first, path, edges)
       for (const next of edges.get(id) ?? []) {
         if (next === first) cycles.push([...path])
-        else if (leading.has(next) && !path.includes(next)) walk(next, [...path, next])
+        else if (leading.has(next)) walk(next, [...path, next])
       }
     }
     walk(first, [first])

@@ -303,6 +303,28 @@ describe('include cycles', () => {
     expect(Object.keys(sources)).toHaveLength(60)
     expect(cyclesOf(sources, include('layer0a', 'layer0b'))).toEqual([])
   })
+
+  // 2^22 paths lead down the chain and only 45 cycles close, so a check that walked on from where
+  // no cycle can close would hang loadPack.
+  it('answers at once for a chain of 22 diamonds, each with one include back up it', () => {
+    const id = (kind: string, at: number): string => `${kind}${String(at).padStart(2, '0')}`
+    const sources: Record<string, string> = { a: include('d00'), d22: include('d21') }
+    for (let at = 0; at < 22; at += 1) {
+      const back = at === 0 ? 'a' : id('d', at - 1)
+      sources[id('d', at)] = include(id('x', at), id('y', at), back)
+      sources[id('x', at)] = include(id('d', at + 1))
+      sources[id('y', at)] = include(id('d', at + 1))
+    }
+    expect(Object.keys(sources)).toHaveLength(68)
+    // `a` and the first link, then each link to the next by either side: no cycle spans two links.
+    const expected = [['a', 'd00']]
+    for (let at = 0; at < 22; at += 1) {
+      for (const side of ['x', 'y']) expected.push([id('d', at), id(side, at), id('d', at + 1)])
+    }
+    expect(cyclesOf(sources, include('a'))).toEqual(
+      expected.map((cycle) => ({ reason: 'include-cycle', cycle })),
+    )
+  })
 })
 
 describe('loadPack', () => {
