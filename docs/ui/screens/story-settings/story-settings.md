@@ -600,8 +600,8 @@ this section captures what the screen renders.
 
 - **Cadence config** — in-place edit of
   `stories.settings.classifierCadence` (entries, checked at each
-  turn's commit), `classifierContextEntries` (entries, min 2), and the
-  `piggybackMode` toggle. Buffer-aware cadence indicator from
+  turn's commit) and the `piggybackMode` toggle. Buffer-aware cadence
+  indicator from
   [`memory/cadence.md → User-tunable knobs`](../../../memory/cadence.md#user-tunable-knobs)
   renders inline.
 - **`piggybackMode` is the user's switch.** The toggle is never
