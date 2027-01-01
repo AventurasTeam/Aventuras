@@ -34,12 +34,14 @@ export {
 export {
   cosine,
   decideNewItem,
+  RECONCILE_EMBED_TIMEOUT_MS,
   reconcileNewEntity,
   scoreDescriptions,
   TAU_HIGH,
   TAU_LOW,
 } from './reconcile'
 export type {
+  EmbedBreaker,
   EmbedDescriptions,
   ItemMatchFlag,
   ReconciledKind,

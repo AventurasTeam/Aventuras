@@ -1,11 +1,12 @@
+import { boundedSignal } from '@/lib/abort'
 import type { CollisionReason, Entity } from '@/lib/db'
 import type { Logger } from '@/lib/diagnostics'
 import { compareAge } from '@/lib/list-modules'
 import { messageOf } from '@/lib/thrown'
 import { flagStillHolds, nameBasis, namesakeBasis } from '@/lib/world'
 
-// Canon's starting ranges (classifier.md -> Disambiguation). Hardcoded: the
-// tuning surface is parked until the M7.5 probe work.
+// Canon's starting ranges (classifier.md -> Disambiguation), hardcoded until real stories exist to
+// tune them on (followups.md -> Tuning and play testing).
 export const TAU_HIGH = 0.75
 export const TAU_LOW = 0.5
 
@@ -33,7 +34,13 @@ export type ScoredNamesake = {
   flagged: boolean
 }
 
-/** `signal`: the run's, so a cancel ends a slow embed instead of waiting it out. */
+/** classifier.md → Disambiguation: the bound on one description-embed call. */
+export const RECONCILE_EMBED_TIMEOUT_MS = 30_000
+
+/** Pass-local: the first expired bound trips it; once tripped, no embed call is made. */
+export type EmbedBreaker = { tripped: boolean }
+
+/** `signal`: aborted by a cancel or an expired bound, so neither waits out a slow embed. */
 export type EmbedDescriptions = (
   texts: string[],
   signal: AbortSignal,
@@ -126,6 +133,18 @@ const hasText = (text: string | null): text is string => text != null && text.tr
 // cosine reads a zero vector as 0 and a NaN as NaN: a fabricated score either way.
 const scorable = (v: Float32Array): boolean => v.every(Number.isFinite) && v.some((x) => x !== 0)
 
+// An embedder may ignore its signal (a local inference can't be interrupted), so the wait ends with
+// the signal rather than with the call.
+function unlessAborted<T>(call: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abandon = (): void => reject(new Error('embed abandoned'))
+    if (signal.aborted) abandon()
+    else signal.addEventListener('abort', abandon, { once: true })
+    // Handled here even once abandoned, so a late rejection isn't an unhandled one.
+    call.then(resolve, reject).finally(() => signal.removeEventListener('abort', abandon))
+  })
+}
+
 /**
  * One embed call for the candidate and every scorable namesake, compared in memory: independent of
  * vec0 drain state. Index-aligned with `descriptions`; null where unscored.
@@ -137,22 +156,32 @@ export async function scoreDescriptions(
   /** The run's, so a failed embed's warn carries its actionId. */
   log: Pick<Logger, 'warn'>,
   signal: AbortSignal,
+  opts: { breaker?: EmbedBreaker } = {},
 ): Promise<(number | null)[]> {
   const unscored = descriptions.map(() => null)
+  if (opts.breaker?.tripped === true) return unscored
   if (!hasText(candidate)) return unscored
   const sent = descriptions.flatMap((text, index) => (hasText(text) ? [{ index, text }] : []))
   if (sent.length === 0) return unscored
+  const bounded = boundedSignal(signal, RECONCILE_EMBED_TIMEOUT_MS)
   let vectors: Float32Array[]
   try {
-    vectors = (await embed([candidate, ...sent.map((s) => s.text)], signal)).vectors
+    const texts = [candidate, ...sent.map((s) => s.text)]
+    vectors = (await unlessAborted(embed(texts, bounded.signal), bounded.signal)).vectors
   } catch (e) {
     // Matching degrades to unscored rather than failing its caller, so only the log shows it. A
     // cancel is no embedder fault; its caller sees the abort and discards the decision.
-    if (!signal.aborted)
-      log.warn('classifier.description_embed_failed', {
-        error: messageOf(e),
-      })
+    if (signal.aborted) return unscored
+    const expired = bounded.expired()
+    if (expired && opts.breaker !== undefined) opts.breaker.tripped = true
+    log.warn('classifier.description_embed_failed', {
+      error: expired
+        ? `description embed timed out after ${RECONCILE_EMBED_TIMEOUT_MS}ms`
+        : messageOf(e),
+    })
     return unscored
+  } finally {
+    bounded.dispose()
   }
   // A short reply or a dim mismatch mid embedder-swap would otherwise be scored on
   // whatever prefix the vectors happen to share: a fabricated similarity.
@@ -176,6 +205,8 @@ type ReconcileDeps = {
   embedDescriptions: EmbedDescriptions
   log: Pick<Logger, 'warn'>
   signal: AbortSignal
+  /** Shared by a pass's candidates. */
+  embedBreaker?: EmbedBreaker
 } & (
   | {
       kind: 'character'
@@ -224,6 +255,7 @@ export async function reconcileNewEntity(
     deps.embedDescriptions,
     deps.log,
     deps.signal,
+    { breaker: deps.embedBreaker },
   )
   return decideReconcile(
     matched.map((m, i) => ({
