@@ -176,8 +176,7 @@ describe('template halves', () => {
 
 // buildGenerationContext skips the query behind a variable this reports as
 // unread, so a variable it misses is a silently empty one — no render error, a
-// truncated prompt. The bundled templates all name their variables directly, so
-// only a fixture covers the macro path.
+// truncated prompt.
 describe('templateGlobals', () => {
   const globalsFor = (source: string, macros: Pack['macros'] = {}) => [
     ...templateGlobals(

@@ -81,8 +81,8 @@ function halfIssues(
 /**
  * A pack's templates against the variables their renders supply and the filters the engine knows,
  * by static analysis; what that doesn't see is in architecture.md → Variable registry. Id
- * collisions are returned alone; then include violations, then templates in pack order. Never
- * throws.
+ * collisions are returned alone; then include violations, then templates in pack order, less those
+ * whose includes reach a missing macro or a cycle: the violation is their only sign. Never throws.
  */
 export function validatePackVariables(
   pack: Pack,

@@ -498,8 +498,8 @@ const RENDER_CASES: RenderCase[] = [
   },
 ]
 
-// Stands in, on the bundled pack, for the deferred pack validator's system-half warning
-// (parked.md → Pack validation contract).
+// Stands in, on the bundled pack, for the deferred system-half stability lint (parked.md → Pack
+// validation contract).
 describe('bundled system halves read only what the story fixes', () => {
   it.each(Object.values(TEMPLATE_IDS))('%s', (templateId) => {
     expect(unallowedSystemReads(engine, templateId, allowedPerCall(templateId))).toEqual([])

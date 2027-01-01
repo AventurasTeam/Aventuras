@@ -71,9 +71,8 @@ const placeRow = ({ entity: e, depth }: PlaceTreeRow) => ({
   keywords: aliasesOf(e),
 })
 
-// The classifierContext group's one builder. Separate from generationContext
-// because the classifier's window carries provenance handles no other agent has,
-// and the pinned variable set is parity-tested per group.
+// The classifierContext group's one builder. Separate from generationContext because the
+// classifier's window carries provenance handles no other agent has.
 export function buildClassifierContext(args: {
   window: ClassifierWindow
   entities: readonly Entity[]

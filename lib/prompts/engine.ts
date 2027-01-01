@@ -13,8 +13,8 @@ export function halfKey(templateId: string, half: TemplateHalf): string {
 }
 
 /**
- * Macro ids that would overwrite a template or a half in the engine's one map, in pack order. A
- * template's bare id counts too: an id naming both would leave an include ambiguous to its author.
+ * Macro ids that would overwrite a half in the engine's one map, or that equal a template's id,
+ * which would leave an include ambiguous to its author; in pack order.
  */
 export function packIdCollisions(pack: Pack): string[] {
   const taken = new Set(
