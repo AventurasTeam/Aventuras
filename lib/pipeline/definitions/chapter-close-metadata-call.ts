@@ -126,9 +126,8 @@ function chapterBefore(branchId: string, before: number) {
 }
 
 /**
- * Synchronous: every store read the metadata call needs, while the check holds. An open publishing
- * during a later await replaces the stores with another branch's rows. The previous chapter is the
- * branch's latest, or with `previous` the last one numbered below `before`.
+ * Synchronous: an open publishing during a later await swaps another branch's rows into the stores.
+ * Previous chapter: the branch's latest, or with `previous` the last one numbered below `before`.
  */
 export function readMetadataInputs(
   ctx: PhaseContext,

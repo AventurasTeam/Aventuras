@@ -82,7 +82,7 @@ function notApplied(actions: readonly PipelineAction[], outcome: GroupOutcome): 
 
 /**
  * chapter-close.md → Parts, for a closed chapter: its entries cut for the model `config` resolves
- * to. Writes no intermediate; a re-run parks what its later phases read, a regeneration nothing.
+ * to. Writes no intermediate: the caller parks what its later phases read.
  */
 export async function cutChapterRangeParts(
   ctx: PhaseContext,
