@@ -161,13 +161,13 @@ test.describe('story settings — one tab saves at a time', () => {
       expect(await storyTitle(page)).toBe(stored)
       await expectLanded(page, storySettings.aboutTab(page), null)
       await expect(storySettings.aboutPanel(page)).toBeHidden()
-      await expect(storySettings.save(page)).toBeHidden()
     } finally {
       await setWindowWidth(app, fullWidth)
     }
 
-    // Wide again with nothing selected, so About shows by default, on the stored title.
+    // Wide again with nothing selected, so About shows by default, clean and on the stored title.
     await expect(storySettings.aboutPanel(page)).toBeVisible()
+    await expect(storySettings.save(page)).toBeHidden()
     await expect(storySettings.aboutTitle(page)).toHaveValue(stored)
     await backToLibrary(page)
   })

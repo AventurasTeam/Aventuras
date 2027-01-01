@@ -626,6 +626,17 @@ describe('a link arriving on the mounted screen', () => {
     expect(h.tabs().activeTab).toBe('models')
     expect(h.tabs().landingSlot).toBeNull()
   })
+
+  // Only a pending row shows it: a consumed one has cleared `slot`, so the link differs anyway.
+  it('lands a pending row again when its link follows one that names no tab', () => {
+    const h = mountTabs({ params: at('models', 'classifier') })
+
+    h.arrive(at('nope'))
+    h.arrive(at('models', 'classifier'))
+
+    expect(h.handed).toEqual(['classifier', 'classifier'])
+    expect(h.tabs().landingSlot).toBe('classifier')
+  })
 })
 
 const UNREGISTERED_TABS = ['nope', 'pack', 'calendar', 'translation']

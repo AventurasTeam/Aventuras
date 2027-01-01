@@ -997,7 +997,7 @@ describe('saveStorySettingsSession when the store cannot be re-read', () => {
     ).rejects.toBeInstanceOf(StorySettingsUnreadableError)
 
     const row = rowOf('story_1')
-    expect(row).toMatchObject({ title: 'Renamed', favorite: 1 })
+    expect(row).toMatchObject({ title: 'Renamed', favorite: 1, updatedAt: 99 })
     expect(row?.settings).toMatchObject({ classifierCadence: 'broken' })
     expect(storySettingsSchema.safeParse(row?.settings).success).toBe(false)
     expect(rowOf('story_2')).toBe(other)
