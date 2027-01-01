@@ -165,9 +165,8 @@ type SectionRegistration = {
    * Drop this section's local draft so it re-derives from the `settings` prop. Fires on Discard,
    * and after a save for each section whose draft still matches what was written.
    *
-   * Reading `settings` here is post-save: the store refreshes inside the awaited commit, or takes
-   * what the save wrote when it can't be re-read, and the session writes its callback ref during
-   * render — an effect would read pre-save values.
+   * `settings` is post-save here: the awaited commit re-reads the store or hands it what was
+   * written, and the callback ref is set during render (an effect would read pre-save values).
    */
   reset: () => void
 }

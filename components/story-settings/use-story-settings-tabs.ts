@@ -56,9 +56,8 @@ export function useStorySettingsTabs({
   const activeTab: StorySettingsTabId | null =
     selectedTab ?? (isPhone ? null : (STORY_SETTINGS_TAB_IDS[0] ?? null))
 
-  // Only a switch the guard released, and the pin below, come here. A queued switch runs before
-  // the sections publish clean, so through `requestTab` it would ask a second time over a clean
-  // session.
+  // Only a switch the guard released, and the pin below, come here. A released switch runs before
+  // the sections publish clean: through `requestTab` it would ask again over a clean session.
   const selectTab = useCallback(
     (id: StorySettingsTabId | null, landing: StoryOverrideTarget | null = null) => {
       setState(openTabState(id, landing))

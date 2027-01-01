@@ -218,7 +218,7 @@ const LONG_BRANCH =
 
 const height = (element: HTMLElement) => element.getBoundingClientRect().height
 
-// Without the padding, which would count toward a wrapped line.
+// Padding left out: in both heights, it hides much of what a second line adds.
 function textHeight(element: HTMLElement) {
   const { paddingTop, paddingBottom } = getComputedStyle(element)
   return height(element) - parseFloat(paddingTop) - parseFloat(paddingBottom)

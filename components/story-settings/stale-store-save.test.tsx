@@ -87,9 +87,8 @@ afterEach(() => {
 })
 
 /**
- * The real panels over the real action and a database. The first save waits at a gate until
- * `land`, and reads through a database whose `nth` select and the `failing - 1` after it throw;
- * later saves read a healthy one.
+ * Real panels, action and database. The first save waits for `land`, and its `nth` select and the
+ * `failing - 1` after it throw; later saves read a healthy database.
  */
 async function mountSurface({
   nth,

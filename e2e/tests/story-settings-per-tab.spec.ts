@@ -11,9 +11,8 @@ import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { storySettings } from '../locators/story-settings'
 
-// save-sessions.md → Session semantics: a tab change over a dirty tab asks first. Only a running
-// router brings the `?tab=` a switch writes back to the screen, and only a real window narrows
-// over a draft. No turn is taken, so no embedder and no mock. See docs/testing.md → Coverage.
+// save-sessions.md → Session semantics; docs/testing.md → Coverage. Needs a running router (a
+// switch's `?tab=` comes back) and a real window to narrow. No turn: no embedder, no mock.
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
@@ -52,10 +51,8 @@ async function backToLibrary(page: Page): Promise<void> {
   await expect(home.newStory(page)).toBeVisible()
 }
 
-/**
- * A switch landed, and asked nothing more. The URL is waited on before the dialog: once it reads
- * `tab`, the parameter the switch wrote has come back, which is when a second question would rise.
- */
+// A switch landed and asked nothing more. URL before dialog: once it reads `tab`, the switch's
+// write has come back, which is when a second question would rise.
 async function expectLanded(page: Page, landing: Locator, tab: string | null): Promise<void> {
   await expect(landing).toBeVisible()
   await expect.poll(() => urlTab(page)).toBe(tab)

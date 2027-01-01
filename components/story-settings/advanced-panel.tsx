@@ -15,9 +15,7 @@ import { cn } from '@/lib/utils'
 import type { BranchLine } from './use-branch-line'
 
 export type AdvancedPanelProps = {
-  /**
-   * The stories row: its settings and definition are shown as stored, not as the panels parse them.
-   */
+  /** The stories row; settings and definition show as stored, not as the panels parse them. */
   story: Pick<Story, 'id' | 'title' | 'createdAt' | 'updatedAt' | 'settings' | 'definition'>
   branchLine: BranchLine
   /** The tab is shown and the screen focused; the raw viewer closes when it turns false. */

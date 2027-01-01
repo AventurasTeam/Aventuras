@@ -27,9 +27,8 @@ import { trackUserWrite } from '../delta/apply-delta-action'
 import { withKeyLock } from '../delta/key-lock'
 
 /**
- * The write landed but the store could not be re-read. A save hands the story's row what it
- * wrote; a reset hands it nothing, and the rest of the store may be stale either way. Distinct
- * from a failed save: the caller must not tell the user their changes were lost.
+ * The write landed, the re-read failed: not a failed save, so never report the changes as lost.
+ * A save hands the story's row what it wrote, a reset nothing; the rest may be stale either way.
  */
 export class StorySettingsStaleStoreError extends Error {
   constructor(options?: { cause?: unknown }) {
@@ -39,9 +38,8 @@ export class StorySettingsStaleStoreError extends Error {
 }
 
 /**
- * The write landed, but the resulting blob fails the schema, so the surface
- * cannot render it. Also distinct from a failed save: retrying reproduces it,
- * and the columns the same save wrote are on disk.
+ * The write landed, but the blob fails the schema, so the surface can't render it. Not a failed
+ * save, so don't report changes lost: retrying reproduces it, and the save's columns are on disk.
  */
 export class StorySettingsUnreadableError extends Error {
   constructor(options?: { cause?: unknown }) {
