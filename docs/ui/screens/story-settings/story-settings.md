@@ -29,8 +29,8 @@ Cross-cutting principles that govern this screen are in
   (each model override row on the Models tab)
 - [Naming convention — World / Plot](../../principles.md#naming-convention--world--plot-and-their-panel-descriptor)
 - [Actions menu (contextual zone)](../../patterns/actions-menu.md#contextual-zone)
-  (Story Settings contributes tab-jump + reset commands to the
-  universal `⚲` directory)
+  (Story Settings contributes nothing there: its actions are per-tab
+  edits or per-row)
 
 ## Layout
 
