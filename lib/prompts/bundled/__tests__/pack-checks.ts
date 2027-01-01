@@ -1,4 +1,4 @@
-import { TypeGuards, Value, type Filter, type Liquid, type Template } from 'liquidjs'
+import { Tag, TypeGuards, Value, type Filter, type Liquid, type Template } from 'liquidjs'
 
 import { createEngine, halfKey, macroGlobals, TEMPLATE_HALVES } from '../../engine'
 import { filtersOf, walkSource } from '../../template-walk'
@@ -150,5 +150,20 @@ export function strayExpressionReads(
     filtersOf(node)
       .filter(isExpressionFilter)
       .flatMap((filter) => strayNames(engine, filter, supplied)),
+  )
+}
+
+/** `render` tags, which hide the caller's variables; strayExpressionReads counts them anyway. */
+export function renderTags(pack: Pack): string[] {
+  const engine = createEngine(pack)
+  return sourcesOf(pack).flatMap(({ key }) =>
+    walkSource(engine, key, { followIncludes: false })
+      // By tag name: partialScope, which says `isolated`, is undefined for a variable's name.
+      .filter((node) => node instanceof Tag && node.name === 'render')
+      // A token inside a liquid tag keeps its line break.
+      .map(
+        (node) =>
+          `${key}: ${node.token.getText().trim()} (extend strayExpressionReads before using render)`,
+      ),
   )
 }

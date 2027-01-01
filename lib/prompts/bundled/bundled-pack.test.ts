@@ -19,6 +19,7 @@ import { validatePackVariables } from '../validate-pack'
 import {
   includesByVariable,
   includesTheRegexMisses,
+  renderTags,
   strayExpressionReads,
   unboundMacroReads,
   unevenIncludeArguments,
@@ -375,6 +376,29 @@ describe('what the analysis does not see', () => {
       const pack = fixturePack(`{% assign kept = rows | where_exp: 'r', rule %}{{ kept.size }}`)
       expect(strayExpressionReads(pack, supplying('rows', 'rule'))).toEqual([
         'tmpl_probe#user: where_exp takes an unquoted argument',
+      ])
+    })
+
+    it('meets no `render` tag in the pack, which the check does not follow', () => {
+      expect(renderTags(bundledPack)).toEqual([])
+    })
+
+    it('reports a `render` tag wherever a source holds one, and no `include`', () => {
+      const pack: Pack = {
+        templates: {
+          tmpl_probe: {
+            group: 'generationContext',
+            system: "{% render 'macro_x' %}",
+            user: "{% include 'macro_x' %}{% liquid\nrender 'macro_x'\nassign a = 1\n%}{% render picked %}",
+          },
+        },
+        macros: { macro_x: macro('X'), macro_outer: macro("{% render 'macro_x', a: 1 %}") },
+      }
+      expect(renderTags(pack)).toEqual([
+        "tmpl_probe#system: {% render 'macro_x' %} (extend strayExpressionReads before using render)",
+        "tmpl_probe#user: render 'macro_x' (extend strayExpressionReads before using render)",
+        'tmpl_probe#user: {% render picked %} (extend strayExpressionReads before using render)',
+        "macro_outer: {% render 'macro_x', a: 1 %} (extend strayExpressionReads before using render)",
       ])
     })
   })

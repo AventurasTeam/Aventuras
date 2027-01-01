@@ -388,15 +388,15 @@ then proves the reachable ones absent.
   `lib/prompts/engine.ts:75-77`) is an include key at that site or in
   the including template's `TEMPLATE_VARIABLES` entry.
   At a `render` tag, which hides the caller's variables from its macro,
-  only the keys count; the pack has none. For a name no registry group
-  defines, that means an include key at every site of the macro. This
-  closes the first blind spot for the pack: the analysis reads a macro
-  once, in its first site's scope, and this check reads every site with
-  no scope at all, so a name a `for`, `assign` or `capture` binds around
-  one site counts only if the site passes it as a key. At planning it
-  held over all 69 include sites; the names no group defines are `e`,
-  `here`, `ids`, `item`, `condition`, `entry` and `person`, and every
-  site passes them.
+  only the keys count; the pack is held to none (below). For a name no
+  registry group defines, that means an include key at every site of the
+  macro. This closes the first blind spot for the pack: the analysis
+  reads a macro once, in its first site's scope, and this check reads
+  every site with no scope at all, so a name a `for`, `assign` or
+  `capture` binds around one site counts only if the site passes it as a
+  key. At planning it held over all 69 include sites; the names no group
+  defines are `e`, `here`, `ids`, `item`, `condition`, `entry` and
+  `person`, and every site passes them.
 - **Every include site of a macro passes the same arguments,** so a
   name some group defines can't come from the context at one site and
   from a key at another.
@@ -413,12 +413,14 @@ then proves the reachable ones absent.
   `assign`, an include key or an enclosing `for`'s variable, `forloop`
   included, fails too, and its author rewrites it; none does today. The
   check counts the caller's variables inside a macro a `render` tag
-  reaches, where LiquidJS hides them, so it assumes the pack has no such
-  tag.
+  reaches, where LiquidJS hides them, so it doesn't follow such a tag.
 - **Every partial tag names its macro as a literal:** no `include`,
   `render` or `layout` by a variable. This closes the third.
-- These four are tests of the bundled pack, not issue kinds.
-  `validatePackVariables` reports nothing for the last two: in a user's
+- **No `render` tag,** in a template's half or a macro, inside a
+  `{% liquid %}` tag too, which the expression check above doesn't
+  follow. Whoever first needs one extends that check.
+- These five are tests of the bundled pack, not issue kinds.
+  `validatePackVariables` reports nothing for the last three: in a user's
   pack an expression may rightly name a local `assign` or an include
   key.
 - **The macros' groups are stated,** all 19 written out in the test, as
@@ -521,11 +523,12 @@ than passes empty.
   in an expression string is the filter's loop variable or a variable
   its caller supplies, and each filter in it one the engine knows, an
   expression inside an expression included; and every include names its
-  macro as a literal. The expression check assumes no `render` tag. In
-  the second layer's text: the include validator's regex misses an
-  include inside a `{% liquid %}` tag, which `loadPack` then accepts
-  whatever it names, and the pack's own test holds the regex and the
-  parser to the same includes.
+  macro as a literal. The expression check doesn't follow a `render`
+  tag, so the same test holds the pack to none. In the second layer's
+  text: the include validator's regex misses an include inside a
+  `{% liquid %}` tag, which `loadPack` then accepts whatever it names,
+  and the pack's own test holds the regex and the parser to the same
+  includes.
 - Code comments: `lib/prompts/bundled/index.ts:128-129,139`,
   `validate-includes.ts:13-14` (macros now included), and the
   registry's above.
@@ -643,7 +646,8 @@ than passes empty.
     `extractIncludes` returns equals the set of the parsed include tags'
     names, which an include moved into a `{% liquid %}` tag turns red;
     every `include`, `render` and `layout` tag names its macro as a
-    literal; and for every `_exp` filter a template's halves reach, both
+    literal; no source holds a `render` tag, inside a `{% liquid %}` tag
+    too; and for every `_exp` filter a template's halves reach, both
     arguments are quoted literals, each free name in the expression is
     the filter's loop variable or in that template's entry, and each
     filter in it is an own key of `engine.filters`, an `_exp` filter
@@ -919,6 +923,14 @@ the regex and the parser find the same ids in each source.
   and 14 of the 19 in it, so `wizard-render-parity.test.ts` also checks
   each wizard prompt's lines over a filled state. A prompt edit that
   reads a new field needs a test that renders it.
+
+### Provisional decisions
+
+- **The bundled pack uses no `{% render %}` tag,** held by its test,
+  since the expression check doesn't follow one: whoever first needs one
+  extends that check. The alternative was carrying scopes through every
+  partial call. The coordinator's provisional choice (2027-01-01), until
+  the developer confirms it.
 
 ### Where a later slice extends the guard
 

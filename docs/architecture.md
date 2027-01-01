@@ -690,10 +690,11 @@ What the registry contains:
      each filter in it one the engine knows, an expression inside an
      expression held to the same with the outer loop variable in scope;
      and every include names its macro as a literal. The check of
-     expression strings assumes no `{% render %}` tag, which hides the
-     caller's variables from its macro; the pack uses none. Each of these
-     checks is of names alone: a field after a dot, the `name` in
-     `lead.name`, is held only by a test that renders the prompt.
+     expression strings doesn't follow a `{% render %}` tag, which hides
+     the caller's variables from its macro, so the same test holds the
+     pack to none. Each of these checks is of names alone: a field after
+     a dot, the `name` in `lead.name`, is held only by a test that
+     renders the prompt.
 
 The runtime shape of each context is whatever its builder emits;
 bidirectional parity tests pin every template's runtime keys to
