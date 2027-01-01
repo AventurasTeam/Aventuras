@@ -205,7 +205,7 @@ describe('useMemoryRunOutcomes', () => {
     expect(shown).toEqual([
       expect.objectContaining({
         severity: 'warning',
-        message: 'Memory update failed. It runs again before your next turn.',
+        message: 'Memory update failed.',
       }),
     ])
     expect(shown[0]).not.toHaveProperty('action')
@@ -237,7 +237,7 @@ describe('useMemoryRunOutcomes', () => {
     expect(shown).toEqual([
       expect.objectContaining({
         severity: 'warning',
-        message: 'Chapter close failed. It runs again before your next turn.',
+        message: 'Chapter close failed.',
       }),
     ])
     expect(shown[0]).not.toHaveProperty('action')
@@ -574,7 +574,7 @@ describe('useMemoryRunOutcomes', () => {
       expect(shown).toEqual([
         expect.objectContaining({
           severity: 'warning',
-          message: 'Chapter close failed. It runs again before your next turn.',
+          message: 'Chapter close failed.',
         }),
       ])
     })

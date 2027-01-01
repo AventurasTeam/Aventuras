@@ -263,13 +263,22 @@ export function PromptContextSection({
   )
 }
 
+type ClassifierCadenceSectionProps = MemoryKnobSectionProps & {
+  /** Under the piggyback toggle; only a story has one. */
+  recordSlot?: ReactNode
+  /** At the section's end; only a story has one. */
+  statusSlot?: ReactNode
+}
+
 export function ClassifierCadenceSection({
   draft,
   onChange,
   problem,
   disabled,
   disabledReason,
-}: MemoryKnobSectionProps) {
+  recordSlot,
+  statusSlot,
+}: ClassifierCadenceSectionProps) {
   const partial = draft.partialChapterBuffer
   const cadence = draft.classifierCadence
   // Full mode keeps the whole chapter in context, so no entry can slide out unclassified.
@@ -313,6 +322,15 @@ export function ClassifierCadenceSection({
         }
       />
       <SwitchRow
+        label={t('storySettings:memory.knobs.piggyback')}
+        hint={t('storySettings:memory.knobs.piggybackHint')}
+        checked={draft.piggybackMode === 'on'}
+        onCheckedChange={(on) => onChange({ ...draft, piggybackMode: on ? 'on' : 'off' })}
+        disabled={disabled}
+        disabledReason={disabledReason}
+      />
+      {recordSlot}
+      <SwitchRow
         label={t('storySettings:memory.knobs.mentionedPlaces')}
         hint={t('storySettings:memory.knobs.mentionedPlacesHint')}
         checked={draft.classifierMentionedPlaces}
@@ -322,6 +340,7 @@ export function ClassifierCadenceSection({
         disabled={disabled}
         disabledReason={disabledReason}
       />
+      {statusSlot}
     </View>
   )
 }

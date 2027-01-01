@@ -1,8 +1,6 @@
 {
   "title": "Story Settings",
   "loading": "Loading story settings…",
-  "landsLater": "Lands in a later milestone",
-  "landsLaterBody": "This tab isn't built yet. Nothing here is configurable.",
   "unavailable": "Couldn't read your stories",
   "unavailableBody": "Something went wrong loading this device's story list. Go back and try again.",
   "uninitialized": "This story has no settings yet",
@@ -18,15 +16,12 @@
     "generation": "Generation",
     "models": "Models",
     "memory": "Memory",
-    "translation": "Translation",
-    "pack": "Pack",
-    "calendar": "Calendar",
     "advanced": "Advanced"
   },
   "save": {
     "saved": "Saved.",
     "failed": "Couldn't save your changes. They're still here — try again.",
-    "stale": "Saved, but this screen is out of date. Reload to see the current values.",
+    "stale": "Saved, but the app couldn't re-read your stories. Restart it if something looks out of date.",
     "unreadable": "Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.",
     "invalidOnTab": "{{tab}}: {{reason}}"
   },
@@ -40,6 +35,27 @@
     }
   },
   "missingStory": "This story could not be loaded.",
+  "advanced": {
+    "heading": "Advanced",
+    "intro": "Identifiers and the raw settings view.",
+    "storyId": "Story ID",
+    "created": "Created",
+    "settingsChanged": "Settings changed",
+    "currentBranch": "Current branch",
+    "branches": "Branches",
+    "diagnostics": "Diagnostics",
+    "viewRaw": "View raw settings JSON",
+    "viewRawHint": "Shows custom JSON and model names as stored. Check them before you share a copy.",
+    "branchLine": "{{name}} · {{entries}} · {{chapters}}",
+    "entries_one": "{{count, number}} entry",
+    "entries_other": "{{count, number}} entries",
+    "chapters_one": "{{count, number}} chapter",
+    "chapters_other": "{{count, number}} chapters",
+    "branchCount": "{{count, number}}",
+    "noBranch": "No current branch",
+    "branchLoading": "Reading…",
+    "branchUnavailable": "Couldn't read this story's branches"
+  },
   "swap": {
     "title": "Change embedding model",
     "pickBody": "Pick a model to switch this story to. The current model can't be selected.",
@@ -325,6 +341,8 @@
       "cadenceOverlap_other": "{{count}} entries of coverage overlap with the partial buffer.",
       "cadenceWarning": "Classifier runs are further apart than the partial buffer — entries can leave the window unclassified.",
       "cadenceWarningChip": "Coverage gap",
+      "piggyback": "Piggyback mode",
+      "piggybackHint": "On: each reply also carries the turn's state and suggestions after its prose, which saves a second call. A turn whose state doesn't parse goes to the fallback classifier. Off: the fallback classifier reads every turn in a second call, about as large as the reply's prompt.",
       "mentionedPlaces": "Create mentioned places",
       "mentionedPlacesHint": "The background classifier also adds places the story mentions without going there, so the place map grows with every one. Applies from the next run; turns already classified aren't revisited.",
       "budgets": "Retrieval budgets",
@@ -373,6 +391,7 @@
         "protectedBuffer": "protected buffer",
         "classifierContextEntries": "classifier context",
         "classifierCadence": "classifier cadence",
+        "piggybackMode": "piggyback mode",
         "classifierMentionedPlaces": "create mentioned places",
         "retrievalBudgets": "retrieval budgets",
         "keywordRetrieval": "keyword retrieval"
@@ -406,6 +425,55 @@
         "threads_other": "{{count, number}} of {{rows, number}} threads are over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
         "chapters_one": "{{count, number}} of {{rows, number}} chapter summaries is over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}.",
         "chapters_other": "{{count, number}} of {{rows, number}} chapter summaries are over the {{budget, number}}-token budget and can't be retrieved. Largest: {{name}}, ~{{tokens, number}}."
+      }
+    },
+    "classifier": {
+      "status": {
+        "heading": "Classifier status",
+        "lastRunThrough": "Last run {{time}}, through {{entry}}.",
+        "lastRun": "Last run {{time}}.",
+        "readThrough": "Read through {{entry}}.",
+        "never": "No memory update has run on this branch yet.",
+        "waiting_one": "{{count}} entry waiting.",
+        "waiting_other": "{{count}} entries waiting.",
+        "held": "⚠ Branch held: last memory run did not finish cleanly. Restart the app to recover.",
+        "failed": "⚠ Last run failed: {{reason}}.",
+        "failedNoReason": "⚠ Last run failed.",
+        "runsAgain": "It runs again before your next turn.",
+        "unreadable": "The classifier's status couldn't be read.",
+        "reason": {
+          "noProfileAssigned": "the classifier agent has no profile assigned",
+          "profileMissing": "the classifier agent's assigned profile is missing",
+          "noModelSelected": "the classifier agent's profile has no model selected",
+          "providerMissing": "the classifier model's provider is missing",
+          "overrideProviderMissing": "this story's classifier model override names a provider that no longer exists"
+        }
+      },
+      "runNow": {
+        "label": "Run classifier now",
+        "held": "This branch is held until you restart the app.",
+        "notOpen": "This story isn't open on this branch. Open it in the reader to run the classifier.",
+        "startFailed": "Couldn't start the memory update."
+      },
+      "record": {
+        "heading": "Piggyback record",
+        "noneYet": "No recent turn on this branch has tried piggyback yet.",
+        "failed": "The piggyback record couldn't be read.",
+        "parsed": "{{count}} parsed",
+        "fellBack": "{{count}} fell back",
+        "cutOff": "{{count}} cut off",
+        "unknownModel": "unknown model",
+        "fellBackHeading": "Newest turns that fell back or were cut off",
+        "cutOffNote": "Cut off means the reply ended early, which needn't mean the model can't write the block. The turn still goes to the fallback classifier. If turns keep being cut off at max output, at the server's own limit or inside the block, try a higher max output for the narrative model.",
+        "footnote": "Counts up to {{count}} of this branch's newest turns that tried piggyback. Parsed means the block's format held, not that what it extracted is right: each entry's world state shows that.",
+        "cut": {
+          "maxOutput": "cut off at max output",
+          "window": "cut off at the model's window",
+          "unknown": "cut off at the server's own limit",
+          "interrupted": "cut off before the provider finished",
+          "contentFilter": "cut off by the content filter",
+          "inBlock": "cut off inside the block"
+        }
       }
     },
     "probe": {

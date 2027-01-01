@@ -12,9 +12,9 @@ async function flagged(code: string, filePath: string): Promise<boolean> {
 describe('saved-settings mutator lint', () => {
   const setters = [
     [
-      'storiesStore.applySettings',
+      'storiesStore.applySaved',
       'lib/actions/stories/update-story-settings.ts',
-      "import { storiesStore } from '@/lib/stores'\nexport const x = () => storiesStore.applySettings('s', {} as never)\n",
+      "import { storiesStore } from '@/lib/stores'\nexport const x = () => storiesStore.applySaved('s', {})\n",
     ],
     [
       'appSettingsStore.applyDiagnostics',

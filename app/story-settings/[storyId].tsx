@@ -16,7 +16,9 @@ import { useSessionLeaveGuard } from '@/components/settings/use-session-leave-gu
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
+import { AdvancedPanel } from '@/components/story-settings/advanced-panel'
 import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
+import { ClassifierStatusBlock } from '@/components/story-settings/classifier-status-block'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
 import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
 import { MemoryHeadroomLine } from '@/components/story-settings/memory-headroom'
@@ -27,6 +29,7 @@ import {
   storySettingsPanelData,
   type StorySettingsPanelData,
 } from '@/components/story-settings/panel-data'
+import { PiggybackRecord } from '@/components/story-settings/piggyback-record'
 import { ProbeSection } from '@/components/story-settings/probe-section'
 import {
   StorySettingsSaveSessionProvider,
@@ -37,14 +40,11 @@ import {
   StorySettingsSaveBar,
 } from '@/components/story-settings/save-session-chrome'
 import {
-  INITIAL_TAB_PARAM_STATE,
-  landingDone,
-  selectTabState,
   STORY_SETTINGS_TAB_GROUPS,
-  STORY_SETTINGS_TAB_IDS,
-  syncTabParam,
   type StorySettingsTabId,
 } from '@/components/story-settings/tabs'
+import { useBranchLine } from '@/components/story-settings/use-branch-line'
+import { useStorySettingsTabs } from '@/components/story-settings/use-story-settings-tabs'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useChapterProgress } from '@/hooks/use-chapter-progress'
 import { useMasterDetailBack } from '@/hooks/use-master-detail-back'
@@ -153,39 +153,17 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   )
   const { guardLeave, dialog: storyLeaveDialog } = useStoryLeaveGuard(storyId ?? null, openBranchId)
   const params = useLocalSearchParams<{ tab?: string | string[]; slot?: string | string[] }>()
-  const tab = singleParam(params.tab)
-  const slot = singleParam(params.slot)
   const session = useStorySettingsSaveSession()
   useOverlaySurface(session.requestLeave)
 
-  // A navigation here with `?tab=` (and `slot=`) reuses this mounted screen, so the selection
-  // follows the params as they change, not just at mount.
-  const [tabState, setTabState] = useState(() => syncTabParam(INITIAL_TAB_PARAM_STATE, tab, slot))
-  const syncedTabState = syncTabParam(tabState, tab, slot)
-  if (syncedTabState !== tabState) setTabState(syncedTabState)
-  const selectedTab = syncedTabState.selected
-
-  // The one tab select, unguarded: the param sync and every press apply `selectTabState`; a press
-  // and a consumed landing write the params back. `navigation.setParams`, not `router.setParams`:
-  // this handle is bound to this route, where the global router targets whichever is focused.
-  const selectTab = useCallback(
-    (id: StorySettingsTabId | null) => {
-      setTabState((prev) => selectTabState(prev, id))
-      navigation.setParams({ tab: id ?? undefined, slot: undefined })
-    },
-    [navigation],
-  )
-
-  // C6: a landing is consumed once, from the state and from the params it came in.
-  const onLandingDone = useCallback(() => {
-    setTabState(landingDone)
-    navigation.setParams({ slot: undefined })
-  }, [navigation])
-
-  // Desktop / tablet always shows a detail pane, so fall back to the first rail
-  // entry; phone is list-first, so no tab is open until one is tapped.
-  const activeTab: StorySettingsTabId | null =
-    selectedTab ?? (isPhone ? null : (STORY_SETTINGS_TAB_IDS[0] ?? null))
+  // `navigation.setParams`, not `router.setParams`: this handle is bound to this route, where the
+  // global router targets whichever is focused.
+  const { activeTab, selectedTab, requestTab, landingSlot, onLandingDone } = useStorySettingsTabs({
+    params: { tab: singleParam(params.tab), slot: singleParam(params.slot) },
+    setParams: navigation.setParams,
+    isPhone,
+    session,
+  })
 
   // Only routes that open or list a story hydrate this store, so a deep link
   // straight here starts empty — the missing-story state has to wait for the
@@ -207,9 +185,16 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   )
   const settings = panelData.status === 'ready' ? panelData.settings : null
   // Only while Models shows: every tab's panel stays mounted, so a hidden one must not land.
-  const modelsLanding =
-    activeTab === 'models' && panelData.status === 'ready' ? syncedTabState.landingSlot : null
+  const modelsLanding = activeTab === 'models' && panelData.status === 'ready' ? landingSlot : null
   const currentBranchId = row?.currentBranchId ?? null
+  // Every tab's panel stays mounted, and an overlay outlives its screen's focus.
+  const advancedShown = activeTab === 'advanced' && isFocused
+  const branchLine = useBranchLine({
+    storyId,
+    branchId: currentBranchId,
+    active: advancedShown,
+    db,
+  })
   const {
     activeRunKind,
     editBlocked,
@@ -227,12 +212,12 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
 
   const leaveSurface = useCallback(() => router.back(), [router])
 
-  // Phone is list-first, so a tab open there collapses back to the list
-  // (within-session, unguarded); every other back exits through the dirty guard.
+  // Phone is list-first, so a tab open there collapses back to the list, through the guard like
+  // any tab change; every other back leaves the surface, through the dirty guard.
   const handleBack = useCallback(() => {
-    if (isPhone && selectedTab != null) selectTab(null)
+    if (isPhone && selectedTab != null) requestTab(null)
     else leaveSurface()
-  }, [isPhone, selectedTab, selectTab, leaveSurface])
+  }, [isPhone, selectedTab, requestTab, leaveSurface])
 
   // Constant true on every tier: Back (Android's, the mouse's) always runs handleBack, as ← does.
   // A false would leave from an open phone tab and, with nothing beneath, let Android exit past the
@@ -245,8 +230,6 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
     tabs: group.tabs.map((id) => ({ id, label: t(`storySettings:tabs.${id}`) })),
   }))
 
-  // Consumer slices switch on `id` here and render their section for the
-  // `ready` branch, deriving its draft from `data.settings`.
   const renderPanel = (id: StorySettingsTabId, data: StorySettingsPanelData): ReactElement => {
     switch (data.status) {
       case 'loading':
@@ -326,6 +309,32 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
                     active={activeTab === 'memory' && isFocused}
                   />
                 )}
+                recordSlot={
+                  currentBranchId != null ? (
+                    <PiggybackRecord
+                      branchId={currentBranchId}
+                      mode={data.settings.piggybackMode}
+                      active={activeTab === 'memory'}
+                      onOpenEntry={(entryId) =>
+                        session.requestLeave(() =>
+                          surfaceNavigate(readerHref(currentBranchId, entryId)),
+                        )
+                      }
+                    />
+                  ) : undefined
+                }
+                statusSlot={
+                  currentBranchId != null ? (
+                    <ClassifierStatusBlock
+                      branchId={currentBranchId}
+                      settings={data.settings}
+                      active={activeTab === 'memory'}
+                      openOnBranch={openBranchId === currentBranchId}
+                      editBlocked={editBlocked}
+                      gateReason={disabledReason}
+                    />
+                  ) : undefined
+                }
               />
               <ProbeSection
                 storyId={storyId}
@@ -336,12 +345,11 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
               />
             </View>
           )
-        return (
-          <EmptyState
-            title={t('storySettings:landsLater')}
-            subtext={t('storySettings:landsLaterBody')}
-          />
-        )
+        // The row itself, not `data`: its parsed settings carry defaults the column may lack.
+        if (id === 'advanced' && row != null)
+          return <AdvancedPanel story={row} branchLine={branchLine} active={advancedShown} />
+        // Every tab has its panel; the types can't say that `ready` came with a story id and a row.
+        return <EmptyState title={t('storySettings:missingStory')} />
     }
   }
 
@@ -363,7 +371,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
     {
       key: 'settings',
       label: t('storySettings:title'),
-      onPress: isPhone && selectedTab != null ? () => selectTab(null) : undefined,
+      onPress: isPhone && selectedTab != null ? () => requestTab(null) : undefined,
     },
     ...(isPhone && selectedTab != null
       ? [{ key: 'tab', label: t(`storySettings:tabs.${selectedTab}`) }]
@@ -405,17 +413,16 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
           activePhase={storyPillPhase(activeRunKind)}
           beforeTurn={beforeTurn}
           onCancel={cancelPillRun}
-          onOpenMemory={() => selectTab('memory')}
+          onOpenMemory={() => requestTab('memory')}
         />
       }
     >
       <SettingsShell
         groups={groups}
         activeTab={activeTab}
-        onSelectTab={selectTab}
+        onSelectTab={requestTab}
         panelData={panelData}
         renderPanel={renderPanel}
-        barBelowPanes
         saveBar={
           <StorySettingsSaveBar
             enabled={isFocused}

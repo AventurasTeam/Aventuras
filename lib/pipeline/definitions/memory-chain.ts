@@ -9,8 +9,15 @@ import {
   storyEntries,
   type ClassifierStatus,
   type DbCtx,
+  type StorySettings,
 } from '@/lib/db'
-import { currentStoryStore, generationStore, type OpenStory, type RunState } from '@/lib/stores'
+import {
+  currentStoryStore,
+  generationStore,
+  type OpenStory,
+  type RunState,
+  type TxState,
+} from '@/lib/stores'
 
 /** RejectedStart.blockedBy for a branch held `running` (classifier.md → Failure policy). */
 export const CLASSIFIER_HELD = 'classifier-held'
@@ -30,7 +37,7 @@ export function passStartedAlone(run: Pick<RunState, 'inputs'>): boolean {
 export async function unprocessedEntryCount(
   branchId: string,
   processedThrough: number | null,
-  ctx: DbCtx,
+  ctx: Pick<DbCtx, 'db'>,
 ): Promise<number> {
   const [row] = await ctx.db
     .select({ n: sql<number>`COUNT(*)` })
@@ -90,8 +97,9 @@ export async function readClassifierStatus(
   return row?.classifierStatus ?? idleStatus()
 }
 
-function passLive(branchId: string): boolean {
-  for (const run of generationStore.getTxState().runs.values())
+/** A periodic-classifier run of this process on the branch. */
+export function passLiveIn(txState: Pick<TxState, 'runs'>, branchId: string): boolean {
+  for (const run of txState.runs.values())
     if (run.kind === PERIODIC_CLASSIFIER_KIND && run.branchId === branchId) return true
   return false
 }
@@ -99,43 +107,94 @@ function passLive(branchId: string): boolean {
 /** A persisted `running` with no pass of this process on the branch: a pass left unfinished. */
 export async function isClassifierHeld(branchId: string, ctx: Pick<DbCtx, 'db'>): Promise<boolean> {
   // Checked on both sides of the read: a pass live at either one is what wrote `running`.
-  if (passLive(branchId)) return false
+  if (passLiveIn(generationStore.getTxState(), branchId)) return false
   const status = await readClassifierStatus(branchId, ctx)
-  return status.state === 'running' && !passLive(branchId)
+  return status.state === 'running' && !passLiveIn(generationStore.getTxState(), branchId)
 }
 
 /** What Send runs before its turn: `'pass'` starts a chain that may end in the close. */
 export type OwedWork = 'held' | 'pass' | 'close' | null
 
+export type OwedWorkRead =
+  /** Null: a held branch's close isn't read. */
+  | { work: 'held'; closeOwed: null }
+  | { work: 'pass'; closeOwed: boolean }
+  | { work: 'close'; closeOwed: true }
+  | { work: null; closeOwed: false }
+
+/** Every setting the owed read turns on, so a screen can key its read by them all. */
+export type OwedWorkSettings = Pick<
+  StorySettings,
+  'classifierCadence' | 'chapterAutoClose' | 'chapterTokenThreshold'
+>
+type OwedWorkStory = { branchId: string; settings: OwedWorkSettings }
+
+function passDeferred(branchId: string): boolean {
+  return generationStore.getTxState().deferred.get(branchId)?.pass === true
+}
+
 /**
- * Send's check: held first; a stale close record clears; a deferred pass, a close's catch-up or the
- * cadence owes a pass; an owed close with nothing to catch up owes the close.
+ * Send's decision under the given settings: held first; a deferred pass, close catch-up or cadence
+ * owes a pass; an owed close with nothing to catch up, the close. Reads only, open story or not.
+ * What refuses the Send itself (a missing lead, a re-run's hold, a pending swap) is its caller's.
  */
-export async function owedWorkAtSend(branchId: string, ctx: DbCtx): Promise<OwedWork> {
-  if (await isClassifierHeld(branchId, ctx)) return 'held'
-  const passDeferred = generationStore.getTxState().deferred.get(branchId)?.pass === true
-  // Cadence and close read the open story's settings: off its branch only a deferred pass owes.
-  const open = currentStoryStore.getCurrentStory()
-  if (open?.branchId !== branchId) return passDeferred ? 'pass' : null
-  const owesClose = await closeOwed(open, ctx)
-  // No close is owed any more, so an interrupted close's record has nothing left to run.
-  if (!owesClose) generationStore.clearDeferredClose(branchId)
+export async function owedWorkOn(
+  story: OwedWorkStory,
+  ctx: Pick<DbCtx, 'db'>,
+): Promise<OwedWorkRead> {
+  const { branchId, settings } = story
+  if (await isClassifierHeld(branchId, ctx)) return { work: 'held', closeOwed: null }
+  const deferred = passDeferred(branchId)
+  const owesClose = await closeOwed(story, ctx)
   const status = await readClassifierStatus(branchId, ctx)
   const unprocessed = await unprocessedEntryCount(branchId, status.processedThrough, ctx)
-  if (passDeferred || (owesClose && unprocessed > 0)) return 'pass'
-  if (owesClose) return 'close'
-  const cadence = open.settings.classifierCadence
-  return shouldCadenceFire({ status, unprocessedEntries: unprocessed, cadence }) ? 'pass' : null
+  if (deferred || (owesClose && unprocessed > 0)) return { work: 'pass', closeOwed: owesClose }
+  if (owesClose) return { work: 'close', closeOwed: true }
+  const cadence = settings.classifierCadence
+  return shouldCadenceFire({ status, unprocessedEntries: unprocessed, cadence })
+    ? { work: 'pass', closeOwed: false }
+    : { work: null, closeOwed: false }
+}
+
+/**
+ * Send's check: `owedWorkOn` for the open story's branch, dropping a stale close record. Cadence
+ * and close read the open story's settings, so off its branch only a deferred pass owes.
+ */
+export async function owedWorkAtSend(branchId: string, ctx: DbCtx): Promise<OwedWork> {
+  const open = currentStoryStore.getCurrentStory()
+  if (open?.branchId !== branchId) {
+    if (await isClassifierHeld(branchId, ctx)) return 'held'
+    return passDeferred(branchId) ? 'pass' : null
+  }
+  const { work, closeOwed: owesClose } = await owedWorkOn(open, ctx)
+  // No close is owed any more, so an interrupted close's record has nothing left to run.
+  if (owesClose === false) generationStore.clearDeferredClose(branchId)
+  return work
+}
+
+export type ClassifierPanelRead = {
+  status: ClassifierStatus
+  /** Classifiable entries past `status.processedThrough`. */
+  waiting: number
+  work: OwedWork
+}
+
+/** What the Classifier panel shows, for a branch whose story may not be open. Reads only. */
+export async function readClassifierPanel(
+  story: OwedWorkStory,
+  ctx: Pick<DbCtx, 'db'>,
+): Promise<ClassifierPanelRead> {
+  const { work } = await owedWorkOn(story, ctx)
+  const status = await readClassifierStatus(story.branchId, ctx)
+  const waiting = await unprocessedEntryCount(story.branchId, status.processedThrough, ctx)
+  return { status, waiting, work }
 }
 
 /**
  * A manual pick, else the open region at the threshold with auto-close on and a reply to end on
  * (C5, C10). Read fresh each time, so a rollback below the threshold owes nothing.
  */
-export async function closeOwed(
-  story: Pick<OpenStory, 'branchId' | 'settings'>,
-  ctx: Pick<DbCtx, 'db'>,
-): Promise<boolean> {
+export async function closeOwed(story: OwedWorkStory, ctx: Pick<DbCtx, 'db'>): Promise<boolean> {
   const manualPending = generationStore.getTxState().pendingClose.has(story.branchId)
   const autoClose = story.settings.chapterAutoClose
   // The region decides nothing with a pick pending or auto-close off, so it isn't read then.

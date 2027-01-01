@@ -42,9 +42,16 @@ export {
   closeOwed,
   isClassifierHeld,
   owedWorkAtSend,
+  owedWorkOn,
+  passLiveIn,
+  readClassifierPanel,
   readClassifierStatus,
   unprocessedEntryCount,
   unprocessedThroughChapter,
+  type ClassifierPanelRead,
+  type OwedWork,
+  type OwedWorkRead,
+  type OwedWorkSettings,
 } from './definitions/memory-chain'
 export { runClassifierPass } from './definitions/classifier-pass'
 export {
