@@ -457,7 +457,7 @@ export type GenerationRetrieval = Pick<RetrievalSuccess, 'floor' | 'selectedLoca
 export type GenerationContextInput = GenerationSources & {
   definition: StoryDefinition
   settings: StorySettings
-  /** The branch's rows. */
+  /** Every row of the branch, in roster order: placeholders number by it. */
   entities: readonly Entity[]
   lead: Entity | null
   /** Filled as the context's ids are substituted. */

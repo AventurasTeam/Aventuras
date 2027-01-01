@@ -28,7 +28,7 @@ type MemoryKnobsPanelProps = {
   disabledReason?: string
   /** Rendered between Classifier and Retrieval budgets, where canon places the Embedder section. */
   embedder?: ReactNode
-  /** The budgets' summary for the live draft, in place of the plain total. */
+  /** The plain total's stand-in for the live draft; `null` shows no line, `undefined` the total. */
   budgetsSummary?: (draft: MemoryKnobsDraft) => ReactNode
 }
 

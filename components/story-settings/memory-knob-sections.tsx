@@ -328,8 +328,9 @@ export function ClassifierCadenceSection({
 
 type RetrievalBudgetsSectionProps = MemoryKnobSectionProps & {
   /**
-   * Stands in for the plain total. Mounted through an invalid budget too, so what it holds outlives
-   * a field emptied to retype it; budgetTotalOf is null then, and it shows nothing.
+   * Stands in for the plain total; `null` shows no line, `undefined` the plain one. Stays mounted
+   * through an invalid budget, so its state survives a retype: the host renders nothing while
+   * budgetTotalOf is null.
    */
   summarySlot?: ReactNode
 }
