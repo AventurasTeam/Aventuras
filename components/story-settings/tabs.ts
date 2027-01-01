@@ -9,7 +9,7 @@ import { isStoryOverrideTargetValue, type StoryOverrideTarget } from '@/lib/ai'
  */
 const STORY_SETTINGS_TAB_GROUPS = [
   { id: 'story', tabs: ['about', 'generation'] },
-  { id: 'settings', tabs: ['models', 'memory', 'translation', 'pack', 'calendar', 'advanced'] },
+  { id: 'settings', tabs: ['models', 'memory', 'advanced'] },
 ] as const
 
 type StorySettingsGroupId = (typeof STORY_SETTINGS_TAB_GROUPS)[number]['id']
@@ -38,69 +38,47 @@ function isStorySettingsTabId(value: string | undefined): value is StorySettings
   return STORY_SETTINGS_TAB_IDS.includes(value as StorySettingsTabId)
 }
 
-/** The open tab, and the `?tab=` and `?slot=` values it was last synced from. */
-type TabParamState = {
-  selected: StorySettingsTabId | null
-  param: string | undefined
-  slotParam: string | undefined
-  /** The Models row a link asked for, until the panel lands on it; null when none. */
-  landingSlot: StoryOverrideTarget | null
-}
+/** The route's `?tab=` and `?slot=`. */
+type TabParams = { tab: string | undefined; slot: string | undefined }
 
-const INITIAL_TAB_PARAM_STATE: TabParamState = {
-  selected: null,
-  param: undefined,
-  slotParam: undefined,
-  landingSlot: null,
-}
+/** The open tab, and the Models row a link asked for until the panel lands on it. */
+type TabState =
+  | { selected: 'models'; landingSlot: StoryOverrideTarget | null }
+  | { selected: Exclude<StorySettingsTabId, 'models'> | null; landingSlot: null }
+
+type TabRequest = { id: StorySettingsTabId; slot: StoryOverrideTarget | null }
 
 /** A `?slot=` naming a story override target; any other value lands nowhere (C6). */
 function parseLandingSlot(value: string | undefined): StoryOverrideTarget | null {
   return isStoryOverrideTargetValue(value) ? value : null
 }
 
-/**
- * The one tab select: every selection rewrites the landing, and only Models keeps a slot. The
- * params are left for the next sync to record.
- */
-function selectTabState(
-  state: TabParamState,
+/** What a link asks for; null when `tab` names no tab. */
+function tabRequestOf({ tab, slot }: TabParams): TabRequest | null {
+  return isStorySettingsTabId(tab) ? { id: tab, slot: parseLandingSlot(slot) } : null
+}
+
+/** The state a select leaves: only Models keeps a slot. */
+function openTabState(
   id: StorySettingsTabId | null,
   slot: StoryOverrideTarget | null = null,
-): TabParamState {
-  return { ...state, selected: id, landingSlot: id === 'models' ? slot : null }
+): TabState {
+  return id === 'models' ? { selected: id, landingSlot: slot } : { selected: id, landingSlot: null }
 }
 
-/**
- * Only a changed `?tab=` / `?slot=` moves the state; unchanged ones return `state` itself so a
- * render-time sync settles. A change naming a tab selects it through `selectTabState`.
- */
-function syncTabParam(
-  state: TabParamState,
-  param: string | undefined,
-  slotParam: string | undefined,
-): TabParamState {
-  if (param === state.param && slotParam === state.slotParam) return state
-  const synced = { ...state, param, slotParam }
-  return isStorySettingsTabId(param)
-    ? selectTabState(synced, param, parseLandingSlot(slotParam))
-    : { ...synced, landingSlot: null }
-}
-
-/** The panel landed, or found no row to land on: the request is consumed. */
-function landingDone(state: TabParamState): TabParamState {
+/** Returns the state itself when no landing is pending. */
+function landingDone(state: TabState): TabState {
   return state.landingSlot === null ? state : { ...state, landingSlot: null }
 }
 
 export {
-  INITIAL_TAB_PARAM_STATE,
   isStorySettingsTabId,
   landingDone,
+  openTabState,
   parseLandingSlot,
-  selectTabState,
   STORY_SETTINGS_TAB_GROUPS,
   STORY_SETTINGS_TAB_IDS,
   storySettingsTabOrder,
-  syncTabParam,
+  tabRequestOf,
 }
-export type { StorySettingsGroupId, StorySettingsTabId, TabParamState }
+export type { StorySettingsGroupId, StorySettingsTabId, TabParams, TabRequest, TabState }

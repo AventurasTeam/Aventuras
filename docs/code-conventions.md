@@ -210,7 +210,8 @@ on a transient read failure (the write already committed; SQLite is
 canonical, and the next hydrate reconciles). A value that something
 goes on acting on doesn't wait for that hydrate: the Story Settings save
 hands the settings it wrote to the open story, where runs read them, and
-to the story's row, through `storiesStore.applySettings` (saves of one
+the settings and the columns it wrote to the story's row, which its tabs
+read, through `storiesStore.applySaved` (saves of one
 story take turns, and each publishes in the tick it reads the row, so
 none puts an older copy over a newer; a load or a branch switch the save
 lands in keeps the open story's settings over the ones it read), and

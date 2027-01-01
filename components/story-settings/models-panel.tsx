@@ -79,7 +79,7 @@ function chainText(chain: ChainDescription): string {
 }
 
 const ROW_RULES: HeldEditsRules<OverrideRows> = {
-  // Not the baseline: a row held through a save whose re-read failed keeps the one it was edited over.
+  // Not the baseline: an edit keeps the one it was made over, whoever stores its values.
   same: (edit, stored) => deepEqual(edit?.draft, stored?.draft),
   // Custom JSON as typed can differ from the stored text and hold the same value.
   savesSame: (target, edits, stored) => savesSameRow(target, edits[target], stored[target]),

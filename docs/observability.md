@@ -242,6 +242,13 @@ convention, and the expectation that subsystems route through
   landed, the stories' re-read failed (`bootstrap.stories_hydrate_failed`)
   and so did the read of its own row, with `storyId` and `error`; the
   save reads as a stale store, not as failed),
+  `story_settings_branch_line_failed` (error,
+  `components/story-settings/use-branch-line.ts`: the read behind the
+  branch rows of Story Settings' Advanced tab failed, with `storyId`,
+  `branchId` and `error`; both rows say so, and the tab reads again the
+  next time it shows, or a run settles while it does. A read that a
+  settle, a change of branch or the screen's closing left behind logs
+  nothing),
   `pending_close_check_failed` (warn: a prose reversal could not read
   whether a manual close pick's end entry survived, so the pick is kept
   for the boundary to refuse),

@@ -39,6 +39,9 @@ Used by:
   (`JSONBlock` for the keyword scan text and the text a row was priced on;
   the viewer's Sheet, with a title and a body of its own, for a row's
   detail)
+- [Story Settings · Advanced tab](../screens/story-settings/story-settings.md#two-sections-under-one-roof--wizard-editable-vs-post-creation-tuning)
+  (Raw JSON viewer on the story's stored settings and definition, from
+  `View raw settings JSON`)
 
 ---
 

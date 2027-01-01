@@ -1641,9 +1641,12 @@ queries.
   blurb / log line / running notes. Shown on library cards
   (3-line ellipsis). Not injected into any LLM prompt; purely
   the user's own context surface.
-- `last_opened_at integer` — distinct from `updated_at` (which
-  reflects any write). Touched when the user navigates into the
-  story; drives the default `last-opened` sort on the library.
+- `last_opened_at integer` — distinct from `updated_at` (stamped when
+  the wizard saves the draft or creates the story, then by a save or
+  reset of its settings, About included, and by an embedding-model
+  change or re-index, a cancelled or declined one too). Touched when the
+  user navigates into the story; drives the default `last-opened` sort
+  on the library.
 
 **Library sort invariant:** `favorite DESC, <chosen_sort_key>` —
 favorited stories always float to the top within any filter. Mirrors
