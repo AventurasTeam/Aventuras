@@ -359,8 +359,8 @@ parts) under `REGEN_METADATA_SITE`.
   developer's decision at promotion): canon disables the button only in
   flight or while the branch is held until restart, the regen embeds
   nothing, and it writes only what a Timeline save writes, which
-  refuses neither. The switch keeps a flip made under it (Open
-  questions).
+  refuses neither. The switch keeps a flip made under it
+  (Implementation notes).
 - Its result: a refusal, a pre-flight failure, `aborted`, `failed` with
   its error, or a commit resolved into `updated` or `unchanged` by
   whether the run's action id left a delta on the branch, one read after
@@ -482,7 +482,7 @@ Every site below compiles unchanged today and does the wrong thing.
   secondary, `Regenerate` primary and disabled with `blockedReason`;
   Esc cancels.
 - **Its hook.** `useChapterRegenerateConfirm`, route-local as
-  `useChapterDeleteConfirm` is (Open questions): `open(row)` takes the
+  `useChapterDeleteConfirm` is (Implementation notes): `open(row)` takes the
   model from `loreModelOf(open.settings)`; losing focus dismisses it,
   and the route renders it only while focused, as it does the delete
   confirm (`[branchId].tsx:218-219`). `Regenerate` closes the confirm
@@ -566,8 +566,9 @@ Every site below compiles unchanged today and does the wrong thing.
   failed, warning; a pre-flight failure or a start that failed, error. No
   action.
 - `docs/parked.md` → Display translation, its note on the two rules that
-  pick the pill's run: the reader's fallback is `selectBannerRun`, and a
-  summary regeneration is the first run the two rules disagree on.
+  pick the pill's run: the reader's fallback is `selectBannerRun`, and the
+  two rules agree on a summary regeneration only because that fallback
+  names its kind.
 - **Not this PR:** the run's phases, which canon already gives as one.
   `generation-pipeline.md`'s `PipelineInputMap` text becomes true with
   this slice and needs no edit.
@@ -892,7 +893,7 @@ Every site below compiles unchanged today and does the wrong thing.
 
 **Canon and gates**
 
-55. The six doc edits in Scope are in, `toast.md`'s and `roadmap.md`'s by
+55. The six doc edits in Scope are in, `toast.md`'s and `parked.md`'s by
     review. These each print a line:
 
     ```sh
@@ -941,41 +942,102 @@ Every site below compiles unchanged today and does the wrong thing.
 
 ## Open questions
 
-- **A hold against a pending re-run of the same chapter.** Recommended:
-  none. Suggestion refresh needs `refreshHeldByRerun`
-  (`lib/stores/generation/rerun-holds.ts:18-24`) because it runs beside
-  a pass or a close. The regen's `blockedBy` holds both, so the
-  orchestrator refuses it for every run of a re-run's chain, whose
-  successors swap in within one store update
-  (`generation.ts:261-284`). The gap before the chain's first reserve
-  sits under the re-run start's pending mark
-  (`close-rerun.ts:495-519,604-633`), which the start's busy check
-  refuses. Criterion 24 pins that gap.
-- **The diagnostics `phaseName`.** Recommended: `chapter-metadata`, the
-  regen's own phase name, so its phase events, its pre-flight errors and
-  its call rows agree. The close keeps `metadata`.
-- **Route-local or overlay-hosted confirm.** Recommended: route-local,
-  as the delete confirm. Only the Timeline opens it, canon closes it
-  when the Timeline is left, and the overlay host serves surfaces that
-  several screens open (the close modal, the review window and the
-  re-run confirm it opens).
-- **Delete or re-run of the same chapter while the regen runs.**
-  Recommended: both refuse, and nothing queues. The gate disables
-  `Delete…` and `Re-run close…` with the regen's tooltip,
-  `removeChapter` refuses `in-flight`, the re-run's start refuses busy,
-  and the close's `blockedBy` names the kind. Criterion 25 pins it.
-- **A swap's staging and a mid-swap stale flip.** Settled: the regen is
-  not refused while a swap is pending (Scope, Starting a regeneration),
-  and the switch never loses its flip, as it never loses a Timeline
-  save's. A staged batch writes a row's vector and clears its flag only
-  while the row still holds the text it embedded
-  (`embeddedSourceGuard`, `lib/db/embeddings/stale.ts:101-110`); a row
-  staged before the write keeps the flag the write set, and the final
-  batch touches no flag (`lib/embedder-swap/engine.ts:318-337`). A
-  cancelled switch clears a flag only where the row's text matches the
-  vector it keeps (`:591-642`). So the row reads stale until the next
-  sync or drain embeds it.
+None open. Planning settled each question this doc carried
+(2026-12-31), every one as recommended; the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Two stacked pull requests, cut where the fallback split cuts: the run,
+which nothing in the app starts by itself, then the chrome and the
+Timeline.
+
+### Developer decisions
+
+- **Two pull requests from the start (D1),** where the brief had one
+  with a fallback split: the file counts of earlier slices had run low
+  at planning.
+- **A regeneration of an old chapter lists the branch's open threads as
+  they stand today (D2),** as canon has it. A close never sees a later
+  chapter's threads, and a regeneration of chapter 2 does. Tried on the
+  dev model with the real template, one hand-written chapter and five
+  open threads, three of which give away later twists: none of six
+  replies mentioned one. That is one scene, one model and the single
+  call. The merge reads the same threads and wasn't tried.
+
+### The brief's open questions
+
+- **No hold against a pending re-run of the same chapter.** The regen's
+  `blockedBy`, canon's five kinds, covers every run of the re-run's
+  chain, and the gap before the first of them sits under the start's
+  pending mark, which the busy check refuses. Suggestion refresh has
+  such a hold because it runs beside a pass or a close.
+- **The diagnostics `phaseName` is `chapter-metadata`,** the run's own
+  phase. A close keeps `metadata`.
+- **The confirm sits on the Timeline's route,** as the delete confirm
+  does. The overlay host serves what several screens open.
+- **A delete or a re-run of the chapter being regenerated is refused,**
+  and nothing queues.
+- **A pending embedder switch refuses nothing, and never loses the stale
+  flag this run sets.** A staged batch clears a row's flag only while the
+  row still holds the text it embedded (`embeddedSourceGuard`,
+  `lib/db/embeddings/stale.ts`), so a row staged before the write reads
+  stale until the next sync or drain embeds it.
+
+### What the brief didn't say
+
+- **A commit whose check can't be read counts as updated (I5).** One read
+  after the commit tells `updated` from `unchanged`. If it throws, the
+  result is `updated` and a warning is logged: the run landed, so it must
+  not read as a start that failed.
+- **The confirm also closes when the review window opens (I6),** as the
+  delete confirm does.
+- **A failed run whose own reversal didn't commit gets the ordinary
+  failed toast (I7).** The card shows the new text until boot recovery
+  reverses the run, as with a turn. Only a re-run holds its branch.
+- **The confirm's hook keeps its chapter in a ref beside the state
+  (I12).** Two presses in one frame would otherwise start twice, and the
+  second would toast a refusal.
+
+### What differs from the brief
+
+- **A Cancel that lands with an equal reply reads as cancelled.** The
+  phase's one abort check sits ahead of the no-op guard, where the brief
+  had it after.
+- **Provisional: a reason with no letter or digit counts as none.** A
+  reply that misses its schema gives a detail whose first line is `[`, so
+  the failed toast is the plain sentence, as for an empty line. A close
+  re-run's toast follows the same rule, though the re-run is otherwise
+  out of scope. The other way is a readable reason, built where the parse
+  detail is made.
+- **Provisional: the suggestion strip is held too,** a surface Scope's
+  chrome list lacks. ⟳, `Generate suggestions` and a failed refresh's
+  Retry disable with the regeneration's tooltip, the chips stay live and
+  nothing spins, as under a close's re-run
+  ([reader-composer.md → Next-turn suggestions](../../../../ui/screens/reader-composer/reader-composer.md#next-turn-suggestions)).
+  The other way was to leave the strip locked and spinning, and file it.
+  A later run that blocks a refresh and replaces no chips has to be left
+  out of the strip's lock the same way
+  (`components/reader/suggestion-refresh-gate.ts`).
+- **After `Regenerate`, focus goes to the page** on desktop, as after
+  either button of the re-run's confirm: both confirms hand it back to a
+  button the run's gate then disables
+  ([lesson](../../../lessons-learned/rnweb-disabled-under-focus-blurs.md)).
+  At phone width it returns to the `⋯` button in each case. Roadmap
+  M9.2's `disabledReason` entry owns the cure.
+- **Canon changed beyond the brief's list.** `generation-pipeline.md` and
+  `code-conventions.md` name the progress field and its mutator,
+  `data-model.md`'s branch fork names the run, `observability.md` lists
+  its three log events, `chapter-timeline.md` cites `toast.md` and words
+  a late Cancel, `reader-composer.md` covers the strip, and a failure's
+  reason is toasted "when it has words" (`chapter-close.md`, `toast.md`,
+  `chapter-timeline.md`).
+
+### Not covered
+
+- **Undo restores a chapter's keywords as a set.** A regeneration that
+  only reorders them is a write, and undoing it leaves the new order, as
+  undoing a Timeline save does.
+- **No run on the slot emulator.** The banner's part and merge labels
+  were read on desktop, at desktop and phone width; Android waits for the
+  M7 series' manual pass.
