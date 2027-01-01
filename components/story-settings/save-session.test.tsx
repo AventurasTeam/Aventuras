@@ -161,10 +161,10 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
-    const memory = makeSection('embedding-status', 'memory', ['embedder'], {
+    const memory = makeSection('embedding-status', 'generation', ['embedder'], {
       embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
     })
-    const chapters = makeSection('chapters', 'advanced', ['chapter threshold'], {
+    const chapters = makeSection('chapters', 'generation', ['chapter threshold'], {
       chapterTokenThreshold: 9000,
     })
     const session = mountSession({ children: sectionsOf(aids, memory, chapters) })
@@ -187,7 +187,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
-    const memory = makeSection('embedding-status', 'memory', ['embedder'], {
+    const memory = makeSection('embedding-status', 'generation', ['embedder'], {
       embeddingBackend: 'local',
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
@@ -209,7 +209,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
-    const memory = makeSection('embedding-status', 'memory', ['embedder'], {
+    const memory = makeSection('embedding-status', 'generation', ['embedder'], {
       embeddingBackend: 'local',
     })
     const session = mountSession({
@@ -232,7 +232,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
   // The write is on disk; only the store re-read failed. Reporting `false`
   // would break save()'s own contract and, worse, strand a leave waiting on it
   // — the user would be told to Save/Discard changes already persisted.
-  it('treats a stale store as a landed write and settles a waiting leave', async () => {
+  it('treats a stale store as a landed write: resets the section and settles a waiting leave', async () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
@@ -245,8 +245,9 @@ describe('StorySettingsSaveSessionProvider — save', () => {
 
     act(() => session.api().requestLeave(proceed))
     await act(async () => {
-      await expect(session.api().save()).resolves.toMatchObject({
+      await expect(session.api().save()).resolves.toEqual({
         status: 'committed',
+        stillDirty: false,
         storeStale: true,
       })
     })
@@ -254,8 +255,8 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     expect(session.onSaveFailed).toHaveBeenCalledWith(stale)
     expect(proceed).toHaveBeenCalledTimes(1)
     expect(session.api().pendingLeave).toBe(false)
-    // Re-deriving would read the store's pre-save values, so the draft stands.
-    expect(aids.reset).not.toHaveBeenCalled()
+    // The action gave the story's row what it wrote, so the reset reads the saved values.
+    expect(aids.reset).toHaveBeenCalledTimes(1)
     expect(session.onSaved).not.toHaveBeenCalled()
   })
 
@@ -422,7 +423,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     const composer = makeSection('composer', 'generation', ['translation'], {
       translation: { ...STORY_SETTINGS_DEFAULTS.translation, enabled: true },
     })
-    const languages = makeSection('languages', 'translation', ['granular toggles'], {
+    const languages = makeSection('languages', 'generation', ['granular toggles'], {
       translation: { ...STORY_SETTINGS_DEFAULTS.translation, targetLanguage: 'cs' },
     })
     const session = mountSession({ children: sectionsOf(composer, languages) })
@@ -446,7 +447,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
       suggestionsEnabled: true,
       suggestionCount: 5,
     })
-    const memory = makeSection('embedding-status', 'memory', ['embedder'], {
+    const memory = makeSection('embedding-status', 'generation', ['embedder'], {
       embeddingBackend: 'local',
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
@@ -492,7 +493,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
-    const late = makeSection('embedding-status', 'memory', [], { embeddingBackend: 'local' })
+    const late = makeSection('embedding-status', 'generation', [], { embeddingBackend: 'local' })
     const session = mountSession({
       children: sectionsOf(aids, late),
       onCommit: vi.fn(() => new Promise<void>((resolve) => releases.push(resolve))),
@@ -615,7 +616,7 @@ describe('StorySettingsSaveSessionProvider — save', () => {
     aids.reset.mockImplementation(() => {
       throw new Error('reset blew up')
     })
-    const memory = makeSection('embedding-status', 'memory', ['embedder'], {
+    const memory = makeSection('embedding-status', 'generation', ['embedder'], {
       embeddingBackend: 'local',
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
@@ -654,7 +655,7 @@ describe('StorySettingsSaveSessionProvider — discard', () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
-    const memory = makeSection('embedding-status', 'memory', ['embedder'], {
+    const memory = makeSection('embedding-status', 'generation', ['embedder'], {
       embeddingBackend: 'local',
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
@@ -681,28 +682,6 @@ describe('StorySettingsSaveSessionProvider — snapshot', () => {
     expect(session.api().snapshot).toEqual({ dirtyFields: [], flaggedFields: [] })
   })
 
-  it('aggregates dirty fields across sections in rail order, not mount order', () => {
-    const memory = makeSection('embedding-status', 'memory', ['embedder'])
-    const aids = makeSection('authoring-aids', 'generation', ['suggestions', 'suggestion count'])
-    const session = mountSession({ children: sectionsOf(memory, aids) })
-
-    expect(session.api().snapshot).toEqual({
-      dirtyFields: ['suggestions', 'suggestion count', 'embedder'],
-      flaggedFields: [],
-    })
-  })
-
-  // Ids run reverse-alphabetical to rail order on purpose: with equal ranks the
-  // id tie-break would order these the other way, so a tab that stopped driving
-  // the rank can't hide behind the test above.
-  it('ranks a section by its tab, not by its id', () => {
-    const later = makeSection('aaa-embedder', 'memory', ['embedder'])
-    const earlier = makeSection('zzz-suggestions', 'generation', ['suggestions'])
-    const session = mountSession({ children: sectionsOf(later, earlier) })
-
-    expect(session.api().snapshot.dirtyFields).toEqual(['suggestions', 'embedder'])
-  })
-
   it('tracks a section that goes dirty after mount', () => {
     const aids = makeSection('authoring-aids', 'generation', [])
     const session = mountSession({ children: sectionsOf(aids) })
@@ -719,12 +698,26 @@ describe('StorySettingsSaveSessionProvider — snapshot', () => {
   })
 })
 
+describe('StorySettingsSaveSessionProvider — one dirty tab', () => {
+  it('throws when a section on a second tab turns dirty', () => {
+    const aids = makeSection('authoring-aids', 'generation', ['suggestions'])
+    const memory = makeSection('embedding-status', 'memory', [])
+    const session = mountSession({ children: sectionsOf(aids, memory) })
+
+    expect(() =>
+      session.rerenderWith(sectionsOf(aids, { ...memory, dirtyFields: ['embedder'] })),
+    ).toThrow(
+      'Story Settings sections "authoring-aids" (tab "generation") and "embedding-status" (tab "memory") are dirty at once',
+    )
+  })
+})
+
 describe('StorySettingsSaveSessionProvider — unmount', () => {
   it('drops an unmounted section from the snapshot and from the merged write', async () => {
     const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
       suggestionsEnabled: true,
     })
-    const memory = makeSection('embedding-status', 'memory', ['embedder'], {
+    const memory = makeSection('embedding-status', 'generation', ['embedder'], {
       embeddingBackend: 'local',
     })
     const session = mountSession({ children: sectionsOf(aids, memory) })
@@ -1254,7 +1247,7 @@ describe('StorySettingsSaveSessionProvider — validity', () => {
 describe('StorySettingsSaveSessionProvider — column patch', () => {
   it('merges column patches beside the settings patch in one commit', async () => {
     const about = makeSection('about', 'about', ['title'], {}, { title: 'Renamed' })
-    const aids = makeSection('authoring-aids', 'generation', ['suggestions'], {
+    const aids = makeSection('authoring-aids', 'about', ['suggestions'], {
       suggestionsEnabled: true,
     })
     const session = mountSession({ children: sectionsOf(about, aids) })
@@ -1283,7 +1276,7 @@ describe('StorySettingsSaveSessionProvider — column patch', () => {
 
   it('refuses two sections patching the same column key', async () => {
     const a = makeSection('about', 'about', ['title'], {}, { title: 'A' })
-    const b = makeSection('other', 'advanced', ['title'], {}, { title: 'B' })
+    const b = makeSection('other', 'about', ['title'], {}, { title: 'B' })
     const session = mountSession({ children: sectionsOf(a, b) })
 
     let outcome: SaveOutcome | undefined

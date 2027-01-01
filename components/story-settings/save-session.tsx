@@ -87,6 +87,9 @@ const {
   tabOrder: storySettingsTabOrder,
   merge: mergeSectionDrafts,
   classifyError: classifyCommitError,
+  singleDirtyTab: true,
+  // A save whose re-read failed gives the story's row all it wrote, so a reset reads saved values.
+  resetOnStaleStore: true,
 })
 
 // No section here registers an owner, so `discardOwner` could only no-op.
@@ -162,8 +165,9 @@ type SectionRegistration = {
    * Drop this section's local draft so it re-derives from the `settings` prop. Fires on Discard,
    * and after a save for each section whose draft still matches what was written.
    *
-   * Reading `settings` here is post-save: the store refreshes inside the awaited commit, and the
-   * session writes its callback ref during render — an effect would read pre-save values.
+   * Reading `settings` here is post-save: the store refreshes inside the awaited commit, or takes
+   * what the save wrote when it can't be re-read, and the session writes its callback ref during
+   * render — an effect would read pre-save values.
    */
   reset: () => void
 }
