@@ -63,10 +63,7 @@ function readRegion(dbPath: string): { ids: string[]; tokens: number } {
   }
 }
 
-/**
- * Registers its describe's launch: the hero story one token under its threshold with auto-close on
- * and a start for every close task. `prepare` runs before launch, for its settings and its script.
- */
+/** Launches hero one token under threshold, auto-close on; `prepare` adds settings and script. */
 function launchesHero(prepare: (seed: CloseSeed & { dbPath: string }) => void): () => Hero {
   let hero: Hero | undefined
   let app: LaunchedApp | undefined

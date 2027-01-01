@@ -231,7 +231,7 @@ export const appSettingsConfigSchema = z.object({
     adventure: [],
     creative: [],
   }),
-  // The column has no CHECK: this and the setting's writer hold the range.
+  // The column has no CHECK: this schema holds the range, and any writer must too.
   closeLoreCreateCap: z
     .number()
     .int()

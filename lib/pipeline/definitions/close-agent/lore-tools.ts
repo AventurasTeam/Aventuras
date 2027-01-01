@@ -185,10 +185,7 @@ async function planCreateLore(args: CreateArgs, ctx: WriteContext): Promise<Writ
   }
 }
 
-/**
- * chapter-close.md → 3a: a lore row the chapter establishes, cited, under the cap, with a body. Its
- * text names no cap: tools sit in the cached prefix, and the prompt gives the number.
- */
+/** chapter-close.md → 3a. No cap number here: tools are in the cached prefix; the prompt has it. */
 export const createLoreTool: WriteTool<typeof CREATE_LORE_SHAPE> = {
   kind: 'write',
   name: 'create_lore',
