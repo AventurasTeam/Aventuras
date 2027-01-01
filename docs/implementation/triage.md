@@ -41,8 +41,10 @@ info`; edit the title before the "newer model" prompt comes up; press
   `e2e/tests/embedding-upgrade-prompt.spec.ts` has the setup. The prompt's
   focus trap takes typed keys, so the edit goes in as the field's own
   `input` event, and the save bar is found by testID, since a modal hides
-  it from role queries. **Settled by** that test, best with the entry
-  above.
+  it from role queries. No test covers the Advanced tab's counts after
+  another screen covered it either (the reader pushed over it, a turn, Back:
+  the route's `isFocused` half of `advancedShown`). **Settled by** both
+  walks, the first best with the entry above.
 - **After a Story Settings save whose re-read failed, the leave dialog can
   hold a leave with nothing unsaved.** Steps, on Memory: save one knob;
   while the save is out, change another and put it back, then press a tab;
