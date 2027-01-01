@@ -864,6 +864,21 @@ describe('owedWorkAtSend', () => {
     expect(await owedWorkAtSend('b1', ctx)).toBeNull()
     expect(generationStore.getTxState().deferred.get('b1')).toEqual({ close: true })
   })
+
+  it.each([
+    ['open on another branch', () => openStory(1, { storyId: 's1', branchId: 'b2' })],
+    ['closed', () => currentStoryStore.clear()],
+  ])(
+    'holds a branch left running, over a deferred pass, while the story is %s',
+    async (_label, setOpen) => {
+      const { db, ctx } = await makeHarness()
+      await setStatus(db, { state: 'running' })
+      deferOnB1(PERIODIC_CLASSIFIER_KIND, 'pass')
+      setOpen()
+
+      expect(await owedWorkAtSend('b1', ctx)).toBe('held')
+    },
+  )
 })
 
 // A branch under a story's stored settings, whether or not that story is open.
