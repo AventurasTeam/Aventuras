@@ -41,8 +41,7 @@ export const chapterTimeline = {
     chapterTimeline
       .card(page, chapterId)
       .getByRole('button', { name: t('chapters:actions.regenerate'), exact: true }),
-  // components/chapters/chapter-regenerate-confirm.tsx: an alertdialog as the leave dialog is, told
-  // from it by its title, which interpolates the chapter number.
+  // The leave dialog is an alertdialog too; only the title tells this one apart.
   regenerateConfirm: (page: Page): { root: Locator; cancel: Locator; regenerate: Locator } => {
     const title = copyPattern('chapters:regenerateConfirm.title', { texts: ['number'] })
     const root = page.getByRole('alertdialog').filter({ has: page.getByText(title) })

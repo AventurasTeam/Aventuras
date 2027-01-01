@@ -31,10 +31,7 @@ const TONE = {
   },
 } as const satisfies Record<'info' | 'warning', Tone>
 
-/**
- * The bar under the in-story chrome: a memory run holding the gate (a pass, a close or a summary
- * regeneration), or the close it committed.
- */
+/** The bar under the chrome: a pass, a close or a summary regeneration running, or a close done. */
 export function MemoryRunBannerView(props: MemoryRunBannerViewProps): ReactElement {
   const tone = TONE[props.kind === 'run' ? 'info' : props.tone]
   return (
@@ -78,10 +75,7 @@ export function MemoryRunBannerView(props: MemoryRunBannerViewProps): ReactEleme
   )
 }
 
-/**
- * The open branch's pass, close or summary regeneration, or the close it committed, as a banner;
- * else nothing.
- */
+/** The open branch's pass, close or summary regeneration, or its last close done; else nothing. */
 export function MemoryRunBanner() {
   const banner = useMemoryRunBanner()
   if (banner == null) return null
