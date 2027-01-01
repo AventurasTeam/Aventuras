@@ -1,0 +1,1 @@
+ALTER TABLE `app_settings` ADD `close_lore_create_cap` integer DEFAULT 3 NOT NULL;
