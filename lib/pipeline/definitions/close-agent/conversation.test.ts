@@ -385,7 +385,17 @@ const says = (text: string): ModelMessage => ({
   content: [{ type: 'text', text }],
 })
 
-const SEARCH = stepWith([{ toolCallId: 'k1', toolName: 'search_world', input: { query: 'Tobin' } }])
+const searchAs = (toolCallId: string): ToolStepResult =>
+  stepWith([{ toolCallId, toolName: 'search_world', input: { query: 'Tobin' } }])
+const SEARCH = searchAs('k1')
+
+/** Each message's role, with the id where it is a call or its answer, in the order sent. */
+const orderOf = (messages: readonly ModelMessage[]): string[] =>
+  messages.flatMap(({ role, content }) =>
+    typeof content === 'string'
+      ? [role]
+      : content.map((part) => ('toolCallId' in part ? `${role} ${part.toolCallId}` : role)),
+  )
 
 const WINDOW: ContextWindowFailure = {
   detectedBy: 'check',
@@ -589,10 +599,10 @@ describe('a call to an offered tool outside the task', () => {
     input: { id: 'th1', status: 'resolved', turns: ['t3'], why: 'The letter is delivered.' },
   }
 
-  async function runIdentity(replies: readonly Reply[]) {
+  async function runIdentity(replies: readonly Reply[], parts: 1 | 2 = 1) {
     await seedWorld()
     __setCloseAgentSlots(REAL_TASKS)
-    const ctx = await closeCtx({ closeTools: 'shared' })
+    const ctx = await closeCtx({ closeTools: 'shared' }, { parts })
     script({ identity: replies })
     const { events, result } = await drainApplying(ctx, fx)
     expect(result).toEqual({ status: 'completed' })
@@ -637,6 +647,14 @@ describe('a call to an offered tool outside the task', () => {
       .from(threads)
       .where(eq(threads.id, LETTER))
     expect(thread?.status).toBe('active')
+  })
+
+  it('is logged with the part it was made in', async () => {
+    await runIdentity([finish('identity is done.'), stepWith([OUTSIDE])], 2)
+
+    expect(logged('memory.close_tool_outside_task').map(([, data]) => data)).toStrictEqual([
+      { task: 'identity', part: 2, tool: 'update_thread' },
+    ])
   })
 
   it('spends a step: a task that only makes such calls stops at its budget of 64', async () => {
@@ -836,7 +854,10 @@ describe('one conversation per part under single', () => {
 
     await drainApplying(ctx, fx)
 
-    expect(sent().map(({ task }) => task)).toEqual(['lore', 'threads'])
+    expect(sent().map(({ task, tools }) => [task, tools])).toEqual([
+      ['lore', ['search_world', 'read_row']],
+      ['threads', ['search_world', 'read_row']],
+    ])
     expect(sentBy('threads')[0]!.messages).toEqual([
       says('lore is done.'),
       { role: 'user', content: '# Your task: threads' },
@@ -938,6 +959,7 @@ describe('one conversation per part under single', () => {
 
   it.each<[string, AssistantModelMessage['content'] | null]>([
     ['only blank text', [{ type: 'text', text: ' \n' }]],
+    ['a blank bare string', ' \n'],
     ['reasoning alone', [{ type: 'reasoning', text: 'Nothing here is lore.' }]],
     ['no model message', null],
   ])('starts the next task fresh after a finish with %s', async (_, content) => {
@@ -953,20 +975,30 @@ describe('one conversation per part under single', () => {
   })
 
   it.each<[string, readonly Reply[], object]>([
-    ['stop', [SEARCH, SEARCH, cut('max-output')], { trigger: 'prior-stop', stopReason: 'cut-off' }],
-    ['empty finish', [SEARCH, SEARCH, endingOn(null)], { trigger: 'empty-finish' }],
+    [
+      'stop',
+      [searchAs('i1'), searchAs('i2'), cut('max-output')],
+      { trigger: 'prior-stop', stopReason: 'cut-off' },
+    ],
+    ['empty finish', [searchAs('i1'), searchAs('i2'), endingOn(null)], { trigger: 'empty-finish' }],
   ])("drops earlier tasks' turns after a carried task's %s", async (_, replies, reset) => {
     __setCloseAgentSlots(prose(standIn('lore'), standIn('identity'), standIn('threads')))
     const ctx = await closeCtx(SINGLE)
-    script({ lore: [SEARCH, SEARCH], identity: replies })
+    script({ lore: [searchAs('l1'), searchAs('l2')], identity: replies })
 
     await drainApplying(ctx, fx)
 
-    const joined = ['assistant', 'tool', 'assistant', 'tool', 'assistant', 'user']
-    expect(sentBy('identity').map(({ messages }) => messages.map(({ role }) => role))).toEqual([
+    const lore = ['assistant l1', 'tool l1', 'assistant l2', 'tool l2']
+    expect(sentBy('lore').map(({ messages }) => orderOf(messages))).toEqual([
+      [],
+      lore.slice(0, 2),
+      lore,
+    ])
+    const joined = [...lore, 'assistant', 'user']
+    expect(sentBy('identity').map(({ messages }) => orderOf(messages))).toEqual([
       joined,
-      [...joined, 'assistant', 'tool'],
-      [...joined, 'assistant', 'tool', 'assistant', 'tool'],
+      [...joined, 'assistant i1', 'tool i1'],
+      [...joined, 'assistant i1', 'tool i1', 'assistant i2', 'tool i2'],
     ])
     expect(sentBy('threads')).toMatchObject([{ opening: '# Your task: threads', messages: [] }])
     expect(resets()).toStrictEqual([{ task: 'threads', part: 1, ...reset }])

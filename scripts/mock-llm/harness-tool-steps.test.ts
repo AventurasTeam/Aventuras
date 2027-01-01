@@ -699,6 +699,16 @@ describe("startMockLlm — a task's own queue", () => {
     expect(callsOf(okStep(result))).toEqual([{ toolName: 'read_row', input: { id: 'c1' } }])
   })
 
+  it('overflows whichever task calls next on the lane, and leaves its step for the next call', async () => {
+    const llm = await started()
+    const config = registerHarness(llm)
+    llm.setToolSteps(NAMES, [{ text: 'The cast is current.' }], { task: 'identity' })
+    llm.overflowNextStructured(LANE)
+
+    expect((await taskStep(config, 'identity')).status).toBe('failed')
+    expect(okStep(await taskStep(config, 'identity')).text).toBe('The cast is current.')
+  })
+
   it('names an unspent task queue by its list and its task', async () => {
     const llm = await started()
     llm.setToolSteps(NAMES, [readRow('c1')])

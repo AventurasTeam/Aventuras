@@ -1474,8 +1474,8 @@ const LLAMA_OVERFLOW = {
   error: { code: 400, message: LLAMA_MESSAGE, type: 'exceed_context_size_error' },
 }
 
-// architecture.md → The pre-send check: a task's first call failing fails the close; a later step
-// outgrowing the window only stops its task.
+// architecture.md → The pre-send check: a task's first call on a fresh conversation failing fails
+// the close; a later step outgrowing the window only stops its task.
 describe('generateToolStep: the window', () => {
   const windowLogs = () => warnings('provider.context_window')
 
