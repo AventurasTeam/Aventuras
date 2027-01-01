@@ -955,18 +955,20 @@ describe('one conversation per part under single', () => {
   })
 
   it.each<[string, readonly Reply[], object]>([
-    ['stop', [SEARCH, cut('max-output')], { trigger: 'prior-stop', stopReason: 'cut-off' }],
-    ['empty finish', [SEARCH, endingOn(null)], { trigger: 'empty-finish' }],
+    ['stop', [SEARCH, SEARCH, cut('max-output')], { trigger: 'prior-stop', stopReason: 'cut-off' }],
+    ['empty finish', [SEARCH, SEARCH, endingOn(null)], { trigger: 'empty-finish' }],
   ])("drops earlier tasks' turns after a carried task's %s", async (_, replies, reset) => {
     __setCloseAgentSlots(prose(standIn('lore'), standIn('identity'), standIn('threads')))
     const ctx = await closeCtx(SINGLE)
-    script({ identity: replies })
+    script({ lore: [SEARCH, SEARCH], identity: replies })
 
     await drainApplying(ctx, fx)
 
+    const joined = ['assistant', 'tool', 'assistant', 'tool', 'assistant', 'user']
     expect(sentBy('identity').map(({ messages }) => messages.map(({ role }) => role))).toEqual([
-      ['assistant', 'user'],
-      ['assistant', 'user', 'assistant', 'tool'],
+      joined,
+      [...joined, 'assistant', 'tool'],
+      [...joined, 'assistant', 'tool', 'assistant', 'tool'],
     ])
     expect(sentBy('threads')).toMatchObject([{ opening: '# Your task: threads', messages: [] }])
     expect(resets()).toStrictEqual([{ task: 'threads', part: 1, ...reset }])
