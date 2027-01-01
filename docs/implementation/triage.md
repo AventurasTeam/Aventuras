@@ -19,6 +19,99 @@ slice-planning gate forces its resolution before that slice is planned.
 
 ## Inbox
 
+- **A reply that misses its schema gives a reason nobody can read.** Have
+  the model answer a structured call with prose, or without a required
+  field, until the retries run out: the failure's detail is the
+  `ZodError`'s message, pretty-printed JSON that opens with `[`
+  (`callWithRetry` in `lib/ai/transport/call-with-retry.ts`). Two toasts
+  leave their reason out for it, a summary regeneration's and a close
+  re-run's, since `components/chapters/first-line.ts` shows no line
+  without a letter or digit; a filtered reply that is whole but misses the
+  schema still ends in `content filter stopped the reply: [`. The whole
+  detail is in the log (`pipeline.phase_failed`) and the Diagnostics Hub,
+  with diagnostics on. The fixture `title: Invalid string` in
+  `lib/pipeline/definitions/chapter-close-metadata-call.test.ts` is a
+  shape the parser never gives. Found at Slice 7c.7's reviews (2027-01-01).
+  **Settled by** wording the issues where the detail is made, such as
+  `summary: expected a string`, for every structured call.
+
+- **A provider's error opens with an SDK class name, and a plain-text body
+  is lost.** Let a provider answer 400 with a JSON error: the toast reads
+  `(APICallError: upstream connect error: …)`. With a plain-text body it
+  reads `(APICallError: Bad Request)`, and the provider's own text shows
+  nowhere. `labelOf` (`lib/ai/transport/classify-provider-error.ts`) puts
+  the error's name before the SDK's message, which for a body it can't
+  parse is the status text; `providerMessage` beside it does read the body.
+  Seen on desktop with the mock at Slice 7c.7's smoke (2027-01-01).
+  **Settled by** the provider's message alone, the body's text included.
+
+- **A toast is dimmed under a dialog.** On the Chapter Timeline edit a
+  closed chapter's title, press `Regenerate summary`, then `Save`: the
+  toast `Chapter saved` shows under the confirm's scrim.
+  [`toast.md → Z-index`](../ui/patterns/toast.md#z-index) puts toasts above
+  an AlertDialog, at 100, but `components/ui/alert-dialog.tsx` stands at
+  110, to clear an open Popover's overlay. Seen on desktop and at phone
+  width at Slice 7c.7's smoke (2027-01-01). **Settled by** toasts above 110.
+
+- **A new toast lands under the older ones.** In the same flow, press
+  `Regenerate` too: the run's toast lands under `Chapter saved`.
+  [`toast.md → Queue`](../ui/patterns/toast.md#queue) has the newest on
+  top; `Toaster` (`components/ui/toast.tsx`) draws the queue oldest first.
+  Seen at Slice 7c.7's smoke (2027-01-01). **Settled by** drawing it the
+  other way round.
+
+- **Two confirms can open on the Chapter Timeline at once.** On the latest
+  chapter's card press `Delete…` and, before its confirm shows,
+  `Regenerate summary` or `Re-run close…`; or `Re-run close…` and then
+  `Regenerate summary`. `Delete…` and `Re-run close…` read a preview before
+  they open, and nothing drops that read. It takes two presses inside one
+  database read, and nothing is written without a confirm. Reproduced at
+  Slice 7c.7's final review (2027-01-01); the pair without the
+  regeneration is older. **Settled by** one owner of the card's confirm.
+
+- **On a phone, focus is lost after a dirty card's confirm is cancelled.**
+  At phone width edit a closed chapter's title, then press `⋯`,
+  `Regenerate summary`, `Save` and `Cancel`: focus is on the page, not on
+  the `⋯` button, where
+  [`overlays.md → Close focus`](../ui/patterns/overlays.md#close-focus)
+  wants it. From a clean card it does return there. Read once in the
+  desktop app at 390 px at Slice 7c.7's smoke (2027-01-01); `Delete…` goes
+  the same way by reading. **Settled by** handing the leave dialog's opener
+  on to what opens after it.
+
+- **Two controls in the reader disable without a reason.** Start a turn:
+  the suggestion strip's ⟳ and a system entry's `Dismiss` are disabled with
+  no tooltip, where
+  [`principles.md → Affordance loci`](../ui/principles.md#affordance-loci)
+  gives every control the gate covers the run's. `Send`, the entry actions
+  and a system entry's `Retry` have it. Read from the page under a summary
+  regeneration at Slice 7c.7's smoke, and in the code for a turn
+  (2027-01-01). **Settled by** passing both the reason the others take.
+
+- **The Chapter Timeline's phone text describes confirms it doesn't have.**
+  [`chapter-timeline.md → Mobile expression`](../ui/screens/chapter-timeline/chapter-timeline.md#mobile-expression)
+  says that the actions that confirm keep their confirmation inside the
+  `⋯` Sheet. The app closes the Sheet and opens a centred dialog, as
+  [`alert-dialog.md → Modal-on-every-tier`](../ui/patterns/alert-dialog.md#modal-on-every-tier)
+  says. Found at Slice 7c.7's smoke (2027-01-01). **Settled by** correcting
+  that sentence.
+
+- **Ending a run from a banner or a pill is written out three times:**
+  interrupt what is `interruptible`, else wait for the run's end with a
+  cancel. It is in `components/compounds/use-memory-run-banner.ts`,
+  `components/reader/send-run.ts` and
+  `components/story-settings/generation-run.ts`. Found at Slice 7c.7's
+  reviews (2027-01-01). **Settled by** one `cancelRun(run)` beside the two
+  functions it picks from, in `lib/stores/generation/generation.ts`.
+
+- **The tests of two confirm hooks can't see a stale callback.** Drop the
+  effect that refreshes `latest` from
+  `components/chapters/use-chapter-delete-confirm.ts` or
+  `use-close-rerun-confirm.ts`: every test of theirs still passes. Found at
+  Slice 7c.7's reviews (2027-01-01). **Settled by** a case for each that
+  passes changed callbacks through a rerender, as
+  `use-chapter-regenerate-confirm.test.tsx` has one.
+
 - **Two comments tell how the code used to work,** which
   `.claude/rules/code.md` bans: the one over `PipelineInputMap`
   (`lib/pipeline/types.ts`, "it used to fail at runtime") and the one over
