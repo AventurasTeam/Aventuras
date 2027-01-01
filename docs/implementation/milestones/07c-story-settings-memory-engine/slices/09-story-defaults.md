@@ -799,6 +799,32 @@ new):
   story that turns suggestions on later, and canon's Story Defaults
   section names no gate. Recommended: not dimmed. Developer, at
   planning.
+- **What the Review says of a close that asked the model nothing.** To
+  settle before this slice's control can set the cap to 0; until then
+  nothing in the app can. At a cap of 0 on a branch with no lore row the
+  Lore task makes no call, so a close whose other tasks have nothing to
+  start from either sends the model no request. The user then reads, in
+  that close's Review: "No task called a tool, so this close wrote only
+  the chapter itself. The model may not support tool calling." The model
+  was never asked. The sentence follows the report's `noToolCalls`,
+  which starts `true` and which only a tool call clears, whether or not
+  a step was sent; canon means it for a model that answers in plain text
+  ([Tool calling](../../../../memory/chapter-close.md#tool-calling)).
+  - Left as it is by [Slice 7c.5](./05-close-conversations-lore-cap.md),
+    provisionally, since a fix changes what a stored report field means.
+  - The fix worked out there: the flag stays `true` only when a step was
+    sent and none called a tool. `runCloseTask`
+    (`close-agent/run-task.ts`) tells the ledger of its first step,
+    `CloseLedgerWriter` (`close-agent/ledger.ts`) keeps that, and
+    `closeAgentPhase` (`chapter-close-agent.ts`) clears the flag at its
+    end when no step was sent; a clause in canon's Tool calling. No
+    schema change. Its test: a close at cap 0 with no lore row and no
+    other start reports `noToolCalls: false`, and one whose model
+    answers in plain text still reports `true`.
+  - A close with no task at all keeps `true`, as
+    [Milestone 5's C4](../../05-chapters-chapter-close/milestone.md#c4--close_report-v1)
+    has it.
+  - Developer, at planning.
 
 ## Implementation notes
 
