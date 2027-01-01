@@ -5896,30 +5896,6 @@ class StoryStore {
   }
 
   /**
-   * Get the branch tree structure for UI display.
-   * Returns branches organized by parent-child relationships.
-   */
-  getBranchTree(): { branch: Branch | null; children: Branch[] }[] {
-    // Build tree starting from root (null parent = main branch children)
-    const rootBranches = this.branches.filter((b) => b.parentBranchId === null)
-    const tree: { branch: Branch | null; children: Branch[] }[] = []
-
-    // Main branch (implicit)
-    tree.push({
-      branch: null, // null represents main branch
-      children: rootBranches,
-    })
-
-    // Add all branches with their children
-    for (const branch of this.branches) {
-      const children = this.branches.filter((b) => b.parentBranchId === branch.id)
-      tree.push({ branch, children })
-    }
-
-    return tree
-  }
-
-  /**
    * A retry's rewind while State Tracking is on: the delete path, through the records, from the
    * position before the retried action. A failed revert throws before any entry is removed.
    */
