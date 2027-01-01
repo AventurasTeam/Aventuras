@@ -64,7 +64,7 @@ export const awarenessOfListedOnly = (listed: readonly string[]): Check => ({
   holds: (r) => r.knownAwareness.every((k) => listed.includes(k.happening)),
 })
 
-const referencesOf = (r: ClassifierExtraction): string[] => [
+export const referencesOf = (r: ClassifierExtraction): string[] => [
   ...r.happenings.flatMap((h) => [
     ...h.involvements.map((i) => i.ref),
     ...h.awareness.map((a) => a.ref),

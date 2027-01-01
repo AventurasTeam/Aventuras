@@ -1,4 +1,4 @@
-import { newCharacterNamed } from '../checks'
+import { newCharacterNamed, referencesOf } from '../checks'
 import {
   action,
   character,
@@ -12,24 +12,11 @@ import {
   type EvalWindow,
 } from '../fixture'
 
-type Reply = Parameters<Check['holds']>[0]
-
-const refersTo = (r: Reply, id: string): boolean =>
-  r.happenings.some(
-    (h) => h.involvements.some((i) => i.ref === id) || h.awareness.some((a) => a.ref === id),
-  ) ||
-  r.relationships.some((x) => x.subject === id || x.object === id) ||
-  r.statusFlips.some((f) => f.ref === id) ||
-  r.aliases.some((a) => a.ref === id) ||
-  r.renames.some((n) => n.ref === id) ||
-  r.memberships.some((m) => m.character === id) ||
-  r.knownAwareness.some((k) => k.ref === id)
-
 const linked = (name: string, id: string): Check => ({
   name: `${name} is referred to by the listed ID`,
   kind: 'expect',
   basis: 'rule',
-  holds: (r) => refersTo(r, id),
+  holds: (r) => referencesOf(r).includes(id),
 })
 const notAdded = (name: string, as: RegExp): Check => ({
   name: `${name} is not added again`,
