@@ -831,6 +831,20 @@ class DatabaseService {
     return results.map(this.mapStoryEntry)
   }
 
+  async getLastEntrySeenByBranch(
+    storyId: string,
+    branchId: string | null,
+  ): Promise<StoryEntry | null> {
+    const db = await this.getDb()
+    const results = await db.select<any[]>(
+      `SELECT se.* FROM story_branch_entries be JOIN story_entries se ON se.id = be.entry_id
+       WHERE be.story_id = ? AND be.view_branch_id IS ?
+       ORDER BY be.position DESC, be.depth LIMIT 1`,
+      [storyId, branchId],
+    )
+    return results.length > 0 ? this.mapStoryEntry(results[0]) : null
+  }
+
   /**
    * Get story entries filtered by branch.
    * @param storyId - The story ID

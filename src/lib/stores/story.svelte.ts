@@ -5536,9 +5536,7 @@ class StoryStore {
       } else {
         const branches = await database.getBranches(storyId)
         world = await this.loadBranchWorldState(storyId, branchId, branches)
-        const own = await database.getStoryEntriesForBranch(storyId, branchId)
-        const fork = branches.find((b) => b.id === branchId)?.forkEntryId
-        entry = own[own.length - 1] ?? (fork ? await database.getStoryEntry(fork) : null)
+        entry = await database.getLastEntrySeenByBranch(storyId, branchId)
         timeTracker = (entry?.metadata?.timeEnd as TimeTracker | undefined) ?? null
       }
       if (!entry) continue
