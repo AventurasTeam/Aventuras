@@ -1,20 +1,25 @@
-import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { and, eq } from 'drizzle-orm'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import {
   branches,
   buildStorySettings,
+  entities,
   setDefinitionKeysOps,
   setSwapTargetOp,
   stories,
   storyDefinitionSchema,
   storySettingsSchema,
+  type DbCtx,
+  type NewEntity,
+  type SqlOp,
   type StoryDefinition,
   type StorySettings,
 } from '@/lib/db'
 import { failingFromSelect } from '@/lib/db/__tests__/failing-select'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { logger } from '@/lib/diagnostics'
 import { PER_TURN_KIND, SUGGESTION_REFRESH_KIND } from '@/lib/pipeline'
 import {
   currentStoryStore,
@@ -22,10 +27,12 @@ import {
   rehydrateStories,
   resetAllStores,
   storiesStore,
+  undoRedoStore,
   type RunState,
 } from '@/lib/stores'
 
 import { loadOpenStory, setStoryFavorite } from './operational'
+import { unsetBranchLead, withBranchLeadLock } from './set-lead'
 import {
   saveStorySettingsSession,
   StorySettingsStaleStoreError,
@@ -34,6 +41,7 @@ import {
   type StorySettingsSessionPatch,
 } from './update-story-settings'
 import { reserveRunAfterGateCheck } from '../delta/__tests__/gate-race'
+import { __redoGroupForTest } from '../delta/redo'
 
 const STORY_DEFINITION = storyDefinitionSchema.parse({
   mode: 'adventure',
@@ -177,14 +185,13 @@ function watchingSelects<T extends object>(db: T, onRead: (read: string) => void
 }
 
 /** The story open on `settings`, its row in the store. */
-async function open(db: Awaited<ReturnType<typeof seed>>['db'], settings: StorySettings) {
+async function open(
+  db: Seeded['db'],
+  settings: StorySettings,
+  definition: StoryDefinition = STORY_DEFINITION,
+) {
   await rehydrateStories(db)
-  currentStoryStore.set({
-    storyId: 'story_1',
-    branchId: 'branch_1',
-    definition: STORY_DEFINITION,
-    settings,
-  })
+  currentStoryStore.set({ storyId: 'story_1', branchId: 'branch_1', definition, settings })
 }
 
 const held = () => ({
@@ -1154,6 +1161,319 @@ describe('saveStorySettingsSession with a definition', () => {
       expect(storiesStore.getStories().openFailures.story_1).toBe('settings-corrupt')
     },
   )
+})
+
+describe('saveStorySettingsSession and the lead', () => {
+  const character = (id: string, branchId: string, isLead: 0 | 1): NewEntity => ({
+    id,
+    branchId,
+    kind: 'character',
+    name: id,
+    status: 'active',
+    injectionMode: 'auto',
+    isLead,
+    createdAt: 1,
+    updatedAt: 1,
+  })
+
+  /** The seeded story on `definition`, its current branch's `leads` flagged. */
+  async function seedCast(definition: StoryDefinition, leads: readonly string[]) {
+    const seeded = await seed()
+    const { db } = seeded
+    await db.update(stories).set({ definition }).where(eq(stories.id, 'story_1'))
+    await db
+      .insert(branches)
+      .values({ id: 'branch_2', storyId: 'story_1', name: 'fork', createdAt: 1 })
+    // The fork's rows first, its lead flagged: a read of the wrong branch finds one.
+    await db
+      .insert(entities)
+      .values([
+        character('char_kael', 'branch_2', 1),
+        ...['char_kael', 'char_mira'].map((id) =>
+          character(id, 'branch_1', leads.includes(id) ? 1 : 0),
+        ),
+      ])
+    return seeded
+  }
+
+  async function storedDefinition(db: Seeded['db']) {
+    const [row] = await db
+      .select({ definition: stories.definition })
+      .from(stories)
+      .where(eq(stories.id, 'story_1'))
+    return row?.definition
+  }
+
+  async function leadsOf(db: Seeded['db']) {
+    const rows = await db
+      .select({ id: entities.id })
+      .from(entities)
+      .where(and(eq(entities.branchId, 'branch_1'), eq(entities.isLead, 1)))
+    return rows.map((row) => row.id)
+  }
+
+  /** `run`, held once `entered` resolves until `release`. */
+  function heldTransaction(run: DbCtx['runInTransaction']) {
+    const entered = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
+    return {
+      entered: entered.promise,
+      release: () => gate.resolve(),
+      runInTransaction: async (ops: SqlOp[]) => {
+        entered.resolve()
+        await gate.promise
+        await run(ops)
+      },
+    }
+  }
+
+  describe('a change that makes the story need one', () => {
+    it.each<[string, Partial<StoryDefinition>, string[]]>([
+      ['adventure, with no lead on the branch', { mode: 'adventure' }, []],
+      ['first person, with no lead on the branch', { narration: 'first' }, []],
+      ['adventure, with two flagged characters', { mode: 'adventure' }, ['char_kael', 'char_mira']],
+    ])('is refused whole: %s', async (_change, definition, leads) => {
+      vi.spyOn(logger, 'error').mockImplementation(() => {})
+      const seeded = await seedCast(CREATIVE_THIRD, leads)
+      const before = storedText(seeded)
+
+      const result = await saveStorySettingsSession(
+        'story_1',
+        { settings: { suggestionCount: 2 }, columns: { title: 'Renamed' }, definition },
+        seeded,
+        99,
+      )
+
+      expect(result).toEqual({ status: 'rejected', reason: 'needs lead' })
+      expect(storedText(seeded)).toEqual(before)
+    })
+
+    it('saves with a lead on the branch', async () => {
+      const seeded = await seedCast(CREATIVE_THIRD, ['char_kael'])
+
+      const result = await saveStorySettingsSession(
+        'story_1',
+        { definition: { mode: 'adventure' } },
+        seeded,
+        99,
+      )
+
+      expect(result.status).toBe('ok')
+      expect((await storedDefinition(seeded.db))?.mode).toBe('adventure')
+    })
+  })
+
+  // principles.md → Composer mode: a branch without the lead it needs refuses its next turn instead.
+  it.each<[string, StorySettingsSessionPatch, Partial<StoryDefinition>]>([
+    ['settings alone', { settings: { suggestionCount: 2 } }, {}],
+    [
+      'a genre',
+      { definition: { genre: { label: 'Noir', promptBody: 'rain and regret' } } },
+      { genre: { label: 'Noir', promptBody: 'rain and regret' } },
+    ],
+    ['second person for first', { definition: { narration: 'second' } }, { narration: 'second' }],
+  ])('saves %s on a story that already needed the lead it lacks', async (_what, patch, written) => {
+    const stored: StoryDefinition = { ...STORY_DEFINITION, narration: 'first' }
+    const seeded = await seedCast(stored, [])
+
+    const result = await saveStorySettingsSession('story_1', patch, seeded, 99)
+
+    expect(result.status).toBe('ok')
+    expect(storedText(seeded).updated_at).toBe(99)
+    expect(await storedDefinition(seeded.db)).toEqual({ ...stored, ...written })
+  })
+
+  // The settings save runs while the definition save waits, so that one holds no turn among the
+  // story's saves as it does: the lead's lock always comes first.
+  it('waits for the lead lock before it reads, and a settings-only save does not', async () => {
+    const { db, runInTransaction } = await seedCast(CREATIVE_THIRD, ['char_kael'])
+    const lock = Promise.withResolvers<void>()
+    // The lock outlives the test: a failed assertion below would leave every later case waiting on it.
+    onTestFinished(() => lock.resolve())
+    const holding = withBranchLeadLock('branch_1', () => lock.promise)
+    const reads: string[] = []
+    const saving = saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'adventure' } },
+      { db: watchingSelects(db, (read) => reads.push(read)), runInTransaction },
+      99,
+    )
+    await pause()
+
+    const settings = await updateStorySettings(
+      'story_1',
+      { suggestionCount: 2 },
+      { db, runInTransaction },
+      98,
+    )
+    expect(settings.status).toBe('ok')
+    expect(reads).toEqual(['status+currentBranchId'])
+    expect((await storedDefinition(db))?.mode).toBe('creative')
+
+    lock.resolve()
+    await holding
+    expect((await saving).status).toBe('ok')
+    expect(reads).toEqual(['status+currentBranchId', 'definition', 'whole row', 'stories'])
+  })
+
+  it('refuses behind an unset that clears the lead first', async () => {
+    const { db, runInTransaction } = await seedCast(CREATIVE_THIRD, ['char_kael'])
+    const tx = heldTransaction(runInTransaction)
+
+    const unsetting = unsetBranchLead('branch_1', { db, runInTransaction: tx.runInTransaction })
+    const saving = saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'adventure' } },
+      { db, runInTransaction },
+      99,
+    )
+    await tx.entered
+    // Time enough for the save to read the lead still flagged, and write, were it let.
+    await pause()
+    tx.release()
+
+    expect(await unsetting).toEqual({ status: 'ok' })
+    expect(await saving).toEqual({ status: 'rejected', reason: 'needs lead' })
+    expect(await leadsOf(db)).toEqual([])
+    expect((await storedDefinition(db))?.mode).toBe('creative')
+  })
+
+  it('has an unset behind it refuse, by the definition it wrote', async () => {
+    const { db, runInTransaction } = await seedCast(CREATIVE_THIRD, ['char_kael'])
+    const tx = heldTransaction(runInTransaction)
+
+    const saving = saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'adventure' } },
+      { db, runInTransaction: tx.runInTransaction },
+      99,
+    )
+    await tx.entered
+    const unsetting = unsetBranchLead('branch_1', { db, runInTransaction })
+    // Time enough for the unset to read the old definition, and write, were it let.
+    await pause()
+    tx.release()
+
+    expect((await saving).status).toBe('ok')
+    expect(await unsetting).toEqual({ status: 'rejected', code: 'needs-lead' })
+    expect(await leadsOf(db)).toEqual(['char_kael'])
+    expect((await storedDefinition(db))?.mode).toBe('adventure')
+  })
+
+  it('holds the lock until the open story has what it read back', async () => {
+    const { db, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    const reread = Promise.withResolvers<void>()
+    const saving = saveStorySettingsSession(
+      'story_1',
+      { definition: { setting: 'A drowned city.' } },
+      { db: rereadAfter(db, () => reread.promise), runInTransaction },
+      99,
+    )
+    await pause()
+    const next = withBranchLeadLock(
+      'branch_1',
+      async () => currentStoryStore.getCurrentStory()?.definition.setting,
+    )
+    await pause()
+    reread.resolve()
+
+    expect(await next).toBe('A drowned city.')
+    expect((await saving).status).toBe('ok')
+  })
+
+  it('lays its changes over those of the definition save before it', async () => {
+    const { db, runInTransaction, settings } = await seed()
+    await open(db, settings)
+    const grim = { label: 'Grim', promptBody: 'grim' }
+
+    // No read after the second's write works, so what it hands over is its own merge.
+    const [first, second] = await Promise.allSettled([
+      saveStorySettingsSession(
+        'story_1',
+        { definition: { setting: 'A drowned city.' } },
+        { db, runInTransaction },
+        99,
+      ),
+      saveStorySettingsSession(
+        'story_1',
+        { definition: { tone: grim } },
+        { db: failingFromSelect(db, 3), runInTransaction },
+        100,
+      ),
+    ])
+
+    expect(first).toMatchObject({ status: 'fulfilled', value: { status: 'ok' } })
+    expect(second).toMatchObject({
+      status: 'rejected',
+      reason: expect.any(StorySettingsStaleStoreError),
+    })
+    const both = { ...STORY_DEFINITION, setting: 'A drowned city.', tone: grim }
+    expect(currentStoryStore.getCurrentStory()?.definition).toEqual(both)
+    expect(storiesStore.getStories().rows[0]?.definition).toEqual(both)
+  })
+
+  it('refuses for a run reserved while it waits for the lock', async () => {
+    const seeded = await seedCast(CREATIVE_THIRD, ['char_kael'])
+    const before = storedText(seeded)
+    const lock = Promise.withResolvers<void>()
+    const holding = withBranchLeadLock('branch_1', () => lock.promise)
+    const saving = saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'adventure' } },
+      seeded,
+      99,
+    )
+    await pause()
+
+    startRun(PER_TURN_KIND, 'hard-gate')
+    lock.resolve()
+    await holding
+
+    expect(await saving).toEqual({ status: 'rejected', reason: 'generation in flight' })
+    expect(storedText(seeded)).toEqual(before)
+  })
+
+  it('makes a run reserving right after its gate check wait, and find the new definition', async () => {
+    const { db, runInTransaction, settings } = await seedCast(CREATIVE_THIRD, ['char_kael'])
+    await open(db, settings, CREATIVE_THIRD)
+    const race = reserveRunAfterGateCheck(1, () => startRun(PER_TURN_KIND, 'hard-gate'))
+    try {
+      const saving = saveStorySettingsSession(
+        'story_1',
+        { definition: { mode: 'adventure' } },
+        { db, runInTransaction },
+        99,
+      )
+      await race.settled
+      // Read as the run's wait ends, where its pre-flight reads the open story.
+      expect(currentStoryStore.getCurrentStory()?.definition.mode).toBe('adventure')
+      expect(race.checks()).toBe(1)
+      expect((await saving).status).toBe('ok')
+    } finally {
+      race.restore()
+    }
+  })
+
+  // Not a logged change, so nothing it writes can make a redo inexact, on any branch.
+  it("leaves the redo of the current branch and of the story's other one", async () => {
+    const seeded = await seedCast(CREATIVE_THIRD, ['char_kael'])
+    const current = __redoGroupForTest('branch_1')
+    const sibling = __redoGroupForTest('branch_2')
+    undoRedoStore.pushRedoGroup(current)
+    undoRedoStore.pushRedoGroup(sibling)
+
+    const result = await saveStorySettingsSession(
+      'story_1',
+      { definition: { mode: 'adventure' } },
+      seeded,
+      99,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(undoRedoStore.peekRedoGroup('branch_1')).toBe(current)
+    expect(undoRedoStore.peekRedoGroup('branch_2')).toBe(sibling)
+  })
 })
 
 // The embedder's own writers check what a save doesn't: that a provider is still stored, say.

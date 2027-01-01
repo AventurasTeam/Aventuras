@@ -4,6 +4,7 @@ import {
   assertKnownDefinitionKeys,
   assertKnownSettingsKeys,
   readableJson,
+  readBranchLead,
   setDefinitionKeysOps,
   setSettingsKeysOps,
   setStoryInfoOps,
@@ -27,7 +28,9 @@ import {
   type SavedStoryColumns,
 } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
+import { startsNeedingLead } from '@/lib/world'
 
+import { withBranchLeadLock } from './set-lead'
 import { trackUserWrite } from '../delta/apply-delta-action'
 import { withKeyLock } from '../delta/key-lock'
 
@@ -197,11 +200,11 @@ function publishUnread(
  * value is replaced wholesale; a key whose value is `undefined` is left untouched; unknown keys
  * reject rather than being silently dropped. Pass only the changed keys and columns: an unchanged
  * value spread in is still written and can lose a concurrent edit to it. A column or definition
- * patch on a draft story is refused; a settings-only patch goes through. A stored definition that
- * can't be read refuses a definition patch before the write. Corrupt settings are detected on the
- * read-back _after_ it: a save whose own keys make them readable again succeeds, and otherwise the
- * write, columns and definition included, still commits and bumps `updated_at` before the call
- * throws.
+ * patch on a draft story is refused; a settings-only patch goes through. A definition patch is
+ * refused before the write when the stored one can't be read, or when it makes the story need a
+ * lead and the current branch has none. Corrupt settings are detected on the read-back _after_ it:
+ * a save whose own keys make them readable again succeeds, and otherwise the write, columns and
+ * definition included, still commits and bumps `updated_at` before the call throws.
  */
 export async function saveStorySettingsSession(
   storyId: string,
@@ -225,10 +228,23 @@ export async function saveStorySettingsSession(
   if (row.status === 'draft') return { status: 'rejected', reason: 'draft story' }
   if (!writesDefinition) return commit()
 
-  if (row.currentBranchId === null) throw new Error('Story has no current branch')
-  const stored = await readStoredDefinition(storyId, ctx)
-  if (stored === null) return { status: 'rejected', reason: 'definition unreadable' }
-  return commit(definitionWriteOf(stored, definition))
+  const branchId = row.currentBranchId
+  if (branchId === null) throw new Error('Story has no current branch')
+  // Held until the save settles: an unset reads the stored definition and writes in a transaction of
+  // its own, so it could clear the lead this save counts on. Taken before the save's turn among the
+  // story's saves, and never inside one.
+  return withBranchLeadLock(branchId, async () => {
+    const stored = await readStoredDefinition(storyId, ctx)
+    if (stored === null) return { status: 'rejected', reason: 'definition unreadable' }
+    const write = definitionWriteOf(stored, definition)
+    if (
+      startsNeedingLead(stored, write.merged) &&
+      (await readBranchLead(branchId, ctx.db)) === null
+    ) {
+      return { status: 'rejected', reason: 'needs lead' }
+    }
+    return commit(write)
+  })
 }
 
 async function commitGated(
