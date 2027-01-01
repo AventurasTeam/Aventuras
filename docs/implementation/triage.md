@@ -36,13 +36,6 @@ slice-planning gate forces its resolution before that slice is planned.
   at Slice 7c.7's task reviews (2027-01-01). **Settled by** a case for
   each.
 
-- **A branch-list test sits close to its timeout.** The case of
-  `lib/actions/stories/duplicate-story.test.ts` that copies a story with
-  more branches than an SQL function takes arguments needs about 3 of its
-  5 seconds alone, and timed out once beside other suites at Slice 7c.7
-  (2027-01-01). **Settled by** fewer rows, if the limit it tests allows,
-  or a longer timeout for the case.
-
 - **The embedding upgrade prompt's `Upgrade` stacks two dialogs over an
   unsaved Story Settings tab.** Steps, with an installed app default
   embedder other than the story's: story list, a story's `⋯ → Edit
