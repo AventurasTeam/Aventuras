@@ -31,6 +31,11 @@
     "saveAnyway": "Save anyway",
     "fieldSeparator": ": ",
     "consequence": {
+      "mode": {
+        "adventure": "Reframes the user's relationship to the story going forward. Existing entries stay; new generation will treat you as a character.",
+        "creative": "Reframes the user's relationship to the story going forward. Existing entries stay; new generation will treat you as a director."
+      },
+      "narration": "Changes the AI's prose voice from the next turn forward. Existing entries are unchanged.",
       "composerWrapPov": "Affects how new user input in Do / Say / Think modes is rendered, and the person suggestions are written in. Existing entries stay as-saved."
     }
   },
@@ -188,6 +193,8 @@
       "duplicate-label": "Two categories share a label"
     },
     "field": {
+      "mode": "mode",
+      "narration": "narration",
       "suggestions": "suggestions",
       "suggestionCount": "suggestion count",
       "suggestionCategories": "suggestion categories",

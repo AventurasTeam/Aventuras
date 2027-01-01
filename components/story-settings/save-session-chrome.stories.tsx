@@ -39,7 +39,7 @@ function FixtureSection() {
     tab: 'generation',
     dirtyFields: state.dirtyFields,
     invalidReason: state.invalidReason,
-    flaggedFields: state.flagged ? flaggedFieldsFor(['composerWrapPov']) : undefined,
+    flaggedFields: state.flagged ? flaggedFieldsFor([{ key: 'composerWrapPov' }]) : undefined,
     confirmNote: state.flagged ? OTHER_BRANCHES : undefined,
     getPatch: (): Partial<StorySettings> =>
       state.invalidReason != null

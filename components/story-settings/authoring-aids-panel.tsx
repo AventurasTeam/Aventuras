@@ -149,7 +149,7 @@ export function AuthoringAidsPanel({
     tab: 'generation',
     dirtyFields,
     invalidReason,
-    flaggedFields: wrapPovDirty ? flaggedFieldsFor(['composerWrapPov']) : undefined,
+    flaggedFields: wrapPovDirty ? flaggedFieldsFor([{ key: 'composerWrapPov' }]) : undefined,
     // The fields held, never a diff vs `settings`: it is re-read after the store refresh.
     getPatch: () =>
       pickKeys<AidsPatch>(

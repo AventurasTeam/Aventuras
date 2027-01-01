@@ -13,7 +13,7 @@ const meta: Meta<typeof DefinitionalChangeDialog> = {
   tags: ['autodocs'],
   args: {
     open: true,
-    fields: flaggedFieldsFor(['composerWrapPov']),
+    fields: flaggedFieldsFor([{ key: 'composerWrapPov' }]),
     onCancel: fn(),
     onConfirm: fn(),
   },
@@ -45,7 +45,7 @@ export const OneFlaggedField: Story = {
 export const StacksOneBulletPerField: Story = {
   args: {
     fields: [
-      ...flaggedFieldsFor(['composerWrapPov']),
+      ...flaggedFieldsFor([{ key: 'composerWrapPov' }]),
       { key: 'narration', label: 'narration', consequence: 'Changes the prose voice.' },
     ],
   },
