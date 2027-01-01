@@ -482,6 +482,22 @@ describe('the rows no budget can seat', () => {
     expect(rowReads).toHaveLength(1)
   })
 
+  it.each(['lore', 'happenings', 'threads', 'chapters'] as const)(
+    'compares again when the %s budget is the one edited',
+    async (type) => {
+      const line = mount()
+      await landRows(0, { ...costsOf(), [type]: [row('The Black Spot', 90)] })
+      expect(line.warnings()).toEqual([])
+
+      line.budget({ [type]: 50 })
+      await rest(199)
+      expect(line.warnings()).toEqual([])
+      await rest(1)
+      const largest = { name: 'The Black Spot', tokens: 90 }
+      expect(line.warnings()).toEqual([{ type, budget: 50, over: 1, rows: 1, largest }])
+    },
+  )
+
   it('holds costs that land while an edit settles, and compares them once, with its last value', async () => {
     const line = mount({ draft: TIGHT })
     await landRows(0, cast())
