@@ -29,6 +29,8 @@ slice-planning gate forces its resolution before that slice is planned.
   desktop app in a narrow window at Slice 7c.5's screenshots
   (2027-01-01), not on a phone; that slice doesn't touch the bar.
   **Settled by** the middle segment shrinking too, or dropping out on a
-  phone. Either changes what
-  [`component-inventory.md`](../ui/component-inventory.md#compounds--shipped)
-  specifies for `Breadcrumb`, that of the parents only the first shrinks.
+  phone. Each changes canon: the first,
+  [`component-inventory.md`](../ui/component-inventory.md#compounds--shipped),
+  where of a breadcrumb's parents only the first shrinks; the second,
+  [`story-settings.md → Mobile expression`](../ui/screens/story-settings/story-settings.md#mobile-expression),
+  whose tab route shows all three segments.
