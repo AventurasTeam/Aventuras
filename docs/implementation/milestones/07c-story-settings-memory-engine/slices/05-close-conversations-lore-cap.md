@@ -966,49 +966,59 @@ restore with `cp`; never `git stash`):
 
 ## Open questions
 
-- **The column's check.** Recommended: no check. The config schema holds
-  0 to 20, hydration parses every row through it, and 7c.9's operation
-  parses before it writes (C4). A check costs a second migration that
-  rebuilds `app_settings`
-  ([above](#the-lore-cap-the-column-and-the-setting-c5)), for a range no
-  other writer can break. If planning wants it, the two migrations
-  follow C8's rule together.
-- **Cap 0 under `shared`.** Recommended: the union drops `create_lore`
-  (13 tools), as the Lore task's own list does. The cap is fixed for the
-  run, so the list stays fixed for the whole close and a carried
-  conversation never sees it change; the prefix differs only from a
-  close under another cap. Keeping the tool and refusing it would
-  offer the model a write it can never make, and spend its steps.
-  Canon's 3a gets the line.
-- **The Tools segment under `single`.** `model-settings.md` has it
-  disabled with no effect; `chapter-close.md` has the effective mode
-  always `shared`. Recommended: disabled, showing `shared`, what runs;
-  picking `single` writes `closeConversation` alone, and the stored
-  `closeTools` returns to view under `split`. Writing `shared` would lose
-  a `separate` the user chose when they switch back. `model-settings.md`
-  takes the edit.
-- **The empty-finish trigger.** Canon's list is `task-start`,
-  `mid-task`, `prior-stop` and `system-diverged`. Recommended: a fifth
-  value, `empty-finish`, with no `stopReason`. The task finished; it
-  didn't stop, and `prior-stop` reads as a row in `close_report.stopped`.
-  `observability.md` and `chapter-close.md` take the edit.
-- **What counts as an empty finish.** Canon says "no non-empty assistant
-  message". Recommended: a final reply with no text part that isn't
-  blank, reasoning alone and no model message at all included, since a
-  template that strips earlier turns' reasoning would leave an empty
-  assistant turn.
-- **A close key on another override.** `overrideSettingsOf` keeps the
-  keys off any override but `lore-mgmt`'s, so only a hand-edited or
-  imported row can hold one, and `parseDraft` passes it through.
-  Recommended: accepted. It is inert: the close resolves `lore-mgmt`
-  alone, and `buildCallSettings` never sends it. No strip.
-- **"Writes so far" after a mid-task reset.** The templates head the
-  list "What this close has written, in earlier tasks:"
-  (`close-lore.ts:34`); after a mid-task reset it holds the task's own
-  writes too. Recommended: leave it. The model reads the rows again
-  either way, and an edit would touch all seven close templates for a
-  path that fires rarely.
+None open. Planning settled each question this doc carried
+(2026-12-31), every one as recommended; the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Two stacked pull requests, cut where the fallback split cuts: the lore
+cap, then the switches.
+
+### Developer decisions
+
+- **A reply cut off at the window resets a carried conversation (D1).**
+  The brief and canon reset on a prompt that doesn't fit and stopped the
+  task on any cut reply. On a server that takes the prompt and then runs
+  into the window, as llama.cpp does, a task would then stop early only
+  because it carried earlier tasks. In the close captures read at
+  planning a step added about 1,176 tokens of reply and 330 of the rest
+  on average, so the window's edge mostly falls inside a reply. A cut of
+  any other cause still stops the task, and with no known window the
+  cause reads `unknown`, so it stops there too.
+- **The questions this doc left open** went as recommended: no check on
+  the column; at a cap of 0 the shared list drops `create_lore`; Tools is
+  disabled and shows `shared` under `single`, its stored value kept; the
+  clear after an empty finish logs `empty-finish`, and reasoning alone is
+  an empty finish; a close key stored on another agent's override stays;
+  the heading over the writes so far doesn't change.
+
+### Where a later slice extends this
+
+- **A task's own tools** come from `ownToolsOf`
+  (`close-agent/lore-tools.ts`), and what a step offers beside them from
+  `partToolUnion` (`close-agent/conversation.ts`). A tool a setting takes
+  away goes in the first, and the second follows.
+- **What a part's tasks share** is a `PartCarrier`: a task joins it, then
+  finishes or clears it, and nothing else reads its state. A new way for
+  a conversation to end is a new `ClearCause` or `ConversationReset`,
+  which the log takes as it is.
+- **The cap's control (7c.9)** reads `CLOSE_LORE_CREATE_CAP_MIN` and
+  `CLOSE_LORE_CREATE_CAP_MAX` from `lib/db`. The column has no check, so
+  its writer parses before it writes.
+- **A task's own queue in the E2E mock:** `setToolSteps(tools, steps,
+{ task })`. End a prose task's queue with a step of text under
+  `single`: a spent queue answers with an empty reply, which clears the
+  conversation.
+
+### Not covered
+
+- **No real model ran a close under `single` here.** The tests script the
+  model; measuring the switches is
+  [Tune the close's agent](../../../../followups.md#tuning-and-play-testing).
+- **The Review still blames the model when no task of a close sent a
+  step.** At a cap of 0 with no lore row and nothing else to start from,
+  it says the model may not support tool calling. Left as it is,
+  provisionally (coordinator, 2027-01-01), since nothing can set 0 before
+  [Slice 7c.9](./09-story-defaults.md#open-questions), which settles it
+  before its control ships.
