@@ -291,7 +291,7 @@ async function loadAndPublish(
   isCurrentRequest: IsCurrentRequest,
   publish: (open: OpenStory) => void,
 ): Promise<LoadOpenStoryResult> {
-  const held = currentStoryStore.getCurrentStory()?.settings
+  const held = currentStoryStore.getCurrentStory()
   const read = await readBranchWorkingSet(branchId, ctx, isCurrentRequest)
   if (read.status !== 'ok') return read
   // Awaiting the read yields after its last check, so a request can go stale before the fill.
@@ -299,15 +299,16 @@ async function loadAndPublish(
   const { set } = read
   storiesStore.clearOpenFailure(set.storyId)
   fillWorkingSet(set)
-  // Settings the open story was handed during the read are a save's, newer than the read's. One no
+  // What the open story was handed during the read is a save's, newer than the read's. A part no
   // save touched takes the read's, which refreshes a store a failed re-read left behind.
-  const live = currentStoryStore.getCurrentStory()
-  const landed = live?.storyId === set.storyId && live.settings !== held
+  const open = currentStoryStore.getCurrentStory()
+  const live = open?.storyId === set.storyId ? open : null
   publish({
     storyId: set.storyId,
     branchId: set.branchId,
-    definition: set.definition,
-    settings: landed ? live.settings : set.settings,
+    definition:
+      live !== null && live.definition !== held?.definition ? live.definition : set.definition,
+    settings: live !== null && live.settings !== held?.settings ? live.settings : set.settings,
   })
   afterBranchPublished(set.storyId)
   return { status: 'ok', storyId: set.storyId, branchId: set.branchId }
