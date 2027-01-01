@@ -28,7 +28,7 @@ export type StoryInfo = Pick<
   'title' | 'description' | 'tags' | 'accentColor' | 'status' | 'favorite'
 >
 
-const COLUMN: Record<keyof StoryInfo, string> = {
+const COLUMN: Record<keyof StoryInfoPatch, string> = {
   title: 'title',
   description: 'description',
   tags: 'tags',
