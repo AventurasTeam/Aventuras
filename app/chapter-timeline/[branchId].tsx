@@ -6,9 +6,12 @@ import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import { ChapterCard } from '@/components/chapters/chapter-card'
 import { ChapterDeleteConfirm } from '@/components/chapters/chapter-delete-confirm'
 import { ChapterInProgressCard } from '@/components/chapters/chapter-in-progress-card'
+import { ChapterRegenerateConfirm } from '@/components/chapters/chapter-regenerate-confirm'
 import { chapterTimelineData } from '@/components/chapters/chapter-timeline-data'
 import { ChapterTimelineHeader } from '@/components/chapters/chapter-timeline-header'
+import { runSummaryRegen } from '@/components/chapters/run-summary-regen'
 import { useChapterDeleteConfirm } from '@/components/chapters/use-chapter-delete-confirm'
+import { useChapterRegenerateConfirm } from '@/components/chapters/use-chapter-regenerate-confirm'
 import { useRerunDisabledReason } from '@/components/chapters/use-rerun-disabled-reason'
 import { useTimelineEditing } from '@/components/chapters/use-timeline-editing'
 import { useTimelineTimeRanges } from '@/components/chapters/use-timeline-time-ranges'
@@ -30,7 +33,13 @@ import { useMasterDetailBack } from '@/hooks/use-master-detail-back'
 import { useOverlaySurface } from '@/hooks/use-overlay-surface'
 import { useStoryLeaveGuard } from '@/hooks/use-story-leave-guard'
 import { useTier } from '@/hooks/use-tier'
-import { getChapterDeletePreview, loadOpenStory, removeChapter, saveChapter } from '@/lib/actions'
+import {
+  getChapterDeletePreview,
+  loadOpenStory,
+  loreModelOf,
+  removeChapter,
+  saveChapter,
+} from '@/lib/actions'
 import type { ChapterDraft, ChapterDraftRow } from '@/lib/chapters'
 import { db, runInTransaction } from '@/lib/db'
 import { t } from '@/lib/i18n'
@@ -114,6 +123,12 @@ export default function ChapterTimelineRoute(): ReactElement {
     },
   })
 
+  const regenerateConfirm = useChapterRegenerateConfirm({
+    active: focused,
+    modelOf: () => (open == null ? null : loreModelOf(open.settings)),
+    start: (chapter) => runSummaryRegen({ branchId, ...chapter }),
+  })
+
   const jump = useCallback(
     (startEntryId: string) => navigateGuarded(readerHref(branchId, startEntryId)),
     [navigateGuarded, branchId],
@@ -186,6 +201,7 @@ export default function ChapterTimelineRoute(): ReactElement {
                   blockedReason={gateReason}
                   hotkeysEnabled={focused}
                   onJump={() => jump(card.row.startEntryId)}
+                  onRegenerate={() => guard(() => regenerateConfirm.open(card.row))}
                   onReview={() =>
                     chapterOverlaysStore.openReviewWindow({ branchId, chapterId: card.row.id })
                   }
@@ -227,6 +243,17 @@ export default function ChapterTimelineRoute(): ReactElement {
           blockedReason={gateReason}
           pending={deleteConfirm.pending}
           onDelete={(mode) => void deleteConfirm.confirm(mode)}
+        />
+      ) : null}
+      {regenerateConfirm.target != null && focused ? (
+        <ChapterRegenerateConfirm
+          open
+          chapterNumber={regenerateConfirm.target.chapterNumber}
+          model={regenerateConfirm.target.model}
+          tokens={regenerateConfirm.target.tokens}
+          blockedReason={gateReason}
+          onCancel={regenerateConfirm.dismiss}
+          onConfirm={regenerateConfirm.confirm}
         />
       ) : null}
       {storyLeaveDialog}

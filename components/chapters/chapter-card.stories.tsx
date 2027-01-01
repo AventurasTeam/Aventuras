@@ -28,7 +28,6 @@ const NOOP = () => {}
 const COPY = {
   jump: 'Jump to chapter →',
   regenerate: 'Regenerate summary',
-  regenerateLater: 'Regenerating a summary lands in a later milestone',
   delete: 'Delete…',
   review: 'Review changes',
   rerun: 'Re-run close…',
@@ -111,6 +110,8 @@ type HarnessProps = {
   initiallyExpanded: boolean
   onSave: (draft: ChapterDraft) => Promise<ChapterSaveResult>
   onJump: () => void
+  /** Every card's `Regenerate summary`; in the route, its guard and the confirm stand behind it. */
+  onRegenerate: () => void
   onReview: () => void
   /** The latest card's `Delete…`; in the route, its guard and the confirm stand behind it. */
   onDelete: () => void
@@ -128,6 +129,7 @@ function CardHarness({
   initiallyExpanded,
   onSave,
   onJump,
+  onRegenerate,
   onReview,
   onDelete,
   onRerun,
@@ -178,6 +180,7 @@ function CardHarness({
         blockedReason={blocked ? BLOCKED_REASON : undefined}
         hotkeysEnabled={hotkeysEnabled}
         onJump={onJump}
+        onRegenerate={onRegenerate}
         onReview={onReview}
         onDelete={onDelete}
         onRerun={onRerun}
@@ -202,6 +205,7 @@ const meta: Meta<typeof CardHarness> = {
     initiallyExpanded: true,
     onSave: fn(async (): Promise<ChapterSaveResult> => ({ status: 'ok', id: TRAIL.id })),
     onJump: fn(),
+    onRegenerate: fn(),
     onReview: fn(),
     onDelete: fn(),
     onRerun: fn(),
@@ -244,7 +248,7 @@ function expectInOrder(elements: readonly HTMLElement[]) {
   }
 }
 
-/** The latest card: five actions; Jump, Review changes, Re-run close… and Delete… live, Regenerate disabled. */
+/** The latest card: five actions, all live, in canon's order. */
 export const Latest: Story = {
   play: async ({ args }) => {
     const card = await findCard()
@@ -255,8 +259,7 @@ export const Latest: Story = {
       'true',
     )
     const regenerate = within(card).getByRole('button', { name: COPY.regenerate })
-    expect(regenerate).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTitle(COPY.regenerateLater)).toContainElement(regenerate)
+    expect(regenerate).not.toHaveAttribute('aria-disabled', 'true')
     const remove = within(card).getByRole('button', { name: COPY.delete })
     expect(remove).not.toHaveAttribute('aria-disabled', 'true')
     const review = within(card).getByRole('button', { name: COPY.review })
@@ -274,6 +277,9 @@ export const Latest: Story = {
     // ...a gap away from Re-run close….
     const gap = remove.getBoundingClientRect().left - rerun.getBoundingClientRect().right
     expect(gap).toBeGreaterThan(24)
+    await userEvent.click(regenerate)
+    await waitFor(() => expect(args.onRegenerate).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.onReview).not.toHaveBeenCalled()
     await userEvent.click(review)
     await waitFor(() => expect(args.onReview).toHaveBeenCalledTimes(1), WAIT)
     await userEvent.click(rerun)
@@ -281,6 +287,7 @@ export const Latest: Story = {
     expect(args.onDelete).not.toHaveBeenCalled()
     await userEvent.click(remove)
     await waitFor(() => expect(args.onDelete).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.onRegenerate).toHaveBeenCalledTimes(1)
     expect(args.onReview).toHaveBeenCalledTimes(1)
     expect(args.onRerun).toHaveBeenCalledTimes(1)
 
@@ -295,20 +302,23 @@ export const Latest: Story = {
   },
 }
 
-/** An earlier card: three actions, no Re-run close… or Delete…, and no fact it has no data for. */
+/** An earlier card: three live actions, no Re-run close… or Delete…, and no fact it has no data for. */
 export const Earlier: Story = {
   args: { data: EARLIER },
-  play: async () => {
+  play: async ({ args }) => {
     const card = await findCard(TAVERN)
     await waitForInlineActions(card)
 
     expect(within(card).getByRole('button', { name: COPY.jump })).toBeVisible()
     expect(within(card).queryByRole('button', { name: COPY.delete })).toBeNull()
     expect(within(card).queryByRole('button', { name: COPY.rerun })).toBeNull()
-    expect(within(card).getByRole('button', { name: COPY.review })).not.toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
+    const regenerate = within(card).getByRole('button', { name: COPY.regenerate })
+    expect(regenerate).not.toHaveAttribute('aria-disabled', 'true')
+    const review = within(card).getByRole('button', { name: COPY.review })
+    expect(review).not.toHaveAttribute('aria-disabled', 'true')
+    expectInOrder([regenerate, review])
+    await userEvent.click(regenerate)
+    await waitFor(() => expect(args.onRegenerate).toHaveBeenCalledTimes(1), WAIT)
     expect(within(card).getByText('8,400 tok')).toBeVisible()
     expect(within(card).queryByText(/^entries /)).toBeNull()
   },
@@ -325,6 +335,11 @@ export const NoCloseReport: Story = {
     expect(within(card).queryByRole('button', { name: COPY.review })).toBeNull()
     expect(within(card).queryByText(COPY.review)).toBeNull()
     expect(within(card).queryByRole('button', { name: COPY.rerun })).toBeNull()
+    // Every closed chapter has it, report or none.
+    expect(within(card).getByRole('button', { name: COPY.regenerate })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   },
 }
 
@@ -357,6 +372,7 @@ export const Collapsed: Story = {
         session={null}
         hotkeysEnabled
         onJump={NOOP}
+        onRegenerate={NOOP}
         onReview={NOOP}
         onDelete={NOOP}
         onRerun={NOOP}
@@ -367,6 +383,7 @@ export const Collapsed: Story = {
         session={null}
         hotkeysEnabled
         onJump={NOOP}
+        onRegenerate={NOOP}
         onReview={NOOP}
         onDelete={NOOP}
         onRerun={NOOP}
@@ -431,6 +448,7 @@ function LaggingFormHarness() {
       session={session}
       hotkeysEnabled
       onJump={NOOP}
+      onRegenerate={NOOP}
       onReview={NOOP}
       onDelete={NOOP}
       onRerun={NOOP}
@@ -529,7 +547,8 @@ export const InvalidDraft: Story = {
   },
 }
 
-/** A run starts mid-edit: fields, Save and Delete… disable with its reason; Discard, Jump, the head don't. */
+/** A run starts mid-edit: fields, Save, Regenerate summary, Re-run close… and Delete… disable with
+ * its reason; Discard, Jump and the head don't. */
 export const Blocked: Story = {
   play: async ({ args }) => {
     const card = await findCard()
@@ -555,6 +574,12 @@ export const Blocked: Story = {
     const rerun = within(card).getByRole('button', { name: COPY.rerun })
     expect(rerun).toHaveAttribute('aria-disabled', 'true')
     expect(rerun.closest('[title]')).toHaveAttribute('title', BLOCKED_REASON)
+    const regenerate = within(card).getByRole('button', { name: COPY.regenerate })
+    expect(regenerate).toHaveAttribute('aria-disabled', 'true')
+    expect(regenerate.closest('[title]')).toHaveAttribute('title', BLOCKED_REASON)
+    // The check would refuse the click itself; the press must be what does nothing.
+    await userEvent.click(regenerate, { pointerEventsCheck: 0 })
+    expect(args.onRegenerate).not.toHaveBeenCalled()
 
     expect(within(card).getByRole('button', { name: HEADING })).not.toHaveAttribute(
       'aria-disabled',
@@ -601,11 +626,11 @@ export const Phone390Actions: Story = {
     await userEvent.click(more)
     // The bottom Sheet presents a tick past the click.
     const regenerate = await waitFor(
-      () => screen.getByRole('menuitem', { name: `${COPY.regenerate}, ${COPY.regenerateLater}` }),
+      () => screen.getByRole('menuitem', { name: COPY.regenerate }),
       WAIT,
     )
     await waitFor(() => expect(regenerate).toBeVisible(), WAIT)
-    expect(regenerate).toHaveAttribute('aria-disabled', 'true')
+    expect(regenerate).not.toHaveAttribute('aria-disabled', 'true')
     // A live entry's accessible name is its label alone; a disabled one appends its reason.
     const remove = screen.getByRole('menuitem', { name: COPY.delete })
     expect(remove).not.toHaveAttribute('aria-disabled', 'true')
@@ -620,6 +645,45 @@ export const Phone390Actions: Story = {
     await waitFor(() => expect(more).toHaveAttribute('aria-expanded', 'false'), WAIT)
     expect(args.onReview).not.toHaveBeenCalled()
     await waitFor(() => expect(args.onReview).toHaveBeenCalledTimes(1), WAIT)
+  },
+}
+
+/** Phone: `Regenerate summary` behind `⋯` runs its press at once: its confirm is no Sheet. */
+export const Phone390Regenerate: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    const card = await findCard()
+    await userEvent.click(await waitForPhoneActions(card))
+    const regenerate = await waitFor(
+      () => screen.getByRole('menuitem', { name: COPY.regenerate }),
+      WAIT,
+    )
+    await waitFor(() => expect(regenerate).toBeVisible(), WAIT)
+
+    await userEvent.click(regenerate)
+    // No wait: an entry that opens a Sheet would hold its press until the menu's had gone.
+    expect(args.onRegenerate).toHaveBeenCalledTimes(1)
+    expect(args.onReview).not.toHaveBeenCalled()
+    expect(args.onDelete).not.toHaveBeenCalled()
+  },
+}
+
+/** Phone: a run disables the entry, its reason in the name. */
+export const Phone390RegenerateBlocked: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    const card = await findCard()
+    const more = await waitForPhoneActions(card)
+    await userEvent.click(screen.getByRole('button', { name: TOGGLE_RUN }))
+    await userEvent.click(more)
+    const regenerate = await waitFor(
+      () => screen.getByRole('menuitem', { name: `${COPY.regenerate}, ${BLOCKED_REASON}` }),
+      WAIT,
+    )
+    await waitFor(() => expect(regenerate).toBeVisible(), WAIT)
+    expect(regenerate).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(regenerate, { pointerEventsCheck: 0 })
+    expect(args.onRegenerate).not.toHaveBeenCalled()
   },
 }
 
@@ -663,10 +727,7 @@ export const Phone390NoCloseReport: Story = {
   play: async () => {
     const card = await findCard()
     await userEvent.click(await waitForPhoneActions(card))
-    await waitFor(
-      () => screen.getByRole('menuitem', { name: `${COPY.regenerate}, ${COPY.regenerateLater}` }),
-      WAIT,
-    )
+    await waitFor(() => screen.getByRole('menuitem', { name: COPY.regenerate }), WAIT)
     expect(screen.queryByRole('menuitem', { name: COPY.review })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: COPY.rerun })).toBeNull()
   },

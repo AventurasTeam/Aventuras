@@ -6,6 +6,7 @@ import type { RowSessionHandle } from '@/hooks/use-row-save-session'
 import type { ChapterSaveResult } from '@/lib/actions'
 import { chapterDraftFrom, type ChapterDraft, type ChapterDraftRow } from '@/lib/chapters'
 import { logger } from '@/lib/diagnostics'
+import { chaptersStore, type StoreChapter } from '@/lib/stores'
 
 import { useChapterRowSession, type ChapterRowSessionOptions } from './use-chapter-row-session'
 
@@ -54,6 +55,7 @@ function editTitle(hook: Hook, title: string) {
 
 afterEach(() => {
   cleanup()
+  chaptersStore.__reset()
   vi.restoreAllMocks()
 })
 
@@ -213,5 +215,54 @@ describe('useChapterRowSession', () => {
     await waitFor(() =>
       expect(hook.result.current.form.formState.errors.title?.message).toBe('titleRequired'),
     )
+  })
+
+  it("refreshes the open row's four fields from a store patch, and stays clean on the row", () => {
+    const stored: StoreChapter = {
+      ...KEEP,
+      sequenceNumber: 2,
+      startEntryId: 'entry_12',
+      endEntryId: 'entry_34',
+      tokenCount: 12_140,
+      closedAt: 1,
+      embeddingStale: 0,
+      createdAt: 1,
+      updatedAt: 1,
+      hasCloseReport: true,
+      closeReportActionId: 'act_close_2',
+    }
+    chaptersStore.hydrate('br_1', [stored])
+    const onSave = vi.fn(async (): Promise<ChapterSaveResult> => OK)
+    const onSaved = vi.fn()
+    const onSession = vi.fn()
+    const { result } = renderHook(() =>
+      useChapterRowSession({
+        row: chaptersStore.useById('br_1', KEEP.id) ?? null,
+        onSave,
+        onSaved,
+        onSession,
+      }),
+    )
+    expect(result.current.form.getValues()).toEqual(KEEP_VALUES)
+    expect(result.current.formRowId).toBe(KEEP.id)
+
+    const regenerated: ChapterDraft = {
+      title: 'The Drowned Gate',
+      theme: 'trespass',
+      summary: 'The courier finds the keep flooded and goes in by the gate.',
+      keywords: ['Keep', 'gate'],
+    }
+    act(() =>
+      chaptersStore.patch('br_1', {
+        op: 'update',
+        id: KEEP.id,
+        columns: { ...regenerated, embeddingStale: 1 },
+      }),
+    )
+
+    expect(result.current.form.getValues()).toEqual(regenerated)
+    expect(result.current.dirty).toBe(false)
+    expect(result.current.dirtyFields).toEqual([])
+    expect(result.current.formRowId).toBe(KEEP.id)
   })
 })
