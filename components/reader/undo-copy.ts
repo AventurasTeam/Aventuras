@@ -1,6 +1,12 @@
 import type { Delta } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
-import { humanizeDelta, type HistoryRow, type HistoryTable } from '@/lib/history'
+import {
+  fieldPathLabel,
+  humanizeDelta,
+  opSummary,
+  type HistoryRow,
+  type HistoryTable,
+} from '@/lib/history'
 import { t } from '@/lib/i18n'
 import {
   chaptersStore,
@@ -339,12 +345,7 @@ function confirmLine(delta: Delta, names: UndoNames, rows: UndoRowSource): strin
     return t('reader:undo.row', { row: view.targetDisplayName, change: view.summary })
   }
   if (ref.table === 'chapters') {
-    const change =
-      delta.op === 'create'
-        ? t('history:summary.created')
-        : delta.op === 'delete'
-          ? t('history:summary.deleted')
-          : t('history:summary.modifiedUnknown')
+    const change = opSummary(delta, (path) => fieldPathLabel('chapters', path))
     return t('reader:undo.row', { row: name, change })
   }
   const row = rows(ref)
