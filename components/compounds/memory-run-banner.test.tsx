@@ -649,11 +649,14 @@ describe('useMemoryRunBanner — a summary regeneration', () => {
 
   it("shows nothing while the store doesn't hold its chapter, and shows once it does", () => {
     openStory()
+    // The latest chapter's row stays the same object: only the run's own chapter arrives.
+    const latest = chapter({ id: 'chap_3', sequenceNumber: 3, closeReportActionId: 'act_close_3' })
+    chaptersStore.hydrate('branch-1', [latest])
     generationStore.startRun(regen())
     const { result } = renderHook(() => useMemoryRunBanner())
     expect(result.current).toBeNull()
 
-    act(() => holdChapters())
+    act(() => chaptersStore.hydrate('branch-1', [chapter(), latest]))
     expect(runBanner(result.current).label).toBe('Regenerating chapter 2 summary…')
   })
 
