@@ -3,6 +3,7 @@ import { View } from 'react-native'
 
 import { LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Button } from '@/components/ui/button'
+import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useMinuteNow } from '@/hooks/use-minute-now'
 import { useTier } from '@/hooks/use-tier'
@@ -113,6 +114,9 @@ export function ClassifierStatusBlockView({
   const buttonClass = useTier() === 'phone' ? 'h-touch' : undefined
   return (
     <View testID="classifier-status-block" className="gap-2">
+      <Heading level={4} size="sm">
+        {t('storySettings:memory.classifier.status.heading')}
+      </Heading>
       <StatusLine state={state} nowMs={nowMs} />
       <View className="flex-row">
         <Button

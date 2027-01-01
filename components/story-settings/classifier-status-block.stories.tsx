@@ -55,6 +55,7 @@ export default meta
 type Story = StoryObj<typeof Harness>
 
 const COPY = {
+  heading: t('storySettings:memory.classifier.status.heading'),
   run: t('storySettings:memory.classifier.runNow.label'),
   held: t('storySettings:memory.classifier.runNow.held'),
   notOpen: t('storySettings:memory.classifier.runNow.notOpen'),
@@ -87,9 +88,10 @@ const runButton = () => screen.getByRole('button', { name: COPY.run })
 /** The reason shows on web only as the title of the button's tooltip wrapper. */
 const runReason = () => runButton().parentElement?.getAttribute('title') ?? null
 
-/** The block holds these texts, then the button, and no other control. */
+/** The block holds its heading, these texts, then the button, and no other control. */
 async function expectBlock(texts: readonly string[]) {
-  await waitFor(() => expect(block().textContent).toBe([...texts, COPY.run].join('')), WAIT)
+  const whole = [COPY.heading, ...texts, COPY.run].join('')
+  await waitFor(() => expect(block().textContent).toBe(whole), WAIT)
   await expect(within(block()).getAllByRole('button')).toHaveLength(1)
   await expect(within(block()).queryByRole('link')).toBeNull()
 }
@@ -108,6 +110,22 @@ export const Idle: Story = {
     await expectRun(ENABLED)
     await userEvent.click(runButton())
     await expect(args.onRunNow).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A screen reader meets the block's name before what it says. */
+export const HeadingComesBeforeTheState: Story = {
+  args: { state: { kind: 'held' } },
+  play: async () => {
+    const heading = await within(block()).findByRole(
+      'heading',
+      { level: 4, name: COPY.heading },
+      WAIT,
+    )
+    const line = screen.getByText(t('storySettings:memory.classifier.status.held'))
+    await expect(
+      heading.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   },
 }
 

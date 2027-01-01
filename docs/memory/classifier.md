@@ -1067,7 +1067,7 @@ stored per pass, so no line counts a pass's work:
   pass fails a Send ([Failure policy](#failure-policy)).
 
 A status that can't be read shows a muted line saying so. Before the
-first read lands, the block shows nothing.
+first read lands, the block shows no state line.
 
 ### Manual override
 

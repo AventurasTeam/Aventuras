@@ -383,6 +383,7 @@
     },
     "classifier": {
       "status": {
+        "heading": "Status",
         "lastRunThrough": "Last run {{time}}, through {{entry}}.",
         "lastRun": "Last run {{time}}.",
         "readThrough": "Read through {{entry}}.",

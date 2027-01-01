@@ -626,8 +626,8 @@ this section captures what the screen renders.
   Its hint says what it costs: the place map grows with every place
   the story mentions, not only the ones it visits. A change applies
   from the next pass; prose already classified isn't revisited.
-- **Status block** — what the active branch's stored status holds, one
-  of _idle / running / held / failed_
+- **Status block** — under a _Status_ heading, what the active
+  branch's stored status holds, one of _idle / running / held / failed_
   ([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
   _Idle_ renders the last run's time, the entry it read through and how
   many entries wait past it; _running_ renders only while a pass is
