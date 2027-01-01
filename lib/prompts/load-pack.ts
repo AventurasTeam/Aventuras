@@ -4,10 +4,23 @@ import { createEngine } from './engine'
 import type { IncludeViolation, Pack } from './types'
 import { validatePackIncludes } from './validate-includes'
 
+function described(violation: IncludeViolation): string {
+  if (violation.reason === 'include-cycle') {
+    return `include cycle: ${[...violation.cycle, violation.cycle[0]].join(' > ')}`
+  }
+  const [source, group] =
+    'templateId' in violation
+      ? [violation.templateId, violation.templateGroup]
+      : [violation.sourceMacroId, violation.sourceMacroGroup]
+  return violation.reason === 'missing-macro'
+    ? `${source} includes ${violation.macroId}, which the pack lacks`
+    : `${source} (${group}) may not include ${violation.macroId} (${violation.macroGroup})`
+}
+
 export class PackLoadError extends Error {
   readonly violations: IncludeViolation[]
   constructor(violations: IncludeViolation[]) {
-    super(`pack failed include validation: ${violations.length} violation(s)`)
+    super(`pack failed include validation: ${violations.map(described).join('; ')}`)
     this.name = 'PackLoadError'
     this.violations = violations
   }

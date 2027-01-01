@@ -360,6 +360,21 @@ describe('loadPack', () => {
     expect(() => loadPack(packWith(macros))).toThrow(PackLoadError)
   })
 
+  // Every test that renders the bundled pack fails on this error, so its message is what CI shows.
+  it('says what is wrong with each include in its message', () => {
+    const pack = packWith(
+      {
+        a: macro(include('b')),
+        b: macro(include('a', 'ghost')),
+        wiz: macro('WIZ', 'wizard'),
+      },
+      { t: include('wiz') },
+    )
+    expect(() => loadPack(pack)).toThrow(
+      'pack failed include validation: t (generationContext) may not include wiz (wizard); b includes ghost, which the pack lacks; include cycle: a > b > a',
+    )
+  })
+
   it('returns a loaded pack with a render-ready engine for a valid pack', () => {
     const pack: Pack = {
       templates: {
