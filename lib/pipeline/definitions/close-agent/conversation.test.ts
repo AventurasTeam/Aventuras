@@ -90,21 +90,7 @@ const UNION = [
   'retire_entity',
   'flag_duplicate',
 ]
-const UNION_WITHOUT_CREATE = [
-  'read_row',
-  'update_lore',
-  'search_world',
-  'update_character',
-  'update_faction',
-  'update_thread',
-  'merge_threads',
-  'update_place',
-  'update_item',
-  'set_keywords',
-  'mark_common_knowledge',
-  'retire_entity',
-  'flag_duplicate',
-]
+const UNION_WITHOUT_CREATE = UNION.filter((name) => name !== 'create_lore')
 const OWN: Readonly<Record<PartTask, readonly string[]>> = {
   lore: ['read_row', 'create_lore', 'update_lore'],
   identity: ['search_world', 'read_row', 'update_character', 'update_faction'],
