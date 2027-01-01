@@ -485,7 +485,7 @@ describe("the CTRL-Z confirm's read of a re-run", () => {
 })
 
 // chapter-close.md → Regenerating a chapter summary, Delete, re-run close & crash recovery.
-describe('a summary regeneration over a re-run', () => {
+describe('a summary regeneration beside a re-run', () => {
   const REGENERATED: ChapterMetadata = {
     title: 'Night Ferry',
     summary: 'Wren crosses at night and learns who holds the far bank.',
@@ -496,7 +496,7 @@ describe('a summary regeneration over a re-run', () => {
   const regenerate = (c: ClosedChapter) =>
     startChapterSummaryRegen(c.fx.branchId, c.chapter.id, c.fx.ctx)
 
-  it('is undone alone first, and the re-run whole by the next CTRL-Z', async () => {
+  it('over the re-run is undone alone first, and the re-run whole by the next CTRL-Z', async () => {
     const c = await openClosed()
     await writeCloseWork(c)
     const before = await rerun(c)
@@ -526,6 +526,31 @@ describe('a summary regeneration over a re-run', () => {
     expect(await worldRows(c.fx)).toEqual(before.world)
     expect(await chapterRows(c.fx)).toEqual(before.chapters)
     expect(await journalRows(c)).toEqual([])
+  })
+
+  it('beneath the re-run stands through its CTRL-Z, and the next undoes it alone', async () => {
+    const c = await openClosed()
+    await writeCloseWork(c)
+    const closed = { log: await logRows(c.fx), chapters: await chapterRows(c.fx) }
+    generateStructuredMock.mockResolvedValue({
+      status: 'ok',
+      value: REGENERATED,
+      recoverable: [],
+    })
+    expect(await regenerate(c)).toEqual({ outcome: 'updated' })
+    const before = await rerun(c)
+    expect(before.chapters[0]).toMatchObject(REGENERATED)
+    expect(await journalRows(c)).toHaveLength(1)
+
+    expect(await undoLastAction(c.fx.branchId, c.fx.ctx)).toStrictEqual({ status: 'ok' })
+    expect(await logRows(c.fx)).toEqual(before.log)
+    expect(await worldRows(c.fx)).toEqual(before.world)
+    expect(await chapterRows(c.fx)).toEqual(before.chapters)
+    expect(await journalRows(c)).toEqual([])
+
+    expect(await undoLastAction(c.fx.branchId, c.fx.ctx)).toStrictEqual({ status: 'ok' })
+    expect(await logRows(c.fx)).toEqual(closed.log)
+    expect(await chapterRows(c.fx)).toEqual(closed.chapters)
   })
 
   it('leaves the re-run and its journal as they were when it is cancelled', async () => {

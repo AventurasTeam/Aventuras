@@ -577,15 +577,19 @@ describe('a regeneration', () => {
       })
     })
 
-    it.each<[string, () => Promise<void> | void]>([
-      ['its store reads', openElsewhere],
-      ['its part cut', () => emptyRangeOf(closed[1])],
-    ])('still names its chapter when it fails at %s', async (_at, stage) => {
+    it.each<[string, () => Promise<void> | void, () => string]>([
+      ['its store reads', openElsewhere, () => 'chapter-summary-regen: branch not loaded'],
+      [
+        'its part cut',
+        () => emptyRangeOf(closed[1]),
+        () => `chapter-summary-regen: chapter ${closed[1].id}'s range holds no entry`,
+      ],
+    ])('still names its chapter when it fails at %s', async (_at, stage, detail) => {
       await stage()
 
       const run = await regen(closed[1].id)
 
-      expect(run.outcome).toBe('failed')
+      expect(run).toMatchObject({ outcome: 'failed', error: { detail: detail() } })
       expect(generateStructuredMock).not.toHaveBeenCalled()
       expect(captureOf(run.actionId)).toMatchObject({
         outcome: 'failed',

@@ -532,13 +532,14 @@ Let `B` be the earliest non-system entry on `parent` with
    plus the reversal closure
    ([`generation-pipeline.md → Reverse-replay`](./generation-pipeline.md#reverse-replay)).
    Any post-`L` delta anchored on a kept entry `≤ N` — `user_edit`
-   (prose or metadata), `periodic_classifier`, `chapter_close`, or
-   `translation` — survives with its delta unless the closure pulls it
-   in. Every read the plan makes stays on `parent`, and every op it
-   emits names `newBranchId`, the ones step 2 omits included, so no op
-   of a fork's plan can write `parent`; a rollback names no target and
-   reads and writes one branch. A `ReversalIntegrityError` aborts
-   before any SQL runs. When `B` does not exist, the plan is empty.
+   (prose or metadata), `periodic_classifier`, `chapter_close`,
+   `lore_agent`, or `translation` — survives with its delta unless the
+   closure pulls it in. Every read the plan makes stays on `parent`, and
+   every op it emits names `newBranchId`, the ones step 2 omits
+   included, so no op of a fork's plan can write `parent`; a rollback
+   names no target and reads and writes one branch. A
+   `ReversalIntegrityError` aborts before any SQL runs. When `B` does
+   not exist, the plan is empty.
 
    **An unfinished run refuses the fork.** `pipeline_runs` doesn't
    copy, so a run's writes carried into the child would have no marker
@@ -557,11 +558,12 @@ Let `B` be the earliest non-system entry on `parent` with
 
    A fork from an entry before the orphan's earliest anchor prunes all
    of it: before the user's action for a turn, the window's first entry
-   for a pass, the chapter's end entry for a close or its re-run, the
-   refreshed entry for a suggestion refresh. An orphan anchored on the
-   opening (a branch's first pass, a refresh of the opening's chips)
-   leaves no such entry, since every fork keeps the opening. A held
-   branch takes the same test: its re-run's marker is open.
+   for a pass, the chapter's end entry for a close, its re-run or a
+   summary regeneration, the refreshed entry for a suggestion refresh.
+   An orphan anchored on the opening (a branch's first pass, a refresh of
+   the opening's chips) leaves no such entry, since every fork keeps the
+   opening. A held branch takes the same test: its re-run's marker is
+   open.
 
 2. **Copy + rewind in one atomic transaction.** Inside one
    `runInTransaction` batch:

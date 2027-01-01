@@ -162,6 +162,14 @@ describe('startChapterSummaryRegen refuses', () => {
     await expectRefused(c, RERUN_HELD)
   })
 
+  // A reversal holds no run to block on, and this kind isn't interruptible: only the start refuses.
+  it('a story with a reversal open, as busy', async () => {
+    const c = await openClosed()
+    generationStore.setReversalInProgress(true)
+
+    await expectRefused(c, MANUAL_CLOSE_REFUSAL.busy)
+  })
+
   it('a story with a turn pending, as busy', async () => {
     const c = await openClosed()
 
@@ -438,17 +446,19 @@ describe('a running regeneration', () => {
 })
 
 describe('a finished regeneration', () => {
+  const regenDeltas = async (c: ClosedChapter): Promise<Delta[]> =>
+    (await logRows(c.fx)).filter((d) => d.source === 'lore_agent')
+
   /** Regenerates the closed chapter with AGAIN's fields; resolves with the row it leaves. */
   async function regenerated(c: ClosedChapter): Promise<Chapter> {
     answer(AGAIN)
     expect(await regenerate(c)).toEqual({ outcome: 'updated' })
     const [row] = await chapterRows(c.fx)
     expect(row).toMatchObject(AGAIN)
+    // A case's later "no such delta" would pass on a run this filter never matched.
+    expect(await regenDeltas(c)).toHaveLength(1)
     return row
   }
-
-  const regenDeltas = async (c: ClosedChapter): Promise<Delta[]> =>
-    (await logRows(c.fx)).filter((d) => d.source === 'lore_agent')
 
   it('gives back the saved version on CTRL-Z, and its own fields on redo', async () => {
     const c = await openClosed()

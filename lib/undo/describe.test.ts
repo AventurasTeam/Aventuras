@@ -114,6 +114,10 @@ describe('describeUndoGroup', () => {
       ),
     ],
     [
+      'that only deletes a chapter',
+      group({ source: 'lore_agent', targetTable: 'chapters', targetId: 'ch_2', op: 'delete' }),
+    ],
+    [
       'that writes no chapter',
       group({ source: 'lore_agent', targetTable: 'lore', targetId: 'lore_1', op: 'update' }),
     ],
