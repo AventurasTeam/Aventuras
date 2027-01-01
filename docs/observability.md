@@ -605,6 +605,11 @@ convention, and the expectation that subsystems route through
   `components/story-settings/use-leadless-branch-count.ts`: the count of
   a story's other branches without a lead failed, with `storyId` and
   `error`; the save's confirm then says nothing of them),
+  `lead_write_failed` (error, `components/entity/use-lead-write.ts`:
+  setting or clearing a branch's lead threw rather than returning a
+  refusal, or was pressed with no branch to write, with `branchId`,
+  `entityId` (null when clearing) and `error`; the user sees the failed
+  toast),
   `run_classifier_now_refused` (warn,
   `components/story-settings/use-run-classifier-now.ts`: a pass started
   by hand from Story Settings was refused at its start, with `branchId`

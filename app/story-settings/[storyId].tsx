@@ -4,6 +4,7 @@ import {
   type NavigationProp,
   type ParamListBase,
 } from '@react-navigation/native'
+import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
@@ -31,6 +32,7 @@ import {
 } from '@/components/story-settings/panel-data'
 import { PiggybackRecord } from '@/components/story-settings/piggyback-record'
 import { ProbeSection } from '@/components/story-settings/probe-section'
+import { saveRejectionError } from '@/components/story-settings/save-rejection'
 import {
   StorySettingsSaveSessionProvider,
   useStorySettingsSaveSession,
@@ -74,16 +76,17 @@ const ctx = { db, runInTransaction }
 export default function StorySettingsRoute() {
   const params = useLocalSearchParams<{ storyId?: string | string[] }>()
   const storyId = singleParam(params.storyId)
+  const client = useQueryClient()
   // All three are in the provider's `save` dep chain; inline arrows would give
   // every consumer a new context identity on each render.
   const onCommit = useCallback(
     async (patch: StorySettingsSessionPatch) => {
       if (storyId == null) return Promise.reject(new Error('Story not found'))
       const result = await saveStorySettingsSession(storyId, patch, ctx)
-      if (result.status === 'rejected') throw new Error(result.reason)
+      if (result.status === 'rejected') throw saveRejectionError(result.reason, client)
       return result.settings
     },
-    [storyId],
+    [storyId, client],
   )
   const onSaved = useCallback(() => toast.success(t('storySettings:save.saved')), [])
   const onSaveFailed = useCallback(

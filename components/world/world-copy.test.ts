@@ -368,13 +368,18 @@ describe('ISSUE_TAB', () => {
 })
 
 describe('leadRejectionText', () => {
-  it('names generation in flight and an inactive character, otherwise the generic failure', () => {
+  it('names a run in flight, an inactive character and a story that needs a lead', () => {
     expect(leadRejectionText('in-flight')).toBe(
       "Couldn't change the lead while generation is in flight.",
     )
     expect(leadRejectionText('not-active')).toBe('Only an active character can be the lead.')
+    expect(leadRejectionText('needs-lead')).toBe(
+      'This story needs a lead. Set another character instead.',
+    )
+  })
+
+  it('reads any other refusal as the generic failure', () => {
     expect(leadRejectionText('wrong-branch')).toBe("Couldn't change the lead.")
-    expect(leadRejectionText('needs-lead')).toBe("Couldn't change the lead.")
     expect(leadRejectionText('failed')).toBe("Couldn't change the lead.")
   })
 })

@@ -148,6 +148,7 @@
     }
   },
   "generation": {
+    "leadRequired": "This mode or narration needs a lead on this branch. Set one first.",
     "authoringAids": "Authoring aids",
     "suggestions": "Suggestions",
     "suggestionsHint": "Offer tappable next-turn suggestions after each AI reply.",
