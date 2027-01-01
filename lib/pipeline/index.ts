@@ -27,6 +27,10 @@ export {
   CHAPTER_CLOSE_RESOLVES,
   ensureChapterClosePipelineRegistered,
 } from './definitions/chapter-close'
+export {
+  chapterSummaryRegenInputs,
+  ensureChapterSummaryRegenPipelineRegistered,
+} from './definitions/chapter-summary-regen'
 export { closingChapterId } from './definitions/closing-chapter'
 export { CLOSE_PHASE, CLOSE_TARGET } from './definitions/intermediates'
 export {

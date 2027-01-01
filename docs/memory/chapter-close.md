@@ -1492,7 +1492,7 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
   `{ title, summary, theme, keywords }` match the stored row verbatim,
   no delta is emitted. Otherwise
   `updateChapter` lands under the run's `action_id` and flips
-  `chapters.embedding_stale = 1` when `title` or `summary` changed (pre-retrieval
+  `chapters.embedding_stale = 1` when `summary` or `theme` changed (pre-retrieval
   sync re-embeds before the next turn).
 - **Undo & redo:** One atomic `action_id` (`updateChapter`). Reader CTRL-Z treats it as an **unseen** undo target
   (`regenerating chapter N's summary`) with full CTRL-Shift-Z redo
