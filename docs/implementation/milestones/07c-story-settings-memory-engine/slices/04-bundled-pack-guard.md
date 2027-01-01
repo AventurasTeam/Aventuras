@@ -487,8 +487,11 @@ than passes empty.
   `suggestion-refresh.test.ts` and `periodic-classifier.test.ts`: the
   builder's case can't see a key a phase drops on the way to its
   render.
-- **Every template has a case.** Each parity file lists its group's
-  templates from `TEMPLATE_IDS`, so a new one without a case fails.
+- **Every template has a case.** The wizard, chapter and close files
+  fail on a template of theirs without one, and the two builders'
+  cases run over every template `TEMPLATE_GROUPS` files under their
+  group. A new template of those two groups gets its builder's case
+  alone: nothing asks for one at its render.
 - **The chapter render sites,** new in
   `lib/pipeline/definitions/chapter-render-parity.test.ts`:
   `requestChapterBoundary`, whose context is an inline literal

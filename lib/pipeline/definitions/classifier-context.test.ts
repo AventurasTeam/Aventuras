@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import type { WindowTurn } from '@/lib/classifier'
 import type { CharacterRelationship, Entity, Thread } from '@/lib/db'
 import { IdBiMap } from '@/lib/ids'
-import { renderTemplate, TEMPLATE_IDS, variableNamesForTemplate } from '@/lib/prompts'
+import {
+  renderTemplate,
+  TEMPLATE_GROUPS,
+  TEMPLATE_IDS,
+  variableNamesForTemplate,
+} from '@/lib/prompts'
 
 import { buildClassifierContext } from './classifier-context'
 
@@ -20,22 +25,23 @@ const turn = (over: Partial<WindowTurn> = {}): WindowTurn => ({
 })
 
 describe('buildClassifierContext', () => {
-  it("emits exactly the periodic classifier's variables, nothing more", () => {
-    const context = buildClassifierContext({
-      window: { turns: [turn()] } as never,
-      entities: [],
-      happenings: [],
-      relationships: [],
-      threads: [],
-      mentionedPlaces: false,
-      leadId: null,
-      mode: 'adventure',
-      idMap: new IdBiMap(),
-    })
-    expect(Object.keys(context).sort()).toEqual(
-      [...variableNamesForTemplate(TEMPLATE_IDS.periodicClassifier)].sort(),
-    )
-  })
+  it.each(Object.values(TEMPLATE_IDS).filter((id) => TEMPLATE_GROUPS[id] === 'classifierContext'))(
+    'emits exactly the variables of %s, nothing more',
+    (templateId) => {
+      const context = buildClassifierContext({
+        window: { turns: [turn()] } as never,
+        entities: [],
+        happenings: [],
+        relationships: [],
+        threads: [],
+        mentionedPlaces: false,
+        leadId: null,
+        mode: 'adventure',
+        idMap: new IdBiMap(),
+      })
+      expect(Object.keys(context).sort()).toEqual([...variableNamesForTemplate(templateId)].sort())
+    },
+  )
 
   it("carries the story's mode", () => {
     const context = buildClassifierContext({

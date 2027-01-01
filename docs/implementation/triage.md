@@ -251,17 +251,17 @@ info`; edit the title before the "newer model" prompt comes up; press
   either block, and the bundled pack's own test names one. Found at Slice
   7c.4's final review (2027-01-01). **Settled by** the include check
   reading the parsed tags, or the regex skipping comment and raw blocks.
-- **LiquidJS silently drops a filter on a `when` or a `cycle` value, and
-  no check says so.** `{% when w | upcase %}` and
-  `{% cycle 'a' | upcase, 'b' %}` render as if the filter weren't there,
-  an unknown name raises nothing, and a `when` also loses the values
-  after it (`{% when 'q' | upcase, w %}` never matches `w`). The bundled
-  pack's own test reports the filters LiquidJS drops from a `for` or an
-  include (`unreadTagText`), but these two tags leave no unread text to
-  find. Confirmed with a scratch script on LiquidJS 10.27.0; the bundled
-  sources have none. Found at Slice 7c.4's reviews (2027-01-01).
-  **Settled by** a check of the two tags' markup, or by a LiquidJS that
-  throws.
+- **LiquidJS silently drops a filter on a `when` or a `cycle` value,
+  and no check says so.** `{% when w | upcase %}` and
+  `{% cycle 'a' | upcase, 'b' %}` render as if the filter weren't
+  there, an unknown name raises nothing, and a `when` also loses the
+  comma-separated values after it (`{% when 'q' | upcase, w %}` never
+  matches `w`). The bundled pack's own test reports the filters
+  LiquidJS drops from a `for` or an include (`unreadTagText`), but
+  these two tags leave no unread text to find. Confirmed with a
+  scratch script on LiquidJS 10.27.0; the bundled sources have none.
+  Found at Slice 7c.4's reviews (2027-01-01). **Settled by** a check
+  of the two tags' markup, or by a LiquidJS that throws.
 - **No test holds the `by_kind` and `recent` filters to their names.**
   `registerFilters` (`lib/prompts/filters.ts:54`) registers both for
   pack authors, but no bundled source and no test renders through
@@ -273,12 +273,15 @@ info`; edit the title before the "newer model" prompt comes up; press
 - **A new prompt variable or close template trips hand-kept test lists
   that don't say what to do.** Adding a close task's template fails
   `system-half-stability.test.ts` with an assertion that `closeTurns`
-  shouldn't be there, whose answer is to add it to `CLOSE_TASK_TEMPLATES`,
-  then to a context, two variable lists and three counts in the same
-  file. A new generation variable fails two files until it is set in
-  each one's contexts, with different values. And nothing asks for a
-  case in `never-switched.test.ts` or `lead-switched.test.ts`, where a
-  close template that skips the lead rules passes. Tried with a made-up
-  variable and template at Slice 7c.4's closing review (2027-01-01); the
-  lists are older. **Settled by** deriving the lists from `TEMPLATE_IDS`
-  as the parity tests do, or failure messages that name the list.
+  shouldn't be there, whose answer is to add it to
+  `CLOSE_TASK_TEMPLATES`, then to a context, a second list of the
+  templates, two of variables and three counts in the same file. A new
+  generation variable fails that file until two contexts hold it with
+  different values, `never-switched.test.ts` until its contexts hold
+  it at all, and `templateContextMap.test.ts` on a count. And nothing
+  asks for a case in `never-switched.test.ts` or
+  `lead-switched.test.ts`, where a close template that skips the lead
+  rules passes. Tried with a made-up variable and template at Slice
+  7c.4's closing review (2027-01-01); the lists are older. **Settled
+  by** deriving the lists from `TEMPLATE_IDS` as the parity tests do,
+  or failure messages that name the list.

@@ -120,7 +120,7 @@ type WizardCall =
 type WizardTemplateId = Extract<TemplateId, `tmpl_wizard_${string}`>
 type RefineId = Extract<WizardTemplateId, `${string}_refine`>
 type ListId = typeof TEMPLATE_IDS.wizardLore | typeof TEMPLATE_IDS.wizardCast
-/** The one shape a template takes: a call of another shape would leave a variable it reads out. */
+/** The one shape a template takes: a call of another shape would pass it the wrong variables. */
 type CallFor<Id extends WizardTemplateId> = Extract<
   WizardCall,
   { shape: Id extends RefineId ? 'refine' : Id extends ListId ? 'list' : 'generate' }
