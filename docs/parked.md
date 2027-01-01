@@ -2845,12 +2845,11 @@ story's own language, so both phases translate from and to
   the table names them by `target_kind`.
 - The reader and the other in-story screens pick the run their status
   pill names by two rules, `pillRunOf` (`components/reader/send-run.ts`)
-  and `pillRun` (`components/story-settings/generation-run.ts`). A
-  summary regeneration is the first run they disagree on: `pillRun` picks
-  it by its gate, the reader only because its fallback, `selectBannerRun`,
-  names the kind. Nothing names `translation-retry`, so a retry would get
-  a Cancel on World and Plot and none in the reader: they need one
-  branch-scoped pick.
+  and `pillRun` (`components/story-settings/generation-run.ts`). They
+  agree on a summary regeneration only because the reader's fallback,
+  `selectBannerRun`, names its kind. Nothing names
+  `translation-retry`, so a retry would get a Cancel on World and Plot
+  and none in the reader: they need one branch-scoped pick.
 
 Smaller pieces that wait with it:
 

@@ -434,10 +434,10 @@ generation pipeline is in flight:
     `Chapter <N> summary unchanged.`
   - **Cancel** — aborts and reverse-replays any uncommitted deltas; info
     toast: `Summary regeneration cancelled. Chapter <N> is as it was.`
-    (no toast if Cancel lands after commit).
+    (once the commit lands, its own toast shows instead).
   - **Mid-run failure** — reverse-replays any partial writes; warning
     toast: `Couldn't regenerate chapter <N>'s summary.` with the failure
-    reason.
+    reason when it has words.
 
 ## In-progress chapter card
 

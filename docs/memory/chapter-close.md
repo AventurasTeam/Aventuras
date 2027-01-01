@@ -1452,8 +1452,8 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
   uncommitted writes under the run's `action_id`, and defers nothing to
   the next turn. A provider, timeout, parse, cut-off, or context-window
   failure after retries fails the run the same way — reverse-replaying
-  partial writes, deferring nothing, and toasting the reason (no reader
-  system entry).
+  partial writes, deferring nothing, and toasting the reason when it has
+  words (no reader system entry).
 
 **Inputs and chapters closed in parts.**
 

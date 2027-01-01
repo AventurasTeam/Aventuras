@@ -53,9 +53,9 @@ Used by:
 - [Chapter Timeline](../screens/chapter-timeline/chapter-timeline.md#regenerate-summary)
   — a summary regeneration's end, on whatever screen the user is on by
   then: updated, success severity; unchanged or cancelled, info severity;
-  failed, warning severity, with the first line of its reason; a failed
-  pre-flight, a refused start or one that threw, error severity. No
-  action.
+  failed, warning severity, with the first line of its reason when it has
+  words; a failed pre-flight, a refused start or one that threw, error
+  severity. No action.
 
 Toasts deliberately do **not** cover:
 
