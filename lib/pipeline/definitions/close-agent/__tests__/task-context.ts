@@ -54,7 +54,7 @@ export function taskContextFor(
   }
 }
 
-/** Rows the Identity, Threads, Upkeep and Lifecycle starts need; Lore starts from turns alone. */
+/** Rows the Identity, Threads, Upkeep and Lifecycle starts need; Lore, at a cap above 0, starts from turns alone. */
 export async function seedStartRows(fx: CloseFixture): Promise<void> {
   const wren = WREN
   await fx.ctx.db.insert(entities).values({
